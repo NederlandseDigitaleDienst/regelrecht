@@ -1681,6 +1681,34 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_case_without_a_login_of_its_own_keeps_its_forms_as_the_kern_gives_them() {
+        use crate::clock::ControllableClock;
+        use crate::store::memory::InMemoryStore;
+        let (corpus, _) =
+            crate::case::load(std::path::Path::new(crate::config::DEFAULT_MANIFEST)).unwrap();
+        assert!(corpus.casus.inloggen.is_none());
+        let store = Arc::new(InMemoryStore::new());
+        let clock = Arc::new(ControllableClock::new(
+            Arc::clone(&store) as _,
+            corpus.casus.speeldatum,
+        ));
+        let service = crate::service::Service::start(corpus, store as _, clock)
+            .await
+            .unwrap();
+        let mut before = service.forms().await.unwrap();
+        without_login_offer(&mut before);
+        let mut after = before.clone();
+        with_login_field_by_system(&mut after, service.login_field());
+        assert_eq!(after, before);
+        // The kern itself marks the login field there, from the UI spec.
+        let application = service.application_article();
+        assert_eq!(
+            before["indieningen"][application]["systeem"][service.login_field()]["soort"],
+            "inloggen"
+        );
+    }
+
     #[test]
     fn the_forms_name_only_visible_records() {
         let mut forms = json!({ "eigen_velden": { "mine": ["a"], "theirs": ["b"] } });
