@@ -4,7 +4,7 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { artikelNaam } from '../gedeeld/keten';
-import type { Berichtenspec, Casus, Gram, Vormen } from '../gedeeld/types';
+import type { Berichtenspec, Casus, Gram, Vormen, Waarom } from '../gedeeld/types';
 import BesluitWeergave from './BesluitWeergave.vue';
 
 const vastleggen = vi.fn(async () => ({}));
@@ -44,15 +44,46 @@ const besluit: Gram = {
 const berichten = { berichtsoorten: [], verzending: { feit: 'beleid#9#bericht_verzonden' } } as unknown as Berichtenspec;
 const vormen = { teksten: {}, indieningen: {}, besluiten: {}, berichten } as unknown as Vormen;
 
-function toon(voorlopig: boolean) {
+function toon(voorlopig: boolean, waarom: Waarom | null = null) {
   return mount(BesluitWeergave, {
-    props: { besluit, casus, vormen, celNaam: () => 'gemeente Voorbeeld', voorlopig, toegewezen: false, grammen: [besluit] },
+    props: { besluit, casus, vormen, celNaam: () => 'gemeente Voorbeeld', voorlopig, toegewezen: false, grammen: [besluit], waarom },
     global: { stubs: { teleport: true, Bericht: { name: 'Bericht', template: '<div class="brief" />' } } },
   });
 }
 const knoppen = (w: ReturnType<typeof toon>) => w.findAll('nldd-button').map((b) => b.attributes('text'));
 
 describe('the decision in short', () => {
+  it('folds what the decision rests on into a sheet, and keeps the article it is taken under in view', async () => {
+    const waarom: Waarom = {
+      ingevuld: [{ law_id: 'wet', article: '2', term: 'loopbeperking', filled_by: 'finding' }],
+      antwoorden: [],
+      bevindingen: [],
+    } as unknown as Waarom;
+    for (const voorlopig of [true, false]) {
+      const w = toon(voorlopig, waarom);
+      const sheet = () => w.find('nldd-sheet[accessible-label="Onderbouwing"]');
+      // Collapsed by default: the sheet is closed, and "Op grond van" stands outside it.
+      expect(sheet().attributes('open')).toBeUndefined();
+      const buiten = w.findAll('nldd-list-item').filter((r) => !sheet().element.contains(r.element));
+      expect(buiten.map((r) => r.find('nldd-text-cell').attributes('text'))).toContain('Op grond van');
+      // The list itself stands only in the sheet, not inline.
+      const lijsten = w.findAll('nldd-list[accessible-label="Waarop het besluit rust"]');
+      expect(lijsten.filter((l) => !sheet().element.contains(l.element))).toHaveLength(0);
+      // The link opens it, with the article of each open term.
+      await w.find('a[href="#waarop-het-besluit-rust"]').trigger('click');
+      expect(sheet().attributes('open')).toBe('true');
+      const rij = sheet().find('nldd-list[accessible-label="Waarop het besluit rust"] nldd-text-cell');
+      expect(rij.attributes('supporting-text')).toContain(artikelNaam('wet#2'));
+    }
+  });
+
+  it('keeps the sentence that it rests on nothing inline, with nothing to fold', () => {
+    const w = toon(true, { ingevuld: [], antwoorden: [], bevindingen: [] });
+    expect(w.find('a[href="#waarop-het-besluit-rust"]').exists()).toBe(false);
+    expect(w.find('nldd-sheet[accessible-label="Onderbouwing"]').exists()).toBe(false);
+    expect(w.text()).toContain('Dit besluit vulde geen open begrip in');
+  });
+
   it('shows the outcome and the article before it is taken, and no letter or way to send one', () => {
     const w = toon(true);
     const tag = w.find('nldd-title nldd-tag');
