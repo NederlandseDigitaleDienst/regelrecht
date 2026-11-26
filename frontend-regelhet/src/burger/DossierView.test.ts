@@ -6,6 +6,8 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import { sha256 } from '../gedeeld/bericht';
+import type { Berichtmodel } from '../gedeeld/bericht';
 import type { Casus, Gram, Stand, Vervolgstand } from '../gedeeld/types';
 import { burgerRoutes } from './routes';
 
@@ -203,6 +205,40 @@ describe('the dossier', () => {
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe('/burger/dossier/a');
     expect(sheet().attributes('open')).toBeUndefined();
+  });
+
+  it('opens a message sent with its letter, and lists the hash but not the frozen content as text', async () => {
+    const model: Berichtmodel = {
+      soort: 'beschikking',
+      naam: 'beschikking',
+      onderwerp: 'U krijgt een vergunning',
+      afzender: 'gemeente Voorbeeld',
+      geadresseerde: ['Anna Voorbeeld'],
+      datum: '13 oktober 2026',
+      kenmerk: 'B0000000',
+      aanhef: 'Geachte heer of mevrouw,',
+      status: 'bekendgemaakt',
+      kanaal: null,
+      onderdelen: [],
+      schendingen: [],
+    };
+    const inhoud = JSON.stringify(model);
+    const hash = sha256(inhoud);
+    const verzonden = {
+      ...gram('d', 'EXECUTOGRAM', 'beleid#13', 'b', { berichtsoort: 'beschikking', vastlegging: 'b', verzonden_op: '2026-10-13', inhoud, hash }),
+      fact: 'bericht_verzonden',
+    };
+    dossier.mockReset().mockResolvedValue([aanvraag, besluit, verzonden]);
+    const { w } = await toon('/burger/dossier/d');
+    const rijen = w.findAll('nldd-text-cell').map((c) => c.attributes('text'));
+    // The hash stays as a short label (capitalised like every value in the list).
+    expect(rijen.map((r) => r?.toLowerCase())).toContain(hash.slice(0, 12));
+    expect(rijen).not.toContain(hash);
+    expect(rijen).not.toContain(inhoud);
+    expect(w.text()).not.toContain('"onderwerp"');
+    // The letter renders the frozen content.
+    expect(w.find('.bericht-scherm').exists()).toBe(true);
+    expect(w.text()).toContain('Geachte heer of mevrouw,');
   });
 
   it('says so when a record is not in the dossier', async () => {

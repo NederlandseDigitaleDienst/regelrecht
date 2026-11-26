@@ -5,6 +5,7 @@ import {
   berichtsoortVoor,
   heeftBrief,
   isVerzending,
+  lijstvelden,
   maakBericht,
   rechtsmiddelenVan,
   sha256,
@@ -410,6 +411,18 @@ describe('a message sent', () => {
     // The employee sees that it went, and when.
     const medewerker = mount(Bericht, { props: { ...props, verzonden, weergave: 'medewerker' as const } });
     expect(medewerker.findAll('nldd-banner').map((x) => x.attributes('text'))[0]).toBe('Verzonden op 21 oktober 2026, in het portaal, met een kennisgeving');
+  });
+
+  it('lists a fact of sending without its frozen content and with a short hash, and any other record as it is', () => {
+    const velden = verzendvelden(maak(g, keten(20000, 12272)), g, [aanvraag, g], verzendspec, '2026-10-21');
+    const lijst = lijstvelden(feit(velden), verzendspec);
+    expect(lijst).not.toHaveProperty('inhoud');
+    expect(lijst.hash).toBe((velden.hash as string).slice(0, 12));
+    expect(lijst).toMatchObject({ berichtsoort: 'beschikking', vastlegging: g.id, kanaal: 'portaal', verzonden_op: '2026-10-21' });
+    expect(lijstvelden(aanvraag, verzendspec)).toEqual(aanvraag.fields);
+    // Content no letter can be read from stays in the list: it shows nowhere else.
+    const kapot = feit({ ...velden, inhoud: 'geen json' });
+    expect(lijstvelden(kapot, verzendspec)).toEqual(kapot.fields);
   });
 
   it('shows content that no longer matches its hash as not in order', () => {

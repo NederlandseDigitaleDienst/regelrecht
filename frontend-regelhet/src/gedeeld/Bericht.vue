@@ -27,7 +27,7 @@
 // both: to the citizen as a notice that the message is not in order. A gap of
 // the spec itself is for the employee: it is no fault of this message.
 import { computed } from 'vue';
-import { berichtsoortVoor, isVerzending, maakBericht, verzondenBericht } from './bericht';
+import { berichtsoortVoor, houdtBevrorenBericht, kortHash, maakBericht, verzondenBericht } from './bericht';
 import type { Berichtbronnen, Berichtstatus } from './bericht';
 import BerichtTabel from './BerichtTabel.vue';
 import { longDate } from './datum';
@@ -46,8 +46,7 @@ const spec = computed(() => props.spec ?? props.vormen?.berichten ?? null);
 /** The fact of sending this view shows, if any: then the message is read from it, not built. */
 const vastgelegd = computed(() => {
   if (props.verzonden) return props.verzonden;
-  const g = props.gram;
-  return isVerzending(g, spec.value) || (typeof g.fields?.inhoud === 'string' && typeof g.fields?.hash === 'string') ? g : null;
+  return houdtBevrorenBericht(props.gram, spec.value) ? props.gram : null;
 });
 const bericht = computed(() => {
   if (vastgelegd.value) return verzondenBericht(vastgelegd.value);
@@ -88,7 +87,7 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
         size="sm"
         icon="check-circle-filled"
         :text="`Verzonden op ${longDate(bericht.verzonden.op)}${bericht.kanaal ? `, ${bericht.kanaal.naam.charAt(0).toLowerCase()}${bericht.kanaal.naam.slice(1)}` : ''}`"
-        :supporting-text="`Dit is het bericht zoals het is vastgelegd en verzonden; het wordt niet opnieuw opgebouwd. Hash ${bericht.verzonden.hash.slice(0, 12)}.${bericht.verzonden.vervangt ? ' Het vervangt een eerder verzonden bericht.' : ''}`"
+        :supporting-text="`Dit is het bericht zoals het is vastgelegd en verzonden; het wordt niet opnieuw opgebouwd. Hash ${kortHash(bericht.verzonden.hash)}.${bericht.verzonden.vervangt ? ' Het vervangt een eerder verzonden bericht.' : ''}`"
       ></nldd-banner>
       <nldd-banner
         v-else-if="bericht.status === 'concept'"
