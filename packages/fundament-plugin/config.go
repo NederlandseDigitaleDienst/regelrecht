@@ -10,9 +10,6 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
-// forkURL is the repository the chart comes from, and the default case.
-const forkURL = "https://code.digitaledienst.overheid.nl/regelrecht/fieldlab-2026.git"
-
 // The Let's Encrypt environments of the chart's Issuer (tls.acme).
 const (
 	acmeStaging    = "staging"
@@ -33,7 +30,10 @@ type pluginConfig struct {
 	// DefaultImage is the image repository of the RegelHet server. A
 	// RegelHet with a version runs <DefaultImage>:<version>.
 	DefaultImage string `env:"FUNP_DEFAULT_IMAGE" envDefault:"code.digitaledienst.overheid.nl/regelrecht/regelhet"`
-	// ChartRef is the branch or tag of the fork that the chart is read from.
+	// ChartRepo is the git repository, over https, that the chart is read
+	// from. The default is the fork of the fieldlab.
+	ChartRepo string `env:"FUNP_CHART_REPO" envDefault:"https://code.digitaledienst.overheid.nl/regelrecht/fieldlab-2026.git"`
+	// ChartRef is the branch or tag of ChartRepo that the chart is read from.
 	ChartRef string `env:"FUNP_CHART_REF" envDefault:"main"`
 	// ACME is the Let's Encrypt environment of the certificates.
 	ACME string `env:"FUNP_ACME" envDefault:"production"`
@@ -59,6 +59,9 @@ var gitRefPattern = regexp.MustCompile(`^[A-Za-z0-9._/][A-Za-z0-9._/-]*$`)
 var imageRepositoryPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)+$`)
 
 func (c pluginConfig) validate() error {
+	if err := validateHTTPS("CHART_REPO", c.ChartRepo); err != nil {
+		return err
+	}
 	if err := validateRef("CHART_REF", c.ChartRef); err != nil {
 		return err
 	}

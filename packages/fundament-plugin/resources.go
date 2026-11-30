@@ -258,7 +258,7 @@ func newObject(gvk schema.GroupVersionKind, owner client.Object, name string, sp
 }
 
 // newGitRepository builds the source of the chart for owner, a RegelHet or
-// an Organisatie: the fork at ChartRef, or, for one with a version, at that
+// an Organisatie: ChartRepo at ChartRef, or, for one with a version, at that
 // very commit, so the image and the chart that runs it come from one commit.
 // The ignore rules keep only the chart, so the artifact stays small in a large
 // repository.
@@ -268,7 +268,7 @@ func newGitRepository(owner client.Object, version string, cfg pluginConfig) *un
 		ref = map[string]any{"commit": version}
 	}
 	return newObject(gitRepositoryGVK, owner, sourceName(owner), map[string]any{
-		"url":      forkURL,
+		"url":      cfg.ChartRepo,
 		"ref":      ref,
 		"interval": fluxInterval,
 		"ignore":   "/*\n!/" + chartPath + "/\n",

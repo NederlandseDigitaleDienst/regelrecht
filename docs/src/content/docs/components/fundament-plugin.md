@@ -16,7 +16,8 @@ The Fundament plugin lets project members of a cluster run a [RegelHet](/compone
 |---|---|---|---|
 | `DOMAIN` | required | none | Base domain. A procedure with hostname `x` is served on `x.<domain>` for citizens and `x-medewerkers.<domain>` for employees. |
 | `DEFAULT_IMAGE` | advanced | `code.digitaledienst.overheid.nl/regelrecht/regelhet` | Image repository, used with a procedure's `version`. |
-| `CHART_REF` | advanced | `main` | Branch or tag of the repository the chart is read from. |
+| `CHART_REPO` | advanced | `https://code.digitaledienst.overheid.nl/regelrecht/fieldlab-2026.git` | The git repository, over https, that the chart is read from. |
+| `CHART_REF` | advanced | `main` | Branch or tag of `CHART_REPO` that the chart is read from. |
 | `ACME` | advanced | `production` | Let's Encrypt `production` or `staging`. A Keycloak of its own (`stable` or `test-keycloak`) works with production only. |
 
 Go reads and validates these in `packages/fundament-plugin/config.go`. The test `TestConfigSchemaMatchesPluginConfig` in `definition_test.go` fails when the schema and the Go struct drift apart.
@@ -87,7 +88,7 @@ A procedure goes from the wizard to pods in this order: the `RegelHet` object, t
 - **The snapshot.** The plugin copies the case once, at creation and after a change of `manifest` (`snapshot.go`, `snapshot.sh`). A Job named `<name>-snapshot-<hash>` clones one commit with the token, checks that the manifest and the directories it names are in the repository, and writes a tar.gz of those files to its log. The plugin reads the log, stores the archive in ConfigMaps (parts of at most 900 KiB, five at most) and deletes the Job. The chart unpacks the ConfigMaps into `/case`, so the pods need no token and no network access to git.
 - **A new snapshot on demand.** Any new value of the annotation `regelhet.regelrecht.nl/snapshot` takes one, for instance to pick up the latest commit of a branch. While a new copy is taken or fails, the release keeps running the old one; the old ConfigMaps go once the release runs the new ones.
 - **The token.** If the Secret carries `regelhet.regelrecht.nl/delete-after-snapshot: "true"`, the plugin deletes it after the copy. A later new snapshot needs a new Secret with the same name.
-- **GitRepository `<name>-chart`.** Fetches `charts/regelhet` from the fork, at `CHART_REF`. With a `version` the chart comes from that commit, so chart and image match.
+- **GitRepository `<name>-chart`.** Fetches `charts/regelhet` from `CHART_REPO`, at `CHART_REF`. With a `version` the chart comes from that commit, so chart and image match.
 - **HelmRelease `<name>`.** Installs the chart with the values from `chartValues`. Interval 10 minutes, timeout 3 minutes, three remediation retries on install and on upgrade.
 - **Ownership.** Everything carries an owner reference to the `RegelHet`. Deleting the procedure lets Flux remove the release, the database included. The one exception is the Keycloak Secret of stable mode, which the plugin deletes itself.
 

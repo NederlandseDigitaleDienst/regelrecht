@@ -35,6 +35,7 @@ func validConfig() pluginConfig {
 	return pluginConfig{
 		Domain:       "cluster.example.org",
 		DefaultImage: "registry.example.org/regelrecht/regelhet",
+		ChartRepo:    "https://git.example.org/regelrecht/regelrecht.git",
 		ChartRef:     "main",
 		ACME:         acmeStaging,
 	}
@@ -75,6 +76,8 @@ func TestConfigValidate(t *testing.T) {
 		"a domain that is no domain": func(c *pluginConfig) { c.Domain = "not a domain" },
 		"an image with a tag":        func(c *pluginConfig) { c.DefaultImage = "registry.example.org/regelhet:main" },
 		"a chart ref with dots":      func(c *pluginConfig) { c.ChartRef = "a..b" },
+		"a chart repo over http":     func(c *pluginConfig) { c.ChartRepo = "http://git.example.org/r.git" },
+		"a chart repo with a token":  func(c *pluginConfig) { c.ChartRepo = "https://x:token@git.example.org/r.git" },
 		"an unknown ACME":            func(c *pluginConfig) { c.ACME = "test" },
 	} {
 		cfg := validConfig()
@@ -94,7 +97,21 @@ func TestLoadConfigRequiresTheDomainOnly(t *testing.T) {
 	cfg, err := loadConfig()
 	require.NoError(t, err)
 	assert.Equal(t, "code.digitaledienst.overheid.nl/regelrecht/regelhet", cfg.DefaultImage)
+	assert.Equal(t, "https://code.digitaledienst.overheid.nl/regelrecht/fieldlab-2026.git", cfg.ChartRepo)
 	assert.Equal(t, acmeProduction, cfg.ACME)
+
+	t.Setenv("FUNP_CHART_REPO", "https://github.com/NederlandseDigitaleDienst/regelrecht.git")
+	cfg, err = loadConfig()
+	require.NoError(t, err)
+	assert.Equal(t, "https://github.com/NederlandseDigitaleDienst/regelrecht.git", cfg.ChartRepo)
+}
+
+func TestTheChartComesFromTheConfiguredRepository(t *testing.T) {
+	t.Parallel()
+	cfg := validConfig()
+	src := newGitRepository(newRegelHet("a", "a"), "", cfg)
+	url, _, _ := unstructured.NestedString(src.Object, "spec", "url")
+	assert.Equal(t, cfg.ChartRepo, url)
 }
 
 func TestHostsStayOneLabelUnderTheDomain(t *testing.T) {

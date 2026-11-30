@@ -96,7 +96,7 @@ For each RegelHet the plugin's controller first copies the case into the
 namespace (the snapshot, below), and then makes two Flux objects there, all
 owned by the RegelHet:
 
-1. a `GitRepository` named `<name>-chart` for this repository, kept to
+1. a `GitRepository` named `<name>-chart` for `CHART_REPO`, kept to
    `charts/regelhet` at `CHART_REF`;
 2. a `HelmRelease` named `<name>` that installs that chart with values from the
    spec, and the case from the snapshot.
@@ -638,7 +638,8 @@ object. The plugin reads each key as the `FUNP_<name>` environment variable.
 |---|---|---|---|
 | `DOMAIN` | yes | | the base domain, e.g. `cluster-a.fieldlab2026.nl` |
 | `DEFAULT_IMAGE` | no (advanced) | `code.digitaledienst.overheid.nl/regelrecht/regelhet` | image repository for a RegelHet with a version |
-| `CHART_REF` | no (advanced) | `main` | branch or tag of this repository that the chart is read from |
+| `CHART_REPO` | no (advanced) | `https://code.digitaledienst.overheid.nl/regelrecht/fieldlab-2026.git` | the git repository, over https, that the chart is read from |
+| `CHART_REF` | no (advanced) | `main` | branch or tag of `CHART_REPO` that the chart is read from |
 | `ACME` | no (advanced) | `production` | Let's Encrypt environment: `staging` or `production` |
 
 The chart supports stable mode with a Keycloak of its own (see

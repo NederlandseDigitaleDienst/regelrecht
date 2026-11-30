@@ -45,12 +45,20 @@ spec:
         Repository of the regelhet image, without a tag. A regelhet with a
         version runs <repository>:<version>; one without runs the build of
         main that the chart names.
+    - name: CHART_REPO
+      displayName: Chart repository
+      type: string
+      default: https://code.digitaledienst.overheid.nl/regelrecht/fieldlab-2026.git
+      advanced: true
+      description: >-
+        The git repository, over https, that the Helm chart is read from.
+        The default is the fork of the fieldlab.
     - name: CHART_REF
       displayName: Chart branch or tag
       type: string
       default: main
       advanced: true
-      description: Branch or tag of the regelrecht repository that the Helm chart is read from.
+      description: Branch or tag of the chart repository that the Helm chart is read from.
     - name: ACME
       displayName: Let's Encrypt environment
       type: enum
