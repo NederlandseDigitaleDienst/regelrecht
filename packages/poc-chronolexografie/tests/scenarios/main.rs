@@ -757,7 +757,12 @@ fn every_scenario_of_a_procedure_without_the_awb_plays_with_its_own_values() {
     let grams: Vec<regelrecht_cel::Gram> = speler::grammen(&kroniek)
         .map(|g| serde_json::from_value(g.clone()).unwrap())
         .collect();
-    let s = stand(&corpus.service().unwrap(), &grams).unwrap();
+    let s = stand(
+        &corpus.service().unwrap(),
+        &corpus.afleiding.indieningen,
+        &grams,
+    )
+    .unwrap();
     assert_eq!(s.herroepen.get(&id(&besluit)), Some(&id(&intrekking)));
     assert_eq!(
         s.antwoorden[&id(&aanvraag)],

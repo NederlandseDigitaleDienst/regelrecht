@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { besluitNaam, herroeping, herroepingTekst, indieningenTegen, isBesluit, ketens, onderVerzoeken, plat, termijn, waardeTekst, waarover } from './keten';
+import { besluitNaam, HERROEPEN_ZONDER_WOORD, herroeping, herroepingTekst, isBesluit, ketens, onderVerzoeken, plat, rechtsmiddelenTegen, termijn, waardeTekst, waarover } from './keten';
 import type { Casus, Gram, Stand } from './types';
 
 const casus: Casus = {
@@ -38,6 +38,7 @@ describe('the records of a chronicle', () => {
   const stand: Stand = {
     rollen: { a: 'indiening', b: 'besluit', c: 'indiening', d: 'vastlegging' },
     herroepen: { b: 'd' },
+    herroepen_woord: { b: 'Vernietigd' },
     antwoorden: {},
   };
 
@@ -45,7 +46,7 @@ describe('the records of a chronicle', () => {
     expect([aanvraag, besluit, bezwaar, advies].map((g) => isBesluit(g, stand))).toEqual([false, true, false, false]);
   });
 
-  it('name a decision a recorded fact revoked annulled, one a decision revoked revoked', () => {
+  it('name a revoked decision by the word the server gives from the text layer', () => {
     const afschrift = { ...gram('d', 'EXECUTOGRAM', 'awb#8:79', 'b'), fact: 'afschrift_van_de_uitspraak', received: { from: 'rechtbank', id: 'u' } };
     const h = herroeping('b', stand, [aanvraag, besluit, bezwaar, afschrift]);
     expect(h?.gram?.id).toBe('d');
@@ -53,7 +54,8 @@ describe('the records of a chronicle', () => {
     expect(herroepingTekst(h!, casus, stand)).toBe('Vernietigd door Rechtbank Voorbeeld (afschrift van de uitspraak van 13 oktober 2026)');
     // Revoked whether or not the revoking record is in the list at hand.
     expect(herroeping('b', stand, [])).toEqual({ door: 'd', gram: undefined, woord: 'Vernietigd' });
-    expect(herroeping('b', { ...stand, rollen: { ...stand.rollen, d: 'besluit' } }, [])?.woord).toBe('Herroepen');
+    // Without a word for the condition it was revoked under, a neutral one.
+    expect(herroeping('b', { ...stand, herroepen_woord: {} }, [])?.woord).toBe(HERROEPEN_ZONDER_WOORD);
     expect(herroeping('a', stand, [aanvraag])).toBeUndefined();
   });
 
@@ -130,48 +132,13 @@ describe('the records of a chronicle', () => {
   });
 });
 
-describe('indieningenTegen', () => {
-  it('offers against a decision what refers to one and the same cell decides on', () => {
-    expect(indieningenTegen(besluit, casus).map((i) => i.soort)).toEqual(['BEZWAAR']);
-  });
-
-  it('takes the kind of an application from the case, whatever it is called', () => {
-    const anders: Casus = {
-      ...casus,
-      indieningen: [
-        ...casus.indieningen.map((i) => (i.soort === 'AANVRAAG' ? { ...i, soort: 'VERZOEK' } : i)),
-        { artikel: 'verordening#2', besluit: 'verordening#2', cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', soort: 'VERZOEK' },
-      ],
-    };
-    expect(indieningenTegen(besluit, anders).map((i) => i.soort)).toEqual(['BEZWAAR']);
-  });
-
-  it('offers nothing when the case names no submission of its own article', () => {
-    expect(indieningenTegen(besluit, { ...casus, artikel: 'wet#9' })).toEqual([]);
-  });
-
-  it('offers an appeal to the court against the decision on an objection, and no second objection', () => {
-    const opBezwaar = gram('e', 'BESCHIKKING', 'awb#7:11', 'c');
-    expect(indieningenTegen(opBezwaar, casus).map((i) => i.soort)).toEqual(['BEROEP']);
-  });
-
-  it('offers against the decision on an objection what every other cell decides on', () => {
-    // A case with a second outside cell that decides on a submission: it is
-    // offered too, as the rule says; nothing in the case data has one yet.
-    const tweeHoven: Casus = {
-      ...casus,
-      indieningen: [
-        ...casus.indieningen,
-        { artikel: 'wet#9', besluit: 'wet#9', cel: 'hof', cel_naam: 'Hof Voorbeeld', soort: 'HOGER_BEROEP' },
-      ],
-    };
-    const opBezwaar = gram('e', 'BESCHIKKING', 'awb#7:11', 'c');
-    expect(indieningenTegen(opBezwaar, tweeHoven).map((i) => i.soort)).toEqual(['BEROEP', 'HOGER_BEROEP']);
-  });
-
-  it("offers nothing against the court's ruling", () => {
-    const uitspraak = { ...gram('g', 'UITSPRAAK', 'awb#8:70', 'f'), recording_actor: 'rechtbank' };
-    expect(indieningenTegen(uitspraak, casus)).toEqual([]);
+describe('rechtsmiddelenTegen', () => {
+  it('reads what the server derived from the law, and nothing for a decision it names nothing for', () => {
+    const bezwaar = { artikel: 'awb#7:11', soort: 'BEZWAAR', cel: 'gemeente', termijneinde: '2026-11-24' };
+    const stand = { rechtsmiddelen: { b: [bezwaar] } };
+    expect(rechtsmiddelenTegen('b', stand)).toEqual([bezwaar]);
+    expect(rechtsmiddelenTegen('g', stand)).toEqual([]);
+    expect(rechtsmiddelenTegen('b', {})).toEqual([]);
   });
 });
 
@@ -202,16 +169,16 @@ describe('besluitNaam', () => {
 });
 
 describe('termijn', () => {
-  const metTermijn = { ...besluit, outputs: { verleend: false, termijn_einddatum: '2026-11-24' } };
+  const middelen = [{ artikel: 'awb#7:11', soort: 'BEZWAAR', cel: 'gemeente', termijneinde: '2026-11-24' }];
 
-  it('gives the last day of the field the form names, and whether it has passed, by the clock', () => {
-    expect(termijn(metTermijn, '2026-11-24', 'termijn_einddatum')).toEqual({ einde: '2026-11-24', voorbij: false });
-    expect(termijn(metTermijn, '2026-11-25', 'termijn_einddatum')).toEqual({ einde: '2026-11-24', voorbij: true });
+  it('gives the last day the server read from the decision, and whether it has passed, by the clock', () => {
+    expect(termijn(middelen, '2026-11-24')).toEqual({ einde: '2026-11-24', voorbij: false });
+    expect(termijn(middelen, '2026-11-25')).toEqual({ einde: '2026-11-24', voorbij: true });
   });
 
-  it('gives nothing for a decision that names no deadline, or a form that names no field for it', () => {
-    expect(termijn(besluit, '2026-11-25', 'termijn_einddatum')).toBeNull();
-    expect(termijn(metTermijn, '2026-11-25', null)).toBeNull();
+  it('gives nothing when the decision names no deadline', () => {
+    expect(termijn([{ artikel: 'awb#7:11', soort: 'BEZWAAR', cel: 'gemeente' }], '2026-11-25')).toBeNull();
+    expect(termijn([], '2026-11-25')).toBeNull();
   });
 });
 

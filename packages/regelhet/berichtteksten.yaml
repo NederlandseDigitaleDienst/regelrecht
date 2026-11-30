@@ -46,6 +46,14 @@ bijlagen:
     kop_geldig: Geldig tot en met
     cel_geldig: '{geldig_tot}'
 
+# Hoe een bericht en een scherm een herroepen besluit noemen, per voorwaarde
+# waaronder de wet het herroept (de `when` van het effect in het regelwerk):
+# de beslissing op bezwaar herroept het (Awb 7:11, tweede lid), de ontvangen
+# uitspraak vernietigt het (Awb 8:72).
+herroeping:
+  bestreden_besluit_herroepen: Herroepen
+  rechtsgevolgen_vernietigd: Vernietigd
+
 zinnen:
   bezwaarzin: ', dus uiterlijk op {bezwaardag}'
   beslisdagzin: ' Wij beslissen uiterlijk op {beslisdag}.'

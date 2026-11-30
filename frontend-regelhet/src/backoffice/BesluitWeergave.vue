@@ -21,7 +21,7 @@ import { berichtsoortVoor, verzendingenVan } from '../gedeeld/bericht';
 import { heeftGronden } from '../gedeeld/waarom';
 import Gegevens from '../gedeeld/Gegevens.vue';
 import { artikelNaam } from '../gedeeld/keten';
-import type { Casus, Gram, Vormen, Waarom } from '../gedeeld/types';
+import type { Casus, Gram, Rechtsmiddel, Vormen, Waarom } from '../gedeeld/types';
 import VolledigeKeten from '../gedeeld/VolledigeKeten.vue';
 import WaaromLijst from '../gedeeld/WaaromLijst.vue';
 
@@ -39,6 +39,8 @@ const props = withDefaults(defineProps<{
   niveau?: number;
   /** The records the pane has, to find the submission the decision answers for the message. */
   grammen?: Gram[];
+  /** What the law allows against the decision, as the server derived it (`Stand.rechtsmiddelen`). */
+  rechtsmiddelen?: Rechtsmiddel[];
 }>(), { niveau: 4, toegewezen: undefined });
 
 const emit = defineEmits<{ verzonden: [] }>();
@@ -110,6 +112,7 @@ const brief = ref(false);
         :vormen="vormen"
         :waarom="waarom"
         :cel-naam="celNaam"
+        :rechtsmiddelen="rechtsmiddelen"
         @verzonden="emit('verzonden')"
       />
       <template v-if="heeftBrief">
@@ -131,6 +134,7 @@ const brief = ref(false);
                   :waarom="waarom"
                   :afzender="celNaam(gram.recording_actor)"
                   :cel-naam="celNaam"
+                  :rechtsmiddelen="rechtsmiddelen"
                   :verzonden="verzonden"
                   weergave="medewerker"
                 />

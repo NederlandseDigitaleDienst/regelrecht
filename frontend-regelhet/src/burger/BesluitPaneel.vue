@@ -3,7 +3,7 @@
 // (DossierView.vue), whose back button returns to it: what came out, why, and the submissions the citizen can
 // make against it: an objection against a decision on an application, an
 // appeal to the court against the decision on that objection. Which those
-// are follows from the case (keten.ts `indieningenTegen`).
+// are, and until when, the server reads from the law (`stand.rechtsmiddelen`).
 // Its fields come from the law, without what the decision already holds.
 // Whether the decision still holds comes from the server (`stand`): one a
 // later record revoked is marked as such, and one that took a new decision
@@ -24,15 +24,15 @@ import {
   celNaam,
   herroeping as herroepingVan,
   herroepingTekst,
-  indieningenTegen,
   isBesluit,
   nieuwBesluitVan,
+  rechtsmiddelenTegen,
   termijn,
   toegewezen,
 } from '../gedeeld/keten';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import { useSchermtitel } from '../gedeeld/schil';
-import type { Casus, CasusIndiening, Gram, Stand, Vormen, Waarom } from '../gedeeld/types';
+import type { Casus, Gram, Rechtsmiddel, Stand, Vormen, Waarom } from '../gedeeld/types';
 import WaaromLijst from '../gedeeld/WaaromLijst.vue';
 import { burgerApi } from './api';
 
@@ -52,12 +52,12 @@ const besluit = computed(() => {
   const g = props.dossier.find((x) => x.id === props.id);
   return g && isBesluit(g, props.stand) ? g : null;
 });
-/** The field of a submission against the decision that holds its deadline, as the server derives it from the law. */
+/** The field of a submission against the decision that holds its deadline, for what the UI spec says of it. */
 const termijnveld = computed(
   () => tegen.value.map((i) => props.vormen?.indieningen[i.artikel]?.termijn).find(Boolean) ?? null,
 );
 /** The deadline to object or appeal, by the test clock or the real day (`casus.vandaag`). */
-const deadline = computed(() => (besluit.value ? termijn(besluit.value, props.casus.vandaag, termijnveld.value) : null));
+const deadline = computed(() => termijn(tegen.value, props.casus.vandaag));
 /** What the UI spec says of a late submission, under the field of the deadline. */
 const teLaat = computed(() => (termijnveld.value ? props.vormen?.teksten?.[termijnveld.value]?.help ?? '' : ''));
 /** What the citizen can file against it, in words: `bezwaar`, or `bezwaar of beroep`. */
@@ -76,7 +76,7 @@ const herroeping = computed(() => {
 /** The new decision this decision took in the place of the one it revoked, while it holds. */
 const nieuw = computed(() => (besluit.value ? nieuwBesluitVan(besluit.value.id, props.stand) : undefined));
 const nieuwUitkomst = computed(() => (nieuw.value ? toegewezen(nieuw.value, props.casus) : undefined));
-const tegen = computed(() => (besluit.value ? indieningenTegen(besluit.value, props.casus) : []));
+const tegen = computed(() => (besluit.value ? rechtsmiddelenTegen(besluit.value.id, props.stand) : []));
 
 watch(
   besluit,
@@ -95,7 +95,7 @@ watch(
 
 // The submission against this decision the sheet holds, with its fields and values.
 const open = ref(false);
-const keuze = ref<CasusIndiening | null>(null);
+const keuze = ref<Rechtsmiddel | null>(null);
 const waarden = ref<Record<string, unknown>>({});
 const melding = ref('');
 const bezig = ref(false);
@@ -104,9 +104,9 @@ const velden = computed(() => {
   const vorm = keuze.value && props.vormen?.indieningen[keuze.value.artikel];
   return vorm && besluit.value ? tegenBesluitVelden(vorm, besluit.value, props.vormen?.teksten) : [];
 });
-const soortNaam = (i: CasusIndiening) => hoofdletter(i.soort.toLowerCase());
+const soortNaam = (i: Rechtsmiddel) => hoofdletter(i.soort.toLowerCase());
 
-function start(i: CasusIndiening) {
+function start(i: Rechtsmiddel) {
   keuze.value = i;
   melding.value = '';
   sleutel = nieuweSleutel();
@@ -191,6 +191,7 @@ async function indienen() {
           :waarom="waarom"
           :afzender="naamVanCel(besluit.recording_actor)"
           :cel-naam="naamVanCel"
+          :rechtsmiddelen="tegen"
           weergave="burger"
         />
         <nldd-spacer size="24"></nldd-spacer>

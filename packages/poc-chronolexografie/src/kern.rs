@@ -1267,7 +1267,7 @@ pub fn systeemvelden(
 /// of the period. A submission against a decision takes that field from the
 /// decision, so a screen reads the deadline of a decision from it. `None`
 /// when the law names no moment, or not exactly one such date.
-fn termijnveld(vorm: &shape::Shape) -> Option<&str> {
+pub(crate) fn termijnveld(vorm: &shape::Shape) -> Option<&str> {
     let moment = vorm.moment.as_ref()?;
     let mut velden = vorm.fields.iter().filter(|f| {
         f.type_ == ParameterType::Date
@@ -7258,7 +7258,7 @@ mod tests {
         let mut cell = corpus.cell().unwrap();
         let voorbeeld = &corpus.casus.voorbeeld;
         let app = aanvragen(&corpus, &mut cell, &voorbeeld.aanvraag, day("2026-10-14")).unwrap();
-        let s = stand(&service, cell.grams()).unwrap();
+        let s = stand(&service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
         assert_eq!(s.antwoorden[&app.id], Antwoord::Open);
         assert_eq!(s.open(cell.grams()).len(), 1);
         let geweigerd = besluiten(
@@ -7280,13 +7280,32 @@ mod tests {
         )
         .unwrap();
         let op_bezwaar = ongegrond["beslissing"]["id"].as_str().unwrap().to_string();
-        let s = stand(&service, cell.grams()).unwrap();
+        let s = stand(&service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
         assert!(s.is(&app.id, Rol::Indiening) && s.is(&bezwaar.id, Rol::Indiening));
         assert!(s.is(&geweigerd.id, Rol::Besluit) && s.is(&op_bezwaar, Rol::Besluit));
         let besloten = |id: &str| Antwoord::Besloten { besluit: id.into() };
         assert_eq!(s.antwoorden[&app.id], besloten(&geweigerd.id));
         assert_eq!(s.antwoorden[&bezwaar.id], besloten(&op_bezwaar));
         assert!(s.open(cell.grams()).is_empty());
+        // What the law allows against each decision: an objection against
+        // the refusal (Awb 7:11 refuses one against a decision taken on an
+        // objection), an appeal against the decision on the objection (8:70
+        // requires one), each with the cell that decides on it.
+        let soorten = |id: &str| -> Vec<(String, String)> {
+            s.rechtsmiddelen
+                .get(id)
+                .into_iter()
+                .flatten()
+                .map(|r| (r.soort.clone(), r.cel.clone()))
+                .collect()
+        };
+        assert_eq!(
+            soorten(&geweigerd.id),
+            [("BEZWAAR".to_string(), corpus.casus.cel.clone())]
+        );
+        assert_eq!(soorten(&op_bezwaar).len(), 1);
+        assert_eq!(soorten(&op_bezwaar)[0].0, "BEROEP");
+        assert_ne!(soorten(&op_bezwaar)[0].1, corpus.casus.cel);
 
         let mut velden = voorbeeld.beroep.clone();
         velden.insert(
@@ -7295,7 +7314,12 @@ mod tests {
         );
         let ingesteld =
             beroep_instellen(&corpus, &mut cell, &op_bezwaar, &velden, day("2026-12-01")).unwrap();
-        let s = stand(&service, rechtbank(&cell).grams()).unwrap();
+        let s = stand(
+            &service,
+            &corpus.afleiding.indieningen,
+            rechtbank(&cell).grams(),
+        )
+        .unwrap();
         assert_eq!(s.antwoorden[&ingesteld.id], Antwoord::Open);
         let gedaan = uitspraak_doen(
             &corpus,
@@ -7306,15 +7330,28 @@ mod tests {
         )
         .unwrap();
         let uitspraak = gedaan["uitspraak"]["id"].as_str().unwrap();
-        let s = stand(&service, rechtbank(&cell).grams()).unwrap();
+        let s = stand(
+            &service,
+            &corpus.afleiding.indieningen,
+            rechtbank(&cell).grams(),
+        )
+        .unwrap();
         assert_eq!(s.antwoorden[&ingesteld.id], besloten(uitspraak));
+        // Against the court's ruling the case allows nothing: no submission
+        // of its regelwerken contests it.
+        assert!(!s.rechtsmiddelen.contains_key(uitspraak));
         let ontvangst = toezenden(&corpus, &mut cell, uitspraak, day("2027-01-11")).unwrap();
 
         // The receipt annuls the decision on the objection: the objection
         // waits again, after the receipt, and the refusal stands again.
-        let s = stand(&service, cell.grams()).unwrap();
+        let s = stand(&service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
         assert!(s.is(&ontvangst.id, Rol::Vastlegging));
         assert_eq!(s.herroepen.get(&op_bezwaar), Some(&ontvangst.id));
+        // Under the condition of the law that revoked it, which a text layer names.
+        assert_eq!(
+            s.herroepen_wegens.get(&op_bezwaar).map(String::as_str),
+            Some("rechtsgevolgen_vernietigd")
+        );
         assert_eq!(
             s.antwoorden[&bezwaar.id],
             Antwoord::Vervallen {
@@ -7343,7 +7380,7 @@ mod tests {
         )
         .unwrap();
         let tweede = opnieuw["beslissing"]["id"].as_str().unwrap();
-        let s = stand(&service, cell.grams()).unwrap();
+        let s = stand(&service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
         assert_eq!(s.antwoorden[&bezwaar.id], besloten(tweede));
         let Antwoord::InDePlaats {
             besluit,

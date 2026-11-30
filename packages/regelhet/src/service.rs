@@ -1630,7 +1630,8 @@ impl Service {
         let grams = stored.into_grams();
         let corpus = Arc::clone(&self.corpus);
         let (grams, stand) = blocking(move || {
-            let stand = stand::stand(&corpus.service()?, &grams)?;
+            let stand = stand::stand(&corpus.service()?, &corpus.afleiding.indieningen, &grams)?
+                .met_woorden(&corpus.berichten.herroepingswoorden());
             Ok((grams, stand))
         })
         .await?;
@@ -1771,10 +1772,7 @@ impl Service {
         // record of an external party that did not reach the dossier.
         let mut stand = Stand::default();
         for s in stands {
-            let s = s.binnen(|id| ids.contains(id));
-            stand.rollen.extend(s.rollen);
-            stand.herroepen.extend(s.herroepen);
-            stand.antwoorden.extend(s.antwoorden);
+            stand.neem_op(s.binnen(|id| ids.contains(id)));
         }
         Ok((Dossier { grams }, stand))
     }
@@ -1960,9 +1958,12 @@ impl Service {
 /// order.
 fn stands_of(corpus: &Corpus, chronicles: &[Vec<Gram>]) -> Result<Vec<Stand>, ServiceError> {
     let service = corpus.service()?;
+    let woorden = corpus.berichten.herroepingswoorden();
     chronicles
         .iter()
-        .map(|grams| Ok(stand::stand(&service, grams)?))
+        .map(|grams| {
+            Ok(stand::stand(&service, &corpus.afleiding.indieningen, grams)?.met_woorden(&woorden))
+        })
         .collect()
 }
 

@@ -29,7 +29,9 @@ use regelrecht_law_model::ArticleBasedLaw;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::casus::Indiening;
 use crate::kern::{Result, in_de_plaats};
+use crate::rechtsmiddel::{self, Rechtsmiddel};
 
 /// What a record is in the process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -114,8 +116,23 @@ pub struct Stand {
     pub rollen: BTreeMap<String, Rol>,
     /// Per revoked record, by id: the last record that revoked it.
     pub herroepen: BTreeMap<String, String>,
+    /// Per revoked record, by id: the condition under which the effect that
+    /// revoked it held (its `when`, such as `bestreden_besluit_herroepen` or
+    /// `rechtsgevolgen_vernietigd`), where the law gives one. A screen names
+    /// the revocation by it, in the words of its text layer.
+    pub herroepen_wegens: BTreeMap<String, String>,
+    /// Per revoked record, by id: the word the text layer of the source
+    /// gives its condition (`herroeping` in `berichtteksten.yaml`), such as
+    /// "Vernietigd" ([`Stand::met_woorden`]). Empty without a text layer.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub herroepen_woord: BTreeMap<String, String>,
     /// Per submission, by id: what answers it now.
     pub antwoorden: BTreeMap<String, Antwoord>,
+    /// Per decision, by id: the submissions the law allows against it, with
+    /// the cell that decides on each and the last day where the decision
+    /// gives one ([`crate::rechtsmiddel::tegen`]). A decision against which
+    /// nothing can be made is not in it.
+    pub rechtsmiddelen: BTreeMap<String, Vec<Rechtsmiddel>>,
 }
 
 /// A submission that waits for a decision ([`Stand::open`]).
@@ -145,6 +162,20 @@ impl Stand {
                 .into_iter()
                 .filter(|(id, _)| zichtbaar(id))
                 .collect(),
+            herroepen_wegens: self
+                .herroepen_wegens
+                .into_iter()
+                .filter(|(id, _)| {
+                    zichtbaar(id) && self.herroepen.get(id).is_some_and(|door| zichtbaar(door))
+                })
+                .collect(),
+            herroepen_woord: self
+                .herroepen_woord
+                .into_iter()
+                .filter(|(id, _)| {
+                    zichtbaar(id) && self.herroepen.get(id).is_some_and(|door| zichtbaar(door))
+                })
+                .collect(),
             herroepen: self
                 .herroepen
                 .into_iter()
@@ -155,7 +186,35 @@ impl Stand {
                 .into_iter()
                 .filter(|(id, a)| zichtbaar(id) && a.ids().all(&zichtbaar))
                 .collect(),
+            rechtsmiddelen: self
+                .rechtsmiddelen
+                .into_iter()
+                .filter(|(id, _)| zichtbaar(id))
+                .collect(),
         }
+    }
+
+    /// Takes in what `ander`, the standing of another chronicle, says: of a
+    /// record both name, what `ander` says.
+    pub fn neem_op(&mut self, ander: Self) {
+        self.rollen.extend(ander.rollen);
+        self.herroepen.extend(ander.herroepen);
+        self.herroepen_wegens.extend(ander.herroepen_wegens);
+        self.herroepen_woord.extend(ander.herroepen_woord);
+        self.antwoorden.extend(ander.antwoorden);
+        self.rechtsmiddelen.extend(ander.rechtsmiddelen);
+    }
+
+    /// This standing with per revoked record the word `woorden` gives the
+    /// condition it was revoked under ([`Stand::herroepen_woord`]).
+    #[must_use]
+    pub fn met_woorden(mut self, woorden: &BTreeMap<String, String>) -> Self {
+        self.herroepen_woord = self
+            .herroepen_wegens
+            .iter()
+            .filter_map(|(id, when)| Some((id.clone(), woorden.get(when)?.clone())))
+            .collect();
+        self
     }
 
     /// Whether the record `id` is of the role `rol`.
@@ -239,11 +298,15 @@ pub fn is_besluit(service: &LawExecutionService, gram: &Gram) -> Result<bool> {
 }
 
 /// The ids of the records the effects of `gram` revoke, as its article gives
-/// them and when their `when` holds: a decision revokes the record a field
-/// of it names, a fact the record it refers to. An effect whose condition or
-/// target the record does not hold revokes nothing here; the cell refused
-/// such a record when it was recorded.
-fn revokes<'g>(service: &LawExecutionService, gram: &'g Gram, rol: Rol) -> Result<Vec<&'g str>> {
+/// them and when their `when` holds, each with that `when`: a decision
+/// revokes the record a field of it names, a fact the record it refers to.
+/// An effect whose condition or target the record does not hold revokes
+/// nothing here; the cell refused such a record when it was recorded.
+fn revokes<'g>(
+    service: &LawExecutionService,
+    gram: &'g Gram,
+    rol: Rol,
+) -> Result<Vec<(&'g str, Option<String>)>> {
     let (law, article) = law_of(service, gram)?;
     let Some(article) = law.and_then(|l| l.find_article_by_number(article)) else {
         return Ok(Vec::new());
@@ -264,7 +327,7 @@ fn revokes<'g>(service: &LawExecutionService, gram: &'g Gram, rol: Rol) -> Resul
             effects
                 .iter()
                 .filter(|e| holds(&e.when, &gram.fields))
-                .filter_map(|_| gram.refers_to.as_deref())
+                .filter_map(|e| Some((gram.refers_to.as_deref()?, e.when.clone())))
                 .collect()
         }
         Rol::Besluit => {
@@ -276,7 +339,10 @@ fn revokes<'g>(service: &LawExecutionService, gram: &'g Gram, rol: Rol) -> Resul
             effects
                 .iter()
                 .filter(|e| holds(&e.when, &gram.outputs))
-                .filter_map(|e| gram.fields.get(&e.parameter).and_then(Value::as_str))
+                .filter_map(|e| {
+                    let target = gram.fields.get(&e.parameter).and_then(Value::as_str)?;
+                    Some((target, e.when.clone()))
+                })
                 .collect()
         }
     };
@@ -327,12 +393,17 @@ fn in_plaats_van(
 }
 
 /// What the chronicle `grams` of one cell says about the process ([`Stand`]),
-/// under the law in `service`.
+/// under the law in `service`, with the submissions of the case
+/// `indieningen` for what can be made against each decision.
 ///
 /// # Errors
 ///
 /// When a record names no article in its basis.
-pub fn stand(service: &LawExecutionService, grams: &[Gram]) -> Result<Stand> {
+pub fn stand(
+    service: &LawExecutionService,
+    indieningen: &[Indiening],
+    grams: &[Gram],
+) -> Result<Stand> {
     let mut rollen = BTreeMap::new();
     for g in grams {
         rollen.insert(g.id.clone(), rol(service, g)?);
@@ -353,15 +424,17 @@ pub fn stand(service: &LawExecutionService, grams: &[Gram]) -> Result<Stand> {
 
     // From the last record back: a record already revoked revokes nothing.
     let mut herroepen: BTreeMap<String, String> = BTreeMap::new();
+    let mut herroepen_wegens: BTreeMap<String, String> = BTreeMap::new();
     for (i, gram) in grams.iter().enumerate().rev() {
         if herroepen.contains_key(&gram.id) {
             continue;
         }
-        for target in revokes(service, gram, rol_van(gram))? {
-            if positie.get(target).is_some_and(|p| *p < i) {
-                herroepen
-                    .entry(target.to_string())
-                    .or_insert_with(|| gram.id.clone());
+        for (target, when) in revokes(service, gram, rol_van(gram))? {
+            if positie.get(target).is_some_and(|p| *p < i) && !herroepen.contains_key(target) {
+                herroepen.insert(target.to_string(), gram.id.clone());
+                if let Some(when) = when {
+                    herroepen_wegens.insert(target.to_string(), when);
+                }
             }
         }
     }
@@ -392,10 +465,15 @@ pub fn stand(service: &LawExecutionService, grams: &[Gram]) -> Result<Stand> {
         };
         antwoorden.insert(stuk.id.clone(), antwoord);
     }
+    let rechtsmiddelen =
+        rechtsmiddel::tegen(service, indieningen, grams, |g| rol_van(g) == Rol::Besluit)?;
     Ok(Stand {
         rollen,
         herroepen,
+        herroepen_wegens,
+        herroepen_woord: BTreeMap::new(),
         antwoorden,
+        rechtsmiddelen,
     })
 }
 
@@ -442,6 +520,8 @@ mod tests {
                 ("x".into(), Rol::Vastlegging),
             ]),
             herroepen: BTreeMap::from([("b".into(), "x".into())]),
+            herroepen_wegens: BTreeMap::from([("b".into(), "vernietigd".into())]),
+            herroepen_woord: BTreeMap::from([("b".into(), "Vernietigd".into())]),
             antwoorden: BTreeMap::from([
                 (
                     "a".into(),
@@ -453,11 +533,14 @@ mod tests {
                 ),
                 ("c".into(), Antwoord::Open),
             ]),
+            rechtsmiddelen: BTreeMap::new(),
         };
         let mijn = ["a", "b"];
         let gezien = stand.binnen(|id| mijn.contains(&id));
         assert_eq!(gezien.rollen.keys().collect::<Vec<_>>(), ["a", "b"]);
         assert!(gezien.herroepen.is_empty());
+        assert!(gezien.herroepen_wegens.is_empty());
+        assert!(gezien.herroepen_woord.is_empty());
         assert!(gezien.antwoorden.is_empty());
     }
 }

@@ -84,6 +84,7 @@ mod tests {
             besluit: besluit.into(),
             cel: "rechtbank".into(),
             ontvangst: ontvangst.map(str::to_string),
+            bestreden: None,
         }
     }
 

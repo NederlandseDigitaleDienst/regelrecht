@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::kern::Result;
+use crate::rechtsmiddel::Bestreden;
 
 /// One case, as its file under `casussen/` writes it. The file name is its
 /// id.
@@ -1340,6 +1341,24 @@ pub struct Indiening {
     /// (`<law>#<article>#<fact>`), when the law requires one whose
     /// parameters a copy holds ([`ontvangst`]).
     pub ontvangst: Option<String>,
+    /// For a submission against a decision: what the article that decides
+    /// on it requires of the decision it contests
+    /// ([`crate::rechtsmiddel::Bestreden`]). `None` for an application.
+    pub bestreden: Option<Bestreden>,
+}
+
+/// What the article `besluit` (`<law>#<article>`), which decides on a
+/// submission, requires of the decision that submission contests
+/// ([`Bestreden::van`]), in the newest version of its law.
+fn bestreden(regelwerken: &Regelwerken, besluit: &str) -> Option<Bestreden> {
+    let (law_id, number) = besluit.split_once('#')?;
+    let law = regelwerken.get(law_id)?.nieuwste();
+    let article = law.find_article_by_number(number)?;
+    let eigen = article
+        .machine_readable
+        .as_ref()
+        .is_some_and(|mr| mr.competent_authority.is_some());
+    Bestreden::van(article, eigen)
 }
 
 /// An article whose decision a cell of the case takes ex officio: no
@@ -1523,6 +1542,7 @@ fn indieningen(
         besluit: besluit.to_string(),
         cel: eigen.recording_actor().to_string(),
         ontvangst: None,
+        bestreden: bestreden(regelwerken, besluit),
     }];
     for (artikel, soort, gevraagd) in gevestigd.into_iter().filter(|x| *x != aanvraag) {
         let Some(cel) = beslissende_cel(regelwerken, &casus.id, &gevraagd, cells)? else {
@@ -1533,12 +1553,14 @@ fn indieningen(
         } else {
             ontvangst(regelwerken, &casus.id, gevonden, &gevraagd)?
         };
+        let bestreden = bestreden(regelwerken, &gevraagd);
         uit.push(Indiening {
             artikel,
             soort,
             besluit: gevraagd,
             cel: cel.recording_actor().to_string(),
             ontvangst,
+            bestreden,
         });
     }
     Ok(uit)

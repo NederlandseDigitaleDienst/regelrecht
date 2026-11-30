@@ -12,7 +12,7 @@ import {
   wetNaam,
 } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from './datum';
-import type { BesluitInDePlaats, Casus, Gram, Rol, Stand, Stukantwoord, VerzoekInDossier } from './types';
+import type { BesluitInDePlaats, Casus, Gram, Rechtsmiddel, Rol, Stand, Stukantwoord, VerzoekInDossier } from './types';
 
 /** What `g` is, as the server's `stand` says; undefined for a record it does not cover. */
 export const rolVan = (g: Gram, stand: Pick<Stand, 'rollen'>): Rol | undefined => stand.rollen[g.id];
@@ -36,11 +36,15 @@ export interface Herroeping {
   /** That record, when it is in the list at hand. */
   gram?: Gram;
   /**
-   * Annulled when a recorded fact revoked it, such as the receipt of a
-   * court's judgment; revoked when a decision of the authority did.
+   * What became of it in one word, as the text layer of the source names the
+   * condition the law revoked it under (`stand.herroepen_woord`), such as
+   * `Vernietigd` for an annulment by a court. Without one, a neutral word.
    */
-  woord: 'Vernietigd' | 'Herroepen';
+  woord: string;
 }
+
+/** The word for a revoked record whose condition the text layer gives no word. */
+export const HERROEPEN_ZONDER_WOORD = 'Niet meer geldig';
 
 /** Whether and by what the record `id` was revoked, as the server's `stand` says. */
 export function herroeping(id: string, stand: Stand, grammen: Gram[]): Herroeping | undefined {
@@ -49,7 +53,7 @@ export function herroeping(id: string, stand: Stand, grammen: Gram[]): Herroepin
   return {
     door,
     gram: grammen.find((g) => g.id === door),
-    woord: stand.rollen[door] === 'vastlegging' ? 'Vernietigd' : 'Herroepen',
+    woord: stand.herroepen_woord?.[id] ?? HERROEPEN_ZONDER_WOORD,
   };
 }
 
@@ -146,27 +150,12 @@ export function ketens(grammen: Gram[], onder: Record<string, string> = {}): Kno
 }
 
 /**
- * The submissions a person can make against the decision `besluit`, in the
- * order the Awb sets: against a decision on an application, what the same
- * cell decides on (an objection); against the decision of the case's own
- * cell on such a submission, what another cell decides on (an appeal to a
- * court). Against anything else, such as the court's ruling, nothing: a
- * further step is not in any case yet. An application refers to no
- * decision, so it is never offered.
+ * The submissions the law allows against the decision `id`, as the server
+ * reads them from the law (`Stand.rechtsmiddelen`): none for a decision
+ * against which nothing can be made.
  */
-export function indieningenTegen(besluit: Gram, casus: Casus): Casus['indieningen'] {
-  // An application of any article is of the kind of the case's own application.
-  // A case that names no submission of its own article gives no way to tell an
-  // application from the rest, so nothing is offered.
-  const aanvraag = casus.indieningen.find((i) => i.artikel === casus.artikel)?.soort;
-  if (!aanvraag) return [];
-  const tegenBesluit = casus.indieningen.filter((i) => i.soort !== aanvraag);
-  const hier = tegenBesluit.filter((i) => i.cel === besluit.recording_actor);
-  const opAanvraag = casus.indieningen.some((i) => i.soort === aanvraag && i.besluit === besluit.basis);
-  if (opAanvraag) return hier;
-  const opBezwaar = besluit.recording_actor === casus.cel && hier.some((i) => i.besluit === besluit.basis);
-  return opBezwaar ? tegenBesluit.filter((i) => i.cel !== besluit.recording_actor) : [];
-}
+export const rechtsmiddelenTegen = (id: string, stand: Pick<Stand, 'rechtsmiddelen'>): Rechtsmiddel[] =>
+  stand.rechtsmiddelen?.[id] ?? [];
 
 /** Whether `v` is the id of a record, which the chronicles give out as a UUID. */
 function isRecordId(v: string): boolean {
@@ -220,21 +209,15 @@ export function omschrijving(g: Gram, casus: Casus, rol: Rol | undefined): strin
 }
 
 /**
- * The deadline of decision `besluit` on day `vandaag` for a submission
- * against it: its last day, and whether that has passed. `veld` is the field
- * of that submission that holds the last day, as the server derives it from
- * the law (`termijn` of its form); the decision gives it as an output. A
- * decision without it gives no deadline to show.
+ * The deadline on day `vandaag` for a submission against a decision, from
+ * what the law allows against it (`middelen`): the last day the server read
+ * from the decision, and whether that has passed. Without one, no deadline
+ * to show.
  */
-export function termijn(
-  besluit: Gram,
-  vandaag: string,
-  veld: string | null | undefined,
-): { einde: string; voorbij: boolean } | null {
-  const einde = veld ? besluit.outputs?.[veld] : undefined;
-  if (typeof einde !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(einde)) return null;
+export function termijn(middelen: Rechtsmiddel[], vandaag: string): { einde: string; voorbij: boolean } | null {
+  const einde = middelen.map((m) => m.termijneinde).find((e): e is string => !!e);
   // ISO days compare as text.
-  return { einde, voorbij: vandaag > einde };
+  return einde ? { einde, voorbij: vandaag > einde } : null;
 }
 
 /**

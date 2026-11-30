@@ -151,6 +151,23 @@ impl Berichtenspec {
     pub fn is_empty(&self) -> bool {
         self.berichtsoorten.is_empty()
     }
+
+    /// Per condition under which the law revokes a record (the `when` of
+    /// an effect), the word the text layer names such a revocation by
+    /// (`herroeping`): "Vernietigd" for `rechtsgevolgen_vernietigd`. Empty
+    /// without a text layer or that section.
+    pub fn herroepingswoorden(&self) -> BTreeMap<String, String> {
+        self.tekstlaag
+            .as_ref()
+            .and_then(|t| t.get("herroeping"))
+            .and_then(Value::as_object)
+            .map(|m| {
+                m.iter()
+                    .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
 }
 
 #[derive(Debug, Deserialize)]

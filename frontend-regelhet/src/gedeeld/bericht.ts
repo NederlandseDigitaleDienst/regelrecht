@@ -23,6 +23,7 @@ import type {
   Berichtsoort,
   Gram,
   Kanaalcode,
+  Rechtsmiddel,
   Rol,
   Sjabloon,
   Stand,
@@ -206,12 +207,6 @@ export interface Berichtmodel {
   verzonden?: { op: string; hash: string; vervangt: string | null; feit: string };
 }
 
-/** A submission the law allows against a decision, with the cell that decides on it. */
-export interface Rechtsmiddel {
-  soort: string;
-  cel_naam: string;
-}
-
 /** What a message is made from. */
 export interface Berichtbronnen {
   gram: Gram;
@@ -225,8 +220,10 @@ export interface Berichtbronnen {
   uitkomsten?: Record<string, unknown> | null;
   /** The name of the cell that wrote the record. */
   afzender: string;
-  /** The name of a cell, for the remedy the forms give. */
+  /** The name of a cell, for the cell that decides on a remedy. */
   celNaam?: (cel: string) => string;
+  /** What the law allows against the decision, as the server derived it (`Stand.rechtsmiddelen`). */
+  rechtsmiddelen?: Rechtsmiddel[];
   /** A preview: nothing recorded yet. */
   concept?: boolean;
 }
@@ -301,34 +298,6 @@ function uitKeten(keten: Stap[] | undefined, naam: string): unknown {
     if (dieper !== undefined) return dieper;
   }
   return undefined;
-}
-
-/**
- * What the law allows against the decision `gram`, from the forms of the
- * process, in the order the Awb sets: against a decision on an application,
- * the submission the same cell decides on (an objection); against that
- * cell's decision on such a submission, what another cell decides on (an
- * appeal). With the last day, where the decision gives the field the form
- * reads as its deadline.
- */
-export function rechtsmiddelenVan(
-  gram: Gram,
-  vormen: Vormen | null,
-  celNaam: (cel: string) => string = (c) => c,
-): { middelen: Rechtsmiddel[]; termijn: { einde: string } | null } {
-  const alle = Object.values(vormen?.indieningen ?? {});
-  const aanvraag = (v: { soort: string }) => v.soort === 'AANVRAAG';
-  const tegenBesluit = alle.filter((v) => !aanvraag(v));
-  const hier = tegenBesluit.filter((v) => v.cel === gram.recording_actor);
-  const opAanvraag = alle.some((v) => aanvraag(v) && v.besluit === gram.basis);
-  // Only a decision of the executor, the cell whose own forms these are, is contested further.
-  const opBezwaar = !opAanvraag && gram.recording_actor === vormen?.eigen?.cel && hier.some((v) => v.besluit === gram.basis);
-  const gekozen = opAanvraag ? hier : opBezwaar ? tegenBesluit.filter((v) => v.cel !== gram.recording_actor) : [];
-  const einde = gekozen.map((v) => (v.termijn ? gram.outputs?.[v.termijn] : undefined)).find((x) => typeof x === 'string');
-  return {
-    middelen: gekozen.map((v) => ({ soort: hoofdletter(v.soort.toLowerCase()), cel_naam: celNaam(v.cel) })),
-    termijn: typeof einde === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(einde) ? { einde } : null,
-  };
 }
 
 /** The articles the chain of a decision ran, in words and each once: what the decision rests on. */
@@ -504,11 +473,13 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
     if (bron.wet === 'grondslag' && besluit) opsomming.push(artikelNaam(gram.basis));
     if (bron.wet === 'keten' && besluit) opsomming.push(...artikelenUitKeten(b.waarom?.keten));
     if (bron.wet === 'rechtsmiddelen' && besluit && !tekst.length) {
-      const { middelen, termijn } = rechtsmiddelenVan(gram, vormen, b.celNaam);
-      const wat = middelen.map((r) => `${r.soort.toLowerCase()} indienen bij ${r.cel_naam}`);
+      const middelen = b.rechtsmiddelen ?? [];
+      const naam = b.celNaam ?? ((c: string) => c);
+      const wat = middelen.map((r) => `${r.soort.toLowerCase()} indienen bij ${naam(r.cel)}`);
+      const einde = middelen.map((r) => r.termijneinde).find((e): e is string => !!e);
       if (wat.length) {
         eigen.push({
-          tekst: termijn ? `U kunt tot en met ${longDate(termijn.einde)} ${wat.join(' of ')}.` : `U kunt ${wat.join(' of ')}.`,
+          tekst: einde ? `U kunt tot en met ${longDate(einde)} ${wat.join(' of ')}.` : `U kunt ${wat.join(' of ')}.`,
           punten: [],
         });
       }

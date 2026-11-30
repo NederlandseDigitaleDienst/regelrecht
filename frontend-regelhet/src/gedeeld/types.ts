@@ -509,7 +509,29 @@ export type Stukantwoord =
 export interface Stand {
   rollen: Record<string, Rol>;
   herroepen: Record<string, string>;
+  /** Per revoked record, the condition of the law under which it was revoked (the effect's `when`). */
+  herroepen_wegens?: Record<string, string>;
+  /** Per revoked record, the word the text layer gives that condition, such as `Vernietigd`. */
+  herroepen_woord?: Record<string, string>;
   antwoorden: Record<string, Stukantwoord>;
+  /**
+   * Per decision, by id, the submissions the law allows against it, as the
+   * server reads them from the law (`rechtsmiddel::tegen`). A decision
+   * against which nothing can be made is not in it.
+   */
+  rechtsmiddelen?: Record<string, Rechtsmiddel[]>;
+}
+
+/** A submission the law allows against a decision (`rechtsmiddel::Rechtsmiddel`). */
+export interface Rechtsmiddel {
+  /** The article that establishes it. */
+  artikel: string;
+  /** Its kind, such as `BEZWAAR`. */
+  soort: string;
+  /** The cell that decides on it. */
+  cel: string;
+  /** The last day to make it in time, where the decision gives one. */
+  termijneinde?: string;
 }
 
 /** A record of a chronicle (a chronolexogram). */

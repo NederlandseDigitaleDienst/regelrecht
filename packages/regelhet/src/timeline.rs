@@ -196,10 +196,7 @@ pub fn derive(src: &Sources<'_>, id: &str) -> Option<Timeline> {
 
     let mut stand = Stand::default();
     for (_, _, s) in src.cells {
-        let s = s.clone().binnen(within);
-        stand.rollen.extend(s.rollen);
-        stand.herroepen.extend(s.herroepen);
-        stand.antwoorden.extend(s.antwoorden);
+        stand.neem_op(s.clone().binnen(within));
     }
     let mut next = Vec::new();
     decisions(src, &within, &mut next);

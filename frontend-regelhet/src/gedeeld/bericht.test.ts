@@ -7,7 +7,6 @@ import {
   isVerzending,
   lijstvelden,
   maakBericht,
-  rechtsmiddelenVan,
   sha256,
   verzendingenVan,
   verzendvelden,
@@ -232,10 +231,15 @@ describe('a record as a message', () => {
     const twee = { ...spec, berichtsoorten: [buiten, soort] };
     expect(berichtsoortVoor(besluit({ buiten: true }), 'besluit', twee)?.id).toBe('buiten_behandeling');
     expect(berichtsoortVoor(besluit({ buiten: false }), 'besluit', twee)?.id).toBe('beschikking');
-    const b = maakBericht(STANDAARDSOORT, { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, g], waarom: keten(1, 1), afzender: 'gemeente Wilgendaal', celNaam: namen });
+    const bezwaar = { artikel: 'algemene_wet_bestuursrecht#7:11', soort: 'BEZWAAR', cel: 'gemeente' };
+    const bronnen = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten(1, 1), afzender: 'gemeente Wilgendaal', celNaam: namen };
+    const b = maakBericht(STANDAARDSOORT, { ...bronnen, rechtsmiddelen: [bezwaar] });
     expect(b.onderwerp).toBe('Besluit op uw aanvraag van 13 oktober 2026');
     expect(b.onderdelen.find((o) => o.plek === 'rechtsmiddelen')?.alineas[0]?.tekst).toBe('U kunt bezwaar indienen bij gemeente Wilgendaal.');
-    expect(rechtsmiddelenVan({ ...g, outputs: { termijn_einddatum: '2026-12-01' } }, vormen, namen).termijn).toEqual({ einde: '2026-12-01' });
+    const metTermijn = maakBericht(STANDAARDSOORT, { ...bronnen, rechtsmiddelen: [{ ...bezwaar, termijneinde: '2026-12-01' }] });
+    expect(metTermijn.onderdelen.find((o) => o.plek === 'rechtsmiddelen')?.alineas[0]?.tekst).toBe(
+      'U kunt tot en met 1 december 2026 bezwaar indienen bij gemeente Wilgendaal.',
+    );
   });
 
   it('shows the employee the concept with its violations, and the citizen a notice', () => {

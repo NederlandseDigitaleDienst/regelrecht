@@ -11,7 +11,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Bericht from './Bericht.vue';
 import { BERICHT } from './bericht';
-import { celNaam, isIndiening, rolVan } from './keten';
+import { celNaam, isIndiening, rechtsmiddelenTegen, rolVan } from './keten';
 import type { Casus, Gram, Stand, Vormen } from './types';
 
 const props = defineProps<{
@@ -19,7 +19,7 @@ const props = defineProps<{
   vormen: Vormen | null;
   /** The records the letter may name, the record itself among them. */
   grammen: Gram[];
-  stand: Pick<Stand, 'rollen'>;
+  stand: Pick<Stand, 'rollen' | 'rechtsmiddelen'>;
   weergave: 'burger' | 'medewerker';
   /** What a submission gives under its own article, from the server. */
   uitkomsten?: (id: string) => Promise<Record<string, unknown>>;
@@ -67,6 +67,7 @@ const sluit = () => void router.push({ path: route.path, query: route.query });
             :uitkomsten="uitkomsten"
             :afzender="naamVanCel(stuk.recording_actor)"
             :cel-naam="naamVanCel"
+            :rechtsmiddelen="rechtsmiddelenTegen(stuk.id, stand)"
             :weergave="weergave"
           />
         </nldd-simple-section>

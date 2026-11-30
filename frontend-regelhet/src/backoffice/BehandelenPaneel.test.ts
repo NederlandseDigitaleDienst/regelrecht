@@ -117,7 +117,7 @@ describe('the decision button', () => {
   });
 
   it('shows after an annulment with an order for a new decision, to decide after the receipt', async () => {
-    const vernietigd: Stand = { rollen, herroepen: { d: 'r' }, antwoorden: { c: { soort: 'vervallen', besluit: 'd', door: 'r', na: 'r' } } };
+    const vernietigd: Stand = { rollen, herroepen: { d: 'r' }, herroepen_woord: { d: 'Vernietigd' }, antwoorden: { c: { soort: 'vervallen', besluit: 'd', door: 'r', na: 'r' } } };
     const w = toon(vernietigd, [bezwaar, opBezwaar, ontvangst], [{ stuk: bezwaar, na: 'r' }]);
     await rond();
     expect(knop(w)).toBeDefined();
@@ -128,7 +128,7 @@ describe('a submission whose decision was revoked', () => {
   it('waits for nothing when a decision revoked it without one in its place, such as a withdrawal', async () => {
     const intrekking = { ...gram('i', 'BESCHIKKING', 'wet#3', 'd'), recorded_on: '2026-11-20' };
     const w = toon(
-      { rollen: { ...rollen, i: 'besluit' }, herroepen: { d: 'i' }, antwoorden: { c: { soort: 'vervallen', besluit: 'd', door: 'i' } } },
+      { rollen: { ...rollen, i: 'besluit' }, herroepen: { d: 'i' }, herroepen_woord: { d: 'Herroepen' }, antwoorden: { c: { soort: 'vervallen', besluit: 'd', door: 'i' } } },
       [bezwaar, opBezwaar, intrekking],
     );
     await rond();
@@ -140,7 +140,7 @@ describe('a submission whose decision was revoked', () => {
   it('is decided again after the receipt that annulled its decision', async () => {
     voorvertoning.mockResolvedValueOnce({ stil: [], voorlopig: { besluit: { ...gram('p', 'BESCHIKKING', 'awb#7:11', 'c'), outputs: {} } } });
     const w = toon(
-      { rollen, herroepen: { d: 'r' }, antwoorden: { c: { soort: 'vervallen', besluit: 'd', door: 'r', na: 'r' } } },
+      { rollen, herroepen: { d: 'r' }, herroepen_woord: { d: 'Vernietigd' }, antwoorden: { c: { soort: 'vervallen', besluit: 'd', door: 'r', na: 'r' } } },
       [bezwaar, opBezwaar, ontvangst],
       [{ stuk: bezwaar, na: 'r' }],
     );
@@ -178,7 +178,7 @@ describe('a submission whose decision was revoked', () => {
             grammen: [aanvraag, geweigerd, opnieuw],
             stand: {
               rollen: { a: 'indiening', b: 'besluit', e: 'besluit' },
-              herroepen: { b: 'e' },
+              herroepen: { b: 'e' }, herroepen_woord: { b: 'Herroepen' },
               antwoorden: {
                 a: {
                   soort: 'in_de_plaats',

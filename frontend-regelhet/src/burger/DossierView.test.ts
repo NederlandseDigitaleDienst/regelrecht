@@ -337,7 +337,7 @@ describe('the dossier', () => {
       dossier.mockResolvedValue(grammen);
       stand.mockReturnValue({
         rollen,
-        herroepen: { d: 'r', b: 'e' },
+        herroepen: { d: 'r', b: 'e' }, herroepen_woord: { d: 'Vernietigd', b: 'Herroepen' },
         antwoorden: { a: { soort: 'in_de_plaats', besluit: 'b', door: 'e', uitvoer: 'nieuw_besluit', nieuw }, c: { soort: 'besloten', besluit: 'e' } },
       });
       const { w, router } = await toon('/burger');
@@ -365,7 +365,7 @@ describe('the dossier', () => {
       dossier.mockResolvedValue(grammen.slice(0, 5));
       stand.mockReturnValue({
         rollen,
-        herroepen: { d: 'r' },
+        herroepen: { d: 'r' }, herroepen_woord: { d: 'Vernietigd' },
         antwoorden: { a: { soort: 'besloten', besluit: 'b' }, c: { soort: 'vervallen', besluit: 'd', door: 'r', na: 'r' } },
       });
       const { w } = await toon('/burger/dossier/c');
