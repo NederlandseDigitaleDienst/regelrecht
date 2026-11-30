@@ -1185,7 +1185,7 @@ jobs:
     # --ipc=host is what Playwright recommends for Chromium in Docker: the
     # default 64 MB /dev/shm makes it crash on large pages.
     container:
-      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:7852dc5a7d72f5fe458a597d690f6c42fbc8e9e26ddfa95f8e6ef552558d9bbf
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --ipc=host
     # A step without `shell:` runs under `bash -e` on the runner but under
     # `sh -e` in a container job, and the steps are written for bash.
@@ -1287,7 +1287,7 @@ jobs:
     timeout-minutes: 20
     # See the e2e job for the image and why its tag is pinned to the lockfiles.
     container:
-      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:7852dc5a7d72f5fe458a597d690f6c42fbc8e9e26ddfa95f8e6ef552558d9bbf
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --ipc=host
     # bash, not the container's `sh`; see the e2e job.
     defaults:
@@ -1420,7 +1420,7 @@ jobs:
     # See the e2e job for the image and why its tag is pinned to the lockfiles.
     # The docs build renders mermaid diagrams with the image's Chromium.
     container:
-      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:7852dc5a7d72f5fe458a597d690f6c42fbc8e9e26ddfa95f8e6ef552558d9bbf
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --ipc=host
     # bash, not the container's `sh`; see the e2e job.
     defaults:
