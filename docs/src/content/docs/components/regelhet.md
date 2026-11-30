@@ -426,7 +426,7 @@ Because the facts go to a model outside the server, the feature is off by defaul
 | `REGELHET_VLAM_BASE_URL` | none | The OpenAI-compatible base of Vlam, up to and including `/v1`. Required with `REGELHET_VLAM=true` |
 | `REGELHET_VLAM_MODEL` | `vlam-code-vast` | The model |
 
-In the chart, set `vlam.enabled`, put the key in a Secret in the release's namespace and name it in `vlam.existingSecret` (key `api-key`, or `vlam.secretKey`), with `vlam.baseUrl` beside it. The chart refuses `vlam.enabled` with `regelhet.mode: stable`, and `vlam.existingSecret` without `vlam.enabled`. Only the back-office instance gets the variables:
+In the chart, set `vlam.enabled`, put the key in a Secret in the release's namespace and name it in `vlam.existingSecret` (key `api-key`, or `vlam.secretKey`), with `vlam.baseUrl` beside it. The chart refuses `vlam.enabled` with `regelhet.mode: stable`, and `vlam.existingSecret` without `vlam.enabled`. That last refusal is deliberately loud: a release from before chart 0.13.0 that set only `vlam.existingSecret` no longer renders after the upgrade, until `vlam.enabled=true` is added, so Vlam never goes off without anyone noticing. Only the back-office instance gets the variables:
 
 ```bash
 kubectl create secret generic vlam-fieldlab --from-literal=api-key="$VLAM_KEY"
