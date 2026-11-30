@@ -20,6 +20,7 @@ vi.mock('../src/api.js', () => ({
 const id = (tail) => `019a0000-0000-7000-8000-0000${tail}`;
 const casus = {
   id: 'vakantieverlof',
+  artikel: 'leerplichtwet_1969#13a',
   besluit: 'wet#13a',
   beslissing_op_bezwaar: 'awb#7:11',
   ontvangst: 'awb#8:79#afschrift_van_de_uitspraak',

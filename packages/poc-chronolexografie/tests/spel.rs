@@ -63,7 +63,7 @@ fn advies(spel: &mut Spel, bsn: &str, onderzocht: &str, loopbeperking: bool) {
 
 /// The BSN of the example application of `casus`.
 fn voorbeeld_bsn(casus: &Value) -> &str {
-    casus["voorbeeld"]["aanvraag"]["bsn_aanvrager"]
+    common::voorbeeld(casus, "aanvraag")["bsn_aanvrager"]
         .as_str()
         .unwrap()
 }
@@ -235,7 +235,10 @@ fn two_games_are_apart_and_a_reset_touches_only_its_own() {
         .unwrap();
     let casus = kaart.casus().unwrap();
     kaart
-        .aanvragen(&map(&casus["voorbeeld"]["aanvraag"]), dag("2026-10-20"))
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-20"),
+        )
         .unwrap();
     tweede_verlof
         .aanvragen(
@@ -264,7 +267,10 @@ fn a_saved_game_plays_on_where_it_was() {
     let casus = spel.casus().unwrap();
     advies(&mut spel, voorbeeld_bsn(&casus), "2026-10-16", true);
     let aanvraag = spel
-        .aanvragen(&map(&casus["voorbeeld"]["aanvraag"]), dag("2026-10-20"))
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-20"),
+        )
         .unwrap();
     let bewaard = spel.bewaren().unwrap();
     assert_eq!(bewaard["casus"], json!("gehandicaptenparkeerkaart"));
@@ -278,7 +284,7 @@ fn a_saved_game_plays_on_where_it_was() {
     let besluit = terug
         .besluiten(
             aanvraag["id"].as_str().unwrap(),
-            &map(&casus["voorbeeld"]["bevindingen"]),
+            &map(common::voorbeeld(&casus, "bevindingen")),
             dag("2026-10-20"),
         )
         .unwrap();
@@ -317,9 +323,11 @@ fn the_appeal_from_the_objection_to_the_decision_taken_again() {
     );
     assert_eq!(beroep["cel"], json!("rechtbank_wilgendaal"));
     assert_eq!(beroep["cel_naam"], json!("Rechtbank Wilgendaal"));
-    let voorbeeld = &casus["voorbeeld"];
     let aanvraag = spel
-        .aanvragen(&map(&voorbeeld["aanvraag"]), dag("2026-10-14"))
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-14"),
+        )
         .unwrap();
     let besluit = spel
         .besluiten(
@@ -328,7 +336,7 @@ fn the_appeal_from_the_objection_to_the_decision_taken_again() {
             dag("2026-10-14"),
         )
         .unwrap();
-    let mut bezwaar = voorbeeld["bezwaar"].clone();
+    let mut bezwaar = common::voorbeeld(&casus, "bezwaar").clone();
     bezwaar["dagtekening_bezwaar_of_beroepschrift"] = json!("2026-11-01");
     let bezwaar = spel
         .bezwaren(
@@ -344,7 +352,7 @@ fn the_appeal_from_the_objection_to_the_decision_taken_again() {
             dag("2026-11-15"),
         )
         .unwrap();
-    let mut beroep = voorbeeld["beroep"].clone();
+    let mut beroep = common::voorbeeld(&casus, "beroep").clone();
     beroep["dagtekening_bezwaar_of_beroepschrift"] = json!("2026-12-01");
     let beroep = spel
         .beroep_instellen(
@@ -354,7 +362,7 @@ fn the_appeal_from_the_objection_to_the_decision_taken_again() {
         )
         .unwrap();
     let beroep = beroep["id"].as_str().unwrap();
-    let bevindingen = map(&voorbeeld["uitspraak"]);
+    let bevindingen = map(common::voorbeeld(&casus, "uitspraak"));
     // The preview of a judgment is that judgment, and records nothing.
     let voorlopig = spel
         .voorvertoning_uitspraak(beroep, &bevindingen, dag("2027-01-11"))
@@ -437,8 +445,8 @@ fn parkeerkaart_a_second_card_next_to_a_valid_one() {
         indiening_van(&casus, "BEROEP")["cel"],
         json!("rechtbank_wilgendaal")
     );
-    let aanvraag = map(&casus["voorbeeld"]["aanvraag"]);
-    let bevindingen = map(&casus["voorbeeld"]["bevindingen"]);
+    let aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
+    let bevindingen = map(common::voorbeeld(&casus, "bevindingen"));
     let uitkomst = casus["uitkomst"].as_str().unwrap().to_string();
 
     advies(&mut spel, voorbeeld_bsn(&casus), "2026-10-16", true);
@@ -484,11 +492,11 @@ fn the_preview_answers_a_refusal_as_a_state_and_records_nothing() {
     let datum = dag("2026-10-20");
     advies(&mut spel, voorbeeld_bsn(&casus), "2026-10-16", true);
     let aanvraag = spel
-        .aanvragen(&map(&casus["voorbeeld"]["aanvraag"]), datum)
+        .aanvragen(&map(common::voorbeeld(&casus, "aanvraag")), datum)
         .unwrap();
     let op = aanvraag["id"].as_str().unwrap();
     let voorlopig = spel
-        .voorvertoning_besluit(op, &map(&casus["voorbeeld"]["bevindingen"]), datum)
+        .voorvertoning_besluit(op, &map(common::voorbeeld(&casus, "bevindingen")), datum)
         .unwrap();
     let uitkomst = casus["uitkomst"].as_str().unwrap();
     assert_eq!(
@@ -530,9 +538,9 @@ fn the_ggd_records_an_examination_and_the_card_follows() {
     // (RFC-048).
     let mut spel = spel_met("gehandicaptenparkeerkaart");
     let casus = spel.casus().unwrap();
-    let mut aanvraag = map(&casus["voorbeeld"]["aanvraag"]);
+    let mut aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
     aanvraag.insert("bsn_aanvrager".into(), json!("999990032"));
-    let bevindingen = map(&casus["voorbeeld"]["bevindingen"]);
+    let bevindingen = map(common::voorbeeld(&casus, "bevindingen"));
     let ingediend = spel.aanvragen(&aanvraag, dag("2026-10-13")).unwrap();
     let op = ingediend["id"].as_str().unwrap().to_string();
     let uitkomst = casus["uitkomst"].as_str().unwrap().to_string();
@@ -592,11 +600,10 @@ fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
     const BSN: &str = "999990068";
     let mut spel = spel_met("gehandicaptenparkeerkaart");
     let casus = spel.casus().unwrap();
-    let voorbeeld = &casus["voorbeeld"];
     let uitkomst = casus["uitkomst"].as_str().unwrap().to_string();
-    let mut aanvraag = map(&voorbeeld["aanvraag"]);
+    let mut aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
     aanvraag.insert("bsn_aanvrager".into(), json!(BSN));
-    let bevindingen = map(&voorbeeld["bevindingen"]);
+    let bevindingen = map(common::voorbeeld(&casus, "bevindingen"));
 
     let eerste = spel.aanvragen(&aanvraag, dag("2026-10-13")).unwrap();
     let geweigerd = spel
@@ -608,7 +615,7 @@ fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
         .unwrap();
     assert_eq!(geweigerd["besluit"]["outputs"][&uitkomst], json!(false));
 
-    let mut bezwaar = voorbeeld["bezwaar"].clone();
+    let mut bezwaar = common::voorbeeld(&casus, "bezwaar").clone();
     bezwaar["dagtekening_bezwaar_of_beroepschrift"] = json!("2026-11-01");
     let bezwaar = spel
         .bezwaren(
@@ -679,9 +686,9 @@ fn parkeerkaart_the_ggd_examines_after_the_application_and_the_card_follows() {
     const BSN: &str = "999990032";
     let mut spel = spel_met("gehandicaptenparkeerkaart");
     let casus = spel.casus().unwrap();
-    let mut aanvraag = map(&casus["voorbeeld"]["aanvraag"]);
+    let mut aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
     aanvraag.insert("bsn_aanvrager".into(), json!(BSN));
-    let bevindingen = map(&casus["voorbeeld"]["bevindingen"]);
+    let bevindingen = map(common::voorbeeld(&casus, "bevindingen"));
     let uitkomst = casus["uitkomst"].as_str().unwrap().to_string();
 
     let ingediend = spel.aanvragen(&aanvraag, dag("2026-10-13")).unwrap();
@@ -746,7 +753,7 @@ fn bedrijf_vraagt_met(
     bevindingen: &Map<String, Value>,
 ) -> Value {
     let casus = spel.casus().unwrap();
-    let mut aanvraag = map(&casus["voorbeeld"]["aanvraag"]);
+    let mut aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
     aanvraag.insert("kvk_nummer".into(), json!(kvk));
     aanvraag.insert("kenteken".into(), json!(kenteken));
     aanvraag.insert("dagtekening".into(), json!(datum));
@@ -855,7 +862,7 @@ fn bedrijfsparkeervergunning_the_maximum_in_the_ring_and_a_permit_on_objection()
         &json!(1)
     );
 
-    let mut bezwaar = casus["voorbeeld"]["bezwaar"].clone();
+    let mut bezwaar = common::voorbeeld(&casus, "bezwaar").clone();
     bezwaar["dagtekening_bezwaar_of_beroepschrift"] = json!("2026-11-01");
     let bezwaar = spel
         .bezwaren(
@@ -1035,7 +1042,7 @@ fn thuiszorg_tot_bezwaar(spel: &mut Spel) -> (Value, Value) {
 
     // The third application reaches the maximum. Only now the preview
     // shows that the decision asks the college's judgement.
-    let mut aanvraag = map(&casus["voorbeeld"]["aanvraag"]);
+    let mut aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
     aanvraag.insert("kvk_nummer".into(), json!(THUISZORG));
     aanvraag.insert("kenteken".into(), json!("ZZ-003-Z"));
     aanvraag.insert("dagtekening".into(), json!("2026-10-23"));
@@ -1066,7 +1073,7 @@ fn thuiszorg_tot_bezwaar(spel: &mut Spel) -> (Value, Value) {
     // The decision records the college's judgement as a given.
     assert_eq!(geweigerd["besluit"]["fields"][HARDHEID], json!(false));
 
-    let mut bezwaar = casus["voorbeeld"]["bezwaar"].clone();
+    let mut bezwaar = common::voorbeeld(&casus, "bezwaar").clone();
     bezwaar["dagtekening_bezwaar_of_beroepschrift"] = json!("2026-11-01");
     bezwaar["gronden_bezwaar_of_beroep"] =
         json!("de wijkverpleging rijdt dagelijks met drie auto's naar cliënten");
@@ -1201,7 +1208,10 @@ fn bedrijfsparkeervergunning_the_ordinance_sets_a_term_of_four_weeks() {
     let mut spel = spel_met("bedrijfsparkeervergunning");
     let casus = spel.casus().unwrap();
     let aanvraag = spel
-        .aanvragen(&map(&casus["voorbeeld"]["aanvraag"]), dag("2026-10-13"))
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-13"),
+        )
         .unwrap();
     // The chronolexogram holds what was submitted; the term follows from it
     // and the cell computes it when asked.
@@ -1214,7 +1224,10 @@ fn bedrijfsparkeervergunning_the_ordinance_sets_a_term_of_four_weeks() {
     let mut kaart = spel_met("gehandicaptenparkeerkaart");
     let casus = kaart.casus().unwrap();
     let aanvraag = kaart
-        .aanvragen(&map(&casus["voorbeeld"]["aanvraag"]), dag("2026-10-13"))
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-13"),
+        )
         .unwrap();
     let id = aanvraag["id"].as_str().unwrap();
     assert_eq!(
@@ -1248,7 +1261,7 @@ fn bedrijfsparkeervergunning_an_objection_against_a_permit_at_the_cap_does_not_c
         tweede["besluit"]["outputs"]["bedrijfsparkeervergunning_verleend"],
         json!(true)
     );
-    let mut bezwaar = casus["voorbeeld"]["bezwaar"].clone();
+    let mut bezwaar = common::voorbeeld(&casus, "bezwaar").clone();
     bezwaar["dagtekening_bezwaar_of_beroepschrift"] = json!("2026-11-01");
     let bezwaar = spel
         .bezwaren(
@@ -1672,7 +1685,7 @@ fn parkeerkaart_a_grant_brings_the_order_of_the_card_once() {
         .indienen(
             "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49",
             None,
-            &map(&casus["voorbeeld"]["aanvraag"]),
+            &map(common::voorbeeld(&casus, "aanvraag")),
             dag("2026-10-13"),
         )
         .unwrap();
@@ -1681,7 +1694,7 @@ fn parkeerkaart_a_grant_brings_the_order_of_the_card_once() {
         .beslissen(
             aanvraag["id"].as_str().unwrap(),
             None,
-            &map(&casus["voorbeeld"]["bevindingen"]),
+            &map(common::voorbeeld(&casus, "bevindingen")),
             dag("2026-10-20"),
         )
         .unwrap();
@@ -1715,7 +1728,7 @@ fn an_act_after_a_grant_waits_until_the_state_of_its_aggregate_allows_it() {
         .indienen(
             "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49",
             None,
-            &map(&casus["voorbeeld"]["aanvraag"]),
+            &map(common::voorbeeld(&casus, "aanvraag")),
             dag("2026-10-13"),
         )
         .unwrap();
@@ -1724,7 +1737,7 @@ fn an_act_after_a_grant_waits_until_the_state_of_its_aggregate_allows_it() {
         .beslissen(
             aanvraag["id"].as_str().unwrap(),
             None,
-            &map(&casus["voorbeeld"]["bevindingen"]),
+            &map(common::voorbeeld(&casus, "bevindingen")),
             dag("2026-10-20"),
         )
         .unwrap();

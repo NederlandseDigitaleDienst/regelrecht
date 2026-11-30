@@ -61,6 +61,18 @@ The PoC has a corpus of its own, `packages/poc-chronolexografie/corpus/`, with t
 
 Each case is one file in `casussen/`, and this repository holds four. The file names the cell (a directory under `cells/`), the article that establishes the application, and the output of the decision that grants what was asked. The law does not mark that output, so the case file does. The file also lists the case's own corpus under `corpus` and holds the scenarios, with the values each step fills in. A step can name outputs of its decision under `uitvoer`, with the value it expects, such as an amount; `tests/scenarios/` checks them. The app derives everything else from the law when it loads the case (`src/casus.rs`).
 
+The forms of a scenario start from fictional example values under `voorbeeld`, keyed by article. `indieningen` holds the fields of a submission under the article that establishes it, and `besluiten` the findings of a decision under the article that takes it. Awb 7:11 is both, as it establishes the objection and decides on it, so its key may stand in either map. A key that names no submission or decision of the case makes it fail to load:
+
+```yaml
+voorbeeld:
+  indieningen:
+    algemene_wet_inkomensafhankelijke_regelingen#15: {bsn: '999993653', berekeningsjaar: 2025}
+    algemene_wet_bestuursrecht#7:11: {naam_indiener: S. de Vries}
+  besluiten:
+    algemene_wet_inkomensafhankelijke_regelingen#16: {vermoedelijk_verzekerd: true}
+    algemene_wet_bestuursrecht#7:11: {indiener_bezwaarschrift_is_belanghebbende: true}
+```
+
 A case can let the applicant log in (`inloggen`): the form offers the records of a fact that a cell of the case keeps, and the key of the chosen record goes into a field of the application. In the business parking permit, that fact is an authentication by an accredited service under article 15 of the Wet digitale overheid (not yet in force), and the key is the company's KvK number.
 
 A case can instead send the applicant through a simulated login step, in the manner of eHerkenning, by adding `inlogstap` under `inloggen`:
@@ -83,7 +95,7 @@ Who is logged in is session state in the browser (`sessionStorage`), never somet
 
 A case can also keep a UI spec in its own directory (`casussen/<id>/ui_spec.yaml`), in the form a source uses (see below). The business parking permit uses it to prefill the applicant's name and address from the trade register, looked up by the KvK number of whoever logged in.
 
-A step of a scenario is an action, such as `aanvraag` or `besluit`, or a line of text. Beside the page, the app shows a guide that walks through the actions of every scenario, whether the case is the PoC's own or comes from a source (`frontend/src/scenarioGuides.js`). A line of text goes with the next action as an instruction, without a check of its own; a line after the last action shows at the end of the scenario. Where the case has a login (`inloggen`), the guide names the party to choose in the field *Ingelogd als*. With a login step, a scenario has steps `inloggen` instead, which name the user name under `invoer` and may expect `uitkomst: geweigerd`; the scenario player in `tests/scenarios` keeps what a login asserts as the session for the steps after it. An application step without a session may name the login field itself, as a submission on paper does; after a login it may not. A scenario of text alone gets no guide, and the tab Scenario's lists its lines.
+A step of a scenario is an action, such as `indienen` or `beslissen`, or a line of text. Beside the page, the app shows a guide that walks through the actions of every scenario, whether the case is the PoC's own or comes from a source (`frontend/src/scenarioGuides.js`). A line of text goes with the next action as an instruction, without a check of its own; a line after the last action shows at the end of the scenario. Where the case has a login (`inloggen`), the guide names the party to choose in the field *Ingelogd als*. With a login step, a scenario has steps `inloggen` instead, which name the user name under `invoer` and may expect `uitkomst: geweigerd`; the scenario player in `tests/scenarios` keeps what a login asserts as the session for the steps after it. An application step without a session may name the login field itself, as a submission on paper does; after a login it may not. A scenario of text alone gets no guide, and the tab Scenario's lists its lines.
 
 What another cell knew before the first scenario sits under its `begin`, as executograms with their fields. A later fact can be about one of those records, such as a correction of a registration in the trade register. The case file cannot name the record by its id, because the cell assigns that only when it records it. So the earlier executogram carries a `kenmerk`, a name unique within the case, and the later fact names it under `verwijst_naar`:
 
@@ -101,7 +113,7 @@ begin:
 
 The cell records that fact with `refers_to` set to the id of the named record (schema v0.8.17). A reduction with `projection.per` reads it as a step in the aggregate of that record. An executogram in a `begin` may refer only to an earlier one in the same `begin`. Without `verwijst_naar` a fact refers to nothing, so a correction recorded that way counts in no aggregate.
 
-A `vastleggen` step of a scenario records a fact in the cell its `cel` names. Without `cel`, the case's own cell records it, on the tab of the authority: a fact the law gives that cell to record while it handles the case, such as a payment on its decision. The form offers the case's own cell only a fact whose `competent_authority` names it, and not a fact it records as the receipt of another cell's fact, since that arrives on its own. Such a step may give its record a `kenmerk`, as a `besluit` or a generic step may. Its `verwijst_naar` names a record in the chronicle of the cell that records: the record of an earlier step of the scenario, or one in that cell's `begin`. It may not name a submission, because a record that refers to a submission would read as a decision on it:
+A `vastleggen` step of a scenario records a fact in the cell its `cel` names. Without `cel`, the case's own cell records it, on the tab of the authority: a fact the law gives that cell to record while it handles the case, such as a payment on its decision. The form offers the case's own cell only a fact whose `competent_authority` names it, and not a fact it records as the receipt of another cell's fact, since that arrives on its own. Such a step may give its record a `kenmerk`, as a generic step may. Its `verwijst_naar` names a record in the chronicle of the cell that records: the record of an earlier step of the scenario, or one in that cell's `begin`. It may not name a submission, because a record that refers to a submission would read as a decision on it:
 
 ```yaml
 - stap: beslissen
@@ -137,7 +149,8 @@ The guide beside the page asks the cell for these answers after the step and sho
 Some answers matter on a day when nobody acts, such as what has been paid two weeks after a decision. A `toetsen` step does nothing: it carries `antwoorden` and a `datum` no earlier than that of the step before, and no cell, fact, values or outcome. The guide marks it done once the play date reaches its day. A parameter of an answer can name the record of a step by that step's `kenmerk`, written as `{kenmerk: <naam>}`. The app replaces it with the id of that record. The step must be the same step or an earlier one. A kenmerk that no step gives, or that only a later step gives, makes the case fail to load. The voorschot zorgtoeslag case uses both:
 
 ```yaml
-- stap: besluit
+- stap: beslissen
+  verwijst_naar: aanvraag
   kenmerk: voorschot
 - stap: toetsen
   datum: 2025-01-20
@@ -178,7 +191,7 @@ A scenario can use these steps directly. A step gives its record a `kenmerk`, an
   verwijst_naar: vergunning
 ```
 
-The authority's tab has a form for a decision its cell takes ex officio. The authority picks the article and, if the new decision concerns an earlier one, that decision. It then fills in what the article asks. At a `stap: ambtshalve` step of a scenario, the form starts from the step's values. The Rust scenario tests in `tests/procedure-zonder-awb/` play a fictional law with such a step, with no objection and a withdrawal ex officio. The four cases of this repository still write their scenarios in Awb steps (`aanvraag`, `bezwaar`, `beroep`), and the frontend reads the Awb by name in one module, `frontend/src/awb.js`.
+The authority's tab has a form for a decision its cell takes ex officio. The authority picks the article and, if the new decision concerns an earlier one, that decision. It then fills in what the article asks. At a `stap: ambtshalve` step of a scenario, the form starts from the step's values. The Rust scenario tests in `tests/procedure-zonder-awb/` play a fictional law with such a step, with no objection and a withdrawal ex officio. The cases of this repository write their scenarios in these steps too. An objection is a submission under Awb 7:11 that refers to the contested decision, and an appeal one under Awb 8:70; the article says which kind of submission a step makes (`produces`), the step does not. A new decision on an objection after a ruling is a `beslissen` step on that objection with `na`, the kenmerk of the `afschrift` step that sent the ruling. The frontend has a form for each step of the Awb. It maps a step onto one by the kind of its submission in two modules, `frontend/src/awbStap.js` and `frontend/src/awb.js`.
 
 Everything runs in the visitor's browser. The cell, the engine and the app's core (`kern.rs`, `casus.rs`) compile to WebAssembly in this crate, with the feature `wasm`. No server holds state. Each browser tab holds its own session with a case: the chosen case, its cells and their chronicles. This is not the login to the portal, which the cookie keeps. The tab saves the session in `sessionStorage` after every step, so a reload goes on where it was and two tabs never touch each other's session.
 
@@ -264,11 +277,11 @@ just poc-chronolexografie-scenarios <checkout-of-the-source>/path/to/bron.yaml <
 
 The recipe runs `cargo test --test scenarios` with two variables. `POC_BRON` names the manifest or folder of the source. `POC_SCENARIOS_UIT` is optional and names a folder for the reports. A relative path in either counts from the repository root. Without `POC_BRON` the test plays only the PoC's own cases.
 
-The test chooses every case of the source and plays each scenario step by step, with the step's `invoer` over the case's `voorbeeld`. It compares `uitkomst` on a decision, a decision on objection, and a new decision after a court ruling (`opnieuw_beslissen`). It compares `uitvoer` on three kinds of step. On an application, the outputs are what its receipt computes (`wat_volgt`). On a decision, they are its own outputs. On a decision on objection, they are its outputs together with those of the new decision it holds. A generic step compares the outputs of the record it makes. An `uitkomst` or `uitvoer` on any other kind of step is an error, so nothing passes unchecked. On any step the test asks the answers under `antwoorden` once the step is done; an answer that differs, or that the cell refuses, makes the step wrong.
+The test chooses every case of the source and plays each scenario step by step, with the step's `invoer` over the case's `voorbeeld`. It compares `uitkomst` on a decision: `toegewezen` or `afgewezen` by the case's output that grants, and on an objection `gegrond`, `ongegrond` or `niet_ontvankelijk` by the outputs of Awb 7:11. On a submission, `uitvoer` holds what its receipt computes (`wat_volgt`). On a decision, it holds the decision's own outputs together with those of a new decision it takes in place of one it revokes. A decision ex officio and a copy compare the outputs of the record they make. An `uitkomst` or `uitvoer` on any other kind of step is an error, so nothing passes unchecked. On any step the test asks the answers under `antwoorden` once the step is done; an answer that differs, or that the cell refuses, makes the step wrong.
 
 A step written as text is skipped. When a step leaves out a field the form asks, the report notes it. On a submission or a record the field is sent empty; from the findings of a decision it is left out, as on the page.
 
-A decision on a submission goes through `kern::toetsen_en_beslissen`: first the check of what the deciding article itself asks the authority, such as the admissibility of an objection, then the decision, the two calls the page makes. Such a judgement that the step does not give counts as `false`, like an unchecked switch on the page.
+When the case's own cell decides on a submission against a decision, such as an objection, the test goes through `kern::toetsen_en_beslissen`: first the check of what the deciding article itself asks the authority, such as admissibility, then the decision, the two calls the page makes. Such a judgement that the step does not give counts as `false`, like an unchecked switch on the page. Any other decision, on an application or by a court on an appeal, is one call to `kern::beslissen`.
 
 The test does not stop at the first wrong step. It fails at the end with one line per wrong step, such as:
 

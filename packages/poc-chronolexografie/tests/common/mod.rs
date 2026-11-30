@@ -40,6 +40,37 @@ pub fn indiening_van(casus: &Value, soort: &str) -> Value {
         .unwrap_or_else(|| panic!("no submission {soort} in {}", casus["id"]))
 }
 
+/// The example values of the case `casus` under the names of the Awb steps
+/// these tests use: the fields of the form of `aanvraag`, `bezwaar` and
+/// `beroep`, and the findings of `bevindingen`, `beslissing_op_bezwaar` and
+/// `uitspraak`. The case keys them by the article of the submission or of
+/// the decision (`voorbeeld.indieningen`, `voorbeeld.besluiten`); `null`
+/// where it gives none.
+pub fn voorbeeld<'a>(casus: &'a Value, naam: &str) -> &'a Value {
+    let (groep, artikel) = match naam {
+        "aanvraag" => ("indieningen", casus["artikel"].clone()),
+        "bevindingen" => ("besluiten", casus["besluit"].clone()),
+        "bezwaar" => (
+            "indieningen",
+            indiening_van(casus, "BEZWAAR")["artikel"].clone(),
+        ),
+        "beslissing_op_bezwaar" => (
+            "besluiten",
+            indiening_van(casus, "BEZWAAR")["besluit"].clone(),
+        ),
+        "beroep" => (
+            "indieningen",
+            indiening_van(casus, "BEROEP")["artikel"].clone(),
+        ),
+        "uitspraak" => (
+            "besluiten",
+            indiening_van(casus, "BEROEP")["besluit"].clone(),
+        ),
+        _ => panic!("no example values named {naam}"),
+    };
+    &casus["voorbeeld"][groep][artikel.as_str().unwrap()]
+}
+
 /// The article that establishes the submission of kind `soort` in the
 /// chosen case.
 pub fn artikel_van(spel: &mut Spel, soort: &str) -> String {

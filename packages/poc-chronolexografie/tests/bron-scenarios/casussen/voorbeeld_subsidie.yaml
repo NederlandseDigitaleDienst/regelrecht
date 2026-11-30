@@ -11,25 +11,30 @@ titel: Voorbeeldsubsidie
 cel_naam: Voorbeeldautoriteit
 speeldatum: 2026-10-21
 voorbeeld:
-  aanvraag:
-    naam_partij: Voorbeeldvereniging
-    subsidiejaar: 2027
-  bevindingen:
-    partij_geregistreerd: true
-  bezwaar:
-    bezwaar_of_beroepschrift_ondertekend: true
-    naam_indiener: Voorbeeldvereniging
-    adres_indiener: Voorbeeldstraat 1
-    omschrijving_bestreden_besluit: weigering voorbeeldsubsidie
-    gronden_bezwaar_of_beroep: de vereniging is wel geregistreerd
-  beslissing_op_bezwaar:
-    indiener_bezwaarschrift_is_belanghebbende: true
-    indiener_bezwaarschrift_niet_in_verzuim: false
+  indieningen:
+    voorbeeld_bron_subsidie#1:
+      naam_partij: Voorbeeldvereniging
+      subsidiejaar: 2027
+    algemene_wet_bestuursrecht#7:11:
+      bezwaar_of_beroepschrift_ondertekend: true
+      naam_indiener: Voorbeeldvereniging
+      adres_indiener: Voorbeeldstraat 1
+      omschrijving_bestreden_besluit: weigering voorbeeldsubsidie
+      gronden_bezwaar_of_beroep: de vereniging is wel geregistreerd
+  besluiten:
+    voorbeeld_bron_subsidie#1:
+      partij_geregistreerd: true
+    algemene_wet_bestuursrecht#7:11:
+      indiener_bezwaarschrift_is_belanghebbende: true
+      indiener_bezwaarschrift_niet_in_verzuim: false
 scenarios:
   - naam: 'Geregistreerd: verleend'
     stappen:
-      - stap: aanvraag
-      - stap: besluit
+      - stap: indienen
+        artikel: voorbeeld_bron_subsidie#1
+        kenmerk: aanvraag
+      - stap: beslissen
+        verwijst_naar: aanvraag
         datum: 2026-10-23
         uitkomst: toegewezen
         uitvoer:
@@ -37,8 +42,11 @@ scenarios:
     eind: Verleend.
   - naam: 'Niet geregistreerd: afgewezen'
     stappen:
-      - stap: aanvraag
-      - stap: besluit
+      - stap: indienen
+        artikel: voorbeeld_bron_subsidie#1
+        kenmerk: aanvraag
+      - stap: beslissen
+        verwijst_naar: aanvraag
         invoer:
           partij_geregistreerd: false
         uitkomst: afgewezen
@@ -48,14 +56,22 @@ scenarios:
   - naam: 'Bezwaar: gegrond'
     stappen:
       - Een stap als tekst; de speler slaat haar over.
-      - stap: aanvraag
-      - stap: besluit
+      - stap: indienen
+        artikel: voorbeeld_bron_subsidie#1
+        kenmerk: aanvraag
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
         invoer:
           partij_geregistreerd: false
         uitkomst: afgewezen
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         datum: 2026-11-01
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         datum: 2026-11-15
         invoer:
           partij_geregistreerd: true
@@ -65,16 +81,24 @@ scenarios:
     eind: Gegrond, en de subsidie is alsnog verleend.
   - naam: 'Bezwaar: niet-ontvankelijk zonder oordeel over belanghebbende'
     stappen:
-      - stap: aanvraag
-      - stap: besluit
+      - stap: indienen
+        artikel: voorbeeld_bron_subsidie#1
+        kenmerk: aanvraag
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
         invoer:
           partij_geregistreerd: false
         uitkomst: afgewezen
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         datum: 2026-11-01
       # Zonder oordeel telt het als nee, zoals een schakelaar die uit staat;
       # de bevinding gaat dan niet mee, want er is geen heroverweging.
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         datum: 2026-11-15
         invoer:
           indiener_bezwaarschrift_is_belanghebbende: null

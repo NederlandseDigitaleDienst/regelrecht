@@ -10,9 +10,11 @@ titel: Voorbeeldsubsidie
 cel_naam: Voorbeeldautoriteit
 speeldatum: 2026-10-21
 voorbeeld:
-  aanvraag:
-    naam_partij: Voorbeeldvereniging
-    subsidiejaar: 2027
-  bevindingen:
-    partij_geregistreerd: true
+  indieningen:
+    voorbeeld_bron_subsidie#1:
+      naam_partij: Voorbeeldvereniging
+      subsidiejaar: 2027
+  besluiten:
+    voorbeeld_bron_subsidie#1:
+      partij_geregistreerd: true
 scenarios: []

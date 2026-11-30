@@ -234,6 +234,7 @@ impl Corpus {
         let cells: Vec<&Cell> = std::iter::once(&cell).chain(&andere).collect();
         let regelwerken = &regelwerken.voor(&casus)?;
         let afleiding = afleiden(regelwerken, &casus, &cells)?;
+        casus.voorbeeld.klopt(&casus.id, &afleiding)?;
         let mut versies = Vec::new();
         let mut geschreven = BTreeMap::new();
         let mut gelezen = Vec::new();
@@ -4227,6 +4228,40 @@ mod tests {
             .clone()
     }
 
+    /// The case's example fields of its application.
+    fn vb_aanvraag(corpus: &Corpus) -> Map<String, Value> {
+        corpus.casus.voorbeeld.indiening(&corpus.casus.artikel)
+    }
+
+    /// The case's example findings of the decision on its application.
+    fn vb_bevindingen(corpus: &Corpus) -> Map<String, Value> {
+        let a = &corpus.afleiding;
+        corpus
+            .casus
+            .voorbeeld
+            .besluit(&format!("{}#{}", a.decision_law, a.decision))
+    }
+
+    /// The case's example fields of the submission of kind `soort`.
+    fn vb_indiening(corpus: &Corpus, soort: &str) -> Map<String, Value> {
+        corpus
+            .casus
+            .voorbeeld
+            .indiening(&artikel_van(corpus, soort))
+    }
+
+    /// The case's example findings of the decision on the submission of
+    /// kind `soort`.
+    fn vb_besluit(corpus: &Corpus, soort: &str) -> Map<String, Value> {
+        let i = corpus
+            .afleiding
+            .indieningen
+            .iter()
+            .find(|i| i.soort == soort)
+            .unwrap_or_else(|| panic!("no submission {soort} in {}", corpus.casus.id));
+        corpus.casus.voorbeeld.besluit(&i.besluit)
+    }
+
     /// The forms under the names of the Awb: per submission the form of
     /// its kind, and the form of the decision it asks for, beside the forms
     /// per article the harness gives.
@@ -6088,7 +6123,6 @@ mod tests {
     /// cells as they stand then, and the objection.
     fn hardheid_bezwaar(corpus: &Corpus) -> (Cellen, String) {
         let mut cell = corpus.cell().unwrap();
-        let voorbeeld = &corpus.casus.voorbeeld;
         let hardheid = "toepassing_leidt_tot_onaanvaardbare_gevolgen";
         let mut besluit = None;
         for (kenteken, dag) in [
@@ -6096,7 +6130,7 @@ mod tests {
             ("ZZ-002-Z", "2026-10-22"),
             ("ZZ-003-Z", "2026-10-27"),
         ] {
-            let mut velden = voorbeeld.aanvraag.clone();
+            let mut velden = vb_aanvraag(corpus);
             velden.insert("kvk_nummer".into(), json!("99990044"));
             velden.insert("naam_aanvrager".into(), json!("Thuiszorg De Linde"));
             velden.insert("kenteken".into(), json!(kenteken));
@@ -6109,7 +6143,7 @@ mod tests {
             besluit.outputs["bedrijfsparkeervergunning_verleend"],
             json!(false)
         );
-        let mut velden = voorbeeld.bezwaar.clone();
+        let mut velden = vb_indiening(corpus, "BEZWAAR");
         velden.extend(map(json!({
             "naam_indiener": "Thuiszorg De Linde",
             "gronden_bezwaar_of_beroep": "de wijkverpleging rijdt dagelijks met drie auto's naar cliënten",
@@ -6177,7 +6211,7 @@ mod tests {
         )
         .unwrap();
         let op_bezwaar = ongegrond["beslissing"]["id"].as_str().unwrap().to_string();
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -6325,7 +6359,7 @@ mod tests {
         )
         .unwrap();
         let op_bezwaar = ongegrond["beslissing"]["id"].as_str().unwrap().to_string();
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -6399,7 +6433,7 @@ mod tests {
     /// the BSN tells their advices apart.
     fn kaart_onderzocht() -> (Corpus, Cellen) {
         let (corpus, mut cell) = kaart();
-        let voorbeeld = corpus.casus.voorbeeld.aanvraag["bsn_aanvrager"].clone();
+        let voorbeeld = vb_aanvraag(&corpus)["bsn_aanvrager"].clone();
         for (bsn, loopbeperking) in [
             (voorbeeld.as_str().unwrap(), true),
             (ZONDER_CRITERIUM, false),
@@ -6426,9 +6460,8 @@ mod tests {
         besloten: &str,
         loopbeperking: bool,
     ) -> Besluit {
-        let voorbeeld = &corpus.casus.voorbeeld;
-        let app = aanvragen(corpus, cell, &voorbeeld.aanvraag, day(aangevraagd)).unwrap();
-        let mut bevindingen = voorbeeld.bevindingen.clone();
+        let app = aanvragen(corpus, cell, &vb_aanvraag(corpus), day(aangevraagd)).unwrap();
+        let mut bevindingen = vb_bevindingen(corpus);
         bevindingen.insert(
             "langdurige_loopbeperking_volgens_college".into(),
             json!(loopbeperking),
@@ -6437,7 +6470,7 @@ mod tests {
     }
 
     fn kaart_bezwaar(corpus: &Corpus, cell: &mut Cellen, besluit: &str, op: &str) -> Gram {
-        let mut velden = corpus.casus.voorbeeld.bezwaar.clone();
+        let mut velden = vb_indiening(corpus, "BEZWAAR");
         velden.insert("dagtekening_bezwaar_of_beroepschrift".into(), json!(op));
         bezwaren(corpus, cell, besluit, &velden, day(op)).unwrap()
     }
@@ -6500,7 +6533,7 @@ mod tests {
         // receipt of that request of the 20th. An advice of the 16th is
         // refused, and neither chronicle changes.
         let (corpus, mut cell) = kaart();
-        let voorbeeld = corpus.casus.voorbeeld.aanvraag.clone();
+        let voorbeeld = vb_aanvraag(&corpus);
         aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-20")).unwrap();
         assert_eq!(cell.grams().len(), 2);
         assert_eq!(cell.andere[0].grams().len(), 1);
@@ -6602,7 +6635,7 @@ mod tests {
         assert_eq!(antwoord["door"], json!("gemeente_wilgendaal"));
         assert_eq!(antwoord["waarde"], json!(true));
         // The preview asks the college nothing on the criteria.
-        let mut aanvraag = corpus.casus.voorbeeld.aanvraag.clone();
+        let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("bsn_aanvrager".into(), json!(ZONDER_CRITERIUM));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2026-10-21")).unwrap();
         let voor =
@@ -6614,7 +6647,7 @@ mod tests {
             &corpus,
             &mut cell,
             &app.id,
-            &corpus.casus.voorbeeld.bevindingen,
+            &vb_bevindingen(&corpus),
             day("2026-10-21"),
         )
         .unwrap();
@@ -6632,7 +6665,6 @@ mod tests {
         let (corpus, mut cell) = kaart_onderzocht();
         // The GGD and the court (RFC-053).
         assert_eq!(cell.andere.len(), 2);
-        let voorbeeld = &corpus.casus.voorbeeld;
 
         // The example applicant: the municipality answers from the advice
         // it received that he was examined and what it says, and from its
@@ -6664,10 +6696,10 @@ mod tests {
         // Five years on the card has expired; the college leaves the
         // examination out under lid 2 onder a, since its own cell answers
         // that it issued a card before.
-        let mut later = voorbeeld.aanvraag.clone();
+        let mut later = vb_aanvraag(&corpus);
         later.insert("dagtekening".into(), json!("2031-10-20"));
         let app = aanvragen(&corpus, &mut cell, &later, day("2031-10-20")).unwrap();
-        let mut bevindingen = voorbeeld.bevindingen.clone();
+        let mut bevindingen = vb_bevindingen(&corpus);
         bevindingen.insert(
             "geneeskundig_onderzoek_achterwege_gelaten".into(),
             json!(true),
@@ -6777,7 +6809,7 @@ mod tests {
         // are a plain refusal and ask the college nothing (Regeling art. 2
         // lid 1). The advices about the others do not count for him.
         let (corpus, mut cell) = kaart_onderzocht();
-        let mut aanvraag = corpus.casus.voorbeeld.aanvraag.clone();
+        let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("bsn_aanvrager".into(), json!("999990032"));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2026-10-13")).unwrap();
         let voorlopig =
@@ -6787,7 +6819,7 @@ mod tests {
             &corpus,
             &mut cell,
             &app.id,
-            &corpus.casus.voorbeeld.bevindingen,
+            &vb_bevindingen(&corpus),
             day("2026-10-20"),
         )
         .unwrap();
@@ -6800,10 +6832,10 @@ mod tests {
         // no card of 2026 is in the chronicle. Then nobody can say a card was
         // issued before, and the college is asked.
         let (corpus, mut cell) = kaart();
-        let mut aanvraag = corpus.casus.voorbeeld.aanvraag.clone();
+        let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("dagtekening".into(), json!("2031-10-20"));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2031-10-20")).unwrap();
-        let mut bevindingen = corpus.casus.voorbeeld.bevindingen.clone();
+        let mut bevindingen = vb_bevindingen(&corpus);
         for term in [
             "geneeskundig_onderzoek_achterwege_gelaten",
             "bekend_dat_aanvrager_nog_steeds_voldoet",
@@ -6823,10 +6855,10 @@ mod tests {
         // onder a); the cell answers that a card was issued before.
         let (corpus, mut cell) = kaart_onderzocht();
         kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
-        let mut aanvraag = corpus.casus.voorbeeld.aanvraag.clone();
+        let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("dagtekening".into(), json!("2031-10-20"));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2031-10-20")).unwrap();
-        let mut bevindingen = corpus.casus.voorbeeld.bevindingen.clone();
+        let mut bevindingen = vb_bevindingen(&corpus);
         bevindingen.insert(
             "geneeskundig_onderzoek_achterwege_gelaten".into(),
             json!(true),
@@ -6900,14 +6932,14 @@ mod tests {
         // the refusal is revoked and a card valid from the new decision
         // takes its place.
         let (corpus, mut cell) = kaart_onderzocht();
-        let mut aanvraag = corpus.casus.voorbeeld.aanvraag.clone();
+        let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("bsn_aanvrager".into(), json!(ZONDER_CRITERIUM));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2026-10-13")).unwrap();
         let geweigerd = besluiten(
             &corpus,
             &mut cell,
             &app.id,
-            &corpus.casus.voorbeeld.bevindingen,
+            &vb_bevindingen(&corpus),
             day("2026-10-20"),
         )
         .unwrap()
@@ -6972,7 +7004,7 @@ mod tests {
     /// The court's findings from the case's example values, with `zonder`
     /// left out.
     fn uitspraak_bevindingen(corpus: &Corpus, zonder: &[&str]) -> Map<String, Value> {
-        let mut b = corpus.casus.voorbeeld.uitspraak.clone();
+        let mut b = vb_besluit(corpus, "BEROEP");
         for naam in zonder {
             b.remove(*naam);
         }
@@ -6988,8 +7020,7 @@ mod tests {
         // January the head decides on the objection again: well founded.
         let corpus = corpus();
         let mut cell = corpus.cell().unwrap();
-        let voorbeeld = &corpus.casus.voorbeeld;
-        let app = aanvragen(&corpus, &mut cell, &voorbeeld.aanvraag, day("2026-10-14")).unwrap();
+        let app = aanvragen(&corpus, &mut cell, &vb_aanvraag(&corpus), day("2026-10-14")).unwrap();
         let geweigerd = besluiten(
             &corpus,
             &mut cell,
@@ -7053,7 +7084,7 @@ mod tests {
             ]
         );
 
-        let mut velden = voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -7293,8 +7324,7 @@ mod tests {
         let corpus = corpus();
         let service = corpus.service().unwrap();
         let mut cell = corpus.cell().unwrap();
-        let voorbeeld = &corpus.casus.voorbeeld;
-        let app = aanvragen(&corpus, &mut cell, &voorbeeld.aanvraag, day("2026-10-14")).unwrap();
+        let app = aanvragen(&corpus, &mut cell, &vb_aanvraag(&corpus), day("2026-10-14")).unwrap();
         let s = stand(&service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
         assert_eq!(s.antwoorden[&app.id], Antwoord::Open);
         assert_eq!(s.open(cell.grams()).len(), 1);
@@ -7344,7 +7374,7 @@ mod tests {
         assert_eq!(soorten(&op_bezwaar)[0].0, "BEROEP");
         assert_ne!(soorten(&op_bezwaar)[0].1, corpus.casus.cel);
 
-        let mut velden = voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -7452,7 +7482,7 @@ mod tests {
         )
         .unwrap();
         let op_bezwaar = ongegrond["beslissing"]["id"].as_str().unwrap();
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -7520,7 +7550,7 @@ mod tests {
             day("2026-11-15"),
         )
         .unwrap();
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -7619,7 +7649,7 @@ mod tests {
             json!(true)
         );
         let beslissing = op_a["beslissing"]["id"].as_str().unwrap().to_string();
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -7737,7 +7767,7 @@ mod tests {
         )
         .unwrap();
         let op_bezwaar = ongegrond["beslissing"]["id"].as_str().unwrap().to_string();
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -8043,7 +8073,7 @@ mod tests {
             op_a["nieuw_besluit"]["outputs"]["verlof_verleend"],
             json!(false)
         );
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -8113,7 +8143,7 @@ mod tests {
     #[test]
     fn parkeerkaart_an_application_asks_the_ggd_for_an_examination_in_one_step() {
         let (corpus, mut cell) = kaart();
-        let voorbeeld = corpus.casus.voorbeeld.aanvraag.clone();
+        let voorbeeld = vb_aanvraag(&corpus);
         let app = aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-13")).unwrap();
         // The municipality records its request after the application, the
         // GGD its receipt, with the same values.
@@ -8136,7 +8166,7 @@ mod tests {
     #[test]
     fn parkeerkaart_no_second_request_while_one_is_open() {
         let (corpus, mut cell) = kaart();
-        let voorbeeld = corpus.casus.voorbeeld.aanvraag.clone();
+        let voorbeeld = vb_aanvraag(&corpus);
         aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-13")).unwrap();
         aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-14")).unwrap();
         let verzoeken = |cell: &Cellen| {
@@ -8157,7 +8187,7 @@ mod tests {
     #[test]
     fn parkeerkaart_an_advice_answers_the_request_and_a_later_application_asks_again() {
         let (corpus, mut cell) = kaart();
-        let voorbeeld = corpus.casus.voorbeeld.aanvraag.clone();
+        let voorbeeld = vb_aanvraag(&corpus);
         aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-13")).unwrap();
         let ontvangen = cell.andere[0].grams()[0].id.clone();
         // The answer takes the applicant from the request; the form gives
@@ -8202,7 +8232,7 @@ mod tests {
     #[test]
     fn parkeerkaart_an_answer_refuses_another_applicant_or_an_earlier_day() {
         let (corpus, mut cell) = kaart();
-        let voorbeeld = corpus.casus.voorbeeld.aanvraag.clone();
+        let voorbeeld = vb_aanvraag(&corpus);
         aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-13")).unwrap();
         let ontvangen = cell.andere[0].grams()[0].id.clone();
         let vooraf = (cell.grams().len(), cell.andere[0].grams().len());
@@ -8270,7 +8300,7 @@ mod tests {
     #[test]
     fn parkeerkaart_the_policy_reports_what_it_recorded_and_only_the_answer_fact_answers() {
         let (corpus, mut cell) = kaart();
-        let voorbeeld = corpus.casus.voorbeeld.aanvraag.clone();
+        let voorbeeld = vb_aanvraag(&corpus);
         let (app, beleid) = indienen_volgens_beleid(
             &corpus,
             &mut cell,

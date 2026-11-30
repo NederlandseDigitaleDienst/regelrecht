@@ -42,47 +42,49 @@ speeldatum: 2026-10-13
 # achterwege (Regeling gehandicaptenparkeerkaart, artikel 2, tweede lid): die
 # drie bevindingen staan uit.
 voorbeeld:
-  aanvraag:
-    bsn_aanvrager: '999990020'
-    kaart_als_bestuurder: true
-    kaart_als_passagier: false
-    aanvraag_ondertekend: true
-    naam_aanvrager: A. de Vries
-    adres_aanvrager: Voorbeeldlaan 2
-    dagtekening: '2026-10-05'
-    gevraagde_beschikking: gehandicaptenparkeerkaart
-  bevindingen:
-    langdurige_loopbeperking_volgens_college: true
-    continu_afhankelijk_van_hulp_bestuurder_volgens_college: false
-    permanent_rolstoelgebonden_volgens_college: false
-    ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_college: false
-    geneeskundig_onderzoek_achterwege_gelaten: false
-    bekend_dat_aanvrager_nog_steeds_voldoet: false
-    keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet: false
-  bezwaar:
-    bezwaar_of_beroepschrift_ondertekend: true
-    naam_indiener: A. de Vries
-    adres_indiener: Voorbeeldlaan 2
-    omschrijving_bestreden_besluit: besluit op de aanvraag om een gehandicaptenparkeerkaart
-    gronden_bezwaar_of_beroep: ik kan niet verder lopen dan vijftig meter
-  # Wat het bestuursorgaan oordeelt over de ontvankelijkheid van het
-  # bezwaar (Awb 7:11): de indiener is belanghebbende (1:2, 7:1 en 8:1),
-  # en was bij een te laat bezwaarschrift in verzuim (6:11).
-  beslissing_op_bezwaar:
-    indiener_bezwaarschrift_is_belanghebbende: true
-    indiener_bezwaarschrift_niet_in_verzuim: false
-  # Het beroepschrift (Awb 6:5): dezelfde velden als het bezwaarschrift.
-  beroep:
-    bezwaar_of_beroepschrift_ondertekend: true
-    naam_indiener: A. de Vries
-    adres_indiener: Voorbeeldlaan 2
-    omschrijving_bestreden_besluit: beslissing op bezwaar over de gehandicaptenparkeerkaart
-    gronden_bezwaar_of_beroep: het geneeskundig onderzoek woog mijn loopafstand niet mee
-  # Wat de rechter vindt (Awb 8:70): de gemeente schond geen rechtsregel.
-  uitspraak:
-    indiener_is_belanghebbende: true
-    indiener_beroepschrift_niet_in_verzuim: false
-    rechtsregel_geschonden: false
+  indieningen:
+    besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49:
+      bsn_aanvrager: '999990020'
+      kaart_als_bestuurder: true
+      kaart_als_passagier: false
+      aanvraag_ondertekend: true
+      naam_aanvrager: A. de Vries
+      adres_aanvrager: Voorbeeldlaan 2
+      dagtekening: '2026-10-05'
+      gevraagde_beschikking: gehandicaptenparkeerkaart
+    algemene_wet_bestuursrecht#7:11:
+      bezwaar_of_beroepschrift_ondertekend: true
+      naam_indiener: A. de Vries
+      adres_indiener: Voorbeeldlaan 2
+      omschrijving_bestreden_besluit: besluit op de aanvraag om een gehandicaptenparkeerkaart
+      gronden_bezwaar_of_beroep: ik kan niet verder lopen dan vijftig meter
+    # Het beroepschrift (Awb 6:5): dezelfde velden als het bezwaarschrift.
+    algemene_wet_bestuursrecht#8:70:
+      bezwaar_of_beroepschrift_ondertekend: true
+      naam_indiener: A. de Vries
+      adres_indiener: Voorbeeldlaan 2
+      omschrijving_bestreden_besluit: beslissing op bezwaar over de gehandicaptenparkeerkaart
+      gronden_bezwaar_of_beroep: het geneeskundig onderzoek woog mijn loopafstand niet mee
+  besluiten:
+    besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49:
+      langdurige_loopbeperking_volgens_college: true
+      continu_afhankelijk_van_hulp_bestuurder_volgens_college: false
+      permanent_rolstoelgebonden_volgens_college: false
+      ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_college: false
+      geneeskundig_onderzoek_achterwege_gelaten: false
+      bekend_dat_aanvrager_nog_steeds_voldoet: false
+      keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet: false
+    # Wat het bestuursorgaan oordeelt over de ontvankelijkheid van het
+    # bezwaar (Awb 7:11): de indiener is belanghebbende (1:2, 7:1 en 8:1),
+    # en was bij een te laat bezwaarschrift in verzuim (6:11).
+    algemene_wet_bestuursrecht#7:11:
+      indiener_bezwaarschrift_is_belanghebbende: true
+      indiener_bezwaarschrift_niet_in_verzuim: false
+    # Wat de rechter vindt (Awb 8:70): de gemeente schond geen rechtsregel.
+    algemene_wet_bestuursrecht#8:70:
+      indiener_is_belanghebbende: true
+      indiener_beroepschrift_niet_in_verzuim: false
+      rechtsregel_geschonden: false
 
 # De andere cellen die de casus meeneemt (RFC-048). Het open begrip zegt wie
 # bevoegd is: de GGD of de aangewezen deskundige voor het onderzoek (Regeling
@@ -166,7 +168,9 @@ scenarios:
       Het college verstrekt de kaart op het advies dat het van de GGD
       ontving.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        kenmerk: aanvraag
         verhaal: >-
           Iemand met een loopbeperking vraagt een gehandicaptenparkeerkaart.
       - &advies_loopbeperking
@@ -189,7 +193,8 @@ scenarios:
           uitgebracht" op Vastleggen.
         gezien: >-
           Het advies staat in de kroniek van de GGD en van de gemeente.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag.
         datum: 2026-10-20
@@ -203,7 +208,9 @@ scenarios:
       Het advies van de GGD vindt geen enkel criterium, en de kaart wordt
       geweigerd.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        kenmerk: aanvraag
         verhaal: >-
           Een aanvrager vraagt een kaart.
       - &advies_geen_criterium
@@ -226,7 +233,8 @@ scenarios:
           uitgebracht" op Vastleggen.
         gezien: >-
           Het advies staat in de kroniek van de GGD en van de gemeente.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag.
         datum: 2026-10-20
@@ -237,24 +245,30 @@ scenarios:
     samenvatting: >-
       Wie al een geldige kaart heeft, krijgt er geen tweede bij.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        kenmerk: aanvraag
         verhaal: >-
           Iemand met een loopbeperking vraagt een kaart.
       - *advies_loopbeperking
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
         gezien: >-
           Toegewezen: de kaart geldt tot en met 19 oktober 2031.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        kenmerk: aanvraag_2
         verhaal: >-
           Dezelfde aanvrager vraagt in maart 2027 nog een kaart.
         datum: 2027-03-01
         tekst: >-
           Klik nog een keer op Aanvraag indienen.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag_2
         verhaal: >-
           Het college beslist op de tweede aanvraag.
         uitkomst: afgewezen
@@ -265,22 +279,30 @@ scenarios:
       De aanvrager maakt bezwaar tegen de verstrekte kaart, en de
       heroverweging geeft dezelfde uitkomst.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        kenmerk: aanvraag
         verhaal: >-
           Iemand met een loopbeperking vraagt een kaart.
       - *advies_loopbeperking
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
         gezien: >-
           Toegewezen: de kaart geldt tot en met 19 oktober 2031.
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: >-
           De aanvrager maakt bezwaar tegen de verstrekte kaart.
         datum: 2026-11-01
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         verhaal: >-
           Het college heroverweegt het besluit.
         datum: 2026-11-20
@@ -295,18 +317,25 @@ scenarios:
       Na het bezwaar telt het nieuwe advies van de GGD, en komt er alsnog een
       kaart.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        kenmerk: aanvraag
         verhaal: >-
           Een aanvrager vraagt een kaart.
       - *advies_geen_criterium
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: afgewezen
         gezien: >-
           Afgewezen: het advies vindt geen criterium.
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: >-
           De aanvrager maakt bezwaar tegen de weigering.
         datum: 2026-11-01
@@ -330,7 +359,8 @@ scenarios:
           uitgebracht" op Vastleggen.
         gezien: >-
           Het nieuwe advies staat in de kroniek van de GGD en van de gemeente.
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         verhaal: >-
           Het college heroverweegt de weigering.
         datum: 2026-11-20
@@ -348,23 +378,31 @@ scenarios:
       Na bezwaar komt de kaart er alsnog, en bij de volgende aanvraag weigert
       de gemeente een tweede.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        kenmerk: aanvraag
         verhaal: >-
           Een aanvrager vraagt een kaart.
       - *advies_geen_criterium
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: afgewezen
         gezien: >-
           Afgewezen: het advies vindt geen criterium.
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: >-
           De aanvrager maakt bezwaar tegen de weigering.
         datum: 2026-11-01
       - *nieuw_advies
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         verhaal: >-
           Het college heroverweegt de weigering.
         datum: 2026-11-20
@@ -375,11 +413,14 @@ scenarios:
         gezien: >-
           Gegrond: de weigering is herroepen (Awb 7:11), en de kaart geldt tot
           en met 19 november 2031.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        kenmerk: aanvraag_2
         verhaal: >-
           Dezelfde aanvrager vraagt in maart 2027 nog een kaart.
         datum: 2027-03-01
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag_2
         verhaal: >-
           Het college beslist op de tweede aanvraag.
         uitkomst: afgewezen
@@ -390,10 +431,13 @@ scenarios:
       Heeft de GGD de aanvrager niet onderzocht, dan weigert het college de
       kaart.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        kenmerk: aanvraag
         verhaal: >-
           Iemand vraagt een kaart, maar de GGD heeft hem niet onderzocht.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag.
         datum: 2026-10-20
@@ -405,24 +449,30 @@ scenarios:
       Vijf jaar later vindt de gemeente haar eerdere besluit terug, en is er
       geen nieuw onderzoek nodig.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        kenmerk: aanvraag
         verhaal: >-
           Iemand met een loopbeperking vraagt een kaart.
       - *advies_loopbeperking
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
         gezien: >-
           Toegewezen: de kaart geldt tot en met 19 oktober 2031.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        kenmerk: aanvraag_2
         verhaal: >-
           Vijf jaar later vraagt dezelfde aanvrager een nieuwe kaart.
         datum: 2031-10-20
         invoer:
           dagtekening: '2031-10-20'
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag_2
         verhaal: >-
           Het college laat het onderzoek achterwege, omdat de aanvrager nog
           steeds voldoet.
@@ -440,20 +490,29 @@ scenarios:
       Na een ongegrond bezwaar gaat de aanvrager in beroep, en de rechter
       geeft de gemeente gelijk.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        kenmerk: aanvraag
         verhaal: >-
           Een aanvrager vraagt een kaart.
       - *advies_geen_criterium
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: afgewezen
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: >-
           De aanvrager maakt bezwaar tegen de weigering.
         datum: 2026-11-01
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        kenmerk: beslissing_op_bezwaar
+        verwijst_naar: bezwaar
         verhaal: >-
           Het college heroverweegt de weigering.
         datum: 2026-11-20
@@ -464,15 +523,21 @@ scenarios:
         gezien: >-
           Ongegrond: de weigering blijft, en bij Aanvrager kun je nu in beroep
           gaan.
-      - stap: beroep
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#8:70
+        kenmerk: beroep
+        verwijst_naar: beslissing_op_bezwaar
         verhaal: >-
           De aanvrager gaat in beroep bij de rechtbank.
         datum: 2026-12-01
-      - stap: uitspraak
+      - stap: beslissen
+        kenmerk: uitspraak
+        verwijst_naar: beroep
         verhaal: >-
           De rechter vindt dat de gemeente geen rechtsregel schond.
         datum: 2027-01-11
-      - stap: toezenden
+      - stap: afschrift
+        verwijst_naar: uitspraak
         verhaal: >-
           De rechtbank stuurt de uitspraak naar de gemeente.
         tekst: >-

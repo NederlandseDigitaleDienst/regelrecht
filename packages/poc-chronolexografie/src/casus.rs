@@ -299,12 +299,11 @@ impl Casus {
                         "{waar} gives the kenmerk '{k}', which an executogram of a begin gives"
                     ));
                 }
-                let cel = match h.stap {
-                    Soort::Vastleggen => self.vastleggende_cel(h),
-                    Soort::Besluit => Some(self.cel.as_str()),
-                    _ => None,
+                let eerder = EerdereStap {
+                    soort: h.stap,
+                    artikel: h.artikel.as_deref(),
+                    cel: self.cel_van_stap(h, &stappen),
                 };
-                let eerder = EerdereStap { soort: h.stap, cel };
                 if stappen.insert(k.as_str(), eerder).is_some() {
                     return self.fout(&format!("{waar} gives the kenmerk '{k}' twice"));
                 }
@@ -341,7 +340,6 @@ impl Casus {
         }
         let handelt = h.cel.is_some()
             || h.feit.is_some()
-            || h.op.is_some()
             || h.verwijst_naar.is_some()
             || !h.invoer.is_empty()
             || h.uitkomst.is_some()
@@ -416,7 +414,6 @@ impl Casus {
         }
         let handelt = h.cel.is_some()
             || h.feit.is_some()
-            || h.op.is_some()
             || h.verwijst_naar.is_some()
             || !h.uitvoer.is_empty();
         if handelt {
@@ -507,10 +504,31 @@ impl Casus {
         Ok(())
     }
 
-    /// A step of the Awb procedure: only a decision and a record step give
-    /// a kenmerk, and only a record step refers, to the record of an
-    /// earlier step of `stappen` that is no submission, or to one in the
-    /// begin of the cell that records it.
+    /// The cell whose chronicle holds the record of the step `h`, where the
+    /// case file says so: the cell a record step records in, and the case's
+    /// own cell for a decision on a submission under the case's article
+    /// ([`Casus::artikel`]), whose cell the case is. Which cell decides on
+    /// another submission the law says, and the cell checks it when the step
+    /// plays.
+    fn cel_van_stap<'c>(
+        &'c self,
+        h: &'c Handeling,
+        stappen: &BTreeMap<&str, EerdereStap<'c>>,
+    ) -> Option<&'c str> {
+        match h.stap {
+            Soort::Vastleggen => self.vastleggende_cel(h),
+            Soort::Beslissen => {
+                let op = stappen.get(h.verwijst_naar.as_deref()?)?;
+                (op.soort == Soort::Indienen && op.artikel == Some(self.artikel.as_str()))
+                    .then_some(self.cel.as_str())
+            }
+            _ => None,
+        }
+    }
+
+    /// A step that is not generic: only a record step gives a kenmerk and
+    /// refers, to the record of an earlier step of `stappen` that is no
+    /// submission, or to one in the begin of the cell that records it.
     fn stap_klopt(
         &self,
         h: &Handeling,
@@ -523,10 +541,9 @@ impl Casus {
                  ambtshalve, afschrift) does"
             ));
         }
-        if h.kenmerk.is_some() && !matches!(h.stap, Soort::Besluit | Soort::Vastleggen) {
+        if h.kenmerk.is_some() && h.stap != Soort::Vastleggen {
             return self.fout(&format!(
-                "{waar} gives a kenmerk; only a generic step, a decision (besluit) or a record \
-                 step (vastleggen) does"
+                "{waar} gives a kenmerk; only a generic step or a record step (vastleggen) does"
             ));
         }
         let Some(naar) = &h.verwijst_naar else {
@@ -609,12 +626,14 @@ impl Casus {
     }
 }
 
-/// A step of a scenario that gave its record a kenmerk: its kind, and the
-/// cell whose chronicle holds that record where the case file says so (a
-/// record step, a decision of the case's cell).
+/// A step of a scenario that gave its record a kenmerk: its kind, the
+/// article it acted under if it names one, and the cell whose chronicle
+/// holds that record where the case file says so
+/// ([`Casus::cel_van_stap`]).
 #[derive(Debug, Clone, Copy)]
 struct EerdereStap<'c> {
     soort: Soort,
+    artikel: Option<&'c str>,
     cel: Option<&'c str>,
 }
 
@@ -670,25 +689,66 @@ pub struct BeginExecutogram {
 /// scenario, with the values of its step over them ([`Handeling::invoer`]);
 /// in free play a form starts empty. Which fields there are, the law says;
 /// these only fill them.
+///
+/// Both maps are keyed by an article, `<law>#<article>`, as the law names
+/// it: `indieningen` by the article that establishes a submission (the
+/// fields of its form), `besluiten` by the article whose decision a
+/// submission asks for or that a cell takes ex officio (the findings of its
+/// form). One article may be both, as Awb 7:11 establishes the objection and
+/// takes the decision on it; the two maps keep them apart.
+/// [`Voorbeeld::klopt`] checks each key against what the law of the case
+/// establishes.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Voorbeeld {
-    #[serde(default)]
-    pub aanvraag: Map<String, Value>,
-    #[serde(default)]
-    pub bevindingen: Map<String, Value>,
-    #[serde(default)]
-    pub bezwaar: Map<String, Value>,
-    /// What the authority judges on the admissibility of an objection
-    /// (Awb 7:11 with 6:11 and 8:1), which the form starts with.
-    #[serde(default)]
-    pub beslissing_op_bezwaar: Map<String, Value>,
-    /// The beroepschrift (Awb 6:5).
-    #[serde(default)]
-    pub beroep: Map<String, Value>,
-    /// The court's findings the form starts with.
-    #[serde(default)]
-    pub uitspraak: Map<String, Value>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub indieningen: BTreeMap<String, Map<String, Value>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub besluiten: BTreeMap<String, Map<String, Value>>,
+}
+
+impl Voorbeeld {
+    /// The example fields of the submission under `artikel`, or none.
+    pub fn indiening(&self, artikel: &str) -> Map<String, Value> {
+        self.indieningen.get(artikel).cloned().unwrap_or_default()
+    }
+
+    /// The example findings of the decision under `artikel`, or none.
+    pub fn besluit(&self, artikel: &str) -> Map<String, Value> {
+        self.besluiten.get(artikel).cloned().unwrap_or_default()
+    }
+
+    /// Each key names what the law of the case establishes (`afleiding`):
+    /// a key of `indieningen` a submission, a key of `besluiten` the
+    /// article that decides on one or that a cell takes ex officio. A key
+    /// that names nothing would fill no form, and say so nowhere.
+    ///
+    /// # Errors
+    ///
+    /// The first key that names nothing, with the case `casus`.
+    pub fn klopt(&self, casus: &str, afleiding: &Afleiding) -> Result<()> {
+        if let Some(k) = self
+            .indieningen
+            .keys()
+            .find(|k| afleiding.indiening(k).is_none())
+        {
+            return Err(Error::Setup(format!(
+                "case '{casus}': voorbeeld.indieningen names '{k}', which establishes no \
+                 submission of the case"
+            )));
+        }
+        let besluit = |k: &str| {
+            afleiding.indieningen.iter().any(|i| i.besluit == k)
+                || afleiding.ambtshalve.iter().any(|a| a.artikel == k)
+        };
+        if let Some(k) = self.besluiten.keys().find(|k| !besluit(k)) {
+            return Err(Error::Setup(format!(
+                "case '{casus}': voorbeeld.besluiten names '{k}', which takes no decision of \
+                 the case"
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// A scenario: the steps in order, and what the visitor sees at the end.
@@ -738,14 +798,16 @@ impl<'de> Deserialize<'de> for Stap {
 pub struct Handeling {
     pub stap: Soort,
     /// For [`Soort::Indienen`] and [`Soort::Ambtshalve`]: the article the
-    /// step acts under, `<law>#<article>`.
+    /// step acts under, `<law>#<article>`. What kind of submission it makes
+    /// (an application, an objection, an appeal) is the law's: the kind
+    /// that article `produces`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artikel: Option<String>,
     /// The name the scenario gives the record this step makes, so that a
     /// later step can act on it ([`Handeling::verwijst_naar`]). Unique
-    /// within the scenario, and no kenmerk of a [`Begin`]. A generic step,
-    /// a decision ([`Soort::Besluit`]) and a record step
-    /// ([`Soort::Vastleggen`]) give one.
+    /// within the scenario, and no kenmerk of a [`Begin`]. A generic step
+    /// ([`Soort::is_generiek`]) and a record step ([`Soort::Vastleggen`])
+    /// give one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kenmerk: Option<String>,
     /// For [`Soort::Beslissen`]: the [`Handeling::kenmerk`] of a later
@@ -762,14 +824,6 @@ pub struct Handeling {
     /// of the step before it, or on [`Casus::speeldatum`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub datum: Option<NaiveDate>,
-    /// Which one the step acts on, counted from 1: the application for a
-    /// decision or an objection, the objection for a decision on it, the
-    /// decision on objection for an appeal. Without one, a decision acts on
-    /// the n-th application when it is the n-th decision step, and likewise
-    /// a decision on objection on the n-th objection; an objection acts on
-    /// the last application, an appeal on the last decision on objection.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub op: Option<usize>,
     /// For [`Soort::Vastleggen`]: the cell that records, another cell of
     /// the case or the case's own, and the fact it records
     /// (`<regulation>#<article>#<fact>`). Without a cell, the case's own
@@ -869,10 +923,10 @@ pub fn kenmerk_van(waarde: &Value) -> Option<&str> {
 ///
 /// The first four are generic: they name no step of a procedure, and the
 /// law says what each does, under the article the step names or on the
-/// record it refers to. A case whose procedure is not the Awb's writes its
-/// scenarios in these. The others are the steps of the Awb procedure as
-/// the guide beside the page (frontend/src/scenarioGuides.js) shows them;
-/// the harness plays them through the same generic steps.
+/// record it refers to. An application, an objection and an appeal are each
+/// a submission ([`Soort::Indienen`]) under the article that establishes
+/// it; which of these it is, the law says (`produces`), not the step. The
+/// others act on no submission: a record, a login, a check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Soort {
@@ -888,19 +942,10 @@ pub enum Soort {
     /// The cell that took the decision [`Handeling::verwijst_naar`] names
     /// sends a copy of it to the cell whose decision it concerns.
     Afschrift,
-    Aanvraag,
-    Besluit,
-    Bezwaar,
-    BeslissingOpBezwaar,
     /// A cell of the case records a fact (RFC-051): another cell, such as
     /// the GGD an advice, or the case's own cell, such as the authority
     /// that records a payment on its decision.
     Vastleggen,
-    Beroep,
-    Uitspraak,
-    Toezenden,
-    /// The authority decides on the objection again after a judgment.
-    OpnieuwBeslissen,
     /// The applicant logs in through the case's login step
     /// ([`Inlogstap`]), with the user name under [`Handeling::invoer`]. What
     /// the login asserts holds for the steps after it, until the next login
@@ -2039,7 +2084,7 @@ mod tests {
         let c = casus(
             "[]",
             &format!(
-                "[{{stap: aanvraag}}, {{stap: besluit, kenmerk: besluit}}, \
+                "[{{stap: indienen, artikel: 'wet#1', kenmerk: aanvraag}}, {{stap: beslissen, verwijst_naar: aanvraag, kenmerk: besluit}}, \
                  {{stap: vastleggen, feit: '{FEIT}', kenmerk: betaling, verwijst_naar: besluit}}, \
                  {{stap: vastleggen, cel: gemeente, feit: '{CORRECTIE}', verwijst_naar: betaling}}]"
             ),
@@ -2068,7 +2113,7 @@ mod tests {
         let c = casus(
             "[]",
             &format!(
-                "[{{stap: aanvraag}}, {{stap: besluit, kenmerk: besluit}}, \
+                "[{{stap: indienen, artikel: 'wet#1', kenmerk: aanvraag}}, {{stap: beslissen, verwijst_naar: aanvraag, kenmerk: besluit}}, \
                  {{stap: vastleggen, cel: register, feit: '{FEIT}', verwijst_naar: besluit}}]"
             ),
         );
@@ -2097,7 +2142,7 @@ mod tests {
             "[]",
             &format!(
                 "[{{stap: vastleggen, feit: '{FEIT}', verwijst_naar: besluit}}, \
-                 {{stap: aanvraag}}, {{stap: besluit, kenmerk: besluit}}]"
+                 {{stap: indienen, artikel: 'wet#1', kenmerk: aanvraag}}, {{stap: beslissen, verwijst_naar: aanvraag, kenmerk: besluit}}]"
             ),
         );
         assert!(
@@ -2111,7 +2156,7 @@ mod tests {
     fn a_step_kenmerk_that_a_begin_gives_is_refused() {
         let c = casus(
             &format!("[{}]", inschrijving("a")),
-            "[{stap: aanvraag}, {stap: besluit, kenmerk: a}]",
+            "[{stap: indienen, artikel: 'wet#1', kenmerk: a}]",
         );
         assert!(
             fout(&c).contains("which an executogram of a begin gives"),
@@ -2121,14 +2166,18 @@ mod tests {
     }
 
     #[test]
-    fn only_a_decision_a_record_step_or_a_generic_step_gives_a_kenmerk() {
-        let c = casus("[]", "[{stap: aanvraag, kenmerk: a}]");
+    fn only_a_record_step_or_a_generic_step_gives_a_kenmerk() {
+        let c = casus(
+            "[]",
+            "[{stap: toetsen, datum: 2026-02-01, kenmerk: a, \
+             antwoorden: [{bron: 'beleid#1#saldo', verwacht: 0}]}]",
+        );
         assert!(
             fout(&c).contains("gives a kenmerk; only a generic step"),
             "{}",
             fout(&c)
         );
-        let c = casus("[]", "[{stap: besluit, artikel: 'wet#1'}]");
+        let c = casus("[]", "[{stap: vastleggen, artikel: 'wet#1'}]");
         assert!(
             fout(&c).contains("gives an article or `na`"),
             "{}",
@@ -2137,25 +2186,16 @@ mod tests {
     }
 
     #[test]
-    fn only_a_record_step_refers() {
-        let c = casus(
-            &format!("[{}]", inschrijving("a")),
-            "[{stap: aanvraag, verwijst_naar: a}]",
-        );
-        assert!(fout(&c).contains("only a record step (vastleggen) or a generic step refers"));
-    }
-
-    #[test]
     fn an_expected_answer_names_a_cell_of_the_case_and_an_output() {
         let c = casus(
             "[]",
-            "[{stap: aanvraag, antwoorden: [{bron: 'beleid#1#saldo', verwacht: 0}, \
+            "[{stap: indienen, artikel: 'wet#1', antwoorden: [{bron: 'beleid#1#saldo', verwacht: 0}, \
              {bron: 'beleid#1#saldo', cel: register, invoer: {x: 1}, verwacht: 0}]}]",
         );
         c.verwijzingen_kloppen().unwrap();
         let c = casus(
             "[]",
-            "[{stap: aanvraag, antwoorden: [{bron: 'beleid#1#saldo', cel: elders, verwacht: 0}]}]",
+            "[{stap: indienen, artikel: 'wet#1', antwoorden: [{bron: 'beleid#1#saldo', cel: elders, verwacht: 0}]}]",
         );
         assert!(
             fout(&c).contains("'elders', which is no cell of the case"),
@@ -2164,7 +2204,7 @@ mod tests {
         );
         let c = casus(
             "[]",
-            "[{stap: aanvraag, antwoorden: [{bron: 'beleid#saldo', verwacht: 0}]}]",
+            "[{stap: indienen, artikel: 'wet#1', antwoorden: [{bron: 'beleid#saldo', verwacht: 0}]}]",
         );
         assert!(
             fout(&c).contains("which is no <regelwerk>#<article>#<output>"),
@@ -2205,7 +2245,7 @@ mod tests {
         let c = casus(
             "[]",
             &format!(
-                "[{{stap: aanvraag, datum: 2026-03-01}}, {{stap: toetsen, datum: 2026-02-01, {toets}}}]"
+                "[{{stap: indienen, artikel: 'wet#1', datum: 2026-03-01}}, {{stap: toetsen, datum: 2026-02-01, {toets}}}]"
             ),
         );
         assert!(
@@ -2222,14 +2262,14 @@ mod tests {
         let c = casus(
             "[]",
             &format!(
-                "[{{stap: aanvraag}}, {{stap: besluit, kenmerk: b, {antwoord}}}, {{stap: toetsen, datum: 2026-02-01, {antwoord}}}]"
+                "[{{stap: indienen, artikel: 'wet#1', kenmerk: aanvraag}}, {{stap: beslissen, verwijst_naar: aanvraag, kenmerk: b, {antwoord}}}, {{stap: toetsen, datum: 2026-02-01, {antwoord}}}]"
             ),
         );
         c.verwijzingen_kloppen().unwrap();
         let c = casus(
             "[]",
             &format!(
-                "[{{stap: toetsen, datum: 2026-02-01, {antwoord}}}, {{stap: aanvraag}}, {{stap: besluit, kenmerk: b}}]"
+                "[{{stap: toetsen, datum: 2026-02-01, {antwoord}}}, {{stap: indienen, artikel: 'wet#1', kenmerk: aanvraag}}, {{stap: beslissen, verwijst_naar: aanvraag, kenmerk: b}}]"
             ),
         );
         assert!(
@@ -2295,7 +2335,7 @@ mod tests {
                 "names a cell, a fact",
             ),
             (
-                "{stap: inloggen, op: 1, invoer: {gebruikersnaam: a}}",
+                "{stap: inloggen, verwijst_naar: a, invoer: {gebruikersnaam: a}}",
                 "names a cell, a fact",
             ),
             (

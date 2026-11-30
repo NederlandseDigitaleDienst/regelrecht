@@ -276,7 +276,7 @@ fn every_scenario_of_a_source_plays_from_its_manifest() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|m| m["na_stap"]["soort"] == json!("besluit"))
+        .find(|m| m["na_stap"]["soort"] == json!("beslissen"))
         .unwrap();
     assert!(besluit["waarom"]["keten"].is_array(), "{besluit}");
     std::fs::remove_dir_all(&uit).unwrap();
@@ -568,7 +568,7 @@ fn an_expectation_on_a_step_that_checks_none_fails() {
     let fouten = speel_bron(&mut spel, &stand, None);
     assert_eq!(
         fouten,
-        ["voorbeeld_subsidie, 'Bezwaar: gegrond', step 4: a step 'bezwaar' checks no 'uitkomst'"]
+        ["voorbeeld_subsidie, 'Bezwaar: gegrond', step 4: a step 'indienen' checks no 'uitkomst'"]
     );
 }
 
@@ -618,7 +618,7 @@ fn één_aanvrager(spel: &mut Spel, vooraf: &HashSet<Value>, waar: &str) {
     let casus = spel.casus().unwrap();
     let dag = casus["speeldatum"].as_str().unwrap().parse().unwrap();
     let vormen = spel.vormen(dag).unwrap();
-    let aanvraag = casus["voorbeeld"]["aanvraag"]
+    let aanvraag = common::voorbeeld(&casus, "aanvraag")
         .as_object()
         .cloned()
         .unwrap_or_default();

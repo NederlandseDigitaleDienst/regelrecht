@@ -87,7 +87,7 @@ fn besluit(
     bevindingen: &Map<String, Value>,
 ) -> (String, bool) {
     let casus = spel.casus().unwrap();
-    let mut aanvraag = map(&casus["voorbeeld"]["aanvraag"]);
+    let mut aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
     aanvraag.insert("kvk_nummer".into(), json!(BAKKERIJ));
     aanvraag.insert("kenteken".into(), json!(kenteken));
     aanvraag.insert("dagtekening".into(), json!(datum));
@@ -148,7 +148,7 @@ fn chronicle(verder: &Verder) -> (Vec<Gram>, String) {
         assert!(!verleend, "the third permit is granted");
     }
     let casus = spel.casus().unwrap();
-    let mut bezwaar = map(&casus["voorbeeld"]["bezwaar"]);
+    let mut bezwaar = map(common::voorbeeld(&casus, "bezwaar"));
     bezwaar.insert("naam_indiener".into(), json!("Buurtvereniging Kerkstraat"));
     bezwaar.insert(
         "omschrijving_bestreden_besluit".into(),
@@ -171,7 +171,7 @@ fn chronicle(verder: &Verder) -> (Vec<Gram>, String) {
                 dag("2026-11-25"),
             )
             .unwrap();
-        let mut beroep = map(&casus["voorbeeld"]["beroep"]);
+        let mut beroep = map(common::voorbeeld(&casus, "beroep"));
         beroep.insert("naam_indiener".into(), json!("Buurtvereniging Kerkstraat"));
         beroep.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
@@ -184,7 +184,7 @@ fn chronicle(verder: &Verder) -> (Vec<Gram>, String) {
                 dag("2026-12-01"),
             )
             .unwrap();
-        let mut oordeel = map(&casus["voorbeeld"]["uitspraak"]);
+        let mut oordeel = map(common::voorbeeld(&casus, "uitspraak"));
         if verder.gegrond {
             // The legal effects do not stay in place, the ruling does not
             // take the decision's place, and the college gets a new term
@@ -710,7 +710,7 @@ fn op_bezwaar_verleend() -> (String, String, Vec<Gram>) {
     );
     assert!(!verleend, "the third permit is granted");
     let casus = spel.casus().unwrap();
-    let mut bezwaar = map(&casus["voorbeeld"]["bezwaar"]);
+    let mut bezwaar = map(common::voorbeeld(&casus, "bezwaar"));
     bezwaar.insert(
         "dagtekening_bezwaar_of_beroepschrift".into(),
         json!("2026-11-01"),

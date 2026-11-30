@@ -541,13 +541,18 @@ mod tests {
         let dag = casus["speeldatum"].as_str().unwrap().parse().unwrap();
         let artikel = casus["artikel"].as_str().unwrap();
         let gram = spel
-            .indienen(artikel, None, &map(&casus["voorbeeld"]["aanvraag"]), dag)
+            .indienen(
+                artikel,
+                None,
+                &map(&casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]),
+                dag,
+            )
             .unwrap();
         let besluit = spel
             .beslissen(
                 gram["id"].as_str().unwrap(),
                 None,
-                &map(&casus["voorbeeld"]["bevindingen"]),
+                &map(&casus["voorbeeld"]["besluiten"][casus["besluit"].as_str().unwrap()]),
                 dag,
             )
             .unwrap();
@@ -627,7 +632,10 @@ mod tests {
         assert!(nummer.get("kolommen").is_none(), "{nummer}");
 
         let bronnen = vormen["prefill"].as_object().unwrap().clone();
-        let invoer = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+        let invoer = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .unwrap()
+            .clone();
         let ingevuld = spel.voorinvullen(&bronnen, &invoer, dag).unwrap();
         assert_eq!(
             ingevuld["bestuur"]["waarde"],
@@ -671,7 +679,10 @@ mod tests {
         );
         // What the form then asks: the name from the register cell.
         let bronnen = vormen["prefill"].as_object().unwrap().clone();
-        let velden = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+        let velden = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .unwrap()
+            .clone();
         let ingevuld = spel.voorinvullen(&bronnen, &velden, dag).unwrap();
         assert_eq!(ingevuld["naam_opgegeven"]["waarde"], "Vereniging Voorbeeld");
         assert_eq!(
@@ -730,7 +741,10 @@ mod tests {
             "aanhef".to_string(),
             serde_json::json!("voorbeeld_inschrijving#4#aanhef"),
         )]);
-        let velden = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+        let velden = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .unwrap()
+            .clone();
         let ingevuld = spel.voorinvullen(&bronnen, &velden, dag).unwrap();
         assert_eq!(ingevuld["aanhef"]["waarde"], "Geacht bestuur");
         // The hidden field the system fills is in what the cell records.
@@ -750,7 +764,10 @@ mod tests {
         let (mut spel, casus, dag) = voorinvullen_spel(voorinvullen_bron());
         let vormen = aanvraagvorm(&mut spel, dag);
         let bronnen = vormen["prefill"].as_object().unwrap().clone();
-        let invoer = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+        let invoer = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .unwrap()
+            .clone();
         assert!(!invoer.contains_key("afkorting"), "{invoer:?}");
         let ingevuld = spel.voorinvullen(&bronnen, &invoer, dag).unwrap();
         assert_eq!(ingevuld["aanhef"]["waarde"], "Geacht bestuur");
@@ -821,7 +838,10 @@ mod tests {
     #[test]
     fn an_application_holds_an_empty_field_the_law_lets_be_null_as_null() {
         let (mut spel, casus, dag) = voorinvullen_spel(voorinvullen_bron());
-        let invoer = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+        let invoer = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .unwrap()
+            .clone();
         let artikel = casus["artikel"].as_str().unwrap().to_string();
         let gram =
             serde_json::to_value(spel.indienen(&artikel, None, &invoer, dag).unwrap()).unwrap();
@@ -1034,7 +1054,10 @@ mod tests {
                 )
                 .unwrap();
             }
-            let aanvraag = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+            let aanvraag = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+                .as_object()
+                .unwrap()
+                .clone();
             let artikel = casus["artikel"].as_str().unwrap();
             let gram = spel.indienen(artikel, None, &aanvraag, dag).unwrap();
             let besluit = spel
@@ -1070,7 +1093,10 @@ mod tests {
         let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
         let casus = spel.kiezen("bedrijfsparkeervergunning").unwrap();
         let dag = casus["speeldatum"].as_str().unwrap().parse().unwrap();
-        let mut aanvraag = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+        let mut aanvraag = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .unwrap()
+            .clone();
         aanvraag.insert("kvk_nummer".into(), "99990077".into());
         let artikel = casus["artikel"].as_str().unwrap();
         let gram = spel.indienen(artikel, None, &aanvraag, dag).unwrap();
@@ -1343,9 +1369,21 @@ articles:
         "regulation/nl/uitvoeringsbeleid/voorbeeld_bron_subsidie/2026-01-01.yaml";
 
     /// The source `voorbeeld` with its test regulation replaced by `wet`.
+    /// Where `wet` decides on the application in article 2, the case's
+    /// example findings move there: the case keys them by the article that
+    /// takes the decision (`voorbeeld.besluiten`).
     fn voorbeeld_met(wet: &str) -> Bron {
         let mut bron = voorbeeld();
         bron.bestanden.insert(VOORBEELD_WET.into(), wet.into());
+        if wet.contains("requests: voorbeeld_bron_subsidie#2") {
+            let casus = "casussen/voorbeeld_subsidie.yaml";
+            let tekst = bron.bestanden[casus].replace(
+                "  besluiten:\n    voorbeeld_bron_subsidie#1:",
+                "  besluiten:\n    voorbeeld_bron_subsidie#2:",
+            );
+            assert_ne!(tekst, bron.bestanden[casus]);
+            bron.bestanden.insert(casus.into(), tekst);
+        }
         bron
     }
 
@@ -1369,7 +1407,6 @@ articles:
 
     #[test]
     fn the_authority_gives_what_the_decision_asks_beside_its_findings() {
-        let mut bron = voorbeeld();
         let tekst = AANVRAAG_EN_BESLUIT_APART.replace(
             "        output:\n          - name: subsidie_verleend",
             "          - name: motivering\n            type: string\n            \
@@ -1377,10 +1414,7 @@ articles:
              - name: subsidie_verleend",
         );
         assert_ne!(tekst, AANVRAAG_EN_BESLUIT_APART);
-        bron.bestanden.insert(
-            "regulation/nl/uitvoeringsbeleid/voorbeeld_bron_subsidie/2026-01-01.yaml".into(),
-            tekst,
-        );
+        let bron = voorbeeld_met(&tekst);
         let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
         assert!(standen[0].fouten.is_empty(), "{:?}", standen[0]);
         let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
@@ -1395,7 +1429,10 @@ articles:
                 .map(|v| v["naam"].as_str().unwrap())
                 .collect();
         assert_eq!(gevraagd, ["partij_geregistreerd", "motivering"]);
-        let aanvraag = casus["voorbeeld"]["aanvraag"].as_object().cloned().unwrap();
+        let aanvraag = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .cloned()
+            .unwrap();
         let artikel = casus["artikel"].as_str().unwrap();
         let gram = spel.indienen(artikel, None, &aanvraag, dag).unwrap();
         let gegeven =
@@ -1465,6 +1502,43 @@ articles:
         let fout = fouten_met(AANVRAAG_EN_BESLUIT_APART, "artikel: niet_in_het_corpus#1");
         assert!(
             fout.contains("needs regelwerk 'niet_in_het_corpus', which is not in the corpus"),
+            "{fout}"
+        );
+    }
+
+    /// The errors of the source `voorbeeld` with `van` in its case file
+    /// replaced by `naar`.
+    fn fouten_met_casus(van: &str, naar: &str) -> String {
+        let mut bron = voorbeeld();
+        let casus = "casussen/voorbeeld_subsidie.yaml";
+        let tekst = bron.bestanden[casus].replace(van, naar);
+        assert_ne!(tekst, bron.bestanden[casus]);
+        bron.bestanden.insert(casus.into(), tekst);
+        let (_, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+        standen[0].fouten.join("\n")
+    }
+
+    #[test]
+    fn an_example_under_an_article_that_takes_no_part_in_the_case_is_refused() {
+        let fout = fouten_met_casus(
+            "  besluiten:\n    voorbeeld_bron_subsidie#1:",
+            "  besluiten:\n    voorbeeld_bron_subsidie#9:",
+        );
+        assert!(
+            fout.contains(
+                "voorbeeld.besluiten names 'voorbeeld_bron_subsidie#9', which takes no decision"
+            ),
+            "{fout}"
+        );
+        let fout = fouten_met_casus(
+            "  indieningen:\n    voorbeeld_bron_subsidie#1:",
+            "  indieningen:\n    algemene_wet_bestuursrecht#6:5:",
+        );
+        assert!(
+            fout.contains(
+                "voorbeeld.indieningen names 'algemene_wet_bestuursrecht#6:5', which establishes \
+                 no submission"
+            ),
             "{fout}"
         );
     }
