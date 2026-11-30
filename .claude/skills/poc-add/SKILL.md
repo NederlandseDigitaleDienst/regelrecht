@@ -34,6 +34,25 @@ wachtwoord, welke paden geserveerd of doorgestuurd worden, en welke paden het
 poc-image raken. Eén regel toevoegen is daarom een echte toevoeging, geen
 administratie.
 
+## Wat je moet weten voordat je iets aanraakt
+
+- **`corpus-poc/` is geen geldend recht.** Het zijn casus-corpora en
+  reconstructies van wetsvoorstellen, met een eigen schrijfstijl uit de losse
+  PoC-repo's. Ze gaan niet door `just validate`, staan buiten yamllint, en de
+  harvester heeft er niets mee te maken. Behandel ze niet als het corpus.
+- **Elke poc draagt een `status` en een `voorbehoud`**, allebei verplicht en
+  zonder default. Ze staan op drie plekken (kaart, inlogscherm, en een strook
+  binnen de poc zelf), omdat die drie verschillende mensen bereiken: een
+  doorgestuurde diepe link slaat het overzicht over, en een screenshot uit een
+  poc reist zonder omringende tekst. Een uitgerekend bedrag ziet er even
+  stellig uit, of het model nu doorgelopen is met juristen of niet.
+
+De beleidsassistent in de OCW-pocs draait op de Claude Code CLI met Anne's
+eigen abonnementstoken (`CLAUDE_CODE_OAUTH_TOKEN`, uit `claude setup-token`).
+De tool-sandbox is smal (alleen de regelrecht-MCP-tools, geen bestandssysteem),
+maar wie het wachtwoord heeft kan het abonnement laten werken. Dat is een
+bewuste afweging, geen omissie.
+
 ## Kopieer géén bestaande poc-map
 
 Dat is de manier waarop je een halve poc krijgt: je past `slug` en `titel` aan,
