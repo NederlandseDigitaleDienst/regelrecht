@@ -87,11 +87,9 @@ const kortPad = (source) => source.split('/').slice(-3).join('/');
         <nldd-button ref="terugKnop" appearance="neutral-tinted" start-icon="back" text="Naar de casuskeuze" @click="emit('terug')"></nldd-button>
       </nldd-button-bar>
       <nldd-title size="display-2" heading-level="1" :overline="intro.overline" :text="intro.title">
-        <nldd-text slot="supporting-text">
-          <p>
-            <template v-for="(s, i) in stukken(intro.lead)" :key="i"><code v-if="s.code">{{ s.code }}</code><template v-else>{{ s.tekst }}</template></template>
-          </p>
-        </nldd-text>
+        <p slot="supporting-text">
+          <template v-for="(s, i) in stukken(intro.lead)" :key="i"><code v-if="s.code">{{ s.code }}</code><template v-else>{{ s.tekst }}</template></template>
+        </p>
       </nldd-title>
     </nldd-container>
   </nldd-simple-section>

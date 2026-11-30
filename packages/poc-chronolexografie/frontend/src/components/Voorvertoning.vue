@@ -139,11 +139,9 @@ const regels = (g) =>
           size="display-6"
           :text="opBezwaarSoort ? 'Nieuw besluit' : 'Besluit'"
         >
-          <nldd-text slot="supporting-text" size="sm" color="secondary">
-            <p>
-              <ArtikelLink :basis="besluit.basis" :datum="besluit.recorded_on" />
-            </p>
-          </nldd-text>
+          <p slot="supporting-text">
+            <ArtikelLink :basis="besluit.basis" :datum="besluit.recorded_on" />
+          </p>
           <nldd-badge slot="end" size="sm" :color="badge(besluit).kleur" :text="badge(besluit).tekst"></nldd-badge>
         </nldd-title>
         <nldd-text v-else-if="opBezwaarSoort" size="sm" color="secondary">

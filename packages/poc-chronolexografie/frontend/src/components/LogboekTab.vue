@@ -122,8 +122,8 @@ function regels(h) {
   </nldd-simple-section>
   <nldd-simple-section v-else-if="handelingen.length">
     <nldd-title heading-level="2" slot="header" size="display-3" text="Logboek">
-      <nldd-text slot="supporting-text">
-        <p>
+      <p slot="supporting-text">
+
           Wat er gebeurde, de nieuwste stap bovenaan. Elke stap is een chronolexogram uit de
           kroniek. Ook een feit dat een andere cel vastlegde, zoals een inschrijving bij de Kamer
           van Koophandel of een advies van de GGD, staat erin; besluiten van een andere cel
@@ -131,8 +131,8 @@ function regels(h) {
           een besluit staat ook waarom het zo uitviel: de cel neemt het opnieuw en laat zien welke
           artikelen meeliepen en wie elk open begrip invulde. Een stap die de cel weigerde, legde
           niets vast en staat hier dus niet.
-        </p>
-      </nldd-text>
+
+      </p>
     </nldd-title>
     <nldd-list type="tree" appearance="box-base" accessible-label="Handelingen">
       <nldd-list-item

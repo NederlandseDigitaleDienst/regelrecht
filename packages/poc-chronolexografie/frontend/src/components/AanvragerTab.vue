@@ -333,15 +333,13 @@ async function indienenTegen() {
   <nldd-one-half-one-half-section>
     <nldd-container slot="left" gap="16">
       <nldd-title heading-level="2" size="display-3" :text="`Aanvraag: ${state.casus.titel.toLowerCase()}`">
-        <nldd-text slot="supporting-text">
-          <p>
-            <ArtikelLink :basis="state.casus.besluit" />. De velden komen uit de wet: wat het
-            artikel vraagt en wat de Algemene wet
-            bestuursrecht erbij eist (artikel 4:2). Een leeg veld laat je weg; de cel legt de
-            aanvraag dan vast met dat gegeven als ontbrekend. De dag van ontvangst is de speeldatum
-            (Awb 4:13).
-          </p>
-        </nldd-text>
+        <p slot="supporting-text">
+          <ArtikelLink :basis="state.casus.besluit" />. De velden komen uit de wet: wat het
+          artikel vraagt en wat de Algemene wet
+          bestuursrecht erbij eist (artikel 4:2). Een leeg veld laat je weg; de cel legt de
+          aanvraag dan vast met dat gegeven als ontbrekend. De dag van ontvangst is de speeldatum
+          (Awb 4:13).
+        </p>
       </nldd-title>
       <nldd-container v-if="eerstInloggen" max-width="560px">
         <nldd-inline-dialog
@@ -401,11 +399,11 @@ async function indienenTegen() {
                    chain: the application its establishing article, a
                    decision the article that took it. -->
               <nldd-text-cell :text="`${s.rol} ${kort(s.gram.id)}`">
-                <nldd-text slot="supporting-text" size="sm" color="secondary">
+                <p slot="supporting-text">
                   {{ s.gram.recorded_on }} ·
                   <ArtikelLink :basis="s.gram.basis" :datum="s.gram.recorded_on" /><template v-if="s.rechter">
                     · {{ state.casus.rechter.cel_naam }}</template>
-                </nldd-text>
+                </p>
               </nldd-text-cell>
               <nldd-cell v-if="!s.rechter && isBesluit(s.gram)" width="fit-content">
                 <nldd-button
@@ -455,12 +453,10 @@ async function indienenTegen() {
               </p>
             </nldd-text>
             <nldd-text v-else color="secondary">
-              <p>
-                Het beroepschrift gaat naar {{ state.casus.rechter.cel_naam }}, een eigen cel met een eigen
-                kroniek. De velden komen uit de wet: <ArtikelLink :basis="state.casus.beroep" />, met artikel 6:5 dat erop haakt.
-                {{ state.casus.cel_naam }} maakt een afschrift van haar beslissing, en de rechtbank legt het
-                beroep vast met wat zij ontving. De beroepstermijn neemt zij uit dat afschrift.
-              </p>
+              Het beroepschrift gaat naar {{ state.casus.rechter.cel_naam }}, een eigen cel met een eigen
+              kroniek. De velden komen uit de wet: <ArtikelLink :basis="state.casus.beroep" />, met artikel 6:5 dat erop haakt.
+              {{ state.casus.cel_naam }} maakt een afschrift van haar beslissing, en de rechtbank legt het
+              beroep vast met wat zij ontving. De beroepstermijn neemt zij uit dat afschrift.
             </nldd-text>
             <VeldInvoer
               v-for="veld in indieningVelden"

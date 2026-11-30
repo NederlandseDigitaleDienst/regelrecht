@@ -68,7 +68,7 @@ const kies = (c) => navigate(() => kiezen(c.id));
 <template>
   <nldd-simple-section>
     <nldd-title heading-level="2" slot="header" size="display-3" text="Voor de demo">
-      <nldd-text slot="supporting-text"><p>Eerst de presentatie, dan de demoscenario's.</p></nldd-text>
+      <p slot="supporting-text">Eerst de presentatie, dan de demoscenario's.</p>
     </nldd-title>
     <nldd-container gap="16">
       <nldd-button-bar>
@@ -105,13 +105,13 @@ const kies = (c) => navigate(() => kiezen(c.id));
   </nldd-simple-section>
   <nldd-simple-section>
     <nldd-title heading-level="2" slot="header" size="display-3" text="Kies een casus">
-      <nldd-text slot="supporting-text">
-        <p>
+      <p slot="supporting-text">
+
           Elke casus is een aanvraag, het besluit erop en het bezwaar ertegen, bij een verzonnen
           uitvoerder. De cel legt elke stap vast in haar kroniek en leest die terug bij een volgend
           besluit. Welke regels meelopen, volgt uit het artikel van de casus.
-        </p>
-      </nldd-text>
+
+      </p>
     </nldd-title>
     <nldd-container v-if="meldingen.length" gap="12" padding-bottom="16">
       <nldd-banner

@@ -177,7 +177,7 @@ watch(s, async () => {
     <ul class="legenda">
       <li v-for="l in soorten" :key="l.soort">
         <svg width="40" height="10" aria-hidden="true"><line x1="0" y1="5" x2="40" y2="5" :class="['lijn', l.soort]" /></svg>
-        <nldd-text size="sm"><p>{{ l.label }} <code>{{ l.yaml }}</code></p></nldd-text>
+        <nldd-text size="sm"><span>{{ l.label }} <code>{{ l.yaml }}</code></span></nldd-text>
       </li>
     </ul>
     <!-- Walks through the chain; the sentence is read out as it changes. -->
@@ -213,10 +213,10 @@ watch(s, async () => {
                 >
                   <span class="kop">
                     <nldd-badge size="sm" color="neutral" :number="g.stap" decorative></nldd-badge>
-                    <nldd-text size="sm" color="secondary"><p>{{ g.artikel ? `art. ${g.artikel} · ` : '' }}{{ ROL[g.rol] ?? g.rol }}</p></nldd-text>
+                    <nldd-text size="sm" color="secondary"><span>{{ g.artikel ? `art. ${g.artikel} · ` : '' }}{{ ROL[g.rol] ?? g.rol }}</span></nldd-text>
                   </span>
                   <code>{{ g.naam }}</code>
-                  <nldd-text v-if="g.vorm" size="sm" color="secondary"><p>vorm uit {{ g.vorm }}</p></nldd-text>
+                  <nldd-text v-if="g.vorm" size="sm" color="secondary"><span>vorm uit {{ g.vorm }}</span></nldd-text>
                   <nldd-visually-hidden>{{ inWoorden(b.pad, g) }}</nldd-visually-hidden>
                 </li>
               </ul>

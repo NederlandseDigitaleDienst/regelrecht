@@ -132,7 +132,7 @@ const where = computed(() =>
 
     <nldd-simple-section v-if="p.finished">
       <nldd-container gap="16">
-        <nldd-text v-for="(n, i) in guide.after" :key="i">{{ n }}</nldd-text>
+        <nldd-text v-for="(n, i) in guide.after" :key="i"><p>{{ n }}</p></nldd-text>
         <nldd-text><p>{{ scenario.eind }}</p></nldd-text>
         <nldd-button-group size="sm">
           <nldd-button appearance="secondary" text="Opnieuw spelen" @click="emit('restart')"></nldd-button>

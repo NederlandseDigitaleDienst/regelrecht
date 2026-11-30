@@ -81,12 +81,10 @@ const kop = computed(() => {
           <nldd-container gap="24">
             <nldd-container v-for="(a, i) in h.antwoorden" :key="`${i}-${a.answerer}-${a.answer}`" gap="12">
               <nldd-title heading-level="3" size="display-5" text="Reductie">
-                <nldd-text slot="supporting-text" size="sm" color="secondary">
-                  <p>
-                    {{ celNaam(a.answerer) }} ·
-                    <ArtikelLink :basis="`${a.law_id}#${a.article}`" :datum="a.valid_from" />
-                  </p>
-                </nldd-text>
+                <p slot="supporting-text">
+                  {{ celNaam(a.answerer) }} ·
+                  <ArtikelLink :basis="`${a.law_id}#${a.article}`" :datum="a.valid_from" />
+                </p>
               </nldd-title>
               <nldd-title heading-level="3"
                 size="display-5"

@@ -207,6 +207,11 @@ function toUitleg() {
   --ink-08: color-mix(in srgb, var(--ink) 8%, transparent);
   --accent: var(--primitives-color-donkergeel-200);
   color: var(--ink);
+  /* The same ink and background for the components on this surface of our
+     own: since design system 0.23 the content buttons read the context, not
+     `color`. A filled button labels itself in the background colour. */
+  --context-content-color: var(--ink);
+  --context-background-color: var(--primitives-color-lintblauw-750);
   background: linear-gradient(160deg, var(--primitives-color-lintblauw-750) 0%, var(--primitives-color-lintblauw-700) 100%);
   font-family: 'RijksSans', system-ui, sans-serif;
 }

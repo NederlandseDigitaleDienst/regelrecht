@@ -297,90 +297,88 @@ function toTab(id) {
       </nldd-container>
 
       <nldd-navigation-split-view slot="main" ref="split" inspector-accessible-label="Uitleg bij het scenario">
-          <nldd-split-view-pane slot="main" has-content>
-            <!-- One page per tab, as the editor gets one per route: a new tab
-                 starts at its top instead of where the last one was scrolled. -->
-            <nldd-page :key="keuzePagina ?? tab" landmarks="page">
-              <nldd-simple-section v-if="state.fout" padding-block="16">
-                <nldd-banner
-                  variant="critical"
-                  text="Deze stap lukt niet"
-                  :supporting-text="melding(state.fout)"
-                  dismissible
-                  @dismiss="state.fout = ''"
-                >
-                  <nldd-text v-if="details" size="sm" color="secondary" lang="en"><p>{{ state.fout }}</p></nldd-text>
-                  <nldd-button
-                    slot="actions"
-                    appearance="neutral-tinted"
-                    size="sm"
-                    expandable
-                    :expanded="details"
-                    text="Details"
-                    @click="details = !details"
-                  ></nldd-button>
-                </nldd-banner>
-              </nldd-simple-section>
+        <!-- One page per tab, as the editor gets one per route: a new tab
+             starts at its top instead of where the last one was scrolled. -->
+        <nldd-page slot="main" :key="keuzePagina ?? tab" landmarks="page">
+          <nldd-simple-section v-if="state.fout" padding-block="16">
+            <nldd-banner
+              variant="critical"
+              text="Deze stap lukt niet"
+              :supporting-text="melding(state.fout)"
+              dismissible
+              @dismiss="state.fout = ''"
+            >
+              <nldd-text v-if="details" size="sm" color="secondary" lang="en"><p>{{ state.fout }}</p></nldd-text>
+              <nldd-button
+                slot="actions"
+                appearance="neutral-tinted"
+                size="sm"
+                expandable
+                :expanded="details"
+                text="Details"
+                @click="details = !details"
+              ></nldd-button>
+            </nldd-banner>
+          </nldd-simple-section>
 
-              <nldd-simple-section v-if="unknown" padding-block="16">
-                <nldd-banner
-                  variant="warning"
-                  :text="unknownTitle"
-                  :supporting-text="unknownText"
-                >
-                  <nldd-button
-                    slot="actions"
-                    appearance="neutral-tinted"
-                    size="sm"
-                    :href="base"
-                    text="Naar de casuskeuze"
-                    @click.prevent="toChoice"
-                  ></nldd-button>
-                </nldd-banner>
-              </nldd-simple-section>
-              <UitlegPagina
-                v-else-if="keuzePagina === 'uitleg'"
-                @terug="uitleg.close()"
-                @casus="(id) => uitleg.naarCasus(() => navigate(() => kiezen(id)))"
-              />
-              <KortPagina
-                v-else-if="keuzePagina === 'kort'"
-                @terug="kort.close()"
-                @casus="(id) => kort.naarCasus(() => navigate(() => kiezen(id)))"
-                @uitleg="kortNaarUitleg"
-              />
-              <CasusKeuze
-                v-else-if="!state.casus"
-                @presentatie="presentation.start()"
-                @kort="kort.open()"
-                @demo="startDemo"
-              />
-              <template v-else-if="state.vormen">
-                <ScenarioTab v-if="tab === 'scenarios'" @start="started" />
-                <AanvragerTab v-else-if="tab === 'aanvrager'" />
-                <template v-else-if="tab === 'bestuursorgaan'">
-                  <NaUitspraak v-if="state.casus.beroep" />
-                  <BestuursorgaanTab />
-                </template>
-                <AndereCellenTab v-else-if="tab === 'andere'" />
-                <KroniekTab v-else-if="tab === 'kroniek'" />
-                <LogboekTab v-else @kroniek="toonInKroniek" />
-              </template>
-            </nldd-page>
-          </nldd-split-view-pane>
-          <ScenarioGuide
-            v-if="guide && scenario && showGuide"
-            slot="inspector"
-            :guide="guide"
-            :scenario="scenario"
-            :tabs="tabs"
-            :tab="tab"
-            @tab="toTab"
-            @hide="hideGuide"
-            @choose="chooseScenario"
-            @restart="restart"
+          <nldd-simple-section v-if="unknown" padding-block="16">
+            <nldd-banner
+              variant="warning"
+              :text="unknownTitle"
+              :supporting-text="unknownText"
+            >
+              <nldd-button
+                slot="actions"
+                appearance="neutral-tinted"
+                size="sm"
+                :href="base"
+                text="Naar de casuskeuze"
+                @click.prevent="toChoice"
+              ></nldd-button>
+            </nldd-banner>
+          </nldd-simple-section>
+          <UitlegPagina
+            v-else-if="keuzePagina === 'uitleg'"
+            @terug="uitleg.close()"
+            @casus="(id) => uitleg.naarCasus(() => navigate(() => kiezen(id)))"
           />
-        </nldd-navigation-split-view>
+          <KortPagina
+            v-else-if="keuzePagina === 'kort'"
+            @terug="kort.close()"
+            @casus="(id) => kort.naarCasus(() => navigate(() => kiezen(id)))"
+            @uitleg="kortNaarUitleg"
+          />
+          <CasusKeuze
+            v-else-if="!state.casus"
+            @presentatie="presentation.start()"
+            @kort="kort.open()"
+            @demo="startDemo"
+          />
+          <template v-else-if="state.vormen">
+            <ScenarioTab v-if="tab === 'scenarios'" @start="started" />
+            <AanvragerTab v-else-if="tab === 'aanvrager'" />
+            <template v-else-if="tab === 'bestuursorgaan'">
+              <NaUitspraak v-if="state.casus.beroep" />
+              <BestuursorgaanTab />
+            </template>
+            <AndereCellenTab v-else-if="tab === 'andere'" />
+            <KroniekTab v-else-if="tab === 'kroniek'" />
+            <LogboekTab v-else @kroniek="toonInKroniek" />
+          </template>
+        </nldd-page>
+        <ScenarioGuide
+          v-if="guide && scenario && showGuide"
+          slot="inspector"
+          :guide="guide"
+          :scenario="scenario"
+          :tabs="tabs"
+          :tab="tab"
+          @tab="toTab"
+          @hide="hideGuide"
+          @choose="chooseScenario"
+          @restart="restart"
+        />
+      </nldd-navigation-split-view>
     </nldd-bar-split-view>
     <HerkomstSheet />
   </nldd-shell>
