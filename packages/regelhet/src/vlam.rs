@@ -4,8 +4,9 @@
 //!
 //! Vlam only proposes text: the employee edits, copies or discards it, and
 //! nothing it writes is recorded or decides anything. The server calls Vlam
-//! itself, so the key never reaches a browser. Without a key the feature is
-//! off and the route does not exist.
+//! itself, so the key never reaches a browser. The feature is off unless
+//! `REGELHET_VLAM=true` switches it on, in test mode only
+//! ([`crate::config`]); off, the route does not exist.
 //!
 //! What goes to Vlam is the decision as the executor's employees see it
 //! ([`draft_input`]), without the values whose key names a person and without

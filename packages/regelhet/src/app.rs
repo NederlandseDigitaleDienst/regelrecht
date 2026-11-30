@@ -87,6 +87,10 @@ pub enum StartupError {
          the simulation; stable mode does not record a simulated authentication"
     )]
     StableSimulatedLoginStep,
+    #[error(
+        "Vlam is off in stable mode: it sends the decision to a language model outside this server"
+    )]
+    StableVlam,
     #[error("FSC voor Burgers serves citizens, and this instance serves the back office")]
     Fsc4bOnBackoffice,
     #[error(
@@ -144,8 +148,9 @@ pub async fn build(config: &Config) -> Result<Router, StartupError> {
 ///
 /// [`StartupError::StableNeedsLogin`] in stable mode with the test login or
 /// the store in memory, [`StartupError::StableNeedsOneSurface`] in stable
-/// mode on [`Surface::All`], [`StartupError::StableSimulatedLoginStep`] in
-/// stable mode for a case with a simulated login step; otherwise when the
+/// mode on [`Surface::All`], [`StartupError::StableVlam`] in stable mode
+/// with Vlam, [`StartupError::StableSimulatedLoginStep`] in stable mode for
+/// a case with a simulated login step; otherwise when the
 /// manifest gives no case to run, the stores do not open, or the service
 /// does not start.
 pub async fn build_with(config: &Config, login: Login) -> Result<Router, StartupError> {
@@ -159,6 +164,11 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
     }
     if stable && config.surface == Surface::All {
         return Err(StartupError::StableNeedsOneSurface);
+    }
+    // The configuration refuses it already; a Config built by hand does not
+    // pass that check.
+    if stable && config.vlam.is_some() {
+        return Err(StartupError::StableVlam);
     }
     if !config.surface.serves_citizens() && !matches!(config.fsc4b, Fsc4bChoice::Off) {
         return Err(StartupError::Fsc4bOnBackoffice);
@@ -576,6 +586,22 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(e, StartupError::StableNeedsLogin), "{e}");
+    }
+
+    #[tokio::test]
+    async fn stable_mode_refuses_vlam() {
+        let mut c = config(Mode::Stable);
+        c.surface = Surface::Backoffice;
+        c.store = StoreChoice::postgres("postgres://nowhere.invalid/regelrecht");
+        c.vlam = Some(crate::vlam::VlamConfig {
+            base_url: "https://vlam.example/v1".into(),
+            api_key: "not-a-key".into(),
+            model: crate::vlam::DEFAULT_MODEL.into(),
+        });
+        let e = build_with(&c, crate::login::tests::offline_login())
+            .await
+            .unwrap_err();
+        assert!(matches!(e, StartupError::StableVlam), "{e}");
     }
 
     #[tokio::test]

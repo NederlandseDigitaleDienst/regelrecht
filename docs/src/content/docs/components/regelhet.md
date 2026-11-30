@@ -97,7 +97,7 @@ A commit is one transaction. It claims its idempotency key first, so a retry und
 `REGELHET_MODE` selects the mode and has no default, not even in the image. Without it the server does not start. The mode sets the clock; where the chronicles live is chosen apart from it, with `REGELHET_STORE`.
 
 - `test` uses a clock an admin sets with `PUT /api/backoffice/klok`, starting on the case's `speeldatum`. An admin can also empty the test setup with `POST /api/backoffice/testomgeving/leegmaken`: the records of every cell go, what the admin panel entered for an external party included, with the answers kept under idempotency keys and the day of the test clock, which then stands on the `speeldatum` again. The sessions of the login and of FSC voor Burgers stay, so nobody is logged out; a citizen still logged in sees an empty dossier. It happens in one transaction that first locks the tables in the order a commit takes them. The same transaction records what the case begins with, as at a fresh start, so no request finds the setup empty. A submission whose step read the chronicles before the reset and commits after it is refused by the store: a commit names the generation it read in, and a reset starts a new one. The server then runs the step again on what the reset left, and the submission lands in the emptied setup. On PostgreSQL the chronicles stay append-only: migration `0007_test_reset.sql` lets a `TRUNCATE` through only in a transaction that set `regelhet.leegmaken` itself, which only this route does in the server. Since migration `0008_reset_generation_and_stable.sql`, a server in stable mode marks its database when it starts, and from then on the triggers refuse that `TRUNCATE` as well. Both guard against a mistake in the server, not against a database user who can run SQL. The server log names the account that emptied the setup. The store is `memory` unless `REGELHET_STORE=postgres` asks for PostgreSQL, which gives a lasting chronicle with a clock that can still be moved. On PostgreSQL the day survives a restart, as the chronicles do. With the OIDC variables set it logs in through Keycloak; without them it offers the test login.
-- `stable` uses the real date in the Netherlands, in the Europe/Amsterdam time zone, always the PostgreSQL store, and always the login through Keycloak. It refuses to start without the OIDC variables, `OIDC_REQUIRED_ROLE` or `BASE_URL`, and with `REGELHET_STORE=memory`. It also refuses to start without `REGELHET_SURFACE`, or with `all`. It refuses a case with a login step of its own (`inloggen.inlogstap`). In either mode, an OIDC variable set without `OIDC_CLIENT_ID` stops the server, so a half-finished configuration never opens the test login.
+- `stable` uses the real date in the Netherlands, in the Europe/Amsterdam time zone, always the PostgreSQL store, and always the login through Keycloak. It refuses to start without the OIDC variables, `OIDC_REQUIRED_ROLE` or `BASE_URL`, and with `REGELHET_STORE=memory`. It also refuses to start without `REGELHET_SURFACE`, or with `all`. It refuses a case with a login step of its own (`inloggen.inlogstap`), and Vlam. In either mode, an OIDC variable set without `OIDC_CLIENT_ID` stops the server, so a half-finished configuration never opens the test login.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -209,7 +209,7 @@ The keys in requests and answers are those of the kern, as the PoC uses them (`v
 | `POST /api/backoffice/toezendingen` | decider | A copy of the executor's decision `besluit` to the cell it concerns |
 | `POST /api/backoffice/besluiten` | decider | A decision on a submission of the executor: `op`, `na`, `bevindingen` |
 | `PUT /api/backoffice/klok` | admin | In test mode, set the date with `{ "datum": "YYYY-MM-DD" }` |
-| `POST /api/backoffice/concepttoelichting` | decider | A draft explanation of the executor's decision `besluit` in plain language, by Vlam (see [A draft explanation by Vlam](#a-draft-explanation-by-vlam)): `{ "concept", "model" }`. Records nothing. Without Vlam configured the route does not exist |
+| `POST /api/backoffice/concepttoelichting` | decider | A draft explanation of the executor's decision `besluit` in plain language, by Vlam (see [A draft explanation by Vlam](#a-draft-explanation-by-vlam)): `{ "concept", "model" }`. Records nothing. Without Vlam switched on, in test mode only, the route does not exist |
 | `POST /api/backoffice/testomgeving/leegmaken` | admin | In test mode, empty the test setup (see [Modes](#modes)); in stable mode the route does not exist |
 | `GET /api/backoffice/beheer/partijen` | admin | Per external party the submissions that wait for its decision (`open`, each as `stuk` with `na` as in `werkvoorraad`), its decisions not sent yet (`toe_te_zenden`) and the executor's requests it has not answered (`verzoeken`); under `antwoord_op_verzoek` the facts that answer a request; under `gekoppeld` the parties with a server of their own ([the link](/components/regelhet-koppeling#entering-for-a-linked-party-after-all)) |
 | `POST /api/backoffice/beheer/vastleggingen` | admin | A fact an external party records, with the body of `vastleggingen`; an answer to an open request names its receipt under `verzoek` |
@@ -413,20 +413,22 @@ On the back office a decider can ask for a draft explanation of a decision that 
 
 What goes to Vlam is the decision as an employee of the executor sees it: the article, the date, the outcome and the reasons (`waarom`, with its chain of steps). Before it leaves, the server drops every value whose key names a person, such as the citizen service number, a name, an address or a date of birth, and every record id (`without_personal_data` in `src/vlam.rs`). The facts of the decision do go, health findings included, because they are what the explanation is about. The filter goes by key names: a free-text field, or a field a new case names in a way the list does not know (a licence plate, a KvK number), passes. Treat what reaches Vlam as personal data under the AVG, and settle a DPIA and a processing agreement before real data goes through it. The server follows no redirect from Vlam, asks for a draft of at most 800 tokens and reads at most 256 KiB of the answer. The draft is marked on screen as the text of a language model. The decider edits it, copies it or discards it. Nothing is recorded and the decision does not change.
 
-The feature is off unless a key is set. Without one, `GET /api/ik` says `concepttoelichting: false`, the screens hide the button and the route does not exist.
+Because the facts go to a model outside the server, the feature is off by default and runs in test mode only. `REGELHET_VLAM=true` switches it on, with the key and the base URL beside it. Stable mode refuses to start with the switch or the key, and a key without the switch stops the server too, so a forgotten switch does not pass for a feature that quietly does nothing. Off, `GET /api/ik` says `concepttoelichting: false`, the screens hide the button and the route does not exist.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `REGELHET_VLAM_API_KEY` | none | The API key. Setting it turns the feature on |
+| `REGELHET_VLAM` | `false` | `true` turns the feature on, in test mode only |
+| `REGELHET_VLAM_API_KEY` | none | The API key. Required with `REGELHET_VLAM=true` |
 | `REGELHET_VLAM_BASE_URL` | none | The OpenAI-compatible base of Vlam, up to and including `/v1`. Required with the key |
 | `REGELHET_VLAM_MODEL` | `vlam-code-vast` | The model |
 
-In the chart, put the key in a Secret in the release's namespace and name it in `vlam.existingSecret` (key `api-key`, or `vlam.secretKey`), with `vlam.baseUrl` beside it. Only the back-office instance gets the variables:
+In the chart, set `vlam.enabled`, put the key in a Secret in the release's namespace and name it in `vlam.existingSecret` (key `api-key`, or `vlam.secretKey`), with `vlam.baseUrl` beside it. The chart refuses `vlam.enabled` with `regelhet.mode: stable`. Only the back-office instance gets the variables:
 
 ```bash
 kubectl create secret generic vlam-fieldlab --from-literal=api-key="$VLAM_KEY"
 helm upgrade <release> charts/regelhet --reuse-values \
-  --set vlam.existingSecret=vlam-fieldlab --set vlam.baseUrl=<base-url>
+  --set vlam.enabled=true --set vlam.existingSecret=vlam-fieldlab \
+  --set vlam.baseUrl=<base-url>
 ```
 
 ## A lost card

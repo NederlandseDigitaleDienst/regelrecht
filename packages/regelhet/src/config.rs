@@ -693,10 +693,20 @@ pub enum ConfigError {
     VlamNeedsBaseUrl,
     #[error("REGELHET_VLAM_BASE_URL is `{0}`: it starts with https:// or http://")]
     BadVlamBaseUrl(String),
+    #[error("REGELHET_VLAM is `true` but REGELHET_VLAM_API_KEY is not set")]
+    VlamNeedsKey,
+    #[error("REGELHET_VLAM is `{0}`: it is `true` or `false`")]
+    BadVlamSwitch(String),
     #[error(
-        "REGELHET_VLAM_BASE_URL is `{0}`: stable mode sends the key and the case to Vlam over https only"
+        "Vlam sends the decision, health findings included, to a language model outside this \
+         server; it is off in stable mode: unset REGELHET_VLAM and REGELHET_VLAM_API_KEY"
     )]
-    StableVlamNeedsHttps(String),
+    StableVlam,
+    #[error(
+        "REGELHET_VLAM_API_KEY is set but REGELHET_VLAM is not `true`: Vlam is off unless \
+         switched on, in test mode only"
+    )]
+    VlamKeyWithoutSwitch,
 }
 
 impl Config {
@@ -809,23 +819,39 @@ impl Config {
     }
 }
 
-/// Vlam as the environment `set` configures it: on with a key, which then
-/// needs the base URL; the model has a default. Stable mode sends the key and
-/// the case only over https.
+/// Vlam as the environment `set` configures it. Off by default, and off in
+/// stable mode: it sends the decision, health findings included, to a
+/// language model outside this server. In test mode `REGELHET_VLAM=true`
+/// switches it on, with the key and the base URL beside it; the model has
+/// a default. A key without the switch stops the server, so a forgotten
+/// switch is not mistaken for a feature that silently does nothing.
 fn vlam_choice(
     mode: Mode,
     set: &impl Fn(&str) -> Option<String>,
 ) -> Result<Option<VlamConfig>, ConfigError> {
-    let Some(api_key) = set("REGELHET_VLAM_API_KEY") else {
-        return Ok(None);
+    let on = match set("REGELHET_VLAM").as_deref().map(str::trim) {
+        None | Some("false") => false,
+        Some("true") => true,
+        Some(other) => return Err(ConfigError::BadVlamSwitch(other.to_string())),
     };
+    let api_key = set("REGELHET_VLAM_API_KEY");
+    if mode == Mode::Stable && (on || api_key.is_some()) {
+        return Err(ConfigError::StableVlam);
+    }
+    let Some(api_key) = api_key else {
+        return if on {
+            Err(ConfigError::VlamNeedsKey)
+        } else {
+            Ok(None)
+        };
+    };
+    if !on {
+        return Err(ConfigError::VlamKeyWithoutSwitch);
+    }
     let base_url = set("REGELHET_VLAM_BASE_URL").ok_or(ConfigError::VlamNeedsBaseUrl)?;
     let base_url = base_url.trim().trim_end_matches('/').to_string();
     if !(base_url.starts_with("https://") || base_url.starts_with("http://")) {
         return Err(ConfigError::BadVlamBaseUrl(base_url));
-    }
-    if mode == Mode::Stable && !base_url.starts_with("https://") {
-        return Err(ConfigError::StableVlamNeedsHttps(base_url));
     }
     let model = set("REGELHET_VLAM_MODEL")
         .map_or_else(|| vlam::DEFAULT_MODEL.to_string(), |m| m.trim().to_string());
@@ -1307,34 +1333,50 @@ mod tests {
     }
 
     #[test]
-    fn vlam_is_on_with_a_key_and_then_needs_its_base_url() {
+    fn vlam_is_off_unless_switched_on_in_test_mode() {
         let test = &[("REGELHET_MODE", "test")];
-        assert_eq!(Config::from_env(env(&[test])).unwrap().vlam, None);
+        let on = &[("REGELHET_VLAM", "true")];
         let key = &[("REGELHET_VLAM_API_KEY", "not-a-key")];
-        assert_eq!(error(&[test, key]), ConfigError::VlamNeedsBaseUrl);
+        let base = &[("REGELHET_VLAM_BASE_URL", "https://vlam.example/v1/")];
+        assert_eq!(Config::from_env(env(&[test])).unwrap().vlam, None);
+        // A key alone turns nothing on; it stops the server instead.
+        assert_eq!(error(&[test, key, base]), ConfigError::VlamKeyWithoutSwitch);
+        assert_eq!(error(&[test, on]), ConfigError::VlamNeedsKey);
+        assert_eq!(error(&[test, on, key]), ConfigError::VlamNeedsBaseUrl);
         assert!(matches!(
-            error(&[test, key, &[("REGELHET_VLAM_BASE_URL", "vlam.example/v1")]]),
+            error(&[
+                test,
+                on,
+                key,
+                &[("REGELHET_VLAM_BASE_URL", "vlam.example/v1")]
+            ]),
             ConfigError::BadVlamBaseUrl(_)
         ));
-        let c = Config::from_env(env(&[
-            test,
-            key,
-            &[("REGELHET_VLAM_BASE_URL", "https://vlam.example/v1/")],
-        ]))
-        .unwrap();
+        assert!(matches!(
+            error(&[test, &[("REGELHET_VLAM", "ja")]]),
+            ConfigError::BadVlamSwitch(_)
+        ));
+        let c = Config::from_env(env(&[test, on, key, base])).unwrap();
         let vlam = c.vlam.unwrap();
         assert_eq!(vlam.base_url, "https://vlam.example/v1");
         assert_eq!(vlam.model, vlam::DEFAULT_MODEL);
-        let plain = |k: &str| match k {
-            "REGELHET_VLAM_API_KEY" => Some("not-a-key".to_string()),
-            "REGELHET_VLAM_BASE_URL" => Some("http://vlam.example/v1".to_string()),
-            _ => None,
-        };
-        assert!(vlam_choice(Mode::Test, &plain).unwrap().is_some());
-        assert!(matches!(
-            vlam_choice(Mode::Stable, &plain),
-            Err(ConfigError::StableVlamNeedsHttps(_))
-        ));
+        let off = &[("REGELHET_VLAM", "false")];
+        assert_eq!(Config::from_env(env(&[test, off])).unwrap().vlam, None);
+    }
+
+    #[test]
+    fn stable_mode_refuses_vlam() {
+        let switch = |k: &str| (k == "REGELHET_VLAM").then(|| "true".to_string());
+        assert_eq!(
+            vlam_choice(Mode::Stable, &switch),
+            Err(ConfigError::StableVlam)
+        );
+        let key = |k: &str| (k == "REGELHET_VLAM_API_KEY").then(|| "not-a-key".to_string());
+        assert_eq!(
+            vlam_choice(Mode::Stable, &key),
+            Err(ConfigError::StableVlam)
+        );
+        assert_eq!(vlam_choice(Mode::Stable, &|_: &str| None), Ok(None));
     }
 
     #[test]

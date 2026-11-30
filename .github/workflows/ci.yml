@@ -1684,6 +1684,11 @@ jobs:
           out="$(helm template regelhet "$C" --set domain=example.org $CNPG $SNAP -f "$C/ci/voorkant-values.yaml")"
           case "$out" in *unpack-case* | *snapshot-0*) echo "the front unpacks a case"; exit 1 ;; esac
           contains REGELHET_ACCENT_COLOR $SMALL --set theme.accentColor=paars
+          # Vlam is off unless enabled, and test mode only.
+          VLAM="--set vlam.existingSecret=v --set vlam.baseUrl=https://vlam.example/v1"
+          contains "name: REGELHET_VLAM_API_KEY" $SMALL $VLAM --set vlam.enabled=true
+          out="$(helm template regelhet "$C" --set domain=example.org $SMALL $VLAM)"
+          case "$out" in *REGELHET_VLAM*) echo "Vlam is on without vlam.enabled"; exit 1 ;; esac
           contains 'value: "IIT Groningen"' $SMALL --set 'theme.title=IIT Groningen'
           contains 'value: "bedrijfsparkeervergunning"' $SMALL --set case.id=bedrijfsparkeervergunning
           out="$(helm template regelhet "$C" --set domain=example.org $SMALL)"
@@ -1889,6 +1894,10 @@ jobs:
           refuse "requiredRole" $STABLE $OIDC --set oidc.requiredRole=editor-reader
           refuse "needs oidc.existingSecret" $STABLE $OIDC --set oidc.existingSecret=
           refuse "needs oidc.issuerUrl" $STABLE $OIDC --set oidc.issuerUrl=
+          refuse "vlam.enabled sends the decision" $STABLE $OIDC --set vlam.enabled=true \
+            --set vlam.existingSecret=v --set vlam.baseUrl=https://vlam.example/v1
+          refuse "vlam.enabled needs vlam.existingSecret" --set domain=example.org $CNPG \
+            --set vlam.enabled=true
           refuse "secretName is required" --set domain=example.org $CNPG \
             --set keycloak.realmImport.enabled=true
           refuse "keycloak.host must differ" $STABLE --set regelhet.login=oidc \
