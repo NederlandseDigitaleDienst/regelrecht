@@ -40,6 +40,8 @@ export interface Veldtekst {
   };
   /** The lines a text field shows, for an answer of a few sentences; without it, one. */
   lines?: number;
+  /** Set where the value is an article (`<regelwerk>#<article>`), such as the decision an application asks for: a screen names it. */
+  names_article?: boolean;
 }
 
 /** How the system fills a field of the application (`fill: {by: system}`): shared with the poc. */

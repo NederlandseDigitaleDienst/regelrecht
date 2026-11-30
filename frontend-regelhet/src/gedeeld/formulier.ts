@@ -54,7 +54,8 @@ export const kaalSchermveld = (naam: string, teksten: Vormen['teksten'] = {}): S
 /**
  * The value `v` of the field `naam` of a record in words, as it stands on its
  * own in a row: a yes or no as the UI spec names it (under `record`, else on
- * the form), anything else
+ * the form), an article as a screen names one (`names_article`, such as the
+ * decision an application asks for: "Wpp artikel 107"), anything else
  * as `waardeTekst` does, with a capital.
  */
 export function stukWaarde(naam: string, v: unknown, teksten: Vormen['teksten'] = {}, noem?: (id: string) => string | undefined): string {
@@ -63,6 +64,8 @@ export function stukWaarde(naam: string, v: unknown, teksten: Vormen['teksten'] 
   const nee = t?.record?.when_false ?? t?.when_false;
   if (v === true && ja) return ja;
   if (v === false && nee) return nee;
+  // An article, such as the decision an application asks for: by its name, not its id.
+  if (t?.names_article && typeof v === 'string' && v.includes('#')) return artikelNaam(v);
   return hoofdletter(waardeTekst(v, noem));
 }
 
@@ -311,7 +314,9 @@ export function aanvraagformulier(
       return { ...veld, systeem: { waarde: voor.waarde, herkomst: `Vooringevuld${bron}; u kunt het aanpassen.`, aanpasbaar: true } };
     }
     if (!hoe) return verplicht?.includes(v.naam) ? { ...veld, verplicht: true } : veld;
-    const waarde = 'waarde' in hoe ? hoe.waarde : inloggen.has(v.naam) && !hoe.inlog ? identiteit : undefined;
+    const ruw = 'waarde' in hoe ? hoe.waarde : inloggen.has(v.naam) && !hoe.inlog ? identiteit : undefined;
+    // The decision the application asks for is an article: named, not its id. The form does not send it.
+    const waarde = hoe.soort === 'gevraagd_besluit' && typeof ruw === 'string' && ruw.includes('#') ? artikelNaam(ruw) : ruw;
     return { ...veld, systeem: { waarde, herkomst: herkomst(hoe) } };
   })
     .flatMap((v) => (v.systeem ? [v] : metDelen(v, delen)));

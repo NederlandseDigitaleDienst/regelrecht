@@ -525,6 +525,13 @@ pub struct Veldtekst {
     /// types. Without it the field is one line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lines: Option<u8>,
+    /// Set on a field whose value is an article, `<regelwerk>#<article>`, as
+    /// for the decision an application asks for (`fill: {by: system,
+    /// submission: requested_decision}`): a screen names it as an article,
+    /// such as "Wpp artikel 107", not as the id. Derived from the fill, not
+    /// written in the UI spec.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub names_article: bool,
 }
 
 /// How a screen that shows a recorded submission names a field, where that
@@ -862,6 +869,12 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         }
     };
     let (systeem, verborgen) = formulier(&elements)?;
+    let mut teksten = teksten;
+    for (veld, vulling) in &systeem {
+        if *vulling == Systeemvulling::Indiening(Indieningsgegeven::GevraagdBesluit) {
+            teksten.entry(veld.clone()).or_default().names_article = true;
+        }
+    }
     let prefill = merge(elements)?;
     if let Some(veld) = prefill.keys().find(|v| systeem.contains_key(*v)) {
         return Err(format!(
@@ -2733,6 +2746,26 @@ elements:
         let e =
             lees("elements: [{id: UI1, fields: [{name: a, record: {hide: true}}]}]").unwrap_err();
         assert!(e.contains("unknown field `hide`"), "{e}");
+    }
+
+    #[test]
+    fn a_field_filled_with_the_requested_decision_names_an_article() {
+        let spec = lees(
+            "
+elements:
+  - id: UI1
+    fields:
+      - {name: gevraagde_beschikking, fill: {by: system, submission: requested_decision}, label: Gevraagd besluit}
+      - {name: dagtekening, fill: {by: system, submission: date}}
+",
+        )
+        .unwrap();
+        assert!(spec.teksten["gevraagde_beschikking"].names_article);
+        assert_eq!(
+            spec.teksten["gevraagde_beschikking"].label.as_deref(),
+            Some("Gevraagd besluit")
+        );
+        assert!(!spec.teksten.contains_key("dagtekening"));
     }
 
     #[test]

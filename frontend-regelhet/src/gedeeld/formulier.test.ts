@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, tegenBesluitVelden } from './formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, stukWaarde, tegenBesluitVelden } from './formulier';
 import type { Casus, Gram, Indieningsvorm, Vormen } from './types';
 
 // A made-up application, not of any case: the form follows from what the
@@ -138,6 +138,24 @@ describe('herkomstenOpStuk', () => {
 
   it('leaves every line to the page that explains the form', () => {
     expect(Object.keys(herkomsten(vorm))).toHaveLength(7);
+  });
+});
+
+describe('stukWaarde', () => {
+  it('names an article as a screen does where the server marks the field (names_article), and leaves other text alone', () => {
+    const teksten = { besluit: { names_article: true }, code: {} };
+    expect(stukWaarde('besluit', 'algemene_wet_bestuursrecht#4:2', teksten)).toBe('Awb artikel 4:2');
+    expect(stukWaarde('code', 'a#b', teksten)).toBe('A#b');
+    expect(stukWaarde('besluit', 'zonder hekje', teksten)).toBe('Zonder hekje');
+  });
+
+  it('names the requested decision on the form by its article too', () => {
+    const f = aanvraagformulier({
+      ...vorm,
+      velden: [{ naam: 'gevraagd', type: 'string', mag_leeg: true, basis: 'voorbeeldwet#3' }],
+      systeem: { gevraagd: { soort: 'gevraagd_besluit', waarde: 'algemene_wet_bestuursrecht#4:2' } },
+    });
+    expect(f.groepen[0]!.velden[0]!.systeem?.waarde).toBe('Awb artikel 4:2');
   });
 });
 
