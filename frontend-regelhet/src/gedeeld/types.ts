@@ -42,6 +42,11 @@ export interface Veldtekst {
   lines?: number;
   /** Set where the value is an article (`<regelwerk>#<article>`), such as the decision an application asks for: a screen names it. */
   names_article?: boolean;
+  /**
+   * Per form (`<regelwerk>#<article>`) or kind of form (`application`,
+   * `decision`), the texts that go over the field's own there (`on_form`).
+   */
+  on_form?: Record<string, { label?: string; help?: string; when_true?: string; when_false?: string }>;
 }
 
 /** How the system fills a field of the application (`fill: {by: system}`): shared with the poc. */

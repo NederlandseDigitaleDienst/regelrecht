@@ -29,12 +29,16 @@ export interface Schermveld {
  * `veld` as a screen shows it, with the texts the UI spec gives it. A form
  * speaks to whoever fills it in; a screen that shows a recorded submission
  * (`stuk`) takes the UI spec's `record` texts, and the form's where it gives
- * none.
+ * none. A form names itself in `formulier`, its kind first and then its
+ * article, such as `['decision', 'wet#107']`: the texts the UI spec gives the
+ * field on that kind of form and on that form (`on_form`) go over its own, the
+ * form's own over its kind's.
  */
-export function schermveld(veld: Veld, teksten: Vormen['teksten'] = {}, stuk = false): Schermveld {
+export function schermveld(veld: Veld, teksten: Vormen['teksten'] = {}, stuk = false, formulier: string[] = []): Schermveld {
   const eigen: Veldtekst = teksten?.[veld.naam] ?? {};
+  const hier = formulier.map((f) => eigen.on_form?.[f]).filter((t) => !!t);
   // The server leaves out what the UI spec does not give, so a key `record` lacks keeps the form's.
-  const tekst: Veldtekst = stuk ? { ...eigen, ...eigen.record } : eigen;
+  const tekst: Veldtekst = stuk ? { ...eigen, ...eigen.record } : Object.assign({}, eigen, ...hier);
   return {
     // The article a field comes from, in words for the screen, such as `Awb artikel 4:2`.
     veld: veld.basis ? { ...veld, basis: artikelNaam(veld.basis) } : veld,
@@ -305,7 +309,7 @@ export function aanvraagformulier(
     volgorde,
   ).map((v) => {
     const hoe = systeem[v.naam];
-    const veld: Formulierveld = schermveld(v, teksten);
+    const veld: Formulierveld = schermveld(v, teksten, false, ['application', vorm.basis]);
     const voor = voorgevuld[v.naam];
     // A prefill with a value shows as known, read-only with its source, until
     // the applicant chooses to change it (UI pattern edit-in-a-sheet).
@@ -372,7 +376,7 @@ export const tegenBesluitVelden = (
   vorm: Indieningsvorm,
   besluit: { outputs?: Record<string, unknown>; fields?: Record<string, unknown> },
   teksten: Vormen['teksten'],
-): Schermveld[] => tegenBesluit(vorm.velden, besluit).map((v) => schermveld(v, teksten));
+): Schermveld[] => tegenBesluit(vorm.velden, besluit).map((v) => schermveld(v, teksten, false, ['application', vorm.basis]));
 
 /**
  * What a form starts with: a yes-or-no the law requires starts at no, as an

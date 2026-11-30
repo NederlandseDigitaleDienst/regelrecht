@@ -343,6 +343,32 @@ describe('the decision as it would be taken', () => {
     voorvertoning.mockReset().mockResolvedValue({ stil: [] });
   });
 
+  it('names a finding as the UI spec names it on this decision (on_form), not as on the application', async () => {
+    voorvertoning.mockClear().mockResolvedValue(afgewezen);
+    const vormen = {
+      indieningen: { 'wet#1': { soort: 'AANVRAAG', basis: 'wet#1', besluit: 'wet#1', cel: 'gemeente', velden: [] } },
+      besluiten: {
+        'wet#1': {
+          soort: 'BESCHIKKING',
+          basis: 'wet#1',
+          cel: 'gemeente',
+          ambtshalve: false,
+          bevindingen: [{ naam: 'bereikbaar', type: 'boolean', mag_leeg: true, basis: 'wet#1' }],
+          uitvoer: [],
+        },
+      },
+      eigen: { cel: 'gemeente', handelingen: [] },
+      andere_cellen: [],
+      teksten: { bereikbaar: { label: 'Ik ben bereikbaar', on_form: { decision: { label: 'Partij elektronisch bereikbaar' } } } },
+    } as unknown as Vormen;
+    const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], router(), vormen);
+    await rond();
+    await knop(w)?.trigger('click');
+    await rond();
+    expect(w.findComponent({ name: 'OordeelKeuze' }).props('label')).toBe('Partij elektronisch bereikbaar');
+    voorvertoning.mockReset().mockResolvedValue({ stil: [] });
+  });
+
   it('names today and the last day to decide in the heading of the findings, where the UI spec names that outcome (deadline)', async () => {
     voorvertoning.mockClear().mockResolvedValue({
       stil: [],

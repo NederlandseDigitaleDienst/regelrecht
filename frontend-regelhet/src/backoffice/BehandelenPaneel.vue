@@ -132,12 +132,15 @@ const titel = computed(() =>
 );
 useSchermtitel(() => titel.value);
 
-/** The decision form of the article the submission asks a decision of. */
-const besluitvorm = computed(() => {
+/** The article the submission asks a decision of. */
+const besluitArtikel = computed(() => {
   const g = indiening.value;
-  const artikel = g && props.vormen?.indieningen[g.basis]?.besluit;
-  return artikel ? props.vormen?.besluiten[artikel] : undefined;
+  return (g && props.vormen?.indieningen[g.basis]?.besluit) || '';
 });
+/** The decision form of that article. */
+const besluitvorm = computed(() => (besluitArtikel.value ? props.vormen?.besluiten[besluitArtikel.value] : undefined));
+/** The decision form as `on_form` in the UI spec names it: its kind, then its article. */
+const opBesluit = computed(() => ['decision', besluitArtikel.value]);
 
 // The findings the preview found a policy leaves to the authority.
 const stil = ref<Veld[]>([]);
@@ -156,7 +159,8 @@ const vragen = computed<Schermveld[]>(() => {
   const verborgen = new Set(besluitvorm.value?.verborgen ?? []);
   const eigen = (besluitvorm.value?.bevindingen ?? []).filter((v) => !(v.naam in doorSysteem.value) && !verborgen.has(v.naam));
   const extra = stil.value.filter((s) => !eigen.some((e) => e.naam === s.naam));
-  return [...eigen, ...extra].map((v) => schermveld(v, props.vormen?.teksten));
+  // The texts of a decision: a field may be named otherwise on it than on the application (`on_form`).
+  return [...eigen, ...extra].map((v) => schermveld(v, props.vormen?.teksten, false, opBesluit.value));
 });
 const bevindingen = ref<Record<string, unknown>>({});
 /**
@@ -227,7 +231,7 @@ const herkomstPerArtikel = computed(() => {
   };
   for (const v of geordend(velden.value, verschenen.value).flatMap((g) => g.velden)) van(v.veld.basis).punten.push(v.label);
   const nogNietGevraagd = (voorvertoning.value?.mogelijk ?? []).filter((m) => !velden.value.some((v) => v.veld.naam === m.naam));
-  for (const m of opVolgorde(nogNietGevraagd, props.vormen?.volgorde)) van(m.basis).mogelijk.push(schermveld(m, props.vormen?.teksten).label);
+  for (const m of opVolgorde(nogNietGevraagd, props.vormen?.volgorde)) van(m.basis).mogelijk.push(schermveld(m, props.vormen?.teksten, false, opBesluit.value).label);
   return [...per].map(([artikel, bij]) => ({ artikel, ...bij }));
 });
 

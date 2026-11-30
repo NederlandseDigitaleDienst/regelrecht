@@ -66,6 +66,12 @@
 //! elements, is the order a screen shows them in ([`UiSpec::volgorde`]); a
 //! field the UI spec does not name follows, in the order of the law.
 //!
+//! A field may name itself differently on one form, or one kind of form
+//! (`on_form`, [`Formuliertekst`]): `on_form: {decision: {label: ...}}` for
+//! every decision, or with the article of a form as the key for that form
+//! alone. The same field may be a statement of the applicant on the
+//! application and a finding of the authority on a decision.
+//!
 //! A field the applicant types may carry `required: true`: the form does not
 //! submit without it. That is the screen's own demand, not the law's. A law
 //! that lets a field be empty does so because a submission can be incomplete
@@ -323,6 +329,31 @@ struct Field {
     /// The form shows the field only while another field holds a value
     /// ([`Voorwaarde`]).
     visible_when: Option<Voorwaarde>,
+    /// Texts of the field on one form or one kind of form, over its own
+    /// ([`Formuliertekst`]).
+    on_form: Option<BTreeMap<String, Formuliertekst>>,
+}
+
+/// How one form, or one kind of form, names a field where that differs from
+/// every other (`on_form`): the same field may be a statement of the
+/// applicant on the application and a finding of the authority on a
+/// decision. The key is a form, `<regelwerk>#<article>` (the article of a
+/// submission or of a decision), or a kind of form: `application` (every
+/// form a party submits) or `decision` (every decision the authority takes).
+/// The form's own key goes before its kind, and both before the field's own
+/// texts; a screen that shows a recorded submission keeps its `record`
+/// texts. An unknown key is refused, as in [`Fill`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Formuliertekst {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub when_true: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub when_false: Option<String>,
 }
 
 /// When the form shows a field (`visible_when`): while the field `field` of
@@ -545,6 +576,10 @@ pub struct Veldtekst {
     /// written in the UI spec.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub names_article: bool,
+    /// Per form, or kind of form, the texts that go over these there
+    /// (`on_form`, [`Formuliertekst`]).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub on_form: BTreeMap<String, Formuliertekst>,
 }
 
 /// How a screen that shows a recorded submission names a field, where that
@@ -1437,6 +1472,8 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
     let mut weggelaten: BTreeSet<String> = BTreeSet::new();
     // Per field the number of lines, and the element that gave it.
     let mut regels: BTreeMap<String, (u8, String)> = BTreeMap::new();
+    // Per field and form the texts there, and the element that gave them.
+    let mut per_formulier: BTreeMap<(String, String), (Formuliertekst, String)> = BTreeMap::new();
     for (i, element) in elements.iter().enumerate() {
         let naam = element_name(element.id.as_ref(), i);
         for field in &element.fields {
@@ -1465,6 +1502,7 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
                 && !in_samenvatting
                 && !weg
                 && field.lines.is_none()
+                && field.on_form.is_none()
             {
                 continue;
             }
@@ -1478,6 +1516,30 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
             }
             if weg {
                 weggelaten.insert(veld.to_string());
+            }
+            for (formulier, tekst) in field.on_form.iter().flatten() {
+                let artikel = formulier
+                    .split_once('#')
+                    .is_some_and(|(r, a)| !r.is_empty() && !a.is_empty() && !a.contains('#'));
+                if !artikel && formulier != "application" && formulier != "decision" {
+                    return Err(format!(
+                        "the UI spec: {naam} gives '{veld}' texts `on_form` '{formulier}'; name a \
+                         form as <regelwerk>#<article>, or `application` or `decision`"
+                    ));
+                }
+                let sleutel = (veld.to_string(), formulier.clone());
+                match per_formulier.get(&sleutel) {
+                    Some((eerder, door)) if eerder != tekst => {
+                        return Err(format!(
+                            "the UI spec: {door} and {naam} give '{veld}' different texts \
+                             `on_form` '{formulier}'"
+                        ));
+                    }
+                    Some(_) => {}
+                    None => {
+                        per_formulier.insert(sleutel, (tekst.clone(), naam.clone()));
+                    }
+                }
             }
             if let Some(n) = field.lines {
                 if n < 2 {
@@ -1535,6 +1597,12 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
             .record
             .get_or_insert_default()
             .summary = true;
+    }
+    for ((veld, formulier), (tekst, _)) in per_formulier {
+        uit.entry(veld)
+            .or_default()
+            .on_form
+            .insert(formulier, tekst);
     }
     for veld in weggelaten {
         uit.entry(veld)
@@ -2809,6 +2877,60 @@ elements:
         assert_eq!(lees("elements: [{id: UI1}]").unwrap().uiterste_datum, None);
         let e = lees("elements: [{id: A, deadline: x}, {id: B, deadline: y}]").unwrap_err();
         assert!(e.contains("different `deadline`"), "{e}");
+    }
+
+    #[test]
+    fn a_field_may_name_itself_differently_on_a_form_or_a_kind_of_form() {
+        let spec = lees(
+            "
+elements:
+  - id: UI1
+    fields:
+      - name: bereikbaar
+        label: Ik ben elektronisch bereikbaar
+        on_form:
+          decision: {label: Elektronisch bereikbaar verklaard, when_false: Niet verklaard}
+          'awb#7:11': {label: Bereikbaar bij het bezwaar}
+  - id: UI12
+    fields:
+      - {name: bereikbaar, on_form: {decision: {label: Elektronisch bereikbaar verklaard, when_false: Niet verklaard}}}
+",
+        )
+        .unwrap();
+        let t = &spec.teksten["bereikbaar"];
+        assert_eq!(t.label.as_deref(), Some("Ik ben elektronisch bereikbaar"));
+        assert_eq!(
+            t.on_form["decision"].label.as_deref(),
+            Some("Elektronisch bereikbaar verklaard")
+        );
+        assert_eq!(
+            t.on_form["decision"].when_false.as_deref(),
+            Some("Niet verklaard")
+        );
+        assert_eq!(
+            t.on_form["awb#7:11"].label.as_deref(),
+            Some("Bereikbaar bij het bezwaar")
+        );
+        assert!(
+            lees("elements: [{id: UI1, fields: [{name: a, label: A}]}]")
+                .unwrap()
+                .teksten["a"]
+                .on_form
+                .is_empty()
+        );
+        let e =
+            lees("elements: [{id: UI1, fields: [{name: a, on_form: {beslissing: {label: B}}}]}]")
+                .unwrap_err();
+        assert!(e.contains("`application` or `decision`"), "{e}");
+        let e = lees("elements: [{id: UI1, fields: [{name: a, on_form: {decision: {titel: B}}}]}]")
+            .unwrap_err();
+        assert!(e.contains("unknown field `titel`"), "{e}");
+        let e = lees(
+            "elements: [{id: UI1, fields: [{name: a, on_form: {decision: {label: B}}}]},
+                        {id: UI2, fields: [{name: a, on_form: {decision: {label: C}}}]}]",
+        )
+        .unwrap_err();
+        assert!(e.contains("different texts `on_form` 'decision'"), "{e}");
     }
 
     #[test]

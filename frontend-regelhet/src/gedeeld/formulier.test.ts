@@ -141,6 +141,37 @@ describe('herkomstenOpStuk', () => {
   });
 });
 
+describe('schermveld on a form (on_form)', () => {
+  const teksten = {
+    bereikbaar: {
+      label: 'Ik ben bereikbaar',
+      help: 'Hulp',
+      when_false: 'Nee',
+      on_form: { decision: { label: 'Bereikbaar verklaard', when_false: 'Niet verklaard' }, 'awb#7:11': { label: 'Bereikbaar bij bezwaar' } },
+      record: { label: 'Bereikbaar (stuk)' },
+    },
+  };
+  const veld = { naam: 'bereikbaar', type: 'boolean', basis: 'wet#1' };
+
+  it('takes the texts of the kind of form, then of the form itself, over the field own', () => {
+    expect(schermveld(veld, teksten).label).toBe('Ik ben bereikbaar');
+    const opBesluit = schermveld(veld, teksten, false, ['decision', 'wet#107']);
+    expect([opBesluit.label, opBesluit.help, opBesluit.nee]).toEqual(['Bereikbaar verklaard', 'Hulp', 'Niet verklaard']);
+    expect(schermveld(veld, teksten, false, ['decision', 'awb#7:11']).label).toBe('Bereikbaar bij bezwaar');
+    expect(schermveld(veld, teksten, false, ['application', 'wet#1']).label).toBe('Ik ben bereikbaar');
+    // A recorded submission keeps its own texts.
+    expect(schermveld(veld, teksten, true, ['decision', 'awb#7:11']).label).toBe('Bereikbaar (stuk)');
+  });
+
+  it('names a field of the application by the texts the UI spec gives it on that form', () => {
+    const f = aanvraagformulier(
+      { ...vorm, velden: [{ naam: 'bereikbaar', type: 'boolean', mag_leeg: false, basis: 'voorbeeldwet#3' }], systeem: {} },
+      { bereikbaar: { label: 'Algemeen', on_form: { application: { label: 'Op elke aanvraag' }, 'voorbeeldwet#3': { label: 'Op deze aanvraag' } } } },
+    );
+    expect(f.invullen[0]!.label).toBe('Op deze aanvraag');
+  });
+});
+
 describe('stukWaarde', () => {
   it('names an article as a screen does where the server marks the field (names_article), and leaves other text alone', () => {
     const teksten = { besluit: { names_article: true }, code: {} };
