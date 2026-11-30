@@ -1084,7 +1084,7 @@ pub(crate) mod tests {
         }))
     }
 
-    fn account(claims: Value) -> TestLogin {
+    fn account(claims: &Value) -> TestLogin {
         serde_json::from_value(json!({ "sub": "x", "rollen": [CITIZEN], "claims": claims }))
             .unwrap()
     }
@@ -1093,9 +1093,9 @@ pub(crate) mod tests {
     fn the_account_form_takes_only_a_number_the_simulated_login_takes() {
         let bsn = Identifier::for_claim(crate::identity::BSN);
         // A BSN of the test range passes, also as a JSON number, trimmed.
-        let ok = checked_account(&bsn, account(json!({ "bsn": " 999990032 " }))).unwrap();
+        let ok = checked_account(&bsn, account(&json!({ "bsn": " 999990032 " }))).unwrap();
         assert_eq!(ok.claims["bsn"], json!("999990032"));
-        let ok = checked_account(&bsn, account(json!({ "bsn": 999990032 }))).unwrap();
+        let ok = checked_account(&bsn, account(&json!({ "bsn": 999990032 }))).unwrap();
         assert_eq!(ok.claims["bsn"], json!("999990032"));
         // Outside the test range, failing the eleven test, or not a number.
         for claims in [
@@ -1104,25 +1104,22 @@ pub(crate) mod tests {
             json!({ "bsn": "abc" }),
             json!({ "bsn": ["999990032"] }),
         ] {
-            assert!(
-                checked_account(&bsn, account(claims.clone())).is_err(),
-                "{claims}"
-            );
+            assert!(checked_account(&bsn, account(&claims)).is_err(), "{claims}");
         }
         // An employee carries no number and passes unchanged.
-        let employee = checked_account(&bsn, account(json!({}))).unwrap();
+        let employee = checked_account(&bsn, account(&json!({}))).unwrap();
         assert!(employee.claims.is_empty());
         // A KvK case checks the KvK number.
         let kvk = Identifier::for_claim(crate::identity::KVK);
-        assert!(checked_account(&kvk, account(json!({ "kvk_nummer": "1234" }))).is_err());
-        assert!(checked_account(&kvk, account(json!({ "kvk_nummer": "90123456" }))).is_ok());
+        assert!(checked_account(&kvk, account(&json!({ "kvk_nummer": "1234" }))).is_err());
+        assert!(checked_account(&kvk, account(&json!({ "kvk_nummer": "90123456" }))).is_ok());
         // A claim of a known kind is checked on an instance with another
         // claim too: a front hands every claim on to its processes.
-        assert!(checked_account(&bsn, account(json!({ "kvk_nummer": "x" }))).is_err());
-        assert!(checked_account(&kvk, account(json!({ "bsn": "123456782" }))).is_err());
+        assert!(checked_account(&bsn, account(&json!({ "kvk_nummer": "x" }))).is_err());
+        assert!(checked_account(&kvk, account(&json!({ "bsn": "123456782" }))).is_err());
         // The instance's own claim of no known kind is still checked.
         let other = Identifier::for_claim("klantnummer");
-        assert!(checked_account(&other, account(json!({ "klantnummer": "a b" }))).is_err());
+        assert!(checked_account(&other, account(&json!({ "klantnummer": "a b" }))).is_err());
     }
 
     #[tokio::test]
