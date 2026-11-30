@@ -390,8 +390,10 @@ pub fn router(state: AppState) -> Router {
             post(reset_test_environment),
         );
     }
-    // Notes beside a submission exist only where the UI spec asks for them.
-    if state.service.keeps_notes() {
+    // Notes beside a submission exist only where the UI spec asks for them:
+    // plain notes, or those that put a submission before the decider and
+    // send it back.
+    if state.service.keeps_notes() || state.service.has_decide_list() {
         backoffice = backoffice.route("/api/backoffice/notities", get(notes).post(write_note));
     }
     // Without Vlam the route is not there, and the screens offer no draft.
@@ -1411,6 +1413,14 @@ async fn record(
 /// The kind of a plain note: what an employee writes beside a submission.
 const NOTE: &str = "notitie";
 
+/// The kind of a note that puts a submission before the decider, with the
+/// advice in its text if there is one (`decide_list`).
+const PUT_BEFORE: &str = "voorgelegd";
+
+/// The kind of a note by which a decider sends a submission back, with the
+/// reason as its text (`decide_list`).
+const SENT_BACK: &str = "teruggestuurd";
+
 /// The longest note, in characters.
 const NOTE_MAX: usize = 4000;
 
@@ -1455,8 +1465,10 @@ async fn notes(
     Ok(Json(json!({ "notities": notes })))
 }
 
-/// A note beside a record of the executor, by any employee, kept with the
-/// account and the name of whoever wrote it.
+/// A note beside a record of the executor, kept with the account and the
+/// name of whoever wrote it: a plain note by any employee where the UI spec
+/// keeps notes; where it has a list Te beslissen, a submission put before
+/// the decider by any employee, or sent back with a reason by a decider.
 async fn write_note(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1464,14 +1476,25 @@ async fn write_note(
 ) -> ApiResult {
     executor_record(&state, &n.over, "record").await?;
     let kind = n.soort.unwrap_or_else(|| NOTE.to_string());
-    if kind != NOTE {
+    let kept_here = match kind.as_str() {
+        NOTE => state.service.keeps_notes(),
+        PUT_BEFORE | SENT_BACK => state.service.has_decide_list(),
+        _ => false,
+    };
+    if !kept_here {
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             format!("a note of the kind `{kind}` is not kept here"),
         ));
     }
+    // Sending back is the decider's; putting before the decider is anyone's.
+    if kind == SENT_BACK {
+        principal.require(Level::Decider)?;
+    }
     let text = n.tekst.trim();
-    if text.is_empty() || text.chars().count() > NOTE_MAX {
+    // Only a submission put before the decider may go without a text.
+    let empty_allowed = kind == PUT_BEFORE;
+    if (text.is_empty() && !empty_allowed) || text.chars().count() > NOTE_MAX {
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             format!("a note holds 1 to {NOTE_MAX} characters"),

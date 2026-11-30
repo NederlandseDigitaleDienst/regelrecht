@@ -913,4 +913,20 @@ describe('the timeline under the pane', () => {
     await rond();
     expect(met.findComponent({ name: 'Notities' }).props('over')).toBe('c');
   });
+
+  it('says where a waiting submission stands with the decider only where the UI spec has a list Te beslissen', async () => {
+    const stand: Stand = { rollen, herroepen: {}, antwoorden: { c: { soort: 'open' } } };
+    const vormen: Vormen = { indieningen: {}, besluiten: {}, eigen: { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', handelingen: [] }, andere_cellen: [] };
+    const wachtend = [{ stuk: bezwaar }];
+    const zonder = toon(stand, [bezwaar], wachtend, router(), vormen);
+    await rond();
+    expect(zonder.findComponent({ name: 'Voorleggen' }).exists()).toBe(false);
+    const met = toon(stand, [bezwaar], wachtend, router(), { ...vormen, beslislijst: { steekproef: 10 } });
+    await rond();
+    expect(met.findComponent({ name: 'Voorleggen' }).props()).toMatchObject({ over: 'c', beslist: true });
+    // Once nothing waits, there is nothing to put before the decider.
+    const besloten = toon(stand, [bezwaar], [], router(), { ...vormen, beslislijst: {} });
+    await rond();
+    expect(besloten.findComponent({ name: 'Voorleggen' }).exists()).toBe(false);
+  });
 });

@@ -812,6 +812,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         "kroniek_filter": corpus.ui_spec.kroniek_filter,
         // Whether employees keep notes beside a submission (`notes`).
         "notities": corpus.ui_spec.notities,
+        // The list Te beslissen and the share it marks as in the sample
+        // (`decide_list`).
+        "beslislijst": corpus.ui_spec.beslislijst,
         // Per prefilled field whose prefill the applicant confirms with a
         // checkbox, how (`confirm_prefill`).
         "bevestig_voorinvulling": corpus.ui_spec.bevestig_voorinvulling,

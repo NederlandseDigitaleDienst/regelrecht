@@ -238,6 +238,11 @@ export interface Vormen {
   /** Whether employees keep notes beside a submission (`notes`): soft notes no decision rests on. */
   notities?: boolean;
   /**
+   * The list Te beslissen for whoever decides (`decide_list`), and the share
+   * in percent it marks as in the sample (`sample`); absent, there is no such list.
+   */
+  beslislijst?: { steekproef?: number | null } | null;
+  /**
    * Per prefilled field whose prefill the applicant confirms with an
    * unchecked checkbox (`confirm_prefill`): its text (`label`, with `{field}`),
    * the line under it, the fields confirmed with it, and the field of the law

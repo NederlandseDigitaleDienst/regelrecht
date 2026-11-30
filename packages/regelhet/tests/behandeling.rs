@@ -1,6 +1,7 @@
 //! What the back office keeps beside the chronicle where the UI spec asks
 //! for it: notes beside a submission, which no law makes happen, no decision
-//! rests on and no citizen sees.
+//! rests on and no citizen sees, and the two notes of the list Te beslissen
+//! that put a submission before the decider and send it back.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -96,4 +97,69 @@ async fn an_employee_keeps_a_note_beside_a_submission_and_no_citizen_sees_it() {
         !dossier.to_string().contains("Aanvrager gebeld"),
         "{dossier}"
     );
+}
+
+#[tokio::test]
+async fn a_submission_goes_before_the_decider_and_back_with_a_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = server_on(&case_with_element(
+        dir.path(),
+        "{id: BESLISLIJST, decide_list: {sample: 10}}",
+    ))
+    .await;
+    let aanvraag = anna_applies(&app).await;
+    let op = aanvraag["id"].as_str().unwrap();
+    let lezer = employee(&app, "lezer-1", "regelhet-lezer").await;
+    let (_, vormen) = lezer.get("/api/formulier").await;
+    assert_eq!(vormen["beslislijst"], json!({ "steekproef": 10 }));
+    // Without `notes` there are no plain notes, only the two of the list.
+    let (status, _) = lezer
+        .post(
+            "/api/backoffice/notities",
+            json!({ "over": op, "tekst": "x" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Anyone puts it before the decider, with or without advice.
+    let (status, voor) = lezer
+        .post(
+            "/api/backoffice/notities",
+            json!({ "over": op, "tekst": "", "soort": "voorgelegd" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{voor}");
+    assert_eq!(voor["soort"], json!("voorgelegd"));
+    // Only a decider sends it back, and only with a reason.
+    let terug = json!({ "over": op, "tekst": "Motivering ontbreekt.", "soort": "teruggestuurd" });
+    assert_eq!(
+        lezer
+            .post("/api/backoffice/notities", terug.clone())
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let beslisser = employee(&app, "beslisser-1", "regelhet-beslisser").await;
+    let zonder_reden = json!({ "over": op, "tekst": " ", "soort": "teruggestuurd" });
+    assert_eq!(
+        beslisser
+            .post("/api/backoffice/notities", zonder_reden)
+            .await
+            .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let before = head(&app).await;
+    let (status, _) = beslisser.post("/api/backoffice/notities", terug).await;
+    assert_eq!(status, StatusCode::OK);
+    // Neither touched the chronicle, and nothing was decided.
+    assert_eq!(head(&app).await, before);
+    let (_, alle) = beslisser.get("/api/backoffice/notities").await;
+    let soorten: Vec<_> = alle["notities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["soort"].clone())
+        .collect();
+    assert_eq!(soorten, [json!("voorgelegd"), json!("teruggestuurd")]);
+    let (_, werk) = beslisser.get("/api/backoffice/werkvoorraad").await;
+    assert_eq!(werk["open"].as_array().unwrap().len(), 1, "{werk}");
 }

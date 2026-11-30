@@ -70,6 +70,7 @@ import { backofficeApi, beheerApi } from './api';
 import BesluitWeergave from './BesluitWeergave.vue';
 import ConceptToelichting from './ConceptToelichting.vue';
 import Notities from './Notities.vue';
+import Voorleggen from './Voorleggen.vue';
 import type { EigenVerzoek, Kroniek, Wachtend } from './api';
 import { feitNaam } from './feit';
 import { verzoekenBij } from '../gedeeld/verzoek';
@@ -92,8 +93,10 @@ const props = defineProps<{
   open?: Wachtend[];
   /** Where the back button leads, in words, such as the list the submission was opened from. */
   terug?: string;
+  /** The share in percent the list Te beslissen marks as in the sample, for a decider (`decide_list`). */
+  steekproef?: number;
 }>();
-const emit = defineEmits<{ besloten: [] }>();
+const emit = defineEmits<{ besloten: []; voorgelegd: [] }>();
 
 const kroniek = computed(() => props.kronieken.find((k) => k.cel === props.cel));
 /** The submission as the queue holds it, if it waits for a decision. */
@@ -711,6 +714,11 @@ async function beslissen() {
         <template v-if="wachtOp">
           <nldd-spacer size="16"></nldd-spacer>
           <nldd-banner variant="neutral" icon="time" :text="wachtOp.tekst" :supporting-text="wachtOp.waarom"></nldd-banner>
+        </template>
+        <!-- Where the UI spec has a list Te beslissen: put before the decider, or sent back. -->
+        <template v-if="!namens && vormen?.beslislijst && wacht && !genomen">
+          <nldd-spacer size="16"></nldd-spacer>
+          <Voorleggen :key="id" :over="id" :beslist="mag" :steekproef="steekproef" @gewijzigd="emit('voorgelegd')" />
         </template>
         <nldd-spacer size="24"></nldd-spacer>
         <Gegevens

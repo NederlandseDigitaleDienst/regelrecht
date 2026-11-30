@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { EigenVerzoek, Kroniek } from './api';
 import { menuactie } from '../gedeeld/schil';
-import type { Casus, Gram, Ik, Vervolgstand, Vormen } from '../gedeeld/types';
+import type { Casus, Gram, Ik, Notitie, Vervolgstand, Vormen } from '../gedeeld/types';
 import WerkvoorraadView from './WerkvoorraadView.vue';
 
 const casus: Casus = {
@@ -88,6 +88,7 @@ vi.mock('./api', () => ({
     verzoeken: async () => ({ verzoeken: verzoeken.value }),
     kroniek: async (cel: string) => ({ cel, cel_naam: cel, kop: 1, grammen: cel === 'gemeente' ? kroniek.value : [], stand }),
     werkvoorraad: async () => ({ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', open: werk.value }),
+    notities: async () => notities.value,
   },
 }));
 
@@ -102,6 +103,8 @@ const kroniek: { value: Gram[] } = { value: [aanvraag] };
 const werk: { value: { stuk: Gram; na?: string }[] } = { value: [{ stuk: aanvraag }] };
 /** The requests the executor's policy made. */
 const verzoeken: { value: EigenVerzoek[] } = { value: [] };
+/** The notes beside the executor's records. */
+const notities: { value: Notitie[] } = { value: [] };
 
 async function toon(cellen: Ik['cellen'], lijst?: string, open?: string, query: Record<string, string> = {}) {
   ik.value = { ...ik.value, cellen };
@@ -229,6 +232,46 @@ describe('the work queue', () => {
     } finally {
       delete vormen.werkvoorraad_zoeken;
       delete vormen.indieningen['wet#1'];
+      werk.value = [{ stuk: aanvraag }];
+      kroniek.value = [aanvraag];
+    }
+  });
+
+  it('gives a decider a list Te beslissen of what was put before them, marking the sample there alone', async () => {
+    const recht = { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true };
+    const b = { ...aanvraag, id: 'b2', recorded_on: '2026-10-14' };
+    const c = { ...aanvraag, id: 'c2', recorded_on: '2026-10-15' };
+    werk.value = [{ stuk: aanvraag }, { stuk: b }, { stuk: c }];
+    kroniek.value = [aanvraag, b, c];
+    const notitie = (nummer: number, over: string, soort: string, tekst = ''): Notitie => ({
+      nummer, over, soort, tekst, auteur: 'A. Behandelaar', eigen: false, geschreven: '2026-10-16T09:00:00Z', dag: '2026-10-16',
+    });
+    notities.value = [notitie(1, 'b2', 'voorgelegd'), notitie(2, 'c2', 'voorgelegd'), notitie(3, 'c2', 'teruggestuurd', 'Motivering ontbreekt.')];
+    const teksten = (w: Scherm, lijst: string) => rijenVan(w, lijst).map((r) => r.find('nldd-text-cell').attributes('supporting-text'));
+    try {
+      // Without the key there is no such list, and every submission is to do.
+      const zonder = await toon([{ ...recht, beslissen: true }]);
+      expect(lijsten(zonder)).toEqual(['Te doen 4', 'Na toekenning 1', 'Alle aanvragen 3']);
+      vormen.beslislijst = { steekproef: 100 };
+      const w = await toon([{ ...recht, beslissen: true }], 'te-beslissen');
+      expect(lijsten(w)).toEqual(['Te doen 3', 'Te beslissen 1', 'Na toekenning 1', 'Alle aanvragen 3']);
+      expect(teksten(w, 'Te beslissen')).toEqual(['Ontvangen 14 oktober 2026 · Voorgelegd 16 oktober 2026']);
+      expect(rijenVan(w, 'Te beslissen')[0]?.find('nldd-badge').attributes('text')).toBe('In steekproef');
+      // What was sent back is to do again, with the reason.
+      const doen = await toon([{ ...recht, beslissen: true }], 'te-doen');
+      const terug = rijenVan(doen, 'Te doen').find((r) => r.find('nldd-badge').exists());
+      expect(terug?.find('nldd-badge').attributes('text')).toBe('Terug van de beslisser');
+      expect(terug?.find('nldd-text-cell').attributes('supporting-text')).toContain('Teruggestuurd 16 oktober 2026: Motivering ontbreekt.');
+      // Nobody sees the sample outside Te beslissen.
+      const alle = await toon([{ ...recht, beslissen: true }], 'alle');
+      expect(rijenVan(alle, 'Alle aanvragen').map((r) => r.find('nldd-badge').exists())).toEqual([false, false, false]);
+      // A reader has no list Te beslissen, not even by its address.
+      const lezer = await toon([{ ...recht, beslissen: false }], 'te-beslissen');
+      expect(lijsten(lezer)).toEqual(['Te doen 3', 'Na toekenning 1', 'Alle aanvragen 3']);
+      expect(lezer.find('nldd-list[accessible-label="Te beslissen"]').exists()).toBe(false);
+    } finally {
+      delete vormen.beslislijst;
+      notities.value = [];
       werk.value = [{ stuk: aanvraag }];
       kroniek.value = [aanvraag];
     }

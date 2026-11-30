@@ -1738,6 +1738,13 @@ impl Service {
         self.corpus.ui_spec.notities
     }
 
+    /// Whether the work queue has a list Te beslissen (`decide_list` in the
+    /// UI spec): a submission is put before the decider, and sent back, by a
+    /// note of its own kind.
+    pub fn has_decide_list(&self) -> bool {
+        self.corpus.ui_spec.beslislijst.is_some()
+    }
+
     /// The notes beside the executor's records, in the order they were kept.
     ///
     /// # Errors

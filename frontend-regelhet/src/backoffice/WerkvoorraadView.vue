@@ -22,19 +22,27 @@
 // Where the UI spec turns it on (`queue_search`), Te doen and Alle aanvragen
 // have a search field and a filter on the applicant and on the status of a
 // row (zoeken.ts), kept in the address beside the list.
+//
+// Where the UI spec has it (`decide_list`), a decider has a list Te beslissen:
+// what an employee put before the decider, each opening on the submission,
+// where the decider decides or sends it back with a reason (beslislijst.ts,
+// Voorleggen.vue). A share of it may be marked as in the sample. Nothing is
+// decided without the decider.
 
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { toon } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { aanvragerNaam } from '../gedeeld/formulier';
+import { longDate } from '../gedeeld/datum';
 import { foutTekst } from '../gedeeld/http';
 import { isIndiening } from '../gedeeld/keten';
 import { useMenuactie } from '../gedeeld/schil';
 import { indieningInWoorden, wachtOpBij } from '../gedeeld/werkvoorraad';
-import type { Gram, Handeling } from '../gedeeld/types';
+import type { Gram, Handeling, Notitie } from '../gedeeld/types';
 import { backofficeApi } from './api';
 import type { EigenVerzoek, Kroniek, Werkvoorraad } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
+import { inSteekproef, stapVan, TERUGGESTUURD, VOORGELEGD } from './beslislijst';
 import { feitNaam, vastlegNaam } from './feit';
 import { LIJSTEN, lijstVan, lijstenVanIndiening, lijstenVanToekenning, nieuwsteEerst, oudsteEerst } from './lijsten';
 import type { Lijst } from './lijsten';
@@ -61,6 +69,9 @@ const vervolgFout = ref('');
 /** The requests the executor's policy made, to tell what waits on an answer. */
 const verzoeken = ref<EigenVerzoek[]>([]);
 const verzoekenFout = ref('');
+/** The notes of the list Te beslissen, where the UI spec has one: what stands before the decider and what was sent back. */
+const notities = ref<Notitie[]>([]);
+const notitiesFout = ref('');
 /**
  * Load the queue, the chronicles, the grants and the requests; `stil` keeps
  * what shows while it loads, as when another submission is opened.
@@ -91,6 +102,15 @@ async function laad(stil = false) {
     verzoeken.value = [];
     verzoekenFout.value = foutTekst(e);
   }
+  if (vormen.value?.beslislijst) {
+    try {
+      notities.value = await backofficeApi.notities();
+      notitiesFout.value = '';
+    } catch (e) {
+      notities.value = [];
+      notitiesFout.value = foutTekst(e);
+    }
+  }
 }
 onMounted(() => laad());
 // Opening a submission loads the queue again, so a decision another
@@ -113,6 +133,10 @@ const gekozen = computed(() => {
 
 /** What the account may do at the executor; none when it may not read its chronicle. */
 const recht = computed(() => wie.value?.cellen.find((c) => c.cel === casus.value?.cel));
+/** The list Te beslissen, where the UI spec has one. */
+const beslislijst = computed(() => vormen.value?.beslislijst ?? null);
+/** Whether the account has the list Te beslissen: where there is one, for a decider. */
+const beslist = computed(() => !!beslislijst.value && !!recht.value?.beslissen);
 
 /** The facts the executor records on their own; an act after a grant is recorded beside that grant. */
 const handelingen = computed(() => {
@@ -139,7 +163,20 @@ useMenuactie(() => {
  * `naam` the applicant's name where one is known, `status` where it stands.
  */
 type Rij = { naam?: string; status: Status } & (
-  | { soort: 'indiening'; sleutel: string; sinds: string; ontvangen: string; lijsten: Lijst[]; tekst: string; regel: string; opnieuw: boolean }
+  | {
+      soort: 'indiening';
+      sleutel: string;
+      sinds: string;
+      ontvangen: string;
+      lijsten: Lijst[];
+      tekst: string;
+      regel: string;
+      opnieuw: boolean;
+      /** Sent back by the decider, so to do again. */
+      terug?: boolean;
+      /** Before the decider, and in the sample the list marks. */
+      steekproef?: boolean;
+    }
   | {
       soort: 'toekenning';
       sleutel: string;
@@ -179,17 +216,24 @@ function indieningsRij(stuk: Gram, open: { na?: string } | undefined, kroniek: K
     besloten: open ? undefined : beslotenOp(stuk, kroniek),
     grammen,
   });
+  // Where it stands with the decider, while it waits for a decision.
+  const stap = beslislijst.value && open ? stapVan(notities.value, stuk.id) : undefined;
+  const voor = stap?.soort === VOORGELEGD;
+  const terug = stap?.soort === TERUGGESTUURD;
+  const bijBeslisser = stap ? (voor ? `Voorgelegd ${longDate(stap.dag)}` : `Teruggestuurd ${longDate(stap.dag)}: ${stap.tekst}`) : '';
   return {
     soort: 'indiening',
     sleutel: stuk.id,
-    sinds: woorden.sinds,
+    sinds: voor && stap ? stap.dag : woorden.sinds,
     ontvangen: stuk.recorded_on,
-    lijsten: lijstenVanIndiening(!!open, wachtOp.length > 0),
+    lijsten: lijstenVanIndiening(!!open, wachtOp.length > 0, voor),
     tekst: woorden.tekst,
-    regel: woorden.regel,
+    regel: [woorden.regel, bijBeslisser].filter(Boolean).join(' · '),
     opnieuw: woorden.opnieuw,
+    terug,
+    steekproef: voor && inSteekproef(stuk.id, beslislijst.value?.steekproef),
     naam: aanvragerNaam(stuk, vormen.value, grammen),
-    status: !open ? 'besloten' : wachtOp.length ? 'wacht' : woorden.opnieuw ? 'opnieuw' : 'open',
+    status: !open ? 'besloten' : wachtOp.length ? 'wacht' : voor ? 'voorgelegd' : terug ? 'teruggestuurd' : woorden.opnieuw ? 'opnieuw' : 'open',
   };
 }
 
@@ -242,22 +286,25 @@ const rijen = computed((): Rij[] => {
  * submission, so the row of what the main pane shows is in view; else Te doen.
  */
 const lijst = computed((): Lijst => {
-  if (route.query.lijst) return lijstVan(route.query.lijst);
-  return rijen.value.find((r) => r.soort === 'indiening' && r.sleutel === props.id)?.lijsten[0] ?? 'te-doen';
+  const gevraagd = route.query.lijst ? lijstVan(route.query.lijst) : rijen.value.find((r) => r.soort === 'indiening' && r.sleutel === props.id)?.lijsten[0];
+  // Te beslissen is only for whoever has it; anyone else sees what is to do.
+  return gevraagd === 'te-beslissen' && !beslist.value ? 'te-doen' : (gevraagd ?? 'te-doen');
 });
 const huidigeLijst = computed(() => LIJSTEN.find((l) => l.naam === lijst.value) ?? LIJSTEN[0]);
 const aantallen = computed(
   () => Object.fromEntries(LIJSTEN.map((l) => [l.naam, rijen.value.filter((r) => r.lijsten.includes(l.naam)).length])) as Record<Lijst, number>,
 );
 /** The lists the sidebar offers: Te doen always, another when it holds something or is open. */
-const lijsten = computed(() => LIJSTEN.filter((l) => l.naam === 'te-doen' || l.naam === lijst.value || aantallen.value[l.naam] > 0));
+const lijsten = computed(() =>
+  LIJSTEN.filter((l) => (l.naam === 'te-beslissen' ? beslist.value : l.naam === 'te-doen' || l.naam === lijst.value || aantallen.value[l.naam] > 0)),
+);
 /** The rows of the open list: what waited longest first, in Alle aanvragen what came in last. */
 const inLijst = computed(() => {
   const rs = rijen.value.filter((r) => r.lijsten.includes(lijst.value));
   return lijst.value === 'alle' ? nieuwsteEerst(rs) : oudsteEerst(rs);
 });
 /** Whether the open list has the search and the filters: where the UI spec turns them on, in Te doen and Alle aanvragen. */
-const zoeken = computed(() => !!vormen.value?.werkvoorraad_zoeken && (lijst.value === 'te-doen' || lijst.value === 'alle'));
+const zoeken = computed(() => !!vormen.value?.werkvoorraad_zoeken && ['te-doen', 'te-beslissen', 'alle'].includes(lijst.value));
 /** The search and the filters as the address holds them; none where the list has no search. */
 const filter = computed((): Filter => (zoeken.value ? filterVan(route.query) : GEEN_FILTER));
 /** The rows of the open list that the filter lets through. */
@@ -303,6 +350,7 @@ const meldingen = computed(() =>
     vastgelegd.value && { banner: true, tekst: `${vastgelegd.value} is vastgelegd`, uitleg: undefined },
     vervolgFout.value && { banner: false, tekst: 'De toekenningen laden niet', uitleg: vervolgFout.value },
     verzoekenFout.value && { banner: false, tekst: 'Niet bekend wat op een antwoord wacht', uitleg: verzoekenFout.value },
+    notitiesFout.value && { banner: false, tekst: 'Niet bekend wat aan de beslisser is voorgelegd', uitleg: notitiesFout.value },
   ].filter((m) => !!m),
 );
 
@@ -484,6 +532,13 @@ async function klaar(naam: string) {
               <nldd-cell v-if="r.opnieuw">
                 <nldd-badge text="Opnieuw beslissen" color="warning" size="sm"></nldd-badge>
               </nldd-cell>
+              <nldd-cell v-if="r.terug && lijst === 'te-doen'">
+                <nldd-badge text="Terug van de beslisser" color="warning" size="sm"></nldd-badge>
+              </nldd-cell>
+              <!-- Only in Te beslissen: whoever prepares a submission does not know beforehand whether it is in the sample. -->
+              <nldd-cell v-if="r.steekproef && lijst === 'te-beslissen'">
+                <nldd-badge text="In steekproef" color="accent" size="sm"></nldd-badge>
+              </nldd-cell>
               <nldd-spacer-cell size="8"></nldd-spacer-cell>
               <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
             </nldd-list-item>
@@ -524,7 +579,9 @@ async function klaar(naam: string) {
         :kronieken="kronieken"
         :open="werkvoorraad && werkvoorraad.cel === cel && geladenVoor === id ? werkvoorraad.open : undefined"
         :terug="huidigeLijst.tekst"
+        :steekproef="beslist && beslislijst?.steekproef ? beslislijst.steekproef : undefined"
         @besloten="laad(true)"
+        @voorgelegd="laad(true)"
       />
       <!-- An empty list has no title: the dialog says what matters, and is the heading. -->
       <nldd-page v-else-if="!laden && !fout && casus && recht && alleenHoofd" ref="leegPagina" landmarks="page" sticky-header>

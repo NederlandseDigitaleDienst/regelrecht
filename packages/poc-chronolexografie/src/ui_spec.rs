@@ -131,6 +131,13 @@
 //! the article it rests on, and names that article on each record as a filter
 //! ([`UiSpec::kroniek_filter`]).
 //!
+//! An element may carry `decide_list`: the work queue has a list Te beslissen
+//! for whoever decides, with the submissions an employee put before the
+//! decider, each to decide on or to send back with a reason
+//! ([`Beslislijst`]). With `{sample: <percent>}` the list marks that share of
+//! them as in the sample, drawn from the submission's id. Nothing is decided
+//! without a person.
+//!
 //! An element may carry `notes: true`: employees keep notes beside a
 //! submission, with who wrote each and when, seen only by employees
 //! ([`UiSpec::notities`]). A note is no fact of the law, and no decision rests
@@ -277,6 +284,29 @@ struct Element {
     /// Whether employees keep notes beside a submission
     /// ([`UiSpec::notities`]).
     notes: Option<bool>,
+    /// Whether the work queue has a list Te beslissen, and the sample it
+    /// marks ([`Beslislijst`]).
+    decide_list: Option<Value>,
+}
+
+/// The list Te beslissen in the work queue (`decide_list` on an element):
+/// what an employee put before the decider (a note of the kind
+/// `voorgelegd`), to decide on or to send back with a reason (`teruggestuurd`).
+/// `steekproef` is the share, in percent, the list marks as in the sample
+/// (`decide_list: {sample: <percent>}`); the screen draws it from the
+/// submission's id, so a submission stays in or out. A mark is all it is:
+/// nothing is decided without a person.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Beslislijst {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub steekproef: Option<u8>,
+}
+
+/// `decide_list` as the UI spec writes it, in its map form.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DecideList {
+    sample: Option<u8>,
 }
 
 /// The standard motivation of a decision (`motivation` on an element): the
@@ -595,6 +625,9 @@ pub struct UiSpec {
     /// element): soft notes, with who wrote each and when, which no decision
     /// rests on and no citizen sees. Without it there are none, as before.
     pub notities: bool,
+    /// The list Te beslissen in the work queue (`decide_list` on an
+    /// element). Without it the work queue has no such list, as before.
+    pub beslislijst: Option<Beslislijst>,
     /// Per prefilled field whose prefill the applicant confirms with a
     /// checkbox, how (`confirm_prefill`). Without it a prefill shows as
     /// known, and the applicant may change it, as before.
@@ -1043,6 +1076,35 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
     let werkvoorraad_zoeken = aan(register.elements.as_deref(), "queue_search", |e| {
         e.queue_search
     })?;
+    let beslislijst = register
+        .elements
+        .as_deref()
+        .map(|es| {
+            eenmalig(es, "decide_list", |e, naam| match &e.decide_list {
+                None | Some(Value::Bool(false)) => Ok(None),
+                Some(Value::Bool(true)) => Ok(Some(Beslislijst::default())),
+                Some(v) => {
+                    let lijst: DecideList =
+                        serde_yaml_ng::from_value(v.clone()).map_err(|fout| {
+                            format!(
+                                "the UI spec: `decide_list` of {naam} is `true`, `false` or a map \
+                             with `sample`, a percentage: {fout}"
+                            )
+                        })?;
+                    if lijst.sample.is_some_and(|p| p > 100) {
+                        return Err(format!(
+                            "the UI spec: the `sample` of `decide_list` of {naam} is a \
+                             percentage, 0 to 100"
+                        ));
+                    }
+                    Ok(Some(Beslislijst {
+                        steekproef: lijst.sample,
+                    }))
+                }
+            })
+        })
+        .transpose()?
+        .flatten();
     let kroniek_filter = aan(register.elements.as_deref(), "chronicle_filter", |e| {
         e.chronicle_filter
     })?;
@@ -1179,6 +1241,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         werkvoorraad_zoeken,
         kroniek_filter,
         notities,
+        beslislijst,
         bevestig_voorinvulling,
         wetlinks,
     })
@@ -3264,6 +3327,32 @@ elements:
         assert!(spec.werkvoorraad_zoeken);
         let e = lees("elements: [{id: A, queue_search: ja}]").unwrap_err();
         assert!(e.contains("boolean"), "{e}");
+    }
+
+    #[test]
+    fn an_element_may_give_the_decider_a_list_with_a_sample() {
+        assert_eq!(lees("elements: [{id: UI1}]").unwrap().beslislijst, None);
+        assert_eq!(
+            lees("elements: [{id: A, decide_list: true}]")
+                .unwrap()
+                .beslislijst,
+            Some(Beslislijst { steekproef: None })
+        );
+        assert_eq!(
+            lees("elements: [{id: A, decide_list: {sample: 10}}, {id: B, decide_list: false}]")
+                .unwrap()
+                .beslislijst,
+            Some(Beslislijst {
+                steekproef: Some(10)
+            })
+        );
+        for fout in [
+            "elements: [{id: A, decide_list: {sample: 120}}]",
+            "elements: [{id: A, decide_list: {rate: 0.1}}]",
+            "elements: [{id: A, decide_list: {sample: 10}}, {id: B, decide_list: {sample: 20}}]",
+        ] {
+            assert!(lees(fout).is_err(), "{fout}");
+        }
     }
 
     #[test]
