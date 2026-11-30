@@ -343,6 +343,42 @@ describe('the decision as it would be taken', () => {
     voorvertoning.mockReset().mockResolvedValue({ stil: [] });
   });
 
+  it('names today and the last day to decide in the heading of the findings, where the UI spec names that outcome (deadline)', async () => {
+    voorvertoning.mockClear().mockResolvedValue({
+      stil: [],
+      voorlopig: { besluit: { ...gram('p', 'BESCHIKKING', 'wet#1', 'c'), outputs: { verleend: true, laatste_dag: '2027-01-26' } } },
+    });
+    const vormen = {
+      indieningen: { 'wet#1': { soort: 'AANVRAAG', basis: 'wet#1', besluit: 'wet#1', cel: 'gemeente', velden: [] } },
+      besluiten: {
+        'wet#1': {
+          soort: 'BESCHIKKING',
+          basis: 'wet#1',
+          cel: 'gemeente',
+          ambtshalve: false,
+          bevindingen: [{ naam: 'motivering', type: 'string', mag_leeg: true, basis: 'wet#1' }],
+          uitvoer: [],
+        },
+      },
+      eigen: { cel: 'gemeente', handelingen: [] },
+      andere_cellen: [],
+      teksten: { laatste_dag: { label: 'Uiterste beslisdatum' } },
+      uiterste_datum: 'laatste_dag',
+    } as unknown as Vormen;
+    const kop = async (v: Vormen | null) => {
+      const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], router(), v);
+      await rond();
+      await knop(w)?.trigger('click');
+      await rond();
+      return w.findAll('nldd-sheet nldd-text').map((t) => t.text());
+    };
+    expect(await kop(vormen)).toContain('Vandaag: 1 december 2026 · Uiterste beslisdatum: 26 januari 2027');
+    // Without the key the heading is as before.
+    const zonder = await kop({ ...vormen, uiterste_datum: null });
+    expect(zonder.some((t) => t.startsWith('Vandaag'))).toBe(false);
+    voorvertoning.mockReset().mockResolvedValue({ stil: [] });
+  });
+
   it('puts the standard motivation of the UI spec before what the decider adds, and requires an addition on a refusal', async () => {
     beslissen.mockClear();
     voorvertoning.mockClear().mockResolvedValue(afgewezen);

@@ -222,6 +222,8 @@ export interface Vormen {
    * decider must add one, and the field's name while a text applies.
    */
   motivering?: { field: string; templates?: Record<string, string>; required_on?: string[]; label?: string } | null;
+  /** The outcome that holds the last day to decide on a submission (`deadline`): the decision sheet names it and today in its heading. */
+  uiterste_datum?: string | null;
 }
 
 /** An element of the UI spec as a screen lists it per role (`ui_spec::Overzicht`). */

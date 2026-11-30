@@ -772,6 +772,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         "voorwaarden": corpus.ui_spec.voorwaarden,
         // The standard motivation of a decision per outcome (`motivation`).
         "motivering": corpus.ui_spec.motivering,
+        // The outcome that holds the last day to decide on a submission
+        // (`deadline`).
+        "uiterste_datum": corpus.ui_spec.uiterste_datum,
         // Which message to the citizen follows from which record, with the
         // text layer of the authority ([`crate::berichten`]).
         "berichten": corpus.berichten,

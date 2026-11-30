@@ -441,6 +441,22 @@ function bericht(g: Gram) {
 
 /** The submission decided on, with the day it came in to tell it from another of the same person. */
 const besluitOver = computed(() => (indiening.value ? `${titel.value} · ${longDate(indiening.value.recorded_on)}` : titel.value));
+/**
+ * Today and the last day to decide on the submission, for the heading of the
+ * findings, where the UI spec names the outcome that holds that day
+ * (`deadline`, given here as `uiterste_datum`): from the preview, else from
+ * what the submission itself holds. Nothing without it, as before; today
+ * alone while the day is not known.
+ */
+const kopDatums = computed(() => {
+  const naam = props.vormen?.uiterste_datum;
+  if (!naam) return '';
+  const dag = [voorvertoning.value?.voorlopig?.besluit.outputs?.[naam], indiening.value?.outputs?.[naam], indiening.value?.fields?.[naam]].find(
+    (w): w is string => typeof w === 'string' && /^\d{4}-\d{2}-\d{2}/.test(w),
+  );
+  const vandaag = `Vandaag: ${longDate(props.casus.vandaag)}`;
+  return dag ? `${vandaag} · ${kaalSchermveld(naam, props.vormen?.teksten).label}: ${longDate(dag)}` : vandaag;
+});
 
 /**
  * The addresses of the sheet in which the decider decides: a hash on the
@@ -786,6 +802,10 @@ async function beslissen() {
         <nldd-simple-section v-if="kanBeslissen">
           <nldd-container v-if="pagina === 'bevindingen'" ref="bevindingenEl">
             <nldd-title id="bevindingen-titel" size="display-2" heading-level="2" text="Besluiten" :supporting-text="besluitOver"></nldd-title>
+            <template v-if="kopDatums">
+              <nldd-spacer size="8"></nldd-spacer>
+              <nldd-text color="secondary"><p>{{ kopDatums }}</p></nldd-text>
+            </template>
             <nldd-spacer size="24"></nldd-spacer>
             <template v-if="na">
               <nldd-banner

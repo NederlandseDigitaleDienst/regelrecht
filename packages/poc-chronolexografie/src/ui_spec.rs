@@ -101,6 +101,11 @@
 //! does not hold for it and the form does not send it. A field the system
 //! fills or the UI spec hides shows on no condition, so it is refused there.
 //!
+//! An element may carry `deadline: <outcome>`: the outcome that holds the last
+//! day to decide on a submission, such as the end of the term of Awb 4:13
+//! ([`UiSpec::uiterste_datum`]). The screen on which a decision is taken names
+//! that day and today in its heading. One outcome at most over every element.
+//!
 //! An element may carry `motivation`: the finding that holds the
 //! motivation of a decision (`field`), a standard text per outcome
 //! (`templates`, with `{field}` for a value) that the screen puts before what
@@ -182,6 +187,9 @@ struct Element {
     confirm: Option<Value>,
     /// The standard motivation of a decision per outcome ([`Motivering`]).
     motivation: Option<Motivering>,
+    /// The outcome that holds the last day to decide on a submission
+    /// ([`UiSpec::uiterste_datum`]).
+    deadline: Option<String>,
 }
 
 /// The standard motivation of a decision (`motivation` on an element): the
@@ -416,6 +424,11 @@ pub struct UiSpec {
     /// The standard motivation of a decision per outcome (`motivation` on an
     /// element). Without it the motivation is the decider's alone, as before.
     pub motivering: Option<Motivering>,
+    /// The outcome that holds the last day to decide on a submission
+    /// (`deadline` on an element), such as the end of the term of Awb 4:13:
+    /// the screen on which a decision is taken names that day and today in
+    /// its heading. Without it the heading names neither, as before.
+    pub uiterste_datum: Option<String>,
 }
 
 /// An element of the UI spec as a screen lists it per role: its id, its name,
@@ -822,6 +835,16 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         })
         .transpose()?
         .flatten();
+    let uiterste_datum = register
+        .elements
+        .as_deref()
+        .map(|es| {
+            eenmalig(es, "deadline", |e, _| {
+                Ok(e.deadline.clone().filter(|d| !d.is_empty()))
+            })
+        })
+        .transpose()?
+        .flatten();
     let bevestiging = register
         .elements
         .as_deref()
@@ -928,6 +951,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         bevestiging,
         voorwaarden,
         motivering,
+        uiterste_datum,
     })
 }
 
@@ -2766,6 +2790,25 @@ elements:
             Some("Gevraagd besluit")
         );
         assert!(!spec.teksten.contains_key("dagtekening"));
+    }
+
+    #[test]
+    fn an_element_may_name_the_outcome_that_holds_the_last_day_to_decide() {
+        let spec = lees(
+            "
+elements:
+  - {id: AWB8, deadline: beslistermijn_einddatum, fields: [{name: beslistermijn_einddatum}]}
+  - {id: UI12, deadline: beslistermijn_einddatum}
+",
+        )
+        .unwrap();
+        assert_eq!(
+            spec.uiterste_datum.as_deref(),
+            Some("beslistermijn_einddatum")
+        );
+        assert_eq!(lees("elements: [{id: UI1}]").unwrap().uiterste_datum, None);
+        let e = lees("elements: [{id: A, deadline: x}, {id: B, deadline: y}]").unwrap_err();
+        assert!(e.contains("different `deadline`"), "{e}");
     }
 
     #[test]
