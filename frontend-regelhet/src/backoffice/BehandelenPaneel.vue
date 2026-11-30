@@ -46,7 +46,8 @@ import { ontbrekendeBevinding, weigeringInWoorden } from '@regelrecht/frontend-s
 import { kleineLetter, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from '../gedeeld/datum';
 import { geordend, herkomstenOpStuk, ingevuld, opVolgorde, indieningTitel, isAanvraag, kaalSchermveld, schermveld, stukWaarde } from '../gedeeld/formulier';
-import type { Schermveld } from '../gedeeld/formulier';
+import type { Formulierveld, Schermveld } from '../gedeeld/formulier';
+import { metMotivering, motivering, motiveringOntbreekt, uitkomsten } from '../gedeeld/motivering';
 import Gegevens from '../gedeeld/Gegevens.vue';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import { antwoordOp, artikelNaam, celNaam, herroeping as herroepingVan, herroepingTekst, omschrijving, rolVan, toegewezen } from '../gedeeld/keten';
@@ -151,13 +152,48 @@ const systeemwaarden = computed(() => {
       .map(([naam, hoe]) => [naam, hoe.waarde]),
   );
 });
-const velden = computed<Schermveld[]>(() => {
+const vragen = computed<Schermveld[]>(() => {
   const verborgen = new Set(besluitvorm.value?.verborgen ?? []);
   const eigen = (besluitvorm.value?.bevindingen ?? []).filter((v) => !(v.naam in doorSysteem.value) && !verborgen.has(v.naam));
   const extra = stil.value.filter((s) => !eigen.some((e) => e.naam === s.naam));
   return [...eigen, ...extra].map((v) => schermveld(v, props.vormen?.teksten));
 });
 const bevindingen = ref<Record<string, unknown>>({});
+/**
+ * The motivation of the decision as the UI spec gives it per outcome
+ * (`motivation`), for the outcome the preview has: a standard text before
+ * what the decider adds, and whether the decider must add something, such as
+ * on a refusal. Only when the field that holds it is asked on the sheet;
+ * without `motivation` the motivation is the decider's alone.
+ */
+const motiveringNu = computed(() => {
+  const spec = props.vormen?.motivering;
+  if (!spec || !vragen.value.some((v) => v.veld.naam === spec.field)) return null;
+  const besluit = voorvertoning.value?.voorlopig?.besluit;
+  // As `toewijzing` says it, which is declared further down.
+  const toegewezen = besluit && !voorvertoningFout.value ? toewijzingVan(besluit) : undefined;
+  return motivering(spec, uitkomsten(besluit?.outputs, toegewezen), {
+    ...(indiening.value?.fields ?? {}),
+    ...bevindingen.value,
+    ...(besluit?.outputs ?? {}),
+  });
+});
+/** The findings the sheet asks, the motivation named for what it now holds. */
+const velden = computed<Formulierveld[]>(() => {
+  const m = motiveringNu.value;
+  return vragen.value.map((v) => {
+    if (!m || v.veld.naam !== m.veld || (!m.standaard && !m.verplicht)) return v;
+    const help = [
+      m.standaard ? `Standaardmotivering: “${m.standaard}” Wat u hier invult, komt erachter.` : '',
+      m.verplicht ? 'Bij dit besluit is een motivering van u verplicht.' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return { ...v, label: m.standaard ? m.label : v.label, help, verplicht: m.verplicht || undefined };
+  });
+});
+/** The findings as the decision takes them: the motivation with its standard text before it. */
+const teSturen = () => zonderLeeg(metMotivering(bevindingen.value, motiveringNu.value));
 /**
  * The order the findings stand in on the sheet: those there from the start in
  * the order of the UI spec, and each one the preview asks for later under
@@ -166,7 +202,7 @@ const bevindingen = ref<Record<string, unknown>>({});
 const verschenen = ref<string[]>([]);
 let verschenenVoor = '';
 watch(
-  [velden, () => props.id],
+  [vragen, () => props.id],
   ([nu, id]) => {
     if (id !== verschenenVoor) [verschenenVoor, verschenen.value] = [id, []];
     const nieuw = nu.filter((v) => !verschenen.value.includes(v.veld.naam));
@@ -283,7 +319,7 @@ async function voorvertonen() {
   const deze = ++vraag;
   rekent.value = true;
   try {
-    const v = await api.voorvertoning({ op: props.id, na: na.value, bevindingen: zonderLeeg(bevindingen.value) });
+    const v = await api.voorvertoning({ op: props.id, na: na.value, bevindingen: teSturen() });
     if (deze !== vraag) return;
     voorvertoning.value = v;
     voorvertoningFout.value = '';
@@ -317,6 +353,8 @@ watch(
     props.id,
     na.value,
     JSON.stringify(bevindingen.value),
+    // The standard motivation follows the outcome; once it changes, the decision reads it anew.
+    motiveringNu.value?.standaard,
     props.kronieken.map((k) => k.kop).join(','),
     props.open?.length,
     props.casus.vandaag,
@@ -437,12 +475,14 @@ const ontbreekt = computed(() => {
 /** Whether the decider tried to go on without it; from then on that question says what it lacks. */
 const verderGeprobeerd = ref(false);
 watch([besluiten, () => props.id], () => (verderGeprobeerd.value = false));
+/** Whether the UI spec requires a motivation of the decider on this outcome that the sheet does not hold yet. */
+const motiveringMist = computed(() => motiveringOntbreekt(bevindingen.value, motiveringNu.value));
 const fouten = computed(() =>
   verderGeprobeerd.value && ontbreekt.value ? { [ontbreekt.value]: 'Een oordeel: het besluit kan niet zonder deze bevinding.' } : {},
 );
 const bevindingenEl = ref<HTMLElement>();
 async function verder() {
-  if (!ontbreekt.value) return naarSamenvatting();
+  if (!ontbreekt.value && !motiveringMist.value) return naarSamenvatting();
   verderGeprobeerd.value = true;
   await nextTick();
   bevindingenEl.value?.querySelector('[invalid]')?.closest('nldd-form-field')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
@@ -511,8 +551,10 @@ const waaropBesloten = computed(() => {
   if (toewijzing.value !== undefined) rijen.push({ label: 'Uitkomst', waarde: toewijzing.value ? 'Toewijzen' : 'Afwijzen' });
   const basis = voorvertoning.value?.voorlopig?.besluit.basis;
   if (basis) rijen.push({ label: 'Op grond van', waarde: artikelNaam(basis) });
-  for (const v of geordend(velden.value, verschenen.value).flatMap((g) => g.velden)) {
-    const w = bevindingen.value[v.veld.naam];
+  // The motivation whole, standard text included, under the field's own name.
+  const gegeven = metMotivering(bevindingen.value, motiveringNu.value);
+  for (const v of geordend(vragen.value, verschenen.value).flatMap((g) => g.velden)) {
+    const w = gegeven[v.veld.naam];
     if (w !== undefined && w !== null && w !== '') rijen.push({ label: v.label, waarde: stukWaarde(v.veld.naam, w, props.vormen?.teksten, noemStuk) });
   }
   return rijen;
@@ -529,6 +571,7 @@ function neem() {
   const bevestigd = bevestigen.value;
   bevestigen.value = false;
   if (rekent.value) nogNiet.value = 'De voorvertoning wordt nog bijgewerkt. Kijk of de uitkomst klopt en probeer het dan opnieuw.';
+  else if (motiveringMist.value) nogNiet.value = 'Bij dit besluit is een motivering van u verplicht. Vul die aan bij Besluiten.';
   else if (bevestiging.value && !bevestigd) bevestigen.value = true;
   else void beslissen();
 }
@@ -549,7 +592,7 @@ async function beslissen() {
   bezig.value = true;
   melding.value = '';
   try {
-    genomen.value = await api.beslissen({ op: props.id, na: na.value, bevindingen: zonderLeeg(bevindingen.value) }, sleutel);
+    genomen.value = await api.beslissen({ op: props.id, na: na.value, bevindingen: teSturen() }, sleutel);
     sleutel = nieuweSleutel();
     sluitBesluiten();
     emit('besloten');
@@ -786,6 +829,10 @@ async function beslissen() {
             <template v-else-if="voorvertoning.voorlopig || ontbreekt">
               <template v-if="rekent || uitkomst">
                 <nldd-text :color="rekent ? 'secondary' : undefined"><p>{{ rekent ? 'De uitkomst wordt bijgewerkt.' : uitkomst }}</p></nldd-text>
+                <nldd-spacer size="16"></nldd-spacer>
+              </template>
+              <template v-if="verderGeprobeerd && !ontbreekt && motiveringMist">
+                <nldd-banner variant="warning" text="Vul de motivering aan" supporting-text="Bij dit besluit is een motivering van u verplicht."></nldd-banner>
                 <nldd-spacer size="16"></nldd-spacer>
               </template>
               <nldd-button-group orientation="vertical">

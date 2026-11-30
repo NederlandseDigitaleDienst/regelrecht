@@ -770,6 +770,8 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // Per field the form shows only on a condition, that condition
         // (`visible_when`).
         "voorwaarden": corpus.ui_spec.voorwaarden,
+        // The standard motivation of a decision per outcome (`motivation`).
+        "motivering": corpus.ui_spec.motivering,
         // Which message to the citizen follows from which record, with the
         // text layer of the authority ([`crate::berichten`]).
         "berichten": corpus.berichten,

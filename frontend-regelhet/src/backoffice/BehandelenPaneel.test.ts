@@ -343,6 +343,61 @@ describe('the decision as it would be taken', () => {
     voorvertoning.mockReset().mockResolvedValue({ stil: [] });
   });
 
+  it('puts the standard motivation of the UI spec before what the decider adds, and requires an addition on a refusal', async () => {
+    beslissen.mockClear();
+    voorvertoning.mockClear().mockResolvedValue(afgewezen);
+    const vormen = {
+      indieningen: { 'wet#1': { soort: 'AANVRAAG', basis: 'wet#1', besluit: 'wet#1', cel: 'gemeente', velden: [] } },
+      besluiten: {
+        'wet#1': {
+          soort: 'BESCHIKKING',
+          basis: 'wet#1',
+          cel: 'gemeente',
+          ambtshalve: false,
+          bevindingen: [{ naam: 'motivering', type: 'string', mag_leeg: true, basis: 'wet#1' }],
+          uitvoer: [],
+        },
+      },
+      eigen: { cel: 'gemeente', handelingen: [] },
+      andere_cellen: [],
+      motivering: { field: 'motivering', templates: { afwijzen: 'De aanvraag voldoet niet aan artikel 1.' }, required_on: ['afwijzen'] },
+    } as unknown as Vormen;
+    const r = router();
+    const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], r, vormen);
+    await rond();
+    await knop(w)?.trigger('click');
+    await rond();
+    // Once the outcome is known, the preview asks again with the standard text as the motivation.
+    await new Promise((x) => setTimeout(x, 350));
+    await rond();
+    expect(voorvertoning).toHaveBeenLastCalledWith(expect.objectContaining({ bevindingen: { motivering: 'De aanvraag voldoet niet aan artikel 1.' } }));
+    // A text the decider types: the shared input, named and explained for what it now holds.
+    const veld = w.findComponent({ name: 'VeldInvoer' });
+    expect(veld.props('label')).toBe('Aanvullende motivering');
+    expect(veld.props('help')).toContain('De aanvraag voldoet niet aan artikel 1.');
+    expect(veld.props('verplicht')).toBe(true);
+    // Without an addition the decider does not go on.
+    const verder = () => w.findAll('nldd-sheet nldd-button').find((b) => b.attributes('text') === 'Verder naar samenvatting')!;
+    await verder().trigger('click');
+    await rond();
+    expect(r.currentRoute.value.hash).toBe('#besluiten');
+    expect(w.findAll('nldd-sheet nldd-banner').map((b) => b.attributes('text'))).toContain('Vul de motivering aan');
+    w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', 'motivering', 'De rekening staat op een andere naam.');
+    await rond();
+    await verder().trigger('click');
+    await rond();
+    expect(r.currentRoute.value.hash).toBe('#besluiten-samenvatting');
+    // The preview reads the addition too before the decision can be taken.
+    await new Promise((x) => setTimeout(x, 350));
+    await rond();
+    await inSheet(w).trigger('click');
+    await rond();
+    expect(beslissen).toHaveBeenCalledWith(
+      expect.objectContaining({ bevindingen: { motivering: 'De aanvraag voldoet niet aan artikel 1.\n\nDe rekening staat op een andere naam.' } }),
+    );
+    voorvertoning.mockReset().mockResolvedValue({ stil: [] });
+  });
+
   it('keeps the sheet open with the reason when deciding fails', async () => {
     voorvertoning.mockResolvedValueOnce(afgewezen);
     beslissen.mockRejectedValueOnce(new Error('De kroniek is intussen veranderd'));

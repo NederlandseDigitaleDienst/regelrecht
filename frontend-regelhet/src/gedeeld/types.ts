@@ -205,6 +205,12 @@ export interface Vormen {
   bevestiging?: { title?: string; text?: string; confirm?: string; cancel?: string } | null;
   /** Per field the form shows only on a condition: while the field `field` holds `equals` (`visible_when`). */
   voorwaarden?: Record<string, { field: string; equals: unknown }>;
+  /**
+   * The standard motivation of a decision per outcome (`motivation`): the
+   * finding that holds it, a text per outcome, the outcomes on which the
+   * decider must add one, and the field's name while a text applies.
+   */
+  motivering?: { field: string; templates?: Record<string, string>; required_on?: string[]; label?: string } | null;
 }
 
 /** An element of the UI spec as a screen lists it per role (`ui_spec::Overzicht`). */

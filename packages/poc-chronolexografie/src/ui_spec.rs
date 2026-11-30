@@ -99,6 +99,12 @@
 //! does not hold for it and the form does not send it. A field the system
 //! fills or the UI spec hides shows on no condition, so it is refused there.
 //!
+//! An element may carry `motivation`: the finding that holds the
+//! motivation of a decision (`field`), a standard text per outcome
+//! (`templates`, with `{field}` for a value) that the screen puts before what
+//! the decider adds, and the outcomes on which the decider must add something
+//! (`required_on`), such as a refusal ([`Motivering`]).
+//!
 //! A message to the citizen is no element of the UI spec: the message spec
 //! beside it says which message follows from which record
 //! ([`crate::berichten`]). An element with `letter`, the form of before, is
@@ -172,6 +178,31 @@ struct Element {
     /// Whether a decision asks a confirmation before it is recorded, and in
     /// which words ([`UiSpec::bevestiging`]).
     confirm: Option<Value>,
+    /// The standard motivation of a decision per outcome ([`Motivering`]).
+    motivation: Option<Motivering>,
+}
+
+/// The standard motivation of a decision (`motivation` on an element): the
+/// finding that holds the motivation (`field`), per outcome a text the screen
+/// puts in it before what the decider adds (`templates`, with `{field}` for a
+/// value), and the outcomes on which the decider must add something
+/// (`required_on`), such as a refusal (Awb 3:46). An outcome is `toekennen`
+/// or `afwijzen` for an application, `besluit` for any other decision, or the
+/// name of an output of the decision that is true, such as one that puts an
+/// application aside; an output goes before the other three. An unknown key
+/// is refused, as in [`Fill`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Motivering {
+    pub field: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub templates: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub required_on: Vec<String>,
+    /// The name of the field while a standard motivation applies; without
+    /// it, "Aanvullende motivering".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// The confirmation a screen asks before it records a decision (`confirm`):
@@ -376,6 +407,9 @@ pub struct UiSpec {
     /// Per field the form shows only on a condition, that condition
     /// (`visible_when`). A field without one shows as before.
     pub voorwaarden: BTreeMap<String, Voorwaarde>,
+    /// The standard motivation of a decision per outcome (`motivation` on an
+    /// element). Without it the motivation is the decider's alone, as before.
+    pub motivering: Option<Motivering>,
 }
 
 /// An element of the UI spec as a screen lists it per role: its id, its name,
@@ -756,6 +790,19 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         .map(voorwaarden)
         .transpose()?
         .unwrap_or_default();
+    let motivering = register
+        .elements
+        .as_deref()
+        .map(|es| {
+            eenmalig(es, "motivation", |e, naam| match &e.motivation {
+                Some(m) if m.field.is_empty() => Err(format!(
+                    "the UI spec: `motivation` of {naam} names no `field` to hold it"
+                )),
+                m => Ok(m.clone()),
+            })
+        })
+        .transpose()?
+        .flatten();
     let bevestiging = register
         .elements
         .as_deref()
@@ -855,6 +902,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         aanhef,
         bevestiging,
         voorwaarden,
+        motivering,
     })
 }
 
@@ -2780,6 +2828,38 @@ elements:
         )
         .unwrap_err();
         assert!(e.contains("different conditions"), "{e}");
+    }
+
+    #[test]
+    fn an_element_may_give_a_standard_motivation_per_outcome() {
+        let spec = lees(
+            "
+elements:
+  - id: UI12
+    motivation:
+      field: motivering
+      templates: {toekennen: 'Toegekend voor {jaar}.', afwijzen: 'Afgewezen.'}
+      required_on: [afwijzen]
+",
+        )
+        .unwrap();
+        let m = spec.motivering.unwrap();
+        assert_eq!(m.field, "motivering");
+        assert_eq!(m.templates["toekennen"], "Toegekend voor {jaar}.");
+        assert_eq!(m.required_on, ["afwijzen"]);
+        assert_eq!(lees("elements: [{id: UI12}]").unwrap().motivering, None);
+        let zonder_veld =
+            lees("elements: [{id: UI12, motivation: {templates: {afwijzen: x}}}]").unwrap_err();
+        assert!(zonder_veld.contains("field"), "{zonder_veld}");
+        let leeg = lees("elements: [{id: UI12, motivation: {field: ''}}]").unwrap_err();
+        assert!(leeg.contains("names no `field`"), "{leeg}");
+        let verschreven =
+            lees("elements: [{id: UI12, motivation: {field: m, required: [afwijzen]}}]")
+                .unwrap_err();
+        assert!(
+            verschreven.contains("unknown field `required`"),
+            "{verschreven}"
+        );
     }
 
     #[test]
