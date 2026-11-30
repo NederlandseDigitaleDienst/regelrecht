@@ -66,7 +66,7 @@ export const kaalSchermveld = (naam: string, teksten: Vormen['teksten'] = {}): S
  * The value `v` of the field `naam` of a record in words, as it stands on its
  * own in a row: a yes or no as the UI spec names it (under `record`, else on
  * the form), an article as a screen names one (`names_article`, such as the
- * decision an application asks for: "Wpp artikel 107"), anything else
+ * decision an application asks for: "Wet X artikel 12"), anything else
  * as `waardeTekst` does, with a capital.
  */
 export function stukWaarde(naam: string, v: unknown, teksten: Vormen['teksten'] = {}, noem?: (id: string) => string | undefined): string {

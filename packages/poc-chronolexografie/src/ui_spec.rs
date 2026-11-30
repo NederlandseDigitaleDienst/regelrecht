@@ -613,7 +613,7 @@ pub struct Veldtekst {
     /// Set on a field whose value is an article, `<regelwerk>#<article>`, as
     /// for the decision an application asks for (`fill: {by: system,
     /// submission: requested_decision}`): a screen names it as an article,
-    /// such as "Wpp artikel 107", not as the id. Derived from the fill, not
+    /// such as "Wet X artikel 12", not as the id. Derived from the fill, not
     /// written in the UI spec.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub names_article: bool,
@@ -2971,15 +2971,15 @@ elements:
   - id: UI1
     fields:
       - {name: kanaal, record: {hidden: true}}
-      - {name: zetels, label: Zetels, record: {group: Zetels, hidden: true}}
+      - {name: bijlagen, label: Bijlagen, record: {group: Bijlagen, hidden: true}}
       - {name: naam, label: Naam}
 ",
         )
         .unwrap();
         let weg = |veld: &str| spec.teksten[veld].record.as_ref().is_some_and(|r| r.hidden);
         assert!(weg("kanaal"));
-        assert!(weg("zetels"));
-        assert_eq!(spec.teksten["zetels"].label.as_deref(), Some("Zetels"));
+        assert!(weg("bijlagen"));
+        assert_eq!(spec.teksten["bijlagen"].label.as_deref(), Some("Bijlagen"));
         assert!(!weg("naam"));
         // Without the key nothing changes: the overview shows every field, as before.
         let json = serde_json::to_value(&spec.teksten["naam"]).unwrap();

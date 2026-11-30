@@ -359,13 +359,13 @@ describe('the decision as it would be taken', () => {
       },
       eigen: { cel: 'gemeente', handelingen: [] },
       andere_cellen: [],
-      teksten: { bereikbaar: { label: 'Ik ben bereikbaar', on_form: { decision: { label: 'Partij elektronisch bereikbaar' } } } },
+      teksten: { bereikbaar: { label: 'Ik ben bereikbaar', on_form: { decision: { label: 'Aanvrager elektronisch bereikbaar' } } } },
     } as unknown as Vormen;
     const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], router(), vormen);
     await rond();
     await knop(w)?.trigger('click');
     await rond();
-    expect(w.findComponent({ name: 'OordeelKeuze' }).props('label')).toBe('Partij elektronisch bereikbaar');
+    expect(w.findComponent({ name: 'OordeelKeuze' }).props('label')).toBe('Aanvrager elektronisch bereikbaar');
     voorvertoning.mockReset().mockResolvedValue({ stil: [] });
   });
 

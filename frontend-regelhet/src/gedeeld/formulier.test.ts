@@ -402,8 +402,8 @@ describe('indieningTitel', () => {
 
 describe('ingevuld', () => {
   it('fills a text of the UI spec with the values of the form', () => {
-    expect(ingevuld('U vraagt subsidie aan voor {jaar} bij {orgaan}.', { jaar: 2028, orgaan: 'de Autoriteit' })).toBe(
-      'U vraagt subsidie aan voor 2028 bij de Autoriteit.',
+    expect(ingevuld('U vraagt een vergunning aan voor {jaar} bij {orgaan}.', { jaar: 2028, orgaan: 'het bestuursorgaan' })).toBe(
+      'U vraagt een vergunning aan voor 2028 bij het bestuursorgaan.',
     );
     expect(ingevuld('Ingediend op {dag}.', { dag: '2026-10-13' })).toBe('Ingediend op 13 oktober 2026.');
     expect(ingevuld('Zonder iets in te vullen.', {})).toBe('Zonder iets in te vullen.');
