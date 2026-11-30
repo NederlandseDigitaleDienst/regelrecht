@@ -750,7 +750,12 @@ impl Config {
             return Err(ConfigError::StableFsc4bOriginNeedsHttps);
         }
         let link = link_settings(mode, surface, &set)?;
-        let https = set("BASE_URL").is_some_and(|u| u.trim().starts_with("https://"));
+        // Parsed as the login parses it, so a BASE_URL that is no URL stops
+        // the server in either mode.
+        let https = regelrecht_auth::parse_base_url_from(set)
+            .map_err(ConfigError::BadBaseUrl)?
+            .and_then(|u| url::Url::parse(&u).ok())
+            .is_some_and(|u| u.scheme() == "https");
         let role = crate::organisatie::settings::role(mode, surface, &set)?;
         if let Role::Organisation(_) = role {
             if store != StoreChoice::Memory {
@@ -1494,6 +1499,10 @@ mod tests {
         assert!(Config::from_env(env(&[test, https])).unwrap().https);
         let http: Pairs = &[("BASE_URL", "http://localhost:7180")];
         assert!(!Config::from_env(env(&[test, http])).unwrap().https);
+        let upper: Pairs = &[("BASE_URL", "HTTPS://regelhet.example.org")];
+        assert!(Config::from_env(env(&[test, upper])).unwrap().https);
+        let bad: Pairs = &[("BASE_URL", "regelhet.example.org")];
+        assert!(matches!(error(&[test, bad]), ConfigError::BadBaseUrl(_)));
     }
 
     #[test]

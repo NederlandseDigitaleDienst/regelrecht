@@ -441,34 +441,43 @@ fn simulated_citizen(state: &impl Host, simulated: &SimulatedLogin) -> Result<Te
     Ok(applicant(&identifier, &number, name))
 }
 
-/// An account of the test login as it came in, with the number under the
-/// case's identifying claim checked as the simulated login checks a typed
-/// one ([`Identifier::parse`]): a BSN of the test range, a KvK number of
-/// eight digits. Without that check the account form would let any real
-/// BSN into a session and a chronicle. An account without the claim, such
-/// as an employee's, passes unchanged.
+/// An account of the test login as it came in, with every number it
+/// carries under an identifying claim checked as the simulated login checks
+/// a typed one ([`Identifier::parse`]): a BSN of the test range, a KvK
+/// number of eight digits. That covers the instance's own claim and every
+/// claim of a known kind, because an organisation's front hands all of an
+/// account's claims on to a process whose claim may differ from its own.
+/// Without the check the account form would let a real BSN into a session
+/// under such a claim. An account without one, such as an employee's,
+/// passes unchanged. The `sub` stays free text: it is the account, not a
+/// number this check knows the kind of.
 ///
 /// # Errors
 ///
-/// A message for the caller when the claim holds no valid number.
+/// A message for the caller when such a claim holds no valid number.
 fn checked_account(identifier: &Identifier, mut login: TestLogin) -> Result<TestLogin, String> {
-    let Some(value) = login.claims.get(identifier.claim()) else {
-        return Ok(login);
-    };
-    let text = match value {
-        Value::String(s) => s.clone(),
-        Value::Number(n) => n.to_string(),
-        _ => {
-            return Err(format!(
-                "the claim `{}` of a test login is a number",
-                identifier.claim()
-            ));
-        }
-    };
-    let number = identifier.parse(&text)?;
-    login
+    let checked: Vec<Identifier> = login
         .claims
-        .insert(identifier.claim().to_owned(), Value::from(number));
+        .keys()
+        .map(|claim| Identifier::for_claim(claim))
+        .filter(|i| i.claim() == identifier.claim() || i.kind() != Kind::Other)
+        .collect();
+    for claim in checked {
+        let text = match &login.claims[claim.claim()] {
+            Value::String(s) => s.clone(),
+            Value::Number(n) => n.to_string(),
+            _ => {
+                return Err(format!(
+                    "Zet onder de claim `{}` van een testlogin een nummer, als tekst of als getal.",
+                    claim.claim()
+                ));
+            }
+        };
+        let number = claim.parse(&text)?;
+        login
+            .claims
+            .insert(claim.claim().to_owned(), Value::from(number));
+    }
     Ok(login)
 }
 
@@ -1107,6 +1116,13 @@ pub(crate) mod tests {
         let kvk = Identifier::for_claim(crate::identity::KVK);
         assert!(checked_account(&kvk, account(json!({ "kvk_nummer": "1234" }))).is_err());
         assert!(checked_account(&kvk, account(json!({ "kvk_nummer": "90123456" }))).is_ok());
+        // A claim of a known kind is checked on an instance with another
+        // claim too: a front hands every claim on to its processes.
+        assert!(checked_account(&bsn, account(json!({ "kvk_nummer": "x" }))).is_err());
+        assert!(checked_account(&kvk, account(json!({ "bsn": "123456782" }))).is_err());
+        // The instance's own claim of no known kind is still checked.
+        let other = Identifier::for_claim("klantnummer");
+        assert!(checked_account(&other, account(json!({ "klantnummer": "a b" }))).is_err());
     }
 
     #[tokio::test]
