@@ -99,7 +99,7 @@ fn cell() -> (Cell, tempfile::TempDir) {
 }
 
 fn refused(e: &Error, says: &str) {
-    assert!(matches!(e, Error::Refused(m) if m.contains(says)), "{e}");
+    assert!(e.refusal().is_some_and(|m| m.contains(says)), "{e}");
 }
 
 fn stand(plaats: &str, sinds: &str) -> Map<String, Value> {

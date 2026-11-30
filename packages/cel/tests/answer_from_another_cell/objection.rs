@@ -15,7 +15,8 @@ fn an_objection_does_not_change_the_application() {
     );
     let e = object(&mut cell, &refused.id, &amended, "2026-11-01").unwrap_err();
     assert!(
-        matches!(&e, Error::Refused(m) if m.contains("does not ask 'kaart_als_passagier'")),
+        e.refusal()
+            .is_some_and(|m| m.contains("does not ask 'kaart_als_passagier'")),
         "{e}"
     );
     // The application and the refusal; the examination is in the GGD's

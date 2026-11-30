@@ -3558,6 +3558,10 @@ pub struct Voorvertoning<T> {
     /// What the cell refuses, in its own words: a finding not given yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub geweigerd: Option<String>,
+    /// The same refusal structured, for a screen to say in its own words
+    /// and to mark the field it is about ([`regelrecht_cel::Weigering`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weigering: Option<regelrecht_cel::Weigering>,
     /// The findings a policy leaves to the authority for this case, with an
     /// open term of its own (RFC-048 §2), as fields of the form: the
     /// authority judges them. Such a field says so (`beleid`).
@@ -3660,9 +3664,11 @@ fn voorvertonen<T>(
             None => break Err(e),
         }
     };
-    let (voorlopig, geweigerd) = match uitkomst {
-        Ok(v) => (Some(v), None),
-        Err(e) if toont(&e, &stil, bevindingen) => (None, Some(geweigerd_om(&e, &stil))),
+    let (voorlopig, geweigerd, weigering) = match uitkomst {
+        Ok(v) => (Some(v), None, None),
+        Err(e) if toont(&e, &stil, bevindingen) => {
+            (None, Some(geweigerd_om(&e, &stil)), weigering_om(&e, &stil))
+        }
         Err(e) => return Err(e),
     };
     let stil = stil
@@ -3693,6 +3699,7 @@ fn voorvertonen<T>(
     Ok(Voorvertoning {
         voorlopig,
         geweigerd,
+        weigering,
         stil,
         mogelijk,
     })
@@ -3720,12 +3727,41 @@ fn geweigerd_om(e: &Error, stil: &[(String, String, bool)]) -> String {
     }
 }
 
+/// The refusal `e` structured: the cell's own as it gave it, and a missing
+/// judgement on a term from the engine as a finding not given, by a policy
+/// that leaves it to the authority for this case when it is one of those.
+fn weigering_om(e: &Error, stil: &[(String, String, bool)]) -> Option<regelrecht_cel::Weigering> {
+    let mut w = weigering(e)?;
+    if stil.iter().any(|(t, _, _)| *t == w.veld) {
+        w.soort = regelrecht_cel::Weigeringsoort::BeleidLaatOver;
+        w.bericht = geweigerd_om(e, stil);
+    }
+    Some(w)
+}
+
+/// The refusal `e` structured, where it is one a form can cause: the cell's
+/// own as it gave it, and the engine's missing judgement on a term the law
+/// leaves to the authority per case as a finding not judged yet.
+pub fn weigering(e: &Error) -> Option<regelrecht_cel::Weigering> {
+    use regelrecht_cel::{Weigering, Weigeringsoort};
+    if let Error::Geweigerd(w) = e {
+        return Some(w.clone());
+    }
+    let (term, waar) = zonder_oordeel(e)?;
+    Some(Weigering::new(
+        Weigeringsoort::NietBeoordeeld,
+        term,
+        waar,
+        e.to_string(),
+    ))
+}
+
 /// Whether the preview shows `e` as a refusal: the cell's own, or the
 /// engine missing the judgement on a term a policy leaves to the authority,
 /// which it has not given yet.
 fn toont(e: &Error, stil: &[(String, String, bool)], bevindingen: &Map<String, Value>) -> bool {
     match e {
-        Error::Refused(_) => true,
+        Error::Refused(_) | Error::Geweigerd(_) => true,
         e => zonder_oordeel(e).is_some_and(|(term, _)| {
             stil.iter().any(|(t, _, _)| *t == term) && !bevindingen.contains_key(&term)
         }),
@@ -4313,6 +4349,7 @@ mod tests {
         Voorvertoning {
             voorlopig: v.voorlopig.map(f),
             geweigerd: v.geweigerd,
+            weigering: v.weigering,
             stil: v.stil,
             mogelijk: v.mogelijk,
         }
@@ -4604,7 +4641,7 @@ mod tests {
             day("2026-11-01"),
         )
         .unwrap_err();
-        assert!(matches!(e, Error::Refused(_)), "{e}");
+        assert!(e.refusal().is_some(), "{e}");
 
         // The objection with its grounds is admissible; at the
         // heroverweging the head can find anew what it found the first time.
@@ -7459,7 +7496,7 @@ mod tests {
             day("2027-01-10"),
         )
         .unwrap_err();
-        assert!(matches!(e, Error::Refused(_)), "{e}");
+        assert!(e.refusal().is_some(), "{e}");
     }
 
     #[test]

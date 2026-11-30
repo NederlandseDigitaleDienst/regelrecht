@@ -1,69 +1,88 @@
 /**
  * A refusal of the cell in Dutch, for what a form can cause: a finding or a
  * value the decision needs and did not get, or one the law does not ask. The
- * cell and the engine report in English (packages/cel, packages/engine);
- * these patterns copy their messages, so whoever rewrites such a message
- * changes the pattern here too. Shared by the chronolexografie poc
- * (melding.js, which adds its own refusals) and RegelHet.
+ * cell gives such a refusal structured (`regelrecht_cel::Weigering`): its
+ * kind, the field, and the article of the case's law that declares or asks
+ * that field. This module says it in words from that structure and never
+ * reads the English message, so no wording of the cell or the engine is
+ * copied here. Shared by the chronolexografie poc (melding.js) and RegelHet.
  */
 
-/** How an app names a field, and who decides (`casus.rol`). */
+/** The kinds of refusal the cell structures (`Weigeringsoort`). */
+export type Weigeringsoort =
+  | 'ontbreekt_in_aanvraag'
+  | 'bevinding_ontbreekt'
+  | 'past_niet'
+  | 'niet_gevraagd'
+  | 'beleid_laat_over'
+  | 'niet_beoordeeld';
+
+/** A refusal as the cell structures it. */
+export interface Weigering {
+  soort: Weigeringsoort;
+  /** The field or finding it is about. */
+  veld: string;
+  /** The article that declares or asks it, `<regelwerk>#<article>`. */
+  artikel: string;
+  /** For a field the law does not ask: the kind of submission it was given in. */
+  indiening?: string;
+  /** The message in English, for Details and a log. */
+  bericht: string;
+}
+
+/** How an app names a field and an article, and who decides (`casus.rol`). */
 export interface Woorden {
   veld: (naam: string) => string;
   rol: string;
+  /** An article reference in words, such as `Awb artikel 4:2`; without it, the reference as it is. */
+  artikel?: (ref: string) => string;
 }
 
 const hoofdletter = (tekst: string): string => tekst.charAt(0).toUpperCase() + tekst.slice(1);
 
-const weigeringen: [RegExp, (w: Woorden, ...groepen: string[]) => string][] = [
-  // A finding a policy leaves to the authority for this application, with an
-  // open term of its own (kern::voorvertonen).
-  [
-    /the policy leaves '([^']+)' to the authority for this case/,
-    (w, begrip = '') => `De regels laten "${w.veld(begrip)}" voor deze aanvraag aan ${w.rol} over. Geef die bevinding.`,
-  ],
-  // A finding the law leaves to the authority per case, not given yet (the engine).
-  [
-    /Required open term '([^']+)' on \S+ is decided per case by .*no judgement was given/,
-    (w, begrip = '') =>
-      `${hoofdletter(w.rol)} heeft "${w.veld(begrip)}" nog niet beoordeeld, en het besluit heeft die bevinding nodig.`,
-  ],
-  [
-    /lacks '([^']+)', which the decision of \S+ needs \(Awb 4:5\)/,
-    (w, veld = '') =>
-      `De aanvraag mist "${w.veld(veld)}", en het besluit heeft dat nodig (Awb 4:5). Vul het aan in een nieuwe aanvraag.`,
-  ],
-  // A finding or a value the decision asks of the authority, such as the
-  // motivation, not given yet (the cell).
-  [
-    /asks '([^']+)' of the deciding authority/,
-    (w, veld = '') => `Het bestuursorgaan heeft "${w.veld(veld)}" nog niet gegeven, en het besluit heeft dat nodig.`,
-  ],
-  [/'([^']+)' is .*, which does not fit a/, (w, veld = '') => `De waarde van "${w.veld(veld)}" past niet bij wat de wet vraagt.`],
-  [
-    /the law does not ask '([^']+)' in the (\S+) of/,
-    (w, veld = '', soort = '') =>
-      `De wet vraagt niet om "${w.veld(veld)}" bij ${soort === 'BEZWAAR' ? 'het bezwaar' : 'de aanvraag'}.`,
-  ],
-];
+const zinnen: Record<Weigeringsoort, (w: Weigering, n: Woorden) => string> = {
+  ontbreekt_in_aanvraag: (w, n) =>
+    `De aanvraag mist "${n.veld(w.veld)}", en het besluit onder ${(n.artikel ?? String)(w.artikel)} heeft dat nodig. Vul het aan in een nieuwe aanvraag.`,
+  bevinding_ontbreekt: (w, n) => `Het bestuursorgaan heeft "${n.veld(w.veld)}" nog niet gegeven, en het besluit heeft dat nodig.`,
+  past_niet: (w, n) => `De waarde van "${n.veld(w.veld)}" past niet bij wat de wet vraagt.`,
+  niet_gevraagd: (w, n) => `De wet vraagt niet om "${n.veld(w.veld)}" bij deze indiening.`,
+  beleid_laat_over: (w, n) => `De regels laten "${n.veld(w.veld)}" voor deze aanvraag aan ${n.rol} over. Geef die bevinding.`,
+  niet_beoordeeld: (w, n) =>
+    `${hoofdletter(n.rol)} heeft "${n.veld(w.veld)}" nog niet beoordeeld, en het besluit heeft die bevinding nodig.`,
+};
 
-/**
- * The field a refusal of a missing finding names: one the authority still has
- * to judge, so a form can mark that question rather than the whole form.
- */
-export function ontbrekendeBevinding(fout: unknown): string | null {
-  for (const [patroon] of weigeringen.slice(0, 2)) {
-    const gevonden = String(fout).match(patroon);
-    if (gevonden) return gevonden[1] ?? null;
-  }
-  return null;
+/** The Dutch sentence for the refusal `w`. */
+export function weigeringInWoorden(w: Weigering, n: Woorden): string {
+  return zinnen[w.soort](w, n);
 }
 
-/** The Dutch sentence for the refusal `fout`, or null when there is none. */
-export function weigeringInWoorden(fout: unknown, w: Woorden): string | null {
-  for (const [patroon, zin] of weigeringen) {
-    const gevonden = String(fout).match(patroon);
-    if (gevonden) return zin(w, ...gevonden.slice(1));
+/**
+ * The finding a refusal names that the authority still has to judge, so a
+ * form can mark that question rather than the whole form.
+ */
+export function ontbrekendeBevinding(w: Weigering | null | undefined): string | null {
+  return w && (w.soort === 'beleid_laat_over' || w.soort === 'niet_beoordeeld') ? w.veld : null;
+}
+
+/** What follows the message of a refusal thrown by the cell in the browser, on a line of its own (`WEIGERING` in wasm.rs). */
+const REGEL = '\nweigering: ';
+
+/**
+ * The structured refusal an error carries, if any: from the line the cell in
+ * the browser puts under its message, or from the body of a server's answer
+ * (`{ fout, weigering }`).
+ */
+export function weigeringUit(fout: unknown): Weigering | null {
+  if (fout && typeof fout === 'object' && 'weigering' in fout) {
+    const w = (fout as { weigering: unknown }).weigering;
+    if (w && typeof w === 'object' && 'soort' in w) return w as Weigering;
   }
-  return null;
+  const tekst = fout instanceof Error ? fout.message : String(fout);
+  const i = tekst.lastIndexOf(REGEL);
+  if (i < 0) return null;
+  try {
+    return JSON.parse(tekst.slice(i + REGEL.length)) as Weigering;
+  } catch {
+    return null;
+  }
 }

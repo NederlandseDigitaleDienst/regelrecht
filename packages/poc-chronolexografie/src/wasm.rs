@@ -39,8 +39,26 @@ fn fout(e: impl std::fmt::Display) -> JsError {
     JsError::new(&e.to_string())
 }
 
+/// What follows the message of a refusal a form can cause, on a line of its
+/// own: the refusal structured as JSON ([`regelrecht_cel::Weigering`]). A
+/// `JsError` carries a message only, so the page reads the structure from
+/// that line (`weigeringUit` in frontend-shared) and never matches the
+/// English message.
+const WEIGERING: &str = "\nweigering: ";
+
 fn antwoord(a: Antwoord) -> Result<String, JsError> {
-    let value = a.map_err(fout)?;
+    let value = a.map_err(|e| {
+        let structuur = match &e {
+            crate::spel::Fout::Cel(cel) => {
+                crate::kern::weigering(cel).and_then(|w| serde_json::to_string(&w).ok())
+            }
+            _ => None,
+        };
+        match structuur {
+            Some(s) => JsError::new(&format!("{e}{WEIGERING}{s}")),
+            None => fout(e),
+        }
+    })?;
     serde_json::to_string(&value).map_err(fout)
 }
 

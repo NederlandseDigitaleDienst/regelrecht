@@ -415,6 +415,11 @@ pub enum ServiceError {
     /// The cell or the engine refused the request: the caller's to correct.
     #[error("{0}")]
     Refused(String),
+    /// The cell refused for what a form can cause, structured
+    /// ([`regelrecht_cel::Weigering`]): the answer carries it beside the
+    /// English reason, so a screen says it in its own words.
+    #[error("refused: {}", .0.bericht)]
+    Geweigerd(regelrecht_cel::Weigering),
     #[error("there is no cell '{0}' in this process")]
     UnknownCell(String),
     /// The key was used before, for another request.
@@ -474,6 +479,7 @@ impl From<regelrecht_cel::Error> for ServiceError {
     fn from(e: regelrecht_cel::Error) -> Self {
         use regelrecht_cel::Error;
         match e {
+            Error::Geweigerd(w) => Self::Geweigerd(w),
             Error::Refused(_) | Error::Stored(_) => Self::Refused(e.to_string()),
             // Mostly a value the request left out, which is the caller's to
             // give; it may also be a fault in a regelwerk, so it is logged.

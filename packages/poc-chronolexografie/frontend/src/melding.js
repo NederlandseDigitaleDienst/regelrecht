@@ -1,12 +1,13 @@
 /**
  * Een weigering van de cel in het Nederlands. De cel meldt in het Engels wat
  * ze weigert en waarom; de banner toont deze korte zin en houdt de melding
- * zelf achter "Details". Hier staan de weigeringen die een bezoeker met de
- * formulieren kan veroorzaken; de rest krijgt de algemene zin. De gevallen in
- * tests/melding.test.js zijn kopieën van de meldingen in packages/cel
- * (cell.rs, chronicle.rs): wie daar een melding herschrijft, past ze mee aan.
+ * zelf achter "Details". Wat een bezoeker met de formulieren kan
+ * veroorzaken, geeft de cel gestructureerd mee (een regel onder de melding,
+ * wasm.rs); die zin komt uit frontend-shared/chronolex/weigering.ts, zonder
+ * de Engelse tekst te lezen. Hieronder staan de overige weigeringen van het
+ * spel zelf; de rest krijgt de algemene zin.
  */
-import { weigeringInWoorden } from '@regelrecht/frontend-shared/chronolex/weigering';
+import { weigeringInWoorden, weigeringUit } from '@regelrecht/frontend-shared/chronolex/weigering';
 import { kort, leesbaar, state } from './state.js';
 
 const vertalingen = [
@@ -66,15 +67,25 @@ const vertalingen = [
   ],
 ];
 
-/** De Nederlandse zin bij `fout`, of null als er geen vertaling voor is. */
+/**
+ * De Nederlandse zin bij `fout`, of null als er geen vertaling voor is. `fout`
+ * is een melding, of het antwoord van een voorvertoning (`{ geweigerd,
+ * weigering }`).
+ */
 export function vertaling(fout) {
+  // Wat een formulier kan veroorzaken, gestructureerd en gedeeld met RegelHet.
+  const weigering = weigeringUit(fout);
+  if (weigering) return weigeringInWoorden(weigering, { veld: leesbaar, rol: state.casus?.rol ?? 'het bestuursorgaan' });
+  const tekst = typeof fout === 'object' && fout ? (fout.geweigerd ?? '') : String(fout);
   for (const [patroon, zin] of vertalingen) {
-    const gevonden = String(fout).match(patroon);
+    const gevonden = tekst.match(patroon);
     if (gevonden) return zin(...gevonden.slice(1));
   }
-  // What a form can cause, shared with RegelHet.
-  return weigeringInWoorden(fout, { veld: leesbaar, rol: state.casus?.rol ?? 'het bestuursorgaan' });
+  return null;
 }
+
+/** De melding zelf, voor Details: zonder de regel met de gestructureerde weigering. */
+export const meldingDetails = (fout) => String(fout).split('\nweigering: ')[0];
 
 /**
  * De Nederlandse zin bij de melding `fout` van de cel, de engine of de

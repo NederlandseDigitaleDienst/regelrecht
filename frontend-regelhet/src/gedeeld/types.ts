@@ -1,3 +1,4 @@
+import type { Weigering } from '@regelrecht/frontend-shared/chronolex/weigering';
 // The shapes the server in packages/regelhet answers with. Their keys are
 // those of the kern of the chronolexografie poc (`velden`, `bevindingen`,
 // `op`), as the API passes them on; only what the screens read is typed.
@@ -645,6 +646,8 @@ export interface Waarom {
 export interface Voorvertoning {
   voorlopig?: { besluit: Gram; waarom?: Waarom };
   geweigerd?: string;
+  /** The same refusal structured, for the screen to say in its own words (`regelrecht_cel::Weigering`). */
+  weigering?: Weigering;
   stil: Veld[];
   /** Every finding a policy may leave to the authority, whether or not this case reaches it. */
   mogelijk?: Veld[];

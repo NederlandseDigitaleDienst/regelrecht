@@ -405,12 +405,13 @@ describe('the decision as it would be taken', () => {
   });
 
   it('says what is missing instead of an outcome when no decision can be computed yet', async () => {
-    // As kern::voorvertoning words it: a policy leaves the finding to the authority.
+    // As kern::voorvertoning gives it: a policy leaves the finding to the authority, structured beside the message.
     voorvertoning.mockClear().mockResolvedValueOnce({
       stil: [],
       geweigerd:
         "the policy leaves 'langdurige_loopbeperking_volgens_college' to the authority for this case: Required open term " +
         "'langdurige_loopbeperking_volgens_college' on regeling#3 is decided per case by the authority, but no judgement was given",
+      weigering: { soort: 'beleid_laat_over', veld: 'langdurige_loopbeperking_volgens_college', artikel: 'regeling#3', bericht: 'missing' },
     });
     const w = toon(wacht, [bezwaar], [{ stuk: bezwaar }]);
     await rond();
@@ -518,6 +519,7 @@ describe('the decision as it would be taken', () => {
     voorvertoning.mockClear().mockResolvedValue({
       stil: [vraag],
       geweigerd: "the policy leaves 'loopbeperking' to the authority for this case: no judgement was given",
+      weigering: { soort: 'beleid_laat_over', veld: 'loopbeperking', artikel: 'wet#1', bericht: 'missing' },
     });
     const r = router();
     const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], r);

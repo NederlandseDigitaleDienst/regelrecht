@@ -23,7 +23,7 @@ use serde_json::Map;
 
 use crate::chronicle::{Afschrift, Chronicle, EXECUTOGRAM, Gram, GramMoment, Received};
 use crate::decision::{self, DecisionShape, Source, finding_field};
-use crate::error::{Result, refused, setup};
+use crate::error::{Result, Weigeringsoort, geweigerd, refused, setup};
 use crate::files::{Disk, Files};
 use crate::identity;
 use crate::reading::{AnswerParameter, Asked, GivenAnswer, Reader};
@@ -1224,11 +1224,16 @@ impl Cell {
             if let Some(term) = shape.finding(name, &self.authority) {
                 let field = finding_field(term);
                 if !shape::fits(&field, value) {
-                    return Err(refused(format!(
-                        "'{name}' is {value}, which does not fit a {:?} ({})",
-                        field.type_,
-                        field.first_declared_by()
-                    )));
+                    return Err(geweigerd(
+                        Weigeringsoort::PastNiet,
+                        name,
+                        field.first_declared_by(),
+                        format!(
+                            "'{name}' is {value}, which does not fit a {:?} ({})",
+                            field.type_,
+                            field.first_declared_by()
+                        ),
+                    ));
                 }
             }
         }
@@ -1244,12 +1249,17 @@ impl Cell {
                 && !t.has_default
                 && !findings.contains_key(&t.id)
         }) {
-            return Err(refused(format!(
-                "the decision of {} asks '{}' of the deciding authority ({})",
-                shape.basis(),
-                term.id,
-                term.declared_by()
-            )));
+            return Err(geweigerd(
+                Weigeringsoort::BevindingOntbreekt,
+                &term.id,
+                &shape.basis(),
+                format!(
+                    "the decision of {} asks '{}' of the deciding authority ({})",
+                    shape.basis(),
+                    term.id,
+                    term.declared_by()
+                ),
+            ));
         }
         check_decision_supplied(&shape, supplied)?;
         let inputs = asked(&shape, applied.as_ref(), &decisions, supplied, on)?;
@@ -2407,12 +2417,17 @@ fn asked(
                 Some(value) => Some(value.clone()),
                 None => match applied {
                     Some(applied) if applied.missing.contains(name) => {
-                        return Err(refused(format!(
-                            "the application '{}' lacks '{name}', which the decision of {} \
-                             needs (Awb 4:5)",
-                            applied.id,
-                            shape.basis()
-                        )));
+                        return Err(geweigerd(
+                            Weigeringsoort::OntbreektInAanvraag,
+                            name,
+                            &shape.basis(),
+                            format!(
+                                "the application '{}' lacks '{name}', which the decision of {} \
+                                 needs",
+                                applied.id,
+                                shape.basis()
+                            ),
+                        ));
                     }
                     // The moment is no field: the day the cell recorded it.
                     Some(applied) => applied
@@ -2425,11 +2440,16 @@ fn asked(
                 Some(value) => Some(value.clone()),
                 None if input.field.nullable => Some(serde_json::Value::Null),
                 None => {
-                    return Err(refused(format!(
-                        "the decision of {} asks '{name}' of the deciding authority ({})",
-                        shape.basis(),
-                        input.field.first_declared_by()
-                    )));
+                    return Err(geweigerd(
+                        Weigeringsoort::BevindingOntbreekt,
+                        name,
+                        &shape.basis(),
+                        format!(
+                            "the decision of {} asks '{name}' of the deciding authority ({})",
+                            shape.basis(),
+                            input.field.first_declared_by()
+                        ),
+                    ));
                 }
             },
             Source::Cell => Some(serde_json::Value::String(on.to_string())),
@@ -2721,11 +2741,16 @@ fn check_decision_supplied(
         }
         refuse_decimal_key(name, value)?;
         if !shape::fits(&input.field, value) {
-            return Err(refused(format!(
-                "'{name}' is {value}, which does not fit a {:?} ({})",
-                input.field.type_,
-                input.field.first_declared_by()
-            )));
+            return Err(geweigerd(
+                Weigeringsoort::PastNiet,
+                name,
+                input.field.first_declared_by(),
+                format!(
+                    "'{name}' is {value}, which does not fit a {:?} ({})",
+                    input.field.type_,
+                    input.field.first_declared_by()
+                ),
+            ));
         }
     }
     Ok(())
@@ -2801,12 +2826,17 @@ fn whole(
             .ok_or_else(|| refused(format!("the {what} holds no '{name}'")))?;
         refuse_decimal_key(name, value)?;
         if !shape::fits(field, value) {
-            return Err(refused(format!(
-                "'{name}' is {value}, which does not fit a {}{:?} ({})",
-                if field.nullable { "" } else { "non-nullable " },
-                field.type_,
-                field.first_declared_by()
-            )));
+            return Err(geweigerd(
+                Weigeringsoort::PastNiet,
+                name,
+                field.first_declared_by(),
+                format!(
+                    "'{name}' is {value}, which does not fit a {}{:?} ({})",
+                    if field.nullable { "" } else { "non-nullable " },
+                    field.type_,
+                    field.first_declared_by()
+                ),
+            ));
         }
     }
     let mut values = Values::new();
@@ -2848,19 +2878,32 @@ fn check_supplied(
             )));
         }
         let field = shape.field(name).ok_or_else(|| {
-            refused(format!(
-                "the law does not ask '{name}' in the {} of {submission}",
-                shape.kind
-            ))
+            crate::Error::Geweigerd(crate::Weigering {
+                indiening: Some(shape.kind.to_string()),
+                ..crate::Weigering::new(
+                    Weigeringsoort::NietGevraagd,
+                    name,
+                    &submission,
+                    format!(
+                        "the law does not ask '{name}' in the {} of {submission}",
+                        shape.kind
+                    ),
+                )
+            })
         })?;
         refuse_decimal_key(name, value)?;
         if !shape::fits(field, value) {
-            return Err(refused(format!(
-                "'{name}' is {value}, which does not fit a {}{:?} ({})",
-                if field.nullable { "" } else { "non-nullable " },
-                field.type_,
-                field.first_declared_by()
-            )));
+            return Err(geweigerd(
+                Weigeringsoort::PastNiet,
+                name,
+                field.first_declared_by(),
+                format!(
+                    "'{name}' is {value}, which does not fit a {}{:?} ({})",
+                    if field.nullable { "" } else { "non-nullable " },
+                    field.type_,
+                    field.first_declared_by()
+                ),
+            ));
         }
     }
     Ok(())

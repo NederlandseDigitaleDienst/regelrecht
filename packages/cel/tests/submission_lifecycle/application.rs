@@ -114,7 +114,8 @@ fn a_field_the_law_does_not_ask_is_refused() {
     supplied.insert("bestemming".into(), json!("Lissabon"));
     let e = record(&mut cell, &supplied, "2026-10-13").unwrap_err();
     assert!(
-        matches!(&e, Error::Refused(m) if m.contains("does not ask 'bestemming'")),
+        e.refusal()
+            .is_some_and(|m| m.contains("does not ask 'bestemming'")),
         "{e}"
     );
     assert!(cell.grams().is_empty());
@@ -141,7 +142,8 @@ fn a_value_of_the_wrong_type_is_refused() {
     supplied.insert("eerste_verlofdag".into(), json!("volgende week"));
     let e = record(&mut cell, &supplied, "2026-10-13").unwrap_err();
     assert!(
-        matches!(&e, Error::Refused(m) if m.contains("does not fit a non-nullable Date")),
+        e.refusal()
+            .is_some_and(|m| m.contains("does not fit a non-nullable Date")),
         "{e}"
     );
 }
@@ -153,7 +155,8 @@ fn null_is_refused_for_a_field_that_cannot_be_absent() {
     supplied.insert("bsn_jongere".into(), Value::Null);
     let e = record(&mut cell, &supplied, "2026-10-13").unwrap_err();
     assert!(
-        matches!(&e, Error::Refused(m) if m.contains("'bsn_jongere' is null")),
+        e.refusal()
+            .is_some_and(|m| m.contains("'bsn_jongere' is null")),
         "{e}"
     );
     assert!(cell.grams().is_empty());

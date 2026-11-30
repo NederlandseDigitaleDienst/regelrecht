@@ -139,7 +139,7 @@ fn the_objector_does_not_supply_what_the_decision_holds_or_the_law_does_not_ask(
             "2026-11-01",
         )
         .unwrap_err();
-        assert!(matches!(&e, Error::Refused(m) if m.contains(says)), "{e}");
+        assert!(e.refusal().is_some_and(|m| m.contains(says)), "{e}");
     }
     assert_eq!(cell.grams().len(), 2);
 }
@@ -184,7 +184,8 @@ fn an_objection_without_the_contested_decision_is_recorded_and_not_decided_on() 
     assert!(bezwaar.missing.iter().any(|m| m == "bestreden_besluit"));
     let e = decide_objection(&mut cell, &bezwaar.id, "2026-11-15").unwrap_err();
     assert!(
-        matches!(&e, Error::Refused(m) if m.contains("lacks 'bestreden_besluit'")),
+        e.refusal()
+            .is_some_and(|m| m.contains("lacks 'bestreden_besluit'")),
         "{e}"
     );
 }

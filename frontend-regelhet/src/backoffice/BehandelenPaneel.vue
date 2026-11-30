@@ -297,13 +297,16 @@ async function voorvertonen() {
  * own message.
  */
 const weigering = computed(() => {
-  const fout = voorvertoning.value?.geweigerd;
-  if (!fout) return '';
+  const v = voorvertoning.value;
+  if (!v?.geweigerd) return '';
   const woorden = {
     veld: (naam: string) => kaalSchermveld(naam, props.vormen?.teksten).label,
     rol: props.casus.rol ?? 'het bestuursorgaan',
+    artikel: artikelNaam,
   };
-  return weigeringInWoorden(fout, woorden) ?? `Het besluit is nog niet te berekenen. De melding van het systeem, in het Engels: ${fout}`;
+  return v.weigering
+    ? weigeringInWoorden(v.weigering, woorden)
+    : `Het besluit is nog niet te berekenen. De melding van het systeem, in het Engels: ${v.geweigerd}`;
 });
 /** Whether this pane may decide now, and so shows the preview. */
 const kanBeslissen = computed(() => !!indiening.value && !genomen.value && !eerder.value && wacht.value && mag.value);
@@ -428,7 +431,7 @@ const paginaTitel = computed(() =>
 );
 /** The finding on the sheet the preview still needs a judgement on, if the refusal names one. */
 const ontbreekt = computed(() => {
-  const naam = ontbrekendeBevinding(voorvertoning.value?.geweigerd);
+  const naam = ontbrekendeBevinding(voorvertoning.value?.weigering);
   return naam && velden.value.some((v) => v.veld.naam === naam) ? naam : '';
 });
 /** Whether the decider tried to go on without it; from then on that question says what it lacks. */

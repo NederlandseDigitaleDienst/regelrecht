@@ -39,7 +39,7 @@ pub mod versions;
 pub use cell::{Cell, Reference};
 pub use chronicle::{Afschrift, Chronicle, EXECUTOGRAM, Gram, GramMoment, Received};
 pub use decision::{DecisionShape, Input, Source};
-pub use error::{Error, Result};
+pub use error::{Error, Result, Weigering, Weigeringsoort};
 pub use files::{Bundle, Disk, Files};
 pub use reading::{AnswerParameter, Binding, GivenAnswer, Term};
 pub use shape::{Field, Moment, Shape};

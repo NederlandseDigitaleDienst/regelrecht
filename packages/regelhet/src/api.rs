@@ -269,6 +269,9 @@ impl Host for AppState {
 pub struct ApiError {
     status: StatusCode,
     message: String,
+    /// A refusal a form can cause, structured, beside the message
+    /// (`regelrecht_cel::Weigering`).
+    weigering: Option<Box<regelrecht_cel::Weigering>>,
 }
 
 impl ApiError {
@@ -276,6 +279,7 @@ impl ApiError {
         Self {
             status,
             message: message.into(),
+            weigering: None,
         }
     }
 
@@ -285,7 +289,10 @@ impl ApiError {
 
     /// The answer's body, as [`IntoResponse`] writes it.
     pub fn body(&self) -> Value {
-        json!({ "fout": self.message })
+        match &self.weigering {
+            Some(w) => json!({ "fout": self.message, "weigering": w }),
+            None => json!({ "fout": self.message }),
+        }
     }
 
     /// The answer for a record the caller may not see, whether or not it
@@ -302,6 +309,12 @@ impl From<ServiceError> for ApiError {
     fn from(e: ServiceError) -> Self {
         let status = match &e {
             ServiceError::Refused(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            ServiceError::Geweigerd(w) => {
+                return Self {
+                    weigering: Some(Box::new(w.clone())),
+                    ..Self::new(StatusCode::UNPROCESSABLE_ENTITY, e.to_string())
+                };
+            }
             ServiceError::UnknownCell(_) => StatusCode::NOT_FOUND,
             ServiceError::KeyReused(_) | ServiceError::Busy => StatusCode::CONFLICT,
             ServiceError::Store(StoreError::Conflict { .. } | StoreError::Reset { .. }) => {
@@ -1636,6 +1649,27 @@ async fn reset_test_environment(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refusal_a_form_can_cause_answers_with_its_structure_beside_the_reason() {
+        use regelrecht_cel::{Weigering, Weigeringsoort};
+        let w = Weigering::new(
+            Weigeringsoort::OntbreektInAanvraag,
+            "laatste_verlofdag",
+            "leerplichtwet_1969#13a",
+            "the application lacks 'laatste_verlofdag'",
+        );
+        let e = ApiError::from(ServiceError::Geweigerd(w));
+        assert_eq!(e.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let body = e.body();
+        assert_eq!(body["weigering"]["soort"], "ontbreekt_in_aanvraag");
+        assert_eq!(body["weigering"]["artikel"], "leerplichtwet_1969#13a");
+        assert!(
+            body["fout"]
+                .as_str()
+                .is_some_and(|f| f.starts_with("refused: "))
+        );
+    }
 
     #[test]
     fn the_forms_offer_no_identifiers_to_log_in_with() {

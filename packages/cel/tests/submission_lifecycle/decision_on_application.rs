@@ -164,7 +164,8 @@ fn a_decision_needs_every_finding_the_engine_asks() {
     wrong.insert(PROFESSION.into(), json!("ja"));
     let e = decide(&mut cell, &app.id, &wrong, "2026-10-20").unwrap_err();
     assert!(
-        matches!(&e, Error::Refused(m) if m.contains("does not fit a Boolean")),
+        e.refusal()
+            .is_some_and(|m| m.contains("does not fit a Boolean")),
         "{e}"
     );
     assert_eq!(cell.grams().len(), 1);
@@ -195,7 +196,8 @@ fn the_deciding_authority_does_not_supply_what_comes_from_elsewhere() {
     supplied.insert("bestemming".into(), json!("Lissabon"));
     let e = decide(&mut cell, &app.id, &supplied, "2026-10-20").unwrap_err();
     assert!(
-        matches!(&e, Error::Refused(m) if m.contains("does not ask 'bestemming'")),
+        e.refusal()
+            .is_some_and(|m| m.contains("does not ask 'bestemming'")),
         "{e}"
     );
     assert_eq!(cell.grams().len(), 1);
@@ -269,8 +271,18 @@ fn an_application_that_lacks_what_the_decision_needs_is_not_decided_on() {
     assert_eq!(app.missing, vec!["laatste_verlofdag"]);
     let e = decide(&mut cell, &app.id, &judgement(true, true), "2026-10-20").unwrap_err();
     assert!(
-        matches!(&e, Error::Refused(m) if m.contains("lacks 'laatste_verlofdag'")),
+        e.refusal()
+            .is_some_and(|m| m.contains("lacks 'laatste_verlofdag'")),
         "{e}"
     );
+    // Structured, with the article of the law that asks the field, and no
+    // article the cell names of its own.
+    let Error::Geweigerd(w) = &e else {
+        panic!("{e}");
+    };
+    assert_eq!(w.soort, regelrecht_cel::Weigeringsoort::OntbreektInAanvraag);
+    assert_eq!(w.veld, "laatste_verlofdag");
+    assert_eq!(w.artikel, "leerplichtwet_1969#13a");
+    assert!(!w.bericht.contains("Awb"), "{}", w.bericht);
     assert_eq!(cell.grams().len(), 1);
 }
