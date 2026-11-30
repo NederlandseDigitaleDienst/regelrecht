@@ -68,6 +68,7 @@ func TestTheLoginOfACaseWithAStepGivesItsUsersAndTheirNumbers(t *testing.T) {
 	login, err := readCaseLogin(data, "case/napp/bron.yaml")
 	require.NoError(t, err)
 	assert.Equal(t, "kvk_nummer", login.Key)
+	assert.True(t, login.Step)
 	assert.Equal(t, []caseApplicant{
 		{Number: "90123456", Name: "Vereniging Maasstad Vooruit", Username: "maasstad-vooruit"},
 	}, login.Applicants, "only who has a user name at the step can pass it")
@@ -119,11 +120,13 @@ func TestStableModeOnAKvkCaseSetsTheClaimAndTheTestApplicants(t *testing.T) {
 	assert.NotContains(t, chartValues(w, validConfig(), snap), "regelhet")
 }
 
-// The login of the case goes from the snapshot into the stable release's
-// values, and stays there on a later reconcile, from the ConfigMaps.
-func TestTheStableReleaseOfAKvkCaseGetsItsClaimFromTheSnapshot(t *testing.T) {
+// The login of the case goes from the snapshot into the values of a release
+// with Keycloak, and stays there on a later reconcile, from the ConfigMaps.
+// A case with a login step runs in test mode with Keycloak.
+func TestTheKeycloakReleaseOfAKvkCaseGetsItsClaimFromTheSnapshot(t *testing.T) {
 	t.Parallel()
-	w := stable(newRegelHet("napp", "napp"), true)
+	w := newRegelHet("napp", "napp")
+	w.Spec.Auth = v1alpha1.Auth{Mode: v1alpha1.AuthTestKeycloak, TestAccounts: true}
 	w.Spec.Manifest.Path = "case/napp/bron.yaml"
 	r := newBareReconciler(t, w)
 	r.Config.ACME = acmeProduction
@@ -140,7 +143,46 @@ func TestTheStableReleaseOfAKvkCaseGetsItsClaimFromTheSnapshot(t *testing.T) {
 		assert.Equal(t, "kvk_nummer", claim)
 		users, _, _ := unstructured.NestedSlice(hr.Object, "spec", "values", "keycloak", "testApplicants")
 		assert.Len(t, users, 1)
+		mode, _, _ := unstructured.NestedString(hr.Object, "spec", "values", "regelhet", "mode")
+		assert.Equal(t, "test", mode, "test mode with Keycloak keeps the test clock")
+		login, _, _ := unstructured.NestedString(hr.Object, "spec", "values", "regelhet", "login")
+		assert.Equal(t, "oidc", login)
 	}
+}
+
+// Stable mode refuses a case with a simulated login step once the snapshot
+// shows it, and installs nothing for it.
+func TestStableModeRefusesACaseWithALoginStep(t *testing.T) {
+	t.Parallel()
+	w := stable(newRegelHet("napp", "napp"), true)
+	w.Spec.Manifest.Path = "case/napp/bron.yaml"
+	r := newBareReconciler(t, w)
+	r.Config.ACME = acmeProduction
+	data := tarGz(t, map[string]string{"case/napp/bron.yaml": kvkManifest, "case/casussen/napp.yaml": stepCase})
+	r.Logs = func(context.Context, string, string, string) ([]byte, error) { return snapshotLog(data), nil }
+	reconcileOnce(t, r, w)
+	finishJob(t, r.Client, w, batchv1.JobComplete, &corev1.Pod{})
+	got := reconcileOnce(t, r, w)
+	assert.Equal(t, v1alpha1.PhaseFailed, got.Status.Phase)
+	assert.Contains(t, got.Status.Message, "inloggen.inlogstap")
+	_, err := helmRelease(t, r.Client, "napp")
+	assert.Error(t, err, "no release for a refused RegelHet")
+}
+
+func TestTestModeWithKeycloakHasALoginHostAndKeepsTheTestClock(t *testing.T) {
+	t.Parallel()
+	w := newRegelHet("a", "a")
+	w.Spec.Auth = v1alpha1.Auth{Mode: v1alpha1.AuthTestKeycloak}
+	assert.NotEmpty(t, hostsOf(w, validConfig().Domain).login)
+	values := chartValues(w, validConfig(), nil)
+	assert.Equal(t, map[string]any{"mode": "test", "login": "oidc"}, values["regelhet"])
+	assert.Equal(t, true, values["keycloak"].(map[string]any)["enabled"])
+	// Only stable mode refuses a login step.
+	step := &snapshot{login: &caseLogin{Key: "kvk_nummer", Step: true}}
+	reason, _ := loginStepRefusal(w, step)
+	assert.Empty(t, reason)
+	reason, _ = loginStepRefusal(stable(newRegelHet("b", "b"), false), step)
+	assert.Equal(t, reasonStableLoginStep, reason)
 }
 
 // A number keeps its text as written, as the server reads it: an unquoted

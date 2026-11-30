@@ -16,10 +16,11 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// What a stable procedure's Keycloak needs to know of the case, read from
-// its snapshot: the claim that identifies an applicant, the case's login key
-// (`inloggen.sleutel`), and, for the test accounts, the applicants its cells
-// record before the first step. The server reads the same from the case
+// What the Keycloak of a procedure (stable or test-keycloak mode) needs to
+// know of the case, read from its snapshot: the claim that identifies an
+// applicant, the case's login key (`inloggen.sleutel`), whether it has a
+// login step of its own, and, for the test accounts, the applicants its
+// cells record before the first step. The server reads the same from the case
 // itself (packages/regelhet: Service::begin_identities); the chart cannot,
 // because it renders the realm before any pod has unpacked the case.
 
@@ -30,6 +31,9 @@ type caseLogin struct {
 	Key string `json:"key,omitempty"`
 	// Applicants are the test applicants of the case, by number.
 	Applicants []caseApplicant `json:"applicants,omitempty"`
+	// Step says the case logs in through a simulated login step of its own
+	// (inloggen.inlogstap), which stable mode refuses (loginStepRefusal).
+	Step bool `json:"step,omitempty"`
 }
 
 // caseApplicant is one applicant the case's begin data names.
@@ -118,7 +122,7 @@ func readCaseLogin(data []byte, manifestPath string) (*caseLogin, error) {
 	if !claimPattern.MatchString(c.Inloggen.Sleutel) {
 		return nil, fmt.Errorf("the login key %q is no claim name", c.Inloggen.Sleutel)
 	}
-	return &caseLogin{Key: c.Inloggen.Sleutel, Applicants: applicants(c)}, nil
+	return &caseLogin{Key: c.Inloggen.Sleutel, Applicants: applicants(c), Step: c.Inloggen.Inlogstap != nil}, nil
 }
 
 // yamlFiles are the YAML files of a tar.gz, by their path.

@@ -12,9 +12,9 @@ use std::path::PathBuf;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use common::{anonymous, config, digid};
+use common::{anonymous, config, digid, offline_login};
 use regelrecht_regelhet::app;
-use regelrecht_regelhet::config::Mode;
+use regelrecht_regelhet::config::{Mode, StoreChoice};
 use regelrecht_regelhet::login::Login;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -167,5 +167,21 @@ async fn the_form_fills_the_kvk_number_from_the_login_and_does_not_ask_it() {
     assert_eq!(
         application["systeem"]["kvk_nummer"]["soort"], "inloggen",
         "{application}"
+    );
+}
+
+#[tokio::test]
+async fn stable_mode_refuses_a_case_with_the_simulated_login_step() {
+    let mut c = config(Mode::Stable);
+    c.manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../poc-chronolexografie/tests/bron-inlogstap/bron.yaml");
+    c.subject_claim = Some("kvk_nummer".to_owned());
+    // Refused before the store is opened, so no database is reached.
+    c.store = StoreChoice::postgres("postgres://unused@localhost:1/none");
+    let refused = app::build_with(&c, offline_login()).await;
+    assert!(
+        matches!(refused, Err(app::StartupError::StableSimulatedLoginStep)),
+        "{:?}",
+        refused.err()
     );
 }

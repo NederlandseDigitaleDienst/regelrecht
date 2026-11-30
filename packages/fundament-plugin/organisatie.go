@@ -206,12 +206,14 @@ func organisatieMode(o *v1alpha1.Organisatie) string {
 	return o.Spec.Auth.Mode
 }
 
-// regelhetMode is the auth mode of w, test when empty.
+// regelhetMode is the auth mode of w, test when empty. A RegelHet in
+// test-keycloak mode therefore stands behind no front in test mode: the
+// front would let anyone in as anyone past its Keycloak.
 func regelhetMode(w *v1alpha1.RegelHet) string {
-	if isStable(w) {
-		return v1alpha1.AuthStable
+	if w.Spec.Auth.Mode == "" {
+		return v1alpha1.AuthTest
 	}
-	return v1alpha1.AuthTest
+	return w.Spec.Auth.Mode
 }
 
 // objectID is <namespace>/<name>, the id of a front or a process in the values

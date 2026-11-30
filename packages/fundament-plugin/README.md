@@ -63,7 +63,7 @@ status:
 | `casus` | the case to run when the manifest makes several, by the name of its case file under `casussen/` without `.yaml`, such as `bedrijfsparkeervergunning`. One manifest repository then holds several procedures, each a RegelHet of its own with its own `casus`. Empty runs the only case; a manifest with several and no choice, or a name it does not make, sets the RegelHet to `Failed` with `NotStarting`, and its message carries the server's error, which lists the cases the manifest makes. A RegelHet that runs as an external party (`partij`) chooses its case like any other; give it the executor's. A `version` from before this field ignores it |
 | `title` | the title in the bar at the top of the screens, at most 80 characters on one line. Empty carries the `titel` of the case file. A `version` from before this field ignores it |
 | `hostname` | a name under the base domain, or a domain of your own with a dot in it |
-| `auth.mode` | `test` (the default: the test login and a clock the admin sets) or `stable` (a Keycloak of its own, and the real date) |
+| `auth.mode` | `test` (the default: the test login and a clock the admin sets), `test-keycloak` (a Keycloak of its own and the clock the admin sets) or `stable` (a Keycloak of its own, and the real date) |
 | `auth.testAccounts` | in stable mode, give that Keycloak the test accounts of the case, with one generated password |
 | `fsc4b.enabled` | also offer the citizens' routes to an app through FSC voor Burgers, on the demo Stelsel with a test Activatiedienst that checks no identity. Test mode only: with `auth.mode: stable` the API server and the plugin refuse it. `status.fsc4bDiscoveryUrl` then names `https://<citizens' host>/fsc4b/discovery`. A `version` from before chart 0.5.0 ignores it |
 | `fsc.outway`, `fsc.grants` | reach linked RegelHet instances through this one's OpenFSC outway, under a grant per linked cell (see [A link through OpenFSC](#a-link-through-openfsc)) |
@@ -461,6 +461,10 @@ Secret with the passwords (`keycloakSecret`, `<name>-keycloak`), by its name
 only; the detail page in the console shows both, and how to read a key with
 `kubectl`.
 
+`auth.mode: test-keycloak` gets the same Keycloak and the same login, with
+`regelhet.mode: test`: the admin sets the clock and can empty the test
+setup. The wizard does not offer it yet; set it in the RegelHet itself.
+
 ```yaml
 apiVersion: regelhet.regelrecht.nl/v1alpha1
 kind: RegelHet
@@ -492,14 +496,20 @@ the accounts are the users of that step, under the step's user name. After a
 login through Keycloak the server logs that user in at the step once per
 session, and the step's cell records the authentication the case requires.
 
+That step is a simulation: every user has the same password, and the
+authentication it records never happened. Such a case therefore runs with
+`auth.mode: test-keycloak`. Stable mode refuses it. Once the snapshot shows the
+step, the RegelHet goes to `Failed` with the reason `StableLoginStep` and
+nothing is installed, and the server refuses such a case at start as well.
+
 The realm is imported at Keycloak's first start only, so the test accounts are
 those of the case at install. A RegelHet made before this plugin version
 keeps its realm, and gets the claim once its Keycloak database is new.
 
 The login needs a certificate the server trusts. On an installation with
-`ACME: staging` the plugin therefore refuses stable mode: the RegelHet goes
-to `Failed` with the reason `StableNeedsProductionCerts`, and nothing is made.
-Test mode is unaffected by this.
+`ACME: staging` the plugin therefore refuses stable and test-keycloak mode:
+the RegelHet goes to `Failed` with the reason `StableNeedsProductionCerts`,
+and nothing is made. Test mode is unaffected by this.
 
 For a Keycloak elsewhere, `oidc.issuerUrl` and `oidc.existingSecret` name it
 and the Secret with the client secrets, in the release's namespace. The realm

@@ -68,17 +68,20 @@ spec:
                   mode:
                     default: test
                     description: |-
-                      Mode is test (the test login) or stable (a Keycloak of its own on
-                      <hostname>-login, beside the other addresses).
+                      Mode is test (the test login), test-keycloak (test mode with a
+                      Keycloak of its own) or stable (a Keycloak of its own on
+                      <hostname>-login, beside the other addresses, and the real date).
                     enum:
                     - test
+                    - test-keycloak
                     - stable
                     type: string
                   testAccounts:
                     description: |-
-                      TestAccounts gives the Keycloak of stable mode the test accounts of the
-                      case, all with one password the chart generates. For a test setup
-                      only; without them, accounts are made in Keycloak itself.
+                      TestAccounts gives the Keycloak of stable or test-keycloak mode the
+                      test accounts of the case, all with one password the chart generates.
+                      For a test setup only; without them, accounts are made in Keycloak
+                      itself.
                     type: boolean
                 type: object
               casus:

@@ -82,6 +82,11 @@ pub enum StartupError {
     StableNeedsLogin,
     #[error("stable mode serves citizens or employees, not both on one address")]
     StableNeedsOneSurface,
+    #[error(
+        "the case has a simulated login step (inloggen.inlogstap) with the shared password of \
+         the simulation; stable mode does not record a simulated authentication"
+    )]
+    StableSimulatedLoginStep,
     #[error("FSC voor Burgers serves citizens, and this instance serves the back office")]
     Fsc4bOnBackoffice,
     #[error(
@@ -139,8 +144,10 @@ pub async fn build(config: &Config) -> Result<Router, StartupError> {
 ///
 /// [`StartupError::StableNeedsLogin`] in stable mode with the test login or
 /// the store in memory, [`StartupError::StableNeedsOneSurface`] in stable
-/// mode on [`Surface::All`]; otherwise when the manifest gives no case to
-/// run, the stores do not open, or the service does not start.
+/// mode on [`Surface::All`], [`StartupError::StableSimulatedLoginStep`] in
+/// stable mode for a case with a simulated login step; otherwise when the
+/// manifest gives no case to run, the stores do not open, or the service
+/// does not start.
 pub async fn build_with(config: &Config, login: Login) -> Result<Router, StartupError> {
     let membership = match &config.role {
         Role::Organisation(settings) => return build_front(config, settings, login),
@@ -160,6 +167,18 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
     let (corpus, messages) = case::from_files(files.clone(), config.case.as_deref())?;
     for message in &messages {
         tracing::warn!(%message, "loading the case");
+    }
+    // The login step is a simulation: it takes one password every user
+    // shares, and the authentication it records is made up. A stable
+    // chronicle keeps what happened, so it records none.
+    if stable
+        && corpus
+            .casus
+            .inloggen
+            .as_ref()
+            .is_some_and(|l| l.inlogstap.is_some())
+    {
+        return Err(StartupError::StableSimulatedLoginStep);
     }
     let subject_claim =
         config.subject_claim_for(corpus.casus.inloggen.as_ref().map(|l| l.sleutel.as_str()));

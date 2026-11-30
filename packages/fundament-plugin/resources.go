@@ -64,7 +64,7 @@ type hosts struct {
 }
 
 func hostsOf(w *v1alpha1.RegelHet, domain string) hosts {
-	return hostsFor(w.Spec.Hostname, isStable(w), domain)
+	return hostsFor(w.Spec.Hostname, usesKeycloak(w), domain)
 }
 
 // hostsFor is hostsOf for a hostname, which a RegelHet and an Organisatie
@@ -104,9 +104,27 @@ func (h hosts) overlaps(o hosts) bool {
 	return false
 }
 
-// isStable reports whether w logs in through a Keycloak of its own.
+// isStable reports whether w runs in stable mode: a Keycloak of its own
+// and the real date.
 func isStable(w *v1alpha1.RegelHet) bool {
 	return w.Spec.Auth.Mode == v1alpha1.AuthStable
+}
+
+// usesKeycloak reports whether w logs in through a Keycloak of its own: in
+// stable mode, and in test mode with Keycloak.
+func usesKeycloak(w *v1alpha1.RegelHet) bool {
+	return isStable(w) || w.Spec.Auth.Mode == v1alpha1.AuthTestKeycloak
+}
+
+// loginStepRefusal is why the plugin refuses to run w on the case of snap:
+// stable mode on a case with a simulated login step, whose shared password
+// would record a made-up authentication in a lasting chronicle. The server
+// refuses the same at start. Empty when it accepts.
+func loginStepRefusal(w *v1alpha1.RegelHet, snap *snapshot) (reason, message string) {
+	if l := caseLoginOf(snap); isStable(w) && l != nil && l.Step {
+		return reasonStableLoginStep, "the case logs in through a simulated login step (inloggen.inlogstap), with one password for every user; stable mode does not record a simulated authentication, so use auth.mode test-keycloak"
+	}
+	return "", ""
 }
 
 // fsc4bDiscoveryPath is where the server serves the discovery configuration
@@ -318,11 +336,16 @@ func chartValues(w *v1alpha1.RegelHet, cfg pluginConfig, snap *snapshot) map[str
 		// admin enters their acts here.
 		values["koppeling"] = map[string]any{"peers": peers}
 	}
-	if isStable(w) {
+	if usesKeycloak(w) {
 		// The chart's stable mode: PostgreSQL and an instance per side are
 		// its defaults already; login through its own Keycloak, whose host
-		// is set here so the status can name it.
-		regelhet := map[string]any{"mode": "stable", "login": "oidc"}
+		// is set here so the status can name it. Test mode with Keycloak
+		// logs in the same way and keeps the test clock.
+		mode := "test"
+		if isStable(w) {
+			mode = "stable"
+		}
+		regelhet := map[string]any{"mode": mode, "login": "oidc"}
 		keycloak := map[string]any{
 			"enabled":   true,
 			"host":      h.login,

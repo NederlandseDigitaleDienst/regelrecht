@@ -104,6 +104,11 @@ const (
 	// AuthTest: the test login, where anyone picks a test person, and a clock
 	// the admin sets.
 	AuthTest = "test"
+	// AuthTestKeycloak: test mode, with the clock the admin sets, but login
+	// through a Keycloak of this RegelHet, as in stable mode. For a case
+	// with a simulated login step of its own (inloggen.inlogstap), which
+	// stable mode refuses.
+	AuthTestKeycloak = "test-keycloak"
 	// AuthStable: login through a Keycloak of this RegelHet only, and
 	// the real date.
 	AuthStable = "stable"
@@ -111,16 +116,18 @@ const (
 
 // Auth is how people log in.
 type Auth struct {
-	// Mode is test (the test login) or stable (a Keycloak of its own on
-	// <hostname>-login, beside the other addresses).
-	// +kubebuilder:validation:Enum=test;stable
+	// Mode is test (the test login), test-keycloak (test mode with a
+	// Keycloak of its own) or stable (a Keycloak of its own on
+	// <hostname>-login, beside the other addresses, and the real date).
+	// +kubebuilder:validation:Enum=test;test-keycloak;stable
 	// +kubebuilder:default=test
 	// +optional
 	Mode string `json:"mode,omitempty"`
 
-	// TestAccounts gives the Keycloak of stable mode the test accounts of the
-	// case, all with one password the chart generates. For a test setup
-	// only; without them, accounts are made in Keycloak itself.
+	// TestAccounts gives the Keycloak of stable or test-keycloak mode the
+	// test accounts of the case, all with one password the chart generates.
+	// For a test setup only; without them, accounts are made in Keycloak
+	// itself.
 	// +optional
 	TestAccounts bool `json:"testAccounts,omitempty"`
 }

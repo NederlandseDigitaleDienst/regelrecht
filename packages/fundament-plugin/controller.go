@@ -43,6 +43,9 @@ const (
 	// reasonStableNeedsProductionCerts: stable mode on an installation with
 	// ACME staging, whose certificates the server does not trust.
 	reasonStableNeedsProductionCerts = "StableNeedsProductionCerts"
+	// reasonStableLoginStep: stable mode on a case with a simulated login
+	// step (inloggen.inlogstap).
+	reasonStableLoginStep = "StableLoginStep"
 	// reasonNotStarting: a container of the release keeps failing; the
 	// message says which and why.
 	reasonNotStarting = "NotStarting"
@@ -262,6 +265,10 @@ func (r *RegelHetReconciler) reconcile(ctx context.Context, w *v1alpha1.RegelHet
 		return ctrl.Result{RequeueAfter: snap.requeue}, nil
 	}
 	w.Status.Snapshot = &v1alpha1.SnapshotStatus{Commit: running.commit, ConfigMaps: running.configMaps}
+	if reason, message := loginStepRefusal(w, running); reason != "" {
+		refuse(w, reason, message)
+		return ctrl.Result{}, nil
+	}
 
 	// The values follow the status too (the peers of the parties), so the
 	// release is built again after the parties changed them.
@@ -343,12 +350,12 @@ func regelhetRefusal(ctx context.Context, c client.Reader, cfg pluginConfig, w *
 	if err := validateSpec(w, cfg.Domain); err != nil {
 		return reasonInvalidSpec, err.Error(), nil
 	}
-	if isStable(w) && cfg.ACME != acmeProduction {
+	if usesKeycloak(w) && cfg.ACME != acmeProduction {
 		// The server reads Keycloak's discovery document at start, over
 		// HTTPS, and does not trust a Let's Encrypt staging certificate:
 		// it would never start.
 		return reasonStableNeedsProductionCerts, fmt.Sprintf(
-			"stable mode logs in through Keycloak over HTTPS, and this installation's certificates come from Let's Encrypt %s, which the server does not trust; set ACME to production, or use auth.mode test", cfg.ACME), nil
+			"auth.mode %s logs in through Keycloak over HTTPS, and this installation's certificates come from Let's Encrypt %s, which the server does not trust; set ACME to production, or use auth.mode test", w.Spec.Auth.Mode, cfg.ACME), nil
 	}
 	return addressTakenBy(ctx, c, cfg.Domain, w, regelhetAddresses(w, cfg.Domain))
 }

@@ -1246,7 +1246,7 @@ pub(crate) mod tests {
         let service = Arc::new(crate::service::tests::login_step_service().await);
         let state = AppState::new(
             Arc::clone(&service),
-            crate::config::Mode::Stable,
+            crate::config::Mode::Test,
             Surface::Citizen,
             None,
             offline_login(),
@@ -1324,7 +1324,7 @@ pub(crate) mod tests {
         let service = Arc::new(crate::service::tests::login_step_service().await);
         let state = AppState::new(
             Arc::clone(&service),
-            crate::config::Mode::Stable,
+            crate::config::Mode::Test,
             Surface::Citizen,
             None,
             offline_login(),
