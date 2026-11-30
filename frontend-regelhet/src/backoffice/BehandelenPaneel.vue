@@ -4,7 +4,10 @@
 // with the findings the deciding article asks of the authority
 // (`GET /api/formulier`, `besluiten`), the decision as it would be taken, and
 // the button that takes it in one click, with no question after it: the line
-// above the button says that it is recorded at once and not undone. The
+// above the button says that it is recorded at once and not undone. Where the
+// UI spec asks a confirmation (`confirm`, `bevestiging` of the forms), the
+// button opens a dialog first, with what the decision rests on, in the words
+// of the UI spec or the screen's own. The
 // preview is the server's (`voorvertoning`): it
 // runs when the pane opens and again when a finding changes, the chronicles
 // change (a fact recorded, an advice received) or the test clock moves. It
@@ -42,7 +45,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ontbrekendeBevinding, weigeringInWoorden } from '@regelrecht/frontend-shared/chronolex/weigering';
 import { kleineLetter, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from '../gedeeld/datum';
-import { geordend, herkomstenOpStuk, opVolgorde, indieningTitel, isAanvraag, kaalSchermveld, schermveld } from '../gedeeld/formulier';
+import { geordend, herkomstenOpStuk, ingevuld, opVolgorde, indieningTitel, isAanvraag, kaalSchermveld, schermveld, stukWaarde } from '../gedeeld/formulier';
 import type { Schermveld } from '../gedeeld/formulier';
 import Gegevens from '../gedeeld/Gegevens.vue';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
@@ -474,14 +477,59 @@ const uitkomst = computed(() =>
     : `Op basis van deze bevindingen wordt de aanvraag ${toewijzing.value ? 'toegewezen' : 'afgewezen'}.`,
 );
 
+/** Whether the confirmation the UI spec asks before a decision is open. */
+const bevestigen = ref(false);
+watch([besluiten, () => props.id], () => (bevestigen.value = false));
+/**
+ * The confirmation the UI spec asks before a decision is recorded, if it asks
+ * one: its question, the line under it, and its buttons, in the words of the
+ * UI spec where it gives them. The line may name values the decision rests on
+ * (`{field}`); with one that has no value, the screen's own line stands.
+ */
+const bevestiging = computed(() => {
+  const b = props.vormen?.bevestiging;
+  if (!b) return null;
+  const bekendNu = {
+    ...(indiening.value?.fields ?? {}),
+    ...bevindingen.value,
+    ...(voorvertoning.value?.voorlopig?.besluit.outputs ?? {}),
+  };
+  return {
+    titel: b.title || 'Weet u zeker dat u dit besluit neemt?',
+    tekst: ingevuld(b.text, bekendNu) ?? 'Het besluit wordt direct vastgelegd en is niet terug te draaien. Hieronder staat waarop het rust.',
+    ja: b.confirm || beslisKnop.value,
+    nee: b.cancel || 'Terug naar de samenvatting',
+  };
+});
+/**
+ * What the decision rests on, for the confirmation: what it is about, its
+ * outcome, the article it is taken under and every finding given, in the
+ * order of the sheet and the words of the UI spec.
+ */
+const waaropBesloten = computed(() => {
+  const rijen = [{ label: 'Besluit over', waarde: besluitOver.value }];
+  if (toewijzing.value !== undefined) rijen.push({ label: 'Uitkomst', waarde: toewijzing.value ? 'Toewijzen' : 'Afwijzen' });
+  const basis = voorvertoning.value?.voorlopig?.besluit.basis;
+  if (basis) rijen.push({ label: 'Op grond van', waarde: artikelNaam(basis) });
+  for (const v of geordend(velden.value, verschenen.value).flatMap((g) => g.velden)) {
+    const w = bevindingen.value[v.veld.naam];
+    if (w !== undefined && w !== null && w !== '') rijen.push({ label: v.label, waarde: stukWaarde(v.veld.naam, w, props.vormen?.teksten, noemStuk) });
+  }
+  return rijen;
+});
+
 /**
  * Take the decision the summary shows. While the preview is being updated,
  * say so instead: the button names the outcome of the preview, and a stale
- * one may name the wrong one.
+ * one may name the wrong one. Where the UI spec asks a confirmation, open it
+ * first; its own button takes the decision.
  */
 function neem() {
   melding.value = '';
+  const bevestigd = bevestigen.value;
+  bevestigen.value = false;
   if (rekent.value) nogNiet.value = 'De voorvertoning wordt nog bijgewerkt. Kijk of de uitkomst klopt en probeer het dan opnieuw.';
+  else if (bevestiging.value && !bevestigd) bevestigen.value = true;
   else void beslissen();
 }
 
@@ -849,6 +897,32 @@ async function beslissen() {
         </nldd-simple-section>
       </nldd-page>
     </nldd-sheet>
+    <!-- Only where the UI spec asks it (`confirm`): the way back comes first. -->
+    <nldd-modal-dialog
+      v-if="bevestiging"
+      variant="alert"
+      :open="(bevestigen && besluiten && kanBeslissen) || undefined"
+      :text="bevestiging.titel"
+      :supporting-text="bevestiging.tekst"
+      :accessible-label="bevestiging.titel"
+      @close="bevestigen = false"
+    >
+      <nldd-list appearance="box-base" accessible-label="Waarop het besluit rust">
+        <nldd-list-item v-for="r in waaropBesloten" :key="r.label">
+          <nldd-text-cell :text="r.label"></nldd-text-cell>
+          <nldd-spacer-cell size="16"></nldd-spacer-cell>
+          <nldd-text-cell :text="r.waarde" width="fit-content" horizontal-alignment="right"></nldd-text-cell>
+        </nldd-list-item>
+      </nldd-list>
+      <nldd-button slot="actions" :appearance="toewijzing === false ? 'primary' : 'secondary'" :text="bevestiging.nee" @click="bevestigen = false"></nldd-button>
+      <nldd-button
+        slot="actions"
+        :appearance="toewijzing === false ? 'destructive' : 'primary'"
+        :text="bevestiging.ja"
+        :loading="bezig || undefined"
+        @click="neem"
+      ></nldd-button>
+    </nldd-modal-dialog>
   </Teleport>
 
   <StukSheet

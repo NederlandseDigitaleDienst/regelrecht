@@ -198,6 +198,11 @@ export interface Vormen {
   weergavenaam?: string | null;
   /** The opening sentence of the case's application form, with `{field}` for a value (`intro`). */
   aanhef?: string | null;
+  /**
+   * The confirmation a decision asks before it is recorded (`confirm`), with
+   * the words the UI spec gives it; absent, a decision is recorded in one click.
+   */
+  bevestiging?: { title?: string; text?: string; confirm?: string; cancel?: string } | null;
 }
 
 /** An element of the UI spec as a screen lists it per role (`ui_spec::Overzicht`). */

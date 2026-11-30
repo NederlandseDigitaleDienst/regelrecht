@@ -8,7 +8,7 @@ import { longDate } from '../gedeeld/datum';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import type { Casus, Gram, Ik, Stand, Tijdlijn, Voorvertoning } from '../gedeeld/types';
+import type { Casus, Gram, Ik, Stand, Tijdlijn, Voorvertoning, Vormen } from '../gedeeld/types';
 import type { Beslissing, EigenVerzoek, Kroniek, Wachtend } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
 import Bericht from '../gedeeld/Bericht.vue';
@@ -76,10 +76,10 @@ async function rond() {
 }
 
 /** The pane on the submission `c`, with `open` as the server's work queue. */
-function toon(stand: Stand, grammen: Gram[], open: Wachtend[] = [], r = router()) {
+function toon(stand: Stand, grammen: Gram[], open: Wachtend[] = [], r = router(), vormen: Vormen | null = null) {
   const kroniek: Kroniek = { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', kop: grammen.length, grammen, stand };
   return mount(BehandelenPaneel, {
-    props: { cel: 'gemeente', id: 'c', casus, vormen: null, wie: beslisser, kronieken: [kroniek], open },
+    props: { cel: 'gemeente', id: 'c', casus, vormen, wie: beslisser, kronieken: [kroniek], open },
     global: { stubs: { teleport: true }, plugins: [r] },
   });
 }
@@ -298,6 +298,47 @@ describe('the decision as it would be taken', () => {
     expect(w.findAll('nldd-title').map((t) => t.attributes('text'))).toContain('Het besluit');
     expect(w.findComponent(Bericht).exists()).toBe(false);
     expect(w.find('nldd-sheet').attributes('open')).toBeUndefined();
+    expect(r.currentRoute.value.hash).toBe('');
+    voorvertoning.mockReset().mockResolvedValue({ stil: [] });
+  });
+
+  it('asks a confirmation first where the UI spec asks one, with what the decision rests on', async () => {
+    beslissen.mockClear();
+    voorvertoning.mockClear().mockResolvedValue(afgewezen);
+    const vormen = {
+      indieningen: { 'wet#1': { soort: 'AANVRAAG', basis: 'wet#1', besluit: 'wet#1', cel: 'gemeente', velden: [] } },
+      besluiten: { 'wet#1': { soort: 'BESCHIKKING', basis: 'wet#1', cel: 'gemeente', ambtshalve: false, bevindingen: [], uitvoer: [] } },
+      eigen: { cel: 'gemeente', handelingen: [] },
+      andere_cellen: [],
+      bevestiging: { cancel: 'Nee, terug' },
+    } as unknown as Vormen;
+    const r = router();
+    const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], r, vormen);
+    await rond();
+    await knop(w)?.trigger('click');
+    await rond();
+    const dialoog = () => w.find('nldd-modal-dialog');
+    expect(dialoog().attributes('open')).toBeUndefined();
+    await inSheet(w).trigger('click');
+    await rond();
+    // Nothing is recorded yet: the dialog asks, in the screen's own words where the UI spec gives none.
+    expect(beslissen).not.toHaveBeenCalled();
+    expect(dialoog().attributes('open')).toBeDefined();
+    expect(dialoog().attributes('text')).toBe('Weet u zeker dat u dit besluit neemt?');
+    const rijen = dialoog().findAll('nldd-list-item').map((x) => x.findAll('nldd-text-cell').map((c) => c.attributes('text')));
+    expect(rijen.map((x) => x[0])).toEqual(['Besluit over', 'Uitkomst', 'Op grond van']);
+    expect(rijen[1]).toEqual(['Uitkomst', 'Afwijzen']);
+    const knoppen = dialoog().findAll('nldd-button');
+    // The way back first, in the words of the UI spec; then the button that takes the decision.
+    expect(knoppen.map((b) => b.attributes('text'))).toEqual(['Nee, terug', 'Wijs aanvraag af']);
+    await knoppen[0]!.trigger('click');
+    expect(dialoog().attributes('open')).toBeUndefined();
+    expect(beslissen).not.toHaveBeenCalled();
+    await inSheet(w).trigger('click');
+    await rond();
+    await dialoog().findAll('nldd-button')[1]!.trigger('click');
+    await rond();
+    expect(beslissen).toHaveBeenCalledTimes(1);
     expect(r.currentRoute.value.hash).toBe('');
     voorvertoning.mockReset().mockResolvedValue({ stil: [] });
   });

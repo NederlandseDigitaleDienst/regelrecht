@@ -765,6 +765,8 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         "weergavenaam": corpus.ui_spec.weergavenaam,
         // The opening sentence of the case's application form (`intro`).
         "aanhef": corpus.ui_spec.aanhef,
+        // The confirmation a decision asks before it is recorded (`confirm`).
+        "bevestiging": corpus.ui_spec.bevestiging,
         // Which message to the citizen follows from which record, with the
         // text layer of the authority ([`crate::berichten`]).
         "berichten": corpus.berichten,

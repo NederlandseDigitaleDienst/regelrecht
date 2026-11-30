@@ -85,6 +85,13 @@
 //! text at most over every element; a generic element passes it on to the
 //! element that builds on it.
 //!
+//! An element may carry `confirm`: before a decision is recorded, the screen
+//! asks whether the decider is sure, with a summary of what the decision
+//! rests on ([`UiSpec::bevestiging`]). `confirm: true` asks it in the
+//! screen's own words; `title`, `text` (with `{field}` for a value), `confirm`
+//! and `cancel` under it give the question, the line under it and the two
+//! buttons. Without it a decision is recorded in one click.
+//!
 //! A message to the citizen is no element of the UI spec: the message spec
 //! beside it says which message follows from which record
 //! ([`crate::berichten`]). An element with `letter`, the form of before, is
@@ -155,6 +162,28 @@ struct Element {
     /// The opening sentence of the case's application form, with `{field}`
     /// for the value of a field ([`UiSpec::aanhef`]).
     intro: Option<String>,
+    /// Whether a decision asks a confirmation before it is recorded, and in
+    /// which words ([`UiSpec::bevestiging`]).
+    confirm: Option<Value>,
+}
+
+/// The confirmation a screen asks before it records a decision (`confirm`):
+/// its question (`title`), the line under it (`text`, with `{field}` for a
+/// value the decision rests on) and its two buttons. A key left out keeps the
+/// screen's own words.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bevestiging {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// The button that records the decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<String>,
+    /// The button that goes back without recording anything.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cancel: Option<String>,
 }
 
 /// A part an element adds (`adds`): its name, its place, the fields of the
@@ -319,6 +348,10 @@ pub struct UiSpec {
     /// it, or when a field it names has no value yet, the form says what the
     /// case is and whom it is asked from.
     pub aanhef: Option<String>,
+    /// The confirmation a decision asks before it is recorded (`confirm` on
+    /// an element), with the words the UI spec gives it. Without it the
+    /// decision is recorded in one click, as before.
+    pub bevestiging: Option<Bevestiging>,
 }
 
 /// An element of the UI spec as a screen lists it per role: its id, its name,
@@ -690,7 +723,26 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
     let aanhef = register
         .elements
         .as_deref()
-        .map(|es| eenmalig(es, "intro", |e| e.intro.as_ref()))
+        .map(|es| eenmalig(es, "intro", |e, _| Ok(e.intro.clone())))
+        .transpose()?
+        .flatten();
+    let bevestiging = register
+        .elements
+        .as_deref()
+        .map(|es| {
+            eenmalig(es, "confirm", |e, naam| match &e.confirm {
+                None | Some(Value::Bool(false)) => Ok(None),
+                Some(Value::Bool(true)) => Ok(Some(Bevestiging::default())),
+                Some(v) => serde_yaml_ng::from_value(v.clone())
+                    .map(Some)
+                    .map_err(|fout| {
+                        format!(
+                            "the UI spec: `confirm` of {naam} is `true`, `false` or a map with \
+                         `title`, `text`, `confirm` and `cancel`: {fout}"
+                        )
+                    }),
+            })
+        })
         .transpose()?
         .flatten();
     if let Some((i, e)) = register
@@ -760,6 +812,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         elementen,
         weergavenaam,
         aanhef,
+        bevestiging,
     })
 }
 
@@ -1065,27 +1118,30 @@ fn weergavenaam(elements: &[Element]) -> Result<Option<String>, String> {
     Ok(uit.map(|(veld, _)| veld))
 }
 
-/// What the elements give under the element key `sleutel`, which at most one
-/// value may have: a screen shows one. Two elements that give different
+/// What the elements give under the element key `sleutel` (`van`, with the
+/// element's name for a message), which at most one value may have: a screen
+/// shows one. Two elements that give different
 /// values are refused, as two labels of one field are; an empty value counts
 /// as none.
-fn eenmalig<T: Clone + PartialEq>(
+fn eenmalig<T: PartialEq>(
     elements: &[Element],
     sleutel: &str,
-    van: impl Fn(&Element) -> Option<&T>,
+    van: impl Fn(&Element, &str) -> Result<Option<T>, String>,
 ) -> Result<Option<T>, String> {
     let mut uit: Option<(T, String)> = None;
     for (i, element) in elements.iter().enumerate() {
-        let Some(waarde) = van(element) else { continue };
         let naam = element_name(element.id.as_ref(), i);
+        let Some(waarde) = van(element, &naam)? else {
+            continue;
+        };
         match &uit {
-            Some((eerder, door)) if eerder != waarde => {
+            Some((eerder, door)) if *eerder != waarde => {
                 return Err(format!(
                     "the UI spec: {door} and {naam} give different `{sleutel}`; keep one"
                 ));
             }
             Some(_) => {}
-            None => uit = Some((waarde.clone(), naam)),
+            None => uit = Some((waarde, naam)),
         }
     }
     Ok(uit.map(|(w, _)| w))
@@ -2552,6 +2608,38 @@ elements:
         assert_eq!(gelaagd.aanhef.as_deref(), Some("Algemeen."));
         let twee = lees("elements: [{id: UI1, intro: a}, {id: UI2, intro: b}]").unwrap_err();
         assert!(twee.contains("different `intro`"), "{twee}");
+    }
+
+    #[test]
+    fn an_element_may_ask_a_confirmation_before_a_decision() {
+        let aan = lees("elements: [{id: AWB3, element: besluit_nemen, confirm: true}]").unwrap();
+        assert_eq!(aan.bevestiging, Some(Bevestiging::default()));
+        let met = lees(
+            "elements: [{id: AWB3, confirm: {title: 'Zeker?', text: 'Over {naam}.', cancel: Terug}}]",
+        )
+        .unwrap();
+        assert_eq!(
+            met.bevestiging,
+            Some(Bevestiging {
+                title: Some("Zeker?".into()),
+                text: Some("Over {naam}.".into()),
+                confirm: None,
+                cancel: Some("Terug".into()),
+            })
+        );
+        // Without the key, or with `false`, a decision is recorded in one click.
+        assert_eq!(lees("elements: [{id: AWB3}]").unwrap().bevestiging, None);
+        assert_eq!(
+            lees("elements: [{id: AWB3, confirm: false}]")
+                .unwrap()
+                .bevestiging,
+            None
+        );
+        let verschreven = lees("elements: [{id: AWB3, confirm: {titel: x}}]").unwrap_err();
+        assert!(verschreven.contains("confirm"), "{verschreven}");
+        let twee =
+            lees("elements: [{id: A, confirm: true}, {id: B, confirm: {title: x}}]").unwrap_err();
+        assert!(twee.contains("different `confirm`"), "{twee}");
     }
 
     #[test]
