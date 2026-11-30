@@ -230,7 +230,7 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
         regelrecht_auth::http_client(),
     )?;
     let service = Arc::new(service);
-    let secure = login.secure_cookie();
+    let secure = login.secure_cookie() || config.https;
     let mut state = AppState::new(
         Arc::clone(&service),
         config.mode,
@@ -303,7 +303,7 @@ fn build_front(
     if config.mode == Mode::Stable {
         return Err(StartupError::StableNeedsLogin);
     }
-    let secure = login.secure_cookie();
+    let secure = login.secure_cookie() || config.https;
     let state = FrontState::build(config, settings, login)?;
     let frontend = config.frontend.join(FRONT_SCREENS);
     let app = with_frontend(crate::organisatie::router(state.clone()), &frontend).layer(
@@ -541,6 +541,7 @@ mod tests {
             vlam: None,
             title: None,
             link: Default::default(),
+            https: false,
             role: Role::Process(None),
         }
     }

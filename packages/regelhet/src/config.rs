@@ -55,7 +55,8 @@
 //!   ([`crate::access::ROLE_PREFIX`]): the realm is shared with the editor,
 //!   so its default would let every account of the realm in.
 //! - `BASE_URL`: where the server is reached, for the redirect after a
-//!   login; required in stable mode.
+//!   login; required in stable mode. An `https://` one marks the session
+//!   cookie `Secure`, also with the test login.
 //! - `REGELHET_SUBJECT_CLAIM`: the claim of an applicant's account that
 //!   identifies them. Without it the case decides: the key of its login
 //!   (`inloggen.sleutel`, such as `kvk_nummer`), or else `bsn`. The login
@@ -428,6 +429,10 @@ pub struct Config {
     pub role: Role,
     /// The link with the servers of other cells of the case.
     pub link: LinkSettings,
+    /// Whether `BASE_URL` says the server is reached over HTTPS. The session
+    /// cookie is then `Secure`, also with the test login
+    /// ([`crate::login::Login::secure_cookie`]).
+    pub https: bool,
 }
 
 /// The server of another cell of the case, as `REGELHET_LINK_PEERS` names
@@ -745,6 +750,7 @@ impl Config {
             return Err(ConfigError::StableFsc4bOriginNeedsHttps);
         }
         let link = link_settings(mode, surface, &set)?;
+        let https = set("BASE_URL").is_some_and(|u| u.trim().starts_with("https://"));
         let role = crate::organisatie::settings::role(mode, surface, &set)?;
         if let Role::Organisation(_) = role {
             if store != StoreChoice::Memory {
@@ -780,6 +786,7 @@ impl Config {
             title,
             link,
             role,
+            https,
         })
     }
 }
@@ -1477,6 +1484,16 @@ mod tests {
             error(&[test, &[("KEYCLOAK_REALM", "voorbeeld")]]),
             ConfigError::PartialOidc("KEYCLOAK_REALM")
         );
+    }
+
+    #[test]
+    fn an_https_base_url_marks_the_server_as_reached_over_https() {
+        let test: Pairs = &[("REGELHET_MODE", "test")];
+        assert!(!Config::from_env(env(&[test])).unwrap().https);
+        let https: Pairs = &[("BASE_URL", "https://regelhet.example.org")];
+        assert!(Config::from_env(env(&[test, https])).unwrap().https);
+        let http: Pairs = &[("BASE_URL", "http://localhost:7180")];
+        assert!(!Config::from_env(env(&[test, http])).unwrap().https);
     }
 
     #[test]

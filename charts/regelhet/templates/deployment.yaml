@@ -217,11 +217,13 @@ spec:
                   key: {{ $client.secretKey }}
             - name: OIDC_REQUIRED_ROLE
               value: {{ .Values.oidc.requiredRole | quote }}
+            {{- end }}
             # Keycloak sends the browser back to <BASE_URL>/auth/callback, so
-            # this must be the host the instance's client allows.
+            # this must be the host the instance's client allows. With the
+            # test login too: an https:// BASE_URL marks the session cookie
+            # Secure.
             - name: BASE_URL
               value: {{ printf "https://%s" $inst.host | quote }}
-            {{- end }}
             {{- if $front }}
             # The front of an organisation: no case, the registered processes
             # and the key it signs its statements with instead.

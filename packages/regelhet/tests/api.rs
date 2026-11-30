@@ -452,6 +452,29 @@ async fn the_account_form_of_the_test_login_takes_no_bsn_outside_the_test_range(
 }
 
 #[tokio::test]
+async fn the_test_login_cookie_is_secure_behind_an_https_base_url() {
+    let cookie = |app: Router| async move {
+        let body = json!({ "sub": "admin-1", "rollen": ["regelhet-admin"] });
+        let request = Request::post("/auth/testlogin")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        response.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .to_owned()
+    };
+    // On a developer's machine over plain HTTP the cookie must work.
+    assert!(!cookie(server().await).await.contains("Secure"));
+    let mut c = config(Mode::Test);
+    c.https = true;
+    let behind_https = app::build_with(&c, Login::TestLogin).await.unwrap();
+    assert!(cookie(behind_https).await.contains("Secure"));
+}
+
+#[tokio::test]
 async fn a_failed_return_from_keycloak_lands_on_the_login_screen_with_a_reason() {
     // Keycloak sends an error back, or a callback comes without the login
     // that started it: the app's own screen says so, it does not loop back.

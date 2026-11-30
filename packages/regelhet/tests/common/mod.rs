@@ -62,6 +62,7 @@ pub fn config_on(mode: Mode, surface: Surface) -> Config {
         vlam: None,
         title: None,
         link: Default::default(),
+        https: false,
         role: regelrecht_regelhet::config::Role::Process(None),
     }
 }

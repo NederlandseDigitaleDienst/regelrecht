@@ -303,9 +303,11 @@ impl Login {
         }
     }
 
-    /// Whether the session cookie is marked `Secure`: always, except where
-    /// the server is reached over plain HTTP, the test login on a developer's
-    /// machine or an `http://` `BASE_URL`.
+    /// Whether the login alone marks the session cookie `Secure`: OIDC
+    /// always, except behind an `http://` `BASE_URL`; the test login not,
+    /// for a developer's machine over plain HTTP. The server also marks it
+    /// when `BASE_URL` is `https://` ([`crate::config::Config::https`]), so
+    /// the test login behind HTTPS gets a `Secure` cookie too.
     pub fn secure_cookie(&self) -> bool {
         match self {
             Self::Oidc(o) => !o
