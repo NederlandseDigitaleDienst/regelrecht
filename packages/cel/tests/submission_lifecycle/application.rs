@@ -118,6 +118,13 @@ fn a_field_the_law_does_not_ask_is_refused() {
             .is_some_and(|m| m.contains("does not ask 'bestemming'")),
         "{e}"
     );
+    // Structured, with the kind of submission it was given in.
+    let Error::Geweigerd(w) = &e else {
+        panic!("{e}");
+    };
+    assert_eq!(w.soort, regelrecht_cel::Weigeringsoort::NietGevraagd);
+    assert_eq!(w.veld, "bestemming");
+    assert_eq!(w.indiening.as_deref(), Some("AANVRAAG"));
     assert!(cell.grams().is_empty());
 }
 
