@@ -101,7 +101,7 @@ jobs:
               echo "the chart runs ${CURRENT}, which is later than ${SHA}; leaving it"; exit 0
             fi
             sed -i "s|^  ref: .*/regelrecht/burgerapp:[0-9a-f]\{40\}\$|  ref: ${NEW}|" "$VALUES"
-            git commit -q -am "chore(dev): burgerapp-image ${SHORT} in de chart"
+            git commit -q -am "chore(dev): burgerapp-image ${SHORT} in de chart [skip ci]"
             if git push -q origin HEAD:main; then
               echo "the chart now runs ${SHORT}"; exit 0
             fi

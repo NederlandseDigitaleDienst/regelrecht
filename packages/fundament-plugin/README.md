@@ -233,24 +233,29 @@ Deleting a RegelHet deletes its `HelmRelease` through the owner reference,
 and helm-controller uninstalls the release. The chart marks its CloudNativePG
 `Cluster` with `helm.sh/resource-policy: keep`, so the uninstall leaves it,
 its PVCs and every chronicle of the RegelHet in the namespace. The same holds
-for the database of its Keycloak, with every account in it. A new RegelHet of
-the same name takes both up again. To remove the data for good, delete the
-`Cluster` objects by hand:
-`kubectl -n <namespace> delete clusters.postgresql.cnpg.io <name>-db <name>-keycloak-db`
-(the names follow the chart's `regelhet.dbCluster`; `kubectl get clusters`
-lists them). The detail page in the console and the last step of the wizard
-say this.
+for the database of its Keycloak, with every account in it, and for the
+Secret `<name>-keycloak` that the Job of the chart makes outside Helm: the
+realm in that database holds its client secrets and admin password, so the
+two only work together.
+
+A new RegelHet of the same name therefore does not start empty. It takes up
+the old chronicles, even with another case, and the old Keycloak with its
+accounts. To start fresh, or to remove the data for good, delete them by hand
+before you make the RegelHet again:
+
+```sh
+kubectl -n <namespace> delete clusters.postgresql.cnpg.io <name>-db <name>-keycloak-db
+kubectl -n <namespace> delete secret <name>-keycloak
+```
+
+The detail page in the console and the last step of the wizard say this.
 
 Backups are off. The chart takes CloudNativePG's backup configuration in
 `database.backup.spec` and a schedule in `database.backup.schedule`, but they
 need an object store, which a Fundament cluster does not offer yet, and the
-plugin sets neither. The Job of the chart makes the Secret `<name>-keycloak` with
-the passwords outside Helm, so that a reinstall keeps them; nothing owns it.
-Once the RegelHet is gone, the plugin deletes that Secret itself, if it
-still carries the chart's labels for that release. It does this on the delete
-event, without a finalizer: a RegelHet with a finalizer that outlives the
-plugin could no longer be deleted. A delete the plugin misses, because its pod
-was down, leaves the Secret behind.
+plugin sets neither. `database.backup.spec` is the Cluster's `spec.backup` as
+it is; CloudNativePG 1.26 and later prefer the Barman Cloud plugin over the
+`barmanObjectStore` written there.
 
 The Secrets `<name>-burger-tls`, `<name>-backoffice-tls` and, in stable mode,
 `<name>-keycloak-tls` stay: cert-manager made them and leaves them when the
@@ -705,9 +710,10 @@ sees only a Secret it asks for by name:
 - `create` is for the wizard, which makes the Secret with the token of a
   private repository. A console page acts with the rights the user and the
   plugin share, so the plugin must hold every right a page uses.
-- `get` and `delete` are for one Secret per deleted RegelHet: the plugin
-  reads `<name>-keycloak` and deletes it when it carries the chart's labels
-  for that release. And for the token Secret after a snapshot: the plugin
+- `get` and `delete` are for one Secret per deleted Organisatie: the plugin
+  reads `<name>-organisatie`, the signing key of its front, and deletes it
+  when it carries the chart's labels for that release. And for the token
+  Secret after a snapshot: the plugin
   reads it, and deletes it only with the annotation
   `regelhet.regelrecht.nl/delete-after-snapshot: "true"`. The names are not
   known in advance, so `resourceNames` cannot narrow this.

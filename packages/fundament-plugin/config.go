@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -59,8 +60,9 @@ var gitRefPattern = regexp.MustCompile(`^[A-Za-z0-9._/][A-Za-z0-9._/-]*$`)
 var imageRepositoryPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)+$`)
 
 func (c pluginConfig) validate() error {
-	if err := validateHTTPS("CHART_REPO", c.ChartRepo); err != nil {
-		return err
+	// The chart's GitRepository gets no secretRef: the repository is public.
+	if u, err := url.Parse(c.ChartRepo); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return errors.New("CHART_REPO must be a public repository as an https:// URL without credentials")
 	}
 	if err := validateRef("CHART_REF", c.ChartRef); err != nil {
 		return err

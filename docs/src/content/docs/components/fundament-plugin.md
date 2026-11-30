@@ -90,7 +90,7 @@ A procedure goes from the wizard to pods in this order: the `RegelHet` object, t
 - **The token.** If the Secret carries `regelhet.regelrecht.nl/delete-after-snapshot: "true"`, the plugin deletes it after the copy. A later new snapshot needs a new Secret with the same name.
 - **GitRepository `<name>-chart`.** Fetches `charts/regelhet` from `CHART_REPO`, at `CHART_REF`. With a `version` the chart comes from that commit, so chart and image match.
 - **HelmRelease `<name>`.** Installs the chart with the values from `chartValues`. Interval 10 minutes, timeout 3 minutes, three remediation retries on install and on upgrade.
-- **Ownership.** Everything carries an owner reference to the `RegelHet`. Deleting the procedure lets Flux remove the release. The CloudNativePG databases stay (`helm.sh/resource-policy: keep`), and a new procedure of the same name takes them up again; delete them by hand to remove the data. The Keycloak Secret of stable mode is deleted by the plugin itself.
+- **Ownership.** Everything carries an owner reference to the `RegelHet`. Deleting the procedure lets Flux remove the release. The CloudNativePG databases stay (`helm.sh/resource-policy: keep`), and so does the Keycloak Secret of stable mode, whose passwords the kept Keycloak database holds. A new procedure of the same name takes them up again and does not start empty; delete the Clusters and the Secret by hand to start fresh or to remove the data.
 
 An organisatie adds a release of its own. An external party is a procedure of its own with `spec.partij`: the executor finds it, lists it in `status.parties` and names it as a peer of the link in its release. Both are described in the README.
 

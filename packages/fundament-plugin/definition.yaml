@@ -134,12 +134,10 @@ spec:
         verbs: [get, list, watch]
       # Secrets, without list or watch, so the plugin can see no Secret it
       # does not name. create: the wizard makes the Secret with the token of
-      # a private case repository. get and delete: after a RegelHet is
-      # deleted, the plugin reads <name>-keycloak, the Secret the chart's Job
-      # generated for its Keycloak, and deletes it when it carries the
-      # chart's labels for that release (controller.go,
-      # deleteKeycloakSecret). The same for <name>-organisatie, the signing
-      # key of the front of a deleted Organisatie (organisatie.go). After a
+      # a private case repository. get and delete: after an Organisatie is
+      # deleted, the plugin reads <name>-organisatie, the signing key of its
+      # front, and deletes it when it carries the chart's labels for that
+      # release (organisatie.go, deleteChartSecret). After a
       # snapshot of the case it reads the token Secret of
       # credentialsSecretRef, and deletes it when it is annotated
       # regelhet.regelrecht.nl/delete-after-snapshot: "true" (snapshot.go,

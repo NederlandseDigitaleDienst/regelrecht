@@ -22,7 +22,8 @@ metadata:
     app.kubernetes.io/component: database
 spec:
   schedule: {{ . | quote }}
-  backupOwnerReference: self
+  # The Backup records live as long as the kept Cluster.
+  backupOwnerReference: cluster
   cluster:
     name: {{ include "regelhet.dbCluster" $ }}
 {{- end }}

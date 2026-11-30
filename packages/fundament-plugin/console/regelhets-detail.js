@@ -120,7 +120,7 @@ function show(item) {
     <nldd-spacer size="24"></nldd-spacer>
     ${deleteSectionHtml(
       name,
-      'Verwijderen haalt de procedure en de schermen weg. De database met alle kronieken blijft in de namespace staan, en een nieuwe procedure met dezelfde naam neemt hem weer op. Wie de data ook kwijt wil, verwijdert het CloudNativePG-cluster met de hand. Er is geen back-up.',
+      'Verwijderen haalt de procedure en de schermen weg. De databases met alle kronieken en accounts blijven in de namespace staan, en een nieuwe procedure met dezelfde naam begint niet leeg maar neemt ze weer op. Wie de data ook kwijt wil, verwijdert de CloudNativePG-clusters en het Keycloak-Secret met de hand. Er is geen back-up.',
       'Procedure verwijderen',
     )}`;
   wireDelete(content, { resource: REGELHET_RESOURCE, name, namespace });

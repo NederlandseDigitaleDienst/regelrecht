@@ -144,9 +144,11 @@ func (r *RegelHetReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		if !apierrors.IsNotFound(err) {
 			return ctrl.Result{}, err
 		}
-		// Gone: the garbage collector removes what it owned, and the
-		// plugin the one thing nobody owns, the Keycloak Secret.
-		return ctrl.Result{}, r.deleteKeycloakSecret(ctx, req.NamespacedName)
+		// Gone: the garbage collector removes what it owned. The Keycloak
+		// Secret stays, like the databases the chart keeps: a new RegelHet
+		// of this name takes up the Keycloak database, whose realm holds
+		// the client secrets and the admin password of that Secret.
+		return ctrl.Result{}, nil
 	}
 	if !w.DeletionTimestamp.IsZero() {
 		return ctrl.Result{}, nil
@@ -414,31 +416,6 @@ func releaseCondition(ctx context.Context, reader client.Reader, owner client.Ob
 // source has no chart at the path: "HelmChart ... is not ready: invalid
 // chart reference: stat .../charts/regelhet: no such file or directory".
 const chartMissingMarker = "invalid chart reference"
-
-// deleteKeycloakSecret deletes the Secret the chart generated for the
-// Keycloak of the RegelHet key, after that RegelHet is gone. The Job of
-// the chart makes it outside Helm, so that a reinstall keeps its passwords,
-// and nothing else removes it. Only a Secret with the chart's labels for this
-// release is deleted, and only the one that was read (its UID): a Secret of
-// the same name that someone made by hand stays.
-//
-// Best effort, without a finalizer: a RegelHet with a finalizer that
-// outlives the plugin can no longer be deleted. A delete the plugin misses,
-// because its pod was down, leaves the Secret behind.
-func (r *RegelHetReconciler) deleteKeycloakSecret(ctx context.Context, key client.ObjectKey) error {
-	if r.Uncached == nil {
-		return nil
-	}
-	// The pods of an Organisatie of this name map here too; its release is
-	// not ours to clean up after.
-	var o v1alpha1.Organisatie
-	if err := r.Client.Get(ctx, key, &o); err == nil {
-		return nil
-	} else if !apierrors.IsNotFound(err) {
-		return fmt.Errorf("read Organisatie %s: %w", key, err)
-	}
-	return deleteChartSecret(ctx, r.Uncached, r.Client, key, "keycloak")
-}
 
 // deleteChartSecret deletes the Secret <release>-<component> that the Job of
 // the chart generated for the release key, once its object is gone. Only a

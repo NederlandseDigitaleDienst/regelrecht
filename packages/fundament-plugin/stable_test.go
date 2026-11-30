@@ -156,42 +156,27 @@ func TestStableModeNeedsProductionCertificates(t *testing.T) {
 	assert.Equal(t, reasonStableNeedsProductionCerts, ready.Reason)
 }
 
-// After a RegelHet is deleted, the plugin deletes the Secret the chart
-// generated for its Keycloak; a Secret of that name without the chart's
-// labels for that release stays.
-func TestDeletingARegelHetDeletesItsKeycloakSecret(t *testing.T) {
+// After a RegelHet is deleted its Keycloak Secret stays, like the Keycloak
+// database the chart keeps: a new RegelHet of the same name needs the
+// passwords that database's realm holds.
+func TestDeletingARegelHetKeepsItsKeycloakSecret(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	secret := func(name, release string) *corev1.Secret {
-		return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
-			Name: name, Namespace: testNamespace, UID: types.UID("uid-" + name),
-			Labels: map[string]string{appLabel: appName, instanceLabel: release, componentLabel: "keycloak"},
-		}}
-	}
-	gone := secret("weg-keycloak", "weg")
-	handMade := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "zelf-keycloak", Namespace: testNamespace}}
-	stays := stable(newRegelHet("blijft", "blijft"), false)
-	staysSecret := secret("blijft-keycloak", "blijft")
-	r := newReconciler(t, gone, handMade, stays, staysSecret)
-	r.Config.ACME = acmeProduction
-
-	for _, name := range []string{"weg", "zelf", "nooit-geweest"} {
-		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKey{Namespace: testNamespace, Name: name}})
-		require.NoError(t, err, name)
-	}
-	reconcileOnce(t, r, stays)
-
+	gone := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
+		Name: "weg-keycloak", Namespace: testNamespace, UID: types.UID("uid-weg-keycloak"),
+		Labels: map[string]string{appLabel: appName, instanceLabel: "weg", componentLabel: "keycloak"},
+	}}
+	r := newReconciler(t, gone)
+	_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKey{Namespace: testNamespace, Name: "weg"}})
+	require.NoError(t, err)
 	var s corev1.Secret
-	err := r.Client.Get(ctx, client.ObjectKeyFromObject(gone), &s)
-	assert.True(t, apierrors.IsNotFound(err), "the Keycloak Secret of a deleted RegelHet goes")
-	require.NoError(t, r.Client.Get(ctx, client.ObjectKeyFromObject(handMade), &s), "a Secret without the chart's labels stays")
-	require.NoError(t, r.Client.Get(ctx, client.ObjectKeyFromObject(staysSecret), &s), "the Secret of a RegelHet that exists stays")
+	require.NoError(t, r.Client.Get(ctx, client.ObjectKeyFromObject(gone), &s))
 }
 
 // The chart's Job labels its Secrets regelhet since the rename, and a Secret
-// made before carries wetsproces until the Job runs again: the plugin
-// deletes either.
-func TestTheKeycloakSecretGoesUnderEitherNameOfTheApp(t *testing.T) {
+// made before carries wetsproces until the Job runs again: deleteChartSecret
+// deletes either, and nothing of another app.
+func TestAChartSecretGoesUnderEitherNameOfTheApp(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	secret := func(name, release, app string) *corev1.Secret {
@@ -205,8 +190,8 @@ func TestTheKeycloakSecretGoesUnderEitherNameOfTheApp(t *testing.T) {
 	other := secret("ander-keycloak", "ander", "iets-anders")
 	r := newReconciler(t, renamed, older, other)
 	for _, name := range []string{"nieuw", "oud", "ander"} {
-		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKey{Namespace: testNamespace, Name: name}})
-		require.NoError(t, err, name)
+		key := client.ObjectKey{Namespace: testNamespace, Name: name}
+		require.NoError(t, deleteChartSecret(ctx, r.Client, r.Client, key, "keycloak"), name)
 	}
 	var s corev1.Secret
 	assert.True(t, apierrors.IsNotFound(r.Client.Get(ctx, client.ObjectKeyFromObject(renamed), &s)), "labelled regelhet")
