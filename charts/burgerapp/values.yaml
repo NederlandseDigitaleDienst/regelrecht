@@ -6,9 +6,11 @@ host: ''
 
 image:
   # Built from main by .forgejo/workflows/burgerapp-image.yml, as :main and
-  # :<commit>. Pin a commit tag for a deployment that should not move.
-  ref: code.digitaledienst.overheid.nl/regelrecht/burgerapp:main
-  pullPolicy: Always
+  # :<commit>. The chart runs a commit tag, which that workflow moves to each
+  # new build of main, so a deployment runs what the chart names and nothing
+  # moves under it.
+  ref: code.digitaledienst.overheid.nl/regelrecht/burgerapp:eb77cdffe258baa930d9438bfa34fffb731218da
+  pullPolicy: IfNotPresent
 
 # The RegelHets the app lists, served as regelhets.json. Each needs an id
 # (a-z, 0-9, -), a name, its public https address, and the OIN of its

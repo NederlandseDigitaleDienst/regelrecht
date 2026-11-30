@@ -1638,6 +1638,9 @@ jobs:
           out="$(helm template burgerapp "$C" $L)"
           printf '%s' "$out" | grep -q 'value: "https://burger.regelhet.example.org"'
           printf '%s' "$out" | grep -q 'hostname: burgerapp.example.org'
+          # The chart names one build, never a moving tag.
+          printf '%s' "$out" | grep -Eq 'image: [^ ]+/burgerapp:[0-9a-f]{40}$'
+          printf '%s' "$out" | grep -q 'imagePullPolicy: IfNotPresent'
           # An address without TLS is refused, so the CSP never allows one.
           if helm template burgerapp "$C" --set domain=example.org --set regelhets[0].id=p \
             --set regelhets[0].naam=P --set regelhets[0].adres=http://p.example.org > /dev/null 2>&1; then

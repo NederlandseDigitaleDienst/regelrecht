@@ -60,7 +60,7 @@ The app is then at `http://localhost:7150/burger.html`. Its list is `frontend-re
 
 ## Deployment
 
-`.forgejo/workflows/burgerapp-image.yml` builds `frontend-regelhet/burgerapp/Dockerfile` on every push to main and pushes `regelrecht/burgerapp` with the tags `main` and the commit. The chart in `charts/burgerapp/` runs it as one Deployment behind an HTTPS listener on the cluster's shared Gateway, at `burgerapp.<domain>`.
+`.forgejo/workflows/burgerapp-image.yml` builds `frontend-regelhet/burgerapp/Dockerfile` on every push to main and pushes `regelrecht/burgerapp` with the tags `main` and the commit. It then writes the commit tag into `charts/burgerapp/values.yaml` and commits that to main, so the chart always names one build and never a moving tag; the pull policy is `IfNotPresent`. The chart in `charts/burgerapp/` runs it as one Deployment behind an HTTPS listener on the cluster's shared Gateway, at `burgerapp.<domain>`.
 
 The chart takes the list under `regelhets` and serves it as `regelhets.json`. It also sets the CSP's `connect-src` to the origins of those RegelHets, so the browser can reach them and nothing else. It refuses an address without TLS. Each RegelHet on the list must name the app's origin in `REGELHET_FSC4B_ORIGINS`, or the browser blocks its answers.
 
