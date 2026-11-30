@@ -43,9 +43,9 @@ const groepen = computed(() =>
 /** What is already known, in the order of the UI spec, under the questions. */
 const bekendeVelden = computed(() => geordend(props.velden.filter((v) => v.systeem), props.volgorde).flatMap((g) => g.velden));
 
-/** Whether this field draws a bare checkbox: a plain yes or no, with no help under it. */
+/** Whether this field draws a bare checkbox: a plain yes or no (or one the UI spec asks as a checkbox), with no help under it and not required. */
 const isVinkje = (v: Formulierveld) =>
-  !v.systeem && v.veld.type === 'boolean' && !props.oordeel && !v.veld.mag_leeg && !v.help;
+  !v.systeem && v.veld.type === 'boolean' && !props.oordeel && (!v.veld.mag_leeg || !!v.vinkje) && !v.help && !v.verplicht;
 // A heading whose every field is a bare checkbox is one question with several
 // answers, so it becomes a checkbox group inside an nldd-form-field: the field
 // carries the heading as the caption over the group, which is what a caption

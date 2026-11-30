@@ -47,6 +47,8 @@ export interface Veldtekst {
    * `decision`), the texts that go over the field's own there (`on_form`).
    */
   on_form?: Record<string, { label?: string; help?: string; when_true?: string; when_false?: string }>;
+  /** The input the form of a party draws (`widget`): `checkbox` makes a yes-or-no one checkbox, unchecked to start. */
+  widget?: string;
 }
 
 /** How the system fills a field of the application (`fill: {by: system}`): shared with the poc. */

@@ -44,6 +44,24 @@ describe('SpecFormulier', () => {
     expect(w.html()).not.toContain('Geheim');
   });
 
+  it('asks a yes or no as one checkbox where the UI spec says so (widget), with its help under it and unchecked', () => {
+    const w = teken({ ondertekend: { widget: 'checkbox', label: 'Ik onderteken', help: 'Zo verklaart u het.' } });
+    // The answer the law lets be empty is a checkbox now, not ja, nee or nothing.
+    expect(w.find('nldd-radio-button-group').exists()).toBe(false);
+    const vakjes = w.findAll('nldd-checkbox-field');
+    expect(vakjes.map((e) => e.attributes('label'))).toEqual(['Wil een vergunning', 'Ik onderteken']);
+    expect(vakjes[1]!.attributes('checked')).toBe('false');
+    expect(vakjes[1]!.element.closest('nldd-form-field')?.querySelector('nldd-form-field-help-text')?.textContent).toContain('Zo verklaart u het.');
+  });
+
+  it('requires a checkbox the UI spec requires: the browser does not submit it unchecked', () => {
+    const { invullen } = aanvraagformulier(vorm, { wil_een_vergunning: { label: 'Ik verklaar' } }, '999990019', [], {}, ['wil_een_vergunning']);
+    const w = mount(SpecFormulier, { props: { velden: invullen, waarden: {} } });
+    const vakje = w.findAll('nldd-checkbox-field').find((e) => e.attributes('label') === 'Ik verklaar')!;
+    expect(vakje.attributes('required')).toBeDefined();
+    expect(vakje.element.closest('nldd-form-field')?.querySelector('nldd-validation-list')).not.toBeNull();
+  });
+
   it('names the answers of a judgement as the UI spec words them, and else yes and no', () => {
     const { invullen } = aanvraagformulier(vorm, { ondertekend: { when_true: 'Ondertekend', when_false: 'Niet ondertekend' } }, '999990019');
     const w = mount(SpecFormulier, { props: { velden: invullen, waarden: {}, oordeel: true } });

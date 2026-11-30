@@ -23,6 +23,12 @@ export interface Schermveld {
   nee?: string;
   /** The lines its input shows (`lines`), where the UI spec gives them. */
   regels?: number;
+  /**
+   * A yes-or-no the form of a party asks as one checkbox (`widget:
+   * checkbox`), also where the law lets it be empty and with a help line
+   * under it. Unchecked to start, whatever a source prefills; unchecked is no.
+   */
+  vinkje?: boolean;
 }
 
 /**
@@ -48,6 +54,7 @@ export function schermveld(veld: Veld, teksten: Vormen['teksten'] = {}, stuk = f
     ja: tekst.when_true,
     nee: tekst.when_false,
     regels: eigen.lines,
+    ...(eigen.widget === 'checkbox' && veld.type === 'boolean' ? { vinkje: true } : {}),
   };
 }
 
@@ -312,8 +319,9 @@ export function aanvraagformulier(
     const veld: Formulierveld = schermveld(v, teksten, false, ['application', vorm.basis]);
     const voor = voorgevuld[v.naam];
     // A prefill with a value shows as known, read-only with its source, until
-    // the applicant chooses to change it (UI pattern edit-in-a-sheet).
-    if (!hoe && voor && voor.waarde != null && !bewerkt.has(v.naam)) {
+    // the applicant chooses to change it (UI pattern edit-in-a-sheet). Not a
+    // checkbox: a statement is made by checking it, never by a prefill.
+    if (!hoe && voor && voor.waarde != null && !bewerkt.has(v.naam) && !veld.vinkje) {
       const bron = voor.bron ? ` uit ${artikelNaam(artikelVan(voor.bron))}` : '';
       return { ...veld, systeem: { waarde: voor.waarde, herkomst: `Vooringevuld${bron}; u kunt het aanpassen.`, aanpasbaar: true } };
     }
@@ -363,11 +371,15 @@ export function zichtbaar(naam: string, voorwaarden: Vormen['voorwaarden'] = {},
   return JSON.stringify(waarde) === JSON.stringify(v.equals ?? null) && zichtbaar(v.field, voorwaarden, waarden, [...gezien, naam]);
 }
 
-/** What the form starts with besides its empty fields: the value of every prefill (`voorgevuld`). */
-export const voorgevuldeWaarden = (vorm: Indieningsvorm | undefined): Record<string, unknown> =>
+/**
+ * What the form starts with besides its empty fields: the value of every
+ * prefill (`voorgevuld`), but for a checkbox (`widget: checkbox` in
+ * `teksten`), which starts unchecked whatever a source gives.
+ */
+export const voorgevuldeWaarden = (vorm: Indieningsvorm | undefined, teksten: Vormen['teksten'] = {}): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries(vorm?.voorgevuld ?? {})
-      .filter(([, v]) => v.waarde != null)
+      .filter(([naam, v]) => v.waarde != null && teksten?.[naam]?.widget !== 'checkbox')
       .map(([naam, v]) => [naam, v.waarde]),
   );
 
@@ -379,13 +391,13 @@ export const tegenBesluitVelden = (
 ): Schermveld[] => tegenBesluit(vorm.velden, besluit).map((v) => schermveld(v, teksten, false, ['application', vorm.basis]));
 
 /**
- * What a form starts with: a yes-or-no the law requires starts at no, as an
- * untouched checkbox shows it. Every other field starts empty, and one the law
- * lets be empty may stay so.
+ * What a form starts with: a yes-or-no the law requires, or one the UI spec
+ * asks as a checkbox, starts at no, as an untouched checkbox shows it. Every
+ * other field starts empty, and one the law lets be empty may stay so.
  */
 export function beginwaarden(velden: Schermveld[]): Record<string, unknown> {
   return Object.fromEntries(
-    velden.filter((s) => s.veld.type === 'boolean' && !s.veld.mag_leeg).map((s) => [s.veld.naam, false]),
+    velden.filter((s) => s.veld.type === 'boolean' && (!s.veld.mag_leeg || s.vinkje)).map((s) => [s.veld.naam, false]),
   );
 }
 

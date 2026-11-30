@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, stukWaarde, tegenBesluitVelden } from './formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, stukWaarde, tegenBesluitVelden, voorgevuldeWaarden } from './formulier';
 import type { Casus, Gram, Indieningsvorm, Vormen } from './types';
 
 // A made-up application, not of any case: the form follows from what the
@@ -264,6 +264,31 @@ describe('een veld dat het scherm in delen vraagt', () => {
       aanvraagVelden(metAdres, { 'adres_aanvrager.straat_huisnummer': 'Wilgenlaan 12', 'adres_aanvrager.postcode': '  ' }, delen),
     ).toEqual({ adres_aanvrager: 'Wilgenlaan 12' });
     expect(aanvraagVelden(metAdres, { 'adres_aanvrager.woonplaats': '' }, delen)).toEqual({});
+  });
+});
+
+describe('a checkbox the UI spec chooses (widget)', () => {
+  const metBron: Indieningsvorm = {
+    ...vorm,
+    velden: [{ naam: 'bereikbaar', type: 'boolean', mag_leeg: true, basis: 'voorbeeldwet#3' }],
+    systeem: {},
+    voorgevuld: { bereikbaar: { waarde: true, bron: 'beleid#5#bereikbaar' } },
+  };
+  const teksten = { bereikbaar: { widget: 'checkbox' } };
+
+  it('starts unchecked, also where the law lets it be empty and a source prefills it yes', () => {
+    const f = aanvraagformulier(metBron, teksten);
+    // A question, not something already known: a statement is made by checking it.
+    expect(f.invullen.map((v) => [v.veld.naam, v.vinkje, v.systeem])).toEqual([['bereikbaar', true, undefined]]);
+    expect(beginwaarden(f.invullen)).toEqual({ bereikbaar: false });
+    expect(voorgevuldeWaarden(metBron, teksten)).toEqual({});
+    // Without the key the prefill stands, as before.
+    expect(voorgevuldeWaarden(metBron)).toEqual({ bereikbaar: true });
+    expect(aanvraagformulier(metBron).invullen).toEqual([]);
+  });
+
+  it('sends no when left unchecked', () => {
+    expect(aanvraagVelden(metBron, { bereikbaar: false })).toEqual({ bereikbaar: false });
   });
 });
 

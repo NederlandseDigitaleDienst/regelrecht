@@ -5,7 +5,8 @@
 // words the answers (`when_true`, `when_false`), the choices say them, so a
 // decider scanning the findings reads the answer without the question:
 // "Onderzoek nodig" rather than "Nee". An empty judgement is "Niet
-// beoordeeld". Every other field
+// beoordeeld". A yes or no the UI spec asks as a checkbox (`widget:
+// checkbox`) is one, on the form of a party. Every other field
 // is the shared VeldInvoer of the chronolexografie poc.
 import OordeelKeuze from '@regelrecht/frontend-shared/components/chronolex/OordeelKeuze.vue';
 import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInvoer.vue';
@@ -17,7 +18,9 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ 'update:modelValue': [waarde: unknown] }>();
 
-const keuze = () => props.veld.veld.type === 'boolean' && (props.oordeel || !!props.veld.veld.mag_leeg);
+// A checkbox the UI spec chooses (`widget: checkbox`) holds on the form of a
+// party, also where the law lets the answer be empty; a judgement keeps its three.
+const keuze = () => props.veld.veld.type === 'boolean' && (props.oordeel || (!!props.veld.veld.mag_leeg && !props.veld.vinkje));
 const alsKeuze = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
 </script>
 

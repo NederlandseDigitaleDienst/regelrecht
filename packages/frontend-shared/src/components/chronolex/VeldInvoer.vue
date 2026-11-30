@@ -14,7 +14,8 @@
 // the field goes by its name in the regelwerk. `help` is a line under it.
 // A field the screen requires (`verplicht`) loses its "Optioneel" badge where
 // the law lets it be empty, and the form refuses to submit it empty; the
-// validation list under it then says so, as the browser judges it.
+// validation list under it then says so, as the browser judges it. A
+// checkbox it requires has to be checked.
 // `regels` makes a text field a multi-line one with that many lines, for an
 // answer of a few sentences (`lines` in the UI spec).
 // Shared by the chronolexografie poc and RegelHet.
@@ -102,14 +103,16 @@ const aan = (e: Event): boolean => Boolean((e as CustomEvent<{ checked?: unknown
     :label="label"
     @update:model-value="emit('update:modelValue', $event)"
   />
-  <nldd-form-field v-else-if="veld.type === 'boolean' && onder">
+  <nldd-form-field v-else-if="veld.type === 'boolean' && (onder || verplicht)">
     <nldd-checkbox-field
       :label="naam"
       :checked="modelValue === true"
+      :required="verplicht || undefined"
       :disabled="alleenLezen || undefined"
       @change="zet(aan($event))"
     ></nldd-checkbox-field>
-    <nldd-form-field-help-text>{{ onder }}</nldd-form-field-help-text>
+    <nldd-validation-list v-if="verplicht"></nldd-validation-list>
+    <nldd-form-field-help-text v-if="onder">{{ onder }}</nldd-form-field-help-text>
   </nldd-form-field>
   <nldd-checkbox-field
     v-else-if="veld.type === 'boolean'"

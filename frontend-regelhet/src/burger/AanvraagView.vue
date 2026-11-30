@@ -163,7 +163,7 @@ async function begin() {
   sleutel = nieuweSleutel();
   await laad();
   bewerkt.value = new Set();
-  waarden.value = formulier.value ? { ...beginwaarden(formulier.value.invullen), ...voorgevuldeWaarden(vorm.value) } : {};
+  waarden.value = formulier.value ? { ...beginwaarden(formulier.value.invullen), ...voorgevuldeWaarden(vorm.value, vormen.value?.teksten) } : {};
 }
 
 // The sheet stays in the DOM so it animates; it loads the form when it opens,

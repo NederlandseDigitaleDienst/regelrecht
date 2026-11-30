@@ -72,6 +72,11 @@
 //! alone. The same field may be a statement of the applicant on the
 //! application and a finding of the authority on a decision.
 //!
+//! A yes-or-no of the applicant may carry `widget: checkbox`: the form draws
+//! one checkbox for it, also where the law lets it be empty and with a help
+//! line under it, unchecked to start with whatever a source prefills, and
+//! unchecked it sends no ([`Veldtekst::widget`]).
+//!
 //! A field the applicant types may carry `required: true`: the form does not
 //! submit without it. That is the screen's own demand, not the law's. A law
 //! that lets a field be empty does so because a submission can be incomplete
@@ -332,6 +337,8 @@ struct Field {
     /// Texts of the field on one form or one kind of form, over its own
     /// ([`Formuliertekst`]).
     on_form: Option<BTreeMap<String, Formuliertekst>>,
+    /// The input a form draws for the field ([`Veldtekst::widget`]).
+    widget: Option<String>,
 }
 
 /// How one form, or one kind of form, names a field where that differs from
@@ -580,6 +587,13 @@ pub struct Veldtekst {
     /// (`on_form`, [`Formuliertekst`]).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub on_form: BTreeMap<String, Formuliertekst>,
+    /// The input the form of a party draws for the field (`widget`), where
+    /// the UI spec chooses it: `checkbox` makes a yes-or-no one checkbox,
+    /// also when the law lets it be empty and with a help line under it. It
+    /// starts unchecked, also where a source prefills it, and unchecked sends
+    /// no. A finding of the authority keeps its three answers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub widget: Option<String>,
 }
 
 /// How a screen that shows a recorded submission names a field, where that
@@ -1472,6 +1486,8 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
     let mut weggelaten: BTreeSet<String> = BTreeSet::new();
     // Per field the number of lines, and the element that gave it.
     let mut regels: BTreeMap<String, (u8, String)> = BTreeMap::new();
+    // Per field the input the form draws, and the element that gave it.
+    let mut invoer: BTreeMap<String, (String, String)> = BTreeMap::new();
     // Per field and form the texts there, and the element that gave them.
     let mut per_formulier: BTreeMap<(String, String), (Formuliertekst, String)> = BTreeMap::new();
     for (i, element) in elements.iter().enumerate() {
@@ -1503,6 +1519,7 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
                 && !weg
                 && field.lines.is_none()
                 && field.on_form.is_none()
+                && field.widget.is_none()
             {
                 continue;
             }
@@ -1516,6 +1533,24 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
             }
             if weg {
                 weggelaten.insert(veld.to_string());
+            }
+            if let Some(w) = &field.widget {
+                if w != "checkbox" {
+                    return Err(format!(
+                        "the UI spec: {naam} gives '{veld}' `widget: {w}`; the form knows `checkbox`"
+                    ));
+                }
+                match invoer.get(veld) {
+                    Some((eerder, door)) if eerder != w => {
+                        return Err(format!(
+                            "the UI spec: {door} and {naam} give '{veld}' a different `widget`"
+                        ));
+                    }
+                    Some(_) => {}
+                    None => {
+                        invoer.insert(veld.to_string(), (w.clone(), naam.clone()));
+                    }
+                }
             }
             for (formulier, tekst) in field.on_form.iter().flatten() {
                 let artikel = formulier
@@ -1597,6 +1632,9 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
             .record
             .get_or_insert_default()
             .summary = true;
+    }
+    for (veld, (w, _)) in invoer {
+        uit.entry(veld).or_default().widget = Some(w);
     }
     for ((veld, formulier), (tekst, _)) in per_formulier {
         uit.entry(veld)
@@ -2931,6 +2969,32 @@ elements:
         )
         .unwrap_err();
         assert!(e.contains("different texts `on_form` 'decision'"), "{e}");
+    }
+
+    #[test]
+    fn a_yes_or_no_of_the_applicant_may_be_a_checkbox() {
+        let spec = lees(
+            "
+elements:
+  - id: UI1
+    fields:
+      - {name: bereikbaar, widget: checkbox, help: Hulp}
+      - {name: verklaring, widget: checkbox, required: true}
+      - {name: naam}
+",
+        )
+        .unwrap();
+        assert_eq!(
+            spec.teksten["bereikbaar"].widget.as_deref(),
+            Some("checkbox")
+        );
+        assert_eq!(
+            spec.teksten["verklaring"].widget.as_deref(),
+            Some("checkbox")
+        );
+        assert!(!spec.teksten.contains_key("naam"));
+        let e = lees("elements: [{id: UI1, fields: [{name: a, widget: radio}]}]").unwrap_err();
+        assert!(e.contains("knows `checkbox`"), "{e}");
     }
 
     #[test]
