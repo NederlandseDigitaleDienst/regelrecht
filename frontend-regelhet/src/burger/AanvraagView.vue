@@ -16,7 +16,7 @@ import { hoofdletter, kleineLetter, leesbaar } from '@regelrecht/frontend-shared
 import { computed, inject, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { longDate } from '../gedeeld/datum';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, herkomsten, schermveld, voorgevuldeWaarden } from '../gedeeld/formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, herkomsten, ingevuld, schermveld, voorgevuldeWaarden } from '../gedeeld/formulier';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import type { Gram } from '../gedeeld/types';
@@ -87,11 +87,19 @@ const herkomstPerArtikel = computed(() => {
 
 // The rest of the introduction names the values the law asks, and links them
 // to the page that says where each comes from.
+// The UI spec may give the sentence itself (`intro`), with the values of the
+// form in it, such as the year applied for; without one, or while a value it
+// names is still unknown, the sentence below.
 const aanhef = computed(() => {
   const c = casus.value;
   if (!c?.titel || overToekenning.value) return '';
+  const bekend = {
+    ...Object.fromEntries(Object.entries(vorm.value?.systeem ?? {}).flatMap(([naam, hoe]) => ('waarde' in hoe ? [[naam, hoe.waarde]] : []))),
+    ...waarden.value,
+  };
+  const eigen = ingevuld(vormen.value?.aanhef, bekend);
   // With the space before the next sentence: a template trims its own.
-  return `U vraagt een ${c.titel.toLowerCase()} aan bij ${c.cel_naam}. `;
+  return `${eigen ?? `U vraagt een ${c.titel.toLowerCase()} aan bij ${c.cel_naam}.`} `;
 });
 /** What the system fills, asked again on what the form holds now (`POST /api/formulier/systeem`), per field. */
 const systeemNu = ref<Record<string, unknown>>({});

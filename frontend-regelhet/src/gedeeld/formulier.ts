@@ -318,6 +318,27 @@ export function aanvraagformulier(
   return { groepen: inGroepen(velden), invullen: velden.filter((v) => !v.systeem) };
 }
 
+/**
+ * A text of the UI spec with `{naam}` for the value of the field `naam` in
+ * `waarden`, such as the opening sentence of a form (`intro`). A number
+ * stands as it is, so a year reads 2028; any other value as `waardeTekst`
+ * says it. Undefined when a field it names has no value (yet): a sentence
+ * with a hole reads worse than the screen's own.
+ */
+export function ingevuld(sjabloon: string | null | undefined, waarden: Record<string, unknown>): string | undefined {
+  if (!sjabloon) return undefined;
+  let compleet = true;
+  const tekst = sjabloon.replace(/\{([^{}\s]+)\}/g, (_, naam: string) => {
+    const w = waarden[naam];
+    if (w === undefined || w === null || (typeof w === 'string' && !w.trim())) {
+      compleet = false;
+      return '';
+    }
+    return typeof w === 'number' ? String(w) : waardeTekst(w);
+  });
+  return compleet ? tekst : undefined;
+}
+
 /** What the form starts with besides its empty fields: the value of every prefill (`voorgevuld`). */
 export const voorgevuldeWaarden = (vorm: Indieningsvorm | undefined): Record<string, unknown> =>
   Object.fromEntries(

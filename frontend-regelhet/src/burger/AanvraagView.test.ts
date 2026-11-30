@@ -28,12 +28,15 @@ const vorm: Indieningsvorm = {
 };
 const nieuw: Gram = { id: 'n', kind: 'AANVRAAG', basis: 'wet#1', recorded_on: '2026-10-13', recording_actor: 'gemeente' };
 
+/** What a test adds to the case and the forms, such as a title and the UI spec's opening sentence. */
+let casusErbij: Partial<Casus> = {};
+let vormenErbij: Record<string, unknown> = {};
 const dossier = vi.fn<() => Gram[]>();
 const indienen = vi.fn(async () => nieuw);
 vi.mock('./api', () => ({
   burgerApi: {
-    casus: async () => casus,
-    formulier: async () => ({ indieningen: { 'wet#1': vorm }, besluiten: {}, teksten: {} }),
+    casus: async () => ({ ...casus, ...casusErbij }),
+    formulier: async () => ({ indieningen: { 'wet#1': vorm }, besluiten: {}, teksten: {}, ...vormenErbij }),
     ik: async () => null,
     dossier: async () => ({ grammen: dossier(), stand: { rollen: { n: 'indiening' }, herroepen: {}, antwoorden: { n: { soort: 'open' } } }, vervolg: [] }),
     tijdlijn: async () => null,
@@ -57,6 +60,8 @@ describe('AanvraagView', () => {
   beforeEach(() => {
     dossier.mockReset().mockReturnValue([]);
     indienen.mockClear();
+    casusErbij = {};
+    vormenErbij = {};
   });
 
   it('says the application is in, and the dossier beside it loads it', async () => {
@@ -102,5 +107,33 @@ describe('AanvraagView', () => {
     expect(koppen).toHaveLength(1);
     expect(koppen[0]?.attributes('text')).toBe('Wet artikel 1');
     expect(w.findAll('nldd-rich-text li').map((li) => li.text())).toEqual([expect.stringMatching(/: u vult dit zelf in\.$/)]);
+  });
+
+  async function opening(): Promise<string> {
+    const router = createRouter({ history: createMemoryHistory(), routes: burgerRoutes });
+    await router.push('/burger#nieuwe-aanvraag');
+    const w = mount({ template: '<RouterView />' }, { global: { plugins: [router], stubs: { teleport: true } } });
+    await flushPromises();
+    return w.find('nldd-text p').text();
+  }
+
+  it('opens with what the case is and whom it is asked from', async () => {
+    casusErbij = { titel: 'Voorbeeldvergunning' };
+    expect(await opening()).toMatch(/^U vraagt een voorbeeldvergunning aan bij gemeente Voorbeeld\. Hieronder/);
+  });
+
+  it('opens with the sentence of the UI spec, with the values of the form in it', async () => {
+    casusErbij = { titel: 'Voorbeeldvergunning' };
+    vormenErbij = { aanhef: 'U vraagt een vergunning aan voor {reden}.' };
+    // The field has no value yet: the case's own sentence stands until it has.
+    expect(await opening()).toMatch(/^U vraagt een voorbeeldvergunning aan/);
+    // A prefill gives it a value from the start, as a source would give the year applied for.
+    vormenErbij = {
+      indieningen: { 'wet#1': { ...vorm, voorgevuld: { reden: { waarde: 2028 } } } },
+      aanhef: 'U vraagt een vergunning aan voor {reden}.',
+    };
+    expect(await opening()).toMatch(/^U vraagt een vergunning aan voor 2028\. Hieronder/);
+    vormenErbij = { aanhef: 'U vraagt een vergunning aan bij de gemeente.' };
+    expect(await opening()).toMatch(/^U vraagt een vergunning aan bij de gemeente\. Hieronder/);
   });
 });

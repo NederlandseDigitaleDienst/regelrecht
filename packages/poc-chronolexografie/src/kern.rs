@@ -763,6 +763,8 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // The field whose value names the applicant on a list, where the UI
         // spec marks one (`display_name`).
         "weergavenaam": corpus.ui_spec.weergavenaam,
+        // The opening sentence of the case's application form (`intro`).
+        "aanhef": corpus.ui_spec.aanhef,
         // Which message to the citizen follows from which record, with the
         // text layer of the authority ([`crate::berichten`]).
         "berichten": corpus.berichten,

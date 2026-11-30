@@ -196,6 +196,8 @@ export interface Vormen {
   elementen?: Uielement[];
   /** The field whose value names the applicant on a list, where the UI spec marks one (`display_name`). */
   weergavenaam?: string | null;
+  /** The opening sentence of the case's application form, with `{field}` for a value (`intro`). */
+  aanhef?: string | null;
 }
 
 /** An element of the UI spec as a screen lists it per role (`ui_spec::Overzicht`). */

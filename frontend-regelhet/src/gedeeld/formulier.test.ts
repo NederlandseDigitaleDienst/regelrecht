@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, gevraagd, herkomst, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, tegenBesluitVelden } from './formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, gevraagd, herkomst, ingevuld, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, tegenBesluitVelden } from './formulier';
 import type { Casus, Gram, Indieningsvorm, Vormen } from './types';
 
 // A made-up application, not of any case: the form follows from what the
@@ -323,5 +323,22 @@ describe('indieningTitel', () => {
     const a = stuk({ id: 'a', kind: 'BEZWAAR', basis: 'voorbeeldwet#9', refers_to: 'b' });
     const b = stuk({ id: 'b', kind: 'BEZWAAR', basis: 'voorbeeldwet#9', refers_to: 'a' });
     expect(indieningTitel(a, casus, vormen, [a, b])).toBe('Bezwaar voorbeeldvergunning');
+  });
+});
+
+describe('ingevuld', () => {
+  it('fills a text of the UI spec with the values of the form', () => {
+    expect(ingevuld('U vraagt subsidie aan voor {jaar} bij {orgaan}.', { jaar: 2028, orgaan: 'de Autoriteit' })).toBe(
+      'U vraagt subsidie aan voor 2028 bij de Autoriteit.',
+    );
+    expect(ingevuld('Ingediend op {dag}.', { dag: '2026-10-13' })).toBe('Ingediend op 13 oktober 2026.');
+    expect(ingevuld('Zonder iets in te vullen.', {})).toBe('Zonder iets in te vullen.');
+  });
+
+  it('gives nothing while a value it names is unknown, so the screen keeps its own sentence', () => {
+    expect(ingevuld('Voor {jaar}.', {})).toBeUndefined();
+    expect(ingevuld('Voor {jaar}.', { jaar: ' ' })).toBeUndefined();
+    expect(ingevuld(undefined, { jaar: 2028 })).toBeUndefined();
+    expect(ingevuld('', { jaar: 2028 })).toBeUndefined();
   });
 });

@@ -79,6 +79,12 @@
 //! One field at most; without it a screen takes the field the login fills
 //! with the name.
 //!
+//! An element may carry `intro`, the opening sentence of the case's
+//! application form, with `{field}` for the value of a field of the form,
+//! such as `U vraagt subsidie aan voor {jaar}.` ([`UiSpec::aanhef`]). One
+//! text at most over every element; a generic element passes it on to the
+//! element that builds on it.
+//!
 //! A message to the citizen is no element of the UI spec: the message spec
 //! beside it says which message follows from which record
 //! ([`crate::berichten`]). An element with `letter`, the form of before, is
@@ -146,6 +152,9 @@ struct Element {
     /// The facts whose records the element shows as a table.
     #[serde(default)]
     facts: Vec<String>,
+    /// The opening sentence of the case's application form, with `{field}`
+    /// for the value of a field ([`UiSpec::aanhef`]).
+    intro: Option<String>,
 }
 
 /// A part an element adds (`adds`): its name, its place, the fields of the
@@ -305,6 +314,11 @@ pub struct UiSpec {
     /// queue (`display_name: true`). Without it a screen takes the field the
     /// login fills with the name, if any.
     pub weergavenaam: Option<String>,
+    /// The opening sentence of the case's application form (`intro` on an
+    /// element), with `{field}` for the value of a field of the form. Without
+    /// it, or when a field it names has no value yet, the form says what the
+    /// case is and whom it is asked from.
+    pub aanhef: Option<String>,
 }
 
 /// An element of the UI spec as a screen lists it per role: its id, its name,
@@ -673,6 +687,12 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         .map(weergavenaam)
         .transpose()?
         .flatten();
+    let aanhef = register
+        .elements
+        .as_deref()
+        .map(|es| eenmalig(es, "intro", |e| e.intro.as_ref()))
+        .transpose()?
+        .flatten();
     if let Some((i, e)) = register
         .elements
         .iter()
@@ -739,6 +759,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         tabellen,
         elementen,
         weergavenaam,
+        aanhef,
     })
 }
 
@@ -1042,6 +1063,32 @@ fn weergavenaam(elements: &[Element]) -> Result<Option<String>, String> {
         }
     }
     Ok(uit.map(|(veld, _)| veld))
+}
+
+/// What the elements give under the element key `sleutel`, which at most one
+/// value may have: a screen shows one. Two elements that give different
+/// values are refused, as two labels of one field are; an empty value counts
+/// as none.
+fn eenmalig<T: Clone + PartialEq>(
+    elements: &[Element],
+    sleutel: &str,
+    van: impl Fn(&Element) -> Option<&T>,
+) -> Result<Option<T>, String> {
+    let mut uit: Option<(T, String)> = None;
+    for (i, element) in elements.iter().enumerate() {
+        let Some(waarde) = van(element) else { continue };
+        let naam = element_name(element.id.as_ref(), i);
+        match &uit {
+            Some((eerder, door)) if eerder != waarde => {
+                return Err(format!(
+                    "the UI spec: {door} and {naam} give different `{sleutel}`; keep one"
+                ));
+            }
+            Some(_) => {}
+            None => uit = Some((waarde.clone(), naam)),
+        }
+    }
+    Ok(uit.map(|(w, _)| w))
 }
 
 /// The fields an element requires (`required: true`), over every element.
@@ -2480,6 +2527,31 @@ elements:
         assert!(twee.contains("one field"), "{twee}");
         let naamloos = lees("elements: [{id: UI1, fields: [{display_name: true}]}]").unwrap_err();
         assert!(naamloos.contains("without a `name`"), "{naamloos}");
+    }
+
+    #[test]
+    fn an_element_may_give_the_opening_sentence_of_the_form() {
+        let spec = lees(
+            "
+elements:
+  - {id: UI1, element: aanvraagformulier, intro: 'U vraagt een vergunning aan voor {jaar}.', fields: [{name: jaar}]}
+  - {id: UI2, fields: [{name: besluit}]}
+",
+        )
+        .unwrap();
+        assert_eq!(
+            spec.aanhef.as_deref(),
+            Some("U vraagt een vergunning aan voor {jaar}.")
+        );
+        assert_eq!(lees("elements: [{id: UI1}]").unwrap().aanhef, None);
+        // A generic element passes it on to the element that builds on it.
+        let gelaagd = lees(
+            "elements: [{id: G1, intro: 'Algemeen.'}]\n---\nelements: [{id: E1, builds_on: G1}]",
+        )
+        .unwrap();
+        assert_eq!(gelaagd.aanhef.as_deref(), Some("Algemeen."));
+        let twee = lees("elements: [{id: UI1, intro: a}, {id: UI2, intro: b}]").unwrap_err();
+        assert!(twee.contains("different `intro`"), "{twee}");
     }
 
     #[test]
