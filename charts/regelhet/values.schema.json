@@ -239,6 +239,17 @@
         },
         "resources": {
           "type": "object"
+        },
+        "backup": {
+          "type": "object",
+          "properties": {
+            "spec": {
+              "type": "object"
+            },
+            "schedule": {
+              "type": "string"
+            }
+          }
         }
       }
     },

@@ -190,6 +190,16 @@ database:
   # REGELHET_DB_MAX_CONNECTIONS per instance; at least 2, because the
   # migration holds its lock on one connection while it migrates on another.
   maxConnections: 5
+  # Backups, off by default: they need an object store, which a Fundament
+  # cluster does not offer yet. spec is CloudNativePG's `spec.backup` of the
+  # Cluster as is (barmanObjectStore with its destinationPath, endpoint and
+  # credentials Secret, and a retentionPolicy); schedule, a six-field cron
+  # expression, adds a ScheduledBackup. See the RegelHet docs, Storage.
+  # The Cluster itself survives an uninstall either way
+  # (helm.sh/resource-policy: keep).
+  backup:
+    spec: {}
+    schedule: ''
   resources:
     requests:
       cpu: 50m

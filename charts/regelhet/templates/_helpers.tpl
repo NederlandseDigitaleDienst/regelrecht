@@ -237,9 +237,14 @@ listener) and `port`. Two items on one host are refused.
 
 {{/*
 A CloudNativePG Cluster; call with (dict "root" $ "name" <name> "db" <values
-with instances, storage and resources> "component" <label>). CNPG makes the
-database `app`, owned by the user `app`, and writes its connection to the
-secret <name>-app.
+with instances, storage and resources, and optionally backup> "component"
+<label>). CNPG makes the database `app`, owned by the user `app`, and writes
+its connection to the secret <name>-app.
+
+Helm keeps the Cluster when the release is uninstalled
+(helm.sh/resource-policy: keep), so deleting a RegelHet does not delete its
+chronicles or its accounts. A reinstall under the same release name takes the
+Cluster up again.
 */}}
 {{- define "regelhet.cnpgCluster" -}}
 apiVersion: postgresql.cnpg.io/v1
@@ -249,6 +254,8 @@ metadata:
   labels:
     {{- include "regelhet.labels" .root | nindent 4 }}
     app.kubernetes.io/component: {{ .component }}
+  annotations:
+    helm.sh/resource-policy: keep
 spec:
   instances: {{ .db.instances }}
   # With one instance, CloudNativePG's PodDisruptionBudget allows no
@@ -272,6 +279,11 @@ spec:
     {{- end }}
   resources:
     {{- toYaml .db.resources | nindent 4 }}
+  {{- with (dig "backup" "spec" dict .db) }}
+  # CloudNativePG's own backup configuration, as database.backup.spec gives it.
+  backup:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 {{- end -}}
 
 {{/*

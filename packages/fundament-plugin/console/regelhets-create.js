@@ -425,8 +425,8 @@ const steps = [
           'Samenvatting',
         )}
         <nldd-spacer size="16"></nldd-spacer>
-        <nldd-banner variant="warning" text="Verwijderen haalt ook de data weg"
-                     supporting-text="De procedure krijgt een eigen database${state.stable ? ', en zijn Keycloak een tweede' : ''}. Wie het later verwijdert, verwijdert die database${state.stable ? 's' : ''} en de volumes eronder mee, met alle kronieken${state.stable ? ' en accounts' : ''}. Er is geen back-up."></nldd-banner>`;
+        <nldd-banner variant="warning" text="Verwijderen laat de data staan"
+                     supporting-text="De procedure krijgt een eigen database${state.stable ? ', en zijn Keycloak een tweede' : ''}. Wie het later verwijdert, laat die database${state.stable ? 's' : ''} met alle kronieken${state.stable ? ' en accounts' : ''} in de namespace staan; een nieuwe procedure met dezelfde naam neemt ze weer op. Weggooien gaat met de hand. Er is geen back-up."></nldd-banner>`;
     },
     checks: () => [],
     keep: () => {},

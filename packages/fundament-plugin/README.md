@@ -227,16 +227,24 @@ employees, each on its own address. Its hosts are listeners on the cluster's
 shared Gateway (below), so a release needs no public address of its own, and
 two RegelHet instances take no more IP addresses than one.
 
-### Deleting a RegelHet deletes its data
+### Deleting a RegelHet keeps its databases
 
 Deleting a RegelHet deletes its `HelmRelease` through the owner reference,
-and helm-controller uninstalls the release. That removes the CloudNativePG
-`Cluster`, which removes its PVCs, and with them every chronicle of the
-RegelHet. There is no retention option and there are no backups. The detail
-page in the console and the last step of the wizard say this.
+and helm-controller uninstalls the release. The chart marks its CloudNativePG
+`Cluster` with `helm.sh/resource-policy: keep`, so the uninstall leaves it,
+its PVCs and every chronicle of the RegelHet in the namespace. The same holds
+for the database of its Keycloak, with every account in it. A new RegelHet of
+the same name takes both up again. To remove the data for good, delete the
+`Cluster` objects by hand:
+`kubectl -n <namespace> delete clusters.postgresql.cnpg.io <name>-db <name>-keycloak-db`
+(the names follow the chart's `regelhet.dbCluster`; `kubectl get clusters`
+lists them). The detail page in the console and the last step of the wizard
+say this.
 
-In stable mode the Keycloak's own database goes the same way, with every
-account in it. The Job of the chart makes the Secret `<name>-keycloak` with
+Backups are off. The chart takes CloudNativePG's backup configuration in
+`database.backup.spec` and a schedule in `database.backup.schedule`, but they
+need an object store, which a Fundament cluster does not offer yet, and the
+plugin sets neither. The Job of the chart makes the Secret `<name>-keycloak` with
 the passwords outside Helm, so that a reinstall keeps them; nothing owns it.
 Once the RegelHet is gone, the plugin deletes that Secret itself, if it
 still carries the chart's labels for that release. It does this on the delete
@@ -667,7 +675,8 @@ Two names stay `wetsproces` after the rename to RegelHet, so that a release
 made before it upgrades in place, with its database and its volume, to the
 chart under `charts/regelhet`. The chart itself is still called `wetsproces`
 in its `Chart.yaml`: when the name of a release's chart changes, Flux's
-helm-controller uninstalls the release and installs it anew, and the uninstall
+helm-controller uninstalls the release and installs it anew, and for a release
+from a chart before 0.13.0, which did not keep its databases, the uninstall
 deletes the CloudNativePG database and its volume. And the pods of every
 release carry `app.kubernetes.io/name: wetsproces`, the Keycloak pods
 `wetsproces-keycloak`: those are the selectors of their Deployments, which

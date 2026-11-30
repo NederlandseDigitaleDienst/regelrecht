@@ -6,6 +6,26 @@
 # the database `app`, owned by the user `app`, and writes its connection string
 # to the secret <cluster>-app; the server makes its schema `regelhet` there.
 {{ include "regelhet.cnpgCluster" (dict "root" . "name" (include "regelhet.dbCluster" .) "db" .Values.database "component" "database") }}
+{{- with .Values.database.backup.schedule }}
+{{- if not $.Values.database.backup.spec }}
+{{- fail "database.backup.schedule needs database.backup.spec, where the backups go" }}
+{{- end }}
+---
+# A backup of the chronicles on database.backup.schedule, to where
+# database.backup.spec says.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ include "regelhet.dbCluster" $ }}
+  labels:
+    {{- include "regelhet.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: database
+spec:
+  schedule: {{ . | quote }}
+  backupOwnerReference: self
+  cluster:
+    name: {{ include "regelhet.dbCluster" $ }}
+{{- end }}
 {{- end }}
 {{- if .Values.keycloak.enabled }}
 {{- if not (.Capabilities.APIVersions.Has "postgresql.cnpg.io/v1/Cluster") }}

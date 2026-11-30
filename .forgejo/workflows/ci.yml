@@ -287,6 +287,15 @@ jobs:
           out="$(helm template regelhet "$C" --set domain=example.org $CNPG $SNAP -f "$C/ci/voorkant-values.yaml")"
           case "$out" in *unpack-case* | *snapshot-0*) echo "the front unpacks a case"; exit 1 ;; esac
           contains REGELHET_ACCENT_COLOR $SMALL --set theme.accentColor=paars
+          # Uninstalling keeps the databases; a backup is an option, off by default.
+          n=$(helm template regelhet "$C" --set domain=example.org $CNPG \
+            --set keycloak.enabled=true --set regelhet.login=oidc \
+            | grep -c "helm.sh/resource-policy: keep")
+          [ "$n" = 2 ] || { echo "expected both CNPG Clusters kept on uninstall, got $n"; exit 1; }
+          out="$(helm template regelhet "$C" --set domain=example.org $CNPG)"
+          case "$out" in *ScheduledBackup*|*barmanObjectStore*) echo "a backup without database.backup"; exit 1 ;; esac
+          contains "kind: ScheduledBackup" $CNPG --set database.backup.schedule="0 0 2 * * *" \
+            --set database.backup.spec.barmanObjectStore.destinationPath=s3://backup/regelhet
           # Vlam is off unless enabled, and test mode only.
           VLAM="--set vlam.existingSecret=v --set vlam.baseUrl=https://vlam.example/v1"
           contains "name: REGELHET_VLAM_API_KEY" $SMALL $VLAM --set vlam.enabled=true
@@ -495,6 +504,8 @@ jobs:
           refuse "requiredRole" $STABLE $OIDC --set oidc.requiredRole=editor-reader
           refuse "needs oidc.existingSecret" $STABLE $OIDC --set oidc.existingSecret=
           refuse "needs oidc.issuerUrl" $STABLE $OIDC --set oidc.issuerUrl=
+          refuse "database.backup.schedule needs database.backup.spec" --set domain=example.org $CNPG \
+            --set database.backup.schedule="0 0 2 * * *"
           refuse "vlam.enabled sends the decision" $STABLE $OIDC --set vlam.enabled=true \
             --set vlam.existingSecret=v --set vlam.baseUrl=https://vlam.example/v1
           refuse "vlam.enabled needs vlam.existingSecret" --set domain=example.org $CNPG \
