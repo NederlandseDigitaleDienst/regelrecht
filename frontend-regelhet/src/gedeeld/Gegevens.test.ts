@@ -36,6 +36,12 @@ const koppen = (w: ReturnType<typeof teken>) =>
   w.findAll('nldd-text').filter((t) => !t.element.closest('nldd-popover')).map((t) => t.text());
 
 describe('Gegevens', () => {
+  it('leaves out a field the UI spec hides on a recorded submission (record.hidden), and keeps every other', () => {
+    const w = teken({ teksten: { ...teksten, datum: { ...teksten.datum, record: { hidden: true } } } });
+    expect(rijenVan(w)).toEqual([['Naam', 'Adres'], ['Overig']]);
+    expect(koppen(w)).toEqual(['Uw gegevens']);
+  });
+
   it('shows the fields in the order of the UI spec, under the first place each group stands', () => {
     const w = teken();
     expect(koppen(w)).toEqual(['Uw gegevens', 'Over deze aanvraag']);

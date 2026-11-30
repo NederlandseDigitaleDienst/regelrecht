@@ -51,7 +51,9 @@
 //! dossier, the authority's work queue and chronicle. Under `record` a field
 //! gives the same three texts for those screens ([`Stuktekst`]); a key it
 //! leaves out falls back on the form's. `summary: true` there puts the field
-//! among the few such a screen shows first, before the rest of the record.
+//! among the few such a screen shows first, before the rest of the record;
+//! `hidden: true` there leaves it off such a screen, while the record keeps
+//! it, as for a technical value or a table the authority fetched itself.
 //! `when_true` and `when_false` there name a yes-or-no value in words, such
 //! as "aangevraagd" for a card that was asked for, where a bare "ja" would
 //! leave the reader to work out what it answers. The same two keys on the
@@ -338,6 +340,10 @@ struct Record {
     summary: bool,
     when_true: Option<String>,
     when_false: Option<String>,
+    /// Leave the field out where a screen shows a recorded submission
+    /// ([`Stuktekst::hidden`]).
+    #[serde(default)]
+    hidden: bool,
 }
 
 /// One input of a field the applicant answers in parts: the law asks one
@@ -542,6 +548,12 @@ pub struct Stuktekst {
     /// The value `false` in words, such as "niet aangevraagd".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when_false: Option<String>,
+    /// Whether a screen that shows a recorded submission leaves the field
+    /// out (`record.hidden`): the record keeps it, as the law asks, but it
+    /// says nothing a reader of the overview needs, such as a technical
+    /// value or a table the authority fetched itself.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 /// One input of a field the screen asks in parts. The law asks one value, so
@@ -1385,6 +1397,7 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
     // `record`): the text, and the element that gave it.
     let mut gegeven: BTreeMap<(String, &'static str), (String, String)> = BTreeMap::new();
     let mut samenvatting: BTreeSet<String> = BTreeSet::new();
+    let mut weggelaten: BTreeSet<String> = BTreeSet::new();
     // Per field the number of lines, and the element that gave it.
     let mut regels: BTreeMap<String, (u8, String)> = BTreeMap::new();
     for (i, element) in elements.iter().enumerate() {
@@ -1410,7 +1423,11 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
                 ),
             ];
             let in_samenvatting = record.is_some_and(|r| r.summary);
-            if teksten.iter().all(|(_, t)| t.is_none()) && !in_samenvatting && field.lines.is_none()
+            let weg = record.is_some_and(|r| r.hidden);
+            if teksten.iter().all(|(_, t)| t.is_none())
+                && !in_samenvatting
+                && !weg
+                && field.lines.is_none()
             {
                 continue;
             }
@@ -1421,6 +1438,9 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
             };
             if in_samenvatting {
                 samenvatting.insert(veld.to_string());
+            }
+            if weg {
+                weggelaten.insert(veld.to_string());
             }
             if let Some(n) = field.lines {
                 if n < 2 {
@@ -1478,6 +1498,13 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
             .record
             .get_or_insert_default()
             .summary = true;
+    }
+    for veld in weggelaten {
+        uit.entry(veld)
+            .or_default()
+            .record
+            .get_or_insert_default()
+            .hidden = true;
     }
     for (veld, (n, _)) in regels {
         uit.entry(veld).or_default().lines = Some(n);
@@ -2680,6 +2707,32 @@ elements:
         let twee = "elements: [{id: A, element: x, fields: [{name: s, answer: {from: 'b#2#s', decision: d}}]},
                                {id: B, element: x, fields: [{name: t, answer: {from: 'b#2#t', decision: d}}]}]";
         assert!(lees(twee).unwrap_err().contains("two elements"));
+    }
+
+    #[test]
+    fn a_record_may_leave_a_field_off_its_overview() {
+        let spec = lees(
+            "
+elements:
+  - id: UI1
+    fields:
+      - {name: kanaal, record: {hidden: true}}
+      - {name: zetels, label: Zetels, record: {group: Zetels, hidden: true}}
+      - {name: naam, label: Naam}
+",
+        )
+        .unwrap();
+        let weg = |veld: &str| spec.teksten[veld].record.as_ref().is_some_and(|r| r.hidden);
+        assert!(weg("kanaal"));
+        assert!(weg("zetels"));
+        assert_eq!(spec.teksten["zetels"].label.as_deref(), Some("Zetels"));
+        assert!(!weg("naam"));
+        // Without the key nothing changes: the overview shows every field, as before.
+        let json = serde_json::to_value(&spec.teksten["naam"]).unwrap();
+        assert_eq!(json, serde_json::json!({"label": "Naam"}));
+        let e =
+            lees("elements: [{id: UI1, fields: [{name: a, record: {hide: true}}]}]").unwrap_err();
+        assert!(e.contains("unknown field `hide`"), "{e}");
     }
 
     #[test]

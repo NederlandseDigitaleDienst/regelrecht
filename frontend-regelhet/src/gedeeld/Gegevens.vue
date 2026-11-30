@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // What a record holds, field by field: what was submitted, what the
-// authority found, what came out. Empty fields stay out. A row names the
+// authority found, what came out. Empty fields stay out, and so does a field
+// the UI spec leaves off a recorded submission (`record.hidden`). A row names the
 // field and has the value on its right, as the form shows what is already
 // known (SpecFormulier.vue); a row from `bij`, such as the article, whose value
 // can run long, turns that round: its name is as wide as its words. Where the field has an origin or help, a small
@@ -56,7 +57,7 @@ const id = useId();
 const groepen = computed(() => {
   const waarden = props.waarden ?? {};
   const velden = Object.keys(waarden)
-    .filter((naam) => waarden[naam] !== null && waarden[naam] !== undefined)
+    .filter((naam) => waarden[naam] !== null && waarden[naam] !== undefined && !props.teksten?.[naam]?.record?.hidden)
     .map((naam) => kaalSchermveld(naam, props.teksten));
   const tabelVan = (naam: string) => {
     const tabel = props.tabellen?.find((t) => t.veld === naam);

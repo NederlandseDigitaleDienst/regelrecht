@@ -28,7 +28,16 @@ export interface Veldtekst {
   when_true?: string;
   when_false?: string;
   /** The texts on a screen that shows a recorded submission, where they differ from the form's. */
-  record?: { label?: string; help?: string; group?: string; summary?: boolean; when_true?: string; when_false?: string };
+  record?: {
+    label?: string;
+    help?: string;
+    group?: string;
+    summary?: boolean;
+    when_true?: string;
+    when_false?: string;
+    /** Leave the field off a screen that shows the record (`record.hidden`); the record keeps it. */
+    hidden?: boolean;
+  };
   /** The lines a text field shows, for an answer of a few sentences; without it, one. */
   lines?: number;
 }
