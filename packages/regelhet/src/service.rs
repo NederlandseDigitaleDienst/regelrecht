@@ -42,8 +42,8 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use crate::clock::Clock;
 use crate::external;
 use crate::store::{
-    Actor, Appended, CellAppend, Channel, ChronicleStore, Commit, IdempotencyKey, Keyed, Receipt,
-    StoreError, StoredChronicle,
+    Actor, Appended, CellAppend, Channel, ChronicleStore, Commit, IdempotencyKey, Keyed, Note,
+    Receipt, StoreError, StoredChronicle, StoredNote,
 };
 
 /// How often a step runs in all, the first run included, before the service
@@ -1732,6 +1732,50 @@ impl Service {
         }))
     }
 
+    /// Whether employees keep notes beside a submission (`notes` in the UI
+    /// spec).
+    pub fn keeps_notes(&self) -> bool {
+        self.corpus.ui_spec.notities
+    }
+
+    /// The notes beside the executor's records, in the order they were kept.
+    ///
+    /// # Errors
+    ///
+    /// When the store fails.
+    pub async fn notes(&self) -> Result<Vec<StoredNote>, ServiceError> {
+        Ok(self.store.notes(self.executor()).await?)
+    }
+
+    /// Keep a note of `kind` with `text` by the account `author` (named
+    /// `author_name`) beside the executor's record `about`, on today's date
+    /// of the case's clock. The chronicle does not change: a note is no
+    /// record, and nothing the law makes happen reads it.
+    ///
+    /// # Errors
+    ///
+    /// When the clock or the store fails.
+    pub async fn add_note(
+        &self,
+        about: String,
+        kind: String,
+        text: String,
+        author: String,
+        author_name: Option<String>,
+    ) -> Result<StoredNote, ServiceError> {
+        let note = Note {
+            cell: self.executor().to_string(),
+            about,
+            kind,
+            text,
+            author,
+            author_name,
+            written_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            day: self.today().await?,
+        };
+        Ok(self.store.add_note(note).await?)
+    }
+
     /// Per record the server recorded by an article of the executor's own
     /// policy, without a person ([`Channel::Policy`]), that article: the
     /// request to the GGD an application brings about, the order of a card
@@ -2198,6 +2242,15 @@ pub(crate) mod tests {
         }
         async fn mark_delivered(&self, gram: &str, to: &str) -> Result<(), StoreError> {
             self.inner.mark_delivered(gram, to).await
+        }
+        async fn notes(&self, cell: &str) -> Result<Vec<crate::store::StoredNote>, StoreError> {
+            self.inner.notes(cell).await
+        }
+        async fn add_note(
+            &self,
+            note: crate::store::Note,
+        ) -> Result<crate::store::StoredNote, StoreError> {
+            self.inner.add_note(note).await
         }
         async fn reset(&self, begin: Vec<CellAppend>) -> Result<(), StoreError> {
             let cell = begin

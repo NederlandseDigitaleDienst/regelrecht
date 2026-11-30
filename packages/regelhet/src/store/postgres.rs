@@ -20,7 +20,9 @@
 //!   the store; a commit names the generation it read in;
 //! - `stable` (migration 0008): set once a server in stable mode used the
 //!   database ([`PostgresStore::mark_stable`]); from then on no reset gets
-//!   past the triggers.
+//!   past the triggers;
+//! - `notes` (migration 0012): the notes employees keep beside a record,
+//!   apart from the chronicles and, like them, append-only.
 //!
 //! A commit is one transaction. It first claims its key in `receipts`, so a
 //! second request under the same key waits for the first and then replays
@@ -43,7 +45,7 @@ use sqlx::{PgPool, Postgres, Row, Transaction};
 
 use crate::store::{
     Actor, Appended, CellAppend, Channel, ChronicleStore, Commit, FORMAT_VERSION, IdempotencyKey,
-    Keyed, Receipt, StoreError, StoredChronicle, StoredGram,
+    Keyed, Note, Receipt, StoreError, StoredChronicle, StoredGram, StoredNote,
 };
 
 /// The schema the store keeps its tables in.
@@ -375,8 +377,8 @@ impl ChronicleStore for PostgresStore {
         // reset; one after it names the old generation and is refused.
         sqlx::query(
             "LOCK TABLE wetsproces.receipts, wetsproces.heads, wetsproces.generation, \
-             wetsproces.grams, wetsproces.test_clock, wetsproces.link_deliveries \
-             IN ACCESS EXCLUSIVE MODE",
+             wetsproces.grams, wetsproces.test_clock, wetsproces.link_deliveries, \
+             wetsproces.notes IN ACCESS EXCLUSIVE MODE",
         )
         .execute(&mut *tx)
         .await
@@ -389,7 +391,7 @@ impl ChronicleStore for PostgresStore {
             .map_err(backend("opening the chronicles for a reset"))?;
         sqlx::query(
             "TRUNCATE wetsproces.grams, wetsproces.heads, wetsproces.receipts, \
-             wetsproces.test_clock, wetsproces.link_deliveries",
+             wetsproces.test_clock, wetsproces.link_deliveries, wetsproces.notes",
         )
         .execute(&mut *tx)
         .await
@@ -430,6 +432,50 @@ impl ChronicleStore for PostgresStore {
         .map_err(backend("keeping a delivery over a link"))?;
         Ok(())
     }
+
+    async fn notes(&self, cell: &str) -> Result<Vec<StoredNote>, StoreError> {
+        let rows =
+            sqlx::query("SELECT seq, note FROM wetsproces.notes WHERE cell = $1 ORDER BY seq")
+                .bind(cell)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(backend("reading the notes"))?;
+        rows.iter().map(stored_note).collect()
+    }
+
+    async fn add_note(&self, note: Note) -> Result<StoredNote, StoreError> {
+        let row =
+            sqlx::query("INSERT INTO wetsproces.notes (cell, note) VALUES ($1, $2) RETURNING seq")
+                .bind(&note.cell)
+                .bind(Json(&note))
+                .fetch_one(&self.pool)
+                .await
+                .map_err(backend("keeping a note"))?;
+        let seq: i64 = row
+            .try_get("seq")
+            .map_err(backend("reading a note's number"))?;
+        Ok(StoredNote {
+            number: number(seq)?,
+            note,
+        })
+    }
+}
+
+/// A note as a row of `notes` holds it.
+fn stored_note(row: &PgRow) -> Result<StoredNote, StoreError> {
+    let seq: i64 = row
+        .try_get("seq")
+        .map_err(backend("reading a note's number"))?;
+    let Json(note): Json<Note> = row.try_get("note").map_err(backend("reading a note"))?;
+    Ok(StoredNote {
+        number: number(seq)?,
+        note,
+    })
+}
+
+/// A sequence number of Postgres as a note's number; it starts at 1.
+fn number(seq: i64) -> Result<u64, StoreError> {
+    u64::try_from(seq).map_err(|_| StoreError::Backend(format!("a note numbered {seq}")))
 }
 
 /// The unique constraint on `grams.gram_id`, by the name Postgres gives it.

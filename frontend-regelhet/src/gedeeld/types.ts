@@ -235,6 +235,8 @@ export interface Vormen {
   werkvoorraad_zoeken?: boolean;
   /** Whether the chronicle offers a search field and a filter on the kind and the article of a record (`chronicle_filter`). */
   kroniek_filter?: boolean;
+  /** Whether employees keep notes beside a submission (`notes`): soft notes no decision rests on. */
+  notities?: boolean;
   /**
    * Per prefilled field whose prefill the applicant confirms with an
    * unchecked checkbox (`confirm_prefill`): its text (`label`, with `{field}`),
@@ -255,6 +257,24 @@ export interface Wetlink {
   law: string;
   url: string;
   surfaces?: ('backoffice' | 'burger')[];
+}
+
+/**
+ * A note an employee kept beside a record of the executor
+ * (`GET /api/backoffice/notities`): no record of the chronicle, seen only by
+ * employees. `eigen` when the account reading it wrote it.
+ */
+export interface Notitie {
+  nummer: number;
+  over: string;
+  soort: string;
+  tekst: string;
+  auteur: string | null;
+  eigen: boolean;
+  /** When it was written, by the wall clock (RFC 3339). */
+  geschreven: string;
+  /** The day of the case's clock it was written on. */
+  dag: string;
 }
 
 /** An element of the UI spec as a screen lists it per role (`ui_spec::Overzicht`). */

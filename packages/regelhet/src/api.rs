@@ -100,7 +100,7 @@ use crate::link::Link;
 use crate::login::{Host, Login};
 use crate::organisatie::statement::Acceptor;
 use crate::service::{Decide, Record, SendCopy, Service, ServiceError, Step, Submit};
-use crate::store::{Actor, Channel, IdempotencyKey, StoreError};
+use crate::store::{Actor, Channel, IdempotencyKey, StoreError, StoredNote};
 use crate::surface::Surface;
 use crate::theme::{AccentColor, Title};
 use crate::visibility;
@@ -389,6 +389,10 @@ pub fn router(state: AppState) -> Router {
             "/api/backoffice/testomgeving/leegmaken",
             post(reset_test_environment),
         );
+    }
+    // Notes beside a submission exist only where the UI spec asks for them.
+    if state.service.keeps_notes() {
+        backoffice = backoffice.route("/api/backoffice/notities", get(notes).post(write_note));
     }
     // Without Vlam the route is not there, and the screens offer no draft.
     if state.vlam.is_some() {
@@ -1402,6 +1406,88 @@ async fn record(
     perform(&state, &headers, Step::Record(r), &principal.actor())
         .await
         .map(Json)
+}
+
+/// The kind of a plain note: what an employee writes beside a submission.
+const NOTE: &str = "notitie";
+
+/// The longest note, in characters.
+const NOTE_MAX: usize = 4000;
+
+/// A note an employee writes beside a record of the executor, such as an
+/// application (`notes` in the UI spec).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewNote {
+    /// The id of the record it is about.
+    over: String,
+    tekst: String,
+    /// What the note is; a plain note when absent.
+    #[serde(default)]
+    soort: Option<String>,
+}
+
+/// A note as the back office reads it; `eigen` when `viewer` wrote it.
+fn note_json(n: &StoredNote, viewer: &str) -> Value {
+    json!({
+        "nummer": n.number,
+        "over": n.note.about,
+        "soort": n.note.kind,
+        "tekst": n.note.text,
+        "auteur": n.note.author_name,
+        "eigen": n.note.author == viewer,
+        "geschreven": n.note.written_at,
+        "dag": n.note.day,
+    })
+}
+
+/// The notes beside the executor's records, for every employee: a note is
+/// no record and no citizen sees it.
+async fn notes(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+) -> ApiResult {
+    let notes = state.service.notes().await?;
+    let notes: Vec<Value> = notes
+        .iter()
+        .map(|n| note_json(n, principal.sub()))
+        .collect();
+    Ok(Json(json!({ "notities": notes })))
+}
+
+/// A note beside a record of the executor, by any employee, kept with the
+/// account and the name of whoever wrote it.
+async fn write_note(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Json(n): Json<NewNote>,
+) -> ApiResult {
+    executor_record(&state, &n.over, "record").await?;
+    let kind = n.soort.unwrap_or_else(|| NOTE.to_string());
+    if kind != NOTE {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("a note of the kind `{kind}` is not kept here"),
+        ));
+    }
+    let text = n.tekst.trim();
+    if text.is_empty() || text.chars().count() > NOTE_MAX {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("a note holds 1 to {NOTE_MAX} characters"),
+        ));
+    }
+    let kept = state
+        .service
+        .add_note(
+            n.over,
+            kind,
+            text.to_string(),
+            principal.sub().to_string(),
+            principal.name().map(str::to_string),
+        )
+        .await?;
+    Ok(Json(note_json(&kept, principal.sub())))
 }
 
 /// A copy of a decision of the executor, by a handler.

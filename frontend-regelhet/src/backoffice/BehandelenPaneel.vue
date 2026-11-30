@@ -69,6 +69,7 @@ import type { Casus, Gram, Ik, Rol, Tabellen, Tijdlijn, Veld, Voorvertoning, Vor
 import { backofficeApi, beheerApi } from './api';
 import BesluitWeergave from './BesluitWeergave.vue';
 import ConceptToelichting from './ConceptToelichting.vue';
+import Notities from './Notities.vue';
 import type { EigenVerzoek, Kroniek, Wachtend } from './api';
 import { feitNaam } from './feit';
 import { verzoekenBij } from '../gedeeld/verzoek';
@@ -827,6 +828,11 @@ async function beslissen() {
           <nldd-inline-dialog icon="info" text="Een beslisser van deze cel neemt het besluit"></nldd-inline-dialog>
         </template>
 
+        <!-- The employees' own notes, where the UI spec keeps them: no part of the submission. -->
+        <template v-if="!namens && vormen?.notities">
+          <nldd-spacer size="24"></nldd-spacer>
+          <Notities :key="id" :over="id" />
+        </template>
         <template v-if="!namens">
           <nldd-spacer size="24"></nldd-spacer>
           <TijdlijnLijst

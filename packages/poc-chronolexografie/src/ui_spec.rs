@@ -131,6 +131,11 @@
 //! the article it rests on, and names that article on each record as a filter
 //! ([`UiSpec::kroniek_filter`]).
 //!
+//! An element may carry `notes: true`: employees keep notes beside a
+//! submission, with who wrote each and when, seen only by employees
+//! ([`UiSpec::notities`]). A note is no fact of the law, and no decision rests
+//! on it, so the server keeps notes beside the chronicle, not in it.
+//!
 //! An element may carry `motivation`: the finding that holds the
 //! motivation of a decision (`field`), a standard text per outcome
 //! (`templates`, with `{field}` for a value) that the screen puts before what
@@ -269,6 +274,9 @@ struct Element {
     /// Whether the chronicle offers a search field and filters
     /// ([`UiSpec::kroniek_filter`]).
     chronicle_filter: Option<bool>,
+    /// Whether employees keep notes beside a submission
+    /// ([`UiSpec::notities`]).
+    notes: Option<bool>,
 }
 
 /// The standard motivation of a decision (`motivation` on an element): the
@@ -583,6 +591,10 @@ pub struct UiSpec {
     /// (`chronicle_filter: true` on an element). Without it the chronicle
     /// lists every record, as before.
     pub kroniek_filter: bool,
+    /// Whether employees keep notes beside a submission (`notes: true` on an
+    /// element): soft notes, with who wrote each and when, which no decision
+    /// rests on and no citizen sees. Without it there are none, as before.
+    pub notities: bool,
     /// Per prefilled field whose prefill the applicant confirms with a
     /// checkbox, how (`confirm_prefill`). Without it a prefill shows as
     /// known, and the applicant may change it, as before.
@@ -1034,6 +1046,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
     let kroniek_filter = aan(register.elements.as_deref(), "chronicle_filter", |e| {
         e.chronicle_filter
     })?;
+    let notities = aan(register.elements.as_deref(), "notes", |e| e.notes)?;
     let bevestiging = register
         .elements
         .as_deref()
@@ -1165,6 +1178,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         uiterste_datum,
         werkvoorraad_zoeken,
         kroniek_filter,
+        notities,
         bevestig_voorinvulling,
         wetlinks,
     })
@@ -3260,6 +3274,13 @@ elements:
                 .unwrap()
                 .kroniek_filter
         );
+    }
+
+    #[test]
+    fn an_element_may_let_employees_keep_notes() {
+        assert!(!lees("elements: [{id: UI1}]").unwrap().notities);
+        assert!(lees("elements: [{id: A, notes: true}]").unwrap().notities);
+        assert!(lees("elements: [{id: A, notes: nee}]").is_err());
     }
 
     #[test]

@@ -3,7 +3,7 @@
 // client only names the routes.
 import { gedeeldApi } from '../gedeeld/api';
 import { haal, stuur } from '../gedeeld/http';
-import type { EigenVerzoek, Gram, Klok, Kroniek, Tabellen, Tijdlijn, Vervolgstand, Voorvertoning, Wachtend, Waarom, Werkvoorraad } from '../gedeeld/types';
+import type { EigenVerzoek, Gram, Klok, Kroniek, Notitie, Tabellen, Tijdlijn, Vervolgstand, Voorvertoning, Wachtend, Waarom, Werkvoorraad } from '../gedeeld/types';
 
 // The chronicle and the work queue are read by the organisation's front too
 // (src/organisatie/), so their shapes live in gedeeld/types.ts.
@@ -97,6 +97,11 @@ export const backofficeApi = {
   /** Empty the test setup, test mode only: every chronicle, the kept answers, the clock back on the start. */
   leegmaken: () => stuur<Klok>('POST', '/api/backoffice/testomgeving/leegmaken', {}),
   /** A draft explanation of the decision `besluit` in plain language, by Vlam; nothing is recorded. */
+  /** The notes beside the executor's records, where the UI spec keeps them (`notes`). */
+  notities: () => haal<{ notities: Notitie[] }>('/api/backoffice/notities').then((n) => n.notities),
+  /** Keep a note beside the record `over`; nothing is recorded in the chronicle. */
+  notitieSchrijven: (over: string, tekst: string, soort?: string) =>
+    stuur<Notitie>('POST', '/api/backoffice/notities', soort ? { over, tekst, soort } : { over, tekst }),
   concepttoelichting: (besluit: string) =>
     stuur<{ concept: string; model: string }>('POST', '/api/backoffice/concepttoelichting', { besluit }),
 };

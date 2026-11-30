@@ -29,6 +29,7 @@ vi.mock('./api', () => ({
     verzoeken: () => verzoeken(),
     waarom: async () => ({ ingevuld: [], antwoorden: [], bevindingen: [] }),
     tijdlijn: () => tijdlijn(),
+    notities: async () => [],
   },
   beheerApi: {},
 }));
@@ -900,5 +901,16 @@ describe('the timeline under the pane', () => {
     await sheet.findAll('nldd-button').find((b) => b.attributes('text') === 'Open in Aanvragen')!.trigger('click');
     await flushPromises();
     expect(r.currentRoute.value.fullPath).toBe('/behandelen/gemeente/b');
+  });
+
+  it('keeps notes beside the submission only where the UI spec asks for them', async () => {
+    const stand: Stand = { rollen, herroepen: {}, antwoorden: { c: { soort: 'open' } } };
+    const vormen: Vormen = { indieningen: {}, besluiten: {}, eigen: { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', handelingen: [] }, andere_cellen: [] };
+    const zonder = toon(stand, [bezwaar], [], router(), vormen);
+    await rond();
+    expect(zonder.findComponent({ name: 'Notities' }).exists()).toBe(false);
+    const met = toon(stand, [bezwaar], [], router(), { ...vormen, notities: true });
+    await rond();
+    expect(met.findComponent({ name: 'Notities' }).props('over')).toBe('c');
   });
 });

@@ -29,6 +29,11 @@
 //!   keeps both beside every record it appends, never inside the record: a
 //!   gram says what the law made happen, the store says which account asked
 //!   for it and how it was logged in;
+//! - **notes beside the chronicles**: an employee may keep a note beside a
+//!   record of their own cell ([`Note`]). A note is no record: no law made
+//!   it happen, no cell reads it and no decision rests on it. The store keeps
+//!   it apart from the chronicles, with who wrote it and when, and only adds:
+//!   a later note corrects an earlier one. A reset of test mode empties them;
 //! - **the test clock**: in test mode the day an admin set the clock to
 //!   ([`ChronicleStore::test_day`]) lives beside the chronicles, so every
 //!   instance on one store runs its steps on the same day. An instance for
@@ -72,6 +77,38 @@ pub struct StoredGram {
     /// The channel that account came in by; `None` beside `None`, and for
     /// what was stored before the channel was kept.
     pub recorded_via: Option<Channel>,
+}
+
+/// A note an employee keeps beside a record of their own cell, such as an
+/// application: no fact of the law, read by no cell and by no decision, and
+/// seen only by employees. `kind` says what the note is to the screens that
+/// write it, such as a plain note (`notitie`); the store keeps it as given.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Note {
+    /// The cell whose record it is about.
+    pub cell: String,
+    /// The id of that record.
+    pub about: String,
+    pub kind: String,
+    pub text: String,
+    /// The account (its `sub`) that wrote it.
+    pub author: String,
+    /// The name the login gave that account, if it gave one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_name: Option<String>,
+    /// When it was written, by the wall clock, in RFC 3339.
+    pub written_at: String,
+    /// The day of the case's clock it was written on, which in test mode is
+    /// the day the clock was set to.
+    pub day: NaiveDate,
+}
+
+/// A note as the store holds it, with the number it was kept under: the
+/// notes of a cell in that order are the order they were written in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoredNote {
+    pub number: u64,
+    pub note: Note,
 }
 
 /// How an account was logged in when it asked for a step.
@@ -359,8 +396,8 @@ pub trait ChronicleStore: Send + Sync + std::fmt::Debug {
     /// [`StoreError::Backend`] when the store fails.
     async fn set_test_day(&self, day: NaiveDate) -> Result<(), StoreError>;
 
-    /// Empty a test setup: the chronicles of every cell, the answers kept
-    /// under idempotency keys, and the test clock, which then stands on the
+    /// Empty a test setup: the chronicles of every cell, the notes beside
+    /// them, the answers kept under idempotency keys, and the test clock, which then stands on the
     /// case's start again. Then append `begin`, what the case begins with,
     /// each after a head of 0, so no request sees the store empty. All in one
     /// go, waiting for a commit that is under way, and starting a new
@@ -389,4 +426,18 @@ pub trait ChronicleStore: Send + Sync + std::fmt::Debug {
     ///
     /// [`StoreError::Backend`] when the store fails.
     async fn mark_delivered(&self, gram: &str, to: &str) -> Result<(), StoreError>;
+
+    /// The notes beside the records of `cell`, in the order they were kept.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Backend`] when the store fails.
+    async fn notes(&self, cell: &str) -> Result<Vec<StoredNote>, StoreError>;
+
+    /// Keep `note`, after every note kept before it.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Backend`] when the store fails.
+    async fn add_note(&self, note: Note) -> Result<StoredNote, StoreError>;
 }
