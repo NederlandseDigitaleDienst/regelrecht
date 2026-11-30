@@ -258,7 +258,9 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                 if let Ok(service) = c.service() {
                     // A message layer that refers to what the law of the
                     // case does not hold on its day is refused: the case
-                    // plays, and no record of it shows as a message.
+                    // plays, and no record of it shows as a message. The
+                    // text layer stays, for what else reads it (the word
+                    // for a revocation).
                     let ontbrekend = c
                         .berichten
                         .laag
@@ -271,7 +273,10 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                             c.casus.speeldatum,
                             ontbrekend.join("; ")
                         ));
-                        c.berichten = crate::berichten::Berichtenspec::default();
+                        c.berichten = crate::berichten::Berichtenspec {
+                            tekstlaag: c.berichten.tekstlaag.take(),
+                            ..crate::berichten::Berichtenspec::default()
+                        };
                     }
                     for warning in service.hook_coupling_warnings() {
                         let warning = warning.to_string();

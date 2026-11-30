@@ -8,6 +8,7 @@
  * spel zelf; de rest krijgt de algemene zin.
  */
 import { weigeringInWoorden, weigeringUit } from '@regelrecht/frontend-shared/chronolex/weigering';
+import { artikelNaam } from './logboek.js';
 import { kort, leesbaar, state } from './state.js';
 
 const vertalingen = [
@@ -75,7 +76,13 @@ const vertalingen = [
 export function vertaling(fout) {
   // Wat een formulier kan veroorzaken, gestructureerd en gedeeld met RegelHet.
   const weigering = weigeringUit(fout);
-  if (weigering) return weigeringInWoorden(weigering, { veld: leesbaar, rol: state.casus?.rol ?? 'het bestuursorgaan' });
+  if (weigering) {
+    const artikel = (ref) => {
+      const [wet, nr] = String(ref).split('#');
+      return artikelNaam(wet, nr);
+    };
+    return weigeringInWoorden(weigering, { veld: leesbaar, rol: state.casus?.rol ?? 'het bestuursorgaan', artikel });
+  }
   const tekst = typeof fout === 'object' && fout ? (fout.geweigerd ?? '') : String(fout);
   for (const [patroon, zin] of vertalingen) {
     const gevonden = tekst.match(patroon);

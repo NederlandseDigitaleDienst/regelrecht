@@ -53,7 +53,9 @@ const zinnen: Record<Weigeringsoort, (w: Weigering, n: Woorden) => string> = {
 
 /** The Dutch sentence for the refusal `w`. */
 export function weigeringInWoorden(w: Weigering, n: Woorden): string {
-  return zinnen[w.soort](w, n);
+  // A kind this table does not know yet (a newer cell, an older page) gets a general sentence.
+  const zin = zinnen[w.soort] ?? ((x: Weigering, m: Woorden) => `De cel weigert deze stap om "${m.veld(x.veld)}".`);
+  return zin(w, n);
 }
 
 /**
@@ -70,9 +72,17 @@ const REGEL = '\nweigering: ';
 /**
  * The structured refusal an error carries, if any: from the line the cell in
  * the browser puts under its message, or from the body of a server's answer
- * (`{ fout, weigering }`).
+ * (`{ fout, weigering }`), as an object or as its JSON text.
  */
 export function weigeringUit(fout: unknown): Weigering | null {
+  // The body of an answer as text, such as an ApiError gives it.
+  if (typeof fout === 'string' && fout.trimStart().startsWith('{')) {
+    try {
+      return weigeringUit(JSON.parse(fout) as unknown);
+    } catch {
+      return null;
+    }
+  }
   if (fout && typeof fout === 'object' && 'weigering' in fout) {
     const w = (fout as { weigering: unknown }).weigering;
     if (w && typeof w === 'object' && 'soort' in w) return w as Weigering;

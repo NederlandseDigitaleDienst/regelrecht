@@ -2,6 +2,8 @@
 // and out, through the session of sessie.ts, and the server's own reason when
 // it refuses (`{ "fout": "<why>" }`).
 import { ApiError } from '@regelrecht/frontend-shared';
+import { weigeringInWoorden, weigeringUit } from '@regelrecht/frontend-shared/chronolex/weigering';
+import { artikelNaam } from './keten';
 import { reden, sessie } from './sessie';
 
 export { reden } from './sessie';
@@ -13,6 +15,11 @@ export { reden } from './sessie';
  * login's.
  */
 export function foutTekst(e: unknown): string {
+  // A refusal a form can cause comes structured beside the reason: say it in words, never the English.
+  const weigering = e instanceof ApiError ? weigeringUit(e.body) : weigeringUit(e);
+  if (weigering) {
+    return weigeringInWoorden(weigering, { veld: (n) => n.replace(/_/g, ' '), rol: 'het bestuursorgaan', artikel: artikelNaam });
+  }
   // An error the app's core made itself carries its message and no body.
   if (e instanceof ApiError) return e.body ? reden(e.body, e.status) : e.message || reden('', e.status);
   if (e instanceof Error) return e.message;

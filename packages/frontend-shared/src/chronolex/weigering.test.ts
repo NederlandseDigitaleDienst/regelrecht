@@ -18,6 +18,14 @@ describe('weigering', () => {
     expect(weigeringUit(fout)?.soort).toBe('past_niet');
     expect(weigeringUit({ fout: 'refused', weigering: w('niet_gevraagd') })?.soort).toBe('niet_gevraagd');
     expect(weigeringUit("refused: the law does not ask 'x' in the AANVRAAG of wet#1")).toBeNull();
+    expect(weigeringUit(JSON.stringify({ fout: 'refused', weigering: w('past_niet') }))?.soort).toBe('past_niet');
+    expect(weigeringUit('{ not json')).toBeNull();
+  });
+
+  it('gives a general sentence for a kind it does not know yet', () => {
+    expect(weigeringInWoorden({ ...w('past_niet'), soort: 'iets_nieuws' as Weigering['soort'] }, woorden)).toBe(
+      'De cel weigert deze stap om "laatste verlofdag".',
+    );
   });
 
   it('names the finding still to judge only for a term the authority has to judge', () => {

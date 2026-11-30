@@ -311,7 +311,7 @@ export interface Berichtdeel {
    */
   vereist_door?: string;
   vereist_uitvoer?: string;
-  vereist_als?: 'rechtsmiddel_open' | 'in_mandaat';
+  vereist_als?: 'rechtsmiddel_open' | 'in_mandaat' | 'zo_mogelijk';
   volgt_uit?: string;
   bron?: {
     tekst?: (string | number)[];

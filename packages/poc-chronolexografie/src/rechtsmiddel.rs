@@ -160,7 +160,9 @@ pub struct Rechtsmiddel {
 ///
 /// # Errors
 ///
-/// When the law of a submission does not resolve on the day of the decision.
+/// None yet: a deadline the law does not give on the day of the decision is
+/// left out ([`Rechtsmiddel::termijneinde`] is `None`), as for a law that
+/// names none. The `Result` keeps room for a check that fails.
 pub fn tegen(
     service: &LawExecutionService,
     indieningen: &[Indiening],

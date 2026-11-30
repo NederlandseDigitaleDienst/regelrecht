@@ -737,7 +737,7 @@ fn controleer(
     }
     // Every place of the pattern has a part.
     for (plek, eis) in vereist {
-        if !s.delen.iter().any(|d| d.plek == *plek) {
+        if eis.verplicht() && !s.delen.iter().any(|d| d.plek == *plek) {
             let waarom = eis
                 .vereist_door
                 .as_ref()

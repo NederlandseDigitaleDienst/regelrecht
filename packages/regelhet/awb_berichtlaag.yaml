@@ -7,8 +7,10 @@
 # die bij de vorm van een bericht hoort maar die geen artikel eist, zegt dat
 # in woorden (`volgt_uit`). Een eis die alleen onder een voorwaarde geldt,
 # noemt die (`als`): `rechtsmiddel_open` (er staat bezwaar of beroep open,
-# zoals de server uit de wet afleidt) of `in_mandaat` (het bestuursorgaan
-# besluit in mandaat, zoals de tekstlaag zegt).
+# zoals de server uit de wet afleidt), `in_mandaat` (het bestuursorgaan
+# besluit in mandaat, zoals de tekstlaag zegt) of `zo_mogelijk` (de wet
+# vraagt het waar dat kan: een bericht zonder dat deel schendt niets, en een
+# berichtsoort hoeft het niet te hebben).
 #
 # De server leest dit bestand met src/berichtlaag.rs van de poc-crate. Hij
 # weigert een verwijzing naar een artikel of een uitvoer die het regelwerk
@@ -31,6 +33,7 @@ patronen:
       vereist_door:
         artikel: algemene_wet_bestuursrecht#3:47
         uitvoer: wettelijk_voorschrift_zo_mogelijk_vermelden
+      als: zo_mogelijk
     motivering:
       vereist_door:
         artikel: algemene_wet_bestuursrecht#3:47
@@ -53,6 +56,11 @@ patronen:
   beslissing_op_bezwaar:
     dictum:
       volgt_uit: de beslissing op het bezwaar zelf
+    grondslag:
+      vereist_door:
+        artikel: algemene_wet_bestuursrecht#3:47
+        uitvoer: wettelijk_voorschrift_zo_mogelijk_vermelden
+      als: zo_mogelijk
     motivering:
       vereist_door:
         artikel: algemene_wet_bestuursrecht#3:47
@@ -73,6 +81,11 @@ patronen:
   buitenbehandelingstelling:
     dictum:
       volgt_uit: het besluit de aanvraag niet te behandelen zelf
+    grondslag:
+      vereist_door:
+        artikel: algemene_wet_bestuursrecht#3:47
+        uitvoer: wettelijk_voorschrift_zo_mogelijk_vermelden
+      als: zo_mogelijk
     motivering:
       vereist_door:
         artikel: algemene_wet_bestuursrecht#3:47
@@ -91,7 +104,9 @@ patronen:
   # Artikel 2:17 (sinds 1 januari 2026) eist dat de ontvangst van een
   # elektronisch bericht wordt bevestigd, niet wat de bevestiging zegt; en
   # niet als verzender en bestuursorgaan hetzelfde systeem gebruiken en de
-  # verzender daarin ziet dat het bericht er is (eerste lid, onder a).
+  # verzender daarin ziet dat het bericht er is (eerste lid, onder a; de
+  # toestand van 1 januari 2026 op wetten.overheid.nl). Het artikel staat
+  # niet in het regelwerk van de poc, dus deze laag verwijst er niet naar.
   ontvangstbevestiging:
     dictum:
       volgt_uit: wat de bevestiging bevestigt

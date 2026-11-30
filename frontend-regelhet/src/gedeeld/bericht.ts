@@ -295,6 +295,8 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
   /** Whether a requirement of the message layer holds for this message, under its condition. */
   const eisGeldt = (als: Berichtdeel['vereist_als']): boolean =>
     als === 'rechtsmiddel_open' ? (b.rechtsmiddelen?.length ?? 0) > 0 : als === 'in_mandaat' ? laag?.afzender?.in_mandaat === true : true;
+  /** Whether an empty part breaks the requirement: not where the law asks it only where possible (`zo_mogelijk`). */
+  const eisDwingt = (als: Berichtdeel['vereist_als']): boolean => als !== 'zo_mogelijk' && eisGeldt(als);
   const sjabloon = sjabloonVan(soort, laag);
   const grammen = b.grammen ?? [];
   const eerder = voorgangers(gram, grammen);
@@ -446,10 +448,12 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
       const einde = middelen.map((r) => r.termijneinde).find((e): e is string => !!e);
       if (middelen.length && zinnen) {
         const wat = middelen
-          .map((r) => zinnen.middel.replace('{soort}', r.soort.toLowerCase()).replace('{cel}', naam(r.cel)))
+          .map((r) => zinnen.middel.replace('{soort}', () => r.soort.toLowerCase()).replace('{cel}', () => naam(r.cel)))
           .join(zinnen.tussen);
-        const zin = einde ? zinnen.met_termijn.replace('{einde}', longDate(einde)) : zinnen.zonder_termijn;
-        eigen.push({ tekst: zin.replace('{middelen}', wat), punten: [] });
+        const zin = einde ? zinnen.met_termijn.replace('{einde}', () => longDate(einde)) : zinnen.zonder_termijn;
+        eigen.push({ tekst: zin.replace('{middelen}', () => wat), punten: [] });
+      } else if (middelen.length) {
+        meld({ soort: 'spec', tekst: 'Er staat bezwaar of beroep open, maar de tekstlaag heeft geen zin voor de rechtsmiddelen (`rechtsmiddelen`).' });
       }
     }
     let tabel: Berichtonderdeel['tabel'] = null;
@@ -565,7 +569,7 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
     const afzender = laag?.afzender;
     const ondertekend = bron.wet === 'ondertekening' && !!afzender?.organisatie && (afzender.in_mandaat !== true || !!afzender.namens);
     const leeg = !ondertekend && !tekst.length && !eigen.length && !regels.length && !opsomming.length && !tabel && !bijlage;
-    const ontbreekt = leeg && !!d.vereist_door && eisGeldt(d.vereist_als);
+    const ontbreekt = leeg && !!d.vereist_door && eisDwingt(d.vereist_als);
     if (ontbreekt && d.vereist_door) {
       meld({ soort: 'ontbreekt', tekst: `Het deel '${d.titel ?? (kop(d.plek) || d.id)}' is leeg, en ${artikelNaam(d.vereist_door)} eist het.` });
     }

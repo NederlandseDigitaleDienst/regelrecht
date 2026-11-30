@@ -113,7 +113,9 @@ describe('melding', () => {
       { soort: 'ontbreekt_in_aanvraag', veld: 'laatste_verlofdag', artikel: 'leerplichtwet_1969#13a' },
     );
     expect(melding(fout)).toContain('"laatste verlofdag"');
-    expect(melding(fout)).toContain('leerplichtwet_1969#13a');
+    // The article in words, never as a reference.
+    expect(melding(fout)).toContain('13a');
+    expect(melding(fout)).not.toContain('leerplichtwet_1969#');
   });
 
   it('noemt de bevinding die het bestuursorgaan nog moet geven', () => {

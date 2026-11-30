@@ -28,9 +28,12 @@ use serde_json::{Map, Value};
 
 /// The conditions a requirement may hold under, as a screen can tell them:
 /// a remedy is open against the decision (`rechtsmiddel_open`, from
-/// `Stand.rechtsmiddelen`), or the authority decides under a mandate
-/// (`in_mandaat`, from the text layer's `afzender`).
-pub const VOORWAARDEN: [&str; 2] = ["rechtsmiddel_open", "in_mandaat"];
+/// `Stand.rechtsmiddelen`), the authority decides under a mandate
+/// (`in_mandaat`, from the text layer's `afzender`), or the law asks it
+/// only where possible (`zo_mogelijk`, Awb 3:47 second paragraph): then a
+/// message without that part is no breach, and a kind of message need not
+/// have it.
+pub const VOORWAARDEN: [&str; 3] = ["rechtsmiddel_open", "in_mandaat", "zo_mogelijk"];
 
 /// The message layer as written.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -61,6 +64,14 @@ pub struct Eis {
     /// Why the part is there when no article requires it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volgt_uit: Option<String>,
+}
+
+impl Eis {
+    /// Whether a kind of message of the pattern must have a part in this
+    /// place: every place, except one the law asks only where possible.
+    pub fn verplicht(&self) -> bool {
+        self.als.as_deref() != Some("zo_mogelijk")
+    }
 }
 
 /// A reference into the law: an article, `<law>#<article>`, and the output
@@ -345,6 +356,34 @@ standaard:
         let in_2025 = laag.ontbrekend(&service, dag("2025-06-01"));
         assert!(in_2025.iter().any(|m| m.contains("#2:8")), "{in_2025:?}");
         assert!(in_2025.iter().any(|m| m.contains("#3:47")), "{in_2025:?}");
+        // An output no hook of the article gives is refused too.
+        let verkeerd = Berichtlaag::lees(
+            &std::fs::read_to_string(root.join("../regelhet/awb_berichtlaag.yaml"))
+                .unwrap()
+                .replace(
+                    "uitvoer: motivering_vermelden",
+                    "uitvoer: motivering_vermeld",
+                ),
+        )
+        .unwrap();
+        let ontbreekt = verkeerd.ontbrekend(&service, dag("2026-10-13"));
+        assert!(
+            ontbreekt
+                .iter()
+                .any(|m| m.contains("no hook of the article gives 'motivering_vermeld'")),
+            "{ontbreekt:?}"
+        );
+    }
+
+    #[test]
+    fn a_place_the_law_asks_only_where_possible_is_no_place_a_kind_must_have() {
+        let laag = Berichtlaag::lees(
+            "patronen:\n  p:\n    grondslag: {vereist_door: {artikel: 'awb#3:47'}, als: zo_mogelijk}\n    dictum: {volgt_uit: x}\n",
+        )
+        .unwrap();
+        let plekken = laag.plekken("p").unwrap();
+        assert!(!plekken["grondslag"].verplicht());
+        assert!(plekken["dictum"].verplicht());
     }
 
     #[test]
