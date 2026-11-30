@@ -778,6 +778,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // Whether the work queue offers a search field and filters
         // (`queue_search`).
         "werkvoorraad_zoeken": corpus.ui_spec.werkvoorraad_zoeken,
+        // Whether the chronicle offers a search field and filters
+        // (`chronicle_filter`).
+        "kroniek_filter": corpus.ui_spec.kroniek_filter,
         // Per prefilled field whose prefill the applicant confirms with a
         // checkbox, how (`confirm_prefill`).
         "bevestig_voorinvulling": corpus.ui_spec.bevestig_voorinvulling,

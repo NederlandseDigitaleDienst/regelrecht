@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterQuery, filterVan, filtert, gefilterd, GEEN_FILTER, namenVan, statussenVan } from './zoeken';
+import { filterQuery, filterVan, filtert, gefilterd, gefilterdeStukken, GEEN_FILTER, GEEN_KRONIEKFILTER, kroniekFilterVan, namenVan, statussenVan, stukKeuzes } from './zoeken';
 import type { Vindbaar } from './zoeken';
 
 const rijen: (Vindbaar & { sleutel: string })[] = [
@@ -44,5 +44,26 @@ describe('the search and the filters of the work queue', () => {
   it('offers each name once, alphabetically, and only the statuses the rows have', () => {
     expect(namenVan(rijen)).toEqual(['Stichting Fryslân', 'Vereniging Noord']);
     expect(statussenVan(rijen).map((s) => s.naam)).toEqual(['open', 'opnieuw', 'wacht', 'besloten']);
+  });
+
+  it('filters the records of a chronicle on their kind, their article and what they say and hold', () => {
+    const stukken = [
+      { id: 1, soort: 'Aanvraag', artikel: 'wet#1', teksten: ['wet artikel 1', '13 oktober 2026', 'Vereniging Noord'] },
+      { id: 2, soort: 'Besluit op aanvraag', artikel: 'wet#1', teksten: ['wet artikel 1', '20 oktober 2026'] },
+      { id: 3, soort: 'Ontvangen betaling', artikel: 'beleid#10', teksten: ['beleid artikel 10', '21 oktober 2026'] },
+      { id: 4, soort: 'Ontvangen betaling', artikel: 'beleid#9', teksten: ['beleid artikel 9', '22 oktober 2026'] },
+    ];
+    const ids = (f: Partial<typeof GEEN_KRONIEKFILTER>) => gefilterdeStukken(stukken, { ...GEEN_KRONIEKFILTER, ...f }).map((s) => s.id);
+    expect(kroniekFilterVan({ artikel: 'wet#1', soort: ['Aanvraag'] })).toEqual({ zoek: '', soort: 'Aanvraag', artikel: 'wet#1' });
+    expect(ids({})).toEqual([1, 2, 3, 4]);
+    expect(ids({ artikel: 'wet#1' })).toEqual([1, 2]);
+    expect(ids({ soort: 'Ontvangen betaling', zoek: 'artikel 9' })).toEqual([4]);
+    expect(ids({ zoek: 'noord' })).toEqual([1]);
+    expect(ids({ zoek: 'besluit' })).toEqual([2]);
+    const keuzes = stukKeuzes(stukken, (a) => a.replace('#', ' artikel '));
+    expect(keuzes.soorten).toEqual(['Aanvraag', 'Besluit op aanvraag', 'Ontvangen betaling']);
+    // Article 9 before 10, as a reader counts.
+    expect(keuzes.artikelen.map((a) => a.waarde)).toEqual(['beleid#9', 'beleid#10', 'wet#1']);
+    expect(filterQuery({ ...GEEN_KRONIEKFILTER, artikel: 'wet#1' })).toEqual({ artikel: 'wet#1' });
   });
 });

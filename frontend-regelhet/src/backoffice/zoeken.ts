@@ -46,16 +46,16 @@ export function filterVan(query: LocationQuery): Filter {
   };
 }
 
-/** The filter as the part of the address that holds it: only what filters something. */
-export function filterQuery(f: Filter): Record<string, string> {
-  return Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ''));
+/** A filter as the part of the address that holds it: only what filters something. */
+export function filterQuery(f: Filter | KroniekFilter): Record<string, string> {
+  return Object.fromEntries(Object.entries(f).filter(([, v]) => typeof v === 'string' && v !== ''));
 }
 
-/** Whether the filter filters anything. */
-export const filtert = (f: Filter): boolean => Object.keys(filterQuery(f)).length > 0;
+/** Whether a filter filters anything. */
+export const filtert = (f: Filter | KroniekFilter): boolean => Object.keys(filterQuery(f)).length > 0;
 
 /** `s` in lower case without accents, so "Fryslân" is found by "fryslan". */
-const plat = (s: string): string =>
+export const plat = (s: string): string =>
   s
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
@@ -66,13 +66,63 @@ const plat = (s: string): string =>
  * the row says or in the name, the name the filter chose, the status it chose.
  */
 export function gefilterd<T extends Vindbaar>(rijen: readonly T[], f: Filter): T[] {
-  const woorden = plat(f.zoek).split(/\s+/).filter(Boolean);
+  const woorden = woordenVan(f.zoek);
   return rijen.filter((r) => {
     if (f.aanvrager && r.naam !== f.aanvrager) return false;
     if (f.status && r.status !== f.status) return false;
-    const hooi = plat([r.tekst, r.regel, r.naam ?? ''].join(' '));
-    return woorden.every((w) => hooi.includes(w));
+    return vindt(woorden, [r.tekst, r.regel, r.naam ?? '']);
   });
+}
+
+/** The words of a search, flattened as [`plat`] flattens what they are looked for in. */
+const woordenVan = (zoek: string): string[] => plat(zoek).split(/\s+/).filter(Boolean);
+
+/** Whether every word is somewhere in `teksten`. */
+const vindt = (woorden: string[], teksten: string[]): boolean => {
+  const hooi = plat(teksten.join(' '));
+  return woorden.every((w) => hooi.includes(w));
+};
+
+// The chronicle (KroniekView.vue), where the UI spec turns its filter on
+// (`chronicle_filter`): a search over what a record says and holds, and a
+// filter on its kind and on the article it rests on (its `basis`). In the
+// address too: `?zoek=`, `?soort=`, `?artikel=`.
+
+/** The search and the filters of the chronicle as the address holds them. */
+export interface KroniekFilter {
+  zoek: string;
+  /** A record's kind in words, as the chronicle names it. */
+  soort: string;
+  /** The article a record rests on, `<regelwerk>#<article>`. */
+  artikel: string;
+}
+
+export const GEEN_KRONIEKFILTER: KroniekFilter = { zoek: '', soort: '', artikel: '' };
+
+/** What a record needs to be found: its kind in words, its article, and what it says and holds. */
+export interface VindbaarStuk {
+  soort: string;
+  artikel: string;
+  teksten: string[];
+}
+
+export function kroniekFilterVan(query: LocationQuery): KroniekFilter {
+  return { zoek: tekstVan(query.zoek), soort: tekstVan(query.soort), artikel: tekstVan(query.artikel) };
+}
+
+/** The records the filter lets through. */
+export function gefilterdeStukken<T extends VindbaarStuk>(stukken: readonly T[], f: KroniekFilter): T[] {
+  const woorden = woordenVan(f.zoek);
+  return stukken.filter((s) => (!f.soort || s.soort === f.soort) && (!f.artikel || s.artikel === f.artikel) && vindt(woorden, [s.soort, ...s.teksten]));
+}
+
+/** The kinds and the articles among `stukken`, each once: the kinds alphabetically, the articles by `naam`. */
+export function stukKeuzes(stukken: readonly VindbaarStuk[], naam: (artikel: string) => string): { soorten: string[]; artikelen: { waarde: string; tekst: string }[] } {
+  const soorten = [...new Set(stukken.map((s) => s.soort))].sort((a, b) => a.localeCompare(b, 'nl'));
+  const artikelen = [...new Set(stukken.map((s) => s.artikel))]
+    .map((waarde) => ({ waarde, tekst: naam(waarde) }))
+    .sort((a, b) => a.tekst.localeCompare(b.tekst, 'nl', { numeric: true }));
+  return { soorten, artikelen };
 }
 
 /** The applicants' names among `rijen`, each once, in alphabetical order. */

@@ -233,6 +233,8 @@ export interface Vormen {
   uiterste_datum?: string | null;
   /** Whether the work queue offers a search field and a filter on the applicant and the status (`queue_search`). */
   werkvoorraad_zoeken?: boolean;
+  /** Whether the chronicle offers a search field and a filter on the kind and the article of a record (`chronicle_filter`). */
+  kroniek_filter?: boolean;
   /**
    * Per prefilled field whose prefill the applicant confirms with an
    * unchecked checkbox (`confirm_prefill`): its text (`label`, with `{field}`),

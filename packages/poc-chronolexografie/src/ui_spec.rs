@@ -126,6 +126,11 @@
 //! the status of a row, kept in the address ([`UiSpec::werkvoorraad_zoeken`]).
 //! Without it the work queue shows its lists as before.
 //!
+//! An element may carry `chronicle_filter: true`: the chronicle of the back
+//! office offers a search field and a filter on the kind of a record and on
+//! the article it rests on, and names that article on each record as a filter
+//! ([`UiSpec::kroniek_filter`]).
+//!
 //! An element may carry `motivation`: the finding that holds the
 //! motivation of a decision (`field`), a standard text per outcome
 //! (`templates`, with `{field}` for a value) that the screen puts before what
@@ -257,6 +262,9 @@ struct Element {
     /// Whether the work queue offers a search field and filters
     /// ([`UiSpec::werkvoorraad_zoeken`]).
     queue_search: Option<bool>,
+    /// Whether the chronicle offers a search field and filters
+    /// ([`UiSpec::kroniek_filter`]).
+    chronicle_filter: Option<bool>,
 }
 
 /// The standard motivation of a decision (`motivation` on an element): the
@@ -554,6 +562,11 @@ pub struct UiSpec {
     /// (`queue_search: true` on an element). Without it the lists show as
     /// before.
     pub werkvoorraad_zoeken: bool,
+    /// Whether the chronicle of the back office offers a search field and a
+    /// filter on the kind of a record and on the article it rests on
+    /// (`chronicle_filter: true` on an element). Without it the chronicle
+    /// lists every record, as before.
+    pub kroniek_filter: bool,
     /// Per prefilled field whose prefill the applicant confirms with a
     /// checkbox, how (`confirm_prefill`). Without it a prefill shows as
     /// known, and the applicant may change it, as before.
@@ -998,6 +1011,9 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
     let werkvoorraad_zoeken = aan(register.elements.as_deref(), "queue_search", |e| {
         e.queue_search
     })?;
+    let kroniek_filter = aan(register.elements.as_deref(), "chronicle_filter", |e| {
+        e.chronicle_filter
+    })?;
     let bevestiging = register
         .elements
         .as_deref()
@@ -1128,6 +1144,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         motivering,
         uiterste_datum,
         werkvoorraad_zoeken,
+        kroniek_filter,
         bevestig_voorinvulling,
         wetlinks,
     })
@@ -3159,6 +3176,16 @@ elements:
         assert!(spec.werkvoorraad_zoeken);
         let e = lees("elements: [{id: A, queue_search: ja}]").unwrap_err();
         assert!(e.contains("boolean"), "{e}");
+    }
+
+    #[test]
+    fn an_element_may_offer_a_filter_in_the_chronicle() {
+        assert!(!lees("elements: [{id: UI1}]").unwrap().kroniek_filter);
+        assert!(
+            lees("elements: [{id: A, chronicle_filter: true}]")
+                .unwrap()
+                .kroniek_filter
+        );
     }
 
     #[test]
