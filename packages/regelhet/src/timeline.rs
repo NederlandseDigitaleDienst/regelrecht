@@ -11,9 +11,9 @@
 //!   decides on it is to act, the executor or an external party;
 //! - a request of the executor's policy that the other party has not
 //!   answered ([`Verzoek::open`]);
-//! - the next act after a grant ([`vervolg::Stand::volgende`]), the system's
-//!   when the case says the system takes it (`door_het_systeem`), else a
-//!   person's of the executor;
+//! - each act after a grant that the state of the grant allows now
+//!   ([`vervolg::Stand::kan`]), the system's when the case says the system
+//!   takes it (`door_het_systeem`), else a person's of the executor;
 //! - a decision of an external party not sent to the cell it concerns
 //!   ([`external::unsent`]);
 //! - a decision that still counts and gives the field a submission form
@@ -255,30 +255,40 @@ fn answers(src: &Sources<'_>, within: &dyn Fn(&str) -> bool, next: &mut Vec<Next
     }
 }
 
-/// The next act after each grant.
+/// Per grant, each act its state allows now.
 fn acts(src: &Sources<'_>, within: &dyn Fn(&str) -> bool, next: &mut Vec<Next>) {
     let Some(na) = src.after_grant else { return };
     for grant in src.grants.iter().filter(|g| within(&g.toekenning)) {
-        let Some(feit) = &grant.volgende else {
-            continue;
-        };
-        let handeling = na.handelingen.iter().find(|h| &h.feit == feit);
-        let artikel = handeling
-            .and_then(|h| h.door_het_systeem.as_ref())
-            .map(|o| o.artikel.clone());
-        next.push(Next::Handeling {
-            wie: if artikel.is_some() {
-                Actor::System
-            } else {
-                Actor::Executor
-            },
-            cel: src.executor.to_string(),
-            op: grant.toekenning.clone(),
-            feit: feit.clone(),
-            artikel,
-            taak: handeling.and_then(|h| h.taak.clone()),
-        });
+        for feit in &grant.kan {
+            act(src, na, grant, feit, next);
+        }
     }
+}
+
+/// The act `feit` after `grant`, as a step to take.
+fn act(
+    src: &Sources<'_>,
+    na: &vervolg::NaToekenning,
+    grant: &vervolg::Stand,
+    feit: &str,
+    next: &mut Vec<Next>,
+) {
+    let handeling = na.handelingen.iter().find(|h| h.feit == feit);
+    let artikel = handeling
+        .and_then(|h| h.door_het_systeem.as_ref())
+        .map(|o| o.artikel.clone());
+    next.push(Next::Handeling {
+        wie: if artikel.is_some() {
+            Actor::System
+        } else {
+            Actor::Executor
+        },
+        cel: src.executor.to_string(),
+        op: grant.toekenning.clone(),
+        feit: feit.to_string(),
+        artikel,
+        taak: handeling.and_then(|h| h.taak.clone()),
+    });
 }
 
 /// The decisions of external parties not sent yet.

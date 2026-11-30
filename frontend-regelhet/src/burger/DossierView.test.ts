@@ -265,7 +265,7 @@ describe('the dossier', () => {
           { feit: 'beleid#5#vergunning_gedrukt', gedaan: '2026-10-20' },
           { feit: 'beleid#5#vergunning_verzonden', gedaan: null },
         ],
-        volgende: 'beleid#5#vergunning_verzonden',
+        kan: ['beleid#5#vergunning_verzonden'],
       },
     ]);
     const { w, router } = await toon('/burger');
@@ -288,7 +288,7 @@ describe('the dossier', () => {
       aanvragen: [{ artikel: 'wet#2', knop: 'Vergunning kwijt?', titel: 'Vergunning kwijt', uitleg: 'Meld het hier.', uitkomst: 'vervangen' }],
     };
     casus.na_toekenning = na;
-    const klaar = { besluit: 'b', toekenning: 'b', stappen: [{ feit: 'beleid#5#vergunning_verzonden', gedaan: '2026-10-20' }], volgende: null };
+    const klaar = { besluit: 'b', toekenning: 'b', stappen: [{ feit: 'beleid#5#vergunning_verzonden', gedaan: '2026-10-20' }], kan: [] };
     vervolg.mockReturnValue([klaar]);
     // The way in stands on the page of the application, not in the list.
     expect(teksten((await toon('/burger')).w)).not.toContain('Vergunning kwijt?');
@@ -298,7 +298,7 @@ describe('the dossier', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ artikel: 'wet#2', op: 'b' }), { timeout: 10000 });
 
     // While the acts still run, nothing is offered.
-    vervolg.mockReturnValue([{ ...klaar, stappen: [{ feit: 'beleid#5#vergunning_verzonden', gedaan: null }], volgende: 'beleid#5#vergunning_verzonden' }]);
+    vervolg.mockReturnValue([{ ...klaar, stappen: [{ feit: 'beleid#5#vergunning_verzonden', gedaan: null }], kan: ['beleid#5#vergunning_verzonden'] }]);
     expect(teksten((await toon('/burger/dossier/a')).w)).not.toContain('Vergunning kwijt?');
 
     // Once the decision on such an application took the grant's place, the

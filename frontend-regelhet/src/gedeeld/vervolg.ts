@@ -1,16 +1,20 @@
 // How far the acts after a grant are, in words (`na_toekenning` in the case
 // file): for the citizen the text the case gives the last act done, for an
 // employee the act and its day. No act of a particular case is named here;
-// the case gives the acts, their order and their texts.
+// the case gives the acts and their texts, and the server says which of them
+// the state of the grant allows now (`kan`).
 import { longDate } from './datum';
 import { feitNaam } from './feitnaam';
 import { artikelNaam } from './keten';
 import type { Casus, NaToekenning, Vervolgstand } from './types';
 
-/** The last act of `stand` that is done, with its day, if one is. */
+/**
+ * The act of `stand` done last, with its day, if one is: by its day, and on
+ * one day the one the case lists later.
+ */
 function laatste(stand: Vervolgstand): { feit: string; gedaan: string } | undefined {
   const gedaan = stand.stappen.filter((s): s is { feit: string; gedaan: string } => s.gedaan !== null);
-  return gedaan.at(-1);
+  return gedaan.reduce<{ feit: string; gedaan: string } | undefined>((l, s) => (!l || s.gedaan >= l.gedaan ? s : l), undefined);
 }
 
 /** What a citizen reads of the grant `stand`, such as "Uw kaart ligt klaar.". */
@@ -31,7 +35,7 @@ export function medewerkerStand(stand: Vervolgstand, na?: NaToekenning | null): 
   return stand.toegekend_op ? `Toegekend op ${longDate(stand.toegekend_op)}` : 'Toegekend';
 }
 
-/** The facts the case records after a grant, each in its turn, never on its own. */
+/** The facts the case records after a grant, each when the state of the grant allows it, never on its own. */
 export const vervolgFeiten = (casus: Casus | null): Set<string> =>
   new Set((casus?.na_toekenning?.handelingen ?? []).map((h) => h.feit));
 

@@ -18,11 +18,17 @@ const stand = (gedrukt: string | null, verzonden: string | null): Vervolgstand =
     { feit: 'beleid#7#vergunning_gedrukt', gedaan: gedrukt },
     { feit: 'beleid#5#vergunning_verzonden', gedaan: verzonden },
   ],
-  volgende: null,
+  kan: [],
   toegekend_op: '2026-10-20',
 });
 
 describe('how far the acts after a grant are', () => {
+  it('reads the act done last by its day, not by its place in the case', () => {
+    // The case lists printing first, yet here it was printed after it was sent.
+    expect(burgerStand(stand('2026-11-04', '2026-10-20'), na)).toBe('Uw vergunning wordt gedrukt.');
+    expect(burgerStand(stand('2026-10-20', '2026-11-04'), na)).toBe('Verzonden op 4 november 2026.');
+  });
+
   it('says of an act the system took that it did so automatically', () => {
     expect(medewerkerStand(stand('2026-10-20', null), na)).toBe('Vergunning gedrukt op 20 oktober 2026, automatisch');
     expect(medewerkerStand(stand('2026-10-20', '2026-11-04'), na)).toBe('Vergunning verzonden op 4 november 2026');

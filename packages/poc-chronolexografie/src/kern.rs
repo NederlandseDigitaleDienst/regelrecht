@@ -1929,7 +1929,8 @@ pub fn vastleggen_verwijzend(
         None => None,
     };
     let refers_to = refers_to.as_deref();
-    // An act after a grant comes in its turn, once (crate::vervolg).
+    // An act after a grant only when the state of the grant allows it
+    // (crate::vervolg).
     if eigen {
         crate::vervolg::toets(corpus, cellen, feit, refers_to, on)?;
     }
@@ -2020,7 +2021,7 @@ pub(crate) fn leg_vast(
 /// case for one cell takes over what the server of another cell sends it
 /// over a link, and what the fact sends a cell arrives as for any fact
 /// ([`afleveren`]). Unlike [`vastleggen`] this does not ask whether a form
-/// offers the cell the fact, nor what comes in its turn after a grant: the
+/// offers the cell the fact, nor whether the state of a grant allows it: the
 /// cell's own system decided that, and this chronicle follows it. The fact
 /// and its receipts land together or not at all.
 ///

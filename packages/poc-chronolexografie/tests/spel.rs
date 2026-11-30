@@ -1703,6 +1703,68 @@ fn parkeerkaart_a_grant_brings_the_order_of_the_card_once() {
     assert_eq!(orders(&mut spel).len(), 1);
 }
 
+#[test]
+fn an_act_after_a_grant_waits_until_the_state_of_its_aggregate_allows_it() {
+    // Which act can come next follows from the state the reduction keeps
+    // per decision, read by the policy (`kan` in na_toekenning), and not
+    // from the order of a list: the card can be handed out once its receipt
+    // is recorded, and each act comes once.
+    let mut spel = spel_met("gehandicaptenparkeerkaart");
+    let casus = spel.casus().unwrap();
+    let aanvraag = spel
+        .indienen(
+            "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49",
+            None,
+            &map(&casus["voorbeeld"]["aanvraag"]),
+            dag("2026-10-13"),
+        )
+        .unwrap();
+    advies(&mut spel, "999990020", "2026-10-16", true);
+    let besluit = spel
+        .beslissen(
+            aanvraag["id"].as_str().unwrap(),
+            None,
+            &map(&casus["voorbeeld"]["bevindingen"]),
+            dag("2026-10-20"),
+        )
+        .unwrap();
+    let id = besluit["besluit"]["id"].as_str().unwrap().to_string();
+    let ontvangst = "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#gedrukte_kaart_ontvangen";
+    let uitreiking =
+        "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt";
+    let uitreiken = |spel: &mut Spel, datum: &str| {
+        spel.vastleggen_verwijzend(
+            "gemeente_wilgendaal",
+            uitreiking,
+            &map(&json!({ "datum_uitreiking": datum, "per_post_verzonden": false })),
+            Some(&id),
+            dag(datum),
+        )
+    };
+    let ontvangen = |spel: &mut Spel, datum: &str| {
+        spel.vastleggen_verwijzend(
+            "gemeente_wilgendaal",
+            ontvangst,
+            &map(&json!({
+                "datum_ontvangst": datum,
+                "ontvangst_vastgesteld_door": "postkamer",
+            })),
+            Some(&id),
+            dag(datum),
+        )
+    };
+
+    // Ordered, not yet received: the state does not allow handing it out.
+    let fout = uitreiken(&mut spel, "2026-10-28").unwrap_err();
+    assert!(fout.to_string().contains("not possible now"), "{fout}");
+    ontvangen(&mut spel, "2026-11-02").unwrap();
+    let fout = ontvangen(&mut spel, "2026-11-03").unwrap_err();
+    assert!(fout.to_string().contains("already recorded"), "{fout}");
+    uitreiken(&mut spel, "2026-11-04").unwrap();
+    let fout = uitreiken(&mut spel, "2026-11-05").unwrap_err();
+    assert!(fout.to_string().contains("already recorded"), "{fout}");
+}
+
 /// The parking card of `bsn`: applied for as a driver on `aangevraagd`, the
 /// GGD finds a long-term walking limitation, and the college grants it four
 /// days later.

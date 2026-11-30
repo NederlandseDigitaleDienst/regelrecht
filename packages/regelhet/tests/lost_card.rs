@@ -169,7 +169,7 @@ async fn a_lost_card_is_replaced_by_a_duplicate_that_goes_through_the_acts_again
     assert_eq!(vervolg[0]["toekenning"], duplicaat["id"]);
     assert_eq!(vervolg[0]["stappen"][0]["gedaan"], json!("2026-11-16"));
     assert_eq!(vervolg[0]["stappen"][1]["gedaan"], Value::Null);
-    assert_eq!(vervolg[0]["volgende"], json!(RECEIPT));
+    assert_eq!(vervolg[0]["kan"], json!([RECEIPT]));
     // Acts about the lost card are refused now; the duplicate's come in turn.
     let (status, why) = decider_records(&app, act(RECEIPT, &besluit["id"], &json!({}))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
@@ -207,7 +207,7 @@ async fn no_duplicate_for_a_card_that_was_not_handed_out() {
     // The card stays where it was: ordered, waiting for the post room.
     let vervolg = grants(&app).await;
     assert_eq!(vervolg[0]["toekenning"], besluit["id"]);
-    assert_eq!(vervolg[0]["volgende"], json!(RECEIPT));
+    assert_eq!(vervolg[0]["kan"], json!([RECEIPT]));
 }
 
 #[tokio::test]

@@ -18,7 +18,9 @@ valid_from: '2026-01-01'
 # Artikel 5 zegt wat er na een verstrekking met de kaart zelf gebeurt
 # (bestellen, ontvangen, uitreiken) en legt de feiten van de ontvangst en
 # de uitreiking vast, artikel 6 bij welk besluit die feiten horen, en
-# artikel 7 dat het systeem de bestelling zelf vastlegt, met haar feit. Het
+# artikel 7 dat het systeem de bestelling zelf vastlegt, met haar feit.
+# Artikel 10 zegt uit de staat van de reductie per besluit welke van die
+# handelingen nu kan. Het
 # staat los van het beleid gehandicaptenparkeerkaart, omdat dat beleid de
 # reductie aanroept.
 url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
@@ -280,9 +282,9 @@ articles:
       # De postkamer is een afdeling van de gemeente en geen eigen
       # bestuursorgaan; wie de ontvangst vaststelde staat daarom als gegeven
       # in het feit (ontvangst_vastgesteld_door), niet als bevoegde.
-      # In welke volgorde de handelingen komen, legt de casus van het
-      # RegelHet vast (na_toekenning); dit beleid zegt alleen wat elk
-      # feit vermeldt.
+      # Wanneer elke handeling kan, zegt artikel 10, uit de staat die de
+      # reductie per besluit bijhoudt; de casus van het RegelHet
+      # (na_toekenning) legt geen volgorde vast.
       # De bestelling (lid 1) legt het systeem zelf vast, volgens artikel 7;
       # dat artikel vereist het feit kaart_besteld_bij_drukker.
       requires:
@@ -424,7 +426,8 @@ articles:
       # vast. Hetzelfde patroon als het verzoek aan de GGD (artikel 9 van het
       # beleid gehandicaptenparkeerkaart): één uitvoer die zegt of het systeem
       # handelt, en één feit dat het dan vastlegt. Dat het één keer gebeurt
-      # (lid 2), bewaakt de volgorde van na_toekenning.
+      # (lid 2), bewaakt artikel 10: het systeem bestelt alleen als dat
+      # artikel zegt dat bestellen kan.
       requires:
         - fact: kaart_besteld_bij_drukker
           description: >-
@@ -611,3 +614,106 @@ articles:
                 - operation: NOT
                   value: $duplicaat_verstrekt
                 - $al_waar
+
+  - number: '10'
+    text: >-
+      FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid.
+
+      1 Het college bestelt een kaart bij de drukker zolang een besluit haar
+      verstrekt (artikel 6) en zij voor dat besluit nog niet is besteld.
+
+      2 De postkamer stelt de ontvangst vast van een kaart die is besteld en
+      nog niet is ontvangen.
+
+      3 Het college reikt een kaart uit die is ontvangen en nog niet is
+      uitgereikt.
+    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+    machine_readable:
+      # Wanneer een handeling van artikel 5 en 7 kan. Het RegelHet leest het
+      # per besluit uit de staat van het aggregaat van de reductie
+      # (reductie_geldige_gehandicaptenparkeerkaart, artikel kaart): elke
+      # parameter is een eigenschap van die staat, met dezelfde naam
+      # (`kan` bij elke handeling van na_toekenning in het casusbestand).
+      # Zo volgt uit de staat welke handeling kan, en niet uit een lijst: de
+      # postkamer legt de ontvangst vast omdat de kaart besteld is. Dat elke
+      # handeling één keer gebeurt (artikel 7, tweede lid), volgt uit
+      # dezelfde staat: is haar dag ingevuld, dan kan zij niet meer. Na een
+      # duplicaat (artikel 9) zijn de dagen weer leeg en kan alles opnieuw;
+      # na een herroeping zonder nieuwe kaart verstrekt geen besluit haar
+      # meer, en kan niets. Dit artikel leest niets anders dan wat het
+      # krijgt.
+      execution:
+        parameters:
+          - name: toekenningsbesluit
+            type: string
+            nullable: true
+            description: Het besluit dat de kaart verstrekte (artikel 6); leeg als er geen is.
+          - name: datum_bestelling
+            type: date
+            nullable: true
+            description: De dag waarop het college de kaart bestelde; leeg zolang het dat niet deed.
+          - name: datum_ontvangst
+            type: date
+            nullable: true
+            description: De dag waarop de postkamer de ontvangst vaststelde; leeg zolang zij dat niet deed.
+          - name: datum_uitreiking
+            type: date
+            nullable: true
+            description: De dag waarop het college de kaart uitreikte; leeg zolang het dat niet deed.
+        output:
+          - name: kaart_bestellen_kan
+            type: boolean
+            description: Of het college de kaart nu bij de drukker kan bestellen (lid 1).
+          - name: ontvangst_vastleggen_kan
+            type: boolean
+            description: Of de postkamer nu de ontvangst van de gedrukte kaart kan vaststellen (lid 2).
+          - name: uitreiken_kan
+            type: boolean
+            description: Of het college de kaart nu kan uitreiken (lid 3).
+        actions:
+          - output: kaart_bestellen_kan
+            value:
+              operation: AND
+              conditions:
+                - operation: NOT
+                  value:
+                    operation: EQUALS
+                    subject: $toekenningsbesluit
+                    value: null
+                - operation: EQUALS
+                  subject: $datum_bestelling
+                  value: null
+          - output: ontvangst_vastleggen_kan
+            value:
+              operation: AND
+              conditions:
+                - operation: NOT
+                  value:
+                    operation: EQUALS
+                    subject: $toekenningsbesluit
+                    value: null
+                - operation: NOT
+                  value:
+                    operation: EQUALS
+                    subject: $datum_bestelling
+                    value: null
+                - operation: EQUALS
+                  subject: $datum_ontvangst
+                  value: null
+          - output: uitreiken_kan
+            value:
+              operation: AND
+              conditions:
+                - operation: NOT
+                  value:
+                    operation: EQUALS
+                    subject: $toekenningsbesluit
+                    value: null
+                - operation: NOT
+                  value:
+                    operation: EQUALS
+                    subject: $datum_ontvangst
+                    value: null
+                - operation: EQUALS
+                  subject: $datum_uitreiking
+                  value: null

@@ -144,13 +144,14 @@ function hoortBij(g: Gram, wortel: string, grammen: Gram[]): boolean {
 
 /**
  * What the citizen can apply for about the grant `id`, as the case offers it
- * (`na_toekenning.aanvragen`): only once every act after it is done, and not
- * while such an application about it waits for a decision.
+ * (`na_toekenning.aanvragen`): only once the state of the grant allows no act
+ * after it any more, and not while such an application about it waits for a
+ * decision.
  */
 function aanvragenBij(id: string, casus: Casus, d: Dossier): Vervolgaanvraag[] {
   const na = casus.na_toekenning;
   const s = d.vervolg.find((v) => v.toekenning === id);
-  if (!na?.aanvragen || !s || s.volgende) return [];
+  if (!na?.aanvragen || !s || s.kan.length > 0) return [];
   return na.aanvragen.filter(
     (a) => !d.grammen.some((g) => g.basis === a.artikel && g.refers_to === id && !antwoordOp(g.id, d.stand)),
   );

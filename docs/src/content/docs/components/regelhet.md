@@ -237,7 +237,7 @@ The next steps come from what the server already knows, never from a step of a p
 
 - a submission that waits for a decision (`stand`), with the cell that decides on it;
 - a request of the policy the other party has not answered;
-- the next act after a grant, the system's when the case gives it `door_het_systeem`;
+- each act after a grant that the state of the grant allows now, the system's when the case gives it `door_het_systeem`;
 - a decision of an external party whose copy was not sent yet;
 - a decision that still counts and gives the field a submission form reads as its deadline (`termijn`), until that day, while no such submission was made against it.
 
@@ -341,9 +341,11 @@ The facts are in the municipality's fictitious policy on cards it issued (`belei
 
 The printer is a supplier, not an authority, and has no cell. The municipality records its own acts and what it observes.
 
-The aggregate per decision of the municipality's reduction (`reductie_geldige_gehandicaptenparkeerkaart`, article `kaart`) plays these facts with the decision they refer to. Its state keeps which record granted the card (`toekenningsbesluit`, from article 6 of the same policy) and the day of each act. That record is the decision on the application, or a decision on objection that put a grant in its place. A grant revoked on objection, or annulled by the court, leaves `toekenningsbesluit` empty, as a refusal does. The case gives that no further consequence: acts recorded before the revocation stay in the chronicle, and the grant leaves the list of grants that wait. What should become of a card that was already handed out is an open point. When a decision on objection puts a new grant in the place of the old one, the acts already done count for the new grant too, and the next act refers to the decision on objection; whether such a card has to be printed again, the case does not say. A card the court grants itself (Awb 8:72, third paragraph, under b) has no act after it here: the municipality does not derive that card.
+The aggregate per decision of the municipality's reduction (`reductie_geldige_gehandicaptenparkeerkaart`, article `kaart`) plays these facts with the decision they refer to. Its state keeps which record granted the card (`toekenningsbesluit`, from article 6 of the same policy) and the day of each act.
 
-The case file names the aggregate, the property of the grant, the acts in their order and the text of each (`na_toekenning`):
+Which act can come next follows from that state, not from a list. Article 10 of the policy reads the state of one aggregate and gives an output per act: the card can be ordered while a decision grants it and no order is recorded, the post room can record the receipt once the card is ordered, and the card can be handed out once it is received, as long as nobody handed it out yet. The municipality can hand out the card because the post room recorded that it came in. Each parameter of article 10 is a property of the state, by the same name, so it reads nothing else. When a policy lets two acts happen at the same time, both are possible at once, and the screens show a row for each. That record is the decision on the application, or a decision on objection that put a grant in its place. A grant revoked on objection, or annulled by the court, leaves `toekenningsbesluit` empty, as a refusal does. The case gives that no further consequence: acts recorded before the revocation stay in the chronicle, and the grant leaves the list of grants that wait. What should become of a card that was already handed out is an open point. When a decision on objection puts a new grant in the place of the old one, the acts already done count for the new grant too, and the acts still to come refer to the decision on objection; whether such a card has to be printed again, the case does not say. A card the court grants itself (Awb 8:72, third paragraph, under b) has no act after it here: the municipality does not derive that card.
+
+The case file names the aggregate, the property of the grant, and per act the output of article 10 that says whether it can (`kan`) and the texts a screen shows (`na_toekenning`). The order of the list is only the order on screen:
 
 ```yaml
 na_toekenning:
@@ -353,6 +355,7 @@ na_toekenning:
   handelingen:
     - feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#7#kaart_besteld_bij_drukker
       gedaan: datum_bestelling
+      kan: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#10#kaart_bestellen_kan
       door_het_systeem:
         artikel: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#7
         parameters:
@@ -361,6 +364,7 @@ na_toekenning:
       stand: Uw kaart wordt gedrukt.
     - feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#gedrukte_kaart_ontvangen
       gedaan: datum_ontvangst
+      kan: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#10#ontvangst_vastleggen_kan
       knop: Ontvangst van de gedrukte kaart vastleggen
       stand: Uw kaart ligt klaar.
     # the handing out follows, with a knop as well
@@ -368,7 +372,7 @@ na_toekenning:
 
 An act with `knop` is a person's; an act with `door_het_systeem` is the system's and has no button.
 
-The kern (`packages/poc-chronolexografie/src/vervolg.rs`) refuses such a fact unless it refers to a record that grants and is the next act there: the first one whose day is still empty. So a handing out before the receipt is refused, and so is a second receipt or anything after a refusal. The check runs inside the step, on the chronicles the step commits against, so two employees who record the same act at once cannot both succeed. The server holds no rule of the parking card; a case without `na_toekenning` has no acts after a grant.
+The kern (`packages/poc-chronolexografie/src/vervolg.rs`) refuses such a fact unless it refers to a record that grants and article 10 says the act can come for that grant. So a handing out before the receipt is refused, and so is a second receipt or anything after a refusal. The API answers such a request with 422 and the reason: "not possible now", or "already recorded" when the day of the act is set. `GET /api/backoffice/vervolg` and the dossier list per grant the acts that can come now (`kan`). When the case loads, the kern checks that each `kan` is a boolean output of an article in force that reads only properties of the state. The check runs inside the step, on the chronicles the step commits against, so two employees who record the same act at once cannot both succeed. The server holds no rule of the parking card; a case without `na_toekenning` has no acts after a grant.
 
 The UI spec has the system fill the day of each act with the day of the clock, so the test clock sets those days in test mode, and fills `ontvangst_vastgesteld_door` with `postkamer`. The server fills them in the step, as it fills an application, and refuses a request that names them. A fact holds only the fills the system knows itself, a fixed value or the day: a fact comes from an employee, not from a citizen's login.
 
@@ -379,9 +383,11 @@ Some steps need no person: no judgement, no observation and nothing done by hand
 | Declared under | Occasioned by | For the parking card |
 |---|---|---|
 | `bij_aanvraag` | an application | article 9 of the parking-card policy: the request to the GGD |
-| `door_het_systeem` of an act in `na_toekenning` | a grant that counts and has that act next | article 7 of the policy on issued cards: ordering the card |
+| `door_het_systeem` of an act in `na_toekenning` | a grant whose state allows that act | article 7 of the policy on issued cards: ordering the card |
 
-After every step, whatever it was, the server records each system act that is now next for a grant the step changed (`vervolg::automatisch`): a grant on the application, a grant on objection, or a new decision after an annulment. A step about something else brings about no system act, also not one another grant still has pending. A system act passes the same check as a person's ([`vervolg::toets`](#after-a-grant)): its turn, once per grant, and only while the grant counts. Nobody can record it by hand. In the work queue its row says the next step waits for the system and has no button. One system act can make the next act a system act too, so this runs in rounds until a round records nothing. A round advances each grant by at most one act, so there are never more rounds than acts; past that the step fails and records nothing.
+After every step, whatever it was, the server records each system act that the state now allows for a grant the step changed (`vervolg::automatisch`): a grant on the application, a grant on objection, a new decision after an annulment, or a duplicate. A step about something else brings about no system act, also not one another grant still has pending. A system act passes the same check as a person's ([`vervolg::toets`](#after-a-grant)): article 10 has to allow it, which makes it once per grant and only while the grant counts. For the order of the card the system also runs article 7, whose output says whether to act. Nobody can record a system act by hand. In the work queue its row says the next step waits for the system and has no button.
+
+A system act changes the state, and the new state may allow another system act. So this runs in rounds, each recording at most one act per grant, until a round records nothing. Since an act that is done is no longer allowed, there are never more rounds than acts; past that the step fails and records nothing.
 
 The store keeps `beleid` as `recorded_via` and the article as `recorded_by` for each such record. The chronicle and the dossier pass that on under `door_het_systeem`, per record the article, and the screens add "Automatisch vastgelegd volgens …" to the row. A retry of the step under its `Idempotency-Key` gets the first answer, so the system act is not made twice. `POST /api/backoffice/voorvertoning` also returns `automatisch`: per system act that the decision would bring about, the fact, the article and the record it refers to.
 
@@ -448,7 +454,7 @@ The submission refers to the record that granted the card but takes nothing over
 
 The decision grants a duplicate when the declaration is signed and says the card is lost, the circumstances are given, and the card it names counts, was handed out and is still valid. In the aggregate of the card, the decision on the duplicate becomes the record that granted, so the lost card no longer counts there and the duplicate is ordered by the system, received by the post room and handed out, as any card. No request to the GGD follows: the case's `bij_aanvraag` runs for the application for a card only.
 
-The case file offers the report beside a card whose acts are all done (`na_toekenning.aanvragen`, with the text of the way in and of the form), and gives the line a citizen reads under a card a new one took the place of (`vervallen`). A second report about the same card, while the first waits or later, is refused once the first granted a duplicate: the card it names no longer counts. A report about a card not yet handed out, about a refusal, or about an expired card is refused. A lost duplicate can be reported in turn, once it is handed out. A card found again after a duplicate is an open point: the case gives it no consequence, and the old card stays invalid.
+The case file offers the report beside a card whose state allows no act any more (`na_toekenning.aanvragen`, with the text of the way in and of the form), and gives the line a citizen reads under a card a new one took the place of (`vervallen`). A second report about the same card, while the first waits or later, is refused once the first granted a duplicate: the card it names no longer counts. A report about a card not yet handed out, about a refusal, or about an expired card is refused. A lost duplicate can be reported in turn, once it is handed out. A card found again after a duplicate is an open point: the case gives it no consequence, and the old card stays invalid.
 
 ## The post room
 

@@ -123,9 +123,10 @@ bij_aanvraag:
       feit: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht
       datum: datum_onderzoek
 # Wat de gemeente na een toekenning met de kaart doet: bestellen bij de
-# drukker, de ontvangst door de postkamer en de uitreiking, in deze volgorde
-# en elk één keer (zoals in packages/regelhet/casussen). Zonder deze lijst
-# zou de cel die feiten in elke volgorde vastleggen.
+# drukker, de ontvangst door de postkamer en de uitreiking, elk één keer
+# (zoals in packages/regelhet/casussen). Of een handeling nu kan, zegt het
+# beleid uit de staat van de kaart (kan); deze lijst geeft alleen de teksten.
+# Zonder deze lijst zou de cel die feiten in elke volgorde vastleggen.
 na_toekenning:
   aggregaat: reductie_geldige_gehandicaptenparkeerkaart#kaart
   toekenning: toekenningsbesluit
@@ -133,6 +134,7 @@ na_toekenning:
   handelingen:
     - feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#7#kaart_besteld_bij_drukker
       gedaan: datum_bestelling
+      kan: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#10#kaart_bestellen_kan
       # Geen mens nodig: het systeem bestelt zelf zodra de toekenning geldt
       # (artikel 7), in dezelfde stap als het besluit.
       door_het_systeem:
@@ -143,10 +145,12 @@ na_toekenning:
       stand: Uw kaart wordt gedrukt.
     - feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#gedrukte_kaart_ontvangen
       gedaan: datum_ontvangst
+      kan: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#10#ontvangst_vastleggen_kan
       knop: Ontvangst van de gedrukte kaart vastleggen
       stand: Uw kaart ligt klaar.
     - feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
       gedaan: datum_uitreiking
+      kan: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#10#uitreiken_kan
       knop: Kaart uitreiken
       stand: Uw kaart is op {datum} aan u uitgereikt.
 

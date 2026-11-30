@@ -104,6 +104,8 @@ export interface Handeling {
 export interface Vervolghandeling {
   /** The fact, `<regelwerk>#<article>#<fact>`. */
   feit: string;
+  /** The output of the policy that says from the state of the grant whether the act can be recorded now. */
+  kan?: string;
   /** What the button that records it says, for an act a person records. */
   knop?: string;
   /** Set when the system records the act itself, by the article it names. */
@@ -142,10 +144,10 @@ export interface Vervolgstand {
   besluit: string;
   /** The record that granted, which every act refers to. */
   toekenning: string;
-  /** Per act, in order, the day it was done, or null. */
+  /** Per act, in the order of the case, the day it was done, or null. */
   stappen: { feit: string; gedaan: string | null }[];
-  /** The fact of the next act; null once every act is done. */
-  volgende: string | null;
+  /** The facts of the acts the state of the grant allows now: none, one or more at once. */
+  kan: string[];
   /** For an employee: the day of the record that granted. */
   toegekend_op?: string | null;
   /** For an employee: whom the grant concerns, by the field the login fills. */

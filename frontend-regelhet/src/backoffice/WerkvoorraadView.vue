@@ -126,14 +126,16 @@ useMenuactie(() => {
 });
 
 /**
- * A row of a list: a submission, decided or not, or a grant whose next act
- * waits. `sinds` is the day it waits since, `ontvangen` the day it came in.
+ * A row of a list: a submission, decided or not, or an act after a grant that
+ * its state allows now (`bij` is the grant). `sinds` is the day it waits
+ * since, `ontvangen` the day it came in.
  */
 type Rij =
   | { soort: 'indiening'; sleutel: string; sinds: string; ontvangen: string; lijsten: Lijst[]; tekst: string; regel: string; opnieuw: boolean }
   | {
       soort: 'toekenning';
       sleutel: string;
+      bij: string;
       sinds: string;
       ontvangen: string;
       lijsten: Lijst[];
@@ -180,33 +182,37 @@ function indieningsRij(stuk: Gram, open: { na?: string } | undefined, kroniek: K
   };
 }
 
-/** Per grant whose acts are not all done: how far it is and the next act, as the case names it. */
+/**
+ * Per grant, a row for each act its state allows now (`kan`), as the case
+ * names it: how far the grant is and that act. More than one act can be
+ * possible at once; a grant whose state allows none has no row.
+ */
 function toekenningsRijen(): Rij[] {
   const na = casus.value?.na_toekenning;
   if (!na) return [];
   return vervolg.value.flatMap((s): Rij[] => {
-    if (!s.volgende) return [];
-    const volgende = na.handelingen.find((h) => h.feit === s.volgende);
-    // An act the system takes itself has no button: it waits for the system.
-    const doorSysteem = !!volgende?.door_het_systeem;
     // By name where the application recorded one, else by the login field.
     const wie = s.naam || (s.aanvrager ? toon(s.aanvrager) : '');
-    const knop = doorSysteem ? 'wacht op het systeem' : (volgende?.knop ?? `${feitNaam(s.volgende)} vastleggen`);
     const regel = medewerkerStand(s, na);
     const gedaan = s.stappen.flatMap((st) => (st.gedaan ? [st.gedaan] : [])).sort();
-    return [
-      {
+    return s.kan.map((feit): Rij => {
+      const handeling = na.handelingen.find((h) => h.feit === feit);
+      // An act the system takes itself has no button: it waits for the system.
+      const doorSysteem = !!handeling?.door_het_systeem;
+      const knop = doorSysteem ? 'wacht op het systeem' : (handeling?.knop ?? `${feitNaam(feit)} vastleggen`);
+      return {
         soort: 'toekenning',
-        sleutel: s.toekenning,
+        sleutel: `${s.toekenning} ${feit}`,
+        bij: s.toekenning,
         sinds: gedaan.at(-1) ?? s.toegekend_op ?? '',
         ontvangen: s.toegekend_op ?? '',
         lijsten: lijstenVanToekenning(doorSysteem),
         tekst: [casus.value?.titel, wie ? `voor ${wie}` : ''].filter(Boolean).join(' '),
         regel: recht.value?.beslissen ? `${regel} · Volgende stap: ${knop}` : regel,
         knop,
-        handeling: doorSysteem ? undefined : vormen.value?.eigen.handelingen.find((h) => h.feit === s.volgende),
-      },
-    ];
+        handeling: doorSysteem ? undefined : vormen.value?.eigen.handelingen.find((h) => h.feit === feit),
+      };
+    });
   });
 }
 
@@ -294,7 +300,7 @@ const { keuze, kies: kiesFeit, sluit } = useVastlegKeuze<{ cel: string; handelin
   if (a.cel !== recht.value?.cel) return null;
   if (a.bij) {
     for (const r of rijen.value) {
-      if (r.soort !== 'indiening' && r.sleutel === a.bij && r.handeling && isFeit(r.handeling, a)) {
+      if (r.soort !== 'indiening' && r.bij === a.bij && r.handeling && isFeit(r.handeling, a)) {
         return { cel: a.cel, handeling: r.handeling, verwijst_naar: a.bij, titel: r.knop };
       }
     }
@@ -385,12 +391,12 @@ async function klaar(naam: string) {
               <nldd-spacer-cell size="8"></nldd-spacer-cell>
               <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
             </nldd-list-item>
-            <!-- For a decider the row of a grant opens the sheet of its next act; a reader only sees how far it is. -->
+            <!-- For a decider the row of an act after a grant opens its sheet; a reader only sees how far the grant is. -->
             <nldd-list-item
               v-else
               size="md"
               :button="(recht.beslissen && r.handeling) || undefined"
-              @click="recht.beslissen && r.handeling && kiesFeit({ cel: recht.cel, handeling: r.handeling, verwijst_naar: r.sleutel, titel: r.knop })"
+              @click="recht.beslissen && r.handeling && kiesFeit({ cel: recht.cel, handeling: r.handeling, verwijst_naar: r.bij, titel: r.knop })"
             >
               <nldd-text-cell :text="r.tekst" :supporting-text="r.regel"></nldd-text-cell>
               <template v-if="recht.beslissen && r.handeling">

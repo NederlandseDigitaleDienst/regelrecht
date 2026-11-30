@@ -66,13 +66,13 @@ const vervolg: Vervolgstand[] = [
       { feit: 'beleid#5#vergunning_gedrukt', gedaan: '2026-10-14' },
       { feit: 'beleid#5#vergunning_verzonden', gedaan: null },
     ],
-    volgende: 'beleid#5#vergunning_verzonden',
+    kan: ['beleid#5#vergunning_verzonden'],
     toegekend_op: '2026-10-13',
     aanvrager: '999990032',
     naam: 'A. de Vries',
   },
   // A grant whose acts are all done no longer waits.
-  { besluit: 'c', toekenning: 'c', stappen: [], volgende: null, toegekend_op: '2026-10-13', aanvrager: '999990020' },
+  { besluit: 'c', toekenning: 'c', stappen: [], kan: [], toegekend_op: '2026-10-13', aanvrager: '999990020' },
 ];
 
 const ik: { value: Ik } = {
@@ -277,6 +277,38 @@ describe('the work queue', () => {
     expect(rij.find('nldd-text-cell').attributes('supporting-text')).toBe('Vergunning gedrukt op 14 oktober 2026');
     expect(rij.attributes('button')).toBeUndefined();
     expect(knoppen(lezer)).toEqual([]);
+  });
+
+  it('gives a grant a row for each act its state allows, more than one at once', async () => {
+    // The server says from the state of the grant which acts can come; the
+    // order of the case plays no part, so both can be possible together.
+    const bewaard = vervolg.splice(0);
+    vervolg.push({
+      besluit: 'd',
+      toekenning: 'd',
+      stappen: [
+        { feit: 'beleid#5#vergunning_gedrukt', gedaan: null },
+        { feit: 'beleid#5#vergunning_verzonden', gedaan: null },
+      ],
+      kan: ['beleid#5#vergunning_gedrukt', 'beleid#5#vergunning_verzonden'],
+      toegekend_op: '2026-10-13',
+      naam: 'B. Jansen',
+    });
+    try {
+      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }], 'na-toekenning');
+      const rijen = rijenVan(w, 'Na toekenning');
+      expect(rijen.map((r) => r.find('nldd-text-cell').attributes('supporting-text'))).toEqual([
+        'Toegekend op 13 oktober 2026 · Volgende stap: Vergunning drukken',
+        'Toegekend op 13 oktober 2026 · Volgende stap: Vergunning verzenden',
+      ]);
+      // Each row opens the sheet of its own act, about the grant.
+      await rijen[1]?.trigger('click');
+      await flushPromises();
+      expect(decodeURIComponent(w.router.currentRoute.value.hash)).toContain('vergunning_verzonden');
+      expect(w.router.currentRoute.value.hash.endsWith('/d')).toBe(true);
+    } finally {
+      vervolg.splice(0, vervolg.length, ...bewaard);
+    }
   });
 
   it('puts what waits on a step here in Te doen, what waited longest first', async () => {

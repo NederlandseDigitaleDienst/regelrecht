@@ -3,7 +3,9 @@
 //! receipt by the municipality's post room and handing it out. The order is
 //! the system's: it lands with the step that makes a grant count, recorded by
 //! the article of the policy that has the system take it. The other two are a
-//! person's. Each comes in its turn and once, refers to the record that
+//! person's. Each can be recorded when the state the reduction keeps of the
+//! grant allows it, as the policy reads that state (`kan`), so each comes
+//! once and after the act it rests on. Each refers to the record that
 //! granted, and none follows a refusal or a grant revoked on objection.
 //! Employees see every grant and how far it is; a citizen sees only their
 //! own.
@@ -140,7 +142,7 @@ async fn a_grant_brings_the_order_in_the_same_step_by_the_article_of_the_policy(
     );
     // The next act is a person's: the receipt.
     let vervolg = grants(&app).await;
-    assert_eq!(vervolg[0]["volgende"], json!(RECEIPT));
+    assert_eq!(vervolg[0]["kan"], json!([RECEIPT]));
     assert_eq!(vervolg[0]["stappen"][0]["gedaan"], json!("2026-10-20"));
     assert_eq!(vervolg[0]["aanvrager"], json!(ANNA));
 }
@@ -238,7 +240,7 @@ async fn the_preview_of_a_decision_says_what_the_system_then_does() {
 }
 
 #[tokio::test]
-async fn nobody_orders_by_hand_and_a_persons_act_waits_its_turn() {
+async fn nobody_orders_by_hand_and_a_persons_act_waits_until_the_state_allows_it() {
     let app = server().await;
     let besluit = anna_is_granted(&app).await;
     let id = &besluit["id"];
@@ -249,14 +251,14 @@ async fn nobody_orders_by_hand_and_a_persons_act_waits_its_turn() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
     assert!(reason(&why).contains("records no fact"), "{why}");
 
-    // Nothing before its turn: no handing out before the receipt.
+    // Not before the state allows it: no handing out before the receipt.
     let (status, why) = decider_records(
         &app,
         record(HANDOUT, id, &json!({ "per_post_verzonden": false })),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
-    assert!(reason(&why).contains("comes after"), "{why}");
+    assert!(reason(&why).contains("not possible now"), "{why}");
 
     // An act refers to the grant: not to nothing, and not to the application.
     let (status, why) = decider_records(
@@ -307,6 +309,8 @@ async fn the_post_room_receives_and_the_card_is_handed_out_once_each() {
     let (status, why) = decider_records(&app, record(RECEIPT, id, &json!({}))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
     assert!(reason(&why).contains("already recorded"), "{why}");
+    // The receipt is in, so handing out is what the state allows now.
+    assert_eq!(grants(&app).await[0]["kan"], json!([HANDOUT]));
 
     set_clock(&app, "2026-11-04").await;
     let (status, uitgereikt) = decider_records(
@@ -327,7 +331,7 @@ async fn the_post_room_receives_and_the_card_is_handed_out_once_each() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
 
     let vervolg = grants(&app).await;
-    assert_eq!(vervolg[0]["volgende"], Value::Null, "{vervolg:?}");
+    assert_eq!(vervolg[0]["kan"], json!([]), "{vervolg:?}");
     let dagen: Vec<&Value> = vervolg[0]["stappen"]
         .as_array()
         .unwrap()
@@ -383,7 +387,7 @@ async fn a_citizen_sees_how_far_their_own_card_is_and_no_other() {
     assert_eq!(status, StatusCode::OK, "{dossier}");
     assert_eq!(dossier["vervolg"].as_array().unwrap().len(), 1, "{dossier}");
     assert_eq!(dossier["vervolg"][0]["toekenning"], besluit["id"]);
-    assert_eq!(dossier["vervolg"][0]["volgende"], json!(RECEIPT));
+    assert_eq!(dossier["vervolg"][0]["kan"], json!([RECEIPT]));
     // The order is a row of her dossier, under the decision, made by the
     // system.
     assert!(
@@ -583,7 +587,7 @@ async fn a_grant_on_objection_is_the_record_the_acts_refer_to() {
     // nothing for the refusal.
     assert!(order_of(&app, &beslissing["id"]).await.is_some());
     assert!(order_of(&app, &weigering["id"]).await.is_none());
-    assert_eq!(vervolg[0]["volgende"], json!(RECEIPT));
+    assert_eq!(vervolg[0]["kan"], json!([RECEIPT]));
     let (_, dossier) = citizen(&app, "anna", ANNA).await.get("/api/dossier").await;
     assert_eq!(
         dossier["vervolg"][0]["toekenning"], beslissing["id"],

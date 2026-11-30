@@ -1,19 +1,23 @@
 //! What follows a grant: the acts the case's cell records about what it
-//! granted, one after the other, such as ordering a parking card from the
-//! printer, receiving it and handing it out (`na_toekenning` in the case
-//! file, [`NaToekenning`]).
+//! granted, such as ordering a parking card from the printer, receiving it
+//! and handing it out (`na_toekenning` in the case file, [`NaToekenning`]).
 //!
 //! The law says which facts there are and what each holds; a reduction of
 //! the case's cell plays one aggregate per decision and keeps, in its state,
-//! the record that granted and the day of each act. The case names that
-//! aggregate, those properties and the order of the acts. Nothing here names
-//! an article or a property of a particular law: a case without
-//! `na_toekenning` has no acts after a grant, and records its facts as
-//! before.
+//! the record that granted and the day of each act. Which act can be
+//! recorded now follows from that state alone: per act an output of the
+//! cell's own policy reads the state and says whether it can
+//! ([`Vervolghandeling::kan`]). The card can be handed out because its
+//! receipt is recorded, not because handing out comes third in a list. The
+//! case names the aggregate, the properties, and per act that output and
+//! its texts; the order of the acts in the case is only the order a screen
+//! shows them in. Nothing here names an article or a property of a
+//! particular law: a case without `na_toekenning` has no acts after a grant,
+//! and records its facts as before.
 //!
 //! An act may be the system's ([`Vervolghandeling::door_het_systeem`]):
-//! after every step, [`automatisch`] records each such act that is next, by
-//! the same check a person's act passes ([`toets`]).
+//! after every step, [`automatisch`] records each such act the state allows,
+//! by the same check a person's act passes ([`toets`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,13 +25,13 @@ use chrono::NaiveDate;
 use regelrecht_cel::{Error, reading, shape};
 use regelrecht_law_model::stored;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::casus::Opvolging;
 use crate::kern::{Cellen, Corpus, Result};
 
 /// What follows a grant in a case: the aggregate that keeps it, and the acts
-/// in their order.
+/// with how a screen presents them.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NaToekenning {
@@ -41,7 +45,8 @@ pub struct NaToekenning {
     pub toekenning: String,
     /// What a citizen reads of a grant before the first act.
     pub stand: String,
-    /// The acts, in the order they come.
+    /// The acts, in the order a screen shows them. Which of them can be
+    /// recorded is not this order but [`Vervolghandeling::kan`].
     pub handelingen: Vec<Vervolghandeling>,
     /// What a citizen reads of a grant that no longer counts because a new
     /// one took its place, such as a card replaced by a duplicate.
@@ -80,6 +85,11 @@ pub struct Vervolghandeling {
     /// The property of the aggregate's state that holds the day of the act,
     /// empty until it is recorded.
     pub gedaan: String,
+    /// The output, `<regelwerk>#<article>#<output>`, of an article of the
+    /// cell's own policy that says from the state of the aggregate whether
+    /// the act can be recorded now. The article reads nothing but that
+    /// state: each of its parameters is a property of it, by the same name.
+    pub kan: String,
     /// What the button that records it says, for an act a person records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub knop: Option<String>,
@@ -105,10 +115,11 @@ pub struct Stand {
     pub besluit: String,
     /// The record that granted, which every act refers to.
     pub toekenning: String,
-    /// Per act, in order, the day it was done, if it was.
+    /// Per act, in the order of the case, the day it was done, if it was.
     pub stappen: Vec<Stap>,
-    /// The fact of the next act; none once every act is done.
-    pub volgende: Option<String>,
+    /// The facts of the acts the state allows now ([`Vervolghandeling::kan`]),
+    /// in the order of the case: none, one, or more at once.
+    pub kan: Vec<String>,
 }
 
 /// One act of a [`Stand`].
@@ -147,16 +158,51 @@ pub fn standen(corpus: &Corpus, cellen: &Cellen, on: NaiveDate) -> Result<Vec<St
             na.aggregaat
         )));
     };
+    let sfeer = cellen.sfeer();
+    let kan = |h: &Vervolghandeling, row: &Map<String, Value>| -> Result<bool> {
+        let result = cellen
+            .eigen
+            .consult(&service, &sfeer, &h.kan, row, on)
+            .map_err(|e| {
+                Error::Setup(format!(
+                    "{} does not run on the state of {}: {e}",
+                    h.kan, na.aggregaat
+                ))
+            })?;
+        let output = h.kan.rsplit_once('#').map_or(h.kan.as_str(), |(_, o)| o);
+        match result
+            .outputs
+            .get(output)
+            .map(stored::to_stored)
+            .transpose()?
+        {
+            Some(Value::Bool(b)) => Ok(b),
+            other => Err(Error::Setup(format!(
+                "{} gives {other:?}, not whether {} can be recorded",
+                h.kan, h.feit
+            ))),
+        }
+    };
     rows.iter()
-        .filter_map(|row| stand(na, row).transpose())
+        .filter_map(|row| stand(na, row, &kan).transpose())
         .collect()
 }
 
+/// Whether the state of an aggregate allows an act now
+/// ([`Vervolghandeling::kan`]).
+type Kan<'a> = dyn Fn(&Vervolghandeling, &Map<String, Value>) -> Result<bool> + 'a;
+
 /// The [`Stand`] of the aggregate `row`, or none when no record in it
-/// grants.
-fn stand(na: &NaToekenning, row: &Value) -> Result<Option<Stand>> {
+/// grants. `kan` says per act whether the state in `row` allows it now.
+fn stand(na: &NaToekenning, row: &Value, kan: &Kan<'_>) -> Result<Option<Stand>> {
     let Some(toekenning) = row.get(&na.toekenning).and_then(Value::as_str) else {
         return Ok(None);
+    };
+    let Some(staat) = row.as_object() else {
+        return Err(Error::Setup(format!(
+            "a row of {} is no object",
+            na.aggregaat
+        )));
     };
     let besluit = row
         .get(regelrecht_engine::projection::ROOT_ID)
@@ -187,29 +233,31 @@ fn stand(na: &NaToekenning, row: &Value) -> Result<Option<Stand>> {
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    let volgende = stappen
-        .iter()
-        .find(|s| s.gedaan.is_none())
-        .map(|s| s.feit.clone());
+    let mut mogelijk = Vec::new();
+    for h in &na.handelingen {
+        if kan(h, staat)? {
+            mogelijk.push(h.feit.clone());
+        }
+    }
     Ok(Some(Stand {
         besluit: besluit.to_string(),
         toekenning: toekenning.to_string(),
         stappen,
-        volgende,
+        kan: mogelijk,
     }))
 }
 
-/// Refuse to record `feit` about `refers_to` on `on` unless it is the next
-/// act after a grant: an act of `na_toekenning` refers to the record that
-/// granted, and only when every act before it is done and it is not done
-/// itself. A fact that is no such act passes.
+/// Refuse to record `feit` about `refers_to` on `on` unless the state of
+/// the grant allows it now: an act of `na_toekenning` refers to the record
+/// that granted, and only when its [`Vervolghandeling::kan`] says so on the
+/// state of that grant's aggregate. A fact that is no such act passes.
 ///
 /// # Errors
 ///
 /// [`Error::Refused`] when `feit` is an act that refers to no record, to a
 /// record that grants nothing (a refusal, or a grant revoked on objection or
-/// annulled by the court), or that is not next; and what [`standen`] fails
-/// on.
+/// annulled by the court), or that the state does not allow; and what
+/// [`standen`] fails on.
 pub fn toets(
     corpus: &Corpus,
     cellen: &Cellen,
@@ -235,29 +283,33 @@ pub fn toets(
              revoked or annulled"
         )));
     };
-    match &stand.volgende {
-        Some(volgende) if volgende == feit => Ok(()),
-        Some(volgende) => {
-            let gedaan = stand
-                .stappen
-                .iter()
-                .any(|s| s.feit == feit && s.gedaan.is_some());
-            Err(Error::Refused(if gedaan {
-                format!("{feit} is already recorded for '{naar}'")
-            } else {
-                format!("{feit} comes after {volgende}, which is not recorded for '{naar}' yet")
-            }))
-        }
-        None => Err(Error::Refused(format!(
-            "{feit} is already recorded for '{naar}'"
-        ))),
+    if stand.kan.iter().any(|k| k == feit) {
+        return Ok(());
     }
+    let gedaan = stand
+        .stappen
+        .iter()
+        .any(|s| s.feit == feit && s.gedaan.is_some());
+    Err(Error::Refused(if gedaan {
+        format!("{feit} is already recorded for '{naar}'")
+    } else {
+        let regel = na
+            .handelingen
+            .iter()
+            .find(|h| h.feit == feit)
+            .map_or("", |h| h.kan.as_str());
+        format!(
+            "{feit} is not possible now for '{naar}': the state of the grant does not allow it \
+             ({regel})"
+        )
+    }))
 }
 
 /// Check what the case says follows a grant against the law in force on the
 /// case's first day: the aggregate is a projection whose state holds the
-/// property of the grant and of every act, and every act is a fact the law
-/// requires. A case without `na_toekenning` passes.
+/// property of the grant and of every act, every act is a fact the law
+/// requires, and the `kan` of every act is a boolean output of an article
+/// that reads only that state. A case without `na_toekenning` passes.
 ///
 /// # Errors
 ///
@@ -300,6 +352,7 @@ pub(crate) fn controleer(corpus: &Corpus) -> Result<()> {
     for h in &na.handelingen {
         shape::fact_fields(&service, &h.feit, on, None)
             .map_err(|e| fout(format!("{}: {e}", h.feit)))?;
+        controleer_kan(&service, h, &projection.state, on).map_err(fout)?;
         match (&h.door_het_systeem, &h.knop) {
             (Some(_), Some(_)) => {
                 return Err(fout(format!(
@@ -339,15 +392,61 @@ pub(crate) fn controleer(corpus: &Corpus) -> Result<()> {
     Ok(())
 }
 
-/// Record every act after a grant that is the system's and next
-/// ([`Vervolghandeling::door_het_systeem`]), by the article that says the
+/// Check that `h.kan` is a boolean output of an article in force on `on`
+/// that reads nothing but the state of the aggregate: each of its
+/// parameters is a property of `state` (or the root's id).
+fn controleer_kan(
+    service: &regelrecht_engine::LawExecutionService,
+    h: &Vervolghandeling,
+    state: &[regelrecht_law_model::StateProperty],
+    on: NaiveDate,
+) -> std::result::Result<(), String> {
+    let (basis, output) = shape::split_fact(&h.kan).map_err(|_| {
+        format!(
+            "{}: '{}' is no <regelwerk>#<article>#<output>",
+            h.feit, h.kan
+        )
+    })?;
+    let (law, nummer) = basis
+        .split_once('#')
+        .ok_or_else(|| format!("{}: '{}' names no article", h.feit, h.kan))?;
+    let article = service
+        .resolver()
+        .get_law_for_date(law, Some(on))
+        .and_then(|l| l.find_article_by_number(nummer))
+        .ok_or_else(|| format!("{}: {basis} is not in force on {on}", h.feit))?;
+    match article.find_output(output) {
+        Some(o) if o.output_type == regelrecht_engine::ParameterType::Boolean => {}
+        _ => {
+            return Err(format!(
+                "{}: {basis} has no boolean output '{output}'",
+                h.feit
+            ));
+        }
+    }
+    for p in article.get_parameters() {
+        let in_staat = p.name == regelrecht_engine::projection::ROOT_ID
+            || state.iter().any(|s| s.name == p.name);
+        if !in_staat {
+            return Err(format!(
+                "{}: {basis} reads '{}', which is no property of the state of the aggregate",
+                h.feit, p.name
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Record every act after a grant that is the system's
+/// ([`Vervolghandeling::door_het_systeem`]) and that the state of the grant
+/// allows now ([`Vervolghandeling::kan`]), by the article that says the
 /// system takes it, after whatever step brought the grant about: a decision
 /// on an application or on an objection, a new decision after an
 /// annulment, or a receipt that makes a grant count again. Each passes
-/// [`toets`], so it comes in its turn and once. One act may make the next
-/// one the system's to take, so this runs in rounds until a round records
-/// nothing; there are never more rounds than acts, since every round
-/// advances a grant by one act or ends. The ids of the records it made. It
+/// [`toets`]. An act changes the state, which may allow another act of the
+/// system, so this runs in rounds of at most one act per grant until a
+/// round records nothing; there are never more rounds than acts while each
+/// act, once done, is no longer allowed. The ids of the records it made. It
 /// runs on a copy first, so all of it lands or none.
 ///
 /// Only the grants the step changed take part: those whose [`Stand`] differs
@@ -405,15 +504,15 @@ fn automatisch_in(
             .into_iter()
             .filter(|s| veranderd.contains(&s.toekenning))
         {
-            let Some(volgende) = &stand.volgende else {
-                continue;
-            };
-            let Some(opvolging) = na
-                .handelingen
-                .iter()
-                .find(|h| &h.feit == volgende)
-                .and_then(|h| h.door_het_systeem.as_ref())
-            else {
+            // One act per grant per round: it changes the state, and the
+            // next round reads what the state then allows.
+            let Some((volgende, opvolging)) = stand.kan.iter().find_map(|feit| {
+                na.handelingen
+                    .iter()
+                    .find(|h| &h.feit == feit)
+                    .and_then(|h| h.door_het_systeem.as_ref())
+                    .map(|o| (feit, o))
+            }) else {
                 continue;
             };
             let Some(aanleiding) = cellen
@@ -507,6 +606,70 @@ fn corpus_eigen_authority(corpus: &Corpus) -> Result<regelrecht_engine::Authorit
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    fn handeling(feit: &str, gedaan: &str) -> Vervolghandeling {
+        Vervolghandeling {
+            feit: feit.to_string(),
+            gedaan: gedaan.to_string(),
+            kan: format!("beleid#1#{gedaan}_kan"),
+            knop: Some(feit.to_string()),
+            taak: None,
+            door_het_systeem: None,
+            stand: String::new(),
+        }
+    }
+
+    fn na(handelingen: Vec<Vervolghandeling>) -> NaToekenning {
+        NaToekenning {
+            aggregaat: "reductie#1".to_string(),
+            toekenning: "toegekend_door".to_string(),
+            stand: String::new(),
+            handelingen,
+            vervallen: None,
+            aanvragen: Vec::new(),
+        }
+    }
+
+    /// Which acts can come is what the state allows, not the order of the
+    /// case: two acts can be possible at once, a later one before an
+    /// earlier one, and an act done before can be possible again.
+    #[test]
+    fn the_acts_that_can_come_are_those_the_state_allows() {
+        let na = na(vec![
+            handeling("r#1#a", "dag_a"),
+            handeling("r#1#b", "dag_b"),
+            handeling("r#1#c", "dag_c"),
+        ]);
+        let row = serde_json::json!({
+            "id": "besluit",
+            "toegekend_door": "besluit",
+            "dag_a": "2026-10-20",
+            "dag_b": null,
+            "dag_c": null,
+        });
+        // The state allows b and c, and a again.
+        let alles = |_: &Vervolghandeling, _: &Map<String, Value>| Ok(true);
+        let s = stand(&na, &row, &alles).unwrap().unwrap();
+        assert_eq!(s.kan, ["r#1#a", "r#1#b", "r#1#c"]);
+        // Only the last act of the list, not the first.
+        let alleen_c = |h: &Vervolghandeling, staat: &Map<String, Value>| {
+            assert_eq!(staat["toegekend_door"], "besluit");
+            Ok(h.feit == "r#1#c")
+        };
+        let s = stand(&na, &row, &alleen_c).unwrap().unwrap();
+        assert_eq!(s.kan, ["r#1#c"]);
+        assert_eq!(s.stappen[0].gedaan, Some("2026-10-20".parse().unwrap()));
+        assert_eq!(s.stappen[1].gedaan, None);
+    }
+
+    /// An aggregate whose state names no record that granted has no acts.
+    #[test]
+    fn an_aggregate_without_a_grant_has_no_acts() {
+        let na = na(vec![handeling("r#1#a", "dag_a")]);
+        let row = serde_json::json!({ "id": "besluit", "toegekend_door": null });
+        let alles = |_: &Vervolghandeling, _: &Map<String, Value>| Ok(true);
+        assert_eq!(stand(&na, &row, &alles).unwrap(), None);
+    }
 
     #[test]
     fn rounds_end_when_a_round_does_nothing() {

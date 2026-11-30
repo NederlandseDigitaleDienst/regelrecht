@@ -108,7 +108,7 @@ Dat start de server in test mode op <http://localhost:7180>, met beide kanten op
 In de casus:
 
 - **Een veld:** een veld is een parameter van het artikel. Zet in `ui_spec.yaml` zijn `label`, `group`, `help` en zo nodig `fill`.
-- **Een feit:** een feit legt een artikel van het beleid vast. Een handeling na de toekenning staat onder `na_toekenning` in het casusbestand.
+- **Een feit:** een feit legt een artikel van het beleid vast. Een handeling na de toekenning staat onder `na_toekenning` in het casusbestand, met bij `kan` de uitvoer van het beleid die uit de staat van de kaart zegt of de handeling nu kan. De volgorde van die lijst is alleen de volgorde op het scherm.
 - **Een automatische stap:** zet `door_het_systeem` bij die handeling in `na_toekenning`, of het artikel onder `bij_aanvraag`. Het beleidsartikel heeft één uitvoer die zegt of het systeem handelt. Zie "Steps the system takes itself" in de docs-pagina hierboven.
 - **Een tweede proces:** het duplicaat (BABW artikel 52) is het voorbeeld. Het staat als aanvraag onder `na_toekenning.aanvragen` in het casusbestand, met een eigen element in `ui_spec.yaml`. Zie "A lost card" in dezelfde docs-pagina.
 
