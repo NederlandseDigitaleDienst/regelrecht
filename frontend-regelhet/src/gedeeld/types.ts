@@ -231,6 +231,8 @@ export interface Vormen {
   motivering?: { field: string; templates?: Record<string, string>; required_on?: string[]; label?: string } | null;
   /** The outcome that holds the last day to decide on a submission (`deadline`): the decision sheet names it and today in its heading. */
   uiterste_datum?: string | null;
+  /** Whether the work queue offers a search field and a filter on the applicant and the status (`queue_search`). */
+  werkvoorraad_zoeken?: boolean;
   /**
    * Per prefilled field whose prefill the applicant confirms with an
    * unchecked checkbox (`confirm_prefill`): its text (`label`, with `{field}`),

@@ -17,10 +17,15 @@
 // opens the next act after a grant from its row. What the account may not do
 // does not show. What an external party does, such as the GGD's advice, comes
 // in through the admin panel.
+//
+// Where the UI spec turns it on (`queue_search`), Te doen and Alle aanvragen
+// have a search field and a filter on the applicant and on the status of a
+// row (zoeken.ts), kept in the address beside the list.
 
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { toon } from '@regelrecht/frontend-shared/chronolex/waarden';
+import { aanvragerNaam } from '../gedeeld/formulier';
 import { foutTekst } from '../gedeeld/http';
 import { isIndiening } from '../gedeeld/keten';
 import { useMenuactie } from '../gedeeld/schil';
@@ -36,6 +41,8 @@ import { medewerkerStand, vervolgFeiten } from '../gedeeld/vervolg';
 import type { Vervolgstand } from '../gedeeld/types';
 import FeitVastleggen from './FeitVastleggen.vue';
 import { isFeit, useVastlegKeuze } from './vastlegadres';
+import { filterQuery, filterVan, filtert, gefilterd, GEEN_FILTER, namenVan, statussenVan } from './zoeken';
+import type { Filter, Status } from './zoeken';
 import { useBackoffice } from './useBackoffice';
 
 const props = defineProps<{ cel?: string; id?: string }>();
@@ -127,9 +134,10 @@ useMenuactie(() => {
 
 /**
  * A row of a list: a submission, decided or not, or a grant whose next act
- * waits. `sinds` is the day it waits since, `ontvangen` the day it came in.
+ * waits. `sinds` is the day it waits since, `ontvangen` the day it came in,
+ * `naam` the applicant's name where one is known, `status` where it stands.
  */
-type Rij =
+type Rij = { naam?: string; status: Status } & (
   | { soort: 'indiening'; sleutel: string; sinds: string; ontvangen: string; lijsten: Lijst[]; tekst: string; regel: string; opnieuw: boolean }
   | {
       soort: 'toekenning';
@@ -141,7 +149,8 @@ type Rij =
       regel: string;
       knop: string;
       handeling?: Handeling;
-    };
+    }
+);
 
 /** The day the decision that answers a submission no longer waiting was taken: the new one in the place of a revoked one, else its own. */
 function beslotenOp(stuk: Gram, kroniek: Kroniek): string | undefined {
@@ -158,6 +167,7 @@ function beslotenOp(stuk: Gram, kroniek: Kroniek): string | undefined {
  */
 function indieningsRij(stuk: Gram, open: { na?: string } | undefined, kroniek: Kroniek): Rij {
   const wachtOp = open ? wachtOpBij(stuk, verzoeken.value) : [];
+  const grammen = kronieken.value.flatMap((k) => k.grammen);
   const woorden = indieningInWoorden({
     stuk,
     casus: casus.value,
@@ -166,7 +176,7 @@ function indieningsRij(stuk: Gram, open: { na?: string } | undefined, kroniek: K
     na: open?.na,
     wachtOp,
     besloten: open ? undefined : beslotenOp(stuk, kroniek),
-    grammen: kronieken.value.flatMap((k) => k.grammen),
+    grammen,
   });
   return {
     soort: 'indiening',
@@ -177,6 +187,8 @@ function indieningsRij(stuk: Gram, open: { na?: string } | undefined, kroniek: K
     tekst: woorden.tekst,
     regel: woorden.regel,
     opnieuw: woorden.opnieuw,
+    naam: aanvragerNaam(stuk, vormen.value, grammen),
+    status: !open ? 'besloten' : wachtOp.length ? 'wacht' : woorden.opnieuw ? 'opnieuw' : 'open',
   };
 }
 
@@ -197,6 +209,8 @@ function toekenningsRijen(): Rij[] {
     return [
       {
         soort: 'toekenning',
+        naam: wie || undefined,
+        status: 'na-toekenning',
         sleutel: s.toekenning,
         sinds: gedaan.at(-1) ?? s.toegekend_op ?? '',
         ontvangen: s.toegekend_op ?? '',
@@ -237,10 +251,30 @@ const aantallen = computed(
 /** The lists the sidebar offers: Te doen always, another when it holds something or is open. */
 const lijsten = computed(() => LIJSTEN.filter((l) => l.naam === 'te-doen' || l.naam === lijst.value || aantallen.value[l.naam] > 0));
 /** The rows of the open list: what waited longest first, in Alle aanvragen what came in last. */
-const zichtbaar = computed(() => {
-  const inLijst = rijen.value.filter((r) => r.lijsten.includes(lijst.value));
-  return lijst.value === 'alle' ? nieuwsteEerst(inLijst) : oudsteEerst(inLijst);
+const inLijst = computed(() => {
+  const rs = rijen.value.filter((r) => r.lijsten.includes(lijst.value));
+  return lijst.value === 'alle' ? nieuwsteEerst(rs) : oudsteEerst(rs);
 });
+/** Whether the open list has the search and the filters: where the UI spec turns them on, in Te doen and Alle aanvragen. */
+const zoeken = computed(() => !!vormen.value?.werkvoorraad_zoeken && (lijst.value === 'te-doen' || lijst.value === 'alle'));
+/** The search and the filters as the address holds them; none where the list has no search. */
+const filter = computed((): Filter => (zoeken.value ? filterVan(route.query) : GEEN_FILTER));
+/** The rows of the open list that the filter lets through. */
+const zichtbaar = computed(() => gefilterd(inLijst.value, filter.value));
+/** The applicants and the statuses the filters offer: those of the open list. */
+const aanvragers = computed(() => namenVan(inLijst.value));
+const statussen = computed(() => statussenVan(inLijst.value));
+/** Change the filter in the address, in place, so the way back does not step through every keystroke. */
+function zetFilter(deel: Partial<Filter>) {
+  const { zoek: _z, aanvrager: _a, status: _s, ...rest } = route.query;
+  void router.replace({ query: { ...rest, ...filterQuery({ ...filter.value, ...deel }) } });
+}
+/** The value a field of the design system reports, from its `input` or `change` event. */
+function waarde(e: Event): string {
+  const detail = (e as CustomEvent<{ value?: unknown }>).detail;
+  if (detail && typeof detail === 'object' && 'value' in detail) return String(detail.value ?? '');
+  return (e.target as HTMLInputElement | HTMLSelectElement | null)?.value ?? '';
+}
 
 /** What an empty list says: for Te doen, that the work is done and what still waits on someone else. */
 const leeg = computed(() => {
@@ -256,7 +290,7 @@ const leeg = computed(() => {
 });
 
 /** Nothing in the list and nothing open: the main pane says so, and the list column steps aside. */
-const alleenHoofd = computed(() => !zichtbaar.value.length && !gekozen.value);
+const alleenHoofd = computed(() => !inLijst.value.length && !gekozen.value);
 
 /** What happened beside the list: a recorded fact, or what did not load. */
 const meldingen = computed(() =>
@@ -270,12 +304,13 @@ const meldingen = computed(() =>
 /** Open the list `naam`; the open submission stays only when it is in that list, so the main pane shows a row of it. */
 function kies(naam: Lijst) {
   const blijft = rijen.value.some((r) => r.soort === 'indiening' && r.sleutel === props.id && r.lijsten.includes(naam));
-  router.push(blijft ? { query: { ...route.query, lijst: naam } } : { path: '/backoffice', query: { lijst: naam } });
+  router.push(blijft ? { query: { ...route.query, lijst: naam } } : { path: '/backoffice', query: { ...filterQuery(filter.value), lijst: naam } });
 }
 
 function openIndiening(id: string) {
   if (!casus.value) return;
-  router.push({ name: 'behandelen', params: { cel: casus.value.cel, id }, query: route.query.lijst ? { lijst: lijst.value } : {} });
+  const query = { ...(route.query.lijst ? { lijst: lijst.value } : {}), ...filterQuery(filter.value) };
+  router.push({ name: 'behandelen', params: { cel: casus.value.cel, id }, query });
 }
 
 // The back button of the list (or of the empty state in its place) leads to the lists, that of the submission to its list.
@@ -284,7 +319,7 @@ const leegPagina = ref<HTMLElement | null>(null);
 function terug(e: Event) {
   const pad = e.composedPath();
   if ([lijstPagina.value, leegPagina.value].some((p) => p && pad.includes(p))) router.push({ path: '/backoffice' });
-  else router.push({ path: '/backoffice', query: { lijst: lijst.value } });
+  else router.push({ path: '/backoffice', query: { lijst: lijst.value, ...filterQuery(filter.value) } });
 }
 
 // The fact the sheet records, in the cell `cel`.
@@ -355,9 +390,9 @@ async function klaar(naam: string) {
       :accessible-label="huidigeLijst.tekst"
       :empty="route.query.lijst ? undefined : true"
     >
-      <nldd-top-title-bar slot="header" :text="huidigeLijst.tekst" heading-level="3" back-text="Aanvragen" :collapse-anchor="zichtbaar.length ? 'lijst-titel' : undefined"></nldd-top-title-bar>
+      <nldd-top-title-bar slot="header" :text="huidigeLijst.tekst" heading-level="3" back-text="Aanvragen" :collapse-anchor="inLijst.length ? 'lijst-titel' : undefined"></nldd-top-title-bar>
       <nldd-simple-section width="full">
-        <template v-if="zichtbaar.length">
+        <template v-if="inLijst.length">
           <nldd-title id="lijst-titel" size="display-3">
             <h3>{{ huidigeLijst.tekst }}</h3>
             <nldd-icon-button slot="end" appearance="neutral-base" size="sm" icon="info" tooltip-timing="never" :text="`Over ${huidigeLijst.tekst}`">
@@ -369,6 +404,46 @@ async function klaar(naam: string) {
             </nldd-icon-button>
           </nldd-title>
           <nldd-spacer size="16"></nldd-spacer>
+        </template>
+        <template v-if="zoeken && inLijst.length">
+          <nldd-search-field
+            size="md"
+            placeholder="Zoek op naam of datum"
+            :accessible-label="`Zoek in ${huidigeLijst.tekst}`"
+            :value="filter.zoek"
+            @input="zetFilter({ zoek: waarde($event) })"
+          ></nldd-search-field>
+          <nldd-spacer size="8"></nldd-spacer>
+          <nldd-form-field v-if="aanvragers.length" label="Aanvrager">
+            <nldd-dropdown accessible-label="Aanvrager">
+              <select :value="filter.aanvrager" @change="zetFilter({ aanvrager: waarde($event) })">
+                <option value="">Alle aanvragers</option>
+                <option v-for="n in aanvragers" :key="n" :value="n">{{ n }}</option>
+              </select>
+            </nldd-dropdown>
+          </nldd-form-field>
+          <nldd-spacer v-if="aanvragers.length" size="8"></nldd-spacer>
+          <nldd-form-field label="Status">
+            <nldd-dropdown accessible-label="Status">
+              <select :value="filter.status" @change="zetFilter({ status: waarde($event) as Filter['status'] })">
+                <option value="">Elke status</option>
+                <option v-for="st in statussen" :key="st.naam" :value="st.naam">{{ st.tekst }}</option>
+              </select>
+            </nldd-dropdown>
+          </nldd-form-field>
+          <nldd-spacer size="16"></nldd-spacer>
+          <template v-if="!zichtbaar.length">
+            <nldd-inline-dialog text="Geen aanvraag gevonden" :supporting-text="`Niets in ${huidigeLijst.tekst} past bij de zoekopdracht of het filter.`"></nldd-inline-dialog>
+            <nldd-spacer size="8"></nldd-spacer>
+            <nldd-button-group>
+              <nldd-button appearance="secondary" text="Filter wissen" @click="zetFilter(GEEN_FILTER)"></nldd-button>
+            </nldd-button-group>
+            <nldd-spacer size="16"></nldd-spacer>
+          </template>
+          <template v-else-if="filtert(filter)">
+            <nldd-text size="sm" color="secondary"><p>{{ zichtbaar.length }} van {{ inLijst.length }}</p></nldd-text>
+            <nldd-spacer size="8"></nldd-spacer>
+          </template>
         </template>
         <template v-for="m in meldingen" :key="m.tekst">
           <nldd-banner v-if="m.banner" variant="success" :text="m.tekst"></nldd-banner>
@@ -437,7 +512,7 @@ async function klaar(naam: string) {
         </nldd-simple-section>
       </nldd-page>
       <nldd-page v-else landmarks="page">
-        <nldd-simple-section v-if="zichtbaar.length">
+        <nldd-simple-section v-if="inLijst.length">
           <nldd-inline-dialog text="Kies een aanvraag"></nldd-inline-dialog>
         </nldd-simple-section>
       </nldd-page>

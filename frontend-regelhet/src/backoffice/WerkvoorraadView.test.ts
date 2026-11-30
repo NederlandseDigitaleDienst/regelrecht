@@ -103,14 +103,14 @@ const werk: { value: { stuk: Gram; na?: string }[] } = { value: [{ stuk: aanvraa
 /** The requests the executor's policy made. */
 const verzoeken: { value: EigenVerzoek[] } = { value: [] };
 
-async function toon(cellen: Ik['cellen'], lijst?: string, open?: string) {
+async function toon(cellen: Ik['cellen'], lijst?: string, open?: string, query: Record<string, string> = {}) {
   ik.value = { ...ik.value, cellen };
   const router = createRouter({ history: createMemoryHistory(), routes: [
       { path: '/backoffice/behandelen/:cel/:id', name: 'behandelen', component: { render: () => null } },
       { path: '/:p(.*)*', component: { render: () => null } },
     ],
   });
-  await router.push({ path: open ? `/backoffice/behandelen/gemeente/${open}` : '/backoffice', query: lijst ? { lijst } : {} });
+  await router.push({ path: open ? `/backoffice/behandelen/gemeente/${open}` : '/backoffice', query: { ...(lijst ? { lijst } : {}), ...query } });
   const w = mount(WerkvoorraadView, {
     props: open ? { cel: 'gemeente', id: open } : {},
     global: { plugins: [router], stubs: { teleport: true, BehandelenPaneel: true } },
@@ -175,6 +175,56 @@ describe('the work queue', () => {
     } finally {
       delete vormen.indieningen['wet#1'];
       werk.value = [{ stuk: aanvraag }];
+    }
+  });
+
+  it('offers a search and a filter on the applicant and the status where the UI spec asks, kept in the address', async () => {
+    const recht = [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }];
+    vormen.indieningen['wet#1'] = { soort: 'AANVRAAG', basis: 'wet#1', besluit: 'wet#1', cel: 'gemeente', velden: [], systeem: { naam_aanvrager: { soort: 'inloggen', inlog: 'naam' } } };
+    const noord = { ...aanvraag, id: 'n', fields: { naam_aanvrager: 'Vereniging Noord' } };
+    const zuid = { ...aanvraag, id: 'z', recorded_on: '2026-10-14', fields: { naam_aanvrager: 'Stichting Zuid' } };
+    werk.value = [{ stuk: noord }, { stuk: zuid }];
+    kroniek.value = [noord, zuid];
+    const teksten = (w: Scherm, lijst = 'Te doen') => rijenVan(w, lijst).map((r) => r.find('nldd-text-cell').attributes('text'));
+    try {
+      // Without the key the list has no search, and the address filters nothing.
+      const zonder = await toon(recht, 'te-doen', undefined, { zoek: 'zuid' });
+      expect(zonder.find('nldd-search-field').exists()).toBe(false);
+      expect(teksten(zonder)).toHaveLength(3);
+      vormen.werkvoorraad_zoeken = true;
+      const w = await toon(recht, 'te-doen', undefined, { zoek: 'zuid' });
+      expect(w.find('nldd-search-field').attributes('value')).toBe('zuid');
+      expect(teksten(w)).toEqual(['Vergunning · Stichting Zuid']);
+      expect(w.text()).toContain('1 van 3');
+      // The sidebar still counts the whole list.
+      expect(lijsten(w)).toContain('Te doen 3');
+      // The applicants and the statuses of the list are the options.
+      const opties = (label: string) => w.findAll(`nldd-dropdown[accessible-label="${label}"] option`).map((o) => o.text());
+      expect(opties('Aanvrager')).toEqual(['Alle aanvragers', 'A. de Vries', 'Stichting Zuid', 'Vereniging Noord']);
+      expect(opties('Status')).toEqual(['Elke status', 'Wacht op besluit', 'Na toekenning']);
+      // Typing changes the address in place.
+      w.find('nldd-search-field').element.dispatchEvent(new CustomEvent('input', { detail: { value: 'noord' } }));
+      await flushPromises();
+      expect(w.router.currentRoute.value.query).toEqual({ lijst: 'te-doen', zoek: 'noord' });
+      expect(teksten(w)).toEqual(['Vergunning · Vereniging Noord']);
+      // Opening a row keeps the filter, and so does the way back to the list.
+      await rijenVan(w)[0]?.trigger('click');
+      await flushPromises();
+      expect(w.router.currentRoute.value.path).toBe('/backoffice/behandelen/gemeente/n');
+      expect(w.router.currentRoute.value.query).toEqual({ lijst: 'te-doen', zoek: 'noord' });
+      // A status filter that nothing passes says so, with a way out.
+      const leeg = await toon(recht, 'alle', undefined, { status: 'besloten' });
+      expect(teksten(leeg, 'Alle aanvragen')).toEqual([]);
+      expect(leeg.findAll('nldd-inline-dialog').map((d) => d.attributes('text'))).toContain('Geen aanvraag gevonden');
+      await leeg.find('nldd-button[text="Filter wissen"]').trigger('click');
+      await flushPromises();
+      expect(leeg.router.currentRoute.value.query).toEqual({ lijst: 'alle' });
+      expect(teksten(leeg, 'Alle aanvragen')).toHaveLength(2);
+    } finally {
+      delete vormen.werkvoorraad_zoeken;
+      delete vormen.indieningen['wet#1'];
+      werk.value = [{ stuk: aanvraag }];
+      kroniek.value = [aanvraag];
     }
   });
 

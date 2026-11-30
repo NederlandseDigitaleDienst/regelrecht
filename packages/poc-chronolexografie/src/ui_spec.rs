@@ -121,6 +121,11 @@
 //! ([`UiSpec::uiterste_datum`]). The screen on which a decision is taken names
 //! that day and today in its heading. One outcome at most over every element.
 //!
+//! An element may carry `queue_search: true`: the work queue of the back
+//! office offers a search field and a filter on the applicant's name and on
+//! the status of a row, kept in the address ([`UiSpec::werkvoorraad_zoeken`]).
+//! Without it the work queue shows its lists as before.
+//!
 //! An element may carry `motivation`: the finding that holds the
 //! motivation of a decision (`field`), a standard text per outcome
 //! (`templates`, with `{field}` for a value) that the screen puts before what
@@ -249,6 +254,9 @@ struct Element {
     /// The outcome that holds the last day to decide on a submission
     /// ([`UiSpec::uiterste_datum`]).
     deadline: Option<String>,
+    /// Whether the work queue offers a search field and filters
+    /// ([`UiSpec::werkvoorraad_zoeken`]).
+    queue_search: Option<bool>,
 }
 
 /// The standard motivation of a decision (`motivation` on an element): the
@@ -541,6 +549,11 @@ pub struct UiSpec {
     /// the screen on which a decision is taken names that day and today in
     /// its heading. Without it the heading names neither, as before.
     pub uiterste_datum: Option<String>,
+    /// Whether the work queue of the back office offers a search field and a
+    /// filter on the applicant's name and on the status of a row
+    /// (`queue_search: true` on an element). Without it the lists show as
+    /// before.
+    pub werkvoorraad_zoeken: bool,
     /// Per prefilled field whose prefill the applicant confirms with a
     /// checkbox, how (`confirm_prefill`). Without it a prefill shows as
     /// known, and the applicant may change it, as before.
@@ -982,6 +995,9 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         })
         .transpose()?
         .flatten();
+    let werkvoorraad_zoeken = aan(register.elements.as_deref(), "queue_search", |e| {
+        e.queue_search
+    })?;
     let bevestiging = register
         .elements
         .as_deref()
@@ -1111,6 +1127,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         voorwaarden,
         motivering,
         uiterste_datum,
+        werkvoorraad_zoeken,
         bevestig_voorinvulling,
         wetlinks,
     })
@@ -1166,6 +1183,19 @@ fn wetlinks(links: Vec<Wetlink>) -> Result<Vec<Wetlink>, String> {
         }
     }
     Ok(links)
+}
+
+/// Whether some element turns the screen key `sleutel` on (`<key>: true`).
+/// `false` on an element turns nothing off that another turns on.
+fn aan(
+    elements: Option<&[Element]>,
+    sleutel: &str,
+    van: impl Fn(&Element) -> Option<bool>,
+) -> Result<bool, String> {
+    let Some(elements) = elements else {
+        return Ok(false);
+    };
+    Ok(eenmalig(elements, sleutel, |e, _| Ok(van(e).filter(|b| *b)))?.unwrap_or(false))
 }
 
 /// Per field the confirmation of its prefill (`confirm_prefill`), over every
@@ -3119,6 +3149,16 @@ elements:
             Some("Gevraagd besluit")
         );
         assert!(!spec.teksten.contains_key("dagtekening"));
+    }
+
+    #[test]
+    fn an_element_may_offer_a_search_in_the_work_queue() {
+        assert!(!lees("elements: [{id: UI1}]").unwrap().werkvoorraad_zoeken);
+        let spec =
+            lees("elements: [{id: A, queue_search: false}, {id: B, queue_search: true}]").unwrap();
+        assert!(spec.werkvoorraad_zoeken);
+        let e = lees("elements: [{id: A, queue_search: ja}]").unwrap_err();
+        assert!(e.contains("boolean"), "{e}");
     }
 
     #[test]
