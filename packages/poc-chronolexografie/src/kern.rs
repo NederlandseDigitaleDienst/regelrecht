@@ -767,6 +767,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         "aanhef": corpus.ui_spec.aanhef,
         // The confirmation a decision asks before it is recorded (`confirm`).
         "bevestiging": corpus.ui_spec.bevestiging,
+        // Per field the form shows only on a condition, that condition
+        // (`visible_when`).
+        "voorwaarden": corpus.ui_spec.voorwaarden,
         // Which message to the citizen follows from which record, with the
         // text layer of the authority ([`crate::berichten`]).
         "berichten": corpus.berichten,

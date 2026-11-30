@@ -136,4 +136,37 @@ describe('AanvraagView', () => {
     vormenErbij = { aanhef: 'U vraagt een vergunning aan bij de gemeente.' };
     expect(await opening()).toMatch(/^U vraagt een vergunning aan bij de gemeente\. Hieronder/);
   });
+
+  it('shows a field on its condition only, and does not send it while it does not show', async () => {
+    const metVoorwaarde = (voorgevuld: Indieningsvorm['voorgevuld']) => ({
+      indieningen: {
+        'wet#1': {
+          ...vorm,
+          velden: [...vorm.velden, { naam: 'andere_rekening', type: 'boolean', basis: 'wet#1' }, { naam: 'tenaamstelling', type: 'string', mag_leeg: true, basis: 'wet#1' }],
+          voorgevuld,
+        },
+      },
+      teksten: { tenaamstelling: { label: 'Naam bij de rekening' } },
+      verplicht: ['tenaamstelling'],
+      voorwaarden: { tenaamstelling: { field: 'andere_rekening', equals: true } },
+    });
+    vormenErbij = metVoorwaarde({});
+    const { w } = await dienIn();
+    // Off the form, it asks nothing and stops nothing: the application goes in without it.
+    expect(indienen).toHaveBeenCalledTimes(1);
+    expect((indienen.mock.calls[0] as unknown[])[0]).toMatchObject({ velden: { andere_rekening: false } });
+    expect(((indienen.mock.calls[0] as unknown[])[0] as { velden: object }).velden).not.toHaveProperty('tenaamstelling');
+    w.unmount();
+    const formulier = async () => {
+      const router = createRouter({ history: createMemoryHistory(), routes: burgerRoutes });
+      await router.push('/burger#nieuwe-aanvraag');
+      const v = mount({ template: '<RouterView />' }, { global: { plugins: [router], stubs: { teleport: true } } });
+      await flushPromises();
+      return v.html();
+    };
+    expect(await formulier()).not.toContain('Naam bij de rekening');
+    // With the value its condition names, it stands on the form.
+    vormenErbij = metVoorwaarde({ andere_rekening: { waarde: true } });
+    expect(await formulier()).toContain('Naam bij de rekening');
+  });
 });

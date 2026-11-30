@@ -16,7 +16,7 @@ import { hoofdletter, kleineLetter, leesbaar } from '@regelrecht/frontend-shared
 import { computed, inject, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { longDate } from '../gedeeld/datum';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, herkomsten, ingevuld, schermveld, voorgevuldeWaarden } from '../gedeeld/formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, herkomsten, ingevuld, schermveld, voorgevuldeWaarden, zichtbaar } from '../gedeeld/formulier';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import type { Gram } from '../gedeeld/types';
@@ -123,7 +123,7 @@ watch(
     if (!a || !v?.systeem || !Object.values(v.systeem).some((h) => h.bron)) return;
     systeemVraag = setTimeout(async () => {
       try {
-        systeemNu.value = await burgerApi.systeemwaarden(a, aanvraagVelden(v, waarden.value, vormen.value?.delen));
+        systeemNu.value = await burgerApi.systeemwaarden(a, aanvraagVelden(v, waarden.value, vormen.value?.delen, vormen.value?.voorwaarden));
       } catch {
         // The form keeps what the server gave when it opened; the submission fills anew.
       }
@@ -144,8 +144,17 @@ const formulier = computed(() =>
     : null,
 );
 
-/** The fields of the form in their groups. What the system fills shows as a list, which asks nothing. */
-const velden = computed(() => (formulier.value?.groepen ?? []).flatMap((g) => g.velden));
+/**
+ * The fields of the form in their groups. What the system fills shows as a
+ * list, which asks nothing. A field the UI spec shows on a condition
+ * (`visible_when`) stands only while it holds: off the form it is required
+ * of nobody, and it is not sent.
+ */
+const velden = computed(() =>
+  (formulier.value?.groepen ?? [])
+    .flatMap((g) => g.velden)
+    .filter((v) => zichtbaar(v.deel?.veld ?? v.veld.naam, vormen.value?.voorwaarden, waarden.value)),
+);
 
 /** An empty form, with a key of its own. */
 async function begin() {
@@ -190,7 +199,7 @@ async function indienen() {
   melding.value = '';
   try {
     ingediend.value = await burgerApi.indienen(
-      { artikel: artikel.value, ...(overToekenning.value && op.value ? { op: op.value } : {}), velden: aanvraagVelden(vorm.value, waarden.value, vormen.value?.delen) },
+      { artikel: artikel.value, ...(overToekenning.value && op.value ? { op: op.value } : {}), velden: aanvraagVelden(vorm.value, waarden.value, vormen.value?.delen, vormen.value?.voorwaarden) },
       sleutel,
     );
     sleutel = nieuweSleutel();
@@ -300,7 +309,7 @@ async function indienen() {
                     @zet="(n, v) => (waarden[n] = v)" />
                   <template v-if="open && voorspelling && vorm && artikel && !overToekenning">
                     <nldd-spacer size="24"></nldd-spacer>
-                    <component :is="voorspelling" :artikel="artikel" :vorm="vorm" :velden="aanvraagVelden(vorm, waarden, vormen?.delen)" :naam="wie?.naam ?? null" />
+                    <component :is="voorspelling" :artikel="artikel" :vorm="vorm" :velden="aanvraagVelden(vorm, waarden, vormen?.delen, vormen?.voorwaarden)" :naam="wie?.naam ?? null" />
                   </template>
                   <template v-if="melding">
                     <nldd-spacer size="16"></nldd-spacer>

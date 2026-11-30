@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, gevraagd, herkomst, ingevuld, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, tegenBesluitVelden } from './formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, tegenBesluitVelden } from './formulier';
 import type { Casus, Gram, Indieningsvorm, Vormen } from './types';
 
 // A made-up application, not of any case: the form follows from what the
@@ -340,5 +340,37 @@ describe('ingevuld', () => {
     expect(ingevuld('Voor {jaar}.', { jaar: ' ' })).toBeUndefined();
     expect(ingevuld(undefined, { jaar: 2028 })).toBeUndefined();
     expect(ingevuld('', { jaar: 2028 })).toBeUndefined();
+  });
+});
+
+describe('zichtbaar', () => {
+  const voorwaarden = {
+    tenaamstelling: { field: 'eigen_rekening', equals: false },
+    toelichting: { field: 'tenaamstelling', equals: 'anders' },
+  };
+
+  it('shows a field while the field its condition names holds the value it names', () => {
+    expect(zichtbaar('tenaamstelling', voorwaarden, { eigen_rekening: false })).toBe(true);
+    expect(zichtbaar('tenaamstelling', voorwaarden, { eigen_rekening: true })).toBe(false);
+    // Not yet answered is no answer of `false`.
+    expect(zichtbaar('tenaamstelling', voorwaarden, {})).toBe(false);
+    // A field without a condition, or a UI spec without any, shows always.
+    expect(zichtbaar('iban', voorwaarden, {})).toBe(true);
+    expect(zichtbaar('tenaamstelling', undefined, {})).toBe(true);
+  });
+
+  it('shows a field only while the field its condition names shows itself', () => {
+    expect(zichtbaar('toelichting', voorwaarden, { eigen_rekening: false, tenaamstelling: 'anders' })).toBe(true);
+    expect(zichtbaar('toelichting', voorwaarden, { eigen_rekening: true, tenaamstelling: 'anders' })).toBe(false);
+    expect(zichtbaar('a', { a: { field: 'b', equals: 1 }, b: { field: 'a', equals: 1 } }, { a: 1, b: 1 })).toBe(false);
+  });
+
+  it('does not send a field the form does not show now, whatever it held', () => {
+    const v: Indieningsvorm = { ...vorm, velden: [...vorm.velden, { naam: 'eigen_rekening', type: 'boolean' }, { naam: 'tenaamstelling', type: 'string' }] };
+    const waarden = { wil_een_vergunning: true, eigen_rekening: true, tenaamstelling: 'P. Voorbeeld' };
+    expect(aanvraagVelden(v, waarden, {}, voorwaarden)).toEqual({ wil_een_vergunning: true, eigen_rekening: true });
+    expect(aanvraagVelden(v, { ...waarden, eigen_rekening: false }, {}, voorwaarden)).toEqual({ ...waarden, eigen_rekening: false });
+    // Without conditions, as before.
+    expect(aanvraagVelden(v, waarden)).toEqual(waarden);
   });
 });

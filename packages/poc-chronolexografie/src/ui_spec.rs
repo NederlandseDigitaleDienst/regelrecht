@@ -92,6 +92,13 @@
 //! and `cancel` under it give the question, the line under it and the two
 //! buttons. Without it a decision is recorded in one click.
 //!
+//! A field of the form may carry `visible_when: {field: <name>, equals:
+//! <value>}`: the form shows it only while that other field holds that value
+//! ([`UiSpec::voorwaarden`]), such as the name on an account only when the
+//! account is not the applicant's own. While it does not show, `required`
+//! does not hold for it and the form does not send it. A field the system
+//! fills or the UI spec hides shows on no condition, so it is refused there.
+//!
 //! A message to the citizen is no element of the UI spec: the message spec
 //! beside it says which message follows from which record
 //! ([`crate::berichten`]). An element with `letter`, the form of before, is
@@ -272,6 +279,20 @@ struct Field {
     /// work queue ([`UiSpec::weergavenaam`]).
     #[serde(default)]
     display_name: bool,
+    /// The form shows the field only while another field holds a value
+    /// ([`Voorwaarde`]).
+    visible_when: Option<Voorwaarde>,
+}
+
+/// When the form shows a field (`visible_when`): while the field `field` of
+/// the same form holds `equals`. A field the form does not show is no
+/// question, so `required` does not hold for it then, and the form does not
+/// send what it held. An unknown key is refused, as in [`Fill`].
+#[derive(Debug, Clone, PartialEq, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Voorwaarde {
+    pub field: String,
+    pub equals: serde_json::Value,
 }
 
 /// The texts of a field on a screen that shows a recorded submission. An
@@ -352,6 +373,9 @@ pub struct UiSpec {
     /// an element), with the words the UI spec gives it. Without it the
     /// decision is recorded in one click, as before.
     pub bevestiging: Option<Bevestiging>,
+    /// Per field the form shows only on a condition, that condition
+    /// (`visible_when`). A field without one shows as before.
+    pub voorwaarden: BTreeMap<String, Voorwaarde>,
 }
 
 /// An element of the UI spec as a screen lists it per role: its id, its name,
@@ -726,6 +750,12 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         .map(|es| eenmalig(es, "intro", |e, _| Ok(e.intro.clone())))
         .transpose()?
         .flatten();
+    let voorwaarden = register
+        .elements
+        .as_deref()
+        .map(voorwaarden)
+        .transpose()?
+        .unwrap_or_default();
     let bevestiging = register
         .elements
         .as_deref()
@@ -799,6 +829,17 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
              the applicant cannot give what the form does not show"
         ));
     }
+    if let Some(veld) = voorwaarden.keys().find(|v| systeem.contains_key(*v)) {
+        return Err(format!(
+            "the UI spec shows '{veld}' on a condition and fills it by the system; \
+             only a question of the form shows on a condition"
+        ));
+    }
+    if let Some(veld) = voorwaarden.keys().find(|v| verborgen.contains(*v)) {
+        return Err(format!(
+            "the UI spec shows '{veld}' on a condition and hides it; keep one"
+        ));
+    }
     Ok(UiSpec {
         prefill,
         systeem,
@@ -813,6 +854,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         weergavenaam,
         aanhef,
         bevestiging,
+        voorwaarden,
     })
 }
 
@@ -1145,6 +1187,46 @@ fn eenmalig<T: PartialEq>(
         }
     }
     Ok(uit.map(|(w, _)| w))
+}
+
+/// Per field the condition on which the form shows it (`visible_when`), over
+/// every element. A condition on a field without a name, on the field itself
+/// or on no field, and two elements that give one field different
+/// conditions, are refused.
+fn voorwaarden(elements: &[Element]) -> Result<BTreeMap<String, Voorwaarde>, String> {
+    let mut uit: BTreeMap<String, (Voorwaarde, String)> = BTreeMap::new();
+    for (i, element) in elements.iter().enumerate() {
+        let naam = element_name(element.id.as_ref(), i);
+        for field in &element.fields {
+            let Some(voorwaarde) = &field.visible_when else {
+                continue;
+            };
+            let Some(veld) = field.name.as_deref().filter(|v| !v.is_empty()) else {
+                return Err(format!(
+                    "the UI spec: {naam} gives `visible_when` to a field without a `name`"
+                ));
+            };
+            if voorwaarde.field.is_empty() || voorwaarde.field == veld {
+                return Err(format!(
+                    "the UI spec: {naam} shows '{veld}' on a condition on '{}'; \
+                     name another field of the form",
+                    voorwaarde.field
+                ));
+            }
+            match uit.get(veld) {
+                Some((eerder, door)) if eerder != voorwaarde => {
+                    return Err(format!(
+                        "the UI spec: {door} and {naam} show '{veld}' on different conditions"
+                    ));
+                }
+                Some(_) => {}
+                None => {
+                    uit.insert(veld.to_owned(), (voorwaarde.clone(), naam.clone()));
+                }
+            }
+        }
+    }
+    Ok(uit.into_iter().map(|(v, (w, _))| (v, w)).collect())
 }
 
 /// The fields an element requires (`required: true`), over every element.
@@ -2640,6 +2722,64 @@ elements:
         let twee =
             lees("elements: [{id: A, confirm: true}, {id: B, confirm: {title: x}}]").unwrap_err();
         assert!(twee.contains("different `confirm`"), "{twee}");
+    }
+
+    #[test]
+    fn a_field_may_show_on_a_condition() {
+        let spec = lees(
+            "
+elements:
+  - id: UI1
+    fields:
+      - {name: eigen_rekening}
+      - {name: tenaamstelling, required: true, visible_when: {field: eigen_rekening, equals: false}}
+",
+        )
+        .unwrap();
+        assert_eq!(
+            spec.voorwaarden.get("tenaamstelling"),
+            Some(&Voorwaarde {
+                field: "eigen_rekening".into(),
+                equals: serde_json::json!(false),
+            })
+        );
+        // Required where it shows: the condition takes it off the form, and the requirement with it.
+        assert!(spec.verplicht.contains("tenaamstelling"));
+        assert!(
+            lees("elements: [{id: UI1, fields: [{name: a}]}]")
+                .unwrap()
+                .voorwaarden
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_condition_that_does_not_read_is_refused() {
+        let e =
+            lees("elements: [{id: UI1, fields: [{name: a, visible_when: {field: b, is: true}}]}]")
+                .unwrap_err();
+        assert!(e.contains("unknown field `is`"), "{e}");
+        let e = lees(
+            "elements: [{id: UI1, fields: [{name: a, visible_when: {field: a, equals: true}}]}]",
+        )
+        .unwrap_err();
+        assert!(e.contains("name another field"), "{e}");
+        let e = lees(
+            "elements: [{id: UI1, fields: [{name: a, fill: {by: system}, visible_when: {field: b, equals: true}}]}]",
+        )
+        .unwrap_err();
+        assert!(e.contains("fills it by the system"), "{e}");
+        let e = lees(
+            "elements: [{id: UI1, fields: [{name: a, visibility: hidden, visible_when: {field: b, equals: true}}]}]",
+        )
+        .unwrap_err();
+        assert!(e.contains("and hides it"), "{e}");
+        let e = lees(
+            "elements: [{id: UI1, fields: [{name: a, visible_when: {field: b, equals: true}}]},
+                        {id: UI2, fields: [{name: a, visible_when: {field: b, equals: false}}]}]",
+        )
+        .unwrap_err();
+        assert!(e.contains("different conditions"), "{e}");
     }
 
     #[test]

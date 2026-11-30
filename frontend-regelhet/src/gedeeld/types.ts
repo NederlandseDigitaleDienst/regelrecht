@@ -203,6 +203,8 @@ export interface Vormen {
    * the words the UI spec gives it; absent, a decision is recorded in one click.
    */
   bevestiging?: { title?: string; text?: string; confirm?: string; cancel?: string } | null;
+  /** Per field the form shows only on a condition: while the field `field` holds `equals` (`visible_when`). */
+  voorwaarden?: Record<string, { field: string; equals: unknown }>;
 }
 
 /** An element of the UI spec as a screen lists it per role (`ui_spec::Overzicht`). */

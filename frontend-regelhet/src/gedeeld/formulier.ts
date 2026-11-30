@@ -339,6 +339,21 @@ export function ingevuld(sjabloon: string | null | undefined, waarden: Record<st
   return compleet ? tekst : undefined;
 }
 
+/**
+ * Whether the form shows the field `naam` with the values it holds now: a
+ * field the UI spec shows on a condition (`visible_when`) while the field it
+ * names holds the value it names, and only while that field shows itself; a
+ * field without a condition always. An empty value counts as `null`.
+ */
+export function zichtbaar(naam: string, voorwaarden: Vormen['voorwaarden'] = {}, waarden: Record<string, unknown> = {}, gezien: string[] = []): boolean {
+  const v = voorwaarden?.[naam];
+  if (!v) return true;
+  // A loop of conditions shows nothing of it rather than hang the form.
+  if (gezien.includes(naam)) return false;
+  const waarde = waarden[v.field] ?? null;
+  return JSON.stringify(waarde) === JSON.stringify(v.equals ?? null) && zichtbaar(v.field, voorwaarden, waarden, [...gezien, naam]);
+}
+
 /** What the form starts with besides its empty fields: the value of every prefill (`voorgevuld`). */
 export const voorgevuldeWaarden = (vorm: Indieningsvorm | undefined): Record<string, unknown> =>
   Object.fromEntries(
@@ -367,15 +382,23 @@ export function beginwaarden(velden: Schermveld[]): Record<string, unknown> {
 
 /**
  * The fields of an application as the server takes them: the form's values
- * without the empty ones and without any field the system fills, which the
- * server fills itself and refuses from the request.
+ * without the empty ones, without any field the form does not show on its
+ * condition (`voorwaarden`), and without any field the system fills, which
+ * the server fills itself and refuses from the request.
  */
 export function aanvraagVelden(
   vorm: Indieningsvorm,
   waarden: Record<string, unknown>,
   delen: Vormen['delen'] = {},
+  voorwaarden: Vormen['voorwaarden'] = {},
 ): Record<string, unknown> {
   const uit: Record<string, unknown> = zonderLeeg(waarden);
+  // A field the form does not show now ([`zichtbaar`]) is no answer, whatever it held before.
+  for (const naam of Object.keys(voorwaarden ?? {})) {
+    if (zichtbaar(naam, voorwaarden, waarden)) continue;
+    delete uit[naam];
+    for (const d of delen?.[naam] ?? []) delete uit[deelsleutel(naam, d.naam)];
+  }
   // A field the screen asks in parts holds its value per part; the law asks
   // one, so the parts join in the order the UI spec names them.
   for (const [veld, stukken] of Object.entries(delen ?? {})) {
