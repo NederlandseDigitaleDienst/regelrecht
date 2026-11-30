@@ -17,7 +17,7 @@ The Fundament plugin lets project members of a cluster run a [RegelHet](/compone
 | `DOMAIN` | required | none | Base domain. A procedure with hostname `x` is served on `x.<domain>` for citizens and `x-medewerkers.<domain>` for employees. |
 | `DEFAULT_IMAGE` | advanced | `code.digitaledienst.overheid.nl/regelrecht/regelhet` | Image repository, used with a procedure's `version`. |
 | `CHART_REF` | advanced | `main` | Branch or tag of the repository the chart is read from. |
-| `ACME` | advanced | `production` | Let's Encrypt `production` or `staging`. Stable mode works with production only. |
+| `ACME` | advanced | `production` | Let's Encrypt `production` or `staging`. A Keycloak of its own (`stable` or `test-keycloak`) works with production only. |
 
 Go reads and validates these in `packages/fundament-plugin/config.go`. The test `TestConfigSchemaMatchesPluginConfig` in `definition_test.go` fails when the schema and the Go struct drift apart.
 
@@ -36,7 +36,7 @@ The type is `packages/fundament-plugin/api/v1alpha1/regelhet_types.go`; the CRD 
 | `version` | Full 40-character regelrecht commit. Empty follows main. A version also takes the chart from that commit. |
 | `theme.accentColor` | One of the NLDD theme colors. |
 | `title` | The name the screens show for the procedure. |
-| `auth.mode`, `auth.testAccounts` | `test` (the test login, default) or `stable` (a Keycloak of its own on `<name>-login`). |
+| `auth.mode`, `auth.testAccounts` | `test` (the test login, default), `test-keycloak` (a Keycloak of its own on `<name>-login`, with the test clock) or `stable` (a Keycloak of its own and the real date). A case with a simulated login step runs with `test-keycloak`. The wizard does not offer `test-keycloak` yet. |
 | `fsc4b.enabled`, `fsc4b.origins` | [FSC voor Burgers](/components/regelhet-fsc4b) on the demo Stelsel, and the browser apps that may call it (at most 20). Test mode only. |
 | `partij.cel`, `partij.uitvoerder` | Run as the server of one external party of another procedure's case, such as the GGD; see [a link between servers](/components/regelhet-koppeling). Test mode only, and not together with `fsc4b` or `organisatie`. |
 | `fsc.outway`, `fsc.grants` | Reach linked procedures through this one's OpenFSC outway. No wizard field; set it with `kubectl`. |
@@ -102,7 +102,8 @@ A refused or failing procedure shows `Failed` or `Pending` in `status.phase` and
 | `InvalidSpec` | Failed | A field is wrong. |
 | `HostnameInUse` | Failed | Another procedure or organisatie already has the address. The older wins; at the same second, the first by namespace and name. |
 | `NameInUse` | Failed | A procedure and an organisatie with one name in one namespace would share a Helm release. |
-| `StableNeedsProductionCerts` | Failed | Stable mode on an installation with `ACME` staging. |
+| `StableNeedsProductionCerts` | Failed | A Keycloak of its own (`stable` or `test-keycloak`) on an installation with `ACME` staging. |
+| `StableLoginStep` | Failed | Stable mode on a case with a simulated login step (`inloggen.inlogstap`). |
 | `TokenMissing` | Pending | A private repository whose token Secret is not in the namespace. Checked again every 15 seconds. |
 | `SnapshotPending` | Pending | The copy of the case is being taken. |
 | `SnapshotFailed` | Failed | The Job failed or its result could not be stored. With an earlier copy the release keeps running it, and the message names its commit. The plugin tries again after 5 minutes, so a corrected token is picked up. |
@@ -110,7 +111,7 @@ A refused or failing procedure shows `Failed` or `Pending` in `status.phase` and
 | `ReleaseStalled` | Failed | Flux gave up on the HelmRelease. |
 | `NotStarting` | Failed | A container keeps failing: wrong image, missing Secret, failed init container, or a server that crashes. A crashing server counts after 5 restarts or when its pod is 3 minutes old; the rest at once. The message names the container and its last log line. |
 | `OrganisatieNotFound`, `OrganisatieInOtherProject`, `OrganisatieRefused` | in the condition `OrganisatieGevonden` | The named organisatie does not exist, lies in another Fundament project, or is itself refused. The procedure runs on its own. |
-| `OrganisatieModeMismatch` | Failed | The organisatie runs the test login while the procedure is in stable mode. |
+| `OrganisatieModeMismatch` | Failed | The organisatie runs the test login while the procedure has a Keycloak of its own. |
 | `PartyPending` | Pending | A party waits for its executor to run. |
 | `ExecutorNotFound`, `ExecutorInOtherProject`, `ExecutorNotUsable` | Failed | The procedure a party names as its executor does not exist, lies in another project, or cannot be one: it is a party itself, runs in stable mode, or is refused. |
 | `PartyNotAsked`, `PartyTaken` | Failed | The executor's case asks nothing of the party's cell, or another procedure already runs as that party. |

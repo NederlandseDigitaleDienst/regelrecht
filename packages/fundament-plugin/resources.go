@@ -153,8 +153,10 @@ func validateSpec(w *v1alpha1.RegelHet, domain string) error {
 	if err := validatePartij(w); err != nil {
 		return err
 	}
-	if w.Spec.Fsc4b.Enabled && isStable(w) {
-		return fmt.Errorf("fsc4b.enabled runs on the demo Stelsel, whose test Activatiedienst checks no identity: test mode only")
+	// test-keycloak too: the test Activatiedienst would let anyone in as
+	// anyone past the Keycloak the mode is for.
+	if w.Spec.Fsc4b.Enabled && usesKeycloak(w) {
+		return fmt.Errorf("fsc4b.enabled runs on the demo Stelsel, whose test Activatiedienst checks no identity: test mode only (auth.mode test)")
 	}
 	if err := validateFsc4bOrigins(w.Spec.Fsc4b); err != nil {
 		return err
@@ -190,8 +192,10 @@ func validatePartij(w *v1alpha1.RegelHet) error {
 		return nil
 	}
 	switch {
-	case isStable(w):
-		return fmt.Errorf("partij links two servers with keys made at start: test mode only")
+	case usesKeycloak(w):
+		// A party's server takes the executor's values for its login
+		// (partyValues), which is the test login.
+		return fmt.Errorf("partij links two servers with keys made at start, and logs in with the test login: test mode only")
 	case w.Spec.Fsc4b.Enabled:
 		return fmt.Errorf("partij runs a server for the staff of a party, without a citizens' side for fsc4b")
 	case w.Spec.Organisatie != nil:

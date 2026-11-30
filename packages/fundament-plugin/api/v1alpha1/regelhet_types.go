@@ -257,10 +257,10 @@ type PartyStatus struct {
 }
 
 // RegelHetSpec is one RegelHet.
-// +kubebuilder:validation:XValidation:rule="!(has(self.partij) && has(self.auth) && has(self.auth.mode) && self.auth.mode == 'stable')",message="partij links two servers with keys made at start: test mode only"
+// +kubebuilder:validation:XValidation:rule="!(has(self.partij) && has(self.auth) && has(self.auth.mode) && self.auth.mode != 'test')",message="partij links two servers with keys made at start, and logs in with the test login: test mode only"
 // +kubebuilder:validation:XValidation:rule="!(has(self.partij) && has(self.fsc4b) && has(self.fsc4b.enabled) && self.fsc4b.enabled)",message="partij runs a server for the staff of a party, without a citizens' side for fsc4b"
 // +kubebuilder:validation:XValidation:rule="!(has(self.partij) && has(self.organisatie))",message="partij runs a server for the staff of a party, without a citizens' side to put behind the front of an organisatie"
-// +kubebuilder:validation:XValidation:rule="!(has(self.fsc4b) && has(self.fsc4b.enabled) && self.fsc4b.enabled && has(self.auth) && has(self.auth.mode) && self.auth.mode == 'stable')",message="fsc4b.enabled runs on the demo Stelsel, whose test Activatiedienst checks no identity: test mode only"
+// +kubebuilder:validation:XValidation:rule="!(has(self.fsc4b) && has(self.fsc4b.enabled) && self.fsc4b.enabled && has(self.auth) && has(self.auth.mode) && self.auth.mode != 'test')",message="fsc4b.enabled runs on the demo Stelsel, whose test Activatiedienst checks no identity: test mode only (auth.mode test)"
 // +kubebuilder:validation:XValidation:rule="!(has(self.fsc4b) && has(self.fsc4b.origins) && size(self.fsc4b.origins) > 0 && !(has(self.fsc4b.enabled) && self.fsc4b.enabled))",message="fsc4b.origins lets browser apps call FSC voor Burgers: only with fsc4b.enabled"
 type RegelHetSpec struct {
 	// Manifest is the case to run.

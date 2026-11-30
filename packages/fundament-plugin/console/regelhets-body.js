@@ -410,8 +410,12 @@ const REASONS = {
     'Een organisatie in deze namespace heeft dezelfde naam.',
     'Geef de procedure of de organisatie een andere naam.',
   ],
+  StableLoginStep: [
+    'De casus logt in via een gesimuleerde inlogstap, met één wachtwoord voor iedereen. Een stabiele kroniek legt zo’n inlog niet vast.',
+    'Zet de procedure op inloggen in testmodus via Keycloak (auth.mode test-keycloak).',
+  ],
   StableNeedsProductionCerts: [
-    'Stabiel inloggen werkt niet met de testcertificaten van deze installatie.',
+    'Inloggen via Keycloak werkt niet met de testcertificaten van deze installatie.',
     'Laat de beheerder van de installatie Let’s Encrypt op production zetten, of kies inloggen in testmodus.',
   ],
   ChartNotInCommit: [
@@ -423,7 +427,7 @@ const REASONS = {
     'De melding van Flux staat hieronder. Een gewijzigde procedure probeert het opnieuw.',
   ],
   OrganisatieModeMismatch: [
-    'Een stabiele procedure kan niet achter een organisatie in testmodus.',
+    'Een procedure met een eigen Keycloak kan niet achter een organisatie in testmodus.',
     'Kies een organisatie in dezelfde modus, of zet de procedure in testmodus.',
   ],
   ExecutorNotFound: [

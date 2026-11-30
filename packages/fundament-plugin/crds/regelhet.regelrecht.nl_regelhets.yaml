@@ -328,10 +328,10 @@ spec:
             - manifest
             type: object
             x-kubernetes-validations:
-            - message: 'partij links two servers with keys made at start: test mode
-                only'
+            - message: 'partij links two servers with keys made at start, and logs
+                in with the test login: test mode only'
               rule: '!(has(self.partij) && has(self.auth) && has(self.auth.mode) &&
-                self.auth.mode == ''stable'')'
+                self.auth.mode != ''test'')'
             - message: partij runs a server for the staff of a party, without a citizens'
                 side for fsc4b
               rule: '!(has(self.partij) && has(self.fsc4b) && has(self.fsc4b.enabled)
@@ -340,9 +340,9 @@ spec:
                 side to put behind the front of an organisatie
               rule: '!(has(self.partij) && has(self.organisatie))'
             - message: 'fsc4b.enabled runs on the demo Stelsel, whose test Activatiedienst
-                checks no identity: test mode only'
+                checks no identity: test mode only (auth.mode test)'
               rule: '!(has(self.fsc4b) && has(self.fsc4b.enabled) && self.fsc4b.enabled
-                && has(self.auth) && has(self.auth.mode) && self.auth.mode == ''stable'')'
+                && has(self.auth) && has(self.auth.mode) && self.auth.mode != ''test'')'
             - message: 'fsc4b.origins lets browser apps call FSC voor Burgers: only
                 with fsc4b.enabled'
               rule: '!(has(self.fsc4b) && has(self.fsc4b.origins) && size(self.fsc4b.origins)

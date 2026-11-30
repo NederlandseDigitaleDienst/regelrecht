@@ -304,13 +304,8 @@ spec:
             {{- end }}
             {{- end }}
             {{- /* Only where employees work: not for citizens, and not on the front of an organisation. */}}
+            {{- /* The checks of vlam.enabled are in regelhet.checkLogin (_helpers.tpl). */}}
             {{- if and .Values.vlam.enabled (ne $inst.surface "burger") (not $front) }}
-            {{- if ne .Values.regelhet.mode "test" }}
-            {{- fail "vlam.enabled sends the decision to a language model outside the server: test mode only" }}
-            {{- end }}
-            {{- if not (and .Values.vlam.existingSecret .Values.vlam.baseUrl) }}
-            {{- fail "vlam.enabled needs vlam.existingSecret, the Secret with the API key, and vlam.baseUrl, the OpenAI-compatible base of Vlam up to and including /v1" }}
-            {{- end }}
             - name: REGELHET_VLAM
               value: "true"
             - name: REGELHET_VLAM_API_KEY

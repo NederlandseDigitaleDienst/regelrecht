@@ -288,7 +288,7 @@ func resolveOrganisatie(ctx context.Context, c client.Reader, namespaces client.
 	}
 	if mine, theirs := regelhetMode(w), organisatieMode(&o); mine != theirs {
 		return membership{refused: true, condition: cond(metav1.ConditionFalse, reasonOrganisatieModeMismatch,
-			fmt.Sprintf("the regelhet runs in %s mode and Organisatie %s in %s mode; a front in test mode lets anyone in as anyone, so a stable regelhet cannot stand behind it", mine, key, theirs))}, nil
+			fmt.Sprintf("the regelhet runs in %s mode and Organisatie %s in %s mode; a front in test mode lets anyone in as anyone, so a regelhet with a Keycloak of its own cannot stand behind it", mine, key, theirs))}, nil
 	}
 	return membership{organisatie: &o, condition: cond(metav1.ConditionTrue, reasonOrganisatieFound,
 		fmt.Sprintf("on the list of Organisatie %s", key))}, nil

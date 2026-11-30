@@ -105,6 +105,16 @@ checks the same; these guards only say it earlier.
 {{- fail "regelhet.mode stable logs in through Keycloak only: set regelhet.login oidc" -}}
 {{- end -}}
 {{- end -}}
+{{- if .Values.vlam.enabled -}}
+{{- if ne $w.mode "test" -}}
+{{- fail "vlam.enabled sends the decision to a language model outside the server: test mode only" -}}
+{{- end -}}
+{{- if not (and .Values.vlam.existingSecret .Values.vlam.baseUrl) -}}
+{{- fail "vlam.enabled needs vlam.existingSecret, the Secret with the API key, and vlam.baseUrl, the OpenAI-compatible base of Vlam up to and including /v1" -}}
+{{- end -}}
+{{- else if .Values.vlam.existingSecret -}}
+{{- fail "vlam.existingSecret is set but vlam.enabled is not: Vlam is off unless enabled, in test mode only" -}}
+{{- end -}}
 {{- if .Values.fsc4b.enabled -}}
 {{- if ne $w.mode "test" -}}
 {{- fail "fsc4b.enabled opens FSC voor Burgers on the demo Stelsel, with a test Activatiedienst that checks no identity: test mode only" -}}

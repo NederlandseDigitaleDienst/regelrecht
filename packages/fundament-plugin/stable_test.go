@@ -145,6 +145,15 @@ func TestStableModeNeedsProductionCertificates(t *testing.T) {
 	assert.Empty(t, list.Items, "nothing is made for a refused RegelHet")
 
 	assert.Equal(t, v1alpha1.PhasePending, reconcileOnce(t, r, tw).Status.Phase, "test mode is unaffected")
+
+	// Test mode with Keycloak logs in through Keycloak as well.
+	kw := newRegelHet("c", "c")
+	kw.Spec.Auth = v1alpha1.Auth{Mode: v1alpha1.AuthTestKeycloak}
+	r = newReconciler(t, kw)
+	got = reconcileOnce(t, r, kw)
+	ready = apimeta.FindStatusCondition(got.Status.Conditions, v1alpha1.ConditionReady)
+	require.NotNil(t, ready)
+	assert.Equal(t, reasonStableNeedsProductionCerts, ready.Reason)
 }
 
 // After a RegelHet is deleted, the plugin deletes the Secret the chart

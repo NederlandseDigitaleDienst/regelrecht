@@ -1687,8 +1687,6 @@ jobs:
           # Vlam is off unless enabled, and test mode only.
           VLAM="--set vlam.existingSecret=v --set vlam.baseUrl=https://vlam.example/v1"
           contains "name: REGELHET_VLAM_API_KEY" $SMALL $VLAM --set vlam.enabled=true
-          out="$(helm template regelhet "$C" --set domain=example.org $SMALL $VLAM)"
-          case "$out" in *REGELHET_VLAM*) echo "Vlam is on without vlam.enabled"; exit 1 ;; esac
           contains 'value: "IIT Groningen"' $SMALL --set 'theme.title=IIT Groningen'
           contains 'value: "bedrijfsparkeervergunning"' $SMALL --set case.id=bedrijfsparkeervergunning
           out="$(helm template regelhet "$C" --set domain=example.org $SMALL)"
@@ -1898,6 +1896,11 @@ jobs:
             --set vlam.existingSecret=v --set vlam.baseUrl=https://vlam.example/v1
           refuse "vlam.enabled needs vlam.existingSecret" --set domain=example.org $CNPG \
             --set vlam.enabled=true
+          refuse "vlam.existingSecret is set but vlam.enabled is not" --set domain=example.org $CNPG \
+            --set vlam.existingSecret=v --set vlam.baseUrl=https://vlam.example/v1
+          refuse "vlam.enabled sends the decision" $STABLE $OIDC --set surfaces.split=false \
+            --set regelhet.surface=burger --set database.enabled=true --set vlam.enabled=true \
+            --set vlam.existingSecret=v --set vlam.baseUrl=https://vlam.example/v1
           refuse "secretName is required" --set domain=example.org $CNPG \
             --set keycloak.realmImport.enabled=true
           refuse "keycloak.host must differ" $STABLE --set regelhet.login=oidc \

@@ -266,6 +266,23 @@ func TestAStableRegelHetCannotStandBehindATestFront(t *testing.T) {
 	assert.Empty(t, reconcileOrganisatie(t, ro, o).Status.Processen)
 }
 
+// Nor can a RegelHet in test mode with Keycloak: the front's test login
+// would let anyone past its Keycloak.
+func TestATestKeycloakRegelHetCannotStandBehindATestFront(t *testing.T) {
+	t.Parallel()
+	o := newOrganisatie("wilgendaal", "wilgendaal")
+	w := inOrganisatie(newRegelHet("parkeerkaart", "parkeerkaart"), o)
+	w.Spec.Auth = v1alpha1.Auth{Mode: v1alpha1.AuthTestKeycloak}
+	rw, _ := reconcilers(t, o, w)
+	rw.Config.ACME = acmeProduction
+
+	got := reconcileOnce(t, rw, w)
+	assert.Equal(t, v1alpha1.PhaseFailed, got.Status.Phase)
+	ready := apimeta.FindStatusCondition(got.Status.Conditions, v1alpha1.ConditionReady)
+	assert.Equal(t, reasonOrganisatieModeMismatch, ready.Reason)
+	assert.Contains(t, ready.Message, "Keycloak of its own")
+}
+
 // An organisatie and a RegelHet share the address check, and in one
 // namespace the name of their release.
 func TestAnOrganisatieAndARegelHetDoNotShareAnAddressOrAName(t *testing.T) {

@@ -64,8 +64,8 @@ status:
 | `title` | the title in the bar at the top of the screens, at most 80 characters on one line. Empty carries the `titel` of the case file. A `version` from before this field ignores it |
 | `hostname` | a name under the base domain, or a domain of your own with a dot in it |
 | `auth.mode` | `test` (the default: the test login and a clock the admin sets), `test-keycloak` (a Keycloak of its own and the clock the admin sets) or `stable` (a Keycloak of its own, and the real date) |
-| `auth.testAccounts` | in stable mode, give that Keycloak the test accounts of the case, with one generated password |
-| `fsc4b.enabled` | also offer the citizens' routes to an app through FSC voor Burgers, on the demo Stelsel with a test Activatiedienst that checks no identity. Test mode only: with `auth.mode: stable` the API server and the plugin refuse it. `status.fsc4bDiscoveryUrl` then names `https://<citizens' host>/fsc4b/discovery`. A `version` from before chart 0.5.0 ignores it |
+| `auth.testAccounts` | with a Keycloak of its own (`stable` or `test-keycloak`), give that Keycloak the test accounts of the case, with one generated password |
+| `fsc4b.enabled` | also offer the citizens' routes to an app through FSC voor Burgers, on the demo Stelsel with a test Activatiedienst that checks no identity. `auth.mode: test` only: with `stable` or `test-keycloak` the API server and the plugin refuse it, because its test Activatiedienst would let anyone in past the Keycloak. `status.fsc4bDiscoveryUrl` then names `https://<citizens' host>/fsc4b/discovery`. A `version` from before chart 0.5.0 ignores it |
 | `fsc.outway`, `fsc.grants` | reach linked RegelHet instances through this one's OpenFSC outway, under a grant per linked cell (see [A link through OpenFSC](#a-link-through-openfsc)) |
 | `fsc4b.origins` | the browser apps that may call FSC voor Burgers from an address of their own, such as the citizen's app in the browser (`charts/burgerapp`): each `https://host` or `https://host:port`, or `http://localhost` or `http://127.0.0.1` with a port for an app on a developer's machine, without a path; at most 20. The plugin passes them to the chart's `fsc4b.origins`, and the server answers them with CORS headers on `/fsc4b/`. Only with `fsc4b.enabled`: the API server and the plugin refuse them otherwise. The wizard asks them under FSC voor Burgers in the step Toegang |
 | `partij` | run as the server of one external party of another RegelHet's case, linked with it: `cel` is the party as that case names it, such as `ggd_wilgendaal`, and `uitvoerder` names the executor's RegelHet by `name` and, when another, `namespace` of the same Fundament project (see [External parties as a RegelHet of their own](#external-parties-as-a-regelhet-of-their-own)). Test mode only, and not with `fsc4b` or `organisatie` |
@@ -336,7 +336,7 @@ how it went:
 | `OrganisatieFound` | on the list; the release has the block `organisatie` |
 | `OrganisatieNotFound` | the organisatie does not exist or is being deleted; the RegelHet runs on its own |
 | `OrganisatieInOtherProject` | the namespaces are in different projects, or one is in none; the RegelHet runs on its own |
-| `OrganisatieModeMismatch` | a stable RegelHet behind a front in test mode, whose test login lets anyone in as anyone; the RegelHet goes to `Failed` |
+| `OrganisatieModeMismatch` | a RegelHet with a Keycloak of its own (`stable` or `test-keycloak`) behind a front in test mode, whose test login lets anyone in as anyone; the RegelHet goes to `Failed` |
 
 A RegelHet also runs on its own, with the reason `OrganisatieRefused`, when
 the plugin refuses the organisatie itself (its spec, its address or its name).
@@ -501,6 +501,9 @@ authentication it records never happened. Such a case therefore runs with
 `auth.mode: test-keycloak`. Stable mode refuses it. Once the snapshot shows the
 step, the RegelHet goes to `Failed` with the reason `StableLoginStep` and
 nothing is installed, and the server refuses such a case at start as well.
+The plugin knows of the step only from a snapshot taken by this version, with
+a case login it could read. Otherwise only the server refuses, and the
+RegelHet reports `NotStarting` with the server's reason.
 
 The realm is imported at Keycloak's first start only, so the test accounts are
 those of the case at install. A RegelHet made before this plugin version
@@ -701,18 +704,19 @@ sees only a Secret it asks for by name:
 
 The pages never read a Secret.
 
-This is still broad, and it is an open point. The plugin may create, read and
-delete a Secret it names in any namespace, and the HelmRelease runs under the
-service account of helm-controller, which is cluster-admin in a default Flux
-installation. The chart adds no NetworkPolicy, so the pods of different
-projects reach each other on a shared cluster. Narrowing this is for the
-Fundament platform: a service account per namespace for each HelmRelease (Flux
-multi-tenancy, with a default service account on helm-controller), and
-NetworkPolicies in the chart as an option that is off by default.
-
 The two ClusterRoles aggregate into `admin` and `view`, the roles Fundament
 binds project admins and viewers to. Admins may create and delete
 RegelHet instances and organisaties; viewers may read them.
+
+These rights are still broad, and that is an open point. The plugin may
+create, read and delete a Secret it names in any namespace, and the
+HelmRelease runs under the service account of helm-controller, which is
+cluster-admin in a default Flux installation. The chart adds no
+NetworkPolicy, so unless the cluster enforces one, the pods of different
+projects reach each other on a shared cluster. Narrowing this is for the
+Fundament platform: a service account per namespace for each HelmRelease
+(Flux multi-tenancy, with a default service account on helm-controller), and
+NetworkPolicies in the chart as an option that is off by default.
 
 ## External parties as a RegelHet of their own
 

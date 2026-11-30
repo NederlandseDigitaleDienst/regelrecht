@@ -177,14 +177,14 @@ test('the validator rejects more apps than the CRD takes', () => {
 // The CEL rules of the RegelHet spec, each as the same test on an object.
 // The order is that of the CRD, so a rule added, removed or changed there
 // fails here until it is mirrored.
-const stable = (spec) => spec.auth?.mode === 'stable';
+const notTest = (spec) => Boolean(spec.auth?.mode) && spec.auth.mode !== 'test';
 const CEL = [
-  ["!(has(self.partij) && has(self.auth) && has(self.auth.mode) && self.auth.mode == 'stable')", (spec) => !(spec.partij && stable(spec))],
+  ["!(has(self.partij) && has(self.auth) && has(self.auth.mode) && self.auth.mode != 'test')", (spec) => !(spec.partij && notTest(spec))],
   ['!(has(self.partij) && has(self.fsc4b) && has(self.fsc4b.enabled) && self.fsc4b.enabled)', (spec) => !(spec.partij && spec.fsc4b?.enabled)],
   ['!(has(self.partij) && has(self.organisatie))', (spec) => !(spec.partij && spec.organisatie)],
   [
-    "!(has(self.fsc4b) && has(self.fsc4b.enabled) && self.fsc4b.enabled && has(self.auth) && has(self.auth.mode) && self.auth.mode == 'stable')",
-    (spec) => !(spec.fsc4b?.enabled && stable(spec)),
+    "!(has(self.fsc4b) && has(self.fsc4b.enabled) && self.fsc4b.enabled && has(self.auth) && has(self.auth.mode) && self.auth.mode != 'test')",
+    (spec) => !(spec.fsc4b?.enabled && notTest(spec)),
   ],
   [
     '!(has(self.fsc4b) && has(self.fsc4b.origins) && size(self.fsc4b.origins) > 0 && !(has(self.fsc4b.enabled) && self.fsc4b.enabled))',

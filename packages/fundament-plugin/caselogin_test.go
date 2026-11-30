@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"code.digitaledienst.overheid.nl/regelrecht/fieldlab-2026/packages/fundament-plugin/api/v1alpha1"
@@ -90,6 +91,7 @@ begin:
 		{Number: "99990011", Name: "Bakkerij De Wilg", Username: "kvk-99990011"},
 		{Number: "99990022", Username: "kvk-99990022"},
 	}, login.Applicants)
+	assert.False(t, login.Step)
 }
 
 func TestACaseOnBsnHasNoLoginKey(t *testing.T) {
@@ -164,6 +166,7 @@ func TestStableModeRefusesACaseWithALoginStep(t *testing.T) {
 	finishJob(t, r.Client, w, batchv1.JobComplete, &corev1.Pod{})
 	got := reconcileOnce(t, r, w)
 	assert.Equal(t, v1alpha1.PhaseFailed, got.Status.Phase)
+	assert.Equal(t, reasonStableLoginStep, apimeta.FindStatusCondition(got.Status.Conditions, v1alpha1.ConditionReady).Reason)
 	assert.Contains(t, got.Status.Message, "inloggen.inlogstap")
 	_, err := helmRelease(t, r.Client, "napp")
 	assert.Error(t, err, "no release for a refused RegelHet")
@@ -183,6 +186,10 @@ func TestTestModeWithKeycloakHasALoginHostAndKeepsTheTestClock(t *testing.T) {
 	assert.Empty(t, reason)
 	reason, _ = loginStepRefusal(stable(newRegelHet("b", "b"), false), step)
 	assert.Equal(t, reasonStableLoginStep, reason)
+	// The test login of a party, and the test Activatiedienst of fsc4b,
+	// would let anyone in past the Keycloak.
+	w.Spec.Fsc4b.Enabled = true
+	assert.ErrorContains(t, validateSpec(w, validConfig().Domain), "auth.mode test)")
 }
 
 // A number keeps its text as written, as the server reads it: an unquoted

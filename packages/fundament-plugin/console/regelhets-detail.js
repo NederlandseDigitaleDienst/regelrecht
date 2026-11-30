@@ -100,7 +100,9 @@ function show(item) {
           'Inloggen',
           spec.auth?.mode === 'stable'
             ? `stabiel, via Keycloak${spec.auth.testAccounts ? ', met testaccounts' : ''}`
-            : 'testomgeving',
+            : spec.auth?.mode === 'test-keycloak'
+              ? `testomgeving, via Keycloak${spec.auth.testAccounts ? ', met testaccounts' : ''}`
+              : 'testomgeving',
         ],
         ...(spec.partij
           ? [['Partij van', partijStatusText(spec.partij, item)]]

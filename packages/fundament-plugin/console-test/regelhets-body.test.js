@@ -279,6 +279,7 @@ test('each refusal of the plugin reads as what to do', () => {
     'HostnameInUse',
     'NameInUse',
     'StableNeedsProductionCerts',
+    'StableLoginStep',
     'ChartNotInCommit',
     'ReleaseStalled',
     'OrganisatieModeMismatch',
