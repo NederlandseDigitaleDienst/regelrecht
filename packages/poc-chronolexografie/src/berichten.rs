@@ -950,10 +950,10 @@ mod tests {
 patronen:
   beschikking:
     dictum: {volgt_uit: de beslissing zelf}
-    grondslag: {vereist_door: {artikel: 'awb#3:47', uitvoer: grondslag_zo_mogelijk_vermelden}}
+    grondslag: {vereist_door: {artikel: 'awb#3:47', uitvoer: wettelijk_voorschrift_zo_mogelijk_vermelden}}
     motivering: {vereist_door: {artikel: 'awb#3:47', uitvoer: motivering_vermelden}}
     ondertekening: {volgt_uit: de afzender}
-    rechtsmiddelen: {vereist_door: {artikel: 'awb#3:45', uitvoer: rechtsmiddelen_vermelden}, als: rechtsmiddel_open}
+    rechtsmiddelen: {vereist_door: {artikel: 'awb#3:45', uitvoer: bezwaar_of_beroep_vermelden_indien_open}, als: rechtsmiddel_open}
 kanalen:
   portaal: {grond: ['awb#2:8', 'awb#2:10']}
   papier: {grond: ['awb#3:41']}

@@ -256,6 +256,23 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                 // service that does not load is the case's own error, when
                 // it plays.
                 if let Ok(service) = c.service() {
+                    // A message layer that refers to what the law of the
+                    // case does not hold on its day is refused: the case
+                    // plays, and no record of it shows as a message.
+                    let ontbrekend = c
+                        .berichten
+                        .laag
+                        .as_ref()
+                        .map(|l| l.ontbrekend(&service, c.casus.speeldatum))
+                        .unwrap_or_default();
+                    if !ontbrekend.is_empty() {
+                        stand.meldingen.push(format!(
+                            "case '{id}': the message layer refers to what the law does not hold on {} ({}); no record shows as a message",
+                            c.casus.speeldatum,
+                            ontbrekend.join("; ")
+                        ));
+                        c.berichten = crate::berichten::Berichtenspec::default();
+                    }
                     for warning in service.hook_coupling_warnings() {
                         let warning = warning.to_string();
                         if !stand.meldingen.contains(&warning) {
@@ -1480,10 +1497,18 @@ articles:
     #[test]
     fn a_source_runs_its_own_copy_of_an_id_of_this_crate() {
         let mut bron = voorbeeld();
-        let awb = "regulation/nl/wet/algemene_wet_bestuursrecht/2021-07-01.yaml";
-        let tekst = bron.bestanden.remove(awb).unwrap();
-        bron.bestanden
-            .insert("regulation/nl/wet/awb_kopie/2021-07-01.yaml".into(), tekst);
+        // Every version of the Awb moves to the copy's own directory.
+        let versies: Vec<String> = bron
+            .bestanden
+            .keys()
+            .filter(|p| p.starts_with("regulation/nl/wet/algemene_wet_bestuursrecht/"))
+            .cloned()
+            .collect();
+        for pad in versies {
+            let tekst = bron.bestanden.remove(&pad).unwrap();
+            let kopie = pad.replace("/algemene_wet_bestuursrecht/", "/awb_kopie/");
+            bron.bestanden.insert(kopie, tekst);
+        }
         let casus = "casussen/voorbeeld_subsidie.yaml";
         let tekst = bron.bestanden[casus].replace(
             "regulation/nl/wet/algemene_wet_bestuursrecht",

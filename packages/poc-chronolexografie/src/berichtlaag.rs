@@ -21,6 +21,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::NaiveDate;
+use regelrecht_engine::LawExecutionService;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -152,6 +154,38 @@ impl Berichtlaag {
         eisen.chain(kanalen).collect()
     }
 
+    /// The references of the layer ([`Berichtlaag::verwijzingen`]) that the
+    /// law in `service` does not hold on `on`, each with why: a rulework
+    /// without a version in force, an article that version has not, or an
+    /// output no hook of that article gives. Empty when every reference
+    /// holds.
+    pub fn ontbrekend(&self, service: &LawExecutionService, on: NaiveDate) -> Vec<String> {
+        self.verwijzingen()
+            .into_iter()
+            .filter_map(|v| {
+                let (law_id, number) = v.artikel.split_once('#')?;
+                let Some(law) = service.resolver().get_law_for_date(law_id, Some(on)) else {
+                    return Some(format!(
+                        "{}: '{law_id}' has no version in force on {on}",
+                        v.artikel
+                    ));
+                };
+                let Some(article) = law.find_article_by_number(number) else {
+                    return Some(format!(
+                        "{}: the version of {} has no article {number}",
+                        v.artikel,
+                        law.valid_from.as_deref().unwrap_or("?")
+                    ));
+                };
+                let uitvoer = v.uitvoer.as_deref()?;
+                let gegeven = article.get_hooks().is_some_and(|h| !h.is_empty())
+                    && article.get_outputs().iter().any(|o| o.name == uitvoer);
+                (!gegeven)
+                    .then(|| format!("{}: no hook of the article gives '{uitvoer}'", v.artikel))
+            })
+            .collect()
+    }
+
     /// The places of the pattern `patroon`, or `None` when the layer has no
     /// such pattern.
     pub fn plekken(&self, patroon: &str) -> Option<&BTreeMap<String, Eis>> {
@@ -256,7 +290,7 @@ patronen:
   beschikking:
     dictum: {volgt_uit: de beslissing zelf}
     motivering: {vereist_door: {artikel: 'awb#3:47', uitvoer: motivering_vermelden}}
-    rechtsmiddelen: {vereist_door: {artikel: 'awb#3:45', uitvoer: rechtsmiddelen_vermelden}, als: rechtsmiddel_open}
+    rechtsmiddelen: {vereist_door: {artikel: 'awb#3:45', uitvoer: bezwaar_of_beroep_vermelden_indien_open}, als: rechtsmiddel_open}
 kanalen:
   papier: {grond: ['awb#3:41']}
 standaard:
@@ -284,6 +318,33 @@ standaard:
         );
         assert_eq!(dictum["volgt_uit"], "de beslissing zelf");
         assert!(!dictum.contains_key("vereist_door"));
+    }
+
+    /// The message layer of the RegelHet against the Awb of the poc corpus:
+    /// every reference holds on a day in 2026, and on a day in 2025 the
+    /// articles on electronic traffic and the new hooks are not there (the
+    /// version of 2021 holds neither).
+    #[test]
+    fn a_reference_the_law_does_not_hold_on_the_day_is_reported() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let awb = root.join("corpus/regulation/nl/wet/algemene_wet_bestuursrecht");
+        let mut service = LawExecutionService::new();
+        for versie in ["2021-07-01.yaml", "2026-01-01.yaml"] {
+            let yaml = std::fs::read_to_string(awb.join(versie)).unwrap();
+            service.load_law(&yaml).unwrap();
+        }
+        let laag = Berichtlaag::lees(
+            &std::fs::read_to_string(root.join("../regelhet/awb_berichtlaag.yaml")).unwrap(),
+        )
+        .unwrap();
+        let dag = |d: &str| NaiveDate::parse_from_str(d, "%Y-%m-%d").unwrap();
+        assert_eq!(
+            laag.ontbrekend(&service, dag("2026-10-13")),
+            Vec::<String>::new()
+        );
+        let in_2025 = laag.ontbrekend(&service, dag("2025-06-01"));
+        assert!(in_2025.iter().any(|m| m.contains("#2:8")), "{in_2025:?}");
+        assert!(in_2025.iter().any(|m| m.contains("#3:47")), "{in_2025:?}");
     }
 
     #[test]

@@ -30,7 +30,7 @@ patronen:
     grondslag:
       vereist_door:
         artikel: algemene_wet_bestuursrecht#3:47
-        uitvoer: grondslag_zo_mogelijk_vermelden
+        uitvoer: wettelijk_voorschrift_zo_mogelijk_vermelden
     motivering:
       vereist_door:
         artikel: algemene_wet_bestuursrecht#3:47
@@ -38,12 +38,12 @@ patronen:
     ondertekening:
       vereist_door:
         artikel: algemene_wet_bestuursrecht#10:10
-        uitvoer: mandaatgever_vermelden
+        uitvoer: mandaatgever_vermelden_indien_mandaat
       als: in_mandaat
     rechtsmiddelen:
       vereist_door:
         artikel: algemene_wet_bestuursrecht#3:45
-        uitvoer: rechtsmiddelen_vermelden
+        uitvoer: bezwaar_of_beroep_vermelden_indien_open
       als: rechtsmiddel_open
 
   # De beslissing op bezwaar is een besluit (artikel 7:11). Artikel 7:12,
@@ -60,12 +60,12 @@ patronen:
     ondertekening:
       vereist_door:
         artikel: algemene_wet_bestuursrecht#10:10
-        uitvoer: mandaatgever_vermelden
+        uitvoer: mandaatgever_vermelden_indien_mandaat
       als: in_mandaat
     rechtsmiddelen:
       vereist_door:
         artikel: algemene_wet_bestuursrecht#3:45
-        uitvoer: rechtsmiddelen_vermelden
+        uitvoer: bezwaar_of_beroep_vermelden_indien_open
       als: rechtsmiddel_open
 
   # Het besluit de aanvraag niet te behandelen (artikel 4:5) is een
@@ -80,12 +80,12 @@ patronen:
     ondertekening:
       vereist_door:
         artikel: algemene_wet_bestuursrecht#10:10
-        uitvoer: mandaatgever_vermelden
+        uitvoer: mandaatgever_vermelden_indien_mandaat
       als: in_mandaat
     rechtsmiddelen:
       vereist_door:
         artikel: algemene_wet_bestuursrecht#3:45
-        uitvoer: rechtsmiddelen_vermelden
+        uitvoer: bezwaar_of_beroep_vermelden_indien_open
       als: rechtsmiddel_open
 
   # Artikel 2:17 (sinds 1 januari 2026) eist dat de ontvangst van een
