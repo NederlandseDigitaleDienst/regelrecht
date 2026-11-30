@@ -701,6 +701,15 @@ sees only a Secret it asks for by name:
 
 The pages never read a Secret.
 
+This is still broad, and it is an open point. The plugin may create, read and
+delete a Secret it names in any namespace, and the HelmRelease runs under the
+service account of helm-controller, which is cluster-admin in a default Flux
+installation. The chart adds no NetworkPolicy, so the pods of different
+projects reach each other on a shared cluster. Narrowing this is for the
+Fundament platform: a service account per namespace for each HelmRelease (Flux
+multi-tenancy, with a default service account on helm-controller), and
+NetworkPolicies in the chart as an option that is off by default.
+
 The two ClusterRoles aggregate into `admin` and `view`, the roles Fundament
 binds project admins and viewers to. Admins may create and delete
 RegelHet instances and organisaties; viewers may read them.

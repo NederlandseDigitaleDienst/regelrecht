@@ -92,6 +92,8 @@ Two stores implement `ChronicleStore`. The store in memory starts empty and is g
 
 A commit is one transaction. It claims its idempotency key first, so a retry under the same key waits for the first request and then gets its answer. Then it locks the head rows of its cells in order of name, so that two commits never wait on each other in a circle, and checks every head before it appends. Both stores pass one shared set of contract tests (`src/store/contract.rs`), which includes concurrent commits on one cell.
 
+`receipts` has no retention period yet, and that is an open point. A row keeps the whole request, a citizen's name and number included, for as long as the database exists, while an idempotency key only has to hold for the time a client retries. Two ways are on the table: keep a hash of the request instead of the request itself, or delete receipts after a fixed period, as the sessions are cleaned up now. After that period a retry under an old key runs its step again. The records in `grams` hold the same data for good, so a retention policy for the chronicle itself is a decision of its own.
+
 ## Modes
 
 `REGELHET_MODE` selects the mode and has no default, not even in the image. Without it the server does not start. The mode sets the clock; where the chronicles live is chosen apart from it, with `REGELHET_STORE`.
