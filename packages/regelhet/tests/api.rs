@@ -435,6 +435,23 @@ async fn the_test_login_exists_only_in_test_mode_without_oidc() {
 }
 
 #[tokio::test]
+async fn the_account_form_of_the_test_login_takes_no_bsn_outside_the_test_range() {
+    let app = server().await;
+    // 123456782 passes the eleven test but is no BSN of the test range.
+    let body =
+        json!({ "sub": "x", "rollen": ["regelhet-burger"], "claims": { "bsn": "123456782" } });
+    let (status, fout) = anonymous(&app).post("/auth/testlogin", body).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{fout}");
+    assert!(fout.to_string().contains("testreeks"), "{fout}");
+    // A BSN of the test range still logs in through the account form.
+    let body = json!({ "sub": "x", "rollen": ["regelhet-burger"], "claims": { "bsn": ANNA } });
+    assert_eq!(
+        anonymous(&app).post("/auth/testlogin", body).await.0,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
 async fn a_failed_return_from_keycloak_lands_on_the_login_screen_with_a_reason() {
     // Keycloak sends an error back, or a callback comes without the login
     // that started it: the app's own screen says so, it does not loop back.
