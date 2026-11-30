@@ -2,15 +2,16 @@
 
 Een bericht aan de burger volgt uit een **vastlegging** in de kroniek: een besluit, een indiening of een feit. Wat er in het bericht staat, komt uit die vastlegging en uit de wet. De tekst komt uit een register van het bestuursorgaan. Nergens staat een zin los van de gegevens: zo kan een besluit niet "positief beoordeeld" en "€ 0,00" zeggen terwijl de bijlage op een ander bedrag uitkomt.
 
-Drie bestanden, elk met één taak:
+Vier bestanden, elk met één taak:
 
 | bestand | wat | van wie |
 |---|---|---|
 | `ui_spec.yaml` | het formulier: welke velden, wie ze vult, wat de burger ziet | het bestuursorgaan, per proces |
 | `berichten.yaml` | **de berichtenspec**: welk bericht uit welke vastlegging volgt, en hoe het uit die vastlegging wordt opgebouwd | het bestuursorgaan, per proces |
 | `berichtteksten.yaml` | **de tekstlaag**: de standaardteksten van de berichten, met sleutels | het bestuursorgaan (een register) |
+| `awb_berichtlaag.yaml` | **de berichtlaag**: per patroon en plek wat de wet eist, als verwijzing naar een haak in het regelwerk | gedeeld, voor elk proces onder de Awb |
 
-Het manifest (`bron.yaml`) noemt de twee laatste onder `berichten` en `berichtteksten`. De server leest ze met `src/berichten.rs` van de poc-crate en geeft ze aan de schermen onder `berichten` in `GET /api/formulier`. Eén component toont elk bericht: `frontend-regelhet/src/gedeeld/Bericht.vue`, met de logica in `gedeeld/bericht.ts`.
+Het manifest (`bron.yaml`) noemt de drie laatste onder `berichten`, `berichtteksten` en `berichtlaag`. De server leest ze met `src/berichten.rs` van de poc-crate en geeft ze aan de schermen onder `berichten` in `GET /api/formulier`. Eén component toont elk bericht: `frontend-regelhet/src/gedeeld/Bericht.vue`, met de logica in `gedeeld/bericht.ts`.
 
 ## Het template
 
@@ -33,20 +34,22 @@ berichtsoorten:
     sjabloon: beschikking_kaart     # het sjabloon in de tekstlaag, zie 3
 ```
 
-Het scherm zoekt bij een vastlegging de berichtsoort met dezelfde rol en hetzelfde artikel, en bij een feit hetzelfde feit. Volgen uit de besluiten van één artikel twee berichtsoorten, zoals een buitenbehandelingstelling naast de beschikking, dan zegt `vastlegging.als` onder welke voorwaarde op de vastlegging (een `uitkomst` of `veld` met een toets) deze berichtsoort geldt; de eerste die past, telt. Een besluit zonder berichtsoort krijgt de delen die de Awb van elk besluit vraagt, gevuld uit de wet; een andere vastlegging zonder berichtsoort krijgt geen bericht.
+Het scherm zoekt bij een vastlegging de berichtsoort met dezelfde rol en hetzelfde artikel, en bij een feit hetzelfde feit. Volgen uit de besluiten van één artikel twee berichtsoorten, zoals een buitenbehandelingstelling naast de beschikking, dan zegt `vastlegging.als` onder welke voorwaarde op de vastlegging (een `uitkomst` of `veld` met een toets) deze berichtsoort geldt; de eerste die past, telt. Een besluit zonder berichtsoort krijgt de berichtsoort die de berichtlaag bij zijn rechtskarakter geeft (`standaard`), gevuld uit de wet; een andere vastlegging zonder berichtsoort krijgt geen bericht.
 
-### 2. De delen: het wettelijke skelet
+### 2. De delen: het skelet uit de berichtlaag
 
-Een patroon zegt welke delen de wet eist. De server weigert een berichtsoort waarin zo'n deel ontbreekt.
+Een patroon zegt welke plekken een bericht heeft. De berichtlaag zegt per plek wat de wet daar eist: een artikel en de uitvoer van de haak in dat artikel die de eis uitdrukt (`vereist_door`), of in woorden waarom het deel er staat als geen artikel het eist (`volgt_uit`). Een eis die alleen onder een voorwaarde geldt, noemt die (`als`). De berichtlaag kent zelf geen artikel: de haak in het regelwerk is de plek waar de wettekst wordt gelezen (RFC-059). De server weigert een berichtsoort waarin een plek van haar patroon geen deel heeft, en een berichtlaag die naar een artikel of uitvoer verwijst die het regelwerk op de dag van de casus niet heeft.
 
-| patroon | delen die de wet eist |
+| patroon | plekken, met wat ze eist |
 |---|---|
-| `beschikking` | dictum (Awb 1:3), grondslag (3:47), motivering (3:46), ondertekening (10:10), rechtsmiddelen (3:45) |
-| `beslissing_op_bezwaar` | dictum (7:11), motivering (7:12), ondertekening (10:10), rechtsmiddelen (3:45) |
-| `buitenbehandelingstelling` | dictum (4:5), motivering (3:46), ondertekening (10:10), rechtsmiddelen (3:45) |
-| `ontvangstbevestiging` | dictum (2:17) |
-| `herstelverzoek` | dictum (4:5), specificatie (4:5): wat ontbreekt en tot wanneer |
+| `beschikking` | dictum (structuur), grondslag (Awb 3:47 lid 2, "zo mogelijk"), motivering (3:47 lid 1), ondertekening (10:10, alleen in mandaat), rechtsmiddelen (3:45, alleen als bezwaar of beroep openstaat) |
+| `beslissing_op_bezwaar` | dictum (structuur), motivering (3:47 lid 1; 7:12 lid 1 zegt hetzelfde), ondertekening (10:10, in mandaat), rechtsmiddelen (3:45, als openstaat) |
+| `buitenbehandelingstelling` | dictum (structuur), motivering (3:47 lid 1), ondertekening (10:10, in mandaat), rechtsmiddelen (3:45, als openstaat) |
+| `ontvangstbevestiging` | dictum (structuur: 2:17 eist een bevestiging, niet haar inhoud) |
+| `herstelverzoek` | dictum en specificatie (structuur: 4:5 eist de gelegenheid tot aanvullen, niet de inhoud van het verzoek) |
 | `mededeling` | geen |
+
+Artikel 1:3 definieert wat een besluit is en eist geen dictum. Artikel 10:10 eist geen ondertekening: alleen dat een besluit in mandaat vermeldt namens welk bestuursorgaan het is genomen.
 
 Per deel:
 
@@ -54,7 +57,6 @@ Per deel:
     delen:
       - id: dictum
         plek: dictum               # de plek, en daarmee de volgorde
-        vereist_door: 'Awb 1:3'    # het artikel dat het deel eist
         bron: {tekst: [Ons besluit]}
         als: toekenning            # alleen als deze sleutel waar is
         nldd: nldd-box             # het element van het design system
@@ -67,7 +69,7 @@ Per deel:
   - `regels`: velden van de vastlegging of van het stuk waarop zij antwoordt, met hun waarde;
   - `tabel`: een specificatie, met `rijen` (sleutels met een bedrag) en een `totaal`;
   - `bijlage`: een tabel in kolommen, zie hieronder;
-  - `wet`: wat de wet geeft: `grondslag` (het artikel van het besluit), `keten` (de artikelen die het besluit toepaste), `rechtsmiddelen` (wat de wet tegen het besluit toelaat, met de laatste dag) of `ondertekening` (de afzender, onder mandaat met "namens deze", Awb 10:10).
+  - `wet`: wat de wet geeft: `grondslag` (het artikel van het besluit), `keten` (de artikelen die het besluit toepaste), `rechtsmiddelen` (wat de server uit de wet afleidt dat tegen het besluit openstaat, `Stand.rechtsmiddelen`, in de zin uit de tekstlaag `rechtsmiddelen`) of `ondertekening` (de afzender, onder mandaat met "namens deze", Awb 10:10).
 - **`nldd`** is een van `nldd-rich-text`, `nldd-box`, `nldd-table`, `nldd-list`, `nldd-identity`, `nldd-text`. Een element dat het scherm niet kent, weigert de server.
 
 Een deel dat de wet eist en leeg blijft, staat in het bericht als **"Dit onderdeel ontbreekt"**, met het artikel erbij.
@@ -141,7 +143,7 @@ De bronnen: `uitkomst` (van de vastlegging), `veld` (van de vastlegging of het s
 ```
 
 - **Status**: *concept* (een voorvertoning: niets vastgelegd), *vastgesteld* (de vastlegging staat in de kroniek), *bekendgemaakt* (de voorwaarde onder `status.bekendgemaakt` geldt).
-- **Kanaal**: `email` (Awb 2:8), `portaal` met een kennisgeving (2:8 en 2:10) of `papier` (3:41). Een kanaal dat uit een sleutel moet komen en daar niet uit volgt, is een schending.
+- **Kanaal**: een van de kanalen van de berichtlaag, met de artikelen die erover gaan: `email` (Awb 2:8), `portaal` met een kennisgeving (2:8 en 2:10) of `papier` (3:41). De naam van het kanaal in het bericht komt uit de tekstlaag (`kanalen`). Een kanaal dat uit een sleutel moet komen en daar niet uit volgt, is een schending.
 
 ### 5. Invarianten
 
@@ -193,7 +195,7 @@ verzending:
 2. **Kies het patroon.** Is het een besluit (`beschikking`, `beslissing_op_bezwaar`, `buitenbehandelingstelling`), een ontvangstbevestiging, een herstelverzoek of een andere mededeling? Het patroon zegt welke delen er moeten zijn.
 3. **Schrijf of kies het sjabloon** in de tekstlaag: alinea's met een kop, sleutels tussen accolades, voorwaarden onder `als`. Is de tekstlaag een register van een ander, dan blijft zij zoals zij is; een ontbrekende zin komt dan als voorstel terug bij de eigenaar.
 4. **Bind elke sleutel en voorwaarde** in `sleutels` aan een bron. Een sleutel zonder bron weigert de server.
-5. **Leg de delen op hun plek**: elke alinea van het sjabloon in een deel, elk deel dat het patroon eist met `vereist_door`, en per deel het NLDD-element.
+5. **Leg de delen op hun plek**: elke alinea van het sjabloon in een deel, een deel op elke plek van het patroon (wat de wet daar eist, schrijft de server erbij uit de berichtlaag), en per deel het NLDD-element.
 6. **Neem de invarianten op** die voor dit bericht gelden: een bedrag en zijn specificatie, een oordeel en de uitkomst.
 7. **Bewijs het.** Een integratietest laat de vastlegging ontstaan en toetst dat zij precies één berichtsoort heeft en dat elke sleutel een waarde vindt (zie `tests/berichten.rs`); de schermtoets (`gedeeld/bericht.test.ts`) toetst de opbouw en de invarianten, aan beide kanten: een bericht dat klopt, en een dat een schending geeft.
 
