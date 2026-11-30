@@ -73,6 +73,12 @@
 //! fills or the form hides has nothing for the applicant to give, so
 //! `required` on it is refused. It counts over every element, as `parts` does.
 //!
+//! A field may carry `display_name: true`: its value names the applicant on
+//! a list, such as the work queue ([`UiSpec::weergavenaam`]), where the login
+//! does not give the name, as for a name the authority fills from a register.
+//! One field at most; without it a screen takes the field the login fills
+//! with the name.
+//!
 //! A message to the citizen is no element of the UI spec: the message spec
 //! beside it says which message follows from which record
 //! ([`crate::berichten`]). An element with `letter`, the form of before, is
@@ -224,6 +230,10 @@ struct Field {
     required: bool,
     editable: Option<bool>,
     to_build: Option<IgnoredAny>,
+    /// Whether the field's value names the applicant on a list, such as the
+    /// work queue ([`UiSpec::weergavenaam`]).
+    #[serde(default)]
+    display_name: bool,
 }
 
 /// The texts of a field on a screen that shows a recorded submission. An
@@ -291,6 +301,10 @@ pub struct UiSpec {
     /// Every element as the UI spec has it after the layers are merged
     /// ([`Overzicht`]): who sees it, its fields and its parts.
     pub elementen: Vec<Overzicht>,
+    /// The field whose value names the applicant on a list, such as the work
+    /// queue (`display_name: true`). Without it a screen takes the field the
+    /// login fills with the name, if any.
+    pub weergavenaam: Option<String>,
 }
 
 /// An element of the UI spec as a screen lists it per role: its id, its name,
@@ -653,6 +667,12 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         .map(tabellen)
         .transpose()?
         .unwrap_or_default();
+    let weergavenaam = register
+        .elements
+        .as_deref()
+        .map(weergavenaam)
+        .transpose()?
+        .flatten();
     if let Some((i, e)) = register
         .elements
         .iter()
@@ -718,6 +738,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         verplicht,
         tabellen,
         elementen,
+        weergavenaam,
     })
 }
 
@@ -993,6 +1014,34 @@ fn afgeleid(element: &Element, i: usize) -> Vec<Tabel> {
         uit.push(t);
     }
     uit
+}
+
+/// The field whose value names the applicant (`display_name: true`), over
+/// every element. A field without a name and two different fields are
+/// refused: a list shows one name per row.
+fn weergavenaam(elements: &[Element]) -> Result<Option<String>, String> {
+    let mut uit: Option<(String, String)> = None;
+    for (i, element) in elements.iter().enumerate() {
+        let naam = element_name(element.id.as_ref(), i);
+        for field in element.fields.iter().filter(|f| f.display_name) {
+            let Some(veld) = field.name.as_deref().filter(|v| !v.is_empty()) else {
+                return Err(format!(
+                    "the UI spec: {naam} marks a field without a `name` as `display_name`"
+                ));
+            };
+            match &uit {
+                Some((eerder, door)) if eerder != veld => {
+                    return Err(format!(
+                        "the UI spec: {door} marks '{eerder}' as `display_name` and {naam} \
+                         marks '{veld}'; a list names the applicant by one field"
+                    ));
+                }
+                Some(_) => {}
+                None => uit = Some((veld.to_owned(), naam.clone())),
+            }
+        }
+    }
+    Ok(uit.map(|(veld, _)| veld))
 }
 
 /// The fields an element requires (`required: true`), over every element.
@@ -2398,6 +2447,39 @@ elements:
         let twee = "elements: [{id: A, element: x, fields: [{name: s, answer: {from: 'b#2#s', decision: d}}]},
                                {id: B, element: x, fields: [{name: t, answer: {from: 'b#2#t', decision: d}}]}]";
         assert!(lees(twee).unwrap_err().contains("two elements"));
+    }
+
+    #[test]
+    fn a_field_may_name_the_applicant_on_a_list() {
+        let spec = lees(
+            "
+elements:
+  - id: UI1
+    fields:
+      - {name: naam_aanvrager, visibility: hidden, fill: {from: 'register#2#naam'}, display_name: true}
+      - {name: adres}
+  - id: UI2
+    fields:
+      - {name: naam_aanvrager, display_name: true}
+",
+        )
+        .unwrap();
+        assert_eq!(spec.weergavenaam.as_deref(), Some("naam_aanvrager"));
+        // Without the key nothing is marked: a screen falls back on the login's name.
+        let zonder = lees("elements: [{id: UI1, fields: [{name: naam_aanvrager}]}]").unwrap();
+        assert_eq!(zonder.weergavenaam, None);
+    }
+
+    #[test]
+    fn two_fields_that_name_the_applicant_are_refused() {
+        let twee = lees(
+            "elements: [{id: UI1, fields: [{name: naam, display_name: true}]},
+                        {id: UI2, fields: [{name: bedrijfsnaam, display_name: true}]}]",
+        )
+        .unwrap_err();
+        assert!(twee.contains("one field"), "{twee}");
+        let naamloos = lees("elements: [{id: UI1, fields: [{display_name: true}]}]").unwrap_err();
+        assert!(naamloos.contains("without a `name`"), "{naamloos}");
     }
 
     #[test]

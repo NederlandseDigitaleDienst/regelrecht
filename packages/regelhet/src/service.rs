@@ -816,15 +816,17 @@ impl Service {
     }
 
     /// The field of the case's application that holds the applicant's name:
-    /// the one the UI spec fills from the login's name ([`NAME_CLAIM`]).
-    /// `None` when the spec names none.
+    /// the one the UI spec marks as such (`display_name`), else the one it
+    /// fills from the login's name ([`NAME_CLAIM`]). `None` when the spec
+    /// names neither.
     pub fn name_field(&self) -> Option<&str> {
-        self.corpus
-            .ui_spec
-            .systeem
-            .iter()
-            .find(|(_, fill)| matches!(fill, Systeemvulling::Inlogclaim(c) if c == NAME_CLAIM))
-            .map(|(field, _)| field.as_str())
+        let spec = &self.corpus.ui_spec;
+        spec.weergavenaam.as_deref().or_else(|| {
+            spec.systeem
+                .iter()
+                .find(|(_, fill)| matches!(fill, Systeemvulling::Inlogclaim(c) if c == NAME_CLAIM))
+                .map(|(field, _)| field.as_str())
+        })
     }
 
     /// The case's own title (`titel` in the case file), which the screens
@@ -2555,6 +2557,30 @@ pub(crate) mod tests {
                 .prefill
                 .contains_key("adres_aanvrager")
         );
+    }
+
+    /// The field the UI spec marks as the applicant's name (`display_name`)
+    /// names the applicant on a list; without it, the one the login fills
+    /// with the name does.
+    #[tokio::test]
+    async fn the_field_marked_as_display_name_names_the_applicant() {
+        let (mut corpus, _) =
+            crate::case::load(std::path::Path::new(crate::config::DEFAULT_MANIFEST)).unwrap();
+        let start = |corpus: Corpus| async move {
+            let store = Arc::new(InMemoryStore::new());
+            let clock = Arc::new(ControllableClock::new(
+                Arc::clone(&store) as _,
+                corpus.casus.speeldatum,
+            ));
+            Service::start(corpus, store, clock).await.unwrap()
+        };
+        assert_eq!(corpus.ui_spec.weergavenaam, None);
+        assert_eq!(
+            start(corpus.clone()).await.name_field(),
+            Some("naam_aanvrager")
+        );
+        corpus.ui_spec.weergavenaam = Some("adres_aanvrager".into());
+        assert_eq!(start(corpus).await.name_field(), Some("adres_aanvrager"));
     }
 
     /// A field the UI spec fills from a claim no login of this server keeps

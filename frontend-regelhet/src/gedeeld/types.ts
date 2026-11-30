@@ -194,6 +194,8 @@ export interface Vormen {
   tabellen?: Tabel[];
   /** Every element of the UI spec, its layers merged: who sees it, its fields and its parts. */
   elementen?: Uielement[];
+  /** The field whose value names the applicant on a list, where the UI spec marks one (`display_name`). */
+  weergavenaam?: string | null;
 }
 
 /** An element of the UI spec as a screen lists it per role (`ui_spec::Overzicht`). */

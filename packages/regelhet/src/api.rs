@@ -830,7 +830,8 @@ async fn grants(State(state): State<AppState>) -> ApiResult {
         let aanvrager = besluit
             .and_then(|g| g["fields"].get(service.login_field()))
             .cloned();
-        // The name as the application recorded it, from the login; on the
+        // The name as the application recorded it, in the field the UI spec
+        // names the applicant by (`display_name`) or fills from the login; on the
         // decision too when it took the application's fields along.
         let aanvraag = besluit
             .and_then(|g| g["refers_to"].as_str())

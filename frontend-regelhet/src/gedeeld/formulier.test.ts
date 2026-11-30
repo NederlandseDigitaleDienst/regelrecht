@@ -283,6 +283,20 @@ describe('indieningTitel', () => {
     expect(naamVeld(vorm)).toBeUndefined();
   });
 
+  it('takes the field the UI spec marks as the name over the login, where the form has it', () => {
+    // A name the authority fills from a register, hidden on the form, not from the login.
+    const uitRegister: Indieningsvorm = { ...vorm, velden: [...vorm.velden, { naam: 'statutaire_naam', type: 'string', mag_leeg: true }] };
+    expect(naamVeld(uitRegister, 'statutaire_naam')).toBe('statutaire_naam');
+    // A form without that field keeps to the login's name, or to none.
+    expect(naamVeld(metNaam, 'statutaire_naam')).toBe('naam_aanvrager');
+    expect(naamVeld(vorm, 'statutaire_naam')).toBeUndefined();
+    const gemarkeerd = { indieningen: { 'voorbeeldwet#3': uitRegister }, weergavenaam: 'statutaire_naam' } as unknown as Vormen;
+    expect(indieningTitel(stuk({ fields: { statutaire_naam: 'Vereniging Voorbeeld' } }), casus, gemarkeerd)).toBe('Voorbeeldvergunning · Vereniging Voorbeeld');
+    // Without the mark the row keeps the title alone, as before.
+    const ongemarkeerd = { indieningen: { 'voorbeeldwet#3': uitRegister } } as unknown as Vormen;
+    expect(indieningTitel(stuk({ fields: { statutaire_naam: 'Vereniging Voorbeeld' } }), casus, ongemarkeerd)).toBe('Voorbeeldvergunning');
+  });
+
   it('names an application by what it asks for and the applicant', () => {
     expect(indieningTitel(stuk({ fields: { naam_aanvrager: 'P. Voorbeeld' } }), casus, vormen)).toBe('Voorbeeldvergunning · P. Voorbeeld');
   });

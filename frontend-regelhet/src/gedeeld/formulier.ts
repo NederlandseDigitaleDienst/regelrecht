@@ -74,9 +74,16 @@ export const doorInloggen = (vorm: Indieningsvorm): Set<string> =>
       .map(([naam]) => naam),
   );
 
-/** The field the login fills with the applicant's name (`inlog: naam`), if the form has one. */
-export const naamVeld = (vorm: Indieningsvorm | undefined): string | undefined =>
-  Object.entries(vorm?.systeem ?? {}).find(([, hoe]) => hoe.soort === 'inloggen' && hoe.inlog === 'naam')?.[0];
+/**
+ * The field of the form `vorm` that holds the applicant's name: the one the
+ * UI spec marks as such (`display_name`, given here as `weergavenaam`) when
+ * the form has it, else the one the login fills with the name (`inlog:
+ * naam`), if the form has one.
+ */
+export function naamVeld(vorm: Indieningsvorm | undefined, weergavenaam?: string | null): string | undefined {
+  if (weergavenaam && vorm?.velden.some((v) => v.naam === weergavenaam)) return weergavenaam;
+  return Object.entries(vorm?.systeem ?? {}).find(([, hoe]) => hoe.soort === 'inloggen' && hoe.inlog === 'naam')?.[0];
+}
 
 /**
  * Whether a submission is an application: the case's own, which refers to no
@@ -103,8 +110,9 @@ export function gevraagd(g: Gram, casus: Casus): string {
 }
 
 /**
- * The applicant's name a submission carries, as its form has the login fill
- * it; else the name on the record it links to (`refers_to`, `after`,
+ * The applicant's name a submission carries, in the field the UI spec marks
+ * as the name or that its form has the login fill ([`naamVeld`]); else the
+ * name on the record it links to (`refers_to`, `after`,
  * `received`), however many links away: an objection is about the decision
  * on an application, and that application holds the name.
  */
@@ -115,7 +123,7 @@ export function aanvragerNaam(g: Gram, vormen: Vormen | null | undefined, gramme
   for (let x = wachtrij.shift(); x; x = wachtrij.shift()) {
     if (gezien.has(x.id)) continue;
     gezien.add(x.id);
-    const veld = naamVeld(vormen?.indieningen[x.basis]);
+    const veld = naamVeld(vormen?.indieningen[x.basis], vormen?.weergavenaam);
     const naam = veld ? x.fields?.[veld] : undefined;
     if (typeof naam === 'string' && naam.trim()) return naam.trim();
     for (const id of [x.refers_to, x.after, x.received?.id]) {
