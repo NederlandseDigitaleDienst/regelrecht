@@ -6,10 +6,14 @@
 // (`GET /api/backoffice/waarom/{id}`). A submission, or a decision on one,
 // also leads to its panel in the work queue, unless that panel is the screen
 // behind the sheet (`huidig`). Opened from the chronicle and from the timeline
-// of an application (KroniekView.vue, BehandelenPaneel.vue).
+// of an application (KroniekView.vue, BehandelenPaneel.vue). A record that
+// holds a frozen message, such as the fact of sending, shows that letter instead
+// of its content as text.
 import { computed, ref, useId, watch } from 'vue';
 import { hoofdletter } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { useRouter } from 'vue-router';
+import Bericht from '../gedeeld/Bericht.vue';
+import { houdtBevrorenBericht, lijstvelden, verzondenBericht } from '../gedeeld/bericht';
 import { longDate } from '../gedeeld/datum';
 import Gegevens from '../gedeeld/Gegevens.vue';
 import { foutTekst } from '../gedeeld/http';
@@ -44,6 +48,8 @@ const bij = computed(() => {
     ...(g.refers_to ? [{ naam: 'verwijzing', label: 'Verwijst naar', waarde: hoofdletter(noem(g.refers_to)) }] : []),
   ];
 });
+/** Whether the record holds a frozen message: then the sheet shows the letter, and the list only its hash. */
+const brief = computed(() => !!props.stuk && houdtBevrorenBericht(props.stuk, props.vormen?.berichten) && !!verzondenBericht(props.stuk));
 const naarPaneel = (g: Gram) => {
   const op = indieningVan(g, props.kroniek);
   return op && op.id !== props.huidig ? op : undefined;
@@ -86,7 +92,7 @@ function naarWerkvoorraad(g: Gram) {
             <nldd-title :id="titelId" size="display-2" heading-level="2" :text="titel"></nldd-title>
             <nldd-spacer size="24"></nldd-spacer>
             <Gegevens
-              :waarden="stuk.fields"
+              :waarden="lijstvelden(stuk, vormen?.berichten)"
               :teksten="vormen?.teksten"
               :volgorde="vormen?.volgorde"
               :noem="noem"
@@ -99,6 +105,12 @@ function naarWerkvoorraad(g: Gram) {
               <nldd-title heading-level="3" size="display-5" text="Uitkomst"></nldd-title>
               <nldd-spacer size="8"></nldd-spacer>
               <Gegevens :waarden="stuk.outputs" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" label="Uitkomst van het besluit" />
+            </template>
+            <template v-if="brief">
+              <nldd-spacer size="24"></nldd-spacer>
+              <nldd-title heading-level="3" size="display-5" text="Bericht"></nldd-title>
+              <nldd-spacer size="8"></nldd-spacer>
+              <Bericht :gram="stuk" :rol="undefined" :vormen="vormen ?? null" :afzender="casus.cel_naam" weergave="medewerker" />
             </template>
             <template v-if="waarom?.keten">
               <nldd-spacer size="16"></nldd-spacer>

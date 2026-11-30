@@ -863,6 +863,39 @@ export function heeftBrief(gram: Gram, stand: Pick<Stand, 'rollen'>, spec?: Beri
   return !isBesluit(gram, stand) && !!berichtsoortVoor(gram, rolVan(gram, stand), spec);
 }
 
+/** The hash of a frozen message as a short label, as the screens show it beside the letter. */
+export function kortHash(hash: string): string {
+  return hash.slice(0, 12);
+}
+
+/**
+ * Whether `gram` holds a frozen message ([`Bevroren`]): a fact of sending or forwarding under `spec`, or a record
+ * that carries the frozen content and its hash, such as the receipt of a forwarded message.
+ */
+export function houdtBevrorenBericht(gram: Gram, spec?: Berichtenspec | null): boolean {
+  return isVerzending(gram, spec) || (typeof gram.fields?.inhoud === 'string' && typeof gram.fields?.hash === 'string');
+}
+
+/**
+ * The fields of `gram` for a list of what it holds. A record that holds a frozen message ([`houdtBevrorenBericht`])
+ * is shown with its letter, which renders the content, so the list leaves the content out and keeps the hash as a
+ * short label: it shows the letter is frozen. Any other record, and one whose content no letter can be read from,
+ * keeps its fields as they are.
+ */
+export function lijstvelden(gram: Gram, spec?: Berichtenspec | null): Record<string, unknown> {
+  const velden = gram.fields ?? {};
+  if (!houdtBevrorenBericht(gram, spec) || !verzondenBericht(gram)) return velden;
+  const bevroren: Record<keyof Bevroren, (waarde: unknown) => unknown> = {
+    inhoud: () => undefined,
+    hash: (waarde) => (typeof waarde === 'string' ? kortHash(waarde) : waarde),
+  };
+  return Object.fromEntries(
+    Object.entries(velden)
+      .map(([naam, waarde]) => [naam, naam in bevroren ? bevroren[naam as keyof Bevroren](waarde) : waarde] as const)
+      .filter(([, waarde]) => waarde !== undefined),
+  );
+}
+
 /** The facts of sending of the record `id` among `grammen`, oldest first; the last one stands. */
 export function verzendingenVan(id: string, grammen: Gram[], spec?: Berichtenspec | null): Gram[] {
   return grammen

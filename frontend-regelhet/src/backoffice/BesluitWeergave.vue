@@ -2,9 +2,11 @@
 // One decision as the back office shows it, before it is taken and after,
 // in short: whether it grants what was asked (`toegewezen`, from the
 // caller), what came out in the order, groups and labels of the UI spec,
-// the article it is taken under, and what it rests on, per open term with
-// its article and per answer of a cell; folded away, the full chain. A
-// preview (`voorlopig`) is titled as such. BehandelenPaneel.vue shows the
+// the article it is taken under, and folded away what it rests on, per open
+// term with its article and per answer of a cell, and the full chain. Both
+// open from a link in one sentence, each in a bottom sheet of its own, so the
+// article the decision is taken under stays in view and a long list does
+// not push the button down. A preview (`voorlopig`) is titled as such. BehandelenPaneel.vue shows the
 // preview and the decision taken with this one view, so what the decider
 // sees before the button is what the button records.
 //
@@ -16,6 +18,7 @@ import { computed, ref } from 'vue';
 import Bericht from '../gedeeld/Bericht.vue';
 import BerichtVerzenden from './BerichtVerzenden.vue';
 import { berichtsoortVoor, verzendingenVan } from '../gedeeld/bericht';
+import { heeftGronden } from '../gedeeld/waarom';
 import Gegevens from '../gedeeld/Gegevens.vue';
 import { artikelNaam } from '../gedeeld/keten';
 import type { Casus, Gram, Vormen, Waarom } from '../gedeeld/types';
@@ -45,6 +48,10 @@ const gram = computed(() => (!props.voorlopig && 'id' in props.besluit ? (props.
 const verzonden = computed(() => (gram.value ? (verzendingenVan(gram.value.id, props.grammen ?? [], props.vormen?.berichten).at(-1) ?? null) : null));
 /** Whether the decision has a message to show: one sent, or a kind of message on the template for it. */
 const heeftBrief = computed(() => !!gram.value && (!!verzonden.value || !!berichtsoortVoor(gram.value, 'besluit', props.vormen?.berichten)));
+/** Whether the sheet with what the decision rests on is open. */
+const rust = ref(false);
+/** Whether the decision rests on any open term or answer: else the list says so in a sentence, with nothing to fold. */
+const gegrond = computed(() => !!props.waarom && heeftGronden(props.waarom));
 /** Whether the sheet with the message is open. */
 const brief = ref(false);
 </script>
@@ -71,7 +78,25 @@ const brief = ref(false);
       <nldd-spacer size="24"></nldd-spacer>
       <nldd-title :heading-level="niveau" size="display-5" text="Waarop het besluit rust"></nldd-title>
       <nldd-spacer size="8"></nldd-spacer>
-      <WaaromLijst :waarom="waarom" :teksten="vormen?.teksten" :cel-naam="celNaam" :beslisser="celNaam(besluit.recording_actor)" />
+      <template v-if="gegrond">
+        <nldd-text>
+          <p>
+            Op welk artikel elk open begrip rust en wat andere partijen antwoordden, staat in de
+            <nldd-link><a href="#waarop-het-besluit-rust" @click.prevent="rust = true">onderbouwing</a></nldd-link>.
+          </p>
+        </nldd-text>
+        <Teleport to="body">
+          <nldd-sheet placement="bottom" accessible-label="Onderbouwing" :open="rust || undefined" @close="rust = false">
+            <nldd-page>
+              <nldd-top-title-bar slot="header" heading-level="2" text="Onderbouwing" dismiss-text="Sluit"></nldd-top-title-bar>
+              <nldd-simple-section>
+                <WaaromLijst :waarom="waarom" :teksten="vormen?.teksten" :cel-naam="celNaam" :beslisser="celNaam(besluit.recording_actor)" />
+              </nldd-simple-section>
+            </nldd-page>
+          </nldd-sheet>
+        </Teleport>
+      </template>
+      <WaaromLijst v-else :waarom="waarom" :teksten="vormen?.teksten" :cel-naam="celNaam" :beslisser="celNaam(besluit.recording_actor)" />
       <template v-if="waarom.keten">
         <nldd-spacer size="16"></nldd-spacer>
         <VolledigeKeten :keten="waarom.keten" :casus="casus" :teksten="vormen?.teksten" />

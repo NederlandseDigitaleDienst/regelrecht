@@ -5,6 +5,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import { sha256 } from '../gedeeld/bericht';
 import type { Casus, Gram } from '../gedeeld/types';
 import type { Kroniek } from './api';
 import StukSheet from './StukSheet.vue';
@@ -59,6 +60,34 @@ describe('StukSheet', () => {
     // Every heading under the title is an h3 of one size.
     const koppen = w.findAll('nldd-title').filter((t) => t.attributes('heading-level') !== '2');
     expect(new Set(koppen.map((t) => `${t.attributes('heading-level')} ${t.attributes('size')}`))).toEqual(new Set(['3 display-5']));
+  });
+
+  it('shows a message sent as its letter, and lists the hash but not the frozen content as text', () => {
+    const inhoud = JSON.stringify({
+      soort: 'beschikking',
+      naam: 'beschikking',
+      onderwerp: 'U krijgt een vergunning',
+      afzender: 'gemeente Voorbeeld',
+      geadresseerde: ['Anna Voorbeeld'],
+      datum: '15 november 2026',
+      kenmerk: 'B0000000',
+      aanhef: 'Geachte heer of mevrouw,',
+      status: 'bekendgemaakt',
+      kanaal: null,
+      onderdelen: [],
+      schendingen: [],
+    });
+    const hash = sha256(inhoud);
+    const verzonden: Gram = { ...aanvraag, id: 'v', kind: 'EXECUTOGRAM', basis: 'beleid#13', fact: 'bericht_verzonden', fields: { vastlegging: 'b', inhoud, hash } };
+    const w = toon(verzonden);
+    const waarden = w.findAll('nldd-list[accessible-label="Gegevens van het stuk"] nldd-text-cell').map((c) => c.attributes('text'));
+    // The hash stays as a short label (capitalised like every value in the list).
+    expect(waarden.map((r) => r?.toLowerCase())).toContain(hash.slice(0, 12));
+    expect(waarden).not.toContain(inhoud);
+    expect(waarden.map((r) => r?.toLowerCase())).not.toContain(hash);
+    expect(w.text()).not.toContain('"onderwerp"');
+    expect(w.find('.bericht-scherm').exists()).toBe(true);
+    expect(w.text()).toContain('Geachte heer of mevrouw,');
   });
 
   it('leads to the panel of the submission with a secondary button in a vertical group', () => {

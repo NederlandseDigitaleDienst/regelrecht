@@ -6,7 +6,7 @@
 import { kaalSchermveld } from './formulier';
 import { artikelNaam } from './keten';
 import type { Vormen, Waarom } from './types';
-import { antwoordTekst, ingevuldDoor } from './waarom';
+import { antwoordTekst, heeftGronden, ingevuldDoor } from './waarom';
 
 const props = defineProps<{
   waarom: Waarom;
@@ -19,7 +19,7 @@ const naam = (term: string) => kaalSchermveld(term, props.teksten).label;
 
 <template>
   <nldd-list
-    v-if="waarom.ingevuld.length || waarom.antwoorden.length"
+    v-if="heeftGronden(waarom)"
     appearance="box-base"
     accessible-label="Waarop het besluit rust"
   >

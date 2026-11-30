@@ -23,7 +23,7 @@ import { computed } from 'vue';
 import { hoofdletter } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { useRoute, useRouter } from 'vue-router';
 import Bericht from '../gedeeld/Bericht.vue';
-import { isVerzending } from '../gedeeld/bericht';
+import { houdtBevrorenBericht, lijstvelden } from '../gedeeld/bericht';
 import { useSchermtitel } from '../gedeeld/schil';
 import { longDate } from '../gedeeld/datum';
 import { herkomstenOpStuk } from '../gedeeld/formulier';
@@ -66,7 +66,9 @@ const vraagAan = (a: Vervolgaanvraag & { op: string }) =>
 
 const stuk = computed(() => props.dossier.find((g) => g.id === props.id) ?? null);
 /** A message sent is nothing but its letter, frozen as it went: the page shows it. */
-const verzonden = computed(() => !!stuk.value && isVerzending(stuk.value, props.vormen?.berichten));
+const verzonden = computed(() => !!stuk.value && houdtBevrorenBericht(stuk.value, props.vormen?.berichten));
+/** What the record holds, without the frozen content the letter below renders. */
+const velden = computed(() => (stuk.value ? lijstvelden(stuk.value, props.vormen?.berichten) : {}));
 const naamVanCel = (cel: string) => celNaam(cel, props.casus);
 /** A record in words with its date: `besluit (beschikking) van 13 oktober 2026`. */
 const omschrijf = (g: Gram) => omschrijving(g, props.casus, rolVan(g, props.stand));
@@ -147,7 +149,7 @@ const open = (g: Gram) => router.push({ name: 'stuk', params: { id: g.id } });
       <template v-else>
         <Gegevens
           deel="over"
-          :waarden="stuk.fields"
+          :waarden="velden"
           :teksten="vormen?.teksten"
           :volgorde="vormen?.volgorde"
           :tabellen="vormen?.tabellen"
@@ -247,7 +249,7 @@ const open = (g: Gram) => router.push({ name: 'stuk', params: { id: g.id } });
         <!-- The other groups of the UI spec, such as the applicant, each under its heading. -->
         <Gegevens
           deel="rest"
-          :waarden="stuk.fields"
+          :waarden="velden"
           :teksten="vormen?.teksten"
           :volgorde="vormen?.volgorde"
           :tabellen="vormen?.tabellen"
