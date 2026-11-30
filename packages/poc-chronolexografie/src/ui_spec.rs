@@ -77,6 +77,10 @@
 //! line under it, unchecked to start with whatever a source prefills, and
 //! unchecked it sends no ([`Veldtekst::widget`]).
 //!
+//! A field the form prefills from a source may carry `confirm_prefill`: the
+//! applicant confirms the prefill with an unchecked checkbox, or gives the
+//! field anew ([`Bevestigvoorinvulling`]).
+//!
 //! A field the applicant types may carry `required: true`: the form does not
 //! submit without it. That is the screen's own demand, not the law's. A law
 //! that lets a field be empty does so because a submission can be incomplete
@@ -339,6 +343,32 @@ struct Field {
     on_form: Option<BTreeMap<String, Formuliertekst>>,
     /// The input a form draws for the field ([`Veldtekst::widget`]).
     widget: Option<String>,
+    /// The applicant confirms the prefill of the field with a checkbox
+    /// ([`Bevestigvoorinvulling`]).
+    confirm_prefill: Option<Bevestigvoorinvulling>,
+}
+
+/// How the applicant confirms what a source prefilled (`confirm_prefill` on
+/// a prefilled field): the form shows the prefilled value in the text of an
+/// unchecked checkbox (`label`, with `{field}` for a value of the form) and
+/// a line under it (`help`). Checked, the form sends the prefill of the field
+/// and of the fields confirmed with it (`with`, such as the name on an
+/// account with its number). Unchecked, those fields are inputs that start
+/// empty, and the field itself is required: the applicant gives it anew.
+/// The checkbox itself goes in the submission as the field `as`, where the
+/// law asks one of that name, so the chronicle records the confirmation;
+/// such a field is best hidden from the form. An unknown key is refused, as
+/// in [`Fill`].
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bevestigvoorinvulling {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<String>,
+    #[serde(rename = "as", default, skip_serializing_if = "Option::is_none")]
+    pub als: Option<String>,
 }
 
 /// How one form, or one kind of form, names a field where that differs from
@@ -467,6 +497,10 @@ pub struct UiSpec {
     /// the screen on which a decision is taken names that day and today in
     /// its heading. Without it the heading names neither, as before.
     pub uiterste_datum: Option<String>,
+    /// Per prefilled field whose prefill the applicant confirms with a
+    /// checkbox, how (`confirm_prefill`). Without it a prefill shows as
+    /// known, and the applicant may change it, as before.
+    pub bevestig_voorinvulling: BTreeMap<String, Bevestigvoorinvulling>,
 }
 
 /// An element of the UI spec as a screen lists it per role: its id, its name,
@@ -884,6 +918,12 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         })
         .transpose()?
         .flatten();
+    let bevestig_voorinvulling = register
+        .elements
+        .as_deref()
+        .map(bevestigingen)
+        .transpose()?
+        .unwrap_or_default();
     let uiterste_datum = register
         .elements
         .as_deref()
@@ -984,6 +1024,27 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
             "the UI spec shows '{veld}' on a condition and hides it; keep one"
         ));
     }
+    for (veld, b) in &bevestig_voorinvulling {
+        for v in std::iter::once(veld).chain(&b.with) {
+            if !prefill.contains_key(v) || verborgen.contains(v) {
+                return Err(format!(
+                    "the UI spec confirms the prefill of '{v}' (`confirm_prefill` of '{veld}'), \
+                     but the form does not prefill it from a source (`fill: {{from}}`) and show it"
+                ));
+            }
+        }
+        if let Some(als) = &b.als
+            && (als == veld
+                || b.with.contains(als)
+                || prefill.contains_key(als)
+                || systeem.contains_key(als))
+        {
+            return Err(format!(
+                "the UI spec sends the confirmation of '{veld}' as '{als}', a field the form \
+                 fills otherwise; name a field of its own"
+            ));
+        }
+    }
     Ok(UiSpec {
         prefill,
         systeem,
@@ -1001,7 +1062,57 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         voorwaarden,
         motivering,
         uiterste_datum,
+        bevestig_voorinvulling,
     })
+}
+
+/// Per field the confirmation of its prefill (`confirm_prefill`), over every
+/// element. A confirmation on a field without a name, with an empty `label`,
+/// that also confirms the field itself or a field another confirmation names,
+/// and two different ones for one field, are refused.
+fn bevestigingen(elements: &[Element]) -> Result<BTreeMap<String, Bevestigvoorinvulling>, String> {
+    let mut uit: BTreeMap<String, (Bevestigvoorinvulling, String)> = BTreeMap::new();
+    for (i, element) in elements.iter().enumerate() {
+        let naam = element_name(element.id.as_ref(), i);
+        for field in &element.fields {
+            let Some(b) = &field.confirm_prefill else {
+                continue;
+            };
+            let Some(veld) = field.name.as_deref().filter(|v| !v.is_empty()) else {
+                return Err(format!(
+                    "the UI spec: {naam} gives `confirm_prefill` to a field without a `name`"
+                ));
+            };
+            if b.label.trim().is_empty() || b.with.iter().any(|w| w == veld) {
+                return Err(format!(
+                    "the UI spec: {naam} confirms the prefill of '{veld}' without a `label`, \
+                     or with '{veld}' among `with`"
+                ));
+            }
+            match uit.get(veld) {
+                Some((eerder, door)) if eerder != b => {
+                    return Err(format!(
+                        "the UI spec: {door} and {naam} confirm the prefill of '{veld}' differently"
+                    ));
+                }
+                Some(_) => {}
+                None => {
+                    uit.insert(veld.to_owned(), (b.clone(), naam.clone()));
+                }
+            }
+        }
+    }
+    let mut gezien: BTreeSet<&str> = BTreeSet::new();
+    for (veld, (b, _)) in &uit {
+        for v in std::iter::once(veld).chain(&b.with) {
+            if !gezien.insert(v) {
+                return Err(format!(
+                    "the UI spec confirms the prefill of '{v}' twice; one checkbox per field"
+                ));
+            }
+        }
+    }
+    Ok(uit.into_iter().map(|(v, (b, _))| (v, b)).collect())
 }
 
 /// The UI spec in `tekst` as one register: every YAML document in it (a
@@ -2995,6 +3106,65 @@ elements:
         assert!(!spec.teksten.contains_key("naam"));
         let e = lees("elements: [{id: UI1, fields: [{name: a, widget: radio}]}]").unwrap_err();
         assert!(e.contains("knows `checkbox`"), "{e}");
+    }
+
+    #[test]
+    fn the_applicant_may_confirm_a_prefill_with_a_checkbox() {
+        let spec = lees(
+            "
+elements:
+  - id: UI1
+    fields:
+      - name: rekeningnummer
+        fill: {from: 'beleid#11a#rekeningnummer_vorige'}
+        confirm_prefill:
+          label: 'Deze rekening klopt nog: {rekeningnummer}'
+          help: Klopt zij niet, vul dan de nieuwe in.
+          with: [tenaamstelling]
+          as: rekening_bevestigd
+      - {name: tenaamstelling, fill: {from: 'beleid#11a#tenaamstelling_vorige'}}
+      - {name: rekening_bevestigd, visibility: hidden}
+",
+        )
+        .unwrap();
+        let b = &spec.bevestig_voorinvulling["rekeningnummer"];
+        assert_eq!(b.label, "Deze rekening klopt nog: {rekeningnummer}");
+        assert_eq!(b.with, ["tenaamstelling"]);
+        assert_eq!(b.als.as_deref(), Some("rekening_bevestigd"));
+        assert_eq!(
+            serde_json::to_value(b).unwrap()["as"],
+            serde_json::json!("rekening_bevestigd")
+        );
+        assert!(
+            lees("elements: [{id: UI1, fields: [{name: a, fill: {from: 'w#1#a'}}]}]")
+                .unwrap()
+                .bevestig_voorinvulling
+                .is_empty()
+        );
+        // Only a prefill that the form shows can be confirmed.
+        let e = lees("elements: [{id: UI1, fields: [{name: a, confirm_prefill: {label: Klopt}}]}]")
+            .unwrap_err();
+        assert!(e.contains("does not prefill it"), "{e}");
+        let e = lees(
+            "elements: [{id: UI1, fields: [{name: a, fill: {from: 'w#1#a'}, confirm_prefill: {label: Klopt, with: [b]}}]}]",
+        )
+        .unwrap_err();
+        assert!(e.contains("'b'"), "{e}");
+        let e = lees(
+            "elements: [{id: UI1, fields: [{name: a, fill: {from: 'w#1#a'}, confirm_prefill: {label: Klopt, as: a}}]}]",
+        )
+        .unwrap_err();
+        assert!(e.contains("name a field of its own"), "{e}");
+        let e = lees(
+            "elements: [{id: UI1, fields: [{name: a, fill: {from: 'w#1#a'}, confirm_prefill: {label: ''}}]}]",
+        )
+        .unwrap_err();
+        assert!(e.contains("without a `label`"), "{e}");
+        let e = lees(
+            "elements: [{id: UI1, fields: [{name: a, fill: {from: 'w#1#a'}, confirm_prefill: {label: Klopt, als: x}}]}]",
+        )
+        .unwrap_err();
+        assert!(e.contains("unknown field `als`"), "{e}");
     }
 
     #[test]

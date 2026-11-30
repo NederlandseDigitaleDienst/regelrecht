@@ -231,6 +231,13 @@ export interface Vormen {
   motivering?: { field: string; templates?: Record<string, string>; required_on?: string[]; label?: string } | null;
   /** The outcome that holds the last day to decide on a submission (`deadline`): the decision sheet names it and today in its heading. */
   uiterste_datum?: string | null;
+  /**
+   * Per prefilled field whose prefill the applicant confirms with an
+   * unchecked checkbox (`confirm_prefill`): its text (`label`, with `{field}`),
+   * the line under it, the fields confirmed with it, and the field of the law
+   * the confirmation goes in (`as`).
+   */
+  bevestig_voorinvulling?: Record<string, { label: string; help?: string; with?: string[]; as?: string }>;
 }
 
 /** An element of the UI spec as a screen lists it per role (`ui_spec::Overzicht`). */

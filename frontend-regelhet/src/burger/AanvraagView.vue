@@ -7,7 +7,10 @@
 // headings they stand, how they are named, and where each value comes from.
 // What the system fills (the login, the clock, a fixed value, a rule) shows
 // read-only, with the value the server will record and its origin; the
-// server fills it itself, so the form does not send it. What the UI spec
+// server fills it itself, so the form does not send it. A prefill the UI spec
+// has the applicant confirm (`confirm_prefill`) is an unchecked checkbox with
+// the value in its text: checked, the form sends the prefill; unchecked, the
+// applicant gives the field anew. What the UI spec
 // hides stays off the form. Once submitted, the sheet says so and offers to
 // open the application in the dossier or to start another. Where the
 // transport offers a prediction (`VOORSPELLING`), its panel stands above the
@@ -123,7 +126,7 @@ watch(
     if (!a || !v?.systeem || !Object.values(v.systeem).some((h) => h.bron)) return;
     systeemVraag = setTimeout(async () => {
       try {
-        systeemNu.value = await burgerApi.systeemwaarden(a, aanvraagVelden(v, waarden.value, vormen.value?.delen, vormen.value?.voorwaarden));
+        systeemNu.value = await burgerApi.systeemwaarden(a, aanvraagVelden(v, waarden.value, vormen.value?.delen, vormen.value?.voorwaarden, vormen.value?.bevestig_voorinvulling));
       } catch {
         // The form keeps what the server gave when it opened; the submission fills anew.
       }
@@ -140,6 +143,8 @@ const formulier = computed(() =>
         vormen.value?.delen,
         vormen.value?.verplicht,
         bewerkt.value,
+        // A prefill the applicant confirms: the checkbox, and the inputs while it is unchecked.
+        { spec: vormen.value?.bevestig_voorinvulling, waarden: waarden.value },
       )
     : null,
 );
@@ -163,7 +168,7 @@ async function begin() {
   sleutel = nieuweSleutel();
   await laad();
   bewerkt.value = new Set();
-  waarden.value = formulier.value ? { ...beginwaarden(formulier.value.invullen), ...voorgevuldeWaarden(vorm.value, vormen.value?.teksten) } : {};
+  waarden.value = formulier.value ? { ...beginwaarden(formulier.value.invullen), ...voorgevuldeWaarden(vorm.value, vormen.value?.teksten, vormen.value?.bevestig_voorinvulling) } : {};
 }
 
 // The sheet stays in the DOM so it animates; it loads the form when it opens,
@@ -199,7 +204,7 @@ async function indienen() {
   melding.value = '';
   try {
     ingediend.value = await burgerApi.indienen(
-      { artikel: artikel.value, ...(overToekenning.value && op.value ? { op: op.value } : {}), velden: aanvraagVelden(vorm.value, waarden.value, vormen.value?.delen, vormen.value?.voorwaarden) },
+      { artikel: artikel.value, ...(overToekenning.value && op.value ? { op: op.value } : {}), velden: aanvraagVelden(vorm.value, waarden.value, vormen.value?.delen, vormen.value?.voorwaarden, vormen.value?.bevestig_voorinvulling) },
       sleutel,
     );
     sleutel = nieuweSleutel();
@@ -309,7 +314,7 @@ async function indienen() {
                     @zet="(n, v) => (waarden[n] = v)" />
                   <template v-if="open && voorspelling && vorm && artikel && !overToekenning">
                     <nldd-spacer size="24"></nldd-spacer>
-                    <component :is="voorspelling" :artikel="artikel" :vorm="vorm" :velden="aanvraagVelden(vorm, waarden, vormen?.delen, vormen?.voorwaarden)" :naam="wie?.naam ?? null" />
+                    <component :is="voorspelling" :artikel="artikel" :vorm="vorm" :velden="aanvraagVelden(vorm, waarden, vormen?.delen, vormen?.voorwaarden, vormen?.bevestig_voorinvulling)" :naam="wie?.naam ?? null" />
                   </template>
                   <template v-if="melding">
                     <nldd-spacer size="16"></nldd-spacer>

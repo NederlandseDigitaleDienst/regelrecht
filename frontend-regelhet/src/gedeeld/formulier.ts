@@ -197,6 +197,31 @@ export interface Formulierveld extends Schermveld {
   deel?: { veld: string; naam: string; autocomplete?: string; keyboard?: string; width?: string };
   /** The form does not submit without it (`required` in the UI spec); a part of such a field is too. */
   verplicht?: boolean;
+  /** Set on the checkbox that confirms the prefill of a field (`confirm_prefill`): that field. */
+  bevestigt?: string;
+}
+
+/** How the applicant confirms a prefill, per prefilled field (`confirm_prefill`, given as `bevestig_voorinvulling`). */
+export type Bevestigingen = NonNullable<Vormen['bevestig_voorinvulling']>;
+
+/**
+ * The confirmations of prefills the form of `vorm` asks: per prefilled field
+ * that has a value and a `confirm_prefill`, the key the checkbox holds its
+ * value under (the field `as`, else one of its own), the fields it confirms
+ * (the field and `with`), and whether it is checked in `waarden`.
+ */
+export function bevestigingen(
+  vorm: Indieningsvorm | undefined,
+  spec: Vormen['bevestig_voorinvulling'] = {},
+  waarden: Record<string, unknown> = {},
+): { veld: string; sleutel: string; velden: string[]; bevestigd: boolean }[] {
+  const voorgevuld = vorm?.voorgevuld ?? {};
+  return Object.entries(spec ?? {})
+    .filter(([veld]) => voorgevuld[veld]?.waarde != null && vorm?.velden.some((v) => v.naam === veld))
+    .map(([veld, b]) => {
+      const sleutel = b.as || `${veld}.bevestigd`;
+      return { veld, sleutel, velden: [veld, ...(b.with ?? [])], bevestigd: waarden[sleutel] === true };
+    });
 }
 
 /** The key a part of `veld` holds its value under, which is no field of the law. */
@@ -306,30 +331,53 @@ export function aanvraagformulier(
   delen: Vormen['delen'] = {},
   verplicht: Vormen['verplicht'] = [],
   bewerkt: ReadonlySet<string> = new Set(),
+  bevestigen: { spec?: Vormen['bevestig_voorinvulling']; waarden?: Record<string, unknown> } = {},
 ): Aanvraagformulier {
   const systeem = vorm.systeem ?? {};
   const voorgevuld = vorm.voorgevuld ?? {};
   const verborgen = vorm.verborgen ?? [];
   const inloggen = doorInloggen(vorm);
+  const teBevestigen = bevestigingen(vorm, bevestigen.spec, bevestigen.waarden);
+  const prefills = Object.fromEntries(Object.entries(voorgevuld).map(([naam, v]) => [naam, v.waarde]));
   const velden: Formulierveld[] = opVolgorde(
     vorm.velden.filter((v) => !verborgen.includes(v.naam)),
     volgorde,
-  ).map((v) => {
+  ).flatMap((v): Formulierveld[] => {
     const hoe = systeem[v.naam];
     const veld: Formulierveld = schermveld(v, teksten, false, ['application', vorm.basis]);
     const voor = voorgevuld[v.naam];
+    // A prefill the applicant confirms (`confirm_prefill`): an unchecked
+    // checkbox with the prefilled value in its text, where the field stands.
+    // Checked, the form sends the prefill; unchecked, the field and those
+    // confirmed with it are inputs, empty, and the field itself is required.
+    const bevestiging = teBevestigen.find((b) => b.velden.includes(v.naam));
+    if (!hoe && bevestiging) {
+      const eigen: Formulierveld = verplicht?.includes(v.naam) || bevestiging.veld === v.naam ? { ...veld, verplicht: true } : veld;
+      const invoer = bevestiging.bevestigd ? [] : [eigen];
+      if (bevestiging.veld !== v.naam) return invoer;
+      const b = bevestigen.spec?.[v.naam];
+      const vinkje: Formulierveld = {
+        veld: { naam: bevestiging.sleutel, type: 'boolean', mag_leeg: false, basis: veld.veld.basis },
+        label: ingevuld(b?.label, prefills) ?? `${veld.label}: ${waardeTekst(voor?.waarde)}. Dit klopt nog.`,
+        help: b?.help ?? '',
+        groep: veld.groep,
+        vinkje: true,
+        bevestigt: v.naam,
+      };
+      return [vinkje, ...invoer];
+    }
     // A prefill with a value shows as known, read-only with its source, until
     // the applicant chooses to change it (UI pattern edit-in-a-sheet). Not a
     // checkbox: a statement is made by checking it, never by a prefill.
     if (!hoe && voor && voor.waarde != null && !bewerkt.has(v.naam) && !veld.vinkje) {
       const bron = voor.bron ? ` uit ${artikelNaam(artikelVan(voor.bron))}` : '';
-      return { ...veld, systeem: { waarde: voor.waarde, herkomst: `Vooringevuld${bron}; u kunt het aanpassen.`, aanpasbaar: true } };
+      return [{ ...veld, systeem: { waarde: voor.waarde, herkomst: `Vooringevuld${bron}; u kunt het aanpassen.`, aanpasbaar: true } }];
     }
-    if (!hoe) return verplicht?.includes(v.naam) ? { ...veld, verplicht: true } : veld;
+    if (!hoe) return [verplicht?.includes(v.naam) ? { ...veld, verplicht: true } : veld];
     const ruw = 'waarde' in hoe ? hoe.waarde : inloggen.has(v.naam) && !hoe.inlog ? identiteit : undefined;
     // The decision the application asks for is an article: named, not its id. The form does not send it.
     const waarde = hoe.soort === 'gevraagd_besluit' && typeof ruw === 'string' && ruw.includes('#') ? artikelNaam(ruw) : ruw;
-    return { ...veld, systeem: { waarde, herkomst: herkomst(hoe) } };
+    return [{ ...veld, systeem: { waarde, herkomst: herkomst(hoe) } }];
   })
     .flatMap((v) => (v.systeem ? [v] : metDelen(v, delen)));
   return { groepen: inGroepen(velden), invullen: velden.filter((v) => !v.systeem) };
@@ -374,14 +422,22 @@ export function zichtbaar(naam: string, voorwaarden: Vormen['voorwaarden'] = {},
 /**
  * What the form starts with besides its empty fields: the value of every
  * prefill (`voorgevuld`), but for a checkbox (`widget: checkbox` in
- * `teksten`), which starts unchecked whatever a source gives.
+ * `teksten`), which starts unchecked whatever a source gives, and for a field
+ * whose prefill the applicant confirms (`bevestigen`): its input starts empty,
+ * and the confirmation sends the prefill ([`aanvraagVelden`]).
  */
-export const voorgevuldeWaarden = (vorm: Indieningsvorm | undefined, teksten: Vormen['teksten'] = {}): Record<string, unknown> =>
-  Object.fromEntries(
+export const voorgevuldeWaarden = (
+  vorm: Indieningsvorm | undefined,
+  teksten: Vormen['teksten'] = {},
+  bevestigen: Vormen['bevestig_voorinvulling'] = {},
+): Record<string, unknown> => {
+  const bevestigd = new Set(bevestigingen(vorm, bevestigen).flatMap((b) => b.velden));
+  return Object.fromEntries(
     Object.entries(vorm?.voorgevuld ?? {})
-      .filter(([naam, v]) => v.waarde != null && teksten?.[naam]?.widget !== 'checkbox')
+      .filter(([naam, v]) => v.waarde != null && teksten?.[naam]?.widget !== 'checkbox' && !bevestigd.has(naam))
       .map(([naam, v]) => [naam, v.waarde]),
   );
+};
 
 /** The fields of a submission against the decision `besluit`, as the screen shows them (`tegenBesluit`). */
 export const tegenBesluitVelden = (
@@ -403,7 +459,8 @@ export function beginwaarden(velden: Schermveld[]): Record<string, unknown> {
 
 /**
  * The fields of an application as the server takes them: the form's values
- * without the empty ones, without any field the form does not show on its
+ * without the empty ones, with the prefill of each field the applicant
+ * confirmed (`bevestigen`), without any field the form does not show on its
  * condition (`voorwaarden`), and without any field the system fills, which
  * the server fills itself and refuses from the request.
  */
@@ -412,8 +469,22 @@ export function aanvraagVelden(
   waarden: Record<string, unknown>,
   delen: Vormen['delen'] = {},
   voorwaarden: Vormen['voorwaarden'] = {},
+  bevestigen: Vormen['bevestig_voorinvulling'] = {},
 ): Record<string, unknown> {
   const uit: Record<string, unknown> = zonderLeeg(waarden);
+  // A confirmed prefill sends what the source gave, for the field and those
+  // confirmed with it; the checkbox itself only where the law asks a field of
+  // its name, so the chronicle records the confirmation.
+  for (const b of bevestigingen(vorm, bevestigen, waarden)) {
+    if (b.bevestigd) {
+      for (const naam of b.velden) {
+        const w = vorm.voorgevuld?.[naam]?.waarde;
+        if (w != null) uit[naam] = w;
+        else delete uit[naam];
+      }
+    }
+    if (!vorm.velden.some((v) => v.naam === b.sleutel)) delete uit[b.sleutel];
+  }
   // A field the form does not show now ([`zichtbaar`]) is no answer, whatever it held before.
   for (const naam of Object.keys(voorwaarden ?? {})) {
     if (zichtbaar(naam, voorwaarden, waarden)) continue;

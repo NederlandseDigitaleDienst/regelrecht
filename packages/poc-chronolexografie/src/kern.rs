@@ -775,6 +775,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // The outcome that holds the last day to decide on a submission
         // (`deadline`).
         "uiterste_datum": corpus.ui_spec.uiterste_datum,
+        // Per prefilled field whose prefill the applicant confirms with a
+        // checkbox, how (`confirm_prefill`).
+        "bevestig_voorinvulling": corpus.ui_spec.bevestig_voorinvulling,
         // Which message to the citizen follows from which record, with the
         // text layer of the authority ([`crate::berichten`]).
         "berichten": corpus.berichten,

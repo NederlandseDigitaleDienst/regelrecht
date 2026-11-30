@@ -169,4 +169,90 @@ describe('AanvraagView', () => {
     vormenErbij = metVoorwaarde({ andere_rekening: { waarde: true } });
     expect(await formulier()).toContain('Naam bij de rekening');
   });
+
+  describe('a prefill the applicant confirms (confirm_prefill)', () => {
+    const metRekening = (extra: Record<string, unknown> = {}) => ({
+      indieningen: {
+        'wet#1': {
+          ...vorm,
+          velden: [
+            ...vorm.velden,
+            { naam: 'iban', type: 'string', mag_leeg: true, basis: 'wet#1' },
+            { naam: 'tenaamstelling', type: 'string', mag_leeg: true, basis: 'wet#1' },
+            { naam: 'rekening_bevestigd', type: 'boolean', mag_leeg: true, basis: 'wet#1' },
+          ],
+          verborgen: ['rekening_bevestigd'],
+          voorgevuld: { iban: { waarde: 'NL00TEST0123456789', bron: 'beleid#8#iban' }, tenaamstelling: { waarde: 'Vereniging X' } },
+        },
+      },
+      teksten: { iban: { label: 'Rekeningnummer' }, tenaamstelling: { label: 'Tenaamstelling' } },
+      bevestig_voorinvulling: {
+        iban: { label: 'Deze rekening klopt nog: {iban}, t.n.v. {tenaamstelling}', help: 'Klopt zij niet, vul dan de nieuwe in.', with: ['tenaamstelling'], as: 'rekening_bevestigd' },
+      },
+      ...extra,
+    });
+    async function open() {
+      const router = createRouter({ history: createMemoryHistory(), routes: burgerRoutes });
+      await router.push('/burger#nieuwe-aanvraag');
+      const w = mount({ template: '<RouterView />' }, { global: { plugins: [router], stubs: { teleport: true } } });
+      await flushPromises();
+      return w;
+    }
+    const vakje = (w: Awaited<ReturnType<typeof open>>) => w.findAll('nldd-checkbox-field').find((c) => c.attributes('label')?.startsWith('Deze rekening'))!;
+    const invoer = (w: Awaited<ReturnType<typeof open>>) => w.findAll('nldd-form-field').map((f) => f.attributes('label')).filter(Boolean);
+
+    it('shows the prefilled value in an unchecked checkbox, with the inputs empty and required until it is checked', async () => {
+      vormenErbij = metRekening();
+      const w = await open();
+      expect(vakje(w).attributes('label')).toBe('Deze rekening klopt nog: NL00TEST0123456789, t.n.v. Vereniging X');
+      expect(vakje(w).attributes('checked')).toBe('false');
+      // Not stil prefilled: nothing of it among what is already known.
+      expect(w.html()).not.toContain('Aanpassen');
+      expect(invoer(w)).toEqual(expect.arrayContaining(['Rekeningnummer', 'Tenaamstelling']));
+      const iban = w.findAll('nldd-form-field').find((f) => f.attributes('label') === 'Rekeningnummer')!;
+      expect(iban.find('nldd-text-field').attributes('required')).toBeDefined();
+      expect(iban.find('nldd-text-field').attributes('value')).toBe('');
+      // Checked: the inputs go, and the submission carries the prefill and the confirmation.
+      w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', 'rekening_bevestigd', true);
+      await flushPromises();
+      expect(invoer(w)).not.toContain('Rekeningnummer');
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      expect((indienen.mock.calls[0] as unknown[])[0]).toMatchObject({
+        velden: { iban: 'NL00TEST0123456789', tenaamstelling: 'Vereniging X', rekening_bevestigd: true },
+      });
+    });
+
+    it('sends what the applicant typed, and the confirmation as no, when it stays unchecked', async () => {
+      vormenErbij = metRekening();
+      const w = await open();
+      w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', 'iban', 'NL00TEST9999999999');
+      await flushPromises();
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      const velden = ((indienen.mock.calls[0] as unknown[])[0] as { velden: Record<string, unknown> }).velden;
+      expect(velden).toMatchObject({ iban: 'NL00TEST9999999999', rekening_bevestigd: false });
+      expect(velden).not.toHaveProperty('tenaamstelling');
+    });
+
+    it('keeps a confirmation the law has no field for out of the submission', async () => {
+      vormenErbij = metRekening();
+      const spec = (vormenErbij.bevestig_voorinvulling as Record<string, Record<string, unknown>>).iban!;
+      delete spec.as;
+      const w = await open();
+      w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', 'iban.bevestigd', true);
+      await flushPromises();
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      const velden = ((indienen.mock.calls[0] as unknown[])[0] as { velden: Record<string, unknown> }).velden;
+      expect(velden).toEqual({ iban: 'NL00TEST0123456789', tenaamstelling: 'Vereniging X' });
+    });
+
+    it('shows a prefill as known, to change in a sheet, without the key, as before', async () => {
+      vormenErbij = metRekening({ bevestig_voorinvulling: undefined });
+      const w = await open();
+      expect(w.findAll('nldd-checkbox-field').some((c) => c.attributes('label')?.startsWith('Deze rekening'))).toBe(false);
+      expect(w.html()).toContain('Aanpassen');
+    });
+  });
 });
