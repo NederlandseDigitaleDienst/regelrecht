@@ -10,14 +10,15 @@
 #   vastlegging van een feit), het artikel, bij een feit het feit, het
 #   rechtskarakter dat het artikel voortbrengt (`produces`) en de uitkomst
 #   die het besluit draagt.
-# - `patroon`: het wettelijke skelet uit de generieke Awb-laag. Het patroon
-#   eist een deel op bepaalde plekken (`vereist_door`); ontbreekt er een, dan
-#   weigert de server de spec.
+# - `patroon`: het skelet uit de berichtlaag (awb_berichtlaag.yaml). Het
+#   patroon heeft een deel op bepaalde plekken, met per plek wat de wet eist
+#   (een haak in het regelwerk) of waarom het er staat; ontbreekt een deel,
+#   dan weigert de server de spec.
 # - `sjabloon`: de tekst uit de tekstlaag (berichtteksten.yaml). In deze spec
 #   staat geen zin: alleen waar elke sleutel en voorwaarde van die tekst
 #   vandaan komt (`sleutels`).
-# - `delen`: per deel de plek (die ook de volgorde geeft), het artikel dat
-#   het eist, de bron (`tekst` uit het sjabloon op kop, `regels` met velden,
+# - `delen`: per deel de plek (die ook de volgorde geeft; wat de wet daar
+#   eist, zegt de berichtlaag), de bron (`tekst` uit het sjabloon op kop, `regels` met velden,
 #   een `tabel`, of wat de `wet` geeft), de voorwaarde (`als`) en het
 #   NLDD-element (`nldd`).
 # - `invarianten`: wat tussen de delen moet gelden. Een schending toont het
@@ -63,11 +64,10 @@ berichtsoorten:
     delen:
       - {id: kop, plek: kop, bron: {regels: [naam_aanvrager, adres_aanvrager]}, nldd: nldd-identity}
       - {id: inleiding, plek: inleiding, bron: {tekst: ['']}, nldd: nldd-rich-text}
-      - {id: dictum, plek: dictum, vereist_door: Awb 1:3, bron: {tekst: [Ons besluit]}, nldd: nldd-box}
-      - {id: grondslag, plek: grondslag, vereist_door: Awb 3:47, bron: {wet: grondslag}, nldd: nldd-list}
+      - {id: dictum, plek: dictum, bron: {tekst: [Ons besluit]}, nldd: nldd-box}
+      - {id: grondslag, plek: grondslag, bron: {wet: grondslag}, nldd: nldd-list}
       - id: motivering
         plek: motivering
-        vereist_door: Awb 3:46
         bron: {tekst: [Waarom wij zo besluiten], wet: keten}
         nldd: nldd-rich-text
       - id: kaart
@@ -76,10 +76,9 @@ berichtsoorten:
         als: toekenning
         bron: {regels: [kaart_vermeldt_bestuurder, kaart_vermeldt_passagier, kaart_geldig_tot]}
         nldd: nldd-list
-      - {id: ondertekening, plek: ondertekening, vereist_door: Awb 10:10, bron: {wet: ondertekening}, nldd: nldd-text}
+      - {id: ondertekening, plek: ondertekening, bron: {wet: ondertekening}, nldd: nldd-text}
       - id: rechtsmiddelen
         plek: rechtsmiddelen
-        vereist_door: Awb 3:45
         bron: {tekst: [Bezwaar], wet: rechtsmiddelen}
         nldd: nldd-box
       # Een kleine bijlage: de gegevens die op de kaart komen, in kolommen. De
@@ -133,7 +132,7 @@ berichtsoorten:
       volledig: {indiening: aanvraag_bevat_wat_artikel_4_2_eist, is: true}
     delen:
       - {id: kop, plek: kop, bron: {regels: [naam_aanvrager, adres_aanvrager]}, nldd: nldd-identity}
-      - {id: wat, plek: dictum, vereist_door: Awb 2:17, bron: {tekst: ['', Uw aanvraag is compleet]}, nldd: nldd-box}
+      - {id: wat, plek: dictum, bron: {tekst: ['', Uw aanvraag is compleet]}, nldd: nldd-box}
       - id: aanvraag
         plek: specificatie
         titel: Wat u aanvroeg
@@ -161,8 +160,8 @@ berichtsoorten:
     delen:
       - {id: kop, plek: kop, bron: {regels: [naam_aanvrager, adres_aanvrager]}, nldd: nldd-identity}
       - {id: inleiding, plek: inleiding, bron: {tekst: ['']}, nldd: nldd-rich-text}
-      - {id: verzoek, plek: dictum, vereist_door: Awb 4:5, bron: {tekst: [Wat wij van u vragen]}, nldd: nldd-box}
-      - {id: ontbreekt, plek: specificatie, vereist_door: Awb 4:5, bron: {tekst: [Wat er ontbreekt]}, nldd: nldd-rich-text}
+      - {id: verzoek, plek: dictum, bron: {tekst: [Wat wij van u vragen]}, nldd: nldd-box}
+      - {id: ontbreekt, plek: specificatie, bron: {tekst: [Wat er ontbreekt]}, nldd: nldd-rich-text}
       - {id: gevolg, plek: mededeling, bron: {tekst: [Als u niet aanvult]}, nldd: nldd-rich-text}
       - {id: ondertekening, plek: ondertekening, bron: {wet: ondertekening}, nldd: nldd-text}
     kanaal: {vast: portaal}
@@ -186,16 +185,14 @@ berichtsoorten:
     delen:
       - {id: kop, plek: kop, bron: {regels: [naam_indiener, adres_indiener]}, nldd: nldd-identity}
       - {id: inleiding, plek: inleiding, bron: {tekst: ['']}, nldd: nldd-rich-text}
-      - {id: dictum, plek: dictum, vereist_door: Awb 7:11, bron: {tekst: [Onze beslissing]}, nldd: nldd-box}
+      - {id: dictum, plek: dictum, bron: {tekst: [Onze beslissing]}, nldd: nldd-box}
       - id: motivering
         plek: motivering
-        vereist_door: Awb 7:12
         bron: {tekst: [Waarom wij zo beslissen], wet: keten}
         nldd: nldd-rich-text
-      - {id: ondertekening, plek: ondertekening, vereist_door: Awb 10:10, bron: {wet: ondertekening}, nldd: nldd-text}
+      - {id: ondertekening, plek: ondertekening, bron: {wet: ondertekening}, nldd: nldd-text}
       - id: rechtsmiddelen
         plek: rechtsmiddelen
-        vereist_door: Awb 3:45
         bron: {tekst: [Beroep], wet: rechtsmiddelen}
         nldd: nldd-box
     invarianten:

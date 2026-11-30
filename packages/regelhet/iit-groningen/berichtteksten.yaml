@@ -1,0 +1,31 @@
+---
+# De tekstlaag van de gemeente Groningen voor deze casus (fictief): alleen
+# wat het bericht bij een besluit zonder eigen berichtsoort nodig heeft. De
+# koppen, de namen van de kanalen, de zin over bezwaar en beroep en het woord
+# voor een herroepen besluit. Zie packages/regelhet/BERICHTEN.md.
+afzender:
+  organisatie: Het college van burgemeester en wethouders van de gemeente Groningen
+  in_mandaat: false
+
+koppen:
+  dictum: Ons besluit
+  grondslag: Grondslag
+  motivering: Waarom wij zo besluiten
+  specificatie: Specificatie
+  rechtsmiddelen: Bent u het niet eens met dit besluit?
+  bijlage: Bijlage
+
+kanalen:
+  email: Per e-mail
+  portaal: In het portaal, met een kennisgeving
+  papier: Op papier
+
+rechtsmiddelen:
+  middel: '{soort} indienen bij {cel}'
+  tussen: ' of '
+  zonder_termijn: U kunt {middelen}.
+  met_termijn: U kunt tot en met {einde} {middelen}.
+
+herroeping:
+  bestreden_besluit_herroepen: Herroepen
+  rechtsgevolgen_vernietigd: Vernietigd

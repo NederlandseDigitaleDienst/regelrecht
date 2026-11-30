@@ -16,6 +16,9 @@ ui_spec: packages/regelhet/ui_spec.yaml
 # de gemeente daarvoor (BERICHTEN.md).
 berichten: packages/regelhet/berichten.yaml
 berichtteksten: packages/regelhet/berichtteksten.yaml
+# Wat de wet van elk deel van een bericht eist, als verwijzing naar een haak
+# in het regelwerk (awb_berichtlaag.yaml).
+berichtlaag: packages/regelhet/awb_berichtlaag.yaml
 directories:
   casussen: packages/regelhet/casussen
   regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw: packages/poc-chronolexografie/corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw

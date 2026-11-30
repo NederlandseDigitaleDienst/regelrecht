@@ -9,8 +9,10 @@
  * message as it stands. Every violation is listed (`schendingen`); a screen
  * shows them, never drops them.
  *
- * Without a spec, a decision gets the parts the Awb requires, from the law
- * alone ([`STANDAARDSOORT`]); another record gets no message.
+ * Without a kind of the spec, a decision gets the kind the message layer
+ * gives its legal character (`standaardsoorten`), and another record no
+ * message. What requires each part comes from the message layer too, written
+ * in by the server: this module knows no article.
  */
 import { longDate } from './datum';
 import { kaalSchermveld, stukWaarde } from './formulier';
@@ -57,47 +59,6 @@ export const PLEKKEN: Berichtplek[] = [
   'rechtsmiddelen',
   'bijlage',
 ];
-
-/** The heading a part has when neither the template nor the spec gives one. */
-const KOPPEN: Record<Berichtplek, string> = {
-  kop: '',
-  inleiding: '',
-  dictum: 'Ons besluit',
-  grondslag: 'Grondslag',
-  motivering: 'Waarom wij zo besluiten',
-  onderbouwing: 'Waar wij van uitgingen',
-  specificatie: 'Specificatie',
-  mededeling: '',
-  ondertekening: '',
-  rechtsmiddelen: 'Bent u het niet eens met dit besluit?',
-  bijlage: 'Bijlage',
-};
-
-/** The channels a message goes out by, with the articles that govern them (`berichten::KANALEN`). */
-export const KANALEN: Record<Kanaalcode, { naam: string; grond: string[] }> = {
-  email: { naam: 'Per e-mail', grond: ['Awb 2:8'] },
-  portaal: { naam: 'In het portaal, met een kennisgeving', grond: ['Awb 2:8', 'Awb 2:10'] },
-  papier: { naam: 'Op papier', grond: ['Awb 3:41'] },
-};
-
-/**
- * The kind of message a decision has when the source has no spec: the parts
- * the Awb requires of a decision (the pattern `beschikking`), each filled
- * from the law.
- */
-export const STANDAARDSOORT: Berichtsoort = {
-  id: 'besluit',
-  naam: 'besluit',
-  patroon: 'beschikking',
-  vastlegging: { rol: 'besluit', artikel: '' },
-  delen: [
-    { id: 'kop', plek: 'kop' },
-    { id: 'grondslag', plek: 'grondslag', vereist_door: 'Awb 3:47', bron: { wet: 'grondslag' } },
-    { id: 'motivering', plek: 'motivering', vereist_door: 'Awb 3:46', bron: { wet: 'keten' } },
-    { id: 'ondertekening', plek: 'ondertekening', bron: { wet: 'ondertekening' } },
-    { id: 'rechtsmiddelen', plek: 'rechtsmiddelen', vereist_door: 'Awb 3:45', bron: { wet: 'rechtsmiddelen' } },
-  ],
-};
 
 /** A paragraph as the message shows it. */
 export interface Berichtalinea {
@@ -164,7 +125,7 @@ export interface Berichtonderdeel {
   tabel: { rijen: Berichtrij[]; totaal: Berichtrij | null } | null;
   /** An annex in columns, grouped, with sums (`bron.bijlage`); its rows also stand in `tabel` for the invariants. */
   bijlage: Berichtbijlage | null;
-  /** The article that requires the part. */
+  /** The article that requires the part, in words (`Awb artikel 3:45`). */
   vereist_door?: string;
   /** Set on a part the law requires that has nothing to say. */
   ontbreekt: boolean;
@@ -231,7 +192,8 @@ export interface Berichtbronnen {
 /**
  * The kind of message of `gram` in `spec`: the first whose record is the
  * record's role and article, and for a fact its fact. A decision with none
- * gets [`STANDAARDSOORT`]; another record with none has no message.
+ * gets the kind the message layer gives its legal character, if any; another
+ * record with none has no message.
  */
 export function berichtsoortVoor(gram: Gram, rol: Rol | undefined, spec?: Berichtenspec | null): Berichtsoort | undefined {
   /** The condition of a binding (`vastlegging.als`) on the record itself: an outcome or a field, with one test. */
@@ -252,7 +214,7 @@ export function berichtsoortVoor(gram: Gram, rol: Rol | undefined, spec?: Berich
       (rol !== 'vastlegging' || s.vastlegging.feit === `${gram.basis}#${gram.fact ?? ''}`) &&
       geldtVoor(s.vastlegging.als),
   );
-  return past ?? (rol === 'besluit' ? STANDAARDSOORT : undefined);
+  return past ?? (rol === 'besluit' ? spec?.standaardsoorten?.[gram.kind] : undefined);
 }
 
 /**
@@ -328,6 +290,11 @@ const sjabloonVan = (soort: Berichtsoort, laag: Tekstlaag | undefined): Sjabloon
 export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Berichtenspec | null): Berichtmodel {
   const { gram, vormen } = b;
   const laag = spec?.tekstlaag;
+  /** The heading of a place where neither the template nor the spec gives one, from the text layer. */
+  const kop = (plek: Berichtplek): string => laag?.koppen?.[plek] ?? '';
+  /** Whether a requirement of the message layer holds for this message, under its condition. */
+  const eisGeldt = (als: Berichtdeel['vereist_als']): boolean =>
+    als === 'rechtsmiddel_open' ? (b.rechtsmiddelen?.length ?? 0) > 0 : als === 'in_mandaat' ? laag?.afzender?.in_mandaat === true : true;
   const sjabloon = sjabloonVan(soort, laag);
   const grammen = b.grammen ?? [];
   const eerder = voorgangers(gram, grammen);
@@ -474,14 +441,15 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
     if (bron.wet === 'keten' && besluit) opsomming.push(...artikelenUitKeten(b.waarom?.keten));
     if (bron.wet === 'rechtsmiddelen' && besluit && !tekst.length) {
       const middelen = b.rechtsmiddelen ?? [];
+      const zinnen = laag?.rechtsmiddelen;
       const naam = b.celNaam ?? ((c: string) => c);
-      const wat = middelen.map((r) => `${r.soort.toLowerCase()} indienen bij ${naam(r.cel)}`);
       const einde = middelen.map((r) => r.termijneinde).find((e): e is string => !!e);
-      if (wat.length) {
-        eigen.push({
-          tekst: einde ? `U kunt tot en met ${longDate(einde)} ${wat.join(' of ')}.` : `U kunt ${wat.join(' of ')}.`,
-          punten: [],
-        });
+      if (middelen.length && zinnen) {
+        const wat = middelen
+          .map((r) => zinnen.middel.replace('{soort}', r.soort.toLowerCase()).replace('{cel}', naam(r.cel)))
+          .join(zinnen.tussen);
+        const zin = einde ? zinnen.met_termijn.replace('{einde}', longDate(einde)) : zinnen.zonder_termijn;
+        eigen.push({ tekst: zin.replace('{middelen}', wat), punten: [] });
       }
     }
     let tabel: Berichtonderdeel['tabel'] = null;
@@ -593,22 +561,25 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
         }
       }
     }
-    const leeg = !tekst.length && !eigen.length && !regels.length && !opsomming.length && !tabel && !bijlage;
-    const ontbreekt = leeg && !!d.vereist_door && d.plek !== 'ondertekening';
-    if (ontbreekt) {
-      meld({ soort: 'ontbreekt', tekst: `Het deel '${d.titel ?? (KOPPEN[d.plek] || d.id)}' is leeg, en ${d.vereist_door} eist het.` });
+    // The sender signs below the letter (Bericht.vue), from the text layer; under a mandate it says on whose behalf.
+    const afzender = laag?.afzender;
+    const ondertekend = bron.wet === 'ondertekening' && !!afzender?.organisatie && (afzender.in_mandaat !== true || !!afzender.namens);
+    const leeg = !ondertekend && !tekst.length && !eigen.length && !regels.length && !opsomming.length && !tabel && !bijlage;
+    const ontbreekt = leeg && !!d.vereist_door && eisGeldt(d.vereist_als);
+    if (ontbreekt && d.vereist_door) {
+      meld({ soort: 'ontbreekt', tekst: `Het deel '${d.titel ?? (kop(d.plek) || d.id)}' is leeg, en ${artikelNaam(d.vereist_door)} eist het.` });
     }
     return {
       id: d.id,
       plek: d.plek,
-      titel: d.titel ?? tekst[0]?.kop ?? KOPPEN[d.plek],
+      titel: d.titel ?? tekst[0]?.kop ?? kop(d.plek),
       nldd: d.nldd ?? (d.plek === 'dictum' || d.plek === 'rechtsmiddelen' ? 'nldd-box' : bron.tabel ? 'nldd-table' : 'nldd-rich-text'),
       alineas: [...tekst, ...eigen],
       regels,
       opsomming,
       tabel,
       bijlage,
-      vereist_door: d.vereist_door,
+      vereist_door: d.vereist_door && eisGeldt(d.vereist_als) ? artikelNaam(d.vereist_door) : undefined,
       ontbreekt,
     };
   };
@@ -679,7 +650,8 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
   let kanaal: Berichtmodel['kanaal'] = null;
   if (soort.kanaal) {
     const code = soort.kanaal.vast ?? (soort.kanaal.sleutel ? soort.kanaal.waarden?.[String(sleutelRuw(soort.kanaal.sleutel))] : undefined);
-    if (code && KANALEN[code]) kanaal = { code, ...KANALEN[code] };
+    const grond = code ? spec?.kanalen?.[code] : undefined;
+    if (code && grond) kanaal = { code, naam: laag?.kanalen?.[code] ?? code, grond: grond.map(artikelNaam) };
     else {
       kanaal = { code: 'onbekend', naam: 'Kanaal onbekend', grond: [] };
       meld({ soort: 'kanaal', tekst: 'Het bericht zegt niet langs welke weg het de burger bereikt.' });

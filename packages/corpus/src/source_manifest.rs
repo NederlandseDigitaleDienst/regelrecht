@@ -27,7 +27,9 @@ use serde::Deserialize;
 /// one file of several YAML documents, in the order of the list.
 /// `berichten` and `berichtteksten` name the message spec beside it and the
 /// text layer of the authority, held at the root as [`BERICHTEN`] and
-/// [`BERICHTTEKSTEN`] (poc-chronolexografie, `src/berichten.rs`).
+/// [`BERICHTTEKSTEN`] (poc-chronolexografie, `src/berichten.rs`);
+/// `berichtlaag` the message layer that says per pattern what in the law
+/// requires each part, held as [`BERICHTLAAG`] (`src/berichtlaag.rs`).
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
@@ -40,6 +42,8 @@ pub struct Manifest {
     pub berichten: Option<String>,
     #[serde(default)]
     pub berichtteksten: Option<String>,
+    #[serde(default)]
+    pub berichtlaag: Option<String>,
 }
 
 /// `ui_spec` as a list: one file, or a list of them.
@@ -63,6 +67,8 @@ pub const UI_SPEC: &str = "ui_spec.yaml";
 pub const BERICHTEN: &str = "berichten.yaml";
 /// Where the source holds the text layer of the authority (`berichtteksten`).
 pub const BERICHTTEKSTEN: &str = "berichtteksten.yaml";
+/// Where the source holds the message layer (`berichtlaag`).
+pub const BERICHTLAAG: &str = "berichtlaag.yaml";
 
 impl Manifest {
     /// The single files the manifest names beside its directories: per file
@@ -73,6 +79,7 @@ impl Manifest {
         let rest = [
             ("message spec", BERICHTEN, &self.berichten),
             ("text layer", BERICHTTEKSTEN, &self.berichtteksten),
+            ("message layer", BERICHTLAAG, &self.berichtlaag),
         ]
         .into_iter()
         .filter_map(|(wat, waar, pad)| pad.as_ref().map(|p| (wat, waar, p)));

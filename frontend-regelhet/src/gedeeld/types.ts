@@ -303,7 +303,15 @@ export interface Sleutelbron {
 export interface Berichtdeel {
   id: string;
   plek: Berichtplek;
+  /**
+   * What requires the part, as the message layer says (`berichtlaag.rs`), written in by the server: the article
+   * (`<regelwerk>#<article>`), the output of its hook, and the condition it holds under; or why the part is there
+   * when no article requires it (`volgt_uit`).
+   */
   vereist_door?: string;
+  vereist_uitvoer?: string;
+  vereist_als?: 'rechtsmiddel_open' | 'in_mandaat';
+  volgt_uit?: string;
   bron?: {
     tekst?: (string | number)[];
     regels?: string[];
@@ -378,7 +386,8 @@ export interface Berichtsoort {
   kanaal?: { vast?: Kanaalcode; sleutel?: string; waarden?: Record<string, Kanaalcode> };
 }
 
-export type Kanaalcode = 'email' | 'portaal' | 'papier';
+/** A channel a message goes out by, as the message layer names it (`kanalen`), such as `portaal`. */
+export type Kanaalcode = string;
 
 /** One paragraph of a template of the text layer. */
 export interface Alinea {
@@ -407,6 +416,18 @@ export interface Tekstlaag {
   zinnen?: Record<string, string>;
   /** Per annex the texts of its headings and cells (`Bijlagebron.labels`), with the fields of a row in braces. */
   bijlagen?: Record<string, Record<string, string>>;
+  /** Per place, the heading of a part where neither the template nor the spec gives one. */
+  koppen?: Partial<Record<Berichtplek, string>>;
+  /** Per channel, how the message names it. */
+  kanalen?: Record<string, string>;
+  /**
+   * The sentence on the remedies of a part `rechtsmiddelen` without a paragraph of the template: one remedy
+   * (`{soort}`, `{cel}`), what stands between them, and the sentence with all of them (`{middelen}`), with or
+   * without the last day (`{einde}`).
+   */
+  rechtsmiddelen?: { middel: string; tussen: string; zonder_termijn: string; met_termijn: string };
+  /** Per condition under which the law revokes a record, the word for it (the server reads it: `Stand.herroepen_woord`). */
+  herroeping?: Record<string, string>;
   /**
    * The head and foot of a letter of the sender: the text in the band on top (`lint`, the name of the sender
    * when absent; never a logo), the return address over the address block, and the lines of the footer.
@@ -431,6 +452,10 @@ export interface Berichtenspec {
   berichtsoorten: Berichtsoort[];
   tekstlaag?: Tekstlaag;
   meldingen?: string[];
+  /** Per channel, the articles of the message layer that govern it. */
+  kanalen?: Record<string, string[]>;
+  /** Per legal character, the kind of message a decision gets when no kind of the spec binds it. */
+  standaardsoorten?: Record<string, Berichtsoort>;
 }
 
 /** One input of a field the screen asks in parts; the form joins them into the one value the law asks. */

@@ -8,6 +8,12 @@
 #   REGELHET_PORT=7181 just regelhet
 repo_root: ../../..
 ui_spec: packages/regelhet/iit-groningen/ui_spec.yaml
+# Wat de wet van elk deel van een bericht eist (de berichtlaag, gedeeld met
+# de RegelHet van Wilgendaal), met de teksten van de gemeente Groningen. Er is
+# geen berichtenspec: een besluit krijgt het bericht dat de berichtlaag bij
+# zijn rechtskarakter geeft.
+berichtlaag: packages/regelhet/awb_berichtlaag.yaml
+berichtteksten: packages/regelhet/iit-groningen/berichtteksten.yaml
 directories:
   casussen: packages/regelhet/iit-groningen/casussen
   regulation/nl/wet/participatiewet: packages/regelhet/iit-groningen/corpus/regulation/nl/wet/participatiewet

@@ -43,10 +43,13 @@ pub const UI_SPEC: &str = "ui_spec.yaml";
 
 /// Where a source holds its message spec and the text layer of its
 /// authority ([`crate::berichten`]): at its root, where the portal puts the
-/// files its manifest names (`BERICHTEN` and `BERICHTTEKSTEN` in
-/// `packages/corpus/src/source_manifest.rs`).
+/// files its manifest names (`BERICHTEN`, `BERICHTTEKSTEN` and
+/// `BERICHTLAAG` in `packages/corpus/src/source_manifest.rs`), with the
+/// message layer that says what in the law requires each part
+/// ([`crate::berichtlaag`]).
 pub const BERICHTEN: &str = "berichten.yaml";
 pub const BERICHTTEKSTEN: &str = "berichtteksten.yaml";
+pub const BERICHTLAAG: &str = "berichtlaag.yaml";
 
 /// This crate's corpus, under the repository root: the cases under
 /// `casussen`, the regelwerken under `regulation/nl` and the cells under
@@ -203,26 +206,39 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
         }
         None => ui_spec::UiSpec::default(),
     };
-    // A message spec that does not read costs the messages, not the cases:
-    // the source says why, and each record shows without its message.
-    let berichten =
-        match bron.bestanden.get(BERICHTEN).map(|t| {
-            crate::berichten::lees(t, bron.bestanden.get(BERICHTTEKSTEN).map(String::as_str))
-        }) {
-            Some(Ok(b)) => {
-                stand
-                    .meldingen
-                    .extend(b.meldingen.iter().map(|m| format!("{BERICHTEN}: {m}")));
-                b
-            }
-            Some(Err(e)) => {
-                stand
-                    .meldingen
-                    .push(format!("{BERICHTEN}: {e}; no record shows as a message"));
-                crate::berichten::Berichtenspec::default()
-            }
-            None => crate::berichten::Berichtenspec::default(),
-        };
+    // A message spec or layer that does not read costs the messages, not
+    // the cases: the source says why, and each record shows without its
+    // message.
+    let laag = bron
+        .bestanden
+        .get(BERICHTLAAG)
+        .map(|t| crate::berichtlaag::Berichtlaag::lees(t))
+        .transpose();
+    let berichtspec = bron.bestanden.get(BERICHTEN).map(String::as_str);
+    let gelezen = match laag {
+        Ok(laag) if berichtspec.is_some() || laag.is_some() => Some(crate::berichten::lees(
+            berichtspec,
+            bron.bestanden.get(BERICHTTEKSTEN).map(String::as_str),
+            laag,
+        )),
+        Ok(_) => None,
+        Err(e) => Some(Err(e)),
+    };
+    let berichten = match gelezen {
+        Some(Ok(b)) => {
+            stand
+                .meldingen
+                .extend(b.meldingen.iter().map(|m| format!("{BERICHTEN}: {m}")));
+            b
+        }
+        Some(Err(e)) => {
+            stand
+                .meldingen
+                .push(format!("{BERICHTEN}: {e}; no record shows as a message"));
+            crate::berichten::Berichtenspec::default()
+        }
+        None => crate::berichten::Berichtenspec::default(),
+    };
     let regelwerken = Regelwerken::load(&*bundle, &roots)?;
     stand
         .meldingen

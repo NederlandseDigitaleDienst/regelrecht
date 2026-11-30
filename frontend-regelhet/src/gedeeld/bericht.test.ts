@@ -1,7 +1,6 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import {
-  STANDAARDSOORT,
   berichtsoortVoor,
   heeftBrief,
   isVerzending,
@@ -98,12 +97,12 @@ const soort: Berichtsoort = {
   delen: [
     { id: 'kop', plek: 'kop', bron: { regels: ['naam_aanvrager', 'adres_aanvrager'] } },
     { id: 'inleiding', plek: 'inleiding', bron: { tekst: [''] } },
-    { id: 'dictum', plek: 'dictum', vereist_door: 'Awb 1:3', bron: { tekst: ['Besluit'] }, nldd: 'nldd-box' },
-    { id: 'grondslag', plek: 'grondslag', vereist_door: 'Awb 3:47', bron: { wet: 'grondslag' } },
-    { id: 'motivering', plek: 'motivering', vereist_door: 'Awb 3:46', bron: { tekst: ['Motivering'], wet: 'keten' } },
+    { id: 'dictum', plek: 'dictum', volgt_uit: 'de beslissing zelf', bron: { tekst: ['Besluit'] }, nldd: 'nldd-box' },
+    { id: 'grondslag', plek: 'grondslag', vereist_door: 'algemene_wet_bestuursrecht#3:47', vereist_uitvoer: 'grondslag_zo_mogelijk_vermelden', bron: { wet: 'grondslag' } },
+    { id: 'motivering', plek: 'motivering', vereist_door: 'algemene_wet_bestuursrecht#3:47', vereist_uitvoer: 'motivering_vermelden', bron: { tekst: ['Motivering'], wet: 'keten' } },
     { id: 'specificatie', plek: 'specificatie', als: 'toekenning', bron: { tabel: { rijen: ['wonen', 'reizen'], totaal: 'totaal' } }, nldd: 'nldd-table' },
-    { id: 'ondertekening', plek: 'ondertekening', vereist_door: 'Awb 10:10', bron: { wet: 'ondertekening' } },
-    { id: 'rechtsmiddelen', plek: 'rechtsmiddelen', vereist_door: 'Awb 3:45', bron: { tekst: ['Bezwaar'], wet: 'rechtsmiddelen' }, nldd: 'nldd-box' },
+    { id: 'ondertekening', plek: 'ondertekening', vereist_door: 'algemene_wet_bestuursrecht#10:10', vereist_uitvoer: 'mandaatgever_vermelden', vereist_als: 'in_mandaat', bron: { wet: 'ondertekening' } },
+    { id: 'rechtsmiddelen', plek: 'rechtsmiddelen', vereist_door: 'algemene_wet_bestuursrecht#3:45', vereist_uitvoer: 'rechtsmiddelen_vermelden', vereist_als: 'rechtsmiddel_open', bron: { tekst: ['Bezwaar'], wet: 'rechtsmiddelen' }, nldd: 'nldd-box' },
   ],
   invarianten: [
     { soort: 'bedrag_is_totaal', bedrag: 'bedrag', specificatie: 'specificatie' },
@@ -119,9 +118,29 @@ const soort: Berichtsoort = {
   status: { bekendgemaakt: { uitkomst: 'bekendgemaakt', is: true } },
 };
 
+/** The kind of message the message layer gives a decision of a legal character the spec has no kind for. */
+const standaard: Berichtsoort = {
+  id: 'standaard_beschikking',
+  naam: 'besluit',
+  patroon: 'beschikking',
+  vastlegging: { rol: 'besluit', artikel: '' },
+  delen: [
+    { id: 'kop', plek: 'kop' },
+    { id: 'grondslag', plek: 'grondslag', vereist_door: 'algemene_wet_bestuursrecht#3:47', bron: { wet: 'grondslag' } },
+    { id: 'motivering', plek: 'motivering', vereist_door: 'algemene_wet_bestuursrecht#3:47', bron: { wet: 'keten' } },
+    { id: 'ondertekening', plek: 'ondertekening', vereist_door: 'algemene_wet_bestuursrecht#10:10', vereist_als: 'in_mandaat', bron: { wet: 'ondertekening' } },
+    { id: 'rechtsmiddelen', plek: 'rechtsmiddelen', vereist_door: 'algemene_wet_bestuursrecht#3:45', vereist_als: 'rechtsmiddel_open', bron: { wet: 'rechtsmiddelen' } },
+  ],
+};
+
 const spec: Berichtenspec = {
   berichtsoorten: [soort],
+  kanalen: { portaal: ['algemene_wet_bestuursrecht#2:8', 'algemene_wet_bestuursrecht#2:10'], papier: ['algemene_wet_bestuursrecht#3:41'] },
+  standaardsoorten: { BESCHIKKING: standaard },
   tekstlaag: {
+    koppen: { dictum: 'Ons besluit', rechtsmiddelen: 'Bent u het niet eens met dit besluit?' },
+    kanalen: { portaal: 'In het portaal, met een kennisgeving', papier: 'Op papier' },
+    rechtsmiddelen: { middel: '{soort} indienen bij {cel}', tussen: ' of ', zonder_termijn: 'U kunt {middelen}.', met_termijn: 'U kunt tot en met {einde} {middelen}.' },
     afzender: { organisatie: 'Het college van Wilgendaal', in_mandaat: true, namens: 'namens deze,', rollen: { beslisser: 'de teamleider' } },
     zinnen: { bezwaarzin: ', uiterlijk op {bezwaardag}' },
     sjablonen: [
@@ -171,7 +190,7 @@ describe('a record as a message', () => {
       'U voldoet aan de voorwaarden.',
       'Uw kosten zijn aangetoond.',
     ]);
-    expect(b.kanaal?.grond).toEqual(['Awb 2:8', 'Awb 2:10']);
+    expect(b.kanaal?.grond).toEqual(['Awb artikel 2:8', 'Awb artikel 2:10']);
     // The parts stand in the order of the places, whatever order the spec lists them in.
     expect(b.onderdelen.map((o) => o.plek)).toEqual(['inleiding', 'dictum', 'grondslag', 'motivering', 'specificatie', 'ondertekening', 'rechtsmiddelen']);
   });
@@ -225,7 +244,7 @@ describe('a record as a message', () => {
     const g = besluit({ toegekend: true });
     expect(berichtsoortVoor(g, 'besluit', spec)?.id).toBe('beschikking');
     expect(berichtsoortVoor(aanvraag, 'indiening', spec)).toBeUndefined();
-    expect(berichtsoortVoor({ ...g, basis: 'anderewet#1' }, 'besluit', spec)).toBe(STANDAARDSOORT);
+    expect(berichtsoortVoor({ ...g, basis: 'anderewet#1' }, 'besluit', spec)).toBe(standaard);
     // Two kinds on one article: the condition of the binding picks.
     const buiten = { ...soort, id: 'buiten_behandeling', vastlegging: { ...soort.vastlegging, als: { uitkomst: 'buiten', is: true } } };
     const twee = { ...spec, berichtsoorten: [buiten, soort] };
@@ -233,10 +252,10 @@ describe('a record as a message', () => {
     expect(berichtsoortVoor(besluit({ buiten: false }), 'besluit', twee)?.id).toBe('beschikking');
     const bezwaar = { artikel: 'algemene_wet_bestuursrecht#7:11', soort: 'BEZWAAR', cel: 'gemeente' };
     const bronnen = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten(1, 1), afzender: 'gemeente Wilgendaal', celNaam: namen };
-    const b = maakBericht(STANDAARDSOORT, { ...bronnen, rechtsmiddelen: [bezwaar] });
+    const b = maakBericht(standaard, { ...bronnen, rechtsmiddelen: [bezwaar] }, spec);
     expect(b.onderwerp).toBe('Besluit op uw aanvraag van 13 oktober 2026');
     expect(b.onderdelen.find((o) => o.plek === 'rechtsmiddelen')?.alineas[0]?.tekst).toBe('U kunt bezwaar indienen bij gemeente Wilgendaal.');
-    const metTermijn = maakBericht(STANDAARDSOORT, { ...bronnen, rechtsmiddelen: [{ ...bezwaar, termijneinde: '2026-12-01' }] });
+    const metTermijn = maakBericht(standaard, { ...bronnen, rechtsmiddelen: [{ ...bezwaar, termijneinde: '2026-12-01' }] }, spec);
     expect(metTermijn.onderdelen.find((o) => o.plek === 'rechtsmiddelen')?.alineas[0]?.tekst).toBe(
       'U kunt tot en met 1 december 2026 bezwaar indienen bij gemeente Wilgendaal.',
     );
@@ -311,7 +330,7 @@ describe('a message as a letter, with an annex', () => {
       },
     },
   };
-  const metSpec: Berichtenspec = { berichtsoorten: [metBijlage], tekstlaag: laag };
+  const metSpec: Berichtenspec = { berichtsoorten: [metBijlage], kanalen: spec.kanalen, tekstlaag: laag };
   const g = (bedrag: number) => besluit({ toegekend: true, bedrag, regels, modeltotaal: 396700, termijn_einddatum: '2026-12-01' });
   const bouw = (x: Gram, extra: Partial<Parameters<typeof maakBericht>[1]> = {}) =>
     maakBericht(metBijlage, { gram: x, rol: 'besluit', vormen, grammen: [aanvraag, x], waarom: keten(1, 1), afzender: 'gemeente', celNaam: namen, ...extra }, metSpec);

@@ -121,6 +121,35 @@ async fn the_forms_carry_the_message_spec_with_the_text_layer() {
     );
     // Every paragraph of every template stands in a part: nothing to report.
     assert!(spec.get("meldingen").is_none(), "{}", spec["meldingen"]);
+    // What requires each part comes from the message layer, as a reference
+    // into the law; a part that is structure says why it is there.
+    let beschikking = &spec["berichtsoorten"][0]["delen"];
+    let deel = |plek: &str| {
+        beschikking
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["plek"] == plek)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        deel("motivering")["vereist_door"],
+        "algemene_wet_bestuursrecht#3:47"
+    );
+    assert_eq!(deel("rechtsmiddelen")["vereist_als"], "rechtsmiddel_open");
+    assert!(deel("dictum").get("vereist_door").is_none());
+    assert!(deel("dictum")["volgt_uit"].is_string());
+    // A decision without a kind of its own gets the default of its legal
+    // character, and the channels name their articles.
+    assert_eq!(
+        spec["standaardsoorten"]["BESCHIKKING"]["patroon"],
+        "beschikking"
+    );
+    assert_eq!(
+        spec["kanalen"]["papier"],
+        json!(["algemene_wet_bestuursrecht#3:41"])
+    );
     let sjablonen = spec["tekstlaag"]["sjablonen"].as_array().unwrap();
     assert_eq!(sjablonen.len(), 4);
     // The letter element of before is gone from the forms.

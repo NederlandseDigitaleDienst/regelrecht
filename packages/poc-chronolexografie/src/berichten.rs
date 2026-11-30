@@ -7,10 +7,10 @@
 //! A message spec holds `berichtsoorten`. Each binds a kind of message to a
 //! record (`vastlegging`: a decision, a submission or a fact, of an article,
 //! with its legal character and the outcome that carries it), names a
-//! pattern of the generic Awb layer (`patroon`, one of [`PATRONEN`]) whose
-//! parts the law requires, and lays out its parts (`delen`): per part its
-//! place in the message (`plek`, one of [`PLEKKEN`], which also gives its
-//! order), the article that requires it (`vereist_door`), where its content
+//! pattern of the message layer (`patroon`, [`crate::berichtlaag`]) that
+//! says per place what requires a part there, and lays out its parts
+//! (`delen`): per part its place in the message (`plek`, one of
+//! [`PLEKKEN`], which also gives its order), where its content
 //! comes from (`bron`), when it stands (`als`) and the element of the design
 //! system that shows it (`nldd`, one of [`NLDD`]). The text itself is not in
 //! the spec: it comes from the text layer, a register of the authority with
@@ -32,6 +32,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::berichtlaag::Berichtlaag;
 
 /// The places of a message, in the order a message has them: the heading
 /// with the authority, the addressee, the day and the reference (`kop`); the
@@ -69,61 +71,13 @@ pub const NLDD: [&str; 6] = [
     "nldd-text",
 ];
 
-/// What the law gives a part that the text layer leaves open: the provision
-/// from the article the decision rests on, the articles of its chain, the
-/// remedy from the submissions the law allows against it, the signature with
-/// the mandate.
+/// What a screen can fill a part with from the record and the law, where
+/// the text layer leaves it open: the provision from the article the
+/// decision rests on, the articles of its chain, the remedies the server
+/// derived (`Stand.rechtsmiddelen`), the sender with its mandate from the
+/// text layer. These are what the screen knows how to build, not what any
+/// law requires; that is the message layer's ([`crate::berichtlaag`]).
 pub const WET: [&str; 4] = ["grondslag", "keten", "rechtsmiddelen", "ondertekening"];
-
-/// The channels a message goes out by, with the articles that govern them:
-/// by e-mail after a declaration of reachability (Awb 2:8), placed in a
-/// portal with a notice (2:8 with 2:10), or on paper (3:41).
-pub const KANALEN: [(&str, &[&str]); 3] = [
-    ("email", &["Awb 2:8"]),
-    ("portaal", &["Awb 2:8", "Awb 2:10"]),
-    ("papier", &["Awb 3:41"]),
-];
-
-/// The patterns of the generic Awb layer a kind of message follows, with
-/// per pattern the places the law requires and the article that requires
-/// each. A kind of message of a pattern has a part in each of them, with
-/// `vereist_door`; what it leaves empty, the screen shows as missing.
-pub const PATRONEN: [(&str, &[(&str, &str)]); 6] = [
-    (
-        "beschikking",
-        &[
-            ("dictum", "Awb 1:3"),
-            ("grondslag", "Awb 3:47"),
-            ("motivering", "Awb 3:46"),
-            ("ondertekening", "Awb 10:10"),
-            ("rechtsmiddelen", "Awb 3:45"),
-        ],
-    ),
-    (
-        "beslissing_op_bezwaar",
-        &[
-            ("dictum", "Awb 7:11"),
-            ("motivering", "Awb 7:12"),
-            ("ondertekening", "Awb 10:10"),
-            ("rechtsmiddelen", "Awb 3:45"),
-        ],
-    ),
-    (
-        "buitenbehandelingstelling",
-        &[
-            ("dictum", "Awb 4:5"),
-            ("motivering", "Awb 3:46"),
-            ("ondertekening", "Awb 10:10"),
-            ("rechtsmiddelen", "Awb 3:45"),
-        ],
-    ),
-    ("ontvangstbevestiging", &[("dictum", "Awb 2:17")]),
-    (
-        "herstelverzoek",
-        &[("dictum", "Awb 4:5"), ("specificatie", "Awb 4:5")],
-    ),
-    ("mededeling", &[]),
-];
 
 /// The message spec with its text layer, as the forms carry it
 /// (`berichten` in `GET /api/formulier`). The spec is passed on as written,
@@ -144,12 +98,24 @@ pub struct Berichtenspec {
     /// each message of that kind.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub meldingen: Vec<String>,
+    /// Per channel, the articles of the message layer that govern it.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub kanalen: BTreeMap<String, Vec<String>>,
+    /// Per legal character, the kind of message a decision of it gets when
+    /// no kind of the spec binds it (the message layer's `standaard`).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub standaardsoorten: BTreeMap<String, Value>,
+    /// The message layer itself, for the check of its references against
+    /// the corpus of a case.
+    #[serde(skip)]
+    pub laag: Option<Berichtlaag>,
 }
 
 impl Berichtenspec {
-    /// Whether the source has a message spec.
+    /// Whether the source has neither a message spec nor a default kind of
+    /// message.
     pub fn is_empty(&self) -> bool {
-        self.berichtsoorten.is_empty()
+        self.berichtsoorten.is_empty() && self.standaardsoorten.is_empty()
     }
 
     /// Per condition under which the law revokes a record (the `when` of
@@ -258,7 +224,6 @@ struct Vastlegging {
 struct Deel {
     id: String,
     plek: String,
-    vereist_door: Option<String>,
     #[serde(default)]
     bron: Bron,
     als: Option<String>,
@@ -364,7 +329,7 @@ struct Invariant {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Kanaal {
-    /// A channel the authority always uses ([`KANALEN`]).
+    /// A channel the authority always uses (`kanalen` of the message layer).
     vast: Option<String>,
     /// A key whose value names the channel.
     sleutel: Option<String>,
@@ -398,18 +363,29 @@ pub const BRONSOORTEN: [&str; 8] = [
 /// The tests a condition may make of a value.
 pub const TOETSEN: [&str; 5] = ["is", "gelijk", "groter_dan", "gevuld", "niet_gevuld"];
 
-/// The message spec in `spec`, with the text layer in `teksten`.
+/// The message spec in `spec`, with the text layer in `teksten` and the
+/// message layer `laag`. Without a spec, only what the message layer gives
+/// a decision of each legal character.
 ///
 /// # Errors
 ///
 /// When either is no YAML of its form, or the spec refuses as the module
 /// says: a kind of message without a valid record, pattern or template, a
-/// part in no place or with an unknown element, a required part absent, a
-/// key without a source or with an unknown one, an invariant that names
-/// what is not there.
-pub fn lees(spec: &str, teksten: Option<&str>) -> Result<Berichtenspec, String> {
-    let ruw: serde_yaml_ng::Value =
-        serde_yaml_ng::from_str(spec).map_err(|e| format!("the message spec: {e}"))?;
+/// part in no place or with an unknown element, a place the pattern
+/// requires without a part, a key without a source or with an unknown one,
+/// an invariant that names what is not there; or a spec without a message
+/// layer to read its patterns in.
+pub fn lees(
+    spec: Option<&str>,
+    teksten: Option<&str>,
+    laag: Option<Berichtlaag>,
+) -> Result<Berichtenspec, String> {
+    let ruw: serde_yaml_ng::Value = match spec {
+        Some(spec) => {
+            serde_yaml_ng::from_str(spec).map_err(|e| format!("the message spec: {e}"))?
+        }
+        None => serde_yaml_ng::from_str("berichtsoorten: []").map_err(|e| e.to_string())?,
+    };
     let gelezen: Spec =
         serde_yaml_ng::from_value(ruw.clone()).map_err(|e| format!("the message spec: {e}"))?;
     let tekstlaag: Option<serde_yaml_ng::Value> = teksten
@@ -461,7 +437,13 @@ pub fn lees(spec: &str, teksten: Option<&str>) -> Result<Berichtenspec, String> 
                 s.id
             ));
         }
-        controleer(s, &sjablonen, &zinnen, &bijlagen, &mut meldingen)?;
+        let laag = laag.as_ref().ok_or_else(|| {
+            format!(
+                "the message spec: kind '{}' follows the pattern '{}', and the source has no message layer (`berichtlaag`) that says what it requires",
+                s.id, s.patroon
+            )
+        })?;
+        controleer(s, laag, &sjablonen, &zinnen, &bijlagen, &mut meldingen)?;
     }
     let berichtsoorten = ruw
         .get("berichtsoorten")
@@ -469,11 +451,28 @@ pub fn lees(spec: &str, teksten: Option<&str>) -> Result<Berichtenspec, String> 
         .map(|v| v.iter().map(naar_json).collect::<Result<Vec<_>, _>>())
         .transpose()?
         .unwrap_or_default();
+    let berichtsoorten = match &laag {
+        Some(l) => berichtsoorten
+            .into_iter()
+            .map(|s| l.soort_met_eisen(s))
+            .collect(),
+        None => berichtsoorten,
+    };
     Ok(Berichtenspec {
         verzending: ruw.get("verzending").map(naar_json).transpose()?,
         berichtsoorten,
         tekstlaag: tekstlaag.as_ref().map(naar_json).transpose()?,
         meldingen,
+        kanalen: laag
+            .as_ref()
+            .map(Berichtlaag::kanaalgronden)
+            .unwrap_or_default(),
+        standaardsoorten: laag
+            .as_ref()
+            .map(Berichtlaag::standaardsoorten)
+            .transpose()?
+            .unwrap_or_default(),
+        laag,
     })
 }
 
@@ -566,6 +565,7 @@ pub fn sleutels_in(tekst: &str) -> BTreeSet<String> {
 
 fn controleer(
     s: &Soort,
+    laag: &Berichtlaag,
     sjablonen: &Sjablonen,
     zinnen: &BTreeMap<String, BTreeSet<String>>,
     bijlagen: &BTreeMap<String, BTreeSet<String>>,
@@ -616,13 +616,13 @@ fn controleer(
         }
         bron_van(als).map_err(|e| format!("{waar}: `vastlegging.als` {e}"))?;
     }
-    let Some((_, vereist)) = PATRONEN.iter().find(|(p, _)| *p == s.patroon) else {
+    let Some(vereist) = laag.plekken(&s.patroon) else {
         return Err(format!(
             "{waar} follows the pattern '{}', which is none of {}",
             s.patroon,
-            PATRONEN
-                .iter()
-                .map(|(p, _)| *p)
+            laag.patronen
+                .keys()
+                .map(String::as_str)
                 .collect::<Vec<_>>()
                 .join(", ")
         ));
@@ -735,15 +735,17 @@ fn controleer(
             }
         }
     }
-    // The places the pattern requires each have a part that says so.
-    for (plek, artikel) in *vereist {
-        if !s
-            .delen
-            .iter()
-            .any(|d| d.plek == *plek && d.vereist_door.is_some())
-        {
+    // Every place of the pattern has a part.
+    for (plek, eis) in vereist {
+        if !s.delen.iter().any(|d| d.plek == *plek) {
+            let waarom = eis
+                .vereist_door
+                .as_ref()
+                .map(|v| v.artikel.clone())
+                .or_else(|| eis.volgt_uit.clone())
+                .unwrap_or_default();
             return Err(format!(
-                "{waar}: the pattern '{}' requires a part in '{plek}' ({artikel}), with `vereist_door`",
+                "{waar}: the pattern '{}' has a part in '{plek}' ({waarom})",
                 s.patroon
             ));
         }
@@ -843,7 +845,7 @@ fn controleer(
         }
     }
     if let Some(k) = &s.kanaal {
-        let kanaal = |c: &str| KANALEN.iter().any(|(k, _)| *k == c);
+        let kanaal = |c: &str| laag.kanalen.contains_key(c);
         match (&k.vast, &k.sleutel) {
             (Some(c), None) if kanaal(c) => {}
             (None, Some(n))
@@ -851,9 +853,9 @@ fn controleer(
             _ => {
                 return Err(format!(
                     "{waar}: the channel is `vast` (one of {}) or a `sleutel` with `waarden` to those",
-                    KANALEN
-                        .iter()
-                        .map(|(k, _)| *k)
+                    laag.kanalen
+                        .keys()
+                        .map(String::as_str)
                         .collect::<Vec<_>>()
                         .join(", ")
                 ));
@@ -944,6 +946,25 @@ fn voorwaarde(v: &serde_yaml_ng::Value, bekend: &dyn Fn(&str) -> bool) -> Result
 mod tests {
     use super::*;
 
+    const LAAG: &str = "
+patronen:
+  beschikking:
+    dictum: {volgt_uit: de beslissing zelf}
+    grondslag: {vereist_door: {artikel: 'awb#3:47', uitvoer: grondslag_zo_mogelijk_vermelden}}
+    motivering: {vereist_door: {artikel: 'awb#3:47', uitvoer: motivering_vermelden}}
+    ondertekening: {volgt_uit: de afzender}
+    rechtsmiddelen: {vereist_door: {artikel: 'awb#3:45', uitvoer: rechtsmiddelen_vermelden}, als: rechtsmiddel_open}
+kanalen:
+  portaal: {grond: ['awb#2:8', 'awb#2:10']}
+  papier: {grond: ['awb#3:41']}
+";
+
+    /// The spec `spec` with the text layer `teksten` and the message layer
+    /// of these tests.
+    fn lees_met_laag(spec: &str, teksten: Option<&str>) -> Result<Berichtenspec, String> {
+        lees(Some(spec), teksten, Some(Berichtlaag::lees(LAAG)?))
+    }
+
     const TEKSTEN: &str = "
 afzender: {organisatie: Het college}
 sjablonen:
@@ -981,16 +1002,16 @@ berichtsoorten:
 
     const DELEN: &str = "
       - {id: inleiding, plek: inleiding, bron: {tekst: ['']}}
-      - {id: dictum, plek: dictum, vereist_door: 'Awb 1:3', bron: {tekst: [Besluit]}, nldd: nldd-box}
-      - {id: grondslag, plek: grondslag, vereist_door: 'Awb 3:47', bron: {wet: grondslag}}
-      - {id: motivering, plek: motivering, vereist_door: 'Awb 3:46', bron: {wet: keten}}
+      - {id: dictum, plek: dictum, bron: {tekst: [Besluit]}, nldd: nldd-box}
+      - {id: grondslag, plek: grondslag, bron: {wet: grondslag}}
+      - {id: motivering, plek: motivering, bron: {wet: keten}}
       - {id: specificatie, plek: specificatie, als: toekenning, bron: {tabel: {rijen: [deel_a, deel_b], totaal: bedrag}}, nldd: nldd-table}
-      - {id: ondertekening, plek: ondertekening, vereist_door: 'Awb 10:10', bron: {wet: ondertekening}}
-      - {id: rechtsmiddelen, plek: rechtsmiddelen, vereist_door: 'Awb 3:45', bron: {tekst: [Bezwaar], wet: rechtsmiddelen}, nldd: nldd-box}";
+      - {id: ondertekening, plek: ondertekening, bron: {wet: ondertekening}}
+      - {id: rechtsmiddelen, plek: rechtsmiddelen, bron: {tekst: [Bezwaar], wet: rechtsmiddelen}, nldd: nldd-box}";
 
     #[test]
     fn a_spec_with_its_text_layer_reads_and_passes_on_as_written() {
-        let s = lees(
+        let s = lees_met_laag(
             &spec(
                 DELEN,
                 "    invarianten:
@@ -1020,14 +1041,14 @@ berichtsoorten:
             "bron: {tekst: [Bezwaar], wet: rechtsmiddelen}",
             "bron: {wet: rechtsmiddelen}",
         );
-        let s = lees(&spec(&zonder_bezwaar, ""), Some(TEKSTEN)).unwrap();
+        let s = lees_met_laag(&spec(&zonder_bezwaar, ""), Some(TEKSTEN)).unwrap();
         assert_eq!(s.meldingen.len(), 1);
         assert!(s.meldingen[0].contains("'Bezwaar'"), "{:?}", s.meldingen);
         // A paragraph no part takes needs no source for its keys: nothing reads them.
         let zonder_besluit = DELEN.replace("bron: {tekst: [Besluit]}", "bron: {}");
         let zonder_bron = spec(&zonder_besluit, "")
             .replace("      bedrag: {uitkomst: bedrag, vorm: bedrag}\n", "");
-        let s = lees(
+        let s = lees_met_laag(
             &zonder_bron.replace(
                 "rijen: [deel_a, deel_b], totaal: bedrag",
                 "rijen: [deel_a, deel_b]",
@@ -1045,11 +1066,18 @@ berichtsoorten:
 
     #[test]
     fn what_would_lose_a_part_or_a_key_is_refused() {
-        let fout = |delen: &str, extra: &str| lees(&spec(delen, extra), Some(TEKSTEN)).unwrap_err();
+        let fout = |delen: &str, extra: &str| {
+            lees_met_laag(&spec(delen, extra), Some(TEKSTEN)).unwrap_err()
+        };
         // A required part of the pattern is absent.
-        let e = fout(&DELEN.replace("vereist_door: 'Awb 3:45', ", ""), "");
+        let zonder: String = DELEN
+            .lines()
+            .filter(|l| !l.contains("id: rechtsmiddelen"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let e = fout(&zonder, "");
         assert!(
-            e.contains("requires a part in 'rechtsmiddelen' (Awb 3:45)"),
+            e.contains("has a part in 'rechtsmiddelen' (awb#3:45)"),
             "{e}"
         );
         // A place no message has, an element the screen does not know.
@@ -1061,7 +1089,7 @@ berichtsoorten:
         );
         assert!(e.contains("does not know"), "{e}");
         // A key of the template without a source.
-        let e = lees(
+        let e = lees_met_laag(
             &spec(DELEN, "").replace("      jaar: {veld: jaar}\n", ""),
             Some(TEKSTEN),
         )
@@ -1074,20 +1102,20 @@ berichtsoorten:
         );
         assert!(e.contains("no part with a table"), "{e}");
         // A source of an unknown kind; two sources.
-        let e = lees(
+        let e = lees_met_laag(
             &spec(DELEN, "").replace("{veld: jaar}", "{tabblad: jaar}"),
             Some(TEKSTEN),
         )
         .unwrap_err();
         assert!(e.contains("has 0 sources"), "{e}");
         // A fact message without its fact, a template not in the text layer.
-        let e = lees(
+        let e = lees_met_laag(
             &spec(DELEN, "").replace("rol: besluit", "rol: vastlegging"),
             Some(TEKSTEN),
         )
         .unwrap_err();
         assert!(e.contains("names none (`feit`)"), "{e}");
-        let e = lees(
+        let e = lees_met_laag(
             &spec(DELEN, "").replace("sjabloon: besluit", "sjabloon: brief"),
             Some(TEKSTEN),
         )
@@ -1113,27 +1141,28 @@ berichtsoorten:
             "      deel_a: {keten: a}\n",
             &format!("{extra}\n      deel_a: {{keten: a}}\n"),
         );
-        let s = lees(&met, Some(&teksten)).unwrap();
+        let s = lees_met_laag(&met, Some(&teksten)).unwrap();
         assert_eq!(
             s.berichtsoorten[0]["delen"][7]["bron"]["bijlage"]["labels"],
             "per_deel"
         );
         // A text of the annex the text layer has not, and a row key without a source, are refused.
-        let e = lees(
+        let e = lees_met_laag(
             &met,
             Some(&teksten.replace("totaal: Totaal", "eind: Totaal")),
         )
         .unwrap_err();
         assert!(e.contains("names the text 'totaal'"), "{e}");
-        let e = lees(&met.replace(extra, ""), Some(&teksten)).unwrap_err();
+        let e = lees_met_laag(&met.replace(extra, ""), Some(&teksten)).unwrap_err();
         assert!(e.contains("reads 'regels', a key without a source"), "{e}");
         // Rows the spec builds from keys: each key needs a source too.
         let uit = met.replace(
             "rijen: regels",
             "rijen: [{als: toekenning, velden: {deel: jaar, bedrag: bedrag}}]",
         );
-        lees(&uit, Some(&teksten)).unwrap();
-        let e = lees(&uit.replace("deel: jaar", "deel: onbekend"), Some(&teksten)).unwrap_err();
+        lees_met_laag(&uit, Some(&teksten)).unwrap();
+        let e = lees_met_laag(&uit.replace("deel: jaar", "deel: onbekend"), Some(&teksten))
+            .unwrap_err();
         assert!(e.contains("'onbekend', a key without a source"), "{e}");
     }
 
@@ -1143,12 +1172,12 @@ berichtsoorten:
             "verzending: {{feit: 'w#2#bericht_verzonden', doorsturen: 'w#2#bericht_doorgestuurd'}}\n{}",
             spec(DELEN, "")
         );
-        let s = lees(&met, Some(TEKSTEN)).unwrap();
+        let s = lees_met_laag(&met, Some(TEKSTEN)).unwrap();
         assert_eq!(
             s.verzending.as_ref().unwrap()["feit"],
             "w#2#bericht_verzonden"
         );
-        let e = lees(
+        let e = lees_met_laag(
             &met.replace("w#2#bericht_verzonden", "bericht_verzonden"),
             Some(TEKSTEN),
         )

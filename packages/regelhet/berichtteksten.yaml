@@ -46,6 +46,34 @@ bijlagen:
     kop_geldig: Geldig tot en met
     cel_geldig: '{geldig_tot}'
 
+# De kop van een deel waarvoor het sjabloon en de berichtenspec geen kop
+# geven, per plek.
+koppen:
+  dictum: Ons besluit
+  grondslag: Grondslag
+  motivering: Waarom wij zo besluiten
+  onderbouwing: Waar wij van uitgingen
+  specificatie: Specificatie
+  rechtsmiddelen: Bent u het niet eens met dit besluit?
+  bijlage: Bijlage
+
+# Hoe het bericht het kanaal noemt waarlangs het de burger bereikt.
+kanalen:
+  email: Per e-mail
+  portaal: In het portaal, met een kennisgeving
+  papier: Op papier
+
+# De zin over bezwaar en beroep in een deel `rechtsmiddelen` dat geen alinea
+# uit het sjabloon heeft: wat openstaat, zoals de server het uit de wet
+# afleidt, met de laatste dag als het besluit die geeft. {soort} en {cel}
+# zijn een rechtsmiddel en wie erop beslist; {middelen} zijn ze allemaal,
+# met `of` ertussen; {einde} is de laatste dag.
+rechtsmiddelen:
+  middel: '{soort} indienen bij {cel}'
+  tussen: ' of '
+  zonder_termijn: U kunt {middelen}.
+  met_termijn: U kunt tot en met {einde} {middelen}.
+
 # Hoe een bericht en een scherm een herroepen besluit noemen, per voorwaarde
 # waaronder de wet het herroept (de `when` van het effect in het regelwerk):
 # de beslissing op bezwaar herroept het (Awb 7:11, tweede lid), de ontvangen
