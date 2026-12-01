@@ -47,11 +47,12 @@ if [ -n "$vlam_base" ] && [ -n "$VLAM_API_KEY" ]; then
     // The output limit opencode sends as max_tokens on every call. Asking for
     // it here shows on each deploy whether VLAM accepts it; the answer itself
     // stays short.
-    // Falls back to a small value, with a note, when the config does not name
-    // the model's limit, so the other checks still run.
+    // Without a limit (0 or absent) opencode sends its own ceiling: this
+    // variable, or else OUTPUT_TOKEN_MAX, which is 32000 in 1.19.5. Check that
+    // number when upgrading opencode.
+    const ceiling = Number(process.env.OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX) || 32000;
     const configured = config.provider?.vlam?.models?.[model]?.limit?.output;
-    const maxOutput = configured ?? 20;
-    if (configured === undefined) console.error('VLAM check: no limit.output for ' + model + ' in opencode.json');
+    const maxOutput = Math.min(configured || ceiling, ceiling);
     const headers = {
       Authorization: 'Bearer ' + process.env.VLAM_API_KEY,
       'Content-Type': 'application/json',
