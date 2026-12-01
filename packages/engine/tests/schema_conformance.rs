@@ -260,8 +260,8 @@ fn tier_a_corpus_differential() {
     // The corpus of the chronolexografie PoC holds its own regulation and
     // the cells with their reductions; a cell's identity (cel.yaml) and a
     // case file have no `$schema` and are skipped. The fictional regelwerken
-    // of the engine-conformance bucket are no corpus, but they use the newest
-    // constructs of the language, so they are checked here too.
+    // of the engine-conformance bucket are not part of the corpus, but they
+    // use the newest constructs of the language, so they are checked here too.
     let corpus = [
         root.join("corpus/regulation"),
         root.join("packages/poc-chronolexografie/corpus"),

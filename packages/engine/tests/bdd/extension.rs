@@ -44,7 +44,9 @@ pub fn load(service: &mut LawExecutionService, feature: Option<&Path>) {
 /// The directory of bucket B, where `discovery::collect_feature_paths` finds
 /// its features.
 fn conformance_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bdd/conformance")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(crate::discovery::CONFORMANCE_DIR)
 }
 
 /// Whether `path` lies under `dir`, compared after resolving both, since the

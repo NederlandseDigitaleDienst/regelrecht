@@ -33,7 +33,7 @@ Feature: Multi-output evaluation
     Then the execution succeeds
     Then output "minister_is_bevoegd" is true
     Then output "minister_is_bevoegd" has direct provenance
-    # The hooks of the general act fire on BESCHIKKING — their outputs are causally entailed
+    # The hooks of the general act fire on BESCHIKKING; their outputs are causally entailed
     Then output "motivering_vereist" is true
     Then output "motivering_vereist" has reactive provenance
     Then output "termijn_weken" equals 4

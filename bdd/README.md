@@ -43,7 +43,7 @@ Both buckets use the same grammar and generated bindings; they differ only in
   scenario). `# NB:` annotations are preserved. Tier `core` only.
 - **Bucket B — engine conformance**: `bdd/conformance/*.feature`. Proves an
   engine speaks the whole language (incl. `notes`, `untranslatable`,
-  `provenance` tiers) against synthetic `test_*` laws in
+  `provenance` tiers) against the fictional `test_*` ruleworks in
   `bdd/conformance/fixtures/regulation`, loaded without the corpus. It is
   deterministic, because it tests the engine, not a real law.
 

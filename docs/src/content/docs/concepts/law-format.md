@@ -308,7 +308,7 @@ The Regeling standaardpremie then declares under `implements` that it fills this
 
 A `machine_readable` section can hold more than a calculation. `hooks` let an article react to a decision another law produces, `overrides` let a special provision set aside a general one, and `markings` record where the logic could not follow the text exactly. Each has its own concept page: [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution) and [Markings](/concepts/markings).
 
-The examples on this page are written to schema v0.5.x, because the corpus is. Schema v0.7.0 added `markings` (the new name for `untranslatables`), `declares`, `placement` and `voids`, and no corpus law uses any of them yet: most laws are on v0.5.x and still carry `untranslatables`. Read the [Schema Reference](/reference/schema) for the v0.7.0 fields; do not look for them in the corpus.
+The examples on this page are written to schema v0.5.x, which most of the corpus uses. Schema v0.7.0 added `markings` (the new name for `untranslatables`), `declares`, `placement` and `voids`. No corpus law uses them yet, including the few versions on v0.8.x. Read the [Schema Reference](/reference/schema) for the v0.7.0 fields; do not look for them in the corpus.
 
 ## Corpus contents
 

@@ -5,7 +5,7 @@ Feature: Collection operations
   So that a legal threshold stays in the law instead of in the data source
 
   # Exercises RFC-016: FOREACH with filter, combine, dot notation and nesting.
-  # Driven against the test law corpus/regulation/nl/wet/test_collections.
+  # Driven against the fictional rulework bdd/conformance/fixtures/regulation/nl/wet/test_collections.
   #
   # Every outcome is reduced to a scalar. That is deliberate: the assertion
   # vocabulary has no step for an array, and adding one would oblige every

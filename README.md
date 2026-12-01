@@ -57,8 +57,9 @@ Machine-readable Dutch law execution. regelrecht takes legal texts, encodes them
 
 `corpus/regulation/` in this repo holds a couple of dozen laws: the ones the
 BDD scenarios run against. The fictional `test_*` ruleworks of the
-conformance suite sit beside it, in `bdd/conformance/fixtures/`. The harvested body of Dutch legislation is far too large to
-carry here and lives in its own repository:
+conformance suite sit elsewhere, in `bdd/conformance/fixtures/`. The harvested
+body of Dutch legislation is far too large to carry here and lives in its own
+repository:
 
 **[MinBZK/regelrecht-corpus](https://github.com/MinBZK/regelrecht-corpus)** — currently some 22,000 YAML files under `regulation/nl`.
 
