@@ -492,6 +492,8 @@ impl Corpus {
             "cel_naam": c.cel_naam,
             "speeldatum": c.speeldatum,
             "uitkomst": c.uitkomst,
+            "oordelen": c.oordelen,
+            "dag_van_indienen": c.dag_van_indienen,
             "voorbeeld": c.voorbeeld,
             "begin": c.begin,
             "andere_cellen": c.andere_cellen,

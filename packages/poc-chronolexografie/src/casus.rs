@@ -60,6 +60,18 @@ pub struct Casus {
     /// kind of decision it is, not which of its outputs is the grant, and
     /// both decisions have more than one boolean output.
     pub uitkomst: String,
+    /// Per article that decides on a submission against a decision, by
+    /// `<law>#<article>`: the outputs that say whether the submission was
+    /// admissible and whether it was well founded, so a scenario can expect
+    /// `niet_ontvankelijk`, `ongegrond` or `gegrond`. The law does not mark
+    /// them, for the same reason as [`Casus::uitkomst`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub oordelen: BTreeMap<String, Oordeel>,
+    /// The fields of a submission that the form fills with the day it is
+    /// made, as a visitor writes the date on it, unless the example or the
+    /// step gives one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dag_van_indienen: Vec<String>,
     pub titel: String,
     /// The cell's name as the visitor reads it.
     pub cel_naam: String,
@@ -683,6 +695,18 @@ pub struct BeginExecutogram {
     /// v0.8.17), such as the registration a correction corrects.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verwijst_naar: Option<String>,
+}
+
+/// Which outputs of a decision on a submission against a decision say how
+/// it went ([`Casus::oordelen`]).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Oordeel {
+    /// The output that says whether the submission was admissible.
+    pub ontvankelijk: String,
+    /// The output that says whether it was well founded: the contested
+    /// decision is revoked.
+    pub gegrond: String,
 }
 
 /// Fictional values the forms start with while the visitor follows a

@@ -496,7 +496,7 @@ impl Speler<'_> {
         let mut velden = met(&self.voorbeeld["indieningen"][artikel], &stap["invoer"]);
         let gevraagd = match &op {
             Some(op) => {
-                dagtekening(&vorm["velden"], &mut velden, datum);
+                dagtekening(&self.casus, &vorm["velden"], &mut velden, datum);
                 tegen(self.spel, &vorm["velden"], op)?
             }
             None => {
@@ -578,8 +578,11 @@ impl Speler<'_> {
             samen.extend(map(&genomen["in_de_plaats"]["nieuw_besluit"]["outputs"]));
             rij["uitvoer"] = json!(uitvoer(stap, &Value::Object(samen)));
         }
-        let kreeg = if indiening["soort"] == json!("BEZWAAR") {
-            Some(op_bezwaar(besluit))
+        let oordeel = indiening["besluit"]
+            .as_str()
+            .and_then(|a| self.casus["oordelen"].get(a));
+        let kreeg = if let Some(oordeel) = oordeel {
+            Some(oordeel_van(besluit, oordeel))
         } else {
             besluit["outputs"].get(&self.uitkomst).map(|u| {
                 if *u == json!(true) {
@@ -701,16 +704,16 @@ fn vul_leeg(velden: &Value, gegeven: &mut Map<String, Value>) -> Vec<String> {
     leeg
 }
 
-/// The field of the date of a notice of objection or appeal, which the page
-/// fills with the play date (`AanvragerTab.vue`).
-const DAGTEKENING: &str = "dagtekening_bezwaar_of_beroepschrift";
-
-/// The date of a submission against a decision whose form `velden` asks
-/// for it: in a scenario the day of the step, as the page fills it, unless
-/// the example or the step gives one.
-fn dagtekening(velden: &Value, gegeven: &mut Map<String, Value>, datum: NaiveDate) {
-    if namen(velden).iter().any(|n| n == DAGTEKENING) {
-        gegeven.entry(DAGTEKENING).or_insert(json!(datum));
+/// The fields of a submission whose form `velden` asks for them that the
+/// case fills with the day it is made (`dag_van_indienen`): in a scenario
+/// the day of the step, as the page fills it, unless the example or the
+/// step gives one.
+fn dagtekening(casus: &Value, velden: &Value, gegeven: &mut Map<String, Value>, datum: NaiveDate) {
+    let gevraagd = namen(velden);
+    for veld in casus["dag_van_indienen"].as_array().into_iter().flatten() {
+        if let Some(veld) = veld.as_str().filter(|v| gevraagd.iter().any(|n| n == v)) {
+            gegeven.entry(veld.to_string()).or_insert(json!(datum));
+        }
     }
 }
 
@@ -850,13 +853,15 @@ fn uitvoer_wijkt_af(rij: &Value) -> Option<String> {
     )
 }
 
-/// The outcome of a decision on an objection as a step writes it, from the
-/// outputs of Awb 7:11 (`gegrond`, `ongegrond`, `niet_ontvankelijk`).
-fn op_bezwaar(beslissing: &Value) -> &'static str {
+/// The outcome of a decision on a submission against a decision as a step
+/// writes it (`gegrond`, `ongegrond`, `niet_ontvankelijk`), from the outputs
+/// the case names for its article ([`Casus::oordelen`]).
+fn oordeel_van(beslissing: &Value, oordeel: &Value) -> &'static str {
     let uit = &beslissing["outputs"];
-    if uit["bezwaar_ontvankelijk"] == json!(false) {
+    let waar = |k: &str| oordeel[k].as_str().map(|o| uit[o].clone());
+    if waar("ontvankelijk") == Some(json!(false)) {
         "niet_ontvankelijk"
-    } else if uit["bestreden_besluit_herroepen"] == json!(true) {
+    } else if waar("gegrond") == Some(json!(true)) {
         "gegrond"
     } else {
         "ongegrond"

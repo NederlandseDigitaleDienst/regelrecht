@@ -24,12 +24,11 @@ const soortVan = (casus, artikel) =>
   casus?.indieningen?.find((i) => i.artikel === artikel)?.soort ??
   (artikel && artikel === casus?.artikel ? 'AANVRAAG' : null);
 
-// Per soort van een indiening: de Awb-stap die haar indient.
+// Per soort van een indiening, zoals het schema de soorten noemt
+// (`SUBMISSION_KINDS`): het formulier van deze pagina dat haar indient. De
+// pagina heeft vaste formulieren; welke soort een indiening is, zegt de wet.
 const INDIENEN = { AANVRAAG: 'aanvraag', BEZWAAR: 'bezwaar', BEROEP: 'beroep' };
-// Per Awb-stap van een besluit: de soort van de indiening die het in de
-// keten van deze pagina bestrijdt.
-const TEGEN = { besluit: 'BEZWAAR', beslissing_op_bezwaar: 'BEROEP' };
-// Per Awb-stap van een indiening: de Awb-stap die erop beslist.
+// Per formulier van een indiening: het formulier dat erop beslist.
 const BESLISSEN = { aanvraag: 'besluit', bezwaar: 'beslissing_op_bezwaar', beroep: 'uitspraak' };
 
 /**
@@ -41,17 +40,13 @@ const BESLISSEN = { aanvraag: 'besluit', bezwaar: 'beslissing_op_bezwaar', beroe
  * op een bezwaar ná een afschrift van de uitspraak (`na`) is het opnieuw
  * beslissen. Null voor een stap die geen Awb-stap van deze pagina is.
  *
- * Zonder `casus.indieningen` (de YAML zoals het keuzescherm haar leest,
- * voordat het spel de casus heeft geladen) volgt de soort uit de keten van
- * deze pagina: een indiening tegen een besluit op een aanvraag is een
- * bezwaar, een tegen een beslissing op bezwaar een beroep.
+ * Het keuzescherm leest de casus voordat het spel haar laadt; het geeft
+ * `casus.indieningen` mee uit de regelwerken zelf ([`indieningenUitWet`]).
  */
 export function awbStap(stap, eerder, casus) {
   switch (stap.stap) {
-    case 'indienen': {
-      const keten = casus?.indieningen ? null : TEGEN[eerder[stap.verwijst_naar]];
-      return INDIENEN[soortVan(casus, stap.artikel) ?? keten] ?? null;
-    }
+    case 'indienen':
+      return INDIENEN[soortVan(casus, stap.artikel)] ?? null;
     case 'beslissen': {
       const op = BESLISSEN[eerder[stap.verwijst_naar]] ?? null;
       return op === 'beslissing_op_bezwaar' && stap.na ? 'opnieuw_beslissen' : op;
@@ -93,4 +88,25 @@ export function voorbeeldVan(casus, soort) {
     default:
       return null;
   }
+}
+
+/**
+ * De indieningen die de regelwerken `wetten` vestigen (elk een regelwerk
+ * zoals zijn YAML het geeft), zoals het spel ze uit de wet afleidt: per
+ * artikel dat een indiening voortbrengt (`produces` met een soort van het
+ * schema) het artikel, de soort en het artikel waarop het om een besluit
+ * vraagt. Voor het keuzescherm, dat de casus leest voordat het spel haar
+ * laadt.
+ */
+export function indieningenUitWet(wetten) {
+  const soorten = Object.keys(INDIENEN);
+  return wetten.flatMap((wet) =>
+    (wet?.articles ?? []).flatMap((a) => {
+      const produces = a.machine_readable?.execution?.produces;
+      const items = Array.isArray(produces) ? produces : produces ? [produces] : [];
+      return items
+        .filter((p) => soorten.includes(p.type))
+        .map((p) => ({ artikel: `${wet.$id}#${a.number}`, soort: p.type, besluit: p.requests ?? `${wet.$id}#${a.number}` }));
+    }),
+  );
 }

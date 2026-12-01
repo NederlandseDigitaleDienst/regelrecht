@@ -28,6 +28,16 @@ corpus:
 # merkt die niet aan: decision_type TOEKENNING zegt wat voor besluit het is,
 # niet welke van zijn uitvoer de toewijzing is.
 uitkomst: bedrijfsparkeervergunning_verleend
+# Welke uitvoer van de beslissing op bezwaar zegt of het bezwaar ontvankelijk
+# en gegrond was (Awb 7:11): de wet merkt ze niet aan, net als `uitkomst`.
+oordelen:
+  algemene_wet_bestuursrecht#7:11:
+    ontvankelijk: bezwaar_ontvankelijk
+    gegrond: bestreden_besluit_herroepen
+# De dagtekening van een bezwaar- of beroepschrift (Awb 6:5, eerste lid,
+# onder b): het formulier vult haar met de dag waarop het wordt ingediend.
+dag_van_indienen:
+  - dagtekening_bezwaar_of_beroepschrift
 
 # Wat de bezoeker leest.
 titel: Bedrijfsparkeervergunning
