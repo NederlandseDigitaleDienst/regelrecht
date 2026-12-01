@@ -15,6 +15,42 @@ pub struct SourceIndexFailure {
     pub error: String,
 }
 
+/// The laws of one GitHub source that did not make it into the map.
+#[cfg(feature = "github")]
+struct BodiesOutcome {
+    /// Laws whose file could not be fetched.
+    unfetched: Vec<String>,
+    /// Why the map refused a law (two sources at equal priority).
+    refused: Vec<String>,
+}
+
+#[cfg(feature = "github")]
+impl BodiesOutcome {
+    /// What is missing, or `None` when every law made it.
+    fn incomplete(&self) -> Option<String> {
+        if let Some(law_id) = self.unfetched.first() {
+            let count = self.unfetched.len();
+            return Some(format!(
+                "{count} law file(s) could not be fetched, such as that of '{law_id}'"
+            ));
+        }
+        self.refused.first().cloned()
+    }
+}
+
+/// What [`CorpusRegistry::load_bodies`] loaded, and what it could not.
+#[cfg(feature = "github")]
+#[derive(Debug)]
+pub struct LoadedBodies {
+    pub source_map: SourceMap,
+    /// The local and `load_all` sources that did not load completely.
+    pub failures: Vec<SourceIndexFailure>,
+    /// The laws of which a source may have a body that could not be fetched.
+    /// Another source can still have supplied one. A body that was fetched
+    /// but belongs to another `$id` is not in here: nothing failed.
+    pub unfetched: std::collections::HashSet<String>,
+}
+
 /// Per-call token override for the index scan of exactly **one** source.
 ///
 /// Carries the acting user's personal GitHub token into the enumeration of
@@ -138,7 +174,7 @@ impl CorpusRegistry {
     /// Load all local sources into a SourceMap.
     ///
     /// GitHub sources are skipped — use [`index_all_sources_async`] or
-    /// [`load_favorites_async`] to include them.
+    /// [`load_bodies`] to include them.
     ///
     /// `today` is the date a law's versions are collapsed against; see
     /// [`SourceMap::new`] for why it is passed in rather than read off a clock.
@@ -175,89 +211,82 @@ impl CorpusRegistry {
     /// Load local sources + only the specified laws from GitHub sources.
     ///
     /// Uses the Trees API (1 call per GitHub source) to discover paths,
-    /// then fetches only the files matching `law_ids`. This keeps startup
+    /// then fetches only the files matching `law_ids`. This keeps the load
     /// fast and avoids burning rate limits on thousands of unused files.
     /// A source marked `load_all` is the exception: it is small by design,
     /// so every law in it is fetched.
     ///
-    /// # Errors
+    /// Each source loads on its own: one that fails does not stop the
+    /// others. A local or `load_all` source that did not load completely is
+    /// in [`LoadedBodies::failures`]. Any other source is not, because
+    /// [`Self::index_github_sources_into`] still holds its laws by path and
+    /// reports it when it cannot be listed.
     ///
-    /// When the GitHub client cannot be built, a local source or a fetched
-    /// file does not load, a token lookup fails, or a fetch fails.
+    /// The version in force is current, whichever source supplies it (see
+    /// [`SourceMap::prefer_version_in_force`]). That is set before anything
+    /// is loaded, so a law refused for a conflict between two sources is
+    /// left out rather than kept as a version.
     #[cfg(feature = "github")]
-    pub async fn load_favorites_async(
+    pub async fn load_bodies(
         &self,
         law_ids: &std::collections::HashSet<String>,
         github_settings: &crate::GithubSettings,
         today: &str,
-    ) -> Result<SourceMap> {
+    ) -> LoadedBodies {
         let mut map = SourceMap::new(today);
-        let client = github_settings.client()?;
-
-        // Determine which law_ids are NOT already covered by local sources,
-        // so we only fetch what's missing from GitHub.
+        map.prefer_version_in_force();
+        let mut failed = Vec::new();
+        let mut unfetched = std::collections::HashSet::new();
         for source in &self.sources {
-            if let SourceType::Local { .. } = &source.source_type {
-                map.load_source(source)?;
+            if let SourceType::Local { .. } = &source.source_type
+                && let Err(e) = map.load_source(source)
+            {
+                tracing::warn!(source_id = %source.id, error = %e, "failed to load local source");
+                failed.push(SourceIndexFailure {
+                    source_id: source.id.clone(),
+                    error: e.to_string(),
+                });
             }
         }
-        let local_ids: std::collections::HashSet<String> =
-            map.laws().map(|l| l.law_id.clone()).collect();
-        let missing: std::collections::HashSet<String> =
-            law_ids.difference(&local_ids).cloned().collect();
-        let any_load_all = self
-            .sources
+
+        // Only fetch what the local sources do not already provide.
+        let missing: std::collections::HashSet<String> = law_ids
             .iter()
-            .any(|s| s.load_all && matches!(s.source_type, SourceType::GitHub { .. }));
-
-        if missing.is_empty() && !any_load_all {
-            tracing::info!("all favorites available locally, skipping GitHub fetch");
-            return Ok(map);
-        }
-
+            .filter(|id| map.get_law(id).is_none())
+            .cloned()
+            .collect();
         for source in &self.sources {
-            if let SourceType::GitHub { github } = &source.source_type {
-                // A `load_all` source is fetched whole; any other only for the
-                // listed laws that no local source already provides.
-                let filter = if source.load_all {
-                    None
-                } else {
-                    Some(&missing)
-                };
-                let token = github_settings
-                    .credentials()
-                    .resolve_source(source)?
-                    .into_token();
-                match crate::github::fetch_source_filtered(
-                    &client,
-                    github_settings.tree_listings(),
-                    github,
-                    token.as_deref(),
-                    filter,
-                    today,
-                )
-                .await?
-                {
-                    crate::github::FetchResult::Fetched(files) => {
-                        for file in &files {
-                            map.load_fetched_file(
-                                &file.content,
-                                &file.path,
-                                github.path.as_deref(),
-                                &source.id,
-                                &source.name,
-                                source.priority,
-                            )?;
-                        }
-                    }
-                    crate::github::FetchResult::NotModified => {}
+            let SourceType::GitHub { github } = &source.source_type else {
+                continue;
+            };
+            let filter = (!source.load_all).then_some(&missing);
+            let loaded =
+                Self::load_github_bodies(&mut map, source, github, github_settings, filter, today)
+                    .await;
+            let error = match loaded {
+                Ok(outcome) => {
+                    let error = outcome.incomplete();
+                    unfetched.extend(outcome.unfetched);
+                    error
+                }
+                // Not even listed, so any of the laws may be in there.
+                Err(e) => {
+                    unfetched.extend(filter.into_iter().flatten().cloned());
+                    Some(e.to_string())
+                }
+            };
+            if let Some(error) = error {
+                tracing::warn!(source_id = %source.id, error = %error, "failed to load law bodies");
+                if source.load_all {
+                    failed.push(SourceIndexFailure {
+                        source_id: source.id.clone(),
+                        error,
+                    });
                 }
             }
         }
 
-        // Validate scopes and log warnings
-        let warnings = crate::validation::validate_scopes(&map, &self.sources);
-        for w in &warnings {
+        for w in &crate::validation::validate_scopes(&map, &self.sources) {
             tracing::warn!(
                 law_id = %w.law_id,
                 source_id = %w.source_id,
@@ -265,8 +294,69 @@ impl CorpusRegistry {
                 w.message
             );
         }
+        LoadedBodies {
+            source_map: map,
+            failures: failed,
+            unfetched,
+        }
+    }
 
-        Ok(map)
+    /// Fetch the laws in `filter` (every law when `None`) from one GitHub
+    /// source into `map`.
+    ///
+    /// # Errors
+    ///
+    /// When the source cannot be listed. A law that cannot be fetched, or
+    /// that the map refuses, is in the [`BodiesOutcome`] and does not cost
+    /// the source its other laws.
+    #[cfg(feature = "github")]
+    async fn load_github_bodies(
+        map: &mut SourceMap,
+        source: &Source,
+        github: &crate::models::GitHubSource,
+        github_settings: &crate::GithubSettings,
+        filter: Option<&std::collections::HashSet<String>>,
+        today: &str,
+    ) -> Result<BodiesOutcome> {
+        let client = github_settings.client()?;
+        let token = github_settings
+            .credentials()
+            .resolve_source(source)?
+            .into_token();
+        let fetched = crate::github::fetch_source_filtered(
+            &client,
+            github_settings.tree_listings(),
+            github,
+            token.as_deref(),
+            filter,
+            today,
+        )
+        .await?;
+        // A fresh client has no earlier listing to be unchanged from.
+        let crate::github::FetchResult::Fetched {
+            files,
+            failed: unfetched,
+        } = fetched
+        else {
+            return Err(CorpusError::Git(
+                "GitHub reported an unchanged listing that is not held".to_string(),
+            ));
+        };
+        let mut refused = Vec::new();
+        for file in &files {
+            if let Err(e) = map.load_fetched_file(
+                &file.content,
+                &file.path,
+                github.path.as_deref(),
+                &source.id,
+                &source.name,
+                source.priority,
+            ) {
+                tracing::warn!(source_id = %source.id, path = %file.path, error = %e, "law left out");
+                refused.push(e.to_string());
+            }
+        }
+        Ok(BodiesOutcome { unfetched, refused })
     }
 
     /// Build a lightweight **index** of every law across all sources without
@@ -449,14 +539,14 @@ impl CorpusRegistry {
 impl CorpusRegistry {
     /// Add every law of each GitHub source to `map` by path only (no body),
     /// for the laws `map` does not hold yet. The editor's public library loads
-    /// the bodies of a few laws up front ([`Self::load_favorites_async`]) and
+    /// the bodies of a few laws up front ([`Self::load_bodies`]) and
     /// uses this to make the rest of each source findable; a body is fetched
     /// when someone opens the law.
     ///
     /// Skipped, so what was loaded stays as it is: a source marked `load_all`
     /// (already loaded whole), a law the same source already supplied, and a
     /// law a local source provides (a local copy hides the GitHub versions of
-    /// that law, as in [`Self::load_favorites_async`]). A law the map refuses
+    /// that law, as in [`Self::load_bodies`]). A law the map refuses
     /// (two sources at equal priority) is logged and left out rather than
     /// failing the source; call this after [`SourceMap::prefer_version_in_force`],
     /// whose insert refuses such a law before recording it as a version. Returns a [`SourceIndexFailure`] per source that

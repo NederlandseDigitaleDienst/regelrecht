@@ -1956,6 +1956,7 @@ async fn build_traject_corpus(
             backends,
             github: settings.clone(),
             index_failures,
+            loading: false,
             lazy_bodies: Default::default(),
         },
         traject_id,
@@ -2303,6 +2304,7 @@ async fn next_snapshot(old: &Arc<TrajectCorpus>, source_map: SourceMap) -> Arc<T
             // `refresh_traject_corpus`), so the refreshed snapshot has no
             // scan failures to report.
             index_failures: HashMap::new(),
+            loading: false,
             lazy_bodies: Default::default(),
         },
         traject_id: old.traject_id,
@@ -2682,6 +2684,7 @@ mod tests {
                 backends,
                 github: GithubSettings::none(),
                 index_failures: HashMap::new(),
+                loading: false,
                 lazy_bodies: Default::default(),
             },
             traject_id: Uuid::nil(),
@@ -3192,6 +3195,7 @@ mod tests {
                 backends,
                 github: GithubSettings::none(),
                 index_failures: HashMap::new(),
+                loading: false,
                 lazy_bodies: Default::default(),
             },
             traject_id: Uuid::nil(),

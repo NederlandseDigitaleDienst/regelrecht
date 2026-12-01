@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::env;
 use std::future::Future;
 use std::net::SocketAddr;
@@ -8,7 +8,6 @@ use std::sync::Arc;
 use axum::Router;
 use axum::middleware as axum_middleware;
 use axum::routing::{MethodRouter, get};
-use tokio::sync::{Mutex, RwLock};
 use tower::ServiceExt;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
@@ -18,10 +17,11 @@ use tower_sessions::SessionManagerLayer;
 use tower_sessions_memory_store::MemoryStore;
 use tower_sessions_sqlx_store::PostgresStore;
 
-use regelrecht_editor_api::state::{self, AppState, CorpusState};
+use regelrecht_corpus::{CorpusRegistry, GithubSettings};
+use regelrecht_editor_api::state::{AppState, CorpusState, GlobalCorpus};
 use regelrecht_editor_api::{
-    config, corpus_handlers, github_oauth, health, middleware, router, static_cache,
-    traject_corpus, traject_integrity,
+    config, corpus_load, github_oauth, health, middleware, router, static_cache, traject_corpus,
+    traject_integrity,
 };
 
 #[tokio::main]
@@ -70,7 +70,8 @@ async fn main() {
     // --- Corpus init ---
     let static_dir = env::var("STATIC_DIR").unwrap_or_else(|_| "static".to_string());
     let favorites = load_favorites(&static_dir);
-    let corpus_state = init_corpus().await;
+    let (registry, github) = read_corpus_config();
+    let corpus_state = CorpusState::loading(registry, github);
 
     let hostname = env::var("HOSTNAME").ok();
     let pipeline_api_url =
@@ -128,7 +129,7 @@ async fn main() {
     };
 
     let app_state = AppState {
-        corpus: Arc::new(RwLock::new(corpus_state)),
+        corpus: Arc::new(GlobalCorpus::new(corpus_state)),
         oidc_client,
         end_session_url,
         config: Arc::new(app_config),
@@ -142,11 +143,14 @@ async fn main() {
         readiness: readiness.clone(),
     };
 
-    // The favourites' bodies are fetched in the background, and startup does
-    // not wait for them: they took most of the startup time, and until they
-    // are in, a favourite is fetched on first read like any other indexed
-    // regelwerk.
-    tokio::spawn(load_favorite_bodies(app_state.clone(), favorites));
+    // The laws are loaded in the background, so startup does not wait for
+    // GitHub. Until they are in, the global corpus routes answer that they
+    // are loading; trajecten do not depend on this.
+    tokio::spawn(corpus_load::load_after_startup(
+        app_state.clone(),
+        favorites,
+        corpus_load::FIRST_RETRY,
+    ));
 
     let index_file = PathBuf::from(&static_dir).join("index.html");
 
@@ -275,10 +279,10 @@ async fn serve(
     tracing::info!("server stopped");
 }
 
-/// Initialize the corpus: load local sources and the GitHub sources marked
-/// `load_all`, and hold the rest of each GitHub source by path. The
-/// favourites' bodies follow in the background ([`load_favorite_bodies`]).
-async fn init_corpus() -> CorpusState {
+/// Read how the corpus is configured: the source registry and the GitHub
+/// settings. Needs no network; the laws follow in the background (see
+/// [`corpus_load`]).
+fn read_corpus_config() -> (CorpusRegistry, GithubSettings) {
     let manifest_str =
         env::var("CORPUS_REGISTRY_PATH").unwrap_or_else(|_| "corpus-registry.yaml".to_string());
     let local_str = env::var("CORPUS_REGISTRY_LOCAL_PATH")
@@ -289,156 +293,23 @@ async fn init_corpus() -> CorpusState {
     let auth_path = PathBuf::from(&auth_str);
 
     let registry = if manifest_path.exists() {
-        match regelrecht_corpus::CorpusRegistry::load(&manifest_path, Some(&local_path)) {
+        match CorpusRegistry::load(&manifest_path, Some(&local_path)) {
             Ok(r) => {
                 tracing::info!(sources = r.sources().len(), "loaded corpus registry");
                 r
             }
             Err(e) => {
                 tracing::warn!(error = %e, "failed to load corpus registry, using empty");
-                regelrecht_corpus::CorpusRegistry::empty()
+                CorpusRegistry::empty()
             }
         }
     } else {
         tracing::info!("no corpus-registry.yaml found, corpus endpoints will return empty results");
-        regelrecht_corpus::CorpusRegistry::empty()
+        CorpusRegistry::empty()
     };
 
-    let github =
-        regelrecht_corpus::GithubSettings::from_env(auth_path.exists().then_some(auth_path));
-
-    let today = regelrecht_shared::dates::today_str();
-    let mut source_map = match registry
-        .load_favorites_async(&HashSet::new(), &github, &today)
-        .await
-    {
-        Ok(map) => {
-            tracing::info!(laws = map.len(), "loaded corpus laws");
-            map
-        }
-        Err(e) => {
-            tracing::warn!(error = %e, "failed to load the GitHub sources, falling back to local-only");
-            match registry.load_local_sources(&today) {
-                Ok(map) => {
-                    tracing::info!(laws = map.len(), "loaded corpus laws (local-only fallback)");
-                    map
-                }
-                Err(e2) => {
-                    tracing::warn!(error = %e2, "failed to load local sources");
-                    regelrecht_corpus::SourceMap::new(regelrecht_shared::dates::today_str())
-                }
-            }
-        }
-    };
-
-    // Corpus juris shows the version in force, whichever source supplies it;
-    // priority only settles two sources for the same version (RFC-010).
-    // Trajecten keep priority first: their own repo must stay current there.
-    source_map.prefer_version_in_force();
-
-    // The rest of each GitHub source by path only, so Corpus juris can find
-    // every law in it; a body is fetched when someone opens the law (see
-    // `ReadScope::law_yaml`). A source that fails to list is reported on
-    // `/api/sources` instead of silently showing fewer laws. After
-    // `prefer_version_in_force`, so a law refused for a conflict between two
-    // sources is left out rather than kept as a version.
-    let index_failures: HashMap<String, String> = registry
-        .index_github_sources_into(&mut source_map, &github)
-        .await
-        .into_iter()
-        .map(|f| (f.source_id, f.error))
-        .collect();
-
-    let backends = init_backends(&registry, &github).await;
-
-    CorpusState::new(registry, source_map, backends, github, index_failures)
-}
-
-/// Fetch the bodies of the favourites into the global corpus, through the
-/// same reload `POST /api/corpus/reload` runs. A failure leaves the corpus as
-/// it was; the favourites are then fetched on first read.
-async fn load_favorite_bodies(state: AppState, favorites: HashSet<String>) {
-    if favorites.is_empty() {
-        return;
-    }
-    let reload_guard = state.reload_lock.lock().await;
-    match corpus_handlers::reload_global_corpus(&state, &reload_guard, favorites).await {
-        Ok(laws) => tracing::info!(laws, "loaded the favourites' bodies"),
-        Err(e) => tracing::warn!(
-            error = %e,
-            "failed to load the favourites' bodies; they are fetched on first read"
-        ),
-    }
-}
-
-/// Create and initialize backends for each registered source.
-///
-/// All successfully-initialised backends are registered, including read-only
-/// ones (e.g. a local source on a read-only container filesystem). Reads
-/// route through the same backends as writes so the editor never has a
-/// read/write path mismatch — see [`state::BackendEntry::writable`].
-async fn init_backends(
-    registry: &regelrecht_corpus::CorpusRegistry,
-    github: &regelrecht_corpus::GithubSettings,
-) -> HashMap<String, state::BackendEntry> {
-    let mut backends = HashMap::new();
-
-    for source in registry.sources() {
-        // Explicit decision: resolution follows the source's `strict_auth`
-        // flag (via `resolve_source`) instead of hardcoding the
-        // legacy-fallback variant this call-site used before. For the global
-        // registry that is behaviourally identical — manifest sources carry
-        // `strict_auth: false`, so single-PAT deployments that only set
-        // `CORPUS_GIT_TOKEN` keep working — but a strict source ever
-        // reaching this path now resolves strictly, consistent with the
-        // traject backend path in `traject_corpus.rs`.
-        let token = github
-            .credentials()
-            .resolve_source(source)
-            .map(regelrecht_corpus::auth::TokenDecision::into_token)
-            .unwrap_or_else(|e| {
-                tracing::warn!(source_id = %source.id, error = %e, "failed to resolve auth token");
-                None
-            });
-
-        // When a push token is present, the backend will push commits to the
-        // remote repo. This requires authentication on the write endpoints —
-        // do NOT enable push tokens without adding auth middleware first.
-        match regelrecht_corpus::backend::create_backend(source, token.as_deref(), github) {
-            Ok(mut backend) => {
-                if let Err(e) = backend.ensure_ready().await {
-                    tracing::warn!(
-                        source_id = %source.id,
-                        error = %e,
-                        "backend init failed, skipping registration"
-                    );
-                    continue;
-                }
-                let writable = backend.is_writable();
-                tracing::info!(
-                    source_id = %source.id,
-                    writable,
-                    "backend ready"
-                );
-                backends.insert(
-                    source.id.clone(),
-                    state::BackendEntry {
-                        backend: Arc::new(Mutex::new(backend)),
-                        writable,
-                    },
-                );
-            }
-            Err(e) => {
-                tracing::warn!(
-                    source_id = %source.id,
-                    error = %e,
-                    "failed to create backend"
-                );
-            }
-        }
-    }
-
-    backends
+    let github = GithubSettings::from_env(auth_path.exists().then_some(auth_path));
+    (registry, github)
 }
 
 /// Close the router: hang the SPA off the fallback, then wrap everything in

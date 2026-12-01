@@ -29,7 +29,9 @@ use regelrecht_corpus::source_map::{
 use regelrecht_corpus::timing;
 
 use crate::accounts::AccountRecord;
+use crate::corpus_load;
 use crate::credentials::{self, TrajectCredentials, WriteAuthorization};
+use crate::error::HandlerError;
 use crate::state::{AppState, CorpusState};
 use crate::traject_corpus::{ScenarioListEntry, TrajectCorpus, TrajectCorpusError};
 use crate::traject_index_diagnosis::{
@@ -127,8 +129,8 @@ pub struct LawOutputEntry {
 }
 
 /// Read-time scope for the corpus endpoints. Either the per-traject
-/// corpus (membership-checked) or the global corpus state under a read
-/// lock (anonymous / no-traject browsing). The variant is determined by
+/// corpus (membership-checked) or a snapshot of the global corpus
+/// (anonymous / no-traject browsing). The variant is determined by
 /// the route — `/api/corpus/...` always lands in `Global`,
 /// `/api/trajects/{tid}/corpus/...` always lands in `Traject` — so a
 /// single handler body can serve both via the route-specific extractor
@@ -139,7 +141,7 @@ pub struct LawOutputEntry {
 /// snapshot a law's YAML through the same read path the editor uses.
 pub(crate) enum ReadScope {
     Traject(TrajectScope),
-    Global(tokio::sync::OwnedRwLockReadGuard<CorpusState>),
+    Global(Arc<CorpusState>),
 }
 
 /// Traject-scoped read state: the per-traject corpus plus the outcome of
@@ -251,17 +253,19 @@ impl ReadScope {
     /// Backend failures (lazy fetch threw) map to 502 "failed to load",
     /// distinguishable from a genuine `Ok(None)` miss; a writable-own law
     /// that needs the caller's GitHub link maps to the 428 connect-flow.
-    async fn law_yaml(&self, law_id: &str) -> Result<Option<String>, (StatusCode, String)> {
+    async fn law_yaml(&self, law_id: &str) -> Result<Option<String>, HandlerError> {
         match self {
             ReadScope::Traject(t) => {
                 // Deferred read-token outcome: loud (428) when the body
                 // lives on a writable-own source we cannot read for this
                 // user, instead of a silent 404 from GitHub.
                 let token = t.own_read_token_for_law(law_id)?;
-                t.traject
+                let yaml = t
+                    .traject
                     .law_yaml_with_read_token(law_id, token)
                     .await
-                    .map_err(law_read_error(t.traject.traject_id, law_id))
+                    .map_err(law_read_error(t.traject.traject_id, law_id))?;
+                Ok(yaml)
             }
             // The global corpus loads a few bodies up front and holds the
             // rest of each source by path; those are fetched here on first
@@ -279,10 +283,7 @@ impl ReadScope {
                     .map_err(|e| match e {
                         GlobalBodyError::Busy => {
                             tracing::warn!(law_id = %law_id, "global fetch budget spent");
-                            (
-                                StatusCode::SERVICE_UNAVAILABLE,
-                                "Er worden nu te veel regelwerken opgevraagd. Probeer het later opnieuw.".to_string(),
-                            )
+                            HandlerError::fetch_limit_reached()
                         }
                         GlobalBodyError::Read(e) => {
                             tracing::warn!(law_id = %law_id, error = %e, "failed to load law body");
@@ -290,6 +291,7 @@ impl ReadScope {
                                 StatusCode::BAD_GATEWAY,
                                 format!("Kon regelwerk '{law_id}' niet laden"),
                             )
+                                .into()
                         }
                     })
             }
@@ -477,20 +479,26 @@ pub(crate) async fn resolve_own_read_token(
 ///
 /// `pub(crate)`: also used by `task_requests` to snapshot the wet-YAML an
 /// enrich-op-aanvraag ships as its input blob.
-pub(crate) async fn read_law_yaml(
-    scope: &ReadScope,
-    law_id: &str,
-) -> Result<String, (StatusCode, String)> {
+pub(crate) async fn read_law_yaml(scope: &ReadScope, law_id: &str) -> Result<String, HandlerError> {
     scope
         .law_yaml(law_id)
         .await?
-        .ok_or_else(|| (StatusCode::NOT_FOUND, format!("Law '{law_id}' not found")))
+        .ok_or_else(|| (StatusCode::NOT_FOUND, format!("Law '{law_id}' not found")).into())
 }
 
 /// Global read scope: no traject, no overlay. Used by every public
 /// `/api/corpus/...` GET — no membership check, no DB hit.
-async fn global_scope(state: &AppState) -> ReadScope {
-    ReadScope::Global(state.corpus.clone().read_owned().await)
+///
+/// # Errors
+///
+/// `corpus_loading` until the corpus has been loaded, so an empty corpus is
+/// never read as one without laws.
+async fn global_scope(state: &AppState) -> Result<ReadScope, HandlerError> {
+    let corpus = state.corpus.snapshot();
+    if corpus.loading {
+        return Err(HandlerError::corpus_loading());
+    }
+    Ok(ReadScope::Global(corpus))
 }
 
 /// Traject read scope: looks up the per-traject corpus, verifying the
@@ -641,12 +649,11 @@ async fn require_traject_index(scope: &ReadScope) -> Result<(), (StatusCode, Str
     Err((status, message))
 }
 
-/// GET /api/sources — list all registered corpus sources (global).
-pub async fn list_sources(
-    State(state): State<AppState>,
-) -> Result<Json<Vec<SourceSummary>>, (StatusCode, String)> {
-    let scope = global_scope(&state).await;
-    Ok(Json(list_sources_in_scope(&scope)))
+/// GET /api/sources — list all registered corpus sources (global). Answers
+/// while the corpus is loading too, with `loading` set on every source.
+pub async fn list_sources(State(state): State<AppState>) -> Json<Vec<SourceSummary>> {
+    let scope = ReadScope::Global(state.corpus.snapshot());
+    Json(list_sources_in_scope(&scope))
 }
 
 /// GET /api/trajects/{traject_id}/sources — same shape as `/api/sources`,
@@ -664,7 +671,12 @@ pub async fn list_traject_sources(
 
 fn list_sources_in_scope(scope: &ReadScope) -> Vec<SourceSummary> {
     let corpus = scope.corpus();
-    build_source_summaries(&corpus.registry, &corpus.source_map, &corpus.index_failures)
+    let mut summaries =
+        build_source_summaries(&corpus.registry, &corpus.source_map, &corpus.index_failures);
+    for summary in &mut summaries {
+        summary.loading = corpus.loading;
+    }
+    summaries
 }
 
 /// GET /api/corpus/laws — list loaded laws with source metadata (global view).
@@ -672,11 +684,15 @@ fn list_sources_in_scope(scope: &ReadScope) -> Vec<SourceSummary> {
 /// Supports pagination via `?offset=0&limit=100`. Default limit is 100,
 /// maximum is 1000. The `X-Total-Count` header carries the number of matching
 /// laws before the limit, so a paged list knows how many pages there are.
+///
+/// # Errors
+///
+/// 503 with `corpus_loading` while the corpus loads.
 pub async fn list_corpus_laws(
     State(state): State<AppState>,
     Query(params): Query<PaginationParams>,
-) -> Result<CorpusLawsResponse, (StatusCode, String)> {
-    let scope = global_scope(&state).await;
+) -> Result<CorpusLawsResponse, HandlerError> {
+    let scope = global_scope(&state).await?;
     Ok(list_corpus_laws_in_scope(&scope, params))
 }
 
@@ -1020,23 +1036,35 @@ fn etagged_content_response(content_type: &'static str, content: String) -> Etag
 }
 
 /// GET /api/corpus/laws/{law_id} — return raw YAML content for a specific law (global view).
+///
+/// # Errors
+///
+/// 503 with `corpus_loading` while the corpus loads, 404 for an unknown law, 503
+/// with `fetch_limit_reached` when this hour's fetches are spent, and 502 when
+/// its source cannot be read.
 pub async fn get_corpus_law(
     State(state): State<AppState>,
     Path(law_id): Path<String>,
-) -> Result<EtaggedContentResponse, (StatusCode, String)> {
-    let scope = global_scope(&state).await;
+) -> Result<EtaggedContentResponse, HandlerError> {
+    let scope = global_scope(&state).await?;
     get_corpus_law_in_scope(&scope, &law_id).await
 }
 
 /// GET /api/trajects/{traject_id}/corpus/laws/{law_id} — same as the
 /// global GET but with the traject's read-your-writes overlay applied.
+///
+/// # Errors
+///
+/// When the traject cannot be resolved for this caller, 428 when its own
+/// repository needs the caller's GitHub link, 404 for an unknown law, and 502
+/// when its source cannot be read.
 pub async fn get_traject_corpus_law(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
     session: Session,
     Path((traject_ref, law_id)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
-) -> Result<EtaggedContentResponse, (StatusCode, String)> {
+) -> Result<EtaggedContentResponse, HandlerError> {
     let scope = require_traject_scope(&state, &session, &account, &headers, &traject_ref).await?;
     get_corpus_law_in_scope(&scope, &law_id).await
 }
@@ -1044,7 +1072,7 @@ pub async fn get_traject_corpus_law(
 async fn get_corpus_law_in_scope(
     scope: &ReadScope,
     law_id: &str,
-) -> Result<EtaggedContentResponse, (StatusCode, String)> {
+) -> Result<EtaggedContentResponse, HandlerError> {
     let yaml = read_law_yaml(scope, law_id).await?;
     Ok(etagged_content_response("text/yaml; charset=utf-8", yaml))
 }
@@ -1055,12 +1083,17 @@ async fn get_corpus_law_in_scope(
 /// the scenario's calculation date (rather than the single "best for today"
 /// entry that the plain `/laws/{id}` GET returns). An unknown law is an empty
 /// array, not a 404 — the loader treats that as a missing dependency.
+///
+/// # Errors
+///
+/// 503 with `corpus_loading` while the corpus loads. A version that cannot be
+/// read is skipped.
 pub async fn get_corpus_law_versions(
     State(state): State<AppState>,
     Path(law_id): Path<String>,
-) -> Result<Json<Vec<String>>, (StatusCode, String)> {
-    let scope = global_scope(&state).await;
-    get_corpus_law_versions_in_scope(&scope, &law_id).await
+) -> Result<Json<Vec<String>>, HandlerError> {
+    let scope = global_scope(&state).await?;
+    Ok(get_corpus_law_versions_in_scope(&scope, &law_id).await?)
 }
 
 /// GET /api/trajects/{traject_id}/corpus/laws/{law_id}/versions — same as the
@@ -1088,23 +1121,35 @@ async fn get_corpus_law_versions_in_scope(
 }
 
 /// GET /api/corpus/laws/{law_id}/outputs — list all outputs declared across articles (global view).
+///
+/// # Errors
+///
+/// 503 with `corpus_loading` while the corpus loads, 404 for an unknown law, 503
+/// with `fetch_limit_reached` when this hour's fetches are spent, and 502 when
+/// its source cannot be read.
 pub async fn list_law_outputs(
     State(state): State<AppState>,
     Path(law_id): Path<String>,
-) -> Result<Json<Vec<LawOutputEntry>>, (StatusCode, String)> {
-    let scope = global_scope(&state).await;
+) -> Result<Json<Vec<LawOutputEntry>>, HandlerError> {
+    let scope = global_scope(&state).await?;
     list_law_outputs_in_scope(&scope, &law_id).await
 }
 
 /// GET /api/trajects/{traject_id}/corpus/laws/{law_id}/outputs — same as
 /// global but with the traject overlay.
+///
+/// # Errors
+///
+/// When the traject cannot be resolved for this caller, 428 when its own
+/// repository needs the caller's GitHub link, 404 for an unknown law, and 502
+/// when its source cannot be read.
 pub async fn list_traject_law_outputs(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
     session: Session,
     Path((traject_ref, law_id)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
-) -> Result<Json<Vec<LawOutputEntry>>, (StatusCode, String)> {
+) -> Result<Json<Vec<LawOutputEntry>>, HandlerError> {
     let scope = require_traject_scope(&state, &session, &account, &headers, &traject_ref).await?;
     list_law_outputs_in_scope(&scope, &law_id).await
 }
@@ -1112,7 +1157,7 @@ pub async fn list_traject_law_outputs(
 async fn list_law_outputs_in_scope(
     scope: &ReadScope,
     law_id: &str,
-) -> Result<Json<Vec<LawOutputEntry>>, (StatusCode, String)> {
+) -> Result<Json<Vec<LawOutputEntry>>, HandlerError> {
     let yaml = read_law_yaml(scope, law_id).await?;
 
     let outputs: Vec<LawOutputEntry> = collect_law_outputs(&yaml)
@@ -1281,12 +1326,17 @@ pub struct ScenarioEntry {
 }
 
 /// GET /api/corpus/laws/{law_id}/scenarios — list available scenario files (global view).
+///
+/// # Errors
+///
+/// 503 with `corpus_loading` while the corpus loads, when no backend reads the
+/// law, and 500 when the listing fails.
 pub async fn list_scenarios(
     State(state): State<AppState>,
     Path(law_id): Path<String>,
-) -> Result<Json<Vec<ScenarioEntry>>, (StatusCode, String)> {
-    let scope = global_scope(&state).await;
-    list_scenarios_in_scope(&scope, &law_id).await
+) -> Result<Json<Vec<ScenarioEntry>>, HandlerError> {
+    let scope = global_scope(&state).await?;
+    Ok(list_scenarios_in_scope(&scope, &law_id).await?)
 }
 
 /// GET /api/trajects/{traject_id}/corpus/laws/{law_id}/scenarios — same as
@@ -1498,12 +1548,18 @@ async fn list_scenarios_in_scope(
 }
 
 /// GET /api/corpus/laws/{law_id}/scenarios/{filename} — return raw .feature content (global view).
+///
+/// # Errors
+///
+/// 503 with `corpus_loading` while the corpus loads, 400 for an invalid filename,
+/// 404 for an unknown scenario, when no backend reads the law, and 500 when the
+/// read fails.
 pub async fn get_scenario(
     State(state): State<AppState>,
     Path((law_id, filename)): Path<(String, String)>,
-) -> Result<EtaggedContentResponse, (StatusCode, String)> {
-    let scope = global_scope(&state).await;
-    get_scenario_in_scope(&scope, &law_id, &filename).await
+) -> Result<EtaggedContentResponse, HandlerError> {
+    let scope = global_scope(&state).await?;
+    Ok(get_scenario_in_scope(&scope, &law_id, &filename).await?)
 }
 
 /// GET /api/trajects/{traject_id}/corpus/laws/{law_id}/scenarios/{filename}
@@ -1677,12 +1733,17 @@ struct AnnotationReadTarget {
 /// instead mirrors the write path's routing
 /// (`write_target_for_source`), which is the single source of truth
 /// for "which backend owns this law's writes in this traject".
+///
+/// # Errors
+///
+/// 503 with `corpus_loading` while the corpus loads, 404 for an unknown law, and
+/// an error when its notes cannot be read.
 pub async fn get_annotations(
     State(state): State<AppState>,
     Path(law_id): Path<String>,
-) -> Result<YamlResponse, (StatusCode, String)> {
-    let scope = global_scope(&state).await;
-    get_annotations_in_scope(&scope, &law_id).await
+) -> Result<YamlResponse, HandlerError> {
+    let scope = global_scope(&state).await?;
+    Ok(get_annotations_in_scope(&scope, &law_id).await?)
 }
 
 /// GET /api/trajects/{traject_id}/corpus/laws/{law_id}/annotations — same
@@ -2228,7 +2289,7 @@ async fn require_traject_corpus_from_ref_with_scan_token(
         ));
     }
 
-    let github = state.corpus.read().await.github.clone();
+    let github = state.corpus.snapshot().github.clone();
     state
         .trajects
         .get_or_build(pool, traject_id, &github, own_scan_token)
@@ -3267,7 +3328,7 @@ pub async fn reload_corpus(
     // reads for everyone. Concurrent callers get 429 rather than being
     // serialised. A reload already in flight picks up changes in the
     // sources, but not the `law_ids` of a refused call; that caller has to
-    // ask again. The favourites' load after startup holds this lock too.
+    // ask again. The load after startup holds this lock too.
     let reload_guard = state.reload_lock.try_lock().map_err(|_| {
         (
             StatusCode::TOO_MANY_REQUESTS,
@@ -3276,7 +3337,7 @@ pub async fn reload_corpus(
     })?;
 
     let extra = body.map(|Json(req)| req.law_ids).unwrap_or_default();
-    let law_count = reload_global_corpus(&state, &reload_guard, extra)
+    let law_count = corpus_load::reload(&state, &reload_guard, extra)
         .await
         .map_err(|e| {
             tracing::error!(error = %e, "corpus reload failed");
@@ -3287,68 +3348,6 @@ pub async fn reload_corpus(
         })?;
     tracing::info!(law_count, "corpus reloaded (local + GitHub)");
     Ok(Json(ReloadResponse { law_count }))
-}
-
-/// Fetch the global corpus again and swap it in: the bodies of every law
-/// that is loaded now plus `extra_law_ids`, and the rest of each source by
-/// path. Returns the number of laws in the new map.
-///
-/// `_reload_guard` is the guard of `state.reload_lock`: holding it is what
-/// keeps two reloads from fanning out to GitHub at once.
-///
-/// # Errors
-///
-/// When the registry cannot be loaded again (see
-/// [`regelrecht_corpus::CorpusRegistry::load_favorites_async`]). The corpus
-/// in memory is left as it was.
-pub async fn reload_global_corpus(
-    state: &AppState,
-    _reload_guard: &tokio::sync::MutexGuard<'_, ()>,
-    extra_law_ids: impl IntoIterator<Item = String>,
-) -> Result<usize, regelrecht_corpus::error::CorpusError> {
-    // Gather everything we need under a read lock so concurrent readers
-    // (law fetches, scenario loads, dependency resolution) are not blocked
-    // for the duration of the GitHub round-trip.
-    let (registry, github, mut law_ids) = {
-        let corpus = state.corpus.read().await;
-        // Only the laws whose bodies were loaded: the rest of each source is
-        // held by path and indexed again below, and fetching every body here
-        // would download the whole corpus.
-        // Every version, not only the current one: a law whose body is loaded
-        // from one source can have an indexed-only version current from another.
-        let law_ids: std::collections::HashSet<String> = corpus
-            .source_map
-            .all_versions()
-            .filter(|l| l.is_loaded())
-            .map(|l| l.law_id.clone())
-            .collect();
-        (corpus.registry.clone(), corpus.github.clone(), law_ids)
-    };
-    law_ids.extend(extra_law_ids);
-
-    let mut new_map = registry
-        .load_favorites_async(&law_ids, &github, &regelrecht_shared::dates::today_str())
-        .await?;
-    // Same as at startup (`init_corpus`): the version in force is current,
-    // then the rest of each source by path.
-    new_map.prefer_version_in_force();
-    let index_failures: std::collections::HashMap<String, String> = registry
-        .index_github_sources_into(&mut new_map, &github)
-        .await
-        .into_iter()
-        .map(|f| (f.source_id, f.error))
-        .collect();
-
-    let law_count = new_map.len();
-    {
-        let mut corpus = state.corpus.write().await;
-        corpus.source_map = new_map;
-        corpus.index_failures = index_failures;
-        // Bodies fetched before the reload may be out of date. The fetch
-        // budget stays: a reload must not hand out a fresh hour.
-        corpus.lazy_bodies.cache = Default::default();
-    }
-    Ok(law_count)
 }
 
 #[derive(Debug, Deserialize)]
@@ -4366,7 +4365,7 @@ struct PromoteFile {
 /// De bron is bewust het traject-gefedereerde corpus en niet de globale
 /// corpus-state: de traject-index dekt de volledige seed (metadata-only,
 /// lazy bodies), terwijl de globale state in productie alleen favorieten
-/// materialiseert (`load_favorites_async`).
+/// materialiseert (`load_bodies`).
 pub async fn promote_corpus_law(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,

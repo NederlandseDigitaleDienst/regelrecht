@@ -22,7 +22,12 @@ use crate::models::GitHubSource;
 #[derive(Debug)]
 pub enum FetchResult {
     /// New or updated content was fetched.
-    Fetched(Vec<FetchedFile>),
+    Fetched {
+        files: Vec<FetchedFile>,
+        /// The laws that are in the tree but whose file could not be fetched,
+        /// by directory name.
+        failed: Vec<String>,
+    },
     /// Content has not changed since last fetch (HTTP 304).
     NotModified,
 }
@@ -130,7 +135,10 @@ pub async fn fetch_source_filtered(
     today: &str,
 ) -> Result<FetchResult> {
     if law_ids.is_some_and(HashSet::is_empty) {
-        return Ok(FetchResult::Fetched(Vec::new()));
+        return Ok(FetchResult::Fetched {
+            files: Vec::new(),
+            failed: Vec::new(),
+        });
     }
 
     let base_path = source.path.as_deref().unwrap_or("");
@@ -156,7 +164,8 @@ pub async fn fetch_source_filtered(
     );
 
     let mut files = Vec::new();
-    for file in best_per_law.values() {
+    let mut failed = Vec::new();
+    for (law_id, file) in &best_per_law {
         match client
             .fetch_file_raw(
                 &source.full_repo(),
@@ -172,11 +181,12 @@ pub async fn fetch_source_filtered(
             }),
             Err(e) => {
                 tracing::warn!(path = %file.path, error = %e, "Failed to fetch file, skipping");
+                failed.push(law_id.clone());
             }
         }
     }
 
-    Ok(FetchResult::Fetched(files))
+    Ok(FetchResult::Fetched { files, failed })
 }
 
 /// What one Trees call says about a GitHub source: its laws, and which of

@@ -19,6 +19,7 @@ use crate::accounts::AccountRecord;
 use crate::corpus_handlers::{
     ReadScope, document_etag, read_law_yaml, require_traject_corpus_from_ref,
 };
+use crate::error::HandlerError;
 use crate::state::AppState;
 use crate::trajects::resolve_traject_ref;
 
@@ -69,6 +70,12 @@ fn resolve_provider(
 }
 
 /// POST /api/trajects/{traject_ref}/corpus/laws/{law_id}/enrich
+///
+/// # Errors
+///
+/// 503 without a database, 400 for an unknown provider, 413 when the law is
+/// too large, 409 when an enrichment of it is already running, and whatever
+/// resolving the traject, reading the law or storing the request answers.
 pub async fn request_enrich(
     State(state): State<AppState>,
     session: Session,
@@ -76,7 +83,7 @@ pub async fn request_enrich(
     Path((traject_ref, law_id)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
     body: Option<Json<EnrichRequest>>,
-) -> Result<(StatusCode, Json<EnrichRequestResponse>), (StatusCode, String)> {
+) -> Result<(StatusCode, Json<EnrichRequestResponse>), HandlerError> {
     let pool = state.pool.as_ref().ok_or((
         StatusCode::SERVICE_UNAVAILABLE,
         "database niet geconfigureerd".to_string(),
@@ -101,7 +108,8 @@ pub async fn request_enrich(
         return Err((
             StatusCode::PAYLOAD_TOO_LARGE,
             "Deze versie is te groot om via een taak te verrijken.".to_string(),
-        ));
+        )
+            .into());
     }
     let source_etag = document_etag(&yaml);
 
@@ -149,7 +157,8 @@ pub async fn request_enrich(
         return Err((
             StatusCode::CONFLICT,
             "Er loopt al een verrijking voor dit regelwerk.".to_string(),
-        ));
+        )
+            .into());
     };
     tasks::insert_blob(&mut *tx, job.id, BlobKind::Input, &yaml_path, &yaml)
         .await

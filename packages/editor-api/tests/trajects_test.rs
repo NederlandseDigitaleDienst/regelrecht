@@ -25,7 +25,7 @@ use uuid::Uuid;
 
 use regelrecht_editor_api::accounts::AccountRecord;
 use regelrecht_editor_api::github_oauth::{self, GithubOAuth};
-use regelrecht_editor_api::state::AppState;
+use regelrecht_editor_api::state::{AppState, CorpusState};
 use regelrecht_editor_api::trajects::{
     self, AddMemberRequest, CreateTrajectRequest, MoveRepoRequest, UpdateMemberRequest,
     UpdateTrajectRequest,
@@ -146,7 +146,8 @@ async fn create_leaves_library_only_sources_out_of_the_traject() {
     let db = TestDb::new().await;
     let state = empty_state(db.pool.clone());
     // Fictional coordinates; the seeding only copies rows, nothing is fetched.
-    state.corpus.write().await.registry = regelrecht_corpus::CorpusRegistry::from_yaml(
+    let mut corpus = CorpusState::empty();
+    corpus.registry = regelrecht_corpus::CorpusRegistry::from_yaml(
         r#"
 schema_version: '1.0'
 sources:
@@ -165,6 +166,7 @@ sources:
 "#,
     )
     .unwrap();
+    state.corpus.publish(corpus);
     let alice = seed_account_record(&db.pool, "alice@test.local", "Alice").await;
 
     let traject_id = create_traject(&state, &alice, "Zonder voorbeelden").await;

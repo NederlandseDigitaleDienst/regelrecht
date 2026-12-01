@@ -268,7 +268,12 @@ async fn user_token_reads_serve_the_private_traject_repo_and_fail_loud_without_l
     )
     .await
     .expect_err("wet-body uit de traject-repo zonder koppeling moet weigeren");
-    assert_eq!(err.0, StatusCode::PRECONDITION_REQUIRED, "{}", err.1);
+    assert_eq!(
+        err.status,
+        StatusCode::PRECONDITION_REQUIRED,
+        "{}",
+        err.message
+    );
 
     let err = get_traject_scenario(
         State(state.clone()),

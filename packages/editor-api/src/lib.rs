@@ -7,9 +7,11 @@
 pub mod accounts;
 pub mod config;
 pub mod corpus_handlers;
+pub mod corpus_load;
 pub mod credentials;
 pub mod crypto;
 pub mod enrich_review;
+pub mod error;
 mod favorites;
 pub mod feature_flags;
 pub mod github_oauth;

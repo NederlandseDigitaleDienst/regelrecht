@@ -32,5 +32,7 @@ pub use github::FetchResult;
 pub use github_api_backend::GitHubApiBackend;
 pub use github_settings::GithubSettings;
 pub use models::{RegistryManifest, Source, SourceType};
+#[cfg(feature = "github")]
+pub use registry::LoadedBodies;
 pub use registry::{CorpusRegistry, ScanTokenOverride, SourceIndexFailure};
 pub use source_map::SourceMap;
