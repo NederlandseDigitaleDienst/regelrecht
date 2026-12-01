@@ -7,8 +7,7 @@
 //!   HTTP.
 //!
 //! The server in `packages/regelhet` checks what this crate produces; the
-//! app in `packages/regelhet-app` and the end-to-end tests of the server
-//! run on the same client, so there is one implementation of each side.
+//! end-to-end tests of the server run on the client.
 
 #[cfg(feature = "client")]
 pub mod client;

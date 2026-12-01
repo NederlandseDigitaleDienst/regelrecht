@@ -113,7 +113,6 @@ fn product_crates_present() {
         "shared",
         "tui",
         "regelhet",
-        "regelhet-app",
     ]
     .iter()
     .map(|s| s.to_string())

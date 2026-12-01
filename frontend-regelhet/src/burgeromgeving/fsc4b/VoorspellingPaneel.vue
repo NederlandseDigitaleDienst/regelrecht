@@ -12,7 +12,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import type { Indieningsvorm } from '../../gedeeld/types';
 import { longDate } from '../../gedeeld/datum';
 import { foutTekst } from '../../gedeeld/http';
-import { alsFout } from '../tauri/kern';
+import { alsFout } from './commandos';
 import { burgerapp, gekozen, rekenkern } from './app';
 import type { Uitkomst, Voorspelling } from './rekenen';
 import { bereidVoor, voorspel } from './voorspelling';

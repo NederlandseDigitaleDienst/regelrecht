@@ -45,7 +45,7 @@ RUN set -eu; \
 # Only the crates the kern needs stay members. A new workspace member that
 # this image does not build goes on this list as well.
 RUN grep -qE '^members = \[$' Cargo.toml && \
-    sed -i '/"admin"/d; /"arch-extract"/d; /"auth"/d; /"corpus"/d; /"editor-api"/d; /"github"/d; /"harvester"/d; /"pipeline"/d; /"poc-napp"/d; /"poc-portal"/d; /"tui"/d; /"regelhet"/d; /"regelhet-app"/d; /"fsc4b"/d; /"poc-wetsgeschiedenis"/d' Cargo.toml
+    sed -i '/"admin"/d; /"arch-extract"/d; /"auth"/d; /"corpus"/d; /"editor-api"/d; /"github"/d; /"harvester"/d; /"pipeline"/d; /"poc-napp"/d; /"poc-portal"/d; /"tui"/d; /"regelhet"/d; /"fsc4b"/d; /"poc-wetsgeschiedenis"/d' Cargo.toml
 COPY packages/cel/ cel/
 COPY packages/engine/ engine/
 COPY packages/law-model/ law-model/

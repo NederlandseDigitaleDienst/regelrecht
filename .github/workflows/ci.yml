@@ -920,11 +920,6 @@ jobs:
       - name: Build regelhet bundles
         run: npm run build -w frontend-regelhet
 
-      # De burger-entry met het vervoer van de app (Tauri-commando's). De
-      # Tauri-schil zelf bouwt CI niet.
-      - name: Build regelhet app bundle
-        run: npm run build:app -w frontend-regelhet
-
   # Verplichte check op main. De benen hierboven dragen nieuwe namen en mogen
   # dus van vorm veranderen; deze naam moet blijven bestaan, want een required
   # check die niet verschijnt laat elke PR eeuwig hangen. Skipped benen (geen

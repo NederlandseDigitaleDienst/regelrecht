@@ -3,7 +3,7 @@
 // a RegelHet in memory that checks what the server checks
 // (testondersteuning/nepRegelhet.ts).
 import { describe, expect, it } from 'vitest';
-import { kernSessie } from '../tauri/kern';
+import { kernSessie } from './commandos';
 import { leesConfig } from './config';
 import { Burgerapp } from './kern';
 import { geheugenOpslag } from './opslag';
@@ -22,8 +22,6 @@ describe('the app at a RegelHet', () => {
     const { app, opslag } = await opzet();
     const s = await app.status('parkeerkaart');
     expect(s.holder).toBeNull();
-    expect(s.key_storage).toEqual({ kind: 'browser' });
-    expect(s.hardware_backed).toBe(false);
     expect(await opslag.lees('parkeerkaart')).toBeNull();
   });
 

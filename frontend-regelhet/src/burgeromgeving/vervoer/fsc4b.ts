@@ -7,9 +7,9 @@ import { createWebHashHistory } from 'vue-router';
 import { ref } from 'vue';
 import type { Vervoer } from '../vervoer';
 import { burgerapp, gekozen, kies } from '../fsc4b/app';
-import { kernSessie } from '../tauri/kern';
-import type { AppStatus, Invoke } from '../tauri/kern';
-import { opslagTekst } from '../tauri/status';
+import { kernSessie } from '../fsc4b/commandos';
+import type { AppStatus, Invoke } from '../fsc4b/commandos';
+import { OPSLAG_TEKST } from '../fsc4b/opslag';
 
 export const invoke: Invoke = async <T>(commando: string, args?: Record<string, unknown>) =>
   (await burgerapp()).invoke(() => gekozen.value)<T>(commando, args);
@@ -25,7 +25,7 @@ export const vervoer: Vervoer = {
     const app = await burgerapp().catch(() => null);
     const s: AppStatus | null = app ? await app.status(id).catch(() => null) : null;
     const h = s?.holder;
-    onderschrift.value = s && h ? `${app?.regelhet(id).naam ?? id}. ${opslagTekst(s)}` : '';
+    onderschrift.value = s && h ? `${app?.regelhet(id).naam ?? id}. ${OPSLAG_TEKST}` : '';
     return { binnen: !!h, naam: h ? (h.name ?? `BSN ${h.bsn}`) : null };
   },
   toegangScherm: () => import('../fsc4b/KeuzeView.vue'),

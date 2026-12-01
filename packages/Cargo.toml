@@ -20,7 +20,6 @@ members = [
     "shared",
     "tui",
     "regelhet",
-    "regelhet-app",
 ]
 
 [workspace.package]

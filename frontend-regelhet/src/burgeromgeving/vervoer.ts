@@ -6,8 +6,6 @@
 // `#vervoer` resolves to one file of vervoer/ (vite.config.ts, by mode), so a
 // bundle holds only its own transport:
 //
-// - vervoer/tauri.ts: the app (`--mode app`), every call a command of the
-//   Rust core over FSC voor Burgers, getting in by activation;
 // - vervoer/cookie.ts: the citizen's web environment (`--mode burger`), plain
 //   HTTP with the session cookie, getting in through the login;
 // - vervoer/fsc4b.ts: the citizen's own app in the browser (`--mode

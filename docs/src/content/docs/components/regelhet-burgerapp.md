@@ -11,22 +11,23 @@ It runs on the demo Stelsel of each RegelHet. Activation uses a made-up citizen 
 
 | Part | Location | Holds |
 |---|---|---|
-| Transport | `frontend-regelhet/src/burgeromgeving/vervoer/fsc4b.ts` | The third transport of the citizen's entry, beside the [desktop app's](/components/regelhet-app) and the session cookie |
+| Transport | `frontend-regelhet/src/burgeromgeving/vervoer/fsc4b.ts` | A transport of the citizen's entry, beside the session cookie |
 | Core | `src/burgeromgeving/fsc4b/kern.ts`, `client.ts`, `jose.ts` | Activation, `CreateSession` and the encrypted calls, per RegelHet |
+| Commands | `src/burgeromgeving/fsc4b/commandos.ts` | The session that turns each call of the screens into a command of the core |
 | Key store | `src/burgeromgeving/fsc4b/opslag.ts` | The app key and the credential, in IndexedDB |
 | Kern on the device | `src/burgeromgeving/fsc4b/rekenen.ts` | The kern of `packages/poc-chronolexografie` as WebAssembly: replay, compare, predict |
 | Screens | `KeuzeView.vue`, `VoorspellingPaneel.vue` | The list of RegelHets, and the prediction on the application form |
 | Image and deployment | `frontend-regelhet/burgerapp/`, `charts/burgerapp/` | The static build behind nginx, and its Deployment and route |
 
-The citizen's screens in `src/burger/` are the same as in the other two builds. The application form has one slot more (`src/burger/voorspelling.ts`): the entry fills it when its transport has a prediction panel, and only this transport has one.
+The citizen's screens in `src/burger/` are the same as in the build with the session cookie. The application form has one slot more (`src/burger/voorspelling.ts`): the entry fills it when its transport has a prediction panel, and only this transport has one.
 
 ## The core in the browser
 
-The core does in TypeScript what `packages/regelhet-app/src/core.rs` does in Rust, and the screens reach it through the same commands (`status`, `casus`, `formulier`, `dossier`, `waarom`, `tijdlijn`, `uiterlijk`, `indienen`). The screens take the accent colour and title of the chosen RegelHet from its public `GET /fsc4b/uiterlijk`, and the default before one is chosen. WebCrypto does the cryptography of the protocol: ES256, ECDH-ES and AES-256-GCM. The `jose` library puts it in the compact forms. `jose.test.ts` decrypts and verifies the vectors that `packages/fsc4b/src/jose.rs` checks the server against, so the two implementations read each other's tokens.
+The screens reach the core through commands (`status`, `casus`, `formulier`, `dossier`, `waarom`, `tijdlijn`, `uiterlijk`, `indienen`), which `commandos.ts` maps their calls onto. None of them returns key material or the credential itself. The screens take the accent colour and title of the chosen RegelHet from its public `GET /fsc4b/uiterlijk`, and the default before one is chosen. WebCrypto does the cryptography of the protocol: ES256, ECDH-ES and AES-256-GCM. The `jose` library puts it in the compact forms. `jose.test.ts` decrypts and verifies the vectors that `packages/fsc4b/src/jose.rs` checks the server against, so the two implementations read each other's tokens.
 
 Activation is per RegelHet. For the RegelHet the citizen picks, the app makes a new P-256 key and checks the Stelseldocument of its demo Stelsel. It then asks the test Activatiedienst for a credential bound to that key and starts a session. A session lasts at most fifteen minutes. On a `401` the core starts a new one with the same credential and sends the request again. Each RegelHet gives the app another identity, because each runs its own demo Stelsel. That ends when a shared Stelsel lists every RegelHet with a `discovery_url`.
 
-The private key is a `CryptoKey` made with `extractable: false` and kept in IndexedDB as it is. The browser signs with it and gives nobody its bytes, this code included. It is still software, as weak as the key file of the desktop app, and the app says so under every screen. The session lives in memory only. The choice of RegelHet is kept for the tab in `sessionStorage`.
+The private key is a `CryptoKey` made with `extractable: false` and kept in IndexedDB as it is. The browser signs with it and gives nobody its bytes, this code included. It is still software, and the app says so under every screen. WebCrypto offers no key in secure hardware, so a key that never leaves the device's chip needs a native app, and none is built. The session lives in memory only. The choice of RegelHet is kept for the tab in `sessionStorage`.
 
 ## Predicting before applying
 

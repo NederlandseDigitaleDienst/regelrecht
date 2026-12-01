@@ -3,17 +3,14 @@
 // the citizen's screens becomes, and what a screen gets for each error.
 import { ApiError } from '@regelrecht/frontend-shared';
 import { describe, expect, it, vi } from 'vitest';
-import { alsFout, ikUit, kernSessie, melding } from './kern';
-import type { AppStatus, Invoke, KernFout } from './kern';
+import { alsFout, ikUit, kernSessie, melding } from './commandos';
+import type { AppStatus, Invoke, KernFout } from './commandos';
 
 const status: AppStatus = {
   server: 'http://regelhet.example',
-  config_problem: null,
   holder: { bsn: '999990019', name: 'Test Burger' },
   credential_expires_at: 2_000_000_000,
   credential_expired: false,
-  key_storage: { kind: 'memory' },
-  hardware_backed: false,
   test_bsns: ['999990019'],
 };
 
@@ -131,7 +128,6 @@ describe('the session of the app', () => {
       { kind: 'network', detail: 'x' },
       { kind: 'service', status: 500, body: { fout: 'kapot' } },
       { kind: 'protocol', detail: 'x' },
-      { kind: 'key_store', detail: 'x' },
       { kind: 'input', detail: 'x' },
     ];
     for (const f of fouten) expect(melding(f).length, f.kind).toBeGreaterThan(0);

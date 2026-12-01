@@ -1,39 +1,26 @@
 // The app's session: every call of the citizen's screens goes to a command of
-// the Rust core (packages/regelhet-app), which holds the app key, the
-// credential and the session of FSC voor Burgers. This module only knows the
-// names of the commands and the shape of what they answer; it never sees a
-// key, a token or the credential, and keeps nothing in storage.
+// the core (kern.ts), which holds the app key, the credential and the session
+// of FSC voor Burgers. This module only knows the names of the commands and
+// the shape of what they answer; it never sees a key, a token or the
+// credential, and keeps nothing in storage.
 import { ApiError } from '@regelrecht/frontend-shared';
 import { reden } from '../../gedeeld/sessie';
 import type { Sessie } from '../../gedeeld/sessie';
 import type { Ik } from '../../gedeeld/types';
 
-/** How the webview calls a command of the core: Tauri's `invoke`, or a stub in a test. */
+/** How the screens call a command of the core: `Burgerapp.invoke`, or a stub in a test. */
 export type Invoke = <T>(commando: string, args?: Record<string, unknown>) => Promise<T>;
 
-/**
- * Where the core keeps the app key (`KeyStorage` in keystore.rs), or, for the
- * app in the browser (../fsc4b/), the browser's storage.
- */
-export type Opslag =
-  | { kind: 'memory' }
-  | { kind: 'file'; path: string }
-  | { kind: 'hardware'; platform: string }
-  | { kind: 'browser' };
-
-/** What the core says of itself (`Status` in core.rs). */
+/** What the core says of itself for one RegelHet (`Burgerapp.status`). */
 export interface AppStatus {
   server: string | null;
-  config_problem: string | null;
   holder: { bsn: string; name: string | null } | null;
   credential_expires_at: number | null;
   credential_expired: boolean;
-  key_storage: Opslag;
-  hardware_backed: boolean;
   test_bsns: string[];
 }
 
-/** An error of a command (`CommandError` in error.rs). */
+/** An error of a command (`fout` in kern.ts). */
 export type KernFout =
   | { kind: 'not_configured'; detail: string }
   | { kind: 'not_activated' }
@@ -43,7 +30,6 @@ export type KernFout =
   | { kind: 'network'; detail: string }
   | { kind: 'service'; status: number; body: unknown }
   | { kind: 'protocol'; detail: string }
-  | { kind: 'key_store'; detail: string }
   | { kind: 'input'; detail: string };
 
 const isKernFout = (e: unknown): e is KernFout =>
@@ -57,7 +43,7 @@ export const opnieuwActiveren = (f: KernFout): boolean =>
 export function melding(f: KernFout): string {
   switch (f.kind) {
     case 'not_configured':
-      return 'De app weet niet waar de server is. Zet REGELHET_APP_SERVER op het adres van de server en start de app opnieuw.';
+      return 'De app kent deze regeling niet. Kies een regeling uit de lijst van de app.';
     case 'not_activated':
       return 'Deze app is nog niet geactiveerd.';
     case 'credential_expired':
@@ -72,8 +58,6 @@ export function melding(f: KernFout): string {
       return reden(typeof f.body === 'string' ? f.body : JSON.stringify(f.body), f.status);
     case 'protocol':
       return `Het antwoord van de server klopt niet met het protocol: ${f.detail}`;
-    case 'key_store':
-      return `De app kan zijn sleutel niet lezen of bewaren: ${f.detail}`;
     case 'input':
       return f.detail;
   }

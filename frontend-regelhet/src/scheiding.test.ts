@@ -1,13 +1,13 @@
 // @vitest-environment node
 // The public side stays apart from the back office, so it is bundled on its
-// own in the citizen's entry (src/burgeromgeving/, burger.html), which the app
-// builds with another way in: no module
+// own in the citizen's entry (src/burgeromgeving/, burger.html), which the
+// citizen's app in the browser builds with another way in: no module
 // of burger/ imports one of backoffice/ or names a back-office route, and none
 // says how a request proves who sends it (that is gedeeld/sessie.ts). What
 // both sides share, in gedeeld/, imports neither side. And the citizen's
 // entry, every module it reaches with either transport (`#vervoer`), holds
 // nothing of the back office; with the app's transport nothing of the login
-// either, and nothing that keeps data in the webview's storage. The back
+// either. The back
 // office has its own entry (src/backofficeomgeving/, backoffice.html): no
 // module of backoffice/ imports one of burger/ or names a citizen's route,
 // and nothing the entry reaches is of the public side. The front of an
@@ -107,30 +107,6 @@ function bundel(vervoer: string, entry = join('burgeromgeving', 'main.ts')): str
   return [...gezien].map((p) => relative(src, p));
 }
 
-describe('the citizen entry with the transport of the app', () => {
-  const app = bundel('tauri');
-
-  it('reaches the citizen screens and the core session', () => {
-    expect(app).toContain(join('burger', 'routes.ts'));
-    expect(app).toContain(join('burger', 'AanvraagView.vue'));
-    expect(app).toContain(join('burgeromgeving', 'tauri', 'kern.ts'));
-  });
-
-  it('reaches nothing of the back office, the login or the web shell', () => {
-    for (const m of app) {
-      expect(m, m).not.toMatch(/^(backoffice|inloggen)\//);
-      expect(m, m).not.toMatch(/^(App\.vue|router\.ts|main\.ts|start\.ts)$/);
-      expect(m, m).not.toBe(join('gedeeld', 'ik.ts'));
-      expect(m, m).not.toBe(join('burgeromgeving', 'vervoer', 'cookie.ts'));
-      expect(m, m).not.toMatch(/^burgeromgeving\/(fsc4b\/|vervoer\/fsc4b)/);
-    }
-  });
-
-  it.each(app.map((m) => [m]))('%s keeps nothing in the storage of the webview', (m) => {
-    expect(readFileSync(join(src, m), 'utf8')).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie/);
-  });
-});
-
 describe('the citizen entry with the cookie transport', () => {
   const web = bundel('cookie');
 
@@ -139,7 +115,7 @@ describe('the citizen entry with the cookie transport', () => {
     expect(web).toContain(join('inloggen', 'InloggenView.vue'));
     for (const m of web) {
       expect(m, m).not.toMatch(/^backoffice\//);
-      expect(m, m).not.toMatch(/^burgeromgeving\/(tauri\/|vervoer\/tauri)/);
+      expect(m, m).not.toMatch(/^burgeromgeving\/(fsc4b\/|vervoer\/fsc4b)/);
     }
   });
 });
@@ -151,6 +127,7 @@ describe('the citizen entry as the app in the browser', () => {
     expect(app).toContain(join('burger', 'routes.ts'));
     expect(app).toContain(join('burger', 'AanvraagView.vue'));
     expect(app).toContain(join('burgeromgeving', 'fsc4b', 'kern.ts'));
+    expect(app).toContain(join('burgeromgeving', 'fsc4b', 'commandos.ts'));
     expect(app).toContain(join('burgeromgeving', 'fsc4b', 'KeuzeView.vue'));
     expect(app).toContain(join('burgeromgeving', 'fsc4b', 'VoorspellingPaneel.vue'));
   });
@@ -159,7 +136,8 @@ describe('the citizen entry as the app in the browser', () => {
     for (const m of app) {
       expect(m, m).not.toMatch(/^(backoffice|inloggen)\//);
       expect(m, m).not.toMatch(/^(App\.vue|router\.ts|main\.ts|start\.ts)$/);
-      expect(m, m).not.toMatch(/^burgeromgeving\/vervoer\/(cookie|tauri)\.ts$/);
+      expect(m, m).not.toBe(join('burgeromgeving', 'vervoer', 'cookie.ts'));
+      expect(m, m).not.toBe(join('gedeeld', 'ik.ts'));
       expect(m, m).not.toMatch(/testondersteuning/);
     }
   });

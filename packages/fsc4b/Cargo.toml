@@ -25,8 +25,8 @@ thiserror.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["json"], optional = true }
 
 [features]
-# The client of the protocol, for the end-to-end tests of the server and for
-# the app (packages/regelhet-app). The server itself does not need it.
+# The client of the protocol, for the end-to-end tests of the server. The
+# server itself does not need it.
 client = ["dep:reqwest"]
 
 [lints]

@@ -92,14 +92,13 @@ The server computes no prefill the applicant may change (`fill: {from: ...}` wit
 
 `src/burger/` and `src/backoffice/` each have their own routes and their own API client, and every screen loads as a chunk of its own. The citizen's client calls only the routes both sides share and the citizen's own. It does not say how a request reaches the server or proves who sends it: `src/gedeeld/sessie.ts` decides that, with the session cookie in the browser.
 
-Each side has an entry of its own, and one source gives four builds. The mode picks the entry in `vite.config.ts`, and each web build lands in `dist/<surface>/` with an `index.html`:
+Each side has an entry of its own, and one source gives five builds. The mode picks the entry in `vite.config.ts`, and each web build lands in `dist/<surface>/` with an `index.html`:
 
 | Build | Entry | Holds | Output |
 |---|---|---|---|
 | `npm run build:all` | `index.html`, `src/main.ts` | both sides, for `all` | `dist/all/` |
 | `npm run build:burger` | `burger.html`, `src/burgeromgeving/` | the citizens' screens, with the session cookie | `dist/burger/` |
 | `npm run build:backoffice` | `backoffice.html`, `src/backofficeomgeving/` | the back office and the login | `dist/backoffice/` |
-| `npm run build:app` | `burger.html` | the citizens' screens for [the app](/components/regelhet-app) | `dist-app/` |
 | `npm run build:burgerapp` | `burger.html` | the citizens' screens for [the app in the browser](/components/regelhet-burgerapp), with the kern as WebAssembly | `dist-burgerapp/` |
 
 `npm run build` makes the three web builds. The combined build and the back office share the shell (`App.vue`) and the router (`src/router.ts`), which each entry gives the routes of its own sides; neither imports a side itself.

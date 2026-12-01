@@ -8,9 +8,9 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { BURGER, terugNaar } from '../../gedeeld/terug';
-import { alsFout } from '../tauri/kern';
-import type { AppStatus } from '../tauri/kern';
-import { opslagTekst } from '../tauri/status';
+import { alsFout } from './commandos';
+import type { AppStatus } from './commandos';
+import { OPSLAG_TEKST } from './opslag';
 import { burgerapp, kies } from './app';
 import type { Regelhet } from './kern';
 
@@ -90,7 +90,7 @@ async function intrekken(r: Regelhet) {
 /** Where the key lives, for the RegelHet being activated. */
 const opslag = computed(() => {
   const s = activeren.value ? standen.value[activeren.value] : undefined;
-  return s ? opslagTekst(s) : '';
+  return s ? OPSLAG_TEKST : '';
 });
 
 const gekozenRegelhet = () => regelhets.value.find((r) => r.id === activeren.value);

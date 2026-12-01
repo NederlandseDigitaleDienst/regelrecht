@@ -12,7 +12,7 @@ import vue from '@vitejs/plugin-vue';
 // (`just regelhet`, port 7180 by default).
 const api = process.env.REGELHET_API ?? 'http://localhost:7180';
 
-// One source, four builds, chosen by mode. Each web build lands in
+// One source, five builds, chosen by mode. Each web build lands in
 // dist/<surface>/ with an index.html, and the server serves the one of its
 // REGELHET_SURFACE (packages/regelhet/src/surface.rs):
 // - `--mode all` (the default): the combined app (index.html), both sides,
@@ -23,8 +23,6 @@ const api = process.env.REGELHET_API ?? 'http://localhost:7180';
 //   environment of employees;
 // - `--mode organisatie`: the front of an organisation (organisatie.html),
 //   for a server in the role `organisatie`, on either side;
-// - `--mode app`: the citizen's entry with the transport of the Tauri app,
-//   into dist-app/, which the shell in src-tauri/ embeds as burger.html;
 // - `--mode burgerapp`: the citizen's entry as their own app in the browser,
 //   over FSC voor Burgers to the RegelHets of its list, into dist-burgerapp/:
 //   a static site, with the kern as WebAssembly and the list beside it
@@ -45,7 +43,6 @@ const builds: Record<string, Build> = {
   burger: { entry: 'burger.html', outDir: 'dist/burger', vervoer: 'cookie', index: true },
   backoffice: { entry: 'backoffice.html', outDir: 'dist/backoffice', index: true },
   organisatie: { entry: 'organisatie.html', outDir: 'dist/organisatie', index: true },
-  app: { entry: 'burger.html', outDir: 'dist-app', vervoer: 'tauri', index: false },
   burgerapp: { entry: 'burger.html', outDir: 'dist-burgerapp', vervoer: 'fsc4b', index: true, burgerapp: true },
 };
 
@@ -121,8 +118,8 @@ function alsIndex(entry: string): Plugin {
 
 export default defineConfig(({ mode }) => {
   const build = builds[mode];
-  // Tests and the type check see the app's transport.
-  const vervoer = build?.vervoer ?? 'tauri';
+  // Tests and the type check see the transport of the citizen's app.
+  const vervoer = build?.vervoer ?? 'fsc4b';
   return {
     plugins: [
       vue({

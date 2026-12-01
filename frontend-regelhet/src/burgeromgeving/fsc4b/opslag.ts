@@ -3,10 +3,14 @@
 // half is not extractable, so what is kept is a handle the browser signs
 // with, not the key's bytes. That is software all the same: whoever controls
 // this browser profile can make the app sign. The screens say so
-// (`opslagTekst` in ../tauri/status.ts).
+// (`OPSLAG_TEKST`).
 //
 // Nothing else is kept: the session lives in memory, and what the citizen
 // types into a form never reaches storage.
+
+/** In words, where the app key lives: the screens say it as it is. */
+export const OPSLAG_TEKST =
+  'De sleutel van deze app staat in de opslag van deze browser. De browser geeft hem niet vrij, maar het is software: geen beveiligde hardware beschermt hem. Wie deze browser gebruikt, kan de app laten ondertekenen.';
 
 /** What the app keeps for one RegelHet. */
 export interface Bewaard {

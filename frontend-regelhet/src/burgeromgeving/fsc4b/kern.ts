@@ -1,15 +1,13 @@
 // The core of the citizen's app in the browser, per RegelHet: the app key and
-// the credential (opslag.ts), and the session of CreateSession in memory. It
-// does what the Rust core of the desktop app does (packages/regelhet-app,
-// core.rs), so the citizen's screens reach it through the same commands
-// (`Invoke`, tauri/kern.ts) and the same mapping of their calls
-// (`kernSessie`).
+// the credential (opslag.ts), and the session of CreateSession in memory. The
+// citizen's screens reach it through commands (`Invoke`, commandos.ts), and
+// `kernSessie` maps their calls onto those commands.
 //
 // A session lasts at most fifteen minutes on the server. When the service
 // answers 401, the core starts a new session with the same credential and
 // sends the request once more; a submission keeps its idempotency key inside
 // the encryption, so it is recorded once.
-import type { AppStatus, Invoke, KernFout } from '../tauri/kern';
+import type { AppStatus, Invoke, KernFout } from './commandos';
 import { ClientFout, TEST_CITIZENS, demoCredential, maakSessie, ontdek, roep } from './client';
 import type { Adresboek, Haal, Sessie } from './client';
 import { duimafdruk, nieuweSleutel, onverifieerd, publiekeJwk } from './jose';
@@ -121,12 +119,9 @@ export class Burgerapp {
     const geldig = c && !verlopen ? c.credential : null;
     return {
       server: r.adres,
-      config_problem: null,
       holder: geldig ? { bsn: geldig.bsn, name: geldig.naam } : null,
       credential_expires_at: geldig?.verlooptOp ?? null,
       credential_expired: verlopen,
-      key_storage: { kind: 'browser' },
-      hardware_backed: false,
       test_bsns: [...TEST_CITIZENS],
     };
   }
@@ -313,7 +308,7 @@ export class Burgerapp {
 
   /**
    * The commands of the core for the RegelHet `gekozen()` names, as the
-   * citizen's screens call them through `kernSessie` (tauri/kern.ts).
+   * citizen's screens call them through `kernSessie` (commandos.ts).
    */
   invoke(gekozen: () => string | null): Invoke {
     return async <T>(commando: string, args?: Record<string, unknown>): Promise<T> => {

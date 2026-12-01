@@ -4464,23 +4464,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "regelrecht-regelhet-app"
-version = "0.1.0"
-dependencies = [
- "axum",
- "regelrecht-fsc4b",
- "regelrecht-regelhet",
- "regelrecht-regelhet-app",
- "reqwest 0.12.28",
- "rustls",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
 name = "regelrecht-shared"
 version = "0.1.0"
 dependencies = [

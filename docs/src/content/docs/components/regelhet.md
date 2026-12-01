@@ -181,7 +181,7 @@ With Keycloak the same case logs in on the token's claim of that key, and the st
 
 `REGELHET_LOGIN` overrides that choice. `testlogin` gives the test login in test mode even when the OIDC variables are set, and reads none of them. A ZAD preview needs this: its `keycloak` service sets those variables in the container, while the realm may not have the RegelHet roles yet. Stable mode refuses `testlogin`. `oidc` refuses to start without the OIDC variables, and any other value stops the server too. The line `listening on 0.0.0.0:<port>` at startup names the login, the mode, the surface, the store and its pool size (`db_max_connections`), so the log shows what runs. So does `GET /auth/testpersonen`, which lists the accounts the login screen offers, derived from the case: on `burger` the citizens, on `backoffice` a decider of the executor and the admin.
 
-An app can use the citizen routes without a browser through [FSC voor Burgers](/components/regelhet-fsc4b), when that channel is configured. [The app](/components/regelhet-app) does so with the citizen's screens in a webview.
+An app can use the citizen routes through [FSC voor Burgers](/components/regelhet-fsc4b) instead of a session cookie, when that channel is configured. [The citizen's app in the browser](/components/regelhet-burgerapp) does so with the citizen's screens.
 
 A process can also belong to an [organisation](/components/regelhet-organisatie): a front with one login before several processes, which hands a person over to this server with a signed statement at `GET /auth/organisatie`.
 

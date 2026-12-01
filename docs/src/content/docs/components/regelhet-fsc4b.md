@@ -15,7 +15,7 @@ The code is in `packages/regelhet/src/fsc4b/`. Without configuration the channel
 4. It runs `CreateSession` (§4.3.4). `POST /fsc4b/session/v1/challenge` gives a JWS, signed with the organization's key, with a nonce and an ephemeral P-256 key. The app signs the nonce for this organization's OIN (`aud`), puts that signature, the credential and a fresh AES key in a Verifiable Presentation, encrypts it to the ephemeral key (`ECDH-ES`, `A256GCM`), and sends it with the nonce to `POST /fsc4b/session/v1/complete`. The answer is a session token, encrypted under the app's AES key.
 5. It calls the citizen's service with the token in the `Authorization` header and a body that is a JWE under the session key (`alg: dir`, `enc: A256GCM`). The answer comes back encrypted under the same key. Only a `401` (no live session under the token, or a body that does not decrypt under its key) and a `500` while reading the session are plain JSON.
 
-The client in `packages/fsc4b/src/client.rs` does each step as its own function. The end-to-end tests in `packages/regelhet/tests/fsc4b.rs` run on it (the feature `test-utils` re-exports it as `fsc4b::client`), and so does [the app](/components/regelhet-app). The JOSE formats and the names both sides must spell alike are in that crate as well.
+The client in `packages/fsc4b/src/client.rs` does each step as its own function. The end-to-end tests in `packages/regelhet/tests/fsc4b.rs` run on it (the feature `test-utils` re-exports it as `fsc4b::client`). [The citizen's app in the browser](/components/regelhet-burgerapp) speaks the same protocol in TypeScript. The JOSE formats and the names both sides must spell alike are in that crate as well.
 
 ## Routes
 
@@ -115,4 +115,4 @@ Each choice sits in one place in `src/fsc4b/`.
 - **Replay within a session.** The body of a request to the citizen's service holds no time or route, so a request someone captured can be sent again while the session lasts. A submission with an `idempotency_key` is answered from its receipt the second time and recorded once; that key sits inside the encryption, so it cannot be stripped off. A submission without one, and every read, can be replayed. The werkversie names no protection against this.
 - **A log of handouts.** The server does not yet record that it handed out source data, although the AVG's accountability duty and the Logius standard Logboek Dataverwerkingen point toward such a log.
 - **OpenID4VP and OpenID4VCI** (§4.3.5, §4.4.2), and activation of an app with a real Activatiedienst (§4.4.1).
-- **A native app with a key in secure hardware.** [The app](/components/regelhet-app) runs as a desktop window with its key in software; a phone build is not made.
+- **A native app with a key in secure hardware.** [The citizen's app](/components/regelhet-burgerapp) runs in the browser with its key in software.
