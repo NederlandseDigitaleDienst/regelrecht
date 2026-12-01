@@ -127,9 +127,10 @@ articles:
           type_spec:
             unit: ratio
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        # Geen produces: dit artikel zegt of de verzekerde aanspraak heeft op
+        # een zorgtoeslag en hoe hoog die is. De beschikking erover geeft de
+        # Dienst Toeslagen op grond van de Awir: het voorschot (artikel 16) en
+        # de toekenning (artikel 14).
         parameters:
           - name: bsn
             type: string

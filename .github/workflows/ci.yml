@@ -730,8 +730,10 @@ jobs:
         # first and the pipe only formats its output.
         run: |
           DIRS=$(../../script/chrono-regulation-dirs.sh)
+          OWN=$(../../script/chrono-regulation-dirs.sh --own)
           REGULATION_PATH=$(echo "$DIRS" | sed "s|^|$GITHUB_WORKSPACE/|" | paste -sd:)
-          export REGULATION_PATH
+          BDD_SCENARIO_PATH=$(echo "$OWN" | sed "s|^|$GITHUB_WORKSPACE/|" | paste -sd:)
+          export REGULATION_PATH BDD_SCENARIO_PATH
           cargo test --test bdd -- --nocapture
 
   nldd-imports:

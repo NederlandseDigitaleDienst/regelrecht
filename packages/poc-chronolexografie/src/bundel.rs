@@ -68,9 +68,12 @@ pub const REGELRECHT: &str = "corpus";
 /// goes to the browser.
 pub const UIT_REGELRECHT: &[&str] = &[
     "corpus/regulation/nl/wet/algemene_wet_bestuursrecht",
+    "corpus/regulation/nl/wet/algemene_wet_inkomensafhankelijke_regelingen",
     "corpus/regulation/nl/wet/algemene_wet_inzake_rijksbelastingen",
     "corpus/regulation/nl/wet/leerplichtwet_1969",
     "corpus/regulation/nl/wet/wet_inkomstenbelasting_2001",
+    "corpus/regulation/nl/wet/wet_op_de_zorgtoeslag",
+    "corpus/regulation/nl/wet/zorgverzekeringswet",
     "corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie",
     "corpus/regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030",
 ];

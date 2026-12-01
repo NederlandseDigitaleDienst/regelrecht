@@ -393,7 +393,8 @@ bdd-chrono:
     #!/usr/bin/env bash
     set -euo pipefail
     REGULATION_PATH="$(script/chrono-regulation-dirs.sh | sed "s|^|$PWD/|" | paste -sd:)"
-    export REGULATION_PATH
+    BDD_SCENARIO_PATH="$(script/chrono-regulation-dirs.sh --own | sed "s|^|$PWD/|" | paste -sd:)"
+    export REGULATION_PATH BDD_SCENARIO_PATH
     cd packages/engine && {{ci_flags}} BDD_BUCKET=corpus cargo test --test bdd -- --nocapture
 
 # Start the demo and open it. One command for anyone who just wants to see it:

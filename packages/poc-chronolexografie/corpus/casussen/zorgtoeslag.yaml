@@ -11,8 +11,8 @@ artikel: algemene_wet_inkomensafhankelijke_regelingen#15
 # gedeelde, elk een map onder het corpus van de poc of, voor de wetten en
 # regelingen van het Rijk, onder het regelrecht-corpus (UIT_REGELRECHT in
 # src/bundel.rs); de eigen regelwerken van de casus, in
-# casussen/zorgtoeslag/regulation/nl, gelden zonder dat ze hier staan: de
-# Wet op de zorgtoeslag en het uitvoeringsbeleid van de Dienst Toeslagen.
+# casussen/zorgtoeslag/regulation/nl, gelden zonder dat ze hier staan: het
+# uitvoeringsbeleid van de Dienst Toeslagen.
 # De Zorgverzekeringswet, de Algemene wet inzake rijksbelastingen, de Wet
 # inkomstenbelasting 2001 en de regeling standaardpremie staan erbij omdat de
 # Wet op de zorgtoeslag en de Awir eruit lezen.
@@ -23,6 +23,7 @@ corpus:
   - regulation/nl/wet/wet_inkomstenbelasting_2001
   - regulation/nl/wet/zorgverzekeringswet
   - regulation/nl/ministeriele_regeling/regeling_standaardpremie
+  - regulation/nl/wet/wet_op_de_zorgtoeslag
 # De uitvoer die zegt of het besluit het gevraagde toewijst. De wet merkt die
 # niet aan: decision_type TOEKENNING zegt wat voor besluit het is, niet welke
 # van zijn uitvoer de toewijzing is.
