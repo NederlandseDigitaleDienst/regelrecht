@@ -207,6 +207,9 @@ describe('ambtshalveArtikel', () => {
 
   it("keeps what the visitor chose over the step's article", () => {
     expect(ambtshalveArtikel('wet#60', artikelen, { stap: 'ambtshalve', artikel: 'awb#4:99' })).toBe('wet#60');
+  });
+
+  it('ignores a choice the cell cannot take', () => {
     expect(ambtshalveArtikel('awb#5:37', artikelen, null)).toBeNull();
   });
 });
