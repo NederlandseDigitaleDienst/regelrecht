@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'fs';
 import { join, relative } from 'path';
 import { fileURLToPath } from 'url';
-import { CORPUS } from '../src/corpus.js';
+import * as yaml from 'js-yaml';
 
 const repo = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -22,6 +22,11 @@ export function bundel() {
       }
     }
   };
-  lees(join(repo, CORPUS));
+  // The directories the register lists, as scripts/copy-assets.js bundles
+  // them: this crate's corpus and the Awb of the regelrecht corpus.
+  const register = yaml.load(readFileSync(join(repo, 'pocs/registry.yaml'), 'utf8'));
+  for (const map of register.pocs.find((p) => p.slug === 'chronolexografie').corpus) {
+    lees(join(repo, map));
+  }
   return alle;
 }

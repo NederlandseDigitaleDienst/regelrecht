@@ -4,11 +4,12 @@
 //!
 //! That corpus has the layout of a source: the cases (`casussen/`), the
 //! regelwerken they run (`regulation/nl/`) and the cells (`cells/`, with
-//! their reductions). It holds copies of the laws the cases run, the Awb
-//! among them, so work on the cases never changes the regelrecht corpus and
-//! the other way round. The register (`pocs/registry.yaml`, `corpus` of
-//! `chronolexografie`) names the directory for the build, which copies
-//! every file under it except the scenarios. A test below holds that every
+//! their reductions). The Awb is not among them: the cases run the one
+//! complete Awb of the regelrecht corpus ([`UIT_REGELRECHT`]), a second root
+//! after this crate's corpus ([`REGELRECHT`]). The register
+//! (`pocs/registry.yaml`, `corpus` of `chronolexografie`) names both
+//! directories for the build, which copies every file under them except the
+//! scenarios. A test below holds that every
 //! shared regelwerk and cell in it is one a case lists ([`mappen`]), so
 //! nothing dead ends up in the browser; a case's own regelwerken count for
 //! that case anyway.
@@ -56,13 +57,71 @@ pub const CORPUS: &str = "packages/poc-chronolexografie/corpus";
 /// The case files, under the repository root.
 pub const CASUSSEN: &str = "packages/poc-chronolexografie/corpus/casussen";
 
+/// The regelrecht corpus, under the repository root: the second root of the
+/// bundle, after [`CORPUS`]. A regelwerk with the same `$id` in both runs
+/// from [`CORPUS`].
+pub const REGELRECHT: &str = "corpus";
+
+/// The directories of the regelrecht corpus that the cases run and the
+/// bundle takes along, under the repository root. Only these: the bundle
+/// goes to the browser.
+pub const UIT_REGELRECHT: &[&str] = &["corpus/regulation/nl/wet/algemene_wet_bestuursrecht"];
+
+/// Every case of this crate, read from the repository at `repo` as the
+/// build bundles it ([`bestanden_van_schijf`], [`casussen`]).
+///
+/// # Errors
+///
+/// When a file cannot be read, or the bundle makes no cases.
+pub fn van_schijf(repo: &Path) -> Result<Vec<Corpus>> {
+    casussen(bestanden_van_schijf(repo)?)
+}
+
+/// The files of the bundle, read from the repository at `repo` as the build
+/// bundles them: those under [`CORPUS`] and [`UIT_REGELRECHT`], except the
+/// scenarios, each by its path in the repository.
+///
+/// # Errors
+///
+/// When a file cannot be read.
+pub fn bestanden_van_schijf(repo: &Path) -> Result<BTreeMap<String, String>> {
+    let mut files = BTreeMap::new();
+    for dir in std::iter::once(CORPUS).chain(UIT_REGELRECHT.iter().copied()) {
+        verzamel(repo, Path::new(dir), &mut files)?;
+    }
+    Ok(files)
+}
+
+/// Every file under `dir` (relative to `repo`) except the scenarios, by its
+/// path under `repo`, as the build bundles them
+/// (frontend/scripts/copy-assets.js).
+fn verzamel(repo: &Path, dir: &Path, uit: &mut BTreeMap<String, String>) -> Result<()> {
+    let lees = |e: std::io::Error| Error::Setup(format!("{}: {e}", dir.display()));
+    for entry in std::fs::read_dir(repo.join(dir)).map_err(lees)? {
+        let path = entry.map_err(lees)?.path();
+        let Some(naam) = path.file_name() else {
+            continue;
+        };
+        let rel = dir.join(naam);
+        if path.is_dir() {
+            if naam != "scenarios" {
+                verzamel(repo, &rel, uit)?;
+            }
+        } else {
+            let text = std::fs::read_to_string(&path).map_err(lees)?;
+            uit.insert(rel.to_string_lossy().replace('\\', "/"), text);
+        }
+    }
+    Ok(())
+}
+
 /// Every case on the bundle `files`, each a path under the repository root
 /// with its text.
 pub fn casussen(files: BTreeMap<String, String>) -> Result<Vec<Corpus>> {
     let bundle = Bundle::new(files).map_err(|e| Error::Setup(format!("the bundle: {e}")))?;
     Corpus::alle_in(
         Arc::new(bundle),
-        &[PathBuf::from(CORPUS)],
+        &[PathBuf::from(CORPUS), PathBuf::from(REGELRECHT)],
         Path::new(CASUSSEN),
     )
 }
@@ -276,7 +335,14 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
 pub fn mappen(alle: &[Corpus]) -> BTreeSet<String> {
     let mut uit = BTreeSet::from([CASUSSEN.to_string()]);
     for c in alle {
-        uit.extend(c.casus.corpus.iter().map(|m| format!("{CORPUS}/{m}")));
+        uit.extend(c.casus.corpus.iter().map(|m| {
+            let gedeeld = format!("{REGELRECHT}/{m}");
+            if UIT_REGELRECHT.contains(&gedeeld.as_str()) {
+                gedeeld
+            } else {
+                format!("{CORPUS}/{m}")
+            }
+        }));
         let cellen =
             std::iter::once(&c.casus.cel).chain(c.casus.andere_cellen.iter().map(|a| &a.cel));
         uit.extend(cellen.map(|cel| format!("{CORPUS}/cells/{cel}")));
@@ -320,33 +386,24 @@ mod tests {
         poc.corpus.into_iter().collect()
     }
 
-    /// Every file under `dir` except the scenarios, as the build bundles
-    /// them (frontend/scripts/copy-assets.js).
     fn verzamel(dir: &Path, uit: &mut BTreeMap<String, String>) {
-        for entry in std::fs::read_dir(repo().join(dir)).unwrap() {
-            let path = entry.unwrap().path();
-            let rel = dir.join(path.file_name().unwrap());
-            if path.is_dir() {
-                if path.file_name().is_some_and(|n| n != "scenarios") {
-                    verzamel(&rel, uit);
-                }
-            } else {
-                let text = std::fs::read_to_string(&path).unwrap();
-                uit.insert(rel.to_string_lossy().replace('\\', "/"), text);
-            }
-        }
+        super::verzamel(&repo(), dir, uit).unwrap();
     }
 
     #[test]
     fn the_register_names_this_crates_corpus() {
-        assert_eq!(in_het_register(), BTreeSet::from([CORPUS.to_string()]));
+        let verwacht = std::iter::once(CORPUS)
+            .chain(UIT_REGELRECHT.iter().copied())
+            .map(str::to_string)
+            .collect();
+        assert_eq!(in_het_register(), verwacht);
     }
 
     #[test]
     fn every_directory_of_the_corpus_is_one_a_case_needs() {
         // The build bundles the whole directory, so a regelwerk or a cell
         // that no case runs would go to the browser for nothing.
-        let alle = Corpus::alle(&repo().join(CORPUS), &repo().join(CASUSSEN)).unwrap();
+        let alle = van_schijf(&repo()).unwrap();
         let nodig = mappen(&alle);
         let aanwezig: BTreeSet<String> = gebundeld()
             .keys()
@@ -372,7 +429,7 @@ mod tests {
             verzamel(Path::new(&dir), &mut files);
         }
         let gebundeld = casussen(files).unwrap();
-        let op_schijf = Corpus::alle(&repo().join(CORPUS), &repo().join(CASUSSEN)).unwrap();
+        let op_schijf = van_schijf(&repo()).unwrap();
         assert_eq!(gebundeld.len(), op_schijf.len());
         for (b, d) in gebundeld.iter().zip(&op_schijf) {
             assert_eq!(b.beschrijving(), d.beschrijving(), "{}", d.casus.id);
@@ -482,7 +539,10 @@ mod tests {
         gebundeld()
             .into_iter()
             .filter_map(|(pad, tekst)| {
-                let pad = pad.strip_prefix(&format!("{CORPUS}/"))?.to_string();
+                let pad = pad
+                    .strip_prefix(&format!("{CORPUS}/"))
+                    .or_else(|| pad.strip_prefix(&format!("{REGELRECHT}/")))?
+                    .to_string();
                 (pad.starts_with("regulation/nl/wet/algemene_wet_bestuursrecht/")
                     || pad.starts_with("cells/reductions/"))
                 .then_some((pad, tekst))

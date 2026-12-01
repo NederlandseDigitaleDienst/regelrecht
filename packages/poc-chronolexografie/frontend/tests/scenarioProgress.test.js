@@ -29,7 +29,7 @@ const casus = {
   rechter: { cel: 'rechtbank', cel_naam: 'Rechtbank' },
   // The submissions the Awb establishes, as the game derives them from the law.
   indieningen: indieningenUitWet([
-    load(readFileSync(new URL('../../corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml', import.meta.url), 'utf8')),
+    load(readFileSync(new URL('../../../../corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml', import.meta.url), 'utf8')),
   ]),
   // The scenarios of the case YAML, with their steps.
   scenarios: load(readFileSync(new URL('../../corpus/casussen/vakantieverlof.yaml', import.meta.url), 'utf8'))

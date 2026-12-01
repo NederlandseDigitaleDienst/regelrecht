@@ -19,7 +19,7 @@ berichtteksten: packages/regelhet/berichtteksten.yaml
 directories:
   casussen: packages/regelhet/casussen
   regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw: packages/poc-chronolexografie/corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
-  regulation/nl/wet/algemene_wet_bestuursrecht: packages/poc-chronolexografie/corpus/regulation/nl/wet/algemene_wet_bestuursrecht
+  regulation/nl/wet/algemene_wet_bestuursrecht: corpus/regulation/nl/wet/algemene_wet_bestuursrecht
   regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart: packages/poc-chronolexografie/corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart
   regulation/nl/gemeentelijke_verordening/wilgendaal: packages/poc-chronolexografie/corpus/regulation/nl/gemeentelijke_verordening/wilgendaal
   regulation/nl/uitvoeringsbeleid/beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal: packages/poc-chronolexografie/corpus/regulation/nl/uitvoeringsbeleid/beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal

@@ -11,7 +11,10 @@ repos:
       - id: check-yaml
         # Helm templates are Go templates that render to YAML, not YAML.
         exclude: ^charts/[^/]+/templates/
+      # A complete harvested law, such as the Awb (about 770 KB), is larger
+      # than the default of 500 KB.
       - id: check-added-large-files
+        args: [--maxkb=1024]
       - id: check-merge-conflict
       - id: check-case-conflict
 

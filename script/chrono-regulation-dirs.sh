@@ -11,6 +11,9 @@ set -euo pipefail
 CORPUS=packages/poc-chronolexografie/corpus
 cd "$(dirname "$0")/.."
 echo "$CORPUS/regulation"
+# The cases run the Awb of the regelrecht corpus (UIT_REGELRECHT in
+# packages/poc-chronolexografie/src/bundel.rs).
+echo "corpus/regulation/nl/wet/algemene_wet_bestuursrecht"
 for dir in "$CORPUS"/casussen/*/regulation; do
     if [ -d "$dir" ]; then
         echo "$dir"

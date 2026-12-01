@@ -121,6 +121,8 @@ COPY packages/regelhet/ui_spec.yaml /app/packages/regelhet/ui_spec.yaml
 COPY packages/regelhet/berichten.yaml /app/packages/regelhet/berichten.yaml
 COPY packages/regelhet/berichtteksten.yaml /app/packages/regelhet/berichtteksten.yaml
 COPY packages/poc-chronolexografie/corpus/ /app/packages/poc-chronolexografie/corpus/
+# The one complete Awb, from the regelrecht corpus.
+COPY corpus/regulation/nl/wet/algemene_wet_bestuursrecht/ /app/corpus/regulation/nl/wet/algemene_wet_bestuursrecht/
 
 WORKDIR /app
 # Geen REGELHET_MODE: de modus beslist over de klok en over wie de server

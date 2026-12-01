@@ -106,11 +106,12 @@ RUN POC_BASE=/nieuwkomersbekostiging/ npm run build -w poc-nieuwkomersbekostigin
 RUN POC_BASE=/regels-op-een-plek/ npm run build -w poc-regels-op-een-plek
 
 # chronolexografie draait helemaal in de browser. De bundel die de app
-# meekrijgt, is de map bij `corpus` in pocs/registry.yaml, het eigen corpus
-# van de poc (scripts/copy-assets.js); hier gaan het register en dat corpus
-# mee.
+# meekrijgt, zijn de mappen bij `corpus` in pocs/registry.yaml: het eigen
+# corpus van de poc en de Awb uit het regelrecht-corpus
+# (scripts/copy-assets.js); hier gaan het register en die mappen mee.
 COPY pocs/ pocs/
 COPY packages/poc-chronolexografie/corpus/ packages/poc-chronolexografie/corpus/
+COPY corpus/regulation/nl/wet/algemene_wet_bestuursrecht/ corpus/regulation/nl/wet/algemene_wet_bestuursrecht/
 COPY packages/poc-chronolexografie/frontend/ packages/poc-chronolexografie/frontend/
 COPY --from=wasm-builder /wasm-chronolexografie/ packages/poc-chronolexografie/frontend/public/wasm/pkg/
 RUN POC_BASE=/chronolexografie/ npm run build -w poc-chronolexografie

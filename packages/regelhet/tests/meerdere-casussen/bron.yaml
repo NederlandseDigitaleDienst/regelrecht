@@ -7,4 +7,6 @@ repo_root: ../../../..
 directories:
   casussen: packages/poc-chronolexografie/corpus/casussen
   regulation: packages/poc-chronolexografie/corpus/regulation
+  # The Awb the cases run, from the regelrecht corpus.
+  regulation/nl/wet/algemene_wet_bestuursrecht: corpus/regulation/nl/wet/algemene_wet_bestuursrecht
   cells: packages/poc-chronolexografie/corpus/cells

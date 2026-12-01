@@ -4205,8 +4205,8 @@ mod tests {
     fn casus(id: &str) -> Corpus {
         static ALLE: std::sync::OnceLock<Vec<Corpus>> = std::sync::OnceLock::new();
         let alle = ALLE.get_or_init(|| {
-            let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-            Corpus::alle(&dir.join("corpus"), &dir.join("corpus/casussen")).unwrap()
+            let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            crate::bundel::van_schijf(&repo).unwrap()
         });
         alle.iter().find(|c| c.casus.id == id).unwrap().clone()
     }

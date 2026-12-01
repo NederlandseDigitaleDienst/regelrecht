@@ -23,6 +23,10 @@ pub fn load_all_regulations(service: &mut LawExecutionService) -> Result<usize, 
 }
 
 /// Load every `.yaml` file under the `nl/` of each base in `bases`, in order.
+/// A base without `nl/` that holds version files itself is one regelwerk
+/// directory, such as the Awb of the regelrecht corpus beside the corpus of
+/// the chronolexografie PoC (`script/chrono-regulation-dirs.sh`); its files
+/// load as they are.
 ///
 /// The engine keeps one version of a `$id` per `valid_from`: a second file
 /// with the same `$id` and `valid_from` replaces the first, and one with
@@ -45,7 +49,7 @@ pub fn load_regulations_from(
     let mut first_seen: HashMap<String, (&Path, PathBuf)> = HashMap::new();
     let mut count = 0;
     for base in bases {
-        for (law_id, path) in load_regulations_in(service, &base.join("nl"))? {
+        for (law_id, path) in load_regulations_in(service, &regulation_dir(base))? {
             count += 1;
             let (first_base, first_path) = first_seen
                 .entry(law_id.clone())
@@ -62,6 +66,24 @@ pub fn load_regulations_from(
     }
     tracing::info!(count = count, "Loaded regulations");
     Ok(count)
+}
+
+/// Where the regelwerken of `base` are: its `nl/`, or the base itself when it
+/// has none and holds version files directly (one regelwerk directory).
+fn regulation_dir(base: &Path) -> PathBuf {
+    let nl = base.join("nl");
+    let holds_versions = || {
+        std::fs::read_dir(base).is_ok_and(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .any(|e| e.path().extension().is_some_and(|ext| ext == "yaml"))
+        })
+    };
+    if !nl.exists() && holds_versions() {
+        base.to_path_buf()
+    } else {
+        nl
+    }
 }
 
 /// The YAML of the regelwerk at `path`, as the runners load it: with
@@ -128,7 +150,7 @@ fn load_regulations_in(
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
-    use super::load_all_regulations;
+    use super::{load_all_regulations, regulation_dir};
     use regelrecht_engine::LawExecutionService;
 
     // Runs in the `bdd_regulation_loader` target; the `bdd` target is
@@ -148,5 +170,26 @@ mod tests {
             service.has_law("burgerlijk_wetboek_boek_5"),
             "BW5 should be loaded"
         );
+    }
+
+    #[test]
+    fn a_base_without_nl_that_holds_versions_is_one_regelwerk() {
+        let base = tempfile::tempdir().unwrap();
+        std::fs::write(base.path().join("2026-01-01.yaml"), "").unwrap();
+        assert_eq!(regulation_dir(base.path()), base.path());
+    }
+
+    #[test]
+    fn a_base_with_nl_loads_its_nl() {
+        let base = tempfile::tempdir().unwrap();
+        std::fs::create_dir(base.path().join("nl")).unwrap();
+        std::fs::write(base.path().join("2026-01-01.yaml"), "").unwrap();
+        assert_eq!(regulation_dir(base.path()), base.path().join("nl"));
+    }
+
+    #[test]
+    fn a_base_without_nl_or_versions_still_names_its_nl() {
+        let base = tempfile::tempdir().unwrap();
+        assert_eq!(regulation_dir(base.path()), base.path().join("nl"));
     }
 }

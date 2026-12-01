@@ -130,7 +130,8 @@ export const COMPONENTS = {
   // chronolexografie draait als WASM in de browser: het image bouwt de crate
   // (met de cel) en bundelt het eigen corpus van de poc, met de casussen, de
   // regelwerken en de cellen. Dat corpus en de app staan in de map van de
-  // crate, dus de graaf vindt ze; hieronder staat er niets voor.
+  // crate, dus de graaf vindt ze. De Awb komt uit het regelrecht-corpus
+  // (UIT_REGELRECHT in src/bundel.rs) en staat hieronder met de hand.
   poc: {
     crate: ['regelrecht-poc-portal', 'regelrecht-engine', 'regelrecht-poc-chronolexografie'],
     paths: [
@@ -143,6 +144,7 @@ export const COMPONENTS = {
       'packages/frontend-shared/',
       'packages/poc-assistent/',
       'packages/poc-portal/Dockerfile',
+      'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/',
     ],
   },
   // Het RegelHet (packages/regelhet). De crate-kant volgt uit de
@@ -155,7 +157,13 @@ export const COMPONENTS = {
   // het gedeelde frontend-pakket waar de formuliervelden uit komen.
   regelhet: {
     crate: 'regelrecht-regelhet',
-    paths: ['packages/regelhet/Dockerfile', 'frontend-regelhet/', 'packages/frontend-shared/'],
+    paths: [
+      'packages/regelhet/Dockerfile',
+      'frontend-regelhet/',
+      'packages/frontend-shared/',
+      // The Awb the manifests name, from the regelrecht corpus.
+      'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/',
+    ],
   },
 };
 

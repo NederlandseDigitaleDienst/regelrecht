@@ -24,18 +24,18 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use chrono::NaiveDate;
 use regelrecht_cel::reading::chronicle_records;
 use regelrecht_cel::{EXECUTOGRAM, Gram, Received};
 use regelrecht_engine::{LawExecutionService, Value as EngineValue};
+use regelrecht_poc_chronolexografie::bundel::van_schijf;
 use regelrecht_poc_chronolexografie::kern::Corpus;
 use regelrecht_poc_chronolexografie::spel::Spel;
 use serde_json::{Map, Value, json};
 
 mod common;
-use common::Awb;
+use common::{Awb, repo};
 
 const CASUS: &str = "bedrijfsparkeervergunning";
 const BAKKERIJ: &str = "99990011";
@@ -48,13 +48,8 @@ const AWB: &str = "algemene_wet_bestuursrecht";
 const REDUCTIE: &str = "reductie_bedrijfsparkeervergunning";
 const GEVRAAGD_OP: &str = "2028-01-15";
 
-fn corpus_dir() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("corpus")
-}
-
 fn corpus() -> Corpus {
-    let dir = corpus_dir();
-    Corpus::alle(&dir, &dir.join("casussen"))
+    van_schijf(&repo())
         .unwrap()
         .into_iter()
         .find(|c| c.casus.id == CASUS)
@@ -63,7 +58,7 @@ fn corpus() -> Corpus {
 
 /// A game on the case, with the cells as they begin.
 fn spel() -> Spel {
-    let mut spel = Spel::new(Corpus::alle(&corpus_dir(), &corpus_dir().join("casussen")).unwrap());
+    let mut spel = Spel::new(van_schijf(&repo()).unwrap());
     spel.kiezen(CASUS).unwrap();
     spel
 }

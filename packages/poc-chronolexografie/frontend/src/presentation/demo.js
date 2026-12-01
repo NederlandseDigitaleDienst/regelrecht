@@ -19,7 +19,7 @@
 import { load } from 'js-yaml';
 import parkeerkaart from '../../../corpus/casussen/gehandicaptenparkeerkaart.yaml?raw';
 import bedrijfsparkeervergunning from '../../../corpus/casussen/bedrijfsparkeervergunning.yaml?raw';
-import awb from '../../../corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml?raw';
+import awb from '../../../../../corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml?raw';
 import { indieningenUitWet } from '../awbStap.js';
 import { guideFor } from '../scenarioGuides.js';
 

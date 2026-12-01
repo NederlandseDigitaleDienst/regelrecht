@@ -5,7 +5,7 @@ import { awbStap, indieningenUitWet } from './awbStap.js';
 
 // The Awb of the corpus, as the choice screen reads it before a case loads.
 const awb = load(
-  readFileSync(new URL('../../corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../../../corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml', import.meta.url), 'utf8'),
 );
 
 describe('awbStap', () => {
