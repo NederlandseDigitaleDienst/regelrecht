@@ -2,7 +2,7 @@
 $schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.0/schema/v0.5.0/schema.json
 $id: zorgverzekeringswet
 regulatory_layer: WET
-publication_date: '2020-02-24'
+publication_date: '2024-10-18'
 bwb_id: BWBR0018450
 url: https://wetten.overheid.nl/BWBR0018450/2025-01-01
 name: '#wet_naam'

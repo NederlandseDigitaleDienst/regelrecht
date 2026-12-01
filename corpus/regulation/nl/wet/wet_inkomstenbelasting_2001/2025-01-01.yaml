@@ -2,7 +2,7 @@
 $schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.0/schema/v0.5.0/schema.json
 $id: wet_inkomstenbelasting_2001
 regulatory_layer: WET
-publication_date: '2001-12-15'
+publication_date: '2024-12-24'
 valid_from: '2025-01-01'
 bwb_id: BWBR0011353
 url: https://wetten.overheid.nl/BWBR0011353/2025-01-01
