@@ -132,7 +132,7 @@ Neither probe looks at the database. A restart does not bring a database back, a
 
 The setting lives in ZAD, not in this repository, and it belongs to the component: `editor` is one component in the ZAD project, shared by `regelrecht`, `upload` and every preview, so a change reaches all of them at once. `zadctl component list` shows which deployments use a component, and `zadctl deployment describe <deployment>` which image each one runs.
 
-That is why the readiness probe points at `/health` for now. An editor image from before `/health/ready` existed answers 404 there, because the path falls through to the single-page app, and a pod behind that probe never becomes ready. The `upload` deployment runs such an image (`ghcr.io/minbzk/regelrecht-editor:latest`, from before the move to NederlandseDigitaleDienst), and so does every preview built before the route was added. The setting dates from 1 December 2026 and was made with:
+That is why the readiness probe points at `/health` for now. An editor image from before `/health/ready` existed answers 404 there, because the path falls through to the single-page app, and a pod behind that probe never becomes ready. The `upload` deployment runs such an image (`ghcr.io/minbzk/regelrecht-editor:latest`, from before the move to NederlandseDigitaleDienst), and so does every preview built before the route was added.
 
 ```bash
 zadctl service config set health-check -c editor \
@@ -147,18 +147,6 @@ Switch `readiness-path` to `/health/ready` once every deployment of `editor` run
 The editor answers 503 on `/health/ready` from the moment it receives SIGTERM. It keeps serving for five more seconds, because the ingress learns a little later than Kubernetes that the pod is on its way out. Then it stops accepting connections and lets the requests in flight finish. There is no limit on that last part of its own: a slow request, such as one through the harvest proxy, holds the process until Kubernetes kills it at the end of the 30-second grace period. Ctrl-C in a terminal skips the five seconds. The code is in `packages/editor-api/src/health.rs`.
 
 The signal handler is what lets the editor stop at all. The editor runs as PID 1 in its container, and the kernel drops a signal sent to PID 1 that the process does not handle. `main` installs the handler before anything slow. A SIGTERM that arrives before the port is open ends the process at once, since there is nothing to drain; one that arrives later starts the drain. Measured with `docker stop -t 30` on 27 November 2026: the image without the handler took 31 seconds, which is the full timeout followed by a kill, and the build with it took 5 ([#2085](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/2085)).
-
-### No volume
-
-The `editor` component has no `persistent-storage`, and adding a volume is likely to bring back downtime at every rollout. It had one until 1 December 2026. No code that used it was found, and the backups of it in `regelrecht` and `upload` were empty. The likely cause of the downtime is that a pod with a volume has to stop before its successor can start. ZAD does not show how it replaces a pod, so this rests on the measurements below. That day the production editor was requested about every two seconds while it was replaced:
-
-| What replaced the pod | 503 in production |
-|-----------------------|-------------------|
-| Deploy of [#2090](https://github.com/NederlandseDigitaleDienst/regelrecht/pull/2090), with a volume; the old image ignored SIGTERM | 50 to 54 seconds |
-| Setting the health check, with a volume; the old image handled SIGTERM | 41 to 45 seconds |
-| Removing the volume | none seen |
-
-`docs`, which has no volume, gave no errors in any of the three, and the deploy of #2090 replaced it too. Not yet measured is a regular deploy of the editor without a volume; [#2085](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/2085) keeps track of that.
 
 ## The demo
 
