@@ -167,7 +167,7 @@ fn service() -> LawExecutionService {
 /// What the article of the submission `gram` gives on it, with the hooks on
 /// it: not in its chronolexogram, but computed again by the cell.
 fn given(cell: &Cell, gram: &Gram) -> std::collections::BTreeMap<String, Value> {
-    cell.submission_outputs(&mut service(), &[&ggd()], &gram.id)
+    cell.submission_outputs(&service(), &[&ggd()], &gram.id)
         .unwrap()
 }
 
@@ -202,7 +202,7 @@ const APPLICANT: &str = "999990020";
 
 fn applied(cell: &mut Cell, bsn: &str, on: &str) -> Gram {
     cell.record_submission(
-        &mut service(),
+        &service(),
         &[&ggd()],
         LAW,
         ARTICLE,
@@ -243,7 +243,7 @@ fn decide_with(
     on: &str,
 ) -> Result<Gram, Error> {
     cell.decide(
-        &mut service(),
+        &service(),
         &[&ggd()],
         LAW,
         ARTICLE,
@@ -295,7 +295,7 @@ fn object(
     on: &str,
 ) -> Result<Gram, Error> {
     cell.record_submission(
-        &mut service(),
+        &service(),
         &[&ggd()],
         AWB,
         OBJECTION,
@@ -326,7 +326,7 @@ fn reconsider_in(
     on: &str,
 ) -> Vec<Gram> {
     cell.decide(
-        &mut service(),
+        &service(),
         sphere,
         AWB,
         OBJECTION,
@@ -385,11 +385,11 @@ fn judged_by_the_court_in(
     )
     .unwrap();
     let copy = cell
-        .afschrift(&mut service(), sphere, &on_objection.id)
+        .afschrift(&service(), sphere, &on_objection.id)
         .unwrap();
     let appeal = court
         .record_submission(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             "8:70",
@@ -407,7 +407,7 @@ fn judged_by_the_court_in(
         .unwrap();
     let judgment = court
         .decide(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             "8:70",
@@ -418,7 +418,7 @@ fn judged_by_the_court_in(
         )
         .unwrap()
         .remove(0);
-    let copy = court.afschrift(&mut service(), &[], &judgment.id).unwrap();
+    let copy = court.afschrift(&service(), &[], &judgment.id).unwrap();
     cell.record_receipt(
         &service(),
         JUDGMENTS,
@@ -497,7 +497,7 @@ fn without_examination(
     findings.insert(LEFT_OUT.into(), json!(true));
     findings.insert(KNOWN.into(), json!(true));
     cell.decide(
-        &mut service(),
+        &service(),
         sphere,
         LAW,
         ARTICLE,
@@ -511,7 +511,7 @@ fn without_examination(
 
 /// Who filled whether a card was issued before, in the decision `id`.
 fn earlier_filled_by(cell: &Cell, sphere: &[&Cell], id: &str) -> regelrecht_engine::FilledBy {
-    cell.explain(&mut service(), sphere, id)
+    cell.explain(&service(), sphere, id)
         .unwrap()
         .open_terms
         .into_iter()
@@ -587,7 +587,7 @@ fn advised(bsn: &str, examined_on: &str, walking: bool, on: &str) -> Gram {
 
 /// Who filled `term` of art. 49 in the decision `id`.
 fn filled_by(cell: &Cell, id: &str, term: &str) -> regelrecht_engine::FilledBy {
-    let result = cell.explain(&mut service(), &[&ggd()], id).unwrap();
+    let result = cell.explain(&service(), &[&ggd()], id).unwrap();
     result
         .open_terms
         .iter()

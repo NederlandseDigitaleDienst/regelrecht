@@ -34,7 +34,7 @@
 //! | `GET /api/backoffice/tijdlijn/{id}` | reader; a record the executor sees | the timeline of its application: the executor's records ([`crate::timeline`]) |
 //! | `GET /api/backoffice/uitkomsten/{id}` | reader; a submission of the executor | what it gives under its own article ([`backoffice_outcomes`]) |
 //! | `GET /api/backoffice/tabellen/{id}` | reader; a submission of the executor | the tables of the UI spec beside it, each row with the records it comes from ([`crate::table`]) |
-//! | `POST /api/backoffice/voorvertoning` | decider; a submission of the executor | what a decision ([`Decide`]) would come to; records nothing |
+//! | `POST /api/backoffice/voorvertoning` | decider; a submission of the executor | what a decision ([`Decide`]) would come to, without why unless `?waarom=true` ([`PreviewQuery`]); records nothing |
 //! | `GET /api/backoffice/verzoeken` | reader | the requests the executor's policy made, and whether an answer came back ([`requests`]) |
 //! | `POST /api/backoffice/vastleggingen` | decider; for the executor | a fact the executor records ([`Record`]) |
 //! | `GET /api/backoffice/vervolg` | reader | every grant and how far the acts after it are ([`grants`]) |
@@ -44,7 +44,7 @@
 //! | `POST /api/backoffice/testomgeving/leegmaken` | admin; only in test mode, absent otherwise | empty every chronicle, the kept answers and the test clock ([`reset_test_environment`]) |
 //! | `GET /api/backoffice/beheer/partijen` | admin | per external party what waits for it ([`crate::service::ExternalParty`]) |
 //! | `POST /api/backoffice/beheer/vastleggingen` | admin | a fact an external party records; with `verzoek`, the answer to that open request |
-//! | `POST /api/backoffice/beheer/voorvertoning` | admin; a submission of an external party | what its decision would come to; records nothing |
+//! | `POST /api/backoffice/beheer/voorvertoning` | admin; a submission of an external party | what its decision would come to, as above; records nothing |
 //! | `POST /api/backoffice/beheer/besluiten` | admin; a submission of an external party | its decision |
 //! | `POST /api/backoffice/beheer/toezendingen` | admin; a decision of an external party | a copy of it to the cell it concerns |
 //!
@@ -75,14 +75,14 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use axum::extract::{Path, Request, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use chrono::NaiveDate;
-use regelrecht_poc_chronolexografie::kern::Indiener;
+use regelrecht_poc_chronolexografie::kern::{Indiener, Uitleg};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -317,6 +317,9 @@ impl From<ServiceError> for ApiError {
             }
             ServiceError::UnknownCell(_) => StatusCode::NOT_FOUND,
             ServiceError::KeyReused(_) | ServiceError::Busy => StatusCode::CONFLICT,
+            // Not the request's fault and not a failure: the same request
+            // goes through once a heavy evaluation before it is done.
+            ServiceError::AtCapacity => StatusCode::SERVICE_UNAVAILABLE,
             ServiceError::Store(StoreError::Conflict { .. } | StoreError::Reset { .. }) => {
                 StatusCode::CONFLICT
             }
@@ -1100,16 +1103,37 @@ async fn draft_explanation(
     Ok(Json(json!({ "concept": concept, "model": config.model })))
 }
 
+/// Whether a preview also says why its outcome came out so: `?waarom=true`.
+/// Without, it holds the outcome alone, which costs a fraction of the memory
+/// and time ([`Uitleg`]); the screen asks for why only when someone opens it.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PreviewQuery {
+    #[serde(default)]
+    waarom: bool,
+}
+
+impl PreviewQuery {
+    fn uitleg(&self) -> Uitleg {
+        if self.waarom {
+            Uitleg::Met
+        } else {
+            Uitleg::Zonder
+        }
+    }
+}
+
 /// What a decision would come to, for a decider of the executor, as
 /// [`decide`] checks it; nothing is recorded.
 async fn preview(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    Query(q): Query<PreviewQuery>,
     Json(d): Json<Decide>,
 ) -> ApiResult {
     executor_decision(&state, &d).await?;
     principal.require(Level::Decider)?;
-    let preview = state.service.preview(d).await?;
+    let preview = state.service.preview(d, q.uitleg()).await?;
     Ok(Json(for_executor(&state, preview).await?))
 }
 
@@ -1508,9 +1532,13 @@ async fn record_external(
 }
 
 /// What an external party's decision would come to; nothing is recorded.
-async fn preview_external(State(state): State<AppState>, Json(d): Json<Decide>) -> ApiResult {
+async fn preview_external(
+    State(state): State<AppState>,
+    Query(q): Query<PreviewQuery>,
+    Json(d): Json<Decide>,
+) -> ApiResult {
     external_decision(&state, &d).await?;
-    Ok(Json(state.service.preview(d).await?))
+    Ok(Json(state.service.preview(d, q.uitleg()).await?))
 }
 
 /// An external party's decision on a submission in its chronicle, entered by
@@ -1668,6 +1696,19 @@ mod tests {
             body["fout"]
                 .as_str()
                 .is_some_and(|f| f.starts_with("refused: "))
+        );
+    }
+
+    #[test]
+    fn a_full_server_answers_503_with_its_reason() {
+        let e = ApiError::from(ServiceError::AtCapacity);
+        assert_eq!(e.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert!(
+            e.body()["fout"]
+                .as_str()
+                .is_some_and(|f| f.contains("try again")),
+            "{}",
+            e.body()
         );
     }
 

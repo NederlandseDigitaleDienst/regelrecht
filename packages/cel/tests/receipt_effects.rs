@@ -302,9 +302,9 @@ fn a_decision_ex_officio_refers_to_the_record_it_is_about() {
             .unwrap(),
         )
         .unwrap();
-    let mut withdraw = |cell: &mut Cell, about: &str, withdrawn: &str| {
+    let withdraw = |cell: &mut Cell, about: &str, withdrawn: &str| {
         cell.decide_ex_officio(
-            &mut service,
+            &service,
             &[],
             "test_chronicle_effects",
             "4",
@@ -342,7 +342,7 @@ fn a_decision_ex_officio_refers_to_the_record_it_is_about() {
     restored(cell.grams().to_vec());
     // It is taken on no submission, so the cell does not replay it.
     let err = cell
-        .explain(&mut service, &[], &intrekking.id)
+        .explain(&service, &[], &intrekking.id)
         .expect_err("not replayed");
     assert!(
         err.to_string()
@@ -353,7 +353,7 @@ fn a_decision_ex_officio_refers_to_the_record_it_is_about() {
     // article is not one.
     let err = cell
         .decide(
-            &mut service,
+            &service,
             &[],
             "test_chronicle_effects",
             "1",

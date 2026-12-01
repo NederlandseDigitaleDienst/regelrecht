@@ -170,7 +170,7 @@ pub fn brongegevens(
     on: NaiveDate,
 ) -> Result<Brongegevens> {
     let service = corpus.service()?;
-    let namen = uitgeefbaar(corpus, &service, cellen, inlogveld, on)?;
+    let namen = uitgeefbaar(corpus, service, cellen, inlogveld, on)?;
     let gevraagd = json!({ inlogveld: waarde });
     let parameters = BTreeMap::from([(
         inlogveld.to_string(),
@@ -179,7 +179,7 @@ pub fn brongegevens(
     let mut antwoorden = Map::new();
     let mut regelwerken: Vec<RegulationRead> = Vec::new();
     for naam in namen {
-        let gegeven = cellen.eigen.give_answer(&service, &naam, &parameters, on)?;
+        let gegeven = cellen.eigen.give_answer(service, &naam, &parameters, on)?;
         let antwoord = match gegeven {
             Some(g) => {
                 for versie in g.regulations_read {

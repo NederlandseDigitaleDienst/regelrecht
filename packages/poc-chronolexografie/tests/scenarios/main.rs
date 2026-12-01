@@ -755,7 +755,7 @@ fn every_scenario_of_a_procedure_without_the_awb_plays_with_its_own_values() {
         .map(|g| serde_json::from_value(g.clone()).unwrap())
         .collect();
     let s = stand(
-        &corpus.service().unwrap(),
+        corpus.service().unwrap(),
         &corpus.afleiding.indieningen,
         &grams,
     )

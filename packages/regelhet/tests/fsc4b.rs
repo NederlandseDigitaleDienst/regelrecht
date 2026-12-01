@@ -62,6 +62,7 @@ fn config(mode: Mode, store: StoreChoice, fsc4b: Fsc4bChoice) -> Config {
         title: None,
         link: Default::default(),
         https: false,
+        heavy: Default::default(),
         role: regelrecht_regelhet::config::Role::Process(None),
     }
 }

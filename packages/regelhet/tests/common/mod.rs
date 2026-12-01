@@ -63,6 +63,7 @@ pub fn config_on(mode: Mode, surface: Surface) -> Config {
         title: None,
         link: Default::default(),
         https: false,
+        heavy: Default::default(),
         role: regelrecht_regelhet::config::Role::Process(None),
     }
 }

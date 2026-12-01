@@ -331,7 +331,7 @@ impl Cell {
     #[allow(clippy::too_many_arguments)]
     pub fn record_submission(
         &mut self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         law_id: &str,
         article: &str,
@@ -493,7 +493,7 @@ impl Cell {
     /// submitter, already checked, and `filled` from the cell.
     fn record(
         &mut self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         shape: &Shape,
         supplied: &Map<String, serde_json::Value>,
@@ -574,7 +574,7 @@ impl Cell {
     #[allow(clippy::too_many_arguments)]
     fn given(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         shape: &Shape,
         fields: &BTreeMap<String, serde_json::Value>,
@@ -652,7 +652,7 @@ impl Cell {
     /// on the submission takes these the same way.
     pub fn submission_outputs(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         id: &str,
     ) -> Result<BTreeMap<String, serde_json::Value>> {
@@ -668,7 +668,7 @@ impl Cell {
     /// [`Cell::submission_outputs`] of `gram`.
     fn outputs_of_submission(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         gram: &Gram,
     ) -> Result<BTreeMap<String, serde_json::Value>> {
@@ -796,7 +796,7 @@ impl Cell {
     /// decision did. Refused for what is no decision.
     pub fn afschrift(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         id: &str,
     ) -> Result<Afschrift> {
@@ -823,7 +823,7 @@ impl Cell {
     /// decision anew needs the decision it contested.
     fn nested_value(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         gram: &Gram,
     ) -> Result<serde_json::Value> {
@@ -1006,7 +1006,7 @@ impl Cell {
     #[allow(clippy::too_many_arguments)]
     pub fn decide(
         &mut self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         law_id: &str,
         article: &str,
@@ -1046,7 +1046,7 @@ impl Cell {
     #[allow(clippy::too_many_arguments)]
     pub fn decide_after(
         &mut self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         law_id: &str,
         article: &str,
@@ -1091,7 +1091,7 @@ impl Cell {
     #[allow(clippy::too_many_arguments)]
     pub fn decide_ex_officio(
         &mut self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         law_id: &str,
         article: &str,
@@ -1124,7 +1124,7 @@ impl Cell {
     #[allow(clippy::too_many_arguments)]
     fn decide_on(
         &mut self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         law_id: &str,
         article: &str,
@@ -1360,7 +1360,7 @@ impl Cell {
     /// gives that run on its own.
     pub fn explain(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         id: &str,
     ) -> Result<ArticleResult> {
@@ -1378,7 +1378,7 @@ impl Cell {
     /// decision did not ask the cell for `answer`.
     pub fn explain_answer(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         id: &str,
         answer: &str,
@@ -1597,15 +1597,41 @@ impl Cell {
     /// decision fails here.
     pub fn findings(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         id: &str,
     ) -> Result<Vec<String>> {
         let gram = self.decision_gram(service, id)?.clone();
         let replayed = self.replay(service, sphere, id, None)?;
+        Ok(self.findings_in(&gram, &replayed))
+    }
+
+    /// [`Cell::explain`] and [`Cell::findings`] from one replay: the
+    /// decision taken again once, with tracing, where the two apart take it
+    /// twice.
+    ///
+    /// # Errors
+    ///
+    /// As [`Cell::explain`]: refused when `id` is no decision of this
+    /// chronicle, and a setup error when taken again it does not come out as
+    /// recorded.
+    pub fn explain_with_findings(
+        &self,
+        service: &LawExecutionService,
+        sphere: &[&Cell],
+        id: &str,
+    ) -> Result<(ArticleResult, Vec<String>)> {
+        let gram = self.decision_gram(service, id)?.clone();
+        let replayed = self.replay(service, sphere, id, None)?;
+        let findings = self.findings_in(&gram, &replayed);
+        Ok((replayed.result, findings))
+    }
+
+    /// [`Cell::findings`] of the decision `gram`, from its replay.
+    fn findings_in(&self, gram: &Gram, replayed: &Replayed) -> Vec<String> {
         let shape = &replayed.shape;
         let report = &replayed.result.open_terms;
-        Ok(candidates(shape, &gram)
+        candidates(shape, gram)
             .keys()
             .filter(|name| {
                 // A finding on the open term of a policy that fills a term
@@ -1631,7 +1657,7 @@ impl Cell {
                 read || !filled_without
             })
             .cloned()
-            .collect())
+            .collect()
     }
 
     /// Take the decision `id` again, with tracing, as [`Cell::decide`] took
@@ -1664,7 +1690,7 @@ impl Cell {
     /// chronicle and the law in force on a day) can.
     fn replay(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         id: &str,
         explain: Option<&str>,
@@ -1823,7 +1849,7 @@ impl Cell {
     /// the engine gets, refreshed on `on` ([`refresh`]).
     fn decision_values(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         shape: &DecisionShape,
         applied: &Gram,
@@ -1914,7 +1940,7 @@ impl Cell {
     /// The engine gives no `taken_on` in a value of `source.article`.
     fn decision_value(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         gram: &Gram,
     ) -> Result<serde_json::Value> {

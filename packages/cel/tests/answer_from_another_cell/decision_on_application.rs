@@ -231,7 +231,7 @@ fn a_finding_on_a_term_the_policy_binds_to_a_cell_is_asked_by_none() {
         gram.outputs["gehandicaptenparkeerkaart_verstrekt"],
         json!(true)
     );
-    let found = cell.findings(&mut service(), &[&ggd()], &gram.id).unwrap();
+    let found = cell.findings(&service(), &[&ggd()], &gram.id).unwrap();
     assert!(!found.contains(&VALID_C.to_string()), "{found:?}");
     assert!(found.contains(&WALKING_C.to_string()), "{found:?}");
 }

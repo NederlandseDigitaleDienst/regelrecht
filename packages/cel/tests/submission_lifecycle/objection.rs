@@ -171,7 +171,7 @@ fn an_objection_without_the_contested_decision_is_recorded_and_not_decided_on() 
     let mut cell = cell();
     let bezwaar = cell
         .record_submission(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             OBJECTION,
@@ -311,7 +311,7 @@ fn a_new_decision_changed_in_the_chronicle_does_not_replay() {
     let refused = refused_on_profession(&mut cell);
     let bezwaar = object(&mut cell, &refused.id, &objection(&[]), "2026-11-15").unwrap();
     let decided = reconsider(&mut cell, &bezwaar.id, &profession(true), "2026-11-15").unwrap();
-    cell.explain(&mut service(), &[], &decided[0].id).unwrap();
+    cell.explain(&service(), &[], &decided[0].id).unwrap();
     let mut grams = cell.grams().to_vec();
     let held = grams.last_mut().unwrap().outputs.get_mut(NEW).unwrap();
     assert_eq!(held["outputs"]["verlof_verleend"], json!(true));
@@ -319,7 +319,7 @@ fn a_new_decision_changed_in_the_chronicle_does_not_replay() {
     let dir = lid_2_dir();
     let changed = Cell::restore(&Disk, RECORDING_ACTOR, dir.path(), grams).unwrap();
     let e = changed
-        .explain(&mut service(), &[], &decided[0].id)
+        .explain(&service(), &[], &decided[0].id)
         .unwrap_err();
     assert!(
         e.to_string().contains("the replay is not this decision"),
@@ -565,10 +565,10 @@ fn a_late_objection_is_not_admissible_where_the_reconsideration_would_fail() {
     // Without the school's policy on the day of the decision, art. 13a anew
     // cannot be applied; the objection is not reconsidered, so that does not
     // stand in the way (Awb 7:11 lid 1).
-    let mut without_policy = service_with_policy_lapsed();
+    let without_policy = service_with_policy_lapsed();
     let decided = cell
         .decide(
-            &mut without_policy,
+            &without_policy,
             &[],
             AWB,
             OBJECTION,
@@ -587,7 +587,7 @@ fn a_late_objection_is_not_admissible_where_the_reconsideration_would_fail() {
     let on_time = object(&mut timely, &refused.id, &objection(&[]), "2026-12-01").unwrap();
     let e = timely
         .decide(
-            &mut service_with_policy_lapsed(),
+            &service_with_policy_lapsed(),
             &[],
             AWB,
             OBJECTION,
@@ -771,7 +771,7 @@ fn a_grant_revoked_on_objection_no_longer_counts_on_the_objection_against_the_re
     // the term, within art. 13a called anew: the cell's answer, with the
     // reduction, its version and how far it read the chronicle. It read
     // everything before this decision but B, the contested decision.
-    let result = cell.explain(&mut service(), &[], &on_b[0].id).unwrap();
+    let result = cell.explain(&service(), &[], &on_b[0].id).unwrap();
     let root = result.trace.as_ref().unwrap();
     let nodes = answered(root);
     assert_eq!(nodes.len(), 1, "{}", root.render_box_drawing());
@@ -818,7 +818,7 @@ fn a_grant_revoked_on_objection_no_longer_counts_on_the_objection_against_the_re
     // the refusal it took in A's place grants no leave. B itself is not
     // read.
     let explained = cell
-        .explain_answer(&mut service(), &[], &on_b[0].id, ONCE)
+        .explain_answer(&service(), &[], &on_b[0].id, ONCE)
         .unwrap();
     assert_eq!(explained.len(), 1);
     assert_eq!(
@@ -842,7 +842,7 @@ fn a_grant_revoked_on_objection_no_longer_counts_on_the_objection_against_the_re
     assert!(!why.contains(&b.id), "B was read:\n{why}");
     // A term the decision did not ask the cell is refused.
     let e = cell
-        .explain_answer(&mut service(), &[], &on_b[0].id, "verlofdagen")
+        .explain_answer(&service(), &[], &on_b[0].id, "verlofdagen")
         .unwrap_err();
     assert!(
         matches!(&e, Error::Refused(m) if m.contains("did not ask")),
@@ -850,10 +850,10 @@ fn a_grant_revoked_on_objection_no_longer_counts_on_the_objection_against_the_re
     );
 
     // Nothing stays behind in the service.
-    let mut kept = service();
+    let kept = service();
     let laws = kept.law_count();
-    cell.explain(&mut kept, &[], &b.id).unwrap();
-    cell.explain_answer(&mut kept, &[], &b.id, ONCE).unwrap();
+    cell.explain(&kept, &[], &b.id).unwrap();
+    cell.explain_answer(&kept, &[], &b.id, ONCE).unwrap();
     assert_eq!(kept.law_count(), laws);
     assert!(kept.data_registry().list_sources().is_empty());
 }
@@ -865,7 +865,7 @@ fn the_cell_explains_the_grant_its_reduction_counted_for_a_refusal() {
     let mut cell = cell();
     let a = apply_and_decide(&mut cell, "2027-02-01", "2027-02-05", "2026-10-20");
     let b = apply_and_decide(&mut cell, "2027-05-10", "2027-05-14", "2026-10-27");
-    let result = cell.explain(&mut service(), &[], &b.id).unwrap();
+    let result = cell.explain(&service(), &[], &b.id).unwrap();
     let trace = result.trace.as_ref().unwrap().render_box_drawing();
     assert!(trace.contains(REDUCTION), "{trace}");
     // The projection under the answer shows the grant A it counted.
@@ -874,9 +874,7 @@ fn the_cell_explains_the_grant_its_reduction_counted_for_a_refusal() {
         result.outputs["verlof_verleend"],
         regelrecht_engine::Value::from(json!(false))
     );
-    let explained = cell
-        .explain_answer(&mut service(), &[], &b.id, ONCE)
-        .unwrap();
+    let explained = cell.explain_answer(&service(), &[], &b.id, ONCE).unwrap();
     let why = explained[0].trace.as_ref().unwrap().render_box_drawing();
     assert!(why.contains(&a.id), "{why}");
     assert_eq!(

@@ -251,7 +251,8 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
             config.link.party.as_deref(),
             config.link.peers.iter().map(|p| p.cell.clone()),
         )?
-        .with_fallback_entry(config.mode == Mode::Test);
+        .with_fallback_entry(config.mode == Mode::Test)
+        .with_heavy_work(config.heavy);
     let link = Link::open(
         &config.link,
         service.own_cell(),
@@ -571,6 +572,7 @@ mod tests {
             title: None,
             link: Default::default(),
             https: false,
+            heavy: Default::default(),
             role: Role::Process(None),
         }
     }

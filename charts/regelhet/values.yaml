@@ -75,6 +75,13 @@ regelhet:
   # keycloak.enabled the realm puts the user attribute of that name in the
   # token, and the test accounts carry it.
   subjectClaim: ''
+  # How many heavy evaluations (a preview, "Waarom", a decision, the outcomes
+  # and tables beside a submission) one instance runs at once
+  # (REGELHET_HEAVY_LIMIT), and how many seconds a request waits for its turn
+  # before the server answers 503 (REGELHET_HEAVY_WAIT_SECONDS). Each holds a whole decision in memory:
+  # this and resources.limits.memory below go together.
+  heavyLimit: 2
+  heavyWaitSeconds: 30
 
 # The login through Keycloak, read with `login: oidc`. Each side has a client
 # of its own, whose redirect URI is https://<host of that side>/auth/callback;
@@ -433,9 +440,13 @@ tls:
   # Contact address for the ACME account of the chart's own Issuer; optional.
   email: ''
 
+# Gemeten met een grote casus met openbare gegevens (release-bouw, 01-12-2026): een instantie staat op ongeveer
+# 70 MB; een voorvertoning rekent zonder spoor en komt daar nauwelijks boven, een besluit of "Waarom" met spoor
+# ongeveer 290 MB per stuk. regelhet.heavyLimit laat er twee tegelijk rekenen, een besluit inbegrepen. Wat de
+# allocator na een evaluatie vasthoudt, is in het image (musl, Alpine) niet gemeten; 2Gi laat daar marge voor.
 resources:
   requests:
     cpu: 50m
     memory: 128Mi
   limits:
-    memory: 1Gi
+    memory: 2Gi

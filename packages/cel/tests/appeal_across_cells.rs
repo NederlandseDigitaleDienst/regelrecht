@@ -76,8 +76,7 @@ fn service() -> LawExecutionService {
 /// What the article of the submission `gram` gives on it, with the hooks on
 /// it: not in its chronolexogram, but computed again by the cell.
 fn given(cell: &Cell, gram: &Gram) -> std::collections::BTreeMap<String, Value> {
-    cell.submission_outputs(&mut service(), &[], &gram.id)
-        .unwrap()
+    cell.submission_outputs(&service(), &[], &gram.id).unwrap()
 }
 
 fn cells() -> PathBuf {
@@ -133,7 +132,7 @@ fn refused_with(school: &mut Cell, findings: Value) -> Gram {
     }));
     let applied = school
         .record_submission(
-            &mut service(),
+            &service(),
             &[],
             LAW,
             ARTICLE,
@@ -145,7 +144,7 @@ fn refused_with(school: &mut Cell, findings: Value) -> Gram {
     let findings = object_map(findings);
     let refused = school
         .decide(
-            &mut service(),
+            &service(),
             &[],
             LAW,
             ARTICLE,
@@ -182,7 +181,7 @@ fn objected(school: &mut Cell, refused: &Gram, findings: Value) -> (Gram, Vec<Gr
     );
     let objection = school
         .record_submission(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             OBJECTION,
@@ -193,7 +192,7 @@ fn objected(school: &mut Cell, refused: &Gram, findings: Value) -> (Gram, Vec<Gr
         .unwrap();
     let decided = school
         .decide(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             OBJECTION,
@@ -220,7 +219,7 @@ fn appealed_on(court: &mut Cell, copy: &Afschrift, [dated, on]: [&str; 2]) -> Re
         "de beslissing is niet deugdelijk gemotiveerd",
     );
     court.record_submission(
-        &mut service(),
+        &service(),
         &[],
         AWB,
         APPEAL,
@@ -251,7 +250,7 @@ fn judged(court: &mut Cell, appeal: &Gram, findings: &Map<String, Value>) -> Gra
 fn judged_on(court: &mut Cell, appeal: &Gram, findings: &Map<String, Value>, on: &str) -> Gram {
     let mut grams = court
         .decide(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             APPEAL,
@@ -291,9 +290,7 @@ fn case_with(mut school: Cell, findings: &Map<String, Value>) -> Case {
         on_objection.outputs["bestreden_besluit_herroepen"],
         json!(false)
     );
-    let copy = school
-        .afschrift(&mut service(), &[], &on_objection.id)
-        .unwrap();
+    let copy = school.afschrift(&service(), &[], &on_objection.id).unwrap();
     let appeal = appealed(&mut court, &copy).unwrap();
     let judgment = judged(&mut court, &appeal, findings);
     Case {
@@ -312,9 +309,7 @@ fn the_copy_of_a_decision_holds_its_value_from_the_cell_that_took_it() {
     let mut school = school();
     let refused = refused(&mut school);
     let (_, decided) = objected(&mut school, &refused, json!({}));
-    let copy = school
-        .afschrift(&mut service(), &[], &decided[0].id)
-        .unwrap();
+    let copy = school.afschrift(&service(), &[], &decided[0].id).unwrap();
     assert_eq!(copy.from, SCHOOL);
     assert_eq!(copy.gram, decided[0]);
     assert_eq!(
@@ -339,9 +334,7 @@ fn the_court_records_the_appeal_with_the_copy_it_received() {
     let mut court = court();
     let refused = refused(&mut school);
     let (_, decided) = objected(&mut school, &refused, json!({}));
-    let copy = school
-        .afschrift(&mut service(), &[], &decided[0].id)
-        .unwrap();
+    let copy = school.afschrift(&service(), &[], &decided[0].id).unwrap();
     let appeal = appealed(&mut court, &copy).unwrap();
 
     assert_eq!(appeal.kind, "BEROEP");
@@ -376,9 +369,7 @@ fn an_appeal_received_after_the_period_is_inadmissible() {
     let mut court = court();
     let refused = refused(&mut school);
     let (_, decided) = objected(&mut school, &refused, json!({}));
-    let copy = school
-        .afschrift(&mut service(), &[], &decided[0].id)
-        .unwrap();
+    let copy = school.afschrift(&service(), &[], &decided[0].id).unwrap();
     // Received one day after the period the decision on the objection set.
     let appeal = appealed_on(&mut court, &copy, ["2026-12-20", "2026-12-28"]).unwrap();
     assert_eq!(appeal.fields["termijn_einddatum"], json!("2026-12-27"));
@@ -437,7 +428,7 @@ fn the_court_explains_its_judgment_from_the_copy_it_keeps() {
     let case = case(&well_founded());
     let explained = case
         .court
-        .explain(&mut service(), &[], &case.judgment.id)
+        .explain(&service(), &[], &case.judgment.id)
         .unwrap();
     assert_eq!(
         explained.outputs["uitspraak_strekt_tot"].to_string(),
@@ -445,7 +436,7 @@ fn the_court_explains_its_judgment_from_the_copy_it_keeps() {
     );
     let findings = case
         .court
-        .findings(&mut service(), &[], &case.judgment.id)
+        .findings(&service(), &[], &case.judgment.id)
         .unwrap();
     assert!(findings.contains(&"rechtsregel_geschonden".to_string()));
     assert!(findings.contains(&"rechtsgevolgen_in_stand".to_string()));
@@ -456,7 +447,7 @@ fn the_copy_of_the_judgment_names_the_decision_it_concerns() {
     let case = case(&well_founded());
     let copy = case
         .court
-        .afschrift(&mut service(), &[], &case.judgment.id)
+        .afschrift(&service(), &[], &case.judgment.id)
         .unwrap();
     assert_eq!(copy.from, COURT);
     assert_eq!(
@@ -472,7 +463,7 @@ fn the_copy_of_the_judgment_names_the_decision_it_concerns() {
 fn received(case: &mut Case) -> Result<Gram, Error> {
     let copy = case
         .court
-        .afschrift(&mut service(), &[], &case.judgment.id)
+        .afschrift(&service(), &[], &case.judgment.id)
         .unwrap();
     case.school.record_receipt(
         &service(),
@@ -524,7 +515,7 @@ fn after_the_judgment_the_deciding_cell_decides_on_the_objection_again() {
     let decided = case
         .school
         .decide_after(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             OBJECTION,
@@ -550,11 +541,11 @@ fn after_the_judgment_the_deciding_cell_decides_on_the_objection_again() {
     assert_eq!(case.school.grams().len(), 6);
     // Both decisions on the objection replay as they were taken.
     case.school
-        .explain(&mut service(), &[], &case.on_objection.id)
+        .explain(&service(), &[], &case.on_objection.id)
         .unwrap();
     // The replay takes the decision taken again, not the first decision on
     // the objection, which revoked nothing.
-    let replayed = case.school.explain(&mut service(), &[], &again.id).unwrap();
+    let replayed = case.school.explain(&service(), &[], &again.id).unwrap();
     assert_eq!(
         replayed.outputs["bestreden_besluit_herroepen"],
         regelrecht_engine::Value::Bool(true)
@@ -570,7 +561,7 @@ fn a_chronicle_with_a_receipt_and_a_decision_taken_again_reads_back() {
     let receipt = received(&mut case).unwrap();
     case.school
         .decide_after(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             OBJECTION,
@@ -592,7 +583,7 @@ fn a_copy_of_what_is_no_decision_is_refused() {
     let refused = refused(&mut school);
     let (objection, _) = objected(&mut school, &refused, json!({}));
     let err = school
-        .afschrift(&mut service(), &[], &objection.id)
+        .afschrift(&service(), &[], &objection.id)
         .unwrap_err();
     assert!(err.to_string().contains("not a decision"), "{err}");
 }
@@ -602,12 +593,10 @@ fn a_cell_does_not_take_a_copy_of_its_own_decision() {
     let mut school = school();
     let refused = refused(&mut school);
     let (_, decided) = objected(&mut school, &refused, json!({}));
-    let copy = school
-        .afschrift(&mut service(), &[], &decided[0].id)
-        .unwrap();
+    let copy = school.afschrift(&service(), &[], &decided[0].id).unwrap();
     let err = school
         .record_submission(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             APPEAL,
@@ -624,7 +613,7 @@ fn a_receipt_for_another_decision_is_refused() {
     let mut case = case(&well_founded());
     let copy = case
         .court
-        .afschrift(&mut service(), &[], &case.judgment.id)
+        .afschrift(&service(), &[], &case.judgment.id)
         .unwrap();
     // The judgment concerns the decision on the objection, not the refusal.
     let err = case
@@ -645,7 +634,7 @@ fn a_receipt_before_the_judgment_is_refused() {
     let mut case = case(&well_founded());
     let copy = case
         .court
-        .afschrift(&mut service(), &[], &case.judgment.id)
+        .afschrift(&service(), &[], &case.judgment.id)
         .unwrap();
     let err = case
         .school
@@ -676,7 +665,7 @@ fn a_decided_objection_is_not_decided_again_without_a_later_chronolexogram() {
     let err = case
         .school
         .decide(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             OBJECTION,
@@ -692,7 +681,7 @@ fn a_decided_objection_is_not_decided_again_without_a_later_chronolexogram() {
     let err = case
         .school
         .decide_after(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             OBJECTION,
@@ -712,7 +701,7 @@ fn a_submission_not_decided_on_is_not_decided_again() {
     let refused = refused(&mut school);
     let objection = school
         .record_submission(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             OBJECTION,
@@ -723,7 +712,7 @@ fn a_submission_not_decided_on_is_not_decided_again() {
         .unwrap();
     let err = school
         .decide_after(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             OBJECTION,
@@ -793,12 +782,10 @@ fn a_grant_on_objection_the_court_annulled_no_longer_counts() {
     let refused = refused(&mut school);
     let (objection, decided) = objected(&mut school, &refused, json!({ PROFESSION: true }));
     assert_eq!(decided.len(), 1);
-    let copy = school
-        .afschrift(&mut service(), &[], &decided[0].id)
-        .unwrap();
+    let copy = school.afschrift(&service(), &[], &decided[0].id).unwrap();
     let appeal = appealed(&mut court, &copy).unwrap();
     let judgment = judged(&mut court, &appeal, &well_founded());
-    let copy = court.afschrift(&mut service(), &[], &judgment.id).unwrap();
+    let copy = court.afschrift(&service(), &[], &judgment.id).unwrap();
     let receipt = school
         .record_receipt(
             &service(),
@@ -810,7 +797,7 @@ fn a_grant_on_objection_the_court_annulled_no_longer_counts() {
         .unwrap();
     let again = school
         .decide_after(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             OBJECTION,
@@ -837,15 +824,13 @@ fn a_grant_whose_legal_effects_the_court_kept_still_counts() {
     let mut court = court();
     let refused = refused(&mut school);
     let (_, decided) = objected(&mut school, &refused, json!({ PROFESSION: true }));
-    let copy = school
-        .afschrift(&mut service(), &[], &decided[0].id)
-        .unwrap();
+    let copy = school.afschrift(&service(), &[], &decided[0].id).unwrap();
     let appeal = appealed(&mut court, &copy).unwrap();
     let mut kept = well_founded();
     kept.insert("rechtsgevolgen_in_stand".into(), json!(true));
     kept.remove("termijn_nieuw_besluit");
     let judgment = judged(&mut court, &appeal, &kept);
-    let copy = court.afschrift(&mut service(), &[], &judgment.id).unwrap();
+    let copy = court.afschrift(&service(), &[], &judgment.id).unwrap();
     school
         .record_receipt(
             &service(),
@@ -867,7 +852,7 @@ fn a_grant_whose_legal_effects_the_court_kept_still_counts() {
     }));
     let later = school
         .record_submission(
-            &mut service(),
+            &service(),
             &[],
             LAW,
             ARTICLE,
@@ -878,7 +863,7 @@ fn a_grant_whose_legal_effects_the_court_kept_still_counts() {
         .unwrap();
     let decided = school
         .decide(
-            &mut service(),
+            &service(),
             &[],
             LAW,
             ARTICLE,
@@ -907,10 +892,10 @@ fn without_reduction() {
 /// founded on the second, and the copy of the judgment received by the
 /// school on the third.
 fn annulled(school: &mut Cell, court: &mut Cell, decision: &Gram, days: [&str; 3]) -> Gram {
-    let copy = school.afschrift(&mut service(), &[], &decision.id).unwrap();
+    let copy = school.afschrift(&service(), &[], &decision.id).unwrap();
     let appeal = appealed_on(court, &copy, [days[0], days[0]]).unwrap();
     let judgment = judged_on(court, &appeal, &well_founded(), days[1]);
-    let copy = court.afschrift(&mut service(), &[], &judgment.id).unwrap();
+    let copy = court.afschrift(&service(), &[], &judgment.id).unwrap();
     school
         .record_receipt(&service(), JUDGMENTS, &copy, &decision.id, day(days[2]))
         .unwrap()
@@ -945,7 +930,7 @@ fn annulled_twice(school: &mut Cell) -> (Vec<Gram>, Vec<Gram>) {
         let receipt = annulled(school, &mut court, &decided[0], days);
         decided = school
             .decide_after(
-                &mut service(),
+                &service(),
                 &[],
                 AWB,
                 OBJECTION,
@@ -1062,9 +1047,7 @@ fn the_copy_of_a_decision_on_objection_holds_the_contested_decision_as_a_value()
     let mut school = school();
     let refused = refused(&mut school);
     let (_, decided) = objected(&mut school, &refused, json!({}));
-    let copy = school
-        .afschrift(&mut service(), &[], &decided[0].id)
-        .unwrap();
+    let copy = school.afschrift(&service(), &[], &decided[0].id).unwrap();
     let contested = &copy.value["fields"]["bestreden_besluit"];
     assert_eq!(contested["basis"], json!("test_school_leave_act#13a"));
     assert_eq!(contested["outputs"]["verlof_verleend"], json!(false));
@@ -1098,9 +1081,7 @@ fn the_court_decides_the_case_itself_and_the_deciding_cell_counts_its_grant() {
     // The court takes no decision of the school in its own chronicle: the
     // judgment holds the decision it sets in place as its value.
     assert_eq!(case.court.grams().len(), 2);
-    case.court
-        .explain(&mut service(), &[], &judgment.id)
-        .unwrap();
+    case.court.explain(&service(), &[], &judgment.id).unwrap();
 
     let receipt = received(&mut case).unwrap();
     assert_eq!(receipt.fields["uitspraak_in_de_plaats"], instead);
@@ -1119,7 +1100,7 @@ fn the_court_decides_the_case_itself_and_the_deciding_cell_counts_its_grant() {
     let later = case
         .school
         .record_submission(
-            &mut service(),
+            &service(),
             &[],
             LAW,
             ARTICLE,
@@ -1131,7 +1112,7 @@ fn the_court_decides_the_case_itself_and_the_deciding_cell_counts_its_grant() {
     let decided = case
         .school
         .decide(
-            &mut service(),
+            &service(),
             &[],
             LAW,
             ARTICLE,
@@ -1154,15 +1135,13 @@ fn a_court_that_decides_itself_without_the_fact_the_deciding_cell_would_give_fai
     let mut court = court();
     let refused = refused(&mut school);
     let (_, decided) = objected(&mut school, &refused, json!({}));
-    let copy = school
-        .afschrift(&mut service(), &[], &decided[0].id)
-        .unwrap();
+    let copy = school.afschrift(&service(), &[], &decided[0].id).unwrap();
     let appeal = appealed(&mut court, &copy).unwrap();
     let mut findings = decided_by_the_court();
     findings.remove("verlof_al_verleend_in_schooljaar_volgens_hoofd");
     let err = court
         .decide(
-            &mut service(),
+            &service(),
             &[],
             AWB,
             APPEAL,
@@ -1190,15 +1169,13 @@ fn a_court_that_decides_itself_asks_the_deciding_cell_on_its_ground() {
     let mut court = court();
     let refused = refused(&mut school);
     let (_, decided) = objected(&mut school, &refused, json!({}));
-    let copy = school
-        .afschrift(&mut service(), &[], &decided[0].id)
-        .unwrap();
+    let copy = school.afschrift(&service(), &[], &decided[0].id).unwrap();
     let appeal = appealed(&mut court, &copy).unwrap();
     let mut findings = decided_by_the_court();
     findings.remove("verlof_al_verleend_in_schooljaar_volgens_hoofd");
     let judgment = court
         .decide(
-            &mut service(),
+            &service(),
             &[&school],
             AWB,
             APPEAL,
@@ -1212,7 +1189,5 @@ fn a_court_that_decides_itself_asks_the_deciding_cell_on_its_ground() {
     let grant = &judgment.outputs["uitspraak_in_de_plaats"]["outputs"]["nieuw_besluit"];
     assert_eq!(grant["outputs"]["verlof_verleend"], json!(true), "{grant}");
     // The replay sets the same ground.
-    court
-        .explain(&mut service(), &[&school], &judgment.id)
-        .unwrap();
+    court.explain(&service(), &[&school], &judgment.id).unwrap();
 }

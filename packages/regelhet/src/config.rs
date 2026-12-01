@@ -33,6 +33,13 @@
 //!   for a manifest that makes several ([`crate::case`]). Without it the
 //!   manifest must make exactly one; a name it does not make does not start.
 //!   The front of an organisation runs no case and refuses it.
+//! - `REGELHET_HEAVY_LIMIT`: how many heavy evaluations (a preview,
+//!   "Waarom", a decision, the outcomes and tables beside a submission) the
+//!   instance runs at once, by default 2 ([`crate::service::HeavyWork`]).
+//!   Each holds a whole decision in memory, so this and the memory limit of
+//!   the container go together.
+//! - `REGELHET_HEAVY_WAIT_SECONDS`: how long such a request waits for its
+//!   turn before the server answers 503, by default 30.
 //! - `REGELHET_TITLE`: the title in the bar of the screens
 //!   ([`crate::theme::Title`]), at most 80 characters on one line. Without
 //!   it the screens carry the case's own `titel`. The front of an
@@ -105,6 +112,7 @@ use regelrecht_auth::OidcConfig;
 
 use crate::access::{CITIZEN, Level, ROLE_PREFIX};
 pub use crate::organisatie::settings::{FrontSettings, Membership, OrganisationKey, Role};
+use crate::service::HeavyWork;
 use crate::store::postgres::PoolSize;
 use crate::surface::Surface;
 use crate::theme::{AccentColor, Title};
@@ -433,6 +441,8 @@ pub struct Config {
     /// cookie is then `Secure`, also with the test login
     /// ([`crate::login::Login::secure_cookie`]).
     pub https: bool,
+    /// How many heavy evaluations run at once, and how long one waits.
+    pub heavy: HeavyWork,
 }
 
 /// The server of another cell of the case, as `REGELHET_LINK_PEERS` names
@@ -571,6 +581,10 @@ pub enum ConfigError {
     CaseOnFront,
     #[error("REGELHET_PORT is `{0}`, which is no port")]
     BadPort(String),
+    #[error("REGELHET_HEAVY_LIMIT is `{0}`: it is a whole number of at least 1")]
+    BadHeavyLimit(String),
+    #[error("REGELHET_HEAVY_WAIT_SECONDS is `{0}`: it is a whole number of seconds")]
+    BadHeavyWait(String),
     #[error("REGELHET_STORE is `{0}`: it is `memory` or `postgres`")]
     UnknownStore(String),
     #[error(
@@ -737,6 +751,7 @@ impl Config {
             Some(p) => p.trim().parse().map_err(|_| ConfigError::BadPort(p))?,
             None => DEFAULT_PORT,
         };
+        let heavy = heavy_work(&set)?;
         let subject_claim = set("REGELHET_SUBJECT_CLAIM").map(|c| c.trim().to_string());
         let claim = subject_claim.as_deref().unwrap_or(DEFAULT_SUBJECT_CLAIM);
         let accent = set("REGELHET_ACCENT_COLOR")
@@ -800,10 +815,31 @@ impl Config {
             vlam,
             title,
             link,
+            heavy,
             role,
             https,
         })
     }
+}
+
+/// The turns for heavy evaluations as the environment `set` configures
+/// them, each part [`HeavyWork::default`] when not set.
+fn heavy_work(set: &impl Fn(&str) -> Option<String>) -> Result<HeavyWork, ConfigError> {
+    let mut work = HeavyWork::default();
+    if let Some(limit) = set("REGELHET_HEAVY_LIMIT") {
+        work.limit = limit
+            .trim()
+            .parse()
+            .map_err(|_| ConfigError::BadHeavyLimit(limit))?;
+    }
+    if let Some(wait) = set("REGELHET_HEAVY_WAIT_SECONDS") {
+        let seconds: u64 = wait
+            .trim()
+            .parse()
+            .map_err(|_| ConfigError::BadHeavyWait(wait))?;
+        work.wait = std::time::Duration::from_secs(seconds);
+    }
+    Ok(work)
 }
 
 impl Config {
@@ -1293,6 +1329,31 @@ mod tests {
         assert_eq!(
             error(&[&[("REGELHET_MODE", "test"), ("REGELHET_PORT", "x")]]),
             ConfigError::BadPort("x".into())
+        );
+    }
+
+    #[test]
+    fn the_turns_for_heavy_evaluations_come_from_the_environment() {
+        let test = &[("REGELHET_MODE", "test")];
+        let c = Config::from_env(env(&[test])).unwrap();
+        assert_eq!(c.heavy, HeavyWork::default());
+        let c = Config::from_env(env(&[
+            test,
+            &[
+                ("REGELHET_HEAVY_LIMIT", "1"),
+                ("REGELHET_HEAVY_WAIT_SECONDS", "5"),
+            ],
+        ]))
+        .unwrap();
+        assert_eq!(c.heavy.limit.get(), 1);
+        assert_eq!(c.heavy.wait, std::time::Duration::from_secs(5));
+        assert_eq!(
+            error(&[test, &[("REGELHET_HEAVY_LIMIT", "0")]]),
+            ConfigError::BadHeavyLimit("0".into())
+        );
+        assert_eq!(
+            error(&[test, &[("REGELHET_HEAVY_WAIT_SECONDS", "lang")]]),
+            ConfigError::BadHeavyWait("lang".into())
         );
     }
 

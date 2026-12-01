@@ -305,6 +305,9 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                 // as written still loads and plays; the source says so. A
                 // service that does not load is the case's own error, when
                 // it plays.
+                // The service is kept in the corpus ([`Corpus::service`]), so
+                // what the checks find is taken out before the corpus changes.
+                let mut fouten = Vec::new();
                 if let Ok(service) = c.service() {
                     // Templates that do not hold against the law of the
                     // case on its day are refused (RFC-059): the case plays,
@@ -312,19 +315,8 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                     // without a file of templates makes no message and is no
                     // case of this check; one with an empty file is.
                     if c.berichten.uit_bestand {
-                        let fouten = crate::berichten::controleer(
-                            &c.berichten,
-                            &service,
-                            c.casus.speeldatum,
-                        );
-                        if !fouten.is_empty() {
-                            stand.meldingen.push(format!(
-                                "case '{id}': the templates do not hold against the law on {} ({}); no record shows as a message",
-                                c.casus.speeldatum,
-                                fouten.join("; ")
-                            ));
-                            c.berichten = c.berichten.geweigerd(fouten);
-                        }
+                        fouten =
+                            crate::berichten::controleer(&c.berichten, service, c.casus.speeldatum);
                     }
                     for warning in service.hook_coupling_warnings() {
                         let warning = warning.to_string();
@@ -332,6 +324,14 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                             stand.meldingen.push(warning);
                         }
                     }
+                }
+                if !fouten.is_empty() {
+                    stand.meldingen.push(format!(
+                        "case '{id}': the templates do not hold against the law on {} ({}); no record shows as a message",
+                        c.casus.speeldatum,
+                        fouten.join("; ")
+                    ));
+                    c.berichten = c.berichten.geweigerd(fouten);
                 }
                 uit.push(c);
             }

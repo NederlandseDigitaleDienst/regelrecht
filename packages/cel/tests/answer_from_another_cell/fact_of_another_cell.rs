@@ -28,7 +28,7 @@ fn without_the_fact_of_the_other_cell_the_decision_waits() {
         gram.outputs["gehandicaptenparkeerkaart_verstrekt"],
         json!(true)
     );
-    let result = cell.explain(&mut service(), &[&ggd()], &gram.id).unwrap();
+    let result = cell.explain(&service(), &[&ggd()], &gram.id).unwrap();
     let root = result.trace.as_ref().unwrap();
     let node = answered(root)
         .into_iter()
@@ -45,7 +45,7 @@ fn without_the_fact_of_the_other_cell_the_decision_waits() {
     // The municipality did not answer it, so it has nothing to explain;
     // the GGD's reasoning is its own.
     let e = cell
-        .explain_answer(&mut service(), &[&ggd()], &gram.id, EXAMINED)
+        .explain_answer(&service(), &[&ggd()], &gram.id, EXAMINED)
         .unwrap_err();
     assert!(e.to_string().contains("did not ask the cell"), "{e}");
 }
@@ -145,13 +145,13 @@ fn a_finding_leaves_the_fact_out_on_an_earlier_grant_the_cell_answers() {
     assert_eq!(gram.fields[LEFT_OUT], json!(true));
     assert_eq!(gram.fields[KNOWN], json!(true));
 
-    let result = cell.explain(&mut service(), &[&ggd()], &gram.id).unwrap();
+    let result = cell.explain(&service(), &[&ggd()], &gram.id).unwrap();
     let root = result.trace.as_ref().unwrap();
     let names: Vec<&str> = answered(root).iter().map(|n| n.name.as_str()).collect();
     // The examination is not asked: lid 2 decides first.
     assert_eq!(names, [VALID, EARLIER], "{}", root.render_box_drawing());
     let why = cell
-        .explain_answer(&mut service(), &[&ggd()], &gram.id, EARLIER)
+        .explain_answer(&service(), &[&ggd()], &gram.id, EARLIER)
         .unwrap();
     let why = why[0].trace.as_ref().unwrap().render_box_drawing();
     assert!(why.contains(&first.id), "{why}");
@@ -219,9 +219,7 @@ fn where_the_other_cell_is_silent_the_authority_finds_the_fact() {
         granted.outputs["gehandicaptenparkeerkaart_verstrekt"],
         json!(true)
     );
-    let found = cell
-        .findings(&mut service(), &[&ggd()], &granted.id)
-        .unwrap();
+    let found = cell.findings(&service(), &[&ggd()], &granted.id).unwrap();
     assert!(found.contains(&EXAMINED_C.to_string()), "{found:?}");
 }
 
@@ -274,7 +272,7 @@ fn a_cell_the_term_does_not_name_is_not_asked_even_with_the_answer() {
     let app = applied(&mut cell, APPLICANT, "2026-10-13");
     let e = cell
         .decide(
-            &mut service(),
+            &service(),
             &[],
             LAW,
             ARTICLE,

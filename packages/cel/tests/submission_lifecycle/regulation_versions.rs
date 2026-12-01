@@ -70,8 +70,8 @@ fn a_regelwerk_corrected_since_the_decision_is_named_while_the_outcome_holds() {
         "{}",
         changes[0]
     );
-    let mut now = now;
-    cell.explain(&mut now, &[], &decision.id).unwrap();
+    let now = now;
+    cell.explain(&now, &[], &decision.id).unwrap();
 }
 
 #[test]
@@ -121,7 +121,7 @@ fn a_version_added_since_the_decision_that_changes_the_outcome_is_named_in_the_r
         Some("2026-09-01")
     );
     let e = cell
-        .explain(&mut now, &[], &decision.id)
+        .explain(&now, &[], &decision.id)
         .unwrap_err()
         .to_string();
     assert!(

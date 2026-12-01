@@ -148,12 +148,12 @@ pub fn gevraagde_cellen(corpus: &Corpus, cellen: &Cellen, on: NaiveDate) -> Resu
     let service = corpus.service()?;
     let mut asked: Vec<String> = Vec::new();
     for opvolging in &corpus.casus.bij_aanvraag {
-        let Some(feit) = feit_van(&service, opvolging, cellen.eigen.authority(), on)? else {
+        let Some(feit) = feit_van(service, opvolging, cellen.eigen.authority(), on)? else {
             continue;
         };
         for cell in &cellen.andere {
             let name = cell.recording_actor();
-            if shape::receipt_of(&service, &feit, on, cell.authority())?.is_some()
+            if shape::receipt_of(service, &feit, on, cell.authority())?.is_some()
                 && !asked.iter().any(|c| c == name)
             {
                 asked.push(name.to_string());
@@ -343,12 +343,12 @@ pub fn verzoeken(corpus: &Corpus, cellen: &Cellen) -> Result<Vec<Verzoek>> {
     for opvolging in &corpus.casus.bij_aanvraag {
         for verzoek in eigen.grams().iter().filter(|g| {
             g.basis == opvolging.artikel
-                && vorm(&service, opvolging, eigen.authority(), g.recorded_on)
+                && vorm(service, opvolging, eigen.authority(), g.recorded_on)
                     .ok()
                     .flatten()
                     .is_some_and(|(_, feit)| is_feit(g, &feit))
         }) {
-            uit.push(volg(&service, opvolging, cellen, verzoek)?);
+            uit.push(volg(service, opvolging, cellen, verzoek)?);
         }
     }
     Ok(uit)
@@ -514,7 +514,7 @@ pub fn beantwoorden(
         )));
     }
     let mut alle = velden.clone();
-    for veld in shape::fact_fields(&service, &a.feit, on, None)? {
+    for veld in shape::fact_fields(service, &a.feit, on, None)? {
         let Some(waarde) = verzoek.verzoek.fields.get(&veld.name) else {
             continue;
         };
@@ -531,14 +531,14 @@ pub fn beantwoorden(
         }
     }
     let mut proef = cellen.sandbox();
-    let gram = leg_vast(&service, &mut proef, cel, &a.feit, &alle, None, on)?;
+    let gram = leg_vast(service, &mut proef, cel, &a.feit, &alle, None, on)?;
     if !hoort_bij(opvolging, a, &verzoek.verzoek, &gram) {
         return Err(Error::Refused(format!(
             "the answer is of a day before the request of {}; '{}' is on or after it",
             verzoek.verzoek.recorded_on, a.datum
         )));
     }
-    leg_vast(&service, cellen, cel, &a.feit, &alle, None, on)
+    leg_vast(service, cellen, cel, &a.feit, &alle, None, on)
 }
 
 /// The open request that `cel` received and that a record of `feit` with

@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@regelrecht/frontend-shared';
 import { foutTekst } from './http';
-import { NIET_BEREIKBAAR, cookieSessie, reden } from './sessie';
+import { NIET_BEREIKBAAR, TE_DRUK, TE_LANG, cookieSessie, reden } from './sessie';
 
 const PAGINA = '<!DOCTYPE html><html><head><title>503 Service Unavailable</title></head><body><h1>Service Unavailable</h1></body></html>';
 
@@ -16,10 +16,35 @@ describe('the message of a failed call', () => {
   });
 
   it('is a short line for a page of the platform, never its body', () => {
-    for (const status of [502, 503, 504, undefined]) {
+    for (const status of [502, 503, undefined]) {
       expect(reden(PAGINA, status)).toBe(NIET_BEREIKBAAR);
     }
     expect(NIET_BEREIKBAAR).toContain('blijft staan');
+  });
+
+  it('says the server is too busy when it refuses with a reason of its own (503)', () => {
+    const vol = JSON.stringify({ fout: 'the server is computing as much as it may at once; try again in a moment' });
+    expect(reden(vol, 503)).toBe(TE_DRUK);
+    expect(TE_DRUK).toContain('blijft staan');
+  });
+
+  it('says the server took too long when the platform stopped waiting (504)', () => {
+    expect(reden(PAGINA, 504)).toBe(TE_LANG);
+    expect(reden('', 504)).toBe(TE_LANG);
+  });
+
+  it('breaks a call off on its signal', async () => {
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.signal?.aborted).toBe(true);
+      throw new DOMException('The operation was aborted.', 'AbortError');
+    });
+    vi.stubGlobal('fetch', fetch);
+    const afbreken = new AbortController();
+    afbreken.abort();
+    const fout = await cookieSessie.stuur('POST', '/api/backoffice/voorvertoning', {}, undefined, afbreken.signal).catch((e: unknown) => e);
+    expect(fetch).toHaveBeenCalledOnce();
+    // Not a server that cannot be reached: the screen broke it off itself.
+    expect((fout as DOMException).name).toBe('AbortError');
   });
 
   it('names the status of a refusal without a reason, not its text', () => {
