@@ -104,16 +104,6 @@ const soort: Berichtsoort = {
     { id: 'ondertekening', plek: 'ondertekening', vereist_door: 'algemene_wet_bestuursrecht#10:10', vereist_uitvoer: 'mandaatgever_vermelden_indien_mandaat', vereist_als: 'in_mandaat', bron: { wet: 'ondertekening' } },
     { id: 'rechtsmiddelen', plek: 'rechtsmiddelen', vereist_door: 'algemene_wet_bestuursrecht#3:45', vereist_uitvoer: 'bezwaar_of_beroep_vermelden_indien_open', vereist_als: 'rechtsmiddel_open', bron: { tekst: ['Bezwaar'], wet: 'rechtsmiddelen' }, nldd: 'nldd-box' },
   ],
-  invarianten: [
-    { soort: 'bedrag_is_totaal', bedrag: 'bedrag', specificatie: 'specificatie' },
-    {
-      soort: 'oordeel_past',
-      oordelen: {
-        toekenning: { sleutel: 'bedrag', groter_dan: 0 },
-        afwijzing: { een_van: [{ sleutel: 'bedrag', gelijk: 0 }, { sleutel: 'bedrag', niet_gevuld: true }] },
-      },
-    },
-  ],
   kanaal: { sleutel: 'kanaal', waarden: { portaal: 'portaal', papier: 'papier' } },
   status: { bekendgemaakt: { uitkomst: 'bekendgemaakt', is: true } },
 };
@@ -171,7 +161,7 @@ const maak = (g: Gram, w: Waarom, extra: Partial<Parameters<typeof maakBericht>[
   maakBericht(soort, { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, g], waarom: w, afzender: 'gemeente', celNaam: namen, ...extra }, spec);
 
 describe('a record as a message', () => {
-  it('fills every part from the record and the text layer, and every invariant holds', () => {
+  it('fills every part from the record and the text layer', () => {
     const g = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01', bekendgemaakt: true });
     const b = maak(g, keten(20000, 12272));
     expect(b.schendingen).toEqual([]);
@@ -195,31 +185,11 @@ describe('a record as a message', () => {
     expect(b.onderdelen.map((o) => o.plek)).toEqual(['inleiding', 'dictum', 'grondslag', 'motivering', 'specificatie', 'ondertekening', 'rechtsmiddelen']);
   });
 
-  it('catches an amount in the decision that is not the total of its specification', () => {
-    // The fault this guards against: "positief beoordeeld", € 0,00 in the decision, € 322,72 in the specification.
-    const g = besluit({ toegekend: true, bedrag: 0, termijn_einddatum: '2026-12-01' });
-    const b = maak(g, keten(20000, 12272));
-    expect(b.schendingen.map((s) => s.soort).sort()).toEqual(['bedrag_is_totaal', 'oordeel_past']);
-    expect(t(b.schendingen.find((s) => s.soort === 'bedrag_is_totaal')?.tekst)).toBe(
-      'Het bedrag in het besluit (€ 0,00) is niet het totaal van de specificatie (€ 322,72).',
-    );
-    expect(b.status).toBe('vastgesteld');
-  });
-
-  it('holds for a refusal without a specification, and catches a refusal with an amount', () => {
+  it('holds for a refusal without a specification', () => {
     const af = maak(besluit({ toegekend: false, bedrag: 0 }), keten(0, 0));
     expect(af.schendingen).toEqual([]);
     expect(af.onderdelen.find((o) => o.id === 'specificatie')).toBeUndefined();
     expect(af.onderdelen.find((o) => o.id === 'dictum')?.alineas[0]?.tekst).toBe('Wij wijzen uw aanvraag af.');
-    const fout = maak(besluit({ toegekend: false, bedrag: 32272 }), keten(20000, 12272));
-    expect(fout.schendingen.map((s) => s.tekst)).toContain("Het oordeel 'afwijzing' past niet bij de uitkomst van het stuk.");
-  });
-
-  it('catches a specification whose rows do not add up to its total', () => {
-    const w = keten(20000, 12272);
-    (w.keten![0]!.stappen![2] as { waarde: number }).waarde = 30000;
-    const b = maak(besluit({ toegekend: true, bedrag: 30000 }), w);
-    expect(b.schendingen.map((s) => t(s.tekst))).toContain('Het totaal van de specificatie (€ 300,00) is niet de som van haar regels (€ 322,72).');
   });
 
   it('shows a required part that is empty as missing, and a key without a value as a gap', () => {
@@ -262,11 +232,12 @@ describe('a record as a message', () => {
   });
 
   it('shows the employee the concept with its violations, and the citizen a notice', () => {
-    const g = besluit({ toegekend: true, bedrag: 0 });
-    const props = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente', spec };
+    // Without the application the day and the year have no value.
+    const g = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01' });
+    const props = { gram: g, rol: 'besluit' as const, vormen, grammen: [g], waarom: keten(20000, 12272), afzender: 'gemeente', spec };
     const m = mount(Bericht, { props: { ...props, concept: true, weergave: 'medewerker' as const } });
     const banners = m.findAll('nldd-banner').map((x) => x.attributes('text'));
-    expect(banners).toEqual(['Concept: nog niet vastgesteld', '2 invarianten geschonden']);
+    expect(banners).toEqual(['Concept: nog niet vastgesteld', '2 fouten in het bericht']);
     expect(m.find('nldd-tag').attributes('text')).toBe('Concept');
     expect(m.find('nldd-table').exists()).toBe(true);
     const burger = mount(Bericht, { props: { ...props, weergave: 'burger' as const } });
@@ -309,7 +280,6 @@ describe('a message as a letter, with an annex', () => {
         },
       },
     ],
-    invarianten: [{ soort: 'bedrag_is_totaal', bedrag: 'bedrag', specificatie: 'berekening' }],
   };
   const laag = {
     ...spec.tekstlaag!,
@@ -351,13 +321,6 @@ describe('a message as a letter, with an annex', () => {
     expect(b.retouradres).toBe('Retouradres Postbus 1, 9999 ZZ Wilgendaal');
     expect(b.uwBriefVan).toBe('13 oktober 2026');
     expect(b.voettekst).toEqual(['Gemeente Wilgendaal', 'Postbus 1']);
-  });
-
-  it('catches a total that is not the amount decided, and rows that do not make the total of the model', () => {
-    const nul = bouw(g(0));
-    expect(nul.schendingen.map((s) => t(s.tekst))).toContain('Het bedrag in het besluit (€ 0,00) is niet het totaal van de specificatie (€ 3.967,00).');
-    const scheef = bouw(besluit({ toegekend: true, bedrag: 400000, regels, modeltotaal: 400000 }));
-    expect(scheef.schendingen.map((s) => t(s.tekst))).toContain('De regels van de bijlage tellen op tot € 3.967,00, maar het totaal is € 4.000,00.');
   });
 
   it('prints as a letter: the band, the return address, the column of references, the stamp of a concept', () => {

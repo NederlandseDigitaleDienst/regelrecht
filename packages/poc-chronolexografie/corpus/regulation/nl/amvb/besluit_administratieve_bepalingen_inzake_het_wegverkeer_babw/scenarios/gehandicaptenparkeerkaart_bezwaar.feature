@@ -10,6 +10,13 @@ Feature: Het bezwaar tegen een besluit op een gehandicaptenparkeerkaart
   artikel 7:11 ermee doet. De keten van bezwaarschrift naar beslissing en
   nieuw besluit staat in de tests van de cel (packages/cel/tests/answer_from_another_cell/).
 
+  De beslissing op bezwaar heeft drie uitkomsten, en elk scenario met
+  artikel 7:11 toetst dat de outputs erbij passen: niet-ontvankelijk
+  (`bezwaar_ontvankelijk` false, niets herroepen), ongegrond (ontvankelijk,
+  de heroverweging geeft geen aanleiding, niets herroepen) en gegrond (de
+  heroverweging geeft aanleiding, het besluit wordt herroepen). Dat toetste
+  eerder een invariant in de berichtenspec (RFC-059).
+
   Background:
     Given the calculation date is "2026-11-20"
     Given law "algemene_wet_bestuursrecht" is loaded
@@ -74,5 +81,38 @@ Feature: Het bezwaar tegen een besluit op een gehandicaptenparkeerkaart
     Then the execution succeeds
     Then output "bezwaar_ontvankelijk" is true
     Then output "heroverweging_geeft_aanleiding" is false
+    Then output "bestreden_besluit_herroepen" is false
+    Then output "nieuw_besluit" is absent
+
+  Scenario: Een bezwaar tegen een geweigerde kaart is gegrond na een nieuw onderzoek
+    # Gegrond: de heroverweging geeft een kaart waar het bestreden besluit er
+    # geen gaf, dus het besluit wordt herroepen en een nieuw genomen.
+    Given the following parameters:
+      | bezwaar_of_beroepschrift_tijdig_ingediend | true |
+      | bestreden_besluit | {"basis": "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49", "taken_on": "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49", "fields": {"bsn_aanvrager": "999990020", "kaart_als_bestuurder": true, "kaart_als_passagier": false, "besluit_datum": "2026-11-20", "dagtekening": "2026-10-12"}, "findings": {"langdurige_loopbeperking_volgens_college": false, "continu_afhankelijk_van_hulp_bestuurder_volgens_college": false, "permanent_rolstoelgebonden_volgens_college": false, "ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_college": false}, "outputs": {"gehandicaptenparkeerkaart_verstrekt": false, "kaart_vermeldt_bestuurder": false, "kaart_vermeldt_passagier": false}} |
+    Given the following findings:
+      | indiener_bezwaarschrift_is_belanghebbende                         | true  |
+      | aanvrager_heeft_geldige_gehandicaptenparkeerkaart_volgens_college | false |
+      | geneeskundig_onderzoek_heeft_plaatsgehad_volgens_college          | true  |
+      | langdurige_loopbeperking_volgens_college                          | true  |
+    When I evaluate outputs "bestreden_besluit_herroepen, nieuw_besluit" of "algemene_wet_bestuursrecht"
+    Then the execution succeeds
+    Then output "bezwaar_ontvankelijk" is true
+    Then output "heroverweging_geeft_aanleiding" is true
+    Then output "bestreden_besluit_herroepen" is true
+
+  Scenario: Een te laat bezwaar tegen een geweigerde kaart is niet-ontvankelijk
+    # Niet-ontvankelijk: het bezwaarschrift kwam na de termijn en de indiener
+    # was in verzuim (Awb 6:11). Er volgt geen heroverweging en niets wordt
+    # herroepen.
+    Given the following parameters:
+      | bezwaar_of_beroepschrift_tijdig_ingediend | false |
+      | bestreden_besluit | {"basis": "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49", "taken_on": "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49", "fields": {"bsn_aanvrager": "999990020", "kaart_als_bestuurder": true, "kaart_als_passagier": false, "besluit_datum": "2026-11-20", "dagtekening": "2026-10-12"}, "findings": {"langdurige_loopbeperking_volgens_college": false, "continu_afhankelijk_van_hulp_bestuurder_volgens_college": false, "permanent_rolstoelgebonden_volgens_college": false, "ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_college": false}, "outputs": {"gehandicaptenparkeerkaart_verstrekt": false, "kaart_vermeldt_bestuurder": false, "kaart_vermeldt_passagier": false}} |
+    Given the following findings:
+      | indiener_bezwaarschrift_niet_in_verzuim | false |
+    When I evaluate outputs "bestreden_besluit_herroepen, nieuw_besluit" of "algemene_wet_bestuursrecht"
+    Then the execution succeeds
+    Then output "bezwaar_ontvankelijk" is false
+    Then output "heroverweging_geeft_aanleiding" is absent
     Then output "bestreden_besluit_herroepen" is false
     Then output "nieuw_besluit" is absent

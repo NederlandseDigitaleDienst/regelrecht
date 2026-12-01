@@ -21,8 +21,6 @@
 #   eist, zegt de berichtlaag), de bron (`tekst` uit het sjabloon op kop, `regels` met velden,
 #   een `tabel`, of wat de `wet` geeft), de voorwaarde (`als`) en het
 #   NLDD-element (`nldd`).
-# - `invarianten`: wat tussen de delen moet gelden. Een schending toont het
-#   scherm, nooit stil.
 # - `kanaal` en `status`: langs welke weg het bericht de burger bereikt, en
 #   wanneer het bekendgemaakt is.
 #
@@ -97,19 +95,6 @@ berichtsoorten:
               - {kop: kop_passagier, tekst: cel_passagier}
               - {kop: kop_geldig, tekst: cel_geldig}
         nldd: nldd-table
-    invarianten:
-      # Een toekenning verstrekt een kaart voor de bestuurder of de passagier;
-      # een afwijzing geen van beide.
-      - soort: oordeel_past
-        oordelen:
-          toekenning:
-            een_van:
-              - {uitkomst: kaart_vermeldt_bestuurder, is: true}
-              - {uitkomst: kaart_vermeldt_passagier, is: true}
-          afwijzing:
-            alle:
-              - {uitkomst: kaart_vermeldt_bestuurder, is: false}
-              - {uitkomst: kaart_vermeldt_passagier, is: false}
     kanaal: {vast: portaal}
     status:
       bekendgemaakt: {veld: bekendmaking_datum, gevuld: true}
@@ -195,10 +180,4 @@ berichtsoorten:
         plek: rechtsmiddelen
         bron: {tekst: [Beroep], wet: rechtsmiddelen}
         nldd: nldd-box
-    invarianten:
-      - soort: oordeel_past
-        oordelen:
-          niet_ontvankelijk: {uitkomst: bestreden_besluit_herroepen, is: false}
-          ongegrond: {uitkomst: heroverweging_geeft_aanleiding, is: false}
-          gegrond: {uitkomst: heroverweging_geeft_aanleiding, is: true}
     kanaal: {vast: portaal}

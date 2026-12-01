@@ -5,9 +5,9 @@
  * its parts in the places of a message, and says per key of the text where
  * its value comes from; the text itself comes from the text layer of the
  * authority. So no text stands loose from the record: a key without a value
- * shows as missing, and the invariants of the spec are checked on the
- * message as it stands. Every violation is listed (`schendingen`); a screen
- * shows them, never drops them.
+ * shows as missing, as does a part the law requires with nothing to say.
+ * Every violation is listed (`schendingen`); a screen shows them, never drops
+ * them.
  *
  * Without a kind of the spec, a decision gets the kind the message layer
  * gives its legal character (`standaardsoorten`), and another record no
@@ -123,7 +123,7 @@ export interface Berichtonderdeel {
   opsomming: string[];
   /** A specification: its rows and its total. */
   tabel: { rijen: Berichtrij[]; totaal: Berichtrij | null } | null;
-  /** An annex in columns, grouped, with sums (`bron.bijlage`); its rows also stand in `tabel` for the invariants. */
+  /** An annex in columns, grouped, with sums (`bron.bijlage`); its rows also stand in `tabel`. */
   bijlage: Berichtbijlage | null;
   /** The article that requires the part, in words (`Awb artikel 3:45`). */
   vereist_door?: string;
@@ -136,7 +136,7 @@ export type Berichtstatus = 'concept' | 'vastgesteld' | 'bekendgemaakt';
 
 /** A violation of the template: what does not hold, and on what. */
 export interface Schending {
-  soort: 'ontbreekt' | 'sleutel_zonder_waarde' | 'sleutel_zonder_bron' | 'bedrag_is_totaal' | 'oordeel_past' | 'rechtskarakter' | 'kanaal' | 'spec';
+  soort: 'ontbreekt' | 'sleutel_zonder_waarde' | 'sleutel_zonder_bron' | 'rechtskarakter' | 'kanaal' | 'spec';
   tekst: string;
 }
 
@@ -533,8 +533,8 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
         bijlage = { titel: labels.titel, kolommen: bb.kolommen.map((k) => label(k.kop)), groepen, totaal: null };
         if (bb.bedrag) {
           // The amounts are the model's, per row. A sum per group is the sum of its rows, shown as such; the total
-          // is the model's own (`totaal`) when the spec names it. What must hold: the rows of a group make its sum,
-          // the sums of the groups make the total, and the total is the amount of the decision (bedrag_is_totaal).
+          // is the model's own (`totaal`) when the spec names it. Whether the amounts agree is for the scenarios
+          // next to the regelwerk, not for the message.
           const som = (rs: Bijlagerij[]) => rs.reduce((a, x) => a + (x.bedrag ?? 0), 0);
           for (const g of groepen) {
             if (bb.groep && labels.samen !== undefined) {
@@ -551,13 +551,8 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
           }
           if (bb.totaal && typeof model !== 'number') {
             meld({ soort: 'sleutel_zonder_waarde', tekst: `Het totaal van de bijlage ('${bb.totaal}') heeft geen bedrag.` });
-          } else if (sommen !== t) {
-            meld({
-              soort: 'bedrag_is_totaal',
-              tekst: `De regels van de bijlage tellen op tot ${euro(sommen)}, maar het totaal is ${euro(t)}.`,
-            });
           }
-          // For the invariant bedrag_is_totaal: the rows as one list, with the total.
+          // The rows as one list, with the total.
           tabel = {
             rijen: alle.map((x) => ({ label: x.cellen[0]?.tekst ?? '', waarde: x.bedrag === null ? '[ontbreekt]' : euro(x.bedrag), bedrag: x.bedrag })),
             totaal: { label: label('totaal'), waarde: euro(t), bedrag: t },
@@ -606,47 +601,12 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
     ondertekening.regels = [];
   }
 
-  // Invariants.
+  // The record is of the legal character the spec names.
   if (soort.vastlegging.rechtskarakter && besluit && gram.kind !== soort.vastlegging.rechtskarakter) {
     meld({
       soort: 'rechtskarakter',
       tekst: `Het stuk is een ${soort.vastlegging.rechtskarakter.toLowerCase()} volgens de berichtenspec, maar de vastlegging is een ${gram.kind.toLowerCase()}.`,
     });
-  }
-  for (const inv of soort.invarianten ?? []) {
-    if (inv.soort === 'bedrag_is_totaal' && inv.bedrag && inv.specificatie) {
-      const spec = onderdelen.find((o) => o.id === inv.specificatie);
-      if (!spec?.tabel) continue;
-      const bedrag = sleutelRuw(inv.bedrag);
-      const rijen = spec.tabel.rijen.map((r) => r.bedrag);
-      const som = rijen.every((r) => r !== null) ? (rijen as number[]).reduce((a, r) => a + r, 0) : null;
-      const totaal = spec.tabel.totaal?.bedrag ?? som;
-      if (som !== null && spec.tabel.totaal && totaal !== som && !spec.bijlage) {
-        meld({ soort: 'bedrag_is_totaal', tekst: `Het totaal van de specificatie (${euro(totaal ?? 0)}) is niet de som van haar regels (${euro(som)}).` });
-      }
-      if (typeof bedrag !== 'number' || totaal === null || bedrag !== totaal) {
-        meld({
-          soort: 'bedrag_is_totaal',
-          tekst: `Het bedrag in het besluit (${typeof bedrag === 'number' ? euro(bedrag) : 'geen bedrag'}) is niet het totaal van de specificatie (${totaal === null ? 'geen totaal' : euro(totaal)}).`,
-        });
-      }
-    }
-    if (inv.soort === 'oordeel_past' && inv.oordelen) {
-      const gelden = Object.keys(inv.oordelen).filter((o) => sleutelRuw(o) === true);
-      if (gelden.length !== 1) {
-        meld({
-          soort: 'oordeel_past',
-          tekst: gelden.length
-            ? `Het bericht geeft meer dan één oordeel tegelijk: ${gelden.join(' en ')}.`
-            : `Het bericht geeft geen oordeel: geen van ${Object.keys(inv.oordelen).join(', ')} geldt.`,
-        });
-      }
-      for (const o of gelden) {
-        if (!toets(inv.oordelen[o]!)) {
-          meld({ soort: 'oordeel_past', tekst: `Het oordeel '${o}' past niet bij de uitkomst van het stuk.` });
-        }
-      }
-    }
   }
 
   // Status and channel.

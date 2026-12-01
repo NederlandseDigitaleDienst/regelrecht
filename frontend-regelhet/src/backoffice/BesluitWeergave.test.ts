@@ -115,7 +115,7 @@ describe('the decision in short', () => {
     maakBericht.mockReturnValueOnce({ schendingen: [{ soort: 'deel', tekst: 'Ondertekening ontbreekt' }] });
     const w = toon(false);
     const banner = w.find('nldd-banner[variant="critical"]');
-    expect(banner.attributes('text')).toBe('Het bericht schendt een invariant van zijn sjabloon');
+    expect(banner.attributes('text')).toBe('Het bericht heeft een fout');
   });
 
   it('shows the letter in a sheet only when asked', async () => {

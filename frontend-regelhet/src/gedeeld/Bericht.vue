@@ -22,8 +22,8 @@
 // layer or the record does not change a message sent.
 //
 // Two views: `burger`, the message as it reaches the citizen; `medewerker`,
-// with above it whether every invariant of the template holds and what does
-// not, and whether and when it went. A violation of the message shows in
+// with above it whether the message is complete and what is wrong, and
+// whether and when it went. A violation of the message shows in
 // both: to the citizen as a notice that the message is not in order. A gap of
 // the spec itself is for the employee: it is no fault of this message.
 import { computed } from 'vue';
@@ -102,7 +102,7 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
         variant="critical"
         size="sm"
         icon="warning"
-        :text="`${bericht.schendingen.length} ${bericht.schendingen.length === 1 ? 'invariant geschonden' : 'invarianten geschonden'}`"
+        :text="`${bericht.schendingen.length} ${bericht.schendingen.length === 1 ? 'fout' : 'fouten'} in het bericht`"
         supporting-text="Het bericht klopt niet met de gegevens. Herstel dit voordat het de deur uitgaat."
       ></nldd-banner>
       <nldd-banner
@@ -110,10 +110,10 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
         variant="success"
         size="sm"
         icon="check-circle-filled"
-        text="Alle invarianten gelden"
-        supporting-text="Elk deel dat de wet eist is gevuld, elke sleutel heeft een waarde, en de bedragen en het oordeel kloppen met de gegevens."
+        text="Het bericht is compleet"
+        supporting-text="Elk deel dat de wet eist is gevuld en elke sleutel heeft een waarde."
       ></nldd-banner>
-      <nldd-list v-if="bericht.schendingen.length" appearance="box-base" accessible-label="Geschonden invarianten">
+      <nldd-list v-if="bericht.schendingen.length" appearance="box-base" accessible-label="Fouten in het bericht">
         <nldd-list-item v-for="(s, i) in bericht.schendingen" :key="i" size="md">
           <nldd-text-cell :text="s.tekst" :supporting-text="s.soort.replace(/_/g, ' ')"></nldd-text-cell>
         </nldd-list-item>

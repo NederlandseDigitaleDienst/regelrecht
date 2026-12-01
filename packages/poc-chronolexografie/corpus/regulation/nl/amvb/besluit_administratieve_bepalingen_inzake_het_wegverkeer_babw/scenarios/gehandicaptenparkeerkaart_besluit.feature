@@ -17,6 +17,10 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
   adviezen die zij ontving. Weet niemand het, dan was er geen onderzoek, en
   weigert het college de kaart.
 
+  Elk scenario toetst ook dat de uitkomsten bij elkaar passen: een verstrekte
+  kaart vermeldt de bestuurder of de passagier, een geweigerde geen van beide.
+  Dat toetste eerder een invariant in de berichtenspec (RFC-059).
+
   Background:
     Given the calculation date is "2026-10-20"
     Given law "algemene_wet_bestuursrecht" is loaded
@@ -63,6 +67,7 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     When I evaluate outputs "gehandicaptenparkeerkaart_verstrekt, kaart_vermeldt_bestuurder, kaart_vermeldt_passagier, kaart_geldig_tot" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
     Then output "gehandicaptenparkeerkaart_verstrekt" is false
+    Then output "kaart_vermeldt_passagier" is false
     Then output "kaart_vermeldt_bestuurder" is false
     Then output "kaart_geldig_tot" is absent
     Then output "motivering_vereist" is true
@@ -82,6 +87,7 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     When I evaluate outputs "gehandicaptenparkeerkaart_verstrekt, kaart_vermeldt_bestuurder, kaart_vermeldt_passagier, kaart_geldig_tot" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
     Then output "gehandicaptenparkeerkaart_verstrekt" is false
+    Then output "kaart_vermeldt_bestuurder" is false
     Then output "kaart_vermeldt_passagier" is false
 
   Scenario: Wie permanent rolstoelgebonden is, krijgt een kaart als bestuurder en als passagier
@@ -121,6 +127,8 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     When I evaluate outputs "gehandicaptenparkeerkaart_verstrekt, kaart_vermeldt_bestuurder, kaart_vermeldt_passagier, kaart_geldig_tot" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
     Then output "gehandicaptenparkeerkaart_verstrekt" is false
+    Then output "kaart_vermeldt_bestuurder" is false
+    Then output "kaart_vermeldt_passagier" is false
     Then output "kaart_geldig_tot" is absent
 
   Scenario: De geldigheidsduur loopt vijf jaar vanaf de dag van afgifte, ook over een schrikkeldag
@@ -198,6 +206,8 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     When I evaluate outputs "gehandicaptenparkeerkaart_verstrekt, kaart_vermeldt_bestuurder, kaart_vermeldt_passagier, kaart_geldig_tot" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
     Then output "gehandicaptenparkeerkaart_verstrekt" is false
+    Then output "kaart_vermeldt_bestuurder" is false
+    Then output "kaart_vermeldt_passagier" is false
 
   Scenario: Wie eerder een kaart kreeg en nog steeds voldoet, krijgt een kaart zonder nieuw onderzoek
     # Artikel 2, tweede lid, onder a: het college weet dat de aanvrager nog
@@ -221,6 +231,8 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     When I evaluate outputs "gehandicaptenparkeerkaart_verstrekt, kaart_vermeldt_bestuurder, kaart_vermeldt_passagier, kaart_geldig_tot" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
     Then output "gehandicaptenparkeerkaart_verstrekt" is true
+    Then output "kaart_vermeldt_bestuurder" is true
+    Then output "kaart_vermeldt_passagier" is false
     Then output "kaart_geldig_tot" equals "2036-10-19"
 
   Scenario: Op het oordeel van de keurende instantie blijft het onderzoek ook achterwege
@@ -243,6 +255,8 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     When I evaluate outputs "gehandicaptenparkeerkaart_verstrekt, kaart_vermeldt_bestuurder, kaart_vermeldt_passagier, kaart_geldig_tot" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
     Then output "gehandicaptenparkeerkaart_verstrekt" is true
+    Then output "kaart_vermeldt_bestuurder" is true
+    Then output "kaart_vermeldt_passagier" is false
 
   Scenario: Zonder eerdere kaart mag het onderzoek niet achterwege blijven
     # Het college laat het onderzoek achterwege, maar de aanvrager kreeg
@@ -265,3 +279,5 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     When I evaluate outputs "gehandicaptenparkeerkaart_verstrekt, kaart_vermeldt_bestuurder, kaart_vermeldt_passagier, kaart_geldig_tot" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
     Then output "gehandicaptenparkeerkaart_verstrekt" is false
+    Then output "kaart_vermeldt_bestuurder" is false
+    Then output "kaart_vermeldt_passagier" is false

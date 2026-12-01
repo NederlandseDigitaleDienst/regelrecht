@@ -172,7 +172,7 @@ articles:
       # het type `decision` die het besluit zelf niet heeft, RFC-059) en vraagt
       # artikel 7:1 of bezwaar voorgaat: dan staat bezwaar open, anders beroep
       # (artikel 8:1). Uitzonderingen waartegen niets openstaat, zijn niet
-      # gemodelleerd (RFC-059, open vraag 3). Zonder besluit, zoals in een run
+      # gemodelleerd (RFC-059, open vragen). Zonder besluit, zoals in een run
       # buiten de cel, is de `output` `rechtsmiddel` `null`.
       #
       # `bezwaar_of_beroep_vermelden_indien_open` blijft voor de berichtlaag

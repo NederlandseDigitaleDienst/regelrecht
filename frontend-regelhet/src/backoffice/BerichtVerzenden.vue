@@ -96,7 +96,7 @@ async function doorsturen() {
   <template v-if="spec?.verzending && !laatste && model?.schendingen.length">
     <nldd-banner
       variant="critical"
-      :text="`Het bericht schendt ${model.schendingen.length === 1 ? 'een invariant' : `${model.schendingen.length} invarianten`} van zijn sjabloon`"
+      :text="`Het bericht heeft ${model.schendingen.length === 1 ? 'een fout' : `${model.schendingen.length} fouten`}`"
       supporting-text="Toon brief laat zien welke."
     ></nldd-banner>
     <nldd-spacer size="8"></nldd-spacer>

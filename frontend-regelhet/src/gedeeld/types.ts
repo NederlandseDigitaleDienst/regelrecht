@@ -356,15 +356,7 @@ export interface Bijlagebron {
   totaal?: string;
 }
 
-/** What must hold between the parts of a message. */
-export interface Berichtinvariant {
-  soort: 'bedrag_is_totaal' | 'oordeel_past';
-  bedrag?: string;
-  specificatie?: string;
-  oordelen?: Record<string, Sleutelbron>;
-}
-
-/** A kind of message: the record it follows from, its pattern, keys, parts and invariants. */
+/** A kind of message: the record it follows from, its pattern, keys and parts. */
 export interface Berichtsoort {
   id: string;
   naam?: string;
@@ -382,7 +374,6 @@ export interface Berichtsoort {
   sjabloon?: string;
   sleutels?: Record<string, Sleutelbron>;
   delen: Berichtdeel[];
-  invarianten?: Berichtinvariant[];
   status?: { bekendgemaakt: Sleutelbron };
   kanaal?: { vast?: Kanaalcode; sleutel?: string; waarden?: Record<string, Kanaalcode> };
 }

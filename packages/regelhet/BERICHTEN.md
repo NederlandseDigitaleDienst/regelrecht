@@ -15,7 +15,7 @@ Het manifest (`bron.yaml`) noemt de drie laatste onder `berichten`, `berichtteks
 
 ## Het template
 
-Elk bericht heeft dezelfde vorm: een berichtsoort met een binding, een wettelijk skelet van delen, een tekstlaag met sleutels, een status en een kanaal, en invarianten.
+Elk bericht heeft dezelfde vorm: een berichtsoort met een binding, een wettelijk skelet van delen, een tekstlaag met sleutels, een status en een kanaal.
 
 ### 1. De berichtsoort en haar binding aan de vastlegging
 
@@ -92,7 +92,7 @@ Een deel dat de wet eist en leeg blijft, staat in het bericht als **"Dit onderde
             totaal: modeltotaal       # de sleutel waarvan de waarde het totaal is
 ```
 
-Een bijlage rekent niet. Elk bedrag per rij komt uit het model; de som per blok is de som van zijn rijen (met de tekst `samen`), en het totaal is de waarde van `totaal`. Wat moet gelden is een invariant: de rijen maken samen het totaal, en met `bedrag_is_totaal` op de bijlage is het totaal het bedrag van het besluit. Een bijlage staat in de brief na de ondertekening, en geprint op een eigen blad.
+Een bijlage rekent niet. Elk bedrag per rij komt uit het model; de som per blok is de som van zijn rijen (met de tekst `samen`), en het totaal is de waarde van `totaal`. Een bijlage staat in de brief na de ondertekening, en geprint op een eigen blad.
 
 ### 3. De tekstlaag en de sleutels
 
@@ -145,9 +145,9 @@ De bronnen: `uitkomst` (van de vastlegging), `veld` (van de vastlegging of het s
 - **Status**: *concept* (een voorvertoning: niets vastgelegd), *vastgesteld* (de vastlegging staat in de kroniek), *bekendgemaakt* (de voorwaarde onder `status.bekendgemaakt` geldt).
 - **Kanaal**: een van de kanalen van de berichtlaag, met de artikelen die erover gaan: `email` (Awb 2:8), `portaal` met een kennisgeving (2:8 en 2:10) of `papier` (3:41). De naam van het kanaal in het bericht komt uit de tekstlaag (`kanalen`). Een kanaal dat uit een sleutel moet komen en daar niet uit volgt, is een schending.
 
-### 5. Invarianten
+### 5. Controles
 
-Wat tussen de delen moet gelden. Een schending is **zichtbaar, nooit stil**: de medewerker ziet vóór het verzenden een melding naast "Bericht verzenden" en de schending zelf boven de brief onder "Toon brief", de burger een melding dat het bericht niet in orde is. Een gat in de spec zelf, zoals een alinea die geen deel opneemt, ziet alleen de medewerker: het is geen fout van dit bericht.
+Wat het bericht zelf moet zijn. Een schending is **zichtbaar, nooit stil**: de medewerker ziet vóór het verzenden een melding naast "Bericht verzenden" en de schending zelf boven de brief onder "Toon brief", de burger een melding dat het bericht niet in orde is. Een gat in de spec zelf, zoals een alinea die geen deel opneemt, ziet alleen de medewerker: het is geen fout van dit bericht.
 
 Altijd, zonder dat de spec ze noemt:
 
@@ -157,21 +157,7 @@ Altijd, zonder dat de spec ze noemt:
 - **elke alinea van het sjabloon heeft een plek**: een alinea die geen deel opneemt, meldt de server bij de berichtsoort;
 - **het rechtskarakter klopt**: een besluit is van het rechtskarakter dat de binding noemt.
 
-Op te nemen per berichtsoort:
-
-```yaml
-    invarianten:
-      # Het bedrag in het dictum is het totaal van de specificatie, en dat
-      # totaal is de som van haar regels.
-      - {soort: bedrag_is_totaal, bedrag: bedrag, specificatie: specificatie}
-      # Precies één oordeel geldt, en het past bij de uitkomst.
-      - soort: oordeel_past
-        oordelen:
-          toekenning: {sleutel: bedrag, groter_dan: 0}
-          afwijzing: {een_van: [{sleutel: bedrag, gelijk: 0}, {sleutel: bedrag, niet_gevuld: true}]}
-```
-
-`bedrag_is_totaal` vangt een besluit van € 0,00 met een bijlage van € 322,72. `oordeel_past` vangt "positief beoordeeld" bij € 0,00, en een bericht dat twee oordelen tegelijk of geen enkel oordeel geeft.
+Of de uitkomsten van het regelwerk bij elkaar passen, toetst het bericht niet. Dat doen scenario's naast het regelwerk: een verstrekte kaart vermeldt de bestuurder of de passagier, en de drie uitkomsten van de beslissing op bezwaar passen bij `bezwaar_ontvankelijk`, `heroverweging_geeft_aanleiding` en `bestreden_besluit_herroepen` ([RFC-059](https://docs.regelrecht.rijks.app/rfcs/rfc-059)).
 
 ### 6. Verzenden en doorsturen
 
@@ -196,8 +182,7 @@ verzending:
 3. **Schrijf of kies het sjabloon** in de tekstlaag: alinea's met een kop, sleutels tussen accolades, voorwaarden onder `als`. Is de tekstlaag een register van een ander, dan blijft zij zoals zij is; een ontbrekende zin komt dan als voorstel terug bij de eigenaar.
 4. **Bind elke sleutel en voorwaarde** in `sleutels` aan een bron. Een sleutel zonder bron weigert de server.
 5. **Leg de delen op hun plek**: elke alinea van het sjabloon in een deel, een deel op elke plek van het patroon (wat de wet daar eist, schrijft de server erbij uit de berichtlaag), en per deel het NLDD-element.
-6. **Neem de invarianten op** die voor dit bericht gelden: een bedrag en zijn specificatie, een oordeel en de uitkomst.
-7. **Bewijs het.** Een integratietest laat de vastlegging ontstaan en toetst dat zij precies één berichtsoort heeft en dat elke sleutel een waarde vindt (zie `tests/berichten.rs`); de schermtoets (`gedeeld/bericht.test.ts`) toetst de opbouw en de invarianten, aan beide kanten: een bericht dat klopt, en een dat een schending geeft.
+6. **Bewijs het.** Een integratietest laat de vastlegging ontstaan en toetst dat zij precies één berichtsoort heeft en dat elke sleutel een waarde vindt (zie `tests/berichten.rs`); de schermtoets (`gedeeld/bericht.test.ts`) toetst de opbouw, aan beide kanten: een bericht dat klopt, en een dat een schending geeft. Of de uitkomsten bij elkaar passen, toetst een scenario naast het regelwerk.
 
 ## De parkeerkaart van Wilgendaal
 

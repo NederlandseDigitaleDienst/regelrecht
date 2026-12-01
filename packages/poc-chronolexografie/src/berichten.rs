@@ -17,16 +17,16 @@
 //! a template (`sjabloon`) per message, whose paragraphs carry keys
 //! (`{bedrag}`) and conditions (`als: toekenning`). The spec says per key
 //! where its value comes from (`sleutels`), so no text stands loose from the
-//! record. Invariants (`invarianten`) say what must hold between the parts,
-//! such as the amount in the decision being the total of its specification.
+//! record. Whether the outcomes of the law agree with each other is not the
+//! message's to check: scenarios next to the regelwerk test that (RFC-059).
 //!
 //! This module reads both files and refuses what would lose a part without a
 //! word: a part in no place, a pattern whose required part is absent, an
 //! element the screen does not know, a key or condition of the template
-//! without a source, a paragraph of the template that no part takes, an
-//! invariant naming a key or part that is not there. What it cannot know
-//! without a record, such as an empty value, the screen checks when it
-//! makes the message (`gedeeld/bericht.ts`), and shows as a violation.
+//! without a source, a paragraph of the template that no part takes. What it
+//! cannot know without a record, such as an empty value, the screen checks
+//! when it makes the message (`gedeeld/bericht.ts`), and shows as a
+//! violation.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -187,8 +187,6 @@ struct Soort {
     #[serde(default)]
     sleutels: BTreeMap<String, serde_yaml_ng::Value>,
     delen: Vec<Deel>,
-    #[serde(default)]
-    invarianten: Vec<Invariant>,
     status: Option<serde_yaml_ng::Value>,
     kanaal: Option<Kanaal>,
 }
@@ -314,20 +312,6 @@ struct Tabel {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Invariant {
-    soort: String,
-    /// `bedrag_is_totaal`: the key of the amount in the decision.
-    bedrag: Option<String>,
-    /// `bedrag_is_totaal`: the part with the specification.
-    specificatie: Option<String>,
-    /// `oordeel_past`: per judgment (a key that is a condition) what must
-    /// hold when it does.
-    #[serde(default)]
-    oordelen: BTreeMap<String, serde_yaml_ng::Value>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Kanaal {
     /// A channel the authority always uses (`kanalen` of the message layer).
     vast: Option<String>,
@@ -372,9 +356,8 @@ pub const TOETSEN: [&str; 5] = ["is", "gelijk", "groter_dan", "gevuld", "niet_ge
 /// When either is no YAML of its form, or the spec refuses as the module
 /// says: a kind of message without a valid record, pattern or template, a
 /// part in no place or with an unknown element, a place the pattern
-/// requires without a part, a key without a source or with an unknown one,
-/// an invariant that names what is not there; or a spec without a message
-/// layer to read its patterns in.
+/// requires without a part, a key without a source or with an unknown one;
+/// or a spec without a message layer to read its patterns in.
 pub fn lees(
     spec: Option<&str>,
     teksten: Option<&str>,
@@ -800,50 +783,6 @@ fn controleer(
             "{waar} takes paragraphs of a template and names none (`sjabloon`)"
         ));
     }
-    for (i, inv) in s.invarianten.iter().enumerate() {
-        let w = format!("{waar}: invariant {} ({})", i + 1, inv.soort);
-        match inv.soort.as_str() {
-            "bedrag_is_totaal" => {
-                let bedrag = inv
-                    .bedrag
-                    .as_deref()
-                    .ok_or_else(|| format!("{w} names no `bedrag`"))?;
-                if !bekend(bedrag) {
-                    return Err(format!("{w}: '{bedrag}' is a key without a source"));
-                }
-                let spec = inv
-                    .specificatie
-                    .as_deref()
-                    .ok_or_else(|| format!("{w} names no `specificatie`"))?;
-                if !s
-                    .delen
-                    .iter()
-                    .any(|d| d.id == spec && (d.bron.tabel.is_some() || d.bron.bijlage.is_some()))
-                {
-                    return Err(format!("{w}: '{spec}' is no part with a table or an annex"));
-                }
-            }
-            "oordeel_past" => {
-                if inv.oordelen.is_empty() {
-                    return Err(format!("{w} names no `oordelen`"));
-                }
-                for (oordeel, eis) in &inv.oordelen {
-                    if !bekend(oordeel) {
-                        return Err(format!(
-                            "{w}: the judgment '{oordeel}' is a key without a source"
-                        ));
-                    }
-                    voorwaarde(eis, &bekend)
-                        .map_err(|e| format!("{w}: what '{oordeel}' requires {e}"))?;
-                }
-            }
-            ander => {
-                return Err(format!(
-                    "{waar}: an invariant of kind '{ander}'; the kinds are `bedrag_is_totaal` and `oordeel_past`"
-                ));
-            }
-        }
-    }
     if let Some(k) = &s.kanaal {
         let kanaal = |c: &str| laag.kanalen.contains_key(c);
         match (&k.vast, &k.sleutel) {
@@ -1014,13 +953,7 @@ berichtsoorten:
         let s = lees_met_laag(
             &spec(
                 DELEN,
-                "    invarianten:
-      - {soort: bedrag_is_totaal, bedrag: bedrag, specificatie: specificatie}
-      - soort: oordeel_past
-        oordelen:
-          toekenning: {sleutel: bedrag, groter_dan: 0}
-          afwijzing: {een_van: [{sleutel: bedrag, gelijk: 0}, {sleutel: bedrag, niet_gevuld: true}]}
-    kanaal: {vast: portaal}
+                "    kanaal: {vast: portaal}
     status: {bekendgemaakt: {uitkomst: bekendgemaakt, is: true}}",
             ),
             Some(TEKSTEN),
@@ -1095,12 +1028,9 @@ berichtsoorten:
         )
         .unwrap_err();
         assert!(e.contains("'jaar', a key without a source"), "{e}");
-        // An invariant that names a part without a table.
-        let e = fout(
-            DELEN,
-            "    invarianten: [{soort: bedrag_is_totaal, bedrag: bedrag, specificatie: dictum}]",
-        );
-        assert!(e.contains("no part with a table"), "{e}");
+        // Invariants are gone: scenarios next to the regelwerk test them.
+        let e = fout(DELEN, "    invarianten: []");
+        assert!(e.contains("invarianten"), "{e}");
         // A source of an unknown kind; two sources.
         let e = lees_met_laag(
             &spec(DELEN, "").replace("{veld: jaar}", "{tabblad: jaar}"),
