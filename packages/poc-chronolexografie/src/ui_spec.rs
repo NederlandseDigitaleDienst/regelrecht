@@ -145,7 +145,10 @@
 //! An element may also show a table: `table: {rows: {field: <name>}}` (an
 //! array of records the submission holds), `{outcome: <name>}` (an array its
 //! article gives on the records as they are now) or `{fact:
-//! <regelwerk>#<article>#<fact>}` (every record of that fact), with `columns`
+//! <regelwerk>#<article>#<fact>}` (every record of that fact; with
+//! `submission: {<key of a row>: <field of the submission>}` only the records
+//! whose key equals that field of the submission, such as the records about
+//! the applicant), with `columns`
 //! (the keys of a row, each with a `label`) and `provenance` (the records of
 //! a fact of another cell a row comes from, matched on the keys of `match`),
 //! and the element's `role` ([`Tabel`]). A screen shows it beside the
@@ -334,6 +337,10 @@ struct RowsOf {
     field: Option<String>,
     outcome: Option<String>,
     fact: Option<String>,
+    /// With `fact`: the records whose key equals the field of the
+    /// submission it names (`{<key of a row>: <field of the submission>}`).
+    #[serde(default)]
+    submission: BTreeMap<String, String>,
 }
 
 /// A table element (`table`): its rows, its columns, and the records of
@@ -653,6 +660,10 @@ pub struct Tabel {
     pub kolommen: Vec<TableColumn>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub herkomst: Vec<TableProvenance>,
+    /// With `feit`: only the records whose key equals the field of the
+    /// submission it names (`rows.submission`), key of a row to field.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub bij_indiening: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1477,6 +1488,22 @@ fn tabellen(elements: &[Element]) -> Result<Vec<Tabel>, String> {
                 ));
             }
         }
+        if !rows.submission.is_empty() && rows.fact.is_none() {
+            return Err(format!(
+                "the UI spec: the table '{naam}' matches its rows on the submission \
+                 (`submission`), which only a table of the records of a `fact` does"
+            ));
+        }
+        if let Some((sleutel, veld)) = rows
+            .submission
+            .iter()
+            .find(|(s, v)| s.trim().is_empty() || v.trim().is_empty())
+        {
+            return Err(format!(
+                "the UI spec: the table '{naam}' matches '{sleutel}' on '{veld}' (`submission`); \
+                 name a key of a row and a field of the submission"
+            ));
+        }
         if uit.iter().any(|t| t.naam == naam) {
             return Err(format!(
                 "the UI spec: two tables are called '{naam}'; give each its own id"
@@ -1492,6 +1519,7 @@ fn tabellen(elements: &[Element]) -> Result<Vec<Tabel>, String> {
             feit: rows.fact.clone(),
             kolommen: table.columns.clone(),
             herkomst: table.provenance.clone(),
+            bij_indiening: rows.submission.clone(),
             label: table.label.clone(),
             help: table.help.clone(),
         });
@@ -1517,6 +1545,7 @@ fn afgeleid(element: &Element, i: usize) -> Vec<Tabel> {
         feit: None,
         kolommen: Vec::new(),
         herkomst: Vec::new(),
+        bij_indiening: BTreeMap::new(),
         label: None,
         help: None,
     };
@@ -2300,6 +2329,24 @@ elements:
     role: behandelaar
     facts: ['telling#3#telling_ontvangen']
 "#;
+
+    #[test]
+    fn a_table_of_a_fact_may_keep_to_the_records_of_the_submission() {
+        let spec = lees(
+            "elements: [{id: T, table: {rows: {fact: 'r#5#gekoppeld', submission: {nummer: nummer_opgegeven}}}}]",
+        )
+        .unwrap();
+        assert_eq!(
+            spec.tabellen[0].bij_indiening,
+            BTreeMap::from([("nummer".to_string(), "nummer_opgegeven".to_string())])
+        );
+        let e =
+            lees("elements: [{id: T, table: {rows: {field: f, submission: {a: b}}}}]").unwrap_err();
+        assert!(e.contains("only a table of the records of a `fact`"), "{e}");
+        let e = lees("elements: [{id: T, table: {rows: {fact: 'r#5#g', submission: {a: ''}}}}]")
+            .unwrap_err();
+        assert!(e.contains("name a key of a row and a field"), "{e}");
+    }
 
     #[test]
     fn a_layered_ui_spec_merges_an_element_with_the_one_it_builds_on() {

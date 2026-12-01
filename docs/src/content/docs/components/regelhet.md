@@ -269,7 +269,7 @@ Each layer has `elements`. An element has:
 | `facts` | facts whose records the element shows: a table per fact, of the records that belong to the submission |
 | `outcomes` | left to the register: what follows from what the element records |
 | `letter`, `parts` | a letter ([the decision as a letter](#the-decision-as-a-letter)) |
-| `table` | a table given in full: `rows` (`field`, `outcome` or `fact`), `columns` (each a `name` and a `label`), `provenance` (each a `fact` and the keys to `match` on), `label` and `help` |
+| `table` | a table given in full: `rows` (`field`, `outcome` or `fact`; beside `fact`, `submission: {<key of a row>: <field of the submission>}` keeps to the records whose key equals that field of the submission, such as those about the applicant, where record and submission name the value apart; a submission without the field shows none), `columns` (each a `name` and a `label`), `provenance` (each a `fact` and the keys to `match` on), `label` and `help` |
 
 A field has `name` and:
 

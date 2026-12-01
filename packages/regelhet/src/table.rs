@@ -135,6 +135,23 @@ fn equal_on(row: &Map<String, Value>, gram: &Gram, keys: &[String]) -> bool {
             .all(|k| row.get(k).is_some_and(|v| gram.fields.get(k) == Some(v)))
 }
 
+/// Whether the record `gram` is a row of the table `spec` beside
+/// `submission`. With `bij_indiening` (`rows.submission` of the UI spec):
+/// each key of the record equals the field of the submission it names, and a
+/// field the submission does not hold lets nothing through. Without it: the
+/// record does not differ from the submission ([`belongs`]).
+fn of_submission(spec: &Tabel, gram: &Gram, submission: &Gram) -> bool {
+    if spec.bij_indiening.is_empty() {
+        return belongs(gram, submission) != Some(false);
+    }
+    spec.bij_indiening.iter().all(|(key, field)| {
+        match (gram.fields.get(key), submission.fields.get(field)) {
+            (Some(a), Some(b)) => !b.is_null() && a == b,
+            _ => false,
+        }
+    })
+}
+
 /// Whether the record `gram` belongs to `submission`: it equals a row of a
 /// list of records the submission holds on the keys they share, or else the
 /// submission itself on the fields they share; `None` when they share no
@@ -211,8 +228,7 @@ pub fn table(spec: &Tabel, submission: &Gram, outcomes: &Value, chronicles: &[Ve
     let mut empty = None;
     if let Some(fact) = &spec.feit {
         for g in chronicles.iter().flatten() {
-            if fact_of(g).as_deref() != Some(fact.as_str()) || belongs(g, submission) == Some(false)
-            {
+            if fact_of(g).as_deref() != Some(fact.as_str()) || !of_submission(spec, g, submission) {
                 continue;
             }
             let fields: Map<String, Value> = g.fields.clone().into_iter().collect();
@@ -327,6 +343,7 @@ mod tests {
                 fact: "telling#3#telling_ontvangen".into(),
                 on: vec!["wijk".into()],
             }],
+            bij_indiening: BTreeMap::new(),
             label: None,
             help: None,
         }
@@ -501,6 +518,72 @@ mod tests {
             .len(),
             2
         );
+    }
+
+    #[test]
+    fn rows_from_a_fact_matched_on_a_field_of_the_submission_keep_to_its_records() {
+        let mut s = spec();
+        s.veld = None;
+        s.feit = Some("register#5#gekoppeld".into());
+        s.herkomst.clear();
+        s.kolommen.clear();
+        s.bij_indiening = BTreeMap::from([(
+            "nummer_vereniging".to_string(),
+            "nummer_opgegeven".to_string(),
+        )]);
+        let koppeling = |id: &str, nummer: &str| {
+            gram(
+                id,
+                EXECUTOGRAM,
+                "register#5",
+                Some("gekoppeld"),
+                "autoriteit",
+                "2026-01-02",
+                json!({"nummer_vereniging": nummer, "aanduiding": id}),
+            )
+        };
+        let register = vec![
+            koppeling("k1", "111"),
+            koppeling("k2", "222"),
+            koppeling("k3", "111"),
+        ];
+        let aanvraag = |fields: Value| {
+            gram(
+                "a1",
+                "AANVRAAG",
+                "regeling#2",
+                None,
+                "gemeente",
+                "2026-03-06",
+                fields,
+            )
+        };
+        // The record and the submission share no key, so without the match every record would show.
+        let t = table(
+            &s,
+            &aanvraag(json!({"nummer_opgegeven": "111"})),
+            &Value::Null,
+            std::slice::from_ref(&register),
+        );
+        let rijen: Vec<&Value> = t.rows.iter().map(|r| &r.values["aanduiding"]).collect();
+        assert_eq!(
+            rijen,
+            [&json!("k1"), &json!("k3")],
+            "only the records of the applicant"
+        );
+        // A submission without the field, or with it empty, shows none.
+        for leeg in [json!({}), json!({"nummer_opgegeven": null})] {
+            assert!(
+                table(
+                    &s,
+                    &aanvraag(leeg),
+                    &Value::Null,
+                    std::slice::from_ref(&register)
+                )
+                .rows
+                .is_empty()
+            );
+        }
     }
 
     #[test]
