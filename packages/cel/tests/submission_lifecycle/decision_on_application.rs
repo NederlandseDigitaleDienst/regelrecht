@@ -108,6 +108,9 @@ fn the_hooks_on_the_decision_land_in_its_gram_and_not_in_the_application() {
         // Made known on the day the policy sets; the hook of 3:45 gives the
         // end of the period, which it reads at 6:8 (RFC-059).
         ("termijn_einddatum", json!("2026-12-01"), "3:45"),
+        // The hook reads the decision with the article of the application it
+        // is taken on, which the cell passes (`taken_on`), and asks 7:1.
+        ("rechtsmiddel", json!("BEZWAAR"), "3:45"),
     ] {
         assert_eq!(gram.outputs[output], value, "{output}");
         let stage = usize::from(article == "3:45");

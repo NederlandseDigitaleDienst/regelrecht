@@ -12749,8 +12749,9 @@ articles:
         );
     }
 
-    /// A hook that a later version of its regelwerk no longer declares still
-    /// fires on a date its own version is in force on, and not after.
+    /// A hook that a later version of its regelwerk no longer declares, or
+    /// declares on something else, still fires on a date its own version is
+    /// in force on, and not after.
     #[test]
     fn a_hook_dropped_by_a_later_version_fires_while_its_version_is_in_force() {
         let deciding = r#"
@@ -12792,7 +12793,12 @@ articles:
                 "      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]\n",
             ))
             .unwrap();
-        service.load_law(&version("2026-01-01", "")).unwrap();
+        service
+            .load_law(&version(
+                "2026-01-01",
+                "      hooks: [{hook_point: post_actions, applies_to: {legal_character: TOETS}}]\n",
+            ))
+            .unwrap();
         let on = |date: &str| {
             service
                 .evaluate_law(
