@@ -105,12 +105,12 @@ fn the_hooks_on_the_decision_land_in_its_gram_and_not_in_the_application() {
     for (output, value, article) in [
         ("motivering_vereist", json!(true), "3:46"),
         ("termijn_weken", json!(6), "6:7"),
-        // Made known on the day of the decision (assumption of the cell).
-        ("termijn_startdatum", json!("2026-10-21"), "6:8"),
-        ("termijn_einddatum", json!("2026-12-01"), "6:8"),
+        // Made known on the day the policy sets; the hook of 3:45 gives the
+        // end of the period, which it reads at 6:8 (RFC-059).
+        ("termijn_einddatum", json!("2026-12-01"), "3:45"),
     ] {
         assert_eq!(gram.outputs[output], value, "{output}");
-        let stage = usize::from(article == "6:8");
+        let stage = usize::from(article == "3:45");
         assert!(taking_part(stage).contains(&awb(article)), "{output}");
         assert!(!app.outputs.contains_key(output), "{output}");
     }

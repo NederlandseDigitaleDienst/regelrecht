@@ -63,6 +63,30 @@ articles:
           host:
             law: algemene_wet_bestuursrecht
             article: '7:11'
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: wijze_van_toezending
+          host:
+            law: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
+            article: '49'
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: wijze_van_toezending
+          host:
+            law: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
+            article: '52'
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: wijze_van_toezending
+          host:
+            law: parkeerverordening_gemeente_wilgendaal
+            article: '2'
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: wijze_van_toezending
+          host:
+            law: algemene_wet_bestuursrecht
+            article: '7:11'
       execution:
         parameters:
           # De datum die de stage `BESLUIT` van de procedure vraagt; de cel
@@ -73,9 +97,18 @@ articles:
             required: false
             description: De dag waarop het bestuursorgaan het besluit neemt.
         output:
+          - name: wijze_van_toezending
+            type: string
+            description: >-
+              Langs welke weg het besluit wordt toegezonden.
           - name: dag_van_bekendmaking
             type: date
             description: De dag waarop het besluit wordt toegezonden.
         actions:
+          # Op papier. Elektronisch verzenden mag alleen aan wie uitdrukkelijk
+          # kenbaar maakte zo bereikbaar te zijn (artikel 2:8), en dat feit
+          # legt de aanvraag niet vast.
+          - output: wijze_van_toezending
+            value: papier
           - output: dag_van_bekendmaking
             value: $besluit_datum

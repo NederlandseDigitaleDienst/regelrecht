@@ -1426,10 +1426,6 @@ articles:
             serde_json::json!("2026-10-24")
         );
         assert_eq!(
-            outputs["termijn_startdatum"],
-            serde_json::json!("2026-10-25")
-        );
-        assert_eq!(
             outputs["termijn_einddatum"],
             serde_json::json!("2026-12-05")
         );

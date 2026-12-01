@@ -5070,7 +5070,9 @@ mod tests {
             namen,
             [
                 "indiener_bezwaarschrift_is_belanghebbende",
-                "indiener_bezwaarschrift_niet_in_verzuim"
+                "indiener_bezwaarschrift_niet_in_verzuim",
+                // Awb 7:12, first paragraph: the ground for not hearing.
+                "grond_afzien_van_horen"
             ]
         );
     }

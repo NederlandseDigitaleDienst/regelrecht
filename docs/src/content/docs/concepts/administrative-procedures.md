@@ -49,7 +49,7 @@ A procedure has stages ([RFC-008](/rfcs/rfc-008)). When the engine runs an artic
 |---|---|
 | AANVRAAG, BEZWAAR, BEROEP | The hooks on that kind of submission: Awb 4:2 and 4:13 on an application, 6:5 and 6:9 on an objection and an appeal, and 7:10 on an objection. The decision computes no output yet |
 | BESLUIT | The decision, with Awb 3:46 and 6:7, and Awb 3:41, which gives the day the decision is made known |
-| BEKENDMAKING | The decision is made known on that day: Awb 6:8 starts the objection period from it, and 3:45, 3:47 and 10:10 say what the announcement states |
+| BEKENDMAKING | The decision is made known on that day: 3:45, 3:47 and 10:10 say what the announcement states, and on a decision on an objection 6:23 and 7:12 too. 3:45 and 6:23 fetch the end of the period from 6:8 |
 | UITSPRAAK, TOEZENDING | In the procedure `beroep`: the judgment on an appeal, and sending a copy of it to the parties (Awb 8:79) |
 
 Without a procedure, as in a scenario or the editor, every hook fires at once.
@@ -71,7 +71,15 @@ execution:
   actions: [{output: dag_van_bekendmaking, value: $besluit_datum}]
 ```
 
-The hook on 3:41 fires at stage `BESLUIT` and gives `bekendmaking_datum`. The cell runs stage `BEKENDMAKING` with that date: a date a later stage requires comes from what an earlier stage gave by that name. Without such a policy the term has no value and the cell refuses the decision; it does not pick the day itself. A rulework without the hook, such as the Awb of 2021 in the chronolexography corpus, still leaves the day to the cell.
+The hook on 3:41 fires at stage `BESLUIT` and gives `bekendmaking_datum`. The cell runs stage `BEKENDMAKING` with that date: a date a later stage requires comes from what an earlier stage gave by that name. Without such a policy the term has no value and the cell refuses the decision; it does not pick the day itself. A regelwerk without the hook, such as the Awb of 2021 in the chronolexography corpus, still leaves the day to the cell.
+
+Which way the authority sends the decision is a second open term of 3:41 (`wijze_van_toezending`), filled by the same policies. They send on paper: Awb 2:8 allows electronic sending only to someone who made known explicitly that they can be reached that way, and the application does not record that fact. Article 2:8 is executable and has its own scenarios.
+
+### What the announcement states
+
+Every output of a hook at stage `BEKENDMAKING` is something the announcement states ([RFC-059](/rfcs/rfc-059)). The hook of 3:45 gives the remedy that is open (`rechtsmiddel`), by whom (`rechtsmiddel_door`), with which body (`rechtsmiddel_bij`) and the last day (`termijn_einddatum`, from 6:8 with `source`). It reads the decision it fires on and asks Awb 7:1 whether objection comes first. 3:47 gives the statutory basis, the article of the decision (`wettelijk_voorschrift`). 10:10 gives on whose behalf a decision under mandate is taken (`namens_bestuursorgaan`), an open term a mandate decision fills; without one it is `null`. On a decision on an objection, 7:12 adds the ground for not hearing the objector (7:3) and 6:23 the appeal, under the same names as 3:45. Two hooks that give the same value under one name agree.
+
+Awb 6:8 is no hook in the Awb of 2026. The hooks index spans the versions of a regelwerk, so on a date the Awb of 2021 is in force, its 6:8 still fires as a hook.
 
 ## What the decision needs
 
@@ -178,5 +186,5 @@ A question is listed only when a choice is still to be made, when it needs inves
 | The court can decide the case itself and grant a parking card. The municipality's reduction then counts that card as an earlier card. But the reduction is silent on whether the card is still valid, so the college judges that. The row of the decision the court set in place holds `kaart_geldig_tot` as null, because only the college derives that date when it decides. Should the court's decision value carry the derived data too? | Choice |
 | An appeal against the judgment (*hoger beroep*, Awb 8:104 and 8:105) is recorded as text only. How the judgment of a higher court would reach the cells of the lower court and the administrative body is not designed yet. | Investigation |
 | Which article 7:11 calls is known only at run time. So the dependency graph, the editor and the type checker do not see that link. | Large refactor |
-| Of the motivation requirements in Awb 3:46 to 3:50, only 3:46 is modeled, as a flag that the decision needs a motivation. These are not modeled: 3:47 (state the motivation and its statutory basis when the decision is made known), 3:48 (when the motivation may be omitted), 3:49 and 3:50 (referring to an advice and departing from one), and 3:45 (the notice of legal remedies). The engine already knows much of a motivation: the legal basis, who filled each open term, and the trace. Should that go into the decision record? The answer bears on the Awb 4:84 question in [Open Questions in Chronolexography](/concepts/chronolexography/open-questions), because a departure from policy must be motivated. | Choice |
+| Of the motivation requirements in Awb 3:46 to 3:50, 3:46 is modeled as a flag that the decision needs a motivation, and 3:47 as a hook at stage `BEKENDMAKING` (see [What the announcement states](#what-the-announcement-states)). These are not modeled: 3:48 (when the motivation may be omitted), 3:49 and 3:50 (referring to an advice and departing from one). The engine already knows much of a motivation: the legal basis, who filled each open term, and the trace. Should that go into the decision record? The answer bears on the Awb 4:84 question in [Open Questions in Chronolexography](/concepts/chronolexography/open-questions), because a departure from policy must be motivated. | Choice |
 | Each substantive article establishes its own application (`produces: AANVRAAG`). Awb 4:1 says that an application for a *beschikking* goes to the competent body. So 4:1 could establish every such application once, and the substantive article would only say what is decided. The Awb would then say in one place what an application is. Awb 4:5 (not processing an incomplete application) would hook onto that one article. | Choice; breaking schema change |

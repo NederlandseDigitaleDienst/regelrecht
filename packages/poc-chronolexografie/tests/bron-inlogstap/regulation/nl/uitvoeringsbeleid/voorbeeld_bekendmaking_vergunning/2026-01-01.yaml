@@ -35,14 +35,35 @@ articles:
           host:
             law: algemene_wet_bestuursrecht
             article: '7:11'
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: wijze_van_toezending
+          host:
+            law: voorbeeld_vergunning_inlogstap
+            article: '1'
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: wijze_van_toezending
+          host:
+            law: algemene_wet_bestuursrecht
+            article: '7:11'
       execution:
         parameters:
           - name: besluit_datum
             type: date
             required: false
         output:
+          - name: wijze_van_toezending
+            type: string
+            description: >-
+              Langs welke weg het besluit wordt toegezonden.
           - name: dag_van_bekendmaking
             type: date
         actions:
+          # Op papier. Elektronisch verzenden mag alleen aan wie uitdrukkelijk
+          # kenbaar maakte zo bereikbaar te zijn (artikel 2:8), en dat feit
+          # legt de aanvraag niet vast.
+          - output: wijze_van_toezending
+            value: papier
           - output: dag_van_bekendmaking
             value: $besluit_datum
