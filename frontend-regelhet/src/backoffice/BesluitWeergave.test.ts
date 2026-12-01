@@ -14,7 +14,7 @@ vi.mock('../gedeeld/api', () => ({ gedeeldApi: { klok: async () => ({ datum: '20
 // What goes into the frozen message is bericht.test.ts's concern; here only that the button sends one.
 vi.mock('../gedeeld/bericht', async (eigen) => ({
   ...(await eigen<typeof import('../gedeeld/bericht')>()),
-  berichtsoortVoor: () => ({ id: 'beschikking' }),
+  templateVoor: () => ({ id: 'beschikking' }),
   maakBericht,
   verzendvelden: () => ({ inhoud: 'brief', hash: 'h' }),
 }));
@@ -41,7 +41,7 @@ const besluit: Gram = {
   recorded_on: '2026-11-25',
   recording_actor: 'gemeente',
 };
-const berichten = { berichtsoorten: [], verzending: { feit: 'beleid#9#bericht_verzonden' } } as unknown as Berichtenspec;
+const berichten = { templates: [], verzending: { feit: 'beleid#9#bericht_verzonden' } } as unknown as Berichtenspec;
 const vormen = { teksten: {}, indieningen: {}, besluiten: {}, berichten } as unknown as Vormen;
 
 function toon(voorlopig: boolean, waarom: Waarom | null = null) {

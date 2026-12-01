@@ -9,7 +9,7 @@
 // chronicle. Nothing is overwritten: a message sent again replaces the last
 // one and names it.
 import { computed, ref } from 'vue';
-import { berichtsoortVoor, maakBericht, verzendingenVan, verzendvelden } from '../gedeeld/bericht';
+import { maakBericht, templateVoor, verzendingenVan, verzendvelden } from '../gedeeld/bericht';
 import { gedeeldApi } from '../gedeeld/api';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import type { Gram, Rechtsmiddel, Vormen, Waarom } from '../gedeeld/types';
@@ -41,11 +41,11 @@ const doorgestuurd = computed(() => {
  */
 const model = computed(() => {
   const s = spec.value;
-  const soort = s ? berichtsoortVoor(props.gram, 'besluit', s) : undefined;
-  if (!s || !soort) return null;
+  const template = s ? templateVoor(props.gram, 'besluit', s) : undefined;
+  if (!s || !template) return null;
   return maakBericht(
-    soort,
-    { gram: props.gram, rol: 'besluit', vormen: props.vormen, grammen: props.grammen, waarom: props.waarom, afzender: props.celNaam(props.gram.recording_actor), celNaam: props.celNaam, rechtsmiddelen: props.rechtsmiddelen },
+    template,
+    { gram: props.gram, rol: 'besluit', vormen: props.vormen, grammen: props.grammen, waarom: props.waarom, afzender: props.celNaam(props.gram.recording_actor) },
     s,
   );
 });

@@ -647,8 +647,8 @@ describe('the timeline under the pane', () => {
     tijdlijn.mockResolvedValueOnce({ stuk: 'c', grammen: [bezwaar, opBezwaar], stand, door_het_systeem: {}, volgende: [] });
     const r = router();
     const w = toon(stand, [bezwaar, opBezwaar], [], r);
-    const ontvangst = { id: 'ontvangst', patroon: 'ontvangstbevestiging', vastlegging: { rol: 'indiening' as const, artikel: 'awb#7:11' }, delen: [] };
-    await w.setProps({ vormen: { teksten: {}, indieningen: {}, besluiten: {}, berichten: { berichtsoorten: [ontvangst] } } as never });
+    const ontvangst = { id: 'ontvangst', indiening: 'awb#7:11', volgt_uit: 'ontvangst_bevestigen', titel: 'Ontvangen', delen: [] };
+    await w.setProps({ vormen: { teksten: {}, indieningen: {}, besluiten: {}, berichten: { templates: [ontvangst] } } as never });
     await rond();
     const rij = w.findAll('nldd-list[accessible-label="Tijdlijn van de aanvraag"] nldd-list-item')[0]!;
     await rij.find('nldd-icon-button[text="Bericht"]').trigger('click');

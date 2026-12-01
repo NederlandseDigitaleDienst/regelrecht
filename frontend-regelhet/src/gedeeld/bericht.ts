@@ -1,40 +1,16 @@
 /**
- * A record as a message to the citizen, by the message spec of the source
- * (`berichten.rs` on the server): a decision, or a submission or a fact the
- * authority writes about. The spec binds a kind of message to a record, gives
- * its parts in the places of a message, and says per key of the text where
- * its value comes from; the text itself comes from the text layer of the
- * authority. So no text stands loose from the record: a key without a value
- * shows as missing, as does a part the law requires with nothing to say.
- * Every violation is listed (`schendingen`); a screen shows them, never drops
- * them.
- *
- * Without a kind of the spec, a decision gets the kind the message layer
- * gives its legal character (`standaardsoorten`), and another record no
- * message. What requires each part comes from the message layer too, written
- * in by the server: this module knows no article.
+ * A record as a message to the citizen, by the template of the source (`berichten.rs` on the server, RFC-059). What
+ * a message says follows from executing the law: a decision shows its outputs and every output of every hook on its
+ * stage BEKENDMAKING, which the server checks have a place in the template. The template gives each output a place,
+ * an element of the design system, a heading and words, and per value of an output a phrase; this module fills
+ * those in from the record and knows no article and no legal phrase. What does not hold for this one record, such as
+ * a value the template has no words for or an output the engine could not determine, is listed (`schendingen`); a
+ * screen shows it and does not send the message.
  */
 import { longDate } from './datum';
 import { kaalSchermveld, stukWaarde } from './formulier';
 import { artikelNaam, isBesluit, rolVan } from './keten';
-import type {
-  Alinea,
-  Berichtdeel,
-  Berichtenspec,
-  Berichtplek,
-  Berichtsoort,
-  Gram,
-  Kanaalcode,
-  Rechtsmiddel,
-  Rol,
-  Sjabloon,
-  Stand,
-  Sleutelbron,
-  Tekstlaag,
-  Uitvoeruitleg,
-  Vormen,
-  Waarom,
-} from './types';
+import type { Berichtenspec, Gram, Rol, Stand, Template, Templatedeel, Uitvoeruitleg, Vormen, Waarom } from './types';
 
 /** One step of the chain of a decision, as `waarom` gives it. */
 type Stap = NonNullable<Waarom['keten']>[number];
@@ -42,32 +18,7 @@ type Stap = NonNullable<Waarom['keten']>[number];
 /** `tekst` with a capital. */
 const hoofdletter = (tekst: string): string => tekst.charAt(0).toUpperCase() + tekst.slice(1);
 
-/** The kind of a record in words: `AANVRAAG` as `aanvraag`. */
-const soortInWoorden = (kind: string): string => kind.toLowerCase().replace(/_/g, ' ');
-
-/** The places of a message in their order (`berichten::PLEKKEN`): the order of its parts. */
-export const PLEKKEN: Berichtplek[] = [
-  'kop',
-  'inleiding',
-  'dictum',
-  'grondslag',
-  'motivering',
-  'onderbouwing',
-  'specificatie',
-  'mededeling',
-  'ondertekening',
-  'rechtsmiddelen',
-  'bijlage',
-];
-
-/** A paragraph as the message shows it. */
-export interface Berichtalinea {
-  kop?: string;
-  tekst: string;
-  punten: string[];
-}
-
-/** A field and its value. */
+/** A field or output and its value, in words. */
 export interface Berichtregel {
   naam: string;
   label: string;
@@ -75,68 +26,30 @@ export interface Berichtregel {
   toelichting?: string;
 }
 
-/** A row of a specification: what it is and its amount. */
-export interface Berichtrij {
-  label: string;
-  waarde: string;
-  bedrag: number | null;
-}
-
-/** A cell of an annex: its text, and a second line under it. */
-export interface Bijlagecel {
-  tekst: string;
-  onder?: string;
-}
-
-/** A row of an annex: its cells and its amount. */
-export interface Bijlagerij {
-  cellen: Bijlagecel[];
-  bedrag: number | null;
-}
-
-/** A group of rows of an annex, such as the rows under one register, with their sum. */
-export interface Bijlagegroep {
-  titel?: string;
-  rijen: Bijlagerij[];
-  /** The sum of the amounts of the rows, with its label. */
-  subtotaal: { label: string; waarde: string; bedrag: number } | null;
-}
-
-/** An annex in columns as a screen shows it (`BerichtTabel.vue`). */
-export interface Berichtbijlage {
-  titel?: string;
+/** A table of a message: an output whose value is a list of rows. */
+export interface Berichttabel {
   kolommen: string[];
-  groepen: Bijlagegroep[];
-  totaal: { label: string; waarde: string; bedrag: number } | null;
+  rijen: string[][];
 }
 
 /** One part of the message as a screen shows it. */
 export interface Berichtonderdeel {
+  /** The output it shows, or the first of several. */
   id: string;
-  plek: Berichtplek;
-  titel: string;
+  titel?: string;
   /** The element of the design system that shows it. */
   nldd: string;
-  alineas: Berichtalinea[];
+  alineas: string[];
   regels: Berichtregel[];
-  /** A short list, such as the articles the decision rests on. */
-  opsomming: string[];
-  /** A specification: its rows and its total. */
-  tabel: { rijen: Berichtrij[]; totaal: Berichtrij | null } | null;
-  /** An annex in columns, grouped, with sums (`bron.bijlage`); its rows also stand in `tabel`. */
-  bijlage: Berichtbijlage | null;
-  /** The article that requires the part, in words (`Awb artikel 3:45`). */
-  vereist_door?: string;
-  /** Set on a part the law requires that has nothing to say. */
-  ontbreekt: boolean;
+  tabel: Berichttabel | null;
 }
 
-/** Where the message stands: a concept before the decision, laid down, or made known. */
+/** Where the message stands: a concept before the decision, laid down, or made known by sending it. */
 export type Berichtstatus = 'concept' | 'vastgesteld' | 'bekendgemaakt';
 
-/** A violation of the template: what does not hold, and on what. */
+/** What does not hold for this message: what, and on what. */
 export interface Schending {
-  soort: 'ontbreekt' | 'sleutel_zonder_waarde' | 'sleutel_zonder_bron' | 'rechtskarakter' | 'kanaal' | 'spec';
+  soort: 'geen_tekst' | 'onbepaald' | 'sleutel_zonder_waarde' | 'spec';
   tekst: string;
 }
 
@@ -153,7 +66,8 @@ export interface Berichtmodel {
   aanhef?: string;
   slot?: string;
   status: Berichtstatus;
-  kanaal: { code: Kanaalcode | 'onbekend'; naam: string; grond: string[] } | null;
+  /** The way the message goes, from the output the template names (`kanaal`), and its name in the house style. */
+  kanaal: { code: string; naam: string } | null;
   onderdelen: Berichtonderdeel[];
   schendingen: Schending[];
   /** The text in the band on top of the letter: the sender, never a logo (`briefhoofd.lint`). */
@@ -177,44 +91,26 @@ export interface Berichtbronnen {
   grammen?: Gram[];
   /** Why the decision came out so (`waarom`), with its chain. */
   waarom?: Waarom | null;
-  /** What a submission gives under its own article (`uitkomsten`). */
+  /** What a submission gives under its own article and the hooks on it (`uitkomsten`). */
   uitkomsten?: Record<string, unknown> | null;
   /** The name of the cell that wrote the record. */
   afzender: string;
-  /** The name of a cell, for the cell that decides on a remedy. */
-  celNaam?: (cel: string) => string;
-  /** What the law allows against the decision, as the server derived it (`Stand.rechtsmiddelen`). */
-  rechtsmiddelen?: Rechtsmiddel[];
   /** A preview: nothing recorded yet. */
   concept?: boolean;
 }
 
 /**
- * The kind of message of `gram` in `spec`: the first whose record is the
- * record's role and article, and for a fact its fact. A decision with none
- * gets the kind the message layer gives its legal character, if any; another
- * record with none has no message.
+ * The template of `gram` in `spec`: for a decision the one of its article, for a submission the one of the article
+ * that establishes it, for a fact the one of that fact. A record without one has no message: there is no fallback.
  */
-export function berichtsoortVoor(gram: Gram, rol: Rol | undefined, spec?: Berichtenspec | null): Berichtsoort | undefined {
-  /** The condition of a binding (`vastlegging.als`) on the record itself: an outcome or a field, with one test. */
-  const geldtVoor = (als: Sleutelbron | undefined): boolean => {
-    if (!als) return true;
-    const v = als.uitkomst ? gram.outputs?.[als.uitkomst] : als.veld ? (gram.fields?.[als.veld] ?? gram.findings?.[als.veld]) : undefined;
-    if ('is' in als) return v === als.is;
-    if ('gelijk' in als) return v === als.gelijk;
-    if (als.groter_dan !== undefined) return typeof v === 'number' && v > als.groter_dan;
-    if (als.gevuld) return zegtIets(v);
-    if (als.niet_gevuld) return !zegtIets(v);
-    return v === true;
-  };
-  const past = spec?.berichtsoorten.find(
-    (s) =>
-      s.vastlegging.rol === rol &&
-      s.vastlegging.artikel === gram.basis &&
-      (rol !== 'vastlegging' || s.vastlegging.feit === `${gram.basis}#${gram.fact ?? ''}`) &&
-      geldtVoor(s.vastlegging.als),
+export function templateVoor(gram: Gram, rol: Rol | undefined, spec?: Berichtenspec | null): Template | undefined {
+  return spec?.templates?.find((t) =>
+    rol === 'besluit'
+      ? t.besluit === gram.basis
+      : rol === 'indiening'
+        ? t.indiening === gram.basis
+        : rol === 'vastlegging' && t.feit === `${gram.basis}#${gram.fact ?? ''}`,
   );
-  return past ?? (rol === 'besluit' ? spec?.standaardsoorten?.[gram.kind] : undefined);
 }
 
 /**
@@ -248,59 +144,59 @@ function uitlegVan(vormen: Vormen | null): Record<string, Uitvoeruitleg> {
 export const euro = (cent: number): string =>
   new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' }).format(cent / 100);
 
+/** Whether `v` is a value the engine could not determine. */
+const onbepaald = (v: unknown): boolean => typeof v === 'object' && v !== null && '__unknown' in v;
+
 /** Whether `v` says something: not empty, and not a value the engine could not determine. */
-const zegtIets = (v: unknown): boolean =>
-  v !== null && v !== undefined && v !== '' && !(typeof v === 'object' && v !== null && '__unknown' in v);
+const zegtIets = (v: unknown): boolean => v !== null && v !== undefined && v !== '' && !onbepaald(v);
 
-/** An outcome in the chain of a decision, by its name: the first, depth first. */
-function uitKeten(keten: Stap[] | undefined, naam: string): unknown {
-  for (const s of keten ?? []) {
-    if (s.soort === 'uitkomst' && s.naam === naam) return s.waarde;
-    const dieper = uitKeten(s.stappen, naam);
-    if (dieper !== undefined) return dieper;
-  }
-  return undefined;
-}
+/** Whether `v` is a decision as a value (`decision`): an object with its article and its outputs. */
+const isBesluitwaarde = (v: unknown): v is { basis?: string; outputs: Record<string, unknown> } =>
+  typeof v === 'object' && v !== null && 'outputs' in v && typeof (v as { outputs: unknown }).outputs === 'object';
 
-/** The articles the chain of a decision ran, in words and each once: what the decision rests on. */
-function artikelenUitKeten(keten: Stap[] = []): string[] {
-  const uit: string[] = [];
+/** A reference to an article, `<regelwerk>#<article>`, as the law writes it. */
+const ARTIKEL = /^[a-z0-9_]+#[^#\s]+$/;
+
+/**
+ * The chain of a decision as the content of its statement of reasons (Awb 3:47 in the corpus of the poc): per term
+ * that was filled, its value and who filled it, a policy by its article. Generic over every chain; no article is
+ * named here.
+ */
+function ketenregels(keten: Stap[] | undefined, inWoorden: (naam: string, v: unknown) => string, label: (naam: string) => string): Berichtregel[] {
+  const uit: Berichtregel[] = [];
   const loop = (stappen: Stap[]) => {
     for (const s of stappen) {
-      if ((s.soort === 'artikel' || s.soort === 'hook') && s.wet && s.artikel && !s.uitvoer) {
-        const naam = artikelNaam(`${s.wet}#${s.artikel}`);
-        if (!uit.includes(naam)) uit.push(naam);
+      if (s.soort === 'begrip' && s.naam && s.ingevuld_door && !uit.some((r) => r.naam === s.naam)) {
+        const door = s.ingevuld_door as unknown;
+        const regeling = typeof door === 'object' && door !== null && 'regulation' in door ? (door as { regulation: { law_id: string; article: string } }).regulation : null;
+        uit.push({
+          naam: s.naam,
+          label: label(s.naam),
+          waarde: inWoorden(s.naam, s.waarde),
+          toelichting: regeling
+            ? `Volgens ${artikelNaam(`${regeling.law_id}#${regeling.article}`)}`
+            : door === 'finding'
+              ? 'Zo hebben wij het vastgesteld'
+              : undefined,
+        });
       }
       loop(s.stappen ?? []);
     }
   };
-  loop(keten);
+  loop(keten ?? []);
   return uit;
 }
 
-/** The template of a kind of message in the text layer. */
-const sjabloonVan = (soort: Berichtsoort, laag: Tekstlaag | undefined): Sjabloon | undefined =>
-  soort.sjabloon ? laag?.sjablonen?.find((s) => s.id === soort.sjabloon) : undefined;
-
 /**
- * The message of the record `gram` by the kind of message `soort`: per part
- * what its sources give, with every key of its text filled from the record,
- * and the violations of the template.
+ * The message of the record `gram` by the template `template`: per part the output it shows with the words the
+ * template gives for it, every key in braces filled from the record, and what does not hold for this record.
+ * `null` for a message about a submission that the output named under `volgt_uit` does not send.
  */
-export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Berichtenspec | null): Berichtmodel {
+export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berichtenspec | null): Berichtmodel | null {
   const { gram, vormen } = b;
-  const laag = spec?.tekstlaag;
-  /** The heading of a place where neither the template nor the spec gives one, from the text layer. */
-  const kop = (plek: Berichtplek): string => laag?.koppen?.[plek] ?? '';
-  /** Whether a requirement of the message layer holds for this message, under its condition. */
-  const eisGeldt = (als: Berichtdeel['vereist_als']): boolean =>
-    als === 'rechtsmiddel_open' ? (b.rechtsmiddelen?.length ?? 0) > 0 : als === 'in_mandaat' ? laag?.afzender?.in_mandaat === true : true;
-  /** Whether an empty part breaks the requirement: not where the law asks it only where possible (`zo_mogelijk`). */
-  const eisDwingt = (als: Berichtdeel['vereist_als']): boolean => als !== 'zo_mogelijk' && eisGeldt(als);
-  const sjabloon = sjabloonVan(soort, laag);
+  const huisstijl = spec?.tekstlaag;
   const grammen = b.grammen ?? [];
   const eerder = voorgangers(gram, grammen);
-  // The submission the record answers: the nearest record before it that is a submission of the forms.
   const indieningen = Object.values(vormen?.indieningen ?? {});
   const aanvraag = eerder.find((g) => indieningen.some((v) => v.basis === g.basis && v.soort === g.kind)) ?? eerder.at(-1);
   const uitleg = uitlegVan(vormen);
@@ -308,343 +204,122 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
   const meld = (s: Schending) => {
     if (!schendingen.some((x) => x.soort === s.soort && x.tekst === s.tekst)) schendingen.push(s);
   };
-  for (const m of spec?.meldingen ?? []) if (m.startsWith(`${soort.id}:`)) meld({ soort: 'spec', tekst: m });
-  if (soort.sjabloon && !sjabloon) meld({ soort: 'spec', tekst: `Het sjabloon '${soort.sjabloon}' staat niet in de tekstlaag.` });
 
-  /** The raw value of a source. */
-  const ruw = (bron: Sleutelbron): unknown => {
-    if (bron.uitkomst) return gram.outputs?.[bron.uitkomst];
-    if (bron.veld) {
-      const waar = bron.eigen ? [gram.fields, gram.findings] : [gram.fields, gram.findings, ...eerder.map((g) => g.fields)];
-      return waar.map((x) => x?.[bron.veld!]).find(zegtIets);
-    }
-    if (bron.keten) return uitKeten(b.waarom?.keten, bron.keten);
-    if (bron.indiening) return b.uitkomsten?.[bron.indiening];
-    if (bron.record === 'recorded_on') return gram.recorded_on;
-    if (bron.record === 'id') return gram.id;
-    if (bron.record === 'kenmerk') return gram.id.slice(0, 8).toUpperCase();
-    if (bron.label) return kaalSchermveld(bron.label, vormen?.teksten).label;
-    if (bron.afzender) {
-      const a = laag?.afzender;
-      if (bron.afzender === 'organisatie') return a?.organisatie;
-      if (bron.afzender === 'namens') return a?.namens;
-      return a?.rollen?.[bron.afzender];
-    }
-    if (bron.zin) return zin(bron.zin);
-    return undefined;
+  /** The value of an output or field: the outputs of the record, what its submission gives, its fields, the records it answers. */
+  const waarde = (naam: string): unknown => {
+    const bronnen = [gram.outputs, b.uitkomsten ?? undefined, gram.fields, gram.findings, ...eerder.map((g) => g.fields)];
+    const gevonden = bronnen.find((x) => x && naam in x);
+    return gevonden?.[naam];
   };
-  /** Whether a source with a test holds; a source without one, whether it is true. */
-  const toets = (bron: Sleutelbron): boolean => {
-    if (bron.alle) return bron.alle.every(toets);
-    if (bron.een_van) return bron.een_van.some(toets);
-    if (bron.niet) return !toets(bron.niet);
-    const v = bron.sleutel ? sleutelRuw(bron.sleutel) : ruw(bron);
-    if ('is' in bron) return v === bron.is;
-    if ('gelijk' in bron) return v === bron.gelijk;
-    if (bron.groter_dan !== undefined) return typeof v === 'number' && v > bron.groter_dan;
-    if (bron.gevuld) return zegtIets(v);
-    if (bron.niet_gevuld) return !zegtIets(v);
-    return v === true;
-  };
-  const isVoorwaarde = (bron: Sleutelbron) =>
-    ['is', 'gelijk', 'groter_dan', 'gevuld', 'niet_gevuld', 'alle', 'een_van', 'niet'].some((k) => k in bron);
-  /** The value of a key: a condition gives true or false, another source its value. */
-  const sleutelRuw = (naam: string): unknown => {
-    const bron = soort.sleutels?.[naam];
-    if (!bron) return undefined;
-    return isVoorwaarde(bron) ? toets(bron) : ruw(bron);
-  };
-  /** A value as a message writes it: by the form the spec gives, or by what the law says of it. */
-  const inWoorden = (naam: string, v: unknown, vorm?: Sleutelbron['vorm']): string => {
+  if (template.volgt_uit && waarde(template.volgt_uit) !== true) return null;
+
+  const label = (naam: string) => kaalSchermveld(naam, vormen?.teksten).label;
+  /** A value as a message writes it: by its kind and by what the law says of it, never by its meaning. */
+  const inWoorden = (naam: string, v: unknown): string => {
     const u = uitleg[naam];
-    if (typeof v === 'number' && (vorm === 'bedrag' || u?.eenheid === 'eurocent' || (u?.type === 'amount' && !u?.eenheid))) return euro(v);
-    if (typeof v === 'string' && (vorm === 'datum' || /^\d{4}-\d{2}-\d{2}$/.test(v))) return longDate(v);
-    if (Array.isArray(v)) {
-      return v
-        .map((rij) =>
-          rij && typeof rij === 'object'
-            ? Object.values(rij as Record<string, unknown>)
-                .filter(zegtIets)
-                .map((x) => String(x))
-                .join(', ')
-            : String(rij),
-        )
-        .join('; ');
-    }
-    if (vorm === 'tekst' && typeof v === 'string') return v;
+    if (typeof v === 'number' && (u?.eenheid === 'eurocent' || (u?.type === 'amount' && !u?.eenheid))) return euro(v);
+    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return longDate(v);
+    if (typeof v === 'string' && ARTIKEL.test(v)) return artikelNaam(v);
+    if (typeof v === 'string') return v;
     return stukWaarde(naam, v, vormen?.teksten);
   };
-  const bronNaam = (bron: Sleutelbron): string =>
-    bron.uitkomst ?? bron.veld ?? bron.keten ?? bron.indiening ?? bron.label ?? bron.zin ?? '';
-  /** A key in a text: its value in words, or a visible gap and a violation. */
-  const vul = (tekst: string, waar: string): string =>
+  /** The keys in braces in `tekst`, each the value of an output in words, or a visible gap and a violation. */
+  const vul = (tekst: string): string =>
     tekst.replace(/\{([A-Za-z0-9_]+)\}/g, (_, naam: string) => {
-      const bron = soort.sleutels?.[naam];
-      if (!bron) {
-        meld({ soort: 'sleutel_zonder_bron', tekst: `${waar} noemt {${naam}}, maar de berichtenspec zegt niet waar die vandaan komt.` });
-        return `[${naam}: geen bron]`;
+      const v = waarde(naam);
+      if (onbepaald(v)) {
+        meld({ soort: 'onbepaald', tekst: `De wet gaf geen waarde voor '${naam}'; zo gaat het bericht niet uit.` });
+        return `[${naam} onbepaald]`;
       }
-      const v = sleutelRuw(naam);
       if (!zegtIets(v)) {
-        if (bron.zin) return '';
-        meld({ soort: 'sleutel_zonder_waarde', tekst: `${waar} noemt {${naam}}, maar het stuk geeft geen waarde.` });
+        meld({ soort: 'sleutel_zonder_waarde', tekst: `De tekst noemt {${naam}}, maar de vastlegging geeft er geen waarde voor.` });
         return `[${naam} ontbreekt]`;
       }
-      return bron.zin || bron.afzender || bron.label ? String(v) : inWoorden(bronNaam(bron), v, bron.vorm);
+      return inWoorden(naam, v);
     });
-  /** A sentence of the text layer: empty when one of its keys has no value. */
-  const zin = (id: string): string | undefined => {
-    const tekst = laag?.zinnen?.[id];
-    if (!tekst) return undefined;
-    const sleutels = [...tekst.matchAll(/\{([A-Za-z0-9_]+)\}/g)].map((m) => m[1]!);
-    if (sleutels.some((s) => !zegtIets(sleutelRuw(s)))) return '';
-    return vul(tekst, `De zin '${id}'`);
+  /** The phrase of `tekst` for the value `v`: its own when it is one text, else the one for that value. */
+  const zinBij = (tekst: Record<string, string>, naam: string, v: unknown): string | undefined => {
+    const sleutel = String(v);
+    if (sleutel in tekst) return tekst[sleutel];
+    meld({ soort: 'geen_tekst', tekst: `Het template heeft geen tekst voor '${naam}' met de waarde ${sleutel}.` });
+    return `[geen tekst voor ${naam}: ${sleutel}]`;
   };
-  /** Whether a condition by key name holds; an unknown key is a violation, not a silent no. */
-  const geldt = (naam: string | undefined, waar: string): boolean => {
-    if (!naam) return true;
-    if (!soort.sleutels?.[naam]) {
-      meld({ soort: 'sleutel_zonder_bron', tekst: `${waar} staat er als '${naam}', maar de berichtenspec zegt niet waar dat vandaan komt.` });
-      return false;
+  /** A value shown as fields: a decision by its outputs, another object by its entries, a value as itself. */
+  const regelsVan = (naam: string, v: unknown): Berichtregel[] => {
+    const rij = (n: string, w: unknown): Berichtregel[] =>
+      zegtIets(w) ? [{ naam: n, label: label(n), waarde: inWoorden(n, w), toelichting: uitleg[n]?.beschrijving ?? undefined }] : [];
+    if (isBesluitwaarde(v)) return Object.entries(v.outputs).flatMap(([n, w]) => rij(n, w));
+    if (typeof v === 'object' && v !== null && !Array.isArray(v)) return Object.entries(v).flatMap(([n, w]) => rij(n, w));
+    return rij(naam, v);
+  };
+  const tabelVan = (v: unknown[]): Berichttabel => {
+    const rijen = v.filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null);
+    const kolommen = [...new Set(rijen.flatMap((r) => Object.keys(r)))];
+    return { kolommen: kolommen.map((k) => hoofdletter(label(k))), rijen: rijen.map((r) => kolommen.map((k) => (zegtIets(r[k]) ? inWoorden(k, r[k]) : ''))) };
+  };
+
+  const onderdeel = (d: Templatedeel): Berichtonderdeel | null => {
+    const namen = typeof d.toont === 'string' ? [d.toont] : d.toont;
+    const eerste = namen[0] ?? '';
+    const deel: Berichtonderdeel = { id: eerste, titel: d.kop, nldd: d.nldd, alineas: [], regels: [], tabel: null };
+    for (const n of namen) {
+      if (onbepaald(waarde(n))) meld({ soort: 'onbepaald', tekst: `De wet gaf geen waarde voor '${n}'; zo gaat het bericht niet uit.` });
     }
-    // A key that is a condition holds when true; a key that is a value, when it has one.
-    const v = sleutelRuw(naam);
-    return isVoorwaarde(soort.sleutels[naam]!) ? v === true : zegtIets(v) && v !== false;
+    if (namen.length > 1) {
+      deel.regels = namen.flatMap((n) => regelsVan(n, waarde(n)));
+      return deel.regels.length ? deel : null;
+    }
+    const v = waarde(eerste);
+    // An output that is null asks no place: the hook says there is nothing to communicate.
+    if (!zegtIets(v) && !onbepaald(v)) return null;
+    if (typeof d.tekst === 'string') deel.alineas.push(vul(d.tekst));
+    else if (d.tekst) {
+      const zin = zinBij(d.tekst, eerste, v);
+      if (zin === '') return null;
+      if (zin !== undefined) deel.alineas.push(vul(zin));
+    }
+    if (d.uit === 'keten') deel.regels = ketenregels(b.waarom?.keten, inWoorden, label);
+    else if (!d.tekst) {
+      if (Array.isArray(v)) deel.tabel = tabelVan(v);
+      else deel.regels = regelsVan(eerste, v);
+    }
+    return deel;
   };
+  const onderdelen = template.delen.map(onderdeel).filter((o): o is Berichtonderdeel => o !== null);
 
-  const alineas = sjabloon?.alineas ?? [];
-  const alineaNaam = (a: Alinea, i: number) => (a.kop ? `De alinea '${a.kop}'` : `Alinea ${i + 1}`);
-  const besluit = b.rol === 'besluit';
-  const delen = PLEKKEN.flatMap((plek) => soort.delen.filter((d) => d.plek === plek));
-
-  const kopdeel = delen.find((d) => d.plek === 'kop');
-  const geadresseerde = (kopdeel?.bron?.regels ?? ['naam_aanvrager', 'adres_aanvrager', 'naam_indiener', 'adres_indiener'])
-    .map((n) => ruw({ veld: n }))
+  const kanaalcode = template.kanaal ? waarde(template.kanaal) : undefined;
+  const kanaal = typeof kanaalcode === 'string' ? { code: kanaalcode, naam: huisstijl?.kanalen?.[kanaalcode] ?? kanaalcode } : null;
+  if (template.kanaal && !kanaal) {
+    meld({ soort: 'sleutel_zonder_waarde', tekst: `Het bericht zegt niet langs welke weg het gaat: '${template.kanaal}' heeft geen waarde.` });
+  }
+  const onderwerpV = template.onderwerp ? waarde(template.onderwerp.toont) : undefined;
+  const onderwerp =
+    template.onderwerp && zegtIets(onderwerpV)
+      ? vul(zinBij(template.onderwerp.tekst, template.onderwerp.toont, onderwerpV) ?? template.titel)
+      : template.titel;
+  const geadresseerde = (template.geadresseerde ?? [])
+    .map((n) => waarde(n))
     .filter((v): v is string => typeof v === 'string' && v !== '');
-
-  const onderdeel = (d: Berichtdeel): Berichtonderdeel => {
-    const bron = d.bron ?? {};
-    const tekst: Berichtalinea[] = [];
-    alineas.forEach((a, i) => {
-      const gekozen = (bron.tekst ?? []).some((t) => (typeof t === 'number' ? t === i : t === (a.kop ?? '')));
-      if (!gekozen || !geldt(a.als, alineaNaam(a, i))) return;
-      const waar = alineaNaam(a, i);
-      tekst.push({ kop: a.kop, tekst: vul(a.tekst ?? '', waar), punten: (a.punten ?? []).map((p) => vul(p, waar)) });
-    });
-    const regels: Berichtregel[] = (bron.regels ?? []).flatMap((n) => {
-      const v = [ruw({ veld: n }), gram.outputs?.[n], b.uitkomsten?.[n]].find(zegtIets);
-      if (!zegtIets(v)) return [];
-      const toelichting = uitleg[n]?.beschrijving ?? undefined;
-      return [{ naam: n, label: kaalSchermveld(n, vormen?.teksten).label, waarde: inWoorden(n, v), toelichting: toelichting || undefined }];
-    });
-    const opsomming: string[] = [];
-    const eigen: Berichtalinea[] = [];
-    if (bron.wet === 'grondslag' && besluit) opsomming.push(artikelNaam(gram.basis));
-    if (bron.wet === 'keten' && besluit) opsomming.push(...artikelenUitKeten(b.waarom?.keten));
-    if (bron.wet === 'rechtsmiddelen' && besluit && !tekst.length) {
-      const middelen = b.rechtsmiddelen ?? [];
-      const zinnen = laag?.rechtsmiddelen;
-      const naam = b.celNaam ?? ((c: string) => c);
-      const einde = middelen.map((r) => r.termijneinde).find((e): e is string => !!e);
-      if (middelen.length && zinnen) {
-        const wat = middelen
-          .map((r) => zinnen.middel.replace('{soort}', () => r.soort.toLowerCase()).replace('{cel}', () => naam(r.cel)))
-          .join(zinnen.tussen);
-        const zin = einde ? zinnen.met_termijn.replace('{einde}', () => longDate(einde)) : zinnen.zonder_termijn;
-        eigen.push({ tekst: zin.replace('{middelen}', () => wat), punten: [] });
-      } else if (middelen.length) {
-        meld({ soort: 'spec', tekst: 'Er staat bezwaar of beroep open, maar de tekstlaag heeft geen zin voor de rechtsmiddelen (`rechtsmiddelen`).' });
-      }
-    }
-    let tabel: Berichtonderdeel['tabel'] = null;
-    if (bron.tabel) {
-      const rij = (naam: string): Berichtrij => {
-        const v = sleutelRuw(naam);
-        const bedrag = typeof v === 'number' ? v : null;
-        if (!zegtIets(v)) meld({ soort: 'sleutel_zonder_waarde', tekst: `De specificatie noemt '${naam}', maar het stuk geeft geen waarde.` });
-        const s = soort.sleutels?.[naam];
-        return { label: hoofdletter(naam.replace(/_/g, ' ')), waarde: zegtIets(v) ? inWoorden(s ? bronNaam(s) : naam, v, s?.vorm) : '[ontbreekt]', bedrag };
-      };
-      tabel = { rijen: bron.tabel.rijen.map(rij), totaal: bron.tabel.totaal ? rij(bron.tabel.totaal) : null };
-    }
-    let bijlage: Berichtbijlage | null = null;
-    if (bron.bijlage) {
-      const bb = bron.bijlage;
-      const labels = laag?.bijlagen?.[bb.labels] ?? {};
-      const label = (k: string) => {
-        const t = labels[k];
-        if (t === undefined) meld({ soort: 'sleutel_zonder_bron', tekst: `De bijlage noemt de tekst '${k}', maar de tekstlaag heeft haar niet.` });
-        return t ?? `[${k}]`;
-      };
-      const getal = (n: number) => new Intl.NumberFormat('nl-NL').format(n);
-      /** A label with the fields of `rij` in braces; undefined when one of them has no value. */
-      const vulRij = (k: string, rij: Record<string, unknown>): string | undefined => {
-        let leeg = false;
-        const t = label(k).replace(/\{([A-Za-z0-9_]+)\}/g, (_, v: string) => {
-          const w = rij[v];
-          if (!zegtIets(w)) {
-            leeg = true;
-            return '';
-          }
-          if (typeof w === 'number') return (bb.bedragen ?? []).includes(v) ? euro(w) : getal(w);
-          return String(w).replace(/_/g, ' ');
-        });
-        return leeg ? undefined : t;
-      };
-      /** The rows: the value of a key that is a list of rows, or rows the spec builds from keys (`velden`, under `als`). */
-      let waarde: unknown;
-      if (typeof bb.rijen === 'string') {
-        waarde = sleutelRuw(bb.rijen);
-      } else {
-        waarde = bb.rijen
-          .filter((r) => geldt(r.als, 'Een regel van de bijlage'))
-          .map((r) =>
-            Object.fromEntries(
-              Object.entries(r.velden).map(([veld, sleutel]) => {
-                const v = sleutelRuw(sleutel);
-                const s = soort.sleutels?.[sleutel];
-                return [veld, typeof v === 'number' ? v : zegtIets(v) ? inWoorden(s ? bronNaam(s) : sleutel, v, s?.vorm) : null];
-              }),
-            ),
-          );
-      }
-      if (!Array.isArray(waarde)) {
-        meld({ soort: 'sleutel_zonder_waarde', tekst: `De bijlage leest '${String(bb.rijen)}', maar het stuk geeft geen rijen.` });
-      } else if (waarde.length) {
-        const rijen = waarde as Record<string, unknown>[];
-        const groepen: Bijlagegroep[] = [];
-        for (const r of rijen) {
-          const titel = bb.groep ? vulRij('groep', r) : undefined;
-          let g = groepen.find((x) => x.titel === titel);
-          if (!g) {
-            g = { titel, rijen: [], subtotaal: null };
-            groepen.push(g);
-          }
-          const bedrag = bb.bedrag && typeof r[bb.bedrag] === 'number' ? (r[bb.bedrag] as number) : null;
-          g.rijen.push({
-            cellen: bb.kolommen.map((k) => ({
-              tekst: vulRij(k.tekst, r) ?? '',
-              onder: k.onder && (!k.onder_als || Number(r[k.onder_als.veld] ?? 0) > k.onder_als.groter_dan) ? vulRij(k.onder, r) : undefined,
-            })),
-            bedrag,
-          });
-        }
-        const alle = groepen.flatMap((g) => g.rijen);
-        bijlage = { titel: labels.titel, kolommen: bb.kolommen.map((k) => label(k.kop)), groepen, totaal: null };
-        if (bb.bedrag) {
-          // The amounts are the model's, per row. A sum per group is the sum of its rows, shown as such; the total
-          // is the model's own (`totaal`) when the spec names it. Whether the amounts agree is for the scenarios
-          // next to the regelwerk, not for the message.
-          const som = (rs: Bijlagerij[]) => rs.reduce((a, x) => a + (x.bedrag ?? 0), 0);
-          for (const g of groepen) {
-            if (bb.groep && labels.samen !== undefined) {
-              const t = som(g.rijen);
-              g.subtotaal = { label: label('samen').replace('{groep}', g.titel ?? ''), waarde: euro(t), bedrag: t };
-            }
-          }
-          const sommen = groepen.reduce((a, g) => a + (g.subtotaal?.bedrag ?? som(g.rijen)), 0);
-          const model = bb.totaal ? sleutelRuw(bb.totaal) : undefined;
-          const t = typeof model === 'number' ? model : sommen;
-          bijlage.totaal = { label: label('totaal'), waarde: euro(t), bedrag: t };
-          if (alle.some((x) => x.bedrag === null)) {
-            meld({ soort: 'sleutel_zonder_waarde', tekst: `Een regel van de bijlage heeft geen bedrag ('${bb.bedrag}').` });
-          }
-          if (bb.totaal && typeof model !== 'number') {
-            meld({ soort: 'sleutel_zonder_waarde', tekst: `Het totaal van de bijlage ('${bb.totaal}') heeft geen bedrag.` });
-          }
-          // The rows as one list, with the total.
-          tabel = {
-            rijen: alle.map((x) => ({ label: x.cellen[0]?.tekst ?? '', waarde: x.bedrag === null ? '[ontbreekt]' : euro(x.bedrag), bedrag: x.bedrag })),
-            totaal: { label: label('totaal'), waarde: euro(t), bedrag: t },
-          };
-        }
-      }
-    }
-    // The sender signs below the letter (Bericht.vue), from the text layer; under a mandate it says on whose behalf.
-    const afzender = laag?.afzender;
-    const ondertekend = bron.wet === 'ondertekening' && !!afzender?.organisatie && (afzender.in_mandaat !== true || !!afzender.namens);
-    const leeg = !ondertekend && !tekst.length && !eigen.length && !regels.length && !opsomming.length && !tabel && !bijlage;
-    const ontbreekt = leeg && !!d.vereist_door && eisDwingt(d.vereist_als);
-    if (ontbreekt && d.vereist_door) {
-      meld({ soort: 'ontbreekt', tekst: `Het deel '${d.titel ?? (kop(d.plek) || d.id)}' is leeg, en ${artikelNaam(d.vereist_door)} eist het.` });
-    }
-    return {
-      id: d.id,
-      plek: d.plek,
-      titel: d.titel ?? tekst[0]?.kop ?? kop(d.plek),
-      nldd: d.nldd ?? (d.plek === 'dictum' || d.plek === 'rechtsmiddelen' ? 'nldd-box' : bron.tabel ? 'nldd-table' : 'nldd-rich-text'),
-      alineas: [...tekst, ...eigen],
-      regels,
-      opsomming,
-      tabel,
-      bijlage,
-      vereist_door: d.vereist_door && eisGeldt(d.vereist_als) ? artikelNaam(d.vereist_door) : undefined,
-      ontbreekt,
-    };
-  };
-
-  // A part under a condition stands only when it holds; the place of the signature has its own content.
-  const staat = (d: Berichtdeel) => geldt(d.als, `Het deel '${d.id}'`);
-  const onderdelen = delen
-    .filter((d) => d.plek !== 'kop' && staat(d))
-    .map(onderdeel)
-    .filter((o) => o.plek === 'ondertekening' || o.ontbreekt || o.alineas.length + o.regels.length + o.opsomming.length > 0 || o.tabel || o.bijlage);
-
-  // Every paragraph of the template stands in a part, or the spec said so (`meldingen`).
-  // The signature: the closing, the organisation, under mandate on whose behalf (Awb 10:10), and the role.
-  const ondertekening = onderdelen.find((o) => o.plek === 'ondertekening');
-  const rol = sjabloon?.ondertekenaar ? laag?.afzender?.rollen?.[sjabloon.ondertekenaar] : undefined;
-  if (ondertekening) {
-    const organisatie = laag?.afzender?.organisatie ?? b.afzender;
-    const regels = [organisatie, ...(laag?.afzender?.in_mandaat && laag.afzender.namens ? [laag.afzender.namens] : []), ...(rol ? [rol] : [])];
-    ondertekening.alineas = [...ondertekening.alineas, ...regels.map((r) => ({ tekst: r, punten: [] }))];
-    ondertekening.regels = [];
-  }
-
-  // The record is of the legal character the spec names.
-  if (soort.vastlegging.rechtskarakter && besluit && gram.kind !== soort.vastlegging.rechtskarakter) {
-    meld({
-      soort: 'rechtskarakter',
-      tekst: `Het stuk is een ${soort.vastlegging.rechtskarakter.toLowerCase()} volgens de berichtenspec, maar de vastlegging is een ${gram.kind.toLowerCase()}.`,
-    });
-  }
-
-  // Status and channel.
-  const status: Berichtstatus = b.concept ? 'concept' : soort.status && toets(soort.status.bekendgemaakt) ? 'bekendgemaakt' : 'vastgesteld';
-  let kanaal: Berichtmodel['kanaal'] = null;
-  if (soort.kanaal) {
-    const code = soort.kanaal.vast ?? (soort.kanaal.sleutel ? soort.kanaal.waarden?.[String(sleutelRuw(soort.kanaal.sleutel))] : undefined);
-    const grond = code ? spec?.kanalen?.[code] : undefined;
-    if (code && grond) kanaal = { code, naam: laag?.kanalen?.[code] ?? code, grond: grond.map(artikelNaam) };
-    else {
-      kanaal = { code: 'onbekend', naam: 'Kanaal onbekend', grond: [] };
-      meld({ soort: 'kanaal', tekst: 'Het bericht zegt niet langs welke weg het de burger bereikt.' });
-    }
-  }
-
-  const naam = soort.naam ?? sjabloon?.titel ?? soort.id;
-  const betreftBij = sjabloon?.betreft_bij ? Object.entries(sjabloon.betreft_bij).find(([k]) => geldt(k, 'Het onderwerp')) : undefined;
-  const betreft = betreftBij?.[1] ?? sjabloon?.betreft;
-  const over = aanvraag ? ` op uw ${soortInWoorden(aanvraag.kind)} van ${longDate(aanvraag.recorded_on)}` : '';
-  const onderwerp = betreft ? vul(betreft, 'Het onderwerp') : `${hoofdletter(naam)}${over}`;
+  const rol = template.ondertekenaar ? huisstijl?.afzender?.rollen?.[template.ondertekenaar] : undefined;
+  const afzender = huisstijl?.afzender?.organisatie ?? b.afzender;
   return {
-    soort: soort.id,
-    naam,
+    soort: template.id,
+    naam: template.naam ?? template.titel,
     onderwerp: b.concept ? `Concept: ${onderwerp}` : onderwerp,
-    afzender: laag?.afzender?.organisatie ?? b.afzender,
+    afzender,
     ondertekenaar: rol,
     geadresseerde,
     datum: longDate(gram.recorded_on),
     kenmerk: gram.id.slice(0, 8).toUpperCase(),
-    aanhef: sjabloon?.aanhef,
-    slot: sjabloon?.slot,
-    status,
+    aanhef: template.aanhef,
+    slot: template.slot,
+    status: b.concept ? 'concept' : 'vastgesteld',
     kanaal,
     onderdelen,
     schendingen,
-    lint: laag?.briefhoofd?.lint ?? laag?.afzender?.organisatie ?? b.afzender,
-    retouradres: laag?.briefhoofd?.retouradres,
-    voettekst: laag?.briefhoofd?.voettekst,
+    lint: huisstijl?.briefhoofd?.lint ?? afzender,
+    retouradres: huisstijl?.briefhoofd?.retouradres,
+    voettekst: huisstijl?.briefhoofd?.voettekst,
     uwBriefVan: aanvraag ? longDate(aanvraag.recorded_on) : undefined,
   };
 }
@@ -737,7 +412,7 @@ export function verzendvelden(
     ...extra,
     berichtsoort: model.soort,
     vastlegging: gram.id,
-    kanaal: model.kanaal && model.kanaal.code !== 'onbekend' ? model.kanaal.code : null,
+    kanaal: model.kanaal?.code ?? null,
     verzonden_op: dag,
     inhoud,
     hash,
@@ -767,7 +442,7 @@ export const berichtHash = (id: string) => `${BERICHT}${id}`;
  */
 export function heeftBrief(gram: Gram, stand: Pick<Stand, 'rollen'>, spec?: Berichtenspec | null): boolean {
   if (isVerzending(gram, spec)) return true;
-  return !isBesluit(gram, stand) && !!berichtsoortVoor(gram, rolVan(gram, stand), spec);
+  return !isBesluit(gram, stand) && !!templateVoor(gram, rolVan(gram, stand), spec);
 }
 
 /** The hash of a frozen message as a short label, as the screens show it beside the letter. */

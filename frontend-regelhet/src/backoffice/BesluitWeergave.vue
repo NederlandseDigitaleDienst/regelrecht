@@ -17,7 +17,7 @@
 import { computed, ref } from 'vue';
 import Bericht from '../gedeeld/Bericht.vue';
 import BerichtVerzenden from './BerichtVerzenden.vue';
-import { berichtsoortVoor, verzendingenVan } from '../gedeeld/bericht';
+import { templateVoor, verzendingenVan } from '../gedeeld/bericht';
 import { heeftGronden } from '../gedeeld/waarom';
 import Gegevens from '../gedeeld/Gegevens.vue';
 import { artikelNaam } from '../gedeeld/keten';
@@ -49,7 +49,7 @@ const gram = computed(() => (!props.voorlopig && 'id' in props.besluit ? (props.
 /** The last fact of sending of this decision: then the message is the one that went, frozen. */
 const verzonden = computed(() => (gram.value ? (verzendingenVan(gram.value.id, props.grammen ?? [], props.vormen?.berichten).at(-1) ?? null) : null));
 /** Whether the decision has a message to show: one sent, or a kind of message on the template for it. */
-const heeftBrief = computed(() => !!gram.value && (!!verzonden.value || !!berichtsoortVoor(gram.value, 'besluit', props.vormen?.berichten)));
+const heeftBrief = computed(() => !!gram.value && (!!verzonden.value || !!templateVoor(gram.value, 'besluit', props.vormen?.berichten)));
 /** Whether the sheet with what the decision rests on is open. */
 const rust = ref(false);
 /** Whether the decision rests on any open term or answer: else the list says so in a sentence, with nothing to fold. */

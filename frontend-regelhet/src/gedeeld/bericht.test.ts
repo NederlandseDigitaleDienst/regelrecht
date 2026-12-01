@@ -1,33 +1,34 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import {
-  berichtsoortVoor,
   heeftBrief,
   isVerzending,
   lijstvelden,
   maakBericht,
   sha256,
+  templateVoor,
   verzendingenVan,
   verzendvelden,
   verzondenBericht,
 } from './bericht';
+import type { Berichtmodel } from './bericht';
 import Bericht from './Bericht.vue';
-import type { Berichtenspec, Berichtsoort, Gram, Stand, Vormen, Waarom } from './types';
+import type { Berichtenspec, Gram, Stand, Template, Vormen, Waarom } from './types';
 
-// A fictitious allowance of a fictitious municipality: two parts that add up
-// to the amount granted. Neutral on purpose; the template is generic.
+// A fictitious allowance of a fictitious authority. Neutral on purpose: the
+// template is generic, and no article of a real law is named here.
 const aanvraag: Gram = {
   id: 'a1',
   kind: 'AANVRAAG',
   basis: 'voorbeeldwet#3',
-  fields: { naam_aanvrager: 'Anna Voorbeeld', adres_aanvrager: 'Voorbeeldlaan 2, Wilgendaal', jaar: 2027, kanaal: 'portaal' },
+  fields: { naam_aanvrager: 'Anna Voorbeeld', adres_aanvrager: 'Voorbeeldlaan 2, Wilgendaal', dagtekening: '2026-10-13' },
   recorded_on: '2026-10-13',
   recording_actor: 'gemeente',
 };
 
-const besluit = (outputs: Record<string, unknown>, kind = 'BESCHIKKING'): Gram => ({
+const besluit = (outputs: Record<string, unknown>): Gram => ({
   id: 'b2c3d4e5-0000-4000-8000-000000000000',
-  kind,
+  kind: 'BESCHIKKING',
   basis: 'voorbeeldwet#4',
   refers_to: 'a1',
   outputs,
@@ -36,8 +37,23 @@ const besluit = (outputs: Record<string, unknown>, kind = 'BESCHIKKING'): Gram =
   recording_actor: 'gemeente',
 });
 
-/** The chain of the decision, with the outcomes the specification reads. */
-const keten = (a: number, b: number): Waarom => ({
+/** The outputs of a decision as the law gives them: its own, and those of the hooks on its announcement. */
+const uitkomsten = (extra: Record<string, unknown> = {}) => ({
+  toegekend: true,
+  bedrag: 32272,
+  rechtsmiddel: 'BEZWAAR',
+  rechtsmiddel_door: 'een belanghebbende',
+  rechtsmiddel_bij: 'het bestuursorgaan',
+  termijn_einddatum: '2026-12-01',
+  wettelijk_voorschrift: 'voorbeeldwet#4',
+  namens_bestuursorgaan: null,
+  motivering_vermelden: true,
+  wijze_van_toezending: 'portaal',
+  ...extra,
+});
+
+/** The chain of the decision: a term the policy filled and one the authority found. */
+const keten: Waarom = {
   ingevuld: [],
   antwoorden: [],
   bevindingen: [],
@@ -47,14 +63,13 @@ const keten = (a: number, b: number): Waarom => ({
       wet: 'voorbeeldwet',
       artikel: '4',
       stappen: [
-        { soort: 'uitkomst', naam: 'deel_wonen', waarde: a },
-        { soort: 'uitkomst', naam: 'deel_reizen', waarde: b },
-        { soort: 'uitkomst', naam: 'totaal', waarde: a + b },
-        { soort: 'hook', wet: 'algemene_wet_bestuursrecht', artikel: '3:46' },
+        { soort: 'begrip', naam: 'woont_in_gemeente', waarde: true, ingevuld_door: { regulation: { law_id: 'voorbeeldbeleid', article: '2' } } },
+        { soort: 'begrip', naam: 'inkomen_laag', waarde: true, ingevuld_door: 'finding' },
+        { soort: 'uitkomst', naam: 'toegekend', waarde: true },
       ],
     },
   ],
-} as unknown as Waarom);
+} as unknown as Waarom;
 
 const vormen = {
   indieningen: {
@@ -68,278 +83,136 @@ const vormen = {
       termijn: 'termijn_einddatum',
     },
   },
-  besluiten: {},
+  besluiten: { 'voorbeeldwet#4': { uitleg: { bedrag: { type: 'amount', eenheid: 'eurocent' } } } },
   eigen: { cel: 'gemeente', cel_naam: 'gemeente Wilgendaal', handelingen: [] },
   andere_cellen: [],
   teksten: {},
 } as unknown as Vormen;
 
-const soort: Berichtsoort = {
+const template: Template = {
   id: 'beschikking',
-  patroon: 'beschikking',
-  vastlegging: { rol: 'besluit', artikel: 'voorbeeldwet#4', rechtskarakter: 'BESCHIKKING', uitkomst: 'toegekend' },
-  sjabloon: 'besluit',
-  sleutels: {
-    toekenning: { uitkomst: 'toegekend', is: true },
-    afwijzing: { uitkomst: 'toegekend', is: false },
-    bedrag: { uitkomst: 'bedrag', vorm: 'bedrag' },
-    jaar: { veld: 'jaar', vorm: 'tekst' },
-    aanvraagdag: { record: 'recorded_on', vorm: 'datum' },
-    wonen: { keten: 'deel_wonen', vorm: 'bedrag' },
-    reizen: { keten: 'deel_reizen', vorm: 'bedrag' },
-    totaal: { keten: 'totaal', vorm: 'bedrag' },
-    bezwaarzin: { zin: 'bezwaarzin' },
-    bezwaardag: { uitkomst: 'termijn_einddatum', vorm: 'datum' },
-    kanaal: { veld: 'kanaal' },
-    // A value that is also a condition: the paragraph stands when it has one.
-    toelichting: { veld: 'toelichting', vorm: 'tekst' },
-  },
+  naam: 'beschikking',
+  besluit: 'voorbeeldwet#4',
+  titel: 'Besluit op uw aanvraag',
+  onderwerp: { toont: 'toegekend', tekst: { true: 'U krijgt een toelage', false: 'U krijgt geen toelage' } },
+  geadresseerde: ['naam_aanvrager', 'adres_aanvrager'],
+  ondertekenaar: 'beslisser',
+  kanaal: 'wijze_van_toezending',
+  aanhef: 'Geachte heer of mevrouw,',
   delen: [
-    { id: 'kop', plek: 'kop', bron: { regels: ['naam_aanvrager', 'adres_aanvrager'] } },
-    { id: 'inleiding', plek: 'inleiding', bron: { tekst: [''] } },
-    { id: 'dictum', plek: 'dictum', volgt_uit: 'de beslissing zelf', bron: { tekst: ['Besluit'] }, nldd: 'nldd-box' },
-    { id: 'grondslag', plek: 'grondslag', vereist_door: 'algemene_wet_bestuursrecht#3:47', vereist_uitvoer: 'wettelijk_voorschrift_zo_mogelijk_vermelden', bron: { wet: 'grondslag' } },
-    { id: 'motivering', plek: 'motivering', vereist_door: 'algemene_wet_bestuursrecht#3:47', vereist_uitvoer: 'motivering_vermelden', bron: { tekst: ['Motivering'], wet: 'keten' } },
-    { id: 'specificatie', plek: 'specificatie', als: 'toekenning', bron: { tabel: { rijen: ['wonen', 'reizen'], totaal: 'totaal' } }, nldd: 'nldd-table' },
-    { id: 'ondertekening', plek: 'ondertekening', vereist_door: 'algemene_wet_bestuursrecht#10:10', vereist_uitvoer: 'mandaatgever_vermelden_indien_mandaat', vereist_als: 'in_mandaat', bron: { wet: 'ondertekening' } },
-    { id: 'rechtsmiddelen', plek: 'rechtsmiddelen', vereist_door: 'algemene_wet_bestuursrecht#3:45', vereist_uitvoer: 'bezwaar_of_beroep_vermelden_indien_open', vereist_als: 'rechtsmiddel_open', bron: { tekst: ['Bezwaar'], wet: 'rechtsmiddelen' }, nldd: 'nldd-box' },
+    { toont: 'toegekend', nldd: 'nldd-box', kop: 'Ons besluit', tekst: { true: 'Wij kennen u {bedrag} toe.', false: 'Wij wijzen uw aanvraag af.' } },
+    { toont: 'motivering_vermelden', uit: 'keten', nldd: 'nldd-rich-text', kop: 'Waarom wij zo besluiten' },
+    { toont: 'wettelijk_voorschrift', nldd: 'nldd-list', kop: 'Grondslag' },
+    { toont: 'namens_bestuursorgaan', nldd: 'nldd-text', tekst: 'Namens {namens_bestuursorgaan}' },
+    {
+      toont: 'rechtsmiddel',
+      nldd: 'nldd-box',
+      kop: 'Bent u het niet eens?',
+      tekst: { BEZWAAR: 'U kunt bezwaar maken. Dat kan {rechtsmiddel_door}, bij {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.' },
+    },
   ],
-  kanaal: { sleutel: 'kanaal', waarden: { portaal: 'portaal', papier: 'papier' } },
-  status: { bekendgemaakt: { uitkomst: 'bekendgemaakt', is: true } },
-};
-
-/** The kind of message the message layer gives a decision of a legal character the spec has no kind for. */
-const standaard: Berichtsoort = {
-  id: 'standaard_beschikking',
-  naam: 'besluit',
-  patroon: 'beschikking',
-  vastlegging: { rol: 'besluit', artikel: '' },
-  delen: [
-    { id: 'kop', plek: 'kop' },
-    { id: 'grondslag', plek: 'grondslag', vereist_door: 'algemene_wet_bestuursrecht#3:47', bron: { wet: 'grondslag' } },
-    { id: 'motivering', plek: 'motivering', vereist_door: 'algemene_wet_bestuursrecht#3:47', bron: { wet: 'keten' } },
-    { id: 'ondertekening', plek: 'ondertekening', vereist_door: 'algemene_wet_bestuursrecht#10:10', vereist_als: 'in_mandaat', bron: { wet: 'ondertekening' } },
-    { id: 'rechtsmiddelen', plek: 'rechtsmiddelen', vereist_door: 'algemene_wet_bestuursrecht#3:45', vereist_als: 'rechtsmiddel_open', bron: { wet: 'rechtsmiddelen' } },
-  ],
+  slot: 'Met vriendelijke groet,',
 };
 
 const spec: Berichtenspec = {
-  berichtsoorten: [soort],
-  kanalen: { portaal: ['algemene_wet_bestuursrecht#2:8', 'algemene_wet_bestuursrecht#2:10'], papier: ['algemene_wet_bestuursrecht#3:41'] },
-  standaardsoorten: { BESCHIKKING: standaard },
+  templates: [template],
   tekstlaag: {
-    koppen: { dictum: 'Ons besluit', rechtsmiddelen: 'Bent u het niet eens met dit besluit?' },
+    afzender: { organisatie: 'Het college van Wilgendaal', rollen: { beslisser: 'het college' } },
     kanalen: { portaal: 'In het portaal, met een kennisgeving', papier: 'Op papier' },
-    rechtsmiddelen: { middel: '{soort} indienen bij {cel}', tussen: ' of ', zonder_termijn: 'U kunt {middelen}.', met_termijn: 'U kunt tot en met {einde} {middelen}.' },
-    afzender: { organisatie: 'Het college van Wilgendaal', in_mandaat: true, namens: 'namens deze,', rollen: { beslisser: 'de teamleider' } },
-    zinnen: { bezwaarzin: ', uiterlijk op {bezwaardag}' },
-    sjablonen: [
-      {
-        id: 'besluit',
-        betreft_bij: { toekenning: 'Toelage {jaar} toegekend', afwijzing: 'Uw aanvraag voor {jaar}' },
-        aanhef: 'Geachte mevrouw Voorbeeld,',
-        ondertekenaar: 'beslisser',
-        slot: 'Met vriendelijke groet,',
-        alineas: [
-          { tekst: 'U vroeg op {aanvraagdag} een toelage aan.' },
-          { kop: 'Besluit', als: 'toekenning', tekst: 'Wij beoordelen uw aanvraag positief en kennen u {bedrag} toe.' },
-          { kop: 'Besluit', als: 'afwijzing', tekst: 'Wij wijzen uw aanvraag af.' },
-          { kop: 'Motivering', tekst: 'U voldoet aan de voorwaarden.' },
-          { kop: 'Motivering', als: 'toelichting', tekst: '{toelichting}' },
-          { kop: 'Bezwaar', tekst: 'U kunt bezwaar maken binnen zes weken{bezwaarzin}.' },
-        ],
-      },
-    ],
+    briefhoofd: { lint: 'Gemeente Wilgendaal', retouradres: 'Retouradres Postbus 1, 9999 ZZ Wilgendaal', voettekst: ['Gemeente Wilgendaal', 'Postbus 1'] },
   },
 };
 
-/** Text with ordinary spaces: an amount is written with a no-break space after the euro sign. */
 const t = (s: string | undefined) => s?.replace(/\u00a0/g, ' ');
+const maak = (g: Gram, extra: Partial<Parameters<typeof maakBericht>[1]> = {}, s: Berichtenspec = spec): Berichtmodel => {
+  const m = maakBericht(templateVoor(g, 'besluit', s)!, { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, g], waarom: keten, afzender: 'gemeente', ...extra }, s);
+  if (!m) throw new Error('no message');
+  return m;
+};
+const tekst = (m: Berichtmodel) => t(m.onderdelen.flatMap((o) => [o.titel ?? '', ...o.alineas, ...o.regels.map((r) => `${r.label}: ${r.waarde}`)]).join('\n'));
 
-const namen = (cel: string) => (cel === 'rechtbank' ? 'Rechtbank Wilgendaal' : 'gemeente Wilgendaal');
-const maak = (g: Gram, w: Waarom, extra: Partial<Parameters<typeof maakBericht>[1]> = {}) =>
-  maakBericht(soort, { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, g], waarom: w, afzender: 'gemeente', celNaam: namen, ...extra }, spec);
-
-describe('a record as a message', () => {
-  it('fills every part from the record and the text layer', () => {
-    const g = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01', bekendgemaakt: true });
-    const b = maak(g, keten(20000, 12272));
-    expect(b.schendingen).toEqual([]);
-    expect(b.onderwerp).toBe('Toelage 2027 toegekend');
-    expect(b.geadresseerde).toEqual(['Anna Voorbeeld', 'Voorbeeldlaan 2, Wilgendaal']);
-    const deel = (id: string) => b.onderdelen.find((o) => o.id === id);
-    expect(t(deel('dictum')?.alineas[0]?.tekst)).toBe('Wij beoordelen uw aanvraag positief en kennen u € 322,72 toe.');
-    expect(deel('grondslag')?.opsomming.length).toBe(1);
-    expect(t(deel('specificatie')?.tabel?.totaal?.waarde)).toBe('€ 322,72');
-    expect(deel('rechtsmiddelen')?.alineas[0]?.tekst).toBe('U kunt bezwaar maken binnen zes weken, uiterlijk op 1 december 2026.');
-    expect(deel('ondertekening')?.alineas.map((a) => a.tekst)).toEqual(['Het college van Wilgendaal', 'namens deze,', 'de teamleider']);
-    expect(b.status).toBe('bekendgemaakt');
-    expect(deel('motivering')?.alineas.map((a) => a.tekst)).toEqual(['U voldoet aan de voorwaarden.']);
-    const met = maak({ ...g, fields: { toelichting: 'Uw kosten zijn aangetoond.' } }, keten(20000, 12272));
-    expect(met.onderdelen.find((o) => o.id === 'motivering')?.alineas.map((a) => a.tekst)).toEqual([
-      'U voldoet aan de voorwaarden.',
-      'Uw kosten zijn aangetoond.',
-    ]);
-    expect(b.kanaal?.grond).toEqual(['Awb artikel 2:8', 'Awb artikel 2:10']);
-    // The parts stand in the order of the places, whatever order the spec lists them in.
-    expect(b.onderdelen.map((o) => o.plek)).toEqual(['inleiding', 'dictum', 'grondslag', 'motivering', 'specificatie', 'ondertekening', 'rechtsmiddelen']);
+describe('a record as a message, by its template', () => {
+  it('shows every output the template places, in its words, and the subject, the address and the channel', () => {
+    const m = maak(besluit(uitkomsten()));
+    expect(m.onderwerp).toBe('U krijgt een toelage');
+    expect(m.geadresseerde).toEqual(['Anna Voorbeeld', 'Voorbeeldlaan 2, Wilgendaal']);
+    expect(m.kanaal).toEqual({ code: 'portaal', naam: 'In het portaal, met een kennisgeving' });
+    expect(m.ondertekenaar).toBe('het college');
+    const alles = tekst(m);
+    expect(alles).toContain('Wij kennen u € 322,72 toe.');
+    expect(alles).toContain('U kunt bezwaar maken. Dat kan een belanghebbende, bij het bestuursorgaan, uiterlijk op 1 december 2026.');
+    expect(m.onderdelen.find((o) => o.id === 'wettelijk_voorschrift')?.regels.map((r) => r.waarde)).toHaveLength(1);
+    expect(m.schendingen).toEqual([]);
   });
 
-  it('holds for a refusal without a specification', () => {
-    const af = maak(besluit({ toegekend: false, bedrag: 0 }), keten(0, 0));
-    expect(af.schendingen).toEqual([]);
-    expect(af.onderdelen.find((o) => o.id === 'specificatie')).toBeUndefined();
-    expect(af.onderdelen.find((o) => o.id === 'dictum')?.alineas[0]?.tekst).toBe('Wij wijzen uw aanvraag af.');
+  it('leaves out a part whose output is null, such as no mandate', () => {
+    const m = maak(besluit(uitkomsten()));
+    expect(m.onderdelen.map((o) => o.id)).not.toContain('namens_bestuursorgaan');
+    const namens = maak(besluit(uitkomsten({ namens_bestuursorgaan: 'de burgemeester' })));
+    expect(tekst(namens)).toContain('Namens de burgemeester');
   });
 
-  it('shows a required part that is empty as missing, and a key without a value as a gap', () => {
-    const zonder = { ...soort, delen: soort.delen.map((d) => (d.id === 'motivering' ? { ...d, bron: {} } : d)) };
-    const g = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01' });
-    const b = maakBericht(zonder, { gram: g, rol: 'besluit', vormen, grammen: [g], waarom: keten(20000, 12272), afzender: 'gemeente' }, spec);
-    expect(b.onderdelen.find((o) => o.id === 'motivering')?.ontbreekt).toBe(true);
-    // Without the application, the day and the year are not there: a gap, not an empty word.
-    expect(b.onderdelen.find((o) => o.id === 'inleiding')?.alineas[0]?.tekst).toBe('U vroeg op 20 oktober 2026 een toelage aan.');
-    expect(b.onderwerp).toBe('Toelage [jaar ontbreekt] toegekend');
-    expect(b.schendingen.map((s) => s.soort)).toEqual(expect.arrayContaining(['ontbreekt', 'sleutel_zonder_waarde']));
+  it('chooses the phrase by the value of the output, and shows a value without a phrase as a violation', () => {
+    expect(tekst(maak(besluit(uitkomsten({ toegekend: false }))))).toContain('Wij wijzen uw aanvraag af.');
+    const beroep = maak(besluit(uitkomsten({ rechtsmiddel: 'BEROEP' })));
+    expect(beroep.schendingen.map((s) => s.soort)).toEqual(['geen_tekst']);
   });
 
-  it('shows a key the spec gives no source as a violation, and a wrong legal character', () => {
-    const half = { ...soort, sleutels: { ...soort.sleutels, jaar: undefined } } as unknown as Berichtsoort;
-    const b = maakBericht(half, { gram: besluit({ toegekend: true, bedrag: 32272 }, 'EXECUTOGRAM'), rol: 'besluit', vormen, grammen: [aanvraag], waarom: keten(20000, 12272), afzender: 'gemeente' }, spec);
-    expect(b.onderwerp).toBe('Toelage [jaar: geen bron] toegekend');
-    expect(b.schendingen.map((s) => s.soort)).toEqual(expect.arrayContaining(['sleutel_zonder_bron', 'rechtskarakter']));
+  it('shows the chain as the statement of reasons: each term, its value, and who filled it', () => {
+    const regels = maak(besluit(uitkomsten())).onderdelen.find((o) => o.id === 'motivering_vermelden')?.regels ?? [];
+    expect(regels.map((r) => r.naam)).toEqual(['woont_in_gemeente', 'inkomen_laag']);
+    expect(regels[1]?.toelichting).toBe('Zo hebben wij het vastgesteld');
+    expect(regels[0]?.toelichting).toMatch(/^Volgens /);
   });
 
-  it('finds the kind of message by role, article and fact, and gives a decision without one the Awb parts', () => {
-    const g = besluit({ toegekend: true });
-    expect(berichtsoortVoor(g, 'besluit', spec)?.id).toBe('beschikking');
-    expect(berichtsoortVoor(aanvraag, 'indiening', spec)).toBeUndefined();
-    expect(berichtsoortVoor({ ...g, basis: 'anderewet#1' }, 'besluit', spec)).toBe(standaard);
-    // Two kinds on one article: the condition of the binding picks.
-    const buiten = { ...soort, id: 'buiten_behandeling', vastlegging: { ...soort.vastlegging, als: { uitkomst: 'buiten', is: true } } };
-    const twee = { ...spec, berichtsoorten: [buiten, soort] };
-    expect(berichtsoortVoor(besluit({ buiten: true }), 'besluit', twee)?.id).toBe('buiten_behandeling');
-    expect(berichtsoortVoor(besluit({ buiten: false }), 'besluit', twee)?.id).toBe('beschikking');
-    const bezwaar = { artikel: 'algemene_wet_bestuursrecht#7:11', soort: 'BEZWAAR', cel: 'gemeente' };
-    const bronnen = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten(1, 1), afzender: 'gemeente Wilgendaal', celNaam: namen };
-    const b = maakBericht(standaard, { ...bronnen, rechtsmiddelen: [bezwaar] }, spec);
-    expect(b.onderwerp).toBe('Besluit op uw aanvraag van 13 oktober 2026');
-    expect(b.onderdelen.find((o) => o.plek === 'rechtsmiddelen')?.alineas[0]?.tekst).toBe('U kunt bezwaar indienen bij gemeente Wilgendaal.');
-    const metTermijn = maakBericht(standaard, { ...bronnen, rechtsmiddelen: [{ ...bezwaar, termijneinde: '2026-12-01' }] }, spec);
-    expect(metTermijn.onderdelen.find((o) => o.plek === 'rechtsmiddelen')?.alineas[0]?.tekst).toBe(
-      'U kunt tot en met 1 december 2026 bezwaar indienen bij gemeente Wilgendaal.',
-    );
+  it('refuses to send what the law left undetermined, and marks a key without a value', () => {
+    const m = maak(besluit(uitkomsten({ termijn_einddatum: { __unknown: true } })));
+    expect(m.schendingen.map((s) => s.soort)).toContain('onbepaald');
+    const leeg = maak(besluit(uitkomsten({ bedrag: null })));
+    expect(leeg.schendingen.map((s) => s.soort)).toEqual(['sleutel_zonder_waarde']);
+    expect(tekst(leeg)).toContain('[bedrag ontbreekt]');
   });
 
-  it('shows the employee the concept with its violations, and the citizen a notice', () => {
-    // Without the application the day and the year have no value.
-    const g = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01' });
-    const props = { gram: g, rol: 'besluit' as const, vormen, grammen: [g], waarom: keten(20000, 12272), afzender: 'gemeente', spec };
-    const m = mount(Bericht, { props: { ...props, concept: true, weergave: 'medewerker' as const } });
-    const banners = m.findAll('nldd-banner').map((x) => x.attributes('text'));
-    expect(banners).toEqual(['Concept: nog niet vastgesteld', '2 fouten in het bericht']);
-    expect(m.find('nldd-tag').attributes('text')).toBe('Concept');
-    expect(m.find('nldd-table').exists()).toBe(true);
-    const burger = mount(Bericht, { props: { ...props, weergave: 'burger' as const } });
-    expect(burger.findAll('nldd-banner').map((x) => x.attributes('text'))).toEqual(['Dit bericht is niet in orde']);
-    expect(burger.find('.brief-lint-tekst').text()).toBe('Het college van Wilgendaal');
-    expect(m.find('.brief-stempel').text()).toBe('Concept');
-  });
-});
-
-describe('a message as a letter, with an annex', () => {
-  /** The rows of a calculation per item, as a model gives them: grouped by kind, the amount per row. */
-  const regels = [
-    { soort: 'Wonen', post: 'huur', plaats: 'Wilgendaal', aantal: 3, deel: 1, per_eenheid: 65800, bedrag: 197400 },
-    { soort: 'Wonen', post: 'energie', plaats: 'Voorbeeldstad', aantal: 1, deel: 1, per_eenheid: 113700, bedrag: 113700 },
-    { soort: 'Wonen en reizen', post: 'vervoer', plaats: 'Elders', aantal: 2, deel: 2, per_eenheid: 85600, bedrag: 85600 },
-  ];
-  const metBijlage: Berichtsoort = {
-    ...soort,
-    sleutels: { ...soort.sleutels, regels: { uitkomst: 'regels' }, modeltotaal: { uitkomst: 'modeltotaal', vorm: 'bedrag' } },
-    delen: [
-      ...soort.delen.filter((d) => d.id !== 'specificatie'),
-      {
-        id: 'berekening',
-        plek: 'bijlage',
-        als: 'toekenning',
-        bron: {
-          bijlage: {
-            labels: 'per_post',
-            rijen: 'regels',
-            groep: 'soort',
-            bedrag: 'bedrag',
-            bedragen: ['per_eenheid', 'bedrag'],
-            kolommen: [
-              { kop: 'kop_post', tekst: 'cel_post' },
-              { kop: 'kop_aantal', tekst: 'cel_aantal', onder: 'cel_deel', onder_als: { veld: 'deel', groter_dan: 1 } },
-              { kop: 'kop_bedrag', tekst: 'cel_bedrag' },
-            ],
-            totaal: 'modeltotaal',
-          },
-        },
-      },
-    ],
-  };
-  const laag = {
-    ...spec.tekstlaag!,
-    briefhoofd: { lint: 'Gemeente Wilgendaal', retouradres: 'Retouradres Postbus 1, 9999 ZZ Wilgendaal', voettekst: ['Gemeente Wilgendaal', 'Postbus 1'] },
-    bijlagen: {
-      per_post: {
-        titel: 'Berekening per post',
-        groep: '{soort}',
-        kop_post: 'Post',
-        cel_post: '{post} {plaats}',
-        kop_aantal: 'Aantal',
-        cel_aantal: '{aantal}',
-        cel_deel: 'gedeeld door {deel}',
-        kop_bedrag: 'Bedrag',
-        cel_bedrag: '{bedrag}',
-        samen: 'Samen voor {groep}',
-        totaal: 'Totaal',
-      },
-    },
-  };
-  const metSpec: Berichtenspec = { berichtsoorten: [metBijlage], kanalen: spec.kanalen, tekstlaag: laag };
-  const g = (bedrag: number) => besluit({ toegekend: true, bedrag, regels, modeltotaal: 396700, termijn_einddatum: '2026-12-01' });
-  const bouw = (x: Gram, extra: Partial<Parameters<typeof maakBericht>[1]> = {}) =>
-    maakBericht(metBijlage, { gram: x, rol: 'besluit', vormen, grammen: [aanvraag, x], waarom: keten(1, 1), afzender: 'gemeente', celNaam: namen, ...extra }, metSpec);
-
-  it('groups the rows of the model with a sum per group and the total of the model, which is the amount decided', () => {
-    const b = bouw(g(396700));
-    expect(b.schendingen).toEqual([]);
-    const bijlage = b.onderdelen.find((o) => o.id === 'berekening')!.bijlage!;
-    expect(bijlage.kolommen).toEqual(['Post', 'Aantal', 'Bedrag']);
-    expect(bijlage.groepen.map((x) => x.titel)).toEqual(['Wonen', 'Wonen en reizen']);
-    expect(bijlage.groepen[0]!.rijen.map((r) => r.cellen[0]!.tekst)).toEqual(['huur Wilgendaal', 'energie Voorbeeldstad']);
-    expect(bijlage.groepen[1]!.rijen[0]!.cellen[1]).toEqual({ tekst: '2', onder: 'gedeeld door 2' });
-    expect(bijlage.groepen[0]!.rijen[0]!.cellen[1]!.onder).toBeUndefined();
-    expect(bijlage.groepen.map((x) => t(x.subtotaal?.waarde))).toEqual(['€ 3.111,00', '€ 856,00']);
-    expect(t(bijlage.totaal?.waarde)).toBe('€ 3.967,00');
-    // The letter: the band with the sender, the return address, the references, the annex, the footer.
-    expect(b.lint).toBe('Gemeente Wilgendaal');
-    expect(b.retouradres).toBe('Retouradres Postbus 1, 9999 ZZ Wilgendaal');
-    expect(b.uwBriefVan).toBe('13 oktober 2026');
-    expect(b.voettekst).toEqual(['Gemeente Wilgendaal', 'Postbus 1']);
+  it('finds the template by decision, submission or fact, and has no fallback', () => {
+    const ontvangst: Template = { id: 'o', indiening: 'voorbeeldwet#3', volgt_uit: 'ontvangst_bevestigen', titel: 'Ontvangen', delen: [] };
+    const herstel: Template = { id: 'h', feit: 'voorbeeldbeleid#5#verzoek', titel: 'Vul aan', delen: [] };
+    const s: Berichtenspec = { ...spec, templates: [template, ontvangst, herstel] };
+    expect(templateVoor(besluit(uitkomsten()), 'besluit', s)?.id).toBe('beschikking');
+    expect(templateVoor(aanvraag, 'indiening', s)?.id).toBe('o');
+    const feit: Gram = { ...aanvraag, id: 'f', basis: 'voorbeeldbeleid#5', fact: 'verzoek' };
+    expect(templateVoor(feit, 'vastlegging', s)?.id).toBe('h');
+    expect(templateVoor({ ...besluit({}), basis: 'anderewet#1' }, 'besluit', s)).toBeUndefined();
+    // A message about a submission goes only where the output the template names says so.
+    const bronnen = { gram: aanvraag, rol: 'indiening' as const, vormen, afzender: 'gemeente' };
+    expect(maakBericht(ontvangst, { ...bronnen, uitkomsten: { ontvangst_bevestigen: false } }, s)).toBeNull();
+    expect(maakBericht(ontvangst, { ...bronnen, uitkomsten: { ontvangst_bevestigen: true } }, s)?.soort).toBe('o');
   });
 
   it('prints as a letter: the band, the return address, the column of references, the stamp of a concept', () => {
-    const x = g(396700);
-    const props = { gram: x, rol: 'besluit' as const, vormen, grammen: [aanvraag, x], waarom: keten(1, 1), afzender: 'gemeente', spec: metSpec };
+    const g = besluit(uitkomsten());
+    const props = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten, afzender: 'gemeente', spec };
     const m = mount(Bericht, { props: { ...props, weergave: 'burger' as const } });
     expect(m.find('.brief-lint-tekst').text()).toBe('Gemeente Wilgendaal');
     expect(m.find('.brief-retour').text()).toBe('Retouradres Postbus 1, 9999 ZZ Wilgendaal');
-    expect(m.findAll('.brief-kenmerken dt').map((d) => d.text())).toEqual(['Datum', 'Onze referentie', 'Uw brief van', 'Betreft', 'Verzonden via', 'Bijlage']);
-    expect(m.find('.brief-bijlage').exists()).toBe(true);
+    expect(m.findAll('.brief-kenmerken dt').map((d) => d.text())).toEqual(['Datum', 'Onze referentie', 'Uw brief van', 'Betreft', 'Verzonden via']);
     expect(m.find('.brief-voet').text()).toContain('Postbus 1');
     expect(m.find('.brief-stempel').exists()).toBe(false);
     const concept = mount(Bericht, { props: { ...props, concept: true, weergave: 'medewerker' as const } });
     expect(concept.find('.brief-stempel').text()).toBe('Concept');
   });
+
+  it('shows the employee what is wrong, and the citizen a notice', () => {
+    const g = besluit(uitkomsten({ rechtsmiddel: 'BEROEP' }));
+    const props = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten, afzender: 'gemeente', spec };
+    const medewerker = mount(Bericht, { props: { ...props, weergave: 'medewerker' as const } });
+    expect(medewerker.findAll('nldd-banner').map((x) => x.attributes('text'))).toContain('1 fout in het bericht');
+    const burger = mount(Bericht, { props: { ...props, weergave: 'burger' as const } });
+    expect(burger.findAll('nldd-banner').map((x) => x.attributes('text'))).toEqual(['Dit bericht is niet in orde']);
+  });
 });
 
 describe('a message sent', () => {
-  const g = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01', bekendgemaakt: true });
+  const g = besluit(uitkomsten());
   const verzendspec: Berichtenspec = {
     ...spec,
     verzending: { feit: 'voorbeeldbeleid#9#bericht_verzonden', doorsturen: 'voorbeeldbeleid#9#bericht_doorgestuurd', velden: { bsn: { veld: 'bsn' } } },
@@ -355,8 +228,8 @@ describe('a message sent', () => {
   });
 
   it('tells which records have a letter apart from their page: a message sent and a submission the spec writes about, never a decision', () => {
-    const ontvangst: Berichtsoort = { ...soort, id: 'ontvangstbevestiging', vastlegging: { rol: 'indiening', artikel: 'voorbeeldwet#3' } };
-    const metOntvangst: Berichtenspec = { ...verzendspec, berichtsoorten: [soort, ontvangst] };
+    const ontvangst: Template = { id: 'ontvangstbevestiging', indiening: 'voorbeeldwet#3', volgt_uit: 'ontvangst_bevestigen', titel: 'Ontvangen', delen: [] };
+    const metOntvangst: Berichtenspec = { ...verzendspec, templates: [template, ontvangst] };
     const stand: Pick<Stand, 'rollen'> = { rollen: { [aanvraag.id]: 'indiening', [g.id]: 'besluit', v1: 'vastlegging' } };
     expect(heeftBrief(aanvraag, stand, metOntvangst)).toBe(true);
     expect(heeftBrief(aanvraag, stand, verzendspec)).toBe(false);
@@ -370,8 +243,8 @@ describe('a message sent', () => {
     expect(sha256('')).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
   });
 
-  it('records the message frozen, and shows it so after the spec and the text layer change', () => {
-    const model = maak(g, keten(20000, 12272));
+  it('records the message frozen, and shows it so after the template and the house style change', () => {
+    const model = maak(g);
     const velden = verzendvelden(model, g, [{ ...aanvraag, fields: { ...aanvraag.fields, bsn: '999' } }, g], verzendspec, '2026-10-21');
     expect(velden).toMatchObject({ bsn: '999', berichtsoort: 'beschikking', vastlegging: g.id, kanaal: 'portaal', verzonden_op: '2026-10-21', vervangt: null });
     expect(velden.hash).toBe(sha256(velden.inhoud as string));
@@ -379,16 +252,17 @@ describe('a message sent', () => {
     expect(isVerzending(verzonden, verzendspec)).toBe(true);
     expect(verzendingenVan(g.id, [g, verzonden], verzendspec).map((x) => x.id)).toEqual(['v1']);
 
-    // The text layer changes after the message went: the letter that went stays as it went.
+    // The template changes after the message went: the letter that went stays as it went.
     const anders: Berichtenspec = JSON.parse(JSON.stringify(verzendspec));
-    anders.tekstlaag!.sjablonen![0]!.alineas![1]!.tekst = 'Wij kennen u niets toe.';
+    anders.templates[0]!.delen[0]!.tekst = { true: 'Wij kennen u niets toe.', false: '' };
     anders.tekstlaag!.afzender!.organisatie = 'Een ander college';
-    const props = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g, verzonden], waarom: keten(20000, 12272), afzender: 'gemeente', spec: anders };
+    anders.tekstlaag!.briefhoofd!.lint = 'Een ander lint';
+    const props = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g, verzonden], waarom: keten, afzender: 'gemeente', spec: anders };
     const nu = mount(Bericht, { props: { ...props, weergave: 'burger' as const } });
     expect(nu.text()).toContain('Wij kennen u niets toe.');
     const toen = mount(Bericht, { props: { ...props, verzonden, weergave: 'burger' as const } });
-    expect(t(toen.text())).toContain('Wij beoordelen uw aanvraag positief en kennen u € 322,72 toe.');
-    expect(toen.find('.brief-lint-tekst').text()).toBe('Het college van Wilgendaal');
+    expect(t(toen.text())).toContain('Wij kennen u € 322,72 toe.');
+    expect(toen.find('.brief-lint-tekst').text()).toBe('Gemeente Wilgendaal');
     expect(toen.find('.brief-stempel').exists()).toBe(false);
     expect(verzondenBericht(verzonden)?.status).toBe('bekendgemaakt');
     // The citizen opens the fact itself: the same letter.
@@ -400,7 +274,7 @@ describe('a message sent', () => {
   });
 
   it('lists a fact of sending without its frozen content and with a short hash, and any other record as it is', () => {
-    const velden = verzendvelden(maak(g, keten(20000, 12272)), g, [aanvraag, g], verzendspec, '2026-10-21');
+    const velden = verzendvelden(maak(g), g, [aanvraag, g], verzendspec, '2026-10-21');
     const lijst = lijstvelden(feit(velden), verzendspec);
     expect(lijst).not.toHaveProperty('inhoud');
     expect(lijst.hash).toBe((velden.hash as string).slice(0, 12));
@@ -412,7 +286,7 @@ describe('a message sent', () => {
   });
 
   it('shows content that no longer matches its hash as not in order', () => {
-    const model = maak(g, keten(20000, 12272));
+    const model = maak(g);
     const velden = verzendvelden(model, g, [aanvraag, g], verzendspec, '2026-10-21');
     const geknoeid = feit({ ...velden, inhoud: (velden.inhoud as string).replace('322,72', '999,99') });
     expect(verzondenBericht(geknoeid)?.schendingen.map((s) => s.tekst)).toContain(

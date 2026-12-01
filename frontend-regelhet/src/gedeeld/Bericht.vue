@@ -6,28 +6,26 @@
 // sender other than the Rijksoverheid); under it the return address and the
 // address block, and on the right the column of references (date, our
 // reference, your letter of, subject, the channel). Then the text, the
-// signature, an annex on a page of its own, and the footer. Printed, it is an
-// sheet of 210 by 297 mm with "Blad x van y" at the foot of each page.
+// signature and the footer. Printed, it is a sheet of 210 by 297 mm with
+// "Blad x van y" at the foot of each page.
 //
-// Built of NLDD components: running text, the decision and the remedy in a
-// box, a specification or an annex as a table (BerichtTabel.vue, a block of
-// its own that a generic table can replace), the status and the channel as
-// tags. A part the law requires that has nothing to say shows as missing,
-// with the article. A message not yet laid down (`concept`) carries a stamp.
+// Built of NLDD components, each part with the element its template names
+// (RFC-059): running text, a box, a list of outputs and their values, a table
+// for an output that is a list of rows (BerichtTabel.vue), the status and the
+// channel as tags. A message not yet laid down (`concept`) carries a stamp.
 //
 // A message that went out is a fact in the chronicle of the sender, with its
 // content frozen (`verzending` in the message spec). Given that fact
 // (`verzonden`, or `gram` itself when it is one), this view shows the frozen
 // message and does not build it again: a later change of the spec, the text
-// layer or the record does not change a message sent.
+// or the record does not change a message sent.
 //
 // Two views: `burger`, the message as it reaches the citizen; `medewerker`,
 // with above it whether the message is complete and what is wrong, and
 // whether and when it went. A violation of the message shows in
-// both: to the citizen as a notice that the message is not in order. A gap of
-// the spec itself is for the employee: it is no fault of this message.
+// both: to the citizen as a notice that the message is not in order.
 import { computed } from 'vue';
-import { berichtsoortVoor, houdtBevrorenBericht, kortHash, maakBericht, verzondenBericht } from './bericht';
+import { houdtBevrorenBericht, kortHash, maakBericht, templateVoor, verzondenBericht } from './bericht';
 import type { Berichtbronnen, Berichtstatus } from './bericht';
 import BerichtTabel from './BerichtTabel.vue';
 import { longDate } from './datum';
@@ -50,12 +48,10 @@ const vastgelegd = computed(() => {
 });
 const bericht = computed(() => {
   if (vastgelegd.value) return verzondenBericht(vastgelegd.value);
-  const soort = berichtsoortVoor(props.gram, props.rol, spec.value);
-  return soort ? maakBericht(soort, props, spec.value) : null;
+  const template = templateVoor(props.gram, props.rol, spec.value);
+  return template ? maakBericht(template, props, spec.value) : null;
 });
 const medewerker = computed(() => props.weergave === 'medewerker');
-const hoofd = computed(() => bericht.value?.onderdelen.filter((o) => o.plek !== 'bijlage') ?? []);
-const bijlagen = computed(() => bericht.value?.onderdelen.filter((o) => o.plek === 'bijlage') ?? []);
 const kenmerken = computed(() => {
   const b = bericht.value;
   if (!b) return [];
@@ -66,7 +62,6 @@ const kenmerken = computed(() => {
   if (b.uwBriefVan) r.push({ titel: 'Uw brief van', tekst: b.uwBriefVan });
   r.push({ titel: 'Betreft', tekst: b.onderwerp.replace(/^Concept: /, '') });
   if (b.kanaal) r.push({ titel: 'Verzonden via', tekst: b.kanaal.naam });
-  if (bijlagen.value.length) r.push({ titel: 'Bijlage', tekst: bijlagen.value.map((o) => o.bijlage?.titel ?? o.titel ?? o.id).join(', ') });
   return r;
 });
 
@@ -111,7 +106,7 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
         size="sm"
         icon="check-circle-filled"
         text="Het bericht is compleet"
-        supporting-text="Elk deel dat de wet eist is gevuld en elke sleutel heeft een waarde."
+        supporting-text="Elke output die de wet bij dit besluit laat vermelden, heeft een plek en een waarde."
       ></nldd-banner>
       <nldd-list v-if="bericht.schendingen.length" appearance="box-base" accessible-label="Fouten in het bericht">
         <nldd-list-item v-for="(s, i) in bericht.schendingen" :key="i" size="md">
@@ -120,7 +115,7 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
       </nldd-list>
     </template>
     <nldd-banner
-      v-else-if="bericht.schendingen.some((s) => s.soort !== 'spec')"
+      v-else-if="bericht.schendingen.length"
       variant="critical"
       size="sm"
       icon="warning"
@@ -150,68 +145,38 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
         </div>
         <nldd-container gap="8" layout="row" class="brief-tags">
           <nldd-tag :text="STATUS[bericht.status].tekst" :color="STATUS[bericht.status].kleur" size="sm"></nldd-tag>
-          <nldd-tag
-            v-if="bericht.kanaal"
-            :text="bericht.kanaal.naam"
-            :color="bericht.kanaal.code === 'onbekend' ? 'critical' : 'neutral'"
-            size="sm"
-            :accessible-label="bericht.kanaal.grond.join(', ') || undefined"
-          ></nldd-tag>
+          <nldd-tag v-if="bericht.kanaal" :text="bericht.kanaal.naam" color="neutral" size="sm"></nldd-tag>
         </nldd-container>
         <nldd-title heading-level="4" size="display-5" :text="bericht.onderwerp"></nldd-title>
         <nldd-text v-if="bericht.aanhef"><p>{{ bericht.aanhef }}</p></nldd-text>
 
-        <template v-for="o in hoofd" :key="o.id">
-          <nldd-container v-if="o.plek === 'ondertekening'" gap="4">
-            <nldd-text v-if="bericht.slot"><p>{{ bericht.slot }}</p></nldd-text>
-            <nldd-text v-for="(a, i) in o.alineas" :key="i"><p>{{ a.tekst }}</p></nldd-text>
+        <component
+          :is="o.nldd === 'nldd-box' ? 'nldd-box' : 'nldd-container'"
+          v-for="(o, n) in bericht.onderdelen"
+          :key="`${o.id}-${n}`"
+          :background="o.nldd === 'nldd-box' ? 'tinted' : undefined"
+        >
+          <nldd-container :padding="o.nldd === 'nldd-box' ? '16' : undefined" gap="8">
+            <nldd-title v-if="o.titel" heading-level="5" size="display-6" :text="o.titel"></nldd-title>
+            <template v-for="(a, i) in o.alineas" :key="i">
+              <nldd-text v-if="o.nldd === 'nldd-text'"><p>{{ a }}</p></nldd-text>
+              <nldd-rich-text v-else><p>{{ a }}</p></nldd-rich-text>
+            </template>
+            <nldd-list v-if="o.regels.length" appearance="box-base" :accessible-label="o.titel || o.id">
+              <nldd-list-item v-for="r in o.regels" :key="r.naam" size="md">
+                <nldd-text-cell :text="r.label" :supporting-text="r.toelichting"></nldd-text-cell>
+                <nldd-spacer-cell size="16"></nldd-spacer-cell>
+                <nldd-text-cell :text="r.waarde" width="fit-content" horizontal-alignment="right"></nldd-text-cell>
+              </nldd-list-item>
+            </nldd-list>
+            <BerichtTabel v-if="o.tabel" :tabel="o.tabel" :label="o.titel || o.id" />
           </nldd-container>
-          <component :is="o.nldd === 'nldd-box' ? 'nldd-box' : 'nldd-container'" v-else :background="o.nldd === 'nldd-box' ? 'tinted' : undefined">
-            <nldd-container :padding="o.nldd === 'nldd-box' ? '16' : undefined" gap="8">
-              <nldd-title v-if="o.titel" heading-level="5" size="display-6" :text="o.titel" :supporting-text="o.vereist_door"></nldd-title>
-              <template v-for="(a, i) in o.alineas" :key="i">
-                <nldd-title v-if="a.kop && (i > 0 || a.kop !== o.titel)" heading-level="6" size="display-6" :text="a.kop"></nldd-title>
-                <nldd-rich-text><p>{{ a.tekst }}</p><ul v-if="a.punten.length"><li v-for="(p, j) in a.punten" :key="j">{{ p }}</li></ul></nldd-rich-text>
-              </template>
-              <nldd-list v-if="o.opsomming.length" appearance="box-base" :accessible-label="o.titel || o.id">
-                <nldd-list-item v-for="(s, i) in o.opsomming" :key="i" size="sm">
-                  <nldd-text-cell :text="s"></nldd-text-cell>
-                </nldd-list-item>
-              </nldd-list>
-              <nldd-list v-if="o.regels.length" appearance="box-base" :accessible-label="o.titel || o.id">
-                <nldd-list-item v-for="r in o.regels" :key="r.naam" size="md">
-                  <nldd-text-cell :text="r.label" :supporting-text="medewerker ? r.toelichting : undefined"></nldd-text-cell>
-                  <nldd-spacer-cell size="16"></nldd-spacer-cell>
-                  <nldd-text-cell :text="r.waarde" width="fit-content" horizontal-alignment="right"></nldd-text-cell>
-                </nldd-list-item>
-              </nldd-list>
-              <BerichtTabel v-if="o.bijlage || o.tabel" :tabel="o.tabel" :bijlage="o.bijlage" :label="o.titel || o.id" />
-              <nldd-inline-dialog
-                v-if="o.ontbreekt"
-                icon="warning"
-                icon-color="critical"
-                text="Dit onderdeel ontbreekt"
-                :supporting-text="`De wet eist het: ${o.vereist_door}.`"
-              ></nldd-inline-dialog>
-            </nldd-container>
-          </component>
-        </template>
+        </component>
 
-        <!-- An annex: a page of its own when printed. -->
-        <nldd-container v-for="o in bijlagen" :key="o.id" gap="8" class="brief-bijlage">
-          <nldd-divider></nldd-divider>
-          <nldd-title heading-level="5" size="display-6" :text="`Bijlage: ${o.bijlage?.titel ?? o.titel ?? o.id}`" :supporting-text="o.vereist_door"></nldd-title>
-          <template v-for="(a, i) in o.alineas" :key="i">
-            <nldd-rich-text><p>{{ a.tekst }}</p></nldd-rich-text>
-          </template>
-          <BerichtTabel v-if="o.bijlage || o.tabel" :tabel="o.tabel" :bijlage="o.bijlage" :label="o.titel || o.id" />
-          <nldd-inline-dialog
-            v-if="o.ontbreekt"
-            icon="warning"
-            icon-color="critical"
-            text="Dit onderdeel ontbreekt"
-            :supporting-text="`De wet eist het: ${o.vereist_door}.`"
-          ></nldd-inline-dialog>
+        <nldd-container gap="4">
+          <nldd-text v-if="bericht.slot"><p>{{ bericht.slot }}</p></nldd-text>
+          <nldd-text><p>{{ bericht.afzender }}</p></nldd-text>
+          <nldd-text v-if="bericht.ondertekenaar"><p>{{ bericht.ondertekenaar }}</p></nldd-text>
         </nldd-container>
 
         <footer v-if="bericht.voettekst?.length" class="brief-voet">
@@ -298,9 +263,6 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
 @media print {
   .brief-tags {
     display: none;
-  }
-  .brief-bijlage {
-    break-before: page;
   }
   .brief-stempel {
     position: fixed;

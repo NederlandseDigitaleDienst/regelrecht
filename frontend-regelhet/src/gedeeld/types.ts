@@ -259,165 +259,49 @@ export interface Tabellen {
   cel_namen: Record<string, string>;
 }
 
-/** A place in a message, in the order a message has them (`berichten::PLEKKEN`). */
-export type Berichtplek =
-  | 'kop'
-  | 'inleiding'
-  | 'dictum'
-  | 'grondslag'
-  | 'motivering'
-  | 'onderbouwing'
-  | 'specificatie'
-  | 'mededeling'
-  | 'ondertekening'
-  | 'rechtsmiddelen'
-  | 'bijlage';
+/** The words of a part: one text, or one per value of its output (`berichten::Tekst`), with outputs in braces. */
+export type Templatetekst = string | Record<string, string>;
 
 /**
- * Where a key takes its value from (`berichten::BRONSOORTEN`), with at most
- * one test that makes it a condition, and the form its value is written in.
+ * One part of a template (`berichten::Deel`): the output it shows, or several shown as a list, the element of
+ * the design system, the heading and the words. `uit: keten` shows the chain of the decision as its content.
  */
-export interface Sleutelbron {
-  uitkomst?: string;
-  veld?: string;
-  keten?: string;
-  indiening?: string;
-  record?: 'recorded_on' | 'id' | 'kenmerk';
-  label?: string;
-  afzender?: string;
-  zin?: string;
-  sleutel?: string;
-  is?: unknown;
-  gelijk?: unknown;
-  groter_dan?: number;
-  gevuld?: boolean;
-  niet_gevuld?: boolean;
-  alle?: Sleutelbron[];
-  een_van?: Sleutelbron[];
-  niet?: Sleutelbron;
-  vorm?: 'bedrag' | 'datum' | 'getal' | 'tekst';
-  /** A field read from the record alone, not from the records it answers. */
-  eigen?: boolean;
-}
-
-/** One part of a kind of message: its place, what requires it, where its content comes from. */
-export interface Berichtdeel {
-  id: string;
-  plek: Berichtplek;
-  /**
-   * What requires the part, as the message layer says (`berichtlaag.rs`), written in by the server: the article
-   * (`<regelwerk>#<article>`), the output of its hook, and the condition it holds under; or why the part is there
-   * when no article requires it (`volgt_uit`).
-   */
-  vereist_door?: string;
-  vereist_uitvoer?: string;
-  vereist_als?: 'rechtsmiddel_open' | 'in_mandaat' | 'zo_mogelijk';
-  volgt_uit?: string;
-  bron?: {
-    tekst?: (string | number)[];
-    regels?: string[];
-    tabel?: { rijen: string[]; totaal?: string };
-    bijlage?: Bijlagebron;
-    wet?: 'grondslag' | 'keten' | 'rechtsmiddelen' | 'ondertekening';
-  };
-  als?: string;
-  nldd?: string;
-  titel?: string;
-}
-
-/** A column of an annex: its heading and its cell, as label keys of the text layer (`bijlagen`). */
-export interface Bijlagekolom {
-  /** The label of the heading. */
-  kop: string;
-  /** The label whose text, with the fields of the row in braces, is the cell. */
-  tekst: string;
-  /** A label for a second line under the cell, shown when all its fields have a value. */
-  onder?: string;
-  /** Show the second line only when this field of the row is greater than this number. */
-  onder_als?: { veld: string; groter_dan: number };
+export interface Templatedeel {
+  toont: string | string[];
+  nldd: string;
+  kop?: string;
+  tekst?: Templatetekst;
+  uit?: 'keten';
 }
 
 /**
- * An annex in columns, such as a calculation per body (`bron.bijlage`): the rows of a key whose value is a list
- * of rows, grouped by a field, with the amount of each row summed per group and in total. Every text comes from
- * the text layer (`bijlagen.<labels>`); the spec names only fields and label keys.
+ * A template (`berichten::Template`): bound to the decision of an article (`besluit`), the submission it
+ * establishes (`indiening`, with the output that says the message goes: `volgt_uit`) or a fact (`feit`). Its parts
+ * give the outputs of the law a place and words; it computes nothing (RFC-059).
  */
-export interface Bijlagebron {
-  labels: string;
-  /** A key whose value is a list of rows, or rows the spec builds from keys: per row field a key, under `als`. */
-  rijen: string | { als?: string; velden: Record<string, string> }[];
-  groep?: string;
-  /** The field of a row that is its amount; without it the annex has no sums. */
-  bedrag?: string;
-  /** The fields of a row that are amounts in eurocent. */
-  bedragen?: string[];
-  kolommen: Bijlagekolom[];
-  /** A key whose value the total must be, such as the outcome that is the sum by the model. */
-  totaal?: string;
-}
-
-/** A kind of message: the record it follows from, its pattern, keys and parts. */
-export interface Berichtsoort {
+export interface Template {
   id: string;
   naam?: string;
-  patroon: string;
-  vastlegging: {
-    rol: Rol;
-    artikel: string;
-    feit?: string;
-    rechtskarakter?: string;
-    uitkomst?: string;
-    stap?: string;
-    /** When two kinds follow from records of one article: the condition on the record for this one. */
-    als?: Sleutelbron;
-  };
-  sjabloon?: string;
-  sleutels?: Record<string, Sleutelbron>;
-  delen: Berichtdeel[];
-  status?: { bekendgemaakt: Sleutelbron };
-  kanaal?: { vast?: Kanaalcode; sleutel?: string; waarden?: Record<string, Kanaalcode> };
-}
-
-/** A channel a message goes out by, as the message layer names it (`kanalen`), such as `portaal`. */
-export type Kanaalcode = string;
-
-/** One paragraph of a template of the text layer. */
-export interface Alinea {
-  kop?: string;
-  tekst?: string;
-  als?: string;
-  punten?: string[];
-}
-
-/** A template of the text layer: the texts of one message. */
-export interface Sjabloon {
-  id: string;
-  titel?: string;
-  betreft?: string;
-  betreft_bij?: Record<string, string>;
-  aanhef?: string;
-  alineas?: Alinea[];
-  slot?: string;
+  besluit?: string;
+  indiening?: string;
+  feit?: string;
+  volgt_uit?: string;
+  titel: string;
+  onderwerp?: { toont: string; tekst: Record<string, string> };
+  geadresseerde?: string[];
   ondertekenaar?: string;
+  /** The output that names the way the message goes, such as `wijze_van_toezending`. */
+  kanaal?: string;
+  aanhef?: string;
+  slot?: string;
+  delen: Templatedeel[];
 }
 
-/** The text layer of the authority: who signs, and the templates. */
+/** The house style of the authority: who signs, the letterhead, the names of the channels, the word for a revocation. */
 export interface Tekstlaag {
-  afzender?: { organisatie?: string; namens?: string; in_mandaat?: boolean; rollen?: Record<string, string> };
-  sjablonen?: Sjabloon[];
-  zinnen?: Record<string, string>;
-  /** Per annex the texts of its headings and cells (`Bijlagebron.labels`), with the fields of a row in braces. */
-  bijlagen?: Record<string, Record<string, string>>;
-  /** Per place, the heading of a part where neither the template nor the spec gives one. */
-  koppen?: Partial<Record<Berichtplek, string>>;
+  afzender?: { organisatie?: string; rollen?: Record<string, string> };
   /** Per channel, how the message names it. */
   kanalen?: Record<string, string>;
-  /**
-   * The sentence on the remedies of a part `rechtsmiddelen` without a paragraph of the template: one remedy
-   * (`{soort}`, `{cel}`), what stands between them, and the sentence with all of them (`{middelen}`), with or
-   * without the last day (`{einde}`).
-   */
-  rechtsmiddelen?: { middel: string; tussen: string; zonder_termijn: string; met_termijn: string };
   /** Per condition under which the law revokes a record, the word for it (the server reads it: `Stand.herroepen_woord`). */
   herroeping?: Record<string, string>;
   /**
@@ -430,24 +314,19 @@ export interface Tekstlaag {
 /**
  * How a message goes out (`verzending`): the fact by which the sender records the message sent, with its content
  * frozen (`feit`), the fact by which it forwards a sent message to another cell (`doorsturen`), and per further
- * parameter of the fact where its value comes from (`velden`), such as whom it is about.
+ * parameter of the fact the field of the record it takes its value from (`velden`), such as whom it is about.
  */
 export interface Verzending {
   feit: string;
   doorsturen?: string;
-  velden?: Record<string, Sleutelbron>;
+  velden?: Record<string, { veld?: string }>;
 }
 
-/** The message spec as the forms carry it. */
+/** The templates with the house style, as the forms carry them (`berichten::Berichtenspec`). */
 export interface Berichtenspec {
   verzending?: Verzending;
-  berichtsoorten: Berichtsoort[];
+  templates: Template[];
   tekstlaag?: Tekstlaag;
-  meldingen?: string[];
-  /** Per channel, the articles of the message layer that govern it. */
-  kanalen?: Record<string, string[]>;
-  /** Per legal character, the kind of message a decision gets when no kind of the spec binds it. */
-  standaardsoorten?: Record<string, Berichtsoort>;
 }
 
 /** One input of a field the screen asks in parts; the form joins them into the one value the law asks. */
