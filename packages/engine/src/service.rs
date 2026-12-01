@@ -14379,6 +14379,57 @@ articles:
         );
     }
 
+    /// A later version that moves an override to another article has
+    /// renumbered it. On a date of the earlier version the number only the
+    /// later one has is no skip worth recording: the version in force
+    /// declares the override under its own number, and it applies.
+    #[test]
+    fn a_renumbered_override_applies_under_the_number_of_the_version_in_force() {
+        let moved = special_rule_version("2026-01-01", false, false)
+            + r#"  - number: '5'
+    text: In afwijking van de algemene regel is het bedrag 250
+    machine_readable:
+      overrides:
+        - law: wet_algemene_regel
+          article: '1'
+          output: bedrag
+      execution:
+        output:
+          - name: bedrag
+            type: number
+        actions:
+          - output: bedrag
+            value: 250
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(GENERAL_RULE).unwrap();
+        service
+            .load_law(&special_rule_version("2024-01-01", true, false))
+            .unwrap();
+        service.load_law(&moved).unwrap();
+
+        for date in ["2025-06-01", "2026-06-01"] {
+            let result = service
+                .evaluate_law_output(
+                    "wet_bijzondere_regel",
+                    "uitkomst_bedrag",
+                    BTreeMap::new(),
+                    date,
+                )
+                .unwrap();
+            assert_eq!(
+                result.outputs.get("uitkomst_bedrag"),
+                Some(&Value::Int(250)),
+                "{date}"
+            );
+            assert!(
+                result.declarations_not_in_force.is_empty(),
+                "{date}: {:?}",
+                result.declarations_not_in_force
+            );
+        }
+    }
+
     /// The law that starts a chain, the law that overrides one of its outputs,
     /// and the open term of that override which the first law fills: on one
     /// date each is read in the version in force then. Law 1 is not read in
