@@ -52,7 +52,6 @@ articles:
               regulation: test_school_holidays_regulation
               parameters:
                 eerste_jaar_schooljaar: $eerste_jaar_schooljaar
-                regio: $regio
           - name: kerstvakantie_laatste_dag
             type: date
             nullable: true
@@ -60,23 +59,6 @@ articles:
               regulation: test_school_holidays_regulation
               parameters:
                 eerste_jaar_schooljaar: $eerste_jaar_schooljaar
-                regio: $regio
-          - name: meivakantie_eerste_dag
-            type: date
-            nullable: true
-            source:
-              regulation: test_school_holidays_regulation
-              parameters:
-                eerste_jaar_schooljaar: $eerste_jaar_schooljaar
-                regio: $regio
-          - name: meivakantie_laatste_dag
-            type: date
-            nullable: true
-            source:
-              regulation: test_school_holidays_regulation
-              parameters:
-                eerste_jaar_schooljaar: $eerste_jaar_schooljaar
-                regio: $regio
           - name: zomervakantie_eerste_dag
             type: date
             nullable: true
@@ -84,23 +66,6 @@ articles:
               regulation: test_school_holidays_regulation
               parameters:
                 jaar: $laatste_jaar_schooljaar
-                regio: $regio
-          - name: zomervakantie_laatste_dag
-            type: date
-            nullable: true
-            source:
-              regulation: test_school_holidays_regulation
-              parameters:
-                jaar: $laatste_jaar_schooljaar
-                regio: $regio
-          - name: vorige_zomervakantie_eerste_dag
-            type: date
-            nullable: true
-            source:
-              regulation: test_school_holidays_regulation
-              output: zomervakantie_eerste_dag
-              parameters:
-                jaar: $eerste_jaar_schooljaar
                 regio: $regio
           - name: vorige_zomervakantie_laatste_dag
             type: date

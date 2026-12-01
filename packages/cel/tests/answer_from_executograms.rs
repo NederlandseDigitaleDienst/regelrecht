@@ -7,9 +7,11 @@
 //! fictional school leave act, after the Leerplichtwet 1969) follows from
 //! what the school recorded and the law, not from a judgement of the head
 //! (RFC-051). A fictional holidays regulation (after the Regeling
-//! vaststelling schoolvakanties 2025–2030) fixes the kerst-, mei- and
-//! zomervakantie, the last per region; the region follows from where the
-//! school is established, an executogram in its own chronicle; the herfst-
+//! vaststelling schoolvakanties 2025–2030) fixes the kerst- and
+//! zomervakantie, the last per region; the region follows from the province
+//! where the school is established, an executogram in its own chronicle.
+//! The regulation knows only the three provinces and the school years
+//! 2026–2027 and 2027–2028 the tests use; the herfst-
 //! and voorjaarsvakantie are a rule of the school, in its own policy, one
 //! version per school year. The head's policy binds the open term to the
 //! answer of the cell of OBS De Klimop, which gives it with its reduction
