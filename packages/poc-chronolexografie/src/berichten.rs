@@ -318,11 +318,18 @@ pub fn lees(spec: Option<&str>, teksten: Option<&str>) -> Result<Berichtenspec, 
             }
         }
     }
-    let rollen: BTreeSet<&str> = tekstlaag
+    let rollen_ruw = tekstlaag
         .as_ref()
-        .and_then(|t| t.get("afzender")?.get("rollen")?.as_mapping())
-        .map(|m| m.keys().filter_map(serde_yaml_ng::Value::as_str).collect())
-        .unwrap_or_default();
+        .and_then(|t| t.get("afzender")?.get("rollen"));
+    let rollen: BTreeSet<&str> = match rollen_ruw {
+        None => BTreeSet::new(),
+        Some(r) => r
+            .as_mapping()
+            .ok_or("the house style: `afzender.rollen` is no mapping of role to name")?
+            .keys()
+            .filter_map(serde_yaml_ng::Value::as_str)
+            .collect(),
+    };
     let mut records = BTreeSet::new();
     for t in &gelezen.templates {
         vorm(t)?;
@@ -458,12 +465,24 @@ fn versies(service: &LawExecutionService, on: NaiveDate) -> Vec<&ArticleBasedLaw
         .collect()
 }
 
+/// The decisions that must be made known on a day ([`bekendmakingen`]), and
+/// why a decision could not be placed among them.
+#[derive(Debug, Default)]
+pub struct Bekendmakingen {
+    pub besluiten: Vec<Bekendmaking>,
+    pub onbepaald: Vec<String>,
+}
+
 /// Every decision in the law of `service` on `on` whose procedure has the
 /// stage [`BEKENDMAKING`], with what its message must show: the outputs of
 /// the decision and every output of every hook whose `applies_to` fits its
 /// legal character, decision type and article on that stage (RFC-059).
-pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Vec<Bekendmaking> {
+///
+/// Beside them, why a decision could not be placed: its procedure is not
+/// established on `on`.
+pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Bekendmakingen {
     let wetten = versies(service, on);
+    let mut onbepaald = Vec::new();
     let hooks: Vec<(&ArticleBasedLaw, &Article)> = wetten
         .iter()
         .flat_map(|w| w.articles.iter().map(move |a| (*w, a)))
@@ -478,11 +497,20 @@ pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Vec<Beken
             let Some(karakter) = besluit.legal_character() else {
                 continue;
             };
-            let stages: Vec<&str> = service
-                .resolver()
-                .find_procedure(karakter, besluit.procedure_id(), Some(on))
-                .map(|p| p.stages.iter().map(|s| s.name.as_str()).collect())
-                .unwrap_or_default();
+            // A procedure the engine cannot establish on this day refuses
+            // the decision there, so it is no silent "not made known" here.
+            let stages: Vec<&str> = match service.procedure_of(&wet.id, artikel, Some(on)) {
+                Ok(p) => p
+                    .map(|p| p.stages.iter().map(|s| s.name.as_str()).collect())
+                    .unwrap_or_default(),
+                Err(e) => {
+                    onbepaald.push(format!(
+                        "the decision of {}#{}: {e}",
+                        wet.id, artikel.number
+                    ));
+                    continue;
+                }
+            };
             if !stages.contains(&BEKENDMAKING) {
                 continue;
             }
@@ -532,7 +560,10 @@ pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Vec<Beken
             });
         }
     }
-    uit
+    Bekendmakingen {
+        besluiten: uit,
+        onbepaald,
+    }
 }
 
 /// Every name of an output or parameter in the law of `service` on `on`:
@@ -565,8 +596,10 @@ pub fn controleer(
     service: &LawExecutionService,
     on: NaiveDate,
 ) -> Vec<String> {
-    let mut fouten = Vec::new();
-    let besluiten = bekendmakingen(service, on);
+    let Bekendmakingen {
+        besluiten,
+        onbepaald: mut fouten,
+    } = bekendmakingen(service, on);
     let namen = alle_namen(service, on);
     for b in &besluiten {
         let Some(t) = spec

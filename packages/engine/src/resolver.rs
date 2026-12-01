@@ -1967,6 +1967,7 @@ impl RuleResolver {
                 }
         };
         let mut not_in_force = None;
+        let mut answered = false;
         // The law loaded last speaks first, as it did when the index kept
         // one definition per key.
         for law_id in declarers.into_iter().flatten().rev() {
@@ -1975,6 +1976,7 @@ impl RuleResolver {
                     if let Some(def) = law.procedure.iter().flatten().find(asked_for) {
                         return Ok(def);
                     }
+                    answered = true;
                 }
                 Err(reason) => {
                     not_in_force.get_or_insert_with(|| ProcedureMiss::NotInForce {
@@ -1984,7 +1986,9 @@ impl RuleResolver {
                 }
             }
         }
-        Err(match (not_in_force, procedure_id) {
+        // A declaring law in force that no longer (or not yet) defines it has
+        // answered; only when none is in force is the answer unknown.
+        Err(match (not_in_force.filter(|_| !answered), procedure_id) {
             (Some(miss), _) => miss,
             (None, Some(id)) => ProcedureMiss::NamedNotFound(id.to_string()),
             (None, None) => ProcedureMiss::NoneForCharacter,
@@ -2089,7 +2093,6 @@ fn is_internal_reference(valid_from: &str) -> bool {
     valid_from.starts_with('#') && valid_from.len() > 1
 }
 
-/// Parse a date string in ISO 8601 format (YYYY-MM-DD).
 /// Push `item` unless `items` already holds it: an index entry that two
 /// versions declare alike is filed once.
 fn push_once<T: PartialEq>(items: &mut Vec<T>, item: T) {
@@ -2098,6 +2101,7 @@ fn push_once<T: PartialEq>(items: &mut Vec<T>, item: T) {
     }
 }
 
+/// Parse a date string in ISO 8601 format (YYYY-MM-DD).
 fn parse_date(s: &str) -> Result<NaiveDate> {
     NaiveDate::parse_from_str(s, "%Y-%m-%d")
         .map_err(|e| EngineError::InvalidOperation(format!("Failed to parse date '{}': {}", s, e)))
@@ -4992,6 +4996,31 @@ valid_from: '{valid_from}'
                 other => panic!("expected NotInForce for {asked:?}, got {other:?}"),
             }
         }
+    }
+
+    /// Of two laws that declare the default, one in force that no longer
+    /// defines it has answered: the other not being in force yet does not
+    /// make the answer unknown.
+    #[test]
+    fn a_declarer_in_force_answers_before_one_not_in_force() {
+        let mut resolver = RuleResolver::new();
+        resolver
+            .load_from_yaml(&procedural_law_version("2024-01-01", &[], true))
+            .unwrap();
+        resolver
+            .load_from_yaml(&procedural_law_version("2026-01-01", &["BESLUIT"], true))
+            .unwrap();
+        resolver
+            .load_from_yaml(
+                &procedural_law_version("2027-01-01", &["BESLUIT"], true)
+                    .replace("$id: procedurewet", "$id: latere_procedurewet"),
+            )
+            .unwrap();
+        assert_eq!(
+            stages_on(&resolver, None, date(2025, 6, 1)),
+            Err(ProcedureMiss::NoneForCharacter)
+        );
+        assert!(stages_on(&resolver, None, date(2027, 6, 1)).is_ok());
     }
 
     /// The overrides index spans the versions: an override only an older

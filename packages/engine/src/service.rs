@@ -4272,9 +4272,10 @@ impl LawExecutionService {
     /// The overrides of `output_name` on the reference date, as any version
     /// of their law declares them in the index, sorted by whether the version
     /// in force on the date declares them. An override that version does not
-    /// declare, as one a later version adds to an article or an earlier one
-    /// had, is in neither list: it does not apply on this date, and that is
-    /// established.
+    /// declare in an article it has, as one a later version adds to the
+    /// article or an earlier one had, is in neither list: it does not apply
+    /// on this date, and that is established. One whose article the version
+    /// in force lacks is recorded as not in force, as a hook is.
     fn overrides_on_date<'s>(
         &'s self,
         law: &ArticleBasedLaw,
