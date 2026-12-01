@@ -66,10 +66,10 @@ describe('TabelUitKroniek', () => {
   });
 
   it('shows a list of records in a cell a line per record, not as JSON', () => {
-    const r = alsRijen([{ wijk: 'Oost', lijsten: [{ naam_lijst: 'A', zetels: 2 }, { naam_lijst: 'B', zetels: 1, opmerking: null }] }])!;
+    const r = alsRijen([{ wijk: 'Oost', regels: [{ omschrijving: 'A', aantal: 2 }, { omschrijving: 'B', aantal: 1, opmerking: null }] }])!;
     const w = teken({ tabel: { naam: 'x', kolommen: [] }, rijen: r });
     const [, rij] = w.findAll('nldd-table-row');
-    expect(rij!.findAll('nldd-text').map((t) => t.text())).toEqual(['Naam lijst: A, zetels: 2', 'Naam lijst: B, zetels: 1']);
+    expect(rij!.findAll('nldd-text').map((t) => t.text())).toEqual(['Omschrijving: A, aantal: 2', 'Omschrijving: B, aantal: 1']);
     expect(w.text()).not.toContain('{');
   });
 
