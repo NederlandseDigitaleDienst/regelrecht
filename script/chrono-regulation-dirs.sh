@@ -11,9 +11,11 @@ set -euo pipefail
 CORPUS=packages/poc-chronolexografie/corpus
 cd "$(dirname "$0")/.."
 echo "$CORPUS/regulation"
-# The cases run the Awb of the regelrecht corpus (UIT_REGELRECHT in
-# packages/poc-chronolexografie/src/bundel.rs).
-echo "corpus/regulation/nl/wet/algemene_wet_bestuursrecht"
+# The cases run the laws and regulations of the State from the regelrecht
+# corpus: the directories pocs/registry.yaml lists for the bundle
+# (UIT_REGELRECHT in packages/poc-chronolexografie/src/bundel.rs, which a
+# test there holds equal to the register).
+sed -n 's|^ *- \(corpus/regulation/[^ ]*\) *$|\1|p' pocs/registry.yaml
 for dir in "$CORPUS"/casussen/*/regulation; do
     if [ -d "$dir" ]; then
         echo "$dir"

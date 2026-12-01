@@ -130,8 +130,10 @@ export const COMPONENTS = {
   // chronolexografie draait als WASM in de browser: het image bouwt de crate
   // (met de cel) en bundelt het eigen corpus van de poc, met de casussen, de
   // regelwerken en de cellen. Dat corpus en de app staan in de map van de
-  // crate, dus de graaf vindt ze. De Awb komt uit het regelrecht-corpus
-  // (UIT_REGELRECHT in src/bundel.rs) en staat hieronder met de hand.
+  // crate, dus de graaf vindt ze. De wetten en regelingen van het Rijk komen
+  // uit het regelrecht-corpus (UIT_REGELRECHT in src/bundel.rs) en staan
+  // hieronder met de hand; deploy-filters.test.mjs houdt ze gelijk aan het
+  // register.
   poc: {
     crate: ['regelrecht-poc-portal', 'regelrecht-engine', 'regelrecht-poc-chronolexografie'],
     paths: [
@@ -145,6 +147,11 @@ export const COMPONENTS = {
       'packages/poc-assistent/',
       'packages/poc-portal/Dockerfile',
       'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/',
+      'corpus/regulation/nl/wet/algemene_wet_inzake_rijksbelastingen/',
+      'corpus/regulation/nl/wet/leerplichtwet_1969/',
+      'corpus/regulation/nl/wet/wet_inkomstenbelasting_2001/',
+      'corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie/',
+      'corpus/regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030/',
     ],
   },
   // Het RegelHet (packages/regelhet). De crate-kant volgt uit de
@@ -161,7 +168,8 @@ export const COMPONENTS = {
       'packages/regelhet/Dockerfile',
       'frontend-regelhet/',
       'packages/frontend-shared/',
-      // The Awb the manifests name, from the regelrecht corpus.
+      // The laws the manifest names from the regelrecht corpus;
+      // deploy-filters.test.mjs holds them equal to packages/regelhet/bron.yaml.
       'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/',
     ],
   },

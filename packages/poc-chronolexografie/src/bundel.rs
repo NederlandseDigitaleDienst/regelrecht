@@ -4,9 +4,10 @@
 //!
 //! That corpus has the layout of a source: the cases (`casussen/`), the
 //! regelwerken they run (`regulation/nl/`) and the cells (`cells/`, with
-//! their reductions). The Awb is not among them: the cases run the one
-//! complete Awb of the regelrecht corpus ([`UIT_REGELRECHT`]), a second root
-//! after this crate's corpus ([`REGELRECHT`]). The register
+//! their reductions). The laws and regulations of the State are not among
+//! them: the cases run those of the regelrecht corpus ([`UIT_REGELRECHT`]),
+//! such as the one complete Awb, a second root after this crate's corpus
+//! ([`REGELRECHT`]). The register
 //! (`pocs/registry.yaml`, `corpus` of `chronolexografie`) names both
 //! directories for the build, which copies every file under them except the
 //! scenarios. A test below holds that every
@@ -65,7 +66,14 @@ pub const REGELRECHT: &str = "corpus";
 /// The directories of the regelrecht corpus that the cases run and the
 /// bundle takes along, under the repository root. Only these: the bundle
 /// goes to the browser.
-pub const UIT_REGELRECHT: &[&str] = &["corpus/regulation/nl/wet/algemene_wet_bestuursrecht"];
+pub const UIT_REGELRECHT: &[&str] = &[
+    "corpus/regulation/nl/wet/algemene_wet_bestuursrecht",
+    "corpus/regulation/nl/wet/algemene_wet_inzake_rijksbelastingen",
+    "corpus/regulation/nl/wet/leerplichtwet_1969",
+    "corpus/regulation/nl/wet/wet_inkomstenbelasting_2001",
+    "corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie",
+    "corpus/regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030",
+];
 
 /// Every case of this crate, read from the repository at `repo` as the
 /// build bundles it ([`bestanden_van_schijf`], [`casussen`]).
