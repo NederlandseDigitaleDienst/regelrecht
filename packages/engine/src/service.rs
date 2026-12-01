@@ -906,10 +906,12 @@ fn required_parameter_for_nobody(
 /// The decision `article` of `law` takes in this execution, as a decision
 /// value for a hook that reads the decision it fires on (RFC-059): its
 /// article (`basis`), the article of the submission it is taken on
-/// (`taken_on`, from the caller, [`Call::taken_on`]), and the parameters it
-/// handed its hooks as its `fields`. `None` when the caller did not say on
-/// which submission the decision is taken: a decision value without
-/// `taken_on` is none.
+/// (`taken_on`, from the caller, [`Call::taken_on`]), and the values of the
+/// parameters the article declares as its `fields`. `findings` and `outputs`
+/// are empty: a hook fires within the execution that settles them, and reads
+/// an output through the article that gives it. `None` when the caller did
+/// not say on which submission the decision is taken: a decision value
+/// without `taken_on` is none.
 fn host_decision(
     law: &ArticleBasedLaw,
     article: &Article,
@@ -923,7 +925,16 @@ fn host_decision(
             Value::String(format!("{}#{}", law.id, article.number)),
         ),
         ("taken_on".to_string(), Value::String(taken_on.clone())),
-        ("fields".to_string(), Value::Object(parameters.clone())),
+        (
+            "fields".to_string(),
+            Value::Object(
+                article
+                    .get_parameters()
+                    .iter()
+                    .filter_map(|p| Some((p.name.clone(), parameters.get(&p.name)?.clone())))
+                    .collect(),
+            ),
+        ),
         ("findings".to_string(), Value::Object(BTreeMap::new())),
         ("outputs".to_string(), Value::Object(BTreeMap::new())),
     ])))
@@ -2811,8 +2822,11 @@ impl LawExecutionService {
             }
         };
         let articles = self.taking_part(law, article, ref_date, |hook_point| {
-            self.resolver
-                .find_submission_hooks(hook_point, &kind, law_id, article_number)
+            let mut hooks =
+                self.resolver
+                    .find_submission_hooks(hook_point, &kind, law_id, article_number);
+            hooks.retain(|h| self.still_declared(h, hook_point, ref_date));
+            hooks
         });
         Ok(Some(Submission {
             kind,
@@ -4101,13 +4115,16 @@ impl LawExecutionService {
             let on_decision = hook_article
                 .get_hooks()
                 .is_some_and(|hooks| hooks.iter().any(|h| h.applies_to.legal_character.is_some()));
-            let besluit = host_decision(law, article, parameters, res_ctx).unwrap_or(Value::Null);
+            let mut besluit = None;
             for p in hook_article.get_parameters() {
                 if on_decision
                     && p.param_type == crate::types::ParameterType::Decision
                     && !parameters.contains_key(&p.name)
                 {
-                    hook_params.insert(p.name.clone(), besluit.clone());
+                    let value = besluit.get_or_insert_with(|| {
+                        host_decision(law, article, parameters, res_ctx).unwrap_or(Value::Null)
+                    });
+                    hook_params.insert(p.name.clone(), value.clone());
                 }
             }
 
@@ -12716,15 +12733,19 @@ articles:
                 "2025-06-01",
             )
             .unwrap();
-        assert_ne!(
+        // Without `taken_on` the hook fires with no decision: what it reads
+        // of it is null, and a comparison with it does not hold.
+        for name in ["grondslag", "aantal_in_besluit"] {
+            assert_eq!(
+                without.outputs.get(name),
+                Some(&Value::Null),
+                "{name}: {:?}",
+                without.outputs
+            );
+        }
+        assert_eq!(
             without.outputs.get("op_herziening"),
-            Some(&Value::Bool(true)),
-            "{:?}",
-            without.outputs
-        );
-        assert_ne!(
-            without.outputs.get("grondslag"),
-            with.outputs.get("grondslag")
+            Some(&Value::Bool(false))
         );
     }
 
@@ -12788,6 +12809,63 @@ articles:
         assert!(!on("2026-06-01"));
     }
 
+    /// A hook on a submission does not get the decision of the article: only
+    /// a hook on a decision reads the decision it fires on. Its parameter of
+    /// type `decision` stays a value not passed, which a nullable output
+    /// leaves unknown rather than null.
+    #[test]
+    fn a_hook_on_a_submission_gets_no_decision() {
+        let law = r#"
+$id: hook_submission_decision_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: De aanvraag.
+    machine_readable:
+      execution:
+        produces:
+          submission: {kind: AANVRAAG}
+        output: [{name: ontvangen, type: boolean}]
+        actions: [{output: ontvangen, value: true}]
+  - number: '2'
+    text: Een eis bij de aanvraag.
+    machine_readable:
+      hooks: [{hook_point: post_actions, applies_to: {submission: AANVRAAG}}]
+      execution:
+        parameters: [{name: besluit, type: decision, required: false}]
+        output: [{name: grondslag, type: string, nullable: true}]
+        actions: [{output: grondslag, value: $besluit.basis}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(law).unwrap();
+        let call = Call {
+            taken_on: Some("hook_submission_decision_law#1".into()),
+            ..Call::default()
+        };
+        let result = service
+            .evaluate_law_with_trace_in(
+                "hook_submission_decision_law",
+                &["ontvangen"],
+                BTreeMap::new(),
+                call,
+                "2025-06-01",
+            )
+            .unwrap();
+        assert_ne!(
+            result.outputs.get("grondslag"),
+            Some(&Value::Null),
+            "{:?}",
+            result.outputs
+        );
+        assert_ne!(
+            result.outputs.get("grondslag"),
+            Some(&Value::String("hook_submission_decision_law#1".into())),
+            "{:?}",
+            result.outputs
+        );
+    }
+
     /// Two hooks of one regelwerk that give the same output agree when the
     /// values are equal; with different values the priority rule still has
     /// no winner and the execution fails.
@@ -12840,7 +12918,8 @@ articles:
             agreed.outputs.get("vermelden"),
             Some(&Value::String("BEROEP".into()))
         );
-        assert!(run("BEZWAAR").is_err());
+        let conflict = run("BEZWAAR").unwrap_err().to_string();
+        assert!(conflict.contains("Ambiguous priority"), "{conflict}");
     }
 
     /// A hook narrowed to the decision of one article (`applies_to.basis`,
@@ -12929,7 +13008,11 @@ articles:
         let early = hook
             .replace("v0.8.27", "v0.8.24")
             .replace("hook_basis_hook_law", "hook_basis_early");
-        assert!(LawExecutionService::new().load_law(&early).is_err());
+        let early = LawExecutionService::new()
+            .load_law(&early)
+            .unwrap_err()
+            .to_string();
+        assert!(early.contains("declare v0.8.27"), "{early}");
     }
 
     #[test]
@@ -14078,13 +14161,12 @@ publication_date: '2024-01-01'
 valid_from: '2024-01-01'
 articles:
   - number: '1'
-    text: Oude versie met een hook
+    text: Oude versie met een override
     machine_readable:
-      hooks:
-        - hook_point: post_actions
-          applies_to:
-            legal_character: BESCHIKKING
-            stage: BESLUIT
+      overrides:
+        - law: doelwet
+          article: '1'
+          output: doel
       execution:
         output:
           - name: bedrag
@@ -14104,7 +14186,7 @@ publication_date: '2025-01-01'
 valid_from: '2025-01-01'
 articles:
   - number: '1'
-    text: Nieuwe versie zonder hook
+    text: Nieuwe versie zonder override
     machine_readable:
       execution:
         output:

@@ -18,9 +18,11 @@ url: https://wetten.overheid.nl/BWBR0005537/2026-01-01
 # zegt bij het artikel welke leden zijn weggelaten.
 #
 # Nieuw in deze versie zijn de hooks die zeggen wat een besluit bij zijn
-# bekendmaking vermeldt (de artikelen 3:45, 3:47 en 10:10, naast 3:46) en de
-# tekst van de artikelen over de weg waarlangs een bericht gaat (2:8, 2:10 en
-# 3:41). De berichtlaag van de RegelHet verwijst naar die `output` (RFC-059).
+# bekendmaking vermeldt (de artikelen 3:45, 3:47 en 10:10, en bij de
+# beslissing op bezwaar 6:23 en 7:12), de open begrippen van 3:41 (de dag en
+# de wijze van toezending) en de uitvoerbare artikelen 2:8 en 7:1 (RFC-059).
+# Artikel 6:8 is hier geen hook meer: 3:45 en 6:23 halen het einde van de
+# termijn er met `source` op.
 
 procedure:
   - id: beschikking
@@ -91,7 +93,8 @@ articles:
       # langs die weg bereikbaar te zijn. Dat kenbaar maken is een feit over de
       # geadresseerde; zonder dat feit mag het bestuursorgaan niet elektronisch
       # verzenden. Het uitvoeringsbeleid dat de wijze van toezending van
-      # artikel 3:41 vult, leest dit artikel.
+      # artikel 3:41 vult, houdt zich eraan; het beleid in dit corpus zendt op
+      # papier, omdat de aanvraag dat kenbaar maken niet vastlegt.
       execution:
         parameters:
           - name: elektronisch_bereikbaar_kenbaar_gemaakt
@@ -160,7 +163,7 @@ articles:
       # Langs welke weg het bestuursorgaan toezendt, zegt het artikel evenmin:
       # ook dat is een open begrip (`wijze_van_toezending`) dat het
       # uitvoeringsbeleid vult (RFC-059). Elektronisch mag alleen binnen
-      # artikel 2:8, en dat artikel leest het beleid.
+      # artikel 2:8.
       hooks:
         - hook_point: post_actions
           applies_to:
@@ -213,7 +216,8 @@ articles:
       # welk orgaan (6:4) en tot welke dag (6:8, met 6:7, opgehaald met
       # `source`). Uitzonderingen waartegen niets openstaat, zijn niet
       # gemodelleerd (RFC-059, open vragen). Zonder besluit, zoals in een run
-      # buiten de cel, is elke `output` `null`.
+      # buiten de cel, zijn het rechtsmiddel, door wie en bij welk orgaan
+      # `null`.
       #
       # `bezwaar_of_beroep_vermelden_indien_open` blijft voor de berichtlaag
       # tot die vervalt.

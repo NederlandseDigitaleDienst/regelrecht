@@ -332,7 +332,7 @@ impl DeclarationsFromOtherVersion {
     pub fn message(&self) -> String {
         let named = |v: &Option<String>| v.clone().unwrap_or_else(|| "no valid_from".to_string());
         format!(
-            "Hooks, overrides and procedures of {} were read from the version of {}, \
+            "Overrides and procedures of {} were read from the version of {}, \
              while the version of {} is in force on this date: absence of any of them \
              is not established here",
             self.law_id,
@@ -343,7 +343,8 @@ impl DeclarationsFromOtherVersion {
 }
 
 /// What a version declares beyond its own articles' execution: the material the
-/// hooks, overrides and procedure indexes are built from. Two versions with the
+/// overrides and procedure indexes are built from. Hooks are not in it: their
+/// index spans the versions (`index_hooks_of_every_version`). Two versions with the
 /// same fingerprint index identically, so which one was indexed cannot matter.
 fn declaration_fingerprint(law: &ArticleBasedLaw) -> Vec<String> {
     let mut parts = Vec::new();
@@ -358,20 +359,6 @@ fn declaration_fingerprint(law: &ArticleBasedLaw) -> Vec<String> {
         }
     }
     for article in &law.articles {
-        if let Some(hooks) = article.get_hooks() {
-            for decl in hooks {
-                parts.push(format!(
-                    "hook\0{}\0{:?}\0{:?}\0{:?}\0{:?}\0{:?}\0{:?}",
-                    article.number,
-                    decl.hook_point,
-                    decl.applies_to.legal_character,
-                    decl.applies_to.decision_type,
-                    decl.applies_to.stage,
-                    decl.applies_to.submission,
-                    decl.applies_to.established_by
-                ));
-            }
-        }
         if let Some(overrides) = article.get_overrides() {
             for decl in overrides {
                 parts.push(format!(
@@ -1958,7 +1945,7 @@ impl RuleResolver {
             tracing::warn!(
                 law_id = %law_id,
                 indexed_version = ?indexed.valid_from,
-                "Law declares different hooks/overrides/procedures per version; \
+                "Law declares different overrides/procedures per version; \
                  the indexes only carry the newest version"
             );
             self.versioned_declarers.insert(law_id.to_string());
@@ -5025,13 +5012,12 @@ publication_date: '2024-01-01'
 valid_from: '2024-01-01'
 articles:
   - number: '1'
-    text: Oude versie met een hook
+    text: Oude versie met een override
     machine_readable:
-      hooks:
-        - hook_point: post_actions
-          applies_to:
-            legal_character: BESCHIKKING
-            stage: BESLUIT
+      overrides:
+        - law: doelwet
+          article: '1'
+          output: doel
       execution:
         output:
           - name: motivering_vereist
@@ -5051,7 +5037,7 @@ publication_date: '2025-01-01'
 valid_from: '2025-01-01'
 articles:
   - number: '1'
-    text: Nieuwe versie zonder hook
+    text: Nieuwe versie zonder override
     machine_readable:
       execution:
         output:
@@ -5183,6 +5169,28 @@ articles:
     // -------------------------------------------------------------------------
     // Hook filtering
     // -------------------------------------------------------------------------
+
+    /// The hooks index spans the versions, and files a hook that two versions
+    /// declare alike once.
+    #[test]
+    fn a_hook_two_versions_declare_alike_is_indexed_once() {
+        let mut resolver = RuleResolver::new();
+        for from in ["2024-01-01", "2025-01-01"] {
+            let law = make_law_with_hook("hookwet", "3:46", None).replace(
+                "publication_date: '2025-01-01'",
+                &format!("publication_date: '{from}'\nvalid_from: '{from}'"),
+            );
+            resolver.load_from_yaml(&law).unwrap();
+        }
+        let found = resolver.find_hooks(
+            HookPoint::PostActions,
+            "BESCHIKKING",
+            None,
+            "BESLUIT",
+            ("x", "1"),
+        );
+        assert_eq!(found.len(), 1);
+    }
 
     /// A hook narrowed to one decision type fires for that type only — never for
     /// another type, and never for a decision without a type.

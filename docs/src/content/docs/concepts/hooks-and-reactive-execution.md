@@ -59,7 +59,7 @@ A hook can also apply to an application instead of a decision: `applies_to.submi
 
 ## The objection-deadline chain
 
-Awb hooks compose into a chain:
+Awb hooks compose into a chain. This is the chain in the Awb of 2021. In the Awb of 2026 in the chronolexography corpus, 6:8 is no hook: the hooks of 3:45 and 6:23 fetch the end of the period from it with `source` ([RFC-059](/rfcs/rfc-059), [What the announcement states](/concepts/administrative-procedures#what-the-announcement-states)).
 
 1. **Awb 3:46** (pre_actions hook, stage: BESLUIT) - sets `motivering_vereist: true`
 2. The target law's article runs and produces the decision

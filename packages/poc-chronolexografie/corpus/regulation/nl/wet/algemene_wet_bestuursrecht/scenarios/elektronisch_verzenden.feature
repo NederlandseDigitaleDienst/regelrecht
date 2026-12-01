@@ -2,8 +2,8 @@ Feature: Elektronisch verzenden alleen aan wie dat kenbaar maakte
   Een bestuursorgaan verzendt een bericht alleen elektronisch aan een
   geadresseerde die uitdrukkelijk kenbaar heeft gemaakt langs die weg
   voldoende bereikbaar te zijn (Awb 2:8, sinds 1 januari 2026). Het
-  uitvoeringsbeleid dat de wijze van toezending van artikel 3:41 vult, leest
-  dit artikel.
+  uitvoeringsbeleid dat de wijze van toezending van artikel 3:41 vult, houdt
+  zich eraan.
 
   Background:
     Given the calculation date is "2026-03-02"

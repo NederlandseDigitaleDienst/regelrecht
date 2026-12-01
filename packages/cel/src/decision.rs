@@ -296,7 +296,10 @@ fn derive_shape(
                 }
                 // A hook's decision is the decision it fires on, which the
                 // engine hands it (RFC-059): no field of the decision.
-                if part.hook_point.is_some() && p.param_type == ParameterType::Decision {
+                if part.hook_point.is_some()
+                    && p.param_type == ParameterType::Decision
+                    && fires_on_a_decision(found)
+                {
                     continue;
                 }
                 add_field(&mut fields, Field::of(p, declared_by.clone()), &reference)?;
@@ -361,4 +364,12 @@ fn derive_shape(
         outputs: outputs.iter().map(|o| (*o).to_string()).collect(),
         terms,
     })
+}
+
+/// Whether `article` is a hook on a decision: the engine hands such a hook's
+/// parameter of type `decision` the decision it fires on (RFC-059).
+fn fires_on_a_decision(article: &regelrecht_law_model::Article) -> bool {
+    article
+        .get_hooks()
+        .is_some_and(|hooks| hooks.iter().any(|h| h.applies_to.legal_character.is_some()))
 }
