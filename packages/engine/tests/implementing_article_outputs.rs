@@ -340,3 +340,116 @@ fn a_hook_that_produces_the_term_still_fires_on_the_filling() {
         "the hook stating the amount does not"
     );
 }
+
+/// A law whose `post_actions` hook on every BESCHIKKING sets when the period
+/// starts, postponed by a number of weeks its open term leaves to the law of
+/// the decision. It produces no decision period, so it does not fire on the
+/// filling of one.
+const START_HOOK_LAW: &str = r#"
+$id: aanvangswet_voorbeeld
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Een termijn vangt aan op de dag van ontvangst, uitgesteld met de bij de beschikking bepaalde weken.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {legal_character: BESCHIKKING, stage: BESLUIT}
+      open_terms:
+        - id: uitstel_weken
+          type: number
+          required: false
+          default:
+            actions:
+              - {output: uitstel_weken, value: 0}
+      execution:
+        parameters:
+          - {name: datum_ontvangst, type: date, required: true}
+        output:
+          - {name: aanvang_termijn, type: date}
+        actions:
+          - output: aanvang_termijn
+            value: {operation: DATE_ADD, date: $datum_ontvangst, weeks: $uitstel_weken}
+"#;
+
+/// A law whose `post_actions` hook on every BESCHIKKING sets a decision
+/// period of ten weeks from the start the other hook sets.
+const PERIOD_FROM_START_LAW: &str = r#"
+$id: termijnwet_voorbeeld
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Op een aanvraag wordt binnen tien weken na de aanvang van de termijn beslist.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {legal_character: BESCHIKKING, stage: BESLUIT}
+      execution:
+        parameters:
+          - {name: datum_ontvangst, type: date, required: true}
+        input:
+          - name: aanvang_termijn
+            type: date
+            source:
+              regulation: aanvangswet_voorbeeld
+              output: aanvang_termijn
+              parameters: {datum_ontvangst: $datum_ontvangst}
+        output:
+          - {name: wettelijke_beslistermijn, type: date}
+        actions:
+          - output: wettelijke_beslistermijn
+            value: {operation: DATE_ADD, date: $aanvang_termijn, weeks: 10}
+"#;
+
+/// [`FILLED_BY_A_HOOK`], with a second article that postpones the start by a
+/// week per project, for its own decision only.
+fn special_law_postponing_the_start() -> String {
+    format!(
+        "{FILLED_BY_A_HOOK}  - number: '2'
+    text: De termijn vangt een week per project later aan.
+    machine_readable:
+      implements:
+        - law: aanvangswet_voorbeeld
+          article: '1'
+          open_term: uitstel_weken
+          host: {{law: subsidiewet_voorbeeld, article: '1'}}
+      execution:
+        parameters:
+          - {{name: aantal_projecten, type: number, required: true}}
+        output:
+          - {{name: uitstel_weken, type: number}}
+        actions:
+          - {{output: uitstel_weken, value: $aantal_projecten}}
+"
+    )
+}
+
+/// The hook that produces the term fires on the filling, and reads the
+/// output of a hook that does not fire there. It reads it as the decision's
+/// all the same (RFC-058): with the postponement the decision's law sets
+/// for its own decision, in the decision's scope.
+#[test]
+fn a_hook_on_the_filling_reads_another_hook_on_the_decision_as_the_decisions() {
+    let mut service = LawExecutionService::new();
+    service.load_law(GENERAL_LAW).unwrap();
+    service.load_law(START_HOOK_LAW).unwrap();
+    service.load_law(PERIOD_FROM_START_LAW).unwrap();
+    service
+        .load_law(&special_law_postponing_the_start())
+        .unwrap();
+    let result = service
+        .evaluate_law(
+            "subsidiewet_voorbeeld",
+            &["subsidie_verleend"],
+            parameters(),
+            "2026-01-05",
+        )
+        .unwrap();
+    // Three projects postpone the start three weeks; ten weeks from there.
+    assert_eq!(
+        result.outputs.get("uiterste_beslisdag"),
+        Some(&Value::String("2026-04-06".to_string()))
+    );
+}
