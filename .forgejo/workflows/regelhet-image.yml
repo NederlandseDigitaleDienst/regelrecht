@@ -85,8 +85,15 @@ jobs:
           git config user.email "actions@noreply.${HOST}"
           OWN_REPO="${SERVER}/${{ forgejo.repository }}.git"
           # The values of one top-level block, such as `case`, without the
-          # same key in another block (image.ref, gitImage.ref).
-          case_value() { sed -n "/^case:/,/^[^ #]/ s|^  $1: *||p" "$VALUES"; }
+          # same key in another block (image.ref, gitImage.ref), and without
+          # the quotes around it.
+          case_value() { sed -n "/^case:/,/^[^ #]/ s|^  $1: *||p" "$VALUES" | tr -d "'\""; }
+          # A commit or its short form as a YAML value: in single quotes when
+          # it holds only digits and `e`, which YAML reads as a number (an
+          # integer, or a float such as 12e45), as yamllint asks: quotes only
+          # where needed. `helm lint --strict` refuses an appVersion that is
+          # no string.
+          yaml_str() { case "$1" in *[!0-9e]*) printf '%s' "$1" ;; *) printf "'%s'" "$1" ;; esac; }
           for attempt in 1 2 3 4 5; do
             CURRENT="$(sed -n 's|^  ref: .*/regelrecht/regelhet:\([0-9a-f]\{40\}\)$|\1|p' "$VALUES")"
             if [ -z "$CURRENT" ]; then
@@ -105,9 +112,10 @@ jobs:
               echo "the chart runs ${CURRENT}, which is later than ${SHA}; leaving it"; exit 0
             fi
             sed -i "s|^  ref: .*/regelrecht/regelhet:[0-9a-f]\{40\}\$|  ref: ${NEW}|" "$VALUES"
-            sed -i "s|^appVersion: .*|appVersion: ${SHORT}|" charts/regelhet/Chart.yaml
+            # The image ref has a host and a colon, so it is a string as it is.
+            sed -i "s|^appVersion: .*|appVersion: $(yaml_str "$SHORT")|" charts/regelhet/Chart.yaml
             if [ "$PIN_CASE" = yes ]; then
-              sed -i "/^case:/,/^[^ #]/ s|^  ref: .*|  ref: ${SHA}|" "$VALUES"
+              sed -i "/^case:/,/^[^ #]/ s|^  ref: .*|  ref: $(yaml_str "$SHA")|" "$VALUES"
             fi
             git commit -q -am "chore(dev): regelhet-image ${SHORT} in de chart [skip ci]"
             if git push -q origin HEAD:main; then
