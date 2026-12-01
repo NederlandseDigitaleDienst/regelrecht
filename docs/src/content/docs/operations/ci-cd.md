@@ -41,7 +41,7 @@ default, what `just bdd` runs), `corpus` or `conformance`.
 ### BDD conformance and demo (on relevant changes)
 
 The **BDD conformance** job runs bucket B (`bdd/conformance/*.feature` against
-the synthetic `test_*` laws) as `BDD_BUCKET=conformance cargo test --test bdd`.
+the synthetic `test_*` regelwerken in `bdd/conformance/fixtures/`) as `BDD_BUCKET=conformance cargo test --test bdd`.
 It hangs on the `Test` gate, so it blocks a merge. That bucket proves the engine
 speaks the whole feature language and depends on nothing outside the repo. The
 same job then runs the cell's own BDD suite (`packages/cel/bdd/features`, run

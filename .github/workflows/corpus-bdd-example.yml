@@ -26,7 +26,7 @@ on:
       - packages/cel/Cargo.toml
       - .github/actions/setup-mold/**
       - .github/actions/setup-sccache/**
-      - corpus/regulation/nl/wet/test_einddatum/**
+      - corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie/**
   push:
     branches: [main]
     paths:
@@ -43,7 +43,7 @@ on:
       - packages/cel/Cargo.toml
       - .github/actions/setup-mold/**
       - .github/actions/setup-sccache/**
-      - corpus/regulation/nl/wet/test_einddatum/**
+      - corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie/**
   workflow_dispatch:
 
 permissions:

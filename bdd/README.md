@@ -43,8 +43,9 @@ Both buckets use the same grammar and generated bindings; they differ only in
   scenario). `# NB:` annotations are preserved. Tier `core` only.
 - **Bucket B — engine conformance**: `bdd/conformance/*.feature`. Proves an
   engine speaks the whole language (incl. `notes`, `untranslatable`,
-  `provenance` tiers) against synthetic `test_*` laws — deterministic, because
-  this tests the engine, not a real law.
+  `provenance` tiers) against synthetic `test_*` laws in
+  `bdd/conformance/fixtures/regulation`, loaded without the corpus. It is
+  deterministic, because it tests the engine, not a real law.
 
 `just bdd` runs both buckets. `BDD_BUCKET` narrows the run to one of them:
 `BDD_BUCKET=conformance` for bucket B, `BDD_BUCKET=corpus` for bucket A.
@@ -131,7 +132,7 @@ An engine that "speaks" the language provides:
 
 1. An implementation of the action set, for the tiers it supports.
 2. A runner that reads `.feature` files, loads laws (bucket A: from the given
-   corpus; bucket B: from the synthetic `test_*` laws), and wires the generated
+   corpus; bucket B: from `bdd/conformance/fixtures/regulation` alone), and wires the generated
    bindings to its action implementation.
 3. A declared set of supported tiers — it runs only features whose used tiers
    are all supported.

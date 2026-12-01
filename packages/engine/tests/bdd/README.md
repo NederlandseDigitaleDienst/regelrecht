@@ -56,6 +56,7 @@ same generated bindings:
 - **Bucket B — engine conformance**: `bdd/conformance/*.feature`, tagged by
   capability tier (`@tier:notes`, `@tier:untranslatable`, `@tier:provenance`;
   untagged = `core`). These exercise the whole language against synthetic
-  `test_*` laws.
+  `test_*` laws in `bdd/conformance/fixtures/regulation`, which this runner
+  loads instead of the corpus for every feature of the bucket.
 
 See `bdd/README.md` for the grammar, tiers, and codegen details.
