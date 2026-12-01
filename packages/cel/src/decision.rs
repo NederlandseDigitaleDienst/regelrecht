@@ -386,6 +386,50 @@ mod hook_decision_tests {
         serde_yaml_ng::from_str(&yaml).unwrap_or_else(|e| panic!("{e}"))
     }
 
+    /// A hook on a decision asks its other parameters as fields of the
+    /// decision; only its parameter of type `decision` is handed it.
+    #[test]
+    fn a_hook_on_a_decision_asks_its_other_parameters() {
+        let law = r#"
+$id: hook_fields_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+procedure:
+  - id: besluit
+    default: true
+    applies_to: {legal_character: BESCHIKKING}
+    stages:
+      - {name: BESLUIT}
+      - {name: BEKENDMAKING}
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+  - number: '2'
+    text: Een eis bij het besluit.
+    machine_readable:
+      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING, stage: BESLUIT}}]
+      execution:
+        parameters:
+          - {name: besluit, type: decision, required: false}
+          - {name: grond, type: string, required: false}
+        output: [{name: vermeld, type: string, nullable: true}]
+        actions: [{output: vermeld, value: $grond}]
+"#;
+        let mut service = regelrecht_engine::LawExecutionService::new();
+        service.load_law(law).unwrap_or_else(|e| panic!("{e}"));
+        let day = chrono::NaiveDate::from_ymd_opt(2025, 6, 1).unwrap_or_default();
+        let shape = super::derive_ex_officio(&service, "hook_fields_law", "1", day)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let names: Vec<&str> = shape.inputs.iter().map(|i| i.field.name.as_str()).collect();
+        assert!(names.contains(&"grond"), "{names:?}");
+        assert!(!names.contains(&"besluit"), "{names:?}");
+    }
+
     /// Only a hook on a decision gets the decision it fires on, so only its
     /// parameter of type `decision` is no field of the decision (RFC-059).
     #[test]
