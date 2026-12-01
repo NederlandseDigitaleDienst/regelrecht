@@ -4032,6 +4032,41 @@ articles:
         );
     }
 
+    /// A hook narrowed by `applies_to.basis` applies, for the coupling
+    /// check, to the decision of that article only.
+    #[test]
+    fn the_coupling_check_reads_a_hook_basis() {
+        let law = <ArticleBasedLaw as crate::article::LawLoad>::from_yaml_str(
+            r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$id: fictieve_basiswet
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Artikel 1.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {legal_character: BESCHIKKING, basis: 'fictieve_basiswet#3'}
+  - number: '2'
+    text: Artikel 2.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+  - number: '3'
+    text: Artikel 3.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+"#,
+        )
+        .unwrap();
+        let hook = &law.articles[0].get_hooks().unwrap()[0];
+        assert!(!hook_applies_to(hook, &law, &law.articles[1]));
+        assert!(hook_applies_to(hook, &law, &law.articles[2]));
+    }
+
     /// The helpers of the coupling check: which submission a hook on a
     /// submission fires on, and what a host hands a hook after its actions,
     /// the outputs of the pre_actions hooks that fire on it included.
