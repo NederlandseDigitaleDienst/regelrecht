@@ -1048,4 +1048,65 @@ articles:
             "without a house style no role is known"
         );
     }
+    /// A fictional policy whose hook on the stage BEKENDMAKING of the
+    /// decision of `w#1` gives a sentence of the statement of reasons as an
+    /// output. Nothing in the platform writes that sentence.
+    const BELEID_MET_MOTIVERING: &str = r#"
+$id: beleid_motivering
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: FICTIEF. Bij de bekendmaking staat waarom het bedrag zo hoog is.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BEKENDMAKING
+            basis: w#1
+      execution:
+        output:
+          - name: motivering_zin
+            type: string
+        actions:
+          - output: motivering_zin
+            value: Het bedrag volgt uit uw inkomen.
+"#;
+
+    /// A sentence of the statement of reasons that policy gives as an output
+    /// of a hook on the announcement is part of the message: the template of
+    /// the decision must give it a place, and it then shows it as any output.
+    #[test]
+    fn a_statement_of_reasons_from_policy_is_an_output_the_template_places() {
+        let mut service = LawExecutionService::new();
+        service.load_law(WET).unwrap();
+        service.load_law(BELEID_MET_MOTIVERING).unwrap();
+        let on = NaiveDate::from_ymd_opt(2026, 6, 1).unwrap();
+        let besluit = bekendmakingen(&service, on)
+            .besluiten
+            .into_iter()
+            .find(|b| b.artikel == "w#1")
+            .unwrap();
+        assert_eq!(
+            besluit.verplicht.get("motivering_zin").map(String::as_str),
+            Some("beleid_motivering#1")
+        );
+
+        let zonder = lees(Some(TEMPLATE), Some(HUISSTIJL)).unwrap();
+        let fouten = controleer(&zonder, &service, on);
+        assert!(
+            fouten
+                .iter()
+                .any(|f| f.contains("'motivering_zin' (beleid_motivering#1) has no place")),
+            "{fouten:?}"
+        );
+        let met = TEMPLATE.replace(
+            "      - {toont: rechtsmiddel,",
+            "      - {toont: motivering_zin, nldd: nldd-rich-text, kop: Waarom}\n      - {toont: rechtsmiddel,",
+        );
+        let spec = lees(Some(&met), Some(HUISSTIJL)).unwrap();
+        assert_eq!(controleer(&spec, &service, on), Vec::<String>::new());
+    }
 }
