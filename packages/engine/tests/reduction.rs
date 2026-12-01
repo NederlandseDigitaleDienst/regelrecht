@@ -793,7 +793,7 @@ fn granted_13a_with(
 ) -> regelrecht_engine::Result<regelrecht_engine::ArticleResult> {
     let (parameters, findings) = split(parameters);
     let call = Call {
-        hypothetical: false,
+        taken_on: None,
         findings,
         answerer: Some(answerer),
         decides_for: None,
@@ -993,7 +993,7 @@ fn an_answerer_that_fails_ends_the_execution() {
     let service = corpus_service(false);
     let (parameters, findings) = split(application());
     let call = Call {
-        hypothetical: false,
+        taken_on: None,
         findings,
         answerer: Some(&Failing(cell_authority())),
         decides_for: None,
@@ -1087,7 +1087,7 @@ fn revoked_on_objection_with(
         ),
     ]);
     let call = Call {
-        hypothetical: false,
+        taken_on: None,
         findings: BTreeMap::new(),
         answerer: Some(answerer),
         decides_for: None,

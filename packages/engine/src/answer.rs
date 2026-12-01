@@ -244,14 +244,12 @@ pub struct Call<'a> {
     /// `competent_authority` (RFC-048 §4), or where the binding's policy
     /// names them as its holder.
     pub sphere: Vec<&'a dyn OpenTermAnswerer>,
-    /// Evaluate what the law decides from what is known, for a question
-    /// asked before the facts are in, such as whether a submission against a
-    /// decision could be admissible: a required parameter the caller gives
-    /// as unknown is a missing fact (RFC-036), not the caller's error, and an
-    /// open term left to an authority per case without a finding is unknown,
-    /// not an error. The result then says, by Kleene logic, what the law
-    /// settles on the known facts alone.
-    pub hypothetical: bool,
+    /// The article of the submission the decision of this execution is taken
+    /// on (`<law>#<article>`), as the runtime that records the decision knows
+    /// it. A hook that reads the decision it fires on gets it as the
+    /// `taken_on` of that decision value (RFC-059). `None` when the caller
+    /// does not say; such a hook then gets no decision.
+    pub taken_on: Option<String>,
 }
 
 impl Call<'_> {

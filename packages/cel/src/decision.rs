@@ -294,6 +294,11 @@ fn derive_shape(
                 if part.hook_point.is_some() && computed.contains(&p.name.as_str()) {
                     continue;
                 }
+                // A hook's decision is the decision it fires on, which the
+                // engine hands it (RFC-059): no field of the decision.
+                if part.hook_point.is_some() && p.param_type == ParameterType::Decision {
+                    continue;
+                }
                 add_field(&mut fields, Field::of(p, declared_by.clone()), &reference)?;
                 let source = if application.as_ref().is_some_and(|(_, a)| {
                     a.field(&p.name).is_some() || a.given.contains(&p.name) || a.is_moment(&p.name)

@@ -1184,12 +1184,19 @@ impl Cell {
         let others = known_on(sphere, on);
         // Only a decision that may take one in the place of the contested
         // one is taken for another authority.
-        let answerers = Answerers::new(&reader, &others).deciding_for(
-            applied
-                .as_ref()
-                .filter(|_| !replaces.is_empty())
-                .and_then(|a| decides_for(a, sphere)),
-        );
+        let ex_officio = format!("{law_id}#{article}");
+        let answerers = Answerers::new(&reader, &others)
+            .deciding_for(
+                applied
+                    .as_ref()
+                    .filter(|_| !replaces.is_empty())
+                    .and_then(|a| decides_for(a, sphere)),
+            )
+            .taking_on(Some(
+                applied
+                    .as_ref()
+                    .map_or(ex_officio.as_str(), |a| a.basis.as_str()),
+            ));
         if let Some(name) = supplied
             .keys()
             .find(|name| is_finding(&shape, name, &self.authority))
@@ -1749,6 +1756,7 @@ impl Cell {
                     .filter(|_| !replaces.is_empty())
                     .and_then(|s| decides_for(s, sphere)),
             )
+            .taking_on(Some(&submission.basis))
             .call(findings);
         let result =
             service.evaluate_law_with_trace_in(law_id, &outputs, parameters, call, &date)?;
@@ -2051,12 +2059,14 @@ impl Cell {
                 .entry(name.clone())
                 .or_insert_with(|| finding.clone());
         }
+        // The new decision is taken on the submission the deciding one is.
+        let answerers = answerers.clone().taking_on(Some(&submission.basis));
         let outputs = run_stages(
             service,
             &shape,
             parameters,
             engine_values(given_findings)?,
-            answerers,
+            &answerers,
             on,
             &mut stage_fields,
             law_versions,
@@ -2224,10 +2234,14 @@ fn decisions_on<'g>(grams: &'g [Gram], id: &str) -> Vec<&'g Gram> {
 
 /// Who answers the engine in a decision of a cell (RFC-048 §4): the cell itself,
 /// and the other cells of the sphere, each as it knew things on the day.
+#[derive(Clone)]
 struct Answerers<'r> {
     own: &'r dyn OpenTermAnswerer,
     sphere: Vec<&'r dyn OpenTermAnswerer>,
     decides_for: Option<&'r Authority>,
+    /// The article of the submission the decision is taken on, for a hook
+    /// that reads the decision it fires on (RFC-059).
+    taken_on: Option<String>,
 }
 
 impl<'r> Answerers<'r> {
@@ -2236,6 +2250,17 @@ impl<'r> Answerers<'r> {
             own,
             sphere: others.iter().map(|r| r as &dyn OpenTermAnswerer).collect(),
             decides_for: None,
+            taken_on: None,
+        }
+    }
+
+    /// These answerers, for a decision taken on a submission under
+    /// `taken_on` (`<law>#<article>`); an ex officio decision is taken on
+    /// its own article.
+    fn taking_on(self, taken_on: Option<&str>) -> Self {
+        Self {
+            taken_on: taken_on.map(str::to_string),
+            ..self
         }
     }
 
@@ -2251,7 +2276,7 @@ impl<'r> Answerers<'r> {
     /// A call of the engine with `findings` and these answerers.
     fn call(&self, findings: BTreeMap<String, Value>) -> Call<'r> {
         Call {
-            hypothetical: false,
+            taken_on: self.taken_on.clone(),
             findings,
             answerer: Some(self.own),
             decides_for: self.decides_for,

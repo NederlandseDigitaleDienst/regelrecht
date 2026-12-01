@@ -167,15 +167,17 @@ articles:
       bezwaar kan worden gemaakt of beroep kan worden ingesteld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:45
     machine_readable:
-      # Lid 1 eist de vermelding alleen "indien" bezwaar of beroep openstaat.
-      # Of dat zo is, kan deze hook niet lezen: het staat in het artikel
-      # waaronder bezwaar of beroep wordt ingesteld (7:11 en 8:70, met artikel
-      # 7:1, eerste lid, onder a), niet in het besluit waarop de hook vuurt
-      # (RFC-059). De `output` zegt daarom wat het artikel eist als er een
-      # rechtsmiddel openstaat, en de berichtlaag bindt de eis aan die
-      # voorwaarde (`als: rechtsmiddel_open`). Wat lid 2 vraagt (door wie,
-      # binnen welke termijn, bij welk orgaan) geeft de server bij elk
-      # rechtsmiddel dat openstaat.
+      # Lid 1 eist de vermelding "indien" bezwaar of beroep openstaat. De
+      # hook leest het besluit waarop hij vuurt (`besluit`, een parameter van
+      # het type `decision` die het besluit zelf niet heeft, RFC-059) en vraagt
+      # artikel 7:1 of bezwaar voorgaat: dan staat bezwaar open, anders beroep
+      # (artikel 8:1). Uitzonderingen waartegen niets openstaat, zijn niet
+      # gemodelleerd (RFC-059, open vraag 3). Zonder besluit, zoals in een run
+      # buiten de cel, is de `output` `rechtsmiddel` `null`.
+      #
+      # `bezwaar_of_beroep_vermelden_indien_open` blijft voor de berichtlaag
+      # tot die vervalt. Wat lid 2 verder vraagt (door wie, binnen welke
+      # termijn, bij welk orgaan) is nog niet gemodelleerd.
       #
       # Eigen keuze: de hook vuurt op de beschikking, zoals artikel 3:46. Het
       # artikel gaat over elk besluit; een ander besluit is niet gemodelleerd.
@@ -187,12 +189,48 @@ articles:
             legal_character: BESCHIKKING
             stage: BEKENDMAKING
       execution:
+        parameters:
+          - name: besluit
+            type: decision
+            required: false
+            nullable: true
+            description: Het besluit waarop de hook vuurt.
+        input:
+          - name: bezwaar_gaat_voor
+            type: boolean
+            nullable: true
+            source:
+              regulation: algemene_wet_bestuursrecht
+              output: bezwaar_gaat_voor
+              parameters:
+                besluit: $besluit
         output:
           - name: bezwaar_of_beroep_vermelden_indien_open
             type: boolean
+          - name: rechtsmiddel
+            type: string
+            nullable: true
+            description: >-
+              Wat er tegen het besluit openstaat (lid 1): bezwaar als dat
+              voorgaat (artikel 7:1), anders beroep (artikel 8:1).
         actions:
           - output: bezwaar_of_beroep_vermelden_indien_open
             value: true
+          - output: rechtsmiddel
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $bezwaar_gaat_voor
+                    value: true
+                  then: BEZWAAR
+                - when:
+                    operation: EQUALS
+                    subject: $bezwaar_gaat_voor
+                    value: false
+                  then: BEROEP
+              default: null
 
   - number: '3:46'
     text: |-
@@ -668,15 +706,39 @@ articles:
       toepassing van de voorschriften die gelden voor het instellen van beroep
       tegen het besluit waartegen bezwaar is gemaakt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel7:1
-    # Niet apart uitvoerbaar. Lid 1, onder a, toetsen twee artikelen: 7:11
-    # (geen bezwaar tegen een besluit dat in bezwaar is genomen) en 8:70
-    # (beroep alleen tegen een besluit dat in bezwaar is genomen). Beide lezen
-    # taken_on van het bestreden besluit (RFC-045 §7). Lid 1, aanhef, met
-    # artikel 8:1: bezwaar maakt wie beroep kan instellen, een belanghebbende;
-    # dat toetst artikel 7:11 met een open begrip, zoals artikel 8:70 bij het
-    # beroep. Niet gemodelleerd zijn het besluit in administratief beroep
-    # (onder a) en de uitzonderingen onder b tot en met g: beroep zonder
-    # voorafgaand bezwaar is in dit corpus altijd niet-ontvankelijk.
+    machine_readable:
+      # Lid 1: wie beroep kan instellen, maakt eerst bezwaar, tenzij een van
+      # de gevallen onder a tot en met g geldt. Dat leest het artikel aan het
+      # besluit (`besluit`), dat in `taken_on` het artikel noemt van de
+      # indiening waarop het is genomen (RFC-045 §7). Onder a: een besluit dat
+      # in bezwaar is genomen, de beslissing op bezwaar van artikel 7:11. Het
+      # besluit in administratief beroep (ook onder a) en de gevallen onder b
+      # tot en met g zijn niet gemodelleerd; elk komt erbij als een conditie
+      # onder de OR. Artikel 7:11 (geen bezwaar tegen een besluit op bezwaar),
+      # 8:70 (beroep na bezwaar) en de hook van 3:45 lezen deze `output`.
+      # Lid 1, aanhef, met artikel 8:1: bezwaar maakt een belanghebbende; dat
+      # toetst artikel 7:11 met een open begrip, zoals 8:70 bij het beroep.
+      execution:
+        parameters:
+          - name: besluit
+            type: decision
+            description: Het besluit waartegen beroep kan worden ingesteld.
+        output:
+          - name: bezwaar_gaat_voor
+            type: boolean
+            description: >-
+              Of wie beroep kan instellen eerst bezwaar dient te maken (lid 1):
+              niet als het besluit in bezwaar is genomen (onder a).
+        actions:
+          - output: bezwaar_gaat_voor
+            value:
+              operation: NOT
+              value:
+                operation: OR
+                conditions:
+                  - operation: EQUALS
+                    subject: $besluit.taken_on
+                    value: algemene_wet_bestuursrecht#7:11
 
   - number: '7:2'
     text: |-
@@ -827,6 +889,15 @@ articles:
             type: boolean
             description: Of het bezwaarschrift tijdig is ingediend (artikel 6:9).
         input:
+          # Artikel 7:1, eerste lid, onder a: tegen een besluit dat in bezwaar
+          # is genomen, gaat geen bezwaar voor.
+          - name: bezwaar_gaat_voor
+            type: boolean
+            source:
+              regulation: algemene_wet_bestuursrecht
+              output: bezwaar_gaat_voor
+              parameters:
+                besluit: $bestreden_besluit
           # Lid 1: de heroverweging. Het bestreden besluit opnieuw genomen,
           # op de dag van de beslissing op het bezwaar (ex nunc), met zijn
           # eigen gegevens en bevindingen; wat het bestuursorgaan opnieuw
@@ -897,11 +968,7 @@ articles:
                   conditions:
                     - $bezwaar_of_beroepschrift_tijdig_ingediend
                     - $indiener_bezwaarschrift_niet_in_verzuim
-                - operation: NOT
-                  value:
-                    operation: EQUALS
-                    subject: $bestreden_besluit.taken_on
-                    value: algemene_wet_bestuursrecht#7:11
+                - $bezwaar_gaat_voor
                 - $indiener_bezwaarschrift_is_belanghebbende
           # Lid 2: "voor zover de heroverweging daartoe aanleiding geeft".
           # Eigen keuze: aanleiding is er als de heroverweging een andere
@@ -1080,6 +1147,15 @@ articles:
             type: boolean
             description: Of het beroepschrift tijdig is ingediend (artikel 6:9).
         input:
+          # Artikel 7:1, eerste lid: wie beroep instelt, maakt eerst bezwaar,
+          # tenzij het besluit in bezwaar is genomen (onder a).
+          - name: bezwaar_gaat_voor
+            type: boolean
+            source:
+              regulation: algemene_wet_bestuursrecht
+              output: bezwaar_gaat_voor
+              parameters:
+                besluit: $bestreden_besluit
           # Wat artikel 8:72 aan een gegrondverklaring verbindt. Eigen keuze:
           # de uitspraak neemt het over, zodat het deel is van de uitspraak
           # en niet van een hook, die buiten de uitkomst van het besluit
@@ -1209,9 +1285,8 @@ articles:
                   conditions:
                     - $bezwaar_of_beroepschrift_tijdig_ingediend
                     - $indiener_beroepschrift_niet_in_verzuim
-                - operation: EQUALS
-                  subject: $bestreden_besluit.taken_on
-                  value: algemene_wet_bestuursrecht#7:11
+                - operation: NOT
+                  value: $bezwaar_gaat_voor
                 - $indiener_is_belanghebbende
           # Eigen keuze, uit artikel 8:77, tweede lid: gegrond is het beroep
           # als de bestuursrechter oordeelt dat het besluit een rechtsregel

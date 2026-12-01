@@ -180,9 +180,9 @@ struct ResolutionContext<'a> {
     /// The chronicle a reduction in this execution is applied to: that of
     /// the cell that runs it (RFC-048).
     chronicle: Option<&'a dyn Chronicle>,
-    /// [`Call::hypothetical`]: unknown facts are allowed where a caller's
-    /// value or an authority's finding would otherwise be required.
-    hypothetical: bool,
+    /// [`Call::taken_on`]: the article of the submission the decision of this
+    /// execution is taken on.
+    taken_on: Option<String>,
     /// The answers each binding took, in the order the engine asked them
     /// ([`Bound`]): how an open term the binding fills came to its value
     /// ([`FilledBy::Answer`]).
@@ -364,7 +364,7 @@ impl<'a> ResolutionContext<'a> {
             decides_for: None,
             sphere: Vec::new(),
             chronicle: None,
-            hypothetical: false,
+            taken_on: None,
             bound: Vec::new(),
             hook_host: None,
         })
@@ -377,7 +377,7 @@ impl<'a> ResolutionContext<'a> {
         self.decides_for = call.decides_for;
         self.sphere = call.sphere;
         self.chronicle = call.chronicle;
-        self.hypothetical = call.hypothetical;
+        self.taken_on = call.taken_on;
     }
 
     /// The caller's findings (RFC-045 §5) that apply to `article` of `law`: one
@@ -901,6 +901,32 @@ fn required_parameter_for_nobody(
             }
             _ => None,
         })
+}
+
+/// The decision `article` of `law` takes in this execution, as a decision
+/// value for a hook that reads the decision it fires on (RFC-059): its
+/// article (`basis`), the article of the submission it is taken on
+/// (`taken_on`, from the caller, [`Call::taken_on`]), and the parameters it
+/// handed its hooks as its `fields`. `None` when the caller did not say on
+/// which submission the decision is taken: a decision value without
+/// `taken_on` is none.
+fn host_decision(
+    law: &ArticleBasedLaw,
+    article: &Article,
+    parameters: &BTreeMap<String, Value>,
+    res_ctx: &ResolutionContext<'_>,
+) -> Option<Value> {
+    let taken_on = res_ctx.taken_on.as_ref()?;
+    Some(Value::Object(BTreeMap::from([
+        (
+            "basis".to_string(),
+            Value::String(format!("{}#{}", law.id, article.number)),
+        ),
+        ("taken_on".to_string(), Value::String(taken_on.clone())),
+        ("fields".to_string(), Value::Object(parameters.clone())),
+        ("findings".to_string(), Value::Object(BTreeMap::new())),
+        ("outputs".to_string(), Value::Object(BTreeMap::new())),
+    ])))
 }
 
 /// The keys of a decision value (schema v0.8.4, RFC-045 §6).
@@ -4033,7 +4059,18 @@ impl LawExecutionService {
             let hook_key = hook_key(&hook_entry.law_id, &hook_entry.article_number);
 
             // Filter parameters: only pass parameters declared by the hook article (least privilege)
-            let hook_params = Self::filter_parameters_for_article(hook_article, parameters);
+            let mut hook_params = Self::filter_parameters_for_article(hook_article, parameters);
+            // A parameter of type `decision` that the host does not hand the
+            // hook by name is the decision the hook fires on (RFC-059).
+            if let Some(besluit) = host_decision(law, article, parameters, res_ctx) {
+                for p in hook_article.get_parameters() {
+                    if p.param_type == crate::types::ParameterType::Decision
+                        && !parameters.contains_key(&p.name)
+                    {
+                        hook_params.insert(p.name.clone(), besluit.clone());
+                    }
+                }
+            }
 
             // Trace the hook execution (guard auto-pops on all exit paths)
             let _guard = res_ctx.trace_guard(
@@ -4579,7 +4616,6 @@ impl LawExecutionService {
         // deeper depth.
         if res_ctx.depth == 0
             && let Some((name, value)) = required_parameter_for_nobody(article, &parameters)
-            && !(res_ctx.hypothetical && value == "unknown")
         {
             return Err(EngineError::MissingParameter {
                 law_id: law.id.clone(),
@@ -5706,14 +5742,6 @@ impl LawExecutionService {
                 res_ctx.trace_set_message(format!("Open term '{}' using empty default", term.id));
                 Value::Null
             }
-        } else if term.required && res_ctx.hypothetical && term.decided_per_case_by.is_some() {
-            // A question asked before the authority judged the case: the
-            // judgement is a fact nobody has yet (`Call::hypothetical`).
-            res_ctx.trace_set_message(format!(
-                "Open term '{}' is decided per case and not judged yet: unknown",
-                term.id
-            ));
-            Value::unknown(&law.id, &term.id, MissingKind::NotPassed)
         } else if term.required {
             // Required but no implementation that fills it and no default
             res_ctx.trace_set_message(format!(
@@ -12560,83 +12588,99 @@ articles:
     /// requestable output of the triggering law, so the top-level check does
     /// not cover this. AWB 1:3 treats the beschikking as indivisible, which is
     /// why the co-product has to be accounted for rather than quietly missing.
-    /// A hypothetical call (`Call::hypothetical`) takes an unknown for a
-    /// required parameter and leaves a term judged per case unknown, and
-    /// Kleene logic says what the known facts settle; an ordinary call
-    /// refuses both.
+    /// A hook with a parameter of type `decision` that the host does not
+    /// hand it gets the decision it fires on (RFC-059): the deciding article
+    /// as `basis`, the article of the submission the caller says it is taken
+    /// on as `taken_on`, and the host's parameters as `fields`. Without
+    /// `taken_on` from the caller it gets none.
     #[test]
-    fn a_hypothetical_call_evaluates_what_the_known_facts_settle() {
-        let law = r#"
-$id: hypothetical_call_law
+    fn a_hook_reads_the_decision_it_fires_on() {
+        let deciding = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$id: hook_decision_deciding_law
 regulatory_layer: WET
 publication_date: '2025-01-01'
 articles:
   - number: '1'
-    text: Toelaatbaar als de grond geldt en de ander het oordeelt.
+    text: Het besluit.
     machine_readable:
-      open_terms:
-        - id: oordeel
-          type: boolean
-          required: true
-          decided_per_case_by: het bestuursorgaan
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        parameters: [{name: aantal, type: number}]
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let hook = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$id: hook_decision_hook_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Bij een besluit op een herziening wordt dat vermeld.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {legal_character: BESCHIKKING}
       execution:
         parameters:
-          - name: grond
-            type: boolean
-          - name: feit
-            type: boolean
+          - {name: besluit, type: decision, required: false, nullable: true}
         output:
-          - name: toelaatbaar
-            type: boolean
+          - {name: op_herziening, type: boolean, nullable: true}
+          - {name: grondslag, type: string, nullable: true}
+          - {name: aantal_in_besluit, type: number, nullable: true}
         actions:
-          - output: toelaatbaar
-            value:
-              operation: AND
-              conditions: [$grond, $feit, $oordeel]
+          - output: op_herziening
+            value: {operation: EQUALS, subject: $besluit.taken_on, value: 'hook_decision_deciding_law#9'}
+          - {output: grondslag, value: $besluit.basis}
+          - {output: aantal_in_besluit, value: $besluit.fields.aantal}
 "#;
         let mut service = LawExecutionService::new();
-        service.load_law(law).unwrap();
-        let unknown = || Value::unknown("hypothetical_call_law", "feit", MissingKind::NotPassed);
-        let params = |grond: bool| {
-            BTreeMap::from([
-                ("grond".to_string(), Value::Bool(grond)),
-                ("feit".to_string(), unknown()),
-            ])
-        };
-        let hypothetical = || Call {
-            hypothetical: true,
+        service.load_law(deciding).unwrap();
+        service.load_law(hook).unwrap();
+        let params = BTreeMap::from([("aantal".to_string(), Value::Int(3))]);
+        let call = Call {
+            taken_on: Some("hook_decision_deciding_law#9".into()),
             ..Call::default()
         };
-        let settled = service
-            .evaluate_law_in(
-                "hypothetical_call_law",
-                &["toelaatbaar"],
-                params(false),
-                hypothetical(),
+        let with = service
+            .evaluate_law_with_trace_in(
+                "hook_decision_deciding_law",
+                &["toegekend"],
+                params.clone(),
+                call,
                 "2025-06-01",
             )
             .unwrap();
-        assert_eq!(settled.outputs["toelaatbaar"], Value::Bool(false));
-        let open = service
-            .evaluate_law_in(
-                "hypothetical_call_law",
-                &["toelaatbaar"],
-                params(true),
-                hypothetical(),
+        assert_eq!(
+            with.outputs.get("op_herziening"),
+            Some(&Value::Bool(true)),
+            "{:?}",
+            with.outputs
+        );
+        assert_eq!(
+            with.outputs.get("grondslag"),
+            Some(&Value::String("hook_decision_deciding_law#1".into()))
+        );
+        assert_eq!(with.outputs.get("aantal_in_besluit"), Some(&Value::Int(3)));
+        let without = service
+            .evaluate_law(
+                "hook_decision_deciding_law",
+                &["toegekend"],
+                params,
                 "2025-06-01",
             )
             .unwrap();
-        assert!(open.outputs["toelaatbaar"].contains_unknown());
-        assert!(matches!(
-            service.evaluate_law_in(
-                "hypothetical_call_law",
-                &["toelaatbaar"],
-                params(true),
-                Call::default(),
-                "2025-06-01"
-            ),
-            Err(EngineError::MissingParameter { .. })
-        ));
+        assert_ne!(
+            without.outputs.get("op_herziening"),
+            Some(&Value::Bool(true)),
+            "{:?}",
+            without.outputs
+        );
+        assert_ne!(
+            without.outputs.get("grondslag"),
+            with.outputs.get("grondslag")
+        );
     }
 
     /// A hook narrowed to the decision of one article (`applies_to.basis`,
@@ -12706,6 +12750,20 @@ articles:
             Some(&Value::Bool(true)),
             "{:?}",
             twee.outputs
+        );
+        // On a hook on a submission the loader refuses `basis`.
+        let on_submission = hook
+            .replace(
+                "legal_character: BESCHIKKING, basis",
+                "submission: AANVRAAG, basis",
+            )
+            .replace("hook_basis_hook_law", "hook_basis_on_submission");
+        let refused = LawExecutionService::new()
+            .load_law(&on_submission)
+            .unwrap_err();
+        assert!(
+            refused.to_string().contains("basis only narrows"),
+            "{refused}"
         );
         // Before v0.8.27 the loader refuses `basis`.
         let early = hook
