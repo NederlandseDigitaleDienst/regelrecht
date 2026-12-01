@@ -120,7 +120,6 @@ COPY packages/regelhet/casussen/ /app/packages/regelhet/casussen/
 COPY packages/regelhet/ui_spec.yaml /app/packages/regelhet/ui_spec.yaml
 COPY packages/regelhet/berichten.yaml /app/packages/regelhet/berichten.yaml
 COPY packages/regelhet/berichtteksten.yaml /app/packages/regelhet/berichtteksten.yaml
-COPY packages/regelhet/awb_berichtlaag.yaml /app/packages/regelhet/awb_berichtlaag.yaml
 COPY packages/poc-chronolexografie/corpus/ /app/packages/poc-chronolexografie/corpus/
 
 WORKDIR /app

@@ -47,6 +47,10 @@ pub enum CheckError {
     Config(#[from] ConfigError),
     #[error(transparent)]
     Startup(#[from] StartupError),
+    /// The templates of the messages do not hold against the law of the
+    /// case (RFC-059): the server starts, and no record shows as a message.
+    #[error("the templates of the messages:\n  {}", .0.join("\n  "))]
+    Templates(Vec<String>),
 }
 
 /// Whether the case `chosen` (the name of its case file) of the manifest at
@@ -56,10 +60,16 @@ pub enum CheckError {
 /// # Errors
 ///
 /// When the manifest does not make that case, or without a choice not
-/// exactly one, when the case does not load, or when the server does not
-/// start on it in test mode.
+/// exactly one, when the case does not load, when the server does not
+/// start on it in test mode, or when its templates are refused
+/// ([`regelrecht_poc_chronolexografie::berichten::controleer`]): a decision
+/// made known without a template, an output it must show without a place,
+/// a place for an output the law does not have.
 pub async fn check(manifest: &Path, chosen: Option<&str>) -> Result<Summary, CheckError> {
     let (corpus, messages) = case::load_chosen(manifest, chosen)?;
+    if !corpus.berichten.weigering.is_empty() {
+        return Err(CheckError::Templates(corpus.berichten.weigering.clone()));
+    }
     let manifest = manifest.to_string_lossy().into_owned();
     let config = Config::from_env(|key| match key {
         "REGELHET_MODE" => Some("test".to_string()),

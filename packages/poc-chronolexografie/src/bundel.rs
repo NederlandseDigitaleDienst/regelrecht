@@ -41,15 +41,12 @@ use crate::ui_spec;
 /// `packages/corpus/src/source_manifest.rs`).
 pub const UI_SPEC: &str = "ui_spec.yaml";
 
-/// Where a source holds its message spec and the text layer of its
-/// authority ([`crate::berichten`]): at its root, where the portal puts the
-/// files its manifest names (`BERICHTEN`, `BERICHTTEKSTEN` and
-/// `BERICHTLAAG` in `packages/corpus/src/source_manifest.rs`), with the
-/// message layer that says what in the law requires each part
-/// ([`crate::berichtlaag`]).
+/// Where a source holds its templates and the house style of its authority
+/// ([`crate::berichten`]): at its root, where the portal puts the files its
+/// manifest names (`BERICHTEN` and `BERICHTTEKSTEN` in
+/// `packages/corpus/src/source_manifest.rs`).
 pub const BERICHTEN: &str = "berichten.yaml";
 pub const BERICHTTEKSTEN: &str = "berichtteksten.yaml";
-pub const BERICHTLAAG: &str = "berichtlaag.yaml";
 
 /// This crate's corpus, under the repository root: the cases under
 /// `casussen`, the regelwerken under `regulation/nl` and the cells under
@@ -206,38 +203,19 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
         }
         None => ui_spec::UiSpec::default(),
     };
-    // A message spec or layer that does not read costs the messages, not
-    // the cases: the source says why, and each record shows without its
-    // message.
-    let laag = bron
-        .bestanden
-        .get(BERICHTLAAG)
-        .map(|t| crate::berichtlaag::Berichtlaag::lees(t))
-        .transpose();
-    let berichtspec = bron.bestanden.get(BERICHTEN).map(String::as_str);
-    let gelezen = match laag {
-        Ok(laag) if berichtspec.is_some() || laag.is_some() => Some(crate::berichten::lees(
-            berichtspec,
-            bron.bestanden.get(BERICHTTEKSTEN).map(String::as_str),
-            laag,
-        )),
-        Ok(_) => None,
-        Err(e) => Some(Err(e)),
-    };
-    let berichten = match gelezen {
-        Some(Ok(b)) => {
-            stand
-                .meldingen
-                .extend(b.meldingen.iter().map(|m| format!("{BERICHTEN}: {m}")));
-            b
-        }
-        Some(Err(e)) => {
+    // Templates that do not read cost the messages, not the cases: the
+    // source says why, and each record shows without its message.
+    let berichten = match crate::berichten::lees(
+        bron.bestanden.get(BERICHTEN).map(String::as_str),
+        bron.bestanden.get(BERICHTTEKSTEN).map(String::as_str),
+    ) {
+        Ok(b) => b,
+        Err(e) => {
             stand
                 .meldingen
                 .push(format!("{BERICHTEN}: {e}; no record shows as a message"));
-            crate::berichten::Berichtenspec::default()
+            crate::berichten::Berichtenspec::default().geweigerd(vec![e])
         }
-        None => crate::berichten::Berichtenspec::default(),
     };
     let regelwerken = Regelwerken::load(&*bundle, &roots)?;
     stand
@@ -256,27 +234,25 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                 // service that does not load is the case's own error, when
                 // it plays.
                 if let Ok(service) = c.service() {
-                    // A message layer that refers to what the law of the
-                    // case does not hold on its day is refused: the case
-                    // plays, and no record of it shows as a message. The
-                    // text layer stays, for what else reads it (the word
-                    // for a revocation).
-                    let ontbrekend = c
-                        .berichten
-                        .laag
-                        .as_ref()
-                        .map(|l| l.ontbrekend(&service, c.casus.speeldatum))
-                        .unwrap_or_default();
-                    if !ontbrekend.is_empty() {
-                        stand.meldingen.push(format!(
-                            "case '{id}': the message layer refers to what the law does not hold on {} ({}); no record shows as a message",
+                    // Templates that do not hold against the law of the
+                    // case on its day are refused (RFC-059): the case plays,
+                    // and no record of it shows as a message. A source
+                    // without templates makes no message and is no case of
+                    // this check.
+                    if !c.berichten.is_empty() {
+                        let fouten = crate::berichten::controleer(
+                            &c.berichten,
+                            &service,
                             c.casus.speeldatum,
-                            ontbrekend.join("; ")
-                        ));
-                        c.berichten = crate::berichten::Berichtenspec {
-                            tekstlaag: c.berichten.tekstlaag.take(),
-                            ..crate::berichten::Berichtenspec::default()
-                        };
+                        );
+                        if !fouten.is_empty() {
+                            stand.meldingen.push(format!(
+                                "case '{id}': the templates do not hold against the law on {} ({}); no record shows as a message",
+                                c.casus.speeldatum,
+                                fouten.join("; ")
+                            ));
+                            c.berichten = c.berichten.geweigerd(fouten);
+                        }
                     }
                     for warning in service.hook_coupling_warnings() {
                         let warning = warning.to_string();
@@ -1429,6 +1405,85 @@ articles:
             outputs["termijn_einddatum"],
             serde_json::json!("2026-12-05")
         );
+    }
+
+    /// The policy that fills the open term for the manner of sending of Awb
+    /// 3:41 may read what the submission holds: here a field in which the
+    /// applicant expressly makes known that they can be reached
+    /// electronically, which Awb 2:8 asks before an authority sends that way.
+    /// With it the decision goes through the portal, without it on paper;
+    /// the day of announcement is the day the decision is taken either way,
+    /// the day it becomes accessible in the portal (Awb 2:19, under b). No
+    /// code knows the field: the regulation and the policy of the test source
+    /// say it all.
+    #[test]
+    fn the_open_term_for_the_manner_of_sending_reads_the_submission_through_the_policy() {
+        let veld = "elektronisch_bereikbaar_kenbaar_gemaakt";
+        let wet = voorbeeld().bestanden[VOORBEELD_WET].replace(
+            "              - subsidiejaar\n",
+            &format!("              - subsidiejaar\n              - {veld}\n"),
+        ).replace(
+            "          - name: subsidiejaar\n",
+            &format!(
+                "          - name: {veld}\n            type: boolean\n            required: false\n            \
+                 nullable: true\n            description: Of de aanvrager uitdrukkelijk kenbaar maakt elektronisch bereikbaar te zijn.\n          \
+                 - name: subsidiejaar\n"
+            ),
+        );
+        let beleid = |bron: &Bron| {
+            bron.bestanden[BEKENDMAKING_BELEID]
+                .replace(
+                    "        parameters:\n          - name: besluit_datum\n",
+                    &format!(
+                        "        parameters:\n          - name: {veld}\n            type: boolean\n            \
+                         required: false\n            nullable: true\n          - name: besluit_datum\n"
+                    ),
+                )
+                .replace(
+                    "        output:\n          - name: wijze_van_toezending",
+                    &format!(
+                        "        input:\n          - name: elektronisch_toegestaan\n            type: boolean\n            \
+                         source:\n              regulation: algemene_wet_bestuursrecht\n              \
+                         output: elektronisch_verzenden_toegestaan\n              parameters:\n                \
+                         {veld}: ${veld}\n        output:\n          - name: wijze_van_toezending"
+                    ),
+                )
+                .replace(
+                    "          - output: wijze_van_toezending\n            value: papier",
+                    "          - output: wijze_van_toezending\n            value:\n              operation: IF\n              \
+                     cases:\n                - when: $elektronisch_toegestaan\n                  then: portaal\n              \
+                     default: papier",
+                )
+        };
+        for (kenbaar, weg) in [(true, "portaal"), (false, "papier")] {
+            let mut bron = voorbeeld();
+            assert_ne!(wet, bron.bestanden[VOORBEELD_WET]);
+            bron.bestanden.insert(VOORBEELD_WET.into(), wet.clone());
+            let tekst = beleid(&bron);
+            assert_eq!(tekst.matches(veld).count(), 3, "{tekst}");
+            bron.bestanden.insert(BEKENDMAKING_BELEID.into(), tekst);
+            let casus = "casussen/voorbeeld_subsidie.yaml";
+            let tekst = bron.bestanden[casus].replace(
+                "      subsidiejaar: 2027\n",
+                &format!("      subsidiejaar: 2027\n      {veld}: {kenbaar}\n"),
+            );
+            assert_ne!(tekst, bron.bestanden[casus]);
+            bron.bestanden.insert(casus.into(), tekst);
+            let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+            assert!(standen[0].fouten.is_empty(), "{:?}", standen[0]);
+            let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
+            let outputs = speel(&mut spel, "voorbeeld_subsidie");
+            assert_eq!(
+                outputs["wijze_van_toezending"],
+                serde_json::json!(weg),
+                "{kenbaar}"
+            );
+            assert_eq!(
+                outputs["bekendmaking_datum"],
+                serde_json::json!("2026-10-21"),
+                "{kenbaar}"
+            );
+        }
     }
 
     #[test]

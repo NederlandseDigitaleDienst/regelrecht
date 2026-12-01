@@ -16,7 +16,6 @@
 //! zijn eigen casus.
 
 pub mod berichten;
-pub mod berichtlaag;
 pub mod brongegevens;
 pub mod bundel;
 pub mod casus;

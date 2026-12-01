@@ -1,127 +1,97 @@
-//! The message spec of a source (`berichten.yaml` at the root of the
-//! source, the file its manifest names under `berichten`), with the text
-//! layer of the authority (`berichtteksten.yaml`, under `berichtteksten`):
-//! which message to the citizen follows from which record of the chronicle,
-//! and how it is made from that record.
+//! The templates of a source (`berichten.yaml` at the root of the source,
+//! the file its manifest names under `berichten`), with the house style of
+//! the authority (`berichtteksten.yaml`, under `berichtteksten`): how a
+//! message to the citizen looks (RFC-059).
 //!
-//! A message spec holds `berichtsoorten`. Each binds a kind of message to a
-//! record (`vastlegging`: a decision, a submission or a fact, of an article,
-//! with its legal character and the outcome that carries it), names a
-//! pattern of the message layer (`patroon`, [`crate::berichtlaag`]) that
-//! says per place what requires a part there, and lays out its parts
-//! (`delen`): per part its place in the message (`plek`, one of
-//! [`PLEKKEN`], which also gives its order), where its content
-//! comes from (`bron`), when it stands (`als`) and the element of the design
-//! system that shows it (`nldd`, one of [`NLDD`]). The text itself is not in
-//! the spec: it comes from the text layer, a register of the authority with
-//! a template (`sjabloon`) per message, whose paragraphs carry keys
-//! (`{bedrag}`) and conditions (`als: toekenning`). The spec says per key
-//! where its value comes from (`sleutels`), so no text stands loose from the
-//! record. Whether the outcomes of the law agree with each other is not the
-//! message's to check: scenarios next to the regelwerk test that (RFC-059).
+//! What a message says follows from executing the law. A message that makes
+//! a decision known holds the outputs of the decision (`produces.outputs`)
+//! and every output of every hook that fires on stage `BEKENDMAKING` of that
+//! decision, from the law or from the policy: those are the communications
+//! the law requires with it. A template only gives each of those outputs a
+//! place: the element of the design system that shows it (`nldd`), the fixed
+//! words around it (`kop`, `tekst`), and per value of the output a phrase
+//! when the value reads better in words. It computes nothing and holds no
+//! legal knowledge.
 //!
-//! This module reads both files and refuses what would lose a part without a
-//! word: a part in no place, a pattern whose required part is absent, an
-//! element the screen does not know, a key or condition of the template
-//! without a source, a paragraph of the template that no part takes. What it
-//! cannot know without a record, such as an empty value, the screen checks
-//! when it makes the message (`gedeeld/bericht.ts`), and shows as a
-//! violation.
+//! A template is bound to one record: the decision of an article
+//! (`besluit`), the submission an article establishes (`indiening`), or a
+//! fact an article requires (`feit`). A message about a submission goes only
+//! where an output of the policy says so (`volgt_uit`), since no article of
+//! the law requires one: Awb 2:17 asks no acknowledgement in a portal.
+//!
+//! This module reads both files and refuses what cannot be a template. With
+//! the law of a case, [`controleer`] checks per decision that must be made
+//! known whether its template gives every required output a place, and
+//! whether each place names an output the law has. A missing template is an
+//! error, never a fallback to another kind of message.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::NaiveDate;
+use regelrecht_engine::LawExecutionService;
+use regelrecht_law_model::{Article, ArticleBasedLaw};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::berichtlaag::Berichtlaag;
-
-/// The places of a message, in the order a message has them: the heading
-/// with the authority, the addressee, the day and the reference (`kop`); the
-/// opening (`inleiding`); what was decided or asked (`dictum`); under which
-/// provision (`grondslag`, Awb 3:47 second paragraph); on which grounds
-/// (`motivering`, 3:46 and 3:47 first paragraph, with `onderbouwing` for
-/// what an executor adds); the calculation or the parts of the decision
-/// (`specificatie`); what else the authority tells, such as payment or the
-/// channel (`mededeling`); who signs and on whose behalf (`ondertekening`,
-/// 10:10); and the legal remedy (`rechtsmiddelen`, 3:45).
-pub const PLEKKEN: [&str; 11] = [
-    "kop",
-    "inleiding",
-    "dictum",
-    "grondslag",
-    "motivering",
-    "onderbouwing",
-    "specificatie",
-    "mededeling",
-    "ondertekening",
-    "rechtsmiddelen",
-    "bijlage",
-];
-
 /// The elements of the design system a part may be shown with, as the
 /// screen knows them (`gedeeld/Bericht.vue`): running text, a box (for the
-/// decision and the remedy), a table (for a specification), a list (of
-/// fields and values, or of articles), and the identity of the sender.
-pub const NLDD: [&str; 6] = [
+/// decision and the remedy), a table (for an output whose value is a list
+/// of rows), a list (of outputs and their values), and plain text.
+pub const NLDD: [&str; 5] = [
     "nldd-rich-text",
     "nldd-box",
     "nldd-table",
     "nldd-list",
-    "nldd-identity",
     "nldd-text",
 ];
 
-/// What a screen can fill a part with from the record and the law, where
-/// the text layer leaves it open: the provision from the article the
-/// decision rests on, the articles of its chain, the remedies the server
-/// derived (`Stand.rechtsmiddelen`), the sender with its mandate from the
-/// text layer. These are what the screen knows how to build, not what any
-/// law requires; that is the message layer's ([`crate::berichtlaag`]).
-pub const WET: [&str; 4] = ["grondslag", "keten", "rechtsmiddelen", "ondertekening"];
+/// What a part may show besides the value of its output: the chain of the
+/// decision, from the trace of the engine (`keten`), as the content of the
+/// statement of reasons (Awb 3:47, first paragraph).
+pub const UIT: [&str; 1] = ["keten"];
 
-/// The message spec with its text layer, as the forms carry it
-/// (`berichten` in `GET /api/formulier`). The spec is passed on as written,
-/// so a screen reads the keys this module checked; what this module found
-/// that a screen should show, stands under `meldingen`.
+/// The stage of the procedure at which a decision is made known: every
+/// output of a hook that fires there is a communication of the message.
+pub const BEKENDMAKING: &str = "BEKENDMAKING";
+
+/// The output that names the legal remedy against a decision (Awb 3:45 in
+/// the corpus of the poc). A decision that must be made known and that no
+/// hook gives it, offers no remedy without a word; the check says so.
+pub const RECHTSMIDDEL: &str = crate::rechtsmiddel::RECHTSMIDDEL;
+
+/// The templates with the house style, as the forms carry them (`berichten`
+/// in `GET /api/formulier`). Both are passed on as written, so a screen
+/// reads the keys this module checked.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Berichtenspec {
     /// How a message goes out: the fact of sending and of forwarding, as
     /// written (`verzending`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verzending: Option<Value>,
-    pub berichtsoorten: Vec<Value>,
-    /// The text layer: `afzender` and `sjablonen`, the rest as written.
+    pub templates: Vec<Value>,
+    /// The house style: `afzender`, `briefhoofd`, `kanalen` and
+    /// `herroeping`, as written.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tekstlaag: Option<Value>,
-    /// What does not hold in the spec but costs no message, such as a
-    /// paragraph of a template no part takes: the screen shows it beside
-    /// each message of that kind.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub meldingen: Vec<String>,
-    /// Per channel, the articles of the message layer that govern it.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub kanalen: BTreeMap<String, Vec<String>>,
-    /// Per legal character, the kind of message a decision of it gets when
-    /// no kind of the spec binds it (the message layer's `standaard`).
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub standaardsoorten: BTreeMap<String, Value>,
-    /// The message layer itself, for the check of its references against
-    /// the corpus of a case.
+    /// Why the templates were refused for a case ([`controleer`]): then no
+    /// record of it shows as a message.
     #[serde(skip)]
-    pub laag: Option<Berichtlaag>,
+    pub weigering: Vec<String>,
+    /// The templates as read, for [`controleer`].
+    #[serde(skip)]
+    gelezen: Vec<Template>,
 }
 
 impl Berichtenspec {
-    /// Whether the source has neither a message spec nor a default kind of
-    /// message.
+    /// Whether the source has no template.
     pub fn is_empty(&self) -> bool {
-        self.berichtsoorten.is_empty() && self.standaardsoorten.is_empty()
+        self.templates.is_empty()
     }
 
     /// Per condition under which the law revokes a record (the `when` of
-    /// an effect), the word the text layer names such a revocation by
+    /// an effect), the word the house style names such a revocation by
     /// (`herroeping`): "Vernietigd" for `rechtsgevolgen_vernietigd`. Empty
-    /// without a text layer or that section.
+    /// without house style or that section.
     pub fn herroepingswoorden(&self) -> BTreeMap<String, String> {
         self.tekstlaag
             .as_ref()
@@ -134,13 +104,25 @@ impl Berichtenspec {
             })
             .unwrap_or_default()
     }
+
+    /// The same templates refused for `waarom`: the house style stays, for
+    /// what else reads it (the word for a revocation).
+    pub fn geweigerd(&self, waarom: Vec<String>) -> Self {
+        Self {
+            verzending: self.verzending.clone(),
+            tekstlaag: self.tekstlaag.clone(),
+            weigering: waarom,
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Spec {
     verzending: Option<Verzending>,
-    berichtsoorten: Vec<Soort>,
+    #[serde(default)]
+    templates: Vec<Template>,
 }
 
 /// How a message goes out: sending it is a fact the sender records in its
@@ -174,359 +156,247 @@ pub const VERZENDVELDEN: [&str; 7] = [
     "vervangt",
 ];
 
-#[derive(Debug, Deserialize)]
+/// One template, bound to one record.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Soort {
+struct Template {
     id: String,
     /// What the message is called; the screen reads it.
     #[allow(dead_code)]
     naam: Option<String>,
-    patroon: String,
-    vastlegging: Vastlegging,
-    sjabloon: Option<String>,
-    #[serde(default)]
-    sleutels: BTreeMap<String, serde_yaml_ng::Value>,
-    delen: Vec<Deel>,
-    status: Option<serde_yaml_ng::Value>,
-    kanaal: Option<Kanaal>,
-}
-
-/// The record a kind of message follows from (`vastlegging`).
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Vastlegging {
-    /// `besluit`, `indiening` or `vastlegging`.
-    rol: String,
-    /// `<regelwerk>#<article>`.
-    artikel: String,
-    /// `<regelwerk>#<article>#<fact>`, with `rol: vastlegging`.
+    /// `<regulation>#<article>`: the decision this template makes known.
+    besluit: Option<String>,
+    /// `<regulation>#<article>`: the submission it is about.
+    indiening: Option<String>,
+    /// `<regulation>#<article>#<fact>`: the fact it is about.
     feit: Option<String>,
-    /// The legal character the article produces (`produces`), such as
-    /// `BESCHIKKING`: the kind of the record. The screen checks it.
+    /// With `indiening`: the output of a hook on the submission that says
+    /// the message goes, such as an output of the policy.
+    volgt_uit: Option<String>,
+    /// The subject of the message.
     #[allow(dead_code)]
-    rechtskarakter: Option<String>,
-    /// The outcome of the article that carries the decision.
+    titel: String,
+    /// The subject by the value of an output, where it differs per value.
+    onderwerp: Option<Keuze>,
+    /// The fields of the record or its submission that address it.
+    #[serde(default)]
+    geadresseerde: Vec<String>,
+    /// The role of the sender who signs (`afzender.rollen` of the house style).
     #[allow(dead_code)]
-    uitkomst: Option<String>,
-    /// The step of the process the record is, as the chronicle names it.
+    ondertekenaar: Option<String>,
+    /// The output that names the way the message goes, such as
+    /// `wijze_van_toezending` (Awb 3:41, filled by the policy).
+    kanaal: Option<String>,
     #[allow(dead_code)]
-    stap: Option<String>,
-    /// When two kinds of message follow from records of one article, the
-    /// condition on the record under which this one does, such as a decision
-    /// not to deal with an application beside the decision on it.
-    als: Option<serde_yaml_ng::Value>,
+    aanhef: Option<String>,
+    #[allow(dead_code)]
+    slot: Option<String>,
+    delen: Vec<Deel>,
 }
 
-#[derive(Debug, Deserialize)]
+/// A phrase chosen by the value of an output.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Keuze {
+    toont: String,
+    tekst: BTreeMap<String, String>,
+}
+
+/// One part of a template: the output or outputs it shows, its element, its
+/// heading and its words.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Deel {
-    id: String,
-    plek: String,
-    #[serde(default)]
-    bron: Bron,
-    als: Option<String>,
-    nldd: Option<String>,
-    /// The heading of the part, where the template gives none; the screen reads it.
+    toont: Toont,
+    nldd: String,
     #[allow(dead_code)]
-    titel: Option<String>,
+    kop: Option<String>,
+    tekst: Option<Tekst>,
+    uit: Option<String>,
 }
 
-/// Where the content of a part comes from. More than one may be given; the
-/// screen shows them in this order.
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Bron {
-    /// Paragraphs of the template: by heading (a string, `''` for the
-    /// paragraphs without one) or by position (a number).
-    #[serde(default)]
-    tekst: Vec<serde_yaml_ng::Value>,
-    /// Fields of the record, or of the submission it answers, with their
-    /// values.
-    #[serde(default)]
-    #[allow(dead_code)]
-    regels: Vec<String>,
-    /// A specification: rows of amounts and their total.
-    tabel: Option<Tabel>,
-    /// An annex in columns: the rows of a key whose value is a list.
-    bijlage: Option<Bijlage>,
-    /// What the law gives ([`WET`]).
-    wet: Option<String>,
-}
-
-/// An annex in columns, such as a calculation per body: the rows of the key
-/// `rijen` (a list of rows), grouped by the field `groep`, with the amount
-/// `bedrag` summed per group and in total. Every text comes from the text
-/// layer (`bijlagen.<labels>`); the spec names fields and label keys only.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Bijlage {
-    labels: String,
-    rijen: Rijen,
-    groep: Option<String>,
-    /// The field of a row that is its amount; without it the annex has no
-    /// sums.
-    #[allow(dead_code)]
-    bedrag: Option<String>,
-    #[serde(default)]
-    #[allow(dead_code)]
-    bedragen: Vec<String>,
-    kolommen: Vec<Kolom>,
-    /// A key whose value the total of the rows must be.
-    totaal: Option<String>,
-}
-
-/// The rows of an annex: a key whose value is a list of rows, or rows the
-/// spec builds from keys (per field of the row a key, under `als`).
-#[derive(Debug, Deserialize)]
+/// The output a part is about, or several shown as a list.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(untagged)]
-enum Rijen {
-    Sleutel(String),
-    Uit(Vec<Rij>),
+enum Toont {
+    Een(String),
+    Meer(Vec<String>),
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Rij {
-    als: Option<String>,
-    velden: BTreeMap<String, String>,
+impl Toont {
+    fn namen(&self) -> &[String] {
+        match self {
+            Self::Een(n) => std::slice::from_ref(n),
+            Self::Meer(n) => n,
+        }
+    }
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Kolom {
-    kop: String,
-    tekst: String,
-    onder: Option<String>,
-    #[allow(dead_code)]
-    onder_als: Option<serde_yaml_ng::Value>,
+/// The words of a part: one text, or one per value of its output.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+enum Tekst {
+    Vast(String),
+    PerWaarde(BTreeMap<String, String>),
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Tabel {
-    /// Per row a key of the spec (`sleutels`) whose value is a number.
-    rijen: Vec<String>,
-    /// The key whose value is the total of the rows.
-    totaal: Option<String>,
+impl Tekst {
+    fn teksten(&self) -> Vec<&str> {
+        match self {
+            Self::Vast(t) => vec![t.as_str()],
+            Self::PerWaarde(m) => m.values().map(String::as_str).collect(),
+        }
+    }
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Kanaal {
-    /// A channel the authority always uses (`kanalen` of the message layer).
-    vast: Option<String>,
-    /// A key whose value names the channel.
-    sleutel: Option<String>,
-    /// Per value of that key the channel it is.
-    #[serde(default)]
-    waarden: BTreeMap<String, String>,
+impl Template {
+    /// Every output name the template places: what its parts show, the
+    /// keys in their words, the subject's output and the channel.
+    fn geplaatst(&self) -> BTreeSet<String> {
+        let mut uit: BTreeSet<String> = self
+            .delen
+            .iter()
+            .flat_map(|d| {
+                let teksten = d.tekst.iter().flat_map(Tekst::teksten);
+                d.toont
+                    .namen()
+                    .iter()
+                    .cloned()
+                    .chain(teksten.flat_map(sleutels_in))
+            })
+            .collect();
+        if let Some(o) = &self.onderwerp {
+            uit.insert(o.toont.clone());
+            uit.extend(o.tekst.values().flat_map(|t| sleutels_in(t)));
+        }
+        uit.extend(self.kanaal.iter().cloned());
+        uit
+    }
+
+    /// The record the template is bound to, in words, for a message.
+    fn record(&self) -> String {
+        let (rol, waar) = match (&self.besluit, &self.indiening, &self.feit) {
+            (Some(a), _, _) => ("the decision of", a),
+            (_, Some(a), _) => ("the submission of", a),
+            (_, _, Some(f)) => ("the fact", f),
+            _ => ("nothing", &self.id),
+        };
+        format!("template '{}' ({rol} {waar})", self.id)
+    }
 }
 
-/// The kinds of source a key may have: an outcome of the record, a field of
-/// the record or its submission, an outcome in the chain of the decision,
-/// what the submission gives under its own article, the record itself, a
-/// label from the UI spec, the sender from the text layer, or a sentence of
-/// the text layer (`zinnen`) that stands only when its own keys have a
-/// value, such as the sentence with the last day to object.
-pub const BRONSOORTEN: [&str; 8] = [
-    "uitkomst",
-    "veld",
-    "keten",
-    "indiening",
-    "record",
-    "label",
-    "afzender",
-    "zin",
-];
-
-/// Beside its kind and test, a source may say how its value is written
-/// (`vorm`) and, for a field, that it is read from the record alone and not
-/// from the submission it answers (`eigen: true`), such as the grounds of a
-/// decision on an objection, which are not those of the decision contested.
-///
-/// The tests a condition may make of a value.
-pub const TOETSEN: [&str; 5] = ["is", "gelijk", "groter_dan", "gevuld", "niet_gevuld"];
-
-/// The message spec in `spec`, with the text layer in `teksten` and the
-/// message layer `laag`. Without a spec, only what the message layer gives
-/// a decision of each legal character.
+/// The templates in `spec` with the house style in `teksten`. Without a
+/// spec, none.
 ///
 /// # Errors
 ///
-/// When either is no YAML of its form, or the spec refuses as the module
-/// says: a kind of message without a valid record, pattern or template, a
-/// part in no place or with an unknown element, a place the pattern
-/// requires without a part, a key without a source or with an unknown one;
-/// or a spec without a message layer to read its patterns in.
-pub fn lees(
-    spec: Option<&str>,
-    teksten: Option<&str>,
-    laag: Option<Berichtlaag>,
-) -> Result<Berichtenspec, String> {
+/// When either is no YAML of its form, or a template is not one: bound to
+/// no record or to more than one, two templates on one record, a part with
+/// an unknown element or source, a key in braces that is no name, or a
+/// message about a submission without the output that says it goes.
+pub fn lees(spec: Option<&str>, teksten: Option<&str>) -> Result<Berichtenspec, String> {
     let ruw: serde_yaml_ng::Value = match spec {
-        Some(spec) => {
-            serde_yaml_ng::from_str(spec).map_err(|e| format!("the message spec: {e}"))?
-        }
-        None => serde_yaml_ng::from_str("berichtsoorten: []").map_err(|e| e.to_string())?,
+        Some(spec) => serde_yaml_ng::from_str(spec).map_err(|e| format!("the templates: {e}"))?,
+        None => serde_yaml_ng::Value::Mapping(serde_yaml_ng::Mapping::new()),
     };
     let gelezen: Spec =
-        serde_yaml_ng::from_value(ruw.clone()).map_err(|e| format!("the message spec: {e}"))?;
+        serde_yaml_ng::from_value(ruw.clone()).map_err(|e| format!("the templates: {e}"))?;
     let tekstlaag: Option<serde_yaml_ng::Value> = teksten
-        .map(|t| serde_yaml_ng::from_str(t).map_err(|e| format!("the text layer: {e}")))
+        .map(|t| serde_yaml_ng::from_str(t).map_err(|e| format!("the house style: {e}")))
         .transpose()?;
-    let sjablonen = sjablonen(tekstlaag.as_ref())?;
-    let zinnen: BTreeMap<String, BTreeSet<String>> = tekstlaag
-        .as_ref()
-        .and_then(|t| t.get("zinnen"))
-        .and_then(serde_yaml_ng::Value::as_mapping)
-        .map(|m| {
-            m.iter()
-                .filter_map(|(k, v)| Some((k.as_str()?.to_string(), sleutels_in(v.as_str()?))))
-                .collect()
-        })
-        .unwrap_or_default();
-    let bijlagen: BTreeMap<String, BTreeSet<String>> = tekstlaag
-        .as_ref()
-        .and_then(|t| t.get("bijlagen"))
-        .and_then(serde_yaml_ng::Value::as_mapping)
-        .map(|m| {
-            m.iter()
-                .filter_map(|(k, v)| {
-                    let labels = v
-                        .as_mapping()?
-                        .keys()
-                        .filter_map(|l| l.as_str().map(str::to_string))
-                        .collect();
-                    Some((k.as_str()?.to_string(), labels))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
     if let Some(v) = &gelezen.verzending {
         for f in std::iter::once(&v.feit).chain(&v.doorsturen) {
-            if f.splitn(3, '#').filter(|d| !d.is_empty()).count() != 3 {
+            if !is_feit(f) {
                 return Err(format!(
-                    "the message spec: the fact of sending '{f}' is no <regulation>#<article>#<fact>"
+                    "the templates: the fact of sending '{f}' is no <regulation>#<article>#<fact>"
                 ));
             }
         }
     }
-    let mut meldingen = Vec::new();
-    let mut ids = BTreeSet::new();
-    for s in &gelezen.berichtsoorten {
-        if !ids.insert(s.id.as_str()) {
+    let mut records = BTreeSet::new();
+    for t in &gelezen.templates {
+        vorm(t)?;
+        let record = t.record();
+        if !records.insert(record.clone()) {
             return Err(format!(
-                "the message spec: two kinds of message are called '{}'",
-                s.id
+                "the templates: two templates on the record of {record}"
             ));
         }
-        let laag = laag.as_ref().ok_or_else(|| {
-            format!(
-                "the message spec: kind '{}' follows the pattern '{}', and the source has no message layer (`berichtlaag`) that says what it requires",
-                s.id, s.patroon
-            )
-        })?;
-        controleer(s, laag, &sjablonen, &zinnen, &bijlagen, &mut meldingen)?;
     }
-    let berichtsoorten = ruw
-        .get("berichtsoorten")
+    let templates = ruw
+        .get("templates")
         .and_then(serde_yaml_ng::Value::as_sequence)
         .map(|v| v.iter().map(naar_json).collect::<Result<Vec<_>, _>>())
         .transpose()?
         .unwrap_or_default();
-    let berichtsoorten = match &laag {
-        Some(l) => berichtsoorten
-            .into_iter()
-            .map(|s| l.soort_met_eisen(s))
-            .collect(),
-        None => berichtsoorten,
-    };
     Ok(Berichtenspec {
         verzending: ruw.get("verzending").map(naar_json).transpose()?,
-        berichtsoorten,
+        templates,
         tekstlaag: tekstlaag.as_ref().map(naar_json).transpose()?,
-        meldingen,
-        kanalen: laag
-            .as_ref()
-            .map(Berichtlaag::kanaalgronden)
-            .unwrap_or_default(),
-        standaardsoorten: laag
-            .as_ref()
-            .map(Berichtlaag::standaardsoorten)
-            .transpose()?
-            .unwrap_or_default(),
-        laag,
+        weigering: Vec::new(),
+        gelezen: gelezen.templates,
     })
 }
 
-fn naar_json(v: &serde_yaml_ng::Value) -> Result<Value, String> {
-    serde_json::to_value(v).map_err(|e| format!("the message spec: {e}"))
-}
-
-/// One paragraph of a template: its heading, its condition, and the keys its
-/// text and heading name.
-struct Alinea {
-    kop: String,
-    als: Option<String>,
-    sleutels: BTreeSet<String>,
-}
-
-/// The templates of the text layer by id, each with its paragraphs and the
-/// keys its other texts (`betreft`, `betreft_bij`) name.
-type Sjablonen = BTreeMap<String, (Vec<Alinea>, BTreeSet<String>)>;
-
-fn sjablonen(tekstlaag: Option<&serde_yaml_ng::Value>) -> Result<Sjablonen, String> {
-    let mut uit = Sjablonen::new();
-    let Some(lijst) = tekstlaag
-        .and_then(|t| t.get("sjablonen"))
-        .and_then(serde_yaml_ng::Value::as_sequence)
-    else {
-        return Ok(uit);
-    };
-    for s in lijst {
-        let Some(id) = s.get("id").and_then(serde_yaml_ng::Value::as_str) else {
-            return Err("the text layer: a template without `id`".into());
-        };
-        let alineas = s
-            .get("alineas")
-            .and_then(serde_yaml_ng::Value::as_sequence)
-            .map(|a| {
-                a.iter()
-                    .map(|a| {
-                        let tekst = |k: &str| {
-                            a.get(k)
-                                .and_then(serde_yaml_ng::Value::as_str)
-                                .unwrap_or("")
-                        };
-                        let mut sleutels = sleutels_in(tekst("tekst"));
-                        sleutels.extend(sleutels_in(tekst("kop")));
-                        Alinea {
-                            kop: tekst("kop").to_string(),
-                            als: a
-                                .get("als")
-                                .and_then(serde_yaml_ng::Value::as_str)
-                                .map(str::to_string),
-                            sleutels,
-                        }
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let mut overig = BTreeSet::new();
-        if let Some(b) = s.get("betreft").and_then(serde_yaml_ng::Value::as_str) {
-            overig.extend(sleutels_in(b));
-        }
-        if let Some(serde_yaml_ng::Value::Mapping(bij)) = s.get("betreft_bij") {
-            for (k, v) in bij {
-                overig.extend(k.as_str().map(str::to_string));
-                overig.extend(v.as_str().map(sleutels_in).unwrap_or_default());
-            }
-        }
-        if uit.insert(id.to_string(), (alineas, overig)).is_some() {
-            return Err(format!("the text layer: two templates are called '{id}'"));
+/// Whether the template `t` has the form of one, without the law.
+fn vorm(t: &Template) -> Result<(), String> {
+    let waar = format!("the templates: {}", t.record());
+    let gebonden = [t.besluit.is_some(), t.indiening.is_some(), t.feit.is_some()];
+    if gebonden.iter().filter(|b| **b).count() != 1 {
+        return Err(format!(
+            "{waar} is bound to {} records; a template names one `besluit`, `indiening` or `feit`",
+            gebonden.iter().filter(|b| **b).count()
+        ));
+    }
+    for a in t.besluit.iter().chain(&t.indiening) {
+        if a.split_once('#')
+            .is_none_or(|(w, n)| w.is_empty() || n.is_empty())
+        {
+            return Err(format!("{waar}: '{a}' is no <regulation>#<article>"));
         }
     }
-    Ok(uit)
+    if t.feit.as_deref().is_some_and(|f| !is_feit(f)) {
+        return Err(format!(
+            "{waar}: the fact is no <regulation>#<article>#<fact>"
+        ));
+    }
+    if t.indiening.is_some() != t.volgt_uit.is_some() {
+        return Err(format!(
+            "{waar}: a message about a submission names the output that says it goes (`volgt_uit`), and only such a message does"
+        ));
+    }
+    for d in &t.delen {
+        if !NLDD.contains(&d.nldd.as_str()) {
+            return Err(format!(
+                "{waar}: a part shows '{}', which is none of {}",
+                d.nldd,
+                NLDD.join(", ")
+            ));
+        }
+        if let Some(u) = d.uit.as_deref().filter(|u| !UIT.contains(u)) {
+            return Err(format!(
+                "{waar}: a part shows `uit: {u}`, which is none of {}",
+                UIT.join(", ")
+            ));
+        }
+        if d.toont.namen().is_empty() {
+            return Err(format!("{waar}: a part shows no output"));
+        }
+        if matches!(d.tekst, Some(Tekst::PerWaarde(_))) && matches!(d.toont, Toont::Meer(_)) {
+            return Err(format!(
+                "{waar}: a part chooses its words by value, so it shows one output"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn is_feit(f: &str) -> bool {
+    f.splitn(3, '#').filter(|d| !d.is_empty()).count() == 3
+}
+
+fn naar_json(v: &serde_yaml_ng::Value) -> Result<Value, String> {
+    serde_json::to_value(v).map_err(|e| format!("the templates: {e}"))
 }
 
 /// The keys `{naam}` in `tekst`. A key is a name of letters, digits and
@@ -546,580 +416,378 @@ pub fn sleutels_in(tekst: &str) -> BTreeSet<String> {
     uit
 }
 
-fn controleer(
-    s: &Soort,
-    laag: &Berichtlaag,
-    sjablonen: &Sjablonen,
-    zinnen: &BTreeMap<String, BTreeSet<String>>,
-    bijlagen: &BTreeMap<String, BTreeSet<String>>,
-    meldingen: &mut Vec<String>,
-) -> Result<(), String> {
-    let waar = format!("the message spec: kind '{}'", s.id);
-    let v = &s.vastlegging;
-    if !["besluit", "indiening", "vastlegging"].contains(&v.rol.as_str()) {
-        return Err(format!(
-            "{waar} follows from a '{}'; a message follows from a `besluit`, an `indiening` or a `vastlegging`",
-            v.rol
-        ));
-    }
-    if v.artikel
-        .split_once('#')
-        .is_none_or(|(w, a)| w.is_empty() || a.is_empty())
-    {
-        return Err(format!(
-            "{waar}: the record's article '{}' is no <regelwerk>#<article>",
-            v.artikel
-        ));
-    }
-    match (&v.feit, v.rol.as_str()) {
-        (None, "vastlegging") => {
-            return Err(format!(
-                "{waar} follows from a fact and names none (`feit`)"
-            ));
-        }
-        (Some(f), _) if !f.starts_with(&format!("{}#", v.artikel)) => {
-            return Err(format!(
-                "{waar}: the fact '{f}' is not of the article '{}'",
-                v.artikel
-            ));
-        }
-        _ => {}
-    }
-    if let Some(als) = &v.als {
-        let m = als.as_mapping();
-        let op_record = m.is_some_and(|m| {
-            m.keys()
-                .filter_map(serde_yaml_ng::Value::as_str)
-                .all(|k| ["uitkomst", "veld"].contains(&k) || TOETSEN.contains(&k))
-        });
-        if !op_record {
-            return Err(format!(
-                "{waar}: `vastlegging.als` tests an `uitkomst` or a `veld` of the record"
-            ));
-        }
-        bron_van(als).map_err(|e| format!("{waar}: `vastlegging.als` {e}"))?;
-    }
-    let Some(vereist) = laag.plekken(&s.patroon) else {
-        return Err(format!(
-            "{waar} follows the pattern '{}', which is none of {}",
-            s.patroon,
-            laag.patronen
-                .keys()
-                .map(String::as_str)
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
-    };
-    // Every key has a source of a known kind, with a known test.
-    for (naam, bron) in &s.sleutels {
-        bron_van(bron).map_err(|e| format!("{waar}: the key '{naam}' {e}"))?;
-    }
-    let bekend = |n: &str| s.sleutels.contains_key(n);
-    // A sentence of the text layer exists there, and its own keys have a source.
-    for (naam, bron) in &s.sleutels {
-        if let Some(zin) = bron.get("zin").and_then(serde_yaml_ng::Value::as_str) {
-            let Some(eigen) = zinnen.get(zin) else {
-                return Err(format!(
-                    "{waar}: the key '{naam}' is the sentence '{zin}', which the text layer has not (`zinnen`)"
-                ));
+/// A decision the law requires to be made known: the article that takes
+/// it, and what its message must show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bekendmaking {
+    /// `<regulation>#<article>`.
+    pub artikel: String,
+    /// Per output the message must show, the article that requires it: the
+    /// deciding article for its own outputs, the hook for a communication.
+    pub verplicht: BTreeMap<String, String>,
+    /// Every output a part may name for it: the required ones, the other
+    /// outputs of the deciding article and of every hook on it.
+    pub bekend: BTreeSet<String>,
+}
+
+/// The law of `service` on `on`, version by version: each regulation in its
+/// version in force on that day.
+fn versies(service: &LawExecutionService, on: NaiveDate) -> Vec<&ArticleBasedLaw> {
+    let resolver = service.resolver();
+    resolver
+        .list_laws()
+        .into_iter()
+        .filter_map(|id| resolver.get_law_for_date(id, Some(on)))
+        .collect()
+}
+
+/// Every decision in the law of `service` on `on` whose procedure has the
+/// stage [`BEKENDMAKING`], with what its message must show: the outputs of
+/// the decision and every output of every hook whose `applies_to` fits its
+/// legal character, decision type and article on that stage (RFC-059).
+pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Vec<Bekendmaking> {
+    let wetten = versies(service, on);
+    let hooks: Vec<(&ArticleBasedLaw, &Article)> = wetten
+        .iter()
+        .flat_map(|w| w.articles.iter().map(move |a| (*w, a)))
+        .filter(|(_, a)| a.get_hooks().is_some_and(|h| !h.is_empty()))
+        .collect();
+    let mut uit = Vec::new();
+    for wet in &wetten {
+        for artikel in &wet.articles {
+            let Some(besluit) = artikel.get_decision() else {
+                continue;
             };
-            if let Some(n) = eigen.iter().find(|n| !bekend(n)) {
-                return Err(format!(
-                    "{waar}: the sentence '{zin}' names '{n}', a key without a source"
-                ));
-            }
-        }
-    }
-    let mut delen = BTreeSet::new();
-    for d in &s.delen {
-        if !delen.insert(d.id.as_str()) {
-            return Err(format!("{waar}: two parts are called '{}'", d.id));
-        }
-        if !PLEKKEN.contains(&d.plek.as_str()) {
-            return Err(format!(
-                "{waar}: part '{}' stands in '{}', which is no place of a message ({})",
-                d.id,
-                d.plek,
-                PLEKKEN.join(", ")
-            ));
-        }
-        if let Some(e) = &d.nldd
-            && !NLDD.contains(&e.as_str())
-        {
-            return Err(format!(
-                "{waar}: part '{}' is shown as '{e}', which the screen does not know ({})",
-                d.id,
-                NLDD.join(", ")
-            ));
-        }
-        if let Some(w) = &d.bron.wet
-            && !WET.contains(&w.as_str())
-        {
-            return Err(format!(
-                "{waar}: part '{}' takes '{w}' from the law, which gives {}",
-                d.id,
-                WET.join(", ")
-            ));
-        }
-        if let Some(als) = &d.als
-            && !bekend(als)
-        {
-            return Err(format!(
-                "{waar}: part '{}' stands when '{als}', a key without a source",
-                d.id
-            ));
-        }
-        if let Some(b) = &d.bron.bijlage {
-            let sleutels: Vec<&String> = match &b.rijen {
-                Rijen::Sleutel(k) => vec![k],
-                Rijen::Uit(rijen) => rijen
-                    .iter()
-                    .flat_map(|r| r.velden.values().chain(&r.als))
-                    .collect(),
+            let Some(karakter) = besluit.legal_character() else {
+                continue;
             };
-            for k in sleutels.into_iter().chain(&b.totaal) {
-                if !bekend(k) {
-                    return Err(format!(
-                        "{waar}: the annex of part '{}' reads '{k}', a key without a source",
-                        d.id
-                    ));
-                }
-            }
-            let Some(labels) = bijlagen.get(&b.labels) else {
-                return Err(format!(
-                    "{waar}: the annex of part '{}' takes its texts from '{}', which the text layer has not (`bijlagen`)",
-                    d.id, b.labels
-                ));
-            };
-            let nodig = b.kolommen.iter().flat_map(|k| {
-                std::iter::once(&k.kop)
-                    .chain(std::iter::once(&k.tekst))
-                    .chain(&k.onder)
-            });
-            let vast = b.bedrag.as_ref().map(|_| "totaal".to_string());
-            let groep = b.groep.as_ref().map(|_| "groep".to_string());
-            for l in nodig.chain(&vast).chain(&groep) {
-                if !labels.contains(l) {
-                    return Err(format!(
-                        "{waar}: the annex of part '{}' names the text '{l}', which '{}' of the text layer has not",
-                        d.id, b.labels
-                    ));
-                }
-            }
-        }
-        if let Some(t) = &d.bron.tabel {
-            for r in t.rijen.iter().chain(&t.totaal) {
-                if !bekend(r) {
-                    return Err(format!(
-                        "{waar}: the table of part '{}' names '{r}', a key without a source",
-                        d.id
-                    ));
-                }
-            }
-        }
-    }
-    // Every place of the pattern has a part.
-    for (plek, eis) in vereist {
-        if eis.verplicht() && !s.delen.iter().any(|d| d.plek == *plek) {
-            let waarom = eis
-                .vereist_door
-                .as_ref()
-                .map(|v| v.artikel.clone())
-                .or_else(|| eis.volgt_uit.clone())
-                .unwrap_or_default();
-            return Err(format!(
-                "{waar}: the pattern '{}' has a part in '{plek}' ({waarom})",
-                s.patroon
-            ));
-        }
-    }
-    // The template: every paragraph is taken by a part, and every key and
-    // condition it names has a source.
-    if let Some(id) = &s.sjabloon {
-        let Some((alineas, overig)) = sjablonen.get(id) else {
-            return Err(format!(
-                "{waar}: the template '{id}' is not in the text layer"
-            ));
-        };
-        for n in overig {
-            if !bekend(n) {
-                return Err(format!(
-                    "{waar}: the template '{id}' names '{n}', a key without a source"
-                ));
-            }
-        }
-        for (i, a) in alineas.iter().enumerate() {
-            let genomen = s.delen.iter().any(|d| {
-                d.bron.tekst.iter().any(|t| match t {
-                    serde_yaml_ng::Value::String(k) => *k == a.kop,
-                    serde_yaml_ng::Value::Number(n) => n.as_u64() == Some(i as u64),
-                    _ => false,
-                })
-            });
-            let naam = if a.kop.is_empty() {
-                format!("paragraph {}", i + 1)
-            } else {
-                format!("'{}'", a.kop)
-            };
-            if !genomen {
-                // Reported, not refused: the paragraph shows in no message, and the screen says so.
-                // Its keys need no source, since nothing reads them.
-                meldingen.push(format!(
-                    "{}: {naam} of the template '{id}' stands in no part, so no message of this kind shows it",
-                    s.id
-                ));
+            let bekendgemaakt = service
+                .resolver()
+                .find_procedure(karakter, besluit.procedure_id())
+                .is_some_and(|p| p.stages.iter().any(|s| s.name == BEKENDMAKING));
+            if !bekendgemaakt {
                 continue;
             }
-            for n in a.sleutels.iter().chain(&a.als) {
-                if !bekend(n) {
-                    return Err(format!(
-                        "{waar}: {naam} of the template '{id}' names '{n}', a key without a source"
-                    ));
+            let id = format!("{}#{}", wet.id, artikel.number);
+            let mut verplicht: BTreeMap<String, String> = artikel
+                .outputs_of(besluit)
+                .into_iter()
+                .map(|o| (o.to_string(), id.clone()))
+                .collect();
+            let mut bekend: BTreeSet<String> = artikel
+                .get_outputs()
+                .iter()
+                .map(|o| o.name.clone())
+                .collect();
+            for (hw, ha) in &hooks {
+                let past = |stage: Option<&str>| {
+                    ha.get_hooks().into_iter().flatten().any(|h| {
+                        let f = &h.applies_to;
+                        f.legal_character.as_deref() == Some(karakter)
+                            && f.decision_type
+                                .as_deref()
+                                .is_none_or(|t| besluit.decision_type() == Some(t))
+                            && f.basis.as_deref().is_none_or(|b| b == id)
+                            && stage.is_none_or(|s| f.stage.as_deref() == Some(s))
+                    })
+                };
+                if !past(None) {
+                    continue;
                 }
+                let namen = ha.get_outputs().iter().map(|o| o.name.clone());
+                if past(Some(BEKENDMAKING)) {
+                    let hook = format!("{}#{}", hw.id, ha.number);
+                    for n in namen.clone() {
+                        verplicht.entry(n).or_insert_with(|| hook.clone());
+                    }
+                }
+                bekend.extend(namen);
+            }
+            bekend.extend(verplicht.keys().cloned());
+            uit.push(Bekendmaking {
+                artikel: id,
+                verplicht,
+                bekend,
+            });
+        }
+    }
+    uit
+}
+
+/// Every name of an output or parameter in the law of `service` on `on`:
+/// what a key in the words of a part, or a field that addresses the message,
+/// may name.
+fn alle_namen(service: &LawExecutionService, on: NaiveDate) -> BTreeSet<String> {
+    versies(service, on)
+        .into_iter()
+        .flat_map(|w| &w.articles)
+        .flat_map(|a| {
+            a.get_outputs()
+                .iter()
+                .map(|o| o.name.clone())
+                .chain(a.get_parameters().iter().map(|p| p.name.clone()))
+        })
+        .collect()
+}
+
+/// What in the templates of `spec` does not hold against the law of
+/// `service` on `on`, each with why; empty when everything holds.
+///
+/// Per decision that must be made known ([`bekendmakingen`]): a missing
+/// template, an output that must be shown without a place, and a decision
+/// that no hook gives a legal remedy ([`RECHTSMIDDEL`]). Per template: a
+/// record the law does not have on that day, a part that shows an output
+/// the record does not have, and a key or field that names nothing in the
+/// law.
+pub fn controleer(
+    spec: &Berichtenspec,
+    service: &LawExecutionService,
+    on: NaiveDate,
+) -> Vec<String> {
+    let mut fouten = Vec::new();
+    let besluiten = bekendmakingen(service, on);
+    let namen = alle_namen(service, on);
+    for b in &besluiten {
+        let Some(t) = spec
+            .gelezen
+            .iter()
+            .find(|t| t.besluit.as_deref() == Some(&b.artikel))
+        else {
+            fouten.push(format!(
+                "the decision of {} is made known (stage {BEKENDMAKING}) and has no template",
+                b.artikel
+            ));
+            continue;
+        };
+        let geplaatst = t.geplaatst();
+        for (output, door) in &b.verplicht {
+            if !geplaatst.contains(output) {
+                fouten.push(format!("{}: '{output}' ({door}) has no place", t.record()));
             }
         }
-    } else if s.delen.iter().any(|d| !d.bron.tekst.is_empty()) {
-        return Err(format!(
-            "{waar} takes paragraphs of a template and names none (`sjabloon`)"
-        ));
-    }
-    if let Some(k) = &s.kanaal {
-        let kanaal = |c: &str| laag.kanalen.contains_key(c);
-        match (&k.vast, &k.sleutel) {
-            (Some(c), None) if kanaal(c) => {}
-            (None, Some(n))
-                if bekend(n) && k.waarden.values().all(|c| kanaal(c)) && !k.waarden.is_empty() => {}
-            _ => {
-                return Err(format!(
-                    "{waar}: the channel is `vast` (one of {}) or a `sleutel` with `waarden` to those",
-                    laag.kanalen
-                        .keys()
-                        .map(String::as_str)
-                        .collect::<Vec<_>>()
-                        .join(", ")
+        if !b.verplicht.contains_key(RECHTSMIDDEL) {
+            fouten.push(format!(
+                "the decision of {} offers no legal remedy: no hook on its {BEKENDMAKING} gives '{RECHTSMIDDEL}'",
+                b.artikel
+            ));
+        }
+        for d in &t.delen {
+            for n in d.toont.namen().iter().filter(|n| !b.bekend.contains(*n)) {
+                fouten.push(format!(
+                    "{}: a part shows '{n}', which neither the decision nor a hook on it gives",
+                    t.record()
                 ));
             }
         }
     }
-    if let Some(st) = &s.status {
-        let Some(b) = st.get("bekendgemaakt") else {
-            return Err(format!(
-                "{waar}: `status` says when the message is made known (`bekendgemaakt`)"
+    for t in &spec.gelezen {
+        if let Some(a) = &t.besluit
+            && !besluiten.iter().any(|b| &b.artikel == a)
+        {
+            fouten.push(format!(
+                "{}: the law has no decision of {a} that is made known on {on}",
+                t.record()
             ));
-        };
-        voorwaarde(b, &bekend).map_err(|e| format!("{waar}: `status.bekendgemaakt` {e}"))?;
+        }
+        if let Some(a) = &t.indiening {
+            fouten.extend(indiening(t, a, service, on));
+        }
+        if let Some(f) = &t.feit {
+            fouten.extend(feit(t, f, service, on));
+        }
+        let genoemd = t
+            .geplaatst()
+            .into_iter()
+            .chain(t.geadresseerde.iter().cloned());
+        for n in genoemd.filter(|n| !namen.contains(n)) {
+            fouten.push(format!(
+                "{} names '{n}', which is no output or parameter of the law on {on}",
+                t.record()
+            ));
+        }
     }
-    Ok(())
+    fouten
 }
 
-/// Checks the source of a key: one kind of [`BRONSOORTEN`] with a name, and
-/// at most one test of [`TOETSEN`]; or a condition over keys.
-fn bron_van(b: &serde_yaml_ng::Value) -> Result<(), String> {
-    let serde_yaml_ng::Value::Mapping(m) = b else {
-        return Err("has no source: a key is `{<kind>: <name>}`".into());
+/// The article `<regulation>#<article>` in its version on `on`.
+fn artikel_op<'s>(
+    service: &'s LawExecutionService,
+    verwijzing: &str,
+    on: NaiveDate,
+) -> Option<&'s Article> {
+    let (wet, nummer) = verwijzing.split_once('#')?;
+    service
+        .resolver()
+        .get_law_for_date(wet, Some(on))?
+        .find_article_by_number(nummer)
+}
+
+/// What does not hold for the template `t` about the submission of `a`:
+/// the article establishes none, or no hook on it gives the output that
+/// says the message goes.
+fn indiening(t: &Template, a: &str, service: &LawExecutionService, on: NaiveDate) -> Vec<String> {
+    let Some(kind) = artikel_op(service, a, on)
+        .and_then(Article::get_submission)
+        .and_then(|s| s.submission_kind())
+    else {
+        return vec![format!(
+            "{}: {a} establishes no submission on {on}",
+            t.record()
+        )];
     };
-    if ["alle", "een_van", "niet"]
-        .iter()
-        .any(|k| m.contains_key(*k))
-    {
-        // A condition over other keys; checked as a condition with every key known.
-        return voorwaarde(b, &|_| true);
-    }
-    let soorten: Vec<&str> = m
-        .keys()
-        .filter_map(serde_yaml_ng::Value::as_str)
-        .filter(|k| BRONSOORTEN.contains(k))
+    let gegeven: BTreeSet<String> = versies(service, on)
+        .into_iter()
+        .flat_map(|w| &w.articles)
+        .filter(|h| {
+            h.get_hooks().into_iter().flatten().any(|h| {
+                h.applies_to.submission.as_deref() == Some(kind)
+                    && h.applies_to
+                        .established_by
+                        .as_deref()
+                        .is_none_or(|e| e == a)
+            })
+        })
+        .flat_map(|h| h.get_outputs().iter().map(|o| o.name.clone()))
         .collect();
-    if soorten.len() != 1 {
-        return Err(format!(
-            "has {} sources; a key has one of {}",
-            soorten.len(),
-            BRONSOORTEN.join(", ")
-        ));
-    }
-    let toetsen = m
-        .keys()
-        .filter_map(serde_yaml_ng::Value::as_str)
-        .filter(|k| TOETSEN.contains(k))
-        .count();
-    if toetsen > 1 {
-        return Err("makes more than one test".into());
-    }
-    for k in m.keys().filter_map(serde_yaml_ng::Value::as_str) {
-        if !BRONSOORTEN.contains(&k) && !TOETSEN.contains(&k) && k != "vorm" && k != "eigen" {
-            return Err(format!("has the unknown key `{k}`"));
-        }
-    }
-    Ok(())
+    t.volgt_uit
+        .iter()
+        .filter(|v| !gegeven.contains(*v))
+        .map(|v| {
+            format!(
+                "{}: no hook on the submission gives '{v}', the output that says the message goes",
+                t.record()
+            )
+        })
+        .collect()
 }
 
-/// Checks a condition: `{sleutel: <key>, <test>}`, a source with a test, or
-/// `alle`, `een_van` and `niet` over conditions.
-fn voorwaarde(v: &serde_yaml_ng::Value, bekend: &dyn Fn(&str) -> bool) -> Result<(), String> {
-    let serde_yaml_ng::Value::Mapping(m) = v else {
-        return Err("is no condition".into());
+/// What does not hold for the template `t` about the fact `f`: the article
+/// does not require it on `on`.
+fn feit(t: &Template, f: &str, service: &LawExecutionService, on: NaiveDate) -> Vec<String> {
+    let Some((artikel, naam)) = f.rsplit_once('#') else {
+        return Vec::new();
     };
-    if let Some(lijst) = m.get("alle").or_else(|| m.get("een_van")) {
-        let Some(lijst) = lijst.as_sequence() else {
-            return Err("lists no conditions".into());
-        };
-        return lijst.iter().try_for_each(|c| voorwaarde(c, bekend));
+    let vereist = artikel_op(service, artikel, on).is_some_and(|a| {
+        a.get_requires()
+            .iter()
+            .any(|r| r.fact.as_deref() == Some(naam))
+    });
+    if vereist {
+        Vec::new()
+    } else {
+        vec![format!(
+            "{}: {artikel} requires no fact '{naam}' on {on}",
+            t.record()
+        )]
     }
-    if let Some(c) = m.get("niet") {
-        return voorwaarde(c, bekend);
-    }
-    if let Some(n) = m.get("sleutel").and_then(serde_yaml_ng::Value::as_str) {
-        if !bekend(n) {
-            return Err(format!("names '{n}', a key without a source"));
-        }
-        let mut zonder = m.clone();
-        zonder.remove("sleutel");
-        zonder.insert("record".into(), "id".into());
-        return bron_van(&serde_yaml_ng::Value::Mapping(zonder));
-    }
-    bron_van(v)
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
-    const LAAG: &str = "
-patronen:
-  beschikking:
-    dictum: {volgt_uit: de beslissing zelf}
-    grondslag: {vereist_door: {artikel: 'awb#3:47', uitvoer: wettelijk_voorschrift_zo_mogelijk_vermelden}}
-    motivering: {vereist_door: {artikel: 'awb#3:47', uitvoer: motivering_vermelden}}
-    ondertekening: {volgt_uit: de afzender}
-    rechtsmiddelen: {vereist_door: {artikel: 'awb#3:45', uitvoer: bezwaar_of_beroep_vermelden_indien_open}, als: rechtsmiddel_open}
-kanalen:
-  portaal: {grond: ['awb#2:8', 'awb#2:10']}
-  papier: {grond: ['awb#3:41']}
-";
-
-    /// The spec `spec` with the text layer `teksten` and the message layer
-    /// of these tests.
-    fn lees_met_laag(spec: &str, teksten: Option<&str>) -> Result<Berichtenspec, String> {
-        lees(Some(spec), teksten, Some(Berichtlaag::lees(LAAG)?))
-    }
-
-    const TEKSTEN: &str = "
-afzender: {organisatie: Het college}
-sjablonen:
+    const TEMPLATE: &str = "
+templates:
   - id: besluit
-    betreft_bij: {toekenning: 'Toekenning {jaar}', afwijzing: Afwijzing}
-    alineas:
-      - tekst: 'U vroeg op {dag}.'
-      - {kop: Besluit, als: toekenning, tekst: 'Wij kennen {bedrag} toe.'}
-      - {kop: Besluit, als: afwijzing, tekst: Wij wijzen af.}
-      - {kop: Bezwaar, tekst: Binnen zes weken.}
-";
-
-    fn spec(delen: &str, extra: &str) -> String {
-        format!(
-            "
-berichtsoorten:
-  - id: beschikking
-    patroon: beschikking
-    vastlegging: {{rol: besluit, artikel: 'w#1', rechtskarakter: BESCHIKKING, uitkomst: toegekend}}
-    sjabloon: besluit
-    sleutels:
-      toekenning: {{uitkomst: toegekend, is: true}}
-      afwijzing: {{uitkomst: toegekend, is: false}}
-      bedrag: {{uitkomst: bedrag, vorm: bedrag}}
-      jaar: {{veld: jaar}}
-      dag: {{record: recorded_on, vorm: datum}}
-      deel_a: {{keten: a}}
-      deel_b: {{keten: b}}
-{extra}
+    besluit: 'w#1'
+    titel: Besluit
+    kanaal: wijze
     delen:
-{delen}
-"
-        )
-    }
-
-    const DELEN: &str = "
-      - {id: inleiding, plek: inleiding, bron: {tekst: ['']}}
-      - {id: dictum, plek: dictum, bron: {tekst: [Besluit]}, nldd: nldd-box}
-      - {id: grondslag, plek: grondslag, bron: {wet: grondslag}}
-      - {id: motivering, plek: motivering, bron: {wet: keten}}
-      - {id: specificatie, plek: specificatie, als: toekenning, bron: {tabel: {rijen: [deel_a, deel_b], totaal: bedrag}}, nldd: nldd-table}
-      - {id: ondertekening, plek: ondertekening, bron: {wet: ondertekening}}
-      - {id: rechtsmiddelen, plek: rechtsmiddelen, bron: {tekst: [Bezwaar], wet: rechtsmiddelen}, nldd: nldd-box}";
+      - toont: toegekend
+        nldd: nldd-box
+        kop: Ons besluit
+        tekst: {'true': 'Wij kennen {bedrag} toe.', 'false': Wij wijzen af.}
+      - {toont: rechtsmiddel, nldd: nldd-box, tekst: {BEZWAAR: 'Bezwaar tot {einde}.'}}
+";
 
     #[test]
-    fn a_spec_with_its_text_layer_reads_and_passes_on_as_written() {
-        let s = lees_met_laag(
-            &spec(
-                DELEN,
-                "    kanaal: {vast: portaal}
-    status: {bekendgemaakt: {uitkomst: bekendgemaakt, is: true}}",
-            ),
-            Some(TEKSTEN),
-        )
-        .unwrap();
-        assert_eq!(s.berichtsoorten.len(), 1);
-        assert_eq!(s.berichtsoorten[0]["delen"][1]["nldd"], "nldd-box");
+    fn a_template_reads_and_passes_on_as_written() {
+        let s = lees(Some(TEMPLATE), Some("afzender: {organisatie: Het college}")).unwrap();
+        assert_eq!(s.templates.len(), 1);
+        assert_eq!(s.templates[0]["delen"][0]["nldd"], "nldd-box");
         assert_eq!(
             s.tekstlaag.as_ref().unwrap()["afzender"]["organisatie"],
             "Het college"
         );
-        assert!(s.meldingen.is_empty(), "{:?}", s.meldingen);
+        let geplaatst = s.gelezen[0].geplaatst();
+        for n in ["toegekend", "bedrag", "rechtsmiddel", "einde", "wijze"] {
+            assert!(geplaatst.contains(n), "{n}");
+        }
     }
 
     #[test]
-    fn a_paragraph_no_part_takes_is_reported_not_dropped() {
-        let zonder_bezwaar = DELEN.replace(
-            "bron: {tekst: [Bezwaar], wet: rechtsmiddelen}",
-            "bron: {wet: rechtsmiddelen}",
-        );
-        let s = lees_met_laag(&spec(&zonder_bezwaar, ""), Some(TEKSTEN)).unwrap();
-        assert_eq!(s.meldingen.len(), 1);
-        assert!(s.meldingen[0].contains("'Bezwaar'"), "{:?}", s.meldingen);
-        // A paragraph no part takes needs no source for its keys: nothing reads them.
-        let zonder_besluit = DELEN.replace("bron: {tekst: [Besluit]}", "bron: {}");
-        let zonder_bron = spec(&zonder_besluit, "")
-            .replace("      bedrag: {uitkomst: bedrag, vorm: bedrag}\n", "");
-        let s = lees_met_laag(
-            &zonder_bron.replace(
-                "rijen: [deel_a, deel_b], totaal: bedrag",
-                "rijen: [deel_a, deel_b]",
-            ),
-            Some(TEKSTEN),
-        )
-        .unwrap();
-        assert_eq!(s.meldingen.len(), 2, "{:?}", s.meldingen);
+    fn a_template_is_bound_to_exactly_one_record() {
+        let geen = TEMPLATE.replace("    besluit: 'w#1'\n", "");
+        assert!(lees(Some(&geen), None).unwrap_err().contains("bound to 0"));
+        let twee = TEMPLATE.replace("besluit: 'w#1'", "besluit: 'w#1'\n    feit: 'w#1#f'");
+        assert!(lees(Some(&twee), None).unwrap_err().contains("bound to 2"));
+        let dubbel = format!("{TEMPLATE}{}", &TEMPLATE["\ntemplates:\n".len()..]);
         assert!(
-            s.meldingen.iter().all(|m| m.contains("'Besluit'")),
-            "{:?}",
-            s.meldingen
+            lees(Some(&dubbel), None)
+                .unwrap_err()
+                .contains("two templates")
         );
     }
 
     #[test]
-    fn what_would_lose_a_part_or_a_key_is_refused() {
-        let fout = |delen: &str, extra: &str| {
-            lees_met_laag(&spec(delen, extra), Some(TEKSTEN)).unwrap_err()
-        };
-        // A required part of the pattern is absent.
-        let zonder: String = DELEN
-            .lines()
-            .filter(|l| !l.contains("id: rechtsmiddelen"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let e = fout(&zonder, "");
-        assert!(
-            e.contains("has a part in 'rechtsmiddelen' (awb#3:45)"),
-            "{e}"
-        );
-        // A place no message has, an element the screen does not know.
-        let e = fout(&DELEN.replace("plek: specificatie", "plek: bijlage_x"), "");
-        assert!(e.contains("which is no place"), "{e}");
-        let e = fout(
-            &DELEN.replace("nldd: nldd-table", "nldd: nldd-spreadsheet"),
-            "",
-        );
-        assert!(e.contains("does not know"), "{e}");
-        // A key of the template without a source.
-        let e = lees_met_laag(
-            &spec(DELEN, "").replace("      jaar: {veld: jaar}\n", ""),
-            Some(TEKSTEN),
+    fn a_part_has_a_known_element_and_source() {
+        let e = lees(
+            Some(&TEMPLATE.replace(
+                "nldd: nldd-box\n        kop",
+                "nldd: nldd-zoiets\n        kop",
+            )),
+            None,
         )
         .unwrap_err();
-        assert!(e.contains("'jaar', a key without a source"), "{e}");
-        // Invariants are gone: scenarios next to the regelwerk test them.
-        let e = fout(DELEN, "    invarianten: []");
-        assert!(e.contains("invarianten"), "{e}");
-        // A source of an unknown kind; two sources.
-        let e = lees_met_laag(
-            &spec(DELEN, "").replace("{veld: jaar}", "{tabblad: jaar}"),
-            Some(TEKSTEN),
+        assert!(e.contains("nldd-zoiets"), "{e}");
+        let e = lees(
+            Some(&TEMPLATE.replace(
+                "{toont: rechtsmiddel,",
+                "{toont: rechtsmiddel, uit: elders,",
+            )),
+            None,
         )
         .unwrap_err();
-        assert!(e.contains("has 0 sources"), "{e}");
-        // A fact message without its fact, a template not in the text layer.
-        let e = lees_met_laag(
-            &spec(DELEN, "").replace("rol: besluit", "rol: vastlegging"),
-            Some(TEKSTEN),
+        assert!(e.contains("uit: elders"), "{e}");
+        let e = lees(
+            Some(&TEMPLATE.replace("{toont: rechtsmiddel,", "{toont: [rechtsmiddel, einde],")),
+            None,
         )
         .unwrap_err();
-        assert!(e.contains("names none (`feit`)"), "{e}");
-        let e = lees_met_laag(
-            &spec(DELEN, "").replace("sjabloon: besluit", "sjabloon: brief"),
-            Some(TEKSTEN),
-        )
-        .unwrap_err();
-        assert!(e.contains("not in the text layer"), "{e}");
-        // An unknown key in a part is refused, not left aside.
-        let e = fout(
-            &DELEN.replace("{id: inleiding,", "{id: inleiding, plaats: x,"),
-            "",
-        );
-        assert!(e.contains("unknown field `plaats`"), "{e}");
+        assert!(e.contains("one output"), "{e}");
     }
 
     #[test]
-    fn an_annex_takes_its_rows_from_a_key_and_every_text_from_the_text_layer() {
-        let bijlage = "\n      - {id: berekening, plek: bijlage, bron: {bijlage: {labels: per_deel, rijen: regels, groep: deel, bedrag: bedrag, kolommen: [{kop: kop_deel, tekst: cel_deel}], totaal: bedrag}}}";
-        let delen = format!("{DELEN}{bijlage}");
-        let extra = "      regels: {uitkomst: regels}";
-        let teksten = format!(
-            "{TEKSTEN}bijlagen:\n  per_deel: {{kop_deel: Deel, cel_deel: '{{deel}}', groep: '{{deel}}', totaal: Totaal}}\n"
-        );
-        let met = spec(&delen, "").replace(
-            "      deel_a: {keten: a}\n",
-            &format!("{extra}\n      deel_a: {{keten: a}}\n"),
-        );
-        let s = lees_met_laag(&met, Some(&teksten)).unwrap();
+    fn a_message_about_a_submission_says_what_makes_it_go() {
+        let t = "templates:\n  - {id: o, indiening: 'w#1', titel: O, delen: []}\n";
+        assert!(lees(Some(t), None).unwrap_err().contains("volgt_uit"));
+        let t = "templates:\n  - {id: o, indiening: 'w#1', volgt_uit: x, titel: O, delen: []}\n";
+        assert!(lees(Some(t), None).is_ok());
+        let t = "templates:\n  - {id: o, besluit: 'w#1', volgt_uit: x, titel: O, delen: []}\n";
+        assert!(lees(Some(t), None).unwrap_err().contains("volgt_uit"));
+    }
+
+    #[test]
+    fn a_fact_of_sending_names_regulation_article_and_fact() {
+        let e = lees(Some("verzending: {feit: 'w#1'}\n"), None).unwrap_err();
+        assert!(e.contains("fact of sending"), "{e}");
+        assert!(lees(Some("verzending: {feit: 'w#1#f'}\n"), None).is_ok());
+    }
+
+    #[test]
+    fn keys_are_names_in_braces() {
         assert_eq!(
-            s.berichtsoorten[0]["delen"][7]["bron"]["bijlage"]["labels"],
-            "per_deel"
+            sleutels_in("{a} en {b_2}, maar {niet een} of {"),
+            BTreeSet::from(["a".to_string(), "b_2".to_string()])
         );
-        // A text of the annex the text layer has not, and a row key without a source, are refused.
-        let e = lees_met_laag(
-            &met,
-            Some(&teksten.replace("totaal: Totaal", "eind: Totaal")),
-        )
-        .unwrap_err();
-        assert!(e.contains("names the text 'totaal'"), "{e}");
-        let e = lees_met_laag(&met.replace(extra, ""), Some(&teksten)).unwrap_err();
-        assert!(e.contains("reads 'regels', a key without a source"), "{e}");
-        // Rows the spec builds from keys: each key needs a source too.
-        let uit = met.replace(
-            "rijen: regels",
-            "rijen: [{als: toekenning, velden: {deel: jaar, bedrag: bedrag}}]",
-        );
-        lees_met_laag(&uit, Some(&teksten)).unwrap();
-        let e = lees_met_laag(&uit.replace("deel: jaar", "deel: onbekend"), Some(&teksten))
-            .unwrap_err();
-        assert!(e.contains("'onbekend', a key without a source"), "{e}");
     }
 
     #[test]
-    fn sending_names_a_fact_and_passes_on_as_written() {
-        let met = format!(
-            "verzending: {{feit: 'w#2#bericht_verzonden', doorsturen: 'w#2#bericht_doorgestuurd'}}\n{}",
-            spec(DELEN, "")
-        );
-        let s = lees_met_laag(&met, Some(TEKSTEN)).unwrap();
-        assert_eq!(
-            s.verzending.as_ref().unwrap()["feit"],
-            "w#2#bericht_verzonden"
-        );
-        let e = lees_met_laag(
-            &met.replace("w#2#bericht_verzonden", "bericht_verzonden"),
-            Some(TEKSTEN),
-        )
-        .unwrap_err();
-        assert!(e.contains("is no <regulation>#<article>#<fact>"), "{e}");
-    }
-
-    #[test]
-    fn the_keys_of_a_text_are_its_names_in_braces() {
-        assert_eq!(
-            sleutels_in("Op {dag} {bedrag}, niet {een zin} of {}."),
-            BTreeSet::from(["dag".to_string(), "bedrag".to_string()])
-        );
+    fn a_refused_spec_keeps_its_house_style_and_says_why() {
+        let s = lees(Some(TEMPLATE), Some("herroeping: {h: Herroepen}")).unwrap();
+        let g = s.geweigerd(vec!["waarom".into()]);
+        assert!(g.is_empty());
+        assert_eq!(g.weigering, ["waarom"]);
+        assert_eq!(g.herroepingswoorden()["h"], "Herroepen");
     }
 }

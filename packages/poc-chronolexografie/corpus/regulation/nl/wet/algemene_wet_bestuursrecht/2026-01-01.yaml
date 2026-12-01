@@ -129,8 +129,8 @@ articles:
       andere voorziening, kan worden volstaan met kennisgeving van het
       toegankelijk worden van het bericht in de eerste voorziening.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel2:10
-    # Niet uitvoerbaar gemodelleerd. De berichtlaag noemt dit artikel bij het
-    # kanaal portaal: een bericht in een portaal gaat met een kennisgeving.
+    # Niet uitvoerbaar gemodelleerd: een bericht in een portaal gaat met een
+    # kennisgeving. Het uitvoeringsbeleid van de poc zendt op papier.
 
   - number: '3:41'
     text: |-
@@ -219,9 +219,6 @@ articles:
       # buiten de cel, zijn het rechtsmiddel, door wie en bij welk orgaan
       # `null`.
       #
-      # `bezwaar_of_beroep_vermelden_indien_open` blijft voor de berichtlaag
-      # tot die vervalt.
-      #
       # Eigen keuze: de hook vuurt op de beschikking, zoals artikel 3:46. Het
       # artikel gaat over elk besluit; een ander besluit is niet gemodelleerd.
       # De hook vuurt bij de bekendmaking (stage `BEKENDMAKING`), want daar
@@ -261,8 +258,6 @@ articles:
               parameters:
                 bekendmaking_datum: $bekendmaking_datum
         output:
-          - name: bezwaar_of_beroep_vermelden_indien_open
-            type: boolean
           - name: rechtsmiddel
             type: string
             nullable: true
@@ -324,8 +319,6 @@ articles:
               default: null
           - output: termijn_einddatum
             value: $einde_termijn
-          - output: bezwaar_of_beroep_vermelden_indien_open
-            value: true
 
   - number: '3:46'
     text: |-
@@ -357,10 +350,11 @@ articles:
       overeenkomstige toepassing.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:47
     machine_readable:
-      # Lid 1: de motivering wordt bij de bekendmaking vermeld. Lid 2: het
-      # wettelijk voorschrift waarop het besluit berust "zo mogelijk"; dat
-      # voorbehoud staat in de naam van de `output`, zodat zij niet leest als
-      # een eis zonder uitzondering. Lid 3 en 4 (spoed) zijn niet gemodelleerd:
+      # Lid 1: de motivering wordt bij de bekendmaking vermeld; haar inhoud
+      # is de keten van het besluit, die het template toont (RFC-059). Lid 2:
+      # het wettelijk voorschrift waarop het besluit berust, het artikel van
+      # het besluit. "Zo mogelijk": zonder besluit is de `output` `null`.
+      # Lid 3 en 4 (spoed) zijn niet gemodelleerd:
       # de `output` van lid 1 houdt geen rekening met uitstel van een week.
       # Eigen keuze, als bij 3:45: de hook vuurt op de beschikking, bij de
       # bekendmaking.
@@ -379,8 +373,6 @@ articles:
         output:
           - name: motivering_vermelden
             type: boolean
-          - name: wettelijk_voorschrift_zo_mogelijk_vermelden
-            type: boolean
           # Lid 2: het artikel waarop het besluit is genomen.
           - name: wettelijk_voorschrift
             type: string
@@ -389,8 +381,6 @@ articles:
           - output: wettelijk_voorschrift
             value: $besluit.basis
           - output: motivering_vermelden
-            value: true
-          - output: wettelijk_voorschrift_zo_mogelijk_vermelden
             value: true
 
   - number: '4:2'
@@ -2136,8 +2126,6 @@ articles:
       # niet. Of in mandaat besloten wordt, zegt een mandaatbesluit van het
       # bestuursorgaan; dat vult het open begrip `mandaatgever` (RFC-059).
       # Zonder mandaatbesluit is de `output` `namens_bestuursorgaan` `null`.
-      # `mandaatgever_vermelden_indien_mandaat` blijft voor de berichtlaag
-      # tot die vervalt.
       # Eigen keuze, als bij 3:45: de hook vuurt op de beschikking, bij de
       # bekendmaking.
       hooks:
@@ -2154,14 +2142,10 @@ articles:
             genomen, zoals een mandaatbesluit dat vastlegt.
       execution:
         output:
-          - name: mandaatgever_vermelden_indien_mandaat
-            type: boolean
           - name: namens_bestuursorgaan
             type: string
             nullable: true
             description: Namens welk bestuursorgaan het besluit is genomen.
         actions:
-          - output: mandaatgever_vermelden_indien_mandaat
-            value: true
           - output: namens_bestuursorgaan
             value: $mandaatgever

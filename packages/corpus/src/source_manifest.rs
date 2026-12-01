@@ -25,11 +25,9 @@ use serde::Deserialize;
 /// list of files: the layers of a UI spec, such as a generic layer and the
 /// layer of one executor that builds on it. The source then holds them as
 /// one file of several YAML documents, in the order of the list.
-/// `berichten` and `berichtteksten` name the message spec beside it and the
-/// text layer of the authority, held at the root as [`BERICHTEN`] and
-/// [`BERICHTTEKSTEN`] (poc-chronolexografie, `src/berichten.rs`);
-/// `berichtlaag` the message layer that says per pattern what in the law
-/// requires each part, held as [`BERICHTLAAG`] (`src/berichtlaag.rs`).
+/// `berichten` and `berichtteksten` name the templates of the messages and
+/// the house style of the authority, held at the root as [`BERICHTEN`] and
+/// [`BERICHTTEKSTEN`] (poc-chronolexografie, `src/berichten.rs`).
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
@@ -42,8 +40,6 @@ pub struct Manifest {
     pub berichten: Option<String>,
     #[serde(default)]
     pub berichtteksten: Option<String>,
-    #[serde(default)]
-    pub berichtlaag: Option<String>,
 }
 
 /// `ui_spec` as a list: one file, or a list of them.
@@ -63,12 +59,10 @@ fn een_of_meer<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D:
 
 /// Where the source holds the file `ui_spec` of a manifest names.
 pub const UI_SPEC: &str = "ui_spec.yaml";
-/// Where the source holds the message spec (`berichten`).
+/// Where the source holds the templates (`berichten`).
 pub const BERICHTEN: &str = "berichten.yaml";
-/// Where the source holds the text layer of the authority (`berichtteksten`).
+/// Where the source holds the house style of the authority (`berichtteksten`).
 pub const BERICHTTEKSTEN: &str = "berichtteksten.yaml";
-/// Where the source holds the message layer (`berichtlaag`).
-pub const BERICHTLAAG: &str = "berichtlaag.yaml";
 
 impl Manifest {
     /// The single files the manifest names beside its directories: per file
@@ -77,9 +71,8 @@ impl Manifest {
     fn losse_bestanden(&self) -> Vec<(&'static str, &'static str, &String)> {
         let lagen = self.ui_spec.iter().map(|p| ("UI spec", UI_SPEC, p));
         let rest = [
-            ("message spec", BERICHTEN, &self.berichten),
-            ("text layer", BERICHTTEKSTEN, &self.berichtteksten),
-            ("message layer", BERICHTLAAG, &self.berichtlaag),
+            ("templates", BERICHTEN, &self.berichten),
+            ("house style", BERICHTTEKSTEN, &self.berichtteksten),
         ]
         .into_iter()
         .filter_map(|(wat, waar, pad)| pad.as_ref().map(|p| (wat, waar, p)));
@@ -575,8 +568,8 @@ mod tests {
                  berichten: werk/berichten.yaml\nberichtteksten: werk/teksten.yaml\n",
             ),
             ("werk/m/casussen/k.yaml", "cel: c"),
-            ("werk/berichten.yaml", "berichtsoorten: []"),
-            ("werk/teksten.yaml", "sjablonen: []"),
+            ("werk/berichten.yaml", "templates: []"),
+            ("werk/teksten.yaml", "afzender: {}"),
         ];
         for (pad, tekst) in files {
             let pad = dir.join(pad);
@@ -586,12 +579,12 @@ mod tests {
         let bestanden = lokaal(&dir.join("werk/m/bron.yaml"));
         std::fs::remove_dir_all(&dir).unwrap();
         let bestanden = bestanden.unwrap();
-        assert_eq!(bestanden[BERICHTEN], "berichtsoorten: []");
-        assert_eq!(bestanden[BERICHTTEKSTEN], "sjablonen: []");
+        assert_eq!(bestanden[BERICHTEN], "templates: []");
+        assert_eq!(bestanden[BERICHTTEKSTEN], "afzender: {}");
         let e = Manifest::lees("directories: {a: b}\nberichten: b/x.yaml", "m").unwrap_err();
-        assert!(e.contains("the message spec 'b/x.yaml' lies in 'b'"), "{e}");
+        assert!(e.contains("the templates 'b/x.yaml' lies in 'b'"), "{e}");
         let e = Manifest::lees("directories: {a: b}\nberichtteksten: t.txt", "m").unwrap_err();
-        assert!(e.contains("the text layer 't.txt' is no YAML file"), "{e}");
+        assert!(e.contains("the house style 't.txt' is no YAML file"), "{e}");
     }
 
     #[test]

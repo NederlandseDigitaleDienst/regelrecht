@@ -1,7 +1,7 @@
 //! The messages to the citizen, on the parking card of Wilgendaal: the forms
-//! carry the message spec (`berichten.yaml`) and the text layer of the
+//! carry the templates (`berichten.yaml`) and the house style of the
 //! municipality (`berichtteksten.yaml`), and every record a message follows
-//! from is bound to exactly one kind of message: the acknowledgement of the
+//! from is bound to exactly one template: the acknowledgement of the
 //! application, the invitation to complete it (Awb 4:5), the decision as a
 //! grant and as a refusal, and the decision on the objection. Each kind
 //! names the outcomes and fields its keys read, and each record has them.
@@ -9,7 +9,7 @@
 //! With `BERICHT_UIT` set, the test writes per record what a screen makes
 //! the message from as JSON in a directory of that name, for an export.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
 
@@ -52,51 +52,69 @@ async fn keep(app: &Router, naam: &str, record: &Value, uitkomsten: Option<&Valu
     }
 }
 
-/// The kind of message `record` gets in `spec`, as the screen finds it: by
-/// role, article and, for a fact, the fact.
+/// The template of `record` in `spec`, as the screen finds it: for a
+/// decision by its article, for a submission by the article that establishes
+/// it, for a fact by the fact.
 fn soort<'s>(spec: &'s Value, record: &Value, rol: &str) -> Vec<&'s Value> {
-    let feit = record["fact"]
-        .as_str()
-        .map(|f| format!("{}#{f}", record["basis"].as_str().unwrap()));
-    spec["berichtsoorten"]
+    let basis = record["basis"].as_str().unwrap();
+    let feit = record["fact"].as_str().map(|f| format!("{basis}#{f}"));
+    spec["templates"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|s| {
-            let v = &s["vastlegging"];
-            v["rol"] == rol
-                && v["artikel"] == record["basis"]
-                && (rol != "vastlegging" || v["feit"].as_str() == feit.as_deref())
+        .filter(|t| match rol {
+            "besluit" => t["besluit"] == basis,
+            "indiening" => t["indiening"] == basis,
+            _ => t["feit"].as_str() == feit.as_deref(),
         })
         .collect()
 }
 
-/// Every key of `soort` that reads an outcome or a field of the record has
-/// it there (or in `extra`, the submission it answers or what it gives):
-/// a key the spec binds is a key the record fills.
-fn bronnen_aanwezig(soort: &Value, record: &Value, extra: &[&Value]) {
-    for (naam, bron) in soort["sleutels"].as_object().unwrap() {
-        let (waar, veld) = if let Some(u) = bron["uitkomst"].as_str() {
-            ("outputs", u)
-        } else if let Some(v) = bron["veld"].as_str() {
-            ("fields", v)
-        } else {
-            continue;
+/// The names `{naam}` in `tekst`.
+fn sleutels(tekst: &str) -> Vec<String> {
+    tekst
+        .split('{')
+        .skip(1)
+        .filter_map(|r| r.split_once('}').map(|(n, _)| n.to_string()))
+        .collect()
+}
+
+/// Every output a part of `template` shows or names in its words is in the
+/// record (its outputs or fields) or in `extra` (the submission it answers,
+/// or what it gives): a place the template has is a value the record fills.
+fn bronnen_aanwezig(template: &Value, record: &Value, extra: &[&Value]) {
+    for deel in template["delen"].as_array().unwrap() {
+        let mut namen: Vec<String> = match &deel["toont"] {
+            Value::String(n) => vec![n.clone()],
+            Value::Array(a) => a.iter().map(|n| n.as_str().unwrap().to_string()).collect(),
+            other => panic!("toont {other}"),
         };
-        let heeft = record[waar].get(veld).is_some()
-            || extra
-                .iter()
-                .any(|e| e[waar].get(veld).is_some() || e.get(veld).is_some());
-        assert!(
-            heeft,
-            "{}: the key '{naam}' reads {waar}.{veld}, which the record has not",
-            soort["id"]
-        );
+        match &deel["tekst"] {
+            Value::String(t) => namen.extend(sleutels(t)),
+            Value::Object(m) => {
+                for t in m.values() {
+                    namen.extend(sleutels(t.as_str().unwrap()));
+                }
+            }
+            _ => {}
+        }
+        for naam in namen {
+            let heeft = |v: &Value| {
+                v["outputs"].get(&naam).is_some()
+                    || v["fields"].get(&naam).is_some()
+                    || v.get(&naam).is_some()
+            };
+            assert!(
+                heeft(record) || extra.iter().any(|e| heeft(e)),
+                "{}: the template names '{naam}', which the record has not",
+                template["id"]
+            );
+        }
     }
 }
 
 #[tokio::test]
-async fn the_forms_carry_the_message_spec_with_the_text_layer() {
+async fn the_forms_carry_the_templates_with_the_house_style() {
     let app = server().await;
     let (status, forms) = citizen(&app, "anna", ANNA)
         .await
@@ -104,7 +122,7 @@ async fn the_forms_carry_the_message_spec_with_the_text_layer() {
         .await;
     assert_eq!(status, StatusCode::OK, "{forms}");
     let spec = &forms["berichten"];
-    let ids: Vec<&str> = spec["berichtsoorten"]
+    let ids: Vec<&str> = spec["templates"]
         .as_array()
         .unwrap()
         .iter()
@@ -114,45 +132,22 @@ async fn the_forms_carry_the_message_spec_with_the_text_layer() {
         ids,
         [
             "beschikking",
+            "duplicaat",
+            "bedrijfsparkeervergunning",
+            "beslissing_op_bezwaar",
             "ontvangstbevestiging",
-            "herstelverzoek",
-            "beslissing_op_bezwaar"
+            "herstelverzoek"
         ]
     );
-    // Every paragraph of every template stands in a part: nothing to report.
-    assert!(spec.get("meldingen").is_none(), "{}", spec["meldingen"]);
-    // What requires each part comes from the message layer, as a reference
-    // into the law; a part that is structure says why it is there.
-    let beschikking = &spec["berichtsoorten"][0]["delen"];
-    let deel = |plek: &str| {
-        beschikking
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|d| d["plek"] == plek)
-            .unwrap()
-            .clone()
-    };
-    assert_eq!(
-        deel("motivering")["vereist_door"],
-        "algemene_wet_bestuursrecht#3:47"
-    );
-    assert_eq!(deel("rechtsmiddelen")["vereist_als"], "rechtsmiddel_open");
-    assert!(deel("dictum").get("vereist_door").is_none());
-    assert!(deel("dictum")["volgt_uit"].is_string());
-    // A decision without a kind of its own gets the default of its legal
-    // character, and the channels name their articles.
-    assert_eq!(
-        spec["standaardsoorten"]["BESCHIKKING"]["patroon"],
-        "beschikking"
-    );
-    assert_eq!(
-        spec["kanalen"]["papier"],
-        json!(["algemene_wet_bestuursrecht#3:41"])
-    );
-    let sjablonen = spec["tekstlaag"]["sjablonen"].as_array().unwrap();
-    assert_eq!(sjablonen.len(), 4);
-    // The letter element of before is gone from the forms.
+    // The house style holds no legal phrase and no mandate: the law gives those.
+    let huisstijl = spec["tekstlaag"].to_string();
+    assert!(!huisstijl.contains("zes weken"), "{huisstijl}");
+    assert!(spec["tekstlaag"]["afzender"].get("in_mandaat").is_none());
+    assert_eq!(spec["tekstlaag"]["kanalen"]["papier"], "Op papier");
+    // The message layer and the default message of before are gone.
+    for weg in ["berichtsoorten", "standaardsoorten", "kanalen", "meldingen"] {
+        assert!(spec.get(weg).is_none(), "{weg}");
+    }
     assert!(forms.get("brieven").is_none());
     // Per form what the law says of each output: a message writes an amount or a date by it.
     let besluit = forms["indieningen"][BABW]["besluit"].as_str().unwrap();
@@ -179,14 +174,9 @@ async fn each_record_a_message_follows_from_has_one_kind_and_what_its_keys_read(
     assert_eq!(s.len(), 1);
     assert_eq!(s[0]["id"], "ontvangstbevestiging");
     bronnen_aanwezig(s[0], &aanvraag, &[&json!({ "outputs": uitkomsten })]);
-    for (naam, bron) in s[0]["sleutels"].as_object().unwrap() {
-        if let Some(n) = bron["indiening"].as_str() {
-            assert!(
-                uitkomsten.get(n).is_some(),
-                "'{naam}' reads '{n}', which the submission does not give: {uitkomsten}"
-            );
-        }
-    }
+    // The policy of the municipality sends it: the law asks none in a portal.
+    let volgt_uit = s[0]["volgt_uit"].as_str().unwrap();
+    assert_eq!(uitkomsten[volgt_uit], json!(true), "{uitkomsten}");
     keep(&app, "ontvangstbevestiging", &aanvraag, Some(&uitkomsten)).await;
 
     // The municipality asks to complete it (Awb 4:5): a fact about the application.
@@ -240,7 +230,8 @@ async fn each_record_a_message_follows_from_has_one_kind_and_what_its_keys_read(
     );
     let s = soort(&spec, &besluit, "besluit");
     assert_eq!(s.len(), 1);
-    assert_eq!(s[0]["vastlegging"]["rechtskarakter"], besluit["kind"]);
+    // The decision carries what the hooks on its announcement give.
+    assert_eq!(besluit["outputs"]["rechtsmiddel"], json!("BEZWAAR"));
     bronnen_aanwezig(s[0], &besluit, &[&aanvraag]);
     keep(&app, "toekenning", &besluit, None).await;
 
@@ -283,7 +274,7 @@ async fn each_record_a_message_follows_from_has_one_kind_and_what_its_keys_read(
     let s = soort(&spec, &beslissing, "besluit");
     assert_eq!(s.len(), 1);
     assert_eq!(s[0]["id"], "beslissing_op_bezwaar");
-    assert_eq!(s[0]["vastlegging"]["rechtskarakter"], beslissing["kind"]);
+    assert_eq!(beslissing["outputs"]["rechtsmiddel"], json!("BEROEP"));
     bronnen_aanwezig(s[0], &beslissing, &[&bezwaar]);
     assert_eq!(
         beslissing["outputs"]["bestreden_besluit_herroepen"],

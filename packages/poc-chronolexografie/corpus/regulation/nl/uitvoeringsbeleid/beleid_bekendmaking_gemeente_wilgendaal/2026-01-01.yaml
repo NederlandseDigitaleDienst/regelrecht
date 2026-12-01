@@ -112,3 +112,34 @@ articles:
             value: papier
           - output: dag_van_bekendmaking
             value: $besluit_datum
+
+  - number: '2'
+    text: >-
+      FICTIEF. Het college bevestigt de ontvangst van een aanvraag in het
+      portaal waarin de aanvrager haar indiende.
+    url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel2:17
+    machine_readable:
+      # Artikel 2:17, eerste lid, onder a, eist geen ontvangstbevestiging
+      # van een bericht dat de verzender in hetzelfde systeem ziet staan,
+      # zoals een aanvraag in het portaal. Een bevestiging is dan een keuze
+      # van het college, en die staat hier (RFC-059). De hook vuurt op elke
+      # aanvraag; de template van de ontvangstbevestiging leest
+      # `ontvangst_bevestigen` (`volgt_uit`) en de weg uit
+      # `wijze_van_bevestiging`.
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            submission: AANVRAAG
+      execution:
+        output:
+          - name: ontvangst_bevestigen
+            type: boolean
+            description: Of het college de ontvangst van de aanvraag bevestigt.
+          - name: wijze_van_bevestiging
+            type: string
+            description: Langs welke weg het college de ontvangst bevestigt.
+        actions:
+          - output: ontvangst_bevestigen
+            value: true
+          - output: wijze_van_bevestiging
+            value: portaal

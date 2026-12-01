@@ -1,0 +1,95 @@
+---
+# De templates van de berichten van de gemeente Groningen aan de burger voor
+# deze casus (fictief), in de vorm van packages/regelhet/berichten.yaml
+# (RFC-059, packages/regelhet/BERICHTEN.md). Een besluit toont de outputs van
+# het besluit en elke output van elke hook op zijn stage BEKENDMAKING; het
+# template geeft ze een plek en woorden, en rekent niet.
+templates:
+  # Het besluit op de aanvraag om een individuele inkomenstoeslag
+  # (Participatiewet artikel 36).
+  - id: beschikking
+    naam: beschikking
+    besluit: participatiewet#36
+    titel: Besluit op uw aanvraag om een individuele inkomenstoeslag
+    onderwerp:
+      toont: individuele_inkomenstoeslag_verleend
+      tekst:
+        'true': U krijgt een individuele inkomenstoeslag
+        'false': U krijgt geen individuele inkomenstoeslag
+    geadresseerde: [naam_aanvrager, adres_aanvrager]
+    ondertekenaar: beslisser
+    kanaal: wijze_van_toezending
+    aanhef: Geachte heer of mevrouw,
+    delen:
+      - toont: individuele_inkomenstoeslag_verleend
+        nldd: nldd-box
+        kop: Ons besluit
+        tekst:
+          'true': Wij verlenen u een individuele inkomenstoeslag van {hoogte_individuele_inkomenstoeslag}.
+          'false': Wij wijzen uw aanvraag om een individuele inkomenstoeslag af.
+      - {toont: motivering_vermelden, uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
+      - {toont: wettelijk_voorschrift, nldd: nldd-list, kop: Grondslag}
+      - {toont: namens_bestuursorgaan, nldd: nldd-text, tekst: 'Namens {namens_bestuursorgaan}'}
+      - toont: rechtsmiddel
+        nldd: nldd-box
+        kop: Bent u het niet eens met dit besluit?
+        tekst:
+          BEZWAAR: >-
+            U kunt bezwaar maken. Dat kan {rechtsmiddel_door}, bij
+            {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.
+          BEROEP: >-
+            U kunt beroep instellen. Dat kan {rechtsmiddel_door}, bij
+            {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.
+    slot: Met vriendelijke groet,
+
+  # De beslissing op bezwaar (Awb 7:11), met de drie uitkomsten op één
+  # template.
+  - id: beslissing_op_bezwaar
+    naam: beslissing op bezwaar
+    besluit: algemene_wet_bestuursrecht#7:11
+    titel: Beslissing op uw bezwaar
+    onderwerp:
+      toont: bestreden_besluit_herroepen
+      tekst:
+        'true': Uw bezwaar is gegrond
+        'false': Wij herroepen ons besluit niet
+    geadresseerde: [naam_indiener, adres_indiener]
+    ondertekenaar: beslisser
+    kanaal: wijze_van_toezending
+    aanhef: Geachte heer of mevrouw,
+    delen:
+      - toont: bezwaar_ontvankelijk
+        nldd: nldd-box
+        kop: Onze beslissing
+        tekst:
+          'true': Wij hebben uw bezwaar in behandeling genomen.
+          'false': Wij verklaren uw bezwaar niet-ontvankelijk.
+      - toont: heroverweging_geeft_aanleiding
+        nldd: nldd-text
+        tekst:
+          'true': Wij hebben ons besluit opnieuw bekeken, en dat geeft aanleiding het te herzien.
+          'false': Wij hebben ons besluit opnieuw bekeken, en dat geeft geen aanleiding het te herzien.
+      - toont: bestreden_besluit_herroepen
+        nldd: nldd-text
+        tekst:
+          'true': Wij herroepen ons besluit.
+          'false': Ons besluit blijft zoals het was.
+      - {toont: nieuw_besluit, nldd: nldd-list, kop: Ons nieuwe besluit}
+      - {toont: motivering_vermelden, uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo beslissen}
+      - toont: grond_afzien_van_horen_vermelden
+        nldd: nldd-text
+        kop: Waarom wij u niet hebben gehoord
+        tekst: '{grond_afzien_van_horen_vermelden}'
+      - {toont: wettelijk_voorschrift, nldd: nldd-list, kop: Grondslag}
+      - {toont: namens_bestuursorgaan, nldd: nldd-text, tekst: 'Namens {namens_bestuursorgaan}'}
+      - toont: rechtsmiddel
+        nldd: nldd-box
+        kop: Bent u het niet eens met deze beslissing?
+        tekst:
+          BEZWAAR: >-
+            U kunt bezwaar maken. Dat kan {rechtsmiddel_door}, bij
+            {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.
+          BEROEP: >-
+            U kunt beroep instellen. Dat kan {rechtsmiddel_door}, bij
+            {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.
+    slot: Met vriendelijke groet,
