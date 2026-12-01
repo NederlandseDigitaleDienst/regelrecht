@@ -56,7 +56,8 @@ let sleutel = nieuweSleutel();
 async function verzenden() {
   const s = spec.value;
   const m = model.value;
-  if (!s?.verzending || !m) return;
+  // A message with a violation does not go out (RFC-059): the law left a value undetermined or the template has no words for it.
+  if (!s?.verzending || !m || m.schendingen.length) return;
   bezig.value = true;
   fout.value = null;
   try {
@@ -97,7 +98,7 @@ async function doorsturen() {
     <nldd-banner
       variant="critical"
       :text="`Het bericht heeft ${model.schendingen.length === 1 ? 'een fout' : `${model.schendingen.length} fouten`}`"
-      supporting-text="Toon brief laat zien welke."
+      supporting-text="Zo gaat het niet uit. Toon brief laat zien welke."
     ></nldd-banner>
     <nldd-spacer size="8"></nldd-spacer>
   </template>
@@ -106,7 +107,7 @@ async function doorsturen() {
       v-if="!laatste"
       appearance="primary"
       text="Bericht verzenden"
-      :disabled="bezig || undefined"
+      :disabled="bezig || !!model?.schendingen.length || undefined"
       @click="verzenden"
     ></nldd-button>
     <nldd-button

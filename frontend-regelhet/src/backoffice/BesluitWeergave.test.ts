@@ -116,6 +116,9 @@ describe('the decision in short', () => {
     const w = toon(false);
     const banner = w.find('nldd-banner[variant="critical"]');
     expect(banner.attributes('text')).toBe('Het bericht heeft een fout');
+    // A message with a violation does not go out.
+    const verzend = w.findAll('nldd-button').find((b) => b.attributes('text') === 'Bericht verzenden');
+    expect(verzend?.attributes('disabled')).toBe('true');
   });
 
   it('shows the letter in a sheet only when asked', async () => {

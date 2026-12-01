@@ -1,167 +1,80 @@
 # Berichten: het template
 
-Een bericht aan de burger volgt uit een **vastlegging** in de kroniek: een besluit, een indiening of een feit. Wat er in het bericht staat, komt uit die vastlegging en uit de wet. De tekst komt uit een register van het bestuursorgaan. Nergens staat een zin los van de gegevens: zo kan een besluit niet "positief beoordeeld" en "€ 0,00" zeggen terwijl de bijlage op een ander bedrag uitkomt.
+Een bericht aan de burger volgt uit het uitvoeren van de wet ([RFC-059](../../docs/src/content/rfcs/rfc-059.md)). Een bericht dat een besluit bekendmaakt, bevat de outputs van het besluit (`produces.outputs`) en elke output van elke hook die op stage `BEKENDMAKING` van dat besluit vuurt, uit de wet of uit het beleid. Wat er moet staan, zegt dus het regelwerk. Het template zegt alleen hoe het eruitziet.
 
-Vier bestanden, elk met één taak:
+Drie bestanden naast het regelwerk, elk met één taak:
 
 | bestand | wat | van wie |
 |---|---|---|
 | `ui_spec.yaml` | het formulier: welke velden, wie ze vult, wat de burger ziet | het bestuursorgaan, per proces |
-| `berichten.yaml` | **de berichtenspec**: welk bericht uit welke vastlegging volgt, en hoe het uit die vastlegging wordt opgebouwd | het bestuursorgaan, per proces |
-| `berichtteksten.yaml` | **de tekstlaag**: de standaardteksten van de berichten, met sleutels | het bestuursorgaan (een register) |
-| `awb_berichtlaag.yaml` | **de berichtlaag**: per patroon en plek wat de wet eist, als verwijzing naar een hook in het regelwerk | gedeeld, voor elk proces onder de Awb |
+| `berichten.yaml` | **de templates**: per besluit, indiening of feit de plek, het NLDD-element en de vaste woorden van elke output | het bestuursorgaan, per proces |
+| `berichtteksten.yaml` | **de huisstijl**: wie tekent, het briefhoofd, de namen van de kanalen, het woord voor een herroepen besluit | het bestuursorgaan |
 
-Het manifest (`bron.yaml`) noemt de drie laatste onder `berichten`, `berichtteksten` en `berichtlaag`. De server leest ze met `src/berichten.rs` van de poc-crate en geeft ze aan de schermen onder `berichten` in `GET /api/formulier`. Eén component toont elk bericht: `frontend-regelhet/src/gedeeld/Bericht.vue`, met de logica in `gedeeld/bericht.ts`.
+Het manifest (`bron.yaml`) noemt de laatste twee onder `berichten` en `berichtteksten`. De server leest ze met `src/berichten.rs` van de poc-crate en geeft ze aan de schermen onder `berichten` in `GET /api/formulier`. Eén component toont elk bericht: `frontend-regelhet/src/gedeeld/Bericht.vue`, met de logica in `gedeeld/bericht.ts`.
 
-## Het template
-
-Elk bericht heeft dezelfde vorm: een berichtsoort met een binding, een wettelijk skelet van delen, een tekstlaag met sleutels, een status en een kanaal.
-
-### 1. De berichtsoort en haar binding aan de vastlegging
+## Een template
 
 ```yaml
-berichtsoorten:
+templates:
   - id: beschikking
     naam: beschikking
-    patroon: beschikking            # het wettelijke skelet, zie 2
-    vastlegging:
-      rol: besluit                  # besluit | indiening | vastlegging
-      artikel: 'regelwerk#49'       # het artikel van de vastlegging
-      feit: 'regelwerk#12#feit'     # alleen bij rol: vastlegging
-      rechtskarakter: BESCHIKKING   # wat het artikel voortbrengt (produces)
-      uitkomst: kaart_verstrekt     # de uitkomst die het besluit draagt
-      stap: besluit                 # de stap in de kroniek
-    sjabloon: beschikking_kaart     # het sjabloon in de tekstlaag, zie 3
-```
-
-Het scherm zoekt bij een vastlegging de berichtsoort met dezelfde rol en hetzelfde artikel, en bij een feit hetzelfde feit. Volgen uit de besluiten van één artikel twee berichtsoorten, zoals een buitenbehandelingstelling naast de beschikking, dan zegt `vastlegging.als` onder welke voorwaarde op de vastlegging (een `uitkomst` of `veld` met een toets) deze berichtsoort geldt; de eerste die past, telt. Een besluit zonder berichtsoort krijgt de berichtsoort die de berichtlaag bij zijn rechtskarakter geeft (`standaard`), gevuld uit de wet; een andere vastlegging zonder berichtsoort krijgt geen bericht.
-
-### 2. De delen: het skelet uit de berichtlaag
-
-Een patroon zegt welke plekken een bericht heeft. De berichtlaag zegt per plek wat de wet daar eist: een artikel en de `output` van de hook in dat artikel die de eis uitdrukt (`vereist_door`), of in woorden waarom het deel er staat als geen artikel het eist (`volgt_uit`). Een eis die alleen onder een voorwaarde geldt, noemt die (`als`). De berichtlaag kent zelf geen artikel: de hook in het regelwerk is de plek waar de wettekst wordt gelezen (RFC-059). De server weigert een berichtsoort waarin een plek van haar patroon geen deel heeft, en een berichtlaag die naar een artikel of `output` verwijst die het regelwerk op de dag van de casus niet heeft.
-
-| patroon | plekken, met wat ze eist |
-|---|---|
-| `beschikking` | dictum (structuur), grondslag (Awb 3:47 lid 2, "zo mogelijk"), motivering (3:47 lid 1), ondertekening (10:10, alleen in mandaat), rechtsmiddelen (3:45, alleen als bezwaar of beroep openstaat) |
-| `beslissing_op_bezwaar` | dictum (structuur), motivering (3:47 lid 1; 7:12 lid 1 zegt hetzelfde), ondertekening (10:10, in mandaat), rechtsmiddelen (3:45, als openstaat) |
-| `buitenbehandelingstelling` | dictum (structuur), motivering (3:47 lid 1), ondertekening (10:10, in mandaat), rechtsmiddelen (3:45, als openstaat) |
-| `ontvangstbevestiging` | dictum (structuur: 2:17 eist een bevestiging, niet haar inhoud) |
-| `herstelverzoek` | dictum en specificatie (structuur: 4:5 eist de gelegenheid tot aanvullen, niet de inhoud van het verzoek) |
-| `mededeling` | geen |
-
-Artikel 1:3 definieert wat een besluit is en eist geen dictum. Artikel 10:10 eist geen ondertekening: alleen dat een besluit in mandaat vermeldt namens welk bestuursorgaan het is genomen.
-
-Per deel:
-
-```yaml
-    delen:
-      - id: dictum
-        plek: dictum               # de plek, en daarmee de volgorde
-        bron: {tekst: [Ons besluit]}
-        als: toekenning            # alleen als deze sleutel waar is
-        nldd: nldd-box             # het element van het design system
-        titel: Uw kaart            # een kop, als het sjabloon er geen geeft
-```
-
-- **`plek`** is een van `kop`, `inleiding`, `dictum`, `grondslag`, `motivering`, `onderbouwing`, `specificatie`, `mededeling`, `ondertekening`, `rechtsmiddelen`, `bijlage`. De plek bepaalt de **volgorde**: een bericht toont zijn delen altijd in deze volgorde, in welke volgorde de spec ze ook noemt.
-- **`bron`** zegt waar de inhoud vandaan komt; meer dan één mag:
-  - `tekst`: alinea's van het sjabloon, op kop (`''` voor de alinea's zonder kop) of op positie (een getal);
-  - `regels`: velden van de vastlegging of van het stuk waarop zij antwoordt, met hun waarde;
-  - `tabel`: een specificatie, met `rijen` (sleutels met een bedrag) en een `totaal`;
-  - `bijlage`: een tabel in kolommen, zie hieronder;
-  - `wet`: wat de wet geeft: `grondslag` (het artikel van het besluit), `keten` (de artikelen die het besluit toepaste), `rechtsmiddelen` (wat de server uit de wet afleidt dat tegen het besluit openstaat, `Stand.rechtsmiddelen`, in de zin uit de tekstlaag `rechtsmiddelen`) of `ondertekening` (de afzender, onder mandaat met "namens deze", Awb 10:10).
-- **`nldd`** is een van `nldd-rich-text`, `nldd-box`, `nldd-table`, `nldd-list`, `nldd-identity`, `nldd-text`. Een element dat het scherm niet kent, weigert de server.
-
-Een deel dat de wet eist en leeg blijft, staat in het bericht als **"Dit onderdeel ontbreekt"**, met het artikel erbij.
-
-**Een bijlage in kolommen.** Een deel met `bron.bijlage` toont rijen in kolommen, zoals een berekening per post. De rijen komen uit het model: een sleutel waarvan de waarde rijen zijn, of rijen die de spec uit sleutels bouwt (`velden`, eventueel onder `als`). Elke kop en elke cel komt uit de tekstlaag (`bijlagen.<labels>`), met de velden van een rij tussen accolades; de spec noemt alleen velden en tekstsleutels.
-
-```yaml
-      - id: berekening
-        plek: bijlage
-        bron:
-          bijlage:
-            labels: per_post          # de teksten in de tekstlaag, onder bijlagen
-            rijen: posten             # een sleutel met de rijen uit het model
-            groep: soort              # een blok per waarde van dit veld, met de tekst 'groep' als kop
-            bedrag: bedrag            # het bedrag van een rij; zonder dit veld geen sommen
-            bedragen: [per_eenheid, bedrag]   # velden die in eurocent staan
-            kolommen:
-              - {kop: kop_post, tekst: cel_post}
-              - {kop: kop_aantal, tekst: cel_aantal, onder: cel_deel, onder_als: {veld: deel, groter_dan: 1}}
-            totaal: modeltotaal       # de sleutel waarvan de waarde het totaal is
-```
-
-Een bijlage rekent niet. Elk bedrag per rij komt uit het model; de som per blok is de som van zijn rijen (met de tekst `samen`), en het totaal is de waarde van `totaal`. Een bijlage staat in de brief na de ondertekening, en geprint op een eigen blad.
-
-### 3. De tekstlaag en de sleutels
-
-In de berichtenspec staat geen zin. De tekst staat in de tekstlaag, een register van het bestuursorgaan:
-
-```yaml
-afzender:
-  organisatie: Het college van burgemeester en wethouders van de gemeente Wilgendaal
-  in_mandaat: false
-  namens: namens deze,          # bij mandaat (Awb 10:10)
-  rollen: {beslisser: het college van burgemeester en wethouders}
-zinnen:
-  bezwaarzin: ', dus uiterlijk op {bezwaardag}'
-sjablonen:
-  - id: beschikking_kaart
-    ondertekenaar: beslisser
-    betreft_bij: {toekenning: U krijgt een kaart, afwijzing: U krijgt geen kaart}
+    besluit: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+    titel: Besluit op uw aanvraag om een gehandicaptenparkeerkaart
+    onderwerp:                          # een zin per waarde van een output
+      toont: gehandicaptenparkeerkaart_verstrekt
+      tekst: {'true': U krijgt een gehandicaptenparkeerkaart, 'false': U krijgt geen gehandicaptenparkeerkaart}
+    geadresseerde: [naam_aanvrager, adres_aanvrager]
+    ondertekenaar: beslisser            # een rol uit de huisstijl
+    kanaal: wijze_van_toezending        # de output die de weg noemt (Awb 3:41, gevuld door het beleid)
     aanhef: Geachte heer of mevrouw,
-    alineas:
-      - tekst: Op {aanvraagdag} vroeg u een kaart aan.
-      - {kop: Ons besluit, als: toekenning, tekst: 'Wij verstrekken u een kaart, geldig tot en met {geldig_tot}.'}
+    delen:
+      - toont: gehandicaptenparkeerkaart_verstrekt
+        nldd: nldd-box
+        kop: Ons besluit
+        tekst:
+          'true': Wij verstrekken u een gehandicaptenparkeerkaart. De kaart is geldig tot en met {kaart_geldig_tot}.
+          'false': Wij wijzen uw aanvraag om een gehandicaptenparkeerkaart af.
+      - {toont: motivering_vermelden, uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
+      - {toont: wettelijk_voorschrift, nldd: nldd-list, kop: Grondslag}
+      - {toont: namens_bestuursorgaan, nldd: nldd-text, tekst: 'Namens {namens_bestuursorgaan}'}
+      - toont: rechtsmiddel
+        nldd: nldd-box
+        kop: Bent u het niet eens met dit besluit?
+        tekst:
+          BEZWAAR: U kunt bezwaar maken. Dat kan {rechtsmiddel_door}, bij {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.
+          BEROEP: U kunt beroep instellen. Dat kan {rechtsmiddel_door}, bij {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.
     slot: Met vriendelijke groet,
 ```
 
-Een sleutel (`{aanvraagdag}`) of voorwaarde (`als: toekenning`) in de tekst krijgt in de berichtenspec zijn bron. Een sleutel zonder toets mag ook als voorwaarde dienen: de alinea staat dan als hij een waarde heeft.
+- **De binding.** Een template hoort bij precies één vastlegging: het besluit van een artikel (`besluit`), de indiening die een artikel vestigt (`indiening`) of een feit dat een artikel eist (`feit`). Een vastlegging zonder template krijgt geen bericht; er is geen standaardbericht om op terug te vallen.
+- **De delen** staan in de volgorde van de brief. Een deel toont een output (`toont`), of een paar als lijst, met een NLDD-element: `nldd-rich-text`, `nldd-box`, `nldd-list`, `nldd-table` (voor een output die een lijst van rijen is) of `nldd-text`.
+- **De woorden.** `tekst` is één zin, of een zin per waarde van de output. Tussen accolades staat een output of een veld van de vastlegging; het scherm schrijft een datum, een bedrag of een artikel uit. Het template rekent niet en kent geen artikel. "Binnen zes weken" staat er niet in: de dag komt uit artikel 3:45.
+- **Een output die `null` is**, laat zijn deel weg: zonder mandaatbesluit geeft artikel 10:10 `null`, en staat er geen "Namens". Een lege zin bij een waarde laat het deel ook weg.
+- **De motivering.** `uit: keten` toont de keten van het besluit uit de trace van de engine: per ingevuld begrip de waarde, en wie het invulde (het beleid met zijn artikel, of het bestuursorgaan zelf). Een concept van een taalmodel (`src/vlam.rs`) stelt de medewerker alleen iets voor; het vult nooit een deel.
 
-```yaml
-    sleutels:
-      toekenning: {uitkomst: kaart_verstrekt, is: true}      # een voorwaarde
-      aanvraagdag: {veld: dagtekening, vorm: datum}          # een waarde
-      bedrag: {uitkomst: vastgesteld_bedrag, vorm: bedrag}
-      totaal: {keten: subsidiebedrag_totaal}                 # een uitkomst uit de keten van het besluit
-      beslisdag: {indiening: redelijke_beslistermijn_einddatum, vorm: datum}
-      bezwaarzin: {zin: bezwaarzin}                          # een zin uit de tekstlaag
-```
+## Een bericht dat niet bij een besluit hoort
 
-De bronnen: `uitkomst` (van de vastlegging), `veld` (van de vastlegging of het stuk waarop zij antwoordt, het dichtstbijzijnde eerst; met `eigen: true` alleen van de vastlegging zelf, zoals de motivering van een beslissing op bezwaar, die niet die van het bestreden besluit is), `keten` (een uitkomst in de keten van het besluit, uit `waarom`), `indiening` (wat een indiening onder haar eigen artikel geeft), `record` (`recorded_on`, `id`, `kenmerk`), `label` (de naam van een veld in de UI-beschrijving), `afzender` (uit de tekstlaag) en `zin` (een zin uit de tekstlaag, die alleen staat als al haar sleutels een waarde hebben). Met een toets (`is`, `gelijk`, `groter_dan`, `gevuld`, `niet_gevuld`) wordt een sleutel een voorwaarde; `alle`, `een_van` en `niet` combineren voorwaarden. `vorm` zegt hoe een waarde wordt geschreven: `bedrag` (eurocent als euro), `datum`, `getal` of `tekst`.
+Een bericht bij een indiening of een feit eist de wet niet, dus het volgt uit het beleid.
 
-**Het briefhoofd.** De tekstlaag geeft onder `briefhoofd` de tekst in het lint bovenaan (`lint`, anders de naam van de afzender), het `retouradres` boven het adresblok en de regels van de `voettekst`. Het lint is een neutrale balk met tekst: het design system levert geen beeldmerk voor een andere afzender dan de Rijksoverheid, en een logo van een echte organisatie komt niet in deze repository. Rechts staat de kenmerkkolom: datum, onze referentie, uw brief van (de dag van het stuk waarop het bericht antwoordt), betreft, het kanaal en de bijlage. Geprint is het bericht een brief op papier van 210 bij 297 mm met "Blad x van y" onderaan elk blad; een concept draagt een stempel.
+- **De ontvangstbevestiging.** Artikel 2:17, eerste lid, onder a, eist in een portaal geen bevestiging. Het beleid van Wilgendaal kiest er wel een, met een hook op elke aanvraag die `ontvangst_bevestigen` geeft. Het template noemt die output onder `volgt_uit`, en het bericht gaat alleen als zij `true` is.
+- **Het herstelverzoek.** Artikel 4:5 eist geen brief maar de gelegenheid om aan te vullen, binnen een termijn van het bestuursorgaan. Artikel 12 van het beleid legt het verzoek vast als feit, met wat ontbreekt en tot welke dag; het template toont die twee.
 
-### 4. Status en kanaal
+## De controle
 
-```yaml
-    status:
-      bekendgemaakt: {veld: bekendmaking_datum, gevuld: true}
-    kanaal: {vast: portaal}
-    # of: kanaal: {sleutel: kanaal, waarden: {portaal: portaal, papier: papier}}
-```
+De server controleert de templates bij het laden van een bron tegen de wet van de casus op haar speeldatum, en `just regelhet-check` doet hetzelfde (`controleer` in `src/berichten.rs`). Voor elk besluit waarvan de procedure een stage `BEKENDMAKING` heeft, weigert zij:
 
-- **Status**: *concept* (een voorvertoning: niets vastgelegd), *vastgesteld* (de vastlegging staat in de kroniek), *bekendgemaakt* (de voorwaarde onder `status.bekendgemaakt` geldt).
-- **Kanaal**: een van de kanalen van de berichtlaag, met de artikelen die erover gaan: `email` (Awb 2:8), `portaal` met een kennisgeving (2:8 en 2:10) of `papier` (3:41). De naam van het kanaal in het bericht komt uit de tekstlaag (`kanalen`). Een kanaal dat uit een sleutel moet komen en daar niet uit volgt, is een schending.
+- een besluit zonder template;
+- een output die het bericht moet tonen, zonder plek in het template;
+- een plek voor een output die het besluit en zijn hooks niet geven;
+- een besluit waarvoor geen hook een `rechtsmiddel` geeft, zodat het niet stil zonder rechtsmiddel uitgaat.
 
-### 5. Controles
+Een sleutel of veld dat niets in de wet noemt, weigert zij ook. Een geweigerde bron houdt haar casussen, maar geen vastlegging toont een bericht. CI draait de controle over elk manifest (`just regelhet-check-all`).
 
-Wat het bericht zelf moet zijn. Een schending is **zichtbaar, nooit stil**: de medewerker ziet vóór het verzenden een melding naast "Bericht verzenden" en de schending zelf boven de brief onder "Toon brief", de burger een melding dat het bericht niet in orde is. Een gat in de spec zelf, zoals een alinea die geen deel opneemt, ziet alleen de medewerker: het is geen fout van dit bericht.
+Wat alleen per vastlegging te zien is, staat in het bericht als fout: een waarde waarvoor het template geen zin heeft, of een output die de engine onbepaald liet. Het scherm van de medewerker zegt het naast "Bericht verzenden", en de burger ziet dat het bericht niet in orde is.
 
-Altijd, zonder dat de spec ze noemt:
+## Verzenden en doorsturen
 
-- **elk deel dat de wet eist, is gevuld** of staat zichtbaar als "ontbreekt";
-- **geen sleutel zonder bron**: een sleutel of voorwaarde die de spec niet bindt, weigert de server al bij het laden; komt hij toch voor, dan staat hij als `[sleutel: geen bron]` in het bericht;
-- **geen sleutel zonder waarde**: een sleutel waarvoor de vastlegging geen waarde heeft, staat als `[sleutel ontbreekt]` in het bericht;
-- **elke alinea van het sjabloon heeft een plek**: een alinea die geen deel opneemt, meldt de server bij de berichtsoort;
-- **het rechtskarakter klopt**: een besluit is van het rechtskarakter dat de binding noemt.
-
-Of de uitkomsten van het regelwerk bij elkaar passen, toetst het bericht niet. Dat doen scenario's naast het regelwerk: een verstrekte kaart vermeldt de bestuurder of de passagier, en de drie uitkomsten van de beslissing op bezwaar passen bij `bezwaar_ontvankelijk`, `heroverweging_geeft_aanleiding` en `bestreden_besluit_herroepen` ([RFC-059](https://docs.regelrecht.rijks.app/rfcs/rfc-059)).
-
-### 6. Verzenden en doorsturen
-
-Een bericht dat uitgaat is een **vastlegging**, geen weergave die steeds opnieuw wordt opgebouwd. De spec zegt onder `verzending` welk feit dat is:
+Een bericht dat uitgaat is een **vastlegging**, geen weergave die steeds opnieuw wordt opgebouwd. `berichten.yaml` zegt onder `verzending` welk feit dat is:
 
 ```yaml
 verzending:
@@ -171,19 +84,17 @@ verzending:
     bsn_aanvrager: {veld: bsn_aanvrager}   # over wie het gaat: zo staat het in haar dossier
 ```
 
-- **Verzenden** legt het feit vast in de kroniek van de afzender, met de berichtsoort, de vastlegging waar het bij hoort, het kanaal, de dag en de **bevroren inhoud**: het bericht zoals de burger het leest, als tekst, met een SHA-256-hash ervan (`verzendvelden` en `bevries` in `gedeeld/bericht.ts`). Een latere wijziging van de spec, de tekstlaag of de vastlegging verandert een verzonden bericht niet: wie het verzonden bericht toont, leest het uit het feit en bouwt het niet opnieuw op. Een nieuw bericht vervangt het vorige met een verwijzing (`vervangt`); niets wordt overschreven.
-- De **dag van verzending** is de dag van bekendmaking (Awb 3:41): een feit, geen invoerveld. De burger ziet het bericht onder "Mijn berichten" in haar dossier, uit dat feit; de medewerker ziet boven het besluit de verzonden versie, met de dag en de hash.
-- **Doorsturen** is een feit van hetzelfde artikel, met dezelfde parameters als de ontvangst bij de andere cel (zoals de rechtbank). De kern levert het af zoals elk feit tussen cellen: de ontvanger legt de ontvangst in haar eigen kroniek vast. Van twee feiten met dezelfde parameters is het eerstgenoemde in `requires` het verzonden feit en het latere de ontvangst; zo legt de cel van de zaak een feit vast dat zij doorstuurt, en nooit de ontvangst ervan.
+- **Verzenden** legt het feit vast in de kroniek van de afzender, met het template, de vastlegging waar het bij hoort, het kanaal, de dag en de **bevroren inhoud**: het bericht zoals de burger het leest, met een SHA-256-hash ervan (`verzendvelden` en `bevries` in `gedeeld/bericht.ts`). Een latere wijziging van het template, de huisstijl of de vastlegging verandert een verzonden bericht niet. Een nieuw bericht vervangt het vorige met een verwijzing (`vervangt`).
+- De **dag van verzending** is de dag van bekendmaking (Awb 3:41). De burger ziet het bericht onder "Mijn berichten" in haar dossier; de medewerker ziet boven het besluit de verzonden versie, met de dag en de hash.
+- **Doorsturen** is een feit van hetzelfde artikel, met dezelfde parameters als de ontvangst bij de andere cel, zoals de rechtbank. De kern levert het af zoals elk feit tussen cellen. Van twee feiten met dezelfde parameters is het eerstgenoemde in `requires` het verzonden feit en het latere de ontvangst.
 
-## Een nieuwe berichtsoort toevoegen
+## Een nieuw template toevoegen
 
-1. **Zoek de vastlegging.** Welk besluit, welke indiening of welk feit staat in de kroniek als het bericht moet uitgaan? Heeft de wet er geen feit voor, dan hoort dat feit eerst in het regelwerk (zoals artikel 12 van het fictieve beleid voor het herstelverzoek van Wilgendaal).
-2. **Kies het patroon.** Is het een besluit (`beschikking`, `beslissing_op_bezwaar`, `buitenbehandelingstelling`), een ontvangstbevestiging, een herstelverzoek of een andere mededeling? Het patroon zegt welke delen er moeten zijn.
-3. **Schrijf of kies het sjabloon** in de tekstlaag: alinea's met een kop, sleutels tussen accolades, voorwaarden onder `als`. Is de tekstlaag een register van een ander, dan blijft zij zoals zij is; een ontbrekende zin komt dan als voorstel terug bij de eigenaar.
-4. **Bind elke sleutel en voorwaarde** in `sleutels` aan een bron. Een sleutel zonder bron weigert de server.
-5. **Leg de delen op hun plek**: elke alinea van het sjabloon in een deel, een deel op elke plek van het patroon (wat de wet daar eist, schrijft de server erbij uit de berichtlaag), en per deel het NLDD-element.
-6. **Bewijs het.** Een integratietest laat de vastlegging ontstaan en toetst dat zij precies één berichtsoort heeft en dat elke sleutel een waarde vindt (zie `tests/berichten.rs`); de schermtoets (`gedeeld/bericht.test.ts`) toetst de opbouw, aan beide kanten: een bericht dat klopt, en een dat een schending geeft. Of de uitkomsten bij elkaar passen, toetst een scenario naast het regelwerk.
+1. **Zoek de vastlegging.** Bij een besluit zegt de controle het al: elk besluit dat bekendgemaakt wordt, vraagt een template. Bij een indiening of feit hoort eerst het beleid dat het bericht kiest in het regelwerk.
+2. **Geef elke output een plek.** Draai `just regelhet-check <manifest>`: de controle noemt elke output zonder plek, met het artikel dat haar geeft.
+3. **Schrijf de woorden**, met een zin per waarde waar dat beter leest. Geen zin die de wet navertelt; een waarde uit de wet staat tussen accolades.
+4. **Bewijs het.** `tests/berichten.rs` laat de vastlegging ontstaan en toetst dat elke output die het template noemt, een waarde vindt; `gedeeld/bericht.test.ts` toetst de opbouw. Of de uitkomsten bij elkaar passen, toetst een scenario naast het regelwerk.
 
-## De parkeerkaart van Wilgendaal
+## De casussen
 
-`berichten.yaml` heeft vier berichtsoorten op dit template: de **beschikking** (toekenning en afwijzing op één template, met de kaart als specificatie en de gegevens op de kaart als kleine bijlage in kolommen), de **ontvangstbevestiging** van de aanvraag, het **herstelverzoek** (Awb 4:5, uit artikel 12 van het fictieve beleid) en de **beslissing op bezwaar** (niet-ontvankelijk, ongegrond en gegrond op één template). De teksten staan in `berichtteksten.yaml`, met het briefhoofd van de gemeente. Verzenden en doorsturen gaan langs artikel 13 van het fictieve beleid: het college legt het verzonden bericht vast, en de rechtbank de ontvangst van een doorgestuurd bericht.
+`berichten.yaml` van Wilgendaal heeft een template voor de beschikking op de aanvraag om een kaart (BABW artikel 49), het duplicaat (artikel 52), de bedrijfsparkeervergunning (artikel 2 van de fictieve parkeerverordening) en de beslissing op bezwaar (Awb 7:11), met de ontvangstbevestiging en het herstelverzoek uit het beleid. Groningen (`iit-groningen/berichten.yaml`) heeft er een voor de individuele inkomenstoeslag (Participatiewet artikel 36) en de beslissing op bezwaar. Verzenden en doorsturen gaan in Wilgendaal langs artikel 13 van het fictieve beleid.
