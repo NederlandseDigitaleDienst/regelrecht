@@ -112,8 +112,8 @@ validate *FILES:
 
 # Validate the demo corpus (schema + type check, RFC-036/RFC-037)
 #
-# `validate` without arguments walks corpus/regulation, the corpus of the
-# chronolexografie PoC and the fixtures of the cell's BDD suite only, so the
+# `validate` without arguments walks the directories listed in
+# script/validate.sh, and the demo corpus is not among them, so the
 # eighty demo laws would be seen by the pre-commit
 # hook and by nothing else. This recipe hands them to the same binary, so a law
 # that stops type-checking is caught by `just demo` and not first by a red

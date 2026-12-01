@@ -18,7 +18,6 @@ use walkdir::WalkDir;
 /// # Errors
 ///
 /// As [`load_regulations_from`].
-#[allow(dead_code)] // the BDD runner loads per feature (extension.rs); the loader test reads it
 pub fn load_all_regulations(service: &mut LawExecutionService) -> Result<usize, EngineError> {
     load_regulations_from(service, &regulation_base_paths())
 }

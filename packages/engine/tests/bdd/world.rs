@@ -99,8 +99,9 @@ impl RegelrechtWorld {
 
     /// Load the regelwerken a scenario of the feature at `feature` runs
     /// against. Which ones is the runner's choice (`crate::extension::load`):
-    /// the engine's runner loads the corpus for every feature, the cell's
-    /// runner the regelwerken of a scenario set for a feature in one.
+    /// the engine's runner loads the conformance fixtures for a feature of
+    /// bucket B and the corpus for any other, the cell's runner the
+    /// regelwerken of a scenario set for a feature in one.
     pub fn load_regelwerken(&mut self, feature: Option<&Path>) {
         crate::extension::load(&mut self.service, feature);
     }

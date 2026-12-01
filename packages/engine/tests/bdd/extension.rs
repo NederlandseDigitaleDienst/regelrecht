@@ -5,13 +5,12 @@
 //! and dispatch name only `crate::extension`, so each runner decides what it
 //! holds.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use regelrecht_engine::LawExecutionService;
 
-use crate::common::regulation_base_paths;
 use crate::dispatch::ArgValue;
-use crate::helpers::regulation_loader::load_regulations_from;
+use crate::helpers::regulation_loader::{load_all_regulations, load_regulations_from};
 use crate::helpers::table::Rows;
 use crate::world::RegelrechtWorld;
 
@@ -25,32 +24,39 @@ impl State {
     }
 }
 
-/// The engine conformance features (bucket B), under the repository root.
-const CONFORMANCE: &str = "bdd/conformance";
-
-/// The fictional regelwerken only the conformance features load, under
-/// [`CONFORMANCE`]: a construct test runs on a fixture of its own suite, not
-/// on the corpus of real law (`docs/src/content/docs/guide/testing.md`).
-const CONFORMANCE_FIXTURES: &str = "bdd/conformance/fixtures/regulation";
-
-/// Load the regelwerken a scenario runs against: the corpus
-/// (`REGULATION_PATH`, or `corpus/regulation`), and for a conformance
-/// feature also the fixtures beside it ([`CONFORMANCE_FIXTURES`]).
+/// Load the regelwerken a scenario runs against. A feature of bucket B
+/// (`bdd/conformance`) runs against the fictional regelwerken in
+/// `bdd/conformance/fixtures/regulation` alone, whatever `REGULATION_PATH`
+/// says; any other feature against the corpus (`REGULATION_PATH`, or
+/// `corpus/regulation`).
 pub fn load(service: &mut LawExecutionService, feature: Option<&Path>) {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut bases = regulation_base_paths();
-    if feature.is_some_and(|f| is_conformance(&root, f)) {
-        bases.push(root.join(CONFORMANCE_FIXTURES));
-    }
-    if let Err(e) = load_regulations_from(service, &bases) {
+    let conformance = conformance_dir();
+    let loaded = if feature.is_some_and(|f| is_under(f, &conformance)) {
+        load_regulations_from(service, &[conformance.join("fixtures/regulation")])
+    } else {
+        load_all_regulations(service)
+    };
+    if let Err(e) = loaded {
         panic!("Failed to load regulations: {e}");
     }
 }
 
-/// Whether `feature` is one of the conformance features under `root`.
-fn is_conformance(root: &Path, feature: &Path) -> bool {
-    let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
-    canonical(feature).starts_with(canonical(&root.join(CONFORMANCE)))
+/// The directory of bucket B, where `discovery::collect_feature_paths` finds
+/// its features.
+fn conformance_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(crate::discovery::CONFORMANCE_DIR)
+}
+
+/// Whether `path` lies under `dir`, compared after resolving both, since the
+/// runner and this module spell the repository root differently. A path that
+/// does not resolve is under nothing.
+fn is_under(path: &Path, dir: &Path) -> bool {
+    match (path.canonicalize(), dir.canonicalize()) {
+        (Ok(path), Ok(dir)) => path.starts_with(dir),
+        _ => false,
+    }
 }
 
 /// Run `action` if it is one of this runner's own; `false` when it is not.

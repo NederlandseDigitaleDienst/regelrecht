@@ -12,7 +12,7 @@ The table lists the tests in this repository and the jobs that run them here. Th
 | Kind | Where it lives | Run it locally | In CI |
 |------|----------------|----------------|-------|
 | Law validation (BDD bucket A) | `corpus/regulation/**/scenarios/*.feature` | `BDD_BUCKET=corpus just bdd` | No, on purpose |
-| Engine conformance (BDD bucket B) | `bdd/conformance/*.feature` | `BDD_BUCKET=conformance just bdd` | BDD conformance |
+| Engine conformance (BDD bucket B) | `bdd/conformance/*.feature`, ruleworks in `bdd/conformance/fixtures/` | `BDD_BUCKET=conformance just bdd` | BDD conformance |
 | The cell's BDD suite and its constructs | `packages/cel/bdd/` | `just bdd` | BDD conformance |
 | Demo scenarios | `corpus/demo/regulation/**/scenarios/` | `just bdd-demo` | BDD demo |
 | Scenarios of the chronolexografie PoC | `packages/poc-chronolexografie/corpus/` | `just bdd-chrono` | BDD demo |
@@ -50,7 +50,7 @@ Most behavior is tested with Gherkin feature files, which the Rust engine runs t
 Feature files live in two places, and the difference decides who fixes a failure:
 
 - **Bucket A, law validation**: `corpus/regulation/**/scenarios/*.feature`, run against the real corpus. A failure means a law changed or the scenario went stale, and a human decides which. Scenarios tagged `@wip` are skipped.
-- **Bucket B, engine conformance**: `bdd/conformance/*.feature`, tagged by tier, proving an engine speaks the whole language against synthetic `test_*` laws. CI blocks on this bucket.
+- **Bucket B, engine conformance**: `bdd/conformance/*.feature`, tagged by tier, proving an engine speaks the whole language. CI blocks on this bucket. Its features run against the fictional `test_*` ruleworks in `bdd/conformance/fixtures/regulation` alone, a mini Awb among them, whatever `REGULATION_PATH` says. Those ruleworks are not part of the corpus, so the editor and the demo never show them, and a change to a real law cannot turn this bucket red.
 
 The cell has a BDD suite of its own in `packages/cel/bdd/`, outside both buckets. Its steps record submissions, decisions and facts in a cell's chronicle, evaluate a reduction that plays the chronicle forward, and check what the engine did. A well-founded objection, for example, makes the engine play the chronicle again without the decision it revokes, while an unfounded one leaves the decision standing. They stay out of `bdd/grammar.yaml`, which is the contract every engine (Rust and JS) executes, because recording a chronicle is the cell's job and only the Rust engine plays one forward; the JS engines do not implement `projection`. The features in `packages/cel/bdd/features` run against the ruleworks in `packages/cel/bdd/fixtures` alone, a mini Awb among them. Each construct set under `packages/cel/bdd/constructs/` runs against its own. Neither reads the corpus. `bdd/README.md` explains how that suite reuses the canonical steps and the generator, and why its runner sits in `packages/cel`.
 
@@ -201,7 +201,7 @@ Checks that the Rust `law-model` accepts exactly what the JSON schema accepts. I
 
 ## Schema validation
 
-Every rulework is validated against the JSON schema. Without arguments, `just validate` checks the corpus (`corpus/regulation`), the ruleworks and reductions of the chronolexografie PoC, and the fixtures of the cell's BDD suite (`packages/cel/bdd/fixtures`: its `regulation/` directory and the reductions of its cell), the `regulation/` directory of each construct in `packages/cel/bdd/constructs`, and the fictional outside corpus in `bdd/external-corpus-example`. It leaves the demo corpus out; `just validate-demo` covers that. The pre-commit hook runs the same recipe on the changed files in all of these directories, the demo corpus included, and CI runs the hooks over the whole tree.
+Every rulework is validated against the JSON schema. Without arguments, `just validate` checks the corpus (`corpus/regulation`), the ruleworks and reductions of the chronolexografie PoC, and the fixtures of the cell's BDD suite (`packages/cel/bdd/fixtures`: its `regulation/` directory and the reductions of its cell), the `regulation/` directory of each construct in `packages/cel/bdd/constructs`, the fictional ruleworks of bucket B in `bdd/conformance/fixtures/regulation`, and the fictional outside corpus in `bdd/external-corpus-example`. It leaves the demo corpus out; `just validate-demo` covers that. The pre-commit hook runs the same recipe on the changed files in all of these directories, the demo corpus included, and CI runs the hooks over the whole tree.
 
 ```bash
 just validate                     # Validate all

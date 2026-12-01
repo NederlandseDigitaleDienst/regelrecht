@@ -31,10 +31,11 @@
 //!
 //! `BDD_BUCKET` picks which bucket runs: `all` (default), `conformance`
 //! (bucket B) or `corpus` (bucket A). CI runs the conformance bucket as a
-//! blocking check — it is deterministic and depends only on the synthetic
-//! `test_*` laws. Bucket A stays out of CI: it asserts what the live laws
-//! currently produce, so a failure there is a question for a human, not a
-//! broken build.
+//! blocking check. It is deterministic and depends only on the fictional
+//! `test_*` regelwerken in `bdd/conformance/fixtures/regulation`, which its
+//! features load instead of the corpus (`extension::load`). Bucket A stays
+//! out of CI: it asserts what the live laws currently produce, so a failure
+//! there is a question for a human, not a broken build.
 //!
 //! # Other settings
 //!

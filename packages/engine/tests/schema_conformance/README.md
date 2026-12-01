@@ -25,7 +25,9 @@ For every candidate law document `d`, with schema-valid set `S` and model-parsea
 ## Three tiers
 
 - **Tier A — corpus differential** (`tier_a_corpus_differential`). Walks every
-  `corpus/regulation/**/*.yaml` with a recognised `$schema`. Hard assertions (also guaranteed
+  `corpus/regulation/**/*.yaml` with a recognised `$schema`, the corpus of the
+  chronolexografie PoC, and the fictional regelwerken of BDD bucket B
+  (`bdd/conformance/fixtures/regulation`). Hard assertions (also guaranteed
   by the `just validate` CI gate, made explicit here): the schema accepts it and the model
   parses it. **Reported, non-fatal**: whether the re-serialized model is still schema-valid and
   value-stable — these quantify lossy serialization (the model emits `None` as `null`, etc.).

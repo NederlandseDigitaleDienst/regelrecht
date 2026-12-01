@@ -48,7 +48,7 @@ default, what `just bdd` runs), `corpus` or `conformance`.
 ### BDD conformance and demo (on relevant changes)
 
 The **BDD conformance** job runs bucket B (`bdd/conformance/*.feature` against
-the synthetic `test_*` laws) as `BDD_BUCKET=conformance cargo test --test bdd`.
+the synthetic `test_*` ruleworks in `bdd/conformance/fixtures/`) as `BDD_BUCKET=conformance cargo test --test bdd`.
 It hangs on the `Test` gate, so it blocks a merge. That bucket proves the engine
 speaks the whole feature language and depends on nothing outside the repo. The
 same job then runs the cell's own BDD suite (`packages/cel/bdd/features`, run
@@ -262,7 +262,7 @@ in the first shard only.
 
 The required `Test` check is a gate job that fails when any job it depends on fails. Besides the Rust tests, the BDD jobs, the provenance checks and the docs accessibility gate, it waits for:
 
-- **Cross-law integrity** - `script/cross-law-integriteit.py` over the corpus: misplaced, dangling or plain-param source bindings and broken `implements` declarations
+- **Cross-law integrity** - `script/cross-law-integriteit.py` over the corpus, the corpus of the chronolexografie PoC and the fixtures of BDD bucket B: misplaced, dangling or plain-param source bindings and broken `implements` declarations
 - **Frontend tests** - unit tests for the editor, lawmaking, demo, arch-explorer and shared packages, type checks of the shared package, lawmaking, the editor and the demo, bundle builds for the editor, lawmaking and demo, a check that the BDD grammar codegen is in sync, and the design-system slot guard (`just nldd-slots`), which fails the job when the design system is missing instead of skipping
 - **Ontwerpsysteem-imports** - checks that the design-system imports match the tags in use
 - **E2E (mocked)** - the Playwright suite against mocked backends (`npm run test:e2e -w frontend`, which is what `just test-e2e` runs after building the engine), plus the poc tests that run the engine

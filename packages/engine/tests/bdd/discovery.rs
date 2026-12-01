@@ -48,6 +48,10 @@ impl fmt::Display for DiscoveryError {
 
 impl std::error::Error for DiscoveryError {}
 
+/// Bucket B, relative to the repository root. The runner's `extension::load`
+/// reads it too, to give these features their own fixtures.
+pub const CONFORMANCE_DIR: &str = "bdd/conformance";
+
 /// Which bucket(s) a run covers. `main.rs` reads it from `BDD_BUCKET`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Bucket {
@@ -109,7 +113,7 @@ pub fn collect_feature_paths(
 
     if bucket.covers_conformance() {
         const BUCKET_B: &str = "B (engine conformance)";
-        let conformance = root.join("bdd/conformance");
+        let conformance = root.join(CONFORMANCE_DIR);
         let found = collect_bucket(BUCKET_B, &conformance, |_| true)?;
         if found.is_empty() {
             return Err(DiscoveryError::Empty {

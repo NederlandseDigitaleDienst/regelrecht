@@ -282,7 +282,7 @@ jobs:
           # with their cell or with none under cells/ (RFC-048).
           # A plain assignment, so a failing script fails the step.
           CHRONO_DIRS=$(script/chrono-regulation-dirs.sh --own)
-          for file in $(find corpus/regulation $CHRONO_DIRS -name "*.yaml"; find packages/poc-chronolexografie/corpus/cells -path "*/reductions/*" -name "*.yaml"); do
+          for file in $(find corpus/regulation bdd/conformance/fixtures/regulation $CHRONO_DIRS -name "*.yaml"; find packages/poc-chronolexografie/corpus/cells -path "*/reductions/*" -name "*.yaml"); do
             SCHEMA_URL=$(grep '^\$schema:' "$file" | head -1 | sed 's/\$schema: *//')
             # Handle multi-line $schema with >-
             if [ -z "$SCHEMA_URL" ] || [ "$SCHEMA_URL" = ">-" ]; then
@@ -391,6 +391,11 @@ jobs:
       - name: Check cross-law binding integrity
         run: |
           python3 script/cross-law-integriteit.py corpus/regulation
+
+      # De fictieve regelwerken van bucket B apart: ze laden zonder het corpus.
+      - name: Check cross-law binding integrity (conformance fixtures)
+        run: |
+          python3 script/cross-law-integriteit.py bdd/conformance/fixtures/regulation
 
       # Het corpus van de chronolexografie-poc apart: het heeft eigen kopieën
       # van wetten uit corpus/regulation, met dezelfde $id.
