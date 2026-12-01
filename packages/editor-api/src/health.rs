@@ -7,9 +7,10 @@
 //!   checks nothing else, so a database outage never gets the pod restarted:
 //!   a restart would not bring the database back.
 //! - `/health/ready` ([`ready`]) answers whether this pod should get new requests. It
-//!   is ready from the moment the port opens (the corpus and the migrations
-//!   finish before that) until shutdown starts. It does not check the
-//!   database either: the corpus routes work without one, and a readiness
+//!   is ready from the moment the port opens (the migrations finish before
+//!   that) until shutdown starts. It does not wait for the global corpus,
+//!   which loads in the background: trajecten work without it. It does not
+//!   check the database either: the corpus routes work without one, and a readiness
 //!   probe that follows a shared dependency takes every pod out at once,
 //!   turning a partial outage into a full one.
 //!

@@ -206,10 +206,6 @@ fn public_api_routes() -> Router<AppState> {
             get(corpus_handlers::list_law_outputs),
         )
         .route(
-            "/api/corpus/laws/{law_id}/implementors",
-            get(corpus_handlers::list_law_implementors),
-        )
-        .route(
             "/api/corpus/laws/{law_id}/scenarios",
             get(corpus_handlers::list_scenarios),
         )

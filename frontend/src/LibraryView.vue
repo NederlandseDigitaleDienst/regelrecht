@@ -42,7 +42,12 @@ import { useTrajectsStore } from './stores/trajects';
 import { useFeatureFlagsStore } from './stores/featureFlags';
 import { useScenarios } from './composables/useScenarios';
 import { lawUploadUrl, favoritesUrl, favoriteUrl } from './composables/corpusUrls';
-import { SUPPORT_EMAIL, paneChromeVisible } from './constants';
+import {
+  CORPUS_LOADING_SUPPORTING_TEXT,
+  CORPUS_LOADING_TEXT,
+  SUPPORT_EMAIL,
+  paneChromeVisible,
+} from './constants';
 import { useAppChromeStore } from './stores/appChrome';
 import { homeTarget } from './composables/useLastVisitedRoute';
 import { useDocumentsManager } from './composables/useDocumentsManager';
@@ -1053,6 +1058,9 @@ function lawCountText(count: number) {
 const loading = ref(true);
 // Whatever the failed index load threw (an ApiError, or a network error).
 const indexError = ref<unknown>(null);
+// Whether the latest loadIndex is still running; unlike `loading`, also on a
+// load after the first.
+const indexPending = ref(false);
 const searchPopoverRef = ref<InstanceType<typeof SearchPopover> | null>(null);
 // The toolbar search control lives in the AppShell; register our popover so
 // the shell's search button/field opens it.
@@ -1376,9 +1384,13 @@ const trajectExpanderText = computed(() => {
 // "No usable content" states, shown full-page (like EditorView's no-content
 // states) instead of inside the split-view, so the error/CTA spans the full
 // width rather than the narrow sidebar. isInitialLoading covers the first load
-// before anything resolves; indexError is handled at the same top level.
+// before anything resolves; indexError is handled at the same top level. Also
+// a later load that waits for the corpus, such as after leaving a traject,
+// which can take a minute. Not any read that waits: a search from the empty
+// library says so in its own popover.
 const isInitialLoading = computed(
-  () => loading.value && !selectedLawId.value && sidebarSections.value.length === 0 && isLibraryMode.value,
+  () => (loading.value || (indexPending.value && corpus.loading)) && !selectedLawId.value
+    && sidebarSections.value.length === 0 && isLibraryMode.value,
 );
 
 // De paginabrede lege staat vervangt de split-view, dus hij mag alleen aan als
@@ -1387,7 +1399,7 @@ const isInitialLoading = computed(
 // zijn. Zonder deze uitzondering krijgt een traject waarin nog niets is
 // bewerkt een lege pagina in plaats van zijn eigen menu.
 const isEmptyLibrary = computed(
-  () => !loading.value && !indexError.value && !selectedLawId.value && sidebarSections.value.length === 0 && !activeTrajectRef.value && isLibraryMode.value,
+  () => !isInitialLoading.value && !loading.value && !indexError.value && !selectedLawId.value && sidebarSections.value.length === 0 && !activeTrajectRef.value && isLibraryMode.value,
 );
 
 
@@ -1671,6 +1683,12 @@ const articleNotFound = computed(() =>
 // 404 means the law isn't in the active traject's corpus; the error UI shows a traject-specific message.
 const lawErrorIs404 = computed(() => lawError.value?.status === 404);
 
+// An error with a code comes with a message written for the user, such as that
+// the hourly limit on opening ruleworks is reached.
+const lawErrorSupportingText = computed(
+  () => (lawError.value?.code && lawError.value.body) || 'De gegevens konden niet worden opgehaald.',
+);
+
 // Reflect navigation depth in the document title, most-specific first so the
 // browser tab keeps the deepest level when truncated:
 //   "Art. 5 · Wet op de zorgtoeslag · 15 juni test · RegelRecht"
@@ -1882,6 +1900,7 @@ async function loadIndex() {
   // on the library routes, blocking) a traject whose wetten loaded fine. The
   // `catch` below re-raises it for this run if this load fails too.
   indexError.value = null;
+  indexPending.value = true;
   // Snapshot the traject so the changed-laws fetch and its assignment below
   // both refer to the scope this run started in.
   const trajectRef = activeTrajectRef.value;
@@ -1924,6 +1943,7 @@ async function loadIndex() {
   } finally {
     if (isCurrent()) {
       loading.value = false;
+      indexPending.value = false;
     }
   }
 }
@@ -1975,6 +1995,27 @@ function retryLoadLaw() {
   // empty state.
   lawError.value = null;
   loadLaw(selectedLawId.value, { minLoadingMs: RETRY_MIN_SPINNER_MS });
+  refreshMissingLawEntry(selectedLawId.value);
+}
+
+// For a law that is opened again after an error. What made it fail (a corpus
+// that was loading) can have cost its list entry too, which decides whether
+// the machine views show. The id stays the same, so no watcher fetches it.
+function refreshMissingLawEntry(lawId: string) {
+  if (lawId === selectedLawId.value && !lawEntry.value) refreshLawEntry();
+}
+
+// Deselect the open law. A load that is still going, such as one that waits
+// for the corpus, no longer counts: it would put its law or error on the page
+// after the user has left it.
+function clearSelection() {
+  claimLoadLaw();
+  selectedLawLoading.value = false;
+  selectedLawId.value = null;
+  selectedLaw.value = null;
+  selectedArticleNumber.value = null;
+  activeAction.value = null;
+  lawError.value = null;
 }
 
 function retryLoadCorpus() {
@@ -2043,6 +2084,7 @@ function selectLaw(lawId: string, focusAfter = false) {
   // re-sets it after this call for sidebar clicks.
   selectedSection.value = null;
   if (lawId !== selectedLawId.value || lawError.value) {
+    refreshMissingLawEntry(lawId);
     selectedLawId.value = lawId;
     selectedArticleNumber.value = null;
     activeAction.value = null;
@@ -2099,6 +2141,7 @@ function selectLawArticle(lawId: string, articleNumber: string | number | null |
   const articleStr = String(articleNumber);
   selectedSection.value = null;
   if (lawId !== selectedLawId.value || lawError.value) {
+    refreshMissingLawEntry(lawId);
     selectedLawId.value = lawId;
     lawError.value = null;
     loadLaw(lawId);
@@ -2312,11 +2355,7 @@ function clearRecent() {
     // empty state now. `selectedLawId` is a manual ref, not route-derived; a
     // plain router.push doesn't re-run setup (only a refresh does), so without
     // this the deselected law would linger until reload.
-    selectedLawId.value = null;
-    selectedLaw.value = null;
-    selectedArticleNumber.value = null;
-    activeAction.value = null;
-    lawError.value = null;
+    clearSelection();
     goToLibraryRoot();
   }
 }
@@ -2338,11 +2377,7 @@ onBeforeRouteUpdate(async (to) => {
   if (!newLawId) {
     // Navigated to /library with no lawId - clear state. No auto-select:
     // the empty state (Wetten Browser only) is a valid landing view.
-    selectedLawId.value = null;
-    selectedLaw.value = null;
-    selectedArticleNumber.value = null;
-    activeAction.value = null;
-    lawError.value = null;
+    clearSelection();
   } else if (newLawId !== selectedLawId.value) {
     selectedLawId.value = newLawId;
     selectedArticleNumber.value = null;
@@ -2385,11 +2420,7 @@ onBeforeRouteLeave(async (to) => {
 watch(() => singleParam(route.params.lawId), (lawId) => {
   if (!lawId) {
     if (selectedLawId.value) {
-      selectedLawId.value = null;
-      selectedLaw.value = null;
-      selectedArticleNumber.value = null;
-      activeAction.value = null;
-      lawError.value = null;
+      clearSelection();
     }
     return;
   }
@@ -2504,7 +2535,13 @@ watch(activeTrajectRef, () => {
 
         <nldd-page v-else-if="isInitialLoading">
           <nldd-simple-section width="full">
-            <nldd-activity-indicator text="Laden" show-text></nldd-activity-indicator>
+            <nldd-inline-dialog
+              v-if="corpus.loading"
+              variant="loading"
+              :text="CORPUS_LOADING_TEXT"
+              :supporting-text="CORPUS_LOADING_SUPPORTING_TEXT"
+            ></nldd-inline-dialog>
+            <nldd-activity-indicator v-else text="Laden" show-text></nldd-activity-indicator>
           </nldd-simple-section>
         </nldd-page>
 
@@ -3166,7 +3203,13 @@ watch(activeTrajectRef, () => {
             </nldd-simple-section>
             <nldd-simple-section width="full" v-else-if="selectedLawLoading">
               <!-- Loading takes precedence over `lawError` to avoid flashing a stale error during a refetch. -->
-              <nldd-activity-indicator text="Artikel laden" show-text></nldd-activity-indicator>
+              <nldd-inline-dialog
+                v-if="corpus.loading"
+                variant="loading"
+                :text="CORPUS_LOADING_TEXT"
+                :supporting-text="CORPUS_LOADING_SUPPORTING_TEXT"
+              ></nldd-inline-dialog>
+              <nldd-activity-indicator v-else text="Artikel laden" show-text></nldd-activity-indicator>
             </nldd-simple-section>
             <nldd-simple-section width="full" v-else-if="lawError">
               <!-- 404 = law not in active traject; give the user an exit instead of a generic error. -->
@@ -3183,7 +3226,7 @@ watch(activeTrajectRef, () => {
                 v-else
                 variant="alert"
                 :text="`${indexedLawName} is niet geladen`"
-                supporting-text="De gegevens konden niet worden opgehaald."
+                :supporting-text="lawErrorSupportingText"
               >
                 <nldd-button slot="actions" appearance="primary" text="Probeer opnieuw" @click="retryLoadLaw"></nldd-button>
                 <nldd-button slot="actions" appearance="secondary" text="Neem contact op via e-mail" :href="`mailto:${SUPPORT_EMAIL}`"></nldd-button>

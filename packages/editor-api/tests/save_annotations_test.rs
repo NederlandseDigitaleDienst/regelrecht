@@ -380,10 +380,10 @@ async fn global_read_serves_the_global_corpus() {
         .await
         .expect_err("global corpus is empty so the law isn't found");
     assert_eq!(
-        err.0,
+        err.status,
         StatusCode::NOT_FOUND,
         "traject-less read must degrade to 404, not 403 or 500; got: {}",
-        err.1
+        err.message
     );
 }
 

@@ -65,7 +65,7 @@ let (source_map, failures) = registry
 let law = source_map.get_law("wet_op_de_zorgtoeslag");
 ```
 
-The `github` feature flag (on by default) enables remote fetching from GitHub repositories, including `load_favorites_async`, which fetches only a given set of law IDs. Without it, only local filesystem sources are available.
+The `github` feature flag (on by default) enables remote fetching from GitHub repositories, including `load_bodies`, which loads the local sources, the `load_all` sources and a given set of law IDs. Each source loads on its own, and what could not be loaded is returned next to the laws. Without it, only local filesystem sources are available.
 
 The HTTP calls themselves are not made here. Every GitHub REST request goes through `packages/github/` (crate `regelrecht-github`), a small hand-written client covering only the endpoints in use (trees, contents, refs, compare, pulls and archive downloads), with ETag and rate-limit state kept in one place. The editor API calls it directly as well; the corpus library keeps the domain layer on top.
 

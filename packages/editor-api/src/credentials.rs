@@ -340,7 +340,7 @@ impl<'a> TrajectCredentials<'a> {
         &self,
         auth_ref: &str,
     ) -> Result<String, (StatusCode, String)> {
-        let github = self.state.corpus.read().await.github.clone();
+        let github = self.state.corpus.snapshot().github.clone();
         let service_token = github
             .credentials()
             .resolve(TokenContext::strict(auth_ref))
@@ -434,11 +434,11 @@ mod tests {
     use regelrecht_corpus::backend::{FileEntry, PersistOutcome};
     use regelrecht_corpus::error::Result as CorpusResult;
     use std::path::Path;
-    use tokio::sync::{Mutex, RwLock};
+    use tokio::sync::Mutex;
 
     use crate::config::AppConfig;
     use crate::github_oauth::{GithubOAuth, seal_token_cookie_for_tests};
-    use crate::state::{AppState, CorpusState};
+    use crate::state::{AppState, CorpusState, GlobalCorpus};
     use crate::traject_corpus::TrajectCorpusCache;
 
     /// Minimal backend whose two credential-relevant capabilities are
@@ -490,7 +490,7 @@ mod tests {
     fn state_with(required: bool, oauth_configured: bool) -> AppState {
         let github_oauth = oauth_configured.then(|| GithubOAuth::for_tests(required));
         AppState {
-            corpus: Arc::new(RwLock::new(CorpusState::empty())),
+            corpus: Arc::new(GlobalCorpus::new(CorpusState::empty())),
             oidc_client: None,
             end_session_url: None,
             config: Arc::new(AppConfig {
