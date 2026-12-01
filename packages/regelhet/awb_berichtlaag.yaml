@@ -2,8 +2,8 @@
 # De berichtlaag: per patroon van een bericht welke plekken het heeft en wat
 # elke plek eist, en per kanaal welke artikelen erover gaan. Deze laag kent
 # zelf geen artikel. Een plek die de wet eist, verwijst naar het artikel en
-# de uitvoer van de haak die dat zegt (`vereist_door: {artikel, uitvoer}`);
-# de haak staat in het regelwerk, en daar wordt de wettekst gelezen. Een plek
+# de `output` van de hook die dat zegt (`vereist_door: {artikel, uitvoer}`);
+# de hook staat in het regelwerk, en daar wordt de wettekst gelezen. Een plek
 # die bij de vorm van een bericht hoort maar die geen artikel eist, zegt dat
 # in woorden (`volgt_uit`). Een eis die alleen onder een voorwaarde geldt,
 # noemt die (`als`): `rechtsmiddel_open` (er staat bezwaar of beroep open,
@@ -13,7 +13,7 @@
 # berichtsoort hoeft het niet te hebben).
 #
 # De server leest dit bestand met src/berichtlaag.rs van de poc-crate. Hij
-# weigert een verwijzing naar een artikel of een uitvoer die het regelwerk
+# weigert een verwijzing naar een artikel of een `output` die het regelwerk
 # niet heeft op de dag van de casus.
 #
 # Wat de wet zegt en wat hier dus niet als eis staat:
@@ -51,7 +51,7 @@ patronen:
 
   # De beslissing op bezwaar is een besluit (artikel 7:11). Artikel 7:12,
   # eerste lid, eist net als artikel 3:47, eerste lid, dat de motivering bij
-  # de bekendmaking wordt vermeld; de haak van artikel 3:47 vuurt op elke
+  # de bekendmaking wordt vermeld; de hook van artikel 3:47 vuurt op elke
   # beschikking, ook deze.
   beslissing_op_bezwaar:
     dictum:

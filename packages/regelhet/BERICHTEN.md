@@ -9,7 +9,7 @@ Vier bestanden, elk met één taak:
 | `ui_spec.yaml` | het formulier: welke velden, wie ze vult, wat de burger ziet | het bestuursorgaan, per proces |
 | `berichten.yaml` | **de berichtenspec**: welk bericht uit welke vastlegging volgt, en hoe het uit die vastlegging wordt opgebouwd | het bestuursorgaan, per proces |
 | `berichtteksten.yaml` | **de tekstlaag**: de standaardteksten van de berichten, met sleutels | het bestuursorgaan (een register) |
-| `awb_berichtlaag.yaml` | **de berichtlaag**: per patroon en plek wat de wet eist, als verwijzing naar een haak in het regelwerk | gedeeld, voor elk proces onder de Awb |
+| `awb_berichtlaag.yaml` | **de berichtlaag**: per patroon en plek wat de wet eist, als verwijzing naar een hook in het regelwerk | gedeeld, voor elk proces onder de Awb |
 
 Het manifest (`bron.yaml`) noemt de drie laatste onder `berichten`, `berichtteksten` en `berichtlaag`. De server leest ze met `src/berichten.rs` van de poc-crate en geeft ze aan de schermen onder `berichten` in `GET /api/formulier`. Eén component toont elk bericht: `frontend-regelhet/src/gedeeld/Bericht.vue`, met de logica in `gedeeld/bericht.ts`.
 
@@ -38,7 +38,7 @@ Het scherm zoekt bij een vastlegging de berichtsoort met dezelfde rol en hetzelf
 
 ### 2. De delen: het skelet uit de berichtlaag
 
-Een patroon zegt welke plekken een bericht heeft. De berichtlaag zegt per plek wat de wet daar eist: een artikel en de uitvoer van de haak in dat artikel die de eis uitdrukt (`vereist_door`), of in woorden waarom het deel er staat als geen artikel het eist (`volgt_uit`). Een eis die alleen onder een voorwaarde geldt, noemt die (`als`). De berichtlaag kent zelf geen artikel: de haak in het regelwerk is de plek waar de wettekst wordt gelezen (RFC-059). De server weigert een berichtsoort waarin een plek van haar patroon geen deel heeft, en een berichtlaag die naar een artikel of uitvoer verwijst die het regelwerk op de dag van de casus niet heeft.
+Een patroon zegt welke plekken een bericht heeft. De berichtlaag zegt per plek wat de wet daar eist: een artikel en de `output` van de hook in dat artikel die de eis uitdrukt (`vereist_door`), of in woorden waarom het deel er staat als geen artikel het eist (`volgt_uit`). Een eis die alleen onder een voorwaarde geldt, noemt die (`als`). De berichtlaag kent zelf geen artikel: de hook in het regelwerk is de plek waar de wettekst wordt gelezen (RFC-059). De server weigert een berichtsoort waarin een plek van haar patroon geen deel heeft, en een berichtlaag die naar een artikel of `output` verwijst die het regelwerk op de dag van de casus niet heeft.
 
 | patroon | plekken, met wat ze eist |
 |---|---|

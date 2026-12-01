@@ -12,7 +12,7 @@
 #   die het besluit draagt.
 # - `patroon`: het skelet uit de berichtlaag (awb_berichtlaag.yaml). Het
 #   patroon heeft een deel op bepaalde plekken, met per plek wat de wet eist
-#   (een haak in het regelwerk) of waarom het er staat; ontbreekt een deel,
+#   (een hook in het regelwerk) of waarom het er staat; ontbreekt een deel,
 #   dan weigert de server de spec.
 # - `sjabloon`: de tekst uit de tekstlaag (berichtteksten.yaml). In deze spec
 #   staat geen zin: alleen waar elke sleutel en voorwaarde van die tekst
