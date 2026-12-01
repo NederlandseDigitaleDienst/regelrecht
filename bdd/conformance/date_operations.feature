@@ -11,7 +11,7 @@ Feature: Date comparison and difference operations
   # and RFC-032:
   #   - DATE_PART reading a component (year / month / day) out of a date
   #   - START_OF truncating to the start of a year or a month
-  # Driven against the test law corpus/regulation/nl/wet/test_date_operations.
+  # Driven against the fictional rulework bdd/conformance/fixtures/regulation/nl/wet/test_date_operations.
   # $referencedate.iso is the peildatum (the calculation date).
 
   Scenario: A request filed before the peildatum is timely, with its duration measured
