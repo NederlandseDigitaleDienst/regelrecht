@@ -1300,6 +1300,19 @@ mod tests {
     }
 
     #[test]
+    fn a_dot_prefixed_sidecar_beside_a_regelwerk_is_no_version_of_it() {
+        let mut bron = voorbeeld();
+        let pad = "regulation/nl/uitvoeringsbeleid/voorbeeld_bron_subsidie/.enrichment-result.yaml";
+        bron.bestanden.insert(pad.into(), "status: klaar\n".into());
+        let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+        assert_eq!(standen[0].fout, None);
+        assert!(
+            alle.iter()
+                .any(|c| c.casus.bron.as_deref() == Some("voorbeeld"))
+        );
+    }
+
+    #[test]
     fn a_case_that_does_not_load_is_named_and_the_source_plays_on() {
         let mut bron = voorbeeld();
         bron.bestanden.insert(

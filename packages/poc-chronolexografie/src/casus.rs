@@ -1208,6 +1208,12 @@ impl Regelwerken {
                 .entries(&map)?
                 .into_iter()
                 .filter(|p| p.extension().is_some_and(|x| x == "yaml"))
+                // A dot-prefixed sidecar, such as `.enrichment-result.yaml`
+                // beside a regelwerk of the corpus, is no version of it.
+                .filter(|p| {
+                    p.file_name()
+                        .is_some_and(|n| !n.to_string_lossy().starts_with('.'))
+                })
                 .collect();
             if paths.is_empty() {
                 continue;

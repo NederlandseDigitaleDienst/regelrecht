@@ -16,8 +16,8 @@ directories:
   casussen: packages/regelhet/iit-groningen/casussen
   regulation/nl/wet/participatiewet: packages/regelhet/iit-groningen/corpus/regulation/nl/wet/participatiewet
   regulation/nl/wet/algemene_wet_bestuursrecht: corpus/regulation/nl/wet/algemene_wet_bestuursrecht
-  regulation/nl/gemeentelijke_verordening/groningen/verordening_individuele_inkomenstoeslag_participatiewet: packages/regelhet/iit-groningen/corpus/regulation/nl/gemeentelijke_verordening/groningen/verordening_individuele_inkomenstoeslag_participatiewet
-  regulation/nl/beleidsregel/groningen/beleidsregels_individuele_inkomenstoeslag_participatiewet: packages/regelhet/iit-groningen/corpus/regulation/nl/beleidsregel/groningen/beleidsregels_individuele_inkomenstoeslag_participatiewet
+  regulation/nl/gemeentelijke_verordening/groningen/verordening_individuele_inkomenstoeslag_participatiewet: corpus/regulation/nl/gemeentelijke_verordening/groningen/verordening_individuele_inkomenstoeslag_participatiewet
+  regulation/nl/beleidsregel/groningen/beleidsregels_individuele_inkomenstoeslag_participatiewet: corpus/regulation/nl/beleidsregel/groningen/beleidsregels_individuele_inkomenstoeslag_participatiewet
   regulation/nl/uitvoeringsbeleid/beleid_iit_gemeente_groningen: packages/regelhet/iit-groningen/corpus/regulation/nl/uitvoeringsbeleid/beleid_iit_gemeente_groningen
   regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_groningen: packages/regelhet/iit-groningen/corpus/regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_groningen
   cells/gemeente_groningen: packages/regelhet/iit-groningen/corpus/cells/gemeente_groningen
