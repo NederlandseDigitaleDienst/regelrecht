@@ -5451,4 +5451,91 @@ articles:
         ];
         assert_eq!(about, expected, "{whole:#?}");
     }
+    fn filter(decision_type: Option<&str>, basis: Option<&str>) -> HookFilter {
+        HookFilter {
+            legal_character: Some("BESCHIKKING".to_string()),
+            decision_type: decision_type.map(str::to_string),
+            stage: None,
+            submission: None,
+            established_by: None,
+            basis: basis.map(str::to_string),
+        }
+    }
+
+    /// A hook with a `decision_type` fires only on a decision of that type;
+    /// one without fires on a decision of every type, and on one without.
+    #[test]
+    fn a_hook_filter_on_decision_type_admits_only_that_type() {
+        let on =
+            |f: &HookFilter, dt: Option<&str>| hook_filter_admits(f, dt, "BESLUIT", "wet", "1");
+        let toekenning = filter(Some("TOEKENNING"), None);
+        assert!(on(&toekenning, Some("TOEKENNING")));
+        assert!(!on(&toekenning, Some("AFWIJZING")));
+        assert!(
+            !on(&toekenning, None),
+            "a decision of no type is not a TOEKENNING"
+        );
+
+        let any = filter(None, None);
+        assert!(on(&any, Some("AFWIJZING")));
+        assert!(on(&any, None));
+    }
+
+    /// A hook with a `basis` fires only on the decision of that one article;
+    /// one without fires on the decision of every article.
+    #[test]
+    fn a_hook_filter_on_basis_admits_only_the_decision_of_that_article() {
+        let on = |f: &HookFilter, law: &str, article: &str| {
+            hook_filter_admits(f, None, "BESLUIT", law, article)
+        };
+        let on_7_11 = filter(None, Some("awb#7:11"));
+        assert!(on(&on_7_11, "awb", "7:11"));
+        assert!(
+            !on(&on_7_11, "awb", "7:12"),
+            "another article of the same law"
+        );
+        assert!(
+            !on(&on_7_11, "andere_wet", "7:11"),
+            "the same number in another law"
+        );
+
+        let any = filter(None, None);
+        assert!(on(&any, "awb", "7:12"));
+        assert!(on(&any, "andere_wet", "1"));
+    }
+
+    /// Both narrowings must hold, and the stage still decides first: a hook
+    /// without a stage fires at BESLUIT only.
+    #[test]
+    fn a_hook_filter_admits_when_type_basis_and_stage_all_hold() {
+        let both = filter(Some("TOEKENNING"), Some("wet#1"));
+        assert!(hook_filter_admits(
+            &both,
+            Some("TOEKENNING"),
+            "BESLUIT",
+            "wet",
+            "1"
+        ));
+        assert!(!hook_filter_admits(
+            &both,
+            Some("AFWIJZING"),
+            "BESLUIT",
+            "wet",
+            "1"
+        ));
+        assert!(!hook_filter_admits(
+            &both,
+            Some("TOEKENNING"),
+            "BESLUIT",
+            "wet",
+            "2"
+        ));
+        assert!(!hook_filter_admits(
+            &both,
+            Some("TOEKENNING"),
+            "BEKENDMAKING",
+            "wet",
+            "1"
+        ));
+    }
 }
