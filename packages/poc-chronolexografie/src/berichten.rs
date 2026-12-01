@@ -188,7 +188,6 @@ struct Template {
     #[serde(default)]
     geadresseerde: Vec<String>,
     /// The role of the sender who signs (`afzender.rollen` of the house style).
-    #[allow(dead_code)]
     ondertekenaar: Option<String>,
     /// The output that names the way the message goes, such as
     /// `wijze_van_toezending` (Awb 3:41, filled by the policy).
@@ -319,9 +318,20 @@ pub fn lees(spec: Option<&str>, teksten: Option<&str>) -> Result<Berichtenspec, 
             }
         }
     }
+    let rollen: BTreeSet<&str> = tekstlaag
+        .as_ref()
+        .and_then(|t| t.get("afzender")?.get("rollen")?.as_mapping())
+        .map(|m| m.keys().filter_map(serde_yaml_ng::Value::as_str).collect())
+        .unwrap_or_default();
     let mut records = BTreeSet::new();
     for t in &gelezen.templates {
         vorm(t)?;
+        if let Some(rol) = t.ondertekenaar.as_deref().filter(|r| !rollen.contains(r)) {
+            return Err(format!(
+                "the templates: {} is signed by '{rol}', which is no role of the sender in the house style (`afzender.rollen`)",
+                t.record()
+            ));
+        }
         let record = t.record();
         if !records.insert(record.clone()) {
             return Err(format!(
@@ -547,9 +557,9 @@ fn alle_namen(service: &LawExecutionService, on: NaiveDate) -> BTreeSet<String> 
 /// Per decision that must be made known ([`bekendmakingen`]): a missing
 /// template, an output that must be shown without a place, and a decision
 /// that no hook gives a legal remedy ([`RECHTSMIDDEL`]). Per template: a
-/// record the law does not have on that day, a part that shows an output
-/// the record does not have, and a key or field that names nothing in the
-/// law.
+/// record the law does not have on that day, a part, a key in its words, a
+/// subject or a channel that names something its own record does not give
+/// ([`eigen_namen`]), and an addressee field that names nothing in the law.
 pub fn controleer(
     spec: &Berichtenspec,
     service: &LawExecutionService,
@@ -582,14 +592,6 @@ pub fn controleer(
                 b.artikel
             ));
         }
-        for d in &t.delen {
-            for n in d.toont.namen().iter().filter(|n| !b.bekend.contains(*n)) {
-                fouten.push(format!(
-                    "{}: a part shows '{n}', which neither the decision nor a hook on it gives",
-                    t.record()
-                ));
-            }
-        }
     }
     for t in &spec.gelezen {
         if let Some(a) = &t.besluit
@@ -606,18 +608,82 @@ pub fn controleer(
         if let Some(f) = &t.feit {
             fouten.extend(feit(t, f, service, on));
         }
-        let genoemd = t
-            .geplaatst()
-            .into_iter()
-            .chain(t.geadresseerde.iter().cloned());
-        for n in genoemd.filter(|n| !namen.contains(n)) {
+        if let Some(eigen) = eigen_namen(t, &besluiten, service, on) {
+            for n in t.geplaatst().into_iter().filter(|n| !eigen.contains(n)) {
+                fouten.push(format!(
+                    "{} places '{n}', which its record does not give on {on}",
+                    t.record()
+                ));
+            }
+        }
+        for n in t.geadresseerde.iter().filter(|n| !namen.contains(*n)) {
             fouten.push(format!(
-                "{} names '{n}', which is no output or parameter of the law on {on}",
+                "{} is addressed by '{n}', which is no output or parameter of the law on {on}",
                 t.record()
             ));
         }
     }
     fouten
+}
+
+/// What the record of the template `t` gives on `on`, and so what its parts,
+/// the keys in their words, its subject and its channel may name: for a
+/// decision, its outputs and those of every hook on it
+/// ([`Bekendmaking::bekend`]); for a submission, the outputs and fields of
+/// the establishing article and the outputs of every hook on the
+/// submission; for a fact, the parameters the fact holds. `None` when the
+/// record is not there on `on`, which [`controleer`] reports apart.
+fn eigen_namen(
+    t: &Template,
+    besluiten: &[Bekendmaking],
+    service: &LawExecutionService,
+    on: NaiveDate,
+) -> Option<BTreeSet<String>> {
+    if let Some(a) = &t.besluit {
+        return besluiten
+            .iter()
+            .find(|b| &b.artikel == a)
+            .map(|b| b.bekend.clone());
+    }
+    if let Some(a) = &t.indiening {
+        let artikel = artikel_op(service, a, on)?;
+        let kind = artikel.get_submission()?.submission_kind()?;
+        let mut namen: BTreeSet<String> = artikel
+            .get_outputs()
+            .iter()
+            .map(|o| o.name.clone())
+            .chain(artikel.get_parameters().iter().map(|p| p.name.clone()))
+            .collect();
+        namen.extend(hook_outputs_on_submission(service, on, kind, a));
+        return Some(namen);
+    }
+    let (artikel, naam) = t.feit.as_deref()?.rsplit_once('#')?;
+    let feit = artikel_op(service, artikel, on)?.required_fact(naam)?;
+    Some(feit.parameters.iter().flatten().cloned().collect())
+}
+
+/// The outputs of every hook on the submission of `kind` that article `a`
+/// establishes, in the law on `on`.
+fn hook_outputs_on_submission(
+    service: &LawExecutionService,
+    on: NaiveDate,
+    kind: &str,
+    a: &str,
+) -> BTreeSet<String> {
+    versies(service, on)
+        .into_iter()
+        .flat_map(|w| &w.articles)
+        .filter(|h| {
+            h.get_hooks().into_iter().flatten().any(|h| {
+                h.applies_to.submission.as_deref() == Some(kind)
+                    && h.applies_to
+                        .established_by
+                        .as_deref()
+                        .is_none_or(|e| e == a)
+            })
+        })
+        .flat_map(|h| h.get_outputs().iter().map(|o| o.name.clone()))
+        .collect()
 }
 
 /// The article `<regulation>#<article>` in its version on `on`.
@@ -646,20 +712,7 @@ fn indiening(t: &Template, a: &str, service: &LawExecutionService, on: NaiveDate
             t.record()
         )];
     };
-    let gegeven: BTreeSet<String> = versies(service, on)
-        .into_iter()
-        .flat_map(|w| &w.articles)
-        .filter(|h| {
-            h.get_hooks().into_iter().flatten().any(|h| {
-                h.applies_to.submission.as_deref() == Some(kind)
-                    && h.applies_to
-                        .established_by
-                        .as_deref()
-                        .is_none_or(|e| e == a)
-            })
-        })
-        .flat_map(|h| h.get_outputs().iter().map(|o| o.name.clone()))
-        .collect();
+    let gegeven = hook_outputs_on_submission(service, on, kind, a);
     t.volgt_uit
         .iter()
         .filter(|v| !gegeven.contains(*v))
@@ -678,11 +731,7 @@ fn feit(t: &Template, f: &str, service: &LawExecutionService, on: NaiveDate) -> 
     let Some((artikel, naam)) = f.rsplit_once('#') else {
         return Vec::new();
     };
-    let vereist = artikel_op(service, artikel, on).is_some_and(|a| {
-        a.get_requires()
-            .iter()
-            .any(|r| r.fact.as_deref() == Some(naam))
-    });
+    let vereist = artikel_op(service, artikel, on).is_some_and(|a| a.required_fact(naam).is_some());
     if vereist {
         Vec::new()
     } else {
@@ -809,5 +858,171 @@ templates:
         assert!(g.is_empty());
         assert_eq!(g.weigering, ["waarom"]);
         assert_eq!(g.herroepingswoorden()["h"], "Herroepen");
+    }
+    /// A law `w` whose article 1 takes a BESCHIKKING that is made known, with
+    /// a hook on that stage (article 2) giving the remedy and the channel,
+    /// an unrelated output `elders` (article 3), and a fact with one field
+    /// (article 4).
+    const WET: &str = r#"
+$id: w
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+procedure:
+  - id: beschikking
+    default: true
+    applies_to:
+      legal_character: BESCHIKKING
+    stages:
+      - name: BESLUIT
+      - name: BEKENDMAKING
+articles:
+  - number: '1'
+    text: Het besluit
+    machine_readable:
+      execution:
+        produces:
+          legal_character: BESCHIKKING
+        output:
+          - name: toegekend
+            type: boolean
+          - name: bedrag
+            type: number
+        actions:
+          - output: toegekend
+            value: true
+          - output: bedrag
+            value: 1
+  - number: '2'
+    text: De bekendmaking
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BEKENDMAKING
+      execution:
+        output:
+          - name: rechtsmiddel
+            type: string
+          - name: einde
+            type: date
+          - name: wijze
+            type: string
+        actions:
+          - output: rechtsmiddel
+            value: BEZWAAR
+          - output: einde
+            value: '2026-03-01'
+          - output: wijze
+            value: papier
+  - number: '3'
+    text: Iets anders
+    machine_readable:
+      execution:
+        output:
+          - name: elders
+            type: number
+        actions:
+          - output: elders
+            value: 2
+  - number: '4'
+    text: Het verzoek
+    machine_readable:
+      requires:
+        - fact: verzocht
+          description: Dat het verzoek ging.
+          parameters:
+            - wat
+      execution:
+        parameters:
+          - name: wat
+            type: string
+        output:
+          - name: verzoek_gedaan
+            type: boolean
+        actions:
+          - output: verzoek_gedaan
+            value: true
+"#;
+
+    fn fouten(spec: &str) -> Vec<String> {
+        let mut service = LawExecutionService::new();
+        service.load_law(WET).unwrap();
+        let spec = lees(Some(spec), Some(HUISSTIJL)).unwrap();
+        controleer(
+            &spec,
+            &service,
+            NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+        )
+    }
+
+    const HUISSTIJL: &str = "afzender: {rollen: {beslisser: Het college}}";
+
+    /// A key, a subject or a channel names what the template's own record
+    /// gives: an output the law has elsewhere is no value of this message.
+    #[test]
+    fn a_template_names_only_what_its_own_record_gives() {
+        assert_eq!(fouten(TEMPLATE), Vec::<String>::new());
+
+        let kanaal = fouten(&TEMPLATE.replace("kanaal: wijze", "kanaal: elders"));
+        assert!(
+            kanaal.iter().any(|f| f.contains("places 'elders'")),
+            "{kanaal:?}"
+        );
+        let sleutel = fouten(&TEMPLATE.replace("{bedrag}", "{elders}"));
+        assert!(
+            sleutel.iter().any(|f| f.contains("places 'elders'")),
+            "{sleutel:?}"
+        );
+        let onderwerp = fouten(&TEMPLATE.replace(
+            "    kanaal: wijze\n",
+            "    kanaal: wijze\n    onderwerp: {toont: elders, tekst: {'2': Twee}}\n",
+        ));
+        assert!(
+            onderwerp.iter().any(|f| f.contains("places 'elders'")),
+            "{onderwerp:?}"
+        );
+    }
+
+    /// A message about a fact names the fields the fact holds.
+    #[test]
+    fn a_message_about_a_fact_names_the_fields_of_the_fact() {
+        let feit = |toont: &str| {
+            format!(
+                "{TEMPLATE}  - {{id: verzoek, feit: 'w#4#verzocht', titel: V, delen: [{{toont: {toont}, nldd: nldd-text}}]}}\n"
+            )
+        };
+        assert_eq!(fouten(&feit("wat")), Vec::<String>::new());
+        let elders = fouten(&feit("bedrag"));
+        assert!(
+            elders
+                .iter()
+                .any(|f| f.contains("verzoek") && f.contains("places 'bedrag'")),
+            "{elders:?}"
+        );
+    }
+
+    /// The one who signs is a role of the sender in the house style.
+    #[test]
+    fn a_template_is_signed_by_a_role_of_the_house_style() {
+        let getekend = TEMPLATE.replace(
+            "    kanaal: wijze\n",
+            "    kanaal: wijze\n    ondertekenaar: beslisser\n",
+        );
+        assert!(lees(Some(&getekend), Some(HUISSTIJL)).is_ok());
+        let e = lees(
+            Some(&getekend.replace("ondertekenaar: beslisser", "ondertekenaar: portier")),
+            Some(HUISSTIJL),
+        )
+        .unwrap_err();
+        assert!(
+            e.contains("'portier'") && e.contains("afzender.rollen"),
+            "{e}"
+        );
+        assert!(
+            lees(Some(&getekend), None).is_err(),
+            "without a house style no role is known"
+        );
     }
 }
