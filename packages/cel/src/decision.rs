@@ -373,3 +373,26 @@ fn fires_on_a_decision(article: &regelrecht_law_model::Article) -> bool {
         .get_hooks()
         .is_some_and(|hooks| hooks.iter().any(|h| h.applies_to.legal_character.is_some()))
 }
+
+#[cfg(test)]
+mod hook_decision_tests {
+    use super::fires_on_a_decision;
+    use regelrecht_law_model::Article;
+
+    fn article(applies_to: &str) -> Article {
+        let yaml = format!(
+            "number: '1'\ntext: Een hook.\nmachine_readable:\n  hooks:\n    - hook_point: pre_actions\n      applies_to: {applies_to}\n"
+        );
+        serde_yaml_ng::from_str(&yaml).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// Only a hook on a decision gets the decision it fires on, so only its
+    /// parameter of type `decision` is no field of the decision (RFC-059).
+    #[test]
+    fn only_a_hook_on_a_decision_fires_on_a_decision() {
+        assert!(fires_on_a_decision(&article(
+            "{legal_character: BESCHIKKING}"
+        )));
+        assert!(!fires_on_a_decision(&article("{submission: AANVRAAG}")));
+    }
+}
