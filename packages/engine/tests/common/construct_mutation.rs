@@ -288,9 +288,9 @@ pub fn mutated(
     content: &str,
     construct: &Construct,
 ) -> Result<(String, usize), serde_yaml_ng::Error> {
-    // The runners load the whole corpus for every feature; parsing each real
-    // rulework only to find its `$id` would make every run several times
-    // slower. The `$id` sits on a top-level line, so look there first.
+    // The engine's runner loads the whole corpus for every feature; parsing
+    // each real rulework only to find its `$id` would make every run several
+    // times slower. The `$id` sits on a top-level line, so look there first.
     if !content.lines().any(declares_synthetic_id) {
         return Ok((content.to_string(), 0));
     }

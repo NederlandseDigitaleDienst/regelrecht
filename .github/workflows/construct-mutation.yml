@@ -22,12 +22,13 @@ on:
     branches: [main]
     paths:
       - 'bdd/conformance/**'
+      - 'bdd/grammar.yaml'
       - 'bdd/construct-gaps.txt'
       - 'corpus/regulation/nl/*/test_*/**'
       - 'packages/cel/bdd/**'
       - 'packages/cel/tests/bdd/**'
       - 'packages/engine/tests/bdd/**'
-      - 'packages/engine/tests/common/construct_mutation.rs'
+      - 'packages/engine/tests/common/**'
       - 'schema/**'
       - 'script/construct-mutants.mjs'
       - '.github/workflows/construct-mutation.yml'

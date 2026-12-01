@@ -247,7 +247,7 @@ cargo-mutants breaks the Rust code and runs the Rust tests. It does not run the 
 
 Construct mutation asks that question of the law format. `just construct-mutants` breaks one construct at a time in every synthetic `test_*` rulework. `ADD` becomes `SUBTRACT`, `GREATER_THAN` becomes `GREATER_THAN_OR_EQUAL`, an `EQUALS` gets wrapped in a `NOT`, the `hooks` of an article are dropped. Real ruleworks in the corpus are left alone.
 
-With one construct broken, the run executes bucket B and the cell's suite. A construct is pinned when either suite turns red. The mutations keep the rulework valid against the schema, so a red suite usually means an assertion noticed. It can also be a run-time error the mutation caused, such as a division by zero after `MULTIPLY` became `DIVIDE`; the run counts that as pinned too.
+With one construct broken, the run executes bucket B and the cell's suite. A construct is pinned when either suite turns red. The mutations keep the rulework valid against the schema, so a red suite usually means an assertion noticed. It can also be a run-time error the mutation caused, such as a division by zero after `MULTIPLY` became `DIVIDE`; the run counts that as pinned too. The same holds for a mutant the engine's type check refuses when it loads. Removing `nullable`, an `implements` or the defaults of `open_terms` can do that, and then every scenario turns red without an assertion having noticed.
 
 ```bash
 just construct-mutants                       # Every construct
