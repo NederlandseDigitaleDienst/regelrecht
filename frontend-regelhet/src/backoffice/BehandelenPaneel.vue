@@ -689,7 +689,7 @@ async function beslissen() {
 
         <template v-if="!namens && mijnElementen">
           <nldd-spacer size="24"></nldd-spacer>
-          <ElementenPerRol :elementen="vormen?.elementen" :niveau="wie?.niveau" :waarden="bekend" :teksten="vormen?.teksten" />
+          <ElementenPerRol :elementen="vormen?.elementen" :niveau="wie?.niveau" :waarden="bekend" :teksten="vormen?.teksten" :tabellen="vormen?.tabellen" />
         </template>
 
         <template v-if="verzoekenFout">
