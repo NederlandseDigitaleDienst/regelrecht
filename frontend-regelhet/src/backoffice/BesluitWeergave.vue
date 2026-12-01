@@ -6,7 +6,10 @@
 // term with its article and per answer of a cell, and the full chain. Both
 // open from a link in one sentence, each in a bottom sheet of its own, so the
 // article the decision is taken under stays in view and a long list does
-// not push the button down. A preview (`voorlopig`) is titled as such. BehandelenPaneel.vue shows the
+// not push the button down. A preview (`voorlopig`) is titled as such, and
+// comes without why: its pane computes that only on request (`waarom`
+// emitted, `waaromTeVragen`), as it takes the decision again with the
+// engine's whole trace. BehandelenPaneel.vue shows the
 // preview and the decision taken with this one view, so what the decider
 // sees before the button is what the button records.
 //
@@ -39,9 +42,15 @@ const props = withDefaults(defineProps<{
   niveau?: number;
   /** The records the pane has, to find the submission the decision answers for the message. */
   grammen?: Gram[];
-}>(), { niveau: 4, toegewezen: undefined });
+  /** A preview without why whose pane can compute it now: then a link asks for it. */
+  waaromTeVragen?: boolean;
+  /** Whether why is being computed. */
+  waaromLaadt?: boolean;
+  /** Why computing why failed, in words for the screen. */
+  waaromFout?: string;
+}>(), { niveau: 4, toegewezen: undefined, waaromFout: '' });
 
-const emit = defineEmits<{ verzonden: [] }>();
+const emit = defineEmits<{ verzonden: []; waarom: [] }>();
 /** The decision as a whole record, once taken: then its message can be sent. */
 const gram = computed(() => (!props.voorlopig && 'id' in props.besluit ? (props.besluit as Gram) : null));
 /** The last fact of sending of this decision: then the message is the one that went, frozen. */
@@ -100,6 +109,23 @@ const brief = ref(false);
       <template v-if="waarom.keten">
         <nldd-spacer size="16"></nldd-spacer>
         <VolledigeKeten :keten="waarom.keten" :casus="casus" :teksten="vormen?.teksten" />
+      </template>
+    </template>
+    <template v-else-if="voorlopig && (waaromTeVragen || waaromLaadt || waaromFout)">
+      <nldd-spacer size="24"></nldd-spacer>
+      <nldd-title :heading-level="niveau" size="display-5" text="Waarop het besluit rust"></nldd-title>
+      <nldd-spacer size="8"></nldd-spacer>
+      <nldd-activity-indicator v-if="waaromLaadt" text="De onderbouwing wordt berekend" show-text></nldd-activity-indicator>
+      <template v-else>
+        <nldd-banner v-if="waaromFout" variant="warning" text="De onderbouwing lukt niet" :supporting-text="waaromFout"></nldd-banner>
+        <nldd-spacer v-if="waaromFout" size="8"></nldd-spacer>
+        <nldd-text v-if="waaromTeVragen">
+          <p>
+            De voorvertoning rekent alleen de uitkomst uit.
+            <nldd-link><a href="#waarop-het-besluit-rust" @click.prevent="emit('waarom')">Bereken de onderbouwing</a></nldd-link>
+            als u wilt zien waarop het besluit rust.
+          </p>
+        </nldd-text>
       </template>
     </template>
     <template v-if="gram && vormen?.berichten">

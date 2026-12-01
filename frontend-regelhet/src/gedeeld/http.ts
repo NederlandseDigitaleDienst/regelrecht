@@ -30,10 +30,11 @@ export function haal<T>(path: string): Promise<T> {
 /**
  * `method path` with the JSON body `body`, as JSON. `sleutel`, when given, is
  * the idempotency key: the server answers a request sent again under the same
- * key as the first time and records nothing twice.
+ * key as the first time and records nothing twice. `signaal` breaks the call
+ * off.
  */
-export function stuur<T>(method: string, path: string, body: unknown, sleutel?: string): Promise<T> {
-  return sessie().stuur<T>(method, path, body, sleutel);
+export function stuur<T>(method: string, path: string, body: unknown, sleutel?: string, signaal?: AbortSignal): Promise<T> {
+  return sessie().stuur<T>(method, path, body, sleutel, signaal);
 }
 
 /** A new idempotency key, for one request a screen may send twice. */

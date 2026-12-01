@@ -22,7 +22,9 @@
 //! they do comes in through the admin panel.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroUsize;
 use std::sync::Arc;
+use std::time::Duration;
 
 use chrono::NaiveDate;
 use regelrecht_cel::Gram;
@@ -35,6 +37,7 @@ use regelrecht_poc_chronolexografie::vervolg;
 use regelrecht_poc_chronolexografie::verzoek::{self, Verzoek};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::clock::Clock;
 use crate::external;
@@ -46,6 +49,67 @@ use crate::store::{
 /// How often a step runs in all, the first run included, before the service
 /// gives up after conflicts.
 pub const MAX_ATTEMPTS: usize = 3;
+
+/// How many heavy evaluations one instance runs at once, and how long a
+/// request waits for its turn before the service refuses it
+/// ([`ServiceError::AtCapacity`]). A heavy evaluation takes a whole decision
+/// on every chronicle of the case: a preview, "Waarom", and the decision
+/// itself, and the outcomes and tables beside a submission, which take every
+/// earlier decision a field of the submission refers to (an objection, an
+/// appeal) again with the trace. Its memory adds up per evaluation that runs,
+/// so without a limit quick clicks on the decision screen pile up until the
+/// instance runs out of memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeavyWork {
+    pub limit: NonZeroUsize,
+    pub wait: Duration,
+}
+
+/// Heavy evaluations at once when `REGELHET_HEAVY_LIMIT` is not set.
+pub const DEFAULT_HEAVY_LIMIT: NonZeroUsize = NonZeroUsize::MIN.saturating_add(1);
+
+/// How long a heavy evaluation waits for its turn when
+/// `REGELHET_HEAVY_WAIT_SECONDS` is not set: longer than one preview takes,
+/// shorter than the platform in front of the server waits for an answer.
+pub const DEFAULT_HEAVY_WAIT: Duration = Duration::from_secs(30);
+
+impl Default for HeavyWork {
+    fn default() -> Self {
+        Self {
+            limit: DEFAULT_HEAVY_LIMIT,
+            wait: DEFAULT_HEAVY_WAIT,
+        }
+    }
+}
+
+/// The turns for heavy evaluations of one instance ([`HeavyWork`]).
+#[derive(Debug)]
+struct Turns {
+    permits: Arc<Semaphore>,
+    wait: Duration,
+}
+
+impl Turns {
+    fn new(work: HeavyWork) -> Self {
+        Self {
+            permits: Arc::new(Semaphore::new(work.limit.get())),
+            wait: work.wait,
+        }
+    }
+
+    /// A turn, once one is free; refused after the wait. A request whose
+    /// client goes away while it waits is dropped with its wait, so it never
+    /// runs. The turn ends when the permit is dropped: hand it to the work.
+    async fn take(&self) -> Result<OwnedSemaphorePermit, ServiceError> {
+        match tokio::time::timeout(self.wait, Arc::clone(&self.permits).acquire_owned()).await {
+            Ok(Ok(permit)) => Ok(permit),
+            Ok(Err(_)) => Err(ServiceError::Internal(
+                "the turns for heavy evaluations are closed".into(),
+            )),
+            Err(_) => Err(ServiceError::AtCapacity),
+        }
+    }
+}
 
 /// A submission under `artikel` (the case's own article when absent),
 /// referring to the decision `op` if given (`kern::indienen`).
@@ -280,13 +344,16 @@ impl Step {
             }
             Self::Decide(d) => {
                 let findings = with_system_findings(corpus, cellen, d, on)?;
-                let besluit = kern::beslissen(
+                // Why, without the whole trace as text: no screen of this
+                // server reads it ([`crate::visibility`] drops it).
+                let besluit = kern::beslissen_met(
                     corpus,
                     cellen,
                     &d.submission,
                     d.after.as_deref(),
                     &findings,
                     on,
+                    kern::Uitleg::Met,
                 )?;
                 to_value(&besluit).map(Applied::only)
             }
@@ -423,6 +490,10 @@ pub enum ServiceError {
     /// Other requests kept getting in first.
     #[error("the chronicles changed {MAX_ATTEMPTS} times while the step ran; try again")]
     Busy,
+    /// Every turn for a heavy evaluation stayed taken while the request
+    /// waited ([`HeavyWork`]).
+    #[error("the server is computing as much as it may at once; try again in a moment")]
+    AtCapacity,
     #[error(transparent)]
     Store(StoreError),
     /// What the service cannot blame on the request.
@@ -539,6 +610,7 @@ pub struct Service {
     store: Arc<dyn ChronicleStore>,
     clock: Arc<dyn Clock>,
     link: LinkRole,
+    heavy: Turns,
 }
 
 /// What a link with the servers of other cells makes of this one
@@ -746,8 +818,7 @@ impl Service {
             let today = clock.today().await?;
             let cellen = corpus.cell()?;
             let service = corpus.service()?;
-            let refused =
-                brongegevens::ongeschikt(&corpus, &service, &cellen, &login_field, today)?;
+            let refused = brongegevens::ongeschikt(&corpus, service, &cellen, &login_field, today)?;
             if !refused.is_empty() {
                 return Err(ServiceError::Handout(refused));
             }
@@ -759,6 +830,7 @@ impl Service {
             store,
             clock,
             link: LinkRole::default(),
+            heavy: Turns::new(HeavyWork::default()),
         };
         service.begin().await?;
         Ok(service)
@@ -1113,6 +1185,14 @@ impl Service {
         self
     }
 
+    /// Run at most `work.limit` heavy evaluations at once ([`HeavyWork`]),
+    /// in place of [`HeavyWork::default`].
+    #[must_use]
+    pub fn with_heavy_work(mut self, work: HeavyWork) -> Self {
+        self.heavy = Turns::new(work);
+        self
+    }
+
     /// Whether an admin on the executor's server enters for the linked cell
     /// `cell` as a fallback only ([`Service::with_fallback_entry`]).
     pub fn enters_as_fallback(&self, cell: &str) -> bool {
@@ -1208,7 +1288,7 @@ impl Service {
                 .iter()
                 .filter(|g| g.recording_actor == own && !over_a_link.contains(&g.id));
             for gram in sent_from_here {
-                for to in kern::ontvangers(&engine, &cellen, gram)? {
+                for to in kern::ontvangers(engine, &cellen, gram)? {
                     if linked.contains(&to) {
                         out.push(Outbound {
                             to,
@@ -1483,10 +1563,12 @@ impl Service {
     ///
     /// When no cell holds `id`, or the engine cannot run its article.
     pub async fn outcomes(&self, id: &str) -> Result<Value, ServiceError> {
+        let turn = self.heavy.take().await?;
         let read = self.read().await?;
         let corpus = Arc::clone(&self.corpus);
         let id = id.to_string();
         blocking(move || {
+            let _turn = turn;
             let cellen = restore(&corpus, read)?;
             Ok(kern::wat_volgt(&corpus, &cellen, &id)?)
         })
@@ -1504,10 +1586,12 @@ impl Service {
     /// fails, or a table takes its rows from an outcome and the engine cannot
     /// run the submission's article.
     pub async fn tables(&self, id: &str) -> Result<Value, ServiceError> {
+        let turn = self.heavy.take().await?;
         let read = self.read().await?;
         let corpus = Arc::clone(&self.corpus);
         let id = id.to_string();
         blocking(move || {
+            let _turn = turn;
             let chronicles: Vec<Vec<Gram>> = read
                 .chronicles
                 .into_iter()
@@ -1550,12 +1634,16 @@ impl Service {
     /// [`ServiceError::Refused`] when no cell holds `id` or it is no
     /// decision, and when the store fails.
     pub async fn explain(&self, id: &str) -> Result<Value, ServiceError> {
+        let turn = self.heavy.take().await?;
         let read = self.read().await?;
         let corpus = Arc::clone(&self.corpus);
         let id = id.to_string();
         blocking(move || {
+            let _turn = turn;
             let cellen = restore(&corpus, read)?;
-            let waarom = kern::waarom(&corpus, &cellen, &id)?;
+            // Without the whole trace as text: no screen of this server reads
+            // it ([`crate::visibility`] drops it).
+            let waarom = kern::waarom_met(&corpus, &cellen, &id, kern::Spoortekst::Zonder)?;
             Ok(to_value(&waarom)?)
         })
         .await
@@ -1566,48 +1654,47 @@ impl Service {
     /// refusal, and the findings a policy leaves to the authority for this
     /// case, and what the system would then do by itself (`automatisch`,
     /// [`vervolg::zou_automatisch`]). Taken on a copy of the cells; nothing
-    /// is recorded.
+    /// is recorded. Why the outcome came out so (`waarom`) is in it only with
+    /// [`kern::Uitleg::Met`]: it takes the decision again with the engine's
+    /// trace, which is what makes a preview heavy.
     ///
     /// # Errors
     ///
     /// When the store fails, and what the kern fails on besides a refusal of
     /// the cell, which the preview carries as `geweigerd`.
-    pub async fn preview(&self, d: Decide) -> Result<Value, ServiceError> {
+    /// [`ServiceError::AtCapacity`] when no turn for heavy work came free.
+    pub async fn preview(&self, d: Decide, uitleg: kern::Uitleg) -> Result<Value, ServiceError> {
+        let turn = self.heavy.take().await?;
         let read = self.read().await?;
         let corpus = Arc::clone(&self.corpus);
         let today = self.today().await?;
         blocking(move || {
+            let _turn = turn;
             let cellen = restore(&corpus, read)?;
             let findings = with_system_findings(&corpus, &cellen, &d, today)?;
-            let preview = kern::voorvertoning(
+            let (preview, proef) = kern::voorvertoning_met_proef(
                 &corpus,
                 &cellen,
                 &d.submission,
                 d.after.as_deref(),
                 &findings,
                 today,
+                uitleg,
             )?;
             let mut preview = to_value(&preview)?;
             // What the system would do by itself once this decision is taken,
-            // such as ordering the card it grants: on a copy, nothing lands.
-            // A preview that cannot say so still shows the outcome.
-            let mut proef = cellen.sandbox();
-            let automatisch = vervolg::standen(&corpus, &cellen, today)
-                .and_then(|voor| {
-                    kern::beslissen(
-                        &corpus,
-                        &mut proef,
-                        &d.submission,
-                        d.after.as_deref(),
-                        &findings,
-                        today,
-                    )?;
-                    vervolg::zou_automatisch(&corpus, &proef, &voor, today)
-                })
-                .unwrap_or_else(|e| {
-                    tracing::debug!(error = %e, "no automatic acts to preview");
-                    Vec::new()
-                });
+            // such as ordering the card it grants: on the copy the preview
+            // took the decision on, so it is not taken a second time; nothing
+            // lands. A preview that cannot say so still shows the outcome.
+            let automatisch = match proef {
+                Some(proef) => vervolg::standen(&corpus, &cellen, today)
+                    .and_then(|voor| vervolg::zou_automatisch(&corpus, &proef, &voor, today))
+                    .unwrap_or_else(|e| {
+                        tracing::debug!(error = %e, "no automatic acts to preview");
+                        Vec::new()
+                    }),
+                None => Vec::new(),
+            };
             if let Some(map) = preview.as_object_mut() {
                 map.insert("automatisch".into(), Value::Array(automatisch));
             }
@@ -1632,7 +1719,7 @@ impl Service {
         let grams = stored.into_grams();
         let corpus = Arc::clone(&self.corpus);
         let (grams, stand) = blocking(move || {
-            let stand = stand::stand(&corpus.service()?, &grams)?;
+            let stand = stand::stand(corpus.service()?, &grams)?;
             Ok((grams, stand))
         })
         .await?;
@@ -1870,8 +1957,17 @@ impl Service {
             return replay(key, &request, receipt);
         }
         let step = Arc::new(step);
+        // A decision is a heavy evaluation: it takes the decision again with
+        // the trace for why. One turn for every attempt together, so an
+        // attempt after a conflict never waits for a second turn while it
+        // holds the first. Each attempt's work holds the turn too: when the
+        // client goes away, this future is dropped while that work runs on.
+        let turn = match step.as_ref() {
+            Step::Decide(_) => Some(Arc::new(self.heavy.take().await?)),
+            _ => None,
+        };
         for _ in 0..MAX_ATTEMPTS {
-            let ran = self.run(Arc::clone(&step)).await?;
+            let ran = self.run(Arc::clone(&step), turn.clone()).await?;
             let commit = Commit {
                 appends: ran.appends,
                 keyed: key.clone().map(|key| Keyed {
@@ -1909,14 +2005,20 @@ impl Service {
     }
 
     /// Run `step` on the chronicles as they are now, and say what it
-    /// recorded in each cell.
-    async fn run(&self, step: Arc<Step>) -> Result<Ran, ServiceError> {
+    /// recorded in each cell. `turn`, when given, is held until the work is
+    /// done, also when the caller stops waiting for it.
+    async fn run(
+        &self,
+        step: Arc<Step>,
+        turn: Option<Arc<OwnedSemaphorePermit>>,
+    ) -> Result<Ran, ServiceError> {
         let read = self.read().await?;
         let generation = read.generation();
         let corpus = Arc::clone(&self.corpus);
         let cells = self.cells.clone();
         let today = self.today().await?;
         blocking(move || {
+            let _turn = turn;
             let before: Vec<Vec<String>> = read
                 .chronicles
                 .iter()
@@ -1964,7 +2066,7 @@ fn stands_of(corpus: &Corpus, chronicles: &[Vec<Gram>]) -> Result<Vec<Stand>, Se
     let service = corpus.service()?;
     chronicles
         .iter()
-        .map(|grams| Ok(stand::stand(&service, grams)?))
+        .map(|grams| Ok(stand::stand(service, grams)?))
         .collect()
 }
 
@@ -2183,6 +2285,118 @@ pub(crate) mod tests {
             from.confirm_delivery(&o.gram.id, &o.to).await.unwrap();
         }
         outbound.len()
+    }
+
+    /// The decision on a fresh application of the tests, as a preview asks
+    /// it: the GGD's advice is not in yet, so the card is refused.
+    async fn decision_on_application(s: &Service) -> Decide {
+        let aanvraag = s.perform(None, submission(), &actor()).await.unwrap();
+        Decide {
+            submission: aanvraag["id"].as_str().unwrap().to_string(),
+            after: None,
+            findings: Map::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_preview_says_why_only_when_asked() {
+        let (s, _) = service(0).await;
+        let d = decision_on_application(&s).await;
+        let kaal = s.preview(d.clone(), kern::Uitleg::Zonder).await.unwrap();
+        let met = s.preview(d, kern::Uitleg::Met).await.unwrap();
+        assert_eq!(
+            kaal["voorlopig"]["besluit"]["outputs"],
+            met["voorlopig"]["besluit"]["outputs"]
+        );
+        assert!(kaal["voorlopig"].get("waarom").is_none(), "{kaal}");
+        assert!(met["voorlopig"]["waarom"]["keten"].is_array(), "{met}");
+    }
+
+    /// A service with one turn for heavy work, refused after a short wait.
+    async fn with_one_turn() -> Service {
+        let (s, _) = service(0).await;
+        s.with_heavy_work(HeavyWork {
+            limit: NonZeroUsize::MIN,
+            wait: Duration::from_millis(200),
+        })
+    }
+
+    #[tokio::test]
+    async fn a_heavy_evaluation_that_fails_gives_its_turn_back() {
+        let s = with_one_turn().await;
+        // No decision has this id: `waarom` refuses inside the evaluation.
+        let e = s.explain("geen-besluit").await.unwrap_err();
+        assert!(matches!(e, ServiceError::Refused(_)), "{e}");
+        let d = decision_on_application(&s).await;
+        s.preview(d, kern::Uitleg::Zonder).await.unwrap();
+    }
+
+    #[tokio::test]
+    #[allow(clippy::panic)]
+    async fn a_heavy_evaluation_that_panics_gives_its_turn_back() {
+        let s = with_one_turn().await;
+        let turn = s.heavy.take().await.unwrap();
+        let e = blocking(move || -> Result<(), ServiceError> {
+            let _turn = turn;
+            panic!("an evaluation that panics");
+        })
+        .await
+        .unwrap_err();
+        assert!(matches!(e, ServiceError::Internal(_)), "{e}");
+        // The permit dropped with the closure while it unwound.
+        drop(s.heavy.take().await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_decision_is_refused_while_another_holds_the_turn_and_gives_its_turn_back() {
+        let s = with_one_turn().await;
+        let d = decision_on_application(&s).await;
+        let turn = s.heavy.take().await.unwrap();
+        let e = s
+            .perform(None, Step::Decide(d.clone()), &actor())
+            .await
+            .unwrap_err();
+        assert!(matches!(e, ServiceError::AtCapacity), "{e}");
+        drop(turn);
+        s.perform(None, Step::Decide(d), &actor()).await.unwrap();
+        // Its turn ended with the step.
+        drop(s.heavy.take().await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_heavy_evaluation_waits_for_its_turn_and_is_refused_after_the_wait() {
+        let (s, _) = service(0).await;
+        let s = s.with_heavy_work(HeavyWork {
+            limit: NonZeroUsize::MIN,
+            wait: Duration::from_millis(50),
+        });
+        let d = decision_on_application(&s).await;
+        // Another heavy evaluation holds the one turn.
+        let turn = s.heavy.take().await.unwrap();
+        let e = s
+            .preview(d.clone(), kern::Uitleg::Zonder)
+            .await
+            .unwrap_err();
+        assert!(matches!(e, ServiceError::AtCapacity), "{e}");
+        assert!(matches!(
+            s.explain("geen-besluit").await.unwrap_err(),
+            ServiceError::AtCapacity
+        ));
+        // The outcomes and tables wait for a turn too: they may take an
+        // earlier decision again with the trace.
+        assert!(matches!(
+            s.outcomes(&d.submission).await.unwrap_err(),
+            ServiceError::AtCapacity
+        ));
+        assert!(matches!(
+            s.tables(&d.submission).await.unwrap_err(),
+            ServiceError::AtCapacity
+        ));
+        // A step that only reads the chronicle is no heavy evaluation.
+        s.chronicle(GEMEENTE).await.unwrap();
+        // Once that turn ends, the same request goes through.
+        drop(turn);
+        s.preview(d, kern::Uitleg::Zonder).await.unwrap();
     }
 
     #[tokio::test]

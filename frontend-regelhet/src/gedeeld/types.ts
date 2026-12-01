@@ -272,6 +272,8 @@ export interface Uielement {
 export interface Tabelkolom {
   name: string;
   label?: string;
+  /** Whether a web address in this column is a link (`link: true` of the UI spec); without, it stays text. */
+  link?: boolean;
 }
 
 /**

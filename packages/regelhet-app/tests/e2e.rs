@@ -59,6 +59,7 @@ async fn serve(listener: TcpListener, base: &str, demo: bool) -> tokio::task::Jo
         vlam: None,
         title: None,
         link: Default::default(),
+        heavy: Default::default(),
         role: regelrecht_regelhet::config::Role::Process(None),
     };
     let router = app::build_with(&config, Login::TestLogin)

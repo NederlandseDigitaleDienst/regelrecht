@@ -510,7 +510,7 @@ articles:
     let on = day("2026-08-01");
     let app = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             "wet_kring_fictief",
             "1",
@@ -521,7 +521,7 @@ articles:
         .unwrap();
     let e = cell
         .decide(
-            &mut service,
+            &service,
             &[],
             "wet_kring_fictief",
             "1",

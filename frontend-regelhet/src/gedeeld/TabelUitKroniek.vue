@@ -44,8 +44,8 @@ const breedtes = computed(() => {
 <template>
   <nldd-container gap="8">
     <!-- A help that names an article or a web address, such as where to check the rows, stands under the title as text with links. -->
-    <nldd-title heading-level="4" size="display-5" :text="titel" :supporting-text="(!heeftVerwijzing(tabel.help) && tabel.help) || undefined"></nldd-title>
-    <nldd-text v-if="heeftVerwijzing(tabel.help)" size="sm" color="secondary"><p><Verwezen :tekst="tabel.help ?? ''" /></p></nldd-text>
+    <nldd-title heading-level="4" size="display-5" :text="titel" :supporting-text="(!heeftVerwijzing(tabel.help, true) && tabel.help) || undefined"></nldd-title>
+    <nldd-text v-if="heeftVerwijzing(tabel.help, true)" size="sm" color="secondary"><p><Verwezen :tekst="tabel.help ?? ''" webadressen /></p></nldd-text>
     <!-- An empty table is a line of text, not a warning: often nothing was recorded yet. -->
     <nldd-text v-if="!rijen.length" color="secondary"><p>Nog niets vastgelegd.</p></nldd-text>
     <nldd-table v-else :columns="breedtes" :accessible-label="titel">
@@ -55,12 +55,12 @@ const breedtes = computed(() => {
       </nldd-table-row>
       <nldd-table-row v-for="(r, i) in rijen" :key="i">
         <template v-for="k in kols" :key="k.name">
-          <!-- A cell that names an article or a web address (such as the source of a record) shows it as a link. -->
-          <TekstCel v-if="celRegels(r.waarden[k.name]).length < 2" size="sm" :text="celRegels(r.waarden[k.name])[0]" />
+          <!-- A cell that names an article shows it as a link; a web address (such as the source of a record) only in a column the UI spec marks `link: true`. -->
+          <TekstCel v-if="celRegels(r.waarden[k.name]).length < 2" size="sm" :text="celRegels(r.waarden[k.name])[0]" :webadressen="k.link" />
           <!-- A list of records in a cell, a line per record. -->
           <nldd-cell v-else>
             <nldd-container gap="4">
-              <nldd-text v-for="(regel, j) in celRegels(r.waarden[k.name])" :key="j" size="sm"><p><Verwezen :tekst="regel" /></p></nldd-text>
+              <nldd-text v-for="(regel, j) in celRegels(r.waarden[k.name])" :key="j" size="sm"><p><Verwezen :tekst="regel" :webadressen="k.link" /></p></nldd-text>
             </nldd-container>
           </nldd-cell>
         </template>

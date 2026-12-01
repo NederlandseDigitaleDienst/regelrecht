@@ -652,6 +652,20 @@ async fn a_preview_shows_the_outcome_and_records_nothing() {
         json!(false),
         "{preview}"
     );
+    // Why it comes out so only when asked: it is what makes a preview heavy.
+    assert!(preview["voorlopig"].get("waarom").is_none(), "{preview}");
+    let (status, met) = beslisser
+        .post(
+            "/api/backoffice/voorvertoning?waarom=true",
+            json!({ "op": op, "bevindingen": {} }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{met}");
+    assert!(met["voorlopig"]["waarom"]["keten"].is_array(), "{met}");
+    assert_eq!(
+        met["voorlopig"]["besluit"]["outputs"],
+        preview["voorlopig"]["besluit"]["outputs"]
+    );
     assert_eq!(head(&app).await, 2);
     // A reader does not decide, so does not preview either; the admin
     // panel does not reach the municipality's submission.
@@ -1706,10 +1720,11 @@ async fn the_trace_an_employee_gets_holds_nothing_of_another_cells_own_chronicle
     bevindingen["indiener_bezwaarschrift_niet_in_verzuim"] = json!(true);
     let body = json!({ "op": bezwaar, "na": ontvangst["id"], "bevindingen": bevindingen });
     let (status, preview) = beslisser
-        .post("/api/backoffice/voorvertoning", body.clone())
+        .post("/api/backoffice/voorvertoning?waarom=true", body.clone())
         .await;
     assert_eq!(status, StatusCode::OK, "{preview}");
-    // The preview carries the decision as it would be taken, with its chain.
+    // Asked with why, the preview carries the decision as it would be taken,
+    // with its chain.
     let waarom = &preview["voorlopig"]["waarom"];
     assert!(!waarom["keten"].as_array().unwrap().is_empty(), "{preview}");
     let (status, genomen) = beslisser.post("/api/backoffice/besluiten", body).await;

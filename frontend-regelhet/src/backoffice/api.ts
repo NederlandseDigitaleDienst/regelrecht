@@ -9,6 +9,17 @@ import type { EigenVerzoek, Gram, Klok, Kroniek, Tabellen, Tijdlijn, Vervolgstan
 // (src/organisatie/), so their shapes live in gedeeld/types.ts.
 export type { EigenVerzoek, Kroniek, Wachtend, Werkvoorraad };
 
+/**
+ * How a preview is asked. Without `waarom` it holds the outcome alone: why
+ * takes the decision again with the engine's whole trace, which for a large
+ * case is most of the server's memory, so a screen asks it only when someone
+ * opens it. `signaal` breaks the call off once a newer preview replaces it.
+ */
+export interface VoorvertoningOpties {
+  waarom?: boolean;
+  signaal?: AbortSignal;
+}
+
 /** A decision on the submission `op`, with what the authority finds. */
 export interface Beslissing {
   op: string;
@@ -72,7 +83,9 @@ export const backofficeApi = {
   /** The timeline of the application the record `id` belongs to: the executor's records. */
   tijdlijn: (id: string) => haal<Tijdlijn>(`/api/backoffice/tijdlijn/${encodeURIComponent(id)}`),
   uitkomsten: (id: string) => haal<Record<string, unknown>>(`/api/backoffice/uitkomsten/${encodeURIComponent(id)}`),
-  voorvertoning: (b: Beslissing) => stuur<Voorvertoning>('POST', '/api/backoffice/voorvertoning', b),
+  /** What the decision `b` would come to; why only with `waarom` ({@link VoorvertoningOpties}). */
+  voorvertoning: (b: Beslissing, o: VoorvertoningOpties = {}) =>
+    stuur<Voorvertoning>('POST', `/api/backoffice/voorvertoning${o.waarom ? '?waarom=true' : ''}`, b, undefined, o.signaal),
   beslissen: (b: Beslissing, sleutel: string) =>
     stuur<{ besluit: Gram; waarom: Waarom }>('POST', '/api/backoffice/besluiten', b, sleutel),
   vastleggen: (v: Vastlegging, sleutel: string) => stuur<Gram>('POST', '/api/backoffice/vastleggingen', v, sleutel),
@@ -95,7 +108,8 @@ export const backofficeApi = {
  */
 export const beheerApi = {
   partijen: () => haal<Partijen>('/api/backoffice/beheer/partijen'),
-  voorvertoning: (b: Beslissing) => stuur<Voorvertoning>('POST', '/api/backoffice/beheer/voorvertoning', b),
+  voorvertoning: (b: Beslissing, o: VoorvertoningOpties = {}) =>
+    stuur<Voorvertoning>('POST', `/api/backoffice/beheer/voorvertoning${o.waarom ? '?waarom=true' : ''}`, b, undefined, o.signaal),
   beslissen: (b: Beslissing, sleutel: string) =>
     stuur<{ besluit: Gram; waarom: Waarom }>('POST', '/api/backoffice/beheer/besluiten', b, sleutel),
   vastleggen: (v: Vastlegging, sleutel: string) => stuur<Gram>('POST', '/api/backoffice/beheer/vastleggingen', v, sleutel),

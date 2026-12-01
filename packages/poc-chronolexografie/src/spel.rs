@@ -294,7 +294,9 @@ impl Spel {
         bevindingen: &Map<String, Value>,
         datum: NaiveDate,
     ) -> Antwoord {
-        ok(self.met(|c, cell| kern::voorvertoning(c, cell, op, na, bevindingen, datum))?)
+        ok(self.met(|c, cell| {
+            kern::voorvertoning(c, cell, op, na, bevindingen, datum, kern::Uitleg::MetSpoor)
+        })?)
     }
 
     /// A decision under `artikel` taken ex officio, about the record `over`

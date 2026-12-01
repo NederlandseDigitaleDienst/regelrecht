@@ -274,6 +274,10 @@ spec:
             {{- end }}
             - name: REGELHET_PORT
               value: "8000"
+            - name: REGELHET_HEAVY_LIMIT
+              value: {{ .Values.regelhet.heavyLimit | quote }}
+            - name: REGELHET_HEAVY_WAIT_SECONDS
+              value: {{ .Values.regelhet.heavyWaitSeconds | quote }}
             {{- if and .Values.fsc4b.enabled (ne $inst.surface "backoffice") }}
             # FSC voor Burgers on the demo Stelsel, for citizens only: the
             # server generates its keys at start, so no Secret is mounted.

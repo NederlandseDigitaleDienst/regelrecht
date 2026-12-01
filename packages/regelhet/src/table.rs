@@ -333,10 +333,12 @@ mod tests {
                 TableColumn {
                     name: "wijk".into(),
                     label: Some("Wijk".into()),
+                    link: false,
                 },
                 TableColumn {
                     name: "aantal".into(),
                     label: Some("Aantal".into()),
+                    link: false,
                 },
             ],
             herkomst: vec![TableProvenance {

@@ -113,18 +113,21 @@ describe('web addresses in a text', () => {
   it('makes an https address a link of its own, shown in full, without the mark that ends the sentence', () => {
     zetWetlinks([], 'backoffice');
     const adres = 'https://www.verkiezingsuitslagen.nl/verkiezingen/detail/GR20260318/746355';
-    expect(verwijzingen(`KvK-nummer bewezen (bron: ${adres}).`)).toEqual([
+    expect(verwijzingen(`KvK-nummer bewezen (bron: ${adres}).`, true)).toEqual([
       'KvK-nummer bewezen (bron: ',
       { naam: adres, link: adres },
       ').',
     ]);
-    expect(verwijzingen(`zie ${adres}.`)).toEqual(['zie ', { naam: adres, link: adres }, '.']);
-    expect(heeftVerwijzing(`zie ${adres}`)).toBe(true);
+    expect(verwijzingen(`zie ${adres}.`, true)).toEqual(['zie ', { naam: adres, link: adres }, '.']);
+    expect(heeftVerwijzing(`zie ${adres}`, true)).toBe(true);
+    // Without `webadressen`, as for what an applicant typed: text.
+    expect(verwijzingen(`zie ${adres}.`)).toEqual([`zie ${adres}.`]);
+    expect(heeftVerwijzing(`zie ${adres}`)).toBe(false);
   });
 
   it('leaves an address that is not https, and a text without one, as text', () => {
     zetWetlinks([], 'backoffice');
-    expect(verwijzingen('zie http://voorbeeld.nl of javascript:alert(1)')).toEqual(['zie http://voorbeeld.nl of javascript:alert(1)']);
+    expect(verwijzingen('zie http://voorbeeld.nl of javascript:alert(1)', true)).toEqual(['zie http://voorbeeld.nl of javascript:alert(1)']);
     expect(heeftVerwijzing('zonder adres')).toBe(false);
     expect(verwijzingen('')).toEqual(['']);
   });
@@ -132,7 +135,7 @@ describe('web addresses in a text', () => {
   it('still finds a named article beside an address', () => {
     zetWetlinks([{ law: 'wet_x', url: `${EDITOR}/{law}/{article}` }], 'backoffice');
     const naam = artikelNaam('wet_x#7');
-    expect(verwijzingen(`${naam}, bron https://voorbeeld.nl/a`)).toEqual([
+    expect(verwijzingen(`${naam}, bron https://voorbeeld.nl/a`, true)).toEqual([
       { naam, link: `${EDITOR}/wet_x/7` },
       ', bron ',
       { naam: 'https://voorbeeld.nl/a', link: 'https://voorbeeld.nl/a' },

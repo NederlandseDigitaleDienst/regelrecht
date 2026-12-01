@@ -234,8 +234,17 @@ const looptDoor = (c: string | undefined) => !!c && /[\p{L}\p{N}:]/u.test(c);
  * link, the words between as they are. The longest name goes first, and a
  * name counts only as a whole, so `Awb artikel 4:1` is not found in `Awb
  * artikel 4:13`. Without any such name the text is one piece.
+ *
+ * A web address becomes a link only with `webadressen`: for a text of the
+ * case itself, such as the help of the UI spec or a record of the corpus.
+ * Never for what an applicant typed: a link in it would reach the employee
+ * as if the case put it there, which is how a phishing link gets in.
  */
-export function verwijzingen(tekst: string): Tekststuk[] {
+export function verwijzingen(tekst: string, webadressen = false): Tekststuk[] {
+  if (!webadressen) {
+    const stukken = artikelStukken(tekst);
+    return stukken.length ? stukken : [tekst];
+  }
   // A web address is a link as it stands, its full text shown, so a reader sees where it goes; the words around it
   // may still name an article.
   const uit: Tekststuk[] = [];
@@ -281,9 +290,9 @@ function artikelStukken(tekst: string): Tekststuk[] {
   return uit;
 }
 
-/** Whether `tekst` names an article that links on this side, or holds a web address ([`verwijzingen`]). */
-export const heeftVerwijzing = (tekst: string | null | undefined): boolean =>
-  !!tekst && verwijzingen(tekst).some((s) => typeof s !== 'string');
+/** Whether `tekst` names an article that links on this side, or with `webadressen` holds a web address ([`verwijzingen`]). */
+export const heeftVerwijzing = (tekst: string | null | undefined, webadressen = false): boolean =>
+  !!tekst && verwijzingen(tekst, webadressen).some((s) => typeof s !== 'string');
 
 /** The name of the cell `cel` in the case, or its id. */
 export function celNaam(cel: string, casus: Casus): string {

@@ -17,7 +17,7 @@ fn a_replay_that_does_not_run_as_the_decision_ran_fails() {
     };
     assert_eq!(b.outputs["verlof_verleend"], json!(false));
     let with = Cell::open(RECORDING_ACTOR, &path, school.path()).unwrap();
-    let found = with.findings(&mut service(), &[], &b.id).unwrap();
+    let found = with.findings(&service(), &[], &b.id).unwrap();
     assert!(!found.contains(&ONCE.to_string()), "{found:?}");
 
     // The last line is B; it now says leave was granted.
@@ -28,14 +28,14 @@ fn a_replay_that_does_not_run_as_the_decision_ran_fails() {
     assert_ne!(tampered, last);
     std::fs::write(&path, format!("{rest}\n{tampered}\n")).unwrap();
     let cell = Cell::open(RECORDING_ACTOR, &path, school.path()).unwrap();
-    let e = cell.explain(&mut service(), &[], &b.id).unwrap_err();
+    let e = cell.explain(&service(), &[], &b.id).unwrap_err();
     assert!(
         matches!(&e, Error::Setup(m) if m.contains("the replay is not this decision")
             && m.contains("verlof_verleend")),
         "{e}"
     );
     // Nor does the cell derive findings from it.
-    assert!(cell.findings(&mut service(), &[], &b.id).is_err());
+    assert!(cell.findings(&service(), &[], &b.id).is_err());
 }
 
 #[test]

@@ -61,6 +61,7 @@ fn config(mode: Mode, store: StoreChoice, fsc4b: Fsc4bChoice) -> Config {
         vlam: None,
         title: None,
         link: Default::default(),
+        heavy: Default::default(),
         role: regelrecht_regelhet::config::Role::Process(None),
     }
 }

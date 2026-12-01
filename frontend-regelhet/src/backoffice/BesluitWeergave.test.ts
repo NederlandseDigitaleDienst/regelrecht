@@ -84,6 +84,28 @@ describe('the decision in short', () => {
     expect(w.text()).toContain('Dit besluit vulde geen open begrip in');
   });
 
+  it('asks for what a preview rests on only on request, and says while it is computed', async () => {
+    const zonder = mount(BesluitWeergave, {
+      props: { besluit, casus, vormen, celNaam: () => 'gemeente Voorbeeld', voorlopig: true, toegewezen: false, waaromTeVragen: true },
+      global: { stubs: { teleport: true } },
+    });
+    const titels = () => zonder.findAll('nldd-title').map((t) => t.attributes('text'));
+    expect(titels()).toContain('Waarop het besluit rust');
+    const link = zonder.find('nldd-link a[href="#waarop-het-besluit-rust"]');
+    expect(link.text()).toBe('Bereken de onderbouwing');
+    await link.trigger('click');
+    expect(zonder.emitted('waarom')).toHaveLength(1);
+    await zonder.setProps({ waaromLaadt: true });
+    expect(zonder.find('nldd-activity-indicator').attributes('text')).toBe('De onderbouwing wordt berekend');
+    expect(zonder.find('nldd-link a[href="#waarop-het-besluit-rust"]').exists()).toBe(false);
+    await zonder.setProps({ waaromLaadt: false, waaromFout: 'De server is op dit moment te druk.' });
+    const banner = zonder.find('nldd-banner');
+    expect([banner.attributes('text'), banner.attributes('supporting-text')]).toEqual(['De onderbouwing lukt niet', 'De server is op dit moment te druk.']);
+    // While the preview itself is computed anew, nothing to ask yet.
+    await zonder.setProps({ waaromFout: '', waaromTeVragen: false });
+    expect(titels()).not.toContain('Waarop het besluit rust');
+  });
+
   it('shows the outcome and the article before it is taken, and no letter or way to send one', () => {
     const w = toon(true);
     const tag = w.find('nldd-title nldd-tag');

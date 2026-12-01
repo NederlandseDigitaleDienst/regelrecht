@@ -13,7 +13,8 @@
 // change (a fact recorded, an advice received) or the test clock moves. It
 // may ask more: a finding a policy leaves to the authority for this case
 // (`stil`). The preview and the decision taken show in one view
-// (BesluitWeergave.vue), with why and the full chain. The main pane beside
+// (BesluitWeergave.vue), with why and the full chain; for the preview why
+// comes only when the decider asks for it. The main pane beside
 // the work queue (WerkvoorraadView.vue), which hands it what it loaded.
 //
 // What answers the submission comes from the server (`stand` of the
@@ -317,25 +318,48 @@ function standVan(v: VerzoekBij): string {
 }
 
 // The preview follows what it depends on. Only the answer to the last
-// request counts: an earlier one that arrives late is dropped.
+// request counts: a newer request breaks off the one before it, so the
+// server drops a preview nobody reads any more while it waits for its turn.
+// The preview holds the outcome alone. Why it comes out so (`waarom`) takes
+// the decision again with the engine's whole trace, so it comes only when the
+// decider asks (`vraagWaarom`), with the same findings; the next preview
+// drops it again.
 const voorvertoningFout = ref('');
 const rekent = ref(false);
+const waaromLaadt = ref(false);
+const waaromFout = ref('');
 let vraag = 0;
-async function voorvertonen() {
+let lopend: AbortController | undefined;
+async function voorvertonen(waarom = false) {
   const deze = ++vraag;
-  rekent.value = true;
+  lopend?.abort();
+  const afbreken = new AbortController();
+  lopend = afbreken;
+  // Asking why changes no outcome; what shows stays current.
+  if (waarom) waaromLaadt.value = true;
+  else rekent.value = true;
+  waaromFout.value = '';
   try {
-    const v = await api.voorvertoning({ op: props.id, na: na.value, bevindingen: teSturen() });
+    const v = await api.voorvertoning({ op: props.id, na: na.value, bevindingen: teSturen() }, { waarom, signaal: afbreken.signal });
     if (deze !== vraag) return;
     voorvertoning.value = v;
     voorvertoningFout.value = '';
     for (const s of v.stil) if (!stil.value.some((x) => x.naam === s.naam)) stil.value.push(s);
   } catch (e) {
-    if (deze === vraag) voorvertoningFout.value = foutTekst(e);
+    if (deze !== vraag) return;
+    // The outcome on screen still holds when only why failed.
+    if (waarom) waaromFout.value = foutTekst(e);
+    else voorvertoningFout.value = foutTekst(e);
   } finally {
-    if (deze === vraag) rekent.value = false;
+    if (deze === vraag) {
+      rekent.value = false;
+      waaromLaadt.value = false;
+      lopend = undefined;
+    }
   }
 }
+/** Why the preview comes out so, on request: the same preview, with `waarom`. */
+const vraagWaarom = () => voorvertonen(true);
 /**
  * Why no decision can be computed yet, in Dutch: what the decision misses,
  * by the label of the UI spec; for a refusal it has no words for, the cell's
@@ -350,6 +374,19 @@ const weigering = computed(() => {
   };
   return weigeringInWoorden(fout, woorden) ?? `Het besluit is nog niet te berekenen. De melding van het systeem, in het Engels: ${fout}`;
 });
+/**
+ * The findings as far as they can change the preview. Of the motivation
+ * (`motivation` of the UI spec) only whether the decider filled it: its words
+ * change no outcome, and a whole evaluation per pause in typing is what
+ * makes a heavy case pile up on the server. The decision itself takes the
+ * words as they stand ([`teSturen`]).
+ */
+const voorvertoningsBevindingen = computed(() => {
+  const veld = props.vormen?.motivering?.field;
+  if (!veld || !(veld in bevindingen.value)) return JSON.stringify(bevindingen.value);
+  const tekst = bevindingen.value[veld];
+  return JSON.stringify({ ...bevindingen.value, [veld]: typeof tekst === 'string' ? tekst.trim() !== '' : tekst != null });
+});
 /** Whether this pane may decide now, and so shows the preview. */
 const kanBeslissen = computed(() => !!indiening.value && !genomen.value && !eerder.value && wacht.value && mag.value);
 let wachttijd: ReturnType<typeof setTimeout> | undefined;
@@ -358,9 +395,9 @@ watch(
     kanBeslissen.value,
     props.id,
     na.value,
-    JSON.stringify(bevindingen.value),
-    // The standard motivation follows the outcome; once it changes, the decision reads it anew.
-    motiveringNu.value?.standaard,
+    // Not the standard motivation: it follows the outcome the preview gave,
+    // and asking again for it would only give that outcome a second time.
+    voorvertoningsBevindingen.value,
     props.kronieken.map((k) => k.kop).join(','),
     props.open?.length,
     props.casus.vandaag,
@@ -371,11 +408,14 @@ watch(
     // What shows is stale from now until the new answer is in.
     rekent.value = true;
     // A finding typed in: ask once it settles.
-    wachttijd = setTimeout(voorvertonen, voorvertoning.value ? 300 : 0);
+    wachttijd = setTimeout(() => voorvertonen(), voorvertoning.value ? 300 : 0);
   },
   { immediate: true },
 );
-onUnmounted(() => clearTimeout(wachttijd));
+onUnmounted(() => {
+  clearTimeout(wachttijd);
+  lopend?.abort();
+});
 
 // The tables of the UI spec beside the submission (`table`), such as the
 // numbers it holds next to the records of another cell they come from; for
@@ -923,6 +963,9 @@ async function beslissen() {
               v-else-if="voorvertoning.voorlopig"
               :besluit="voorvertoning.voorlopig.besluit"
               :waarom="voorvertoning.voorlopig.waarom"
+              :waarom-te-vragen="!rekent"
+              :waarom-laadt="waaromLaadt"
+              :waarom-fout="waaromFout"
               :casus="casus"
               :vormen="vormen"
               :cel-naam="naamVanCel"
@@ -930,6 +973,7 @@ async function beslissen() {
               :toegewezen="toewijzing"
               :niveau="3"
               voorlopig
+              @waarom="vraagWaarom"
             />
             <template v-if="voorvertoning?.voorlopig && voorvertoning.automatisch?.length">
               <nldd-spacer size="24"></nldd-spacer>

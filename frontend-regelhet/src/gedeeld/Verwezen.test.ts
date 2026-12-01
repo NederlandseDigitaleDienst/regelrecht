@@ -92,3 +92,39 @@ describe('a link to an article', () => {
     ]);
   });
 });
+
+// A web address is a link only in a text of the case itself (the help of the
+// UI spec, a record of the corpus or of an employee). What an applicant typed
+// stays text: a link in it would reach the employee as if the case put it
+// there (review of #87).
+describe('a web address', () => {
+  const PHISHING = 'https://inloggen.voorbeeld-phishing.example/bevestig';
+
+  it('in what a fictitious applicant typed is never a link on the back office', () => {
+    const w = mount(Gegevens, {
+      props: {
+        waarden: { naam_aanvrager: 'Vereniging Voorbeeld', toelichting: `Zie ${PHISHING} voor onze gegevens.` },
+        label: 'Gegevens',
+      },
+    });
+    expect(w.findAll('a')).toHaveLength(0);
+    expect(w.findAll('nldd-text-cell').map((c) => c.attributes('text'))).toContain(`Zie ${PHISHING} voor onze gegevens.`);
+  });
+
+  it('in a row of a table is text, also in a fact a policy recorded from the application, unless the UI spec marks the column', () => {
+    // A request fact that takes its fields from the application (`bij_aanvraag`): a fact, but its words are the applicant's.
+    const rij = { waarden: { bron: `bron: ${PHISHING}` }, herkomst: [{ cel: 'gemeente', wat: 'wet_x#9#verzoek_gedaan', stuk: 's1', op: '2026-02-02' }] };
+    const zonder = mount(TabelUitKroniek, { props: { tabel: { naam: 'T1', kolommen: [{ name: 'bron', label: 'Bron' }] }, rijen: [rij] } });
+    expect(zonder.findAll('a')).toHaveLength(0);
+    expect(zonder.findAll('nldd-text-cell').map((c) => c.attributes('text'))).toContain(`bron: ${PHISHING}`);
+    const gemarkeerd = mount(TabelUitKroniek, { props: { tabel: { naam: 'T1', kolommen: [{ name: 'bron', label: 'Bron', link: true }] }, rijen: [rij] } });
+    expect(gemarkeerd.findAll('a').map((a) => a.attributes('href'))).toContain(PHISHING);
+  });
+
+  it('in the help of a table from the UI spec is a link', () => {
+    const w = mount(TabelUitKroniek, {
+      props: { tabel: { naam: 'T1', help: `Te controleren op ${PHISHING}.`, kolommen: [{ name: 'wijk', label: 'Wijk' }] }, rijen: [] },
+    });
+    expect(w.findAll('a').map((a) => a.attributes('href'))).toEqual([PHISHING]);
+  });
+});

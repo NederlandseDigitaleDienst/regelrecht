@@ -121,7 +121,8 @@ const onder = (v: Formulierveld) =>
       </template>
       <nldd-list appearance="box-base" accessible-label="Wat al bekend is">
         <nldd-list-item v-for="v in bekendeVelden.filter((b) => !alsTabel(b))" :key="v.veld.naam">
-          <TekstCel :text="v.label" :supporting-text="onder(v)" />
+          <!-- The label and help come from the UI spec, so a web address in them is a link; the value beside them is text. -->
+          <TekstCel :text="v.label" :supporting-text="onder(v)" webadressen />
           <nldd-spacer-cell size="16"></nldd-spacer-cell>
           <TekstCel :text="bekend(v)" width="fit-content" horizontal-alignment="right" />
           <nldd-cell v-if="v.systeem?.aanpasbaar" width="fit-content">

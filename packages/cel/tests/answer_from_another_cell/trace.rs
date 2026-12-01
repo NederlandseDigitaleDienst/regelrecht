@@ -17,7 +17,7 @@ fn the_cell_answers_the_policy_and_explains_the_decision_it_counted() {
     // within the policy that fills art. 49: the cell's answer, with the
     // reduction, its version and how far it read the chronicle. The policy
     // refuses, so art. 2 of the Regeling is not asked.
-    let result = cell.explain(&mut service(), &[&ggd()], &second.id).unwrap();
+    let result = cell.explain(&service(), &[&ggd()], &second.id).unwrap();
     let root = result.trace.as_ref().unwrap();
     let nodes = answered(root);
     assert_eq!(nodes.len(), 1, "{}", root.render_box_drawing());
@@ -57,7 +57,7 @@ fn the_cell_answers_the_policy_and_explains_the_decision_it_counted() {
     // Step 2: asked why, the cell runs its reduction again with its own
     // trace, which shows the first card it counted.
     let explained = cell
-        .explain_answer(&mut service(), &[&ggd()], &second.id, VALID)
+        .explain_answer(&service(), &[&ggd()], &second.id, VALID)
         .unwrap();
     assert_eq!(explained.len(), 1);
     assert_eq!(
@@ -68,9 +68,9 @@ fn the_cell_answers_the_policy_and_explains_the_decision_it_counted() {
     assert!(why.contains(&first.id), "{why}");
 
     // Nothing stays behind in the service.
-    let mut kept = service();
+    let kept = service();
     let laws = kept.law_count();
-    cell.explain_answer(&mut kept, &[&ggd()], &second.id, VALID)
+    cell.explain_answer(&kept, &[&ggd()], &second.id, VALID)
         .unwrap();
     assert_eq!(kept.law_count(), laws);
 }
@@ -82,12 +82,10 @@ fn a_term_the_evaluation_does_not_reach_asks_no_cell() {
     // are not read, and the cell answers nothing.
     let mut cell = cell();
     let refused = apply_and_decide(&mut cell, APPLICANT, false, "2026-10-20");
-    let result = cell
-        .explain(&mut service(), &[&ggd()], &refused.id)
-        .unwrap();
+    let result = cell.explain(&service(), &[&ggd()], &refused.id).unwrap();
     assert!(answered(result.trace.as_ref().unwrap()).is_empty());
     let e = cell
-        .explain_answer(&mut service(), &[&ggd()], &refused.id, VALID)
+        .explain_answer(&service(), &[&ggd()], &refused.id, VALID)
         .unwrap_err();
     assert!(
         matches!(&e, Error::Refused(m) if m.contains("did not ask")),
@@ -105,9 +103,7 @@ fn at_the_reconsideration_the_cell_answers_without_the_contested_decision() {
     // everything before this decision but the contested grant. Art. 49
     // would issue the card again, so it asks art. 2 of the Regeling too,
     // and the cell answers from the report it received for the grant.
-    let result = cell
-        .explain(&mut service(), &[&ggd()], &decided[0].id)
-        .unwrap();
+    let result = cell.explain(&service(), &[&ggd()], &decided[0].id).unwrap();
     let root = result.trace.as_ref().unwrap();
     let all = answered(root);
     let names: Vec<&str> = all.iter().map(|n| n.name.as_str()).collect();
@@ -135,7 +131,7 @@ fn at_the_reconsideration_the_cell_answers_without_the_contested_decision() {
 
     // The reduction's own account does not read the contested grant.
     let explained = cell
-        .explain_answer(&mut service(), &[&ggd()], &decided[0].id, VALID)
+        .explain_answer(&service(), &[&ggd()], &decided[0].id, VALID)
         .unwrap();
     let why = explained[0].trace.as_ref().unwrap().render_box_drawing();
     assert!(!why.contains(&granted.id), "{why}");

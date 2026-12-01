@@ -158,7 +158,7 @@ const groepen = computed(() => {
           <nldd-container padding="16">
             <template v-for="(u, j) in r.uitleg" :key="j">
               <nldd-spacer v-if="j > 0" size="8"></nldd-spacer>
-              <nldd-text><p><Verwezen :tekst="u" /></p></nldd-text>
+              <nldd-text><p><Verwezen :tekst="u" webadressen /></p></nldd-text>
             </template>
           </nldd-container>
         </nldd-popover>

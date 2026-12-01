@@ -214,6 +214,29 @@ async fn the_preview_of_a_decision_says_what_the_system_then_does() {
     assert_eq!(status, StatusCode::OK, "{preview}");
     assert_eq!(preview["automatisch"][0]["feit"], json!(ORDER), "{preview}");
     assert_eq!(preview["automatisch"][0]["artikel"], json!(ORDER_ARTICLE));
+    // Asked with why, the preview foresees the same: what the system does
+    // follows the decision, not its explanation.
+    let (status, met) = beslisser
+        .post(
+            "/api/backoffice/voorvertoning?waarom=true",
+            granting(&aanvraag),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{met}");
+    assert!(met["voorlopig"]["waarom"]["keten"].is_array(), "{met}");
+    // The same act, on a decision of its own copy (its id differs).
+    let act = |v: &serde_json::Value| {
+        (
+            v["automatisch"][0]["feit"].clone(),
+            v["automatisch"][0]["artikel"].clone(),
+        )
+    };
+    assert_eq!(act(&met), act(&preview));
+    assert_eq!(
+        met["automatisch"].as_array().map(Vec::len),
+        Some(1),
+        "{met}"
+    );
     // A preview records nothing; one that refuses foresees nothing. Bram
     // applies without an advice of the GGD, which the policy then refuses.
     assert_eq!(head(&app).await, before);

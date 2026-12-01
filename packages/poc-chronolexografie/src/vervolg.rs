@@ -298,7 +298,7 @@ pub(crate) fn controleer(corpus: &Corpus) -> Result<()> {
         }
     }
     for h in &na.handelingen {
-        shape::fact_fields(&service, &h.feit, on, None)
+        shape::fact_fields(service, &h.feit, on, None)
             .map_err(|e| fout(format!("{}: {e}", h.feit)))?;
         match (&h.door_het_systeem, &h.knop) {
             (Some(_), Some(_)) => {
@@ -316,7 +316,7 @@ pub(crate) fn controleer(corpus: &Corpus) -> Result<()> {
                     )));
                 }
                 let eigen = corpus_eigen_authority(corpus)?;
-                let feit = crate::verzoek::feit_van(&service, o, &eigen, on)
+                let feit = crate::verzoek::feit_van(service, o, &eigen, on)
                     .map_err(|e| fout(e.to_string()))?;
                 if feit.as_deref() != Some(h.feit.as_str()) {
                     return Err(fout(format!(
@@ -427,7 +427,7 @@ fn automatisch_in(
             };
             toets(corpus, cellen, volgende, Some(&stand.toekenning), on)?;
             let gedaan_feit = crate::verzoek::opvolgen(
-                &service,
+                service,
                 cellen,
                 opvolging,
                 &aanleiding,

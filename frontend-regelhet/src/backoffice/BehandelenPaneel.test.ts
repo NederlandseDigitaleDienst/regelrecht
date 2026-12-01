@@ -9,7 +9,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { Casus, Gram, Ik, Stand, Tijdlijn, Voorvertoning, Vormen } from '../gedeeld/types';
-import type { Beslissing, EigenVerzoek, Kroniek, Wachtend } from './api';
+import type { Beslissing, EigenVerzoek, Kroniek, VoorvertoningOpties, Wachtend } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
 import Bericht from '../gedeeld/Bericht.vue';
 
@@ -17,7 +17,7 @@ const beslissen = vi.fn(async (b: Beslissing) => ({
   besluit: { ...gram('e', 'BESCHIKKING', 'awb#7:11', b.op), after: b.na, outputs: { verleend: true } },
   waarom: { ingevuld: [], antwoorden: [], bevindingen: [] },
 }));
-const voorvertoning = vi.fn(async (_b: Beslissing): Promise<Voorvertoning> => ({ stil: [] }));
+const voorvertoning = vi.fn(async (_b: Beslissing, _o?: VoorvertoningOpties): Promise<Voorvertoning> => ({ stil: [] }));
 const verzoeken = vi.fn(async (): Promise<{ verzoeken: EigenVerzoek[] }> => ({ verzoeken: [] }));
 const tijdlijn = vi.fn(
   async (): Promise<Tijdlijn> => ({ stuk: 'c', grammen: [], stand: { rollen: {}, herroepen: {}, antwoorden: {} }, door_het_systeem: {}, volgende: [] }),
@@ -25,7 +25,7 @@ const tijdlijn = vi.fn(
 vi.mock('./api', () => ({
   backofficeApi: {
     beslissen: (b: Beslissing) => beslissen(b),
-    voorvertoning: (b: Beslissing) => voorvertoning(b),
+    voorvertoning: (b: Beslissing, o?: VoorvertoningOpties) => voorvertoning(b, o),
     verzoeken: () => verzoeken(),
     waarom: async () => ({ ingevuld: [], antwoorden: [], bevindingen: [] }),
     tijdlijn: () => tijdlijn(),
@@ -224,7 +224,7 @@ describe('the decision as it would be taken', () => {
     });
     const w = toon(wacht, [bezwaar], [{ stuk: bezwaar }]);
     await rond();
-    expect(voorvertoning).toHaveBeenCalledWith(expect.objectContaining({ op: 'c' }));
+    expect(voorvertoning).toHaveBeenCalledWith(expect.objectContaining({ op: 'c' }), expect.anything());
     const titels = w.findAll('nldd-title').map((t) => t.attributes('text'));
     expect(titels).toContain('Voorvertoning van het besluit');
     // The outcome is the output in the list; an objection is no application, so no tag beside the title.
@@ -429,10 +429,10 @@ describe('the decision as it would be taken', () => {
     await rond();
     await knop(w)?.trigger('click');
     await rond();
-    // Once the outcome is known, the preview asks again with the standard text as the motivation.
+    // The standard text follows the outcome; it asks no second preview, which would give that outcome again.
     await new Promise((x) => setTimeout(x, 350));
     await rond();
-    expect(voorvertoning).toHaveBeenLastCalledWith(expect.objectContaining({ bevindingen: { motivering: 'De aanvraag voldoet niet aan artikel 1.' } }));
+    expect(voorvertoning).toHaveBeenCalledOnce();
     // A text the decider types: the shared input, named and explained for what it now holds.
     const veld = w.findComponent({ name: 'VeldInvoer' });
     expect(veld.props('label')).toBe('Aanvullende motivering');
@@ -444,14 +444,20 @@ describe('the decision as it would be taken', () => {
     await rond();
     expect(r.currentRoute.value.hash).toBe('#besluiten');
     expect(w.findAll('nldd-sheet nldd-banner').map((b) => b.attributes('text'))).toContain('Vul de motivering aan');
-    w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', 'motivering', 'De rekening staat op een andere naam.');
+    // Filling the motivation asks the preview once more, since whether it is
+    // given may count; typing on in it does not.
+    const typ = (tekst: string) => w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', 'motivering', tekst);
+    typ('De rekening');
+    await new Promise((x) => setTimeout(x, 350));
     await rond();
+    expect(voorvertoning).toHaveBeenCalledTimes(2);
+    typ('De rekening staat op een andere naam.');
+    await new Promise((x) => setTimeout(x, 350));
+    await rond();
+    expect(voorvertoning).toHaveBeenCalledTimes(2);
     await verder().trigger('click');
     await rond();
     expect(r.currentRoute.value.hash).toBe('#besluiten-samenvatting');
-    // The preview reads the addition too before the decision can be taken.
-    await new Promise((x) => setTimeout(x, 350));
-    await rond();
     await inSheet(w).trigger('click');
     await rond();
     expect(beslissen).toHaveBeenCalledWith(
@@ -492,6 +498,40 @@ describe('the decision as it would be taken', () => {
     await new Promise((r) => setTimeout(r, 350));
     await rond();
     expect(nogNiet()).toBeUndefined();
+    voorvertoning.mockReset().mockResolvedValue({ stil: [] });
+  });
+
+  it('asks the preview without why, and why only when the decider asks for it', async () => {
+    const kaal = { stil: [], voorlopig: { besluit: { ...gram('p', 'BESCHIKKING', 'awb#7:11', 'c'), outputs: { verleend: true } } } };
+    voorvertoning.mockReset().mockResolvedValueOnce(kaal);
+    const w = toon(wacht, [bezwaar], [{ stuk: bezwaar }]);
+    await rond();
+    expect(voorvertoning).toHaveBeenLastCalledWith(expect.objectContaining({ op: 'c' }), expect.objectContaining({ waarom: false }));
+    expect(w.find('nldd-link a[href="#volledige-keten"]').exists()).toBe(false);
+    voorvertoning.mockResolvedValueOnce({ ...kaal, voorlopig: { ...kaal.voorlopig, waarom: { ingevuld: [], antwoorden: [], bevindingen: [], keten } } });
+    await w.find('nldd-link a[href="#waarop-het-besluit-rust"]').trigger('click');
+    await rond();
+    expect(voorvertoning).toHaveBeenLastCalledWith(expect.objectContaining({ op: 'c' }), expect.objectContaining({ waarom: true }));
+    expect(w.find('nldd-link a[href="#volledige-keten"]').exists()).toBe(true);
+    voorvertoning.mockReset().mockResolvedValue({ stil: [] });
+  });
+
+  it('breaks off a preview once a newer one replaces it', async () => {
+    let eerste: AbortSignal | undefined;
+    voorvertoning.mockReset().mockImplementationOnce(async (_b, o) => {
+      eerste = o?.signaal;
+      return new Promise<Voorvertoning>(() => {});
+    });
+    voorvertoning.mockResolvedValue(afgewezen);
+    const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }]);
+    await rond();
+    expect(eerste?.aborted).toBe(false);
+    const advies = { ...gram('a', 'EXECUTOGRAM', 'beleid#5'), fact: 'advies_ontvangen' };
+    await w.setProps({ kronieken: [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', kop: 2, grammen: [aanvraag, advies], stand: wacht }] });
+    await new Promise((r) => setTimeout(r, 10));
+    await rond();
+    expect(eerste?.aborted).toBe(true);
+    expect(w.findAll('nldd-banner').some((b) => b.attributes('text') === 'De voorvertoning lukt niet')).toBe(false);
     voorvertoning.mockReset().mockResolvedValue({ stil: [] });
   });
 

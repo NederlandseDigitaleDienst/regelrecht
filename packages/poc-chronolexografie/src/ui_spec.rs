@@ -149,7 +149,8 @@
 //! `submission: {<key of a row>: <field of the submission>}` only the records
 //! whose key equals that field of the submission, such as the records about
 //! the applicant), with `columns`
-//! (the keys of a row, each with a `label`) and `provenance` (the records of
+//! (the keys of a row, each with a `label`, and `link: true` where a web
+//! address in it is a link) and `provenance` (the records of
 //! a fact of another cell a row comes from, matched on the keys of `match`),
 //! and the element's `role` ([`Tabel`]). A screen shows it beside the
 //! submission, with per row where it comes from: which cell, which record,
@@ -357,13 +358,21 @@ struct TableOf {
     help: Option<String>,
 }
 
-/// A column of a table element: the key in a row, and its heading.
+/// A column of a table element: the key in a row, its heading, and whether
+/// a web address in it is a link (`link: true`). Without `link` it is text:
+/// a value in a row may come from what an applicant typed, also through a
+/// fact a policy recorded from the application, and a link in it would reach
+/// an employee as if the case put it there. So mark a column `link` only
+/// when none of its sources is a submission, nor a fact a policy records
+/// with fields of one.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct TableColumn {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub link: bool,
 }
 
 /// Where a row of a table comes from besides the record that holds it: the
@@ -2289,6 +2298,24 @@ fn merge(elements: Vec<ElementVelden>) -> Result<BTreeMap<String, String>, Strin
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_column_links_web_addresses_only_when_it_says_so() {
+        let kolom: TableColumn =
+            serde_yaml_ng::from_str("{name: bron, label: Bron, link: true}").unwrap();
+        assert!(kolom.link);
+        assert_eq!(
+            serde_json::to_value(&kolom).unwrap(),
+            serde_json::json!({ "name": "bron", "label": "Bron", "link": true })
+        );
+        let kolom: TableColumn = serde_yaml_ng::from_str("{name: bron}").unwrap();
+        assert!(!kolom.link);
+        // Without it the column leaves the key out, as before.
+        assert_eq!(
+            serde_json::to_value(&kolom).unwrap(),
+            serde_json::json!({ "name": "bron" })
+        );
+    }
 
     /// A generic layer and the layer of one executor that fills it in, as two
     /// documents: the elements merge, and the tables follow from the parts.

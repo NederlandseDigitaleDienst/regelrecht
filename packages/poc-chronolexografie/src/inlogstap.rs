@@ -160,7 +160,7 @@ pub fn inloggen(
     };
     let service = corpus.service()?;
     let mut velden = Map::new();
-    for veld in shape::fact_fields(&service, &login.feit, on, None)? {
+    for veld in shape::fact_fields(service, &login.feit, on, None)? {
         let waarde = claims.get(&veld.name).ok_or_else(|| {
             Error::Refused(format!(
                 "the login step of the case asserts no '{}', a field of the fact {}",
@@ -196,7 +196,7 @@ fn claims(
         (GEBRUIKERSNAAM.to_string(), json!(gebruikersnaam)),
         (DIENST.to_string(), json!(dienst)),
     ]);
-    let result = cell.consult(&service, &sfeer, &stap.toegang, &given, on)?;
+    let result = cell.consult(service, &sfeer, &stap.toegang, &given, on)?;
     let (basis, toegang) = stap
         .toegang
         .rsplit_once('#')
@@ -230,7 +230,7 @@ fn claims(
             uitvoer(&result, &naam)?
         } else {
             let bron = format!("{basis}#{naam}");
-            uitvoer(&cell.consult(&service, &sfeer, &bron, &given, on)?, &naam)?
+            uitvoer(&cell.consult(service, &sfeer, &bron, &given, on)?, &naam)?
         };
         claims.insert(naam, waarde);
     }

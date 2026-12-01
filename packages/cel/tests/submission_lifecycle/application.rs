@@ -164,7 +164,7 @@ fn an_article_that_establishes_no_submission_is_refused() {
     let mut cell = cell();
     let e = cell
         .record_submission(
-            &mut service(),
+            &service(),
             &[],
             LAW,
             "2",

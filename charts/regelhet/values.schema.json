@@ -107,6 +107,14 @@
         "subjectClaim": {
           "type": "string",
           "pattern": "^$|^[a-z][a-z0-9_]{0,63}$"
+        },
+        "heavyLimit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "heavyWaitSeconds": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "not": {
