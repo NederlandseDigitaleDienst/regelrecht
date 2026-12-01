@@ -6743,6 +6743,69 @@ mod tests {
         assert_eq!(by.answerer, "gemeente_wilgendaal");
     }
 
+    /// The fact of the examination itself (art. 3 of the Regeling), which
+    /// the GGD can record without an advice.
+    const ONDERZOEK: &str = "regeling_gehandicaptenparkeerkaart#3#geneeskundig_onderzoek_verricht";
+
+    /// The parking card case where the GGD recorded only that it examined
+    /// the example applicant on `onderzocht`, and gave no advice.
+    fn kaart_onderzoek_zonder_advies(onderzocht: &str) -> (Corpus, Cellen) {
+        let (corpus, mut cell) = kaart();
+        let bsn = vb_aanvraag(&corpus)["bsn_aanvrager"].clone();
+        vastleggen(
+            &corpus,
+            &mut cell,
+            "ggd_wilgendaal",
+            ONDERZOEK,
+            &map(json!({
+                "bsn_aanvrager": bsn,
+                "datum_onderzoek": onderzocht,
+                "verricht_door": "Gemeentelijke Gezondheidsdienst",
+            })),
+            day(onderzocht),
+        )
+        .unwrap();
+        (corpus, cell)
+    }
+
+    #[test]
+    fn examination_recorded_without_advice_answers_that_it_took_place() {
+        // The GGD's reduction answers from the recorded examination alone:
+        // without an advice the policy leaves the criteria to the college
+        // (art. 6 lid 2), and the card follows from its finding.
+        let (corpus, mut cell) = kaart_onderzoek_zonder_advies("2026-10-09");
+        let kaart = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
+        assert_eq!(
+            kaart.besluit.outputs["gehandicaptenparkeerkaart_verstrekt"],
+            json!(true)
+        );
+        let antwoord = kaart
+            .waarom
+            .antwoorden
+            .iter()
+            .find(|a| a["begrip"] == json!("geneeskundig_onderzoek_heeft_plaatsgehad"))
+            .unwrap_or_else(|| panic!("{:#?}", kaart.waarom.antwoorden));
+        assert_eq!(antwoord["door"], json!("ggd_wilgendaal"));
+        assert_eq!(
+            antwoord["reductie"],
+            json!("reductie_geneeskundig_onderzoek")
+        );
+        assert_eq!(antwoord["waarde"], json!(true));
+    }
+
+    #[test]
+    fn examination_recorded_before_the_application_does_not_count() {
+        // The example application is dated 5 October; an examination on 1
+        // October is not one for this application, so the GGD gives no
+        // answer and the policy (art. 4) refuses the card.
+        let (corpus, mut cell) = kaart_onderzoek_zonder_advies("2026-10-01");
+        let kaart = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
+        assert_eq!(
+            kaart.besluit.outputs["gehandicaptenparkeerkaart_verstrekt"],
+            json!(false)
+        );
+    }
+
     #[test]
     fn parkeerkaart_a_second_card_next_to_a_valid_one_the_cell_answers() {
         // Scenario 3 of the case: a card is granted, and a second application
