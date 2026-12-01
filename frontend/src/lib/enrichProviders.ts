@@ -12,7 +12,7 @@ export interface EnrichProviderOption {
 
 export const ENRICH_PROVIDER_OPTIONS: readonly EnrichProviderOption[] = [
   { id: 'claude', label: 'Claude' },
-  { id: 'opencode', label: 'VLAM', model: 'Kimi K3' },
+  { id: 'opencode', label: 'VLAM', model: 'DeepSeek' },
 ];
 
 /** The name to show for a provider id; an unknown id is shown as it is. */

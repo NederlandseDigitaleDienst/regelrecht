@@ -294,8 +294,8 @@ which is how the editor lets a user pick a model per enrichment.
 
 The `opencode` provider talks to VLAM, the language model API of SSC-ICT, and
 the editor shows it under that name. Its model lives in
-`packages/pipeline/opencode.json`; the model is `kimi-k3-prepaid`. The only
-route to VLAM is the platform service `vlam` on ZAD, which puts `VLAM_API_URL`
+`packages/pipeline/opencode.json`; the model is DeepSeek, under VLAM's alias
+`vlam-code-vast`. The only route to VLAM is the platform service `vlam` on ZAD, which puts `VLAM_API_URL`
 (a proxy into VLAM) in the pod. At startup the enrich worker writes opencode's
 user configuration with `$VLAM_API_URL/v1` as the endpoint. Without that
 service the provider has no endpoint, and the worker logs a warning. The key
@@ -318,17 +318,27 @@ only. A server that ignores a setting answers as if it were absent, so two
 lines with the same token count do not prove the setting was rejected.
 
 opencode sends the model's output limit (`limit.output` in `opencode.json`,
-32000 for Kimi K3) as `max_tokens` on every call, and the chat call in the
+32000) as `max_tokens` on every call, and the chat call in the
 check asks for the same limit, so a deploy also shows whether VLAM accepts it.
 32000 is also opencode's own ceiling: a higher limit needs
 `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` as well as `limit.output`.
 
-Kimi K3 reasons before it acts, and the reasoning counts against that limit.
-VLAM reports it as zero reasoning tokens all the same: answering `OK` costs
-some sixty completion tokens. A step that runs into the limit ends without
-finishing what it was writing, and opencode then stops as if the work were
-done. The worker warns on `agent step cut off by the output limit`, and the
+If the model reasons before it acts, the reasoning can count against that
+limit even when VLAM reports zero reasoning tokens. The three chat lines of the
+check show this for the configured model. A step that runs into the limit ends
+without finishing what it was writing, and opencode then stops as if the work
+were done. The worker warns on `agent step cut off by the output limit`, and the
 error of a run that produced nothing says how many steps were cut off.
+
+The VLAM key allows four requests at a time, shared by every deployment that
+uses it. `opencode.json` therefore turns off the two things that make opencode
+send requests side by side: subagents (the `task` tool) and the request for a
+session title, which nothing here uses. An opencode call then sends one request
+at a time, and a worker runs one job at a time.
+`ENRICH_WINDOW_CONCURRENCY` above 1 multiplies that. Nothing counts requests
+across deployments, so more than four workers running an opencode job at once
+can still exceed the limit. A worker that has just started also runs the
+`VLAM check`, one request at a time, next to its first job.
 
 Every opencode step is logged with why it ended, the tokens it used, and how
 many characters it wrote as text, as reasoning and as tool arguments
