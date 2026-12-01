@@ -74,6 +74,8 @@ pub const UIT_REGELRECHT: &[&str] = &[
     "corpus/regulation/nl/wet/wet_inkomstenbelasting_2001",
     "corpus/regulation/nl/wet/wet_op_de_zorgtoeslag",
     "corpus/regulation/nl/wet/zorgverzekeringswet",
+    "corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw",
+    "corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart",
     "corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie",
     "corpus/regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030",
 ];

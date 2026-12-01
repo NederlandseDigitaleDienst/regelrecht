@@ -109,8 +109,10 @@ voorbeeld:
 # elk scenario volgt één aanvrager, die van de voorbeeldaanvraag. Een scenario
 # legt zijn adviezen daarom zelf vast, als stap, met het BSN van die aanvraag.
 # Een advies is het feit dat artikel 5 van het fictieve beleid van Wilgendaal
-# vereist, en geldt ook als bewijs van het onderzoek. Het gaat als bericht
-# naar de gemeente, die het in haar eigen kroniek vastlegt.
+# vereist, en geldt volgens artikel 4 van dat beleid ook als bewijs van het
+# onderzoek: of het onderzoek plaatsvond, beantwoordt de GGD uit haar eigen
+# kroniek. Het advies gaat als bericht naar de gemeente, die het in haar
+# eigen kroniek vastlegt.
 andere_cellen:
   - cel: ggd_wilgendaal
     cel_naam: GGD Wilgendaal

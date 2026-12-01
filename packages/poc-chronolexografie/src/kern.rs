@@ -5774,6 +5774,7 @@ mod tests {
                 "reductie_bedrijfsparkeervergunning",
                 "reductie_geldige_gehandicaptenparkeerkaart",
                 "reductie_geneeskundig_advies",
+                "reductie_geneeskundig_onderzoek",
                 "regeling_gehandicaptenparkeerkaart",
                 "uitvoeringsbesluit_parkeren_gemeente_wilgendaal",
             ]
@@ -6667,17 +6668,19 @@ mod tests {
     }
 
     #[test]
-    fn parkeerkaart_answers_of_the_municipality_make_one_decision() {
+    fn parkeerkaart_answers_of_two_cells_make_one_decision() {
         // The decision takes the answers to different questions and makes
-        // one outcome of them. Both come from the municipality's own cell:
-        // the advice it received, and its own earlier decisions.
+        // one outcome of them. They come from two cells: the GGD answers
+        // that the examination took place, the municipality's own cell what
+        // the advice it received says and that it issued no card before.
         let (corpus, mut cell) = kaart_onderzocht();
         // The GGD and the court (RFC-053).
         assert_eq!(cell.andere.len(), 2);
 
-        // The example applicant: the municipality answers from the advice
-        // it received that he was examined and what it says, and from its
-        // own decisions that he holds no valid card; the card follows.
+        // The example applicant: the GGD answers from its chronicle that he
+        // was examined, the municipality from the advice it received what it
+        // says, and from its own decisions that he holds no valid card; the
+        // card follows.
         let kaart = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
         assert_eq!(
             kaart.besluit.outputs["gehandicaptenparkeerkaart_verstrekt"],
@@ -6692,10 +6695,11 @@ mod tests {
                 .cloned()
                 .unwrap_or_else(|| panic!("{begrip}: {:#?}", kaart.waarom.antwoorden))
         };
-        // The municipality answers from the advice it received.
+        // Whether he was examined, the GGD answers from its own chronicle:
+        // the Regeling gives that question to whoever examines (art. 3).
         assert_eq!(
             antwoord("geneeskundig_onderzoek_heeft_plaatsgehad")["door"],
-            json!("gemeente_wilgendaal")
+            json!("ggd_wilgendaal")
         );
         assert_eq!(
             antwoord("aanvrager_heeft_geldige_gehandicaptenparkeerkaart")["door"],
@@ -6813,17 +6817,31 @@ mod tests {
 
     #[test]
     fn parkeerkaart_without_a_report_no_card_and_lid_2_without_a_new_one() {
-        // An applicant the GGD did not examine: no advice and the examination
-        // not left out means no examination, so the preview and the decision
-        // are a plain refusal and ask the college nothing (Regeling art. 2
-        // lid 1). The advices about the others do not count for him.
+        // An applicant the GGD did not examine: the GGD gives no answer, and
+        // the municipality's fictitious policy (art. 4) makes that no
+        // examination, so the decision is a refusal (Regeling art. 2 lid 1).
+        // The advices about the others do not count for him.
+        // The corpus BABW asks art. 2 of the Regeling only after the
+        // criteria (art. 49, letter-faithful: a missing examination stops a
+        // grant, it is no ground to refuse). Without an advice the policy
+        // leaves the criteria to the college (art. 6 lid 2), so the preview
+        // now asks the college a criterion; it still asks nothing about the
+        // examination. Before, the PoC's copy of art. 49 asked art. 2 first
+        // and the preview asked nothing at all.
         let (corpus, mut cell) = kaart_onderzocht();
         let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("bsn_aanvrager".into(), json!("999990032"));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2026-10-13")).unwrap();
         let voorlopig =
             voorvertoning_besluit(&corpus, &cell, &app.id, &Map::new(), day("2026-10-20")).unwrap();
-        assert!(voorlopig.stil.is_empty(), "{:?}", voorlopig.stil);
+        assert!(!voorlopig.stil.is_empty());
+        for veld in &voorlopig.stil {
+            assert_eq!(
+                veld["basis"],
+                json!("beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#6"),
+                "{veld}"
+            );
+        }
         let besluit = besluiten(
             &corpus,
             &mut cell,

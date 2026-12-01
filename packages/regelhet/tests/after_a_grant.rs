@@ -217,7 +217,9 @@ async fn the_preview_of_a_decision_says_what_the_system_then_does() {
     assert_eq!(preview["automatisch"][0]["feit"], json!(ORDER), "{preview}");
     assert_eq!(preview["automatisch"][0]["artikel"], json!(ORDER_ARTICLE));
     // A preview records nothing; one that refuses foresees nothing. Bram
-    // applies without an advice of the GGD, which the policy then refuses.
+    // applies without an advice of the GGD, which the policy then refuses
+    // (art. 4), once the college gave its findings on the criteria that BABW
+    // art. 49 asks first.
     assert_eq!(head(&app).await, before);
     let (status, bram) = citizen(&app, "bram", BRAM)
         .await
@@ -227,7 +229,7 @@ async fn the_preview_of_a_decision_says_what_the_system_then_does() {
     let (status, refusal) = beslisser
         .post(
             "/api/backoffice/voorvertoning",
-            json!({ "op": bram["id"], "bevindingen": {} }),
+            json!({ "op": bram["id"], "bevindingen": findings() }),
         )
         .await;
     assert_eq!(
@@ -412,13 +414,16 @@ async fn a_citizen_sees_how_far_their_own_card_is_and_no_other() {
 #[tokio::test]
 async fn no_act_follows_a_refusal() {
     let app = server().await;
-    // Without the GGD's advice the municipality refuses.
+    // Without the GGD's advice the policy finds no examination and the card
+    // is refused (fictitious policy of Wilgendaal, art. 4). The BABW asks
+    // that only after the criteria (art. 49 in the corpus), so the college
+    // gives its own findings on them first (policy art. 6 lid 2).
     let aanvraag = anna_applies(&app).await;
     let beslisser = employee(&app, "gemeente-1", "regelhet-beslisser").await;
     let (status, besluit) = beslisser
         .post(
             "/api/backoffice/besluiten",
-            json!({ "op": aanvraag["id"], "bevindingen": {} }),
+            json!({ "op": aanvraag["id"], "bevindingen": findings() }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{besluit}");
@@ -518,13 +523,16 @@ async fn no_act_follows_a_grant_revoked_on_objection() {
 #[tokio::test]
 async fn a_grant_on_objection_is_the_record_the_acts_refer_to() {
     let app = server().await;
-    // Without the GGD's advice the municipality refuses.
+    // Without the GGD's advice the policy finds no examination and the card
+    // is refused (fictitious policy of Wilgendaal, art. 4). The BABW asks
+    // that only after the criteria (art. 49 in the corpus), so the college
+    // gives its own findings on them first (policy art. 6 lid 2).
     let aanvraag = anna_applies(&app).await;
     let beslisser = employee(&app, "gemeente-1", "regelhet-beslisser").await;
     let (status, weigering) = beslisser
         .post(
             "/api/backoffice/besluiten",
-            json!({ "op": aanvraag["id"], "bevindingen": {} }),
+            json!({ "op": aanvraag["id"], "bevindingen": findings() }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{weigering}");

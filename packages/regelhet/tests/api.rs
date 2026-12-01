@@ -676,17 +676,28 @@ async fn a_preview_shows_the_outcome_and_records_nothing() {
     let aanvraag = anna_applies(&app).await;
     let op = aanvraag["id"].as_str().unwrap();
     let beslisser = employee(&app, "gemeente-1", "regelhet-beslisser").await;
-    // Without the GGD's advice and without findings the policy finds no
-    // examination, so the card is refused; nothing more is asked, because
-    // the municipality's own judgements on it are optional.
+    // Without the GGD's advice and without findings on the examination the
+    // policy finds no examination, so the card is refused; nothing more is
+    // asked, because the municipality's own judgement on the examination is
+    // optional (fictitious policy of Wilgendaal, art. 4). The BABW asks that
+    // only after the criteria (art. 49 in the corpus), so without an advice
+    // the college gives its own findings on them (policy art. 6 lid 2); the
+    // case's example findings hold them. What the preview asks is only
+    // those, never the examination.
     let (status, preview) = beslisser
         .post(
             "/api/backoffice/voorvertoning",
-            json!({ "op": op, "bevindingen": {} }),
+            json!({ "op": op, "bevindingen": findings() }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{preview}");
-    assert_eq!(preview["stil"], json!([]), "{preview}");
+    for veld in preview["stil"].as_array().unwrap() {
+        assert_eq!(
+            veld["basis"],
+            json!("beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#6"),
+            "{preview}"
+        );
+    }
     assert_eq!(
         preview["voorlopig"]["besluit"]["outputs"]["gehandicaptenparkeerkaart_verstrekt"],
         json!(false),
@@ -1187,7 +1198,8 @@ async fn anna_is_refused_on_objection(app: &Router) -> Value {
             besluit["besluit"].clone()
         }
     };
-    let besluit = decide(json!({ "op": aanvraag["id"], "bevindingen": {} })).await;
+    // Refused without an advice: see a_preview_shows_the_outcome_and_records_nothing.
+    let besluit = decide(json!({ "op": aanvraag["id"], "bevindingen": findings() })).await;
     set_clock(app, "2026-10-21").await;
     let (status, bezwaar) = citizen(app, "anna", ANNA)
         .await

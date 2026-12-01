@@ -13,9 +13,10 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
   motivering (3:46) en opent een bezwaartermijn van zes weken (6:7).
   Een kaart wordt niet afgegeven voordat een geneeskundig onderzoek heeft
   plaatsgehad (artikel 2, eerste lid, van de regeling). Hier stelt het
-  college dat vast; in de cel van de gemeente haalt het beleid het uit de
-  adviezen die zij ontving. Weet niemand het, dan was er geen onderzoek, en
-  weigert het college de kaart.
+  college dat vast; in de cel van de gemeente vraagt het beleid het aan de
+  GGD, die het onderzoek verricht. Weet niemand het, dan was er volgens het
+  fictieve beleid van Wilgendaal geen onderzoek, en weigert het college de
+  kaart. Artikel 49 vraagt dat pas na de criteria.
 
   Elk scenario toetst ook dat de uitkomsten bij elkaar passen: een verstrekte
   kaart vermeldt de bestuurder of de passagier, een geweigerde geen van beide.
@@ -189,8 +190,9 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
 
   Scenario: Zonder geneeskundig onderzoek wordt de kaart geweigerd
     # Artikel 2, eerste lid, van de regeling: "wordt niet afgegeven alvorens
-    # een geneeskundig onderzoek heeft plaatsgehad". Eigen keuze: dan weigert
-    # het college, en vraagt niemand het college naar de criteria.
+    # een geneeskundig onderzoek heeft plaatsgehad". Artikel 49 vraagt dat
+    # na de criteria. FICTIEF, eigen keuze van Wilgendaal (artikel 4 van het
+    # beleid): zonder antwoord was er geen onderzoek, en weigert het college.
     Given the following parameters:
       | bsn_aanvrager                                     | 999990020 |
       | kaart_als_bestuurder                              | true |

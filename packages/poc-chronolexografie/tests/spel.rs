@@ -532,8 +532,8 @@ fn the_preview_answers_a_refusal_as_a_state_and_records_nothing() {
 #[test]
 fn the_ggd_records_an_examination_and_the_card_follows() {
     // Scenario "zonder onderzoek", continued: before the GGD records its
-    // advice the preview is a refusal; with it the college issues the card
-    // (RFC-048).
+    // advice the preview grants nothing; with it the college issues the
+    // card (RFC-048).
     let mut spel = spel_met("gehandicaptenparkeerkaart");
     let casus = spel.casus().unwrap();
     let mut aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
@@ -545,11 +545,24 @@ fn the_ggd_records_an_examination_and_the_card_follows() {
     let voorlopig = spel
         .voorvertoning_besluit(&op, &Map::new(), dag("2026-10-20"))
         .unwrap();
-    assert_eq!(
+    // The corpus BABW asks the criteria before whether the card may be
+    // given (art. 49, with art. 2 of the Regeling last), and without an
+    // advice the policy leaves them to the college (art. 6 lid 2). So the
+    // preview asks the college a criterion and has no outcome yet, where
+    // the PoC's former copy of art. 49 refused at once and asked nothing.
+    assert_ne!(
         voorlopig["voorlopig"]["besluit"]["outputs"][&uitkomst],
-        json!(false)
+        json!(true)
     );
-    assert_eq!(voorlopig["stil"], json!([]));
+    let stil = voorlopig["stil"].as_array().unwrap();
+    assert!(!stil.is_empty());
+    for veld in stil {
+        assert_eq!(
+            veld["basis"],
+            json!("beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#6"),
+            "{veld}"
+        );
+    }
 
     let vormen = spel.vormen(dag("2026-10-16")).unwrap();
     let ggd = &vormen["andere_cellen"][0];

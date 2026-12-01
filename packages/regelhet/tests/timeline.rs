@@ -211,7 +211,13 @@ async fn route_one_from_the_application_to_the_card_handed_out() {
 async fn objection_appeal_annulment_and_a_new_decision() {
     let app = server().await;
     let aanvraag = anna_applies(&app).await;
-    let geweigerd = decide(&app, json!({ "op": aanvraag["id"], "bevindingen": {} })).await;
+    // Without the GGD's advice the policy refuses, after the college's own
+    // findings on the criteria (BABW art. 49 asks those first).
+    let geweigerd = decide(
+        &app,
+        json!({ "op": aanvraag["id"], "bevindingen": findings() }),
+    )
+    .await;
     set_clock(&app, "2026-10-21").await;
     let anna = citizen(&app, "anna", ANNA).await;
     let (status, bezwaar) = anna

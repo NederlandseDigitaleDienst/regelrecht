@@ -9,8 +9,9 @@ valid_from: '2026-01-01'
 # url wijst daarom naar het artikel dat dit beleid uitwerkt.
 # Artikel 2 tot en met 4, 7 en 11 koppelen open begrippen aan de
 # antwoorden van cellen (source.reduction, RFC-048): het college ontleent wat
-# het anders per aanvraag vaststelt aan wat zijn eigen cel uit haar kroniek
-# haalt. Daar staan ook de adviezen die het van de GGD ontving (artikel 5).
+# het anders per aanvraag vaststelt aan wat een cel uit haar kroniek haalt:
+# zijn eigen cel, met de adviezen die het van de GGD ontving (artikel 5), en
+# bij artikel 4 de cel van de GGD, die het onderzoek verricht.
 # Buiten de cellen geeft een koppeling niets. Wat dan geldt, zegt elk artikel
 # zelf, met een eigen open begrip (decided_per_case_by): bij artikel 2 en 3
 # stelt het college het zelf vast, bij artikel 4 geldt zonder vaststelling dat
@@ -220,17 +221,28 @@ articles:
       FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid. Of
       voor de aanvraag een geneeskundig onderzoek heeft plaatsgehad (artikel
       3, eerste lid, van de Regeling gehandicaptenparkeerkaart), ontleent het
-      college aan het antwoord van zijn eigen cel over de adviezen die het
-      ontving. Geeft die cel geen antwoord, dan kan het college het vaststellen
-      op het rapport dat het van het onderzoek kreeg. Doet het dat niet, dan
-      heeft er geen onderzoek plaatsgehad.
+      college aan het antwoord van wie het onderzoek verricht. Een advies dat
+      de GGD uitbracht (artikel 5) noemt de aanvrager en de dag van het
+      onderzoek, en geldt ook als bewijs dat het onderzoek plaatsvond. Geeft
+      de GGD geen antwoord, dan kan het college het vaststellen op het rapport
+      dat het van het onderzoek kreeg. Doet het dat niet, dan heeft er geen
+      onderzoek plaatsgehad, en weigert het college de kaart.
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
-      # Het begrip noemt wie bevoegd is: het college, dat het advies ontving
-      # (competent_authority, RFC-051). Zwijgt de cel, dan geldt het
-      # eigen open begrip hieronder. Niet verplicht: zonder vaststelling was er
-      # geen onderzoek, en weigert het college de kaart (artikel 2 van de
-      # regeling, artikel 49 van het BABW). Het vraagt het college dus niets.
+      # Het begrip van de regeling noemt wie het beantwoordt: wie het
+      # onderzoek verricht, de GGD of de aangewezen deskundige
+      # (competent_authority, RFC-051). De engine vraagt het dus de cel van de
+      # GGD, die het uit haar eigen kroniek haalt: uit het onderzoek dat zij
+      # vastlegde (artikel 3 van de regeling) of, eigen keuze van Wilgendaal,
+      # uit een advies dat zij uitbracht (artikel 5). Het college ontvangt dat
+      # antwoord op grond van dit, zijn eigen, beleid (RFC-056). Zwijgt de
+      # GGD, dan geldt het eigen open begrip hieronder.
+      # FICTIEF, eigen keuze van Wilgendaal: niet verplicht, en zonder
+      # vaststelling was er geen onderzoek (false). De regeling zegt dan
+      # niets: zonder antwoord kan het college niet beslissen (artikel 49
+      # van het BABW vraagt artikel 2 van de regeling pas na de criteria).
+      # Dit beleid maakt daar een weigering van, bijvoorbeeld als de
+      # aanvrager niet verschijnt. Het vraagt het college dus niets.
       open_terms:
         - id: geneeskundig_onderzoek_heeft_plaatsgehad_volgens_college
           type: boolean
@@ -332,10 +344,10 @@ articles:
       # begrip niet zo mag heten als een parameter van hetzelfde artikel.
       # Niet verplicht: zonder advies is er geen oordeel uit het advies, en
       # oordeelt het college zelf (artikel 6, tweede lid).
-      # Eigen keuze van deze PoC: een advies geldt ook als bewijs van het
-      # onderzoek, zodat onderzoek en advies één handeling zijn. Een echt
-      # systeem kan het onderzoek los willen vastleggen, bij artikel 3 van de
-      # regeling.
+      # Eigen keuze van Wilgendaal (artikel 4): een advies geldt ook als
+      # bewijs van het onderzoek, zodat onderzoek en advies voor de bezoeker
+      # één handeling kunnen zijn. De GGD kan het onderzoek ook los vastleggen,
+      # bij artikel 3 van de regeling.
       # Het advies gaat als bericht naar het college (lid 1): wie onderzocht,
       # legt geneeskundig_advies_uitgebracht vast, en de cel van het college
       # legt in haar eigen kroniek geneeskundig_advies_ontvangen vast, met
