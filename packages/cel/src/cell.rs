@@ -2028,8 +2028,8 @@ impl Cell {
             // the stages read the policy in force on `on`, as for `decide`.
             let value = match input.source {
                 Source::Cell => Some(serde_json::Value::String(on.to_string())),
-                // An earlier stage gives it anew.
-                Source::Stage => None,
+                // A date an earlier stage gives (`Source::Stage`) comes with
+                // the old value, and the stage that gives it anew replaces it.
                 _ => given_fields
                     .get(name)
                     .or_else(|| given_findings.get(name))

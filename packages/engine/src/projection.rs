@@ -337,7 +337,6 @@ impl LawExecutionService {
     ) -> Result<ProjectionOutcome> {
         let given = Records(records);
         let call = Call {
-            hypothetical: false,
             chronicle: call.chronicle.or(Some(&given)),
             ..call
         };
