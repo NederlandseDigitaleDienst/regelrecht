@@ -153,7 +153,7 @@ articles:
         artikel: '9'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 9:17
+        artikel: '9:17'
         hoofdstuk: '9'
         afdeling: 9.2.1
       - id: ref3
@@ -456,7 +456,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 2:10
+        artikel: '2:10'
         hoofdstuk: '2'
         paragraaf: 2.3.2
         afdeling: '2.3'
@@ -496,7 +496,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 2:13
+        artikel: '2:13'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
@@ -536,13 +536,13 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 2:13
+        artikel: '2:13'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 2:13
+        artikel: '2:13'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
@@ -569,13 +569,13 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 2:13
+        artikel: '2:13'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 2:13
+        artikel: '2:13'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
@@ -645,7 +645,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 2:13
+        artikel: '2:13'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
@@ -666,13 +666,13 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 2:10
+        artikel: '2:10'
         hoofdstuk: '2'
         paragraaf: 2.3.2
         afdeling: '2.3'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 2:10
+        artikel: '2:10'
         hoofdstuk: '2'
         paragraaf: 2.3.2
         afdeling: '2.3'
@@ -690,13 +690,13 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 2:13
+        artikel: '2:13'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 2:16
+        artikel: '2:16'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
@@ -713,7 +713,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 2:16
+        artikel: '2:16'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
@@ -911,7 +911,7 @@ articles:
         artikel: '5.1'
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 3:16
+        artikel: '3:16'
         hoofdstuk: '3'
         afdeling: '3.4'
   - number: '3:12'
@@ -938,7 +938,7 @@ articles:
         artikel: '12'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 3:18
+        artikel: '3:18'
         hoofdstuk: '3'
         afdeling: '3.4'
   - number: '3:13'
@@ -954,7 +954,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 3:12
+        artikel: '3:12'
         hoofdstuk: '3'
         afdeling: '3.4'
   - number: '3:14'
@@ -969,7 +969,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 3:11
+        artikel: '3:11'
         hoofdstuk: '3'
         afdeling: '3.4'
   - number: '3:15'
@@ -1013,17 +1013,17 @@ articles:
         afdeling: '3.3'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 6:9
+        artikel: '6:9'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 6:10
+        artikel: '6:10'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 6:15
+        artikel: '6:15'
         hoofdstuk: '6'
         afdeling: '6.2'
   - number: '3:17'
@@ -1036,7 +1036,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 3:15
+        artikel: '3:15'
         hoofdstuk: '3'
         afdeling: '3.4'
   - number: '3:18'
@@ -1068,7 +1068,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 3:12
+        artikel: '3:12'
         hoofdstuk: '3'
         afdeling: '3.4'
   - number: '3:19'
@@ -1117,7 +1117,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 3:20
+        artikel: '3:20'
         hoofdstuk: '3'
         afdeling: '3.5'
   - number: '3:22'
@@ -1165,7 +1165,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 3:23
+        artikel: '3:23'
         hoofdstuk: '3'
         afdeling: '3.5'
   - number: '3:25'
@@ -1220,17 +1220,17 @@ articles:
         afdeling: '3.4'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 3:11
+        artikel: '3:11'
         hoofdstuk: '3'
         afdeling: '3.4'
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 3:14
+        artikel: '3:14'
         hoofdstuk: '3'
         afdeling: '3.4'
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 3:44
+        artikel: '3:44'
         hoofdstuk: '3'
         afdeling: '3.6'
       - id: ref5
@@ -1239,12 +1239,12 @@ articles:
         afdeling: '3.6'
       - id: ref6
         bwb_id: BWBR0005537
-        artikel: 3:18
+        artikel: '3:18'
         hoofdstuk: '3'
         afdeling: '3.4'
       - id: ref7
         bwb_id: BWBR0005537
-        artikel: 6:8
+        artikel: '6:8'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref8
@@ -1295,17 +1295,17 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 6:4
+        artikel: '6:4'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 7:12
+        artikel: '7:12'
         hoofdstuk: '7'
         afdeling: '7.2'
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 7:26
+        artikel: '7:26'
         hoofdstuk: '7'
         afdeling: '7.3'
       - id: ref4
@@ -1358,7 +1358,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:13
+        artikel: '8:13'
         hoofdstuk: '8'
         afdeling: 8.1.3
   - number: '3:40'
@@ -1465,7 +1465,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 3:5
+        artikel: '3:5'
         hoofdstuk: '3'
         afdeling: '3.3'
   - number: '3:44'
@@ -1515,12 +1515,12 @@ articles:
         afdeling: '3.4'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 3:11
+        artikel: '3:11'
         hoofdstuk: '3'
         afdeling: '3.4'
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 3:12
+        artikel: '3:12'
         hoofdstuk: '3'
         afdeling: '3.4'
       - id: ref4
@@ -1533,7 +1533,7 @@ articles:
         afdeling: '3.4'
       - id: ref6
         bwb_id: BWBR0005537
-        artikel: 3:43
+        artikel: '3:43'
         hoofdstuk: '3'
         afdeling: '3.6'
   - number: '3:45'
@@ -1690,7 +1690,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 3:41
+        artikel: '3:41'
         hoofdstuk: '3'
         afdeling: '3.6'
     machine_readable:
@@ -1883,13 +1883,13 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 2:15
+        artikel: '2:15'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 2:16
+        artikel: '2:16'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
@@ -1908,7 +1908,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:5
+        artikel: '4:5'
         hoofdstuk: '4'
         afdeling: 4.1.1
   - number: '4:7'
@@ -1954,12 +1954,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:7
+        artikel: '4:7'
         hoofdstuk: '4'
         afdeling: 4.1.2
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 4:8
+        artikel: '4:8'
         hoofdstuk: '4'
         afdeling: 4.1.2
   - number: '4:11'
@@ -1981,12 +1981,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:7
+        artikel: '4:7'
         hoofdstuk: '4'
         afdeling: 4.1.2
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 4:8
+        artikel: '4:8'
         hoofdstuk: '4'
         afdeling: 4.1.2
   - number: '4:12'
@@ -2016,27 +2016,27 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:7
+        artikel: '4:7'
         hoofdstuk: '4'
         afdeling: 4.1.2
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 4:8
+        artikel: '4:8'
         hoofdstuk: '4'
         afdeling: 4.1.2
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 4:35
+        artikel: '4:35'
         hoofdstuk: '4'
         afdeling: 4.2.3
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 4:51
+        artikel: '4:51'
         hoofdstuk: '4'
         afdeling: 4.2.6
       - id: ref5
         bwb_id: BWBR0005537
-        artikel: 4:46
+        artikel: '4:46'
         hoofdstuk: '4'
         afdeling: 4.2.5
   - number: '4:13'
@@ -2054,7 +2054,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:14
+        artikel: '4:14'
         hoofdstuk: '4'
         paragraaf: 4.1.3.1
         afdeling: 4.1.3
@@ -2178,7 +2178,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:5
+        artikel: '4:5'
         hoofdstuk: '4'
         afdeling: 4.1.1
   - number: '4:17'
@@ -2245,7 +2245,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:18
+        artikel: '4:18'
         hoofdstuk: '4'
         paragraaf: 4.1.3.2
         afdeling: 4.1.3
@@ -2280,7 +2280,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 3:40
+        artikel: '3:40'
         hoofdstuk: '3'
         afdeling: '3.6'
   - number: 4:20c
@@ -2316,19 +2316,19 @@ articles:
         afdeling: 4.1.3
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 4:17
+        artikel: '4:17'
         hoofdstuk: '4'
         paragraaf: 4.1.3.2
         afdeling: 4.1.3
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 4:17
+        artikel: '4:17'
         hoofdstuk: '4'
         paragraaf: 4.1.3.2
         afdeling: 4.1.3
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 4:18
+        artikel: '4:18'
         hoofdstuk: '4'
         paragraaf: 4.1.3.2
         afdeling: 4.1.3
@@ -2472,7 +2472,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:27
+        artikel: '4:27'
         hoofdstuk: '4'
         afdeling: 4.2.2
   - number: '4:29'
@@ -2540,12 +2540,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:50
+        artikel: '4:50'
         hoofdstuk: '4'
         afdeling: 4.2.6
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 4:48
+        artikel: '4:48'
         hoofdstuk: '4'
         afdeling: 4.2.6
   - number: '4:35'
@@ -2627,12 +2627,12 @@ articles:
         artikel: '393'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 4:3
+        artikel: '4:3'
         hoofdstuk: '4'
         afdeling: 4.1.1
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 4:4
+        artikel: '4:4'
         hoofdstuk: '4'
         afdeling: 4.1.1
   - number: '4:38'
@@ -2729,22 +2729,22 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:32
+        artikel: '4:32'
         hoofdstuk: '4'
         afdeling: 4.2.3
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 4:35
+        artikel: '4:35'
         hoofdstuk: '4'
         afdeling: 4.2.3
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 4:38
+        artikel: '4:38'
         hoofdstuk: '4'
         afdeling: 4.2.4
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 4:39
+        artikel: '4:39'
         hoofdstuk: '4'
         afdeling: 4.2.4
   - number: '4:44'
@@ -2777,12 +2777,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:47
+        artikel: '4:47'
         hoofdstuk: '4'
         afdeling: 4.2.5
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 4:36
+        artikel: '4:36'
         hoofdstuk: '4'
         afdeling: 4.2.3
   - number: '4:45'
@@ -2839,7 +2839,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:44
+        artikel: '4:44'
         hoofdstuk: '4'
         afdeling: 4.2.5
   - number: '4:48'
@@ -2868,7 +2868,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:34
+        artikel: '4:34'
         hoofdstuk: '4'
         afdeling: 4.2.3
   - number: '4:49'
@@ -2934,7 +2934,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:25
+        artikel: '4:25'
         hoofdstuk: '4'
         afdeling: 4.2.2
   - number: '4:52'
@@ -2979,12 +2979,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:48
+        artikel: '4:48'
         hoofdstuk: '4'
         afdeling: 4.2.6
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 4:49
+        artikel: '4:49'
         hoofdstuk: '4'
         afdeling: 4.2.6
   - number: '4:57'
@@ -3006,7 +3006,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:49
+        artikel: '4:49'
         hoofdstuk: '4'
         afdeling: 4.2.6
   - number: '4:58'
@@ -3033,11 +3033,11 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 5:18
+        artikel: '5:18'
         hoofdstuk: '5'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 5:19
+        artikel: '5:19'
         hoofdstuk: '5'
   - number: 4:60
     text: >-
@@ -3224,7 +3224,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:41
+        artikel: '4:41'
         hoofdstuk: '4'
         afdeling: 4.2.4
   - number: 4:73
@@ -3265,7 +3265,7 @@ articles:
         artikel: '361'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 4:45
+        artikel: '4:45'
         hoofdstuk: '4'
         afdeling: 4.2.5
   - number: 4:76
@@ -3847,7 +3847,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 4:8
+        artikel: '4:8'
         hoofdstuk: '4'
         afdeling: 4.1.2
   - number: 4:119
@@ -3934,7 +3934,7 @@ articles:
         bwb_id: BWBR0001827
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 3:41
+        artikel: '3:41'
         hoofdstuk: '3'
         afdeling: '3.6'
       - id: ref3
@@ -4120,7 +4120,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 5:4
+        artikel: '5:4'
         hoofdstuk: '5'
   - number: '5:4'
     text: >-
@@ -4359,7 +4359,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 5:27
+        artikel: '5:27'
         hoofdstuk: '5'
         afdeling: 5.3.1
   - number: '5:27'
@@ -4393,7 +4393,7 @@ articles:
         artikel: '2'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 5:25
+        artikel: '5:25'
         hoofdstuk: '5'
         afdeling: 5.3.1
   - number: '5:28'
@@ -4423,7 +4423,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 5:25
+        artikel: '5:25'
         hoofdstuk: '5'
         afdeling: 5.3.1
   - number: '5:30'
@@ -4452,12 +4452,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 5:25
+        artikel: '5:25'
         hoofdstuk: '5'
         afdeling: 5.3.1
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 5:25
+        artikel: '5:25'
         hoofdstuk: '5'
         afdeling: 5.3.1
   - number: '5:31'
@@ -4476,7 +4476,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 5:24
+        artikel: '5:24'
         hoofdstuk: '5'
         afdeling: 5.3.1
   - number: 5:31a
@@ -4494,7 +4494,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 5:24
+        artikel: '5:24'
         hoofdstuk: '5'
         afdeling: 5.3.1
   - number: 5:31b
@@ -4643,12 +4643,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 5:37
+        artikel: '5:37'
         hoofdstuk: '5'
         afdeling: 5.3.2
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 5:37
+        artikel: '5:37'
         hoofdstuk: '5'
         afdeling: 5.3.2
   - number: '5:38'
@@ -4710,7 +4710,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 5:50
+        artikel: '5:50'
         hoofdstuk: '5'
         afdeling: 5.4.2
   - number: '5:44'
@@ -4752,7 +4752,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 5:53
+        artikel: '5:53'
         hoofdstuk: '5'
         afdeling: 5.4.2
   - number: '5:46'
@@ -4885,7 +4885,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 5:48
+        artikel: '5:48'
         hoofdstuk: '5'
         afdeling: 5.4.2
       - id: ref2
@@ -5050,12 +5050,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 6:5
+        artikel: '6:5'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 2:15
+        artikel: '2:15'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
@@ -5102,7 +5102,7 @@ articles:
         afdeling: '3.4'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 3:44
+        artikel: '3:44'
         hoofdstuk: '3'
         afdeling: '3.6'
     machine_readable:
@@ -5259,7 +5259,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 3:15
+        artikel: '3:15'
         hoofdstuk: '3'
         afdeling: '3.4'
   - number: '6:14'
@@ -5320,7 +5320,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 6:15
+        artikel: '6:15'
         hoofdstuk: '6'
         afdeling: '6.2'
   - number: '6:20'
@@ -5500,7 +5500,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 6:12
+        artikel: '6:12'
         hoofdstuk: '6'
         afdeling: '6.2'
   - number: '7:1'
@@ -5610,22 +5610,22 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 7:1
+        artikel: '7:1'
         hoofdstuk: '7'
         afdeling: '7.1'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 4:7
+        artikel: '4:7'
         hoofdstuk: '4'
         afdeling: 4.1.2
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 4:8
+        artikel: '4:8'
         hoofdstuk: '4'
         afdeling: 4.1.2
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 8:41
+        artikel: '8:41'
         hoofdstuk: '8'
         afdeling: 8.2.1
   - number: '7:2'
@@ -5725,7 +5725,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 7:4
+        artikel: '7:4'
         hoofdstuk: '7'
         afdeling: '7.2'
   - number: '7:7'
@@ -5771,12 +5771,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 7:13
+        artikel: '7:13'
         hoofdstuk: '7'
         afdeling: '7.2'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 6:6
+        artikel: '6:6'
         hoofdstuk: '6'
         afdeling: '6.2'
     machine_readable:
@@ -6039,12 +6039,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 7:3
+        artikel: '7:3'
         hoofdstuk: '7'
         afdeling: '7.2'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 6:23
+        artikel: '6:23'
         hoofdstuk: '6'
         afdeling: '6.2'
     machine_readable:
@@ -6117,17 +6117,17 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 7:4
+        artikel: '7:4'
         hoofdstuk: '7'
         afdeling: '7.2'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 7:5
+        artikel: '7:5'
         hoofdstuk: '7'
         afdeling: '7.2'
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 7:3
+        artikel: '7:3'
         hoofdstuk: '7'
         afdeling: '7.2'
   - number: '7:14'
@@ -6153,13 +6153,13 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 2:24
+        artikel: '2:24'
         hoofdstuk: '2'
         paragraaf: 2.3.5
         afdeling: '2.3'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 3:6
+        artikel: '3:6'
         hoofdstuk: '3'
         afdeling: '3.3'
       - id: ref3
@@ -6168,7 +6168,7 @@ articles:
         afdeling: '3.4'
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 3:41
+        artikel: '3:41'
         hoofdstuk: '3'
         afdeling: '3.6'
       - id: ref5
@@ -6177,7 +6177,7 @@ articles:
         afdeling: '3.7'
       - id: ref6
         bwb_id: BWBR0005537
-        artikel: 3:49
+        artikel: '3:49'
         hoofdstuk: '3'
         afdeling: '3.7'
       - id: ref7
@@ -6185,13 +6185,13 @@ articles:
         hoofdstuk: '4'
       - id: ref8
         bwb_id: BWBR0005537
-        artikel: 4:14
+        artikel: '4:14'
         hoofdstuk: '4'
         paragraaf: 4.1.3.1
         afdeling: 4.1.3
       - id: ref9
         bwb_id: BWBR0005537
-        artikel: 4:15
+        artikel: '4:15'
         hoofdstuk: '4'
         paragraaf: 4.1.3.1
         afdeling: 4.1.3
@@ -6330,7 +6330,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 7:18
+        artikel: '7:18'
         hoofdstuk: '7'
         afdeling: '7.3'
   - number: '7:21'
@@ -6383,12 +6383,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 7:19
+        artikel: '7:19'
         hoofdstuk: '7'
         afdeling: '7.3'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 6:6
+        artikel: '6:6'
         hoofdstuk: '6'
         afdeling: '6.2'
   - number: '7:25'
@@ -6425,17 +6425,17 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 7:17
+        artikel: '7:17'
         hoofdstuk: '7'
         afdeling: '7.3'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 7:19
+        artikel: '7:19'
         hoofdstuk: '7'
         afdeling: '7.3'
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 6:23
+        artikel: '6:23'
         hoofdstuk: '6'
         afdeling: '6.2'
   - number: '7:27'
@@ -6461,13 +6461,13 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 2:24
+        artikel: '2:24'
         hoofdstuk: '2'
         paragraaf: 2.3.5
         afdeling: '2.3'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 3:6
+        artikel: '3:6'
         hoofdstuk: '3'
         afdeling: '3.3'
       - id: ref3
@@ -6476,7 +6476,7 @@ articles:
         afdeling: '3.4'
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 3:41
+        artikel: '3:41'
         hoofdstuk: '3'
         afdeling: '3.6'
       - id: ref5
@@ -6485,7 +6485,7 @@ articles:
         afdeling: '3.7'
       - id: ref6
         bwb_id: BWBR0005537
-        artikel: 3:49
+        artikel: '3:49'
         hoofdstuk: '3'
         afdeling: '3.7'
       - id: ref7
@@ -6493,13 +6493,13 @@ articles:
         hoofdstuk: '4'
       - id: ref8
         bwb_id: BWBR0005537
-        artikel: 4:14
+        artikel: '4:14'
         hoofdstuk: '4'
         paragraaf: 4.1.3.1
         afdeling: 4.1.3
       - id: ref9
         bwb_id: BWBR0005537
-        artikel: 4:15
+        artikel: '4:15'
         hoofdstuk: '4'
         paragraaf: 4.1.3.1
         afdeling: 4.1.3
@@ -6665,7 +6665,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 2:15
+        artikel: '2:15'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
@@ -6682,27 +6682,27 @@ articles:
         afdeling: '7.1'
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 7:10
+        artikel: '7:10'
         hoofdstuk: '7'
         afdeling: '7.2'
       - id: ref5
         bwb_id: BWBR0005537
-        artikel: 7:24
+        artikel: '7:24'
         hoofdstuk: '7'
         afdeling: '7.3'
       - id: ref6
         bwb_id: BWBR0005537
-        artikel: 3:20
+        artikel: '3:20'
         hoofdstuk: '3'
         afdeling: '3.5'
       - id: ref7
         bwb_id: BWBR0005537
-        artikel: 3:21
+        artikel: '3:21'
         hoofdstuk: '3'
         afdeling: '3.5'
       - id: ref8
         bwb_id: BWBR0005537
-        artikel: 3:25
+        artikel: '3:25'
         hoofdstuk: '3'
         afdeling: '3.5'
       - id: ref9
@@ -6828,7 +6828,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:7
+        artikel: '8:7'
         hoofdstuk: '8'
         afdeling: 8.1.1
   - number: '8:10'
@@ -6886,7 +6886,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:10
+        artikel: '8:10'
         hoofdstuk: '8'
         afdeling: 8.1.2
       - id: ref2
@@ -6971,7 +6971,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:56
+        artikel: '8:56'
         hoofdstuk: '8'
         afdeling: 8.2.5
   - number: '8:13'
@@ -7071,7 +7071,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:15
+        artikel: '8:15'
         hoofdstuk: '8'
         afdeling: 8.1.4
   - number: '8:20'
@@ -7194,7 +7194,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:31
+        artikel: '8:31'
         hoofdstuk: '8'
         afdeling: 8.1.5
   - number: '8:28'
@@ -7208,7 +7208,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:31
+        artikel: '8:31'
         hoofdstuk: '8'
         afdeling: 8.1.5
   - number: 8:28a
@@ -7226,12 +7226,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:27
+        artikel: '8:27'
         hoofdstuk: '8'
         afdeling: 8.1.5
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 8:28
+        artikel: '8:28'
         hoofdstuk: '8'
         afdeling: 8.1.5
   - number: '8:29'
@@ -7280,12 +7280,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:47
+        artikel: '8:47'
         hoofdstuk: '8'
         afdeling: 8.2.2
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 8:31
+        artikel: '8:31'
         hoofdstuk: '8'
         afdeling: 8.1.5
   - number: '8:31'
@@ -7300,7 +7300,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:47
+        artikel: '8:47'
         hoofdstuk: '8'
         afdeling: 8.2.2
   - number: '8:32'
@@ -7425,7 +7425,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:47
+        artikel: '8:47'
         hoofdstuk: '8'
         afdeling: 8.2.2
       - id: ref2
@@ -7465,7 +7465,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 6:9
+        artikel: '6:9'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref2
@@ -7597,7 +7597,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:44
+        artikel: '8:44'
         hoofdstuk: '8'
         afdeling: 8.2.2
       - id: ref2
@@ -7607,12 +7607,12 @@ articles:
         afdeling: 8.2.2
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 8:50
+        artikel: '8:50'
         hoofdstuk: '8'
         afdeling: 8.2.2
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 8:51
+        artikel: '8:51'
         hoofdstuk: '8'
         afdeling: 8.2.2
       - id: ref5
@@ -7721,12 +7721,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:29
+        artikel: '8:29'
         hoofdstuk: '8'
         afdeling: 8.1.5
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 8:32
+        artikel: '8:32'
         hoofdstuk: '8'
         afdeling: 8.1.5
       - id: ref3
@@ -7849,17 +7849,17 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:29
+        artikel: '8:29'
         hoofdstuk: '8'
         afdeling: 8.1.5
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 8:29
+        artikel: '8:29'
         hoofdstuk: '8'
         afdeling: 8.1.5
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 8:29
+        artikel: '8:29'
         hoofdstuk: '8'
         afdeling: 8.1.5
   - number: 8:45a
@@ -7889,12 +7889,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:45
+        artikel: '8:45'
         hoofdstuk: '8'
         afdeling: 8.2.2
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 8:44
+        artikel: '8:44'
         hoofdstuk: '8'
         afdeling: 8.2.2
   - number: '8:46'
@@ -7957,7 +7957,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:47
+        artikel: '8:47'
         hoofdstuk: '8'
         afdeling: 8.2.2
   - number: '8:49'
@@ -7998,7 +7998,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:50
+        artikel: '8:50'
         hoofdstuk: '8'
         afdeling: 8.2.2
   - number: 8:51a
@@ -8115,37 +8115,37 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:41
+        artikel: '8:41'
         hoofdstuk: '8'
         afdeling: 8.2.1
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 8:42
+        artikel: '8:42'
         hoofdstuk: '8'
         afdeling: 8.2.2
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 8:43
+        artikel: '8:43'
         hoofdstuk: '8'
         afdeling: 8.2.2
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 8:47
+        artikel: '8:47'
         hoofdstuk: '8'
         afdeling: 8.2.2
       - id: ref5
         bwb_id: BWBR0005537
-        artikel: 8:47
+        artikel: '8:47'
         hoofdstuk: '8'
         afdeling: 8.2.2
       - id: ref6
         bwb_id: BWBR0005537
-        artikel: 8:58
+        artikel: '8:58'
         hoofdstuk: '8'
         afdeling: 8.2.5
       - id: ref7
         bwb_id: BWBR0005537
-        artikel: 8:56
+        artikel: '8:56'
         hoofdstuk: '8'
         afdeling: 8.2.5
   - number: '8:53'
@@ -8175,7 +8175,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:55
+        artikel: '8:55'
         hoofdstuk: '8'
         afdeling: 8.2.4
   - number: 8:54a
@@ -8193,7 +8193,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 7:10
+        artikel: '7:10'
         hoofdstuk: '7'
         afdeling: '7.2'
   - number: '8:55'
@@ -8255,47 +8255,47 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:54
+        artikel: '8:54'
         hoofdstuk: '8'
         afdeling: 8.2.4
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 6:4
+        artikel: '6:4'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 6:5
+        artikel: '6:5'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 6:11
+        artikel: '6:11'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref5
         bwb_id: BWBR0005537
-        artikel: 6:14
+        artikel: '6:14'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref6
         bwb_id: BWBR0005537
-        artikel: 6:15
+        artikel: '6:15'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref7
         bwb_id: BWBR0005537
-        artikel: 6:17
+        artikel: '6:17'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref8
         bwb_id: BWBR0005537
-        artikel: 6:21
+        artikel: '6:21'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref9
         bwb_id: BWBR0005537
-        artikel: 8:54
+        artikel: '8:54'
         hoofdstuk: '8'
         afdeling: 8.2.4
   - number: 8:55b
@@ -8319,17 +8319,17 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 6:5
+        artikel: '6:5'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 8:54
+        artikel: '8:54'
         hoofdstuk: '8'
         afdeling: 8.2.4
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 8:52
+        artikel: '8:52'
         hoofdstuk: '8'
         afdeling: 8.2.3
   - number: 8:55c
@@ -8393,12 +8393,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:54
+        artikel: '8:54'
         hoofdstuk: '8'
         afdeling: 8.2.4
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 8:55
+        artikel: '8:55'
         hoofdstuk: '8'
         afdeling: 8.2.4
   - number: 8:55f
@@ -8469,7 +8469,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:56
+        artikel: '8:56'
         hoofdstuk: '8'
         afdeling: 8.2.5
   - number: '8:59'
@@ -8511,12 +8511,12 @@ articles:
         artikel: '178'
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 8:56
+        artikel: '8:56'
         hoofdstuk: '8'
         afdeling: 8.2.5
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 8:56
+        artikel: '8:56'
         hoofdstuk: '8'
         afdeling: 8.2.5
   - number: 8:60a
@@ -8651,7 +8651,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:57
+        artikel: '8:57'
         hoofdstuk: '8'
         afdeling: 8.2.5
   - number: 8:65
@@ -9301,12 +9301,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 7:15
+        artikel: '7:15'
         hoofdstuk: '7'
         afdeling: '7.2'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 7:28
+        artikel: '7:28'
         hoofdstuk: '7'
         afdeling: '7.3'
       - id: ref3
@@ -9450,7 +9450,7 @@ articles:
         bwb_id: BWBR0002406
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 8:45
+        artikel: '8:45'
         hoofdstuk: '8'
         afdeling: 8.2.2
     machine_readable:
@@ -9687,42 +9687,42 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 6:4
+        artikel: '6:4'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 6:5
+        artikel: '6:5'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 6:6
+        artikel: '6:6'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 6:14
+        artikel: '6:14'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref5
         bwb_id: BWBR0005537
-        artikel: 6:15
+        artikel: '6:15'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref6
         bwb_id: BWBR0005537
-        artikel: 6:17
+        artikel: '6:17'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref7
         bwb_id: BWBR0005537
-        artikel: 6:19
+        artikel: '6:19'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref8
         bwb_id: BWBR0005537
-        artikel: 6:21
+        artikel: '6:21'
         hoofdstuk: '6'
         afdeling: '6.2'
   - number: 8:82
@@ -9755,7 +9755,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:41
+        artikel: '8:41'
         hoofdstuk: '8'
         afdeling: 8.2.1
   - number: 8:83
@@ -9792,7 +9792,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:45
+        artikel: '8:45'
         hoofdstuk: '8'
         afdeling: 8.2.2
       - id: ref2
@@ -9802,12 +9802,12 @@ articles:
         afdeling: 8.2.2
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 8:58
+        artikel: '8:58'
         hoofdstuk: '8'
         afdeling: 8.2.5
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 8:59
+        artikel: '8:59'
         hoofdstuk: '8'
         afdeling: 8.2.5
       - id: ref5
@@ -10099,7 +10099,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:2
+        artikel: '8:2'
         hoofdstuk: '8'
         afdeling: 8.1.1
   - number: 8:89
@@ -10180,7 +10180,7 @@ articles:
         hoofdstuk: '8'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 6:5
+        artikel: '6:5'
         hoofdstuk: '6'
         afdeling: '6.2'
   - number: 8:93
@@ -10233,52 +10233,52 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 6:6
+        artikel: '6:6'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 6:14
+        artikel: '6:14'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 6:15
+        artikel: '6:15'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 6:17
+        artikel: '6:17'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref5
         bwb_id: BWBR0005537
-        artikel: 6:21
+        artikel: '6:21'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref6
         bwb_id: BWBR0005537
-        artikel: 6:24
+        artikel: '6:24'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref7
         bwb_id: BWBR0005537
-        artikel: 8:8
+        artikel: '8:8'
         hoofdstuk: '8'
         afdeling: 8.1.1
       - id: ref8
         bwb_id: BWBR0005537
-        artikel: 8:29
+        artikel: '8:29'
         hoofdstuk: '8'
         afdeling: 8.1.5
       - id: ref9
         bwb_id: BWBR0005537
-        artikel: 8:52
+        artikel: '8:52'
         hoofdstuk: '8'
         afdeling: 8.2.3
       - id: ref10
         bwb_id: BWBR0005537
-        artikel: 8:56
+        artikel: '8:56'
         hoofdstuk: '8'
         afdeling: 8.2.5
       - id: ref11
@@ -10382,7 +10382,7 @@ articles:
         hoofdstuk: '8'
       - id: ref5
         bwb_id: BWBR0005537
-        artikel: 8:54
+        artikel: '8:54'
         hoofdstuk: '8'
         afdeling: 8.2.4
       - id: ref6
@@ -10392,7 +10392,7 @@ articles:
         afdeling: 8.2.4
       - id: ref7
         bwb_id: BWBR0005537
-        artikel: 8:55
+        artikel: '8:55'
         hoofdstuk: '8'
         afdeling: 8.2.4
       - id: ref8
@@ -10519,12 +10519,12 @@ articles:
         hoofdstuk: '8'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 8:1
+        artikel: '8:1'
         hoofdstuk: '8'
         afdeling: 8.1.1
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 8:41
+        artikel: '8:41'
         hoofdstuk: '8'
         afdeling: 8.2.1
       - id: ref4
@@ -10727,32 +10727,32 @@ articles:
         afdeling: 8.2.6
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 6:5
+        artikel: '6:5'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 6:11
+        artikel: '6:11'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 6:14
+        artikel: '6:14'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref5
         bwb_id: BWBR0005537
-        artikel: 6:15
+        artikel: '6:15'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref6
         bwb_id: BWBR0005537
-        artikel: 6:17
+        artikel: '6:17'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref7
         bwb_id: BWBR0005537
-        artikel: 6:21
+        artikel: '6:21'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref8
@@ -10801,7 +10801,7 @@ articles:
         afdeling: 8.1.1
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 8:13
+        artikel: '8:13'
         hoofdstuk: '8'
         afdeling: 8.1.3
       - id: ref4
@@ -10809,7 +10809,7 @@ articles:
         hoofdstuk: '8'
       - id: ref5
         bwb_id: BWBR0005537
-        artikel: 8:41
+        artikel: '8:41'
         hoofdstuk: '8'
         afdeling: 8.2.1
       - id: ref6
@@ -10863,12 +10863,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 9:5
+        artikel: '9:5'
         hoofdstuk: '9'
         afdeling: 9.1.2
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 6:5
+        artikel: '6:5'
         hoofdstuk: '6'
         afdeling: '6.2'
   - number: '9:5'
@@ -10923,12 +10923,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 9:4
+        artikel: '9:4'
         hoofdstuk: '9'
         afdeling: 9.1.2
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 9:12
+        artikel: '9:12'
         hoofdstuk: '9'
         afdeling: 9.1.2
   - number: '9:9'
@@ -11032,17 +11032,17 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 9:6
+        artikel: '9:6'
         hoofdstuk: '9'
         afdeling: 9.1.2
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 9:14
+        artikel: '9:14'
         hoofdstuk: '9'
         afdeling: 9.1.3
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 9:10
+        artikel: '9:10'
         hoofdstuk: '9'
         afdeling: 9.1.2
   - number: '9:16'
@@ -11056,7 +11056,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 9:12
+        artikel: '9:12'
         hoofdstuk: '9'
         afdeling: 9.1.2
   - number: '9:17'
@@ -11103,17 +11103,17 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 9:22
+        artikel: '9:22'
         hoofdstuk: '9'
         afdeling: 9.2.2
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 9:23
+        artikel: '9:23'
         hoofdstuk: '9'
         afdeling: 9.2.2
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 9:24
+        artikel: '9:24'
         hoofdstuk: '9'
         afdeling: 9.2.2
   - number: '9:19'
@@ -11132,7 +11132,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 6:15
+        artikel: '6:15'
         hoofdstuk: '6'
         afdeling: '6.2'
   - number: '9:20'
@@ -11159,7 +11159,7 @@ articles:
         hoofdstuk: '2'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 2:3
+        artikel: '2:3'
         hoofdstuk: '2'
         afdeling: '2.1'
   - number: '9:22'
@@ -11235,12 +11235,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 9:28
+        artikel: '9:28'
         hoofdstuk: '9'
         afdeling: 9.2.3
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 9:20
+        artikel: '9:20'
         hoofdstuk: '9'
         afdeling: 9.2.1
   - number: '9:24'
@@ -11285,17 +11285,17 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 9:22
+        artikel: '9:22'
         hoofdstuk: '9'
         afdeling: 9.2.2
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 9:23
+        artikel: '9:23'
         hoofdstuk: '9'
         afdeling: 9.2.2
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 9:24
+        artikel: '9:24'
         hoofdstuk: '9'
         afdeling: 9.2.2
   - number: '9:26'
@@ -11309,7 +11309,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 9:22
+        artikel: '9:22'
         hoofdstuk: '9'
         afdeling: 9.2.2
   - number: '9:27'
@@ -11356,7 +11356,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 2:15
+        artikel: '2:15'
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
@@ -11426,7 +11426,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 9:31
+        artikel: '9:31'
         hoofdstuk: '9'
         afdeling: 9.2.3
   - number: '9:33'
@@ -11505,7 +11505,7 @@ articles:
         artikel: '5.1'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 9:27
+        artikel: '9:27'
         hoofdstuk: '9'
         afdeling: 9.2.2
   - number: 9:36a
@@ -11523,7 +11523,7 @@ articles:
         bwb_id: BWBR0045754
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 9:18
+        artikel: '9:18'
         hoofdstuk: '9'
         afdeling: 9.2.1
   - number: '10:1'
@@ -11569,7 +11569,7 @@ articles:
         afdeling: '7.1'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 5:53
+        artikel: '5:53'
         hoofdstuk: '5'
         afdeling: 5.4.2
   - number: '10:4'
@@ -11710,7 +11710,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 10:16
+        artikel: '10:16'
         hoofdstuk: '10'
         afdeling: 10.1.2
   - number: '10:21'
@@ -11726,7 +11726,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 10:19
+        artikel: '10:19'
         hoofdstuk: '10'
         afdeling: 10.1.2
   - number: '10:22'
@@ -11751,7 +11751,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 10:22
+        artikel: '10:22'
         hoofdstuk: '10'
         afdeling: 10.1.3
   - number: '10:25'
@@ -11810,7 +11810,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 3:5
+        artikel: '3:5'
         hoofdstuk: '3'
         afdeling: '3.3'
       - id: ref2
@@ -11877,7 +11877,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 10:43
+        artikel: '10:43'
         hoofdstuk: '10'
         afdeling: 10.2.3
   - number: '10:40'
@@ -11891,7 +11891,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 10:43
+        artikel: '10:43'
         hoofdstuk: '10'
         afdeling: 10.2.3
   - number: '10:41'
@@ -11952,27 +11952,27 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 10:36
+        artikel: '10:36'
         hoofdstuk: '10'
         afdeling: 10.2.2
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 10:37
+        artikel: '10:37'
         hoofdstuk: '10'
         afdeling: 10.2.2
       - id: ref3
         bwb_id: BWBR0005537
-        artikel: 10:38
+        artikel: '10:38'
         hoofdstuk: '10'
         afdeling: 10.2.2
       - id: ref4
         bwb_id: BWBR0005537
-        artikel: 10:39
+        artikel: '10:39'
         hoofdstuk: '10'
         afdeling: 10.2.2
       - id: ref5
         bwb_id: BWBR0005537
-        artikel: 10:42
+        artikel: '10:42'
         hoofdstuk: '10'
         afdeling: 10.2.2
   - number: '11:2'
@@ -11993,12 +11993,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 7:15
+        artikel: '7:15'
         hoofdstuk: '7'
         afdeling: '7.2'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 7:28
+        artikel: '7:28'
         hoofdstuk: '7'
         afdeling: '7.3'
       - id: ref3
@@ -13145,10 +13145,10 @@ articles:
         artikel: 3a:127
       - id: ref195
         bwb_id: BWBR0020368
-        artikel: 6:1
+        artikel: '6:1'
       - id: ref196
         bwb_id: BWBR0020368
-        artikel: 6:2
+        artikel: '6:2'
       - id: ref197
         bwb_id: BWBR0003420
       - id: ref198
@@ -13223,10 +13223,10 @@ articles:
         bwb_id: BWBR0040635
       - id: ref224
         bwb_id: BWBR0040635
-        artikel: 5:2
+        artikel: '5:2'
       - id: ref225
         bwb_id: BWBR0040635
-        artikel: 13:4
+        artikel: '13:4'
       - id: ref226
         bwb_id: BWBR0007606
       - id: ref227
@@ -14341,7 +14341,7 @@ articles:
         artikel: '10.39'
       - id: ref183
         bwb_id: BWBR0005537
-        artikel: 8:3
+        artikel: '8:3'
         hoofdstuk: '8'
         afdeling: 8.1.1
       - id: ref184
@@ -14394,10 +14394,10 @@ articles:
         bwb_id: BWBR0020368
       - id: ref202
         bwb_id: BWBR0020368
-        artikel: 6:1
+        artikel: '6:1'
       - id: ref203
         bwb_id: BWBR0020368
-        artikel: 6:2
+        artikel: '6:2'
       - id: ref204
         bwb_id: BWBR0005682
       - id: ref205
@@ -15076,31 +15076,31 @@ articles:
         artikel: '3.121'
       - id: ref24
         bwb_id: BWBR0005537
-        artikel: 8:3
+        artikel: '8:3'
         hoofdstuk: '8'
         afdeling: 8.1.1
       - id: ref25
         bwb_id: BWBR0005537
-        artikel: 3:33
+        artikel: '3:33'
         hoofdstuk: '3'
         afdeling: '3.5'
       - id: ref26
         bwb_id: BWBR0005537
-        artikel: 5:19
+        artikel: '5:19'
         hoofdstuk: '5'
       - id: ref27
         bwb_id: BWBR0005537
-        artikel: 5:21
+        artikel: '5:21'
         hoofdstuk: '5'
         afdeling: 5.3.1
       - id: ref28
         bwb_id: BWBR0005537
-        artikel: 6:21
+        artikel: '6:21'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref29
         bwb_id: BWBR0005537
-        artikel: 6:21
+        artikel: '6:21'
         hoofdstuk: '6'
         afdeling: '6.2'
       - id: ref30
@@ -15387,12 +15387,12 @@ articles:
         artikel: '12'
       - id: ref137
         bwb_id: BWBR0005537
-        artikel: 8:3
+        artikel: '8:3'
         hoofdstuk: '8'
         afdeling: 8.1.1
       - id: ref138
         bwb_id: BWBR0005537
-        artikel: 8:4
+        artikel: '8:4'
         hoofdstuk: '8'
         afdeling: 8.1.1
       - id: ref139
@@ -15401,7 +15401,7 @@ articles:
         bwb_id: BWBR0020368
       - id: ref141
         bwb_id: BWBR0020368
-        artikel: 1:26
+        artikel: '1:26'
       - id: ref142
         bwb_id: BWBR0020368
         afdeling: 3a.1.3
@@ -16380,10 +16380,10 @@ articles:
         artikel: 1:80
       - id: ref126
         bwb_id: BWBR0020368
-        artikel: 6:1
+        artikel: '6:1'
       - id: ref127
         bwb_id: BWBR0020368
-        artikel: 6:2
+        artikel: '6:2'
       - id: ref128
         bwb_id: BWBR0011470
       - id: ref129
@@ -16543,7 +16543,7 @@ articles:
         hoofdstuk: II
       - id: ref9
         bwb_id: BWBR0023746
-        artikel: 8:2
+        artikel: '8:2'
       - id: ref10
         bwb_id: BWBR0030545
         artikel: '18'
@@ -16566,7 +16566,7 @@ articles:
         afdeling: '2'
       - id: ref17
         bwb_id: BWBR0005537
-        artikel: 8:7
+        artikel: '8:7'
         hoofdstuk: '8'
         afdeling: 8.1.1
       - id: ref18
@@ -16793,7 +16793,7 @@ articles:
         artikel: 4:2b
       - id: ref22
         bwb_id: BWBR0013008
-        artikel: 6:3
+        artikel: '6:3'
       - id: ref23
         bwb_id: BWBR0008657
       - id: ref24
@@ -17829,10 +17829,10 @@ articles:
         artikel: 1:80
       - id: ref137
         bwb_id: BWBR0020368
-        artikel: 6:1
+        artikel: '6:1'
       - id: ref138
         bwb_id: BWBR0020368
-        artikel: 6:2
+        artikel: '6:2'
       - id: ref139
         bwb_id: BWBR0010388
       - id: ref140
@@ -17927,7 +17927,7 @@ articles:
         bwb_id: BWBR0023746
       - id: ref2
         bwb_id: BWBR0023746
-        artikel: 8:2
+        artikel: '8:2'
       - id: ref3
         bwb_id: BWBR0005537
         artikel: 4:126
@@ -17984,7 +17984,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:41
+        artikel: '8:41'
         hoofdstuk: '8'
         afdeling: 8.2.1
       - id: ref2
@@ -18267,7 +18267,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-        artikel: 8:41
+        artikel: '8:41'
         hoofdstuk: '8'
         afdeling: 8.2.1
       - id: ref2
@@ -18375,7 +18375,7 @@ articles:
         artikel: 4:2b
       - id: ref46
         bwb_id: BWBR0013008
-        artikel: 6:3
+        artikel: '6:3'
       - id: ref47
         bwb_id: BWBR0008657
       - id: ref48

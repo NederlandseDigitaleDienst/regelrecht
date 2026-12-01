@@ -33,7 +33,7 @@ flowchart LR
 5. **Parse elements** - via extensible registry of element handlers
 6. **Split articles** - hierarchical splitting into artikel → lid → lijst → li with dot-notation numbering (e.g., `1`, `1.1`, `1.1.a`)
 7. **Normalize text** - fix spacing, wrap at 115 chars (the slug in the output path is ASCII-folded through Unicode NFKD; article text keeps its accents)
-8. **Generate YAML** - schema-compliant output with yamllint compliance
+8. **Generate YAML** - schema-compliant output with yamllint compliance. A value that a YAML 1.1 reader would take for a number is quoted, so yamllint and PyYAML read it as the string the schema requires: an article number such as `24e1` (a float in exponent notation) or the Awb's `3:41` (a base-60 integer, 221).
 9. **Atomic write** - temp file → sync → rename
 
 ### Element Processing

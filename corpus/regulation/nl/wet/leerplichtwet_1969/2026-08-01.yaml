@@ -139,7 +139,7 @@ articles:
         paragraaf: '1'
       - id: ref2
         bwb_id: BWBR0005537
-        artikel: 5:20
+        artikel: '5:20'
   - number: 1a1
     text: |-
       1 Onverminderd [titel I van de Wet op het primair onderwijs][ref1] en de [artikelen 1.1][ref2],

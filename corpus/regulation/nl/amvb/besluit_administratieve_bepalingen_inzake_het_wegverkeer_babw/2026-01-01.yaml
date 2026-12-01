@@ -873,7 +873,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0020368
-        artikel: 1:1
+        artikel: '1:1'
   - number: '47'
     text: >-
       Kentekengegevens die zijn verkregen met behulp van een technisch hulpmiddel worden:
