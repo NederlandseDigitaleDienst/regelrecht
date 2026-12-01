@@ -106,7 +106,7 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
         size="sm"
         icon="check-circle-filled"
         text="Het bericht is compleet"
-        supporting-text="Elke output die de wet bij dit besluit laat vermelden, heeft een plek en een waarde."
+        supporting-text="Elke output die het template toont, heeft een waarde en een tekst."
       ></nldd-banner>
       <nldd-list v-if="bericht.schendingen.length" appearance="box-base" accessible-label="Fouten in het bericht">
         <nldd-list-item v-for="(s, i) in bericht.schendingen" :key="i" size="md">

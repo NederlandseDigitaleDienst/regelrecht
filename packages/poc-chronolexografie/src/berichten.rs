@@ -29,6 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use regelrecht_engine::LawExecutionService;
+use regelrecht_engine::resolver::hook_filter_admits;
 use regelrecht_law_model::{Article, ArticleBasedLaw};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -80,6 +81,10 @@ pub struct Berichtenspec {
     /// The templates as read, for [`controleer`].
     #[serde(skip)]
     gelezen: Vec<Template>,
+    /// Whether the source has a file of templates: then [`controleer`]
+    /// holds it against the law, also when it holds none.
+    #[serde(skip)]
+    pub uit_bestand: bool,
 }
 
 impl Berichtenspec {
@@ -112,6 +117,7 @@ impl Berichtenspec {
             verzending: self.verzending.clone(),
             tekstlaag: self.tekstlaag.clone(),
             weigering: waarom,
+            uit_bestand: self.uit_bestand,
             ..Self::default()
         }
     }
@@ -335,6 +341,7 @@ pub fn lees(spec: Option<&str>, teksten: Option<&str>) -> Result<Berichtenspec, 
         tekstlaag: tekstlaag.as_ref().map(naar_json).transpose()?,
         weigering: Vec::new(),
         gelezen: gelezen.templates,
+        uit_bestand: spec.is_some(),
     })
 }
 
@@ -382,9 +389,9 @@ fn vorm(t: &Template) -> Result<(), String> {
         if d.toont.namen().is_empty() {
             return Err(format!("{waar}: a part shows no output"));
         }
-        if matches!(d.tekst, Some(Tekst::PerWaarde(_))) && matches!(d.toont, Toont::Meer(_)) {
+        if matches!(d.toont, Toont::Meer(_)) && (d.tekst.is_some() || d.uit.is_some()) {
             return Err(format!(
-                "{waar}: a part chooses its words by value, so it shows one output"
+                "{waar}: a part with several outputs lists them; words or a chain belong to a part with one"
             ));
         }
     }
@@ -461,11 +468,12 @@ pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Vec<Beken
             let Some(karakter) = besluit.legal_character() else {
                 continue;
             };
-            let bekendgemaakt = service
+            let stages: Vec<&str> = service
                 .resolver()
                 .find_procedure(karakter, besluit.procedure_id())
-                .is_some_and(|p| p.stages.iter().any(|s| s.name == BEKENDMAKING));
-            if !bekendgemaakt {
+                .map(|p| p.stages.iter().map(|s| s.name.as_str()).collect())
+                .unwrap_or_default();
+            if !stages.contains(&BEKENDMAKING) {
                 continue;
             }
             let id = format!("{}#{}", wet.id, artikel.number);
@@ -480,22 +488,25 @@ pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Vec<Beken
                 .map(|o| o.name.clone())
                 .collect();
             for (hw, ha) in &hooks {
-                let past = |stage: Option<&str>| {
+                // Whether a hook of `ha` fires on this decision at `stage`,
+                // as the engine decides it.
+                let past = |stage: &str| {
                     ha.get_hooks().into_iter().flatten().any(|h| {
-                        let f = &h.applies_to;
-                        f.legal_character.as_deref() == Some(karakter)
-                            && f.decision_type
-                                .as_deref()
-                                .is_none_or(|t| besluit.decision_type() == Some(t))
-                            && f.basis.as_deref().is_none_or(|b| b == id)
-                            && stage.is_none_or(|s| f.stage.as_deref() == Some(s))
+                        h.applies_to.legal_character.as_deref() == Some(karakter)
+                            && hook_filter_admits(
+                                &h.applies_to,
+                                besluit.decision_type(),
+                                stage,
+                                &wet.id,
+                                &artikel.number,
+                            )
                     })
                 };
-                if !past(None) {
+                if !stages.iter().any(|s| past(s)) {
                     continue;
                 }
                 let namen = ha.get_outputs().iter().map(|o| o.name.clone());
-                if past(Some(BEKENDMAKING)) {
+                if past(BEKENDMAKING) {
                     let hook = format!("{}#{}", hw.id, ha.number);
                     for n in namen.clone() {
                         verplicht.entry(n).or_insert_with(|| hook.clone());
@@ -754,7 +765,16 @@ templates:
             None,
         )
         .unwrap_err();
-        assert!(e.contains("one output"), "{e}");
+        assert!(e.contains("several outputs"), "{e}");
+        let e = lees(
+            Some(&TEMPLATE.replace(
+                "{toont: rechtsmiddel, nldd: nldd-box,",
+                "{toont: [rechtsmiddel, einde], nldd: nldd-list, uit: keten,",
+            )),
+            None,
+        )
+        .unwrap_err();
+        assert!(e.contains("several outputs"), "{e}");
     }
 
     #[test]

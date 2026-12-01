@@ -190,8 +190,6 @@ async function indienen() {
           :grammen="dossier"
           :waarom="waarom"
           :afzender="naamVanCel(besluit.recording_actor)"
-          :cel-naam="naamVanCel"
-          :rechtsmiddelen="tegen"
           weergave="burger"
         />
         <nldd-spacer size="24"></nldd-spacer>

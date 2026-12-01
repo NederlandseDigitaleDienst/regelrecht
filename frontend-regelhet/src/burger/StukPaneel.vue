@@ -37,7 +37,6 @@ import {
   herroepingTekst,
   isIndiening,
   omschrijving,
-  rechtsmiddelenTegen,
   rolVan,
   toegewezen,
   waarover,
@@ -270,8 +269,6 @@ const open = (g: Gram) => router.push({ name: 'stuk', params: { id: g.id } });
             :vormen="vormen"
             :grammen="dossier"
             :afzender="naamVanCel(stuk.recording_actor)"
-            :cel-naam="naamVanCel"
-            :rechtsmiddelen="rechtsmiddelenTegen(stuk.id, stand)"
             weergave="burger"
           />
         </template>

@@ -353,7 +353,8 @@ articles:
       # Lid 1: de motivering wordt bij de bekendmaking vermeld; haar inhoud
       # is de keten van het besluit, die het template toont (RFC-059). Lid 2:
       # het wettelijk voorschrift waarop het besluit berust, het artikel van
-      # het besluit. "Zo mogelijk": zonder besluit is de `output` `null`.
+      # het besluit. Vereenvoudiging: "zo mogelijk" is niet gemodelleerd; de
+      # hook vuurt op een besluit en geeft dus altijd het artikel ervan.
       # Lid 3 en 4 (spoed) zijn niet gemodelleerd:
       # de `output` van lid 1 houdt geen rekening met uitstel van een week.
       # Eigen keuze, als bij 3:45: de hook vuurt op de beschikking, bij de

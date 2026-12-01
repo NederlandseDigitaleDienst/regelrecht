@@ -237,9 +237,9 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                     // Templates that do not hold against the law of the
                     // case on its day are refused (RFC-059): the case plays,
                     // and no record of it shows as a message. A source
-                    // without templates makes no message and is no case of
-                    // this check.
-                    if !c.berichten.is_empty() {
+                    // without a file of templates makes no message and is no
+                    // case of this check; one with an empty file is.
+                    if c.berichten.uit_bestand {
                         let fouten = crate::berichten::controleer(
                             &c.berichten,
                             &service,

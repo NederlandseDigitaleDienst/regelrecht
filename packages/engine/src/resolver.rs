@@ -2174,7 +2174,7 @@ impl RuleResolver {
 /// An absent stage means BESLUIT (backward compatibility per RFC-008); an
 /// absent decision type admits every decision type; an absent `basis` admits
 /// the decision of every article (RFC-059).
-pub(crate) fn hook_filter_admits(
+pub fn hook_filter_admits(
     filter: &HookFilter,
     decision_type: Option<&str>,
     stage: &str,

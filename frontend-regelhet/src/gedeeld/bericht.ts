@@ -238,9 +238,10 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
       return inWoorden(naam, v);
     });
   /** The phrase of `tekst` for the value `v`: its own when it is one text, else the one for that value. */
-  const zinBij = (tekst: Record<string, string>, naam: string, v: unknown): string | undefined => {
+  const zinBij = (tekst: Record<string, string>, naam: string, v: unknown): string => {
     const sleutel = String(v);
-    if (sleutel in tekst) return tekst[sleutel];
+    const zin = tekst[sleutel];
+    if (zin !== undefined) return zin;
     meld({ soort: 'geen_tekst', tekst: `Het template heeft geen tekst voor '${naam}' met de waarde ${sleutel}.` });
     return `[geen tekst voor ${naam}: ${sleutel}]`;
   };
@@ -270,13 +271,20 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
       return deel.regels.length ? deel : null;
     }
     const v = waarde(eerste);
+    // An output the record does not hold at all is a gap, not "nothing to say": a hook that did not fire.
+    if (v === undefined) {
+      meld({ soort: 'sleutel_zonder_waarde', tekst: `De vastlegging heeft geen output '${eerste}'.` });
+      return null;
+    }
+    // An output the law left undetermined is reported above; it gets no phrase.
+    if (onbepaald(v)) return deel;
     // An output that is null asks no place: the hook says there is nothing to communicate.
-    if (!zegtIets(v) && !onbepaald(v)) return null;
+    if (!zegtIets(v)) return null;
     if (typeof d.tekst === 'string') deel.alineas.push(vul(d.tekst));
     else if (d.tekst) {
       const zin = zinBij(d.tekst, eerste, v);
       if (zin === '') return null;
-      if (zin !== undefined) deel.alineas.push(vul(zin));
+      deel.alineas.push(vul(zin));
     }
     if (d.uit === 'keten') deel.regels = ketenregels(b.waarom?.keten, inWoorden, label);
     else if (!d.tekst) {
@@ -295,7 +303,7 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
   const onderwerpV = template.onderwerp ? waarde(template.onderwerp.toont) : undefined;
   const onderwerp =
     template.onderwerp && zegtIets(onderwerpV)
-      ? vul(zinBij(template.onderwerp.tekst, template.onderwerp.toont, onderwerpV) ?? template.titel)
+      ? vul(zinBij(template.onderwerp.tekst, template.onderwerp.toont, onderwerpV))
       : template.titel;
   const geadresseerde = (template.geadresseerde ?? [])
     .map((n) => waarde(n))

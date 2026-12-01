@@ -47,7 +47,7 @@ templates:
 ```
 
 - **De binding.** Een template hoort bij precies één vastlegging: het besluit van een artikel (`besluit`), de indiening die een artikel vestigt (`indiening`) of een feit dat een artikel eist (`feit`). Een vastlegging zonder template krijgt geen bericht; er is geen standaardbericht om op terug te vallen.
-- **De delen** staan in de volgorde van de brief. Een deel toont een output (`toont`), of een paar als lijst, met een NLDD-element: `nldd-rich-text`, `nldd-box`, `nldd-list`, `nldd-table` (voor een output die een lijst van rijen is) of `nldd-text`.
+- **De delen** staan in de volgorde van de brief. Een deel toont een output (`toont`), of een paar als lijst, met een NLDD-element: `nldd-rich-text`, `nldd-box`, `nldd-list`, `nldd-table` of `nldd-text`. Het element bepaalt het kader en de lopende tekst; of een waarde als lijst of als tabel verschijnt, volgt uit haar vorm: een lijst van rijen wordt een tabel.
 - **De woorden.** `tekst` is één zin, of een zin per waarde van de output. Tussen accolades staat een output of een veld van de vastlegging; het scherm schrijft een datum, een bedrag of een artikel uit. Het template rekent niet en kent geen artikel. "Binnen zes weken" staat er niet in: de dag komt uit artikel 3:45.
 - **Een output die `null` is**, laat zijn deel weg: zonder mandaatbesluit geeft artikel 10:10 `null`, en staat er geen "Namens". Een lege zin bij een waarde laat het deel ook weg.
 - **De motivering.** `uit: keten` toont de keten van het besluit uit de trace van de engine: per ingevuld begrip de waarde, en wie het invulde (het beleid met zijn artikel, of het bestuursorgaan zelf). Een concept van een taalmodel (`src/vlam.rs`) stelt de medewerker alleen iets voor; het vult nooit een deel.
@@ -66,9 +66,9 @@ De server controleert de templates bij het laden van een bron tegen de wet van d
 - een besluit zonder template;
 - een output die het bericht moet tonen, zonder plek in het template;
 - een plek voor een output die het besluit en zijn hooks niet geven;
-- een besluit waarvoor geen hook een `rechtsmiddel` geeft, zodat het niet stil zonder rechtsmiddel uitgaat.
+- een besluit waarvoor geen hook een `rechtsmiddel` geeft, zodat het niet stil zonder rechtsmiddel uitgaat. Die naam is een afspraak van het platform: de hook die het rechtsmiddel geeft (in de Awb van de poc artikel 3:45), noemt zijn output zo.
 
-Een sleutel of veld dat niets in de wet noemt, weigert zij ook. Een geweigerde bron houdt haar casussen, maar geen vastlegging toont een bericht. CI draait de controle over elk manifest (`just regelhet-check-all`).
+Een sleutel of veld dat niets in de wet noemt, weigert zij ook. Een geweigerde bron houdt haar casussen, maar geen vastlegging toont een bericht. CI draait de controle over de manifesten die `just regelhet-check-all` noemt.
 
 Wat alleen per vastlegging te zien is, staat in het bericht als fout: een waarde waarvoor het template geen zin heeft, of een output die de engine onbepaald liet. Het scherm van de medewerker zegt het naast "Bericht verzenden", en de burger ziet dat het bericht niet in orde is.
 

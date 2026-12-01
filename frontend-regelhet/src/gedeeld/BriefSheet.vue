@@ -11,7 +11,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Bericht from './Bericht.vue';
 import { BERICHT } from './bericht';
-import { celNaam, isIndiening, rechtsmiddelenTegen, rolVan } from './keten';
+import { celNaam, isIndiening, rolVan } from './keten';
 import type { Casus, Gram, Stand, Vormen } from './types';
 
 const props = defineProps<{
@@ -66,8 +66,6 @@ const sluit = () => void router.push({ path: route.path, query: route.query });
             :grammen="grammen"
             :uitkomsten="uitkomsten"
             :afzender="naamVanCel(stuk.recording_actor)"
-            :cel-naam="naamVanCel"
-            :rechtsmiddelen="rechtsmiddelenTegen(stuk.id, stand)"
             :weergave="weergave"
           />
         </nldd-simple-section>

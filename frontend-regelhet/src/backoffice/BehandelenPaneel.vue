@@ -46,7 +46,7 @@ import { geordend, herkomstenOpStuk, opVolgorde, indieningTitel, isAanvraag, kaa
 import type { Schermveld } from '../gedeeld/formulier';
 import Gegevens from '../gedeeld/Gegevens.vue';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
-import { antwoordOp, artikelNaam, celNaam, herroeping as herroepingVan, herroepingTekst, omschrijving, rechtsmiddelenTegen, rolVan, toegewezen } from '../gedeeld/keten';
+import { antwoordOp, artikelNaam, celNaam, herroeping as herroepingVan, herroepingTekst, omschrijving, rolVan, toegewezen } from '../gedeeld/keten';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import { useSchermtitel } from '../gedeeld/schil';
 import { voorMedewerker } from '../gedeeld/rollen';
@@ -653,7 +653,6 @@ async function beslissen() {
             :vormen="vormen"
             :cel-naam="naamVanCel"
             :grammen="kroniek?.grammen"
-            :rechtsmiddelen="kroniek ? rechtsmiddelenTegen(besluit.id, kroniek.stand) : []"
             :toegewezen="toewijzingVan(besluit)"
             @verzonden="emit('besloten')"
           />

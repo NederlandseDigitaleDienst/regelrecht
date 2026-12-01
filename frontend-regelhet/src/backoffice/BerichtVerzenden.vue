@@ -12,7 +12,7 @@ import { computed, ref } from 'vue';
 import { maakBericht, templateVoor, verzendingenVan, verzendvelden } from '../gedeeld/bericht';
 import { gedeeldApi } from '../gedeeld/api';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
-import type { Gram, Rechtsmiddel, Vormen, Waarom } from '../gedeeld/types';
+import type { Gram, Vormen, Waarom } from '../gedeeld/types';
 import { backofficeApi } from './api';
 
 const props = defineProps<{
@@ -21,8 +21,6 @@ const props = defineProps<{
   vormen: Vormen | null;
   waarom?: Waarom | null;
   celNaam: (cel: string) => string;
-  /** What the law allows against the decision, as the server derived it. */
-  rechtsmiddelen?: Rechtsmiddel[];
 }>();
 const emit = defineEmits<{ verzonden: [] }>();
 
