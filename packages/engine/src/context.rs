@@ -39,6 +39,7 @@ use chrono::{Datelike, NaiveDate};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// Execution context for article evaluation.
 ///
@@ -87,7 +88,7 @@ pub struct RuleContext<'l> {
     /// step pushed from here inherits it, which is what gives an arithmetic
     /// step an article: the operation evaluator knows no law, but the context
     /// it resolves against does.
-    anchor: Option<LegalAnchor>,
+    anchor: Option<Arc<LegalAnchor>>,
 
     /// Resolves a declared input or open term the first time an operation
     /// reads it (RFC-043). Absent for a bare context, whose inputs are its
@@ -300,7 +301,7 @@ impl<'l> RuleContext<'l> {
 
     /// The provision whose rules this context executes (RFC-039).
     pub fn set_anchor(&mut self, anchor: LegalAnchor) {
-        self.anchor = Some(anchor);
+        self.anchor = Some(Arc::new(anchor));
     }
 
     /// Push a new node onto the trace stack. No-op if trace is None.
@@ -313,7 +314,7 @@ impl<'l> RuleContext<'l> {
             let mut tb = trace.borrow_mut();
             tb.push(name, node_type);
             if let Some(ref anchor) = self.anchor {
-                tb.set_anchor(anchor.clone());
+                tb.set_anchor(Arc::clone(anchor));
             }
         }
     }
