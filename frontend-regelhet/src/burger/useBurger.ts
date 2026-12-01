@@ -3,6 +3,7 @@
 import { ref } from 'vue';
 import { foutTekst } from '../gedeeld/http';
 import type { Casus, Gram, Ik, Stand, VerzoekInDossier, Vervolgstand, Vormen } from '../gedeeld/types';
+import { zetWetlinks } from '../gedeeld/wetlinks';
 import { burgerApi } from './api';
 
 export function useBurger() {
@@ -30,6 +31,8 @@ export function useBurger() {
         burgerApi.dossier(),
         burgerApi.ik(),
       ]);
+      // The names of articles link only where the UI spec says so for this side as well.
+      zetWetlinks(vormen.value?.wetlinks, 'burger');
       dossier.value = d.grammen;
       stand.value = d.stand;
       vervolg.value = d.vervolg;

@@ -7,6 +7,7 @@ import { useId } from 'vue';
 import Gegevens from './Gegevens.vue';
 import type { Verzoekregel } from './tijdlijn';
 import type { Veldtekst } from './types';
+import Verwezen from './Verwezen.vue';
 
 defineProps<{ rij: Verzoekregel | null; teksten?: Record<string, Veldtekst> }>();
 const emit = defineEmits<{ sluit: [] }>();
@@ -31,7 +32,7 @@ const titelId = `${useId()}-titel`;
             <nldd-text>
               <p>
                 {{ rij.verzoek.aan ? `Een verzoek van ${rij.verzoek.van} aan ${rij.verzoek.aan}` : `Een verzoek van ${rij.verzoek.van}` }},
-                volgens {{ rij.verzoek.artikel }}.{{ rij.verzoek.automatisch ? ' Het systeem legde het automatisch vast.' : '' }}
+                volgens <Verwezen :tekst="rij.verzoek.artikel" />.{{ rij.verzoek.automatisch ? ' Het systeem legde het automatisch vast.' : '' }}
               </p>
             </nldd-text>
             <template v-if="rij.verzoek.antwoord">

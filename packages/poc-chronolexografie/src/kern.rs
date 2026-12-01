@@ -787,6 +787,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // Every element of the UI spec, its layers merged: who sees it, its
         // fields and its parts ([`crate::ui_spec::Overzicht`]).
         "elementen": corpus.ui_spec.elementen,
+        // Per regelwerk where a screen links an article of it, and on which
+        // surfaces (`law_links`, [`crate::ui_spec::Wetlink`]).
+        "wetlinks": corpus.ui_spec.wetlinks,
         "eigen_velden": std::iter::once(&cell.eigen)
             .chain(&cell.andere)
             .flat_map(|c| c.grams())

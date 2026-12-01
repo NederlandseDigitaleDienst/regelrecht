@@ -3,6 +3,7 @@
 import { ref } from 'vue';
 import { foutTekst } from '../gedeeld/http';
 import type { Casus, Ik, Vormen } from '../gedeeld/types';
+import { zetWetlinks } from '../gedeeld/wetlinks';
 import { backofficeApi } from './api';
 import type { Kroniek } from './api';
 
@@ -21,6 +22,8 @@ export function useBackoffice() {
       const [c, v, w] = await Promise.all([backofficeApi.casus(), backofficeApi.formulier(), backofficeApi.ik()]);
       casus.value = c;
       vormen.value = v;
+      // The names of articles link where the UI spec says so for the back office.
+      zetWetlinks(v.wetlinks, 'backoffice');
       wie.value = w;
       kronieken.value = await Promise.all(w.cellen.map((cel) => backofficeApi.kroniek(cel.cel)));
       fout.value = '';

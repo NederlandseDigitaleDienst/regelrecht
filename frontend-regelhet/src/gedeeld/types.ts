@@ -238,6 +238,19 @@ export interface Vormen {
    * the confirmation goes in (`as`).
    */
   bevestig_voorinvulling?: Record<string, { label: string; help?: string; with?: string[]; as?: string }>;
+  /** Per regelwerk where a screen links an article of it, and on which sides (`law_links`, wetlinks.ts). */
+  wetlinks?: Wetlink[];
+}
+
+/**
+ * Where a screen links an article of the regelwerk `law` (`law_links` of the
+ * UI spec): `url` with `{law}` and `{article}`, on the sides `surfaces`
+ * (without it the back office alone).
+ */
+export interface Wetlink {
+  law: string;
+  url: string;
+  surfaces?: ('backoffice' | 'burger')[];
 }
 
 /** An element of the UI spec as a screen lists it per role (`ui_spec::Overzicht`). */

@@ -50,7 +50,9 @@ import type { Formulierveld, Schermveld } from '../gedeeld/formulier';
 import { metMotivering, motivering, motiveringOntbreekt, uitkomsten } from '../gedeeld/motivering';
 import Gegevens from '../gedeeld/Gegevens.vue';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
-import { antwoordOp, artikelNaam, celNaam, herroeping as herroepingVan, herroepingTekst, omschrijving, rolVan, toegewezen } from '../gedeeld/keten';
+import { antwoordOp, artikelNaam, celNaam, heeftVerwijzing, herroeping as herroepingVan, herroepingTekst, omschrijving, rolVan, toegewezen } from '../gedeeld/keten';
+import TekstCel from '../gedeeld/TekstCel.vue';
+import Verwezen from '../gedeeld/Verwezen.vue';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import { useSchermtitel } from '../gedeeld/schil';
 import { voorMedewerker } from '../gedeeld/rollen';
@@ -873,7 +875,8 @@ async function beslissen() {
             </nldd-text>
             <template v-for="a in herkomstPerArtikel" :key="a.artikel">
               <nldd-spacer size="24"></nldd-spacer>
-              <nldd-title heading-level="3" size="display-6" :text="a.artikel"></nldd-title>
+              <nldd-title v-if="heeftVerwijzing(a.artikel)" heading-level="3" size="display-6"><h3><Verwezen :tekst="a.artikel" /></h3></nldd-title>
+              <nldd-title v-else heading-level="3" size="display-6" :text="a.artikel"></nldd-title>
               <nldd-spacer size="8"></nldd-spacer>
               <nldd-rich-text v-if="a.punten.length">
                 <ul>
@@ -934,7 +937,7 @@ async function beslissen() {
               <nldd-spacer size="8"></nldd-spacer>
               <nldd-list appearance="box-base" accessible-label="Wat het systeem daarna zelf vastlegt">
                 <nldd-list-item v-for="(a, i) in voorvertoning.automatisch" :key="i" size="md">
-                  <nldd-text-cell :text="feitNaam(a.feit)" :supporting-text="`Volgens ${artikelNaam(a.artikel)}`"></nldd-text-cell>
+                  <TekstCel :text="feitNaam(a.feit)" :supporting-text="`Volgens ${artikelNaam(a.artikel)}`" />
                 </nldd-list-item>
               </nldd-list>
             </template>
@@ -982,7 +985,7 @@ async function beslissen() {
         <nldd-list-item v-for="r in waaropBesloten" :key="r.label">
           <nldd-text-cell :text="r.label"></nldd-text-cell>
           <nldd-spacer-cell size="16"></nldd-spacer-cell>
-          <nldd-text-cell :text="r.waarde" width="fit-content" horizontal-alignment="right"></nldd-text-cell>
+          <TekstCel :text="r.waarde" width="fit-content" horizontal-alignment="right" />
         </nldd-list-item>
       </nldd-list>
       <nldd-button slot="actions" :appearance="toewijzing === false ? 'primary' : 'secondary'" :text="bevestiging.nee" @click="bevestigen = false"></nldd-button>

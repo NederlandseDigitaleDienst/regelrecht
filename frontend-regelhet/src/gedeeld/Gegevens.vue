@@ -4,7 +4,9 @@
 // the UI spec leaves off a recorded submission (`record.hidden`). A row names the
 // field and has the value on its right, as the form shows what is already
 // known (SpecFormulier.vue); a row from `bij`, such as the article, whose value
-// can run long, turns that round: its name is as wide as its words. Where the field has an origin or help, a small
+// can run long, turns that round: its name is as wide as its words. The name
+// of an article in a value or an origin links to where an editor shows it,
+// where the UI spec says so (`law_links`, Verwezen.vue). Where the field has an origin or help, a small
 // info button after its name shows them in a popover, so the value stays the
 // first thing the reader sees. A yes-or-no value has a check mark or a cross
 // before its words. A list of rows shows as a table under the list, as the
@@ -34,6 +36,8 @@ import { kleineLetter } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { geordend, kaalSchermveld, stukWaarde } from './formulier';
 import { alsRijen } from './tabel';
 import TabelUitKroniek from './TabelUitKroniek.vue';
+import TekstCel from './TekstCel.vue';
+import Verwezen from './Verwezen.vue';
 import type { Tabel, Vormen } from './types';
 
 const props = defineProps<{
@@ -131,7 +135,7 @@ const groepen = computed(() => {
             <nldd-icon-cell size="20" :icon="r.icoon"></nldd-icon-cell>
             <nldd-spacer-cell size="4"></nldd-spacer-cell>
           </template>
-          <nldd-text-cell :text="r.waarde" :width="r.bij ? undefined : 'fit-content'" horizontal-alignment="right"></nldd-text-cell>
+          <TekstCel :text="r.waarde" :width="r.bij ? undefined : 'fit-content'" horizontal-alignment="right" />
         </nldd-list-item>
       </nldd-list>
       <template v-for="r in g.rijen.filter((x) => x.tabel)" :key="r.naam">
@@ -154,7 +158,7 @@ const groepen = computed(() => {
           <nldd-container padding="16">
             <template v-for="(u, j) in r.uitleg" :key="j">
               <nldd-spacer v-if="j > 0" size="8"></nldd-spacer>
-              <nldd-text><p>{{ u }}</p></nldd-text>
+              <nldd-text><p><Verwezen :tekst="u" /></p></nldd-text>
             </template>
           </nldd-container>
         </nldd-popover>

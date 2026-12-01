@@ -13,6 +13,7 @@ import {
 } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from './datum';
 import type { BesluitInDePlaats, Casus, Gram, Rol, Stand, Stukantwoord, VerzoekInDossier } from './types';
+import { wetlink } from './wetlinks';
 
 /** What `g` is, as the server's `stand` says; undefined for a record it does not cover. */
 export const rolVan = (g: Gram, stand: Pick<Stand, 'rollen'>): Rol | undefined => stand.rollen[g.id];
@@ -187,11 +188,76 @@ export function waardeTekst(v: unknown, noem?: (id: string) => string | undefine
   return toon(v);
 }
 
+/**
+ * Every article a screen named (`artikelNaam`), by that name: so that a text
+ * built from such names can link them again (`verwijzingen`), without each
+ * screen passing the articles along beside its words.
+ */
+const genoemd = new Map<string, { wet: string; artikel: string }>();
+
 /** `<regelwerk>#<article>` as a screen writes it, such as `Awb artikel 4:2`. */
 export function artikelNaam(basis: string): string {
   const [wet = basis, artikel] = basis.split('#');
-  return artikel ? gedeeldArtikelNaam(wet, artikel) : wetNaam(wet);
+  if (!artikel) return wetNaam(wet);
+  const naam = gedeeldArtikelNaam(wet, artikel);
+  genoemd.set(naam, { wet, artikel });
+  return naam;
 }
+
+/**
+ * Where an editor shows the article `basis` (`<regelwerk>#<article>`) for the
+ * side the screen is on, as the UI spec says (`law_links`, wetlinks.ts); or
+ * undefined, so the screen shows its name as text.
+ */
+export function artikelLink(basis: string): string | undefined {
+  const [wet = basis, artikel] = basis.split('#');
+  return wetlink(wet, artikel);
+}
+
+/** A piece of a text: words, or the name of an article with where an editor shows it. */
+export type Tekststuk = string | { naam: string; link: string };
+
+/** Whether `c` may continue a name, so a name ends before it only where it may not: `4:1` is no part of `4:13`. */
+const looptDoor = (c: string | undefined) => !!c && /[\p{L}\p{N}:]/u.test(c);
+
+/**
+ * `tekst` in pieces: each name of an article a screen named (`artikelNaam`)
+ * that has a link on this side (`artikelLink`) a piece of its own with that
+ * link, the words between as they are. The longest name goes first, and a
+ * name counts only as a whole, so `Awb artikel 4:1` is not found in `Awb
+ * artikel 4:13`. Without any such name the text is one piece.
+ */
+export function verwijzingen(tekst: string): Tekststuk[] {
+  const kandidaten = [...genoemd]
+    .filter(([naam]) => tekst.includes(naam))
+    .map(([naam, { wet, artikel }]) => ({ naam, link: wetlink(wet, artikel) }))
+    .filter((k): k is { naam: string; link: string } => !!k.link)
+    .sort((a, b) => b.naam.length - a.naam.length);
+  if (!kandidaten.length) return [tekst];
+  const uit: Tekststuk[] = [];
+  let woorden = '';
+  let i = 0;
+  while (i < tekst.length) {
+    const k = kandidaten.find(
+      ({ naam }) => tekst.startsWith(naam, i) && !looptDoor(tekst[i - 1]) && !looptDoor(tekst[i + naam.length]),
+    );
+    if (k) {
+      if (woorden) uit.push(woorden);
+      uit.push(k);
+      woorden = '';
+      i += k.naam.length;
+    } else {
+      woorden += tekst[i];
+      i += 1;
+    }
+  }
+  if (woorden) uit.push(woorden);
+  return uit;
+}
+
+/** Whether `tekst` names an article that links on this side ([`verwijzingen`]). */
+export const heeftVerwijzing = (tekst: string | null | undefined): boolean =>
+  !!tekst && verwijzingen(tekst).some((s) => typeof s !== 'string');
 
 /** The name of the cell `cel` in the case, or its id. */
 export function celNaam(cel: string, casus: Casus): string {

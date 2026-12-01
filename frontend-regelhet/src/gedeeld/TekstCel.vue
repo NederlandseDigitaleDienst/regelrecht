@@ -1,0 +1,21 @@
+<script setup lang="ts">
+// An nldd-text-cell whose text and supporting text may name an article that
+// links to where an editor shows it (Verwezen.vue, `law_links` of the UI
+// spec). A text without such a name stays an attribute, as it was; one with
+// it goes in the cell's slot, so the link can stand in it. Every other
+// attribute, such as `width` or `overline`, goes to the cell itself.
+import { computed } from 'vue';
+import { heeftVerwijzing } from './keten';
+import Verwezen from './Verwezen.vue';
+
+const props = defineProps<{ text?: string; supportingText?: string }>();
+const inText = computed(() => heeftVerwijzing(props.text));
+const inSupportingText = computed(() => heeftVerwijzing(props.supportingText));
+</script>
+
+<template>
+  <nldd-text-cell :text="inText ? undefined : text" :supporting-text="inSupportingText ? undefined : supportingText">
+    <p v-if="inText"><Verwezen :tekst="text ?? ''" /></p>
+    <span v-if="inSupportingText" slot="supporting-text"><Verwezen :tekst="supportingText ?? ''" /></span>
+  </nldd-text-cell>
+</template>

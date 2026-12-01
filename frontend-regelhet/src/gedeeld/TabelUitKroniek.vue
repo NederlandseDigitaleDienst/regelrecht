@@ -5,10 +5,12 @@
 // /api/backoffice/tabellen/{id}`): each row with a tag per record it comes
 // from, the cell that recorded it, what it records and on which day, so an
 // employee sees beside a number the record of another cell it was taken
-// from. A row no record of a named fact matched says so. The application form
+// from. What a record records links to the article of that fact, where the UI
+// spec says so (`law_links`). A row no record of a named fact matched says so. The application form
 // shows a known value that is a list of rows with the same component,
 // read-only and without sources (SpecFormulier.vue): what the system filled.
 import { computed } from 'vue';
+import { artikelLink, artikelNaam } from './keten';
 import { bronTekst, celRegels, kolommen, kop, tabelTitel, watTekst } from './tabel';
 import type { Tabel, Tabelrij, Veldtekst } from './types';
 
@@ -61,7 +63,12 @@ const breedtes = computed(() => {
           <nldd-container gap="4">
             <nldd-container v-for="b in r.herkomst" :key="b.stuk" layout="row" gap="8">
               <nldd-tag size="sm" color="neutral" :text="celNaam(b.cel)" :accessible-label="bronTekst(b, celNaam)"></nldd-tag>
-              <nldd-text size="sm" color="secondary"><p>{{ watTekst(b.wat) }}, {{ bronTekst(b, celNaam).split(' · ').at(-1) }}</p></nldd-text>
+              <nldd-text size="sm" color="secondary">
+                <p>
+                  <nldd-link v-if="artikelLink(b.wat)"><a :href="artikelLink(b.wat)" target="_blank" rel="noopener" :title="artikelNaam(b.wat)">{{ watTekst(b.wat) }}</a></nldd-link>
+                  <template v-else>{{ watTekst(b.wat) }}</template>, {{ bronTekst(b, celNaam).split(' · ').at(-1) }}
+                </p>
+              </nldd-text>
             </nldd-container>
             <nldd-tag v-for="f in r.zonder_herkomst ?? []" :key="f" size="sm" color="warning" :text="`Geen ${watTekst(f).toLowerCase()}`"></nldd-tag>
           </nldd-container>

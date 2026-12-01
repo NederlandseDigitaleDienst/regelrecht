@@ -22,6 +22,7 @@ import {
   artikelNaam,
   besluitNaam,
   celNaam,
+  heeftVerwijzing,
   herroeping as herroepingVan,
   herroepingTekst,
   indieningenTegen,
@@ -33,6 +34,7 @@ import {
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import { useSchermtitel } from '../gedeeld/schil';
 import type { Casus, CasusIndiening, Gram, Stand, Vormen, Waarom } from '../gedeeld/types';
+import Verwezen from '../gedeeld/Verwezen.vue';
 import WaaromLijst from '../gedeeld/WaaromLijst.vue';
 import { burgerApi } from './api';
 
@@ -67,6 +69,10 @@ const titel = computed(() =>
 );
 useSchermtitel(() => titel.value);
 const naamVanCel = (cel: string) => celNaam(cel, props.casus);
+/** The line under the title: who decided, and under which article. */
+const onder = computed(() =>
+  besluit.value ? `${naamVanCel(besluit.value.recording_actor)} · onder ${artikelNaam(besluit.value.basis)}` : '',
+);
 const uitkomst = computed(() => (besluit.value ? toegewezen(besluit.value, props.casus) : undefined));
 /** What revoked this decision, if anything did, in a sentence. */
 const herroeping = computed(() => {
@@ -142,9 +148,10 @@ async function indienen() {
         id="besluit-titel"
         slot="header"
         size="display-2"
-        :supporting-text="`${naamVanCel(besluit.recording_actor)} · onder ${artikelNaam(besluit.basis)}`"
+        :supporting-text="heeftVerwijzing(onder) ? undefined : onder"
       >
         <h3>{{ titel }}</h3>
+        <span v-if="heeftVerwijzing(onder)" slot="supporting-text"><Verwezen :tekst="onder" /></span>
         <nldd-tag
           v-if="uitkomst !== undefined"
           slot="end"

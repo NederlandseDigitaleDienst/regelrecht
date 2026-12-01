@@ -142,6 +142,16 @@
 //! submission, with per row where it comes from: which cell, which record,
 //! on which day.
 //!
+//! Beside its elements a UI spec may say where a screen links an article of
+//! a regelwerk (`law_links`, at the top of a document): per regelwerk an
+//! address with `{law}` and `{article}`, and the surfaces that show the link
+//! (`surfaces`: `backoffice`, `burger`; without it the back office alone, as
+//! a citizen has no login to an editor) ([`Wetlink`]). A screen then makes
+//! the name of such an article a link to that address, such as the article a
+//! decision is taken under. A regelwerk the UI spec does not name gets no
+//! link, nor does a reference to a regelwerk without an article. In a layered
+//! UI spec every layer may name its own; one regelwerk twice is refused.
+//!
 //! The poc reads only those keys and leaves every other key to the register
 //! and its own checks, so a register that grows a key does not stop a case
 //! from loading. A source is `<regelwerk>#<article>#<output>`; what it gives
@@ -162,6 +172,40 @@ use serde_yaml_ng::Value;
 struct Register {
     elements: Option<Vec<Element>>,
     elementen: Option<Vec<OldElement>>,
+    /// Per regelwerk where a screen links an article of it ([`Wetlink`]).
+    #[serde(default)]
+    law_links: Vec<Wetlink>,
+}
+
+/// Where a screen links an article of the regelwerk `law` (`law_links`): the
+/// address `url`, in which `{law}` stands for the id of the regelwerk and
+/// `{article}` for the number of the article, and the surfaces that show
+/// the link. A screen puts both in as one part of a path, encoded as an
+/// editor's router does (so `4:13` stays `4:13` and `A 1` becomes `A%201`).
+/// Without `surfaces` only the back office links: a citizen has no login to
+/// an editor. An unknown key is refused, as in [`Fill`].
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wetlink {
+    pub law: String,
+    pub url: String,
+    #[serde(default = "alleen_backoffice")]
+    pub surfaces: Vec<Oppervlak>,
+}
+
+/// A side of the process that shows a link of [`Wetlink`], as the server
+/// names its surfaces (`REGELHET_SURFACE`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Oppervlak {
+    /// The employees of the authority.
+    Backoffice,
+    /// The applicant: a citizen or an organisation.
+    Burger,
+}
+
+fn alleen_backoffice() -> Vec<Oppervlak> {
+    vec![Oppervlak::Backoffice]
 }
 
 /// An element of the per-field form.
@@ -501,6 +545,10 @@ pub struct UiSpec {
     /// checkbox, how (`confirm_prefill`). Without it a prefill shows as
     /// known, and the applicant may change it, as before.
     pub bevestig_voorinvulling: BTreeMap<String, Bevestigvoorinvulling>,
+    /// Per regelwerk where a screen links an article of it (`law_links`), in
+    /// the order of the UI spec. A regelwerk it does not name gets no link,
+    /// as before.
+    pub wetlinks: Vec<Wetlink>,
 }
 
 /// An element of the UI spec as a screen lists it per role: its id, its name,
@@ -966,6 +1014,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
             element_name(e.id.as_ref(), i)
         ));
     }
+    let wetlinks = wetlinks(register.law_links)?;
     let (elements, weergaven) = match (register.elements, register.elementen) {
         (Some(elements), None) => per_field(elements)?,
         (None, Some(elementen)) => (older_form(elementen)?, Vec::new()),
@@ -1063,7 +1112,60 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         motivering,
         uiterste_datum,
         bevestig_voorinvulling,
+        wetlinks,
     })
+}
+
+/// The links to articles of a UI spec (`law_links`, [`Wetlink`]), checked: a
+/// link names a regelwerk, its address is a web address that says where the
+/// article goes (`{article}`) and holds no other placeholder than `{law}`,
+/// it shows on at least one surface, and no regelwerk has two.
+fn wetlinks(links: Vec<Wetlink>) -> Result<Vec<Wetlink>, String> {
+    let mut gezien = BTreeSet::new();
+    for l in &links {
+        if l.law.trim().is_empty() {
+            return Err("the UI spec: a link of `law_links` names no `law`".into());
+        }
+        let wet = &l.law;
+        if !(l.url.starts_with("https://") || l.url.starts_with("http://")) {
+            return Err(format!(
+                "the UI spec: the link of '{wet}' in `law_links` is no web address \
+                 (http:// or https://): '{}'",
+                l.url
+            ));
+        }
+        if !l.url.contains("{article}") {
+            return Err(format!(
+                "the UI spec: the link of '{wet}' in `law_links` does not say where the \
+                 article goes; put `{{article}}` in its `url`"
+            ));
+        }
+        let mut rest = l.url.as_str();
+        while let Some(begin) = rest.find('{') {
+            let na = &rest[begin..];
+            let einde = na.find('}').map_or(na.len(), |e| e + 1);
+            let plek = &na[..einde];
+            if plek != "{law}" && plek != "{article}" {
+                return Err(format!(
+                    "the UI spec: the link of '{wet}' in `law_links` has '{plek}'; \
+                     an address knows only `{{law}}` and `{{article}}`"
+                ));
+            }
+            rest = &na[einde..];
+        }
+        if l.surfaces.is_empty() {
+            return Err(format!(
+                "the UI spec: the link of '{wet}' in `law_links` shows on no surface; \
+                 leave `surfaces` out for the back office, or leave the regelwerk out"
+            ));
+        }
+        if !gezien.insert(wet.as_str()) {
+            return Err(format!(
+                "the UI spec names '{wet}' twice in `law_links`; one link per regelwerk"
+            ));
+        }
+    }
+    Ok(links)
 }
 
 /// Per field the confirmation of its prefill (`confirm_prefill`), over every
@@ -1123,7 +1225,8 @@ fn bevestigingen(elements: &[Element]) -> Result<BTreeMap<String, Bevestigvoorin
 /// generic ones, a field of its own follows them) and every other key it does
 /// not give itself, such as the pattern and the parts; the generic element
 /// itself then drops out. A generic element nobody fills in stays as it is.
-/// One document without `builds_on` reads as before.
+/// The links to articles of every layer (`law_links`) go along, in the order
+/// of the layers. One document without `builds_on` reads as before.
 fn lagen(tekst: &str) -> Result<Value, String> {
     use serde::Deserialize as _;
     let mut documenten = Vec::new();
@@ -1146,6 +1249,8 @@ fn lagen(tekst: &str) -> Result<Value, String> {
     }
     let mut elementen: Vec<Value> = Vec::new();
     let mut oud = None;
+    // The links to articles of every layer, in the order of the layers.
+    let mut links: Vec<Value> = Vec::new();
     for doc in documenten {
         if let Some(es) = doc.get("elements").and_then(Value::as_sequence) {
             elementen.extend(es.iter().cloned());
@@ -1153,12 +1258,20 @@ fn lagen(tekst: &str) -> Result<Value, String> {
         if let Some(o) = doc.get("elementen") {
             oud = Some(o.clone());
         }
+        match doc.get("law_links") {
+            None | Some(Value::Null) => {}
+            Some(Value::Sequence(ls)) => links.extend(ls.iter().cloned()),
+            Some(_) => return Err("the UI spec: `law_links` is a list".into()),
+        }
+    }
+    let mut m = serde_yaml_ng::Mapping::new();
+    if !links.is_empty() {
+        m.insert("law_links".into(), Value::Sequence(links));
     }
     if let Some(oud) = oud {
         if !elementen.is_empty() {
             return Err("the UI spec has both `elements` and `elementen`; keep one form".into());
         }
-        let mut m = serde_yaml_ng::Mapping::new();
         m.insert("elementen".into(), oud);
         return Ok(Value::Mapping(m));
     }
@@ -1188,7 +1301,6 @@ fn lagen(tekst: &str) -> Result<Value, String> {
             None => uit.push(e.clone()),
         }
     }
-    let mut m = serde_yaml_ng::Mapping::new();
     m.insert("elements".into(), Value::Sequence(uit));
     Ok(Value::Mapping(m))
 }
@@ -3353,5 +3465,78 @@ elements:
             lees("elements: [{id: B, letter: {of: decision}, parts: [{id: x, place: dictum}]}]")
                 .unwrap_err();
         assert!(e.contains("in the message spec"), "{e}");
+    }
+
+    #[test]
+    fn a_ui_spec_may_link_the_articles_of_a_regelwerk() {
+        let spec = lees(
+            "
+law_links:
+  - {law: wet_x, url: 'https://editor.example/wetten/{law}/{article}'}
+  - {law: wet_y, url: 'https://editor.example/y/{article}', surfaces: [backoffice, burger]}
+elements: [{id: UI1}]
+",
+        )
+        .unwrap();
+        assert_eq!(
+            spec.wetlinks,
+            [
+                Wetlink {
+                    law: "wet_x".into(),
+                    url: "https://editor.example/wetten/{law}/{article}".into(),
+                    // Without `surfaces` only the back office links.
+                    surfaces: vec![Oppervlak::Backoffice],
+                },
+                Wetlink {
+                    law: "wet_y".into(),
+                    url: "https://editor.example/y/{article}".into(),
+                    surfaces: vec![Oppervlak::Backoffice, Oppervlak::Burger],
+                },
+            ]
+        );
+        assert_eq!(
+            serde_json::to_value(&spec.wetlinks[1]).unwrap(),
+            serde_json::json!({"law": "wet_y", "url": "https://editor.example/y/{article}", "surfaces": ["backoffice", "burger"]})
+        );
+        // Without the key no regelwerk links, as before.
+        assert!(lees("elements: [{id: UI1}]").unwrap().wetlinks.is_empty());
+    }
+
+    #[test]
+    fn every_layer_of_a_ui_spec_may_link_a_regelwerk_of_its_own() {
+        let spec = lees(&format!(
+            "law_links: [{{law: wet_x, url: 'https://editor.example/{{law}}/{{article}}'}}]\n{GELAAGD}\
+             law_links: [{{law: wet_y, url: 'https://editor.example/{{law}}/{{article}}'}}]\n"
+        ))
+        .unwrap();
+        let wetten: Vec<&str> = spec.wetlinks.iter().map(|l| l.law.as_str()).collect();
+        assert_eq!(wetten, ["wet_x", "wet_y"]);
+        let twee = lees(&format!(
+            "law_links: [{{law: wet_x, url: 'https://editor.example/a/{{article}}'}}]\n{GELAAGD}\
+             law_links: [{{law: wet_x, url: 'https://editor.example/b/{{article}}'}}]\n"
+        ))
+        .unwrap_err();
+        assert!(twee.contains("'wet_x' twice"), "{twee}");
+    }
+
+    #[test]
+    fn a_link_to_an_article_is_refused_where_it_cannot_lead_to_one() {
+        let fout = |links: &str| {
+            lees(&format!("law_links: [{links}]\nelements: [{{id: UI1}}]")).unwrap_err()
+        };
+        let e = fout("{law: wet_x, url: 'editor.example/{article}'}");
+        assert!(e.contains("no web address"), "{e}");
+        let e = fout("{law: wet_x, url: 'https://editor.example/{law}'}");
+        assert!(e.contains("put `{article}`"), "{e}");
+        let e = fout("{law: wet_x, url: 'https://editor.example/{artikel}/{article}'}");
+        assert!(e.contains("'{artikel}'"), "{e}");
+        let e = fout("{law: '', url: 'https://editor.example/{article}'}");
+        assert!(e.contains("names no `law`"), "{e}");
+        let e = fout("{law: wet_x, url: 'https://editor.example/{article}', surfaces: []}");
+        assert!(e.contains("no surface"), "{e}");
+        let e = fout("{law: wet_x, url: 'https://editor.example/{article}', surfaces: [balie]}");
+        assert!(e.contains("unknown variant `balie`"), "{e}");
+        let e = fout("{law: wet_x, url: 'https://editor.example/{article}', label: x}");
+        assert!(e.contains("unknown field `label`"), "{e}");
     }
 }

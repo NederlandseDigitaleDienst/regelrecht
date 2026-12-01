@@ -5,7 +5,9 @@
 // already filled, by the system or by a request: it is no question, so it
 // stands apart, under the questions, in one list of what is already known,
 // with its value and where that comes from, as a recorded submission shows it
-// (Gegevens.vue). Whoever fills in the form starts with what is asked.
+// (Gegevens.vue). Whoever fills in the form starts with what is asked. The
+// name of an article under a field links to where an editor shows it, where
+// the UI spec says so for this side (`law_links`, Verwezen.vue).
 import { computed } from 'vue';
 import { geordend } from './formulier';
 import type { Formulierveld, Veldgroep } from './formulier';
@@ -13,6 +15,8 @@ import { waardeTekst } from './keten';
 import SpecVeld from './SpecVeld.vue';
 import TabelUitKroniek from './TabelUitKroniek.vue';
 import { alsRijen } from './tabel';
+import TekstCel from './TekstCel.vue';
+import Verwezen from './Verwezen.vue';
 import type { Tabel } from './types';
 
 const props = withDefaults(
@@ -87,7 +91,7 @@ const onder = (v: Formulierveld) =>
             @update:model-value="emit('zet', v.veld.naam, $event)"
           />
         </nldd-checkbox-group>
-        <nldd-form-field-help-text v-if="artikelen && groepsArtikel(g)">Volgens {{ groepsArtikel(g) }}.</nldd-form-field-help-text>
+        <nldd-form-field-help-text v-if="artikelen && groepsArtikel(g)">Volgens <Verwezen :tekst="groepsArtikel(g)" />.</nldd-form-field-help-text>
       </nldd-form-field>
       <template v-else>
         <template v-if="g.titel">
@@ -117,9 +121,9 @@ const onder = (v: Formulierveld) =>
       </template>
       <nldd-list appearance="box-base" accessible-label="Wat al bekend is">
         <nldd-list-item v-for="v in bekendeVelden.filter((b) => !alsTabel(b))" :key="v.veld.naam">
-          <nldd-text-cell :text="v.label" :supporting-text="onder(v)"></nldd-text-cell>
+          <TekstCel :text="v.label" :supporting-text="onder(v)" />
           <nldd-spacer-cell size="16"></nldd-spacer-cell>
-          <nldd-text-cell :text="bekend(v)" width="fit-content" horizontal-alignment="right"></nldd-text-cell>
+          <TekstCel :text="bekend(v)" width="fit-content" horizontal-alignment="right" />
           <nldd-cell v-if="v.systeem?.aanpasbaar" width="fit-content">
             <nldd-button size="sm" appearance="secondary" text="Aanpassen" :accessible-label="`${v.label} aanpassen`" @click="emit('bewerk', v.veld.naam)"></nldd-button>
           </nldd-cell>
