@@ -3,6 +3,8 @@
 # articles 3:46 and 6:7 of the Algemene wet bestuursrecht. It holds only
 # what multi_output.feature needs of a general act: a hook before and a
 # hook after the actions of a decision. None of it is the text of a law.
+# The trace tests keep their own copy in
+# packages/engine/tests/fixtures/trace/nl/wet/test_general_administrative_act.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.24/schema/v0.8.24/schema.json
 $id: test_general_administrative_act
 regulatory_layer: WET

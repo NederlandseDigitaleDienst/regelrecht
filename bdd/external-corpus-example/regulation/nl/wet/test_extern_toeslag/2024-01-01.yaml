@@ -3,7 +3,8 @@
 # of the reusable BDD workflow (.github/workflows/corpus-bdd-example.yml).
 # It reads the standaardpremie of regeling_standaardpremie, which lives in
 # corpus/regulation, so its scenario passes only when that corpus is loaded
-# beside it.
+# beside it. A correction of that regeling's 2024 version changes the
+# expected toeslag and turns the example red.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.22/schema/v0.8.22/schema.json
 $id: test_extern_toeslag
 name: Testwet externe toeslag
