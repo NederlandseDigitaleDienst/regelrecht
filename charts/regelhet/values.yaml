@@ -420,9 +420,11 @@ tls:
   # Contact address for the ACME account of the chart's own Issuer; optional.
   email: ''
 
+# Een besluit, de voorvertoning en "Waarom" rekenen met het hele spoor van de engine; met een casus met openbare
+# gegevens (Napp, 01-12-2026) ging de backoffice daarmee over 1Gi (OOMKilled bij een voorvertoning).
 resources:
   requests:
     cpu: 50m
     memory: 128Mi
   limits:
-    memory: 1Gi
+    memory: 2Gi
