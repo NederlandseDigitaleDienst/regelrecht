@@ -130,7 +130,7 @@ Without the `health-check` service, ZAD checks a component only at TCP level, on
 
 Neither probe looks at the database. A restart does not bring a database back, and the corpus routes keep working without one. A readiness probe that failed with the database would take the only editor pod out of the routing and turn a partial outage into a full one.
 
-The setting lives in ZAD, not in this repository, and it belongs to the component: `editor` is one component in the ZAD project, shared by `regelrecht`, `upload` and every preview, so a change reaches all of them at once. The same holds for its `persistent-storage`. `zadctl component list` shows which deployments use a component, and `zadctl deployment describe <deployment>` which image each one runs.
+The setting lives in ZAD, not in this repository, and it belongs to the component: `editor` is one component in the ZAD project, shared by `regelrecht`, `upload` and every preview, so a change reaches all of them at once. `zadctl component list` shows which deployments use a component, and `zadctl deployment describe <deployment>` which image each one runs.
 
 That is why the readiness probe points at `/health` for now. An editor image from before `/health/ready` existed answers 404 there, because the path falls through to the single-page app, and a pod behind that probe never becomes ready. The `upload` deployment runs such an image (`ghcr.io/minbzk/regelrecht-editor:latest`, from before the move to NederlandseDigitaleDienst), and so does every preview built before the route was added.
 
