@@ -24,6 +24,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use regelrecht_editor_api::accounts::AccountRecord;
+use regelrecht_editor_api::error::HandlerError;
 use regelrecht_editor_api::github_oauth::{self, GithubOAuth};
 use regelrecht_editor_api::state::{AppState, CorpusState};
 use regelrecht_editor_api::trajects::{
@@ -88,6 +89,7 @@ async fn add_member(
     )
     .await
     .map(|Json(body)| body.status)
+    .map_err(|e| e.status)
 }
 
 // ---------------------------------------------------------------------------
@@ -190,7 +192,7 @@ async fn create_rejects_empty_name() {
 
     let mut req = create_req("");
     req.name = "   ".to_string();
-    let (status, _msg) = trajects::create(
+    let HandlerError { status, .. } = trajects::create(
         State(state),
         Extension(alice),
         axum::http::HeaderMap::new(),
@@ -251,7 +253,7 @@ async fn create_custom_repo_requires_linked_github_when_enforced() {
     )
     .await
     .expect_err("create with enforcement on and no linked token must refuse");
-    assert_eq!(err.0, StatusCode::PRECONDITION_REQUIRED);
+    assert_eq!(err.status, StatusCode::PRECONDITION_REQUIRED);
 
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM trajects")
         .fetch_one(&db.pool)
@@ -574,13 +576,13 @@ async fn create_fails_loudly_and_persists_nothing_when_the_branch_cannot_be_mint
     )
     .await
     .expect_err("a failed branch-create must fail the whole create");
-    assert_eq!(err.0, StatusCode::BAD_GATEWAY);
+    assert_eq!(err.status, StatusCode::BAD_GATEWAY);
     // Dutch, names the branch, and says the traject was not created — an
     // operator must not have to read the logs to understand this.
     assert!(
-        err.1.contains("traject-branch") && err.1.contains("niet aangemaakt"),
+        err.message.contains("traject-branch") && err.message.contains("niet aangemaakt"),
         "expected a Dutch branch-create failure message, got: {}",
-        err.1
+        err.message
     );
 
     // Nothing was persisted: no traject row, so no half-broken traject.
@@ -631,7 +633,7 @@ async fn get_returns_403_for_non_member() {
     let err = trajects::get(State(state), Extension(bob), Path(traject_id))
         .await
         .unwrap_err();
-    assert_eq!(err, StatusCode::FORBIDDEN);
+    assert_eq!(err.status, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]
@@ -694,7 +696,7 @@ async fn update_rejects_contributor_and_accepts_owner() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err.0, StatusCode::FORBIDDEN);
+    assert_eq!(err.status, StatusCode::FORBIDDEN);
 
     // owner → 204
     let ok = trajects::update(
@@ -736,7 +738,7 @@ async fn update_validates_status_enum() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err.0, StatusCode::BAD_REQUEST);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
 }
 
 // ---------------------------------------------------------------------------
@@ -902,11 +904,15 @@ async fn update_rejects_invalid_repo_path() {
         )
         .await
         .unwrap_err();
-        assert_eq!(err.0, StatusCode::BAD_REQUEST, "expected 400 for {bad:?}");
+        assert_eq!(
+            err.status,
+            StatusCode::BAD_REQUEST,
+            "expected 400 for {bad:?}"
+        );
         assert!(
-            err.1.contains("relatief pad"),
+            err.message.contains("relatief pad"),
             "the UI shows this verbatim, got {:?}",
-            err.1
+            err.message
         );
     }
     assert_eq!(
@@ -941,7 +947,7 @@ async fn update_repo_path_is_owner_only() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err.0, StatusCode::FORBIDDEN);
+    assert_eq!(err.status, StatusCode::FORBIDDEN);
     assert_eq!(stored_repo_path(&db.pool, traject_id).await, None);
 }
 
@@ -963,11 +969,11 @@ async fn update_refuses_to_move_the_central_corpus_root() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err.0, StatusCode::BAD_REQUEST);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
     assert!(
-        err.1.contains("centrale corpus"),
+        err.message.contains("centrale corpus"),
         "the message must explain why, got {:?}",
-        err.1
+        err.message
     );
     assert_eq!(
         stored_repo_path(&db.pool, traject_id).await.as_deref(),
@@ -1027,11 +1033,11 @@ async fn update_refuses_a_repo_path_on_a_non_github_own_source() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err.0, StatusCode::BAD_REQUEST);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
     assert!(
-        err.1.contains("geen GitHub-repo"),
+        err.message.contains("geen GitHub-repo"),
         "the message must say why there is no path to move, got {:?}",
-        err.1
+        err.message
     );
     assert_eq!(
         stored_repo_path(&db.pool, traject_id).await,
@@ -1073,11 +1079,11 @@ async fn update_refuses_a_repo_path_without_an_own_source() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err.0, StatusCode::BAD_REQUEST);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
     assert!(
-        err.1.contains("geen eigen bron"),
+        err.message.contains("geen eigen bron"),
         "the message must explain why, got {:?}",
-        err.1
+        err.message
     );
 
     // The metadata of a traject without an own source is still editable:
@@ -1186,7 +1192,7 @@ async fn move_repo_is_refused_without_the_admin_role() {
         )
         .await
         .unwrap_err();
-        assert_eq!(err.0, StatusCode::FORBIDDEN);
+        assert_eq!(err.status, StatusCode::FORBIDDEN);
     }
     assert_eq!(stored_repo(&db.pool, traject_id).await, untouched_repo());
 }
@@ -1211,7 +1217,7 @@ async fn move_repo_lets_an_admin_in_who_is_not_a_member() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err.0, StatusCode::BAD_REQUEST);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
 
     // An admin asking for a traject that does not exist gets a 404.
     let err = trajects::move_repo(
@@ -1224,7 +1230,7 @@ async fn move_repo_lets_an_admin_in_who_is_not_a_member() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err.0, StatusCode::NOT_FOUND);
+    assert_eq!(err.status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -1244,11 +1250,11 @@ async fn move_repo_refuses_the_central_corpus() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err.0, StatusCode::BAD_REQUEST);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
     assert!(
-        err.1.contains("centrale corpus"),
+        err.message.contains("centrale corpus"),
         "the message must explain why, got {:?}",
-        err.1
+        err.message
     );
 }
 
@@ -1277,7 +1283,7 @@ async fn move_repo_refuses_to_point_a_traject_at_the_central_repo() {
         .await
         .unwrap_err();
         assert_eq!(
-            err.0,
+            err.status,
             StatusCode::BAD_REQUEST,
             "expected 400 for {owner}/{repo}"
         );
@@ -1304,7 +1310,7 @@ async fn move_repo_without_a_token_for_the_new_repo_changes_nothing() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err.0, StatusCode::PRECONDITION_REQUIRED);
+    assert_eq!(err.status, StatusCode::PRECONDITION_REQUIRED);
     assert_eq!(stored_repo(&db.pool, traject_id).await, untouched_repo());
 }
 
@@ -1544,7 +1550,7 @@ async fn update_member_blocks_demoting_last_owner() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err, StatusCode::CONFLICT);
+    assert_eq!(err.status, StatusCode::CONFLICT);
 }
 
 #[tokio::test]
@@ -1561,7 +1567,7 @@ async fn remove_member_blocks_removing_last_owner() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err, StatusCode::CONFLICT);
+    assert_eq!(err.status, StatusCode::CONFLICT);
 }
 
 // ---------------------------------------------------------------------------
@@ -1584,7 +1590,7 @@ async fn delete_is_owner_only_and_cascades() {
     let err = trajects::delete(State(state.clone()), Extension(bob), Path(traject_id))
         .await
         .unwrap_err();
-    assert_eq!(err, StatusCode::FORBIDDEN);
+    assert_eq!(err.status, StatusCode::FORBIDDEN);
 
     // owner can
     let ok = trajects::delete(State(state.clone()), Extension(alice), Path(traject_id))
@@ -1752,7 +1758,7 @@ async fn leave_blocks_last_owner() {
     let err = trajects::leave(State(state), Extension(alice), Path(traject_id))
         .await
         .unwrap_err();
-    assert_eq!(err, StatusCode::CONFLICT);
+    assert_eq!(err.status, StatusCode::CONFLICT);
 }
 
 #[tokio::test]
@@ -1956,7 +1962,7 @@ async fn remove_invite_deletes_and_is_idempotent_404() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err, StatusCode::NOT_FOUND);
+    assert_eq!(err.status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -1986,7 +1992,7 @@ async fn remove_invite_requires_owner() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err, StatusCode::FORBIDDEN);
+    assert_eq!(err.status, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]

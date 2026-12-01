@@ -19,6 +19,7 @@ use pretty_assertions::assert_eq;
 use uuid::Uuid;
 
 use regelrecht_editor_api::accounts::AccountRecord;
+use regelrecht_editor_api::error::HandlerError;
 use regelrecht_editor_api::state::AppState;
 use regelrecht_editor_api::task_requests::{TrajectHarvestRequest, request_traject_harvest};
 
@@ -42,7 +43,7 @@ async fn request(
     tref: &str,
     bwb_id: &str,
     law_name: Option<&str>,
-) -> Result<StatusCode, (StatusCode, String)> {
+) -> Result<StatusCode, HandlerError> {
     let (status, _body) = request_traject_harvest(
         State(state),
         session_for(sub).await,
@@ -120,7 +121,7 @@ async fn duplicate_harvest_request_for_same_law_and_traject_conflicts() {
     let err = request(state, &sub, owner, &tref, BWB_ID, None)
         .await
         .expect_err("second request must conflict");
-    assert_eq!(err.0, StatusCode::CONFLICT);
+    assert_eq!(err.status, StatusCode::CONFLICT);
 
     let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM jobs")
         .fetch_one(&db.pool)
@@ -141,7 +142,7 @@ async fn invalid_bwb_id_is_rejected_with_400() {
     let err = request(state, &sub, owner, &tref, "wet_op_de_zorgtoeslag", None)
         .await
         .expect_err("slug is geen BWB-id");
-    assert_eq!(err.0, StatusCode::BAD_REQUEST);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
 
     let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM jobs")
         .fetch_one(&db.pool)

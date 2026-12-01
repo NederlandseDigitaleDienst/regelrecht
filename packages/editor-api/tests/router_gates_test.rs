@@ -450,15 +450,28 @@ async fn seed_session(app: &Router, roles: &str) -> String {
 }
 
 async fn status(app: &Router, method: &Method, path: &str, cookie: Option<&str>) -> StatusCode {
+    respond(app, method, path, cookie).await.0
+}
+
+/// The status, and the `X-Error-Code` if there is one.
+async fn respond(
+    app: &Router,
+    method: &Method,
+    path: &str,
+    cookie: Option<&str>,
+) -> (StatusCode, Option<String>) {
     let mut request = Request::builder().method(method.clone()).uri(path);
     if let Some(cookie) = cookie {
         request = request.header("cookie", cookie);
     }
-    app.clone()
+    let response = app
+        .clone()
         .oneshot(request.body(Body::empty()).unwrap())
         .await
-        .unwrap()
-        .status()
+        .unwrap();
+    let code = response.headers().get("x-error-code");
+    let code = code.map(|code| code.to_str().unwrap().to_string());
+    (response.status(), code)
 }
 
 /// The `name=value` part of a `Set-Cookie` header.
@@ -475,7 +488,15 @@ async fn every_route_sits_behind_its_gate() {
         let path = concrete(route.path);
         let (role, needs_account) = match route.gate {
             Public => {
-                let got = status(&app, &route.method, &path, None).await;
+                let (got, code) = respond(&app, &route.method, &path, None).await;
+                // The readiness probe is read by the platform, not a client.
+                let is_probe = route.path == "/health/ready";
+                if got == StatusCode::SERVICE_UNAVAILABLE && code.is_none() && !is_probe {
+                    failures.push(format!(
+                        "{} {}: a 503 without X-Error-Code",
+                        route.method, route.path
+                    ));
+                }
                 if matches!(got, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
                     failures.push(format!(
                         "{} {}: public, but answered {got} without a session",
@@ -514,7 +535,13 @@ async fn every_route_sits_behind_its_gate() {
         }
 
         let cookie = seed_session(&app, role).await;
-        let allowed = status(&app, &route.method, &path, Some(&cookie)).await;
+        let (allowed, code) = respond(&app, &route.method, &path, Some(&cookie)).await;
+        if allowed == StatusCode::SERVICE_UNAVAILABLE && code.is_none() {
+            failures.push(format!(
+                "{} {}: a 503 without X-Error-Code",
+                route.method, route.path
+            ));
+        }
         if matches!(allowed, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
             failures.push(format!(
                 "{} {}: with {role} still {allowed}",
@@ -523,9 +550,9 @@ async fn every_route_sits_behind_its_gate() {
         }
         // Past the gate, a route that loads the account finds no database
         // here and stops there.
-        if needs_account && allowed != StatusCode::SERVICE_UNAVAILABLE {
+        if needs_account && code.as_deref() != Some("database_unavailable") {
             failures.push(format!(
-                "{} {}: with {role} {allowed}, want 503 from loading the account",
+                "{} {}: with {role} {allowed} {code:?}, want a 503 from loading the account",
                 route.method, route.path
             ));
         }
@@ -547,6 +574,12 @@ async fn without_oidc_the_gates_pass_and_github_linking_is_not_mounted() {
         !matches!(harvest, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN),
         "a writer route without OIDC answered {harvest}"
     );
+    // The URL of neither service is set.
+    for path in ["/api/harvest/status", "/api/harvest-admin/jobs"] {
+        let (proxied, code) = respond(&app, &Method::GET, path, None).await;
+        assert_eq!(proxied, StatusCode::SERVICE_UNAVAILABLE, "{path}");
+        assert_eq!(code.as_deref(), Some("service_not_configured"), "{path}");
+    }
     assert_eq!(
         status(&app, &Method::GET, "/auth/github/status", None).await,
         StatusCode::NOT_FOUND
@@ -555,6 +588,16 @@ async fn without_oidc_the_gates_pass_and_github_linking_is_not_mounted() {
         status(&app, &Method::GET, "/auth/github/relay", None).await,
         StatusCode::NOT_FOUND
     );
+}
+
+#[tokio::test]
+async fn a_session_without_a_user_has_no_account() {
+    // Never connected to: the session is read first, and it names no user.
+    let pool = sqlx::PgPool::connect_lazy("postgres://localhost/unused").unwrap();
+    let app = app(common::app_state(Some(pool), None));
+    let (got, code) = respond(&app, &Method::GET, "/api/trajects", None).await;
+    assert_eq!(got, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(code.as_deref(), Some("account_unavailable"));
 }
 
 /// The methods each `.route(path, ...)` call in `source` mounts, as

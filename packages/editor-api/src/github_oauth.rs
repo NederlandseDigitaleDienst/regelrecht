@@ -56,6 +56,7 @@ use uuid::Uuid;
 
 use crate::accounts::AccountRecord;
 use crate::crypto::TokenCipher;
+use crate::error::HandlerError;
 use crate::state::AppState;
 
 const SESSION_KEY_CSRF: &str = "github_oauth_csrf";
@@ -821,7 +822,7 @@ pub async fn status(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
     headers: HeaderMap,
-) -> Result<Json<GithubStatus>, StatusCode> {
+) -> Result<Json<GithubStatus>, HandlerError> {
     let Some(oauth) = state.config.github_oauth.as_ref() else {
         return Ok(Json(GithubStatus {
             connected: false,
@@ -836,7 +837,7 @@ pub async fn status(
     // `required` mirrors what the write path will actually enforce.
     let required = crate::credentials::write_requires_user_token(&state, oauth)
         .await
-        .map_err(|(code, _)| code)?;
+        .map_err(HandlerError::without_message)?;
     Ok(Json(match open_token_cookie(oauth, &headers, account.id) {
         Some(link) => GithubStatus {
             connected: true,

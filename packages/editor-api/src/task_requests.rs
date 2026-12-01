@@ -19,7 +19,7 @@ use crate::accounts::AccountRecord;
 use crate::corpus_handlers::{
     ReadScope, document_etag, read_law_yaml, require_traject_corpus_from_ref,
 };
-use crate::error::HandlerError;
+use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
 use crate::trajects::resolve_traject_ref;
 
@@ -52,10 +52,7 @@ pub struct EnrichRequest {
 /// The provider for this request: the one asked for if the pipeline knows
 /// it, the deployment default if none was asked for. An unknown name is a
 /// 400 rather than a silent fallback, so a typo never runs on another model.
-fn resolve_provider(
-    requested: Option<&str>,
-    default: &str,
-) -> Result<String, (StatusCode, String)> {
+fn resolve_provider(requested: Option<&str>, default: &str) -> Result<String, HandlerError> {
     match requested.map(str::trim).filter(|p| !p.is_empty()) {
         None => Ok(default.to_string()),
         Some(p) if regelrecht_pipeline::enrich::ENRICH_PROVIDERS.contains(&p) => Ok(p.to_string()),
@@ -65,7 +62,8 @@ fn resolve_provider(
                 "Onbekende provider '{p}'; kies uit: {}.",
                 regelrecht_pipeline::enrich::ENRICH_PROVIDERS.join(", ")
             ),
-        )),
+        )
+            .into()),
     }
 }
 
@@ -84,10 +82,12 @@ pub async fn request_enrich(
     headers: axum::http::HeaderMap,
     body: Option<Json<EnrichRequest>>,
 ) -> Result<(StatusCode, Json<EnrichRequestResponse>), HandlerError> {
-    let pool = state.pool.as_ref().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "database niet geconfigureerd".to_string(),
-    ))?;
+    let pool = state.pool.as_ref().ok_or_else(|| {
+        HandlerError::unavailable(
+            ErrorCode::DatabaseUnavailable,
+            "database niet geconfigureerd",
+        )
+    })?;
 
     // Zelfde guard + resolutie als de document-upload: membership-check en
     // traject-id voor de payload/taak.
@@ -213,11 +213,13 @@ pub async fn request_traject_harvest(
     Extension(account): Extension<AccountRecord>,
     Path(traject_ref): Path<String>,
     axum::Json(req): axum::Json<TrajectHarvestRequest>,
-) -> Result<(StatusCode, Json<TrajectHarvestResponse>), (StatusCode, String)> {
-    let pool = state.pool.as_ref().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "database niet geconfigureerd".to_string(),
-    ))?;
+) -> Result<(StatusCode, Json<TrajectHarvestResponse>), HandlerError> {
+    let pool = state.pool.as_ref().ok_or_else(|| {
+        HandlerError::unavailable(
+            ErrorCode::DatabaseUnavailable,
+            "database niet geconfigureerd",
+        )
+    })?;
 
     let bwb_id = normalize_bwb_id(&req.bwb_id).ok_or((
         StatusCode::BAD_REQUEST,
@@ -277,7 +279,8 @@ pub async fn request_traject_harvest(
         return Err((
             StatusCode::CONFLICT,
             "Er loopt al een ophaal-aanvraag voor deze wet in dit traject.".to_string(),
-        ));
+        )
+            .into());
     }
 
     // max_attempts 3: BWB-outages en netwerkfouten zijn transiënt en de
@@ -309,7 +312,7 @@ pub async fn request_traject_harvest(
 pub(crate) async fn enforce_task_job_cap(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     account_id: Uuid,
-) -> Result<(), (StatusCode, String)> {
+) -> Result<(), HandlerError> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('task_enrich:' || $1::text, 0))")
         .bind(account_id.to_string())
         .execute(&mut **tx)
@@ -331,7 +334,8 @@ pub(crate) async fn enforce_task_job_cap(
             StatusCode::TOO_MANY_REQUESTS,
             "Je hebt te veel verrijkingen tegelijk lopen; wacht tot er een paar klaar zijn."
                 .to_string(),
-        ));
+        )
+            .into());
     }
     Ok(())
 }
@@ -399,7 +403,7 @@ mod tests {
 
     #[test]
     fn resolve_provider_rejects_an_unknown_provider() {
-        let (status, _) = resolve_provider(Some("vlam"), "claude").unwrap_err();
+        let status = resolve_provider(Some("vlam"), "claude").unwrap_err().status;
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 

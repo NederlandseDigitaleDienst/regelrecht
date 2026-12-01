@@ -8,6 +8,7 @@ use tower_sessions::Session;
 
 use regelrecht_auth::SESSION_KEY_SUB;
 
+use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
 
 /// Keys the editor accepts as user settings. Unknown keys are rejected so the
@@ -36,8 +37,11 @@ async fn get_person_sub(session: &Session) -> Result<String, StatusCode> {
         .ok_or(StatusCode::UNAUTHORIZED)
 }
 
-fn get_pool(state: &AppState) -> Result<&sqlx::PgPool, StatusCode> {
-    state.pool.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)
+fn get_pool(state: &AppState) -> Result<&sqlx::PgPool, HandlerError> {
+    state
+        .pool
+        .as_ref()
+        .ok_or_else(|| HandlerError::unavailable(ErrorCode::DatabaseUnavailable, ""))
 }
 
 /// GET /api/user/settings — return the authenticated user's settings.
@@ -46,7 +50,7 @@ fn get_pool(state: &AppState) -> Result<&sqlx::PgPool, StatusCode> {
 pub(crate) async fn list(
     State(state): State<AppState>,
     session: Session,
-) -> Result<Json<HashMap<String, String>>, StatusCode> {
+) -> Result<Json<HashMap<String, String>>, HandlerError> {
     let person_sub = get_person_sub(&session).await?;
     let pool = get_pool(&state)?;
 
@@ -83,7 +87,7 @@ pub(crate) async fn set(
     session: Session,
     Path(key): Path<String>,
     Json(body): Json<SetBody>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, HandlerError> {
     validate(&key, &body.value)?;
     let person_sub = get_person_sub(&session).await?;
     let pool = get_pool(&state)?;

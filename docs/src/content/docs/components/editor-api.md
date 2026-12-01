@@ -73,12 +73,18 @@ While there is nothing to serve, the load is tried again after 5 seconds, doubli
 
 #### Error codes
 
-The status 503 has several causes, so an error can name its cause in the `X-Error-Code` header (`error.rs`). The body stays a plain text message, because the frontend shows it to the user. A 503 without the header can also come from the ingress, for example during a deploy.
+The status 503 has several causes, so every 503 that the editor API produces itself names its cause in the `X-Error-Code` header (`error.rs`). Only the readiness probe `/health/ready` answers 503 without a code. Two tests guard this. One scans the source and fails when another file names the status or passes a literal `503` to a call. The other requests every route on a server without a database and fails on a 503 without a code. A 503 without the header can come from the ingress, for example during a deploy, or from a service behind `/api/harvest/*` or `/api/harvest-admin/*`, whose status is passed on. The code does not change the body: plain text, JSON for the feature flags, or empty. Not every message is written for a user, so the frontend shows one only for the codes it lists as such.
 
 | Code | Meaning |
 |------|---------|
 | `corpus_loading` | The global corpus has not been loaded yet. Try again after `Retry-After` seconds. |
 | `fetch_limit_reached` | This hour's fetches for the global scope are used up. Trying again soon does not help. |
+| `database_unavailable` | The request needs a database, and the server has no database pool, as when OIDC is off. |
+| `account_unavailable` | The route needs an account, and the session has no user to find one for. |
+| `source_unavailable` | The source that the traject reads from or writes to has no backend. |
+| `service_not_configured` | A setting is missing: the URL of the pipeline API or the harvester-admin API, or the token for a repository. |
+| `github_unreachable` | GitHub could not be reached, or its rate limit is used up. |
+| `github_client_failed` | The GitHub client could not be built. |
 
 ### Trajects
 

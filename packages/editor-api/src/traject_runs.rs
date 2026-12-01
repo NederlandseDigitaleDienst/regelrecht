@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use regelrecht_pipeline::traject_runs::{self, LawFilter, TrajectRun};
 
 use crate::accounts::AccountRecord;
+use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
 use crate::trajects::{require_membership, resolve_traject_ref};
 
@@ -46,11 +47,10 @@ pub async fn list(
     Extension(account): Extension<AccountRecord>,
     Path(traject_ref): Path<String>,
     Query(query): Query<RunsQuery>,
-) -> Result<Json<TrajectRunList>, (StatusCode, String)> {
-    let pool = state.pool.as_ref().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "database not configured".to_string(),
-    ))?;
+) -> Result<Json<TrajectRunList>, HandlerError> {
+    let pool = state.pool.as_ref().ok_or_else(|| {
+        HandlerError::unavailable(ErrorCode::DatabaseUnavailable, "database not configured")
+    })?;
     let traject_id = resolve_traject_ref(pool, &traject_ref).await?;
     require_membership(pool, traject_id, account.id)
         .await

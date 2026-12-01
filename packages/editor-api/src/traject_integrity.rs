@@ -58,6 +58,7 @@ use crate::corpus_handlers::{
     extract_loaded_law_ids, extract_target_law_ids, require_traject_corpus_from_ref,
     resolve_own_read_token,
 };
+use crate::error::HandlerError;
 use crate::state::AppState;
 use crate::traject_corpus::TrajectCorpus;
 
@@ -811,7 +812,7 @@ async fn scan_own_source(
     state: &AppState,
     traject: &TrajectCorpus,
     token: Option<&str>,
-) -> Result<CorpusScan, (StatusCode, String)> {
+) -> Result<CorpusScan, HandlerError> {
     let source = traject.own_source().ok_or_else(|| {
         tracing::error!(
             traject = %traject.traject_id,
@@ -1204,7 +1205,7 @@ pub async fn get_traject_integrity(
     Extension(account): Extension<AccountRecord>,
     UrlPath(traject_ref): UrlPath<String>,
     headers: axum::http::HeaderMap,
-) -> Result<Json<IntegrityReport>, (StatusCode, String)> {
+) -> Result<Json<IntegrityReport>, HandlerError> {
     let traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
     let token = resolve_own_read_token(&state, account.id, &headers, &traject).await?;
     // No personal token means the backend reads this source with the

@@ -162,6 +162,20 @@ describe('LibraryView when the public corpus cannot give a law', () => {
     wrapper.unmount();
   });
 
+  it('keeps the general message for a code whose message is technical', async () => {
+    const body = 'Writable backend not initialised';
+    const { wrapper } = mountWith(
+      () => new ApiError('503', { status: 503, body, code: 'source_unavailable' }),
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    const texts = wrapper
+      .findAll('nldd-inline-dialog[variant="alert"]')
+      .map((a) => a.attributes('supporting-text'));
+    expect(texts).toContain('De gegevens konden niet worden opgehaald.');
+    expect(texts).not.toContain(body);
+    wrapper.unmount();
+  });
+
   it('keeps the general message for a 503 without a code', async () => {
     const { wrapper } = mountWith(() => new ApiError('503', { status: 503, body: '<html>503</html>' }));
     await vi.advanceTimersByTimeAsync(10);
