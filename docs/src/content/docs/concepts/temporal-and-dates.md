@@ -1,6 +1,6 @@
 ---
 title: "Temporal Validity and Dates"
-description: "How the engine selects the law version in force on a date, how it reports references to expired laws, and how dates are compared and subtracted."
+description: "How the engine selects the law version in force on a date, how hooks, overrides and procedures follow that version, how it reports references to expired laws, and how dates are compared and subtracted."
 ---
 
 A calculation always happens *as of* a date. The rules and amounts in force on 15 June 2024 are not the ones in force on 15 June 2025, and a faithful answer uses the version that applied on the day in question. Two mechanisms make this work: version selection by date, and date operations inside the rules.
@@ -29,6 +29,26 @@ Scenario: A law no longer resolves after its end date
 ```
 
 The same applies across a cross-law reference: a law that reads an ended law reports which law ended and when, and does not compute on rules that are no longer valid. The selection outcome is one of in force, not yet in force, or ended on a date (`SelectionReason` in `packages/engine/src/resolver.rs`), and both `valid_from` and `valid_to` are recorded in the [Execution Receipt](./execution-provenance) so the choice is reproducible. The scenarios above come from `bdd/conformance/valid_to.feature`.
+
+## Declarations follow the version in force
+
+A rulework also declares things that act on other ruleworks: a hook that fires on a decision, an override of another article's output, a procedure with stages. These follow the same calendar as the articles. On a calculation date the engine applies what the version in force on that date declares, in every rulework a calculation passes through. A decision of 2025 under the Awb sees the Awb as it read in 2025, and a chain that runs from one rulework through an override in a second and back into the first, through an open term, reads the first in the same version both times.
+
+The engine indexes the declarations of every loaded version and checks the version in force when it uses one (`index_declarations_of_every_version` in `packages/engine/src/resolver.rs`). A declaration that a later version drops still applies on the dates before it, and one that a later version adds does not apply to them:
+
+```gherkin
+Scenario: An override that a later version drops applies to an earlier date
+  Given the calculation date is "2025-06-01"
+  When I evaluate "uitkomst_bedrag" of "test_override_bijzonder"
+  Then the execution succeeds
+  Then output "uitkomst_bedrag" equals 250
+```
+
+The scenarios are in `bdd/conformance/override_versions.feature`. Awb 6:8 is the case that asked for this: the Awb of 2026 no longer declares it as a hook ([RFC-059](/rfcs/rfc-059)), while a decision announced in 2025 still counts its objection period from it.
+
+When the rulework of a hook or an override has no version in force on the date, or its version in force lacks the article, the engine skips it and records why on the [Execution Receipt](./execution-provenance). A procedure is stricter. When the rulework that defines the procedure of a decision has no version in force on the date, the engine refuses to take the decision, because whether the hearing or the objection period applies is then not established. A version in force that defines no procedure for the legal character is an ordinary answer: the decision is taken in one go.
+
+The implements index is the exception: it is built from the newest version of each rulework, and a filling is read from the version in force under the article number the newest version gives it.
 
 ## Comparing and subtracting dates
 
