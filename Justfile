@@ -1127,6 +1127,18 @@ regelhet-iit:
 regelhet-check manifest="packages/regelhet/bron.yaml" case="":
     cargo run --quiet --manifest-path packages/Cargo.toml --package regelrecht-regelhet -- check "{{manifest}}" {{case}}
 
+# Every manifest of RegelHet in this repository checked as the server loads
+# it, with the templates of its messages against the law of its case
+# (RFC-059): a decision made known without a template, an output its message
+# must show without a place, or a place for an output the law does not have
+# fails. CI runs this in the unit leg of the Rust tests.
+regelhet-check-all:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for manifest in packages/regelhet/bron.yaml packages/regelhet/iit-groningen/bron.yaml; do
+        cargo run --quiet --manifest-path packages/Cargo.toml --package regelrecht-regelhet -- check "$manifest"
+    done
+
 # The kern of the citizen's app in the browser as WebAssembly
 # (frontend-regelhet, `--mode burgerapp`): the cell, the engine and the game
 # of packages/poc-chronolexografie, into frontend-regelhet/burgerapp/wasm/pkg.
