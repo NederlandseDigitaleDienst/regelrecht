@@ -590,6 +590,7 @@ fn read(
     findings: BTreeMap<String, Value>,
 ) -> regelrecht_engine::Result<regelrecht_engine::ArticleResult> {
     let call = Call {
+        hypothetical: false,
         findings,
         answerer: Some(answerer),
         decides_for: None,
@@ -742,6 +743,7 @@ fn the_binding_routes_wherever_it_runs() {
     let running = Fake::new("wilgendaal", None).answering("eerder_verstrekt", Value::Bool(true));
     let other = Fake::college("oostmeer").answering("eerder_verstrekt", Value::Bool(false));
     let call = Call {
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(&running),
         decides_for: None,
@@ -949,6 +951,7 @@ fn a_term_is_filled_only_by_the_answers_of_its_own_binding() {
     service.load_law(&policy).unwrap();
     let running = Fake::college("wilgendaal").answering("eerder_verstrekt", Value::Bool(true));
     let call = Call {
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(&running),
         decides_for: None,
@@ -1060,6 +1063,7 @@ fn a_binding_that_passes_a_value_it_does_not_have_fails() {
     }
     let running = Fake::college("wilgendaal").answering("eerder_verstrekt", Value::Bool(true));
     let call = Call {
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(&running),
         decides_for: None,
@@ -1096,6 +1100,7 @@ fn an_answer_a_binding_declares_never_absent_must_be_given() {
         Fake::college("wilgendaal").answering("eerder_verstrekt", Value::Null),
     ] {
         let call = Call {
+            hypothetical: false,
             findings: BTreeMap::from([(
                 "eerder_verstrekt_volgens_college".to_string(),
                 Value::Bool(true),
@@ -1309,6 +1314,7 @@ articles:
         ))
         .unwrap();
     let call = Call {
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(answerer),
         decides_for: None,
@@ -1424,6 +1430,7 @@ fn a_binding_passes_another_input_of_its_article_to_the_cell() {
     service.load_law(PEIL_BELEID).unwrap();
     let running = Fake::college("wilgendaal").answering("al_eerder", Value::Bool(true));
     let call = Call {
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(&running),
         decides_for: None,
@@ -1506,6 +1513,7 @@ fn read_with(
         service.load_law(law).unwrap();
     }
     let call = Call {
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(answerer),
         decides_for,
@@ -1742,6 +1750,7 @@ fn sleutel(
     service.load_law(SLEUTEL).unwrap();
     service.load_law(SLEUTEL_BELEID).unwrap();
     let call = Call {
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(running),
         decides_for: None,
@@ -1905,6 +1914,7 @@ fn read_three(
     service.load_law(THREE_TERMS).unwrap();
     service.load_law(policy).unwrap();
     let call = Call {
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(answerer),
         decides_for: None,
@@ -2137,6 +2147,7 @@ fn the_ground_for_an_answer_follows_the_term_its_input_feeds() {
         .answering("korting", Value::Int(1));
     let office = Fake::new("zuidpolder", Some("bureau")).answering("ontvangen", Value::Int(3));
     let call = Call {
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(&running),
         decides_for: None,
@@ -2148,6 +2159,7 @@ fn the_ground_for_an_answer_follows_the_term_its_input_feeds() {
         .unwrap();
     assert_eq!(leden.outputs["leden"], Value::Int(10));
     let call = Call {
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(&running),
         decides_for: None,
@@ -2190,6 +2202,7 @@ fn a_term_that_names_no_one_lends_an_input_no_ground() {
     let running = Fake::new("zuidmeer", None);
     let holder = Fake::new("wilgendaal", None).answering("leden", Value::Int(10));
     let call = Call {
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(&running),
         decides_for: None,

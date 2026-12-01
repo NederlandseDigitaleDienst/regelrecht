@@ -821,6 +821,7 @@ fn evaluate_with_cell(
     let grams = world.extension.chronicle.grams().to_vec();
     let reader = Reader::new(CELL, &authority, &answers, &reductions, grams, None);
     let call = Call {
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(&reader),
         decides_for: None,

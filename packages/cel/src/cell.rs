@@ -2251,6 +2251,7 @@ impl<'r> Answerers<'r> {
     /// A call of the engine with `findings` and these answerers.
     fn call(&self, findings: BTreeMap<String, Value>) -> Call<'r> {
         Call {
+            hypothetical: false,
             findings,
             answerer: Some(self.own),
             decides_for: self.decides_for,

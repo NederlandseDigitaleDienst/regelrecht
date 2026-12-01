@@ -475,6 +475,7 @@ fn the_trace_of_a_decision_holds_the_projection_under_the_answer() {
         None,
     );
     let call = Call {
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(&reader),
         decides_for: None,

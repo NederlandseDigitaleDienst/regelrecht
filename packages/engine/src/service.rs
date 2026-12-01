@@ -180,6 +180,9 @@ struct ResolutionContext<'a> {
     /// The chronicle a reduction in this execution is applied to: that of
     /// the cell that runs it (RFC-048).
     chronicle: Option<&'a dyn Chronicle>,
+    /// [`Call::hypothetical`]: unknown facts are allowed where a caller's
+    /// value or an authority's finding would otherwise be required.
+    hypothetical: bool,
     /// The answers each binding took, in the order the engine asked them
     /// ([`Bound`]): how an open term the binding fills came to its value
     /// ([`FilledBy::Answer`]).
@@ -361,6 +364,7 @@ impl<'a> ResolutionContext<'a> {
             decides_for: None,
             sphere: Vec::new(),
             chronicle: None,
+            hypothetical: false,
             bound: Vec::new(),
             hook_host: None,
         })
@@ -373,6 +377,7 @@ impl<'a> ResolutionContext<'a> {
         self.decides_for = call.decides_for;
         self.sphere = call.sphere;
         self.chronicle = call.chronicle;
+        self.hypothetical = call.hypothetical;
     }
 
     /// The caller's findings (RFC-045 §5) that apply to `article` of `law`: one
@@ -4571,6 +4576,7 @@ impl LawExecutionService {
         // deeper depth.
         if res_ctx.depth == 0
             && let Some((name, value)) = required_parameter_for_nobody(article, &parameters)
+            && !(res_ctx.hypothetical && value == "unknown")
         {
             return Err(EngineError::MissingParameter {
                 law_id: law.id.clone(),
@@ -5697,6 +5703,14 @@ impl LawExecutionService {
                 res_ctx.trace_set_message(format!("Open term '{}' using empty default", term.id));
                 Value::Null
             }
+        } else if term.required && res_ctx.hypothetical && term.decided_per_case_by.is_some() {
+            // A question asked before the authority judged the case: the
+            // judgement is a fact nobody has yet (`Call::hypothetical`).
+            res_ctx.trace_set_message(format!(
+                "Open term '{}' is decided per case and not judged yet: unknown",
+                term.id
+            ));
+            Value::unknown(&law.id, &term.id, MissingKind::NotPassed)
         } else if term.required {
             // Required but no implementation that fills it and no default
             res_ctx.trace_set_message(format!(
@@ -12543,6 +12557,85 @@ articles:
     /// requestable output of the triggering law, so the top-level check does
     /// not cover this. AWB 1:3 treats the beschikking as indivisible, which is
     /// why the co-product has to be accounted for rather than quietly missing.
+    /// A hypothetical call (`Call::hypothetical`) takes an unknown for a
+    /// required parameter and leaves a term judged per case unknown, and
+    /// Kleene logic says what the known facts settle; an ordinary call
+    /// refuses both.
+    #[test]
+    fn a_hypothetical_call_evaluates_what_the_known_facts_settle() {
+        let law = r#"
+$id: hypothetical_call_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Toelaatbaar als de grond geldt en de ander het oordeelt.
+    machine_readable:
+      open_terms:
+        - id: oordeel
+          type: boolean
+          required: true
+          decided_per_case_by: het bestuursorgaan
+      execution:
+        parameters:
+          - name: grond
+            type: boolean
+          - name: feit
+            type: boolean
+        output:
+          - name: toelaatbaar
+            type: boolean
+        actions:
+          - output: toelaatbaar
+            value:
+              operation: AND
+              conditions: [$grond, $feit, $oordeel]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(law).unwrap();
+        let unknown = || Value::unknown("hypothetical_call_law", "feit", MissingKind::NotPassed);
+        let params = |grond: bool| {
+            BTreeMap::from([
+                ("grond".to_string(), Value::Bool(grond)),
+                ("feit".to_string(), unknown()),
+            ])
+        };
+        let hypothetical = || Call {
+            hypothetical: true,
+            ..Call::default()
+        };
+        let settled = service
+            .evaluate_law_in(
+                "hypothetical_call_law",
+                &["toelaatbaar"],
+                params(false),
+                hypothetical(),
+                "2025-06-01",
+            )
+            .unwrap();
+        assert_eq!(settled.outputs["toelaatbaar"], Value::Bool(false));
+        let open = service
+            .evaluate_law_in(
+                "hypothetical_call_law",
+                &["toelaatbaar"],
+                params(true),
+                hypothetical(),
+                "2025-06-01",
+            )
+            .unwrap();
+        assert!(open.outputs["toelaatbaar"].contains_unknown());
+        assert!(matches!(
+            service.evaluate_law_in(
+                "hypothetical_call_law",
+                &["toelaatbaar"],
+                params(true),
+                Call::default(),
+                "2025-06-01"
+            ),
+            Err(EngineError::MissingParameter { .. })
+        ));
+    }
+
     #[test]
     fn a_hook_that_voids_its_own_output_still_reports_the_ground() {
         // The triggering law produces a BESCHIKKING, which is what the hook
