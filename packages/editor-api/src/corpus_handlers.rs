@@ -512,6 +512,21 @@ async fn require_traject_scope(
     headers: &axum::http::HeaderMap,
     traject_ref: &str,
 ) -> Result<ReadScope, (StatusCode, String)> {
+    let traject =
+        require_traject_corpus_with_scan_token(state, session, account, headers, traject_ref)
+            .await?;
+    Ok(ReadScope::for_traject(state, account.id, headers, traject).await)
+}
+
+/// The membership-checked traject corpus behind [`require_traject_scope`],
+/// for a read that needs no per-request read token.
+async fn require_traject_corpus_with_scan_token(
+    state: &AppState,
+    session: &Session,
+    account: &AccountRecord,
+    headers: &axum::http::HeaderMap,
+    traject_ref: &str,
+) -> Result<Arc<TrajectCorpus>, (StatusCode, String)> {
     // Resolve the user's linked-token *candidate* BEFORE the corpus build:
     // the index scan of a token-less writable-own repo authenticates with
     // it (`ScanTokenOverride` scopes it to that one source, and only when
@@ -524,14 +539,13 @@ async fn require_traject_scope(
         .read_scan_candidate()
         .await
         .unwrap_or(None);
-    let traject = require_traject_corpus_from_ref_with_scan_token(
+    require_traject_corpus_from_ref_with_scan_token(
         state,
         session,
         traject_ref,
         scan_token.as_deref(),
     )
-    .await?;
-    Ok(ReadScope::for_traject(state, account.id, headers, traject).await)
+    .await
 }
 
 /// Criterion "luid falen": when the traject's writable-own source failed
@@ -1118,24 +1132,33 @@ async fn list_law_outputs_in_scope(
     Ok(Json(outputs))
 }
 
-/// GET /api/corpus/laws/{law_id}/implementors — law ids whose articles
-/// declare `implements` an `open_term` of `{law_id}` (the IoC reverse link).
+/// GET /api/trajects/{traject_ref}/corpus/laws/{law_id}/implementors — law
+/// ids whose articles declare `implements` an `open_term` of `{law_id}` (the
+/// IoC reverse link), resolved through the traject's federated corpus.
 ///
-/// Computed server-side over the already-in-memory corpus. This exists so
-/// the editor's scenario dependency loader can find implementing regulations
-/// with a single request instead of fetching and parsing every law in the
-/// corpus over HTTP — which, for a traject federating the full central
-/// corpus, was hundreds of round-trips per scenario-panel open.
-pub async fn list_law_implementors(
-    State(state): State<AppState>,
-    Path(law_id): Path<String>,
-) -> Result<Json<Vec<String>>, (StatusCode, String)> {
-    let scope = global_scope(&state).await;
-    Ok(Json(implementors_in_scope(&scope, &law_id).await))
-}
-
-/// GET /api/trajects/{traject_id}/corpus/laws/{law_id}/implementors — same
-/// as the global view but resolved through the traject's federated corpus.
+/// This exists so the editor's scenario dependency loader can find
+/// implementing regulations with a single request instead of fetching and
+/// parsing every law in the corpus over HTTP: for a traject federating the
+/// full central corpus, that was hundreds of round-trips per scenario-panel
+/// open. The editor only runs inside a traject, so there is no global
+/// variant.
+///
+/// Federated laws are metadata-only until first read, so the lookup goes
+/// through the per-snapshot implements index (see
+/// [`TrajectCorpus::implementors_of`]). Laws whose body fetch failed during
+/// the scan are *reported* rather than silently passed off as "no
+/// implementors"; the response shape (a bare id array) has no room for a
+/// non-breaking partiality flag. The index build already warns once (with the
+/// skipped/indexed counts) when it records fetch failures, so the per-request
+/// signal here is debug-only: a warn per lookup would re-log the same
+/// incident on every panel open until the next rebuild self-heals it.
+///
+/// # Errors
+///
+/// 400 for a malformed ref, 404 for an unknown traject, 403 for a caller
+/// who is not a member, 409 when the traject has no writable source of its
+/// own, 503 without a database, and 500 when a lookup or the corpus build
+/// fails.
 pub async fn list_traject_law_implementors(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
@@ -1143,51 +1166,19 @@ pub async fn list_traject_law_implementors(
     Path((traject_ref, law_id)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
 ) -> Result<Json<Vec<String>>, (StatusCode, String)> {
-    let scope = require_traject_scope(&state, &session, &account, &headers, &traject_ref).await?;
-    Ok(Json(implementors_in_scope(&scope, &law_id).await))
-}
-
-async fn implementors_in_scope(scope: &ReadScope, law_id: &str) -> Vec<String> {
-    match scope {
-        // Traject: federated laws are metadata-only until first read, so
-        // the lookup goes through the per-snapshot implements index
-        // (built once per snapshot — the only O(corpus) body scan — and
-        // invalidated with it; see `TrajectCorpus::implementors_of`).
-        // Laws whose body fetch failed during the scan are *reported*
-        // rather than silently passed off as "no implementors"; the
-        // response shape (a bare id array) has no room for a non-breaking
-        // partiality flag. The index build already warns once (with the
-        // skipped/indexed counts) when it records fetch failures, so the
-        // per-request signal here is debug-only — a warn per lookup would
-        // re-log the same incident on every panel open until the next
-        // rebuild self-heals it.
-        ReadScope::Traject(ts) => {
-            let result = ts.traject.implementors_of(law_id).await;
-            if result.skipped_count > 0 {
-                tracing::debug!(
-                    law_id = %law_id,
-                    skipped = result.skipped_count,
-                    found = result.implementors.len(),
-                    "implements index was built with unreadable law bodies (index-wide count, not specific to this law); this lookup may therefore be incomplete"
-                );
-            }
-            result.implementors
-        }
-        // Global: each loaded law's `implements` list was parsed once at load
-        // time, so this is an in-memory reverse scan — no per-request YAML
-        // parsing. A law the index holds by path only has no body to read,
-        // so it is not found as an implementor here until a reload loads it.
-        ReadScope::Global(corpus) => {
-            let mut out: Vec<String> = corpus
-                .source_map
-                .laws()
-                .filter(|law| law.law_id != law_id && law.implements.iter().any(|i| i == law_id))
-                .map(|law| law.law_id.clone())
-                .collect();
-            out.sort();
-            out
-        }
+    let traject =
+        require_traject_corpus_with_scan_token(&state, &session, &account, &headers, &traject_ref)
+            .await?;
+    let result = traject.implementors_of(&law_id).await;
+    if result.skipped_count > 0 {
+        tracing::debug!(
+            law_id = %law_id,
+            skipped = result.skipped_count,
+            found = result.implementors.len(),
+            "implements index was built with unreadable law bodies (index-wide count, not specific to this law); this lookup may therefore be incomplete"
+        );
     }
+    Ok(Json(result.implementors))
 }
 
 /// Law ids a scenario file evaluates, extracted from its execution steps.

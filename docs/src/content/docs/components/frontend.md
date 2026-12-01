@@ -142,7 +142,7 @@ When the backend has no database, the PUT returns 503 and the frontend keeps the
 
 ## Data loading
 
-Law content comes from the editor-api, and every read of a rulework or the law list goes through one module, `src/corpus`. `useCorpus()` returns the reader that `src/main.ts` installs. It reads from the traject the route names, or from the public corpus outside a traject, so no caller picks between `/api/corpus/...` and `/api/trajects/{ref}/corpus/...` itself. It caches rulework bodies, their versions and the full law list per traject, so content from one traject never shows up in another; searches, outputs and implementors are read fresh each time. Opening a rulework to edit it asks for a fresh copy, because the save needs the current ETag.
+Law content comes from the editor-api, and every read of a rulework or the law list goes through one module, `src/corpus`. `useCorpus()` returns the reader that `src/main.ts` installs. It reads from the traject the route names, or from the public corpus outside a traject, so no caller picks between `/api/corpus/...` and `/api/trajects/{ref}/corpus/...` itself. It caches rulework bodies, their versions and the full law list per traject, so content from one traject never shows up in another; searches, outputs and implementors are read fresh each time. Implementors are looked up only inside a traject; outside one the reader returns none, without a request. Opening a rulework to edit it asks for a fresh copy, because the save needs the current ETag.
 
 `useOpenLaw.ts` is the one caller that names its traject (`forTraject`). During a navigation to another traject it loads the new rulework before the route has changed, so the route cannot tell it which traject to read.
 

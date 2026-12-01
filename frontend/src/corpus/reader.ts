@@ -33,7 +33,7 @@ export interface TrajectCorpusView {
   versions(lawId: string): Promise<LawVersions>;
   /** The outputs a rulework offers to other ruleworks. Not cached. */
   outputs(lawId: string): Promise<LawOutput[]>;
-  /** Ids of the ruleworks that implement an open term of `lawId`. Not cached. */
+  /** Ids of the ruleworks that implement an open term of `lawId`; empty outside a traject. Not cached. */
   implementors(lawId: string): Promise<string[]>;
   /** One page of the law list: a search, an id lookup. Not cached. */
   searchLaws(query: LawListQuery): Promise<LawListPage>;
@@ -217,7 +217,13 @@ export function createCorpusReader({ transport, trajectRef }: CorpusReaderOption
       },
 
       outputs: (lawId) => transport.outputs(scope, lawId),
-      implementors: (lawId) => transport.implementors(scope, lawId),
+
+      async implementors(lawId) {
+        // Only the traject routes look up implementors.
+        if (!scope) return [];
+        return transport.implementors(scope, lawId);
+      },
+
       searchLaws: (query) => transport.list(scope, query),
 
       async allLaws() {

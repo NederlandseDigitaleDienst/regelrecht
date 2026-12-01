@@ -356,8 +356,7 @@ async fn init_corpus() -> CorpusState {
 
 /// Fetch the bodies of the favourites into the global corpus, through the
 /// same reload `POST /api/corpus/reload` runs. A failure leaves the corpus as
-/// it was; the favourites are then fetched on first read, and are not found
-/// as implementors until a reload loads them.
+/// it was; the favourites are then fetched on first read.
 async fn load_favorite_bodies(state: AppState, favorites: HashSet<String>) {
     if favorites.is_empty() {
         return;

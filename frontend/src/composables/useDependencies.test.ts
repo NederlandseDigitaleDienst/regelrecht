@@ -299,8 +299,8 @@ describe('useDependencies.loadImplementors', () => {
 
   it('is best-effort: a failed scan resolves without throwing and can be retried', async () => {
     const { transport } = installTestCorpus({
-      '': { failures: { 'implementors wet_op_de_zorgtoeslag': 500 } },
-    });
+      [TRAJECT]: { failures: { 'implementors wet_op_de_zorgtoeslag': 500 } },
+    }, TRAJECT);
     const engine = fakeEngine();
     const { loadImplementors } = useDependencies();
     await expect(
