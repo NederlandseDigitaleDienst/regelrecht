@@ -19,7 +19,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use regelrecht_corpus::error::CorpusError;
-use regelrecht_corpus::{CorpusRegistry, GithubSettings, LoadedBodies, SourceType};
+use regelrecht_corpus::source_map::{LoadedLaw, extract_date_from_path};
+use regelrecht_corpus::{CorpusRegistry, GithubSettings, LoadedBodies, SourceType, Unread};
 use regelrecht_shared::dates::today_str;
 use tokio::sync::{Mutex, MutexGuard};
 
@@ -179,10 +180,10 @@ pub async fn reload(
         .chain(extra_law_ids)
         .collect();
 
-    let (mut next, unfetched) = load(&current, &law_ids).await;
+    let (mut next, unread) = load(&current, &law_ids).await;
     if current.loading {
         next.loading = !is_usable(&next);
-    } else if loses_something(&current, &next, &unfetched) {
+    } else if loses_something(&current, &next, &unread) {
         return Err(IncompleteLoad(next.index_failures));
     }
     let outcome = if next.loading {
@@ -202,44 +203,72 @@ fn is_usable(corpus: &CorpusState) -> bool {
 }
 
 /// Whether replacing `current` with `next` would lose something because the
-/// load was incomplete. `unfetched` are the laws of which a body could not be
-/// fetched (see [`LoadedBodies::unfetched`]).
-///
-/// Only what the load does not know counts: a change that it read is an
-/// update, such as a law that was removed, got another `$id` or moved to
-/// another source. So this is one of:
-/// - a source failed that had not failed before;
-/// - a law is gone from every source, and the source that had it failed;
-/// - a body could not be fetched, and the source that had supplied one for
-///   that law no longer does.
-fn loses_something(current: &CorpusState, next: &CorpusState, unfetched: &HashSet<String>) -> bool {
+/// load was incomplete: a source failed that had not failed before, or a
+/// version is lost (see [`is_lost`]).
+fn loses_something(current: &CorpusState, next: &CorpusState, unread: &Unread) -> bool {
     let newly_failed = next
         .index_failures
         .keys()
         .any(|id| !current.index_failures.contains_key(id));
     newly_failed
         || current.source_map.all_versions().any(|law| {
-            let Some(versions) = next.source_map.get_law_versions(&law.law_id) else {
-                return next.index_failures.contains_key(&law.source_id);
-            };
-            law.is_loaded()
-                && unfetched.contains(&law.law_id)
-                && !versions
-                    .iter()
-                    .any(|v| v.source_id == law.source_id && v.is_loaded())
+            let versions = next
+                .source_map
+                .get_law_versions(&law.law_id)
+                .unwrap_or_default();
+            is_lost(law, versions, unread)
         })
+}
+
+/// Whether `law`, a version in the current corpus, is lost when `versions`
+/// replace the ones of that law.
+///
+/// Only what the load could not read counts: a change that it read is an
+/// update, such as a law that was removed, got another `$id` or moved to
+/// another source. So the source of `law` no longer supplies it (with its
+/// body, if `law` has one), and one of these holds:
+/// - it is unknown what that source has for this law. Another source does
+///   not make up for that, unless it has priority for the same version;
+/// - `law` has its body, and another source has the law, but the body could
+///   not be fetched from there.
+fn is_lost(law: &LoadedLaw, versions: &[LoadedLaw], unread: &Unread) -> bool {
+    let is_kept = versions
+        .iter()
+        .any(|v| v.source_id == law.source_id && (v.is_loaded() || !law.is_loaded()));
+    if is_kept {
+        return false;
+    }
+    let date = extract_date_from_path(&law.file_path);
+    let is_overruled = versions.iter().any(|v| {
+        v.source_priority < law.source_priority && extract_date_from_path(&v.file_path) == date
+    });
+    if unread.covers(&law.source_id, &law.law_id) && !is_overruled {
+        return true;
+    }
+    let is_unfetched_elsewhere = || {
+        let listed = unread.laws.get(&law.law_id);
+        listed.is_some_and(|sources| sources.iter().any(|id| *id != law.source_id))
+            || versions.iter().any(|v| {
+                v.source_id != law.source_id
+                    && !v.is_loaded()
+                    && unread.covers(&v.source_id, &v.law_id)
+            })
+    };
+    law.is_loaded() && is_unfetched_elsewhere()
 }
 
 /// The corpus that follows `current`, not yet visible to requests: its
 /// missing backends set up, the local sources, the `load_all` sources and the
 /// laws in `law_ids` with their bodies, and the rest of each GitHub source by
 /// path, so Corpus juris can find every law in it. A body is fetched when
-/// someone opens the law (see `ReadScope::law_yaml`). Comes with the laws of
-/// which a body could not be fetched.
-async fn load(current: &CorpusState, law_ids: &HashSet<String>) -> (CorpusState, HashSet<String>) {
+/// someone opens the law (see `ReadScope::law_yaml`). Comes with what could
+/// not be read.
+async fn load(current: &CorpusState, law_ids: &HashSet<String>) -> (CorpusState, Unread) {
     let (registry, github) = (&current.registry, &current.github);
     let mut backends = current.backends.clone();
     let mut failures = add_missing_backends(registry, github, &mut backends).await;
+    // A source without a backend is not read at all.
+    let without_backend: Vec<String> = failures.keys().cloned().collect();
     let readable = CorpusRegistry::from_sources(
         registry
             .sources()
@@ -252,11 +281,15 @@ async fn load(current: &CorpusState, law_ids: &HashSet<String>) -> (CorpusState,
     let LoadedBodies {
         mut source_map,
         failures: unloaded,
-        unfetched,
+        mut unread,
     } = readable.load_bodies(law_ids, github, &today_str()).await;
     let unlisted = readable
         .index_github_sources_into(&mut source_map, github)
         .await;
+    unread.sources.extend(without_backend);
+    unread
+        .sources
+        .extend(unlisted.iter().map(|f| f.source_id.clone()));
     failures.extend(
         unloaded
             .into_iter()
@@ -274,7 +307,7 @@ async fn load(current: &CorpusState, law_ids: &HashSet<String>) -> (CorpusState,
         // Bodies fetched before may be out of date. The fetch budget stays.
         lazy_bodies: current.lazy_bodies.emptied(),
     };
-    (next, unfetched)
+    (next, unread)
 }
 
 /// Set up a backend for each source that has none in `backends`, and return
@@ -407,67 +440,102 @@ mod tests {
         corpus_of(&indexed, &loaded, failed)
     }
 
-    fn loses(current: &CorpusState, next: &CorpusState, unfetched: &[&str]) -> bool {
-        let unfetched = unfetched.iter().map(|id| (*id).to_string()).collect();
-        loses_something(current, next, &unfetched)
+    /// `sources` were not read; of each `(source, law)` in `laws`, the file
+    /// could not be fetched.
+    fn unread(sources: &[&str], laws: &[(&str, &str)]) -> Unread {
+        let mut unread = Unread {
+            sources: sources.iter().map(|id| (*id).to_string()).collect(),
+            ..Unread::default()
+        };
+        for &(source, law) in laws {
+            let sources = unread.laws.entry(law.to_string()).or_default();
+            sources.insert(source.to_string());
+        }
+        unread
     }
 
     #[test]
     fn a_source_that_starts_failing_is_a_loss_even_when_another_is_fixed() {
         let current = corpus(&["wet_a"], &[], &["a", "b"]);
-        assert!(!loses(&current, &corpus(&["wet_a"], &[], &["a"]), &[]));
-        assert!(!loses(&current, &corpus(&["wet_a"], &[], &["a", "b"]), &[]));
-        assert!(loses(&current, &corpus(&["wet_a"], &[], &["c"]), &[]));
+        let loses = |failed: &[&str]| {
+            loses_something(
+                &current,
+                &corpus(&["wet_a"], &[], failed),
+                &Unread::default(),
+            )
+        };
+        assert!(!loses(&["a"]));
+        assert!(!loses(&["a", "b"]));
+        assert!(loses(&["c"]));
     }
 
     #[test]
-    fn a_missing_law_is_a_loss_only_when_its_source_failed() {
-        let failing = corpus(&["wet_a", "wet_b"], &[], &[SOURCE]);
-        assert!(loses(&failing, &corpus(&["wet_a"], &[], &[SOURCE]), &[]));
-        // Read completely, and the law is gone: it was removed there.
-        assert!(!loses(&failing, &corpus(&["wet_a"], &[], &[]), &[]));
-        // Another source, or another failing one, supplies it now.
-        let moved = corpus_of(
-            &[("wet_b", OTHER, 2025)],
-            &[("wet_a", OTHER, 2025)],
-            &[SOURCE],
-        );
-        assert!(!loses(&failing, &moved, &[]));
-        // Its own source is fine; the one that fails never had it.
-        let current = corpus(&["wet_a", "wet_b"], &[], &[OTHER]);
-        assert!(!loses(&current, &corpus(&["wet_a"], &[], &[OTHER]), &[]));
+    fn a_missing_law_is_a_loss_only_when_its_own_source_was_not_read() {
+        let current = corpus(&["wet_a", "wet_b"], &[], &[SOURCE]);
+        let next = corpus(&["wet_a"], &[], &[SOURCE]);
+        let loses = |unread| loses_something(&current, &next, &unread);
+        assert!(loses(unread(&[SOURCE], &[])));
+        assert!(loses(unread(&[], &[(SOURCE, "wet_b")])));
+        // The source still fails, but on another law: this one was removed.
+        assert!(!loses(unread(&[], &[(SOURCE, "wet_c")])));
+        // The source that was not read never had it.
+        assert!(!loses(unread(&[OTHER], &[])));
     }
 
     #[test]
     fn a_missing_body_is_a_loss_only_when_it_could_not_be_fetched() {
         let current = corpus(&[], &["wet_a"], &[]);
         let by_path = corpus(&["wet_a"], &[], &[]);
-        assert!(loses(&current, &by_path, &["wet_a"]));
+        let not_fetched = || unread(&[], &[(SOURCE, "wet_a")]);
+        assert!(loses_something(&current, &by_path, &not_fetched()));
+        // The bodies could not be listed, though the paths were afterwards.
+        assert!(loses_something(&current, &by_path, &unread(&[SOURCE], &[])));
         // The body was fetched, and turned out to have another `$id`.
-        assert!(!loses(&current, &by_path, &[]));
+        assert!(!loses_something(&current, &by_path, &Unread::default()));
         // Only the body of a law nobody had loaded could not be fetched.
-        assert!(!loses(&by_path, &by_path, &["wet_a"]));
+        assert!(!loses_something(&by_path, &by_path, &not_fetched()));
     }
 
     #[test]
-    fn a_body_from_another_source_does_not_make_up_for_one_that_could_not_be_fetched() {
+    fn a_source_that_was_not_read_is_replaced_only_by_one_with_priority() {
+        let from_source = corpus_of(&[], &[("wet_a", SOURCE, 2025)], &[]);
+        let from_other = corpus_of(&[], &[("wet_a", OTHER, 2025)], &[]);
+        let not_read = |source| unread(&[source], &[]);
+        assert!(loses_something(&from_other, &from_source, &not_read(OTHER)));
+        assert!(!loses_something(
+            &from_source,
+            &from_other,
+            &not_read(SOURCE)
+        ));
+        // Priority decides per version: 2024 does not replace 2025.
+        let older = corpus_of(&[], &[("wet_a", OTHER, 2024)], &[]);
+        assert!(loses_something(&from_source, &older, &not_read(SOURCE)));
+    }
+
+    #[test]
+    fn a_law_that_moved_is_a_loss_only_when_its_new_body_could_not_be_fetched() {
         let current = corpus_of(&[], &[("wet_a", SOURCE, 2025)], &[]);
-        let replaced = corpus_of(&[], &[("wet_a", OTHER, 2025)], &[]);
-        assert!(loses(&current, &replaced, &["wet_a"]));
-        // Every fetch worked: the law moved.
-        assert!(!loses(&current, &replaced, &[]));
-        // It moved, and its body could not be fetched from where it is now.
+        let moved = corpus_of(&[], &[("wet_a", OTHER, 2025)], &[]);
+        assert!(!loses_something(&current, &moved, &Unread::default()));
+        // A third source that was not read has nothing to do with it.
+        assert!(!loses_something(&current, &moved, &unread(&["third"], &[])));
+
         let by_path = corpus_of(&[("wet_a", OTHER, 2025)], &[], &[]);
-        assert!(loses(&current, &by_path, &["wet_a"]));
+        let not_fetched = || unread(&[], &[(OTHER, "wet_a")]);
+        assert!(loses_something(&current, &by_path, &not_fetched()));
+        assert!(loses_something(&current, &by_path, &unread(&[OTHER], &[])));
+        // A `load_all` source does not hold a law it could not fetch by path.
+        let gone = corpus(&[], &[], &[]);
+        assert!(loses_something(&current, &gone, &not_fetched()));
     }
 
     #[test]
     fn a_newer_version_of_a_loaded_law_is_not_a_loss() {
         let current = corpus_of(&[], &[("wet_a", SOURCE, 2024)], &[]);
         let next = corpus_of(&[], &[("wet_a", SOURCE, 2025)], &[]);
-        assert!(!loses(&current, &next, &[]));
-        // Another source could not be listed, but this body is still there.
-        assert!(!loses(&current, &next, &["wet_a"]));
+        assert!(!loses_something(&current, &next, &Unread::default()));
+        // Another source was not read, but this body is still there.
+        assert!(!loses_something(&current, &next, &unread(&[OTHER], &[])));
     }
 
     #[test]

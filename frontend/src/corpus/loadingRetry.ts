@@ -7,6 +7,8 @@ import type { TrajectRef } from './types';
 export const LOADING_POLL_MS = 2_000;
 /** After this long, a read that waits fails with the backend's answer. */
 export const LOADING_TIMEOUT_MS = 60_000;
+/** A check without an answer by then counts as still loading. */
+export const LOADING_CHECK_TIMEOUT_MS = 10_000;
 
 /** Whether the backend has not loaded the global corpus yet (just after it started). */
 function isCorpusLoading(e: unknown): boolean {
@@ -23,7 +25,8 @@ function isCorpusLoading(e: unknown): boolean {
  * does not add a request per keystroke to every round. Once a check finds the
  * corpus loaded, each read is sent again. During a deploy that can still
  * reach a pod that is loading; the read then keeps waiting, up to its own
- * deadline.
+ * deadline. The deadline is on waiting for the corpus: a read that is sent
+ * again takes as long as any other request.
  */
 export function withLoadingRetry(transport: CorpusTransport): {
   transport: CorpusTransport;
@@ -38,12 +41,19 @@ export function withLoadingRetry(transport: CorpusTransport): {
     await new Promise((resolve) => setTimeout(resolve, LOADING_POLL_MS));
     // Cleared before the check: a read that fails from here on needs a later one.
     round = null;
-    try {
-      await transport.list(null, { limit: 1 });
-      return true;
-    } catch (e) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const noAnswer = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), LOADING_CHECK_TIMEOUT_MS);
+    });
+    const answer = transport.list(null, { limit: 1 }).then(
+      () => true,
       // Another failure is for the waiting reads to run into themselves.
-      return !isCorpusLoading(e);
+      (e: unknown) => !isCorpusLoading(e),
+    );
+    try {
+      return await Promise.race([answer, noAnswer]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 

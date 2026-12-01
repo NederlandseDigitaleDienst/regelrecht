@@ -1995,9 +1995,27 @@ function retryLoadLaw() {
   // empty state.
   lawError.value = null;
   loadLaw(selectedLawId.value, { minLoadingMs: RETRY_MIN_SPINNER_MS });
-  // What made the law fail (a corpus that was loading) can have cost its list
-  // entry too, which decides whether the machine views show.
-  if (!lawEntry.value) refreshLawEntry();
+  refreshMissingLawEntry(selectedLawId.value);
+}
+
+// For a law that is opened again after an error. What made it fail (a corpus
+// that was loading) can have cost its list entry too, which decides whether
+// the machine views show. The id stays the same, so no watcher fetches it.
+function refreshMissingLawEntry(lawId: string) {
+  if (lawId === selectedLawId.value && !lawEntry.value) refreshLawEntry();
+}
+
+// Deselect the open law. A load that is still going, such as one that waits
+// for the corpus, no longer counts: it would put its law or error on the page
+// after the user has left it.
+function clearSelection() {
+  claimLoadLaw();
+  selectedLawLoading.value = false;
+  selectedLawId.value = null;
+  selectedLaw.value = null;
+  selectedArticleNumber.value = null;
+  activeAction.value = null;
+  lawError.value = null;
 }
 
 function retryLoadCorpus() {
@@ -2066,6 +2084,7 @@ function selectLaw(lawId: string, focusAfter = false) {
   // re-sets it after this call for sidebar clicks.
   selectedSection.value = null;
   if (lawId !== selectedLawId.value || lawError.value) {
+    refreshMissingLawEntry(lawId);
     selectedLawId.value = lawId;
     selectedArticleNumber.value = null;
     activeAction.value = null;
@@ -2122,6 +2141,7 @@ function selectLawArticle(lawId: string, articleNumber: string | number | null |
   const articleStr = String(articleNumber);
   selectedSection.value = null;
   if (lawId !== selectedLawId.value || lawError.value) {
+    refreshMissingLawEntry(lawId);
     selectedLawId.value = lawId;
     lawError.value = null;
     loadLaw(lawId);
@@ -2335,11 +2355,7 @@ function clearRecent() {
     // empty state now. `selectedLawId` is a manual ref, not route-derived; a
     // plain router.push doesn't re-run setup (only a refresh does), so without
     // this the deselected law would linger until reload.
-    selectedLawId.value = null;
-    selectedLaw.value = null;
-    selectedArticleNumber.value = null;
-    activeAction.value = null;
-    lawError.value = null;
+    clearSelection();
     goToLibraryRoot();
   }
 }
@@ -2361,11 +2377,7 @@ onBeforeRouteUpdate(async (to) => {
   if (!newLawId) {
     // Navigated to /library with no lawId - clear state. No auto-select:
     // the empty state (Wetten Browser only) is a valid landing view.
-    selectedLawId.value = null;
-    selectedLaw.value = null;
-    selectedArticleNumber.value = null;
-    activeAction.value = null;
-    lawError.value = null;
+    clearSelection();
   } else if (newLawId !== selectedLawId.value) {
     selectedLawId.value = newLawId;
     selectedArticleNumber.value = null;
@@ -2408,11 +2420,7 @@ onBeforeRouteLeave(async (to) => {
 watch(() => singleParam(route.params.lawId), (lawId) => {
   if (!lawId) {
     if (selectedLawId.value) {
-      selectedLawId.value = null;
-      selectedLaw.value = null;
-      selectedArticleNumber.value = null;
-      activeAction.value = null;
-      lawError.value = null;
+      clearSelection();
     }
     return;
   }

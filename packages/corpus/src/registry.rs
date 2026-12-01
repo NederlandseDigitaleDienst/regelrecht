@@ -45,10 +45,33 @@ pub struct LoadedBodies {
     pub source_map: SourceMap,
     /// The local and `load_all` sources that did not load completely.
     pub failures: Vec<SourceIndexFailure>,
-    /// The laws of which a source may have a body that could not be fetched.
-    /// Another source can still have supplied one. A body that was fetched
-    /// but belongs to another `$id` is not in here: nothing failed.
-    pub unfetched: std::collections::HashSet<String>,
+    /// What could not be read. A body that was fetched but belongs to another
+    /// `$id`, or that the map refused, is not in here: nothing was unread.
+    pub unread: Unread,
+}
+
+/// What a load could not read, per source. It says nothing about these laws:
+/// they may still be there, changed, or gone.
+#[cfg(feature = "github")]
+#[derive(Debug, Default)]
+pub struct Unread {
+    /// The sources that were not listed, or not read to the end.
+    pub sources: std::collections::HashSet<String>,
+    /// Law id → the sources that list the law but whose file for it could not
+    /// be fetched.
+    pub laws: std::collections::HashMap<String, std::collections::HashSet<String>>,
+}
+
+#[cfg(feature = "github")]
+impl Unread {
+    /// Whether it is unknown what `source_id` has for `law_id`.
+    pub fn covers(&self, source_id: &str, law_id: &str) -> bool {
+        self.sources.contains(source_id)
+            || self
+                .laws
+                .get(law_id)
+                .is_some_and(|sources| sources.contains(source_id))
+    }
 }
 
 /// Per-call token override for the index scan of exactly **one** source.
@@ -236,12 +259,13 @@ impl CorpusRegistry {
         let mut map = SourceMap::new(today);
         map.prefer_version_in_force();
         let mut failed = Vec::new();
-        let mut unfetched = std::collections::HashSet::new();
+        let mut unread = Unread::default();
         for source in &self.sources {
             if let SourceType::Local { .. } = &source.source_type
                 && let Err(e) = map.load_source(source)
             {
                 tracing::warn!(source_id = %source.id, error = %e, "failed to load local source");
+                unread.sources.insert(source.id.clone());
                 failed.push(SourceIndexFailure {
                     source_id: source.id.clone(),
                     error: e.to_string(),
@@ -266,12 +290,18 @@ impl CorpusRegistry {
             let error = match loaded {
                 Ok(outcome) => {
                     let error = outcome.incomplete();
-                    unfetched.extend(outcome.unfetched);
+                    for law_id in outcome.unfetched {
+                        unread
+                            .laws
+                            .entry(law_id)
+                            .or_default()
+                            .insert(source.id.clone());
+                    }
                     error
                 }
-                // Not even listed, so any of the laws may be in there.
+                // Not even listed, so any law may be in there.
                 Err(e) => {
-                    unfetched.extend(filter.into_iter().flatten().cloned());
+                    unread.sources.insert(source.id.clone());
                     Some(e.to_string())
                 }
             };
@@ -297,7 +327,7 @@ impl CorpusRegistry {
         LoadedBodies {
             source_map: map,
             failures: failed,
-            unfetched,
+            unread,
         }
     }
 

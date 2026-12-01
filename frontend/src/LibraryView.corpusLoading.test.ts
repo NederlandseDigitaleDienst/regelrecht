@@ -79,6 +79,47 @@ describe('LibraryView when the public corpus cannot give a law', () => {
     wrapper.unmount();
   });
 
+  it.each([
+    ['gives up', false],
+    ['succeeds', true],
+  ])('ignores a law that the user has left when its wait %s', async (_, succeeds) => {
+    let loading = true;
+    const { wrapper, transport } = mountWith(() =>
+      loading ? new ApiError('laden', { status: 503, code: 'corpus_loading' }) : null,
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    routeState.params = {};
+    await vi.advanceTimersByTimeAsync(10);
+    const main = () => wrapper.get('nldd-page[slot="main"]').attributes('empty');
+    const before = { empty: main(), title: document.title };
+    expect(before.empty).toBeDefined();
+
+    if (succeeds) loading = false;
+    await vi.advanceTimersByTimeAsync(LOADING_TIMEOUT_MS + LOADING_POLL_MS);
+    expect(vi.mocked(transport.law).mock.settledResults.at(-1)?.type).toBe(succeeds ? 'fulfilled' : 'rejected');
+    expect({ empty: main(), title: document.title }).toEqual(before);
+    wrapper.unmount();
+  });
+
+  it('fetches the missing list entry when the law is opened again from the sidebar', async () => {
+    localStorage.setItem('regelrecht-recent-laws:corpus', JSON.stringify([{ law_id: 'wet_a', name: 'Wet A' }]));
+    let loading = true;
+    const { wrapper, transport } = mountWith(() =>
+      loading ? new ApiError('laden', { status: 503, code: 'corpus_loading' }) : null,
+    );
+    await vi.advanceTimersByTimeAsync(LOADING_TIMEOUT_MS + 2 * LOADING_POLL_MS);
+    expect(wrapper.find('nldd-inline-dialog[variant="alert"]').exists()).toBe(true);
+
+    loading = false;
+    const entryRequests = () =>
+      vi.mocked(transport.list).mock.calls.filter(([, query]) => query?.ids?.includes('wet_a')).length;
+    const before = entryRequests();
+    await wrapper.get('nldd-list-item[data-law-id="wet_a"]').trigger('click');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(entryRequests()).toBe(before + 1);
+    wrapper.unmount();
+  });
+
   it('leaves the empty library alone while a search waits for the corpus', async () => {
     routeState.params = {};
     const { wrapper } = mountWith(() => new ApiError('laden', { status: 503, code: 'corpus_loading' }));

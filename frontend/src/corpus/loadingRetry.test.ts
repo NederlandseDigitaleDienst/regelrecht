@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { ApiError } from '../lib/apiFetch';
 import { createMemoryTransport } from './memoryTransport';
 import { createCorpusReader } from './reader';
-import { LOADING_POLL_MS, LOADING_TIMEOUT_MS } from './loadingRetry';
+import { LOADING_CHECK_TIMEOUT_MS, LOADING_POLL_MS, LOADING_TIMEOUT_MS } from './loadingRetry';
 
 const TRAJECT = 'mijn-traject-1a2b3c4d';
 const loadingError = () => new ApiError('laden', { status: 503, code: 'corpus_loading' });
@@ -96,6 +96,27 @@ describe('reads while the backend loads the corpus', () => {
     finish();
     await vi.advanceTimersByTimeAsync(LOADING_POLL_MS);
     expect((await read).law?.$id).toBe('wet_a');
+    expect(corpus.loading).toBe(false);
+  });
+
+  it('does not wait for a check that gets no answer', async () => {
+    const { corpus, list, finish } = setup();
+    list.mockImplementationOnce(() => new Promise(() => {}));
+    const read = corpus.law('wet_a');
+    await vi.advanceTimersByTimeAsync(LOADING_POLL_MS);
+    expect(list).toHaveBeenCalledTimes(1);
+
+    finish();
+    await vi.advanceTimersByTimeAsync(LOADING_CHECK_TIMEOUT_MS + LOADING_POLL_MS);
+    expect((await read).law?.$id).toBe('wet_a');
+  });
+
+  it('gives up when no check gets an answer', async () => {
+    const { corpus, list } = setup();
+    list.mockImplementation(() => new Promise(() => {}));
+    const failed = expect(corpus.law('wet_a')).rejects.toMatchObject({ code: 'corpus_loading' });
+    await vi.advanceTimersByTimeAsync(LOADING_TIMEOUT_MS + LOADING_CHECK_TIMEOUT_MS + LOADING_POLL_MS);
+    await failed;
     expect(corpus.loading).toBe(false);
   });
 

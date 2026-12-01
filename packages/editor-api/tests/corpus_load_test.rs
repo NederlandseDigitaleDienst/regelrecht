@@ -92,11 +92,38 @@ fn tree_path(repo: &str) -> String {
 }
 
 fn tree(law_id: &str) -> ResponseTemplate {
+    tree_of(&[law_id])
+}
+
+fn tree_of(law_ids: &[&str]) -> ResponseTemplate {
+    let files: Vec<_> = law_ids
+        .iter()
+        .map(|id| serde_json::json!({ "path": law_path(id), "type": "blob", "sha": format!("blob-{id}") }))
+        .collect();
     ResponseTemplate::new(200).set_body_json(serde_json::json!({
         "sha": "tree",
         "truncated": false,
-        "tree": [{ "path": law_path(law_id), "type": "blob", "sha": format!("blob-{law_id}") }],
+        "tree": files,
     }))
+}
+
+/// Answer the listings of `repo` with `response` from now on.
+async fn replace_tree(server: &MockServer, repo: &str, response: ResponseTemplate) {
+    Mock::given(method("GET"))
+        .and(path(tree_path(repo)))
+        .respond_with(response)
+        .with_priority(1)
+        .mount(server)
+        .await;
+}
+
+async fn requests_to(server: &MockServer, path: &str) -> usize {
+    let requests = server.received_requests().await.unwrap();
+    requests.iter().filter(|r| r.url.path() == path).count()
+}
+
+async fn reload_status(app: &Router) -> StatusCode {
+    send(app, Method::POST, "/api/corpus/reload").await.0
 }
 
 async fn mount_tree(server: &MockServer, repo: &str, response: ResponseTemplate) {
@@ -657,5 +684,158 @@ async fn a_law_refused_for_a_conflict_is_not_kept_as_a_version() {
         .map(|f| f.source_id.as_str())
         .collect();
     assert_eq!(failed, [SECOND]);
-    assert!(loaded.unfetched.is_empty());
+    assert!(loaded.unread.sources.is_empty());
+    assert!(loaded.unread.laws.is_empty());
+}
+
+/// The source that supplies the current version of `law_id`.
+fn supplier(state: &AppState, law_id: &str) -> Option<String> {
+    let corpus = state.corpus.snapshot();
+    let law = corpus.source_map.get_law(law_id)?;
+    Some(law.source_id.clone())
+}
+
+/// [`SECOND`] under a `load_all` source, [`CENTRAL`], that has [`LAW`] and a
+/// law whose file can never be fetched, so it stays incomplete.
+async fn state_with_an_incomplete_source(server: &MockServer) -> AppState {
+    mount_tree(server, CENTRAL, tree_of(&[LAW, "wet_kapot"])).await;
+    mount_body(server, CENTRAL, LAW).await;
+    fail_body(server, CENTRAL, "wet_kapot", 1000).await;
+    let github = github_settings(&server.uri(), &[]);
+    let registry = registry(&[CENTRAL, SECOND], &[CENTRAL]);
+    state_with(CorpusState::loading(registry, github), None)
+}
+
+#[tokio::test]
+async fn a_source_that_cannot_be_listed_is_not_replaced_by_a_lower_priority() {
+    let server = MockServer::start().await;
+    let state = state_with_an_incomplete_source(&server).await;
+    mount_tree(&server, SECOND, tree(LAW)).await;
+    mount_body(&server, SECOND, LAW).await;
+    let app = app(&state);
+    assert_eq!(reload_status(&app).await, StatusCode::OK);
+    assert_eq!(supplier(&state, LAW).as_deref(), Some(CENTRAL));
+
+    // The source already counted as failed, so this is not a new failure.
+    replace_tree(&server, CENTRAL, ResponseTemplate::new(500)).await;
+    assert_eq!(reload_status(&app).await, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(supplier(&state, LAW).as_deref(), Some(CENTRAL));
+}
+
+#[tokio::test]
+async fn a_removal_is_an_update_while_another_law_of_that_source_fails() {
+    let server = MockServer::start().await;
+    let state = state_with_an_incomplete_source(&server).await;
+    mount_tree(&server, SECOND, tree(SECOND_LAW)).await;
+    let app = app(&state);
+    assert_eq!(reload_status(&app).await, StatusCode::OK);
+
+    replace_tree(&server, CENTRAL, tree("wet_kapot")).await;
+    replace_tree(&server, SECOND, tree_of(&[SECOND_LAW, "wet_nieuw"])).await;
+    assert_eq!(reload_status(&app).await, StatusCode::OK);
+    assert_eq!(supplier(&state, LAW), None);
+    assert_eq!(supplier(&state, "wet_nieuw").as_deref(), Some(SECOND));
+}
+
+#[tokio::test]
+async fn a_move_is_an_update_while_an_unrelated_source_is_down() {
+    let server = MockServer::start().await;
+    mount_tree(&server, CENTRAL, tree(LAW)).await;
+    mount_tree(&server, SECOND, tree(SECOND_LAW)).await;
+    mount_tree(&server, "down", ResponseTemplate::new(500)).await;
+    mount_body(&server, CENTRAL, LAW).await;
+    mount_body(&server, SECOND, LAW).await;
+    let github = github_settings(&server.uri(), &[]);
+    let registry = registry(&[CENTRAL, SECOND, "down"], &[CENTRAL]);
+    let state = state_with(CorpusState::loading(registry, github), None);
+    let app = app(&state);
+    assert_eq!(reload_status(&app).await, StatusCode::OK);
+    assert_eq!(supplier(&state, LAW).as_deref(), Some(CENTRAL));
+
+    replace_tree(&server, CENTRAL, tree_of(&[])).await;
+    replace_tree(&server, SECOND, tree_of(&[SECOND_LAW, LAW])).await;
+    assert_eq!(reload_status(&app).await, StatusCode::OK);
+    assert_eq!(supplier(&state, LAW).as_deref(), Some(SECOND));
+}
+
+#[tokio::test]
+async fn a_reload_keeps_the_loaded_bodies_and_refuses_to_lose_one() {
+    let server = MockServer::start().await;
+    mount_tree(&server, CENTRAL, tree(LAW)).await;
+    mount_body(&server, CENTRAL, LAW).await;
+    let state = starting_state(&server, &[CENTRAL], None);
+    let app = app(&state);
+    load_after_startup(state.clone(), HashSet::from([LAW.to_string()]), RETRY).await;
+
+    // The favourites are not passed again: it fetches what was loaded.
+    assert_eq!(reload_status(&app).await, StatusCode::OK);
+    assert!(holds_body(&state.corpus.snapshot(), LAW));
+
+    // The law is listed, but its body cannot be fetched.
+    Mock::given(method("GET"))
+        .and(path(body_path(CENTRAL, LAW)))
+        .respond_with(ResponseTemplate::new(403))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    assert_eq!(reload_status(&app).await, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(holds_body(&state.corpus.snapshot(), LAW));
+
+    // Listing fails for the bodies, and works again for the paths.
+    fail_tree(&server, CENTRAL, 1).await;
+    assert_eq!(reload_status(&app).await, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(holds_body(&state.corpus.snapshot(), LAW));
+
+    assert_eq!(reload_status(&app).await, StatusCode::OK);
+    assert!(holds_body(&state.corpus.snapshot(), LAW));
+}
+
+#[tokio::test]
+async fn a_reload_keeps_the_backends_it_has() {
+    let server = MockServer::start().await;
+    let branch_check = format!("/repos/example-org/{CENTRAL}/git/ref/heads/main");
+    Mock::given(method("GET"))
+        .and(path(branch_check.as_str()))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    mount_tree(&server, CENTRAL, tree(LAW)).await;
+    let github = github_settings(
+        &server.uri(),
+        &[("CORPUS_AUTH_CENTRAL_CORPUS_TOKEN", "example-token")],
+    );
+    let corpus = CorpusState::loading(registry(&[CENTRAL], &[]), github);
+    let state = state_with(corpus, None);
+    let app = app(&state);
+
+    for _ in 0..2 {
+        assert_eq!(reload_status(&app).await, StatusCode::OK);
+    }
+    assert_eq!(requests_to(&server, &branch_check).await, 1);
+}
+
+#[tokio::test]
+async fn the_startup_load_stops_when_a_manual_reload_was_first() {
+    let server = MockServer::start().await;
+    fail_tree(&server, CENTRAL, 1).await;
+    mount_tree(&server, CENTRAL, tree(LAW)).await;
+    let state = starting_state(&server, &[CENTRAL], None);
+    let app = app(&state);
+    let load = tokio::spawn(load_after_startup(
+        state.clone(),
+        HashSet::new(),
+        Duration::from_millis(500),
+    ));
+    wait_for(&state, |c| !c.index_failures.is_empty()).await;
+
+    // The attempt publishes its failure just before it releases the lock.
+    while reload_status(&app).await == StatusCode::TOO_MANY_REQUESTS {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(!state.corpus.snapshot().loading);
+    let listings = requests_to(&server, &tree_path(CENTRAL)).await;
+
+    load.await.unwrap();
+    assert_eq!(requests_to(&server, &tree_path(CENTRAL)).await, listings);
 }
