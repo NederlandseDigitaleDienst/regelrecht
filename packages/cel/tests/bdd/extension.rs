@@ -822,6 +822,7 @@ fn evaluate_with_cell(
     let reader = Reader::new(CELL, &authority, &answers, &reductions, grams, None);
     let call = Call {
         taken_on: None,
+        hypothetical: false,
         findings: BTreeMap::new(),
         answerer: Some(&reader),
         decides_for: None,

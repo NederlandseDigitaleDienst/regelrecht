@@ -2277,6 +2277,7 @@ impl<'r> Answerers<'r> {
     fn call(&self, findings: BTreeMap<String, Value>) -> Call<'r> {
         Call {
             taken_on: self.taken_on.clone(),
+            hypothetical: false,
             findings,
             answerer: Some(self.own),
             decides_for: self.decides_for,
