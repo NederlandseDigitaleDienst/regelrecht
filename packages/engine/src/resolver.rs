@@ -1838,30 +1838,6 @@ impl RuleResolver {
                     }
                 }
 
-                // Hooks index. A hook with neither a legal_character nor
-                // a submission never gets here: `load_law` refuses the
-                // law, because there is no honest key to file it under
-                // (see `check_hook_filters`).
-                if let Some(hook_decls) = article.get_hooks() {
-                    for decl in hook_decls {
-                        let f = &decl.applies_to;
-                        let target = match (&f.legal_character, &f.submission) {
-                            (Some(lc), _) => HookTarget::Decision(lc.clone()),
-                            (None, Some(kind)) => HookTarget::Submission(kind.clone()),
-                            (None, None) => continue,
-                        };
-                        let entry = HookEntry {
-                            law_id: law_id.to_string(),
-                            article_number: article.number.clone(),
-                            filter: f.clone(),
-                        };
-                        self.hooks_index
-                            .entry((decl.hook_point, target))
-                            .or_default()
-                            .push(entry);
-                    }
-                }
-
                 // Overrides index
                 if let Some(ovr_decls) = article.get_overrides() {
                     for decl in ovr_decls {
@@ -1874,6 +1850,47 @@ impl RuleResolver {
                         if !candidates.contains(&entry) {
                             candidates.push(entry);
                         }
+                    }
+                }
+            }
+        }
+        self.index_hooks_of_every_version(law_id);
+    }
+
+    /// File the hooks every version of `law_id` declares. Unlike the other
+    /// indexes this one spans the versions: a hook that a later version no
+    /// longer declares, as Awb 6:8 since 2026 (RFC-059), still fires on a
+    /// decision of a date its own version is in force on. Whether the
+    /// version in force declares it is checked where the hook fires
+    /// (`fireable_hooks`). A hook with neither a legal_character nor a
+    /// submission never gets here: `load_law` refuses the law, because there
+    /// is no honest key to file it under (see `check_hook_filters`).
+    fn index_hooks_of_every_version(&mut self, law_id: &str) {
+        let Some(versions) = self.law_versions.get(law_id) else {
+            return;
+        };
+        for law in versions {
+            for article in &law.articles {
+                for decl in article.get_hooks().into_iter().flatten() {
+                    let f = &decl.applies_to;
+                    let target = match (&f.legal_character, &f.submission) {
+                        (Some(lc), _) => HookTarget::Decision(lc.clone()),
+                        (None, Some(kind)) => HookTarget::Submission(kind.clone()),
+                        (None, None) => continue,
+                    };
+                    let entries = self
+                        .hooks_index
+                        .entry((decl.hook_point, target))
+                        .or_default();
+                    let known = entries.iter().any(|e| {
+                        e.law_id == law_id && e.article_number == article.number && e.filter == *f
+                    });
+                    if !known {
+                        entries.push(HookEntry {
+                            law_id: law_id.to_string(),
+                            article_number: article.number.clone(),
+                            filter: f.clone(),
+                        });
                     }
                 }
             }
@@ -1916,8 +1933,9 @@ impl RuleResolver {
 
     /// Record whether this law's declarations vary across its versions.
     ///
-    /// The hooks, overrides and procedure indexes are built from the newest
-    /// version only. That is invisible to [`Self::find_hooks`],
+    /// The overrides and procedure indexes are built from the newest version
+    /// only; the hooks index spans the versions
+    /// ([`Self::index_hooks_of_every_version`]). That is invisible to [`Self::find_hooks`],
     /// [`Self::find_overrides`] and [`Self::find_procedure`], which take no
     /// reference date and cannot take one without threading a date through
     /// every index (see `declarations_from_another_version`). Until then, at

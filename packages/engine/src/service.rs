@@ -2840,7 +2840,7 @@ impl LawExecutionService {
         let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
         let (procedure, stage) = self.stage_of(law_id, article, stage_name)?;
         let articles = self.taking_part(law, article, ref_date, |hook_point| {
-            self.hooks_firing_on(hook_point, article, law, &stage.name, true)
+            self.hooks_firing_on(hook_point, article, law, &stage.name, true, ref_date)
         });
         Ok(ProcedureStage {
             procedure_id: procedure.id.clone(),
@@ -3630,6 +3630,7 @@ impl LawExecutionService {
         law: &ArticleBasedLaw,
         stage: &str,
         staged: bool,
+        ref_date: Option<NaiveDate>,
     ) -> Vec<&HookEntry> {
         let decision = article.get_decision();
         let mut hooks = match decision.and_then(|d| d.legal_character()) {
@@ -3661,7 +3662,34 @@ impl LawExecutionService {
                 }
             }
         }
+        // The hooks index spans the versions, so the version in force on
+        // this date may no longer declare a hook, as Awb 6:8 does not since
+        // 2026 (RFC-059): then it does not fire. A law or article with no
+        // version on the date stays, so the caller can say why it does not.
+        hooks.retain(|h| self.still_declared(h, hook_point, ref_date));
         hooks
+    }
+
+    /// Whether the version of `entry`'s law in force on `ref_date` declares
+    /// the hook `entry` indexes at `hook_point`. True when that version or
+    /// its article is not found: that is not this check's to report.
+    fn still_declared(
+        &self,
+        entry: &HookEntry,
+        hook_point: HookPoint,
+        ref_date: Option<NaiveDate>,
+    ) -> bool {
+        let Some(law) = self.resolver.get_law_for_date(&entry.law_id, ref_date) else {
+            return true;
+        };
+        let Some(article) = law.find_article_by_number(&entry.article_number) else {
+            return true;
+        };
+        article.get_hooks().is_some_and(|decls| {
+            decls
+                .iter()
+                .any(|d| d.hook_point == hook_point && d.applies_to == *entry.filter())
+        })
     }
 
     /// The hooks at `hook_point` that fire on `article` at this stage, as
@@ -3705,7 +3733,14 @@ impl LawExecutionService {
             .staged_article
             .as_ref()
             .is_some_and(|(l, a)| *l == law.id && *a == article.number);
-        let matching_hooks = self.hooks_firing_on(hook_point, article, law, stage, staged);
+        let matching_hooks = self.hooks_firing_on(
+            hook_point,
+            article,
+            law,
+            stage,
+            staged,
+            res_ctx.reference_date(),
+        );
         let subject = format!("hook point {} on {on}", hook_point.as_str());
         // The establishing article, for `established_by`: `law` and
         // `article` are rebound to the hook's own below.
@@ -3743,11 +3778,10 @@ impl LawExecutionService {
                     .map_err(|reason| not_in_force(reason.describe()))?;
                 // The law is in force, but the version selected for this date
                 // need not carry the article the hooks index points at: that
-                // index is built from the newest version. The hook still does
-                // not fire (an article inserted later is not in force yet, and
-                // a renumbered one is missed by the undated index), but the
-                // same safeguards go missing as above, so the skip is recorded
-                // the same way.
+                // index spans the versions. The hook does not fire (an article
+                // inserted later is not in force yet, one renumbered fires
+                // under its number in this version), but the same safeguards
+                // go missing as above, so the skip is recorded the same way.
                 let article = law
                     .find_article_by_number(&hook_entry.article_number)
                     .ok_or_else(|| {
@@ -4061,14 +4095,19 @@ impl LawExecutionService {
             // Filter parameters: only pass parameters declared by the hook article (least privilege)
             let mut hook_params = Self::filter_parameters_for_article(hook_article, parameters);
             // A parameter of type `decision` that the host does not hand the
-            // hook by name is the decision the hook fires on (RFC-059).
-            if let Some(besluit) = host_decision(law, article, parameters, res_ctx) {
-                for p in hook_article.get_parameters() {
-                    if p.param_type == crate::types::ParameterType::Decision
-                        && !parameters.contains_key(&p.name)
-                    {
-                        hook_params.insert(p.name.clone(), besluit.clone());
-                    }
+            // hook by name is the decision the hook fires on (RFC-059), or
+            // null when the caller did not say on which submission it is
+            // taken: no decision, rather than one not passed.
+            let on_decision = hook_article
+                .get_hooks()
+                .is_some_and(|hooks| hooks.iter().any(|h| h.applies_to.legal_character.is_some()));
+            let besluit = host_decision(law, article, parameters, res_ctx).unwrap_or(Value::Null);
+            for p in hook_article.get_parameters() {
+                if on_decision
+                    && p.param_type == crate::types::ParameterType::Decision
+                    && !parameters.contains_key(&p.name)
+                {
+                    hook_params.insert(p.name.clone(), besluit.clone());
                 }
             }
 
@@ -4138,6 +4177,12 @@ impl LawExecutionService {
                         hook_point: hook_point_str.to_string(),
                     },
                 };
+                if output_sources.contains_key(&name) && hook_outputs.get(&name) == Some(&value) {
+                    // Two hooks that give the same value under one name agree,
+                    // as Awb 3:45 and 6:23 both name the appeal against a
+                    // decision on an objection (RFC-059): no priority needed.
+                    continue;
+                }
                 if let Some(existing_law) = output_sources.get(&name) {
                     // Conflict: two hooks produce same output.
                     // Resolve via lex superior / lex posterior.
@@ -12683,6 +12728,121 @@ articles:
         );
     }
 
+    /// A hook that a later version of its regelwerk no longer declares still
+    /// fires on a date its own version is in force on, and not after.
+    #[test]
+    fn a_hook_dropped_by_a_later_version_fires_while_its_version_is_in_force() {
+        let deciding = r#"
+$id: hook_versions_deciding_law
+regulatory_layer: WET
+publication_date: '2020-01-01'
+valid_from: '2020-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let version = |from: &str, hook: &str| {
+            format!(
+                r#"
+$id: hook_versions_hook_law
+regulatory_layer: WET
+publication_date: '{from}'
+valid_from: '{from}'
+articles:
+  - number: '1'
+    text: Een eis.
+    machine_readable:
+{hook}      execution:
+        output: [{{name: vermeld, type: boolean}}]
+        actions: [{{output: vermeld, value: true}}]
+"#
+            )
+        };
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        service
+            .load_law(&version(
+                "2021-01-01",
+                "      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]\n",
+            ))
+            .unwrap();
+        service.load_law(&version("2026-01-01", "")).unwrap();
+        let on = |date: &str| {
+            service
+                .evaluate_law(
+                    "hook_versions_deciding_law",
+                    &["toegekend"],
+                    BTreeMap::new(),
+                    date,
+                )
+                .unwrap()
+                .outputs
+                .contains_key("vermeld")
+        };
+        assert!(on("2025-06-01"));
+        assert!(!on("2026-06-01"));
+    }
+
+    /// Two hooks of one regelwerk that give the same output agree when the
+    /// values are equal; with different values the priority rule still has
+    /// no winner and the execution fails.
+    #[test]
+    fn two_hooks_giving_one_output_agree_on_an_equal_value() {
+        let law = |second: &str| {
+            format!(
+                r#"
+$id: hook_same_output_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {{legal_character: BESCHIKKING}}
+        output: [{{name: toegekend, type: boolean}}]
+        actions: [{{output: toegekend, value: true}}]
+  - number: '2'
+    text: Eerste eis.
+    machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {{legal_character: BESCHIKKING}}}}]
+      execution:
+        output: [{{name: vermelden, type: string}}]
+        actions: [{{output: vermelden, value: BEROEP}}]
+  - number: '3'
+    text: Tweede eis.
+    machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {{legal_character: BESCHIKKING}}}}]
+      execution:
+        output: [{{name: vermelden, type: string}}]
+        actions: [{{output: vermelden, value: {second}}}]
+"#
+            )
+        };
+        let run = |second: &str| {
+            let mut service = LawExecutionService::new();
+            service.load_law(&law(second)).unwrap();
+            service.evaluate_law(
+                "hook_same_output_law",
+                &["toegekend"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+        };
+        let agreed = run("BEROEP").unwrap();
+        assert_eq!(
+            agreed.outputs.get("vermelden"),
+            Some(&Value::String("BEROEP".into()))
+        );
+        assert!(run("BEZWAAR").is_err());
+    }
+
     /// A hook narrowed to the decision of one article (`applies_to.basis`,
     /// schema v0.8.27) fires on that article's decision and not on another
     /// of the same legal character.
@@ -15076,8 +15236,7 @@ articles:
             vec![(
                 "3",
                 "the version of wet_motiveringsplicht in force on this date (valid_from \
-                 2024-01-01) has no article 3; article 5 of that version declares a hook \
-                 that fires at the same point on this decision"
+                 2024-01-01) has no article 3"
             )]
         );
     }
@@ -15179,9 +15338,10 @@ articles:
         service.load_law(register).unwrap();
         service.load_law(&vereisten("2024-01-01", "5")).unwrap();
         service.load_law(&vereisten("2027-01-01", "3")).unwrap();
+        // The hooks index spans the versions, so article 5 of the version
+        // in force fires itself and is no hint here (RFC-059).
         let reason = "the version of wet_aanvraagvereisten in force on this date \
-                      (valid_from 2024-01-01) has no article 3; article 5 of that version \
-                      declares a hook that fires at the same point on this submission";
+                      (valid_from 2024-01-01) has no article 3";
         let recorded = |result: &ArticleResult| {
             result
                 .declarations_not_in_force
