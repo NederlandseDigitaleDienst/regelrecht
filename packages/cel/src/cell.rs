@@ -2028,6 +2028,8 @@ impl Cell {
             // the stages read the policy in force on `on`, as for `decide`.
             let value = match input.source {
                 Source::Cell => Some(serde_json::Value::String(on.to_string())),
+                // An earlier stage gives it anew.
+                Source::Stage => None,
                 _ => given_fields
                     .get(name)
                     .or_else(|| given_findings.get(name))
@@ -2453,6 +2455,8 @@ fn asked(
                 }
             },
             Source::Cell => Some(serde_json::Value::String(on.to_string())),
+            // An earlier stage gives it ([`run_stages`]).
+            Source::Stage => None,
         };
         if let Some(value) = value {
             fields.insert(name.clone(), value);
@@ -2477,7 +2481,18 @@ fn run_stages(
 ) -> Result<BTreeMap<String, serde_json::Value>> {
     let date = on.to_string();
     let mut outputs = BTreeMap::new();
+    let mut parameters = parameters;
     for stage in &shape.stages {
+        // A date this stage requires that an earlier stage gave, such as the
+        // day of announcement (Awb 3:41): the stage runs with that value,
+        // and the record keeps it among its fields.
+        for input in shape.inputs.iter().filter(|i| i.source == Source::Stage) {
+            let name = &input.field.name;
+            if let Some(value) = outputs.get(name) {
+                parameters.insert(name.clone(), stored::from_stored(value)?);
+                fields.insert(name.clone(), value.clone());
+            }
+        }
         // Every stage computes the decision's outputs, so a hook at a later
         // stage can read them; they are the same at each.
         let call = answerers.call(findings.clone());
@@ -2725,6 +2740,7 @@ fn check_decision_supplied(
             Source::Supplied => None,
             Source::Application => Some("the application".to_string()),
             Source::Cell => Some("the cell: it is the day of the decision".to_string()),
+            Source::Stage => Some("an earlier stage of the decision".to_string()),
         };
         if let Some(from) = from {
             return Err(refused(format!(

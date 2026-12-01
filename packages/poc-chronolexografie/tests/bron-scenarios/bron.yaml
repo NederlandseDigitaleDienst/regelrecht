@@ -7,5 +7,6 @@ repo_root: ../..
 directories:
   regulation/nl/wet/algemene_wet_bestuursrecht: corpus/regulation/nl/wet/algemene_wet_bestuursrecht
   regulation/nl/uitvoeringsbeleid/voorbeeld_bron_subsidie: tests/bron-voorbeeld/regulation/nl/uitvoeringsbeleid/voorbeeld_bron_subsidie
+  regulation/nl/uitvoeringsbeleid/voorbeeld_bekendmaking_subsidie: tests/bron-voorbeeld/regulation/nl/uitvoeringsbeleid/voorbeeld_bekendmaking_subsidie
   cells/voorbeeld_autoriteit: tests/bron-voorbeeld/cells/voorbeeld_autoriteit
   casussen: tests/bron-scenarios/casussen

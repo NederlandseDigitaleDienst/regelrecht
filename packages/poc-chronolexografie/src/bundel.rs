@@ -1388,8 +1388,51 @@ articles:
             );
             assert_ne!(tekst, bron.bestanden[casus]);
             bron.bestanden.insert(casus.into(), tekst);
+            // The policy on the day of announcement names the article that
+            // decides as its host (Awb 3:41, RFC-058).
+            let beleid = BEKENDMAKING_BELEID;
+            let tekst = bron.bestanden[beleid].replace(
+                "            law: voorbeeld_bron_subsidie\n            article: '1'",
+                "            law: voorbeeld_bron_subsidie\n            article: '2'",
+            );
+            assert_ne!(tekst, bron.bestanden[beleid]);
+            bron.bestanden.insert(beleid.into(), tekst);
         }
         bron
+    }
+
+    /// Where the test source holds its policy on the day of announcement.
+    const BEKENDMAKING_BELEID: &str =
+        "regulation/nl/uitvoeringsbeleid/voorbeeld_bekendmaking_subsidie/2026-01-01.yaml";
+
+    /// The day of announcement is what the executor's policy says (Awb 3:41),
+    /// not the day of the decision: the period to object runs from the day
+    /// after it (Awb 6:8).
+    #[test]
+    fn the_period_runs_from_the_day_of_announcement_the_policy_sets() {
+        let mut bron = voorbeeld();
+        let tekst = bron.bestanden[BEKENDMAKING_BELEID].replace(
+            "            value: $besluit_datum",
+            "            value:\n              operation: DATE_ADD\n              date: $besluit_datum\n              days: 3",
+        );
+        assert_ne!(tekst, bron.bestanden[BEKENDMAKING_BELEID]);
+        bron.bestanden.insert(BEKENDMAKING_BELEID.into(), tekst);
+        let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+        let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
+        let outputs = speel(&mut spel, "voorbeeld_subsidie");
+        // The case decides on 21 October 2026; the policy announces three days later.
+        assert_eq!(
+            outputs["bekendmaking_datum"],
+            serde_json::json!("2026-10-24")
+        );
+        assert_eq!(
+            outputs["termijn_startdatum"],
+            serde_json::json!("2026-10-25")
+        );
+        assert_eq!(
+            outputs["termijn_einddatum"],
+            serde_json::json!("2026-12-05")
+        );
     }
 
     #[test]

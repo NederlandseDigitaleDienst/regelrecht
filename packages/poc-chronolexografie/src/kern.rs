@@ -978,6 +978,7 @@ fn besluit_vorm(
                     Source::Application => "aanvraag",
                     Source::Supplied => "bestuursorgaan",
                     Source::Cell => "cel",
+                    Source::Stage => "fase",
                 },
             })
         })
@@ -5717,6 +5718,7 @@ mod tests {
             ids,
             [
                 "algemene_wet_bestuursrecht",
+                "fictief_beleid_bekendmaking_obs_de_klimop",
                 "fictief_beleid_schooljaar_obs_de_klimop",
                 "fictief_beleid_schooljaargrenzen_obs_de_klimop",
                 ROOSTER,
@@ -5758,6 +5760,7 @@ mod tests {
             [
                 "algemene_wet_bestuursrecht",
                 "beleid_bedrijfsparkeervergunning_gemeente_wilgendaal",
+                "beleid_bekendmaking_gemeente_wilgendaal",
                 "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal",
                 "beleid_geneeskundig_advies_gemeente_wilgendaal",
                 "beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal",
@@ -5792,6 +5795,7 @@ mod tests {
             [
                 "algemene_wet_bestuursrecht",
                 "beleid_bedrijfsparkeervergunning_gemeente_wilgendaal",
+                "beleid_bekendmaking_gemeente_wilgendaal",
                 "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal",
                 "beleid_geneeskundig_advies_gemeente_wilgendaal",
                 "beleid_handelsregister_kamer_van_koophandel",
@@ -5839,6 +5843,7 @@ mod tests {
                 "algemene_wet_inkomensafhankelijke_regelingen",
                 "algemene_wet_inzake_rijksbelastingen",
                 "beleid_zorgtoeslag_dienst_toeslagen",
+                "fictief_beleid_bekendmaking_dienst_toeslagen",
                 "fictief_beleid_uitbetaling_voorschot_dienst_toeslagen",
                 "reductie_uitbetaling_voorschot",
                 "regeling_standaardpremie",

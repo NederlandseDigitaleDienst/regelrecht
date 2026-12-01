@@ -17,10 +17,10 @@ url: https://wetten.overheid.nl/BWBR0005537/2026-01-01
 # zijn sindsdien niet gewijzigd. Een artikel dat hier maar ten dele staat,
 # zegt bij het artikel welke leden zijn weggelaten.
 #
-# Nieuw in deze versie zijn de haken die zeggen wat een besluit bij zijn
+# Nieuw in deze versie zijn de hooks die zeggen wat een besluit bij zijn
 # bekendmaking vermeldt (de artikelen 3:45, 3:47 en 10:10, naast 3:46) en de
 # tekst van de artikelen over de weg waarlangs een bericht gaat (2:8, 2:10 en
-# 3:41). De berichtlaag van de RegelHet verwijst naar die uitvoer (RFC-059).
+# 3:41). De berichtlaag van de RegelHet verwijst naar die `output` (RFC-059).
 
 procedure:
   - id: beschikking
@@ -117,8 +117,46 @@ articles:
       als voorzien in het eerste lid, geschiedt zij op een andere geschikte
       wijze.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:41
-    # Niet uitvoerbaar gemodelleerd. De berichtlaag noemt dit artikel bij het
-    # kanaal papier: de bekendmaking door toezending.
+    machine_readable:
+      # Lid 1: de bekendmaking geschiedt door toezending of uitreiking aan de
+      # belanghebbenden. Op welke dag het bestuursorgaan het besluit toezendt
+      # of uitreikt, zegt het artikel niet: dat doet het bestuursorgaan, en
+      # het legt in zijn uitvoeringsbeleid vast wanneer. Eigen keuze: die dag
+      # is een open begrip van dit artikel (`dag_van_bekendmaking`), dat het
+      # uitvoeringsbeleid van de uitvoerder vult voor de besluiten van zijn
+      # artikelen (`implements` met `host`, RFC-058). Het is geen delegatie
+      # door de wetgever; daarom geen `delegation_type`. Zonder zo'n beleid
+      # heeft het begrip geen waarde en neemt de cel het besluit niet: de cel
+      # kiest de dag van bekendmaking niet zelf.
+      #
+      # De hook vuurt na het besluit (stage `BESLUIT`, `post_actions`), zodat
+      # de `output` `bekendmaking_datum` er is voordat de cel de stage
+      # `BEKENDMAKING` draait; die stage vraagt dezelfde datum (de procedure
+      # hierboven), en de cel neemt haar uit deze `output`. Artikel 6:8 telt
+      # de termijn vanaf die dag. Lid 2 (een andere geschikte wijze) is niet
+      # gemodelleerd. De berichtlaag noemt dit artikel ook bij het kanaal
+      # papier: de bekendmaking door toezending.
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+      open_terms:
+        - id: dag_van_bekendmaking
+          type: date
+          required: true
+          description: >-
+            De dag waarop het bestuursorgaan het besluit toezendt of uitreikt
+            aan de belanghebbenden (lid 1), zoals zijn uitvoeringsbeleid die
+            voor het besluit vastlegt.
+      execution:
+        output:
+          - name: bekendmaking_datum
+            type: date
+            description: De dag waarop het besluit is bekendgemaakt (lid 1).
+        actions:
+          - output: bekendmaking_datum
+            value: $dag_van_bekendmaking
 
   - number: '3:45'
     text: |-
@@ -130,23 +168,24 @@ articles:
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:45
     machine_readable:
       # Lid 1 eist de vermelding alleen "indien" bezwaar of beroep openstaat.
-      # Of dat zo is, kan deze haak niet lezen: het staat in het artikel
+      # Of dat zo is, kan deze hook niet lezen: het staat in het artikel
       # waaronder bezwaar of beroep wordt ingesteld (7:11 en 8:70, met artikel
-      # 7:1, eerste lid, onder a), niet in het besluit waarop de haak vuurt
-      # (RFC-059). De uitvoer zegt daarom wat het artikel eist als er een
+      # 7:1, eerste lid, onder a), niet in het besluit waarop de hook vuurt
+      # (RFC-059). De `output` zegt daarom wat het artikel eist als er een
       # rechtsmiddel openstaat, en de berichtlaag bindt de eis aan die
       # voorwaarde (`als: rechtsmiddel_open`). Wat lid 2 vraagt (door wie,
       # binnen welke termijn, bij welk orgaan) geeft de server bij elk
       # rechtsmiddel dat openstaat.
       #
-      # Eigen keuze: de haak vuurt op de beschikking, zoals artikel 3:46. Het
+      # Eigen keuze: de hook vuurt op de beschikking, zoals artikel 3:46. Het
       # artikel gaat over elk besluit; een ander besluit is niet gemodelleerd.
-      # De haak vuurt bij het besluit en niet bij de bekendmaking, zoals 3:46.
+      # De hook vuurt bij de bekendmaking (stage `BEKENDMAKING`), want daar
+      # spreekt het artikel van.
       hooks:
         - hook_point: pre_actions
           applies_to:
             legal_character: BESCHIKKING
-            stage: BESLUIT
+            stage: BEKENDMAKING
       execution:
         output:
           - name: bezwaar_of_beroep_vermelden_indien_open
@@ -187,16 +226,16 @@ articles:
     machine_readable:
       # Lid 1: de motivering wordt bij de bekendmaking vermeld. Lid 2: het
       # wettelijk voorschrift waarop het besluit berust "zo mogelijk"; dat
-      # voorbehoud staat in de naam van de uitvoer, zodat zij niet leest als
+      # voorbehoud staat in de naam van de `output`, zodat zij niet leest als
       # een eis zonder uitzondering. Lid 3 en 4 (spoed) zijn niet gemodelleerd:
-      # de uitvoer van lid 1 houdt geen rekening met uitstel van een week.
-      # Eigen keuze, als bij 3:45: de haak vuurt op de beschikking, bij het
-      # besluit.
+      # de `output` van lid 1 houdt geen rekening met uitstel van een week.
+      # Eigen keuze, als bij 3:45: de hook vuurt op de beschikking, bij de
+      # bekendmaking.
       hooks:
         - hook_point: pre_actions
           applies_to:
             legal_character: BESCHIKKING
-            stage: BESLUIT
+            stage: BEKENDMAKING
       execution:
         output:
           - name: motivering_vermelden
@@ -220,9 +259,9 @@ articles:
       beschikking kan krijgen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel4:2
     machine_readable:
-      # Lid 1: wat elke aanvraag ten minste bevat. Het artikel haakt op elke
+      # Lid 1: wat elke aanvraag ten minste bevat. Het artikel is een hook op elke
       # aanvraag (RFC-045). Afdeling 4.1.1 gaat over de aanvraag om een
-      # beschikking; dat onderscheid kent een haak nog niet, dus een aanvraag
+      # beschikking; dat onderscheid kent een hook nog niet, dus een aanvraag
       # om een ander besluit krijgt dit artikel nu ook. Lid 2 hangt af van de
       # beslissing op de aanvraag en is niet gemodelleerd.
       hooks:
@@ -321,7 +360,7 @@ articles:
         actions:
           # Lid 2, voor een aanvraag waarvoor geen wettelijk voorschrift een
           # beslistermijn bepaalt (lid 1). Een wet met een eigen termijn gaat
-          # voor; daarvoor is geen haak nodig maar een override. Een mededeling
+          # voor; daarvoor is geen hook nodig maar een override. Een mededeling
           # als bedoeld in artikel 4:14, derde lid, is niet gemodelleerd.
           # Telling als bij artikel 6:8: de dag van ontvangst telt niet mee.
           # Verlenging door de Algemene termijnenwet (weekend, feestdag) is
@@ -364,7 +403,7 @@ articles:
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel6:5
     machine_readable:
       # Lid 1, voor het bezwaarschrift en voor het beroepschrift bij de
-      # bestuursrechter: het artikel haakt op elk bezwaar en elk beroep. Lid 2
+      # bestuursrechter: het artikel is een hook op elk bezwaar en elk beroep. Lid 2
       # ("zo mogelijk" een afschrift van het besluit) stelt geen eis, en de
       # vertaling (lid 3) is niet gemodelleerd. Wat volgt als het bezwaar- of
       # beroepschrift niet voldoet, regelt artikel 6:6; dat is niet
@@ -750,7 +789,7 @@ articles:
         # Lid 1: de heroverweging vindt plaats "op grondslag van" het bezwaar.
         # Dit artikel brengt twee dingen voort, zoals artikel 13a van de
         # Leerplichtwet 1969 de aanvraag en het besluit erop (RFC-045 §1
-        # en §7). Het bezwaar, waar de Awb op haakt (6:5, 6:9, 7:10), met
+        # en §7). Het bezwaar, waarop de Awb hooks heeft (6:5, 6:9, 7:10), met
         # het bestreden besluit. En de beslissing op het bezwaar, een besluit
         # dat de procedure van de Awb volgt, met de uitvoer die daarbij hoort.
         # Eigen keuze: de beslissing op bezwaar tegen een beschikking is zelf
@@ -924,7 +963,7 @@ articles:
       van de beslissing overeenkomstig het tweede lid heeft plaatsgevonden.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel7:12
     # Niet apart gemodelleerd. De beslissing op het bezwaar is een beschikking
-    # (zie 7:11), dus artikel 3:46 haakt er al op en geeft motivering_vereist.
+    # (zie 7:11), dus de hook van artikel 3:46 vuurt er al op en geeft motivering_vereist.
     # Lid 2 tot en met 4 (bekendmaking en mededeling) zijn niet gemodelleerd.
 
   - number: '8:1'
@@ -1006,7 +1045,7 @@ articles:
             rechtsbeginsel geschonden wordt geoordeeld.
       execution:
         # Dit artikel brengt twee dingen voort, zoals artikel 7:11 (RFC-045 §1
-        # en §7). Het beroep, waar de Awb op haakt (6:5, 6:9), met het
+        # en §7). Het beroep, waarop de Awb hooks heeft (6:5, 6:9), met het
         # bestreden besluit. En de uitspraak erop, met wat zij inhoudt. De
         # uitspraak is geen besluit: een orgaan dat met rechtspraak is
         # belast, is geen bestuursorgaan (artikel 1:1, tweede lid, onder c).
@@ -1043,7 +1082,7 @@ articles:
         input:
           # Wat artikel 8:72 aan een gegrondverklaring verbindt. Eigen keuze:
           # de uitspraak neemt het over, zodat het deel is van de uitspraak
-          # en niet van een haak, die buiten de uitkomst van het besluit
+          # en niet van een hook, die buiten de uitkomst van het besluit
           # valt (RFC-045 §1). Alleen gelezen bij een gegrond beroep: dat is
           # waar artikel 8:72 van toepassing is ("indien de bestuursrechter
           # het beroep gegrond verklaart").
@@ -1781,16 +1820,16 @@ articles:
       # Het artikel eist alleen bij een besluit in mandaat dat het vermeldt
       # namens welk bestuursorgaan het is genomen. Een ondertekening eist het
       # niet. Of het bestuursorgaan in mandaat besluit, zegt de tekstlaag van
-      # de uitvoerder, niet het besluit waarop de haak vuurt; de uitvoer zegt
+      # de uitvoerder, niet het besluit waarop de hook vuurt; de `output` zegt
       # daarom wat het artikel bij een mandaat eist, en de berichtlaag bindt
       # de eis aan die voorwaarde (`als: in_mandaat`).
-      # Eigen keuze, als bij 3:45: de haak vuurt op de beschikking, bij het
-      # besluit.
+      # Eigen keuze, als bij 3:45: de hook vuurt op de beschikking, bij de
+      # bekendmaking.
       hooks:
         - hook_point: pre_actions
           applies_to:
             legal_character: BESCHIKKING
-            stage: BESLUIT
+            stage: BEKENDMAKING
       execution:
         output:
           - name: mandaatgever_vermelden_indien_mandaat

@@ -17,6 +17,7 @@ corpus:
   - regulation/nl/gemeentelijke_verordening/groningen/verordening_individuele_inkomenstoeslag_participatiewet
   - regulation/nl/beleidsregel/groningen/beleidsregels_individuele_inkomenstoeslag_participatiewet
   - regulation/nl/uitvoeringsbeleid/beleid_iit_gemeente_groningen
+  - regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_groningen
 # De uitvoer die zegt of het besluit het gevraagde toewijst.
 uitkomst: individuele_inkomenstoeslag_verleend
 titel: Individuele inkomenstoeslag

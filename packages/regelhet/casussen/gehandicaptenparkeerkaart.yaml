@@ -20,6 +20,7 @@ corpus:
   - regulation/nl/uitvoeringsbeleid/beleid_bedrijfsparkeervergunning_gemeente_wilgendaal
   - regulation/nl/uitvoeringsbeleid/beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal
   - regulation/nl/uitvoeringsbeleid/beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
+  - regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal
 # De uitvoer die zegt of het besluit het gevraagde toewijst.
 uitkomst: gehandicaptenparkeerkaart_verstrekt
 titel: Gehandicaptenparkeerkaart

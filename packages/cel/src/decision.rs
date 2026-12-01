@@ -12,7 +12,12 @@
 //!    parameter of its moment, such as the receipt (Awb 4:13);
 //! 2. what the deciding authority supplies, such as a parameter of a hook the
 //!    application does not hold;
-//! 3. the day of the decision, for a date the stage requires.
+//! 3. for a date a later stage requires, what an earlier stage gave by that
+//!    name, such as the day of announcement that a hook gives from the
+//!    executor's policy (Awb 3:41); otherwise the day of the decision.
+//!
+//! The cell takes no day of announcement of its own where the law gives
+//! one: a decision whose earlier stage gives no such day is not taken.
 //!
 //! An open term is no input. A policy that fills it (`implements`) is the
 //! engine's to run, and its value is the term's (RFC-048 §2). A term that
@@ -40,9 +45,30 @@ use crate::shape::{self, Field, add_field, article_on};
 /// (Awb 1:3) and the announcement without which it has no effect (Awb 3:40);
 /// for the judgment of an administrative court the judgment (Awb 8:70) and
 /// the copy that the clerk makes available to the parties (Awb 8:79, RFC-053).
-/// The cell announces or sends the decision on the day it takes it: that is
-/// its assumption, not the law's.
+/// A date the first stage requires is the day of the decision. A date a
+/// later stage requires is what an earlier stage gave under that name
+/// ([`Source::Stage`]), where one of its hooks gives it, such as the day of
+/// announcement from the executor's policy (Awb 3:41). Only where no
+/// earlier stage gives it, the cell takes the day of the decision: an
+/// assumption of the cell, not of the law, that a rulework without such a
+/// hook leaves to it.
 pub const STAGES: [[&str; 2]; 2] = [["BESLUIT", "BEKENDMAKING"], ["UITSPRAAK", "TOEZENDING"]];
+
+/// The names of the outputs the hooks of `stage` give, in the law in force
+/// on `day`.
+fn hook_outputs(
+    service: &LawExecutionService,
+    stage: &ProcedureStage,
+    day: NaiveDate,
+) -> Vec<String> {
+    stage
+        .articles
+        .iter()
+        .filter(|part| part.hook_point.is_some())
+        .filter_map(|part| article_on(service, &part.law_id, &part.article_number, day))
+        .flat_map(|article| article.get_outputs().iter().map(|o| o.name.clone()))
+        .collect()
+}
 
 /// Where the cell takes the value of a parameter of a decision from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +80,9 @@ pub enum Source {
     Supplied,
     /// The cell: the day of the decision.
     Cell,
+    /// An earlier stage of the decision: the output of that name a hook of
+    /// it gave, such as the day of announcement (Awb 3:41).
+    Stage,
 }
 
 /// A parameter of the decision, with where the cell takes it from.
@@ -248,6 +277,9 @@ fn derive_shape(
 
     let mut fields: Vec<Field> = Vec::new();
     let mut sources: HashMap<String, Source> = HashMap::new();
+    // What the hooks of the stages run so far give: a later stage takes a
+    // date it requires from these when one of them has that name.
+    let mut given_before: Vec<String> = Vec::new();
     for stage in &stages {
         for part in &stage.articles {
             let declared_by = format!("{}#{}", part.law_id, part.article_number);
@@ -290,10 +322,17 @@ fn derive_shape(
                 columns: None,
             };
             add_field(&mut fields, field, &reference)?;
-            // A date the stage requires is the day of the decision, also
-            // where a hook asks it as a parameter (Awb 6:8).
-            sources.insert(req.name.clone(), Source::Cell);
+            // A date the stage requires is what an earlier stage gave by
+            // that name, else the day of the decision, also where a hook
+            // asks it as a parameter (Awb 6:8).
+            let source = if given_before.contains(&req.name) {
+                Source::Stage
+            } else {
+                Source::Cell
+            };
+            sources.insert(req.name.clone(), source);
         }
+        given_before.extend(hook_outputs(service, stage, day));
     }
     // For no instance in particular: the cell does not pass its identity to
     // the law, so a policy scoped by `gemeente_code` is not found (an open

@@ -8,6 +8,7 @@ cel: voorbeeld_loket
 artikel: voorbeeld_inschrijving#1
 corpus:
   - regulation/nl/uitvoeringsbeleid/voorbeeld_inschrijving
+  - regulation/nl/uitvoeringsbeleid/voorbeeld_bekendmaking_inschrijving
   - regulation/nl/uitvoeringsbeleid/voorbeeld_register
   - regulation/nl/wet/algemene_wet_bestuursrecht
 uitkomst: ingeschreven

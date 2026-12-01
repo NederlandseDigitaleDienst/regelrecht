@@ -20,7 +20,7 @@ fn the_decision_takes_the_application_and_the_cell_and_the_policy_says_what_the_
             ("eerste_verlofdag", &Source::Application),
             ("laatste_verlofdag", &Source::Application),
             ("besluit_datum", &Source::Cell),
-            ("bekendmaking_datum", &Source::Cell),
+            ("bekendmaking_datum", &Source::Stage),
         ]
     );
     // The school's policy fills the first school day, and binds two

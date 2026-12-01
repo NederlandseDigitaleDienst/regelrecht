@@ -144,6 +144,8 @@ fn service() -> LawExecutionService {
         format!("regulation/nl/amvb/{LAW}"),
         "regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart".to_string(),
         common::poc("regulation/nl/wet/algemene_wet_bestuursrecht"),
+        // The day of announcement comes from the municipality's policy (Awb 3:41).
+        common::poc("regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal"),
         format!("regulation/nl/uitvoeringsbeleid/{POLICY}"),
         // The reductions of the municipality and of the GGD, each with its
         // cell (RFC-048).

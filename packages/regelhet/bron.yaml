@@ -16,7 +16,7 @@ ui_spec: packages/regelhet/ui_spec.yaml
 # de gemeente daarvoor (BERICHTEN.md).
 berichten: packages/regelhet/berichten.yaml
 berichtteksten: packages/regelhet/berichtteksten.yaml
-# Wat de wet van elk deel van een bericht eist, als verwijzing naar een haak
+# Wat de wet van elk deel van een bericht eist, als verwijzing naar een hook
 # in het regelwerk (awb_berichtlaag.yaml).
 berichtlaag: packages/regelhet/awb_berichtlaag.yaml
 directories:
@@ -30,6 +30,7 @@ directories:
   regulation/nl/uitvoeringsbeleid/beleid_bedrijfsparkeervergunning_gemeente_wilgendaal: packages/poc-chronolexografie/corpus/regulation/nl/uitvoeringsbeleid/beleid_bedrijfsparkeervergunning_gemeente_wilgendaal
   regulation/nl/uitvoeringsbeleid/beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal: packages/poc-chronolexografie/corpus/regulation/nl/uitvoeringsbeleid/beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal
   regulation/nl/uitvoeringsbeleid/beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal: packages/poc-chronolexografie/corpus/regulation/nl/uitvoeringsbeleid/beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
+  regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal: packages/poc-chronolexografie/corpus/regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal
   cells/gemeente_wilgendaal: packages/poc-chronolexografie/corpus/cells/gemeente_wilgendaal
   cells/ggd_wilgendaal: packages/poc-chronolexografie/corpus/cells/ggd_wilgendaal
   cells/rechtbank_wilgendaal: packages/poc-chronolexografie/corpus/cells/rechtbank_wilgendaal

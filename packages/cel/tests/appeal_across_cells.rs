@@ -58,6 +58,10 @@ fn service() -> LawExecutionService {
     let laws = [
         format!("regulation/nl/wet/{LAW}"),
         common::poc("regulation/nl/wet/algemene_wet_bestuursrecht"),
+        // The day of announcement comes from the school's policy (Awb 3:41).
+        common::poc(
+            "casussen/vakantieverlof/regulation/nl/uitvoeringsbeleid/fictief_beleid_bekendmaking_obs_de_klimop",
+        ),
         format!("regulation/nl/uitvoeringsbeleid/{POLICY}"),
         format!("regulation/nl/uitvoeringsbeleid/{SCHOOL_YEAR}"),
         format!("regulation/nl/uitvoeringsbeleid/{LEAVE_POLICY}"),

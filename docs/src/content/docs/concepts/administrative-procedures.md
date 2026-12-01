@@ -48,11 +48,30 @@ A procedure has stages ([RFC-008](/rfcs/rfc-008)). When the engine runs an artic
 | Stage | What runs |
 |---|---|
 | AANVRAAG, BEZWAAR, BEROEP | The hooks on that kind of submission: Awb 4:2 and 4:13 on an application, 6:5 and 6:9 on an objection and an appeal, and 7:10 on an objection. The decision computes no output yet |
-| BESLUIT | The decision, with Awb 3:46 and 6:7 |
-| BEKENDMAKING | Awb 6:8: the decision is made known and the objection period starts |
+| BESLUIT | The decision, with Awb 3:46 and 6:7, and Awb 3:41, which gives the day the decision is made known |
+| BEKENDMAKING | The decision is made known on that day: Awb 6:8 starts the objection period from it, and 3:45, 3:47 and 10:10 say what the announcement states |
 | UITSPRAAK, TOEZENDING | In the procedure `beroep`: the judgment on an appeal, and sending a copy of it to the parties (Awb 8:79) |
 
 Without a procedure, as in a scenario or the editor, every hook fires at once.
+
+### The day a decision is made known
+
+Awb 3:41 says how a decision is made known (by sending or handing it to those concerned), not on which day. The day is the executor's: an open term of 3:41 (`dag_van_bekendmaking`), which the executor's policy fills for the decisions of its own articles, each named as the `host` of the filling ([RFC-058](/rfcs/rfc-058)). The Wilgendaal policy says a decision is made known on the day it is taken:
+
+```yaml
+# beleid_bekendmaking_gemeente_wilgendaal, article 1
+implements:
+  - law: algemene_wet_bestuursrecht
+    article: '3:41'
+    open_term: dag_van_bekendmaking
+    host: {law: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article: '49'}
+execution:
+  parameters: [{name: besluit_datum, type: date, required: false}]
+  output: [{name: dag_van_bekendmaking, type: date}]
+  actions: [{output: dag_van_bekendmaking, value: $besluit_datum}]
+```
+
+The hook on 3:41 fires at stage `BESLUIT` and gives `bekendmaking_datum`. The cell runs stage `BEKENDMAKING` with that date: a date a later stage requires comes from what an earlier stage gave by that name. Without such a policy the term has no value and the cell refuses the decision; it does not pick the day itself. A rulework without the hook, such as the Awb of 2021 in the chronolexography corpus, still leaves the day to the cell.
 
 ## What the decision needs
 

@@ -6,6 +6,7 @@ cel: voorbeeld_vergunningloket
 artikel: voorbeeld_vergunning_inlogstap#1
 corpus:
   - regulation/nl/uitvoeringsbeleid/voorbeeld_vergunning_inlogstap
+  - regulation/nl/uitvoeringsbeleid/voorbeeld_bekendmaking_vergunning
   - regulation/nl/uitvoeringsbeleid/voorbeeld_register_erkende_dienst
   - regulation/nl/wet/wet_digitale_overheid
   - regulation/nl/wet/algemene_wet_bestuursrecht
