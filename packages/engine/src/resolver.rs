@@ -94,7 +94,7 @@ impl SelectionReason {
 /// What kind of declaration an index offered.
 ///
 /// The three share a shape: the indexes hold what the versions of each law
-/// declare (the implements index, the newest version), while execution
+/// declare, while execution
 /// selects the version in force on the reference date. What the index offers
 /// can therefore be a law that has no version to select for this date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -125,10 +125,8 @@ impl DeclarationKind {
 /// that date, or the version it selected does not carry the indexed article.
 /// The hooks and overrides indexes span the versions, so an article another
 /// version has leaves the reference pointing at nothing on this date, which
-/// is the calendar at work. The implements index is built from the newest
-/// version, so a renumbering does the same there, and that one is a
-/// limitation of the undated index rather than a regulation out of force: the
-/// reason then names the article that carries the declaration instead.
+/// is the calendar at work. The implements index spans the versions as well,
+/// so a renumbered filling leaves its other number pointing at nothing.
 ///
 /// Where the regulation is not in force, skipping it is right: it does not
 /// apply. But the skip is invisible in the outcome — the general rule computes a value,
@@ -179,11 +177,10 @@ impl DeclarationNotInForce {
 ///
 /// The indexes span versions other than the one in force, so this is what an
 /// article inserted by a later version looks like on an earlier date: the
-/// calendar at work. In the implements index, built from the newest version,
-/// a renumbering looks the same, and that one is a limitation of that undated
-/// index rather than a regulation out of force. The reason then names
-/// the article of this version that carries an equivalent declaration
-/// (`redeclares`), so the skip cannot pass for a rule that does not exist yet.
+/// calendar at work. The reason names the article of this version that
+/// carries an equivalent declaration the index does not offer
+/// (`redeclares`), so the skip cannot pass for a rule that does not exist
+/// yet.
 /// `what` names that declaration ("an override of the same output"). A caller
 /// leaves out of `redeclares` the articles the index itself offers, since
 /// those were tried on their own and are no renumbering. The check compares
@@ -1335,20 +1332,10 @@ impl RuleResolver {
                         law,
                         &entry.article_number,
                         "an implementation of the same open term",
-                        |candidate| {
-                            let offered = offer.entries.iter().any(|e| {
-                                e.implementer.law_id == entry.law_id
-                                    && e.implementer.article_number == candidate.number
-                            });
-                            !offered
-                                && candidate.get_implements().is_some_and(|decls| {
-                                    decls.iter().any(|d| {
-                                        d.law == law_id
-                                            && d.article == article
-                                            && d.open_term == open_term_id
-                                    })
-                                })
-                        },
+                        // The index offers every version's fillings, so an
+                        // equivalent article of this version is offered
+                        // itself; there is nothing to point at.
+                        |_| false,
                     ),
                 });
             }
@@ -1357,11 +1344,23 @@ impl RuleResolver {
 
         let declarations = Self::declared_hosts(term, art);
         if declarations.is_empty() {
-            tracing::debug!(
-                candidate = %entry.law_id,
-                article = %entry.article_number,
-                "Skipping: the version in force on the reference date fills this term not at all"
-            );
+            // Another version fills the term and this one does not: the
+            // filling is not in force on this date. Said, so the default that
+            // follows does not pass for a term nobody ever filled.
+            if indexed_here {
+                lookup.not_in_force.push(DeclarationNotInForce {
+                    kind: DeclarationKind::Implementation,
+                    law_id: entry.law_id.clone(),
+                    article: entry.article_number.clone(),
+                    subject,
+                    reason: format!(
+                        "the version of {} in force on this date (valid_from {}) declares \
+                         no filling of this term; another version does",
+                        law.id,
+                        law.valid_from.as_deref().unwrap_or("none")
+                    ),
+                });
+            }
             return Ok(None);
         }
         let names_the_host = declarations.iter().flatten().any(names_the_firing);
@@ -2068,6 +2067,9 @@ impl RuleResolver {
                 }
             }
         }
+        // Overlapping versions of the overrider report the same target once.
+        errors.sort();
+        errors.dedup();
         errors
     }
 }
@@ -2127,12 +2129,11 @@ fn is_internal_reference(valid_from: &str) -> bool {
     valid_from.starts_with('#') && valid_from.len() > 1
 }
 
-/// Push `item` unless `items` already holds it: an index entry that two
-/// versions declare alike is filed once.
 /// Each version of `versions` (sorted newest-first) with the dates it is in
 /// force from and until, both inclusive; `None` is unbounded. A version ends
-/// the day before the next one starts, or on its `valid_to`. An unreadable
-/// date counts as unbounded: `load_law` refuses a malformed one.
+/// the day before the next one starts, or on its `valid_to`. A version whose
+/// start is a `#`-reference (RFC-001) is left out: the engine never selects
+/// it for a date (`select_in`), so it is in force on none.
 fn version_windows(
     versions: &[ArticleBasedLaw],
 ) -> Vec<(&ArticleBasedLaw, Option<NaiveDate>, Option<NaiveDate>)> {
@@ -2140,6 +2141,9 @@ fn version_windows(
     let mut windows = Vec::new();
     let mut next_start: Option<NaiveDate> = None;
     for law in versions {
+        if law.valid_from.as_deref().is_some_and(is_internal_reference) {
+            continue;
+        }
         let from = start(law);
         let by_next = next_start.and_then(|d| d.pred_opt());
         let by_valid_to = law.valid_to.as_deref().and_then(|d| parse_date(d).ok());
@@ -2166,6 +2170,8 @@ fn overlaps(
     starts_before_end(a_from, b_until) && starts_before_end(b_from, a_until)
 }
 
+/// Push `item` unless `items` already holds it: an index entry that two
+/// versions declare alike is filed once.
 fn push_once<T: PartialEq>(items: &mut Vec<T>, item: T) {
     if !items.contains(&item) {
         items.push(item);
@@ -5516,6 +5522,35 @@ articles:
     }
 
     #[test]
+    fn an_override_is_checked_only_for_the_versions_that_declare_it() {
+        // The target's version of 2020 carries only the objection term, the
+        // one of 2026 both. The overriding law overrides the objection term
+        // until 2025 and the decision term from 2026: each is checked against
+        // the target versions in force while the version declaring it is.
+        let mut resolver = RuleResolver::new();
+        resolver
+            .load_from_yaml(&override_target_version("2020-01-01", true))
+            .unwrap();
+        let both = override_target_version("2026-01-01", true).replace(
+            "          - name: bezwaartermijn_weken\n            type: number\n",
+            "          - name: bezwaartermijn_weken\n            type: number\n          \
+             - name: beslistermijn_weken\n            type: number\n",
+        );
+        assert!(both.contains("beslistermijn_weken"));
+        resolver.load_from_yaml(&both).unwrap();
+        resolver
+            .load_from_yaml(&overrider_version("2020-01-01", None))
+            .unwrap();
+        resolver
+            .load_from_yaml(
+                &overrider_version("2026-01-01", None)
+                    .replace("bezwaartermijn_weken", "beslistermijn_weken"),
+            )
+            .unwrap();
+        assert_eq!(resolver.validate_override_targets(), Vec::<String>::new());
+    }
+
+    #[test]
     fn an_override_with_no_target_version_in_force_while_it_is_is_reported() {
         let mut resolver = RuleResolver::new();
         resolver
@@ -5620,6 +5655,37 @@ articles:
         let regeling = ("regeling_afstand".to_string(), "4".to_string());
         assert_eq!(fillings_on(&resolver, "2025-06-01"), [regeling]);
         assert_eq!(fillings_on(&resolver, "2027-06-01"), []);
+        // The filling that is not in force on the later date is recorded,
+        // so the default that follows does not pass for an unfilled term.
+        let wet = resolver.get_law("wet_met_open_term").unwrap();
+        let term = wet
+            .find_article_by_number("2")
+            .unwrap()
+            .get_open_terms()
+            .unwrap()[0]
+            .clone();
+        let lookup = resolver
+            .find_implementations(
+                "wet_met_open_term",
+                "2",
+                &term,
+                NaiveDate::from_ymd_opt(2027, 6, 1),
+                &HashMap::new(),
+            )
+            .unwrap();
+        let recorded: Vec<(&str, &str)> = lookup
+            .not_in_force
+            .iter()
+            .map(|d| (d.law_id.as_str(), d.article.as_str()))
+            .collect();
+        assert_eq!(recorded, [("regeling_afstand", "4")]);
+        assert!(
+            lookup.not_in_force[0]
+                .reason
+                .contains("declares no filling of this term"),
+            "{}",
+            lookup.not_in_force[0].reason
+        );
     }
 
     #[test]

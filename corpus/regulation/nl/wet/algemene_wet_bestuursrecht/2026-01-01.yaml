@@ -95,7 +95,7 @@ preamble:
     verstaan, gelijk Wij goedvinden en verstaan bij deze:
   url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#ArtikelAanhef
 articles:
-  - number: 1:1
+  - number: '1:1'
     text: |-
       1 Onder bestuursorgaan wordt verstaan:
 
@@ -165,7 +165,7 @@ articles:
       - id: ref5
         bwb_id: BWBR0001947
         artikel: '3'
-  - number: 1:2
+  - number: '1:2'
     text: >-
       1 Onder belanghebbende wordt verstaan: degene wiens belang rechtstreeks bij een besluit is betrokken.
 
@@ -176,7 +176,7 @@ articles:
       3 Ten aanzien van rechtspersonen worden als hun belangen mede beschouwd de algemene en collectieve belangen die zij
       krachtens hun doelstellingen en blijkens hun feitelijke werkzaamheden in het bijzonder behartigen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel12
-  - number: 1:3
+  - number: '1:3'
     text: >-
       1 Onder besluit wordt verstaan: een schriftelijke beslissing van een bestuursorgaan, inhoudende een
       publiekrechtelijke rechtshandeling.
@@ -193,7 +193,7 @@ articles:
       verbindend voorschrift, omtrent de afweging van belangen, de vaststelling van feiten of de uitleg van wettelijke
       voorschriften bij het gebruik van een bevoegdheid van een bestuursorgaan.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel13
-  - number: 1:4
+  - number: '1:4'
     text: |-
       1 Onder bestuursrechter wordt verstaan: een onafhankelijk, bij de wet ingesteld orgaan dat met bestuursrechtspraak
       is belast.
@@ -218,7 +218,7 @@ articles:
       - id: ref3
         bwb_id: BWBR0004581
         hoofdstuk: VIII
-  - number: 1:5
+  - number: '1:5'
     text: >-
       1 Onder het maken van bezwaar wordt verstaan: het gebruik maken van de ingevolge een wettelijk voorschrift
       bestaande bevoegdheid, voorziening tegen een besluit te vragen bij het bestuursorgaan dat het besluit heeft
@@ -233,7 +233,7 @@ articles:
       3 Onder het instellen van beroep wordt verstaan: het instellen van administratief beroep, dan wel van beroep bij
       een bestuursrechter.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel15
-  - number: 1:6
+  - number: '1:6'
     text: |-
       De [hoofdstukken 2 tot en met 8][ref1] en [10][ref2] van deze wet zijn niet van toepassing op:
 
@@ -269,7 +269,7 @@ articles:
         bwb_id: BWBR0004788
       - id: ref5
         bwb_id: BWBR0012410
-  - number: 1:7
+  - number: '1:7'
     text: >-
       1 Indien door een bestuursorgaan ingevolge enig wettelijk voorschrift advies moet worden gevraagd of extern overleg
       moet worden gevoerd inzake een besluit alvorens een zodanig besluit kan worden genomen, geldt dat voorschrift
@@ -279,7 +279,7 @@ articles:
 
       2 Het eerste lid is niet van toepassing op het horen van de Raad van State.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel17
-  - number: 1:8
+  - number: '1:8'
     text: |-
       1 Indien door een bestuursorgaan ingevolge enig wettelijk voorschrift van het ontwerp van een besluit kennis moet
       worden gegeven alvorens een zodanig besluit kan worden genomen, geldt dat voorschrift niet indien het voorgenomen
@@ -302,10 +302,10 @@ articles:
       - id: ref1
         bwb_id: BWBR0003245
         artikel: '21.6'
-  - number: 1:9
+  - number: '1:9'
     text: Deze titel is van overeenkomstige toepassing op voorstellen van wet.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel19
-  - number: 2:1
+  - number: '2:1'
     text: >-
       1 Een bestuursorgaan draagt zorg voor passende ondersteuning bij het verkeer met dat bestuursorgaan.
 
@@ -316,7 +316,7 @@ articles:
 
       3 Het bestuursorgaan kan van een gemachtigde een schriftelijke machtiging verlangen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel21
-  - number: 2:2
+  - number: '2:2'
     text: >-
       1 Het bestuursorgaan kan bijstand of vertegenwoordiging door een persoon tegen wie ernstige bezwaren bestaan,
       weigeren.
@@ -328,7 +328,7 @@ articles:
 
       3 Het eerste lid is niet van toepassing ten aanzien van advocaten.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel22
-  - number: 2:3
+  - number: '2:3'
     text: >-
       1 Het bestuursorgaan zendt een bericht tot behandeling waarvan kennelijk een ander bestuursorgaan bevoegd is,
       onverwijld door naar dat orgaan, onder gelijktijdige mededeling daarvan aan de afzender.
@@ -342,7 +342,7 @@ articles:
       bericht, gelet op de wijze waarop het is verzonden, zonder nadere bewerking kan afleiden aan wie het bericht moet
       worden door- of teruggezonden.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel23
-  - number: 2:4
+  - number: '2:4'
     text: >-
       1 Het bestuursorgaan vervult zijn taak zonder vooringenomenheid.
 
@@ -350,7 +350,7 @@ articles:
       2 Het bestuursorgaan waakt ertegen dat tot het bestuursorgaan behorende of daarvoor werkzame personen die een
       persoonlijk belang bij een besluit hebben, de besluitvorming beïnvloeden.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel24
-  - number: 2:5
+  - number: '2:5'
     text: >-
       1 Een ieder die is betrokken bij de uitvoering van de taak van een bestuursorgaan en daarbij de beschikking krijgt
       over gegevens waarvan hij het vertrouwelijke karakter kent of redelijkerwijs moet vermoeden, en voor wie niet reeds
@@ -363,7 +363,7 @@ articles:
       een bestuursorgaan worden betrokken bij de uitvoering van zijn taak, en op instellingen en daartoe behorende of
       daarvoor werkzame personen die een bij of krachtens de wet toegekende taak uitoefenen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel25
-  - number: 2:6
+  - number: '2:6'
     text: >-
       1 Bestuursorganen en onder hun verantwoordelijkheid werkzame personen gebruiken de Nederlandse taal, tenzij bij
       wettelijk voorschrift anders is bepaald.
@@ -372,7 +372,7 @@ articles:
       2 In afwijking van het eerste lid kan een andere taal worden gebruikt indien het gebruik daarvan doelmatiger is en
       de belangen van derden daardoor niet onevenredig worden geschaad.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel26
-  - number: 2:7
+  - number: '2:7'
     text: >-
       1 In het verkeer met een bestuursorgaan kan een bericht langs elektronische weg worden verzonden, tenzij een
       vormvoorschrift zich daartegen verzet.
@@ -381,7 +381,7 @@ articles:
       2 In het verkeer met een bestuursorgaan wordt het gebruik van de elektronische weg niet voorgeschreven voor een
       bericht dat tot een of meer geadresseerden is gericht.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel27
-  - number: 2:8
+  - number: '2:8'
     text: >-
       Een bestuursorgaan kan een bericht dat tot een of meer geadresseerden is gericht, slechts elektronisch verzenden
       voor zover de geadresseerde uitdrukkelijk kenbaar heeft gemaakt dat hij langs deze weg voldoende bereikbaar is.
@@ -411,12 +411,12 @@ articles:
               operation: EQUALS
               subject: $elektronisch_bereikbaar_kenbaar_gemaakt
               value: true
-  - number: 2:9
+  - number: '2:9'
     text: >-
       Indien een bestuursorgaan een bericht elektronisch verzendt, geschiedt dit op een voldoende betrouwbare en
       vertrouwelijke manier, gelet op de aard en de inhoud van het bericht en het doel waarvoor het wordt gebruikt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel29
-  - number: 2:10
+  - number: '2:10'
     text: |-
       1 Indien een bestuursorgaan een bericht elektronisch verzendt door het bericht te plaatsen in een systeem voor
       gegevensverwerking waarin de geadresseerde toegang heeft tot het bericht, wordt aan de geadresseerde binnen 48
@@ -437,7 +437,7 @@ articles:
       - id: ref1
         bwb_id: BWBR0048156
         artikel: '5'
-  - number: 2:11
+  - number: '2:11'
     text: |-
       1 Indien een bestuursorgaan een elektronisch bericht niet met succes kan bezorgen bij de geadresseerde, wordt het
       bericht nogmaals of op een andere wijze verzonden.
@@ -460,12 +460,12 @@ articles:
         hoofdstuk: '2'
         paragraaf: 2.3.2
         afdeling: '2.3'
-  - number: 2:12
+  - number: '2:12'
     text: >-
       Een door een bestuursorgaan verzonden elektronisch bericht wordt gewijzigd of ingetrokken door de verzending van
       een nieuw bericht waarin de wijziging of intrekking wordt vermeld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel212
-  - number: 2:13
+  - number: '2:13'
     text: >-
       1 Een ieder kan een bericht dat deel uitmaakt van een procedure over een besluit of een klacht of een ander
       krachtens wettelijk voorschrift voorgeschreven bericht elektronisch aan een bestuursorgaan zenden.
@@ -484,7 +484,7 @@ articles:
       het eerste lid niet van toepassing is op in die tijdelijke regeling aangewezen berichten aan in die tijdelijke
       regeling aangewezen bestuursorganen voor een in die tijdelijke regeling bepaalde periode.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel213
-  - number: 2:14
+  - number: '2:14'
     text: |-
       Een ander bericht dan een bericht als bedoeld in [artikel 2:13, eerste lid][ref1], kan elektronisch aan een
       bestuursorgaan worden verzonden voor zover het bestuursorgaan kenbaar heeft gemaakt dat deze weg is geopend. Het
@@ -500,7 +500,7 @@ articles:
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
-  - number: 2:15
+  - number: '2:15'
     text: >-
       1 Een bestuursorgaan kan elektronisch verschafte gegevens en bescheiden weigeren voor zover de aanvaarding daarvan
       tot een onevenredige belasting voor het bestuursorgaan zou leiden.
@@ -513,7 +513,7 @@ articles:
 
       3 Het bestuursorgaan deelt een weigering op grond van dit artikel zo spoedig mogelijk aan de afzender mee.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel215
-  - number: 2:16
+  - number: '2:16'
     text: |-
       1 Indien een bericht als bedoeld in [artikel 2:13, eerste lid][ref1], niet is verzonden op de voor dat bericht
       aangewezen wijze, kan een bestuursorgaan ermee volstaan de afzender te wijzen op de juiste wijze van verzending,
@@ -546,7 +546,7 @@ articles:
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
-  - number: 2:17
+  - number: '2:17'
     text: |-
       1 Een bestuursorgaan bevestigt de ontvangst van een elektronisch bericht als bedoeld in
       [artikel 2:13, eerste lid][ref1], dat is verzonden overeenkomstig het tweede lid van dat artikel en met
@@ -579,7 +579,7 @@ articles:
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
-  - number: 2:18
+  - number: '2:18'
     text: >-
       1 Aan het vereiste van ondertekening is voldaan door een elektronische handtekening, indien de methode die daarbij
       voor ondertekening is gebruikt, voldoende betrouwbaar is, gelet op de aard en inhoud van het elektronische bericht
@@ -593,7 +593,7 @@ articles:
       gesteld, tenzij het gaat om een geavanceerde elektronische handtekening als bedoeld in artikel 3, onder 11, of een
       gekwalificeerde elektronische handtekening als bedoeld in artikel 3, onder 12, van die verordening.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel218
-  - number: 2:19
+  - number: '2:19'
     text: |-
       Als tijdstip waarop een bericht door een bestuursorgaan elektronisch is verzonden, geldt:
 
@@ -614,13 +614,13 @@ articles:
       - id: ref1
         bwb_id: BWBR0048156
         artikel: '5'
-  - number: 2:20
+  - number: '2:20'
     text: >-
       Als tijdstip waarop een bericht door een bestuursorgaan elektronisch is ontvangen, geldt het tijdstip waarop het
       bericht zijn systeem voor gegevensverwerking of een ander daartoe aangewezen systeem heeft bereikt of het tijdstip
       waarop het bericht op andere wijze elektronisch toegankelijk wordt voor het bestuursorgaan.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel220
-  - number: 2:21
+  - number: '2:21'
     text: |-
       1 Het bestuursorgaan kan een wettelijke termijn voor de indiening van een bericht verlengen wegens een verminderde
       elektronische bereikbaarheid van het bestuursorgaan.
@@ -649,7 +649,7 @@ articles:
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
-  - number: 2:22
+  - number: '2:22'
     text: |-
       1 Indien een kennisgeving als bedoeld in [artikel 2:10][ref1] niet is verzonden, wordt de overschrijding van een
       termijn die is aangevangen met de verzending van het bericht waarop deze kennisgeving betrekking heeft, niet aan de
@@ -676,7 +676,7 @@ articles:
         hoofdstuk: '2'
         paragraaf: 2.3.2
         afdeling: '2.3'
-  - number: 2:23
+  - number: '2:23'
     text: |-
       Indien de indiening van een bericht als bedoeld in [artikel 2:13, eerste lid][ref1], aan een termijn is gebonden en
       de verzender redelijkerwijs kon menen dat hij het bericht kon indienen zoals hij heeft gedaan, wordt deze termijn
@@ -700,7 +700,7 @@ articles:
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
-  - number: 2:24
+  - number: '2:24'
     text: |-
       Indien een bericht met toepassing van [artikel 2:16, eerste lid, onder a][ref1], wordt behandeld, vangt een
       bij wettelijk voorschrift bepaalde behandeltermijn aan op het tijdstip van interne doorgeleiding, mits het
@@ -717,7 +717,7 @@ articles:
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
-  - number: 2:25
+  - number: '2:25'
     text: >-
       Indien het bestuursorgaan gebruikmaakt van een systeem voor gegevensverwerking waarin de geadresseerde toegang
       heeft tot het bericht, rust op het bestuursorgaan de bewijslast inzake de ontvangst van aan het bestuursorgaan
@@ -725,7 +725,7 @@ articles:
       kennisneming van deze berichten door de geadresseerde. De afzender of de geadresseerde wordt desgevraagd afschrift
       van deze gegevens verstrekt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel225
-  - number: 2:26
+  - number: '2:26'
     text: >-
       1 Bij algemene maatregel van bestuur kan tijdelijk worden afgeweken van het bepaalde bij of krachtens deze
       afdeling, voor zover dat nodig is wegens nieuwe technische ontwikkelingen. Indien daarbij wordt afgeweken van in
@@ -745,7 +745,7 @@ articles:
       ontwikkelingen in relatie tot elektronisch bestuurlijk verkeer, alsmede een standpunt inzake de voortzetting anders
       dan bij algemene maatregel van bestuur.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel226
-  - number: 2:27
+  - number: '2:27'
     text: |-
       Bij regeling van Onze Minister van Binnenlandse Zaken en Koninkrijksrelaties kunnen regels worden gesteld over
       het bewaren en vernietigen van berichten die zijn verzonden via een voorziening voor elektronisch berichtenverkeer
@@ -759,7 +759,7 @@ articles:
       - id: ref1
         bwb_id: BWBR0048156
         artikel: '5'
-  - number: 3:1
+  - number: '3:1'
     text: |-
       1 Op besluiten, inhoudende algemeen verbindende voorschriften:
 
@@ -793,17 +793,17 @@ articles:
         bwb_id: BWBR0005537
         hoofdstuk: '3'
         afdeling: '3.2'
-  - number: 3:2
+  - number: '3:2'
     text: >-
       Bij de voorbereiding van een besluit vergaart het bestuursorgaan de nodige kennis omtrent de relevante feiten en de
       af te wegen belangen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel32
-  - number: 3:3
+  - number: '3:3'
     text: >-
       Het bestuursorgaan gebruikt de bevoegdheid tot het nemen van een besluit niet voor een ander doel dan waarvoor die
       bevoegdheid is verleend.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel33
-  - number: 3:4
+  - number: '3:4'
     text: >-
       1 Het bestuursorgaan weegt de rechtstreeks bij het besluit betrokken belangen af, voor zover niet uit een wettelijk
       voorschrift of uit de aard van de uit te oefenen bevoegdheid een beperking voortvloeit.
@@ -812,7 +812,7 @@ articles:
       2 De voor een of meer belanghebbenden nadelige gevolgen van een besluit mogen niet onevenredig zijn in verhouding
       tot de met het besluit te dienen doelen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel34
-  - number: 3:5
+  - number: '3:5'
     text: >-
       1 In deze afdeling wordt verstaan onder adviseur: een persoon of college, bij of krachtens wettelijk
       voorschrift belast met het adviseren inzake door een bestuursorgaan te nemen besluiten en niet werkzaam onder
@@ -821,7 +821,7 @@ articles:
 
       2 Deze afdeling is niet van toepassing op het horen van de Raad van State.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel35
-  - number: 3:6
+  - number: '3:6'
     text: >-
       1 Indien aan de adviseur niet reeds bij wettelijk voorschrift een termijn is gesteld, kan het bestuursorgaan
       aangeven binnen welke termijn een advies wordt verwacht. Deze termijn mag niet zodanig kort zijn, dat de adviseur
@@ -831,7 +831,7 @@ articles:
       2 Indien het advies niet tijdig wordt uitgebracht staat het enkele ontbreken daarvan niet in de weg aan het nemen
       van het besluit.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel36
-  - number: 3:7
+  - number: '3:7'
     text: |-
       1 Het bestuursorgaan waaraan advies wordt uitgebracht, stelt aan de adviseur, al dan niet op verzoek, de gegevens
       ter beschikking die nodig zijn voor een goede vervulling van diens taak.
@@ -845,10 +845,10 @@ articles:
       - id: ref1
         bwb_id: BWBR0045754
         artikel: '5.1'
-  - number: 3:8
+  - number: '3:8'
     text: In of bij het besluit wordt de adviseur vermeld die advies heeft uitgebracht.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel38
-  - number: 3:9
+  - number: '3:9'
     text: >-
       Indien een besluit berust op een onderzoek naar feiten en gedragingen dat door een adviseur is verricht, dient het
       bestuursorgaan zich ervan te vergewissen dat dit onderzoek op zorgvuldige wijze heeft plaatsgevonden.
@@ -856,7 +856,7 @@ articles:
   - number: 3:9a
     text: Deze afdeling is van overeenkomstige toepassing op voorstellen van wet.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel39a
-  - number: 3:10
+  - number: '3:10'
     text: |-
       1 Deze afdeling is van toepassing op de voorbereiding van besluiten indien dat bij wettelijk voorschrift of bij
       besluit van het bestuursorgaan is bepaald.
@@ -885,7 +885,7 @@ articles:
         hoofdstuk: '4'
         paragraaf: 4.1.3.3
         afdeling: 4.1.3
-  - number: 3:11
+  - number: '3:11'
     text: |-
       1 Het bestuursorgaan legt het ontwerp van het te nemen besluit, met de daarop betrekking hebbende stukken die
       redelijkerwijs nodig zijn voor een beoordeling van het ontwerp, ter inzage, met uitzondering van stukken waarvoor
@@ -914,7 +914,7 @@ articles:
         artikel: 3:16
         hoofdstuk: '3'
         afdeling: '3.4'
-  - number: 3:12
+  - number: '3:12'
     text: |-
       1 Voorafgaand aan de terinzagelegging geeft het bestuursorgaan in het in [artikel 12 van de Bekendmakingswet][ref1]
       voor het bestuursorgaan aangewezen publicatieblad op de in dat artikel bepaalde wijze kennis van het ontwerp.
@@ -941,7 +941,7 @@ articles:
         artikel: 3:18
         hoofdstuk: '3'
         afdeling: '3.4'
-  - number: 3:13
+  - number: '3:13'
     text: |-
       1 Indien het besluit tot een of meer belanghebbenden zal zijn gericht, zendt het bestuursorgaan voorafgaand aan de
       terinzagelegging het ontwerp toe aan hen, onder wie begrepen de aanvrager.
@@ -957,7 +957,7 @@ articles:
         artikel: 3:12
         hoofdstuk: '3'
         afdeling: '3.4'
-  - number: 3:14
+  - number: '3:14'
     text: |-
       1 Het bestuursorgaan vult de ter inzage gelegde stukken aan met nieuwe relevante stukken en gegevens.
 
@@ -972,7 +972,7 @@ articles:
         artikel: 3:11
         hoofdstuk: '3'
         afdeling: '3.4'
-  - number: 3:15
+  - number: '3:15'
     text: >-
       1 Belanghebbenden kunnen bij het bestuursorgaan naar keuze schriftelijk of mondeling hun zienswijze over het
       ontwerp naar voren brengen.
@@ -990,7 +990,7 @@ articles:
       wie het te wijzigen of in te trekken besluit is gericht zo nodig in de gelegenheid te reageren op de naar voren
       gebrachte zienswijzen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel315
-  - number: 3:16
+  - number: '3:16'
     text: |-
       1 De termijn voor het naar voren brengen van zienswijzen en het uitbrengen van adviezen als bedoeld in
       [afdeling 3.3][ref1], bedraagt zes weken, tenzij bij wettelijk voorschrift een langere termijn is bepaald.
@@ -1026,7 +1026,7 @@ articles:
         artikel: 6:15
         hoofdstuk: '6'
         afdeling: '6.2'
-  - number: 3:17
+  - number: '3:17'
     text: |-
       Van hetgeen overeenkomstig [artikel 3:15][ref1] mondeling naar voren is gebracht, wordt een verslag gemaakt.
 
@@ -1039,7 +1039,7 @@ articles:
         artikel: 3:15
         hoofdstuk: '3'
         afdeling: '3.4'
-  - number: 3:18
+  - number: '3:18'
     text: |-
       1 Indien het een besluit op aanvraag betreft, neemt het bestuursorgaan het besluit zo spoedig mogelijk, doch
       uiterlijk zes maanden na ontvangst van de aanvraag.
@@ -1071,7 +1071,7 @@ articles:
         artikel: 3:12
         hoofdstuk: '3'
         afdeling: '3.4'
-  - number: 3:19
+  - number: '3:19'
     text: >-
       1 Indien er sprake is van besluiten die nodig zijn om een bepaalde activiteit te mogen verrichten of besluiten
       die strekken tot het vaststellen van een financiële aanspraak met het oog op die activiteit, bevordert het
@@ -1087,7 +1087,7 @@ articles:
 
       b. krachtens welk wettelijk voorschrift het besluit wordt genomen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel319
-  - number: 3:20
+  - number: '3:20'
     text: >-
       Deze afdeling is van toepassing op besluiten ten aanzien waarvan dat is bepaald:
 
@@ -1097,7 +1097,7 @@ articles:
 
       b. bij besluit van de tot het nemen van die besluiten bevoegde bestuursorganen (coördinatiebesluit).
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel320
-  - number: 3:21
+  - number: '3:21'
     text: |-
       1 Bij of krachtens het wettelijk voorschrift, bedoeld in [artikel 3:20, onderdeel a][ref1], of in het
       coördinatiebesluit wordt een coördinerend bestuursorgaan aangewezen.
@@ -1120,7 +1120,7 @@ articles:
         artikel: 3:20
         hoofdstuk: '3'
         afdeling: '3.5'
-  - number: 3:22
+  - number: '3:22'
     text: >-
       1 Het coördinerend bestuursorgaan bevordert een doelmatige en samenhangende voorbereiding van besluiten, waarbij
       de bestuursorganen bij de beoordeling van de aanvragen in ieder geval rekening houden met de onderlinge samenhang
@@ -1129,7 +1129,7 @@ articles:
 
       2 De bevoegde bestuursorganen verlenen de medewerking die voor het welslagen van de coördinatie nodig is.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel322
-  - number: 3:23
+  - number: '3:23'
     text: >-
       1 De besluiten worden zoveel mogelijk gelijktijdig aangevraagd bij het coördinerend bestuursorgaan, met dien
       verstande dat de laatste aanvraag niet later wordt ingediend dan zes weken na ontvangst van de eerste aanvraag. Het
@@ -1154,7 +1154,7 @@ articles:
       dat door het coördinerend bestuursorgaan is genomen. De aanvraag kan mede namens een van de andere betrokken
       bestuursorganen worden ingediend.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel323
-  - number: 3:24
+  - number: '3:24'
     text: |-
       Onverminderd [artikel 3:23, vierde lid][ref1], vangt de termijn voor het nemen van de besluiten, bedoeld in artikel
       3:23, eerste lid, aan met ingang van de dag waarop de laatste aanvraag is ontvangen.
@@ -1168,7 +1168,7 @@ articles:
         artikel: 3:23
         hoofdstuk: '3'
         afdeling: '3.5'
-  - number: 3:25
+  - number: '3:25'
     text: |-
       1 Indien op de voorbereiding van een van de besluiten [afdeling 3.4][ref1] van toepassing is, is die afdeling van
       toepassing op alle besluiten, met inachtneming van het volgende:
@@ -1251,7 +1251,7 @@ articles:
         bwb_id: BWBR0005537
         hoofdstuk: '3'
         afdeling: '3.4'
-  - number: 3:26
+  - number: '3:26'
     text: |-
       1 De bevoegde bestuursorganen zenden de door hen genomen besluiten zo spoedig mogelijk toe aan het coördinerend
       bestuursorgaan.
@@ -1267,7 +1267,7 @@ articles:
         bwb_id: BWBR0005537
         hoofdstuk: '3'
         afdeling: '3.4'
-  - number: 3:27
+  - number: '3:27'
     text: |-
       1 Indien tegen een van de besluiten bezwaar kan worden gemaakt of administratief beroep kan worden ingesteld,
       geschiedt dit in afwijking van [artikel 6:4][ref1] door het indienen van het bezwaar- of beroepschrift bij het
@@ -1313,12 +1313,12 @@ articles:
         artikel: 7:1a
         hoofdstuk: '7'
         afdeling: '7.1'
-  - number: 3:28
+  - number: '3:28'
     text: >-
       Voor de mogelijkheid van beroep bij de bestuursrechter worden besluiten die zijn voorbereid met toepassing van deze
       afdeling aangemerkt als één besluit.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel328
-  - number: 3:29
+  - number: '3:29'
     text: |-
       1 Tenzij het tweede lid van toepassing is, staat tegen besluiten die zijn voorbereid met toepassing van deze
       afdeling beroep open bij de rechtbank binnen het rechtsgebied waar het coördinerend bestuursorgaan zijn zetel
@@ -1361,10 +1361,10 @@ articles:
         artikel: 8:13
         hoofdstuk: '8'
         afdeling: 8.1.3
-  - number: 3:40
+  - number: '3:40'
     text: Een besluit treedt niet in werking voordat het is bekendgemaakt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel340
-  - number: 3:41
+  - number: '3:41'
     text: >-
       1 De bekendmaking van besluiten die tot een of meer belanghebbenden zijn gericht, geschiedt door toezending of
       uitreiking aan hen, onder wie begrepen de aanvrager.
@@ -1435,7 +1435,7 @@ articles:
             value: $dag_van_bekendmaking
           - output: wijze_van_toezending
             value: $wijze_van_toezending
-  - number: 3:42
+  - number: '3:42'
     text: |-
       De bekendmaking van besluiten die niet tot een of meer belanghebbenden zijn gericht, geschiedt op de in de
       [artikelen 5][ref1] onderscheidenlijk [6 van de Bekendmakingswet][ref2] bepaalde wijze.
@@ -1451,7 +1451,7 @@ articles:
       - id: ref2
         bwb_id: BWBR0004287
         artikel: '6'
-  - number: 3:43
+  - number: '3:43'
     text: |-
       1 Tegelijkertijd met of zo spoedig mogelijk na de bekendmaking wordt van het besluit mededeling gedaan aan
       degenen die bij de voorbereiding ervan hun zienswijze naar voren hebben gebracht. Aan een adviseur als bedoeld in
@@ -1468,7 +1468,7 @@ articles:
         artikel: 3:5
         hoofdstuk: '3'
         afdeling: '3.3'
-  - number: 3:44
+  - number: '3:44'
     text: |-
       1 Indien bij de voorbereiding van een besluit dat tot een of meer belanghebbenden is gericht toepassing is
       gegeven aan [afdeling 3.4][ref1], wordt kennisgegeven van de terinzagelegging van het besluit en van de op de zaak
@@ -1536,7 +1536,7 @@ articles:
         artikel: 3:43
         hoofdstuk: '3'
         afdeling: '3.6'
-  - number: 3:45
+  - number: '3:45'
     text: >-
       1 Indien tegen een besluit bezwaar kan worden gemaakt of beroep kan worden ingesteld, wordt daarvan bij de
       bekendmaking en bij de mededeling van het besluit melding gemaakt.
@@ -1657,7 +1657,7 @@ articles:
               default: null
           - output: termijn_einddatum
             value: $einde_termijn
-  - number: 3:46
+  - number: '3:46'
     text: Een besluit dient te berusten op een deugdelijke motivering.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel346
     machine_readable:
@@ -1673,7 +1673,7 @@ articles:
         actions:
           - output: motivering_vereist
             value: true
-  - number: 3:47
+  - number: '3:47'
     text: |-
       1 De motivering wordt vermeld bij de bekendmaking van het besluit.
 
@@ -1727,7 +1727,7 @@ articles:
             value: $besluit.basis
           - output: motivering_vermelden
             value: true
-  - number: 3:48
+  - number: '3:48'
     text: >-
       1 De vermelding van de motivering kan achterwege blijven indien redelijkerwijs kan worden aangenomen dat daaraan
       geen behoefte bestaat.
@@ -1736,22 +1736,22 @@ articles:
       2 Verzoekt een belanghebbende binnen een redelijke termijn om de motivering, dan wordt deze zo spoedig mogelijk
       verstrekt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel348
-  - number: 3:49
+  - number: '3:49'
     text: >-
       Ter motivering van een besluit of een onderdeel daarvan kan worden volstaan met een verwijzing naar een met het oog
       daarop uitgebracht advies, indien het advies zelf de motivering bevat en van het advies kennis is of wordt gegeven.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel349
-  - number: 3:50
+  - number: '3:50'
     text: >-
       Indien het bestuursorgaan een besluit neemt dat afwijkt van een met het oog daarop krachtens wettelijk voorschrift
       uitgebracht advies, wordt zulks met de redenen voor de afwijking in de motivering vermeld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel350
-  - number: 4:1
+  - number: '4:1'
     text: >-
       Tenzij bij wettelijk voorschrift anders is bepaald, wordt de aanvraag tot het geven van een beschikking
       schriftelijk ingediend bij het bestuursorgaan dat bevoegd is op de aanvraag te beslissen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel41
-  - number: 4:2
+  - number: '4:2'
     text: >-
       1 De aanvraag wordt ondertekend en bevat ten minste:
 
@@ -1826,7 +1826,7 @@ articles:
                   value: {operation: EQUALS, subject: $dagtekening, value: null}
                 - operation: NOT
                   value: {operation: EQUALS, subject: $gevraagde_beschikking, value: null}
-  - number: 4:3
+  - number: '4:3'
     text: >-
       1 De aanvrager kan weigeren gegevens en bescheiden te verschaffen voor zover het belang daarvan voor de beslissing
       van het bestuursorgaan niet opweegt tegen het belang van de eerbiediging van de persoonlijke levenssfeer, met
@@ -1837,7 +1837,7 @@ articles:
       2 Het eerste lid is niet van toepassing op bij wettelijk voorschrift aangewezen gegevens en bescheiden waarvan is
       bepaald dat deze dienen te worden overgelegd.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel43
-  - number: 4:4
+  - number: '4:4'
     text: >-
       1 Het bestuursorgaan dat bevoegd is op de aanvraag te beslissen, kan voor het indienen van aanvragen en het
       verstrekken van gegevens een formulier vaststellen, voor zover daarin niet is voorzien bij wettelijk voorschrift.
@@ -1846,7 +1846,7 @@ articles:
       2 In het formulier worden geen gegevens gevraagd die voor de te nemen beschikking niet noodzakelijk zijn, tenzij
       wordt vermeld dat de verstrekking van die gegevens niet verplicht is.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel44
-  - number: 4:5
+  - number: '4:5'
     text: |-
       1 Het bestuursorgaan kan besluiten de aanvraag niet te behandelen, indien:
 
@@ -1893,7 +1893,7 @@ articles:
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
-  - number: 4:6
+  - number: '4:6'
     text: |-
       1 Indien na een geheel of gedeeltelijk afwijzende beschikking een nieuwe aanvraag wordt gedaan, is de aanvrager
       gehouden nieuw gebleken feiten of veranderde omstandigheden te vermelden.
@@ -1911,7 +1911,7 @@ articles:
         artikel: 4:5
         hoofdstuk: '4'
         afdeling: 4.1.1
-  - number: 4:7
+  - number: '4:7'
     text: >-
       1 Voordat een bestuursorgaan een aanvraag tot het geven van een beschikking geheel of gedeeltelijk afwijst, stelt
       het de aanvrager in de gelegenheid zijn zienswijze naar voren te brengen indien:
@@ -1926,7 +1926,7 @@ articles:
       2 Het eerste lid geldt niet indien sprake is van een afwijking van de aanvraag die slechts van geringe betekenis
       voor de aanvrager kan zijn.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel47
-  - number: 4:8
+  - number: '4:8'
     text: >-
       1 Voordat een bestuursorgaan een beschikking geeft waartegen een belanghebbende die de beschikking niet heeft
       aangevraagd naar verwachting bedenkingen zal hebben, stelt het die belanghebbende in de gelegenheid zijn zienswijze
@@ -1942,7 +1942,7 @@ articles:
       2 Het eerste lid geldt niet indien de belanghebbende niet heeft voldaan aan een wettelijke verplichting gegevens
       te verstrekken.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel48
-  - number: 4:9
+  - number: '4:9'
     text: |-
       Bij toepassing van de [artikelen 4:7][ref1] en [4:8][ref2] kan de belanghebbende naar keuze schriftelijk of
       mondeling zijn zienswijze naar voren brengen.
@@ -1962,7 +1962,7 @@ articles:
         artikel: 4:8
         hoofdstuk: '4'
         afdeling: 4.1.2
-  - number: 4:11
+  - number: '4:11'
     text: |-
       Het bestuursorgaan kan toepassing van de [artikelen 4:7][ref1] en [4:8][ref2] achterwege laten voor zover:
 
@@ -1989,7 +1989,7 @@ articles:
         artikel: 4:8
         hoofdstuk: '4'
         afdeling: 4.1.2
-  - number: 4:12
+  - number: '4:12'
     text: |-
       1 Het bestuursorgaan kan toepassing van de [artikelen 4:7][ref1] en [4:8][ref2] voorts achterwege laten bij een
       beschikking die strekt tot het vaststellen van een financiële verplichting of aanspraak indien:
@@ -2039,7 +2039,7 @@ articles:
         artikel: 4:46
         hoofdstuk: '4'
         afdeling: 4.2.5
-  - number: 4:13
+  - number: '4:13'
     text: |-
       1 Een beschikking dient te worden gegeven binnen de bij wettelijk voorschrift bepaalde termijn of, bij het
       ontbreken van zulk een termijn, binnen een redelijke termijn na ontvangst van de aanvraag.
@@ -2130,7 +2130,7 @@ articles:
               operation: DATE_ADD
               date: $datum_ontvangst
               weeks: 8
-  - number: 4:14
+  - number: '4:14'
     text: >-
       1 Indien een beschikking niet binnen de bij wettelijk voorschrift bepaalde termijn kan worden gegeven, deelt
       het bestuursorgaan dit aan de aanvrager mede en noemt het daarbij een zo kort mogelijke termijn waarbinnen de
@@ -2145,7 +2145,7 @@ articles:
       weken kan worden gegeven, deelt het bestuursorgaan dit binnen deze termijn aan de aanvrager mede en noemt het
       daarbij een redelijke termijn binnen welke de beschikking wel tegemoet kan worden gezien.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel414
-  - number: 4:15
+  - number: '4:15'
     text: |-
       1 De termijn voor het geven van een beschikking wordt opgeschort met ingang van de dag na die waarop het
       bestuursorgaan:
@@ -2181,7 +2181,7 @@ articles:
         artikel: 4:5
         hoofdstuk: '4'
         afdeling: 4.1.1
-  - number: 4:17
+  - number: '4:17'
     text: |-
       1 Indien een beschikking op aanvraag niet tijdig wordt gegeven, verbeurt het bestuursorgaan aan de aanvrager een
       dwangsom voor elke dag dat het in gebreke is, doch voor ten hoogste 42 dagen. De [Algemene termijnenwet][ref1] is
@@ -2213,12 +2213,12 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0002448
-  - number: 4:18
+  - number: '4:18'
     text: >-
       Het bestuursorgaan stelt de verschuldigdheid en de hoogte van de dwangsom bij beschikking vast binnen twee weken na
       de laatste dag waarover de dwangsom verschuldigd was.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel418
-  - number: 4:19
+  - number: '4:19'
     text: >-
       1 Het bezwaar, beroep of hoger beroep tegen de beschikking op de aanvraag heeft mede betrekking op een beschikking
       tot vaststelling van de hoogte van de dwangsom, voor zover de belanghebbende deze beschikking betwist.
@@ -2234,7 +2234,7 @@ articles:
 
       4 Het eerste tot en met het derde lid zijn van overeenkomstige toepassing op een verzoek om voorlopige voorziening.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel419
-  - number: 4:20
+  - number: '4:20'
     text: |-
       Het bestuursorgaan kan onverschuldigd betaalde dwangsommen terugvorderen voor zover na de dag waarop de
       beschikking, bedoeld in [artikel 4:18][ref1] is vastgesteld, nog geen vijf jaren zijn verstreken.
@@ -2350,7 +2350,7 @@ articles:
       3 Het bestuursorgaan vergoedt de schade die door de wijziging of intrekking bedoeld in het eerste lid wordt
       veroorzaakt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel420f
-  - number: 4:21
+  - number: '4:21'
     text: |-
       1 Onder subsidie wordt verstaan: de aanspraak op financiële middelen, door een bestuursorgaan verstrekt met het oog
       op bepaalde activiteiten van de aanvrager, anders dan als betaling voor aan het bestuursorgaan geleverde goederen
@@ -2382,12 +2382,12 @@ articles:
         bwb_id: BWBR0017745
       - id: ref2
         bwb_id: BWBR0018450
-  - number: 4:22
+  - number: '4:22'
     text: >-
       Onder subsidieplafond wordt verstaan: het bedrag dat gedurende een bepaald tijdvak ten hoogste beschikbaar is voor
       de verstrekking van subsidies krachtens een bepaald wettelijk voorschrift.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel422
-  - number: 4:23
+  - number: '4:23'
     text: >-
       1 Een bestuursorgaan verstrekt slechts subsidie op grond van een wettelijk voorschrift dat regelt voor welke
       activiteiten subsidie kan worden verstrekt.
@@ -2420,13 +2420,13 @@ articles:
       4 Het bestuursorgaan publiceert jaarlijks een verslag van de verstrekking van subsidies met toepassing van het
       derde lid, onderdelen *a* en *d*.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel423
-  - number: 4:24
+  - number: '4:24'
     text: >-
       Indien een subsidie op een wettelijk voorschrift berust, wordt ten minste eenmaal in de vijf jaren een verslag
       gepubliceerd over de doeltreffendheid en de effecten van de subsidie in de praktijk, tenzij bij wettelijk
       voorschrift anders is bepaald.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel424
-  - number: 4:25
+  - number: '4:25'
     text: >-
       1 Een subsidieplafond kan slechts bij of krachtens wettelijk voorschrift worden vastgesteld.
 
@@ -2439,14 +2439,14 @@ articles:
       verstrekking wordt beslist, geldt de verplichting van het tweede lid slechts voor zover zij ook gold op het
       tijdstip, waarop de beslissing in eerste aanleg werd genomen of had moeten worden genomen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel425
-  - number: 4:26
+  - number: '4:26'
     text: >-
       1 Bij of krachtens wettelijk voorschrift wordt bepaald hoe het beschikbare bedrag wordt verdeeld.
 
 
       2 Bij de bekendmaking van het subsidieplafond wordt de wijze van verdeling vermeld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel426
-  - number: 4:27
+  - number: '4:27'
     text: >-
       1 Het subsidieplafond wordt bekendgemaakt voor de aanvang van het tijdvak waarvoor het is vastgesteld.
 
@@ -2454,7 +2454,7 @@ articles:
       2 Indien het subsidieplafond of een verlaging daarvan later wordt bekendgemaakt, heeft deze bekendmaking geen
       gevolgen voor voordien ingediende aanvragen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel427
-  - number: 4:28
+  - number: '4:28'
     text: |-
       [Artikel 4:27, tweede lid][ref1], is niet van toepassing, indien:
 
@@ -2475,20 +2475,20 @@ articles:
         artikel: 4:27
         hoofdstuk: '4'
         afdeling: 4.2.2
-  - number: 4:29
+  - number: '4:29'
     text: >-
       Tenzij bij wettelijk voorschrift anders is bepaald kan voorafgaand aan een subsidievaststelling een beschikking
       omtrent subsidieverlening worden gegeven, indien een aanvraag daartoe is ingediend voor de afloop van de activiteit
       of het tijdvak waarvoor de subsidie wordt gevraagd.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel429
-  - number: 4:30
+  - number: '4:30'
     text: >-
       1 De beschikking tot subsidieverlening bevat een omschrijving van de activiteiten waarvoor subsidie wordt verleend.
 
 
       2 De omschrijving kan later worden uitgewerkt, voor zover de beschikking tot subsidieverlening dit vermeldt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel430
-  - number: 4:31
+  - number: '4:31'
     text: >-
       1 De beschikking tot subsidieverlening vermeldt het bedrag van de subsidie, dan wel de wijze waarop dit bedrag
       wordt bepaald.
@@ -2497,12 +2497,12 @@ articles:
       2 Indien de beschikking tot subsidieverlening het bedrag van de subsidie niet vermeldt, vermeldt zij het bedrag
       waarop de subsidie ten hoogste kan worden vastgesteld, tenzij bij wettelijk voorschrift anders is bepaald.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel431
-  - number: 4:32
+  - number: '4:32'
     text: >-
       Een subsidie in de vorm van een periodieke aanspraak op financiële middelen wordt verleend voor een bepaald
       tijdvak, dat in de beschikking tot subsidieverlening wordt vermeld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel432
-  - number: 4:33
+  - number: '4:33'
     text: >-
       Een subsidie kan niet worden verleend onder de voorwaarde dat uitsluitend het bestuursorgaan of uitsluitend de
       subsidie-ontvanger een bepaalde handeling verricht, tenzij het betreft de voorwaarde dat:
@@ -2515,7 +2515,7 @@ articles:
       b. de subsidie-ontvanger aantoont dat een gebeurtenis, niet zijnde een handeling van het bestuursorgaan of van de
       subsidie-ontvanger, heeft plaatsgevonden.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel433
-  - number: 4:34
+  - number: '4:34'
     text: |-
       1 Voor zover een subsidie wordt verleend ten laste van een begroting die nog niet is vastgesteld of goedgekeurd,
       kan zij worden verleend onder de voorwaarde dat voldoende gelden ter beschikking worden gesteld.
@@ -2548,7 +2548,7 @@ articles:
         artikel: 4:48
         hoofdstuk: '4'
         afdeling: 4.2.6
-  - number: 4:35
+  - number: '4:35'
     text: >-
       1 De subsidieverlening kan in ieder geval worden geweigerd indien een gegronde reden bestaat om aan te nemen dat:
 
@@ -2580,7 +2580,7 @@ articles:
       bestuursorgaan niet verenigbaar is met het bepaalde in de artikelen 107 en 108 van het Verdrag betreffende de
       werking van de Europese Unie.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel435
-  - number: 4:36
+  - number: '4:36'
     text: >-
       1 Ter uitvoering van de beschikking tot subsidieverlening kan een overeenkomst worden gesloten.
 
@@ -2589,7 +2589,7 @@ articles:
       de overeenkomst worden bepaald dat de subsidie-ontvanger verplicht is de activiteiten te verrichten waarvoor de
       subsidie is verleend.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel436
-  - number: 4:37
+  - number: '4:37'
     text: |-
       1 Het bestuursorgaan kan de subsidie-ontvanger verplichtingen opleggen met betrekking tot:
 
@@ -2635,7 +2635,7 @@ articles:
         artikel: 4:4
         hoofdstuk: '4'
         afdeling: 4.1.1
-  - number: 4:38
+  - number: '4:38'
     text: >-
       1 Het bestuursorgaan kan de subsidie-ontvanger ook andere verplichtingen opleggen die strekken tot verwezenlijking
       van het doel van de subsidie.
@@ -2648,7 +2648,7 @@ articles:
       3 Indien de subsidie niet op een wettelijk voorschrift berust, kunnen de verplichtingen worden opgelegd bij de
       subsidieverlening.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel438
-  - number: 4:39
+  - number: '4:39'
     text: >-
       1 Verplichtingen die niet strekken tot verwezenlijking van het doel van de subsidie kunnen slechts aan de subsidie
       worden verbonden voor zover dit bij wettelijk voorschrift is bepaald.
@@ -2657,12 +2657,12 @@ articles:
       2 Verplichtingen als bedoeld in het eerste lid kunnen slechts betrekking hebben op de wijze waarop of de middelen
       waarmee de gesubsidieerde activiteit wordt verricht.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel439
-  - number: 4:40
+  - number: '4:40'
     text: >-
       De verplichtingen kunnen na de subsidieverlening worden uitgewerkt, voor zover de beschikking tot subsidieverlening
       dit vermeldt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel440
-  - number: 4:41
+  - number: '4:41'
     text: >-
       1 In de gevallen, genoemd in het tweede lid, is de subsidie-ontvanger, voor zover het verstrekken van de subsidie
       heeft geleid tot vermogensvorming, daarvoor een vergoeding verschuldigd aan het bestuursorgaan, mits:
@@ -2699,7 +2699,7 @@ articles:
       de gebeurtenis die het recht op vergoeding deed ontstaan, doch in ieder geval binnen vijf jaren na de bekendmaking
       van de laatste beschikking tot subsidievaststelling.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel441
-  - number: 4:42
+  - number: '4:42'
     text: |-
       De beschikking tot subsidievaststelling stelt het bedrag van de subsidie vast en geeft aanspraak op betaling van
       het vastgestelde bedrag overeenkomstig [afdeling 4.2.7][ref1].
@@ -2712,7 +2712,7 @@ articles:
         bwb_id: BWBR0005537
         hoofdstuk: '4'
         afdeling: 4.2.7
-  - number: 4:43
+  - number: '4:43'
     text: |-
       1 Indien geen beschikking tot subsidieverlening is gegeven, bevat de beschikking tot subsidievaststelling een
       aanduiding van de activiteiten waarvoor subsidie wordt verstrekt.
@@ -2747,7 +2747,7 @@ articles:
         artikel: 4:39
         hoofdstuk: '4'
         afdeling: 4.2.4
-  - number: 4:44
+  - number: '4:44'
     text: |-
       1 Indien een beschikking tot subsidieverlening is gegeven, dient de subsidie-ontvanger na afloop van de
       activiteiten of het tijdvak waarvoor de subsidie is verleend een aanvraag tot vaststelling van de subsidie in,
@@ -2785,7 +2785,7 @@ articles:
         artikel: 4:36
         hoofdstuk: '4'
         afdeling: 4.2.3
-  - number: 4:45
+  - number: '4:45'
     text: >-
       1 Bij de aanvraag tot subsidievaststelling toont de aanvrager aan dat de activiteiten hebben plaatsgevonden
       overeenkomstig de aan de subsidie verbonden verplichtingen, tenzij de subsidie voor de aanvang van de activiteiten
@@ -2795,7 +2795,7 @@ articles:
       2 Bij de aanvraag tot subsidievaststelling legt de aanvrager rekening en verantwoording af omtrent de aan de
       activiteiten verbonden uitgaven en inkomsten, voor zover deze voor de vaststelling van de subsidie van belang zijn.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel445
-  - number: 4:46
+  - number: '4:46'
     text: >-
       1 Indien een beschikking tot subsidieverlening is gegeven, stelt het bestuursorgaan de subsidie overeenkomstig de
       subsidieverlening vast.
@@ -2821,7 +2821,7 @@ articles:
       subsidie is verleend, worden kosten die in redelijkheid niet als noodzakelijk kunnen worden beschouwd bij de
       vaststelling van de subsidie niet in aanmerking genomen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel446
-  - number: 4:47
+  - number: '4:47'
     text: |-
       Het bestuursorgaan kan de subsidie geheel of gedeeltelijk ambtshalve vaststellen, indien:
 
@@ -2842,7 +2842,7 @@ articles:
         artikel: 4:44
         hoofdstuk: '4'
         afdeling: 4.2.5
-  - number: 4:48
+  - number: '4:48'
     text: |-
       1 Zolang de subsidie niet is vastgesteld kan het bestuursorgaan de subsidieverlening intrekken of ten nadele van de
       subsidie-ontvanger wijzigen, indien:
@@ -2871,7 +2871,7 @@ articles:
         artikel: 4:34
         hoofdstuk: '4'
         afdeling: 4.2.3
-  - number: 4:49
+  - number: '4:49'
     text: >-
       1 Het bestuursorgaan kan de subsidievaststelling intrekken of ten nadele van de ontvanger wijzigen:
 
@@ -2896,7 +2896,7 @@ articles:
       lid, onderdeel *c*, sedert de dag waarop de handeling in strijd met de verplichting is verricht of de dag waarop
       aan de verplichting had moeten zijn voldaan.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel449
-  - number: 4:50
+  - number: '4:50'
     text: >-
       1 Zolang de subsidie niet is vastgesteld kan het bestuursorgaan de subsidieverlening met inachtneming van een
       redelijke termijn intrekken of ten nadele van de subsidie-ontvanger wijzigen:
@@ -2916,7 +2916,7 @@ articles:
       schade die de subsidie-ontvanger lijdt doordat hij in vertrouwen op de subsidie anders heeft gehandeld dan hij
       zonder subsidie zou hebben gedaan.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel450
-  - number: 4:51
+  - number: '4:51'
     text: |-
       1 Indien aan een subsidie-ontvanger voor drie of meer achtereenvolgende jaren subsidie is verstrekt voor dezelfde
       of in hoofdzaak dezelfde voortdurende activiteiten, geschiedt gehele of gedeeltelijke weigering van de subsidie
@@ -2937,7 +2937,7 @@ articles:
         artikel: 4:25
         hoofdstuk: '4'
         afdeling: 4.2.2
-  - number: 4:52
+  - number: '4:52'
     text: |-
       1 Het subsidiebedrag wordt overeenkomstig de subsidievaststelling betaald.
 
@@ -2954,7 +2954,7 @@ articles:
         artikel: 4:87
         hoofdstuk: '4'
         afdeling: 4.4.1
-  - number: 4:53
+  - number: '4:53'
     text: >-
       1 Het subsidiebedrag kan in gedeelten worden betaald, mits bij wettelijk voorschrift is bepaald hoe de gedeelten
       worden berekend en op welke tijdstippen zij worden betaald.
@@ -2964,7 +2964,7 @@ articles:
       betaald, mits bij de subsidieverlening, of indien geen beschikking tot subsidieverlening is gegeven, bij de
       subsidievaststelling, is bepaald hoe de gedeelten worden berekend en op welke tijdstippen zij worden betaald.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel453
-  - number: 4:56
+  - number: '4:56'
     text: |-
       De verplichting tot betaling van een subsidiebedrag of een voorschot wordt opgeschort met ingang van de dag waarop
       het bestuursorgaan aan de subsidie-ontvanger schriftelijk kennis geeft van het ernstige vermoeden dat er grond
@@ -2987,7 +2987,7 @@ articles:
         artikel: 4:49
         hoofdstuk: '4'
         afdeling: 4.2.6
-  - number: 4:57
+  - number: '4:57'
     text: |-
       1 Het bestuursorgaan kan onverschuldigd betaalde subsidiebedragen terugvorderen.
 
@@ -3009,7 +3009,7 @@ articles:
         artikel: 4:49
         hoofdstuk: '4'
         afdeling: 4.2.6
-  - number: 4:58
+  - number: '4:58'
     text: >-
       1 Deze afdeling is van toepassing op per boekjaar verstrekte subsidies, indien dat bij wettelijk voorschrift of bij
       besluit van het bestuursorgaan is bepaald.
@@ -3018,7 +3018,7 @@ articles:
       2 Bij algemene maatregel van bestuur kan worden bepaald dat deze afdeling van toepassing is op daarbij aangewezen
       subsidies.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel458
-  - number: 4:59
+  - number: '4:59'
     text: |-
       1 Het bestuursorgaan dat met toepassing van deze afdeling een subsidie verleent kan een of meer toezichthouders
       aanwijzen die zijn belast met het toezicht op de naleving van de aan de ontvanger van die subsidie opgelegde
@@ -4070,7 +4070,7 @@ articles:
       2 Indien een aanvraag betrekking heeft op schade veroorzaakt door een besluit waartegen beroep kan worden
       ingesteld, vangt de termijn van vijf jaren niet aan voordat dit besluit onherroepelijk is geworden.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel4131
-  - number: 5:1
+  - number: '5:1'
     text: |-
       1 In deze wet wordt verstaan onder overtreding: een gedraging die in strijd is met het bepaalde bij of krachtens
       enig wettelijk voorschrift.
@@ -4087,7 +4087,7 @@ articles:
       - id: ref1
         bwb_id: BWBR0001854
         artikel: '51'
-  - number: 5:2
+  - number: '5:2'
     text: >-
       1 In deze wet wordt verstaan onder:
 
@@ -4106,7 +4106,7 @@ articles:
 
       2 Geen bestuurlijke sanctie is de enkele last tot het verrichten van bepaalde handelingen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel52
-  - number: 5:3
+  - number: '5:3'
     text: |-
       De [artikelen 5:4 tot en met 5:10][ref1] zijn van toepassing op:
 
@@ -4122,7 +4122,7 @@ articles:
         bwb_id: BWBR0005537
         artikel: 5:4
         hoofdstuk: '5'
-  - number: 5:4
+  - number: '5:4'
     text: >-
       1 De bevoegdheid tot het opleggen van een bestuurlijke sanctie bestaat slechts voor zover zij bij of krachtens de
       wet is verleend.
@@ -4131,25 +4131,25 @@ articles:
       2 Een bestuurlijke sanctie wordt slechts opgelegd indien de overtreding en de sanctie bij of krachtens een aan de
       gedraging voorafgaand wettelijk voorschrift zijn omschreven.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel54
-  - number: 5:5
+  - number: '5:5'
     text: >-
       Het bestuursorgaan legt geen bestuurlijke sanctie op voor zover voor de overtreding een rechtvaardigingsgrond
       bestond.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel55
-  - number: 5:6
+  - number: '5:6'
     text: >-
       Het bestuursorgaan legt geen herstelsanctie op zolang een andere wegens dezelfde overtreding opgelegde
       herstelsanctie van kracht is.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel56
-  - number: 5:7
+  - number: '5:7'
     text: Een herstelsanctie kan worden opgelegd zodra het gevaar voor de overtreding klaarblijkelijk dreigt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel57
-  - number: 5:8
+  - number: '5:8'
     text: >-
       Indien twee of meer voorschriften zijn overtreden, kan voor de overtreding van elk afzonderlijk voorschrift een
       bestuurlijke sanctie worden opgelegd.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel58
-  - number: 5:9
+  - number: '5:9'
     text: >-
       De beschikking tot oplegging van een bestuurlijke sanctie vermeldt:
 
@@ -4159,7 +4159,7 @@ articles:
 
       b. zo nodig een aanduiding van de plaats waar en het tijdstip waarop de overtreding is geconstateerd.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel59
-  - number: 5:10
+  - number: '5:10'
     text: >-
       1 Voor zover een bestuurlijke sanctie verplicht tot betaling van een geldsom, komt deze geldsom toe aan het
       bestuursorgaan dat de sanctie heeft opgelegd, tenzij bij wettelijk voorschrift anders is bepaald.
@@ -4175,12 +4175,12 @@ articles:
 
       2 Voor het verhoor wordt aan de betrokkene medegedeeld dat hij niet verplicht is tot antwoorden.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel510a
-  - number: 5:11
+  - number: '5:11'
     text: >-
       Onder toezichthouder wordt verstaan: een persoon, bij of krachtens wettelijk voorschrift belast met het houden van
       toezicht op de naleving van het bepaalde bij of krachtens enig wettelijk voorschrift.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel511
-  - number: 5:12
+  - number: '5:12'
     text: >-
       1 Bij de uitoefening van zijn taak draagt een toezichthouder een legitimatiebewijs bij zich, dat is uitgegeven door
       het bestuursorgaan onder verantwoordelijkheid waarvan de toezichthouder werkzaam is.
@@ -4192,17 +4192,17 @@ articles:
       3 Het legitimatiebewijs bevat een foto van de toezichthouder en vermeldt in ieder geval diens naam en hoedanigheid.
       Het model van het legitimatiebewijs wordt vastgesteld bij regeling van Onze Minister van Justitie en Veiligheid.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel512
-  - number: 5:13
+  - number: '5:13'
     text: >-
       Een toezichthouder maakt van zijn bevoegdheden slechts gebruik voor zover dat redelijkerwijs voor de vervulling van
       zijn taak nodig is.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel513
-  - number: 5:14
+  - number: '5:14'
     text: >-
       Bij wettelijk voorschrift of bij besluit van het bestuursorgaan dat de toezichthouder als zodanig aanwijst, kunnen
       de aan de toezichthouder toekomende bevoegdheden worden beperkt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel514
-  - number: 5:15
+  - number: '5:15'
     text: >-
       1 Een toezichthouder is bevoegd, met medeneming van de benodigde apparatuur, elke plaats te betreden met
       uitzondering van een woning zonder toestemming van de bewoner.
@@ -4213,7 +4213,7 @@ articles:
 
       3 Hij is bevoegd zich te doen vergezellen door personen die daartoe door hem zijn aangewezen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel515
-  - number: 5:16
+  - number: '5:16'
     text: Een toezichthouder is bevoegd inlichtingen te vorderen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel516
   - number: 5:16a
@@ -4228,7 +4228,7 @@ articles:
       - id: ref1
         bwb_id: BWBR0006297
         artikel: '1'
-  - number: 5:17
+  - number: '5:17'
     text: >-
       1 Een toezichthouder is bevoegd inzage te vorderen van zakelijke gegevens en bescheiden.
 
@@ -4239,7 +4239,7 @@ articles:
       3 Indien het maken van kopieën niet ter plaatse kan geschieden, is hij bevoegd de gegevens en bescheiden voor dat
       doel voor korte tijd mee te nemen tegen een door hem af te geven schriftelijk bewijs.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel517
-  - number: 5:18
+  - number: '5:18'
     text: >-
       1 Een toezichthouder is bevoegd zaken te onderzoeken, aan opneming te onderwerpen en daarvan monsters te nemen.
 
@@ -4261,7 +4261,7 @@ articles:
       6 De belanghebbende wordt op zijn verzoek zo spoedig mogelijk in kennis gesteld van de resultaten van het
       onderzoek, de opneming of de monsterneming.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel518
-  - number: 5:19
+  - number: '5:19'
     text: >-
       1 Een toezichthouder is bevoegd vervoermiddelen te onderzoeken met betrekking waartoe hij een toezichthoudende
       taak heeft.
@@ -4283,7 +4283,7 @@ articles:
       5 Bij regeling van Onze Minister van Justitie en Veiligheid wordt bepaald op welke wijze de vordering tot
       stilhouden wordt gedaan.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel519
-  - number: 5:20
+  - number: '5:20'
     text: |-
       1 Een ieder is verplicht aan een toezichthouder binnen de door hem gestelde redelijke termijn alle medewerking te
       verlenen die deze redelijkerwijs kan vorderen bij de uitoefening van zijn bevoegdheden.
@@ -4309,7 +4309,7 @@ articles:
         bwb_id: BWBR0005537
       - id: ref2
         bwb_id: BWBR0005537
-  - number: 5:21
+  - number: '5:21'
     text: >-
       Onder last onder bestuursdwang wordt verstaan: de herstelsanctie, inhoudende:
 
@@ -4320,10 +4320,10 @@ articles:
       b. de bevoegdheid van het bestuursorgaan om de last door feitelijk handelen ten uitvoer te leggen, indien de last
       niet of niet tijdig wordt uitgevoerd.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel521
-  - number: 5:23
+  - number: '5:23'
     text: Deze afdeling is niet van toepassing op optreden ter onmiddellijke handhaving van de openbare orde.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel523
-  - number: 5:24
+  - number: '5:24'
     text: >-
       1 De last onder bestuursdwang omschrijft de te nemen herstelmaatregelen.
 
@@ -4334,7 +4334,7 @@ articles:
       3 De last onder bestuursdwang wordt bekendgemaakt aan de overtreder, aan de rechthebbenden op het gebruik van de
       zaak waarop de last betrekking heeft en aan de aanvrager.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel524
-  - number: 5:25
+  - number: '5:25'
     text: |-
       1 De toepassing van bestuursdwang geschiedt op kosten van de overtreder, tenzij deze kosten redelijkerwijze niet of
       niet geheel te zijnen laste behoren te komen.
@@ -4362,7 +4362,7 @@ articles:
         artikel: 5:27
         hoofdstuk: '5'
         afdeling: 5.3.1
-  - number: 5:27
+  - number: '5:27'
     text: |-
       1 Om bestuursdwang toe te passen, hebben door het bestuursorgaan aangewezen personen toegang tot elke plaats, voor
       zover dat redelijkerwijs voor de vervulling van hun taak nodig is.
@@ -4396,12 +4396,12 @@ articles:
         artikel: 5:25
         hoofdstuk: '5'
         afdeling: 5.3.1
-  - number: 5:28
+  - number: '5:28'
     text: >-
       Het bestuursorgaan dat bestuursdwang toepast, is bevoegd tot het verzegelen van gebouwen, terreinen en hetgeen zich
       daarin of daarop bevindt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel528
-  - number: 5:29
+  - number: '5:29'
     text: |-
       1 Voor zover de toepassing van bestuursdwang dit vergt, kan het bestuursorgaan zaken meevoeren en opslaan.
 
@@ -4426,7 +4426,7 @@ articles:
         artikel: 5:25
         hoofdstuk: '5'
         afdeling: 5.3.1
-  - number: 5:30
+  - number: '5:30'
     text: |-
       1 Indien een meegevoerde en opgeslagen zaak niet binnen dertien weken nadat zij is meegevoerd, kan worden
       teruggegeven, kan het bestuursorgaan de zaak verkopen.
@@ -4460,7 +4460,7 @@ articles:
         artikel: 5:25
         hoofdstuk: '5'
         afdeling: 5.3.1
-  - number: 5:31
+  - number: '5:31'
     text: |-
       1 Een bestuursorgaan dat bevoegd is om een last onder bestuursdwang op te leggen, kan in
       spoedeisende gevallen besluiten dat bestuursdwang zal worden toegepast zonder voorafgaande last.
@@ -4530,7 +4530,7 @@ articles:
 
       b. de verplichting tot betaling van een geldsom indien de last niet of niet tijdig wordt uitgevoerd.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel531d
-  - number: 5:32
+  - number: '5:32'
     text: |-
       1 Een bestuursorgaan dat bevoegd is een last onder bestuursdwang op te leggen, kan in plaats daarvan aan de
       overtreder een last onder dwangsom opleggen.
@@ -4573,10 +4573,10 @@ articles:
       3 De bedragen staan in redelijke verhouding tot de zwaarte van het geschonden belang en tot de beoogde werking van
       de dwangsom.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel532b
-  - number: 5:33
+  - number: '5:33'
     text: Een verbeurde dwangsom wordt betaald binnen zes weken nadat zij van rechtswege is verbeurd.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel533
-  - number: 5:34
+  - number: '5:34'
     text: >-
       1 Het bestuursorgaan dat een last onder dwangsom heeft opgelegd, kan op verzoek van de overtreder de last opheffen,
       de looptijd ervan opschorten voor een bepaalde termijn of de dwangsom verminderen ingeval van blijvende of
@@ -4586,7 +4586,7 @@ articles:
       2 Het bestuursorgaan dat een last onder dwangsom heeft opgelegd, kan op verzoek van de overtreder de last opheffen
       indien de beschikking een jaar van kracht is geweest zonder dat de dwangsom is verbeurd.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel534
-  - number: 5:35
+  - number: '5:35'
     text: |-
       1 In afwijking van [artikel 4:104, eerste lid][ref1], verjaart de rechtsvordering tot betaling van een verbeurde
       dwangsom door verloop van een jaar na de dag waarop zij is verbeurd.
@@ -4604,7 +4604,7 @@ articles:
         artikel: 4:104
         hoofdstuk: '4'
         afdeling: 4.4.3
-  - number: 5:37
+  - number: '5:37'
     text: >-
       1 Alvorens aan te manen tot betaling van de dwangsom, beslist het bestuursorgaan bij beschikking omtrent de
       invordering van een dwangsom.
@@ -4651,7 +4651,7 @@ articles:
         artikel: 5:37
         hoofdstuk: '5'
         afdeling: 5.3.2
-  - number: 5:38
+  - number: '5:38'
     text: >-
       1 Indien uit een beschikking tot intrekking of wijziging van de last onder dwangsom voortvloeit dat een reeds
       gegeven beschikking tot invordering van die dwangsom niet in stand kan blijven, vervalt die beschikking.
@@ -4660,7 +4660,7 @@ articles:
       2 Het bestuursorgaan kan een nieuwe beschikking tot invordering geven die in overeenstemming is met de gewijzigde
       last onder dwangsom.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel538
-  - number: 5:39
+  - number: '5:39'
     text: >-
       1 Het bezwaar, beroep of hoger beroep tegen de last onder dwangsom heeft mede betrekking op een beschikking die
       strekt tot invordering van de dwangsom, voor zover de belanghebbende deze beschikking betwist.
@@ -4676,7 +4676,7 @@ articles:
 
       4 Het eerste tot en met het derde lid zijn van overeenkomstige toepassing op een verzoek om voorlopige voorziening.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel539
-  - number: 5:40
+  - number: '5:40'
     text: >-
       1 Onder bestuurlijke boete wordt verstaan: de bestraffende sanctie, inhoudende een onvoorwaardelijke verplichting
       tot betaling van een geldsom.
@@ -4684,12 +4684,12 @@ articles:
 
       2 Deze titel is niet van toepassing op de intrekking of wijziging van een aanspraak op financiële middelen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel540
-  - number: 5:41
+  - number: '5:41'
     text: >-
       Het bestuursorgaan legt geen bestuurlijke boete op voor zover de overtreding niet aan de overtreder kan worden
       verweten.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel541
-  - number: 5:42
+  - number: '5:42'
     text: >-
       1 Het bestuursorgaan legt geen bestuurlijke boete op indien de overtreder is overleden.
 
@@ -4698,7 +4698,7 @@ articles:
       onherroepelijk is. Een onherroepelijke bestuurlijke boete vervalt voor zover zij op dat tijdstip nog niet is
       betaald.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel542
-  - number: 5:43
+  - number: '5:43'
     text: |-
       Het bestuursorgaan legt geen bestuurlijke boete op indien aan de overtreder wegens dezelfde
       overtreding reeds eerder een bestuurlijke boete is opgelegd, dan wel een kennisgeving als bedoeld in
@@ -4713,7 +4713,7 @@ articles:
         artikel: 5:50
         hoofdstuk: '5'
         afdeling: 5.4.2
-  - number: 5:44
+  - number: '5:44'
     text: >-
       1 Het bestuursorgaan legt geen bestuurlijke boete op indien tegen de overtreder wegens dezelfde gedraging een
       strafvervolging is ingesteld en het onderzoek ter terechtzitting is begonnen, dan wel een strafbeschikking is
@@ -4735,7 +4735,7 @@ articles:
 
       b. het bestuursorgaan niet binnen dertien weken een reactie van de officier van justitie heeft ontvangen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel544
-  - number: 5:45
+  - number: '5:45'
     text: |-
       1 Indien [artikel 5:53][ref1] van toepassing is, vervalt de bevoegdheid tot het opleggen van een bestuurlijke boete
       vijf jaren nadat de overtreding heeft plaatsgevonden.
@@ -4755,7 +4755,7 @@ articles:
         artikel: 5:53
         hoofdstuk: '5'
         afdeling: 5.4.2
-  - number: 5:46
+  - number: '5:46'
     text: |-
       1 De wet bepaalt de bestuurlijke boete die wegens een bepaalde overtreding ten hoogste kan worden opgelegd.
 
@@ -4776,7 +4776,7 @@ articles:
       - id: ref1
         bwb_id: BWBR0001854
         artikel: '1'
-  - number: 5:47
+  - number: '5:47'
     text: |-
       Een bestuurlijke boete die is opgelegd wegens een gedraging die tevens een strafbaar feit is, vervalt indien
       het gerechtshof met toepassing van [artikel 12i van het Wetboek van Strafvordering][ref1] de vervolging van de
@@ -4789,7 +4789,7 @@ articles:
       - id: ref1
         bwb_id: BWBR0001903
         artikel: 12i
-  - number: 5:48
+  - number: '5:48'
     text: |-
       1 Het bestuursorgaan en de voor de overtreding bevoegde toezichthouder kunnen van de overtreding een rapport
       opmaken.
@@ -4815,7 +4815,7 @@ articles:
       - id: ref1
         bwb_id: BWBR0001903
         artikel: '152'
-  - number: 5:49
+  - number: '5:49'
     text: >-
       1 Het bestuursorgaan stelt de overtreder desgevraagd in de gelegenheid de gegevens waarop het opleggen van de
       bestuurlijke boete, dan wel het voornemen daartoe, berust, in te zien en daarvan afschriften te vervaardigen.
@@ -4825,7 +4825,7 @@ articles:
       zoveel mogelijk zorg voor dat deze gegevens aan de overtreder worden medegedeeld in een voor deze begrijpelijke
       taal.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel549
-  - number: 5:50
+  - number: '5:50'
     text: >-
       1 Indien de overtreder in de gelegenheid wordt gesteld over het voornemen tot het opleggen van een bestuurlijke
       boete zijn zienswijze naar voren te brengen,
@@ -4849,7 +4849,7 @@ articles:
 
       wordt dit schriftelijk aan de overtreder medegedeeld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel550
-  - number: 5:51
+  - number: '5:51'
     text: >-
       1 Indien van de overtreding een rapport is opgemaakt, beslist het bestuursorgaan omtrent het opleggen van de
       bestuurlijke boete binnen dertien weken na de dagtekening van het rapport.
@@ -4858,7 +4858,7 @@ articles:
       2 De beslistermijn wordt opgeschort met ingang van de dag waarop de gedraging aan het openbaar ministerie is
       voorgelegd, tot de dag waarop het bestuursorgaan weer bevoegd wordt een bestuurlijke boete op te leggen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel551
-  - number: 5:52
+  - number: '5:52'
     text: >-
       De beschikking tot oplegging van de bestuurlijke boete vermeldt:
 
@@ -4868,7 +4868,7 @@ articles:
 
       b. het bedrag van de boete.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel552
-  - number: 5:53
+  - number: '5:53'
     text: |-
       1 Dit artikel is van toepassing indien voor de overtreding een bestuurlijke boete van meer dan € 340 kan worden
       opgelegd, tenzij bij wettelijk voorschrift anders is bepaald.
@@ -4892,12 +4892,12 @@ articles:
         bwb_id: BWBR0005537
         hoofdstuk: '4'
         afdeling: 4.1.2
-  - number: 5:54
+  - number: '5:54'
     text: >-
       Deze titel is van overeenkomstige toepassing op andere bestraffende sancties, voor zover dit bij wettelijk
       voorschrift is bepaald.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel554
-  - number: 6:1
+  - number: '6:1'
     text: |-
       De [hoofdstukken 6][ref1] en [7][ref2] zijn van overeenkomstige toepassing indien is voorzien in de mogelijkheid
       van bezwaar of beroep tegen andere handelingen van bestuursorganen dan besluiten.
@@ -4913,7 +4913,7 @@ articles:
       - id: ref2
         bwb_id: BWBR0005537
         hoofdstuk: '7'
-  - number: 6:2
+  - number: '6:2'
     text: >-
       Voor de toepassing van wettelijke voorschriften over bezwaar en beroep worden met een besluit gelijkgesteld:
 
@@ -4923,12 +4923,12 @@ articles:
 
       b. het niet tijdig nemen van een besluit.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel62
-  - number: 6:3
+  - number: '6:3'
     text: >-
       Een beslissing inzake de procedure ter voorbereiding van een besluit is niet vatbaar voor bezwaar of beroep, tenzij
       deze beslissing de belanghebbende los van het voor te bereiden besluit rechtstreeks in zijn belang treft.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel63
-  - number: 6:4
+  - number: '6:4'
     text: >-
       1 Het maken van bezwaar geschiedt door het indienen van een bezwaarschrift bij het bestuursorgaan dat het besluit
       heeft genomen.
@@ -4940,7 +4940,7 @@ articles:
       3 Het instellen van beroep bij een bestuursrechter geschiedt door het indienen van een beroepschrift bij die
       rechter.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel64
-  - number: 6:5
+  - number: '6:5'
     text: >-
       1 Het bezwaar- of beroepschrift wordt ondertekend en bevat ten minste:
 
@@ -5032,7 +5032,7 @@ articles:
                   value: {operation: EQUALS, subject: $omschrijving_bestreden_besluit, value: null}
                 - operation: NOT
                   value: {operation: EQUALS, subject: $gronden_bezwaar_of_beroep, value: null}
-  - number: 6:6
+  - number: '6:6'
     text: |-
       Het bezwaar of beroep kan niet-ontvankelijk worden verklaard, indien:
 
@@ -5059,7 +5059,7 @@ articles:
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
-  - number: 6:7
+  - number: '6:7'
     text: De termijn voor het indienen van een bezwaar- of beroepschrift bedraagt zes weken.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel67
     machine_readable:
@@ -5075,7 +5075,7 @@ articles:
         actions:
           - output: termijn_weken
             value: 6
-  - number: 6:8
+  - number: '6:8'
     text: |-
       1 De termijn vangt aan met ingang van de dag na die waarop het besluit op de voorgeschreven wijze is bekendgemaakt.
 
@@ -5144,7 +5144,7 @@ articles:
               operation: DATE_ADD
               date: $bekendmaking_datum
               weeks: $termijn_weken
-  - number: 6:9
+  - number: '6:9'
     text: >-
       1 Een bezwaar- of beroepschrift is tijdig ingediend indien het voor het einde van de termijn is ontvangen.
 
@@ -5205,7 +5205,7 @@ articles:
                 to: $termijn_einddatum
                 in: days
               value: 0
-  - number: 6:10
+  - number: '6:10'
     text: >-
       1 Ten aanzien van een voor het begin van de termijn ingediend bezwaar- of beroepschrift blijft niet-
       ontvankelijkverklaring op grond daarvan achterwege indien het besluit ten tijde van de indiening:
@@ -5219,12 +5219,12 @@ articles:
 
       2 De behandeling van het bezwaar of beroep kan worden aangehouden tot het begin van de termijn.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel610
-  - number: 6:11
+  - number: '6:11'
     text: >-
       Ten aanzien van een na afloop van de termijn ingediend bezwaar- of beroepschrift blijft niet-ontvankelijkverklaring
       op grond daarvan achterwege indien redelijkerwijs niet kan worden geoordeeld dat de indiener in verzuim is geweest.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel611
-  - number: 6:12
+  - number: '6:12'
     text: >-
       1 Indien het beroep is gericht tegen het niet tijdig nemen van een besluit dan wel het niet tijdig bekendmaken van
       een van rechtswege verleende beschikking, is het niet aan een termijn gebonden.
@@ -5247,7 +5247,7 @@ articles:
 
       4 Het beroep is niet-ontvankelijk indien het beroepschrift onredelijk laat is ingediend.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel612
-  - number: 6:13
+  - number: '6:13'
     text: |-
       Geen beroep bij de bestuursrechter kan worden ingesteld door een belanghebbende aan wie redelijkerwijs kan worden
       verweten dat hij geen zienswijzen als bedoeld in [artikel 3:15][ref1] naar voren heeft gebracht, geen bezwaar heeft
@@ -5262,7 +5262,7 @@ articles:
         artikel: 3:15
         hoofdstuk: '3'
         afdeling: '3.4'
-  - number: 6:14
+  - number: '6:14'
     text: >-
       1 Het orgaan waarbij het bezwaar- of beroepschrift is ingediend, bevestigt de ontvangst daarvan schriftelijk.
 
@@ -5270,7 +5270,7 @@ articles:
       2 Het orgaan waarbij het beroepschrift is ingediend, geeft daarvan zo spoedig mogelijk kennis aan het
       bestuursorgaan dat het bestreden besluit heeft genomen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel614
-  - number: 6:15
+  - number: '6:15'
     text: >-
       1 Indien het bezwaar- of beroepschrift wordt ingediend bij een onbevoegd bestuursorgaan of bij een onbevoegde
       bestuursrechter, wordt het, onder vermelding van de datum van ontvangst, zo spoedig mogelijk doorgezonden aan het
@@ -5284,17 +5284,17 @@ articles:
       3 Het tijdstip van indiening bij het onbevoegde orgaan is bepalend voor de vraag of het bezwaar- of beroepschrift
       tijdig is ingediend, behoudens in geval van kennelijk onredelijk gebruik van procesrecht.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel615
-  - number: 6:16
+  - number: '6:16'
     text: >-
       Het bezwaar of beroep schorst niet de werking van het besluit waartegen het is gericht, tenzij bij of krachtens
       wettelijk voorschrift anders is bepaald.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel616
-  - number: 6:17
+  - number: '6:17'
     text: >-
       Indien iemand zich laat vertegenwoordigen, stelt het orgaan dat bevoegd is op het bezwaar of beroep te beslissen,
       de op de zaak betrekking hebbende stukken in ieder geval ter beschikking aan de gemachtigde.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel617
-  - number: 6:19
+  - number: '6:19'
     text: |-
       1 Het bezwaar of beroep heeft van rechtswege mede betrekking op een besluit tot intrekking, wijziging of vervanging
       van het bestreden besluit, tenzij partijen daarbij onvoldoende belang hebben.
@@ -5323,7 +5323,7 @@ articles:
         artikel: 6:15
         hoofdstuk: '6'
         afdeling: '6.2'
-  - number: 6:20
+  - number: '6:20'
     text: >-
       1 Indien het beroep zich richt tegen het niet tijdig nemen van een besluit, blijft het bestuursorgaan verplicht
       dit besluit te nemen, tenzij de belanghebbende daarbij als gevolg van de beslissing op het beroep geen belang meer
@@ -5345,7 +5345,7 @@ articles:
       5 Het beroep tegen het niet tijdig nemen van een besluit kan alsnog gegrond worden verklaard, indien de indiener
       van het beroepschrift daarbij belang heeft.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel620
-  - number: 6:21
+  - number: '6:21'
     text: >-
       1 Het bezwaar of beroep kan schriftelijk worden ingetrokken.
 
@@ -5381,13 +5381,13 @@ articles:
           - name: ingetrokken_op
             type: date
             description: De dag waarop het bezwaar of beroep is ingetrokken.
-  - number: 6:22
+  - number: '6:22'
     text: >-
       Een besluit waartegen bezwaar is gemaakt of beroep is ingesteld, kan, ondanks schending van een geschreven of
       ongeschreven rechtsregel of algemeen rechtsbeginsel, door het orgaan dat op het bezwaar of beroep beslist in stand
       worden gelaten indien aannemelijk is dat de belanghebbenden daardoor niet zijn benadeeld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel622
-  - number: 6:23
+  - number: '6:23'
     text: >-
       1 Indien beroep kan worden ingesteld tegen de beslissing op het bezwaar of beroep, wordt daarvan bij de
       bekendmaking van de beslissing melding gemaakt.
@@ -5489,7 +5489,7 @@ articles:
               default: null
           - output: termijn_einddatum
             value: $einde_termijn
-  - number: 6:24
+  - number: '6:24'
     text: |-
       Deze afdeling is met uitzondering van [artikel 6:12][ref1] van overeenkomstige toepassing indien hoger beroep,
       incidenteel hoger beroep, beroep in cassatie of incidenteel beroep in cassatie kan worden ingesteld.
@@ -5503,7 +5503,7 @@ articles:
         artikel: 6:12
         hoofdstuk: '6'
         afdeling: '6.2'
-  - number: 7:1
+  - number: '7:1'
     text: |-
       1 Degene aan wie het recht is toegekend beroep bij een bestuursrechter in te stellen, dient alvorens beroep in te
       stellen bezwaar te maken, tenzij:
@@ -5628,7 +5628,7 @@ articles:
         artikel: 8:41
         hoofdstuk: '8'
         afdeling: 8.2.1
-  - number: 7:2
+  - number: '7:2'
     text: >-
       1 Voordat een bestuursorgaan op het bezwaar beslist, stelt het belanghebbenden in de gelegenheid te worden gehoord.
 
@@ -5636,7 +5636,7 @@ articles:
       2 Het bestuursorgaan stelt daarvan in ieder geval de indiener van het bezwaarschrift op de hoogte alsmede de
       belanghebbenden die bij de voorbereiding van het besluit hun zienswijze naar voren hebben gebracht.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel72
-  - number: 7:3
+  - number: '7:3'
     text: >-
       Van het horen van een belanghebbende kan worden afgezien indien:
 
@@ -5657,7 +5657,7 @@ articles:
       e. aan het bezwaar volledig tegemoet wordt gekomen en andere belanghebbenden daardoor niet in hun belangen kunnen
       worden geschaad.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel73
-  - number: 7:4
+  - number: '7:4'
     text: |-
       1 Tot tien dagen voor het horen kunnen belanghebbenden nadere stukken indienen.
 
@@ -5688,7 +5688,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0045754
-  - number: 7:5
+  - number: '7:5'
     text: >-
       1 Tenzij het horen geschiedt door of mede door het bestuursorgaan zelf dan wel de voorzitter of een lid ervan,
       geschiedt het horen door:
@@ -5704,7 +5704,7 @@ articles:
       2 Voor zover niet bij wettelijk voorschrift anders is bepaald, besluit het bestuursorgaan of het horen in het
       openbaar plaatsvindt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel75
-  - number: 7:6
+  - number: '7:6'
     text: |-
       1 Belanghebbenden worden in elkaars aanwezigheid gehoord.
 
@@ -5728,19 +5728,19 @@ articles:
         artikel: 7:4
         hoofdstuk: '7'
         afdeling: '7.2'
-  - number: 7:7
+  - number: '7:7'
     text: Van het horen wordt een verslag gemaakt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel77
-  - number: 7:8
+  - number: '7:8'
     text: Op verzoek van de belanghebbende kunnen door hem meegebrachte getuigen en deskundigen worden gehoord.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel78
-  - number: 7:9
+  - number: '7:9'
     text: >-
       Wanneer na het horen aan het bestuursorgaan feiten of omstandigheden bekend worden die voor de op het bezwaar te
       nemen beslissing van aanmerkelijk belang kunnen zijn, wordt dit aan belanghebbenden meegedeeld en worden zij in de
       gelegenheid gesteld daarover te worden gehoord.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel79
-  - number: 7:10
+  - number: '7:10'
     text: |-
       1 Het bestuursorgaan beslist binnen zes weken of – indien een commissie als bedoeld in [artikel 7:13][ref1]
       is ingesteld – binnen twaalf weken, gerekend vanaf de dag na die waarop de termijn voor het indienen van het
@@ -5805,7 +5805,7 @@ articles:
               operation: DATE_ADD
               date: $termijn_einddatum
               weeks: 6
-  - number: 7:11
+  - number: '7:11'
     text: >-
       1 Indien het bezwaar ontvankelijk is, vindt op grondslag daarvan een heroverweging van het bestreden besluit
       plaats.
@@ -6015,7 +6015,7 @@ articles:
                 - when: $bestreden_besluit_herroepen
                   then: $heroverweging
               default: null
-  - number: 7:12
+  - number: '7:12'
     text: |-
       1 De beslissing op het bezwaar dient te berusten op een deugdelijke motivering, die bij de bekendmaking van de
       beslissing wordt vermeld. Daarbij wordt, indien ingevolge [artikel 7:3][ref1] van het horen is afgezien, tevens
@@ -6080,7 +6080,7 @@ articles:
             value: true
           - output: grond_afzien_van_horen_vermelden
             value: $grond_afzien_van_horen
-  - number: 7:13
+  - number: '7:13'
     text: |-
       1 Dit artikel is van toepassing indien ten behoeve van de beslissing op het bezwaar een adviescommissie is
       ingesteld:
@@ -6130,7 +6130,7 @@ articles:
         artikel: 7:3
         hoofdstuk: '7'
         afdeling: '7.2'
-  - number: 7:14
+  - number: '7:14'
     text: |-
       De [artikelen 2:24][ref1] en [3:6, tweede lid][ref2], [afdeling 3.4][ref3], de
       [artikelen 3:41 tot en met 3:45][ref4], [afdeling 3.7][ref5], met uitzondering van [artikel 3:49][ref6]
@@ -6214,7 +6214,7 @@ articles:
         hoofdstuk: '4'
         paragraaf: 4.1.3.2
         afdeling: 4.1.3
-  - number: 7:15
+  - number: '7:15'
     text: |-
       1 Voor de behandeling van het bezwaar is geen recht verschuldigd.
 
@@ -6240,7 +6240,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0006368
-  - number: 7:16
+  - number: '7:16'
     text: >-
       1 Voordat een beroepsorgaan op het beroep beslist, stelt het belanghebbenden in de gelegenheid te worden gehoord.
 
@@ -6249,7 +6249,7 @@ articles:
       bestuursorgaan dat het besluit heeft genomen en de belanghebbenden die bij de voorbereiding van het besluit of bij
       de behandeling van het bezwaarschrift hun zienswijze naar voren hebben gebracht.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel716
-  - number: 7:17
+  - number: '7:17'
     text: >-
       Van het horen van een belanghebbende kan worden afgezien indien:
 
@@ -6266,7 +6266,7 @@ articles:
       d. de belanghebbende niet binnen een door het bestuursorgaan gestelde redelijke termijn verklaart dat hij gebruik
       wil maken van het recht te worden gehoord.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel717
-  - number: 7:18
+  - number: '7:18'
     text: |-
       1 Tot tien dagen voor het horen kunnen belanghebbenden nadere stukken indienen.
 
@@ -6297,7 +6297,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0045754
-  - number: 7:19
+  - number: '7:19'
     text: >-
       1 Het horen geschiedt door het beroepsorgaan.
 
@@ -6309,7 +6309,7 @@ articles:
       3 Het horen geschiedt in het openbaar, tenzij het beroepsorgaan op verzoek van een belanghebbende of om gewichtige
       redenen ambtshalve anders beslist.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel719
-  - number: 7:20
+  - number: '7:20'
     text: |-
       1 Belanghebbenden worden in elkaars aanwezigheid gehoord.
 
@@ -6333,19 +6333,19 @@ articles:
         artikel: 7:18
         hoofdstuk: '7'
         afdeling: '7.3'
-  - number: 7:21
+  - number: '7:21'
     text: Van het horen wordt een verslag gemaakt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel721
-  - number: 7:22
+  - number: '7:22'
     text: Op verzoek van de belanghebbende kunnen door hem meegebrachte getuigen en deskundigen worden gehoord.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel722
-  - number: 7:23
+  - number: '7:23'
     text: >-
       Wanneer na het horen aan het beroepsorgaan feiten of omstandigheden bekend worden die voor de op het beroep te
       nemen beslissing van aanmerkelijk belang kunnen zijn, wordt dit aan belanghebbenden meegedeeld en worden zij in de
       gelegenheid gesteld daarover te worden gehoord.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel723
-  - number: 7:24
+  - number: '7:24'
     text: |-
       1 Het beroepsorgaan beslist binnen zestien weken, gerekend vanaf de dag na die waarop de termijn voor het indienen
       van het beroepschrift is verstreken.
@@ -6391,12 +6391,12 @@ articles:
         artikel: 6:6
         hoofdstuk: '6'
         afdeling: '6.2'
-  - number: 7:25
+  - number: '7:25'
     text: >-
       Voor zover het beroepsorgaan het beroep ontvankelijk en gegrond acht, vernietigt het het bestreden besluit en neemt
       het voor zover nodig in de plaats daarvan een nieuw besluit.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel725
-  - number: 7:26
+  - number: '7:26'
     text: |-
       1 De beslissing op het beroep dient te berusten op een deugdelijke motivering, die bij de bekendmaking van de
       beslissing wordt vermeld. Daarbij wordt, indien ingevolge [artikel 7:17][ref1] van het horen is afgezien, tevens
@@ -6438,7 +6438,7 @@ articles:
         artikel: 6:23
         hoofdstuk: '6'
         afdeling: '6.2'
-  - number: 7:27
+  - number: '7:27'
     text: |-
       De [artikelen 2:24][ref1] en [3:6, tweede lid][ref2], [afdeling 3.4][ref3], de
       [artikelen 3:41 tot en met 3:45][ref4], [afdeling 3.7][ref5], met uitzondering van [artikel 3:49][ref6]
@@ -6522,7 +6522,7 @@ articles:
         hoofdstuk: '4'
         paragraaf: 4.1.3.2
         afdeling: 4.1.3
-  - number: 7:28
+  - number: '7:28'
     text: |-
       1 Voor de behandeling van het beroep is geen recht verschuldigd.
 
@@ -6549,10 +6549,10 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0006368
-  - number: 8:1
+  - number: '8:1'
     text: Een belanghebbende kan tegen een besluit beroep instellen bij de bestuursrechter.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel81
-  - number: 8:2
+  - number: '8:2'
     text: |-
       1 Met een besluit wordt gelijkgesteld:
 
@@ -6576,7 +6576,7 @@ articles:
       - id: ref1
         bwb_id: BWBR0001947
         artikel: '3'
-  - number: 8:3
+  - number: '8:3'
     text: >-
       1 Geen beroep kan worden ingesteld tegen een besluit:
 
@@ -6595,7 +6595,7 @@ articles:
 
       2 Geen beroep kan worden ingesteld tegen een besluit ter voorbereiding van een privaatrechtelijke rechtshandeling.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel83
-  - number: 8:4
+  - number: '8:4'
     text: |-
       1 Geen beroep kan worden ingesteld tegen een besluit:
 
@@ -6710,7 +6710,7 @@ articles:
       - id: ref10
         bwb_id: BWBR0001947
         artikel: '3'
-  - number: 8:5
+  - number: '8:5'
     text: |-
       1 Geen beroep kan worden ingesteld tegen een besluit als bedoeld in artikel 1 van de bij deze wet behorende
       [Bevoegdheidsregeling bestuursrechtspraak][ref1].
@@ -6724,7 +6724,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0005537
-  - number: 8:6
+  - number: '8:6'
     text: |-
       1 Het beroep kan worden ingesteld bij de rechtbank, tenzij een andere bestuursrechter bevoegd is ingevolge
       hoofdstuk 2 van de bij deze wet behorende [Bevoegdheidsregeling bestuursrechtspraak][ref1] dan wel ingevolge een
@@ -6745,7 +6745,7 @@ articles:
         bwb_id: BWBR0005537
         artikel: 8:113
         hoofdstuk: '8'
-  - number: 8:7
+  - number: '8:7'
     text: |-
       1 Indien beroep wordt ingesteld tegen een besluit van een bestuursorgaan van een provincie, een gemeente
       of een waterschap dan wel tegen een besluit van een gemeenschappelijk orgaan, een bestuur van een
@@ -6782,7 +6782,7 @@ articles:
         bwb_id: BWBR0005537
         artikel: 4:126
         hoofdstuk: '4'
-  - number: 8:8
+  - number: '8:8'
     text: |-
       1 Indien tegen hetzelfde besluit bij meer dan één bevoegde rechtbank beroep is ingesteld, worden de zaken verder
       behandeld door de bevoegde rechtbank waarbij als eerste beroep is ingesteld. Indien gelijktijdig bij meer dan één
@@ -6816,7 +6816,7 @@ articles:
         artikel: 7:1a
         hoofdstuk: '7'
         afdeling: '7.1'
-  - number: 8:9
+  - number: '8:9'
     text: |-
       De Afdeling bestuursrechtspraak van de Raad van State, de Centrale Raad van Beroep, onderscheidenlijk het College
       van Beroep voor het bedrijfsleven, oordelen in hoogste ressort over geschillen tussen de rechtbanken over de
@@ -6831,7 +6831,7 @@ articles:
         artikel: 8:7
         hoofdstuk: '8'
         afdeling: 8.1.1
-  - number: 8:10
+  - number: '8:10'
     text: >-
       1 De zaken die bij de rechtbank aanhangig worden gemaakt, worden in behandeling genomen door een enkelvoudige
       kamer.
@@ -6871,7 +6871,7 @@ articles:
       5 Verwijzing kan geschieden in elke stand van het geding. Een verwezen zaak wordt voortgezet in de stand waarin zij
       zich bevindt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel810a
-  - number: 8:11
+  - number: '8:11'
     text: |-
       1 De voorschriften omtrent de behandeling van het beroep zijn van toepassing op de behandeling door elk van de
       kamers, bedoeld in de [artikelen 8:10 ][ref1]en [8:10a][ref2].
@@ -6894,7 +6894,7 @@ articles:
         artikel: 8:10a
         hoofdstuk: '8'
         afdeling: 8.1.2
-  - number: 8:12
+  - number: '8:12'
     text: >-
       De bestuursrechter kan aan een rechter-commissaris opdragen het vooronderzoek of een gedeelte daarvan te
       verrichten.
@@ -6974,7 +6974,7 @@ articles:
         artikel: 8:56
         hoofdstuk: '8'
         afdeling: 8.2.5
-  - number: 8:13
+  - number: '8:13'
     text: >-
       1 De rechtbank kan een bij haar aanhangig gemaakte zaak ter verdere behandeling verwijzen naar de rechtbank waar
       een andere zaak aanhangig is gemaakt, indien naar haar oordeel behandeling van die zaken door één rechtbank gewenst
@@ -6991,7 +6991,7 @@ articles:
       4 Het eerste tot en met derde lid zijn van overeenkomstige toepassing indien beroep in eerste aanleg kan worden
       ingesteld bij een gerechtshof.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel813
-  - number: 8:14
+  - number: '8:14'
     text: >-
       1 De bestuursrechter kan zaken over hetzelfde of een verwant onderwerp ter behandeling voegen en de behandeling van
       gevoegde zaken splitsen.
@@ -6999,12 +6999,12 @@ articles:
 
       2 Een verzoek daartoe kan worden gedaan tot de sluiting van het onderzoek ter zitting.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel814
-  - number: 8:15
+  - number: '8:15'
     text: >-
       Op verzoek van een partij kan elk van de rechters die een zaak behandelen, worden gewraakt op grond van feiten of
       omstandigheden waardoor de rechterlijke onpartijdigheid schade zou kunnen lijden.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel815
-  - number: 8:16
+  - number: '8:16'
     text: >-
       1 Het verzoek wordt gedaan zodra de feiten of omstandigheden aan de verzoeker bekend zijn geworden.
 
@@ -7025,10 +7025,10 @@ articles:
       verzocht, onthoudt zich van het verder behandelen van de zaak, waaronder begrepen het nemen van beslissingen,
       tenzij dit geen uitstel duldt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel816
-  - number: 8:17
+  - number: '8:17'
     text: Een rechter wiens wraking is verzocht, kan in de wraking berusten.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel817
-  - number: 8:18
+  - number: '8:18'
     text: >-
       1 Het verzoek om wraking wordt zo spoedig mogelijk ter zitting behandeld door een meervoudige kamer waarin de
       rechter wiens wraking is verzocht, geen zitting heeft.
@@ -7054,7 +7054,7 @@ articles:
 
       6 Tegen de beslissing staat geen rechtsmiddel open.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel818
-  - number: 8:19
+  - number: '8:19'
     text: |-
       1 Op grond van feiten of omstandigheden als bedoeld in [artikel 8:15][ref1] kan elk van de rechters die een zaak
       behandelen, verzoeken zich te mogen verschonen.
@@ -7074,7 +7074,7 @@ articles:
         artikel: 8:15
         hoofdstuk: '8'
         afdeling: 8.1.4
-  - number: 8:20
+  - number: '8:20'
     text: >-
       1 Het verzoek om verschoning wordt zo spoedig mogelijk behandeld door een meervoudige kamer waarin de rechter die
       om verschoning heeft verzocht, geen zitting heeft.
@@ -7086,7 +7086,7 @@ articles:
 
       3 Tegen de beslissing staat geen rechtsmiddel open.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel820
-  - number: 8:21
+  - number: '8:21'
     text: |-
       1 Natuurlijke personen, onbekwaam om in rechte te staan, worden in het geding vertegenwoordigd door hun
       vertegenwoordigers naar burgerlijk recht. De wettelijke vertegenwoordiger behoeft niet de machtiging van de
@@ -7106,7 +7106,7 @@ articles:
       - id: ref1
         bwb_id: BWBR0002656
         artikel: '349'
-  - number: 8:22
+  - number: '8:22'
     text: |-
       1 In geval van faillissement of surséance van betaling of toepassing van de schuldsaneringsregeling natuurlijke
       personen zijn de [artikelen 25][ref1], [27][ref2] en [31 van de Faillissementswet][ref3] van overeenkomstige
@@ -7138,7 +7138,7 @@ articles:
       - id: ref5
         bwb_id: BWBR0001860
         artikel: '27'
-  - number: 8:23
+  - number: '8:23'
     text: >-
       1 Een bestuursorgaan dat een college is, wordt in het geding vertegenwoordigd door een of meer door het
       bestuursorgaan aangewezen leden.
@@ -7147,7 +7147,7 @@ articles:
       2 De Kroon wordt in het geding vertegenwoordigd door Onze Minister wie het aangaat onderscheidenlijk door een of
       meer van Onze Ministers wie het aangaat.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel823
-  - number: 8:24
+  - number: '8:24'
     text: >-
       1 Partijen kunnen zich laten bijstaan of door een gemachtigde laten vertegenwoordigen.
 
@@ -7157,7 +7157,7 @@ articles:
 
       3 Het tweede lid is niet van toepassing ten aanzien van advocaten.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel824
-  - number: 8:25
+  - number: '8:25'
     text: >-
       1 De bestuursrechter kan bijstand of vertegenwoordiging door een persoon tegen wie ernstige bezwaren bestaan,
       weigeren.
@@ -7169,7 +7169,7 @@ articles:
 
       3 Het eerste lid is niet van toepassing ten aanzien van advocaten.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel825
-  - number: 8:26
+  - number: '8:26'
     text: >-
       1 De bestuursrechter kan tot de sluiting van het onderzoek ter zitting ambtshalve, op verzoek van een partij of op
       hun eigen verzoek, belanghebbenden in de gelegenheid stellen als partij aan het geding deel te nemen.
@@ -7179,7 +7179,7 @@ articles:
       aankondigen dat een zaak bij hem aanhangig is. Naast de aankondiging in de *Staatscourant* kan ook een ander middel
       voor de aankondiging worden gebruikt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel826
-  - number: 8:27
+  - number: '8:27'
     text: |-
       1 Partijen die door de bestuursrechter zijn opgeroepen om in persoon dan wel in persoon of bij gemachtigde
       te verschijnen, al dan niet voor het geven van inlichtingen, zijn verplicht te verschijnen en de verlangde
@@ -7197,7 +7197,7 @@ articles:
         artikel: 8:31
         hoofdstuk: '8'
         afdeling: 8.1.5
-  - number: 8:28
+  - number: '8:28'
     text: |-
       Partijen aan wie door de bestuursrechter is verzocht schriftelijk inlichtingen te geven, zijn verplicht de
       verlangde inlichtingen te geven. Partijen worden hierop gewezen, alsmede op [artikel 8:31][ref1].
@@ -7234,7 +7234,7 @@ articles:
         artikel: 8:28
         hoofdstuk: '8'
         afdeling: 8.1.5
-  - number: 8:29
+  - number: '8:29'
     text: |-
       1 Partijen die verplicht zijn inlichtingen te geven dan wel stukken over te leggen, kunnen, indien daarvoor
       gewichtige redenen zijn, het geven van inlichtingen dan wel het overleggen van stukken weigeren of de
@@ -7268,7 +7268,7 @@ articles:
         bwb_id: BWBR0045754
       - id: ref2
         bwb_id: BWBR0045754
-  - number: 8:30
+  - number: '8:30'
     text: |-
       Partijen zijn verplicht mee te werken aan een onderzoek als bedoeld in [artikel 8:47, eerste lid][ref1]. Partijen
       worden hierop gewezen, alsmede op [artikel 8:31][ref2].
@@ -7288,7 +7288,7 @@ articles:
         artikel: 8:31
         hoofdstuk: '8'
         afdeling: 8.1.5
-  - number: 8:31
+  - number: '8:31'
     text: |-
       Indien een partij niet voldoet aan de verplichting te verschijnen, inlichtingen te geven, stukken over te leggen of
       mee te werken aan een onderzoek als bedoeld in [artikel 8:47, eerste lid][ref1], kan de bestuursrechter daaruit de
@@ -7303,7 +7303,7 @@ articles:
         artikel: 8:47
         hoofdstuk: '8'
         afdeling: 8.2.2
-  - number: 8:32
+  - number: '8:32'
     text: >-
       1 De bestuursrechter kan, indien de vrees bestaat dat kennisneming van stukken door een partij haar lichamelijke of
       geestelijke gezondheid zou schaden, bepalen dat deze kennisneming is voorbehouden aan een gemachtigde die advocaat
@@ -7320,7 +7320,7 @@ articles:
       verzoek niet aangeven ter toelichting of staving van welke stelling de gegevens en bescheiden zijn bedoeld en welk
       onderdeel daartoe van belang is.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel832a
-  - number: 8:33
+  - number: '8:33'
     text: |-
       1 Ieder die door de bestuursrechter als getuige wordt opgeroepen, is verplicht aan de oproeping gevolg te geven en
       getuigenis af te leggen.
@@ -7372,7 +7372,7 @@ articles:
       - id: ref8
         bwb_id: BWBR0001827
         artikel: '178'
-  - number: 8:34
+  - number: '8:34'
     text: |-
       1 De deskundige die zijn benoeming heeft aanvaard, is verplicht zijn opdracht onpartijdig en naar beste weten te
       vervullen.
@@ -7387,7 +7387,7 @@ articles:
       - id: ref1
         bwb_id: BWBR0001827
         artikel: '165'
-  - number: 8:35
+  - number: '8:35'
     text: |-
       1 De tolk die zijn benoeming heeft aanvaard en die door de bestuursrechter wordt opgeroepen, is verplicht aan de
       oproeping gevolg te geven en zijn opdracht onpartijdig en naar beste weten te vervullen. De [artikelen 172][ref1]
@@ -7407,7 +7407,7 @@ articles:
       - id: ref2
         bwb_id: BWBR0001827
         artikel: '178'
-  - number: 8:36
+  - number: '8:36'
     text: |-
       1 Aan de door de bestuursrechter opgeroepen getuigen, deskundigen en tolken en de deskundigen die een onderzoek
       als bedoeld in [artikel 8:47, eerste lid][ref1], hebben ingesteld, wordt ten laste van het Rijk een vergoeding
@@ -7666,7 +7666,7 @@ articles:
         artikel: 8:36b
         hoofdstuk: '8'
         afdeling: 8.1.6a
-  - number: 8:37
+  - number: '8:37'
     text: |-
       1 Oproepingen, de uitnodiging om op een zitting van de bestuursrechter te verschijnen, de uitnodiging om te
       verklaren of van het recht ter zitting te worden gehoord gebruik wordt gemaakt, alsmede de verzending van een
@@ -7688,7 +7688,7 @@ articles:
         artikel: 8:36a
         hoofdstuk: '8'
         afdeling: 8.1.6a
-  - number: 8:38
+  - number: '8:38'
     text: >-
       1 Indien de griffier een bij aangetekende brief verzonden stuk terug ontvangt en hem blijkt dat de geadresseerde op
       de dag van verzending of uiterlijk een week daarna in de basisregistratie personen stond ingeschreven op het op het
@@ -7698,7 +7698,7 @@ articles:
       2 In de overige gevallen waarin de griffier een bij aangetekende brief verzonden stuk terug ontvangt, verbetert
       hij, indien mogelijk, het op het stuk vermelde adres en verzendt hij het stuk opnieuw bij aangetekende brief.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel838
-  - number: 8:39
+  - number: '8:39'
     text: |-
       1 De griffier zendt de op de zaak betrekking hebbende stukken zo spoedig mogelijk aan partijen, voor zover de
       bestuursrechter niet op grond van de [artikelen 8:29][ref1] of [8:32][ref2] anders heeft beslist of tenzij het de
@@ -7733,14 +7733,14 @@ articles:
         bwb_id: BWBR0045754
       - id: ref4
         bwb_id: BWBR0002406
-  - number: 8:40
+  - number: '8:40'
     text: >-
       Indien het beroepschrift is ingediend door twee of meer personen, kan worden volstaan met verzending van de
       oproeping, de uitnodiging om op een zitting van de bestuursrechter te verschijnen, de op de zaak betrekking
       hebbende stukken en een afschrift van de uitspraak of van het proces-verbaal van de mondelinge uitspraak aan de
       persoon die als eerste in het beroepschrift is vermeld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel840
-  - number: 8:41
+  - number: '8:41'
     text: |-
       1 Van de indiener van het beroepschrift wordt door de griffier een griffierecht geheven.
 
@@ -7783,7 +7783,7 @@ articles:
   - number: 8:41a
     text: De bestuursrechter beslecht het hem voorgelegde geschil zoveel mogelijk definitief.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel841a
-  - number: 8:42
+  - number: '8:42'
     text: >-
       1 Binnen vier weken na de dag van verzending van de gronden van het beroepschrift aan het bestuursorgaan zendt dit
       de op de zaak betrekking hebbende stukken aan de bestuursrechter en kan het een verweerschrift indienen. Indien de
@@ -7793,7 +7793,7 @@ articles:
 
       2 De bestuursrechter kan de in het eerste lid bedoelde termijnen verlengen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel842
-  - number: 8:43
+  - number: '8:43'
     text: >-
       1 De bestuursrechter kan de indiener van het beroepschrift in de gelegenheid stellen schriftelijk te repliceren. In
       dat geval wordt het bestuursorgaan in de gelegenheid gesteld schriftelijk te dupliceren. De bestuursrechter stelt
@@ -7803,7 +7803,7 @@ articles:
       2 De bestuursrechter stelt andere partijen dan de in het eerste lid bedoelde in de gelegenheid om ten minste
       eenmaal een schriftelijke uiteenzetting over de zaak te geven. Hij stelt hiervoor een termijn vast.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel843
-  - number: 8:44
+  - number: '8:44'
     text: >-
       1 De bestuursrechter kan partijen oproepen om in persoon dan wel in persoon of bij gemachtigde te verschijnen om
       te worden gehoord, al dan niet voor het geven van inlichtingen. Indien niet alle partijen worden opgeroepen, worden
@@ -7817,7 +7817,7 @@ articles:
       3 Het wordt door de voorzitter en de griffier ondertekend. Bij verhindering van de voorzitter of de griffier wordt
       dit in het proces-verbaal vermeld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel844
-  - number: 8:45
+  - number: '8:45'
     text: |-
       1 De bestuursrechter kan partijen en anderen verzoeken binnen een door hem te bepalen termijn schriftelijk
       inlichtingen te geven en onder hen berustende stukken in te zenden.
@@ -7897,7 +7897,7 @@ articles:
         artikel: 8:44
         hoofdstuk: '8'
         afdeling: 8.2.2
-  - number: 8:46
+  - number: '8:46'
     text: |-
       1 De bestuursrechter kan getuigen oproepen.
 
@@ -7919,7 +7919,7 @@ articles:
       - id: ref2
         bwb_id: BWBR0001827
         artikel: '180'
-  - number: 8:47
+  - number: '8:47'
     text: >-
       1 De bestuursrechter kan een deskundige benoemen voor het instellen van een onderzoek.
 
@@ -7942,7 +7942,7 @@ articles:
 
       6 De bestuursrechter kan de in het vijfde lid bedoelde termijn verlengen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel847
-  - number: 8:48
+  - number: '8:48'
     text: |-
       1 De arts die voor het instellen van een onderzoek als bedoeld in [artikel 8:47, eerste lid][ref1], een persoon
       moet onderzoeken, kan de voor het onderzoek van belang zijnde inlichtingen over deze persoon inwinnen bij de
@@ -7960,10 +7960,10 @@ articles:
         artikel: 8:47
         hoofdstuk: '8'
         afdeling: 8.2.2
-  - number: 8:49
+  - number: '8:49'
     text: De bestuursrechter kan tolken benoemen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel849
-  - number: 8:50
+  - number: '8:50'
     text: >-
       1 De bestuursrechter kan een onderzoek ter plaatse instellen. Hij heeft daarbij toegang tot elke plaats voor zover
       dat redelijkerwijs voor de vervulling van zijn taak nodig is.
@@ -7982,7 +7982,7 @@ articles:
       5 Het wordt door de voorzitter en de griffier ondertekend. Bij verhindering van de voorzitter of de griffier wordt
       dit in het proces-verbaal vermeld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel850
-  - number: 8:51
+  - number: '8:51'
     text: |-
       1 De bestuursrechter kan aan de griffier opdragen een onderzoek ter plaatse in te stellen. Deze heeft daarbij
       toegang tot elke plaats voor zover dat redelijkerwijs voor de vervulling van de hem opgedragen taak nodig is. De
@@ -8081,7 +8081,7 @@ articles:
         artikel: 8:51c
         hoofdstuk: '8'
         afdeling: 8.2.2a
-  - number: 8:52
+  - number: '8:52'
     text: |-
       1 De bestuursrechter kan, indien de zaak spoedeisend is, bepalen dat deze versneld wordt behandeld.
 
@@ -8148,13 +8148,13 @@ articles:
         artikel: 8:56
         hoofdstuk: '8'
         afdeling: 8.2.5
-  - number: 8:53
+  - number: '8:53'
     text: >-
       Blijkt aan de bestuursrechter bij de behandeling dat de zaak niet voldoende spoedeisend is om een versnelde
       behandeling te rechtvaardigen of dat de zaak een gewone behandeling vordert, dan bepaalt hij dat de zaak verder op
       de gewone wijze wordt behandeld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel853
-  - number: 8:54
+  - number: '8:54'
     text: |-
       1 Totdat partijen zijn uitgenodigd om op een zitting van de bestuursrechter te verschijnen, kan de bestuursrechter
       het onderzoek sluiten, indien voortzetting van het onderzoek niet nodig is, omdat:
@@ -8196,7 +8196,7 @@ articles:
         artikel: 7:10
         hoofdstuk: '7'
         afdeling: '7.2'
-  - number: 8:55
+  - number: '8:55'
     text: |-
       1 Tegen de uitspraak, bedoeld in [artikel 8:54, tweede lid][ref1], kunnen een belanghebbende en het bestuursorgaan
       verzet doen bij de bestuursrechter.
@@ -8409,12 +8409,12 @@ articles:
 
       2 Deze afdeling is van overeenkomstige toepassing.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel855f
-  - number: 8:56
+  - number: '8:56'
     text: >-
       Na afloop van het vooronderzoek worden partijen ten minste drie weken tevoren uitgenodigd om op een in de
       uitnodiging te vermelden plaats en tijdstip op een zitting van de bestuursrechter te verschijnen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel856
-  - number: 8:57
+  - number: '8:57'
     text: |-
       1 De bestuursrechter kan bepalen dat het onderzoek ter zitting achterwege blijft indien geen van de partijen, nadat
       zij zijn gewezen op hun recht ter zitting te worden gehoord, binnen een door hem gestelde redelijke termijn heeft
@@ -8457,7 +8457,7 @@ articles:
         artikel: 8:51b
         hoofdstuk: '8'
         afdeling: 8.2.2a
-  - number: 8:58
+  - number: '8:58'
     text: |-
       1 Tot tien dagen voor de zitting kunnen partijen nadere stukken indienen.
 
@@ -8472,7 +8472,7 @@ articles:
         artikel: 8:56
         hoofdstuk: '8'
         afdeling: 8.2.5
-  - number: 8:59
+  - number: '8:59'
     text: >-
       De bestuursrechter kan een partij oproepen om in persoon dan wel in persoon of bij gemachtigde te verschijnen, al
       dan niet voor het geven van inlichtingen.
@@ -10822,7 +10822,7 @@ articles:
         bwb_id: BWBR0005537
         artikel: 8:109
         hoofdstuk: '8'
-  - number: 9:1
+  - number: '9:1'
     text: >-
       1 Een ieder heeft het recht om over de wijze waarop een bestuursorgaan zich in een bepaalde aangelegenheid jegens
       hem of een ander heeft gedragen, een klacht in te dienen bij dat bestuursorgaan.
@@ -10831,17 +10831,17 @@ articles:
       2 Een gedraging van een persoon, werkzaam onder de verantwoordelijkheid van een bestuursorgaan, wordt aangemerkt
       als een gedraging van dat bestuursorgaan.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel91
-  - number: 9:2
+  - number: '9:2'
     text: >-
       Het bestuursorgaan draagt zorg voor een behoorlijke behandeling van mondelinge en schriftelijke klachten over zijn
       gedragingen en over gedragingen van bestuursorganen die onder zijn verantwoordelijkheid werkzaam zijn.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel92
-  - number: 9:3
+  - number: '9:3'
     text: >-
       Tegen een besluit inzake de behandeling van een klacht over een gedraging van een bestuursorgaan kan geen beroep
       worden ingesteld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel93
-  - number: 9:4
+  - number: '9:4'
     text: |-
       1 Indien een schriftelijke klacht betrekking heeft op een gedraging jegens de klager en voldoet aan de vereisten
       van het tweede lid, zijn de [artikelen 9:5 tot en met 9:12][ref1] van toepassing.
@@ -10871,15 +10871,15 @@ articles:
         artikel: 6:5
         hoofdstuk: '6'
         afdeling: '6.2'
-  - number: 9:5
+  - number: '9:5'
     text: >-
       Zodra het bestuursorgaan naar tevredenheid van de klager aan diens klacht tegemoet is gekomen, vervalt de
       verplichting tot het verder toepassen van deze titel.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel95
-  - number: 9:6
+  - number: '9:6'
     text: Het bestuursorgaan bevestigt de ontvangst van het klaagschrift schriftelijk.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel96
-  - number: 9:7
+  - number: '9:7'
     text: >-
       1 De behandeling van de klacht geschiedt door een persoon die niet bij de gedraging waarop de klacht betrekking
       heeft, betrokken is geweest.
@@ -10888,7 +10888,7 @@ articles:
       2 Het eerste lid is niet van toepassing indien de klacht betrekking heeft op een gedraging van het bestuursorgaan
       zelf dan wel de voorzitter of een lid ervan.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel97
-  - number: 9:8
+  - number: '9:8'
     text: |-
       1 Het bestuursorgaan is niet verplicht de klacht te behandelen indien zij betrekking heeft op een gedraging:
 
@@ -10931,12 +10931,12 @@ articles:
         artikel: 9:12
         hoofdstuk: '9'
         afdeling: 9.1.2
-  - number: 9:9
+  - number: '9:9'
     text: >-
       Aan degene op wiens gedraging de klacht betrekking heeft, wordt een afschrift van het klaagschrift alsmede van de
       daarbij meegezonden stukken toegezonden.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel99
-  - number: 9:10
+  - number: '9:10'
     text: >-
       1 Het bestuursorgaan stelt de klager en degene op wiens gedraging de klacht betrekking heeft, in de gelegenheid te
       worden gehoord.
@@ -10957,7 +10957,7 @@ articles:
 
       3 Van het horen wordt een verslag gemaakt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel910
-  - number: 9:11
+  - number: '9:11'
     text: |-
       1 Het bestuursorgaan handelt de klacht af binnen zes weken of – indien [afdeling 9.1.3][ref1] van toepassing is –
       binnen tien weken na ontvangst van het klaagschrift.
@@ -10975,7 +10975,7 @@ articles:
         bwb_id: BWBR0005537
         hoofdstuk: '9'
         afdeling: 9.1.3
-  - number: 9:12
+  - number: '9:12'
     text: >-
       1 Het bestuursorgaan stelt de klager schriftelijk en gemotiveerd in kennis van de bevindingen van het onderzoek
       naar de klacht, zijn oordeel daarover alsmede van de eventuele conclusies die het daaraan verbindt.
@@ -10989,7 +10989,7 @@ articles:
       Het bestuursorgaan draagt zorg voor registratie van de bij hem ingediende schriftelijke klachten. De geregistreerde
       klachten worden jaarlijks gepubliceerd.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel912a
-  - number: 9:13
+  - number: '9:13'
     text: |-
       De in deze afdeling geregelde procedure voor de behandeling van klachten wordt in aanvulling op
       [afdeling 9.1.2][ref1] gevolgd indien dat bij wettelijk voorschrift of bij besluit van het bestuursorgaan is
@@ -11003,7 +11003,7 @@ articles:
         bwb_id: BWBR0005537
         hoofdstuk: '9'
         afdeling: 9.1.2
-  - number: 9:14
+  - number: '9:14'
     text: >-
       1 Bij wettelijk voorschrift of bij besluit van het bestuursorgaan wordt een persoon of commissie belast met de
       behandeling van en de advisering over klachten.
@@ -11011,7 +11011,7 @@ articles:
 
       2 Het bestuursorgaan kan de persoon of commissie slechts in het algemeen instructies geven.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel914
-  - number: 9:15
+  - number: '9:15'
     text: |-
       1 Bij het bericht van ontvangst, bedoeld in [artikel 9:6][ref1], wordt vermeld dat een persoon of commissie over de
       klacht zal adviseren.
@@ -11045,7 +11045,7 @@ articles:
         artikel: 9:10
         hoofdstuk: '9'
         afdeling: 9.1.2
-  - number: 9:16
+  - number: '9:16'
     text: |-
       Indien de conclusies van het bestuursorgaan afwijken van het advies, wordt in de conclusies de reden voor die
       afwijking vermeld en wordt het advies meegezonden met de kennisgeving, bedoeld in [artikel 9:12][ref1].
@@ -11059,7 +11059,7 @@ articles:
         artikel: 9:12
         hoofdstuk: '9'
         afdeling: 9.1.2
-  - number: 9:17
+  - number: '9:17'
     text: |-
       Onder ombudsman wordt verstaan:
 
@@ -11083,7 +11083,7 @@ articles:
         bwb_id: BWBR0005108
       - id: ref4
         bwb_id: BWBR0003740
-  - number: 9:18
+  - number: '9:18'
     text: |-
       1 Een ieder heeft het recht de ombudsman schriftelijk te verzoeken een onderzoek in te stellen naar de wijze waarop
       een bestuursorgaan zich in een bepaalde aangelegenheid jegens hem of een ander heeft gedragen.
@@ -11116,7 +11116,7 @@ articles:
         artikel: 9:24
         hoofdstuk: '9'
         afdeling: 9.2.2
-  - number: 9:19
+  - number: '9:19'
     text: |-
       1 Indien naar het oordeel van de ombudsman ten aanzien van de in het verzoekschrift bedoelde gedraging voor de
       verzoeker de mogelijkheid van bezwaar, beroep of beklag openstaat, wijst hij de verzoeker zo spoedig mogelijk
@@ -11135,7 +11135,7 @@ articles:
         artikel: 6:15
         hoofdstuk: '6'
         afdeling: '6.2'
-  - number: 9:20
+  - number: '9:20'
     text: >-
       1 Alvorens het verzoek aan een ombudsman te doen, dient de verzoeker over de gedraging een klacht in bij het
       betrokken bestuursorgaan, tenzij dit redelijkerwijs niet van hem kan worden gevergd.
@@ -11144,7 +11144,7 @@ articles:
       2 Het eerste lid geldt niet indien het verzoek betrekking heeft op de wijze van klachtbehandeling door het
       betrokken bestuursorgaan.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel920
-  - number: 9:21
+  - number: '9:21'
     text: |-
       Op het verkeer met de ombudsman is [hoofdstuk 2][ref1] van overeenkomstige toepassing, met uitzondering van
       [artikel 2:3, eerste lid][ref2].
@@ -11162,7 +11162,7 @@ articles:
         artikel: 2:3
         hoofdstuk: '2'
         afdeling: '2.1'
-  - number: 9:22
+  - number: '9:22'
     text: >-
       De ombudsman is niet bevoegd een onderzoek in te stellen of voort te zetten indien het verzoek betrekking heeft op:
 
@@ -11187,7 +11187,7 @@ articles:
 
       f. een gedraging waarop de rechterlijke macht toeziet.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel922
-  - number: 9:23
+  - number: '9:23'
     text: |-
       De ombudsman is niet verplicht een onderzoek in te stellen of voort te zetten indien:
 
@@ -11243,7 +11243,7 @@ articles:
         artikel: 9:20
         hoofdstuk: '9'
         afdeling: 9.2.1
-  - number: 9:24
+  - number: '9:24'
     text: >-
       1 Voorts is de ombudsman niet verplicht een onderzoek in te stellen of voort te zetten, indien het verzoek wordt
       ingediend later dan een jaar:
@@ -11268,7 +11268,7 @@ articles:
 
       b. de procedure op een andere wijze is geëindigd.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel924
-  - number: 9:25
+  - number: '9:25'
     text: |-
       1 Indien de ombudsman op grond van [artikel 9:22][ref1], [9:23][ref2] of [9:24][ref3] geen onderzoek instelt of
       dit niet voortzet, deelt hij dit onder vermelding van de redenen zo spoedig mogelijk schriftelijk aan de verzoeker
@@ -11298,7 +11298,7 @@ articles:
         artikel: 9:24
         hoofdstuk: '9'
         afdeling: 9.2.2
-  - number: 9:26
+  - number: '9:26'
     text: |-
       Tenzij [artikel 9:22][ref1] van toepassing is, is de ombudsman bevoegd uit eigen beweging een onderzoek in te
       stellen naar de wijze waarop een bestuursorgaan zich in een bepaalde aangelegenheid heeft gedragen.
@@ -11312,7 +11312,7 @@ articles:
         artikel: 9:22
         hoofdstuk: '9'
         afdeling: 9.2.2
-  - number: 9:27
+  - number: '9:27'
     text: >-
       1 De ombudsman beoordeelt of het bestuursorgaan zich in de door hem onderzochte aangelegenheid al dan niet
       behoorlijk heeft gedragen.
@@ -11325,7 +11325,7 @@ articles:
 
       3 De ombudsman kan naar aanleiding van het door hem verrichte onderzoek aan het bestuursorgaan aanbevelingen doen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel927
-  - number: 9:28
+  - number: '9:28'
     text: |-
       1 Het verzoekschrift wordt ondertekend en bevat ten minste:
 
@@ -11360,12 +11360,12 @@ articles:
         hoofdstuk: '2'
         paragraaf: 2.3.3
         afdeling: '2.3'
-  - number: 9:29
+  - number: '9:29'
     text: >-
       Aan de behandeling van het verzoek wordt niet meegewerkt door een persoon die betrokken is geweest bij de gedraging
       waarop het verzoek betrekking heeft.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel929
-  - number: 9:30
+  - number: '9:30'
     text: >-
       1 De ombudsman stelt het bestuursorgaan, degene op wiens gedraging het verzoek betrekking heeft, en de verzoeker in
       de gelegenheid hun standpunt toe te lichten.
@@ -11374,7 +11374,7 @@ articles:
       2 De ombudsman beslist of de toelichting schriftelijk of mondeling en al dan niet in elkaars tegenwoordigheid wordt
       gegeven.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel930
-  - number: 9:31
+  - number: '9:31'
     text: >-
       1 Het bestuursorgaan, onder zijn verantwoordelijkheid werkzame personen – ook na het beëindigen van de
       werkzaamheden –, getuigen alsmede de verzoeker verstrekken de ombudsman de benodigde inlichtingen en verschijnen op
@@ -11406,7 +11406,7 @@ articles:
 
       6 Indien de ombudsman heeft beslist dat de weigering gerechtvaardigd is, vervalt de verplichting.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel931
-  - number: 9:32
+  - number: '9:32'
     text: |-
       1 De ombudsman kan ten dienste van het onderzoek deskundigen werkzaamheden opdragen. Hij kan voorts in het belang
       van het onderzoek deskundigen en tolken oproepen.
@@ -11429,7 +11429,7 @@ articles:
         artikel: 9:31
         hoofdstuk: '9'
         afdeling: 9.2.3
-  - number: 9:33
+  - number: '9:33'
     text: |-
       1 Aan de door de ombudsman opgeroepen verzoekers, getuigen, deskundigen en tolken wordt een vergoeding toegekend.
       Deze vergoeding vindt plaats ten laste van de rechtspersoon waartoe het bestuursorgaan behoort op wiens
@@ -11446,7 +11446,7 @@ articles:
     references:
       - id: ref1
         bwb_id: BWBR0002406
-  - number: 9:34
+  - number: '9:34'
     text: >-
       1 De ombudsman kan een onderzoek ter plaatse instellen. Hij heeft daarbij toegang tot elke plaats, met uitzondering
       van een woning zonder toestemming van de bewoner, voor zover dat redelijkerwijs voor de vervulling van zijn taak
@@ -11459,7 +11459,7 @@ articles:
 
       3 Van het onderzoek wordt een proces-verbaal gemaakt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel934
-  - number: 9:35
+  - number: '9:35'
     text: >-
       1 De ombudsman deelt, alvorens het onderzoek te beëindigen, zijn bevindingen schriftelijk mee aan:
 
@@ -11476,7 +11476,7 @@ articles:
       2 De ombudsman geeft hun de gelegenheid zich binnen een door hem te stellen termijn omtrent de bevindingen te
       uiten.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel935
-  - number: 9:36
+  - number: '9:36'
     text: |-
       1 Wanneer een onderzoek is afgesloten, stelt de ombudsman een rapport op, waarin hij zijn bevindingen en zijn
       oordeel weergeeft. Hij neemt daarbij [artikel 5.1 van de Wet open overheid][ref1] in acht.
@@ -11526,15 +11526,15 @@ articles:
         artikel: 9:18
         hoofdstuk: '9'
         afdeling: 9.2.1
-  - number: 10:1
+  - number: '10:1'
     text: 'Onder mandaat wordt verstaan: de bevoegdheid om in naam van een bestuursorgaan besluiten te nemen.'
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel101
-  - number: 10:2
+  - number: '10:2'
     text: >-
       Een door de gemandateerde binnen de grenzen van zijn bevoegdheid genomen besluit geldt als een besluit van de
       mandaatgever.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel102
-  - number: 10:3
+  - number: '10:3'
     text: |-
       1 Een bestuursorgaan kan mandaat verlenen, tenzij bij wettelijk voorschrift anders is bepaald of de aard van de
       bevoegdheid zich tegen de mandaatverlening verzet.
@@ -11572,7 +11572,7 @@ articles:
         artikel: 5:53
         hoofdstuk: '5'
         afdeling: 5.4.2
-  - number: 10:4
+  - number: '10:4'
     text: >-
       1 Indien de gemandateerde niet werkzaam is onder verantwoordelijkheid van de mandaatgever, behoeft de
       mandaatverlening de instemming van de gemandateerde en in het voorkomende geval van degene onder wiens
@@ -11582,7 +11582,7 @@ articles:
       2 Het eerste lid is niet van toepassing indien bij wettelijk voorschrift in de bevoegdheid tot de mandaatverlening
       is voorzien.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel104
-  - number: 10:5
+  - number: '10:5'
     text: >-
       1 Een bestuursorgaan kan hetzij een algemeen mandaat hetzij een mandaat voor een bepaald geval verlenen.
 
@@ -11590,7 +11590,7 @@ articles:
       2 Een algemeen mandaat wordt schriftelijk verleend. Een mandaat voor een bepaald geval wordt in ieder geval
       schriftelijk verleend indien de gemandateerde niet werkzaam is onder verantwoordelijkheid van de mandaatgever.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel105
-  - number: 10:6
+  - number: '10:6'
     text: >-
       1 De mandaatgever kan de gemandateerde per geval of in het algemeen instructies geven ter zake van de uitoefening
       van de gemandateerde bevoegdheid.
@@ -11598,24 +11598,24 @@ articles:
 
       2 De gemandateerde verschaft de mandaatgever op diens verzoek inlichtingen over de uitoefening van de bevoegdheid.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel106
-  - number: 10:7
+  - number: '10:7'
     text: De mandaatgever blijft bevoegd de gemandateerde bevoegdheid uit te oefenen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel107
-  - number: 10:8
+  - number: '10:8'
     text: >-
       1 De mandaatgever kan het mandaat te allen tijde intrekken.
 
 
       2 Een algemeen mandaat wordt schriftelijk ingetrokken.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel108
-  - number: 10:9
+  - number: '10:9'
     text: >-
       1 De mandaatgever kan toestaan dat ondermandaat wordt verleend.
 
 
       2 Op ondermandaat zijn de overige artikelen van deze afdeling van overeenkomstige toepassing.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel109
-  - number: 10:10
+  - number: '10:10'
     text: Een krachtens mandaat genomen besluit vermeldt namens welk bestuursorgaan het besluit is genomen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1010
     machine_readable:
@@ -11647,7 +11647,7 @@ articles:
         actions:
           - output: namens_bestuursorgaan
             value: $mandaatgever
-  - number: 10:11
+  - number: '10:11'
     text: >-
       1 Een bestuursorgaan kan bepalen dat door hem genomen besluiten namens hem kunnen worden ondertekend, tenzij bij
       wettelijk voorschrift anders is bepaald of de aard van de bevoegdheid zich hiertegen verzet.
@@ -11655,24 +11655,24 @@ articles:
 
       2 In dat geval moet uit het besluit blijken, dat het door het bestuursorgaan zelf is genomen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1011
-  - number: 10:12
+  - number: '10:12'
     text: >-
       Deze afdeling is van overeenkomstige toepassing indien een bestuursorgaan aan een ander, werkzaam onder zijn
       verantwoordelijkheid, volmacht verleent tot het verrichten van privaatrechtelijke rechtshandelingen, of machtiging
       verleent tot het verrichten van handelingen die noch een besluit, noch een privaatrechtelijke rechtshandeling zijn.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1012
-  - number: 10:13
+  - number: '10:13'
     text: >-
       Onder delegatie wordt verstaan: het overdragen door een bestuursorgaan van zijn bevoegdheid tot het nemen van
       besluiten aan een ander die deze onder eigen verantwoordelijkheid uitoefent.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1013
-  - number: 10:14
+  - number: '10:14'
     text: Delegatie geschiedt niet aan ondergeschikten.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1014
-  - number: 10:15
+  - number: '10:15'
     text: Delegatie geschiedt slechts indien in de bevoegdheid daartoe bij wettelijk voorschrift is voorzien.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1015
-  - number: 10:16
+  - number: '10:16'
     text: >-
       1 Het bestuursorgaan kan ter zake van de uitoefening van de gedelegeerde bevoegdheid uitsluitend beleidsregels
       geven.
@@ -11681,18 +11681,18 @@ articles:
       2 Degene aan wie de bevoegdheid is gedelegeerd, verschaft het bestuursorgaan op diens verzoek inlichtingen over de
       uitoefening van de bevoegdheid.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1016
-  - number: 10:17
+  - number: '10:17'
     text: Het bestuursorgaan kan de gedelegeerde bevoegdheid niet meer zelf uitoefenen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1017
-  - number: 10:18
+  - number: '10:18'
     text: Het bestuursorgaan kan het delegatiebesluit te allen tijde intrekken.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1018
-  - number: 10:19
+  - number: '10:19'
     text: >-
       Een besluit dat op grond van een gedelegeerde bevoegdheid wordt genomen, vermeldt het delegatiebesluit en de
       vindplaats daarvan.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1019
-  - number: 10:20
+  - number: '10:20'
     text: |-
       1 Op de overdracht door een bestuursorgaan van een bevoegdheid van een ander bestuursorgaan tot het nemen
       van besluiten aan een derde is deze afdeling, met uitzondering van [artikel 10:16][ref1], van overeenkomstige
@@ -11713,7 +11713,7 @@ articles:
         artikel: 10:16
         hoofdstuk: '10'
         afdeling: 10.1.2
-  - number: 10:21
+  - number: '10:21'
     text: |-
       Deze afdeling is van overeenkomstige toepassing indien een bestuursorgaan zijn bevoegdheid tot het verrichten van
       andere handelingen dan besluiten overdraagt aan een ander die deze onder eigen verantwoordelijkheid uitoefent, met
@@ -11729,7 +11729,7 @@ articles:
         artikel: 10:19
         hoofdstuk: '10'
         afdeling: 10.1.2
-  - number: 10:22
+  - number: '10:22'
     text: >-
       1 Indien een bevoegdheid tot het nemen van besluiten bij wettelijk voorschrift is toegedeeld aan een persoon of
       college, werkzaam onder de verantwoordelijkheid van een bestuursorgaan, kan dit bestuursorgaan per geval of in het
@@ -11739,7 +11739,7 @@ articles:
       2 Degene aan wie de bevoegdheid is toegedeeld, verschaft het bestuursorgaan op diens verzoek inlichtingen over de
       uitoefening van de bevoegdheid.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1022
-  - number: 10:23
+  - number: '10:23'
     text: |-
       [Artikel 10:22][ref1] is van overeenkomstige toepassing indien bij wettelijk voorschrift een bevoegdheid tot
       het verrichten van andere handelingen dan besluiten is toegedeeld aan een persoon of college, werkzaam onder de
@@ -11754,26 +11754,26 @@ articles:
         artikel: 10:22
         hoofdstuk: '10'
         afdeling: 10.1.3
-  - number: 10:25
+  - number: '10:25'
     text: >-
       In deze wet wordt verstaan onder goedkeuring: de voor de inwerkingtreding van een besluit van een bestuursorgaan
       vereiste toestemming van een ander bestuursorgaan.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1025
-  - number: 10:26
+  - number: '10:26'
     text: Besluiten kunnen slechts aan goedkeuring worden onderworpen in bij of krachtens de wet bepaalde gevallen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1026
-  - number: 10:27
+  - number: '10:27'
     text: >-
       De goedkeuring kan slechts worden onthouden wegens strijd met het recht of op een grond, neergelegd in de wet
       waarin of krachtens welke de goedkeuring is voorgeschreven.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1027
-  - number: 10:28
+  - number: '10:28'
     text: >-
       Aan een besluit waarover een rechter uitspraak heeft gedaan of waarbij een in kracht van gewijsde gegane uitspraak
       van de rechter wordt uitgevoerd, kan geen goedkeuring worden onthouden op rechtsgronden welke in strijd zijn met
       die waarop de uitspraak steunt of mede steunt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1028
-  - number: 10:29
+  - number: '10:29'
     text: >-
       1 Een besluit kan alleen dan gedeeltelijk worden goedgekeurd, indien gedeeltelijke inwerkingtreding strookt met
       aard en inhoud van het besluit.
@@ -11781,7 +11781,7 @@ articles:
 
       2 De goedkeuring kan noch voor bepaalde tijd of onder voorwaarden worden verleend, noch worden ingetrokken.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1029
-  - number: 10:30
+  - number: '10:30'
     text: >-
       1 Gedeeltelijke goedkeuring of onthouding van goedkeuring vindt niet plaats dan nadat aan het bestuursorgaan dat
       het besluit heeft genomen, gelegenheid tot overleg is geboden.
@@ -11789,7 +11789,7 @@ articles:
 
       2 De motivering van het goedkeuringsbesluit verwijst naar hetgeen in het overleg aan de orde is gekomen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1030
-  - number: 10:31
+  - number: '10:31'
     text: |-
       1 Tenzij bij wettelijk voorschrift anders is bepaald, wordt het besluit omtrent goedkeuring binnen dertien weken
       na de verzending ter goedkeuring bekend gemaakt aan het bestuursorgaan dat het aan goedkeuring onderworpen besluit
@@ -11818,7 +11818,7 @@ articles:
         hoofdstuk: '4'
         paragraaf: 4.1.3.3
         afdeling: 4.1.3
-  - number: 10:32
+  - number: '10:32'
     text: >-
       1 Deze afdeling is van overeenkomstige toepassing indien voor het nemen van een besluit door een bestuursorgaan de
       toestemming van een ander bestuursorgaan is vereist.
@@ -11826,36 +11826,36 @@ articles:
 
       2 Bij de toestemming kan een termijn worden gesteld waarbinnen het besluit dient te worden genomen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1032
-  - number: 10:33
+  - number: '10:33'
     text: >-
       Deze afdeling is van toepassing indien een bestuursorgaan bevoegd is buiten administratief beroep een besluit van
       een ander bestuursorgaan te vernietigen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1033
-  - number: 10:34
+  - number: '10:34'
     text: De vernietigingsbevoegdheid kan slechts worden verleend bij de wet.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1034
-  - number: 10:35
+  - number: '10:35'
     text: Vernietiging kan alleen geschieden wegens strijd met het recht of het algemeen belang.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1035
-  - number: 10:36
+  - number: '10:36'
     text: >-
       Een besluit kan alleen dan gedeeltelijk worden vernietigd, indien gedeeltelijke instandhouding strookt met aard en
       inhoud van het besluit.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1036
-  - number: 10:37
+  - number: '10:37'
     text: >-
       Een besluit waarover de rechter uitspraak heeft gedaan of waarbij een in kracht van gewijsde gegane uitspraak van
       de rechter wordt uitgevoerd, kan niet worden vernietigd op rechtsgronden welke in strijd zijn met die waarop de
       uitspraak steunt of mede steunt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1037
-  - number: 10:38
+  - number: '10:38'
     text: >-
       1 Een besluit dat nog goedkeuring behoeft, kan niet worden vernietigd.
 
 
       2 Een besluit waartegen bezwaar of beroep openstaat of aanhangig is, kan niet worden vernietigd.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1038
-  - number: 10:39
+  - number: '10:39'
     text: |-
       1 Een besluit tot het verrichten van een privaatrechtelijke rechtshandeling kan niet worden vernietigd, indien
       dertien weken zijn verstreken nadat het is bekendgemaakt.
@@ -11880,7 +11880,7 @@ articles:
         artikel: 10:43
         hoofdstuk: '10'
         afdeling: 10.2.3
-  - number: 10:40
+  - number: '10:40'
     text: |-
       Een besluit dat overeenkomstig [artikel 10:43][ref1] is geschorst, kan, nadat de schorsing is geëindigd, niet meer
       worden vernietigd.
@@ -11894,7 +11894,7 @@ articles:
         artikel: 10:43
         hoofdstuk: '10'
         afdeling: 10.2.3
-  - number: 10:41
+  - number: '10:41'
     text: >-
       1 Vernietiging vindt niet plaats dan nadat aan het bestuursorgaan dat het besluit heeft genomen, gelegenheid tot
       overleg is geboden.
@@ -11902,7 +11902,7 @@ articles:
 
       2 De motivering van het vernietigingsbesluit verwijst naar hetgeen in het overleg aan de orde is gekomen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1041
-  - number: 10:42
+  - number: '10:42'
     text: >-
       1 Vernietiging van een besluit strekt zich uit tot alle rechtsgevolgen waarop het was gericht.
 
@@ -11915,12 +11915,12 @@ articles:
       is aangegaan en voor zover bij het vernietigingsbesluit niet anders is bepaald, niet of niet verder uitgevoerd,
       onverminderd het recht van de wederpartij op schadevergoeding.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1042
-  - number: 10:43
+  - number: '10:43'
     text: >-
       Hangende het onderzoek of er reden is tot vernietiging over te gaan, kan een besluit door het tot vernietiging
       bevoegde bestuursorgaan worden geschorst.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1043
-  - number: 10:44
+  - number: '10:44'
     text: >-
       1 Het besluit tot schorsing bepaalt de duur hiervan.
 
@@ -11937,7 +11937,7 @@ articles:
 
       5 De schorsing kan worden opgeheven.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1044
-  - number: 10:45
+  - number: '10:45'
     text: |-
       Op het besluit inzake schorsing zijn de [artikelen 10:36][ref1], [10:37][ref2], [10:38, eerste lid][ref3],
       [10:39, eerste en derde lid][ref4], en [10:42, derde lid][ref5], van overeenkomstige toepassing.
@@ -11975,7 +11975,7 @@ articles:
         artikel: 10:42
         hoofdstuk: '10'
         afdeling: 10.2.2
-  - number: 11:2
+  - number: '11:2'
     text: |-
       1 De bedragen, vastgesteld krachtens de [artikelen 7:15, vierde lid][ref1], [7:28, vijfde lid][ref2], en
       [8:75, eerste lid][ref3], worden jaarlijks met ingang van 1 januari bij regeling van Onze Minister van Justitie
@@ -12006,13 +12006,13 @@ articles:
         artikel: 8:75
         hoofdstuk: '8'
         afdeling: 8.2.6
-  - number: 11:3
+  - number: '11:3'
     text: >-
       Bij een wijziging van een bijlage bij deze wet blijft de bijlage zoals deze luidde voor het tijdstip van
       inwerkingtreding van de wijziging van toepassing op het beroep of hoger beroep tegen een besluit dat,
       onderscheidenlijk een uitspraak die voor dat tijdstip is bekendgemaakt.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel113
-  - number: 11:4
+  - number: '11:4'
     text: 'Deze wet wordt aangehaald als: Algemene wet bestuursrecht.'
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel114
   - number: B2:1

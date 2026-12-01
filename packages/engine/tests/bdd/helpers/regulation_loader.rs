@@ -74,9 +74,11 @@ fn regulation_dir(base: &Path) -> PathBuf {
     let nl = base.join("nl");
     let holds_versions = || {
         std::fs::read_dir(base).is_ok_and(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .any(|e| e.path().extension().is_some_and(|ext| ext == "yaml"))
+            entries.filter_map(Result::ok).map(|e| e.path()).any(|p| {
+                p.extension().is_some_and(|ext| ext == "yaml")
+                    && p.file_name()
+                        .is_some_and(|n| !n.to_string_lossy().starts_with('.'))
+            })
         })
     };
     if !nl.exists() && holds_versions() {

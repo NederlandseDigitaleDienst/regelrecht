@@ -44,7 +44,7 @@ Scenario: An override that a later version drops applies to an earlier date
   Then output "uitkomst_bedrag" equals 250
 ```
 
-The scenarios are in `bdd/conformance/override_versions.feature`. Awb 6:8 is the case that asked for this: the Awb of 2026 no longer declares it as a hook ([RFC-059](/rfcs/rfc-059)), while a decision announced in 2025 still counts its objection period from it.
+The scenarios are in `bdd/conformance/override_versions.feature`. Awb 6:8 is the case that asked for this: the Awb of 2026 no longer declares it as a hook ([RFC-059](/rfcs/rfc-059)), while a decision announced in 2025 still counts its objection period from it. The corpus holds the Awb from 1 July 2021 on, so a decision dated before that finds no procedure in force and is refused, as below.
 
 When the rulework of a hook or an override has no version in force on the date, or its version in force lacks the article, the engine skips it and records why on the [Execution Receipt](./execution-provenance). A procedure is stricter. When no rulework that defines the procedure of a decision has a version in force on the date, the engine refuses to take the decision, because whether the hearing or the objection period applies is then not established. The template check of RegelHet reports such a decision too. A version in force that defines no procedure for the legal character is an ordinary answer: the decision is taken in one go.
 
