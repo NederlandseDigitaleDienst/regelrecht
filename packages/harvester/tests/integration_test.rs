@@ -35,7 +35,7 @@ fn run_pipeline() -> Law {
     let content_xml = load_fixture("content.xml");
 
     let wti_doc = roxmltree::Document::parse(&wti_xml).expect("Failed to parse WTI XML");
-    let wti_result = parse_wti_metadata(&wti_doc);
+    let wti_result = parse_wti_metadata(&wti_doc, "2025-01-01");
     let bwb_id = wti_result.metadata.bwb_id.clone();
 
     parse_law(wti_result, &content_xml, &bwb_id, "2025-01-01").expect("Failed to parse content")
