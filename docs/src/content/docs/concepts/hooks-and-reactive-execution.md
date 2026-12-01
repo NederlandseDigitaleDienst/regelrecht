@@ -51,6 +51,8 @@ execution:
 
 The engine builds a hook index at load time. When it encounters an article with a `produces` annotation, it checks the index for matching hooks and fires them.
 
+A hook on a decision can be narrowed to the decision of one article with `applies_to.basis` (`<regulation>#<article>`, schema v0.8.27, [RFC-059](/rfcs/rfc-059)), as `established_by` narrows a hook on a submission. A hook with `basis: algemene_wet_bestuursrecht#7:11` fires only on the decision on an objection.
+
 A hook can also apply to an application instead of a decision: `applies_to.submission: AANVRAAG` fires on every article whose `produces` says it establishes one ([RFC-045](/rfcs/rfc-045)). Awb 4:2 and 4:13 work this way. When that article also decides on the application, `produces` lists the two, and a hook matches the item whose `type` it names. A staged run then fires the hooks on the application at the stage named after the kind, AANVRAAG, and the hooks on the decision at their own stages ([RFC-045](/rfcs/rfc-045)).
 
 ## The objection-deadline chain

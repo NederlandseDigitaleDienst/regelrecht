@@ -3612,6 +3612,7 @@ impl LawExecutionService {
                 lc,
                 decision.and_then(|d| d.decision_type()),
                 stage,
+                (&law.id, &article.number),
             ),
             None => Vec::new(),
         };
@@ -3749,6 +3750,8 @@ impl LawExecutionService {
                                                                 f,
                                                                 decision_type,
                                                                 stage,
+                                                                establishing_law,
+                                                                establishing_article,
                                                             )
                                                     }
                                                     (None, Some(k)) => {
@@ -12634,6 +12637,81 @@ articles:
             ),
             Err(EngineError::MissingParameter { .. })
         ));
+    }
+
+    /// A hook narrowed to the decision of one article (`applies_to.basis`,
+    /// schema v0.8.27) fires on that article's decision and not on another
+    /// of the same legal character.
+    #[test]
+    fn a_hook_with_a_basis_fires_on_the_decision_of_that_article_only() {
+        let deciding = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$id: hook_basis_deciding_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Eerste besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: een, type: boolean}]
+        actions: [{output: een, value: true}]
+  - number: '2'
+    text: Tweede besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: twee, type: boolean}]
+        actions: [{output: twee, value: true}]
+"#;
+        let hook = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$id: hook_basis_hook_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Bij het tweede besluit wordt iets vermeld.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {legal_character: BESCHIKKING, basis: 'hook_basis_deciding_law#2'}
+      execution:
+        output: [{name: vermeld, type: boolean}]
+        actions: [{output: vermeld, value: true}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        service.load_law(hook).unwrap();
+        let een = service
+            .evaluate_law(
+                "hook_basis_deciding_law",
+                &["een"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+            .unwrap();
+        assert!(!een.outputs.contains_key("vermeld"), "{:?}", een.outputs);
+        let twee = service
+            .evaluate_law(
+                "hook_basis_deciding_law",
+                &["twee"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+            .unwrap();
+        assert_eq!(
+            twee.outputs.get("vermeld"),
+            Some(&Value::Bool(true)),
+            "{:?}",
+            twee.outputs
+        );
+        // Before v0.8.27 the loader refuses `basis`.
+        let early = hook
+            .replace("v0.8.27", "v0.8.24")
+            .replace("hook_basis_hook_law", "hook_basis_early");
+        assert!(LawExecutionService::new().load_law(&early).is_err());
     }
 
     #[test]

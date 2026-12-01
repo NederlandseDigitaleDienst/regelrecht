@@ -161,6 +161,35 @@ pub(crate) fn reject_host_before_its_version(law: &ArticleBasedLaw) -> Result<()
     Ok(())
 }
 
+/// Refuse a hook narrowed to the decision of one article (`applies_to.basis`)
+/// in a document whose declared schema version does not know it yet: it
+/// arrived with v0.8.27 (RFC-059). The schema refuses it there too; the
+/// loader repeats that for a document that reaches the engine without
+/// passing schema validation.
+pub(crate) fn reject_basis_before_its_version(law: &ArticleBasedLaw) -> Result<()> {
+    if from_version(law, (0, 8, 27)) {
+        return Ok(());
+    }
+    for (where_, section) in sections(law) {
+        let narrowed = section
+            .hooks
+            .iter()
+            .flatten()
+            .find(|hook| hook.applies_to.basis.is_some());
+        if narrowed.is_some() {
+            return Err(where_.refuse(
+                Place::Article,
+                format!(
+                    "law '{}' {where_}: a hook with applies_to.basis, which schema v0.8.27 \
+                     introduced; declare v0.8.27 or later",
+                    law.id
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Refuse a FOREACH `combine` that the declared schema version does not
 /// know yet: `DISTINCT` arrived with v0.8.21. The schema refuses it there
 /// too, and the loader repeats that because a document can reach the engine
@@ -1805,6 +1834,9 @@ fn hook_applies_to(decl: &HookDeclaration, law: &ArticleBasedLaw, article: &Arti
                 && f.decision_type
                     .as_deref()
                     .is_none_or(|dt| d.decision_type() == Some(dt))
+                && f.basis
+                    .as_deref()
+                    .is_none_or(|b| b == format!("{}#{}", law.id, article.number))
         }),
         (None, Some(kind)) => {
             article

@@ -1,0 +1,28 @@
+---
+# `basis` in a hook's applies_to came with schema v0.8.27. Under v0.8.24 both
+# the schema and the loader refuse it.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.24/schema/v0.8.24/schema.json
+$id: test_conformance_basis_before_v0_8_27
+regulatory_layer: WET
+bwb_id: BWBR9999944
+publication_date: '2026-12-01'
+valid_from: '2026-12-01'
+url: https://example.invalid/basis-before
+articles:
+  - number: '1'
+    url: https://example.invalid/basis-before/1
+    text: De beslissing op het bezwaar vermeldt de grond.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BEKENDMAKING
+            basis: algemene_wet_voorbeeld#7:11
+      execution:
+        output:
+          - name: grond_vermelden
+            type: boolean
+        actions:
+          - output: grond_vermelden
+            value: true
