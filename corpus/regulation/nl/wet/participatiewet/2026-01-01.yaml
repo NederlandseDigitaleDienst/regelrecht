@@ -2525,6 +2525,21 @@ articles:
         artikel: '31'
         hoofdstuk: '3'
         paragraaf: '3.4'
+    machine_readable:
+      # Artikel 18 lid 5: "verlaagt het college de bijstand met 100%"
+      # Dit is een vast percentage in de wet, geen parameter nodig
+      definitions:
+        PERCENTAGE_LID_5:
+          value: 100
+      execution:
+        output:
+          - name: verlaging_percentage_lid_5
+            type: number
+            description: Verlagingspercentage conform art. 18 lid 5 (altijd 100%)
+        actions:
+          - output: verlaging_percentage_lid_5
+            value: $PERCENTAGE_LID_5
+
   - number: 18a
     text: |-
       1 Het college legt een bestuurlijke boete op van ten hoogste het benadelingsbedrag wegens
