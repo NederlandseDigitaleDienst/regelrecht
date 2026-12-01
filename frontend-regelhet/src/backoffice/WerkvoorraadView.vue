@@ -264,6 +264,10 @@ const zichtbaar = computed(() => gefilterd(inLijst.value, filter.value));
 /** The applicants and the statuses the filters offer: those of the open list. */
 const aanvragers = computed(() => namenVan(inLijst.value));
 const statussen = computed(() => statussenVan(inLijst.value));
+/** How many of the filters behind the Filter button are on (the search shows itself). */
+const aantalFilters = computed(() => [filter.value.aanvrager, filter.value.status].filter(Boolean).length);
+/** The words of a status, as the filter offers it. */
+const statusTekst = (naam: string) => statussen.value.find((s) => s.naam === naam)?.tekst ?? naam;
 /** Change the filter in the address, in place, so the way back does not step through every keystroke. */
 function zetFilter(deel: Partial<Filter>) {
   const { zoek: _z, aanvrager: _a, status: _s, ...rest } = route.query;
@@ -395,6 +399,41 @@ async function klaar(naam: string) {
         <template v-if="inLijst.length">
           <nldd-title id="lijst-titel" size="display-3">
             <h3>{{ huidigeLijst.tekst }}</h3>
+            <!-- The filters on the applicant and the status sit behind one button beside the title, so the narrow
+                 list column keeps its rows in view; the search field stays under the title. -->
+            <nldd-button
+              v-if="zoeken"
+              slot="end"
+              appearance="secondary"
+              size="sm"
+              expandable
+              :text="aantalFilters ? `Filter (${aantalFilters})` : 'Filter'"
+              :accessible-label="`Filter ${huidigeLijst.tekst}`"
+            >
+              <nldd-popover slot="popup" role="region" :accessible-label="`Filter ${huidigeLijst.tekst}`">
+                <nldd-container padding="16" gap="8">
+                  <nldd-form-field v-if="aanvragers.length" label="Aanvrager">
+                    <nldd-dropdown accessible-label="Aanvrager">
+                      <select :value="filter.aanvrager" @change="zetFilter({ aanvrager: waarde($event) })">
+                        <option value="">Alle aanvragers</option>
+                        <option v-for="n in aanvragers" :key="n" :value="n">{{ n }}</option>
+                      </select>
+                    </nldd-dropdown>
+                  </nldd-form-field>
+                  <nldd-form-field label="Status">
+                    <nldd-dropdown accessible-label="Status">
+                      <select :value="filter.status" @change="zetFilter({ status: waarde($event) as Filter['status'] })">
+                        <option value="">Elke status</option>
+                        <option v-for="st in statussen" :key="st.naam" :value="st.naam">{{ st.tekst }}</option>
+                      </select>
+                    </nldd-dropdown>
+                  </nldd-form-field>
+                  <nldd-button-group v-if="filtert(filter)">
+                    <nldd-button appearance="secondary" size="sm" text="Filter wissen" @click="zetFilter(GEEN_FILTER)"></nldd-button>
+                  </nldd-button-group>
+                </nldd-container>
+              </nldd-popover>
+            </nldd-button>
             <nldd-icon-button slot="end" appearance="neutral-base" size="sm" icon="info" tooltip-timing="never" :text="`Over ${huidigeLijst.tekst}`">
               <nldd-popover slot="popup" role="region" :accessible-label="`Over ${huidigeLijst.tekst}`">
                 <nldd-container padding="16">
@@ -414,24 +453,6 @@ async function klaar(naam: string) {
             @input="zetFilter({ zoek: waarde($event) })"
           ></nldd-search-field>
           <nldd-spacer size="8"></nldd-spacer>
-          <nldd-form-field v-if="aanvragers.length" label="Aanvrager">
-            <nldd-dropdown accessible-label="Aanvrager">
-              <select :value="filter.aanvrager" @change="zetFilter({ aanvrager: waarde($event) })">
-                <option value="">Alle aanvragers</option>
-                <option v-for="n in aanvragers" :key="n" :value="n">{{ n }}</option>
-              </select>
-            </nldd-dropdown>
-          </nldd-form-field>
-          <nldd-spacer v-if="aanvragers.length" size="8"></nldd-spacer>
-          <nldd-form-field label="Status">
-            <nldd-dropdown accessible-label="Status">
-              <select :value="filter.status" @change="zetFilter({ status: waarde($event) as Filter['status'] })">
-                <option value="">Elke status</option>
-                <option v-for="st in statussen" :key="st.naam" :value="st.naam">{{ st.tekst }}</option>
-              </select>
-            </nldd-dropdown>
-          </nldd-form-field>
-          <nldd-spacer size="16"></nldd-spacer>
           <template v-if="!zichtbaar.length">
             <nldd-inline-dialog text="Geen aanvraag gevonden" :supporting-text="`Niets in ${huidigeLijst.tekst} past bij de zoekopdracht of het filter.`"></nldd-inline-dialog>
             <nldd-spacer size="8"></nldd-spacer>
@@ -441,7 +462,12 @@ async function klaar(naam: string) {
             <nldd-spacer size="16"></nldd-spacer>
           </template>
           <template v-else-if="filtert(filter)">
-            <nldd-text size="sm" color="secondary"><p>{{ zichtbaar.length }} van {{ inLijst.length }}</p></nldd-text>
+            <!-- What the filter lets through, and which filters are on, in one line under the search. -->
+            <nldd-container layout="row" gap="8">
+              <nldd-text size="sm" color="secondary"><p>{{ zichtbaar.length }} van {{ inLijst.length }}</p></nldd-text>
+              <nldd-tag v-if="filter.aanvrager" size="sm" color="neutral" :text="filter.aanvrager"></nldd-tag>
+              <nldd-tag v-if="filter.status" size="sm" color="neutral" :text="statusTekst(filter.status)"></nldd-tag>
+            </nldd-container>
             <nldd-spacer size="8"></nldd-spacer>
           </template>
         </template>

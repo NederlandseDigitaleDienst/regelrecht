@@ -202,6 +202,12 @@ describe('the work queue', () => {
       const opties = (label: string) => w.findAll(`nldd-dropdown[accessible-label="${label}"] option`).map((o) => o.text());
       expect(opties('Aanvrager')).toEqual(['Alle aanvragers', 'A. de Vries', 'Stichting Zuid', 'Vereniging Noord']);
       expect(opties('Status')).toEqual(['Elke status', 'Wacht op besluit', 'Na toekenning']);
+      // The filters sit behind one button beside the title, which counts those that are on.
+      expect(w.find('#lijst-titel nldd-button[slot="end"] nldd-popover[slot="popup"] nldd-dropdown[accessible-label="Status"]').exists()).toBe(true);
+      expect(w.find('#lijst-titel nldd-button[slot="end"]').attributes('text')).toBe('Filter');
+      const metAanvrager = await toon(recht, 'te-doen', undefined, { aanvrager: 'Stichting Zuid' });
+      expect(metAanvrager.find('#lijst-titel nldd-button[slot="end"]').attributes('text')).toBe('Filter (1)');
+      expect(metAanvrager.findAll('nldd-tag').map((t) => t.attributes('text'))).toContain('Stichting Zuid');
       // Typing changes the address in place.
       w.find('nldd-search-field').element.dispatchEvent(new CustomEvent('input', { detail: { value: 'noord' } }));
       await flushPromises();
