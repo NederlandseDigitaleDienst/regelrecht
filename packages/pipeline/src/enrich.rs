@@ -1153,7 +1153,8 @@ pub struct GateFeedback {
     /// Findings when the gate was first evaluated, before any round.
     pub findings_initial: usize,
     /// Findings left after the last round (equal to `findings_initial` when
-    /// no round ran).
+    /// no round ran). When the gate ended on an unreadable file, the findings
+    /// left after the last repair of the run.
     pub findings_final: usize,
     pub rounds: Vec<FeedbackRoundRecord>,
     /// Findings this gate saw that no edit to this file could answer: a
@@ -3685,7 +3686,9 @@ async fn evaluate_gate(
                     finding.check,
                     "marking" | "citation" | "accounted" | "reference"
                 );
-                if matches!(gate, Gate::Marking) != is_record {
+                // An unreadable file is both gates' finding: filtered out, it
+                // leaves an empty list, which the rounds read as cleared.
+                if finding.check != "parses" && matches!(gate, Gate::Marking) != is_record {
                     continue;
                 }
                 if !in_window(window, finding.article.as_deref()) {
@@ -3711,6 +3714,12 @@ async fn evaluate_gate(
         }
     }
     Ok(reading)
+}
+
+/// Whether the law is not YAML, so no gate can say what is in it.
+async fn is_unreadable(yaml_abs: &Path) -> Result<bool> {
+    let raw = tokio::fs::read_to_string(yaml_abs).await?;
+    Ok(serde_yaml_ng::from_str::<serde_yaml_ng::Value>(&raw).is_err())
 }
 
 /// Content fingerprint of a file, or `None` when it cannot be read. Only
@@ -4040,9 +4049,23 @@ pub async fn execute_enrich_with_runner(
         .filter(|numbers| !numbers.is_empty());
 
     let mut feedback = Vec::new();
+    // The gates that ended on an unreadable file, with their place in
+    // `feedback`: what they found in it, if anything, was the parse error.
+    let mut unmeasured = Vec::new();
     if file_changed_this_run {
         for gate in Gate::ALL {
-            feedback.push(
+            // A soft gate has nothing to ask about a file an earlier round
+            // broke, and its prompt is not a request to repair YAML. The hard
+            // gates after it are.
+            let record = if gate.accepts_marking() && is_unreadable(&yaml_abs).await? {
+                GateFeedback {
+                    gate: gate.label().to_string(),
+                    findings_initial: 0,
+                    findings_final: 0,
+                    rounds: Vec::new(),
+                    outside_corpus: Vec::new(),
+                }
+            } else {
                 run_feedback_rounds(
                     gate,
                     &yaml_abs,
@@ -4052,8 +4075,12 @@ pub async fn execute_enrich_with_runner(
                     config,
                     runner,
                 )
-                .await?,
-            );
+                .await?
+            };
+            feedback.push(record);
+            if is_unreadable(&yaml_abs).await? {
+                unmeasured.push((feedback.len() - 1, gate));
+            }
         }
     }
 
@@ -4166,6 +4193,26 @@ pub async fn execute_enrich_with_runner(
         // which of the two found what.
         closing.gate = "schema-final".to_string();
         feedback.push(closing);
+    }
+
+    // The last writer is done, so a gate that ended on an unreadable file is
+    // measured now. Still unreadable means the parse error again. Without an agent round: the calls a run can make are
+    // counted into its timeouts, and these findings are recorded, not fatal.
+    for (index, gate) in unmeasured {
+        let reading = evaluate_gate(gate, &yaml_abs, repo_path, gate_window.as_deref()).await?;
+        tracing::info!(
+            gate = gate.label(),
+            findings = reading.answerable.len(),
+            "gate measured after the last repair: it ended on an unreadable file"
+        );
+        if let Some(record) = feedback.get_mut(index) {
+            record.findings_final = reading.answerable.len();
+            match record.rounds.last_mut() {
+                Some(round) => round.findings_after = record.findings_final,
+                None => record.findings_initial = record.findings_final,
+            }
+            record.outside_corpus = reading.outside_corpus;
+        }
     }
 
     // The schema repair above is the last writer, and it may rename what the
@@ -8520,6 +8567,9 @@ articles:
               explanation: Het artikel stelt de standaardpremie vast.
 ";
 
+    /// Appended to a law, this makes the whole file unreadable as YAML.
+    const UNREADABLE: &str = "\nbroken: First: second\n";
+
     /// A translator that writes a fixed model per entry of its window, and a
     /// fixed answer to the binding gate, recording which passes it was given.
     struct ScriptedRunner {
@@ -8531,6 +8581,8 @@ articles:
         passes: std::sync::Mutex<Vec<String>>,
         /// The ceiling each call ran under, in call order.
         ceilings: std::sync::Mutex<Vec<Duration>>,
+        /// The gate whose round leaves the file unreadable.
+        breaks_in: Option<Gate>,
     }
 
     impl ScriptedRunner {
@@ -8539,6 +8591,7 @@ articles:
                 models,
                 binding_fix: None,
                 schema_fix: Vec::new(),
+                breaks_in: None,
                 passes: std::sync::Mutex::new(Vec::new()),
                 ceilings: std::sync::Mutex::new(Vec::new()),
             }
@@ -8579,6 +8632,9 @@ articles:
                         for (from, to) in &self.schema_fix {
                             text = text.replace(from, to);
                         }
+                    }
+                    if Some(f.gate) == self.breaks_in {
+                        text.push_str(UNREADABLE);
                     }
                 }
             }
@@ -8839,6 +8895,90 @@ articles:
             reconcile: true,
         };
         config
+    }
+
+    /// Every gate reports an unreadable file. A gate that filters that
+    /// finding out returns nothing, which the rounds read as cleared.
+    #[tokio::test]
+    async fn an_unreadable_file_is_a_finding_for_every_gate() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("law.yaml");
+        tokio::fs::write(&path, format!("articles: []{UNREADABLE}"))
+            .await
+            .unwrap();
+        let window = ["1".to_string()];
+        for gate in [
+            Gate::Schema,
+            Gate::Checks,
+            Gate::Marking,
+            Gate::Reconcile,
+            Gate::Binding,
+        ] {
+            let reading = evaluate_gate(gate, &path, dir.path(), Some(&window))
+                .await
+                .unwrap();
+            assert_eq!(reading.answerable.len(), 1, "{}", gate.label());
+            assert!(
+                reading.answerable[0].contains("YAML parse error"),
+                "{}: {:?}",
+                gate.label(),
+                reading.answerable
+            );
+        }
+    }
+
+    /// A round that breaks the file has not cleared its gate, and once a later
+    /// gate has repaired the file, the record holds what is really left.
+    #[tokio::test]
+    async fn a_soft_gate_that_broke_the_file_is_measured_again_after_the_repair() {
+        let model = READS_OWN_OUTPUT.to_string();
+        for (gate, models) in [
+            (Gate::Checks, vec![("1", model.clone()), ("2", model)]),
+            // Two articles without any outcome, for the marking gate to report.
+            (Gate::Marking, Vec::new()),
+        ] {
+            let (dir, config, payload) = two_window_walk().await;
+            let mut runner = ScriptedRunner::new(models);
+            runner.breaks_in = Some(gate);
+            runner.schema_fix = vec![(UNREADABLE, "")];
+            let (result, _) =
+                execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
+                    .await
+                    .expect("the final schema gate repairs the file");
+
+            let record = result
+                .feedback
+                .iter()
+                .find(|g| g.gate == gate.label())
+                .unwrap();
+            // More than one, or the parse error alone would give the same count.
+            assert!(record.findings_initial > 1, "{record:?}");
+            assert_ne!(record.rounds[0].stopped, Some(RoundStop::Cleared));
+            // The round only broke the file, so every finding is still there.
+            assert_eq!(record.findings_final, record.findings_initial);
+            assert_eq!(record.rounds[0].findings_after, record.findings_final);
+
+            // A gate that comes after the break asks the agent nothing, and
+            // still records what it finds in the repaired file.
+            if gate == Gate::Checks {
+                let marking = result.feedback.iter().find(|g| g.gate == "marking");
+                let marking = marking.unwrap();
+                assert!(marking.rounds.is_empty(), "{marking:?}");
+                let (path, window) = (dir.path().join(&payload.yaml_path), ["1", "2"]);
+                let reading = evaluate_gate(
+                    Gate::Marking,
+                    &path,
+                    dir.path(),
+                    Some(&window.map(String::from)),
+                )
+                .await
+                .unwrap();
+                let expected = reading.answerable.len();
+                assert_eq!(marking.findings_initial, expected);
+                assert_eq!(marking.findings_final, expected);
+                assert!(!runner.passes.lock().unwrap().iter().any(|p| p == "marking"));
+            }
+        }
     }
 
     /// `--steps reconcile` over a law whose walk is over is how a law enriched
