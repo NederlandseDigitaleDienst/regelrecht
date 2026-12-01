@@ -35,7 +35,8 @@ articles:
           - name: regio_van_school
             type: string
             nullable: true
-            description: 'De regio van de school: Noord, Midden of Zuid. Afwezig zonder plaats van vestiging.'
+            description: 'De regio van de school: Noord, Midden of Zuid. Afwezig zonder plaats van vestiging of in
+              een provincie die deze regeling niet noemt.'
         actions:
           - output: regio_van_school
             value:
