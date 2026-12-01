@@ -65,7 +65,7 @@ A reader meets these constructs in a rulework or a running service whatever the 
 | RFC-055 | Operations are defined per type (accepted, not yet built) | Backlog: the rules do not hold in the engine yet; [Law Format](../concepts/law-format) describes the operations as they work today, and a reference page rendered from the signature table comes with the implementation |
 | RFC-056 | A cell uses another cell's answer only with a legal basis (the check in the engine when it resolves a binding, `Call::decides_for`, the source of `Cell::consult` for a prefilled form) | [Chronolexography](../concepts/chronolexography#answers-of-other-cells) |
 | RFC-058 | A filling of the open term of an article that fires as a hook can name the article the hook fires on (`host`), and then gets that article's parameters; a filling without a host fills the term wherever the article runs (draft; the rule is built, its open questions are not) | [Inversion of Control](../concepts/inversion-of-control#an-open-term-on-an-article-that-fires-as-a-hook) |
-| RFC-059 | A requirement the law puts on a message is a hook output in the rulework; the message layer only maps a place in a message to it, and what is open against a decision is read from the law (proposed, built) | [RegelHet: messages to the citizen](../components/regelhet#messages-to-the-citizen) |
+| RFC-059 | A message about a decision follows from executing the law: hooks on the announcement and the executor's policy give its content, a template only lays it out, and the message layer goes (proposed, partly built; the page still describes the message layer as built) | [RegelHet: messages to the citizen](../components/regelhet#messages-to-the-citizen) |
 
 ## Backlog
 
