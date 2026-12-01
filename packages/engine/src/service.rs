@@ -15805,12 +15805,10 @@ articles:
     }
 
     /// The regeling fills the open term in both versions, but the newest one
-    /// renumbered the article. The implements index is built from the newest
-    /// version, so on an earlier date it points at an article that version does
-    /// not have and the term falls through to its default. That outcome is
-    /// unchanged (applying the renumbered article is a separate question); the
-    /// skip used to be a log line, and now stands in the record naming the
-    /// article that carries the filling on this date.
+    /// renumbered the article. The implements index spans the versions, so on
+    /// an earlier date the filling of the version in force applies under its
+    /// own number (article 4), and the article only the newest version has
+    /// (article 1) stands in the record as not in force, as a hook does.
     #[test]
     fn test_an_implementation_whose_article_is_missing_on_the_date_is_recorded() {
         let wet = r#"
@@ -15942,8 +15940,8 @@ articles:
             .unwrap();
         assert_eq!(
             before.outputs.get("afstand"),
-            Some(&Value::Int(200)),
-            "the outcome is unchanged: the indexed article is not in this version"
+            Some(&Value::Int(50)),
+            "the filling of the version in force applies under its own number"
         );
         assert_eq!(
             before.declarations_not_in_force,
@@ -15955,11 +15953,10 @@ articles:
                     .to_string(),
                 reason:
                     "the version of regeling_afstand in force on this date (valid_from 2025-01-01) \
-                         has no article 1; article 4 of that version declares an \
-                         implementation of the same open term"
+                         has no article 1"
                         .to_string(),
             }],
-            "the skipped filling must be recorded, naming the renumbered article"
+            "the filling only the later version declares is recorded as not in force"
         );
 
         let receipt =
@@ -16007,7 +16004,14 @@ articles:
             )
             .unwrap();
         assert_eq!(after.outputs.get("afstand"), Some(&Value::Int(50)));
-        assert!(after.declarations_not_in_force.is_empty());
+        // And the other way round: article 4, which only the older version
+        // has, is not in force on a later date.
+        let skipped: Vec<(&str, &str)> = after
+            .declarations_not_in_force
+            .iter()
+            .map(|d| (d.law_id.as_str(), d.article.as_str()))
+            .collect();
+        assert_eq!(skipped, [("regeling_afstand", "4")]);
     }
 
     /// A default whose actions never produce the term itself yielded null under

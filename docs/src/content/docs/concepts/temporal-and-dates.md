@@ -32,7 +32,7 @@ The same applies across a cross-law reference: a law that reads an ended law rep
 
 ## Declarations follow the version in force
 
-A rulework also declares things that act on other ruleworks: a hook that fires on a decision, an override of another article's output, a procedure with stages. These follow the same calendar as the articles. On a calculation date the engine applies what the version in force on that date declares, in every rulework a calculation passes through. A decision of 2025 under the Awb sees the Awb as it read in 2025, and a chain that runs from one rulework through an override in a second and back into the first, through an open term, reads the first in the same version both times.
+A rulework also declares things that act on other ruleworks: a hook that fires on a decision, an override of another article's output, a filling of another article's open term (`implements`), a procedure with stages. These follow the same calendar as the articles. On a calculation date the engine applies what the version in force on that date declares, in every rulework a calculation passes through. A decision of 2025 under the Awb sees the Awb as it read in 2025, and a chain that runs from one rulework through an override in a second and back into the first, through an open term, reads the first in the same version both times.
 
 The engine indexes the declarations of every loaded version and checks the version in force when it uses one (`index_declarations_of_every_version` in `packages/engine/src/resolver.rs`). A declaration that a later version drops still applies on the dates before it, and one that a later version adds does not apply to them:
 
@@ -48,7 +48,9 @@ The scenarios are in `bdd/conformance/override_versions.feature`. Awb 6:8 is the
 
 When the rulework of a hook or an override has no version in force on the date, or its version in force lacks the article, the engine skips it and records why on the [Execution Receipt](./execution-provenance). A procedure is stricter. When no rulework that defines the procedure of a decision has a version in force on the date, the engine refuses to take the decision, because whether the hearing or the objection period applies is then not established. The template check of RegelHet reports such a decision too. A version in force that defines no procedure for the legal character is an ordinary answer: the decision is taken in one go.
 
-The implements index is the exception: it is built from the newest version of each rulework, and a filling is read from the version in force under the article number the newest version gives it.
+A filling of an open term follows the same rule. A version that declares no filling fills nothing on its dates, also when a later or an earlier version does, and a renumbered filling applies under the number its own version gives it.
+
+`validate_override_targets` checks an override against the versions of its target that are in force while the overriding version is. A target article or output that only a version outside that period carries does not count.
 
 ## Comparing and subtracting dates
 
