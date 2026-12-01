@@ -29,6 +29,34 @@ export const kop = (k: Tabelkolom) => k.label ?? hoofdletter(leesbaar(k.name));
 /** What a cell says: empty for a value the row does not hold. */
 export const cel = (v: unknown) => (v === null || v === undefined ? '' : waardeTekst(v));
 
+const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** A record in one line: each key in words with its value, `Aanduiding: Noord, aantal: 3`; empty keys stay out. */
+const recordRegel = (r: Record<string, unknown>) =>
+  Object.entries(r)
+    .filter(([, v]) => v !== null && v !== undefined && v !== '')
+    .map(([k, v], i) => `${i ? leesbaar(k) : hoofdletter(leesbaar(k))}: ${cel(v)}`)
+    .join(', ');
+
+/**
+ * What a cell says, line by line: a list of records in a cell, such as the
+ * lists of a result, a line per record, and a single record one line, rather
+ * than their JSON; any other value one line, as `cel` says it.
+ */
+export function celRegels(v: unknown): string[] {
+  if (Array.isArray(v) && v.length && v.every(isRecord)) return v.map(recordRegel);
+  if (isRecord(v) && !('basis' in v)) return [recordRegel(v)];
+  return [cel(v)];
+}
+
+/** The title of a table: its label, the field's label, the fact its rows come from, or else its element in words. */
+export function tabelTitel(tabel: Tabel, veldlabel?: string): string {
+  if (tabel.label) return tabel.label;
+  if (veldlabel) return veldlabel;
+  if (tabel.feit) return watTekst(tabel.feit);
+  return hoofdletter(leesbaar(tabel.element ?? tabel.naam));
+}
+
 /** The fact or article a source records, in words: the last part of `<regelwerk>#<artikel>#<feit>`. */
 export function watTekst(wat: string): string {
   const delen = wat.split('#');

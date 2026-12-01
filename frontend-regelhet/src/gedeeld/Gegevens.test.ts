@@ -154,15 +154,20 @@ describe('Gegevens', () => {
     expect(teken().findAll('nldd-list-item').filter((r) => r.find('nldd-icon-cell').exists()).map(labelVan)).toEqual(['Overig']);
   });
 
-  it('shows a list of rows as a table under the list, where the UI spec gives the field a table', () => {
+  it('shows a list of rows as a table under the list, never as JSON in a row', () => {
     const lijst = {
       waarden: { naam: 'A. de Vries', zetels: [{ gebied: 'Wilgendaal', aantal_zetels: 3 }] },
       teksten: { naam: { label: 'Naam' }, zetels: { label: 'Zetels per orgaan' } },
       volgorde: ['naam', 'zetels'],
     };
-    // Without a table for the field, the value stays a row.
-    expect(rijenVan(teken(lijst))).toEqual([['Naam', 'Zetels per orgaan']]);
-    expect(teken(lijst).find('nldd-table').exists()).toBe(false);
+    // Without a table for the field, it is a table with a column per key.
+    const zonder = teken(lijst);
+    expect(rijenVan(zonder)).toEqual([['Naam']]);
+    expect(zonder.find('nldd-table').findAll('nldd-text-cell').map((c) => c.attributes('text'))).toEqual(['Gebied', 'Aantal zetels', 'Wilgendaal', '3']);
+    // The table of the UI spec gives the columns, their headings and its help.
+    const metKoppen = teken({ ...lijst, tabellen: [{ naam: 'T', veld: 'zetels', kolommen: [{ name: 'aantal_zetels', label: 'Zetels' }], help: 'Per gebied.' }] });
+    expect(metKoppen.find('nldd-table').findAll('nldd-text-cell').map((c) => c.attributes('text'))).toEqual(['Zetels', '3']);
+    expect(metKoppen.find('nldd-title').attributes('supporting-text')).toBe('Per gebied.');
     const w = teken({ ...lijst, tabellen: [{ naam: 'UI1.zetels', veld: 'zetels', kolommen: [] }] });
     expect(rijenVan(w)).toEqual([['Naam']]);
     const tabel = w.find('nldd-table');

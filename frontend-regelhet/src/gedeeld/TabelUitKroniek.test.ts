@@ -57,10 +57,25 @@ describe('TabelUitKroniek', () => {
     expect(zuid!.findAll('nldd-tag').map((t) => t.attributes('text'))).toEqual(['Gemeente Wilgendaal', 'Geen telling ontvangen']);
   });
 
-  it('says why a table has no rows', () => {
+  it('says in a quiet line that a table has no rows, without the technical reason', () => {
     const w = teken({ rijen: [], leeg: 'de indiening houdt niets onder plaatsen' });
     expect(w.find('nldd-table').exists()).toBe(false);
-    expect(w.find('nldd-inline-dialog').attributes('supporting-text')).toBe('de indiening houdt niets onder plaatsen');
+    expect(w.find('nldd-inline-dialog').exists()).toBe(false);
+    expect(w.text()).toContain('Nog niets vastgelegd.');
+    expect(w.text()).not.toContain('plaatsen');
+  });
+
+  it('shows a list of records in a cell a line per record, not as JSON', () => {
+    const r = alsRijen([{ wijk: 'Oost', lijsten: [{ naam_lijst: 'A', zetels: 2 }, { naam_lijst: 'B', zetels: 1, opmerking: null }] }])!;
+    const w = teken({ tabel: { naam: 'x', kolommen: [] }, rijen: r });
+    const [, rij] = w.findAll('nldd-table-row');
+    expect(rij!.findAll('nldd-text').map((t) => t.text())).toEqual(['Naam lijst: A, zetels: 2', 'Naam lijst: B, zetels: 1']);
+    expect(w.text()).not.toContain('{');
+  });
+
+  it('titles a table without a label after the fact its rows come from, or its element in words', () => {
+    expect(teken({ tabel: { naam: 'E1.f', element: 'tabel_van_tellingen', feit: 'telling#3#telling_ontvangen', kolommen: [] } }).find('nldd-title').attributes('text')).toBe('Telling ontvangen');
+    expect(teken({ tabel: { naam: 'E1', element: 'tabel_van_tellingen', kolommen: [] } }).find('nldd-title').attributes('text')).toBe('Tabel van tellingen');
   });
 
   it('shows a list of rows a form holds read-only, without sources, with every key as a column', () => {

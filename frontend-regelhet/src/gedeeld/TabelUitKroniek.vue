@@ -9,14 +9,14 @@
 // shows a known value that is a list of rows with the same component,
 // read-only and without sources (SpecFormulier.vue): what the system filled.
 import { computed } from 'vue';
-import { bronTekst, cel, kolommen, kop, watTekst } from './tabel';
+import { bronTekst, celRegels, kolommen, kop, tabelTitel, watTekst } from './tabel';
 import type { Tabel, Tabelrij, Veldtekst } from './types';
 
 const props = withDefaults(
   defineProps<{
     tabel: Tabel;
     rijen: Tabelrij[];
-    /** Why the table has no rows, as the server says. */
+    /** Why the table has no rows, as the server says: for a test or a log; the screen says only that nothing was recorded. */
     leeg?: string;
     /** The name of a cell, for the sources. */
     celNaam?: (cel: string) => string;
@@ -30,7 +30,7 @@ const props = withDefaults(
 const kols = computed(() => kolommen(props.tabel, props.rijen));
 /** Whether a row names where it comes from: only on the back office, from the server. */
 const metHerkomst = computed(() => props.rijen.some((r) => r.herkomst.length || r.zonder_herkomst?.length));
-const titel = computed(() => props.tabel.label ?? props.teksten[props.tabel.veld ?? '']?.label ?? props.tabel.element ?? props.tabel.naam);
+const titel = computed(() => tabelTitel(props.tabel, props.teksten[props.tabel.veld ?? '']?.label));
 const breedtes = computed(() => {
   const kolom = props.vullend && !metHerkomst.value ? 'minmax(max-content, 1fr)' : 'max-content';
   return `${kols.value.map(() => kolom).join(' ')}${metHerkomst.value ? ' 1fr' : ''}`;
@@ -40,14 +40,23 @@ const breedtes = computed(() => {
 <template>
   <nldd-container gap="8">
     <nldd-title heading-level="4" size="display-5" :text="titel" :supporting-text="tabel.help || undefined"></nldd-title>
-    <nldd-inline-dialog v-if="!rijen.length" icon="info" text="Geen rijen" :supporting-text="leeg"></nldd-inline-dialog>
+    <!-- An empty table is a line of text, not a warning: often nothing was recorded yet. -->
+    <nldd-text v-if="!rijen.length" color="secondary"><p>Nog niets vastgelegd.</p></nldd-text>
     <nldd-table v-else :columns="breedtes" :accessible-label="titel">
       <nldd-table-row slot="header">
         <nldd-text-cell v-for="k in kols" :key="k.name" size="sm" :text="kop(k)"></nldd-text-cell>
         <nldd-text-cell v-if="metHerkomst" size="sm" text="Herkomst"></nldd-text-cell>
       </nldd-table-row>
       <nldd-table-row v-for="(r, i) in rijen" :key="i">
-        <nldd-text-cell v-for="k in kols" :key="k.name" size="sm" :text="cel(r.waarden[k.name])"></nldd-text-cell>
+        <template v-for="k in kols" :key="k.name">
+          <nldd-text-cell v-if="celRegels(r.waarden[k.name]).length < 2" size="sm" :text="celRegels(r.waarden[k.name])[0]"></nldd-text-cell>
+          <!-- A list of records in a cell, a line per record. -->
+          <nldd-cell v-else>
+            <nldd-container gap="4">
+              <nldd-text v-for="(regel, j) in celRegels(r.waarden[k.name])" :key="j" size="sm"><p>{{ regel }}</p></nldd-text>
+            </nldd-container>
+          </nldd-cell>
+        </template>
         <nldd-cell v-if="metHerkomst">
           <nldd-container gap="4">
             <nldd-container v-for="b in r.herkomst" :key="b.stuk" layout="row" gap="8">

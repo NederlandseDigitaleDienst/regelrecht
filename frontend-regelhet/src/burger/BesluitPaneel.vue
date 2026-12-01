@@ -170,7 +170,7 @@ async function indienen() {
             :text="nieuwUitkomst ? 'Toegewezen' : 'Afgewezen'"
             :color="nieuwUitkomst ? 'success' : 'critical'"
           ></nldd-tag>
-          <Gegevens :waarden="nieuw.outputs" :teksten="vormen?.teksten" label="Uitkomst van het nieuwe besluit" />
+          <Gegevens :waarden="nieuw.outputs" :teksten="vormen?.teksten" :tabellen="vormen?.tabellen" label="Uitkomst van het nieuwe besluit" />
           <nldd-spacer size="24"></nldd-spacer>
         </template>
 
@@ -197,7 +197,7 @@ async function indienen() {
 
         <nldd-title size="display-5"><h4>Wat eruit kwam</h4></nldd-title>
         <nldd-spacer size="8"></nldd-spacer>
-        <Gegevens :waarden="besluit.outputs" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" label="Uitkomst van het besluit" />
+        <Gegevens :waarden="besluit.outputs" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" :tabellen="vormen?.tabellen" label="Uitkomst van het besluit" />
         <nldd-spacer size="24"></nldd-spacer>
 
         <nldd-title size="display-5"><h4>Waarop het besluit rust</h4></nldd-title>

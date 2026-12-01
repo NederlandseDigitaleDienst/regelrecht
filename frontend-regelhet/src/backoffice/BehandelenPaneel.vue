@@ -725,7 +725,7 @@ async function beslissen() {
             :supporting-text="`${herroeping.tekst}.`"
           ></nldd-banner>
           <nldd-spacer size="16"></nldd-spacer>
-          <Gegevens :waarden="laatste.outputs" :teksten="vormen?.teksten" label="Uitkomst van het eerdere besluit" />
+          <Gegevens :waarden="laatste.outputs" :teksten="vormen?.teksten" :tabellen="vormen?.tabellen" label="Uitkomst van het eerdere besluit" />
         </template>
 
         <template v-if="inDePlaats && herroeping && !genomen">
@@ -744,7 +744,7 @@ async function beslissen() {
             ></nldd-tag>
           </nldd-title>
           <nldd-spacer size="8"></nldd-spacer>
-          <Gegevens :waarden="inDePlaats.outputs" :teksten="vormen?.teksten" label="Uitkomst van het geldende besluit" />
+          <Gegevens :waarden="inDePlaats.outputs" :teksten="vormen?.teksten" :tabellen="vormen?.tabellen" label="Uitkomst van het geldende besluit" />
         </template>
 
         <template v-if="besluit">

@@ -104,7 +104,7 @@ function naarWerkvoorraad(g: Gram) {
               <nldd-spacer size="24"></nldd-spacer>
               <nldd-title heading-level="3" size="display-5" text="Uitkomst"></nldd-title>
               <nldd-spacer size="8"></nldd-spacer>
-              <Gegevens :waarden="stuk.outputs" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" label="Uitkomst van het besluit" />
+              <Gegevens :waarden="stuk.outputs" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" :tabellen="vormen?.tabellen" label="Uitkomst van het besluit" />
             </template>
             <template v-if="brief">
               <nldd-spacer size="24"></nldd-spacer>

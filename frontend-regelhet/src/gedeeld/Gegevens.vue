@@ -7,9 +7,10 @@
 // can run long, turns that round: its name is as wide as its words. Where the field has an origin or help, a small
 // info button after its name shows them in a popover, so the value stays the
 // first thing the reader sees. A yes-or-no value has a check mark or a cross
-// before its words. A list of rows in a field the UI spec gives a table
-// (`tabellen`) shows as that table under the list, as the form shows it
-// (TabelUitKroniek.vue); without `tabellen` every value is a row. The fields stand
+// before its words. A list of rows shows as a table under the list, as the
+// form shows it (TabelUitKroniek.vue): the table the UI spec gives the field
+// (`tabellen`), with its columns and their headings, or else a column per key,
+// never as JSON in a row. The fields stand
 // in the order of the UI spec (`volgorde`) and under the headings of its
 // groups, with its label and help, as on the forms (formulier.ts). `noem`
 // names a record a field refers to, such as the contested decision of an
@@ -59,10 +60,12 @@ const groepen = computed(() => {
   const velden = Object.keys(waarden)
     .filter((naam) => waarden[naam] !== null && waarden[naam] !== undefined && !props.teksten?.[naam]?.record?.hidden)
     .map((naam) => kaalSchermveld(naam, props.teksten));
+  // A list of records is a table: the one the UI spec gives the field, or else one with a column per key.
   const tabelVan = (naam: string) => {
-    const tabel = props.tabellen?.find((t) => t.veld === naam);
-    const rijen = tabel && alsRijen(waarden[naam]);
-    return tabel && rijen ? { tabel, rijen } : undefined;
+    const rijen = alsRijen(waarden[naam]);
+    if (!rijen) return undefined;
+    const tabel: Tabel = props.tabellen?.find((t) => t.veld === naam) ?? { naam, kolommen: [] };
+    return { tabel, rijen };
   };
   const groepen = geordend(velden, props.volgorde).map((g) => ({
     titel: g.titel,
@@ -136,7 +139,7 @@ const groepen = computed(() => {
         <TabelUitKroniek
           v-if="r.tabel"
           vullend
-          :tabel="{ ...r.tabel.tabel, label: r.label, help: r.uitleg.join(' ') }"
+          :tabel="{ ...r.tabel.tabel, label: r.label, help: r.uitleg.join(' ') || r.tabel.tabel.help }"
           :rijen="r.tabel.rijen"
         />
       </template>
