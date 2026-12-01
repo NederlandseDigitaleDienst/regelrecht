@@ -47,6 +47,9 @@ pub fn without_activity(err: &str) -> &str {
 struct Activity {
     /// Label of the call in progress (`translate`, a gate name, ...).
     call: Option<String>,
+    /// Label of the latest call started, kept after it ends. Between two calls
+    /// the worker runs its own checks, and the job is still in that step.
+    last_call: Option<String>,
     /// Calls started in this job.
     calls: u32,
     call_started: Option<Instant>,
@@ -97,6 +100,7 @@ impl ActivityHandle {
         let now = Instant::now();
         self.with(|a| {
             a.call = Some(label.to_string());
+            a.last_call = Some(label.to_string());
             a.calls += 1;
             a.call_started = Some(now);
         });
@@ -216,6 +220,7 @@ impl ActivityHandle {
         self.with(|a| {
             serde_json::json!({
                 "call": a.call,
+                "last_call": a.last_call,
                 "model": a.model,
                 "calls": a.calls,
                 "call_elapsed_secs": a.call_started.map(|t| t.elapsed().as_secs()),
@@ -465,6 +470,7 @@ mod tests {
         assert!(a.idle().is_none());
         let s = a.snapshot();
         assert!(s["call"].is_null());
+        assert_eq!(s["last_call"], "translate");
         assert!(s["call_elapsed_secs"].is_null());
         assert_eq!(s["calls"], 1);
     }

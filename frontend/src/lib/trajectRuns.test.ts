@@ -1,16 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import {
+  articlesText,
   runLawTitle,
   coverageText,
   durationText,
   isActive,
   reviewSummary,
   runOutcome,
+  runningStateText,
   runStatusText,
   runSupportingText,
   runTitle,
   splitRuns,
 } from './trajectRuns';
+import type { RunStep } from './trajectRuns';
 import { makeRun } from '../test-utils/runFixtures';
 
 const lawName = (id: string) => (id === 'wet_op_de_zorgtoeslag' ? 'Wet op de zorgtoeslag' : id);
@@ -62,6 +65,41 @@ describe('runStatusText', () => {
     expect(runStatusText(makeRun({ status: 'processing' }))).toBe('Bezig');
     expect(runStatusText(makeRun({ status: 'completed' }))).toBe('Klaar');
     expect(runStatusText(makeRun({ status: 'failed' }))).toBe('Mislukt');
+  });
+
+  const activity = { step: 'checks', articles_total: 9, articles_with_machine_readable: 4 } as const;
+
+  it('names the step of a processing run, whatever the provider', () => {
+    for (const provider of ['claude', 'opencode']) {
+      expect(runStatusText(makeRun({ status: 'processing', provider, activity }))).toBe('Bevindingen worden verwerkt');
+    }
+  });
+
+  it('leaves the step out when the run is waiting or done', () => {
+    expect(runStatusText(makeRun({ status: 'pending', attempts: 1, activity }))).toBe('Nieuwe poging (2 van 3)');
+    expect(runStatusText(makeRun({ status: 'completed', activity }))).toBe('Klaar');
+  });
+
+  it('falls back to Bezig for a step it does not know', () => {
+    const unknown = { ...activity, step: 'later' as unknown as RunStep };
+    expect(runStatusText(makeRun({ status: 'processing', activity: unknown }))).toBe('Bezig');
+  });
+});
+
+describe('runningStateText', () => {
+  it('adds nothing to the spinner for a job without a step', () => {
+    expect(runningStateText({ status: 'processing' })).toBeNull();
+    expect(runningStateText({ status: 'pending', attempts: 0 })).toBe('In de wachtrij');
+  });
+});
+
+describe('articlesText', () => {
+  it('counts the law as it stands while the run goes, and the result afterwards', () => {
+    const counts = { articles_total: 9, articles_with_machine_readable: 9 };
+    const activity = { step: null, articles_total: 9, articles_with_machine_readable: 4 };
+    expect(articlesText(makeRun({ status: 'processing', activity }))).toBe('4 van 9');
+    expect(articlesText(makeRun({ ...counts, activity }))).toBe('9 van 9');
+    expect(articlesText(makeRun({ status: 'processing' }))).toBeNull();
   });
 });
 

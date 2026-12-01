@@ -15,6 +15,7 @@ use crate::enrich::{
     AgentRun, AgentUsage, EnrichConfig, LlmProvider, SessionAction, ToolPolicy, run_llm_subprocess,
 };
 use crate::error::Result;
+use crate::run_activity::{RunActivity, RunStep};
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -248,4 +249,29 @@ async fn a_cut_off_step_logs_what_it_wrote_as_reasoning_and_text() {
     );
     assert!(line.contains(&format!("text_chars={written}")), "{line}");
     assert!(line.contains("tool_input_chars=0"), "{line}");
+}
+
+/// Whoever waits on a run sees the same thing on either provider: the status
+/// follows from the worker's call, and the recorded streams differ in
+/// everything else.
+#[tokio::test]
+async fn both_providers_give_the_same_run_activity() {
+    for (dir, provider) in [
+        claude("claude-success.jsonl", 0),
+        opencode("opencode-success.jsonl", 0),
+    ] {
+        let (out, config) = run(&provider, dir.path()).await;
+        out.expect("the recorded run succeeds");
+        let progress =
+            crate::worker::progress_value(None, config.activity.snapshot(), Some((9, 4)));
+        assert_eq!(
+            RunActivity::from(Some(progress)),
+            RunActivity {
+                step: Some(RunStep::Draft),
+                articles_total: Some(9),
+                articles_with_machine_readable: Some(4),
+            },
+            "{provider:?}"
+        );
+    }
 }
