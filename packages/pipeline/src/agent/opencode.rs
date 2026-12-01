@@ -13,7 +13,7 @@ use std::path::Path;
 
 use super::dialect::{
     AgentDialect, AgentEvent, Capabilities, CommandRequest, CommandSpec, PartKind, PartSizes,
-    StepFinish,
+    StepFinish, ToolPolicy,
 };
 use crate::enrich::{AgentUsage, LlmProvider, SessionAction};
 use crate::error::{PipelineError, Result};
@@ -64,6 +64,14 @@ impl AgentDialect for OpenCodeDialect {
         if let Some(m) = req.model {
             cmd.arg("-m").arg(m);
         }
+        if let Some(permission) = denied_permissions(req.tools) {
+            cmd.env.push(("OPENCODE_PERMISSION".into(), permission));
+            // An opencode.json or .opencode/ in the working directory can hand
+            // a denied tool back, and the agent can write there. opencode's
+            // search for skills does not depend on this.
+            cmd.env
+                .push(("OPENCODE_DISABLE_PROJECT_CONFIG".into(), "1".into()));
+        }
         warn_unsupported(req);
         cmd
     }
@@ -109,6 +117,32 @@ impl AgentDialect for OpenCodeDialect {
         }
         Vec::new()
     }
+}
+
+/// The `OPENCODE_PERMISSION` value that takes the withheld tools away, or
+/// `None` when nothing is withheld. opencode merges it over the top-level
+/// `permission` of its configuration, and no longer offers a denied tool to
+/// the model. A per-agent `permission` still wins over it, which is why
+/// [`OpenCodeDialect::command`] also turns project configuration off.
+///
+/// opencode allows whatever is not denied, so a call without the shell loses
+/// the web tools here too.
+fn denied_permissions(tools: ToolPolicy<'_>) -> Option<String> {
+    let mut denied = tools.denied();
+    if !tools.allow_bash {
+        denied.extend(["WebFetch".to_owned(), "WebSearch".to_owned()]);
+    }
+    if denied.is_empty() {
+        return None;
+    }
+    // Lowercase is opencode's name for the shell and the web tools, the ones
+    // withheld today. It is not for every tool: opencode files `Write` under
+    // `edit` and `AskUserQuestion` under `question`.
+    let rules: serde_json::Map<String, serde_json::Value> = denied
+        .iter()
+        .map(|tool| (tool.to_lowercase(), "deny".into()))
+        .collect();
+    Some(serde_json::Value::Object(rules).to_string())
 }
 
 /// Say which asked-for options opencode cannot honour. Logging only: the
@@ -397,7 +431,6 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::agent::dialect::ToolPolicy;
 
     fn read(line: &str) -> Vec<AgentEvent> {
         OpenCodeDialect.read_line(line)
@@ -446,7 +479,32 @@ mod tests {
         );
         // opencode takes its directory as a flag, not as the process's.
         assert_eq!(cmd.current_dir, None);
-        assert!(cmd.env.is_empty());
+        assert_eq!(
+            cmd.env,
+            [
+                (
+                    "OPENCODE_PERMISSION".to_string(),
+                    r#"{"bash":"deny","webfetch":"deny","websearch":"deny"}"#.to_string()
+                ),
+                (
+                    "OPENCODE_DISABLE_PROJECT_CONFIG".to_string(),
+                    "1".to_string()
+                )
+            ]
+        );
+    }
+
+    #[test]
+    fn a_call_with_the_shell_only_loses_the_tools_it_names() {
+        let policy = |deny| ToolPolicy {
+            allow_bash: true,
+            deny,
+        };
+        assert_eq!(denied_permissions(policy(&[])), None);
+        assert_eq!(
+            denied_permissions(policy(&["WebFetch".to_string()])).as_deref(),
+            Some(r#"{"webfetch":"deny"}"#)
+        );
     }
 
     #[test]

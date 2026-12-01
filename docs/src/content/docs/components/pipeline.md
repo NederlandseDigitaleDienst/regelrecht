@@ -340,6 +340,15 @@ across deployments, so more than four workers running an opencode job at once
 can still exceed the limit. A worker that has just started also runs the
 `VLAM check`, one request at a time, next to its first job.
 
+The worker sets `OPENCODE_PERMISSION` on every opencode call that gets no
+shell, such as an enrichment. It denies `bash`, `webfetch` and `websearch`,
+plus any tool the chain plan withholds. It also sets
+`OPENCODE_DISABLE_PROJECT_CONFIG`, because an `opencode.json` in the checkout,
+where the agent can write, could otherwise hand the shell back. opencode then
+reads no `AGENTS.md` or `CLAUDE.md` from the checkout either; it still finds the
+skills. The document conversion, and the law conversion when it starts from the
+raw file, need a shell for their converter and keep these tools.
+
 Every opencode step is logged with why it ended, the tokens it used, and how
 many characters it wrote as text, as reasoning and as tool arguments
 (`text_chars`, `reasoning_chars`, `tool_input_chars`). Counting needs
