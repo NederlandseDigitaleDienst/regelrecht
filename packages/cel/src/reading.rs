@@ -53,8 +53,8 @@ use chrono::NaiveDate;
 use regelrecht_engine::{
     Answer as EngineAnswer, AnswerProvenance, AnswerRequest, ArticleBasedLaw, ArticleResult,
     Authority, Call, Chronicle as ChronicleSource, ChronicleRead, ChronicleRecord, EngineError,
-    LawExecutionService, OpenTermAnswerer, ProjectionOptions, RegulatoryLayer, Value,
-    has_projection,
+    LawExecutionService, OpenTermAnswerer, PathNode, PathNodeType, ProjectionOptions,
+    RegulatoryLayer, Value, has_projection,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -402,6 +402,79 @@ pub struct Reader<'c> {
     /// article or fact) and day: the chronicle does not change while it
     /// reads.
     read: RefCell<BTreeMap<(bool, String, NaiveDate), Value>>,
+    /// The answers the reader gave, per request ([`MemoKey`]): the chronicle
+    /// does not change while it reads, so a reduction asked again with the
+    /// same parameters on the same date gives what it gave the first time.
+    given: RefCell<BTreeMap<MemoKey, Given>>,
+}
+
+/// What makes two requests for an answer the same request: the answer, which
+/// names the reduction; the date; whether the run is traced; and the
+/// parameters, in their `Debug` form. That form is strict where `Value`'s
+/// `PartialEq` is lenient: two unknowns that miss different facts compare
+/// equal, and so do `1.0` and `1.00`, while the run would tell them apart.
+/// `Value` has no `Ord` or `Hash` to key on instead. Formatting the
+/// parameters costs far less than the reduction run a hit saves: they are a
+/// few keys and values, against a run over the whole chronicle.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct MemoKey {
+    name: String,
+    calculation_date: String,
+    traced: bool,
+    parameters: String,
+}
+
+impl MemoKey {
+    fn of(request: &AnswerRequest<'_>, traced: bool) -> Self {
+        Self {
+            name: request.name.to_string(),
+            calculation_date: request.calculation_date.to_string(),
+            traced,
+            parameters: format!("{:?}", request.parameters),
+        }
+    }
+}
+
+/// A reduction run the reader keeps for a request it may get again
+/// ([`Reader::guarded`]).
+struct Given {
+    value: Value,
+    provenance: AnswerProvenance,
+    /// The run's result, without its trace.
+    result: ArticleResult,
+    /// The trace of the run, kept only for the answer the reader explains:
+    /// each time the engine asks that one, its explanation is the whole run.
+    /// For any other answer, a repeat refers to the first run instead.
+    trace: Option<PathNode>,
+    /// The answers the run asked the cell in turn, in order. A repeat asks
+    /// them again, as the run would, so [`Reader::asked`] lists every answer
+    /// as often as the engine got it.
+    nested: Vec<Asked>,
+}
+
+impl Given {
+    /// What the run gives a repeat of its request, with the trace `trace`.
+    fn again(&self, trace: Option<PathNode>) -> Ran {
+        let mut result = self.result.clone();
+        result.trace = trace;
+        Ran {
+            value: self.value.clone(),
+            provenance: self.provenance.clone(),
+            result,
+        }
+    }
+}
+
+/// The trace a repeated answer gets in place of the run that gave it: one
+/// node that says the run is in the trace already, where the cell first gave
+/// this answer with these parameters.
+fn given_before(reduction: &str, name: &str, value: &Value) -> PathNode {
+    PathNode::new(PathNodeType::Cached, format!("{reduction}#{name}"))
+        .with_result(value.clone())
+        .with_message(format!(
+            "Same run of reduction '{reduction}' as the first time the cell gave the answer \
+             '{name}' with these parameters on this date; its steps are under that answer"
+        ))
 }
 
 impl<'c> Reader<'c> {
@@ -474,6 +547,7 @@ impl<'c> Reader<'c> {
             asked: RefCell::new(Vec::new()),
             answering: RefCell::new(Vec::new()),
             read: RefCell::new(BTreeMap::new()),
+            given: RefCell::new(BTreeMap::new()),
         }
     }
 
@@ -762,6 +836,11 @@ impl Reader<'_> {
     /// direct question ([`Reader::give`]) both get. The cell refuses an
     /// answer it is giving already, which a reduction that asks its own
     /// answer would ask without end. `None` when the cell is silent.
+    ///
+    /// A request the reader answered before gets the same answer without a
+    /// second run ([`Given`]): the same value, provenance and result, and the
+    /// answers that run asked are asked again. Its trace is one node that
+    /// refers to the first run, except for the answer the reader explains.
     fn guarded(
         &self,
         service: &LawExecutionService,
@@ -781,10 +860,23 @@ impl Reader<'_> {
             ))
             .into());
         }
+        let explained = self.explain == Some(name);
+        let key = MemoKey::of(request, request.trace || explained);
+        if let Some(given) = self.given.borrow().get(&key) {
+            self.asked.borrow_mut().extend(given.nested.iter().cloned());
+            let trace = if explained {
+                given.trace.clone()
+            } else {
+                key.traced
+                    .then(|| given_before(reduction, name, &given.value))
+            };
+            return Ok(Some(given.again(trace)));
+        }
+        let asked_before = self.asked.borrow().len();
         self.answering.borrow_mut().push(name.to_string());
         let ran = self.run(service, reduction, request, day);
         self.answering.borrow_mut().pop();
-        let Some((provenance, result)) = ran? else {
+        let Some((provenance, mut result)) = ran? else {
             return Ok(None);
         };
         let value = result.outputs.get(name).cloned().ok_or_else(|| {
@@ -793,11 +885,17 @@ impl Reader<'_> {
                 self.recording_actor
             ))
         })?;
-        Ok(Some(Ran {
+        let trace = result.trace.take();
+        let given = Given {
             value,
             provenance,
             result,
-        }))
+            trace: if explained { trace.clone() } else { None },
+            nested: self.asked.borrow()[asked_before..].to_vec(),
+        };
+        let ran = given.again(trace);
+        self.given.borrow_mut().insert(key, given);
+        Ok(Some(ran))
     }
 }
 
@@ -1441,6 +1539,126 @@ articles:
         assert_eq!(asked.len(), 1);
         assert_eq!(asked[0].name, "al_verleend");
         assert!(asked[0].explained.is_none());
+    }
+
+    /// The node of the answer `name` in `node` or below.
+    fn answer_node<'n>(node: &'n PathNode, name: &str) -> Option<&'n PathNode> {
+        if node.name == name && node.answer.is_some() {
+            return Some(node);
+        }
+        node.children.iter().find_map(|c| answer_node(c, name))
+    }
+
+    #[test]
+    fn a_repeated_answer_runs_its_reduction_once_and_refers_to_that_run() {
+        let service = service();
+        let reader = Reader::new(
+            ACTOR,
+            authority(),
+            answers(),
+            reductions(),
+            decisions(),
+            None,
+        );
+        let first = granted(&service, &reader).unwrap();
+        let again = granted(&service, &reader).unwrap();
+        assert_eq!(first.outputs, again.outputs);
+        assert_eq!(first.open_terms, again.open_terms);
+        // The first time the answer holds the reduction's run; the second
+        // time one node that refers to it, with the same value.
+        let first = first.trace.unwrap();
+        let first = answer_node(&first, "al_verleend").unwrap();
+        assert!(first.render_box_drawing().contains("FOREACH"));
+        let again = again.trace.unwrap();
+        let again = answer_node(&again, "al_verleend").unwrap();
+        assert_eq!(again.answer, first.answer);
+        let [reference] = again.children.as_slice() else {
+            panic!("{again:?}");
+        };
+        assert_eq!(reference.node_type, PathNodeType::Cached);
+        assert_eq!(reference.name, "reductie_a#al_verleend");
+        assert_eq!(reference.result, Some(Value::Bool(true)));
+        // The cell still gave the answer twice.
+        let asked = reader.asked();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(asked[0].provenance, asked[1].provenance);
+    }
+
+    #[test]
+    fn an_answer_with_other_parameters_is_another_run() {
+        let service = service();
+        let reader = Reader::new(
+            ACTOR,
+            authority(),
+            answers(),
+            reductions(),
+            decisions(),
+            None,
+        );
+        let ask = |bsn: &str| {
+            let parameters = [("bsn".to_string(), Value::String(bsn.into()))].into();
+            reader
+                .give(&service, "al_verleend", &parameters, day())
+                .unwrap()
+                .unwrap()
+        };
+        ask("999990019");
+        assert_eq!(reader.given.borrow().len(), 1);
+        ask("999990019");
+        assert_eq!(reader.given.borrow().len(), 1, "the same request");
+        ask("999990020");
+        assert_eq!(reader.given.borrow().len(), 2, "another request");
+    }
+
+    #[test]
+    fn an_answer_given_before_is_still_refused_while_the_cell_gives_it() {
+        let service = service();
+        let reader = Reader::new(
+            ACTOR,
+            authority(),
+            answers(),
+            reductions(),
+            decisions(),
+            None,
+        );
+        reader
+            .give(&service, "al_verleend", &parameters(), day())
+            .unwrap()
+            .unwrap();
+        // A reduction giving `al_verleend` that asks it again, with the same
+        // parameters: refused as without the memo, not answered from it.
+        reader
+            .answering
+            .borrow_mut()
+            .push("al_verleend".to_string());
+        let e = reader
+            .give(&service, "al_verleend", &parameters(), day())
+            .unwrap_err();
+        assert!(e.to_string().contains("while giving it"), "{e}");
+    }
+
+    #[test]
+    fn a_repeat_of_the_answer_the_cell_explains_is_explained_in_full() {
+        let service = service();
+        let reader = Reader::new(
+            ACTOR,
+            authority(),
+            answers(),
+            reductions(),
+            decisions(),
+            Some("al_verleend"),
+        );
+        granted(&service, &reader).unwrap();
+        let again = granted(&service, &reader).unwrap().trace.unwrap();
+        let again = answer_node(&again, "al_verleend").unwrap();
+        assert!(again.render_box_drawing().contains("FOREACH"));
+        let asked = reader.asked();
+        assert_eq!(asked.len(), 2);
+        for asked in &asked {
+            let explained = asked.explained.as_ref().unwrap();
+            let trace = explained.trace.as_ref().unwrap().render_box_drawing();
+            assert!(trace.contains("FOREACH"), "{trace}");
+        }
     }
 
     #[test]

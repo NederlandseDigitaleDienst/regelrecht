@@ -60,6 +60,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
+use std::sync::Arc;
 
 // =============================================================================
 // Resolution Context
@@ -121,7 +122,7 @@ struct ResolutionContext<'a> {
     /// `anchor`, so a step can name its article without each push site having
     /// to know one. Independent of `legal_basis`, which is what the law
     /// document cites rather than where the engine was.
-    anchor: Option<LegalAnchor>,
+    anchor: Option<Arc<LegalAnchor>>,
     /// Implementations refused by the delegation gate during this execution.
     /// Collected independently of tracing so the refusal reaches the receipt
     /// even when no trace was requested.
@@ -506,7 +507,7 @@ impl<'a> ResolutionContext<'a> {
     /// Enter a provision, returning the previous one so the caller can restore
     /// it. Cross-law evaluation nests, so this is a stack discipline rather
     /// than an assignment (RFC-039).
-    fn enter_anchor(&mut self, anchor: Option<LegalAnchor>) -> Option<LegalAnchor> {
+    fn enter_anchor(&mut self, anchor: Option<Arc<LegalAnchor>>) -> Option<Arc<LegalAnchor>> {
         std::mem::replace(&mut self.anchor, anchor)
     }
 
@@ -521,7 +522,7 @@ impl<'a> ResolutionContext<'a> {
             let mut tb = tb.borrow_mut();
             tb.push(name, node_type);
             if let Some(ref anchor) = self.anchor {
-                tb.set_anchor(anchor.clone());
+                tb.set_anchor(Arc::clone(anchor));
             }
         }
     }
@@ -1255,6 +1256,65 @@ fn implementation_key(law_id: &str, article: &str, implemented: &str) -> String 
 /// detection.
 fn hook_key(law_id: &str, article: &str) -> String {
     format!("hook:{law_id}\0{article}")
+}
+
+/// What an article evaluation is for, which decides the hooks on it that
+/// fire.
+#[derive(Debug, Clone, Copy)]
+enum Wanted<'a> {
+    /// The article runs as such, for a request from outside, a reference to
+    /// one of its outputs, a stage, a hook, an override, or a call that takes
+    /// its decision. It computes these outputs (`None`: every output), and
+    /// every hook on what it produces fires.
+    Run(Option<&'a [&'a str]>),
+    /// The article fills an open term. Only the term and what it reads are
+    /// computed, and of the `post_actions` hooks only one that produces the
+    /// term fires; the others fire where the article runs as such. Firing them
+    /// here as well computed what they read only to throw it away: a decision
+    /// article that sets its own decision period was run whole, with every
+    /// hook on its decision, for the one date the decision-period hook on that
+    /// same decision asks of it. Every `pre_actions` hook still fires: the
+    /// actions may read what it produces.
+    Read(&'a [&'a str]),
+}
+
+impl<'a> Wanted<'a> {
+    /// The outputs asked for; `None` means every output.
+    fn outputs(self) -> Option<&'a [&'a str]> {
+        match self {
+            Wanted::Run(outputs) => outputs,
+            Wanted::Read(outputs) => Some(outputs),
+        }
+    }
+}
+
+/// Which hooks fire on an article: those at `stage`, and when it only fills
+/// an open term ([`Wanted::Read`]), of the `post_actions` hooks only those
+/// producing one of `producing`.
+#[derive(Debug, Clone, Copy)]
+struct HookScope<'a> {
+    stage: &'a str,
+    producing: Option<&'a [&'a str]>,
+}
+
+impl HookScope<'_> {
+    /// Whether the hook `article` at `hook_point` fires in this scope, as far
+    /// as what it produces decides. A `pre_actions` hook always does: what it
+    /// produces, the actions may read.
+    fn admits(&self, hook_point: HookPoint, article: &Article) -> bool {
+        hook_point == HookPoint::PreActions
+            || self.producing.is_none_or(|wanted| {
+                crate::demand::action_outputs(article).any(|output| wanted.contains(&output))
+            })
+    }
+
+    /// The same stage, with every hook admitted.
+    fn every_hook(self) -> Self {
+        Self {
+            producing: None,
+            ..self
+        }
+    }
 }
 
 /// A hook that fires on an article: its entry, and its law and article in
@@ -2973,7 +3033,7 @@ impl LawExecutionService {
             article,
             law,
             parameters,
-            outputs.as_deref(),
+            Wanted::Run(outputs.as_deref()),
             &stage.name,
             &mut res_ctx,
         )?;
@@ -3224,7 +3284,7 @@ impl LawExecutionService {
             article,
             law,
             stage_params,
-            stage_outputs.as_deref(),
+            Wanted::Run(stage_outputs.as_deref()),
             &stage.name,
             &mut res_ctx,
         )?;
@@ -3531,7 +3591,7 @@ impl LawExecutionService {
             article,
             law,
             parameters,
-            Some(output_names),
+            Wanted::Run(Some(output_names)),
             "BESLUIT",
             res_ctx,
         )?;
@@ -3621,12 +3681,13 @@ impl LawExecutionService {
         hook_point: HookPoint,
         article: &Article,
         law: &ArticleBasedLaw,
-        stage: &str,
+        scope: HookScope<'_>,
         res_ctx: &ResolutionContext<'_>,
     ) -> Option<(
         String,
         Vec<std::result::Result<FireableHook<'s>, DeclarationNotInForce>>,
     )> {
+        let stage = scope.stage;
         let decision = article.get_decision();
         let legal_character = decision.and_then(|p| p.legal_character());
         let decision_type = decision.and_then(|p| p.decision_type());
@@ -3745,6 +3806,13 @@ impl LawExecutionService {
                     article,
                 })
             })
+            // A hook not in force stays: its record does not depend on what
+            // is read.
+            .filter(|hook| {
+                hook.as_ref()
+                    .ok()
+                    .is_none_or(|hook| scope.admits(hook_point, hook.article))
+            })
             .collect();
         Some((trace_label, hooks))
     }
@@ -3763,10 +3831,10 @@ impl LawExecutionService {
         hook_point: HookPoint,
         article: &Article,
         law: &ArticleBasedLaw,
-        stage: &str,
+        scope: HookScope<'_>,
         res_ctx: &ResolutionContext<'_>,
     ) -> BTreeSet<String> {
-        let Some((_, hooks)) = self.fireable_hooks(hook_point, article, law, stage, res_ctx) else {
+        let Some((_, hooks)) = self.fireable_hooks(hook_point, article, law, scope, res_ctx) else {
             return BTreeSet::new();
         };
         let date = res_ctx.reference_date();
@@ -3810,14 +3878,14 @@ impl LawExecutionService {
         article: &Article,
         law: &ArticleBasedLaw,
         requested_outputs: Option<&[&str]>,
-        stage: &str,
+        scope: HookScope<'_>,
         res_ctx: &ResolutionContext<'_>,
     ) -> Demand {
         let plan = self.override_plan(article, law, res_ctx);
         let read_before_actions =
-            self.hook_parameter_names(HookPoint::PreActions, article, law, stage, res_ctx);
+            self.hook_parameter_names(HookPoint::PreActions, article, law, scope, res_ctx);
         let post_hooks =
-            self.hook_parameter_names(HookPoint::PostActions, article, law, stage, res_ctx);
+            self.hook_parameter_names(HookPoint::PostActions, article, law, scope, res_ctx);
         // What the post hooks read, and what the replacing overrides of the
         // computed outputs read; `None` means every output is computed.
         let read_after = |computed: Option<&BTreeSet<String>>| -> BTreeSet<String> {
@@ -3928,7 +3996,8 @@ impl LawExecutionService {
     /// * `hook_point` - Whether to fire pre_actions or post_actions hooks
     /// * `article` - The article whose `produces` triggers hooks
     /// * `law` - The law containing the article
-    /// * `stage` - The lifecycle stage (e.g., "BESLUIT", "BEKENDMAKING")
+    /// * `scope` - The lifecycle stage (e.g., "BESLUIT", "BEKENDMAKING"), and
+    ///   for a value only read, the outputs a hook must produce to fire
     /// * `parameters` - Parameters available to hook articles
     /// * `res_ctx` - Resolution context for cycle detection and tracing
     fn fire_hooks(
@@ -3936,7 +4005,7 @@ impl LawExecutionService {
         hook_point: HookPoint,
         article: &Article,
         law: &ArticleBasedLaw,
-        stage: &str,
+        scope: HookScope<'_>,
         parameters: &BTreeMap<String, Value>,
         res_ctx: &mut ResolutionContext<'_>,
     ) -> Result<(BTreeMap<String, Value>, BTreeMap<String, OutputProvenance>)> {
@@ -3947,7 +4016,7 @@ impl LawExecutionService {
         let hook_point_str = hook_point.as_str();
 
         // Only fire hooks if the article declares what it produces
-        let Some((on, hooks)) = self.fireable_hooks(hook_point, article, law, stage, res_ctx)
+        let Some((on, hooks)) = self.fireable_hooks(hook_point, article, law, scope, res_ctx)
         else {
             return Ok((hook_outputs, hook_provenance));
         };
@@ -3969,17 +4038,30 @@ impl LawExecutionService {
             HookPoint::PreActions => HookPoint::PostActions,
             HookPoint::PostActions => HookPoint::PreActions,
         };
-        let others = self
-            .fireable_hooks(other_point, article, law, stage, res_ctx)
-            .map(|(_, others)| others)
-            .unwrap_or_default();
+        // Every hook on it counts, also one that does not fire because the
+        // article only fills an open term.
+        let every = |point| {
+            self.fireable_hooks(point, article, law, scope.every_hook(), res_ctx)
+                .map(|(_, hooks)| hooks)
+                .unwrap_or_default()
+        };
+        let here = if scope.producing.is_some() {
+            every(hook_point)
+        } else {
+            Vec::new()
+        };
+        let others = every(other_point);
         let host = Rc::new(HookHost {
-            hooks: hooks
-                .iter()
-                .chain(&others)
-                .filter_map(|hook| hook.as_ref().ok())
-                .map(|hook| (hook.entry.law_id.clone(), hook.entry.article_number.clone()))
-                .collect(),
+            hooks: if scope.producing.is_some() {
+                &here
+            } else {
+                &hooks
+            }
+            .iter()
+            .chain(&others)
+            .filter_map(|hook| hook.as_ref().ok())
+            .map(|hook| (hook.entry.law_id.clone(), hook.entry.article_number.clone()))
+            .collect(),
             host_law: law.id.clone(),
             host_article: article.number.clone(),
             parameters: parameters.clone(),
@@ -4026,8 +4108,8 @@ impl LawExecutionService {
                 hook_article,
                 hook_law,
                 hook_params,
-                None,      // hooks produce all their outputs
-                "BESLUIT", // hook articles themselves are not procedure-aware
+                Wanted::Run(None), // hooks produce all their outputs
+                "BESLUIT",         // hook articles themselves are not procedure-aware
                 res_ctx,
             );
 
@@ -4429,7 +4511,7 @@ impl LawExecutionService {
             ovr_article,
             ovr_law,
             ovr_params,
-            Some(&[output_name]),
+            Wanted::Run(Some(&[output_name])),
             "BESLUIT", // override articles are not procedure-aware
             res_ctx,
         );
@@ -4478,7 +4560,7 @@ impl LawExecutionService {
         article: &Article,
         law: &ArticleBasedLaw,
         parameters: BTreeMap<String, Value>,
-        requested_outputs: Option<&[&str]>,
+        wanted: Wanted<'_>,
         stage: &str,
         res_ctx: &mut ResolutionContext<'_>,
     ) -> Result<ArticleResult> {
@@ -4487,9 +4569,9 @@ impl LawExecutionService {
         if !res_ctx.regulations_read.contains(&read) {
             res_ctx.regulations_read.push(read);
         }
-        let outer_anchor = res_ctx.enter_anchor(Some(LegalAnchor::from_article(law, article)));
-        let result =
-            self.evaluate_article_body(article, law, parameters, requested_outputs, stage, res_ctx);
+        let outer_anchor =
+            res_ctx.enter_anchor(Some(Arc::new(LegalAnchor::from_article(law, article))));
+        let result = self.evaluate_article_body(article, law, parameters, wanted, stage, res_ctx);
         // Restored before the `?`: an error must not leave the caller anchored
         // to the article that failed.
         res_ctx.enter_anchor(outer_anchor);
@@ -4501,10 +4583,18 @@ impl LawExecutionService {
         article: &Article,
         law: &ArticleBasedLaw,
         parameters: BTreeMap<String, Value>,
-        requested_outputs: Option<&[&str]>,
+        wanted: Wanted<'_>,
         stage: &str,
         res_ctx: &mut ResolutionContext<'_>,
     ) -> Result<ArticleResult> {
+        let requested_outputs = wanted.outputs();
+        let scope = HookScope {
+            stage,
+            producing: match wanted {
+                Wanted::Run(_) => None,
+                Wanted::Read(outputs) => Some(outputs),
+            },
+        };
         // RFC-012: check what the article flags as beyond its expression —
         // `untranslatables` (v0.5.x) and `markings` (v0.7.0) alike.
         let taints = match article.machine_readable.as_ref() {
@@ -4558,7 +4648,7 @@ impl LawExecutionService {
         check_decision_parameters(law, article, &parameters, res_ctx.depth == 0)?;
 
         // What this execution needs, settled before any action runs (RFC-043).
-        let demand = self.plan_demand(article, law, requested_outputs, stage, res_ctx);
+        let demand = self.plan_demand(article, law, requested_outputs, scope, res_ctx);
 
         // Inputs and open terms are resolved when they are first read: by an
         // action, or by a hook or override that declares them as parameters.
@@ -4575,7 +4665,7 @@ impl LawExecutionService {
                 HookPoint::PreActions,
                 article,
                 law,
-                stage,
+                scope,
                 &hook_params,
                 res_ctx,
             )
@@ -4706,7 +4796,7 @@ impl LawExecutionService {
             HookPoint::PostActions,
             article,
             law,
-            stage,
+            scope,
             &post_params,
             res_ctx,
         )?;
@@ -5398,7 +5488,7 @@ impl LawExecutionService {
                 impl_article,
                 impl_law,
                 impl_params,
-                Some(&[term.id.as_str()]),
+                Wanted::Read(&[term.id.as_str()]),
                 "BESLUIT",
                 res_ctx,
             ) {
@@ -6136,7 +6226,7 @@ impl LawExecutionService {
                 ref_article,
                 law,
                 ref_params,
-                Some(std::slice::from_ref(&output_name)),
+                Wanted::Run(Some(std::slice::from_ref(&output_name))),
                 "BESLUIT",
                 res_ctx,
             );
@@ -6790,7 +6880,7 @@ impl LawExecutionService {
                 article,
                 target_law,
                 passed_on,
-                Some(&computed),
+                Wanted::Run(Some(&computed)),
                 "BESLUIT",
                 res_ctx,
             );

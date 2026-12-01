@@ -33,6 +33,7 @@ use crate::answer::AnswerProvenance;
 use crate::types::{PathNodeType, ResolveType, TypeSpec, Value};
 use regelrecht_law_model::{Article, ArticleBasedLaw, ProvisionReference};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use std::time::Instant;
 
 /// The version of the trace document format this engine emits (RFC-039).
@@ -130,8 +131,11 @@ pub struct PathNode {
     ///
     /// Comes from the law model, so it is present whenever the engine knows
     /// the article, independent of what the corpus happens to cite.
+    ///
+    /// Shared: every step the engine takes in one article carries the same
+    /// anchor, so the steps hold one copy between them. The JSON is the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anchor: Option<LegalAnchor>,
+    pub anchor: Option<Arc<LegalAnchor>>,
 
     /// The citation the authored YAML element carries, as written (RFC-039).
     ///
@@ -402,8 +406,8 @@ impl PathNode {
     }
 
     /// Set where the engine was when it took this step (RFC-039).
-    pub fn with_anchor(mut self, anchor: LegalAnchor) -> Self {
-        self.anchor = Some(anchor);
+    pub fn with_anchor(mut self, anchor: impl Into<Arc<LegalAnchor>>) -> Self {
+        self.anchor = Some(anchor.into());
         self
     }
 
@@ -1179,7 +1183,7 @@ impl TraceBuilder {
     ///
     /// An anchor that says nothing is dropped rather than recorded as an
     /// empty object.
-    pub fn set_anchor(&mut self, anchor: LegalAnchor) {
+    pub fn set_anchor(&mut self, anchor: Arc<LegalAnchor>) {
         if !self.enabled || anchor.is_empty() {
             return;
         }
@@ -1783,7 +1787,7 @@ articles:
     fn an_empty_anchor_is_not_recorded() {
         let mut builder = TraceBuilder::new_untimed();
         builder.push("artikel_1", PathNodeType::Article);
-        builder.set_anchor(LegalAnchor::default());
+        builder.set_anchor(Arc::new(LegalAnchor::default()));
         builder.set_legal_basis(LegalAnchor {
             article: Some("2".to_string()),
             paragraph: Some("1".to_string()),
