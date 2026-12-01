@@ -214,8 +214,16 @@ export function artikelLink(basis: string): string | undefined {
   return wetlink(wet, artikel);
 }
 
-/** A piece of a text: words, or the name of an article with where an editor shows it. */
+/** A piece of a text: words, or the name of an article with where an editor shows it, or a web address. */
 export type Tekststuk = string | { naam: string; link: string };
+
+/**
+ * A web address in a text, such as the source a record names: `https://`
+ * only, up to a space or a closing mark. A full stop, comma, semicolon or
+ * colon at its end closes the sentence, not the address.
+ */
+const WEBADRES = /https:\/\/[^\s<>"'()[\]{}]+/gu;
+const SLOTTEKEN = /[.,;:!?]+$/u;
 
 /** Whether `c` may continue a name, so a name ends before it only where it may not: `4:1` is no part of `4:13`. */
 const looptDoor = (c: string | undefined) => !!c && /[\p{L}\p{N}:]/u.test(c);
@@ -228,6 +236,24 @@ const looptDoor = (c: string | undefined) => !!c && /[\p{L}\p{N}:]/u.test(c);
  * artikel 4:13`. Without any such name the text is one piece.
  */
 export function verwijzingen(tekst: string): Tekststuk[] {
+  // A web address is a link as it stands, its full text shown, so a reader sees where it goes; the words around it
+  // may still name an article.
+  const uit: Tekststuk[] = [];
+  let vanaf = 0;
+  for (const m of tekst.matchAll(WEBADRES)) {
+    const adres = m[0].replace(SLOTTEKEN, '');
+    const begin = m.index ?? 0;
+    uit.push(...artikelStukken(tekst.slice(vanaf, begin)));
+    uit.push({ naam: adres, link: adres });
+    vanaf = begin + adres.length;
+  }
+  uit.push(...artikelStukken(tekst.slice(vanaf)));
+  return uit.filter((s) => s !== '').length ? uit.filter((s) => s !== '') : [tekst];
+}
+
+/** The names of articles in `tekst` ([`verwijzingen`]), without web addresses. */
+function artikelStukken(tekst: string): Tekststuk[] {
+  if (!tekst) return [];
   const kandidaten = [...genoemd]
     .filter(([naam]) => tekst.includes(naam))
     .map(([naam, { wet, artikel }]) => ({ naam, link: wetlink(wet, artikel) }))
@@ -255,7 +281,7 @@ export function verwijzingen(tekst: string): Tekststuk[] {
   return uit;
 }
 
-/** Whether `tekst` names an article that links on this side ([`verwijzingen`]). */
+/** Whether `tekst` names an article that links on this side, or holds a web address ([`verwijzingen`]). */
 export const heeftVerwijzing = (tekst: string | null | undefined): boolean =>
   !!tekst && verwijzingen(tekst).some((s) => typeof s !== 'string');
 
