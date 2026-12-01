@@ -55,11 +55,6 @@ pub const UIT: [&str; 1] = ["keten"];
 /// output of a hook that fires there is a communication of the message.
 pub const BEKENDMAKING: &str = "BEKENDMAKING";
 
-/// The output that names the legal remedy against a decision (Awb 3:45 in
-/// the corpus of the poc). A decision that must be made known and that no
-/// hook gives it, offers no remedy without a word; the check says so.
-pub const RECHTSMIDDEL: &str = crate::rechtsmiddel::RECHTSMIDDEL;
-
 /// The templates with the house style, as the forms carry them (`berichten`
 /// in `GET /api/formulier`). Both are passed on as written, so a screen
 /// reads the keys this module checked.
@@ -586,8 +581,9 @@ fn alle_namen(service: &LawExecutionService, on: NaiveDate) -> BTreeSet<String> 
 /// `service` on `on`, each with why; empty when everything holds.
 ///
 /// Per decision that must be made known ([`bekendmakingen`]): a missing
-/// template, an output that must be shown without a place, and a decision
-/// that no hook gives a legal remedy ([`RECHTSMIDDEL`]). Per template: a
+/// template, and an output that must be shown without a place: the outputs
+/// of the decision and of every hook on its stage BEKENDMAKING, such as the
+/// legal remedy Awb 3:45 names. No output name is special. Per template: a
 /// record the law does not have on that day, a part, a key in its words, a
 /// subject or a channel that names something its own record does not give
 /// ([`eigen_namen`]), and an addressee field that names nothing in the law.
@@ -618,12 +614,6 @@ pub fn controleer(
             if !geplaatst.contains(output) {
                 fouten.push(format!("{}: '{output}' ({door}) has no place", t.record()));
             }
-        }
-        if !b.verplicht.contains_key(RECHTSMIDDEL) {
-            fouten.push(format!(
-                "the decision of {} offers no legal remedy: no hook on its {BEKENDMAKING} gives '{RECHTSMIDDEL}'",
-                b.artikel
-            ));
         }
     }
     for t in &spec.gelezen {

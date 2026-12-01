@@ -218,33 +218,27 @@ async fn a_place_for_an_output_the_law_does_not_have_fails_the_check() {
     .await;
     assert!(
         why.iter()
-            .any(|w| w.contains("shows 'wettelijk_voorschrift_zo_mogelijk'")),
+            .any(|w| w.contains("places 'wettelijk_voorschrift_zo_mogelijk'")),
         "{why:?}"
     );
 }
 
+/// The legal remedy is an output like any other: Awb 3:45 gives it as a hook
+/// on the stage BEKENDMAKING, so a template without a place for it fails by
+/// the general rule, not by a rule about its name.
 #[tokio::test]
-async fn a_decision_made_known_that_no_hook_gives_a_remedy_fails_the_check() {
-    let dir = tempfile::tempdir().unwrap();
-    let manifest = copy_case(dir.path());
-    let awb = dir.path().join(
-        "packages/poc-chronolexografie/corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml",
-    );
-    let text = std::fs::read_to_string(&awb).unwrap();
-    let zonder = text
-        .replace("- name: rechtsmiddel\n", "- name: rechtsmiddel_elders\n")
-        .replace(
-            "- output: rechtsmiddel\n",
-            "- output: rechtsmiddel_elders\n",
-        );
-    assert_ne!(text, zonder, "the Awb no longer gives `rechtsmiddel`");
-    std::fs::write(&awb, zonder).unwrap();
-    let why = match check(&manifest, None).await {
-        Err(CheckError::Templates(why)) => why,
-        other => panic!("expected the templates refused, got {other:?}"),
-    };
+async fn an_output_of_a_hook_on_the_announcement_without_a_place_fails_the_check() {
+    let why = templates_refused(|t| {
+        t.replacen(
+            "- toont: rechtsmiddel\n",
+            "- toont: wettelijk_voorschrift\n",
+            1,
+        )
+    })
+    .await;
     assert!(
-        why.iter().any(|w| w.contains("offers no legal remedy")),
+        why.iter()
+            .any(|w| w.contains("'rechtsmiddel' (algemene_wet_bestuursrecht#3:45) has no place")),
         "{why:?}"
     );
 }

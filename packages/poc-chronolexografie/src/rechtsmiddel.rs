@@ -1,26 +1,32 @@
-//! Which submission can be made against a decision, as the law said it when
-//! the decision was made known ([`tegen`]), so a screen never works it out
+//! Which submissions can be made against a decision, as the law says it
+//! per decision in a chronicle ([`tegen`]), so a screen never works it out
 //! from the kind of a record.
 //!
-//! Awb 3:45 fires as a hook on the announcement of a decision, reads the
-//! decision it fires on and asks Awb 7:1 whether objection comes first; its
-//! output `rechtsmiddel` names the kind of submission that is open
-//! (`BEZWAAR`, `BEROEP`), or is `null` (RFC-059). The decision holds that
-//! output; this module only finds the submission of that kind the case
-//! knows, with the cell that decides on it and the last day. The server
-//! computes nothing of its own about what is open.
+//! A submission contests a decision when the article that decides on it
+//! takes a parameter of type `decision`: the contested decision (Awb 7:11
+//! and 8:70 call it "het bestreden besluit"). Whether it can be made against
+//! a given decision, the server asks the law itself: it runs that article
+//! through the engine with the decision as that parameter and every other
+//! parameter and judgement unknown (`Call::hypothetical`). Where the law
+//! settles the outcome on the decision alone, such as the inadmissibility of
+//! an objection against a decision taken on an objection (artikel 7:11 with
+//! 7:1, eerste lid, onder a), the submission is not open. Where the outcome
+//! still depends on what the submission or the authority brings, it is. The
+//! server knows nothing of how the law writes its conditions: an exception
+//! under `OR` or `IF` counts as the engine evaluates it.
 //!
-//! Which cell: a submission whose deciding article names no competent
-//! authority of its own is decided on by the authority of the cell that runs
-//! it, so such a submission is made with the cell that took the decision
-//! (Awb 6:4, first paragraph). One whose article names an authority of its
-//! own, such as the court of artikel 8:70, is not.
+//! The law says nothing here about who took the contested decision, except
+//! through the competent authority: an article that names none is decided
+//! on by the authority of the cell that runs it, so such a submission is
+//! made with the cell that took the decision (Awb 6:4, first paragraph: the
+//! objection goes to the body that took it). One whose article names an
+//! authority of its own, such as the court of artikel 8:70, is not.
 
 use std::collections::BTreeMap;
 
 use regelrecht_cel::Gram;
-use regelrecht_engine::{LawExecutionService, ParameterType};
-use regelrecht_law_model::Article;
+use regelrecht_engine::{Call, LawExecutionService, ParameterType};
+use regelrecht_law_model::{Article, MissingKind, Value, stored};
 use serde::Serialize;
 
 use crate::casus::Indiening;
@@ -57,9 +63,72 @@ impl Bestreden {
     }
 }
 
-/// The output of a decision that names the kind of submission open against
-/// it, as the hook of Awb 3:45 gives it on the announcement (RFC-059).
-pub const RECHTSMIDDEL: &str = "rechtsmiddel";
+/// Whether the law leaves the outcome of the decision on the submission
+/// `indiening` against `besluit` open: its deciding article, run with
+/// `besluit` (taken on `taken_on`) as the contested decision and everything
+/// else unknown, gives an outcome that is still unknown. An outcome the law
+/// settles on the contested decision alone means the submission cannot
+/// succeed against it, and is no remedy to offer. An article that does not
+/// resolve, or an execution that fails, settles nothing: the submission is
+/// offered and the authority decides.
+fn staat_open(
+    service: &LawExecutionService,
+    indiening: &Indiening,
+    bestreden: &Bestreden,
+    besluit: &Gram,
+    taken_on: &str,
+) -> bool {
+    let Some((law, number)) = indiening.besluit.split_once('#') else {
+        return true;
+    };
+    let Some(article) = service
+        .resolver()
+        .get_law_for_date(law, Some(besluit.recorded_on))
+        .and_then(|l| l.find_article_by_number(number))
+    else {
+        return true;
+    };
+    let uitkomst: Vec<&str> = article
+        .get_decision()
+        .map(|d| article.outputs_of(d))
+        .unwrap_or_default();
+    if uitkomst.is_empty() {
+        return true;
+    }
+    let waarde = serde_json::json!({
+        "basis": besluit.basis,
+        "taken_on": taken_on,
+        "fields": besluit.fields,
+        "findings": {},
+        "outputs": besluit.outputs,
+    });
+    let Ok(waarde) = stored::from_stored(&waarde) else {
+        return true;
+    };
+    let parameters = article
+        .get_parameters()
+        .iter()
+        .map(|p| {
+            let v = if p.name == bestreden.parameter {
+                waarde.clone()
+            } else {
+                Value::unknown(law, &p.name, MissingKind::NotPassed)
+            };
+            (p.name.clone(), v)
+        })
+        .collect();
+    let call = Call {
+        hypothetical: true,
+        ..Call::default()
+    };
+    let dag = besluit.recorded_on.to_string();
+    match service.evaluate_law_in(law, &uitkomst, parameters, call, &dag) {
+        Ok(result) => uitkomst
+            .iter()
+            .any(|o| result.outputs.get(*o).is_none_or(Value::contains_unknown)),
+        Err(_) => true,
+    }
+}
 
 /// A submission that can be made against a decision: under which article,
 /// of which kind, with which cell, and until when where the law names a
@@ -79,11 +148,11 @@ pub struct Rechtsmiddel {
     pub termijneinde: Option<String>,
 }
 
-/// Per decision in `grams`, by its id, the submissions of `indieningen` of
-/// the kind its output [`RECHTSMIDDEL`] names, made with the cell that
-/// decides on them ([`Bestreden::bij_dezelfde_cel`]), in the order of
-/// `indieningen`. A decision without that output, or with `null`, is left
-/// out: the law named nothing open against it.
+/// Per decision in `grams` that refers to a submission in them, by its id,
+/// the submissions of `indieningen` that can be made against it
+/// ([`staat_open`]), in the order of `indieningen`. A decision against which
+/// none can be made is left out. Per decision one execution of the deciding
+/// article of each submission against a decision that its cell can take.
 ///
 /// # Errors
 ///
@@ -98,19 +167,20 @@ pub fn tegen(
 ) -> Result<BTreeMap<String, Vec<Rechtsmiddel>>> {
     let mut uit = BTreeMap::new();
     for besluit in grams.iter().filter(|g| is_besluit(g)) {
-        let Some(soort) = besluit
-            .outputs
-            .get(RECHTSMIDDEL)
-            .and_then(serde_json::Value::as_str)
+        let Some(taken_on) = besluit
+            .refers_to
+            .as_deref()
+            .and_then(|id| grams.iter().find(|g| g.id == id))
+            .map(|s| s.basis.as_str())
         else {
             continue;
         };
         let mut middelen = Vec::new();
-        for i in indieningen.iter().filter(|i| i.soort == soort) {
-            let open = i
-                .bestreden
-                .as_ref()
-                .is_some_and(|b| !b.bij_dezelfde_cel || besluit.recording_actor == i.cel);
+        for i in indieningen {
+            let open = i.bestreden.as_ref().is_some_and(|b| {
+                (!b.bij_dezelfde_cel || besluit.recording_actor == i.cel)
+                    && staat_open(service, i, b, besluit, taken_on)
+            });
             if open {
                 middelen.push(Rechtsmiddel {
                     artikel: i.artikel.clone(),
@@ -152,66 +222,95 @@ fn termijneinde(
 mod tests {
     use super::*;
 
-    fn gram(id: &str, actor: &str, outputs: serde_json::Value) -> Gram {
+    /// A fictional rulework for the construct "an exception under `OR`": an
+    /// objection (article 2) is inadmissible against a decision taken on
+    /// article 3, or when the objector waived it, which nobody knows before
+    /// the objection is made. None of it is the text of a law.
+    const UITZONDERING_ONDER_OF: &str = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.15/schema/v0.8.15/schema.json
+$id: remedy_exception_under_or
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+name: Testwet uitzondering onder OR
+url: https://example.com/remedy_exception_under_or
+articles:
+  - number: '2'
+    text: FICTIEF. Bezwaar.
+    url: https://example.com/remedy_exception_under_or/2
+    machine_readable:
+      execution:
+        produces:
+          - type: BEZWAAR
+            requests: remedy_exception_under_or#2
+            parameters: [bestreden_besluit]
+          - type: BESCHIKKING
+            outputs: [bezwaar_ontvankelijk]
+        parameters:
+          - {name: bestreden_besluit, type: decision}
+          - {name: afstand_gedaan, type: boolean}
+        output:
+          - {name: bezwaar_ontvankelijk, type: boolean}
+        actions:
+          - output: bezwaar_ontvankelijk
+            value:
+              operation: NOT
+              value:
+                operation: OR
+                conditions:
+                  - operation: EQUALS
+                    subject: $bestreden_besluit.taken_on
+                    value: remedy_exception_under_or#3
+                  - $afstand_gedaan
+"#;
+
+    fn besluit(id: &str, op: &str) -> Gram {
         serde_json::from_value(serde_json::json!({
-            "id": id, "kind": "BESCHIKKING", "basis": "wet#1", "fields": {},
-            "outputs": outputs, "recorded_on": "2026-03-02", "recording_actor": actor
+            "id": id, "kind": "BESCHIKKING", "basis": "remedy_exception_under_or#1",
+            "refers_to": op, "fields": {}, "outputs": {},
+            "recorded_on": "2026-03-02", "recording_actor": "orgaan"
         }))
         .unwrap_or_else(|e| panic!("{e}"))
     }
 
-    fn indiening(soort: &str, cel: &str, bij_dezelfde_cel: bool) -> Indiening {
-        Indiening {
-            artikel: format!("awb#{soort}"),
-            soort: soort.into(),
-            besluit: format!("awb#{soort}"),
-            cel: cel.into(),
+    fn aanvraag(id: &str, basis: &str) -> Gram {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "kind": "AANVRAAG", "basis": basis, "fields": {},
+            "recorded_on": "2026-03-01", "recording_actor": "orgaan"
+        }))
+        .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// The server evaluates the law and knows nothing of its conditions: an
+    /// exception under `OR` that the contested decision settles closes the
+    /// remedy, one that waits for a fact nobody has yet leaves it open.
+    #[test]
+    fn an_exception_under_or_is_read_by_evaluating_the_law() {
+        let mut service = LawExecutionService::new();
+        service
+            .load_law(UITZONDERING_ONDER_OF)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let bezwaar = Indiening {
+            artikel: "remedy_exception_under_or#2".into(),
+            soort: "BEZWAAR".into(),
+            besluit: "remedy_exception_under_or#2".into(),
+            cel: "orgaan".into(),
             ontvangst: None,
             bestreden: Some(Bestreden {
                 parameter: "bestreden_besluit".into(),
-                bij_dezelfde_cel,
+                bij_dezelfde_cel: true,
             }),
-        }
-    }
-
-    /// What is open comes from the decision's own output, which the law gave
-    /// when it was made known: the server computes nothing of its own.
-    #[test]
-    fn the_remedy_is_the_one_the_decision_names() {
-        let service = LawExecutionService::new();
-        let indieningen = [
-            indiening("BEZWAAR", "orgaan", true),
-            indiening("BEROEP", "rechtbank", false),
-        ];
+        };
         let grams = [
-            gram(
-                "b1",
-                "orgaan",
-                serde_json::json!({"rechtsmiddel": "BEZWAAR"}),
-            ),
-            gram(
-                "b2",
-                "orgaan",
-                serde_json::json!({"rechtsmiddel": "BEROEP"}),
-            ),
-            gram("b3", "orgaan", serde_json::json!({"rechtsmiddel": null})),
-            gram("b4", "orgaan", serde_json::json!({})),
-            // An objection goes to the body that took the decision.
-            gram(
-                "b5",
-                "ander",
-                serde_json::json!({"rechtsmiddel": "BEZWAAR"}),
-            ),
+            aanvraag("a1", "remedy_exception_under_or#1"),
+            besluit("b1", "a1"),
+            aanvraag("a3", "remedy_exception_under_or#3"),
+            besluit("b3", "a3"),
         ];
-        let open =
-            tegen(&service, &indieningen, &grams, |_| true).unwrap_or_else(|e| panic!("{e}"));
-        let soort = |id: &str| open.get(id).map(|m| m[0].soort.as_str());
-        assert_eq!(soort("b1"), Some("BEZWAAR"));
-        assert_eq!(soort("b2"), Some("BEROEP"));
-        assert_eq!(open.get("b2").map(|m| m[0].cel.as_str()), Some("rechtbank"));
-        assert_eq!(soort("b3"), None);
-        assert_eq!(soort("b4"), None);
-        assert_eq!(soort("b5"), None);
+        let open = tegen(&service, &[bezwaar], &grams, |g| g.kind == "BESCHIKKING")
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert!(open.contains_key("b1"), "{open:?}");
+        assert!(!open.contains_key("b3"), "{open:?}");
     }
 
     #[test]
