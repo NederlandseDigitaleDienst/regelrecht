@@ -49,7 +49,7 @@ Any other path falls through to the single-page app in `STATIC_DIR`.
 
 ### Global corpus (read-only)
 
-All public. These serve the corpus as loaded at startup, without any traject overlay.
+All public. These serve the global corpus, without any traject overlay.
 
 | Method | Path |
 |--------|------|
@@ -58,15 +58,27 @@ All public. These serve the corpus as loaded at startup, without any traject ove
 | GET | `/api/corpus/laws/{law_id}` |
 | GET | `/api/corpus/laws/{law_id}/versions` |
 | GET | `/api/corpus/laws/{law_id}/outputs` |
-| GET | `/api/corpus/laws/{law_id}/implementors` |
 | GET | `/api/corpus/laws/{law_id}/scenarios` |
 | GET | `/api/corpus/laws/{law_id}/scenarios/{filename}` |
 | GET | `/api/corpus/laws/{law_id}/annotations` |
 | POST | `/api/corpus/reload` (Admin) |
 
-Before the port opens, the global corpus loads every local source and every law of a GitHub source marked `load_all`, and indexes the other laws of each GitHub source by path from one tree listing, so search finds them. The bodies of the laws listed in `favorites.json` are fetched in the background, which startup does not wait for, through the same reload as `POST /api/corpus/reload`; until they are in, a favourite is read like any other indexed law. The bodies of the indexed laws are fetched from GitHub when someone opens one, and kept in a cache of at most 1024 bodies that a reload empties. Until then such a law has no name and never counts as enriched, so search matches it on its `$id` only. A body fetched this way goes into that cache, not into the corpus, so outside a traject `/implementors` only finds laws whose body was loaded up front: the local sources, a `load_all` source and, once they are in, the favourites. Anyone can open a law without an account, and each uncached body costs a call on the service token that trajecten also read with, so the global scope fetches at most 1000 bodies an hour (`GLOBAL_FETCHES_PER_HOUR`); past that an uncached law answers 503 until the hour is over. A GitHub source that fails to list is reported as `index_error` on `/api/sources`. A reload fetches again only the bodies that were loaded up front, plus any law it is asked for, and lists the sources again. The current version of a law is the one in force today among the versions loaded, across sources (see [Federated Corpus](/concepts/federated-corpus#how-it-works)).
+Startup reads only the source registry and the GitHub settings, so it does not wait for GitHub, and a traject created at that moment gets its sources. The global corpus loads in the background (`corpus_load.rs`). Until it is in, the global law, scenario and annotation routes answer 503 with `X-Error-Code: corpus_loading` and a `Retry-After` header. `/api/sources` does answer, with `loading: true` on every source. Traject routes and `/health/ready` do not depend on the global corpus.
+
+A load first sets up the backends that are still missing. It then loads every local source and every law of a GitHub source marked `load_all`, and indexes the other laws of each GitHub source by path from one tree listing, so search finds them. The laws and their backends become visible in one step. The sources load independently: one that fails is reported as `index_error` and does not hold up the others. That includes a GitHub source whose backend is not ready, which is left out, and a `load_all` source of which some files could not be fetched or were refused because another source at the same priority supplies that law.
+
+While there is nothing to serve, the load is tried again after 5 seconds, doubling to at most 60. Once the corpus is available, the bodies of the laws listed in `favorites.json` are fetched; until they are in, a favourite is read like any other indexed law. If a source failed or a favourite has no body yet, the load is tried again at most five times. A corpus that is available is replaced only when nothing is lost by it. The current corpus stays when a source newly fails, or when a law would lose its version or body because something could not be read. That is tracked per source and per law: the source that supplied the law was not read, or its file for that law could not be fetched. Another source does not replace it then, unless it has priority for the same version. A law that moved to another source also counts when its body could not be fetched there. A change that was read, such as a law that was removed or moved, is an update, even while the same source fails on another law. This also holds for `POST /api/corpus/reload`, which then answers 500. A request works on the corpus as it was when the request came in and holds no lock while it waits for GitHub. All loads hold one lock, so a reload requested during another load answers 429. The bodies of the indexed laws are fetched from GitHub when someone opens one, and kept in a cache of at most 1024 bodies that a reload empties. Until then such a law has no name and never counts as enriched, so search matches it on its `$id` only. Anyone can open a law without an account, and each uncached body costs a call on the service token that trajecten also read with, so the global scope fetches at most 1000 bodies an hour (`GLOBAL_FETCHES_PER_HOUR`); past that an uncached law answers 503 with `X-Error-Code: fetch_limit_reached` until the hour is over. A GitHub source that fails to list is reported as `index_error` on `/api/sources`. A reload fetches again only the bodies that were loaded up front, plus any law it is asked for, and lists the sources again. The current version of a law is the one in force today among the versions loaded, across sources (see [Federated Corpus](/concepts/federated-corpus#how-it-works)).
 
 `/api/corpus/laws` (and its traject variant) filters with `q` (search: every word of the query must occur in the law's id or name, in any order, ignoring case and accents; a query without letters or digits finds nothing, and only its first 200 characters and 10 distinct words count), `ids` (exact ids), `source` (one source), `enriched=true` (only laws whose current version is enriched) and `loaded=true` (only laws whose body is loaded, the ones that carry a name; the editor asks for these to show display names). A search returns the best matches first, within each source in priority order: a law whose id or name is the query, then one that starts with it (as characters, so *wetboek* counts for *wet*), then one where every word sits at the start or end of a word (a Dutch compound such as *zorgverzekeringswet* ends in its head), then any other match. Laws whose body is loaded go before the rest of the same rank, then the shorter id. The total before the cap is in `X-Total-Count`. Each entry carries `enriched`, and, when the current version is not enriched but another version is, `enriched_version` with that version's date. A law from a source marked `enriched: false` never counts as enriched. A law from a GitHub source carries `source_url`, the folder of its current version on GitHub at the ref the source reads (inside a traject, the traject's branch for its own repository).
+
+#### Error codes
+
+The status 503 has several causes, so an error can name its cause in the `X-Error-Code` header (`error.rs`). The body stays a plain text message, because the frontend shows it to the user. A 503 without the header can also come from the ingress, for example during a deploy.
+
+| Code | Meaning |
+|------|---------|
+| `corpus_loading` | The global corpus has not been loaded yet. Try again after `Retry-After` seconds. |
+| `fetch_limit_reached` | This hour's fetches for the global scope are used up. Trying again soon does not help. |
 
 ### Trajects
 
@@ -219,7 +231,7 @@ From `packages/auth/src/config.rs`, shared with harvester-admin. Leaving `OIDC_C
 
 ### Corpus
 
-From `init_corpus` in `main.rs`, `packages/corpus/src/auth.rs` and, for `GITHUB_API_BASE`, `packages/github/src/client.rs`.
+From `read_corpus_config` in `main.rs`, `packages/corpus/src/auth.rs` and, for `GITHUB_API_BASE`, `packages/github/src/client.rs`.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|

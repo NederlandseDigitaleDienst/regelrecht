@@ -1015,7 +1015,7 @@ async fn preflight_repo(
 
     // Build the shared GitHub client for the pre-flight. A build
     // failure is an infrastructure problem, not a caller error → 503.
-    let github = state.corpus.read().await.github.clone();
+    let github = state.corpus.snapshot().github.clone();
     let mut client = github.client().map_err(|e| {
         tracing::error!(error = %e, "failed to build GitHub client for repo preflight");
         (
@@ -1241,11 +1241,10 @@ pub async fn create(
         .await
         .map_err(db_err_msg("insert member"))?;
 
-        // Seed federated read-config from the global registry. The global
-        // corpus read guard is dropped before the next await so we don't hold
-        // it across the database transaction.
+        // Seed federated read-config from the global registry, which is in
+        // place before the laws are loaded.
         let seeded: Vec<SeedSource> = {
-            let corpus = state.corpus.read().await;
+            let corpus = state.corpus.snapshot();
             corpus
                 .registry
                 .sources()
@@ -2025,8 +2024,7 @@ async fn distinguish_member_missing_or_conflict(
 }
 
 /// Flattened snapshot of a [`regelrecht_corpus::models::Source`] used to
-/// seed `traject_corpus_sources` rows without holding the corpus read
-/// guard across the database transaction.
+/// seed `traject_corpus_sources` rows.
 struct SeedSource {
     source_id: String,
     name: String,

@@ -13,14 +13,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::{Extension, Path, State};
-use tokio::sync::{Mutex, RwLock};
+use tokio::sync::Mutex;
 use tower_sessions::Session;
 use tower_sessions_memory_store::MemoryStore;
 
 use regelrecht_auth::handlers::SESSION_KEY_SUB;
 use regelrecht_editor_api::accounts::AccountRecord;
 use regelrecht_editor_api::corpus_handlers::{list_scenarios, list_traject_scenarios};
-use regelrecht_editor_api::state::{BackendEntry, CorpusState};
+use regelrecht_editor_api::state::{BackendEntry, CorpusState, GlobalCorpus};
 
 use regelrecht_pipeline::test_utils::TestDb;
 
@@ -123,7 +123,7 @@ async fn list_scenarios_global_returns_target_law_ids() {
     write_corpus(corpus.path());
 
     // Registry with a single local source rooted at the temp corpus, the
-    // same shape `init_corpus` builds from corpus-registry.yaml.
+    // same shape startup builds from corpus-registry.yaml.
     let manifest_dir = tempfile::tempdir().unwrap();
     let manifest = manifest_dir.path().join("corpus-registry.yaml");
     std::fs::write(
@@ -158,7 +158,7 @@ async fn list_scenarios_global_returns_target_law_ids() {
     }
 
     let mut state = app_state(None, None);
-    state.corpus = Arc::new(RwLock::new({
+    state.corpus = Arc::new(GlobalCorpus::new({
         let mut corpus = CorpusState::empty();
         corpus.registry = registry;
         corpus.source_map = source_map;

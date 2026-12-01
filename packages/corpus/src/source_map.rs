@@ -25,8 +25,8 @@ pub struct LoadedLaw {
     /// `$id`s of the higher laws this law's articles declare they
     /// `implements` (the IoC link), computed once at load time (see
     /// [`collect_law_implements`]). Empty for metadata-only entries.
-    /// Precomputed so "who implements law X" reverse lookups don't
-    /// re-parse every law body per request.
+    /// Precomputed so a traject's implements index doesn't re-parse the
+    /// laws that are already loaded.
     pub implements: Vec<String>,
     /// Whether any article carries a `machine_readable` section, computed once
     /// at load time. `false` for metadata-only entries, whose body is unknown.
@@ -1710,9 +1710,9 @@ articles:
 
     #[test]
     fn test_load_precomputes_display_name_and_implements() {
-        // The list/implementors endpoints read these fields straight off
-        // the loaded law instead of re-parsing every body per request, so
-        // load time MUST populate them.
+        // The list endpoint and the traject's implements index read these
+        // fields straight off the loaded law instead of re-parsing its
+        // body, so load time MUST populate them.
         let dir = TempDir::new().unwrap();
         let path = dir
             .path()

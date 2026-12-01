@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use sqlx::PgPool;
-use tokio::sync::{Mutex, RwLock};
+use tokio::sync::Mutex;
 use tower_sessions::Session;
 use tower_sessions_memory_store::MemoryStore;
 use uuid::Uuid;
@@ -23,7 +23,7 @@ use regelrecht_corpus::GithubSettings;
 use regelrecht_editor_api::accounts::AccountRecord;
 use regelrecht_editor_api::config::AppConfig;
 use regelrecht_editor_api::github_oauth::GithubOAuth;
-use regelrecht_editor_api::state::{AppState, CorpusState};
+use regelrecht_editor_api::state::{AppState, CorpusState, GlobalCorpus};
 use regelrecht_editor_api::traject_corpus::TrajectCorpusCache;
 
 /// The name every seeded account and verified session carries.
@@ -58,7 +58,7 @@ pub fn app_state_with_github(
     let mut corpus = CorpusState::empty();
     corpus.github = github;
     AppState {
-        corpus: Arc::new(RwLock::new(corpus)),
+        corpus: Arc::new(GlobalCorpus::new(corpus)),
         ..app_state(pool, oauth)
     }
 }
@@ -68,7 +68,7 @@ pub fn app_state_with_github(
 /// `require_user_token` decides whether user-token mode is on.
 pub fn app_state(pool: Option<PgPool>, oauth: Option<GithubOAuth>) -> AppState {
     AppState {
-        corpus: Arc::new(RwLock::new(CorpusState::empty())),
+        corpus: Arc::new(GlobalCorpus::new(CorpusState::empty())),
         oidc_client: None,
         end_session_url: None,
         config: Arc::new(AppConfig {

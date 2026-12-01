@@ -89,11 +89,6 @@ const ROUTES: &[Route] = &[
     route(Method::GET, "/api/corpus/laws/{law_id}", Public),
     route(Method::GET, "/api/corpus/laws/{law_id}/versions", Public),
     route(Method::GET, "/api/corpus/laws/{law_id}/outputs", Public),
-    route(
-        Method::GET,
-        "/api/corpus/laws/{law_id}/implementors",
-        Public,
-    ),
     route(Method::GET, "/api/corpus/laws/{law_id}/scenarios", Public),
     route(
         Method::GET,

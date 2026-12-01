@@ -268,7 +268,12 @@ async fn user_token_reads_serve_the_private_traject_repo_and_fail_loud_without_l
     )
     .await
     .expect_err("wet-body uit de traject-repo zonder koppeling moet weigeren");
-    assert_eq!(err.0, StatusCode::PRECONDITION_REQUIRED, "{}", err.1);
+    assert_eq!(
+        err.status,
+        StatusCode::PRECONDITION_REQUIRED,
+        "{}",
+        err.message
+    );
 
     let err = get_traject_scenario(
         State(state.clone()),
@@ -379,5 +384,56 @@ async fn user_token_reads_serve_the_private_traject_repo_and_fail_loud_without_l
     assert_eq!(
         body, BRANCH_SCENARIO,
         "de branchversie (via user-token) moet de seed-kopie overrulen"
+    );
+}
+
+#[tokio::test]
+async fn the_implementors_lookup_lists_a_private_traject_repo_with_the_linked_token() {
+    let server = MockServer::start().await;
+    let db = TestDb::new().await;
+    let central = tempfile::tempdir().unwrap();
+    write_seed_law(central.path());
+    let oauth = GithubOAuth::for_tests(true);
+    let state = app_state_with_github(
+        Some(db.pool.clone()),
+        Some(oauth.clone()),
+        github_settings(&server.uri(), &[]),
+    );
+    let (owner_id, sub) = seed_account(&db.pool, "alice@test.local").await;
+    let account = AccountRecord {
+        id: owner_id,
+        person_sub: sub.clone(),
+        email: "alice@test.local".to_string(),
+        name: "Test User".to_string(),
+    };
+    let traject_id = seeded_traject(&db.pool, owner_id, central.path()).await;
+    mount_tree(&server).await;
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        axum::http::header::COOKIE,
+        axum::http::HeaderValue::from_str(&github_oauth::seal_token_cookie_for_tests(
+            &oauth, account.id, USER_TOKEN,
+        ))
+        .unwrap(),
+    );
+
+    // The first request to the traject, so it is the one that lists the repo.
+    let implementors = regelrecht_editor_api::corpus_handlers::list_traject_law_implementors(
+        State(state),
+        Extension(account),
+        session_for(&sub).await,
+        Path((traject_ref(traject_id), SEED_LAW_ID.to_string())),
+        headers,
+    )
+    .await
+    .unwrap();
+    assert!(implementors.0.is_empty());
+
+    let tree = format!("/repos/{OWN_REPO}/git/trees/{OWN_BRANCH}");
+    let requests = server.received_requests().await.unwrap();
+    let listing = requests.iter().find(|r| r.url.path() == tree).unwrap();
+    assert_eq!(
+        listing.headers["authorization"],
+        format!("Bearer {USER_TOKEN}").as_str()
     );
 }

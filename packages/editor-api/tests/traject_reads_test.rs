@@ -401,7 +401,7 @@ async fn global_get_404s_when_law_not_in_global_corpus() {
         .await
         .expect_err("law is not in the global corpus; expect 404");
 
-    assert_eq!(err.0, StatusCode::NOT_FOUND, "{}", err.1);
+    assert_eq!(err.status, StatusCode::NOT_FOUND, "{}", err.message);
 }
 
 #[tokio::test]
@@ -431,7 +431,7 @@ async fn revoked_membership_is_403_on_traject_read() {
     )
     .await
     .expect_err("revoked membership must refuse the traject read");
-    assert_eq!(err.0, StatusCode::FORBIDDEN, "{}", err.1);
+    assert_eq!(err.status, StatusCode::FORBIDDEN, "{}", err.message);
 }
 
 // ---------------------------------------------------------------------------

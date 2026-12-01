@@ -291,12 +291,17 @@ fn a_fact_with_effects_may_refer_to_an_earlier_record() {
 #[test]
 fn a_decision_ex_officio_refers_to_the_record_it_is_about() {
     let mut cell = restored(grants(&["x", "y"]));
-    // The Awb gives a decision its stages (procedure).
+    // The mini general act of the BDD fixtures gives a decision its stages
+    // (procedure), and has no 3:41 whose open terms a policy must fill.
     let mut service = service();
-    common::load(
-        &mut service,
-        ["regulation/nl/wet/algemene_wet_bestuursrecht"],
-    );
+    service
+        .load_law(
+            &std::fs::read_to_string(
+                fixtures().join("regulation/test_general_administrative_act/1994-01-01.yaml"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
     let mut withdraw = |cell: &mut Cell, about: &str, withdrawn: &str| {
         cell.decide_ex_officio(
             &mut service,

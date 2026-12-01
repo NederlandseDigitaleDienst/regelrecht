@@ -241,18 +241,18 @@ mod tests {
 
     use std::sync::Arc;
 
-    use tokio::sync::{Mutex, RwLock};
+    use tokio::sync::Mutex;
     use tower_sessions_memory_store::MemoryStore;
 
     use super::*;
     use crate::config::AppConfig;
-    use crate::state::CorpusState;
+    use crate::state::{CorpusState, GlobalCorpus};
     use crate::traject_corpus::TrajectCorpusCache;
     use regelrecht_pipeline::test_utils::TestDb;
 
     fn state_with(pool: sqlx::PgPool) -> AppState {
         AppState {
-            corpus: Arc::new(RwLock::new(CorpusState::empty())),
+            corpus: Arc::new(GlobalCorpus::new(CorpusState::empty())),
             oidc_client: None,
             end_session_url: None,
             config: Arc::new(AppConfig {
