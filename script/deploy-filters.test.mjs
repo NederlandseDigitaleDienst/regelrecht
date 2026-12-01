@@ -246,6 +246,11 @@ test('elke map uit het regelrecht-corpus die een image meeneemt, laat dat image 
     for (const map of mappen) {
       assert.equal(namesOf([`${map}/2025-01-01.yaml`])[component], true, `${bestand}: ${map}`);
     }
+    // And the other way: no stale corpus directory in the filter.
+    const inFilter = COMPONENTS[component].paths
+      .filter((p) => p.startsWith('corpus/regulation/'))
+      .map((p) => p.replace(/\/$/, ''));
+    assert.deepEqual(inFilter.sort(), [...mappen].sort(), bestand);
   }
 });
 

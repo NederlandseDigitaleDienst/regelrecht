@@ -24,7 +24,7 @@ echo "$CORPUS/regulation"
 # (UIT_REGELRECHT in packages/poc-chronolexografie/src/bundel.rs, which a
 # test there holds equal to the register).
 if [ "$own" = false ]; then
-    sed -n 's|^ *- \(corpus/regulation/[^ ]*\) *$|\1|p' pocs/registry.yaml
+    sed -n '/slug: chronolexografie$/,/slug:/s|^ *- \(corpus/regulation/[^ ]*\) *$|\1|p' pocs/registry.yaml
 fi
 for dir in "$CORPUS"/casussen/*/regulation; do
     if [ -d "$dir" ]; then

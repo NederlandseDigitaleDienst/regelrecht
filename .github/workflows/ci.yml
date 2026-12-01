@@ -281,7 +281,7 @@ jobs:
           # (script/chrono-regulation-dirs.sh), and the reductions, which sit
           # with their cell or with none under cells/ (RFC-048).
           # A plain assignment, so a failing script fails the step.
-          CHRONO_DIRS=$(script/chrono-regulation-dirs.sh)
+          CHRONO_DIRS=$(script/chrono-regulation-dirs.sh --own)
           for file in $(find corpus/regulation $CHRONO_DIRS -name "*.yaml"; find packages/poc-chronolexografie/corpus/cells -path "*/reductions/*" -name "*.yaml"); do
             SCHEMA_URL=$(grep '^\$schema:' "$file" | head -1 | sed 's/\$schema: *//')
             # Handle multi-line $schema with >-

@@ -3926,6 +3926,33 @@ articles:
             heeft en recht heeft op een individuele inkomenstoeslag. Het college neemt daarin in ieder geval de krachten
             en bekwaamheden van belanghebbende mee, en de inspanningen die hij heeft verricht om tot
             inkomensverbetering te komen (tweede lid, onder a en b).
+        # De drie oordelen hieronder zijn geen wet: de beleidsregels van
+        # Groningen (artikel 3, 4 en 5, derde lid) laten ze aan het college.
+        # Ze staan hier, met dezelfde id als daar, omdat de cel de vragen van
+        # een besluit alleen afleidt uit het beslissende artikel
+        # (poc-chronolexografie/src/kern.rs, eigen_oordelen). Open punt: ze
+        # horen bij de beleidsregels zodra de cel ze daar vindt.
+        - id: afwijzing_op_grond_van_artikel_3_derde_lid
+          type: boolean
+          required: false
+          decided_per_case_by: het college van burgemeester en wethouders (artikel 3, derde lid)
+          description: >-
+            Of het college, in een andere situatie dan die van het eerste lid, vaststelt dat sprake is van uitzicht
+            op inkomensverbetering en de aanvraag daarom afwijst.
+        - id: toekenning_op_grond_van_artikel_4_derde_lid
+          type: boolean
+          required: false
+          decided_per_case_by: het college van burgemeester en wethouders (artikel 4, derde lid)
+          description: >-
+            Of het college, in een andere situatie dan die van het eerste lid, vaststelt dat geen sprake is van uitzicht
+            op inkomensverbetering en de aanvraag daarom toekent.
+        - id: afwijzing_op_grond_van_artikel_5_derde_lid
+          type: boolean
+          required: false
+          decided_per_case_by: het college van burgemeester en wethouders (artikel 5, derde lid)
+          description: >-
+            Of het college, in een andere situatie dan die van het eerste lid, vaststelt dat geen of onvoldoende
+            inspanningen zijn verricht om tot inkomensverbetering te komen en de aanvraag daarom afwijst.
       execution:
         # Lid 1: de toeslag wordt verleend op aanvraag. Het artikel brengt de
         # aanvraag voort en het besluit erop, zoals artikel 49 van het BABW.
