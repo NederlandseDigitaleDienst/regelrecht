@@ -15,7 +15,8 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # out the same way: a regulation directory and the reductions of a cell, and
 # the regulation directory of each construct of that suite. Last, the
 # fictional outside corpus that the example caller of the reusable BDD
-# workflow runs (bdd/external-corpus-example).
+# workflow runs (bdd/external-corpus-example), and the fictional regelwerken
+# only the engine conformance features load (bdd/conformance/fixtures).
 if [ $# -eq 0 ]; then
     # A plain assignment, so a failing script stops this one under `set -e`.
     CHRONO_DIRS=$("$REPO_ROOT/script/chrono-regulation-dirs.sh" --own)
@@ -35,6 +36,7 @@ if [ $# -eq 0 ]; then
         find "$REPO_ROOT/packages/cel/bdd/fixtures/cells" -path '*/reductions/*' -name '*.yaml' -print0
         find "$REPO_ROOT/packages/cel/bdd/constructs" -path '*/regulation/*' -name '*.yaml' ! -name '.*' -print0
         find "$REPO_ROOT/bdd/external-corpus-example" -path '*/regulation/*' -name '*.yaml' ! -name '.*' -print0
+        find "$REPO_ROOT/bdd/conformance/fixtures/regulation" -name '*.yaml' ! -name '.*' -print0
     } | sort -z)
     set -- "${FILES[@]}"
 fi
