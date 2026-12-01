@@ -470,7 +470,7 @@ pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Vec<Beken
             };
             let stages: Vec<&str> = service
                 .resolver()
-                .find_procedure(karakter, besluit.procedure_id())
+                .find_procedure(karakter, besluit.procedure_id(), Some(on))
                 .map(|p| p.stages.iter().map(|s| s.name.as_str()).collect())
                 .unwrap_or_default();
             if !stages.contains(&BEKENDMAKING) {

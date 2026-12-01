@@ -249,7 +249,7 @@ fn derive_shape(
         None
     };
     let held: Vec<&str> = service
-        .procedure_of(law_id, deciding)?
+        .procedure_of(law_id, deciding, Some(day))?
         .map(|procedure| procedure.stages.iter().map(|s| s.name.as_str()).collect())
         .unwrap_or_default();
     let pair = STAGES

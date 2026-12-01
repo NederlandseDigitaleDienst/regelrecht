@@ -27,7 +27,7 @@ use crate::error::{EngineError, Result};
 use crate::priority::{self, Candidate};
 use crate::types::{RegulatoryLayer, Value};
 use chrono::NaiveDate;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// Why a law version could not be selected for a reference date.
 ///
@@ -93,10 +93,10 @@ impl SelectionReason {
 
 /// What kind of declaration an index offered.
 ///
-/// The three share a shape: the indexes are built from the newest version of
-/// each law, while execution selects the version in force on the reference
-/// date. What the index offers can therefore be a law that has no version to
-/// select for this date.
+/// The three share a shape: the indexes hold what the versions of each law
+/// declare (the implements index, the newest version), while execution
+/// selects the version in force on the reference date. What the index offers
+/// can therefore be a law that has no version to select for this date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DeclarationKind {
@@ -123,13 +123,12 @@ impl DeclarationKind {
 /// A hook, override or implementation the indexes offered, that did not apply
 /// on the reference date: its law has no version the engine could select for
 /// that date, or the version it selected does not carry the indexed article.
-/// The index is built from the newest version, so an article inserted later
-/// leaves the reference pointing at nothing on an earlier date,
-/// which is the calendar at work. A renumbering does the same, and that one is
-/// a limitation of the undated index rather than a regulation out of force:
-/// the reason then names the article that carries the declaration instead, and
-/// [`DeclarationsFromOtherVersion`] records that the indexes read another
-/// version.
+/// The hooks and overrides indexes span the versions, so an article another
+/// version has leaves the reference pointing at nothing on this date, which
+/// is the calendar at work. The implements index is built from the newest
+/// version, so a renumbering does the same there, and that one is a
+/// limitation of the undated index rather than a regulation out of force: the
+/// reason then names the article that carries the declaration instead.
 ///
 /// Where the regulation is not in force, skipping it is right: it does not
 /// apply. But the skip is invisible in the outcome — the general rule computes a value,
@@ -178,10 +177,11 @@ impl DeclarationNotInForce {
 /// The reason for a [`DeclarationNotInForce`] whose law *is* in force, but
 /// whose version for the reference date has no article with the indexed number.
 ///
-/// The indexes are built from the newest version, so this is what an article
-/// inserted by a later version looks like on an earlier date: the calendar at
-/// work. A renumbering looks the same, and that one is a limitation of the
-/// undated index rather than a regulation out of force. The reason then names
+/// The indexes span versions other than the one in force, so this is what an
+/// article inserted by a later version looks like on an earlier date: the
+/// calendar at work. In the implements index, built from the newest version,
+/// a renumbering looks the same, and that one is a limitation of that undated
+/// index rather than a regulation out of force. The reason then names
 /// the article of this version that carries an equivalent declaration
 /// (`redeclares`), so the skip cannot pass for a rule that does not exist yet.
 /// `what` names that declaration ("an override of the same output"). A caller
@@ -297,79 +297,19 @@ impl ImplementationLookup<'_> {
 /// Why no procedure definition was found (RFC-008).
 ///
 /// Only the first variant means "this article has no lifecycle"; the other two
-/// mean the corpus asked for one the engine could not find.
+/// mean the corpus asked for one the engine could not find on the date.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProcedureMiss {
     /// No procedure is defined for this legal character in any loaded law.
     /// An ordinary fact: the article is executed in one go.
     NoneForCharacter,
-    /// The article names a procedure that no loaded law defines.
+    /// The article names a procedure that no loaded law defines, or that the
+    /// version of each law defining it in force on the date does not.
     NamedNotFound(String),
-    /// A default procedure is registered for this legal character, but its
-    /// definition is missing from the index — the two disagree.
-    DefaultDangling(String),
-}
-
-/// A law whose hooks, overrides and procedures were read from a version other
-/// than the one in force on the reference date.
-///
-/// Not a finding about the law, but about the answer: for this execution,
-/// "no hook, no override, no procedure" came from the wrong version and cannot
-/// be relied on.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct DeclarationsFromOtherVersion {
-    /// The law whose declarations were consulted.
-    pub law_id: String,
-    /// `valid_from` of the version the indexes were built from (the newest).
-    pub indexed_version: Option<String>,
-    /// `valid_from` of the version actually in force on the reference date.
-    pub in_force_version: Option<String>,
-}
-
-impl DeclarationsFromOtherVersion {
-    /// One sentence for the trace and the receipt.
-    #[must_use]
-    pub fn message(&self) -> String {
-        let named = |v: &Option<String>| v.clone().unwrap_or_else(|| "no valid_from".to_string());
-        format!(
-            "Overrides and procedures of {} were read from the version of {}, \
-             while the version of {} is in force on this date: absence of any of them \
-             is not established here",
-            self.law_id,
-            named(&self.indexed_version),
-            named(&self.in_force_version),
-        )
-    }
-}
-
-/// What a version declares beyond its own articles' execution: the material the
-/// overrides and procedure indexes are built from. Hooks are not in it: their
-/// index spans the versions (`index_hooks_of_every_version`). Two versions with the
-/// same fingerprint index identically, so which one was indexed cannot matter.
-fn declaration_fingerprint(law: &ArticleBasedLaw) -> Vec<String> {
-    let mut parts = Vec::new();
-    if let Some(procedures) = &law.procedure {
-        for proc_def in procedures {
-            parts.push(format!(
-                "procedure\0{}\0{}\0{}",
-                proc_def.id,
-                proc_def.applies_to.legal_character,
-                proc_def.default.unwrap_or(false)
-            ));
-        }
-    }
-    for article in &law.articles {
-        if let Some(overrides) = article.get_overrides() {
-            for decl in overrides {
-                parts.push(format!(
-                    "override\0{}\0{}\0{}\0{}",
-                    article.number, decl.law, decl.article, decl.output
-                ));
-            }
-        }
-    }
-    parts.sort();
-    parts
+    /// The laws that define the procedure asked for have no version in
+    /// force on the date, so whether it applies is not established: the
+    /// first such law, and why no version of it is selected.
+    NotInForce { law_id: String, reason: String },
 }
 
 /// A reference to a law article, used in implements and overrides indexes.
@@ -508,20 +448,17 @@ pub struct RuleResolver {
     /// (law_id, article_number, filter). Enables O(1) lookup of hooks that
     /// should fire for a given lifecycle event or submission.
     hooks_index: HashMap<(HookPoint, HookTarget), Vec<HookEntry>>,
-    /// Override index: (target_law, target_article, output) -> list of overriding articles
-    /// Enables O(1) lookup of lex specialis overrides for a given output.
+    /// Override index: (target_law, target_article, output) -> the articles
+    /// that override it in any version of their law. Whether the version in
+    /// force on a date declares the override is for the caller to check.
     overrides_index: HashMap<(String, String, String), Vec<LawArticleRef>>,
-    /// Procedure index: (legal_character, procedure_id) -> (procedure definition, defining_law_id)
-    /// Loaded from laws that define `procedure:` (typically the AWB).
-    procedure_index: HashMap<(String, String), (ProcedureDefinition, String)>,
-    /// Maps legal_character -> default procedure_id for that character.
-    procedure_defaults: HashMap<String, String>,
-    /// Law ids that have more than one loaded version where the declarations
-    /// differ between versions (hooks, overrides, procedures). Kept so
-    /// [`Self::declarations_from_another_version`] can answer in O(size of this
-    /// set) instead of scanning every loaded law on every execution. Almost
-    /// always empty.
-    versioned_declarers: HashSet<String>,
+    /// Procedure index: (legal_character, procedure_id) -> the laws of which
+    /// a version defines that procedure (typically the Awb). The definition
+    /// itself is read from the version in force on the date.
+    procedure_index: HashMap<(String, String), Vec<String>>,
+    /// legal_character -> the laws of which a version declares the default
+    /// procedure for that character.
+    procedure_defaults: HashMap<String, Vec<String>>,
 }
 
 impl Default for RuleResolver {
@@ -562,7 +499,6 @@ impl RuleResolver {
             overrides_index: HashMap::new(),
             procedure_index: HashMap::new(),
             procedure_defaults: HashMap::new(),
-            versioned_declarers: HashSet::new(),
         }
     }
 
@@ -1726,63 +1662,13 @@ impl RuleResolver {
 
     /// Rebuild output, implements, hook, override, and procedure indexes for a specific law.
     fn rebuild_indexes_for_law(&mut self, law_id: &str) {
-        // Record whether the newest version speaks for the older ones here.
-        self.note_versioned_declarations(law_id);
+        self.remove_indexes_for_law(law_id);
 
-        // Remove old output index entries
-        self.output_index
-            .retain(|key, _| key.split_once('\0').is_none_or(|(id, _)| id != law_id));
-
-        // Remove old implements index entries where this law is an implementor
-        for candidates in self.implements_index.values_mut() {
-            candidates.retain(|r| r.implementer.law_id != law_id);
-        }
-        self.implements_index.retain(|_, v| !v.is_empty());
-
-        // Remove old hook index entries for this law
-        for entries in self.hooks_index.values_mut() {
-            entries.retain(|entry| entry.law_id != law_id);
-        }
-        self.hooks_index.retain(|_, v| !v.is_empty());
-
-        // Remove old override index entries for this law
-        for entries in self.overrides_index.values_mut() {
-            entries.retain(|r| r.law_id != law_id);
-        }
-        self.overrides_index.retain(|_, v| !v.is_empty());
-
-        // Remove old procedure index entries defined by this law
-        self.procedure_index
-            .retain(|_, (_, defining_law)| defining_law != law_id);
-        // Clean up defaults whose backing procedure no longer exists
-        let proc_index = &self.procedure_index;
-        self.procedure_defaults
-            .retain(|lc, proc_id| proc_index.contains_key(&(lc.clone(), proc_id.clone())));
-
-        // Add new index entries from the most recent version
-        // Access law_versions directly to avoid borrowing self through get_law()
+        // The output and implements indexes come from the most recent version.
+        // Access law_versions directly to avoid borrowing self through get_law().
         if let Some(versions) = self.law_versions.get(law_id)
             && let Some(law) = versions.first()
         {
-            // Procedure index (top-level)
-            if let Some(procedures) = &law.procedure {
-                for proc_def in procedures {
-                    let key = (
-                        proc_def.applies_to.legal_character.clone(),
-                        proc_def.id.clone(),
-                    );
-                    self.procedure_index
-                        .insert(key, (proc_def.clone(), law_id.to_string()));
-
-                    if proc_def.default.unwrap_or(false) {
-                        self.procedure_defaults.insert(
-                            proc_def.applies_to.legal_character.clone(),
-                            proc_def.id.clone(),
-                        );
-                    }
-                }
-            }
-
             for article in &law.articles {
                 // Output index
                 if let Some(exec) = article.get_execution_spec()
@@ -1824,70 +1710,87 @@ impl RuleResolver {
                         }
                     }
                 }
-
-                // Overrides index
-                if let Some(ovr_decls) = article.get_overrides() {
-                    for decl in ovr_decls {
-                        let key = (decl.law.clone(), decl.article.clone(), decl.output.clone());
-                        let entry = LawArticleRef {
-                            law_id: law_id.to_string(),
-                            article_number: article.number.clone(),
-                        };
-                        let candidates = self.overrides_index.entry(key).or_default();
-                        if !candidates.contains(&entry) {
-                            candidates.push(entry);
-                        }
-                    }
-                }
             }
         }
-        self.index_hooks_of_every_version(law_id);
+        self.index_declarations_of_every_version(law_id);
     }
 
-    /// File the hooks every version of `law_id` declares. Unlike the other
-    /// indexes this one spans the versions: a hook that a later version no
-    /// longer declares, as Awb 6:8 since 2026 (RFC-059), still fires on a
-    /// decision of a date its own version is in force on. Whether the
-    /// version in force declares it is checked where the hook fires
-    /// (`fireable_hooks`). A hook with neither a legal_character nor a
-    /// submission never gets here: `load_law` refuses the law, because there
-    /// is no honest key to file it under (see `check_hook_filters`).
-    fn index_hooks_of_every_version(&mut self, law_id: &str) {
+    /// File the hooks, overrides and procedures every version of `law_id`
+    /// declares. Unlike the output and implements indexes these span the
+    /// versions: a declaration that a later version no longer makes, as Awb
+    /// 6:8 since 2026 (RFC-059), still applies on a date its own version is
+    /// in force on, and one a later version adds does not apply before it.
+    /// Whether the version in force on the date makes the declaration is
+    /// checked where it is used: `fireable_hooks` and `select_override` in the
+    /// service, [`Self::find_procedure_reported`] here.
+    fn index_declarations_of_every_version(&mut self, law_id: &str) {
         let Some(versions) = self.law_versions.get(law_id) else {
             return;
         };
         for law in versions {
-            for article in &law.articles {
-                for decl in article.get_hooks().into_iter().flatten() {
-                    let f = &decl.applies_to;
-                    let target = match (&f.legal_character, &f.submission) {
-                        (Some(lc), _) => HookTarget::Decision(lc.clone()),
-                        (None, Some(kind)) => HookTarget::Submission(kind.clone()),
-                        (None, None) => continue,
-                    };
-                    let entries = self
-                        .hooks_index
-                        .entry((decl.hook_point, target))
+            for proc_def in law.procedure.iter().flatten() {
+                let character = &proc_def.applies_to.legal_character;
+                let declarers = self
+                    .procedure_index
+                    .entry((character.clone(), proc_def.id.clone()))
+                    .or_default();
+                push_once(declarers, law_id.to_string());
+                if proc_def.default.unwrap_or(false) {
+                    let declarers = self
+                        .procedure_defaults
+                        .entry(character.clone())
                         .or_default();
-                    let known = entries.iter().any(|e| {
-                        e.law_id == law_id && e.article_number == article.number && e.filter == *f
-                    });
-                    if !known {
-                        entries.push(HookEntry {
+                    push_once(declarers, law_id.to_string());
+                }
+            }
+            for article in &law.articles {
+                for decl in article.get_overrides().into_iter().flatten() {
+                    let key = (decl.law.clone(), decl.article.clone(), decl.output.clone());
+                    push_once(
+                        self.overrides_index.entry(key).or_default(),
+                        LawArticleRef {
                             law_id: law_id.to_string(),
                             article_number: article.number.clone(),
-                            filter: f.clone(),
-                        });
-                    }
+                        },
+                    );
                 }
+                Self::index_hooks_of(&mut self.hooks_index, law_id, article);
+            }
+        }
+    }
+
+    /// File the hooks `article` of a version of `law_id` declares. A hook
+    /// with neither a legal_character nor a submission never gets here:
+    /// `load_law` refuses the law, because there is no honest key to file it
+    /// under (see `check_hook_filters`).
+    fn index_hooks_of(
+        hooks_index: &mut HashMap<(HookPoint, HookTarget), Vec<HookEntry>>,
+        law_id: &str,
+        article: &Article,
+    ) {
+        for decl in article.get_hooks().into_iter().flatten() {
+            let f = &decl.applies_to;
+            let target = match (&f.legal_character, &f.submission) {
+                (Some(lc), _) => HookTarget::Decision(lc.clone()),
+                (None, Some(kind)) => HookTarget::Submission(kind.clone()),
+                (None, None) => continue,
+            };
+            let entries = hooks_index.entry((decl.hook_point, target)).or_default();
+            let known = entries.iter().any(|e| {
+                e.law_id == law_id && e.article_number == article.number && e.filter == *f
+            });
+            if !known {
+                entries.push(HookEntry {
+                    law_id: law_id.to_string(),
+                    article_number: article.number.clone(),
+                    filter: f.clone(),
+                });
             }
         }
     }
 
     /// Remove all indexes for a law.
     fn remove_indexes_for_law(&mut self, law_id: &str) {
-        self.versioned_declarers.remove(law_id);
-
         // Remove output index entries
         self.output_index
             .retain(|key, _| key.split_once('\0').is_none_or(|(id, _)| id != law_id));
@@ -1910,87 +1813,16 @@ impl RuleResolver {
         }
         self.overrides_index.retain(|_, v| !v.is_empty());
 
-        // Remove procedure index entries defined by this law
-        self.procedure_index
-            .retain(|_, (_, defining_law)| defining_law != law_id);
-        let proc_index = &self.procedure_index;
-        self.procedure_defaults
-            .retain(|lc, proc_id| proc_index.contains_key(&(lc.clone(), proc_id.clone())));
-    }
-
-    /// Record whether this law's declarations vary across its versions.
-    ///
-    /// The overrides and procedure indexes are built from the newest version
-    /// only; the hooks index spans the versions
-    /// ([`Self::index_hooks_of_every_version`]). That is invisible to [`Self::find_hooks`],
-    /// [`Self::find_overrides`] and [`Self::find_procedure`], which take no
-    /// reference date and cannot take one without threading a date through
-    /// every index (see `declarations_from_another_version`). Until then, at
-    /// least know when it matters: only a law whose declarations actually
-    /// differ between versions can give a wrong answer for an older date.
-    fn note_versioned_declarations(&mut self, law_id: &str) {
-        let Some(versions) = self.law_versions.get(law_id) else {
-            self.versioned_declarers.remove(law_id);
-            return;
-        };
-        let Some(indexed) = versions.first() else {
-            self.versioned_declarers.remove(law_id);
-            return;
-        };
-        let varies = versions
-            .iter()
-            .skip(1)
-            .any(|other| declaration_fingerprint(other) != declaration_fingerprint(indexed));
-        if varies {
-            tracing::warn!(
-                law_id = %law_id,
-                indexed_version = ?indexed.valid_from,
-                "Law declares different overrides/procedures per version; \
-                 the indexes only carry the newest version"
-            );
-            self.versioned_declarers.insert(law_id.to_string());
-        } else {
-            self.versioned_declarers.remove(law_id);
+        // Remove this law as a declarer of procedures and defaults
+        for declarers in self
+            .procedure_index
+            .values_mut()
+            .chain(self.procedure_defaults.values_mut())
+        {
+            declarers.retain(|declarer| declarer != law_id);
         }
-    }
-
-    /// Laws whose hooks, overrides and procedures were answered from a version
-    /// other than the one in force on `reference_date`.
-    ///
-    /// A caller that gets "no hook, no override, no procedure" for such a law
-    /// has not been told that none exist; it has been told what the newest
-    /// version declares. That difference decides whether a motiveringsplicht or
-    /// a bezwaartermijn fires, so it must not read as a finding. Callers put
-    /// this on the trace and on the receipt.
-    pub fn declarations_from_another_version(
-        &self,
-        reference_date: Option<NaiveDate>,
-    ) -> Vec<DeclarationsFromOtherVersion> {
-        let mut notes = Vec::new();
-        for law_id in &self.versioned_declarers {
-            let Some(versions) = self.law_versions.get(law_id) else {
-                continue;
-            };
-            let Some(indexed) = versions.first() else {
-                continue;
-            };
-            let in_force = match reference_date {
-                None => Some(indexed),
-                Some(date) => Self::select_in(versions, date).ok(),
-            };
-            let Some(in_force) = in_force else {
-                continue;
-            };
-            if !std::ptr::eq(indexed, in_force) {
-                notes.push(DeclarationsFromOtherVersion {
-                    law_id: law_id.clone(),
-                    indexed_version: indexed.valid_from.clone(),
-                    in_force_version: in_force.valid_from.clone(),
-                });
-            }
-        }
-        notes.sort_by(|a, b| a.law_id.cmp(&b.law_id));
-        notes
+        self.procedure_index.retain(|_, v| !v.is_empty());
+        self.procedure_defaults.retain(|_, v| !v.is_empty());
     }
 
     /// Find hooks that match a given lifecycle event.
@@ -2055,7 +1887,8 @@ impl RuleResolver {
         hooks
     }
 
-    /// Find overrides for a specific article output.
+    /// Find overrides for a specific article output, as any version of the
+    /// overriding law declares them: the caller checks the version in force.
     ///
     /// Returns matching (overriding_law_id, overriding_article_number) entries.
     pub(crate) fn find_overrides(
@@ -2075,53 +1908,87 @@ impl RuleResolver {
             .unwrap_or(&[])
     }
 
-    /// Find a procedure definition for a given legal character and optional procedure ID.
+    /// Find a procedure definition for a given legal character and optional
+    /// procedure ID, as the version in force on `reference_date` defines it.
     ///
     /// If procedure_id is None, returns the default procedure for the legal character.
     ///
     /// Prefer [`Self::find_procedure_reported`] on execution paths: this method
-    /// answers `None` to two very different questions, and a caller that cannot
+    /// answers `None` to very different questions, and a caller that cannot
     /// tell them apart executes an article without its procedure.
     pub fn find_procedure(
         &self,
         legal_character: &str,
         procedure_id: Option<&str>,
+        reference_date: Option<NaiveDate>,
     ) -> Option<&ProcedureDefinition> {
-        self.find_procedure_reported(legal_character, procedure_id)
+        self.find_procedure_reported(legal_character, procedure_id, reference_date)
             .ok()
     }
 
     /// Like [`Self::find_procedure`], but says *why* no procedure was found.
     ///
     /// The distinction is the whole point. "This legal character has no
-    /// procedure anywhere in the corpus" is an ordinary fact: a law executed
-    /// without the AWB loaded produces a BESCHIKKING and simply has no
-    /// lifecycle, so the caller runs the article once and is right to do so.
-    /// "This article asks for procedure X and no loaded law defines X" is a
-    /// defect, and answering it with the same `None` drops the stages the
-    /// procedure would have imposed — the hearing, the notification, the
-    /// objection period. Those are the rights of the person the decision is
-    /// about, and they must not fall away because a lookup missed.
+    /// procedure on this date" is an ordinary fact: a law executed without
+    /// the AWB loaded produces a BESCHIKKING and simply has no lifecycle, so
+    /// the caller runs the article once and is right to do so. "This article
+    /// asks for procedure X and no loaded law defines X" is a defect, and
+    /// answering it with the same `None` drops the stages the procedure would
+    /// have imposed — the hearing, the notification, the objection period.
+    /// Those are the rights of the person the decision is about, and they
+    /// must not fall away because a lookup missed. Nor because the law that
+    /// defines them has no version in force on the date: whether it applies
+    /// is then not established, and that is reported too.
+    ///
+    /// The index spans the versions; the definition is read from the version
+    /// in force on `reference_date` (with `None`, the newest), so a decision
+    /// of 2025 follows the procedure as the Awb of 2025 defines it.
+    ///
+    /// # Errors
+    ///
+    /// A [`ProcedureMiss`] saying why no definition applies on the date.
     pub fn find_procedure_reported(
         &self,
         legal_character: &str,
         procedure_id: Option<&str>,
+        reference_date: Option<NaiveDate>,
     ) -> std::result::Result<&ProcedureDefinition, ProcedureMiss> {
-        let (proc_id, named) = match procedure_id {
-            Some(id) => (id.to_string(), true),
-            None => match self.procedure_defaults.get(legal_character) {
-                Some(default_id) => (default_id.clone(), false),
-                None => return Err(ProcedureMiss::NoneForCharacter),
-            },
+        let declarers = match procedure_id {
+            Some(id) => self
+                .procedure_index
+                .get(&(legal_character.to_string(), id.to_string())),
+            None => self.procedure_defaults.get(legal_character),
         };
-        let key = (legal_character.to_string(), proc_id.clone());
-        match self.procedure_index.get(&key) {
-            Some((def, _)) => Ok(def),
-            None if named => Err(ProcedureMiss::NamedNotFound(proc_id)),
-            // The default was registered from a procedure definition, so its
-            // absence here means the two indexes disagree.
-            None => Err(ProcedureMiss::DefaultDangling(proc_id)),
+        let asked_for = |def: &&ProcedureDefinition| {
+            def.applies_to.legal_character == legal_character
+                && match procedure_id {
+                    Some(id) => def.id == id,
+                    None => def.default.unwrap_or(false),
+                }
+        };
+        let mut not_in_force = None;
+        // The law loaded last speaks first, as it did when the index kept
+        // one definition per key.
+        for law_id in declarers.into_iter().flatten().rev() {
+            match self.get_law_for_date_reported(law_id, reference_date) {
+                Ok(law) => {
+                    if let Some(def) = law.procedure.iter().flatten().find(asked_for) {
+                        return Ok(def);
+                    }
+                }
+                Err(reason) => {
+                    not_in_force.get_or_insert_with(|| ProcedureMiss::NotInForce {
+                        law_id: law_id.clone(),
+                        reason: reason.describe(),
+                    });
+                }
+            }
         }
+        Err(match (not_in_force, procedure_id) {
+            (Some(miss), _) => miss,
+            (None, Some(id)) => ProcedureMiss::NamedNotFound(id.to_string()),
+            (None, None) => ProcedureMiss::NoneForCharacter,
+        })
     }
 
     /// Validate that all override targets exist in loaded laws.
@@ -2223,6 +2090,14 @@ fn is_internal_reference(valid_from: &str) -> bool {
 }
 
 /// Parse a date string in ISO 8601 format (YYYY-MM-DD).
+/// Push `item` unless `items` already holds it: an index entry that two
+/// versions declare alike is filed once.
+fn push_once<T: PartialEq>(items: &mut Vec<T>, item: T) {
+    if !items.contains(&item) {
+        items.push(item);
+    }
+}
+
 fn parse_date(s: &str) -> Result<NaiveDate> {
     NaiveDate::parse_from_str(s, "%Y-%m-%d")
         .map_err(|e| EngineError::InvalidOperation(format!("Failed to parse date '{}': {}", s, e)))
@@ -4661,10 +4536,10 @@ articles:
         assert_eq!(hooks.len(), 1);
         assert_eq!(hooks[0].law_id, "hookwet");
 
-        assert!(resolver.find_procedure("BESCHIKKING", None).is_some());
+        assert!(resolver.find_procedure("BESCHIKKING", None, None).is_some());
         assert!(
             resolver
-                .find_procedure("BESCHIKKING", Some("beschikking"))
+                .find_procedure("BESCHIKKING", Some("beschikking"), None)
                 .is_some()
         );
     }
@@ -4729,10 +4604,10 @@ articles:
         assert_eq!(hooks[0].law_id, "hookwet_b");
 
         // Procedures: the unloaded law's procedure is gone, the other remains.
-        assert!(resolver.find_procedure("BESCHIKKING", None).is_none());
+        assert!(resolver.find_procedure("BESCHIKKING", None, None).is_none());
         assert!(
             resolver
-                .find_procedure("ALGEMEEN_VERBINDEND_VOORSCHRIFT", None)
+                .find_procedure("ALGEMEEN_VERBINDEND_VOORSCHRIFT", None, None)
                 .is_some()
         );
     }
@@ -4924,7 +4799,7 @@ articles:
 
         // Nothing loaded: no procedure exists for this character.
         assert_eq!(
-            resolver.find_procedure_reported("BESCHIKKING", None),
+            resolver.find_procedure_reported("BESCHIKKING", None, None),
             Err(ProcedureMiss::NoneForCharacter)
         );
 
@@ -4939,182 +4814,218 @@ articles:
         // The default is found by character, and by its own name.
         assert!(
             resolver
-                .find_procedure_reported("BESCHIKKING", None)
+                .find_procedure_reported("BESCHIKKING", None, None)
                 .is_ok()
         );
         assert!(
             resolver
-                .find_procedure_reported("BESCHIKKING", Some("beschikking"))
+                .find_procedure_reported("BESCHIKKING", Some("beschikking"), None)
                 .is_ok()
         );
 
         // A named procedure that no law defines is a different answer.
         assert_eq!(
-            resolver.find_procedure_reported("BESCHIKKING", Some("beschikking_uov")),
+            resolver.find_procedure_reported("BESCHIKKING", Some("beschikking_uov"), None),
             Err(ProcedureMiss::NamedNotFound("beschikking_uov".to_string())),
             "asking for a procedure by name and missing it must not read as 'no procedure'"
         );
 
         // And another character still has none at all.
         assert_eq!(
-            resolver.find_procedure_reported("TOETS", None),
+            resolver.find_procedure_reported("TOETS", None, None),
             Err(ProcedureMiss::NoneForCharacter)
         );
     }
 
-    /// The third miss, and the one no law can produce: the default index names
-    /// a procedure the definition index does not hold.
-    ///
-    /// It is reported apart from a named miss on purpose. A named miss is a law
-    /// asking for something that was never written, which a corpus author fixes
-    /// in the law; a dangling default is the resolver's own two indexes
-    /// disagreeing, which no edit to a law can repair. Reading the second as
-    /// the first sends whoever debugs it to the wrong file.
-    ///
-    /// The state is built by hand because loading cannot produce it — which is
-    /// exactly why nothing else covers this arm.
-    #[test]
-    fn test_a_dangling_default_is_not_reported_as_a_named_miss() {
-        let mut resolver = RuleResolver::new();
-        resolver
-            .procedure_defaults
-            .insert("BESCHIKKING".to_string(), "beschikking".to_string());
-        // procedure_index deliberately left empty: the indexes disagree.
-
-        assert_eq!(
-            resolver.find_procedure_reported("BESCHIKKING", None),
-            Err(ProcedureMiss::DefaultDangling("beschikking".to_string())),
-            "a default that resolves to nothing is an index defect, not a law asking for a \
-             procedure by name"
-        );
-
-        // The same procedure id asked for by name is the other answer, so the
-        // two are told apart by how the id was arrived at and not by the id.
-        assert_eq!(
-            resolver.find_procedure_reported("BESCHIKKING", Some("beschikking")),
-            Err(ProcedureMiss::NamedNotFound("beschikking".to_string()))
-        );
-    }
-
-    /// The hooks, overrides and procedure indexes carry only the newest version
-    /// of a law. When an older version is in force on the reference date and it
-    /// declares something different, the resolver says so, so that "no hook"
-    /// cannot pass as a finding.
-    #[test]
-    fn test_declarations_from_another_version_are_reported() {
-        let mut resolver = RuleResolver::new();
-        resolver
-            .load_from_yaml(
-                r#"
-$id: wet_met_hook
-regulatory_layer: WET
-publication_date: '2024-01-01'
-valid_from: '2024-01-01'
-articles:
-  - number: '1'
-    text: Oude versie met een override
-    machine_readable:
-      overrides:
-        - law: doelwet
-          article: '1'
-          output: doel
-      execution:
-        output:
-          - name: motivering_vereist
-            type: boolean
-        actions:
-          - output: motivering_vereist
-            value: true
-"#,
+    /// A version of a procedural law, valid from `valid_from`, that defines
+    /// the procedure `beschikking` for a BESCHIKKING with `stages`, as the
+    /// default when `default` holds. No stages means it defines none.
+    fn procedural_law_version(valid_from: &str, stages: &[&str], default: bool) -> String {
+        let procedure = if stages.is_empty() {
+            String::new()
+        } else {
+            let stages: String = stages
+                .iter()
+                .map(|s| format!("      - name: {s}\n"))
+                .collect();
+            format!(
+                "procedure:\n  - id: beschikking\n    default: {default}\n    applies_to:\n      \
+                 legal_character: BESCHIKKING\n    stages:\n{stages}"
             )
-            .unwrap();
-        resolver
-            .load_from_yaml(
-                r#"
-$id: wet_met_hook
+        };
+        format!(
+            r#"
+$id: procedurewet
 regulatory_layer: WET
-publication_date: '2025-01-01'
-valid_from: '2025-01-01'
-articles:
+publication_date: '{valid_from}'
+valid_from: '{valid_from}'
+{procedure}articles:
   - number: '1'
-    text: Nieuwe versie zonder override
+    text: Procedure-artikel
     machine_readable:
       execution:
         output:
-          - name: motivering_vereist
-            type: boolean
+          - name: procedure_artikel
+            type: number
         actions:
-          - output: motivering_vereist
-            value: true
-"#,
-            )
-            .unwrap();
-
-        // On a date the newest version covers, the index speaks for it.
-        assert!(
-            resolver
-                .declarations_from_another_version(Some(
-                    NaiveDate::from_ymd_opt(2025, 6, 1).unwrap()
-                ))
-                .is_empty()
-        );
-
-        // On a date the older version covers, it does not.
-        let notes = resolver
-            .declarations_from_another_version(Some(NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()));
-        assert_eq!(notes.len(), 1, "expected one note, got {notes:?}");
-        assert_eq!(notes[0].law_id, "wet_met_hook");
-        assert_eq!(notes[0].indexed_version.as_deref(), Some("2025-01-01"));
-        assert_eq!(notes[0].in_force_version.as_deref(), Some("2024-01-01"));
-        assert!(
-            notes[0].message().contains("not established"),
-            "the note must say that absence was not established: {}",
-            notes[0].message()
-        );
-    }
-
-    /// Two versions that declare the same hooks, overrides and procedures index
-    /// identically, so which one was indexed cannot change an answer. Saying
-    /// otherwise on every multi-version law would make the note meaningless.
-    #[test]
-    fn test_identical_declarations_across_versions_are_not_reported() {
-        let mut resolver = RuleResolver::new();
-        for publication in ["2024-01-01", "2025-01-01"] {
-            resolver
-                .load_from_yaml(&format!(
-                    r#"
-$id: wet_gelijk
-regulatory_layer: WET
-publication_date: '{publication}'
-valid_from: '{publication}'
-articles:
-  - number: '1'
-    text: Beide versies verklaren hetzelfde
-    machine_readable:
-      hooks:
-        - hook_point: post_actions
-          applies_to:
-            legal_character: BESCHIKKING
-            stage: BESLUIT
-      execution:
-        output:
-          - name: motivering_vereist
-            type: boolean
-        actions:
-          - output: motivering_vereist
-            value: true
+          - output: procedure_artikel
+            value: 1
 "#
-                ))
+        )
+    }
+
+    fn date(y: i32, m: u32, d: u32) -> Option<NaiveDate> {
+        NaiveDate::from_ymd_opt(y, m, d)
+    }
+
+    /// The stage names of the procedure found for a BESCHIKKING on `on`.
+    fn stages_on(
+        resolver: &RuleResolver,
+        procedure_id: Option<&str>,
+        on: Option<NaiveDate>,
+    ) -> std::result::Result<Vec<String>, ProcedureMiss> {
+        resolver
+            .find_procedure_reported("BESCHIKKING", procedure_id, on)
+            .map(|def| def.stages.iter().map(|s| s.name.clone()).collect())
+    }
+
+    /// The procedure index spans the versions, and the definition comes from
+    /// the version in force on the date: a decision of 2025 follows the
+    /// procedure as the law of 2025 defines it, not the newest.
+    #[test]
+    fn a_procedure_is_read_from_the_version_in_force() {
+        let mut resolver = RuleResolver::new();
+        for (valid_from, stages) in [
+            ("2024-01-01", &["BESLUIT"][..]),
+            ("2026-01-01", &["BESLUIT", "BEKENDMAKING"][..]),
+        ] {
+            resolver
+                .load_from_yaml(&procedural_law_version(valid_from, stages, true))
                 .unwrap();
         }
 
+        assert_eq!(
+            stages_on(&resolver, None, date(2025, 6, 1)),
+            Ok(vec!["BESLUIT".to_string()])
+        );
+        assert_eq!(
+            stages_on(&resolver, Some("beschikking"), date(2026, 6, 1)),
+            Ok(vec!["BESLUIT".to_string(), "BEKENDMAKING".to_string()])
+        );
+        // Without a date, the newest version answers.
+        assert_eq!(
+            stages_on(&resolver, None, None),
+            Ok(vec!["BESLUIT".to_string(), "BEKENDMAKING".to_string()])
+        );
+    }
+
+    /// A procedure a later version adds does not apply before it, and one a
+    /// later version drops still applies on the dates of the version that
+    /// defined it.
+    #[test]
+    fn a_procedure_applies_only_while_a_version_in_force_defines_it() {
+        let mut added = RuleResolver::new();
+        added
+            .load_from_yaml(&procedural_law_version("2024-01-01", &[], true))
+            .unwrap();
+        added
+            .load_from_yaml(&procedural_law_version("2026-01-01", &["BESLUIT"], true))
+            .unwrap();
+        assert_eq!(
+            stages_on(&added, None, date(2025, 6, 1)),
+            Err(ProcedureMiss::NoneForCharacter),
+            "the version in force defines no procedure: an ordinary fact"
+        );
+        assert_eq!(
+            stages_on(&added, Some("beschikking"), date(2025, 6, 1)),
+            Err(ProcedureMiss::NamedNotFound("beschikking".to_string())),
+        );
+        assert!(stages_on(&added, None, date(2026, 6, 1)).is_ok());
+
+        let mut dropped = RuleResolver::new();
+        dropped
+            .load_from_yaml(&procedural_law_version("2024-01-01", &["BESLUIT"], true))
+            .unwrap();
+        dropped
+            .load_from_yaml(&procedural_law_version("2026-01-01", &[], true))
+            .unwrap();
+        assert!(stages_on(&dropped, None, date(2025, 6, 1)).is_ok());
+        assert_eq!(
+            stages_on(&dropped, None, date(2026, 6, 1)),
+            Err(ProcedureMiss::NoneForCharacter)
+        );
+    }
+
+    /// A version that still defines the procedure, but no longer as the
+    /// default, gives no default on its dates.
+    #[test]
+    fn a_default_is_read_from_the_version_in_force() {
+        let mut resolver = RuleResolver::new();
+        resolver
+            .load_from_yaml(&procedural_law_version("2024-01-01", &["BESLUIT"], true))
+            .unwrap();
+        resolver
+            .load_from_yaml(&procedural_law_version("2026-01-01", &["BESLUIT"], false))
+            .unwrap();
+        assert!(stages_on(&resolver, None, date(2025, 6, 1)).is_ok());
+        assert_eq!(
+            stages_on(&resolver, None, date(2026, 6, 1)),
+            Err(ProcedureMiss::NoneForCharacter)
+        );
+        assert!(stages_on(&resolver, Some("beschikking"), date(2026, 6, 1)).is_ok());
+    }
+
+    /// A procedure whose law has no version in force on the date is not
+    /// reported as absent: whether its stages apply is not established.
+    #[test]
+    fn a_procedure_of_a_law_not_yet_in_force_is_not_reported_as_absent() {
+        let mut resolver = RuleResolver::new();
+        resolver
+            .load_from_yaml(&procedural_law_version("2026-01-01", &["BESLUIT"], true))
+            .unwrap();
+        for asked in [None, Some("beschikking")] {
+            match stages_on(&resolver, asked, date(2025, 6, 1)) {
+                Err(ProcedureMiss::NotInForce { law_id, reason }) => {
+                    assert_eq!(law_id, "procedurewet");
+                    assert!(!reason.is_empty());
+                }
+                other => panic!("expected NotInForce for {asked:?}, got {other:?}"),
+            }
+        }
+    }
+
+    /// The overrides index spans the versions: an override only an older
+    /// version declares is offered, and unloading that version takes it out.
+    #[test]
+    fn an_override_is_indexed_from_every_version() {
+        let mut resolver = RuleResolver::new();
+        resolver.load_from_yaml(make_override_target()).unwrap();
+        let older = make_law_with_override("lex_specialis", "bezwaartermijn_weken").replace(
+            "publication_date: '2025-01-01'",
+            "publication_date: '2024-01-01'\nvalid_from: '2024-01-01'",
+        );
+        resolver.load_from_yaml(&older).unwrap();
+        resolver
+            .load_from_yaml(
+                &procedural_law_version("2026-01-01", &[], true)
+                    .replace("$id: procedurewet", "$id: lex_specialis"),
+            )
+            .unwrap();
+
+        let offered = resolver.find_overrides("doelwet", "1", "bezwaartermijn_weken");
+        assert_eq!(
+            offered,
+            [LawArticleRef {
+                law_id: "lex_specialis".to_string(),
+                article_number: "69".to_string(),
+            }]
+        );
+
+        assert!(resolver.unload_law_version("lex_specialis", Some("2024-01-01")));
         assert!(
             resolver
-                .declarations_from_another_version(Some(
-                    NaiveDate::from_ymd_opt(2024, 6, 1).unwrap()
-                ))
-                .is_empty(),
-            "versions that declare the same thing need no note"
+                .find_overrides("doelwet", "1", "bezwaartermijn_weken")
+                .is_empty()
         );
     }
 
@@ -5272,22 +5183,22 @@ articles:
             ))
             .unwrap();
 
-        let by_default = resolver.find_procedure("BESCHIKKING", None).unwrap();
+        let by_default = resolver.find_procedure("BESCHIKKING", None, None).unwrap();
         assert_eq!(by_default.id, "beschikking");
         assert_eq!(by_default.stages.len(), 2);
 
         let by_id = resolver
-            .find_procedure("BESCHIKKING", Some("beschikking"))
+            .find_procedure("BESCHIKKING", Some("beschikking"), None)
             .unwrap();
         assert_eq!(by_id.id, "beschikking");
 
         // Unknown procedure id, and unknown legal character.
         assert!(
             resolver
-                .find_procedure("BESCHIKKING", Some("nope"))
+                .find_procedure("BESCHIKKING", Some("nope"), None)
                 .is_none()
         );
-        assert!(resolver.find_procedure("ONBEKEND", None).is_none());
+        assert!(resolver.find_procedure("ONBEKEND", None, None).is_none());
     }
 
     // -------------------------------------------------------------------------

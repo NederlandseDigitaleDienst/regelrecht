@@ -187,7 +187,7 @@ pub fn beschikking_procedure(wpp_yaml: &str) -> anyhow::Result<Procedure> {
         .map_err(|e| anyhow::anyhow!("laden Wpp voor procedure mislukt: {e}"))?;
     let definitie = service
         .resolver()
-        .find_procedure("BESCHIKKING", None)
+        .find_procedure("BESCHIKKING", None, None)
         .ok_or_else(|| anyhow::anyhow!("de wet definieert geen BESCHIKKING-procedure"))?;
     let procedure = Procedure {
         stages: definitie.stages.iter().map(|s| s.name.clone()).collect(),
@@ -212,7 +212,7 @@ pub fn bezwaar_procedure(awb_yaml: &str) -> anyhow::Result<Procedure> {
         .map_err(|e| anyhow::anyhow!("laden AWB voor bezwaarprocedure mislukt: {e}"))?;
     let definitie = service
         .resolver()
-        .find_procedure("BESCHIKKING", Some("bezwaar"))
+        .find_procedure("BESCHIKKING", Some("bezwaar"), None)
         .ok_or_else(|| anyhow::anyhow!("de AWB definieert geen bezwaarprocedure"))?;
     let procedure = Procedure {
         stages: definitie.stages.iter().map(|s| s.name.clone()).collect(),
