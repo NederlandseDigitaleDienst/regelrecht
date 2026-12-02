@@ -100,25 +100,9 @@ impl ChronicleStore for InMemoryStore {
         {
             return Ok(Appended::Replayed(receipt.clone()));
         }
-        if commit.generation != state.generation {
-            return Err(StoreError::Reset {
-                expected: commit.generation,
-                actual: state.generation,
-            });
-        }
-        for append in &commit.appends {
-            let actual = state
-                .chronicles
-                .get(&append.cell)
-                .map_or(0, StoredChronicle::head);
-            if actual != append.expected_head {
-                return Err(StoreError::Conflict {
-                    cell: append.cell.clone(),
-                    expected: append.expected_head,
-                    actual,
-                });
-            }
-        }
+        commit.check(state.generation, |cell| {
+            state.chronicles.get(cell).map_or(0, StoredChronicle::head)
+        })?;
         let mut ids = BTreeSet::new();
         for gram in commit.appends.iter().flat_map(|a| &a.grams) {
             if state.ids.contains(&gram.id) || !ids.insert(gram.id.clone()) {
