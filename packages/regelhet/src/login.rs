@@ -12,13 +12,8 @@
 //! through the same checks as one after Keycloak. The test login is a route
 //! only in that case: stable mode never registers it.
 //!
-//! Sessions live where the chronicles live: in memory with the store in
-//! memory, and in the table `wetsproces.sessions` with the store in
-//! Postgres, under a cookie per surface
-//! ([`crate::surface::Surface::session_cookie`]). The instance for citizens
-//! and the one for the back office share that table, so each session
-//! carries the surface it was made on, and an instance reads a session of
-//! another surface as no session at all ([`crate::sessions::SurfaceSessions`]).
+//! Where the sessions live and how a session is tied to the surface it
+//! was made on is [`crate::sessions`].
 //!
 //! Each instance logs in with its own OIDC client, since each is a
 //! deployment of its own with its own `BASE_URL`: the redirect after a
@@ -51,7 +46,7 @@ use regelrecht_auth::{
 use serde_json::Value;
 use tower_sessions::Session;
 
-use crate::api::{ApiError, AppState};
+use crate::api::ApiError;
 use crate::config::LoginChoice;
 use crate::identity::Identifier;
 use crate::organisatie::statement::Acceptor;
@@ -344,8 +339,6 @@ async fn write_session(
         None => Ok(()),
     }
 }
-
-oidc_app_state!(AppState);
 
 #[cfg(test)]
 pub(crate) mod tests {

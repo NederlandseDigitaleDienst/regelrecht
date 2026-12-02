@@ -179,3 +179,5 @@ impl Host for AppState {
         crate::login::process_step_log_in(self, user, password, None).await
     }
 }
+
+crate::login::oidc_app_state!(AppState);
