@@ -129,6 +129,24 @@
 //! does not hold for it and the form does not send it. A field the system
 //! fills or the UI spec hides shows on no condition, so it is refused there.
 //!
+//! A finding of a decision may carry `ask_when: {field: <name>, equals:
+//! <value>}`: the screen on which a decision is taken asks it while that
+//! field of the submission decided on holds that value
+//! ([`UiSpec::vraag_als`]), such as whether a proof of identity was seen,
+//! only for an application that came in on paper. It is for a finding the
+//! decision can do without, such as a term with a default on an article the
+//! decision reads: the engine misses no judgement on it, so the form would
+//! never ask it. While the condition does not hold, the screen neither asks
+//! nor sends it. It is a key of its own beside `visible_when`: that one
+//! narrows a question of a form on what the same form holds, this one adds
+//! a question to a decision on what another record, the submission, holds.
+//! A finding the system fills or the UI spec hides is not asked, so the
+//! key is refused there, as on a field that also carries `visible_when` and
+//! on a condition that names a finding asked on a condition itself. Whether
+//! the submission has the field and the decision takes the finding, only
+//! the law says: a server refuses to start on one that does not
+//! ([`crate::kern::vragen_zonder_grond`]).
+//!
 //! An element may carry `deadline: <outcome>`: the outcome that holds the last
 //! day to decide on a submission, such as the end of the term of Awb 4:13
 //! ([`UiSpec::uiterste_datum`]). The screen on which a decision is taken names
@@ -169,7 +187,14 @@
 //! and on the day it was received ([`PapierenInvoer`]). With `{field:
 //! <field>, value: <value>}` that field of the application holds `value`
 //! instead of what the system fills in it otherwise, so the application
-//! says by which channel it came in.
+//! says by which channel it came in. With `typed: [<field>, ...]` beside
+//! those two, the employee may type those fields over from the paper form:
+//! fields the system fills otherwise, such as one it derives from a
+//! register, which the paper form holds as the applicant wrote it. What the
+//! employee types goes in the application instead of what the system would
+//! fill; left empty, the system fills it as before. Each must be a field
+//! the system fills, and neither the channel's field nor the field the
+//! login fills with who applies.
 //!
 //! An element may carry `notes: true`: employees keep notes beside a
 //! submission, with who wrote each and when, seen only by employees
@@ -343,11 +368,16 @@ struct Element {
 /// application that says by which channel it came in, with the value it then
 /// holds (`paper_intake: {field: <field>, value: <value>}`), instead of what
 /// the system fills in it otherwise. With `paper_intake: true` the
-/// application holds what it would hold otherwise.
+/// application holds what it would hold otherwise. `overtypt` are the fields
+/// the system fills otherwise that the employee may type over from the paper
+/// form (`typed`): what the employee gives for one goes in the application,
+/// and one left empty the system fills as before.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct PapierenInvoer {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kanaal: Option<Kanaalveld>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub overtypt: Vec<String>,
 }
 
 /// A field of the application with the value it holds when the application
@@ -364,6 +394,8 @@ pub struct Kanaalveld {
 struct PaperIntake {
     field: String,
     value: Value,
+    #[serde(default)]
+    typed: Vec<String>,
 }
 
 /// The list Te beslissen in the work queue (`decide_list` on an element):
@@ -537,6 +569,9 @@ struct Field {
     /// The form shows the field only while another field holds a value
     /// ([`Voorwaarde`]).
     visible_when: Option<Voorwaarde>,
+    /// The screen on which a decision is taken asks the finding while a
+    /// field of the submission holds a value ([`UiSpec::vraag_als`]).
+    ask_when: Option<Voorwaarde>,
     /// Texts of the field on one form or one kind of form, over its own
     /// ([`Formuliertekst`]).
     on_form: Option<BTreeMap<String, Formuliertekst>>,
@@ -766,6 +801,10 @@ pub struct UiSpec {
     /// Per field the form shows only on a condition, that condition
     /// (`visible_when`). A field without one shows as before.
     pub voorwaarden: BTreeMap<String, Voorwaarde>,
+    /// Per finding the screen on which a decision is taken asks only on a
+    /// condition, that condition on the fields of the submission decided on
+    /// (`ask_when`). Without it that screen asks what it asked before.
+    pub vraag_als: BTreeMap<String, Voorwaarde>,
     /// The standard motivation of a decision per outcome (`motivation` on an
     /// element). Without it the motivation is the decider's alone, as before.
     pub motivering: Option<Motivering>,
@@ -1235,6 +1274,12 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         .map(voorwaarden)
         .transpose()?
         .unwrap_or_default();
+    let vraag_als = register
+        .elements
+        .as_deref()
+        .map(vraag_als)
+        .transpose()?
+        .unwrap_or_default();
     let motivering = register
         .elements
         .as_deref()
@@ -1412,6 +1457,52 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
             "the UI spec shows '{veld}' on a condition and hides it; keep one"
         ));
     }
+    if let Some(veld) = vraag_als
+        .keys()
+        .find(|v| systeem.contains_key(*v) || verborgen.contains(*v))
+    {
+        return Err(format!(
+            "the UI spec asks '{veld}' on a condition (`ask_when`) and fills it by the system \
+             or hides it; the screen of a decision asks neither"
+        ));
+    }
+    if let Some(veld) = vraag_als.keys().find(|v| voorwaarden.contains_key(*v)) {
+        return Err(format!(
+            "the UI spec gives '{veld}' both `visible_when` and `ask_when`; a question of a \
+             form shows on a condition, a finding of a decision is asked on one"
+        ));
+    }
+    if let Some((veld, v)) = vraag_als
+        .iter()
+        .find(|(_, v)| vraag_als.contains_key(&v.field))
+    {
+        return Err(format!(
+            "the UI spec asks '{veld}' on a condition on '{}' (`ask_when`), a finding asked on \
+             a condition itself; name a field of the submission the decision is taken on",
+            v.field
+        ));
+    }
+    if let Some(invoer) = &papieren_invoer {
+        for veld in &invoer.overtypt {
+            match systeem.get(veld) {
+                None => {
+                    return Err(format!(
+                        "the UI spec lets an employee type '{veld}' over from paper (`typed` of \
+                         `paper_intake`), but the system does not fill it; the form asks it \
+                         already"
+                    ));
+                }
+                Some(Systeemvulling::Inloggen) => {
+                    return Err(format!(
+                        "the UI spec lets an employee type '{veld}' over from paper (`typed` of \
+                         `paper_intake`), the field the login fills with who applies; the \
+                         employee gives that above the form"
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
+    }
     for (veld, b) in &bevestig_voorinvulling {
         for v in std::iter::once(veld).chain(&b.with) {
             if !prefill.contains_key(v) || verborgen.contains(v) {
@@ -1472,6 +1563,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         aanhef,
         bevestiging,
         voorwaarden,
+        vraag_als,
         motivering,
         uiterste_datum,
         werkvoorraad_zoeken,
@@ -2076,7 +2168,7 @@ fn papieren_invoer(e: &Element, naam: &str) -> Result<Option<PapierenInvoer>, St
     let invoer: PaperIntake = serde_yaml_ng::from_value(v.clone()).map_err(|fout| {
         format!(
             "the UI spec: `paper_intake` of {naam} is `true`, `false` or a map with \
-             `field` and `value`: {fout}"
+             `field`, `value` and `typed`: {fout}"
         )
     })?;
     let veld = invoer.field.trim();
@@ -2096,11 +2188,28 @@ fn papieren_invoer(e: &Element, naam: &str) -> Result<Option<PapierenInvoer>, St
     }
     let waarde = serde_json::to_value(&invoer.value)
         .map_err(|fout| format!("the UI spec: the `value` of `paper_intake` of {naam}: {fout}"))?;
+    let mut overtypt: Vec<String> = Vec::new();
+    for getypt in &invoer.typed {
+        let getypt = getypt.trim();
+        if getypt.is_empty() || overtypt.iter().any(|v| v == getypt) {
+            return Err(format!(
+                "the UI spec: `typed` of `paper_intake` of {naam} names a field twice, or none"
+            ));
+        }
+        if getypt == veld {
+            return Err(format!(
+                "the UI spec: `typed` of `paper_intake` of {naam} names '{veld}', the field \
+                 that says the application came in on paper; the system fills it"
+            ));
+        }
+        overtypt.push(getypt.to_string());
+    }
     Ok(Some(PapierenInvoer {
         kanaal: Some(Kanaalveld {
             veld: veld.to_string(),
             waarde,
         }),
+        overtypt,
     }))
 }
 
@@ -2133,21 +2242,41 @@ fn eenmalig<T: PartialEq>(
 /// or on no field, and two elements that give one field different
 /// conditions, are refused.
 fn voorwaarden(elements: &[Element]) -> Result<BTreeMap<String, Voorwaarde>, String> {
+    per_veld_op_voorwaarde(elements, "visible_when", "shows", |f| {
+        f.visible_when.as_ref()
+    })
+}
+
+/// Per finding the condition on which the screen of a decision asks it
+/// (`ask_when`), over every element, refused as [`voorwaarden`] refuses.
+fn vraag_als(elements: &[Element]) -> Result<BTreeMap<String, Voorwaarde>, String> {
+    per_veld_op_voorwaarde(elements, "ask_when", "asks", |f| f.ask_when.as_ref())
+}
+
+/// Per field the condition the elements give it under `sleutel` (`van`), for
+/// [`voorwaarden`] and [`vraag_als`]; `doet` is what a screen does with the
+/// field on it, for a message.
+fn per_veld_op_voorwaarde(
+    elements: &[Element],
+    sleutel: &str,
+    doet: &str,
+    van: impl Fn(&Field) -> Option<&Voorwaarde>,
+) -> Result<BTreeMap<String, Voorwaarde>, String> {
     let mut uit: BTreeMap<String, (Voorwaarde, String)> = BTreeMap::new();
     for (i, element) in elements.iter().enumerate() {
         let naam = element_name(element.id.as_ref(), i);
         for field in &element.fields {
-            let Some(voorwaarde) = &field.visible_when else {
+            let Some(voorwaarde) = van(field) else {
                 continue;
             };
             let Some(veld) = field.name.as_deref().filter(|v| !v.is_empty()) else {
                 return Err(format!(
-                    "the UI spec: {naam} gives `visible_when` to a field without a `name`"
+                    "the UI spec: {naam} gives `{sleutel}` to a field without a `name`"
                 ));
             };
             if voorwaarde.field.is_empty() || voorwaarde.field == veld {
                 return Err(format!(
-                    "the UI spec: {naam} shows '{veld}' on a condition on '{}'; \
+                    "the UI spec: {naam} {doet} '{veld}' on a condition on '{}'; \
                      name another field of the form",
                     voorwaarde.field
                 ));
@@ -2155,7 +2284,7 @@ fn voorwaarden(elements: &[Element]) -> Result<BTreeMap<String, Voorwaarde>, Str
             match uit.get(veld) {
                 Some((eerder, door)) if eerder != voorwaarde => {
                     return Err(format!(
-                        "the UI spec: {door} and {naam} show '{veld}' on different conditions"
+                        "the UI spec: {door} and {naam} {doet} '{veld}' on different conditions"
                     ));
                 }
                 Some(_) => {}
@@ -3770,7 +3899,7 @@ elements:
             lees("elements: [{id: A, paper_intake: true}]")
                 .unwrap()
                 .papieren_invoer,
-            Some(PapierenInvoer { kanaal: None })
+            Some(PapierenInvoer::default())
         );
         assert_eq!(
             lees(
@@ -3783,7 +3912,8 @@ elements:
                 kanaal: Some(Kanaalveld {
                     veld: "kanaal".into(),
                     waarde: serde_json::json!("papier"),
-                })
+                }),
+                overtypt: Vec::new(),
             })
         );
         for fout in [
@@ -4342,6 +4472,124 @@ elements:
                 .voorwaarden
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_finding_may_be_asked_on_a_condition_on_the_submission() {
+        let spec = lees(
+            "
+elements:
+  - id: UI1
+    fields:
+      - {name: kanaal, fill: {by: system, value: scherm}}
+  - id: UI2
+    fields:
+      - {name: identiteit_gezien, label: Identiteitsbewijs ingezien, ask_when: {field: kanaal, equals: papier}}
+",
+        )
+        .unwrap();
+        assert_eq!(
+            spec.vraag_als.get("identiteit_gezien"),
+            Some(&Voorwaarde {
+                field: "kanaal".into(),
+                equals: serde_json::json!("papier"),
+            })
+        );
+        // No question of a form: the form shows on no condition of it.
+        assert!(spec.voorwaarden.is_empty());
+        assert!(
+            lees("elements: [{id: UI1, fields: [{name: a}]}]")
+                .unwrap()
+                .vraag_als
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_finding_asked_on_a_condition_that_does_not_read_is_refused() {
+        for (fout, waarom) in [
+            (
+                "elements: [{id: A, fields: [{name: a, ask_when: {field: b, is: true}}]}]",
+                "unknown field `is`",
+            ),
+            (
+                "elements: [{id: A, fields: [{name: a, ask_when: {field: a, equals: true}}]}]",
+                "name another field",
+            ),
+            (
+                "elements: [{id: A, fields: [{ask_when: {field: b, equals: true}}]}]",
+                "without a `name`",
+            ),
+            (
+                "elements: [{id: A, fields: [{name: a, fill: {by: system, value: true}, ask_when: {field: b, equals: true}}]}]",
+                "fills it by the system or hides it",
+            ),
+            (
+                "elements: [{id: A, fields: [{name: a, visibility: hidden, ask_when: {field: b, equals: true}}]}]",
+                "fills it by the system or hides it",
+            ),
+            (
+                "elements: [{id: A, fields: [{name: a, visible_when: {field: b, equals: true}, ask_when: {field: b, equals: true}}]}]",
+                "both `visible_when` and `ask_when`",
+            ),
+            (
+                "elements: [{id: A, fields: [{name: a, ask_when: {field: b, equals: true}}, {name: b, ask_when: {field: c, equals: true}}]}]",
+                "a finding asked on a condition itself",
+            ),
+            (
+                "elements: [{id: A, fields: [{name: a, ask_when: {field: b, equals: true}}]}, {id: B, fields: [{name: a, ask_when: {field: b, equals: false}}]}]",
+                "on different conditions",
+            ),
+        ] {
+            let e = lees(fout).unwrap_err();
+            assert!(e.contains(waarom), "{fout}: {e}");
+        }
+    }
+
+    #[test]
+    fn an_employee_may_type_over_what_the_system_fills_on_paper() {
+        let spec = |typed: &str| {
+            lees(&format!(
+                "
+elements:
+  - id: UI1
+    paper_intake: {{field: kanaal, value: papier, typed: {typed}}}
+    fields:
+      - {{name: nummer, fill: {{by: system}}}}
+      - {{name: naam, fill: {{by: system, login: naam}}}}
+      - {{name: kanaal, fill: {{by: system, value: scherm}}}}
+      - {{name: zetel, fill: {{by: system, from: 'wet#1#zetel'}}}}
+      - {{name: jaar, fill: {{by: system, submission: date}}}}
+      - {{name: vraag}}
+"
+            ))
+        };
+        assert_eq!(
+            spec("[zetel, jaar]").unwrap().papieren_invoer,
+            Some(PapierenInvoer {
+                kanaal: Some(Kanaalveld {
+                    veld: "kanaal".into(),
+                    waarde: serde_json::json!("papier"),
+                }),
+                overtypt: vec!["zetel".into(), "jaar".into()],
+            })
+        );
+        assert_eq!(
+            spec("[]").unwrap().papieren_invoer.unwrap().overtypt,
+            Vec::<String>::new()
+        );
+        for (typed, waarom) in [
+            ("[vraag]", "the system does not fill it"),
+            ("[onbekend]", "the system does not fill it"),
+            ("[kanaal]", "came in on paper"),
+            ("[nummer]", "the field the login fills"),
+            ("[zetel, zetel]", "twice"),
+            ("['']", "twice, or none"),
+            ("zetel", "`typed`"),
+        ] {
+            let e = spec(typed).unwrap_err();
+            assert!(e.contains(waarom), "{typed}: {e}");
+        }
     }
 
     #[test]

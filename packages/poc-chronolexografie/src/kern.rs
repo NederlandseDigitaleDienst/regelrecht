@@ -6,7 +6,7 @@
 //! the cell runs its reductions in the service it gets for a decision,
 //! and nothing of that may reach the next step.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -799,6 +799,10 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // Per field the form shows only on a condition, that condition
         // (`visible_when`).
         "voorwaarden": corpus.ui_spec.voorwaarden,
+        // Per finding a decision asks only on a condition on the submission
+        // decided on, that condition (`ask_when`); the form of the decision
+        // that takes it holds its field (`op_voorwaarde`).
+        "vraag_als": corpus.ui_spec.vraag_als,
         // The standard motivation of a decision per outcome (`motivation`).
         "motivering": corpus.ui_spec.motivering,
         // The outcome that holds the last day to decide on a submission
@@ -966,6 +970,156 @@ fn gevraagd_veld(
     }
 }
 
+/// The findings a decision of `shape` may take of `wie` besides those its
+/// form asks: every open term judged per case that nothing fills and `wie`
+/// answers, on an article the decision reaches. Those are the deciding
+/// article, the hooks that fire at its stages, each article one of them
+/// reads an output of (`source.regulation`, in its own regelwerk without
+/// one), and each article that fills a term of one of them (`implements`),
+/// and so on. Each term once, by its name: a finding goes to every article
+/// that leaves a term of that name to the authority. Whether a case reaches
+/// a term only an execution says.
+fn bereikbare_oordelen(
+    service: &LawExecutionService,
+    shape: &decision::DecisionShape,
+    wie: &Authority,
+    on: NaiveDate,
+) -> Result<Vec<regelrecht_engine::DecisionTerm>> {
+    let resolver = service.resolver();
+    let dag = on.to_string();
+    let mut todo: Vec<(String, String)> = shape
+        .stages
+        .iter()
+        .flat_map(|stage| &stage.articles)
+        .map(|a| (a.law_id.clone(), a.article_number.clone()))
+        .collect();
+    todo.push((shape.law_id.clone(), shape.article.clone()));
+    let mut gezien: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut uit: Vec<regelrecht_engine::DecisionTerm> = Vec::new();
+    while let Some((law_id, article)) = todo.pop() {
+        if !gezien.insert((law_id.clone(), article.clone())) {
+            continue;
+        }
+        let Some(artikel) = resolver
+            .get_law_for_date(&law_id, Some(on))
+            .and_then(|law| law.find_article_by_number(&article))
+        else {
+            continue;
+        };
+        for source in artikel
+            .get_inputs()
+            .iter()
+            .filter_map(|i| i.source.as_ref())
+        {
+            let Some(output) = &source.output else {
+                continue;
+            };
+            let van = source.regulation.as_deref().unwrap_or(&law_id);
+            if let Some(a) = resolver.get_article_by_output(van, output, Some(on)) {
+                todo.push((van.to_string(), a.number.clone()));
+            }
+        }
+        for t in service.decision_terms(&law_id, &article, &dag, &Default::default())? {
+            if t.law_id != law_id || t.article != article {
+                todo.push((t.law_id, t.article));
+            } else if t.is_finding(wie) && !uit.iter().any(|u| u.id == t.id) {
+                uit.push(t);
+            }
+        }
+    }
+    Ok(uit)
+}
+
+/// The findings the UI spec has the form of the decision `shape` ask on a
+/// condition on the submission (`ask_when`, [`crate::ui_spec::UiSpec::vraag_als`]),
+/// each with that condition: those the decision may take of `wie`
+/// ([`bereikbare_oordelen`]), in the order of the UI spec's names. One the
+/// decision does not reach is not asked on its form.
+fn op_voorwaarde(
+    corpus: &Corpus,
+    service: &LawExecutionService,
+    shape: &decision::DecisionShape,
+    wie: &Authority,
+    on: NaiveDate,
+) -> Result<Vec<(regelrecht_engine::DecisionTerm, crate::ui_spec::Voorwaarde)>> {
+    let vraag_als = &corpus.ui_spec.vraag_als;
+    if vraag_als.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut bereikbaar = bereikbare_oordelen(service, shape, wie, on)?;
+    bereikbaar.retain(|t| vraag_als.contains_key(&t.id) && !shape.filled(&t.id));
+    Ok(bereikbaar
+        .into_iter()
+        .map(|t| {
+            let als = vraag_als[&t.id].clone();
+            (t, als)
+        })
+        .collect())
+}
+
+/// The findings the UI spec asks on a condition (`ask_when`) that the law in
+/// force on `on` gives no ground for, each with why: a condition on a field
+/// that no submission the case's cell decides on holds, a finding that no
+/// decision on such a submission takes of that cell, or one the form of
+/// that decision asks already. A server refuses to start on one, since the
+/// screen would never ask it, or the cell would refuse the decision with
+/// it.
+///
+/// # Errors
+///
+/// When the corpus does not load, or a decision of the case does not derive.
+pub fn vragen_zonder_grond(corpus: &Corpus, cellen: &Cellen, on: NaiveDate) -> Result<Vec<String>> {
+    let vraag_als = &corpus.ui_spec.vraag_als;
+    if vraag_als.is_empty() {
+        return Ok(Vec::new());
+    }
+    let service = corpus.service()?;
+    let wie = cellen.eigen.authority();
+    // Per submission the case's own cell decides on: its fields, and the
+    // decision it asks for.
+    let mut eigen = Vec::new();
+    for i in &corpus.afleiding.indieningen {
+        if i.cel != cellen.eigen.recording_actor() {
+            continue;
+        }
+        let (law, article) = basis(&i.artikel)?;
+        let vorm = shape::derive(service, law, article, on)?;
+        let (law, article) = basis(&i.besluit)?;
+        let besluit = decision::derive(service, law, article, on)?;
+        let bereikbaar = bereikbare_oordelen(service, &besluit, wie, on)?;
+        eigen.push((vorm, besluit, bereikbaar));
+    }
+    let mut uit = Vec::new();
+    for (naam, als) in vraag_als {
+        let met_veld: Vec<_> = eigen
+            .iter()
+            .filter(|(vorm, _, _)| vraagt(vorm, &als.field))
+            .collect();
+        let fout = if met_veld.is_empty() {
+            format!(
+                "no submission {} decides on holds a field '{}'",
+                corpus.casus.cel, als.field
+            )
+        } else if met_veld
+            .iter()
+            .any(|(_, besluit, _)| eigen_oordelen(besluit, wie).any(|t| t.id == *naam))
+        {
+            "the form of the decision asks it already, as a finding of the deciding article".into()
+        } else if !met_veld.iter().any(|(_, besluit, bereikbaar)| {
+            bereikbaar.iter().any(|t| t.id == *naam) && !besluit.filled(naam)
+        }) {
+            format!(
+                "no decision on a submission with '{}' takes it as a finding of {}",
+                als.field, corpus.casus.cel
+            )
+        } else {
+            continue;
+        };
+        uit.push(format!("'{naam}' (`ask_when`): {fout}"));
+    }
+    Ok(uit)
+}
+
 /// The form of the decision under `artikel` that the cell `cel` takes, on a
 /// submission or `ex_officio`: what its authority finds, where each input
 /// comes from (`invoer`) and its outputs.
@@ -1028,6 +1182,25 @@ fn besluit_vorm(
             }
         }
     }
+    // What the UI spec has the form ask on a condition on the submission
+    // (`ask_when`): a finding the decision takes that the form does not ask
+    // otherwise, such as a term with a default on an article the decision
+    // reads. Only of the case's own cell: the engine refuses a finding no
+    // article of the decision asks, and the form of another cell is asked
+    // every finding its decision may read already.
+    let op_voorwaarde: Vec<Value> = if cel == cell.eigen.recording_actor() {
+        op_voorwaarde(corpus, service, &besluit, wie, on)?
+            .into_iter()
+            .filter(|(t, _)| !bevindingen.iter().any(|v| v["naam"] == t.id))
+            .map(|(t, als)| {
+                let mut v = veld(&decision::finding_field(&t));
+                v["als"] = json!(als);
+                v
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let systeem_van_bevindingen: Map<String, Value> = if cel == cell.eigen.recording_actor() {
         let namen: Vec<String> = bevindingen
             .iter()
@@ -1076,6 +1249,10 @@ fn besluit_vorm(
         "cel": cel,
         "ambtshalve": ex_officio,
         "bevindingen": bevindingen,
+        // The findings the form asks only while a field of the submission
+        // holds a value (`als`: `field`, `equals`), each as a field of the
+        // form. The preview and the decision take them as any finding.
+        "op_voorwaarde": op_voorwaarde,
         "invoer": herkomst,
         "uitvoer": besluit.outputs,
         "uitleg": uitleg(service, artikel, on),
@@ -1246,6 +1423,29 @@ pub fn systeemvelden(
     velden: &Map<String, Value>,
     on: NaiveDate,
 ) -> Result<Map<String, Value>> {
+    systeemvelden_behalve(corpus, cellen, artikel, op, indiener, velden, &[], on)
+}
+
+/// [`systeemvelden`], but for the fields in `overgetypt`: those `velden` holds
+/// as someone gave them in the system's place, such as what an employee
+/// typed over from an application on paper (`typed` of `paper_intake`). The
+/// system fills none of them, and a source reads them as given. Which fields
+/// may be given so is the caller's to check.
+///
+/// # Errors
+///
+/// As [`systeemvelden`].
+#[allow(clippy::too_many_arguments)]
+pub fn systeemvelden_behalve(
+    corpus: &Corpus,
+    cellen: &Cellen,
+    artikel: &str,
+    op: Option<&str>,
+    indiener: &Indiener,
+    velden: &Map<String, Value>,
+    overgetypt: &[String],
+    on: NaiveDate,
+) -> Result<Map<String, Value>> {
     use crate::ui_spec::{Indieningsgegeven, Systeemvulling};
     let service = corpus.service()?;
     let (law, article) = basis(artikel)?;
@@ -1260,7 +1460,7 @@ pub fn systeemvelden(
         .ui_spec
         .systeem
         .iter()
-        .filter(|(veld, _)| vraagt(&aanvraag, veld))
+        .filter(|(veld, _)| vraagt(&aanvraag, veld) && !overgetypt.contains(veld))
         .collect();
     let mut uit = Map::new();
     for (veld, vulling) in &gevuld {
@@ -3992,7 +4192,8 @@ fn toont(e: &Error, stil: &[(String, String, bool)], bevindingen: &Map<String, V
 /// [`beslissen`] on a copy of the cells ([`voorvertonen`]), so the outcome
 /// and the chain are those of the real decision. The findings the authority
 /// can give anew on a submission against a decision count as asked
-/// ([`opnieuw_gevraagd`]). Nothing is kept. With [`Uitleg::Zonder`] the
+/// ([`opnieuw_gevraagd`]), and so do those the UI spec has the form ask on
+/// a condition (`ask_when`). Nothing is kept. With [`Uitleg::Zonder`] the
 /// preview holds the outcome without why ([`Besluit::waarom`]).
 ///
 /// # Errors
@@ -4027,7 +4228,15 @@ pub fn voorvertoning_met_proef(
     on: NaiveDate,
     uitleg: Uitleg,
 ) -> Result<(Voorvertoning<Besluit>, Option<Cellen>)> {
-    let gevraagd = opnieuw_gevraagd(corpus, cellen, op, bevindingen)?;
+    let mut gevraagd = opnieuw_gevraagd(corpus, cellen, op, bevindingen)?;
+    // A finding the UI spec has the form ask on a condition (`ask_when`) is
+    // asked by the form too: it goes in as given, also on a term of a
+    // policy, as the decision itself takes it.
+    for naam in corpus.ui_spec.vraag_als.keys() {
+        if bevindingen.contains_key(naam) && !gevraagd.contains(naam) {
+            gevraagd.push(naam.clone());
+        }
+    }
     voorvertonen(corpus, cellen, bevindingen, &gevraagd, on, |c, b| {
         beslissen_met(corpus, c, op, na, b, on, uitleg)
     })
