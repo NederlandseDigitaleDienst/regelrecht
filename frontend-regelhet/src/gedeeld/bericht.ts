@@ -438,22 +438,23 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
   };
   const bronNaam = (bron: Sleutelbron): string =>
     bron.uitkomst ?? bron.veld ?? bron.keten ?? bron.indiening ?? bron.label ?? bron.zin ?? '';
-  /** A key in a text: its value in words, or a visible gap and a violation. */
-  const vul = (tekst: string, waar: string): string =>
-    tekst.replace(/\{([A-Za-z0-9_]+)\}/g, (_, naam: string) => {
-      const bron = soort.sleutels?.[naam];
-      if (!bron) {
-        meld({ soort: 'sleutel_zonder_bron', tekst: `${waar} noemt {${naam}}, maar de berichtenspec zegt niet waar die vandaan komt.` });
-        return `[${naam}: geen bron]`;
-      }
-      const v = sleutelRuw(naam);
-      if (!zegtIets(v)) {
-        if (bron.zin) return '';
-        meld({ soort: 'sleutel_zonder_waarde', tekst: `${waar} noemt {${naam}}, maar het stuk geeft geen waarde.` });
-        return `[${naam} ontbreekt]`;
-      }
-      return bron.zin || bron.afzender || bron.label ? String(v) : inWoorden(bronNaam(bron), v, bron.vorm);
-    });
+  /** The key `naam` as `waar` names it: its value in words, or a visible gap and a violation. */
+  const sleutelTekst = (naam: string, waar: string): string => {
+    const bron = soort.sleutels?.[naam];
+    if (!bron) {
+      meld({ soort: 'sleutel_zonder_bron', tekst: `${waar} noemt {${naam}}, maar de berichtenspec zegt niet waar die vandaan komt.` });
+      return `[${naam}: geen bron]`;
+    }
+    const v = sleutelRuw(naam);
+    if (!zegtIets(v)) {
+      if (bron.zin) return '';
+      meld({ soort: 'sleutel_zonder_waarde', tekst: `${waar} noemt {${naam}}, maar het stuk geeft geen waarde.` });
+      return `[${naam} ontbreekt]`;
+    }
+    return bron.zin || bron.afzender || bron.label ? String(v) : inWoorden(bronNaam(bron), v, bron.vorm);
+  };
+  /** The keys in a text, each filled ([`sleutelTekst`]). */
+  const vul = (tekst: string, waar: string): string => tekst.replace(/\{([A-Za-z0-9_]+)\}/g, (_, naam: string) => sleutelTekst(naam, waar));
   /** A sentence of the text layer: empty when one of its keys has no value. */
   const zin = (id: string): string | undefined => {
     const tekst = laag?.zinnen?.[id];
@@ -534,10 +535,17 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
         return t ?? `[${k}]`;
       };
       const getal = (n: number) => new Intl.NumberFormat('nl-NL').format(n);
-      /** A label with the fields of `rij` in braces; undefined when one of them has no value. */
-      const vulRij = (k: string, rij: Record<string, unknown>): string | undefined => {
+      /**
+       * A label with the fields of `rij` in braces; undefined when one of them has no value. A name the row has
+       * no field for is read as a key of the kind of message, when it has that key: so the heading of a block can
+       * name what the record holds once, not per row. Such a key without a value is a visible gap, as elsewhere.
+       * `vast` gives names a text of its own, such as `{groep}` in the line of a sum.
+       */
+      const vulRij = (k: string, rij: Record<string, unknown>, vast: Record<string, string> = {}): string | undefined => {
         let leeg = false;
         const t = label(k).replace(/\{([A-Za-z0-9_]+)\}/g, (_, v: string) => {
+          if (v in vast) return vast[v]!;
+          if (!(v in rij) && soort.sleutels?.[v]) return sleutelTekst(v, `De bijlage (de tekst '${k}')`);
           const w = rij[v];
           if (!zegtIets(w)) {
             leeg = true;
@@ -596,7 +604,8 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
           for (const g of groepen) {
             if (bb.groep && labels.samen !== undefined) {
               const t = som(g.rijen);
-              g.subtotaal = { label: label('samen').replace('{groep}', g.titel ?? ''), waarde: euro(t), bedrag: t };
+              // The line of the sum: `{groep}` is the heading of the block, another name a key of the kind of message.
+              g.subtotaal = { label: vulRij('samen', {}, { groep: g.titel ?? '' }) ?? label('samen'), waarde: euro(t), bedrag: t };
             }
           }
           const sommen = groepen.reduce((a, g) => a + (g.subtotaal?.bedrag ?? som(g.rijen)), 0);

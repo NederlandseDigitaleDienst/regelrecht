@@ -90,6 +90,21 @@ Een deel dat de wet eist en leeg blijft, staat in het bericht als **"Dit onderde
             totaal: modeltotaal       # de sleutel waarvan de waarde het totaal is
 ```
 
+Een naam tussen accolades in een tekst van een bijlage is een veld van de rij. Heeft de rij geen veld met die naam en de berichtsoort wel een sleutel, dan is het die sleutel: zo noemt de kop van een blok of de regel van een som wat de vastlegging één keer draagt en niet per rij.
+
+```yaml
+# berichten.yaml
+    sleutels:
+      jaar: {veld: jaar, vorm: tekst}
+# tekstlaag
+bijlagen:
+  per_post:
+    groep: '{soort} in {jaar}'          # {soort} uit de rij, {jaar} uit de sleutels
+    samen: 'Samen voor {groep} in {jaar}'
+```
+
+Voor zo'n sleutel geldt wat overal geldt: zonder waarde staat hij als `[sleutel ontbreekt]` in de bijlage, met een schending. Bouwt de spec de rijen zelf (`velden`), dan kent de server hun velden en meldt hij bij de berichtsoort een naam die geen veld en geen sleutel is. Rijen uit het model kent alleen de vastlegging; een naam die daar veld noch sleutel is, laat de cel leeg.
+
 Een bijlage rekent niet. Elk bedrag per rij komt uit het model; de som per blok is de som van zijn rijen (met de tekst `samen`), en het totaal is de waarde van `totaal`. Wat moet gelden is een invariant: de rijen maken samen het totaal, en met `bedrag_is_totaal` op de bijlage is het totaal het bedrag van het besluit. Een bijlage staat in de brief na de ondertekening, en geprint op een eigen blad.
 
 ### 3. De tekstlaag en de sleutels

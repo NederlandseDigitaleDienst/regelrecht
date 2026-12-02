@@ -409,7 +409,7 @@ pub fn lees(spec: &str, teksten: Option<&str>) -> Result<Berichtenspec, String> 
                 .collect()
         })
         .unwrap_or_default();
-    let bijlagen: BTreeMap<String, BTreeSet<String>> = tekstlaag
+    let bijlagen: Bijlageteksten = tekstlaag
         .as_ref()
         .and_then(|t| t.get("bijlagen"))
         .and_then(serde_yaml_ng::Value::as_mapping)
@@ -418,8 +418,13 @@ pub fn lees(spec: &str, teksten: Option<&str>) -> Result<Berichtenspec, String> 
                 .filter_map(|(k, v)| {
                     let labels = v
                         .as_mapping()?
-                        .keys()
-                        .filter_map(|l| l.as_str().map(str::to_string))
+                        .iter()
+                        .filter_map(|(l, t)| {
+                            Some((
+                                l.as_str()?.to_string(),
+                                sleutels_in(t.as_str().unwrap_or("")),
+                            ))
+                        })
                         .collect();
                     Some((k.as_str()?.to_string(), labels))
                 })
@@ -459,6 +464,10 @@ pub fn lees(spec: &str, teksten: Option<&str>) -> Result<Berichtenspec, String> 
         meldingen,
     })
 }
+
+/// The texts of the annexes of the text layer (`bijlagen`): per annex its
+/// labels, each with the names its text holds in braces.
+type Bijlageteksten = BTreeMap<String, BTreeMap<String, BTreeSet<String>>>;
 
 fn naar_json(v: &serde_yaml_ng::Value) -> Result<Value, String> {
     serde_json::to_value(v).map_err(|e| format!("the message spec: {e}"))
@@ -551,7 +560,7 @@ fn controleer(
     s: &Soort,
     sjablonen: &Sjablonen,
     zinnen: &BTreeMap<String, BTreeSet<String>>,
-    bijlagen: &BTreeMap<String, BTreeSet<String>>,
+    bijlagen: &Bijlageteksten,
     meldingen: &mut Vec<String>,
 ) -> Result<(), String> {
     let waar = format!("the message spec: kind '{}'", s.id);
@@ -698,12 +707,32 @@ fn controleer(
             });
             let vast = b.bedrag.as_ref().map(|_| "totaal".to_string());
             let groep = b.groep.as_ref().map(|_| "groep".to_string());
-            for l in nodig.chain(&vast).chain(&groep) {
-                if !labels.contains(l) {
+            let samen = labels.get_key_value("samen").map(|(k, _)| k);
+            for l in nodig.chain(&vast).chain(&groep).chain(samen) {
+                let Some(namen) = labels.get(l) else {
                     return Err(format!(
                         "{waar}: the annex of part '{}' names the text '{l}', which '{}' of the text layer has not",
                         d.id, b.labels
                     ));
+                };
+                // A name in a text of an annex is a field of a row or, when
+                // the row has none of that name, a key of the kind of
+                // message. Rows the spec builds have known fields, so a
+                // name that is neither is reported; rows of the model are
+                // known only with a record, where the screen fills them.
+                let Rijen::Uit(rijen) = &b.rijen else {
+                    continue;
+                };
+                for n in namen {
+                    let veld = rijen.iter().any(|r| r.velden.contains_key(n));
+                    let eigen = l == "samen" && n == "groep";
+                    let melding = format!(
+                        "{}: the text '{l}' of the annex of part '{}' names '{n}', which is no field of its rows and no key with a source",
+                        s.id, d.id
+                    );
+                    if !veld && !eigen && !bekend(n) && !meldingen.contains(&melding) {
+                        meldingen.push(melding);
+                    }
                 }
             }
         }
@@ -1118,6 +1147,24 @@ berichtsoorten:
         lees(&uit, Some(&teksten)).unwrap();
         let e = lees(&uit.replace("deel: jaar", "deel: onbekend"), Some(&teksten)).unwrap_err();
         assert!(e.contains("'onbekend', a key without a source"), "{e}");
+        // A text of an annex may name a key of the kind of message beside the fields of a row. With rows the spec
+        // builds, a name that is neither is reported, not left blank without a word.
+        let met_sleutel = teksten.replace("groep: '{deel}'", "groep: '{deel} in {jaar}'");
+        assert!(lees(&uit, Some(&met_sleutel)).unwrap().meldingen.is_empty());
+        let s = lees(&uit, Some(&met_sleutel.replace("in {jaar}", "in {eeuw}"))).unwrap();
+        assert_eq!(s.meldingen.len(), 1, "{:?}", s.meldingen);
+        assert!(
+            s.meldingen[0].contains("names 'eeuw', which is no field of its rows and no key"),
+            "{:?}",
+            s.meldingen
+        );
+        // Rows of the model have fields only a record shows: nothing to report here.
+        assert!(
+            lees(&met, Some(&met_sleutel.replace("in {jaar}", "in {eeuw}")))
+                .unwrap()
+                .meldingen
+                .is_empty()
+        );
     }
 
     #[test]

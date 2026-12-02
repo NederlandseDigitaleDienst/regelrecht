@@ -337,6 +337,31 @@ describe('a message as a letter, with an annex', () => {
     expect(scheef.schendingen.map((s) => t(s.tekst))).toContain('De regels van de bijlage tellen op tot € 3.967,00, maar het totaal is € 4.000,00.');
   });
 
+  /** The message of `x` with the texts of the annex changed, and further keys on the kind of message. */
+  const metTeksten = (teksten: Record<string, string>, x: Gram = g(396700), bron: Partial<NonNullable<NonNullable<Berichtsoort['delen'][number]['bron']>['bijlage']>> = {}) => {
+    const eigen: Berichtsoort = {
+      ...metBijlage,
+      delen: metBijlage.delen.map((d) => (d.bron?.bijlage ? { ...d, bron: { bijlage: { ...d.bron.bijlage, ...bron } } } : d)),
+    };
+    const eigenSpec: Berichtenspec = { berichtsoorten: [eigen], tekstlaag: { ...laag, bijlagen: { per_post: { ...laag.bijlagen.per_post, ...teksten } } } };
+    return maakBericht(eigen, { gram: x, rol: 'besluit', vormen, grammen: [aanvraag, x], waarom: keten(1, 1), afzender: 'gemeente', celNaam: namen }, eigenSpec);
+  };
+
+  it('lets a text of an annex name a key of the kind of message beside the fields of a row', () => {
+    const b = metTeksten({ groep: '{soort} in {jaar}', samen: 'Samen voor {groep}, aangevraagd op {aanvraagdag}' });
+    expect(b.schendingen).toEqual([]);
+    const bijlage = b.onderdelen.find((o) => o.id === 'berekening')!.bijlage!;
+    expect(bijlage.groepen.map((x) => x.titel)).toEqual(['Wonen in 2027', 'Wonen en reizen in 2027']);
+    expect(bijlage.groepen[0]!.subtotaal?.label).toBe('Samen voor Wonen in 2027, aangevraagd op 20 oktober 2026');
+    // A field of the row comes first: `{bedrag}` in a cell is the amount of the row, not the key of that name.
+    expect(t(bijlage.groepen[0]!.rijen[0]!.cellen[2]!.tekst)).toBe('€ 1.974,00');
+    // A key without a value is a visible gap and a violation, as in a paragraph.
+    const gat = metTeksten({ groep: '{soort}: {toelichting}' });
+    expect(gat.onderdelen.find((o) => o.id === 'berekening')!.bijlage!.groepen[0]!.titel).toBe('Wonen: [toelichting ontbreekt]');
+    expect(gat.schendingen.map((s) => s.soort)).toEqual(['sleutel_zonder_waarde']);
+    expect(gat.schendingen[0]!.tekst).toContain("De bijlage (de tekst 'groep') noemt {toelichting}");
+  });
+
   it('prints as a letter: the band, the return address, the column of references, the stamp of a concept', () => {
     const x = g(396700);
     const props = { gram: x, rol: 'besluit' as const, vormen, grammen: [aanvraag, x], waarom: keten(1, 1), afzender: 'gemeente', spec: metSpec };
