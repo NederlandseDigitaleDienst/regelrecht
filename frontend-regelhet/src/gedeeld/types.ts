@@ -340,6 +340,8 @@ export interface Tabelkolom {
   label?: string;
   /** Whether a web address in this column is a link (`link: true` of the UI spec); without, it stays text. */
   link?: boolean;
+  /** For a column that holds a list of records: the keys of an item with their labels, as a cell lists the items. */
+  columns?: Tabelkolom[];
 }
 
 /**
@@ -357,6 +359,8 @@ export interface Tabel {
   uitkomst?: string;
   feit?: string;
   kolommen: Tabelkolom[];
+  /** With `feit`: the field of the fact whose list makes a row per item (`rows.each`). */
+  elk?: string;
   herkomst?: { fact: string; match: string[] }[];
   label?: string;
   help?: string;
@@ -376,6 +380,8 @@ export interface Tabelrij {
   herkomst: Tabelbron[];
   /** The facts of `herkomst` that no record matched. */
   zonder_herkomst?: string[];
+  /** Set on a further item of the list of the record above (`each`): it holds the item's values only. */
+  vervolg?: boolean;
 }
 
 /** `GET /api/backoffice/tabellen/{id}`: the tables beside one submission. */

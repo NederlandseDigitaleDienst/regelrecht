@@ -172,7 +172,8 @@ describe('Gegevens', () => {
     expect(rijenVan(w)).toEqual([['Naam']]);
     const tabel = w.find('nldd-table');
     expect(tabel.attributes('accessible-label')).toBe('Zetels per orgaan');
-    expect(tabel.attributes('columns')).toBe('minmax(max-content, 1fr) minmax(max-content, 1fr)');
+    // Spread over the width, but never narrower than a word.
+    expect(tabel.attributes('columns')).toBe('minmax(min-content, 1fr) minmax(min-content, 1fr)');
     expect(tabel.findAll('nldd-text-cell').map((c) => c.attributes('text'))).toEqual(['Gebied', 'Aantal zetels', 'Wilgendaal', '3']);
   });
 });
