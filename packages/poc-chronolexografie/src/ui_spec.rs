@@ -81,6 +81,17 @@
 //! applicant confirms the prefill with an unchecked checkbox, or gives the
 //! field anew ([`Bevestigvoorinvulling`]).
 //!
+//! A field the applicant types may carry `check`: the form shows, under the
+//! field, what a rule says of what the form holds now, as a message that
+//! warns but never stops a submission ([`Controle`]). `from` names the rule's
+//! output, `<regelwerk>#<article>#<output>`, which the form computes again
+//! as the applicant types, as it does what the system fills; `messages`
+//! gives per value of that output a `tone` (`success`, `info`, `warning` or
+//! `error`) and a `text`, with `{field}` for a value of the form; `pending`
+//! is the text while the output has no value yet. A value without a message
+//! shows none. A field the system fills or the form hides is no question, so
+//! a check on it is refused, as is a source that is no output reference.
+//!
 //! A field the applicant types may carry `required: true`: the form does not
 //! submit without it. That is the screen's own demand, not the law's. A law
 //! that lets a field be empty does so because a submission can be incomplete
@@ -499,6 +510,74 @@ struct Field {
     /// The applicant confirms the prefill of the field with a checkbox
     /// ([`Bevestigvoorinvulling`]).
     confirm_prefill: Option<Bevestigvoorinvulling>,
+    /// What a rule says of the field's value, under it on the form
+    /// ([`Controle`]).
+    check: Option<Controle>,
+}
+
+/// A check of a field the applicant types (`check`): the form computes the
+/// output `from` (`<regelwerk>#<article>#<output>`) on what it holds now,
+/// as it computes what the system fills, and once the field has a value it
+/// shows under it the message `messages` gives for that output's value
+/// ([`Controlemelding`]). While the output has no value, it shows `pending`,
+/// if given. A value without a message shows nothing. The message never
+/// stops a submission: the rule may be wrong, or the applicant may know
+/// better, and the decision is the authority's. A key of `messages` is the
+/// value as text: `true`, `false`, a number or a string. An unknown key is
+/// refused, as in [`Fill`].
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Controle {
+    pub from: String,
+    #[serde(deserialize_with = "meldingen")]
+    pub messages: BTreeMap<String, Controlemelding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<String>,
+}
+
+/// The message a check shows for one value of its output: how it sounds
+/// (`tone`) and what it says (`text`, with `{field}` for a value of the
+/// form). An unknown key is refused, as in [`Fill`].
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Controlemelding {
+    pub tone: Toon,
+    pub text: String,
+}
+
+/// How a message of a check sounds: it went well, it says something, it
+/// warns, or it says something is wrong. None of them stops a submission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Toon {
+    Success,
+    Info,
+    Warning,
+    Error,
+}
+
+/// The `messages` of a check, by the value as text: a key in YAML may be a
+/// yes or no or a number, as an output may be.
+fn meldingen<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, Controlemelding>, D::Error> {
+    use serde::de::Error as _;
+    let mut uit = BTreeMap::new();
+    for (sleutel, melding) in serde_yaml_ng::Mapping::deserialize(d)? {
+        let waarde = match sleutel {
+            Value::String(s) => s,
+            Value::Bool(b) => b.to_string(),
+            Value::Number(n) => n.to_string(),
+            other => {
+                return Err(D::Error::custom(format!(
+                    "a key of `messages` is a value of the output: a yes or no, a number or a                      text, not {other:?}"
+                )));
+            }
+        };
+        let melding = Controlemelding::deserialize(melding).map_err(D::Error::custom)?;
+        uit.insert(waarde, melding);
+    }
+    Ok(uit)
 }
 
 /// How the applicant confirms what a source prefilled (`confirm_prefill` on
@@ -675,6 +754,9 @@ pub struct UiSpec {
     /// checkbox, how (`confirm_prefill`). Without it a prefill shows as
     /// known, and the applicant may change it, as before.
     pub bevestig_voorinvulling: BTreeMap<String, Bevestigvoorinvulling>,
+    /// Per field the applicant types that a rule checks, how (`check`).
+    /// Without it the form shows no message under a field, as before.
+    pub controles: BTreeMap<String, Controle>,
     /// Per regelwerk where a screen links an article of it (`law_links`), in
     /// the order of the UI spec. A regelwerk it does not name gets no link,
     /// as before.
@@ -1106,6 +1188,12 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         .map(bevestigingen)
         .transpose()?
         .unwrap_or_default();
+    let controles = register
+        .elements
+        .as_deref()
+        .map(controles)
+        .transpose()?
+        .unwrap_or_default();
     let uiterste_datum = register
         .elements
         .as_deref()
@@ -1270,6 +1358,15 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
             ));
         }
     }
+    if let Some(veld) = controles
+        .keys()
+        .find(|v| systeem.contains_key(*v) || verborgen.contains(*v))
+    {
+        return Err(format!(
+            "the UI spec checks '{veld}' (`check`) and fills it by the system or hides it; \
+             only a question of the form carries a check"
+        ));
+    }
     Ok(UiSpec {
         prefill,
         systeem,
@@ -1293,6 +1390,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         beslislijst,
         papieren_invoer,
         bevestig_voorinvulling,
+        controles,
         wetlinks,
     })
 }
@@ -1409,6 +1507,68 @@ fn bevestigingen(elements: &[Element]) -> Result<BTreeMap<String, Bevestigvoorin
         }
     }
     Ok(uit.into_iter().map(|(v, (b, _))| (v, b)).collect())
+}
+
+/// Per field the check of its value (`check`, [`Controle`]), over every
+/// element. A check on a field without a name, with a source that is no
+/// `<regelwerk>#<article>#<output>`, without messages, or with an empty text,
+/// and two different ones for one field, are refused.
+fn controles(elements: &[Element]) -> Result<BTreeMap<String, Controle>, String> {
+    let mut uit: BTreeMap<String, (Controle, String)> = BTreeMap::new();
+    for (i, element) in elements.iter().enumerate() {
+        let naam = element_name(element.id.as_ref(), i);
+        for field in &element.fields {
+            let Some(c) = &field.check else {
+                continue;
+            };
+            let Some(veld) = field.name.as_deref().filter(|v| !v.is_empty()) else {
+                return Err(format!(
+                    "the UI spec: {naam} gives `check` to a field without a `name`"
+                ));
+            };
+            if !regelrecht_law_model::is_fact_reference(&c.from) {
+                return Err(format!(
+                    "the UI spec: {naam} checks '{veld}' with '{}', which is no \
+                     <regelwerk>#<article>#<output>",
+                    c.from
+                ));
+            }
+            if c.messages.is_empty() {
+                return Err(format!(
+                    "the UI spec: {naam} checks '{veld}' without `messages`; give a message \
+                     per value of the output that says something"
+                ));
+            }
+            if let Some(w) = c
+                .messages
+                .iter()
+                .find(|(_, m)| m.text.trim().is_empty())
+                .map(|(w, _)| w)
+            {
+                return Err(format!(
+                    "the UI spec: {naam} checks '{veld}' with an empty `text` for '{w}'"
+                ));
+            }
+            if c.pending.as_deref().is_some_and(|p| p.trim().is_empty()) {
+                return Err(format!(
+                    "the UI spec: {naam} checks '{veld}' with an empty `pending`; leave it out \
+                     for no message"
+                ));
+            }
+            match uit.get(veld) {
+                Some((eerder, door)) if eerder != c => {
+                    return Err(format!(
+                        "the UI spec: {door} and {naam} check '{veld}' differently"
+                    ));
+                }
+                Some(_) => {}
+                None => {
+                    uit.insert(veld.to_owned(), (c.clone(), naam.clone()));
+                }
+            }
+        }
+    }
+    Ok(uit.into_iter().map(|(v, (c, _))| (v, c)).collect())
 }
 
 /// The UI spec in `tekst` as one register: every YAML document in it (a
@@ -3656,6 +3816,104 @@ elements:
         )
         .unwrap_err();
         assert!(e.contains("unknown field `als`"), "{e}");
+    }
+
+    #[test]
+    fn a_field_may_show_what_a_rule_says_of_its_value() {
+        let spec = lees(
+            "
+elements:
+  - id: UI1
+    fields:
+      - name: lidnummer
+        check:
+          from: 'regeling_x#4#lidnummer_bekend'
+          messages:
+            true: {tone: success, text: 'Lidnummer {lidnummer} is bekend.'}
+            false: {tone: warning, text: 'Dit lidnummer kennen we niet.'}
+            onbekend: {tone: info, text: 'Nog niet na te gaan.'}
+            3: {tone: error, text: 'Drie.'}
+          pending: 'We gaan het na.'
+",
+        )
+        .unwrap();
+        let c = &spec.controles["lidnummer"];
+        assert_eq!(c.from, "regeling_x#4#lidnummer_bekend");
+        assert_eq!(c.messages["true"].tone, Toon::Success);
+        assert_eq!(c.messages["false"].text, "Dit lidnummer kennen we niet.");
+        assert_eq!(c.messages["onbekend"].tone, Toon::Info);
+        assert_eq!(c.messages["3"].tone, Toon::Error);
+        assert_eq!(c.pending.as_deref(), Some("We gaan het na."));
+        assert_eq!(
+            serde_json::to_value(c).unwrap()["messages"]["false"],
+            serde_json::json!({"tone": "warning", "text": "Dit lidnummer kennen we niet."})
+        );
+        // Without it, no check, as before.
+        assert!(
+            lees("elements: [{id: UI1, fields: [{name: a}]}]")
+                .unwrap()
+                .controles
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_check_that_does_not_read_is_refused() {
+        let weigert = |check: &str, verwacht: &str| {
+            let e = lees(&format!(
+                "elements: [{{id: UI1, fields: [{{name: a, check: {check}}}]}}]"
+            ))
+            .unwrap_err();
+            assert!(e.contains(verwacht), "{check}: {e}");
+        };
+        let melding = "{true: {tone: info, text: Goed}}";
+        weigert(
+            &format!("{{from: 'w#1#x', messages: {melding}, als: y}}"),
+            "unknown field `als`",
+        );
+        weigert(
+            &format!("{{from: 'w#1', messages: {melding}}}"),
+            "no <regelwerk>#<article>#<output>",
+        );
+        weigert("{from: 'w#1#x', messages: {}}", "without `messages`");
+        weigert("{from: 'w#1#x'}", "missing field `messages`");
+        weigert(
+            "{from: 'w#1#x', messages: {true: {tone: loud, text: Goed}}}",
+            "unknown variant `loud`",
+        );
+        weigert(
+            "{from: 'w#1#x', messages: {true: {tone: info, text: Goed, kleur: rood}}}",
+            "unknown field `kleur`",
+        );
+        weigert(
+            "{from: 'w#1#x', messages: {true: {tone: info, text: ' '}}}",
+            "empty `text`",
+        );
+        weigert(
+            &format!("{{from: 'w#1#x', messages: {melding}, pending: ''}}"),
+            "empty `pending`",
+        );
+        let e = lees(&format!(
+            "elements: [{{id: UI1, fields: [{{check: {{from: 'w#1#x', messages: {melding}}}}}]}}]"
+        ))
+        .unwrap_err();
+        assert!(e.contains("without a `name`"), "{e}");
+        let e = lees(&format!(
+            "elements:\n  - {{id: UI1, fields: [{{name: a, check: {{from: 'w#1#x', messages: {melding}}}}}]}}\n  - {{id: UI2, fields: [{{name: a, check: {{from: 'w#1#y', messages: {melding}}}}}]}}\n"
+        ))
+        .unwrap_err();
+        assert!(e.contains("check 'a' differently"), "{e}");
+        // Only a question of the form carries a check.
+        let e = lees(&format!(
+            "elements: [{{id: UI1, fields: [{{name: a, fill: {{by: system}}, check: {{from: 'w#1#x', messages: {melding}}}}}]}}]"
+        ))
+        .unwrap_err();
+        assert!(e.contains("only a question of the form"), "{e}");
+        let e = lees(&format!(
+            "elements: [{{id: UI1, fields: [{{name: a, visibility: hidden, check: {{from: 'w#1#x', messages: {melding}}}}}]}}]"
+        ))
+        .unwrap_err();
+        assert!(e.contains("only a question of the form"), "{e}");
     }
 
     #[test]
