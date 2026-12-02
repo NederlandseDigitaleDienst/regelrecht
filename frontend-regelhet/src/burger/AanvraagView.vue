@@ -54,8 +54,8 @@ const ingediend = ref<Gram | null>(null);
 const pagina = computed(() => (ingediend.value ? 'ingediend' : route.hash === AANVRAAG_WETTEN ? 'herkomst' : 'formulier'));
 /** What was submitted, in words: `Aanvraag`. */
 const soortIngediend = computed(() => hoofdletter(leesbaar((vorm.value?.soort ?? 'aanvraag').toLowerCase())));
-const { bezig, fout: melding, voer, nieuweActie } = useActie();
 // One key per filled-in form: a click sent twice records one application.
+const { bezig, fout: melding, voer, nieuweActie } = useActie();
 
 // What this application is about, in a sentence: the thing the case is named
 // after, and the cell it is asked from. The title names a thing you apply for

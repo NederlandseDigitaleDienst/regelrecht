@@ -258,7 +258,8 @@ impl Principal {
 
     /// Who is logged in as `GET /api/ik` shows it: the fields every server
     /// gives, with the citizen identified by the claim `claim`, and then the
-    /// fields of `own`, an object of what this server adds.
+    /// fields of `own`, an object of what this server adds. The name is only
+    /// shown; a login or a statement that does not give it leaves it out.
     pub fn me(&self, claim: &str, own: Value) -> Value {
         let mut me = serde_json::json!({
             "sub": self.sub(),

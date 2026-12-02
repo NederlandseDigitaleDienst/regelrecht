@@ -71,10 +71,10 @@ watch(legenOpen, (o) => {
 });
 
 async function leegmaken() {
-  await voer(() => backofficeApi.leegmaken(), (k) => {
+  const gelukt = await voer(() => backofficeApi.leegmaken(), (k) => {
     huidigeKlok.value = k;
   });
-  if (legenFout.value) return;
+  if (!gelukt) return;
   // Every screen still shows what was there: start over at the work queue.
   await router.push('/backoffice');
   router.go(0);

@@ -13,17 +13,19 @@ export function useActie() {
    * Sends `actie` with the current key, `bezig` while it runs, then does
    * `daarna` with its answer. The key changes only once `actie` succeeds: a
    * retry after a failure sends the same one, so the server answers it once.
-   * A failure of either goes to `fout`.
+   * A failure of either goes to `fout`. The answer is whether both succeeded.
    */
-  async function voer<T>(actie: (sleutel: string) => Promise<T>, daarna?: (antwoord: T) => unknown): Promise<void> {
+  async function voer<T>(actie: (sleutel: string) => Promise<T>, daarna?: (antwoord: T) => unknown): Promise<boolean> {
     bezig.value = true;
     fout.value = '';
     try {
       const antwoord = await actie(sleutel);
       sleutel = nieuweSleutel();
       await daarna?.(antwoord);
+      return true;
     } catch (e) {
       fout.value = foutTekst(e);
+      return false;
     } finally {
       bezig.value = false;
     }

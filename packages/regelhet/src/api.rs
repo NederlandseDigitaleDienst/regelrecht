@@ -334,8 +334,6 @@ async fn me(
         })
         .into_iter()
         .collect();
-    // The name is only shown; a login or a statement that does not give it
-    // leaves it out.
     Ok(Json(principal.me(
         &state.subject_claim,
         json!({
