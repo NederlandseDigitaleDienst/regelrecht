@@ -68,6 +68,21 @@ pub fn config_on(mode: Mode, surface: Surface) -> Config {
     }
 }
 
+/// A listener on a free port of the loopback, and its base URL, for a
+/// server that has to know its own address before it is built.
+pub async fn loopback() -> (tokio::net::TcpListener, String) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    (listener, base)
+}
+
+/// `app` served on a free port of the loopback; the answer is its base URL.
+pub async fn serve_on_loopback(app: Router) -> String {
+    let (listener, base) = loopback().await;
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    base
+}
+
 pub async fn server() -> Router {
     app::build_with(&config(Mode::Test), Login::TestLogin)
         .await

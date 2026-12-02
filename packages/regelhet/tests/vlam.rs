@@ -45,10 +45,7 @@ async fn stand_in(status: StatusCode, answer: Value) -> (String, Seen) {
             }
         }),
     );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(listener, vlam).await.unwrap() });
-    (format!("http://{addr}/v1"), seen)
+    (format!("{}/v1", serve_on_loopback(vlam).await), seen)
 }
 
 /// A stand-in that answers every chat completion with a redirect to
@@ -61,10 +58,7 @@ async fn redirect_to(target: String) -> (String, ()) {
             async move { (StatusCode::TEMPORARY_REDIRECT, [("location", target)]) }
         }),
     );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(listener, vlam).await.unwrap() });
-    (format!("http://{addr}/v1"), ())
+    (format!("{}/v1", serve_on_loopback(vlam).await), ())
 }
 
 fn completion(text: &str) -> Value {
