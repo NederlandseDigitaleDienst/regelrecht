@@ -440,14 +440,15 @@ regelhet:
   login: oidc
 keycloak:
   enabled: true
-  testUsers: true   # Anna Voorbeeld, Bram Proef, behandelaar, beslisser, admin
+  testUsers: true   # Anna Voorbeeld, Bram Proef, behandelaar, beslisser, admin, gegevensbeheerder
 ```
 
 The realm is imported when Keycloak first creates it, and an existing realm
 is left alone. A realm made before `regelhet-behandelaar` came back lacks that
-role, its place in the ladder and the test account `behandelaar`; the steps to
-add them by hand are in `docs/src/content/docs/auth-and-roles.md`, under the
-roles of the RegelHet server.
+role, its place in the ladder and the test account `behandelaar`, and one made
+before `regelhet-gegevensbeheerder` lacks that role and its test account; the
+steps to add them by hand are in `docs/src/content/docs/auth-and-roles.md`,
+under the roles of the RegelHet server.
 
 The test password is read from the cluster:
 

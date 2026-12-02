@@ -206,7 +206,8 @@ The keys in requests and answers are those of the kern, as the PoC uses them (`v
 | `GET /api/backoffice/uitkomsten/{id}` | reader | What a submission of the executor gives under its own article, as for the citizen |
 | `POST /api/backoffice/voorvertoning` | handler | What a decision (`op`, `na`, `bevindingen`) on a submission of the executor would come to; with `?waarom=true` also why and its chain, read as for `waarom` (without it the preview costs a fraction of the memory and time, as why takes the decision again with the engine's whole trace); under `automatisch` what the system would then do itself; under `stil` the findings a policy leaves to the authority for this case, and under `mogelijk` every finding such a policy may leave, reached or not; records nothing |
 | `GET /api/backoffice/verzoeken` | reader | The requests the executor's policy made, each with the party, whether it is open, and the executor's receipt of the answer |
-| `POST /api/backoffice/vastleggingen` | handler | A fact the executor records: `cel`, `feit`, `velden`, `verwijst_naar` |
+| `POST /api/backoffice/vastleggingen` | handler | A fact the executor records: `cel`, `feit`, `velden`, `verwijst_naar`. A fact of [the executor's data](#the-executors-data) a data manager or an admin records instead, about no other record |
+| `GET /api/backoffice/gegevens` | data manager or admin | [The executor's data](#the-executors-data) as it stands now: per table with `edit` in the UI spec what keeping it says (`beheer`: `feit`, `sleutels`, `toevoegen`, `grondslag`), the table element (`tabel`) and the rows (`rijen`: `waarden`, `velden`, `stuk`, `op`, `eerder`). Without `edit` in the UI spec the route does not exist |
 | `GET /api/backoffice/vervolg` | reader | Every grant and how far the acts after it are (see [After a grant](#after-a-grant)), and whom it is for: the login field (`aanvrager`) and, where the UI spec fills a field from the name of the login, that name as the application recorded it (`naam`, else null) |
 | `POST /api/backoffice/toezendingen` | handler | A copy of the executor's decision `besluit` to the cell it concerns |
 | `POST /api/backoffice/besluiten` | decider | A decision on a submission of the executor: `op`, `na`, `bevindingen` |
@@ -265,7 +266,7 @@ Each layer has `elements`. An element has:
 |---|---|
 | `id`, `element` | names it; a letter and a table are called after it |
 | `builds_on` | the id of an element of another layer this one fills in. The server merges the two before anything else reads them: the fields and the outcomes by name (the keys of a field here go over the generic ones, a field of its own follows them), every other key this element does not give itself from the generic one (the pattern, the parts, the step). The generic element then drops out; one that nobody fills in stays as it is |
-| `role` | who sees it: a role that names whoever applies or objects (`aanvrager`, `belanghebbende`, `burger`, `indiener`) is the citizen's side, and so is the role of an element that fills in an element of such a role (`rol_generiek`), whatever the executor calls it; `beslisser` and `bestuursorgaan` are the decider's; `behandelaar` is for a handler and up; any other role, such as one that advises on an application, is for every employee, the reader included (`gedeeld/rollen.ts`) |
+| `role` | who sees it: a role that names whoever applies or objects (`aanvrager`, `belanghebbende`, `burger`, `indiener`) is the citizen's side, and so is the role of an element that fills in an element of such a role (`rol_generiek`), whatever the executor calls it; `beslisser` and `bestuursorgaan` are the decider's; `behandelaar` is for a handler and up; `gegevensbeheerder` keeps [the executor's data](#the-executors-data) with `edit`; any other role, such as one that advises on an application, is for every employee, the reader included (`gedeeld/rollen.ts`) |
 | `basis` | left to the register: the provisions the element rests on |
 | `fields` | the fields it shows, asks or fills, each by `name` (below) |
 | `adds` | parts it adds to the generic element, each with `part`, `place`, `fields` and `facts`. A part that names fields and facts is a table per field: its rows the list of records the submission holds there, each row with the records of those facts it comes from (below) |
@@ -290,6 +291,23 @@ Every other key of an element or a field is left to the register, so a register 
 ## A table from the chronicle
 
 `GET /api/backoffice/tabellen/{id}` gives, beside a submission of the executor, every table of the UI spec: per row its values and where it comes from (`herkomst`): the record that holds it, and per fact of the table the last record of it, in any cell's chronicle, that matches the row. A row matches a record on the keys of `match`, or without `match` on every key the row and the record share whose value is no list or record. A row that no record of a fact matches says so (`zonder_herkomst`). Of a record of another cell the table gives the cell, the fact, the record's id and the day, not what else the record holds. A table of a fact holds the records of that fact that belong to the submission: those that match a row of a list of records the submission holds on the keys they share, or else the submission itself; a fact that shares no key with the submission gives every record. `gedeeld/TabelUitKroniek.vue` shows a table with `nldd-table`, a column per key and a tag per record a row comes from; the application form shows a list of records the system filled as such a table, read-only and without sources. The tables come from `packages/regelhet/src/table.rs`.
+
+## The executor's data
+
+Some data the executor keeps itself, such as a register, a figure its policy works with, or the day something opens. An element of the role `gegevensbeheerder` with a `table` of the records of a fact may add `edit`, and the role `regelhet-gegevensbeheerder` then keeps that table in the panel Gegevens of the back office:
+
+```yaml
+- id: LEDEN
+  element: ledenregister
+  role: gegevensbeheerder
+  basis: {policy: [{article: '3'}]}
+  table:
+    rows: {fact: 'regeling_x#3#lid_ingeschreven'}
+    columns: [{name: lidnummer, label: Lidnummer}, {name: naam}]
+  edit: {latest_per: [lidnummer], add: true}
+```
+
+A row is the last record of the fact per value of the keys of `latest_per`, in the place where its keys first came in (`packages/regelhet/src/managed.rs`). To change a row the role records the fact anew with the same keys, and to add one (`add: true`) with keys of its own, through `POST /api/backoffice/vastleggingen` as any fact: with an idempotency key, `recorded_by`, and the checks of the fields. The record before stays in the executor's chronicle, which is only ever added to, so it holds the history of every row. `edit.fact` may be left out; given, it is the fact of the rows. `basis` says what the element rests on: an article of a regelwerk (`regulation`) under `law` or `policy`; one under `policy` without a regulation is of the regelwerk of the fact. The PoC refuses `edit` on an element of another role or without `table`, a table whose rows are no fact or another fact than `edit.fact`, `edit` without a key, and an unknown key in it (`ui_spec/gegevensbeheer.rs`). The server does not start when the executor does not record the fact, or a key is no field of it. A data manager records only such facts, and about no other record; a handler and a decider no longer do, so the work queue does not offer them. An admin may. The element stays a table as before. Without `edit` there is no panel, and the role reads and no more.
 
 ## What the server fills in an application
 

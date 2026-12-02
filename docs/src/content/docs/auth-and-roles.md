@@ -352,6 +352,7 @@ in the RegelHet server. The role names live in one place in the code,
 | `regelhet-behandelaar` | Also handle an application for the executor: record facts that are no decision, send copies of decisions, and preview a decision with why it comes out so. |
 | `regelhet-beslisser` | Also take decisions for the executor, and ask Vlam for a draft explanation of one. |
 | `regelhet-admin` | Also set the clock in test mode, and enter in the admin panel what an external party did. |
+| `regelhet-gegevensbeheerder` | Beside the ladder: read as a reader does, and keep the executor's own data that the UI spec gives the role `gegevensbeheerder` (`edit`), in the panel Gegevens. Handles no application and decides nothing. |
 
 The ladder applies to the executor, the one organization the server runs the
 process for ([the executor and the external parties](/components/regelhet#the-executor-and-the-external-parties)),
@@ -389,6 +390,22 @@ admin console:
 Deleting the realm and letting Keycloak import it again does the same, but it
 also removes every user and session in it.
 
+A data manager (`regelhet-gegevensbeheerder`) stands beside the ladder, not
+on it. It reads as a reader does, also without `regelhet-lezer`, and records
+only the facts of the executor's data that the UI spec gives the role
+`gegevensbeheerder` to keep (`edit`, see
+[the executor's data](/components/regelhet#the-executors-data)). A handler
+and a decider do not record those facts; an admin may. Without such an
+element in the UI spec the role reads and no more. A realm from before the
+role does not get it by itself either; in the Keycloak admin console:
+
+1. Under *Realm roles*, create `regelhet-gegevensbeheerder` and add
+   `regelhet-lezer` to it as an associated role.
+2. Give it to each user who keeps that data.
+3. With test accounts: create the user `gegevensbeheerder` (e-mail
+   `gegevensbeheerder@example.org`, verified), give it
+   `regelhet-gegevensbeheerder`, and set the test password as above.
+
 Which instance an account logs in at limits what its roles do there. On the
 instance for citizens a session keeps `regelhet-burger` and drops every
 ladder role, even when the token carries them. On the back office it
@@ -423,14 +440,15 @@ is kept with the channel `organisatie`.
 
 The realm is configured by hand; nothing in the repository changes it.
 
-1. **Create the roles**: `regelhet-toegang`, `regelhet-burger` and the
-   four ladder roles.
+1. **Create the roles**: `regelhet-toegang`, `regelhet-burger`, the
+   four ladder roles and `regelhet-gegevensbeheerder`.
 2. **Configure composite roles**:
    - `regelhet-burger` and `regelhet-lezer` each contain
      `regelhet-toegang`;
    - `regelhet-behandelaar` contains `regelhet-lezer`,
      `regelhet-beslisser` contains `regelhet-behandelaar`, and
-     `regelhet-admin` contains `regelhet-beslisser`.
+     `regelhet-admin` contains `regelhet-beslisser`;
+   - `regelhet-gegevensbeheerder` contains `regelhet-lezer`.
 3. **Create two clients**, one per instance: `regelhet` for citizens on
    `regelhet.regelrecht.rijks.app`, and `regelhet-backoffice` for
    employees on `regelhet-backoffice.regelrecht.rijks.app`. Each is
