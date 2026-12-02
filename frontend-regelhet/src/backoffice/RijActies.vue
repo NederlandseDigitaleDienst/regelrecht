@@ -8,14 +8,19 @@ import { computed } from 'vue';
 import type { Gegevensrij, Gegevenstabel } from '../gedeeld/types';
 import { magWijzigen, rijNaam } from './gegevensbeheer';
 
-const props = defineProps<{ tabel: Gegevenstabel; rij: Gegevensrij }>();
+const props = defineProps<{
+  tabel: Gegevenstabel;
+  rij: Gegevensrij;
+  /** A block in a plain table cell (Groepstabel.vue), not a cell of the design system. */
+  kaal?: boolean;
+}>();
 const emit = defineEmits<{ wijzig: []; bevestig: [] }>();
 const naam = computed(() => rijNaam(props.tabel, props.rij));
 const knop = computed(() => props.tabel.beheer.bevestigen?.knop ?? 'Bevestigen');
 </script>
 
 <template>
-  <nldd-cell data-acties>
+  <component :is="kaal ? 'div' : 'nldd-cell'" data-acties>
     <nldd-button
       v-if="rij.te_bevestigen"
       size="sm"
@@ -32,5 +37,5 @@ const knop = computed(() => props.tabel.beheer.bevestigen?.knop ?? 'Bevestigen')
       :accessible-label="`Wijzig ${naam}`"
       @click="emit('wijzig')"
     ></nldd-button>
-  </nldd-cell>
+  </component>
 </template>

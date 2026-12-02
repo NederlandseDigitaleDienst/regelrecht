@@ -565,6 +565,7 @@ mod tests {
                 .collect(),
             herkomst: Vec::new(),
             bij_indiening: BTreeMap::new(),
+            groep: None,
             elk: None,
             label: None,
             help: None,

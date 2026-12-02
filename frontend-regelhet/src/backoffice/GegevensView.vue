@@ -18,7 +18,9 @@
 // reads that chronicle (OpgezochtCel.vue). The table scrolls within itself
 // and no column breaks a word letter by letter (tabel.ts `KOLOM`); from
 // `ZOEKEN_VANAF` rows a search field above it keeps to the rows that hold
-// every word typed.
+// every word typed. With `group` on the table the rows stand per group in one
+// plain table, the columns of the group once on the left (Groepstabel.vue),
+// with "Toon meer" above a number of groups.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { foutTekst } from '../gedeeld/http';
@@ -32,6 +34,7 @@ import { backofficeApi } from './api';
 import { rijRegel } from './gegevensbeheer';
 import type { Gegevenskeuze } from './gegevensbeheer';
 import GegevenVastleggen from './GegevenVastleggen.vue';
+import Groepstabel from './Groepstabel.vue';
 import RijActies from './RijActies.vue';
 import RijStatus from './RijStatus.vue';
 import VoorstelBevestigen from './VoorstelBevestigen.vue';
@@ -199,7 +202,21 @@ async function klaar(tekst: string) {
             </nldd-text>
             <nldd-spacer size="8"></nldd-spacer>
           </template>
-          <nldd-table v-if="zichtbaar.length" :columns="breedtes" :accessible-label="titel(gekozen)" style="max-width: 100%; min-width: 0">
+          <!-- Per group of rows where the UI spec says so (`group`): one plain table. -->
+          <Groepstabel
+            v-if="zichtbaar.length && gekozen.tabel.groep"
+            :tabel="gekozen"
+            :groep="gekozen.tabel.groep"
+            :kolommen="kols"
+            :rijen="zichtbaar"
+            :titel="titel(gekozen)"
+            :cel-naam="celNaam"
+            :stuk-link="stukLink"
+            :eigen-link="eigenLink"
+            @wijzig="(r) => (keuze = { tabel: gekozen!, rij: r })"
+            @bevestig="(r) => (teBevestigen = { tabel: gekozen!, rij: r })"
+          />
+          <nldd-table v-else-if="zichtbaar.length" :columns="breedtes" :accessible-label="titel(gekozen)" style="max-width: 100%; min-width: 0">
             <nldd-table-row slot="header">
               <nldd-text-cell v-for="k in kols" :key="k.name" size="sm" :text="kop(k)"></nldd-text-cell>
               <nldd-text-cell size="sm" :text="voorstellen ? 'Stand' : 'Vastgelegd op'"></nldd-text-cell>

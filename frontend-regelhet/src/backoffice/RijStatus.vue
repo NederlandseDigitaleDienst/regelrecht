@@ -13,6 +13,8 @@ const props = defineProps<{
   rij: Gegevensrij;
   /** Where a record of the executor opens in the chronicle, if the account reads it. */
   link?: (stuk: string) => string | undefined;
+  /** A block in a plain table cell (Groepstabel.vue), not a cell of the design system. */
+  kaal?: boolean;
 }>();
 const bevestigd = computed(() => props.rij.bevestigd ?? null);
 const naar = computed(() => (bevestigd.value ? props.link?.(bevestigd.value.stuk) : undefined));
@@ -23,7 +25,7 @@ const tekst = computed(() => {
 </script>
 
 <template>
-  <nldd-cell data-status :data-bevestigd="bevestigd ? bevestigd.stuk : undefined">
+  <component :is="kaal ? 'div' : 'nldd-cell'" data-status :data-bevestigd="bevestigd ? bevestigd.stuk : undefined">
     <nldd-container gap="2">
       <nldd-text size="sm">
         <p>
@@ -33,5 +35,5 @@ const tekst = computed(() => {
       </nldd-text>
       <nldd-text v-if="bevestigd && rij.eerder" size="sm" color="secondary"><p>{{ rij.eerder }}× daarna gewijzigd</p></nldd-text>
     </nldd-container>
-  </nldd-cell>
+  </component>
 </template>

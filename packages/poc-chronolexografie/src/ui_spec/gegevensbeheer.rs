@@ -71,6 +71,10 @@
 //! a row without a proposal and `change: true` changes a confirmed row;
 //! without `confirm_from` a row is always changed, unless `change: false`.
 //!
+//! The table of such an element may show its rows per group (`group` under
+//! `table`, [`super::TableGroup`]): the entity once on the left, its rows
+//! beside it.
+//!
 //! Refused: `edit` on an element of another role or without `table`; a
 //! table whose rows are no fact, another fact than `edit.fact`, or a row per
 //! item of a list (`each`); no key in `latest_per` or a key twice; a field
@@ -681,6 +685,74 @@ mod tests {
         for s in refused {
             let fout = lees(&s).unwrap_err();
             assert!(fout.contains("'L'"), "{s}: {fout}");
+        }
+    }
+
+    /// An element that keeps `FEIT` with the columns lid, naam, lijst and gebied,
+    /// and `rest` beside them under `table`.
+    fn gegroepeerd(rest: &str, edit: &str) -> String {
+        spec(&format!(
+            "{{id: L, role: gegevensbeheerder, table: {{rows: {{fact: '{FEIT}'}}, \
+              columns: [{{name: lid}}, {{name: naam}}, {{name: lijst}}, {{name: gebied}}]{rest}}}{edit}}}"
+        ))
+    }
+    const EDIT: &str = ", edit: {latest_per: [lijst]}";
+
+    #[test]
+    fn a_kept_table_groups_its_rows_with_the_group_columns_once() {
+        let s = lees(&gegroepeerd(
+            ", group: {by: [lid], columns: [lid, naam], first: {lid: 7}, page: 25}",
+            EDIT,
+        ))
+        .unwrap();
+        let g = s.tabellen[0].groep.as_ref().unwrap();
+        assert_eq!(g.by, ["lid"]);
+        assert_eq!(g.columns, ["lid", "naam"]);
+        assert_eq!(g.page, Some(25));
+        // The screen gets it as the UI spec writes it, a number as a number.
+        let json = serde_json::to_value(&s.tabellen[0]).unwrap();
+        assert_eq!(
+            json["groep"],
+            serde_json::json!({"by": ["lid"], "columns": ["lid", "naam"], "first": {"lid": 7}, "page": 25})
+        );
+        // Without more the group shows the columns it groups on; without `group` nothing changes.
+        let s = lees(&gegroepeerd(", group: {by: [lid]}", EDIT)).unwrap();
+        let json = serde_json::to_value(&s.tabellen[0]).unwrap();
+        assert_eq!(json["groep"], serde_json::json!({"by": ["lid"]}));
+        let s = lees(&gegroepeerd("", EDIT)).unwrap();
+        assert!(
+            serde_json::to_value(&s.tabellen[0])
+                .unwrap()
+                .get("groep")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_group_that_cannot_be_is_refused() {
+        let refused = [
+            // No field, an empty one, one twice.
+            gegroepeerd(", group: {by: []}", EDIT),
+            gegroepeerd(", group: {columns: [lid]}", EDIT),
+            gegroepeerd(", group: {by: ['']}", EDIT),
+            gegroepeerd(", group: {by: [lid, lid]}", EDIT),
+            // A group column that is no column, or twice; every column in the group.
+            gegroepeerd(", group: {by: [lid], columns: [lid, plaats]}", EDIT),
+            gegroepeerd(", group: {by: [plaats]}", EDIT),
+            gegroepeerd(", group: {by: [lid], columns: [lid, lid]}", EDIT),
+            gegroepeerd(
+                ", group: {by: [lid], columns: [lid, naam, lijst, gebied]}",
+                EDIT,
+            ),
+            // A first group on another field, no group at a time, an unknown key.
+            gegroepeerd(", group: {by: [lid], first: {naam: A}}", EDIT),
+            gegroepeerd(", group: {by: [lid], page: 0}", EDIT),
+            gegroepeerd(", group: {by: [lid], order: naam}", EDIT),
+            // A table nobody keeps.
+            gegroepeerd(", group: {by: [lid]}", ""),
+        ];
+        for s in refused {
+            assert!(lees(&s).is_err(), "{s}");
         }
     }
 

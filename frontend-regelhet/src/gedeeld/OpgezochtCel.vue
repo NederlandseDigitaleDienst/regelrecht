@@ -4,7 +4,11 @@
 // the record it comes from: the cell that recorded it, the fact and the day
 // ("Uit Telbureau, uitslag vastgesteld, 5 januari 2026"). Where the reader
 // may open that record, the line links to it in the chronicle (`link`). A row
-// no record matched leaves the cell empty.
+// no record matched leaves the cell empty. With `compact`, for a cell of a
+// plain table (Groepstabel.vue), it is a block and not a cell of the design
+// system, and the line under the value stays on one line: what does not fit
+// is cut off with an ellipsis and reads in full on hover. That line takes its
+// width from the cell and never makes the column wider.
 import { computed } from 'vue';
 import { opgezochtTekst } from './tabel';
 import type { Tabelbron } from './types';
@@ -18,14 +22,27 @@ const props = withDefaults(
     celNaam?: (cel: string) => string;
     /** Where the record opens in the chronicle, for a reader who may read it. */
     link?: string;
+    /** A block in a plain table cell, with where the value comes from on one line. */
+    compact?: boolean;
   }>(),
-  { bron: undefined, celNaam: (c: string) => c, link: undefined },
+  { bron: undefined, celNaam: (c: string) => c, link: undefined, compact: false },
 );
 const herkomst = computed(() => (props.bron ? opgezochtTekst(props.bron, props.celNaam) : ''));
 </script>
 
 <template>
-  <nldd-cell data-opgezocht :data-stuk="bron?.stuk">
+  <div v-if="compact" class="opgezocht" data-opgezocht :data-stuk="bron?.stuk">
+    <nldd-text size="sm"><p>{{ tekst }}</p></nldd-text>
+    <div v-if="bron" class="opgezocht-herkomst" :title="herkomst">
+      <nldd-text size="sm" color="secondary">
+        <p>
+          <nldd-link v-if="link"><a :href="link" title="Open deze vastlegging in de kroniek">{{ herkomst }}</a></nldd-link>
+          <template v-else>{{ herkomst }}</template>
+        </p>
+      </nldd-text>
+    </div>
+  </div>
+  <nldd-cell v-else data-opgezocht :data-stuk="bron?.stuk">
     <nldd-container gap="2">
       <nldd-text size="sm"><p>{{ tekst }}</p></nldd-text>
       <nldd-text v-if="bron" size="sm" color="secondary">
@@ -37,3 +54,26 @@ const herkomst = computed(() => (props.bron ? opgezochtTekst(props.bron, props.c
     </nldd-container>
   </nldd-cell>
 </template>
+
+<style scoped>
+/* Wide enough to read where the value comes from, whatever the value is. */
+.opgezocht {
+  min-width: 12rem;
+}
+/*
+ * One line, cut off where the cell ends. `width: 0` with `min-width: 100%`
+ * keeps the line out of the width of the column: the column is as wide as its
+ * values and heading ask, and this line fills that width and no more.
+ */
+.opgezocht-herkomst {
+  width: 0;
+  min-width: 100%;
+  overflow: hidden;
+}
+.opgezocht-herkomst p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

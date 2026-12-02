@@ -541,6 +541,7 @@ mod tests {
                 on: vec!["wijk".into()],
             }],
             bij_indiening: BTreeMap::new(),
+            groep: None,
             label: None,
             help: None,
         }

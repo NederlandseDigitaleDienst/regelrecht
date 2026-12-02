@@ -3498,6 +3498,7 @@ pub(crate) mod tests {
             elk: Some("lijst".into()),
             herkomst: Vec::new(),
             bij_indiening: BTreeMap::new(),
+            groep: None,
             label: None,
             help: None,
         });

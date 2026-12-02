@@ -522,8 +522,105 @@ struct TableOf {
     columns: Vec<TableColumn>,
     #[serde(default)]
     provenance: Vec<TableProvenance>,
+    group: Option<TableGroup>,
     label: Option<String>,
     help: Option<String>,
+}
+
+/// A table of the executor's data shown per group of rows (`group` under
+/// `table`, on an element with `edit`): the rows that hold the same values
+/// on `by` stand together, with the columns of `columns` once per group, on
+/// the left, and the other columns per row beside them.
+///
+/// ```yaml
+/// table:
+///   rows: {fact: 'regeling_x#4#koppeling_vastgelegd'}
+///   columns: [{name: lid}, {name: naam}, {name: lijst}, {name: gebied}]
+///   group: {by: [lid], columns: [lid, naam], first: {lid: 'L-1'}, page: 50}
+/// ```
+///
+/// Without `columns` the group shows the columns named under `by`. `first`
+/// puts the group with those values on top; `page` is how many groups show
+/// before "Toon meer" (50 without it).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct TableGroup {
+    /// The fields of a row that make its group.
+    pub by: Vec<String>,
+    /// The columns shown once per group; those of `by` without it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<String>,
+    /// The group that comes first: per field of `by` its value.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub first: BTreeMap<String, Scalar>,
+    /// How many groups show before the screen asks to show more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<u32>,
+}
+
+/// A plain value in the UI spec: a text, a whole number or yes/no.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(untagged)]
+pub enum Scalar {
+    Bool(bool),
+    Number(i64),
+    Text(String),
+}
+
+impl TableGroup {
+    /// Why this grouping cannot be read as one for the table `naam` with
+    /// `kolommen`, if so.
+    fn controleer(&self, naam: &str, kolommen: &[TableColumn]) -> Result<(), String> {
+        let leeg = |v: &[String]| v.iter().any(|s| s.trim().is_empty());
+        let dubbel = |v: &[String]| {
+            let mut gezien = std::collections::BTreeSet::new();
+            v.iter().any(|s| !gezien.insert(s))
+        };
+        if self.by.is_empty() || leeg(&self.by) || dubbel(&self.by) {
+            return Err(format!(
+                "the UI spec: the table '{naam}' groups its rows (`group`) on no field, an \
+                 empty one or one twice (`by`)"
+            ));
+        }
+        if leeg(&self.columns) || dubbel(&self.columns) {
+            return Err(format!(
+                "the UI spec: the table '{naam}' names an empty column or one twice under \
+                 `group.columns`"
+            ));
+        }
+        let links = if self.columns.is_empty() {
+            &self.by
+        } else {
+            &self.columns
+        };
+        if let Some(k) = links
+            .iter()
+            .find(|k| !kolommen.iter().any(|c| &c.name == *k))
+        {
+            return Err(format!(
+                "the UI spec: the table '{naam}' shows '{k}' once per group (`group`), which \
+                 is no column of it (`columns`)"
+            ));
+        }
+        if links.len() == kolommen.len() {
+            return Err(format!(
+                "the UI spec: the table '{naam}' puts every column in the group (`group`); \
+                 leave at least one column for the rows"
+            ));
+        }
+        if let Some(k) = self.first.keys().find(|k| !self.by.contains(k)) {
+            return Err(format!(
+                "the UI spec: the table '{naam}' puts a group first on '{k}' (`group.first`), \
+                 which is no field it groups on (`by`)"
+            ));
+        }
+        if self.page == Some(0) {
+            return Err(format!(
+                "the UI spec: the table '{naam}' shows no group at a time (`group.page: 0`)"
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// A column of a table element: the key in a row, its heading, and whether
@@ -987,6 +1084,10 @@ pub struct Tabel {
     /// submission it names (`rows.submission`), key of a row to field.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub bij_indiening: BTreeMap<String, String>,
+    /// The rows stand per group, in the panel that keeps them (`group`,
+    /// [`TableGroup`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub groep: Option<TableGroup>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1309,6 +1410,16 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         .map(tabellen)
         .transpose()?
         .unwrap_or_default();
+    if let Some(t) = tabellen
+        .iter()
+        .find(|t| t.groep.is_some() && !gegevensbeheer.iter().any(|b| b.tabel == t.naam))
+    {
+        return Err(format!(
+            "the UI spec: the table '{}' groups its rows (`group`), which only a table of the \
+             executor's data does (`edit`)",
+            t.naam
+        ));
+    }
     let weergavenaam = register
         .elements
         .as_deref()
@@ -2162,6 +2273,9 @@ fn tabellen(elements: &[Element]) -> Result<Vec<Tabel>, String> {
             ));
         }
         opzoeken::in_tabel(&naam, &table.columns, rows.fact.is_some())?;
+        if let Some(groep) = &table.group {
+            groep.controleer(&naam, &table.columns)?;
+        }
         uit.push(Tabel {
             naam,
             element: element.element.clone(),
@@ -2174,6 +2288,7 @@ fn tabellen(elements: &[Element]) -> Result<Vec<Tabel>, String> {
             elk: rows.each.clone(),
             herkomst: table.provenance.clone(),
             bij_indiening: rows.submission.clone(),
+            groep: table.group.clone(),
             label: table.label.clone(),
             help: table.help.clone(),
         });
@@ -2201,6 +2316,7 @@ fn afgeleid(element: &Element, i: usize) -> Vec<Tabel> {
         elk: None,
         herkomst: Vec::new(),
         bij_indiening: BTreeMap::new(),
+        groep: None,
         label: None,
         help: None,
     };

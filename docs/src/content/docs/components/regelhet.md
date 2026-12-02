@@ -396,6 +396,30 @@ Beside confirming, `add: true` adds a row without a proposal and `change: true` 
 
 The PoC refuses a `confirm_from` whose `records` is no fact or the fact of the rows, that names another fact or key than `edit`, without `fields`, with a key that is not among `fields`, with a field that is also `derived`, with an empty name, or with an unknown key. The server does not start when the executor records neither fact, a name under `fields` or `document` is no field of its fact, or a record of the fact kept may not refer to another record: a fact without effects does so only in a regelwerk on schema v0.8.17 or later.
 
+### Rows per group
+
+Rows often belong together, such as the lists of one member. `group` under `table` of an element with `edit` shows them per group: the columns of the group once, on the left, and the rows of the group beside them.
+
+```yaml
+table:
+  rows: {fact: 'regeling_x#4#koppeling_voorgesteld'}
+  columns:
+    - {name: lid, label: Lidnummer}
+    - {name: naam_register, label: Naam, lookup: {fact: 'register_x#2#lid_ingeschreven', match: {lidnummer: lid}, value: naam}}
+    - {name: lijst, label: Lijst}
+    - {name: gebied, label: Gebied}
+  group: {by: [lid], columns: [lid, naam_register], first: {lid: 'L-1'}, page: 50}
+```
+
+| key | what it does |
+|---|---|
+| `by` | The fields of a row that make its group: rows equal on all of them stand together |
+| `columns` | The columns shown once per group; those of `by` without it. Each is a column of the table, and at least one column stays for the rows. A looked-up column takes its value from the first row of the group |
+| `first` | The group that comes first, as `{<field of by>: <value>}` |
+| `page` | How many groups show before "Toon meer"; 50 without it |
+
+The order is fixed: the `first` group, then the groups that hold a proposal to confirm, then the rest, each in the order the rows first came into the chronicle; within a group the proposals to confirm, then the rows kept. The server gives the rows as before (`tabel.groep` carries the keys); the panel groups them. The PoC refuses `group` on a table without `edit`, without `by`, with a name empty or twice, with a group column that is no column, with every column in the group, with a `first` on another field than `by`, with `page: 0`, or with an unknown key.
+
 ## What the server fills in an application
 
 The UI spec decides how the value of each field of the application comes about. A field without `fill` is the citizen's to fill in. For a field with `fill: {by: system}` the server makes the value itself when the application comes in, inside the step that records it, so the value belongs to the same day and the same chronicles as the record (`kern::systeemvelden`):

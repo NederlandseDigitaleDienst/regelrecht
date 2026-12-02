@@ -411,8 +411,22 @@ export interface Tabel {
   /** With `feit`: the field of the fact whose list makes a row per item (`rows.each`). */
   elk?: string;
   herkomst?: { fact: string; match: string[] }[];
+  /** A table of the executor's data shown per group of rows (`group`): the rows equal on `by` stand together, `columns` once per group. */
+  groep?: Tabelgroep;
   label?: string;
   help?: string;
+}
+
+/** How a table of the executor's data groups its rows (`group` under `table`, `ui_spec::TableGroup`). */
+export interface Tabelgroep {
+  /** The fields of a row that make its group. */
+  by: string[];
+  /** The columns shown once per group, on the left; those of `by` without it. */
+  columns?: string[];
+  /** The group that comes first: per field of `by` its value. */
+  first?: Record<string, string | number | boolean>;
+  /** How many groups show before "Toon meer"; 50 without it. */
+  page?: number;
 }
 
 /** One record a row of a table comes from: which cell, what it records, which record, on which day. */

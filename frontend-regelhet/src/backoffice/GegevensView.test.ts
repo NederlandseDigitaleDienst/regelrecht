@@ -160,6 +160,22 @@ describe('the panel Gegevens', () => {
     expect(knop(w, 'Toevoegen')).toBeUndefined();
   });
 
+  it('shows the rows per group in one plain table where the UI spec groups them, with the same form to change a row', async () => {
+    const t = tabel(true);
+    t.tabel.groep = { by: ['lidnummer'] };
+    stand.tabel = t;
+    const w = await toon();
+    expect(w.find('nldd-table').exists()).toBe(false);
+    expect(w.findAll('[data-groepstabel] table')).toHaveLength(1);
+    expect(w.find('th[scope="rowgroup"]').text()).toBe('L-1');
+    await knop(w, 'Wijzigen')!.trigger('click');
+    await flushPromises();
+    expect(formulier(w).props('waarden')).toEqual({ naam: 'Anna Voorbeeld' });
+    // Without `group` the table is what it was.
+    stand.tabel = tabel(true);
+    expect((await toon()).find('[data-groepstabel]').exists()).toBe(false);
+  });
+
   describe('with values from other records', () => {
     // A link between a person and a team: the person's name comes from the
     // register of another cell, the team's place from the executor's own record.
