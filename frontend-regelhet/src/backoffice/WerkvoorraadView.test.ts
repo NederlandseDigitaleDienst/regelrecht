@@ -238,7 +238,7 @@ describe('the work queue', () => {
   });
 
   it('gives a decider a list Te beslissen of what was put before them, marking the sample there alone', async () => {
-    const recht = { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true };
+    const recht = { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true };
     const b = { ...aanvraag, id: 'b2', recorded_on: '2026-10-14' };
     const c = { ...aanvraag, id: 'c2', recorded_on: '2026-10-15' };
     werk.value = [{ stuk: aanvraag }, { stuk: b }, { stuk: c }];
@@ -266,7 +266,7 @@ describe('the work queue', () => {
       const alle = await toon([{ ...recht, beslissen: true }], 'alle');
       expect(rijenVan(alle, 'Alle aanvragen').map((r) => r.find('nldd-badge').exists())).toEqual([false, false, false]);
       // A reader has no list Te beslissen, not even by its address.
-      const lezer = await toon([{ ...recht, beslissen: false }], 'te-beslissen');
+      const lezer = await toon([{ ...recht, behandelen: false, beslissen: false }], 'te-beslissen');
       expect(lijsten(lezer)).toEqual(['Te doen 3', 'Na toekenning 1', 'Alle aanvragen 3']);
       expect(lezer.find('nldd-list[accessible-label="Te beslissen"]').exists()).toBe(false);
     } finally {
