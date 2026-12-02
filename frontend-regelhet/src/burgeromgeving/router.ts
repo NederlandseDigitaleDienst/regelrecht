@@ -1,6 +1,7 @@
 // The routes of the citizen's entry: the screen to get in and the citizen's
 // screens of src/burger/, nothing of the back office. What getting in means
 // is the transport's (vervoer.ts).
+import { reloadOnStaleBundle } from '@regelrecht/frontend-shared/reloadOnStaleBundle';
 import { createRouter } from 'vue-router';
 import type { RouteLocationNormalized, RouteLocationRaw } from 'vue-router';
 import { burgerRoutes } from '../burger/routes';
@@ -32,5 +33,7 @@ export function maakBurgerRouter(vervoer: Vervoer) {
     ],
   });
   router.beforeEach(async (to) => omleiding(to, await vervoer.toegang()));
+  // A screen whose script a new build replaced loads the page anew.
+  reloadOnStaleBundle(router);
   return router;
 }
