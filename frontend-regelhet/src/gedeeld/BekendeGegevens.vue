@@ -7,7 +7,11 @@
 // "Aanpassen" that opens it as an input; a set the UI spec has changed
 // together (`edit_with`) stands together with one button for all of it. A
 // known value that is a list of rows shows as a table under its list. The
-// message of a check (`check`) on a known field stands under its list.
+// message of a check (`check`) on a known field stands under its list. In a
+// row the value and the button are cells of their own with a fixed room
+// between them; a long value breaks within its own cell and the button keeps
+// its width. A yes or a no reads in the words of the UI spec for the field
+// (`when_true`, `when_false`), or else as "Ja" or "Nee".
 import { computed } from 'vue';
 import { bekendeLijsten, meldingVariant } from './formulier';
 import type { Controlemelding, Formulierveld } from './formulier';
@@ -39,7 +43,13 @@ const alsTabel = (v: Formulierveld) => alsRijen(v.systeem?.waarde);
 const tabelVan = (v: Formulierveld): Tabel =>
   props.tabellen.find((t) => t.veld === v.veld.naam) ?? { naam: v.veld.naam, kolommen: [] };
 /** What a filled field holds, in words. */
-const bekend = (v: Formulierveld) => (v.systeem?.waarde == null ? '' : waardeTekst(v.systeem.waarde));
+const bekend = (v: Formulierveld) => {
+  const w = v.systeem?.waarde;
+  if (w == null) return '';
+  // A yes or a no in the words of the UI spec for this field, or else with a capital, as a recorded submission shows it.
+  if (typeof w === 'boolean') return (w ? v.ja : v.nee) ?? (w ? 'Ja' : 'Nee');
+  return waardeTekst(w);
+};
 /** The line under a field: what the UI spec says, the article it rests on, and who filled it. */
 const onder = (v: Formulierveld) =>
   [v.help, props.artikelen && v.veld.basis ? `Volgens ${v.veld.basis}.` : '', v.systeem?.herkomst]
@@ -50,6 +60,14 @@ const welke = (namen: string[]) =>
   namen
     .map((n) => props.velden.find((v) => v.veld.naam === n)?.label ?? n)
     .join(', ');
+/** Whether the field `naam` is one of a set that one button of `velden` changes together (`edit_with`). */
+const inSet = (velden: { aanpassen?: string[] }[], naam: string) => velden.some((x) => x.aanpassen && x.aanpassen.length > 1 && x.aanpassen.includes(naam));
+/** The room between a value and the button beside it, a spacing step of the design system (`nldd-spacer-cell`). */
+const TUSSEN = '12';
+/** The value: it may shrink under its longest word, so a long address breaks in its own room and does not push the button out. */
+const WAARDE = { minWidth: '8ch', flex: '0 1 auto' };
+/** The button: never narrower than itself. */
+const KNOP = { flex: 'none' };
 function aanpassen(namen: string[]) {
   for (const n of namen) emit('bewerk', n);
 }
@@ -73,12 +91,14 @@ function aanpassen(namen: string[]) {
         <!-- The label and help come from the UI spec, so a web address in them is a link; the value beside them is text. -->
         <TekstCel :text="r.veld.label" :supporting-text="onder(r.veld)" webadressen />
         <nldd-spacer-cell size="16"></nldd-spacer-cell>
-        <TekstCel :text="bekend(r.veld)" width="fit-content" horizontal-alignment="right" />
-        <nldd-cell v-if="r.aanpassen" width="fit-content">
+        <!-- The value may give way and break within its own room; the button beside it keeps its width. -->
+        <TekstCel :text="bekend(r.veld)" width="fit-content" horizontal-alignment="right" data-waarde :style="WAARDE" />
+        <nldd-spacer-cell v-if="r.aanpassen || inSet(l.velden, r.veld.veld.naam)" :size="TUSSEN" data-tussen></nldd-spacer-cell>
+        <nldd-cell v-if="r.aanpassen" width="fit-content" data-knop :style="KNOP">
           <nldd-button size="sm" appearance="secondary" text="Aanpassen" :accessible-label="`${welke(r.aanpassen)} aanpassen`" @click="aanpassen(r.aanpassen)"></nldd-button>
         </nldd-cell>
         <!-- A row of a set changed together keeps the button's room, so the values stay in line. -->
-        <nldd-cell v-else-if="l.velden.some((x) => x.aanpassen && x.aanpassen.length > 1 && x.aanpassen.includes(r.veld.veld.naam))" width="fit-content"></nldd-cell>
+        <nldd-cell v-else-if="inSet(l.velden, r.veld.veld.naam)" width="fit-content" data-knop :style="KNOP"></nldd-cell>
       </nldd-list-item>
     </nldd-list>
     <template v-for="r in l.velden.filter((x) => alsTabel(x.veld))" :key="r.veld.veld.naam">
