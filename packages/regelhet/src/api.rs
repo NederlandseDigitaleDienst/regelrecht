@@ -58,7 +58,7 @@
 //!
 //! The citizen's routes are offered a second time, under `/fsc4b`, to apps
 //! of the FSC voor Burgers channel ([`crate::fsc4b`]), when that channel is
-//! configured; the handlers below serve both.
+//! configured; the handlers of [`citizen`] serve both.
 //!
 //! Which groups exist follows from the instance's surface
 //! ([`crate::surface::Surface`]): an instance for citizens registers the
@@ -429,8 +429,6 @@ async fn perform(
     Ok(answer)
 }
 
-/// A citizen submits for themself: the login field is theirs, and a
-/// reference goes to a record of their own dossier.
 /// What the system would fill in a submission under `artikel` of this
 /// citizen today, on what the form holds now (`velden`): the form asks it
 /// again when the applicant fills a field a source reads, such as the year
