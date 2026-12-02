@@ -8,7 +8,6 @@ kaart.
 
 Dit is geen geldend recht en geen advies. De verordening en de beleidsregels van Groningen zijn
 echt (dossier `dossiers/iit-groningen`). De rest is een eigen keuze in de modellering:
-- de Participatiewet is een uittreksel per 2026-01-01;
 - het uitvoeringsbeleid en de cel zijn fictief;
 - de testprofielen zijn verzonnen.
 
@@ -101,10 +100,8 @@ packages/regelhet/iit-groningen/leg-testprofiel-vast.sh 999990044
 | [bron.yaml](bron.yaml) | het manifest: welke regelwerken en cellen meedraaien |
 | [casussen/individuele_inkomenstoeslag.yaml](casussen/individuele_inkomenstoeslag.yaml) | de casus: cel, beslissend artikel, uitkomst, testklok |
 | [ui_spec.yaml](ui_spec.yaml) | hoe de schermen de velden tonen |
-| `corpus/regulation/nl/wet/participatiewet/` | uittreksel artikel 8, 21, 34 en 36 per 2026-01-01, met artikel 36 als aanvraag en besluit |
 | `corpus/regulation/nl/uitvoeringsbeleid/beleid_iit_gemeente_groningen/` | fictief: welke gegevens de behandelaar vastlegt (art. 1), de 48 maanden en de normen per half jaar (art. 2), en hoe het college de verordening en de beleidsregels toepast (art. 3) |
 | `corpus/cells/gemeente_groningen/` | de cel, met twee reducties: de vastgelegde gegevens, en de besluiten voor de twaalf maanden van lid 3 |
-| `corpus/regulation/nl/{gemeentelijke_verordening,beleidsregel}/groningen/` | symbolische links naar de versies in het corpus. Het manifest kent alleen mappen, en de mappen in het corpus bevatten ook `.enrichment-result.yaml`, dat de lader als regelwerk probeert te lezen. |
 
 ## Bekende beperkingen
 

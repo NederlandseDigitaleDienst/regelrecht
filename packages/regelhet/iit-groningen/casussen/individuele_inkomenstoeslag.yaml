@@ -3,8 +3,8 @@
 # gemeente Groningen (artikel 36 van de Participatiewet), met de verordening
 # en de beleidsregels van Groningen en de Awb-keten van aanvraag, bezwaar en
 # beroep. De verordening en de beleidsregels staan in het corpus van fieldlab
-# (dossier iit-groningen); de Participatiewet is een uittreksel per
-# 2026-01-01 in deze map, het uitvoeringsbeleid en de cel zijn fictief.
+# (dossier iit-groningen), net als de Participatiewet; het uitvoeringsbeleid
+# en de cel zijn fictief.
 #
 # Draaien, naast de parkeerkaart:
 #   REGELHET_MANIFEST=packages/regelhet/iit-groningen/bron.yaml \

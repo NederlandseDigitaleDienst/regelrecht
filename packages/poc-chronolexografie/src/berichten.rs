@@ -146,18 +146,6 @@ struct Verzending {
     velden: BTreeMap<String, serde_yaml_ng::Value>,
 }
 
-/// The fields the fact of sending must hold: what the message is, what it
-/// belongs to, how and when it went, and its frozen content.
-pub const VERZENDVELDEN: [&str; 7] = [
-    "berichtsoort",
-    "vastlegging",
-    "kanaal",
-    "verzonden_op",
-    "inhoud",
-    "hash",
-    "vervangt",
-];
-
 /// One template, bound to one record.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
