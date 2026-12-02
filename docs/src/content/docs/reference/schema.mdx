@@ -78,7 +78,7 @@ This table is the single source of truth for which schema version introduced whi
 
 Multi-organization execution ([RFC-009](/rfcs/rfc-009)) reuses `competent_authority` (v0.2.0) and adds no schema construct of its own. Absent and unknown values ([RFC-036](/rfcs/rfc-036)) add one construct, the `nullable` flag of v0.5.8, and otherwise fix what the engine does with existing constructs over a missing value; v0.5.8 also corrects the wording of `required`, whose text said "defaults to false" while the engine has always read an absent flag as required.
 
-The annotation schema (`annotation-schema.json`) versions independently of the law schema: it is republished only when it changes. It was introduced at `schema/v0.5.2/` and last republished at `schema/v0.5.3/`, which is the version the validators embed.
+The annotation schema (`annotation-schema.json`) has a version line of its own under `schema/annotation/`, numbered v1, v2 and so on, like the trace schema under `schema/trace/`. The validators embed `schema/annotation/v1/`. Before that it lived inside a law-schema directory: introduced at `schema/v0.5.2/` and republished at `schema/v0.5.3/`, both of which stay as released. v1 is v0.5.3 with one addition: a `creator` object may carry an `id`, the stable identifier of the author, which the editor writes for a signed-in user. A file valid under v0.5.3 is valid under v1 unchanged.
 
 ## Validation
 

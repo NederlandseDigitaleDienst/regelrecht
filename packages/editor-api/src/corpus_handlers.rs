@@ -2695,7 +2695,7 @@ pub async fn save_scenario(
 /// Schema the produced notes document is validated against before it is
 /// written. Must match the version embedded in `regelrecht-corpus`'
 /// annotation validator (kept in lockstep with the engine's resolver).
-const ANNOTATION_SCHEMA_URL: &str = "https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/v0.5.3/annotation-schema.json";
+const ANNOTATION_SCHEMA_URL: &str = "https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/annotation/v1/annotation-schema.json";
 
 /// The notes document for a law without notes: valid against the
 /// annotation schema, with an empty `annotations` list. Served instead of a

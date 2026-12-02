@@ -1,7 +1,7 @@
 ---
 # Stand-off notes on the Healthcare Allowance Act (Wet op de zorgtoeslag).
 # Format: RFC-005. Infrastructure: RFC-018. Validated by `just validate-annotations`.
-$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.2/schema/v0.5.2/annotation-schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/annotation/v1/annotation-schema.json
 annotations:
   # Linking note: connects the text granting the allowance to the
   # machine_readable element that computes its amount. This makes the

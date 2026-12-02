@@ -136,6 +136,35 @@ async fn writes_a_note_to_the_traject_local_sidecar() {
 }
 
 #[tokio::test]
+async fn a_note_with_the_signed_in_creator_is_saved() {
+    // The editor records a signed-in author as `{ id, name }`, with `id` the
+    // identity provider's subject. The schema has to accept that shape, or
+    // every signed-in save is refused as invalid.
+    let db = TestDb::new().await;
+    let state = empty_state(db.pool.clone());
+    let account = seed_account_record(&db.pool, "alice@test.local", TEST_NAME).await;
+
+    let corpus = tempfile::tempdir().unwrap();
+    write_law(corpus.path());
+    let traject_id = local_traject(&db.pool, account.id, corpus.path()).await;
+
+    let mut signed = note(LAW_ID, "zorgtoeslag");
+    signed["creator"] = serde_json::json!({ "id": account.person_sub, "name": TEST_NAME });
+    let body = serde_json::to_string(&[signed]).unwrap();
+    let Json(SaveResponse { no_change, .. }) = save_notes(state, &account, traject_id, body)
+        .await
+        .expect("a note with a creator id must save");
+    assert!(!no_change);
+
+    let written = std::fs::read_to_string(sidecar_path(corpus.path())).unwrap();
+    let doc: serde_json::Value = serde_yaml_ng::from_str(&written).unwrap();
+    assert_eq!(
+        doc["annotations"][0]["creator"]["id"],
+        account.person_sub.as_str()
+    );
+}
+
+#[tokio::test]
 async fn a_non_member_is_403() {
     // Since #695 the traject rides in the URL, so "no access" means: the
     // caller names a traject they are not a member of. The per-request

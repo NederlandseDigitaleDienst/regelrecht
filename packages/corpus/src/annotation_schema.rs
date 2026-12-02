@@ -8,7 +8,7 @@
 //! stays a warning in `validate-annotations` per RFC-018 §8.
 //!
 //! NOTE: this is a *second* embedded copy of
-//! `schema/v0.5.3/annotation-schema.json`. The `validate-annotations`
+//! `schema/annotation/v1/annotation-schema.json`. The `validate-annotations`
 //! engine binary embeds the same file independently (it does not call this
 //! module), so editor-api need not depend on the engine crate. The JSON
 //! file is the single source of truth; the duplication is a known drift
@@ -21,8 +21,9 @@ use std::sync::LazyLock;
 use jsonschema::Validator;
 
 /// The note schema, embedded at build time. Path is relative to this
-/// source file: `packages/corpus/src/` → repo `schema/v0.5.3/`.
-const ANNOTATION_SCHEMA: &str = include_str!("../../../schema/v0.5.3/annotation-schema.json");
+/// source file: `packages/corpus/src/` → repo `schema/annotation/v1/`.
+const ANNOTATION_SCHEMA: &str =
+    include_str!("../../../schema/annotation/v1/annotation-schema.json");
 
 /// Compiled once on first use. The embedded schema not compiling is a
 /// build/release fault, not a per-request one, but the workspace bans
@@ -36,7 +37,7 @@ static VALIDATOR: LazyLock<Result<Validator, String>> = LazyLock::new(|| {
 });
 
 /// Parse a note file's YAML and validate it against
-/// `schema/v0.5.3/annotation-schema.json`, returning the parsed document on
+/// `schema/annotation/v1/annotation-schema.json`, returning the parsed document on
 /// success.
 ///
 /// On failure returns a list of error strings (a YAML parse error, or the
@@ -403,7 +404,7 @@ pub fn first_note_not_targeting_law(
 mod tests {
     use super::*;
 
-    const SCHEMA_URL: &str = "https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/v0.5.3/annotation-schema.json";
+    const SCHEMA_URL: &str = "https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/annotation/v1/annotation-schema.json";
 
     #[test]
     fn schema_compiles() {
@@ -434,6 +435,52 @@ annotations:
 "#
         );
         assert!(parse_and_validate_annotation_yaml(&yaml).is_ok());
+    }
+
+    /// A note as the editor's `NoteCreator.vue` builds it for a signed-in
+    /// user: the creator as `{ id, name }`, and a body that combines a
+    /// comment, an ambiguity tag and a link.
+    fn editor_note_yaml(creator: &str) -> String {
+        format!(
+            r#"
+$schema: "{SCHEMA_URL}"
+annotations:
+  - type: Annotation
+    motivation: commenting
+    creator: {creator}
+    workflow: open
+    target:
+      source: "regelrecht://wet_op_de_zorgtoeslag"
+      selector:
+        type: TextQuoteSelector
+        exact: zorgtoeslag
+    body:
+      - type: TextualBody
+        value: een toelichting
+        purpose: commenting
+        format: text/plain
+        language: nl
+      - type: TextualBody
+        value: open-norm-partial
+        purpose: tagging
+      - type: SpecificResource
+        source: "regelrecht://wet_op_de_zorgtoeslag/hoogte_zorgtoeslag#hoogte_zorgtoeslag"
+        purpose: linking
+"#
+        )
+    }
+
+    #[test]
+    fn note_from_a_signed_in_editor_user_passes() {
+        let yaml = editor_note_yaml("{ id: 3f2a-subject, name: J. de Vries }");
+        let result = parse_and_validate_annotation_yaml(&yaml);
+        assert!(result.is_ok(), "{:?}", result.err());
+    }
+
+    #[test]
+    fn creator_object_still_rejects_unknown_fields() {
+        let yaml = editor_note_yaml("{ name: J. de Vries, email: j.devries@example.org }");
+        assert!(parse_and_validate_annotation_yaml(&yaml).is_err());
     }
 
     #[test]

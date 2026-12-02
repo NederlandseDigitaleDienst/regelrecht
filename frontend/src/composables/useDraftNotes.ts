@@ -155,7 +155,7 @@ export function useDraftNotes(
     ];
     const doc = {
       $schema:
-        'https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/v0.5.3/annotation-schema.json',
+        'https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/annotation/v1/annotation-schema.json',
       annotations,
     };
     // lineWidth -1: never fold long body strings, so the YAML diff stays
@@ -173,7 +173,7 @@ export function useDraftNotes(
   function exportYamlFromNotes(notes: Note[]): string {
     const doc = {
       $schema:
-        'https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/v0.5.3/annotation-schema.json',
+        'https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/annotation/v1/annotation-schema.json',
       annotations: notes.map(stripDraftMarker),
     };
     return yaml.dump(doc, { lineWidth: -1, noRefs: true });
