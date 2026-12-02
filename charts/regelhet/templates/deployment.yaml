@@ -11,10 +11,7 @@ kind: Deployment
 metadata:
   name: {{ $inst.name }}
   labels:
-    {{- include "regelhet.labels" . | nindent 4 }}
-    {{- if $inst.suffix }}
-    app.kubernetes.io/component: {{ $inst.surface }}
-    {{- end }}
+    {{- include "regelhet.instanceLabels" (dict "ctx" . "inst" $inst) | nindent 4 }}
 spec:
   replicas: 1
   {{- if include "regelhet.database" . }}
@@ -36,10 +33,7 @@ spec:
   {{- end }}
   selector:
     matchLabels:
-      {{- include "regelhet.selectorLabels" . | nindent 6 }}
-      {{- if $inst.suffix }}
-      app.kubernetes.io/component: {{ $inst.surface }}
-      {{- end }}
+      {{- include "regelhet.instanceSelectorLabels" (dict "ctx" . "inst" $inst) | nindent 6 }}
   template:
     metadata:
       {{- if $front }}
@@ -49,10 +43,7 @@ spec:
         checksum/processen: {{ .Values.voorkant.processen | default list | toYaml | sha256sum }}
       {{- end }}
       labels:
-        {{- include "regelhet.selectorLabels" . | nindent 8 }}
-        {{- if $inst.suffix }}
-        app.kubernetes.io/component: {{ $inst.surface }}
-        {{- end }}
+        {{- include "regelhet.instanceSelectorLabels" (dict "ctx" . "inst" $inst) | nindent 8 }}
     spec:
       automountServiceAccountToken: false
       securityContext:
