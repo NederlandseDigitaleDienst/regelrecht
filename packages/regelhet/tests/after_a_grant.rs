@@ -368,7 +368,7 @@ async fn the_post_room_receives_and_the_card_is_handed_out_once_each() {
 }
 
 #[tokio::test]
-async fn each_employee_sees_the_grants_and_a_decider_records_the_acts() {
+async fn each_employee_sees_the_grants_and_a_handler_records_the_acts() {
     let app = server().await;
     let besluit = anna_is_granted(&app).await;
     let receipt = record(RECEIPT, &besluit["id"], &json!({}));
@@ -388,9 +388,9 @@ async fn each_employee_sees_the_grants_and_a_decider_records_the_acts() {
         .post("/api/backoffice/vastleggingen", receipt.clone())
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    // A decider records the acts.
-    let beslisser = employee(&app, "gemeente-1", "regelhet-beslisser").await;
-    let (status, ontvangen) = beslisser
+    // A handler records the acts: an act after a grant is no decision.
+    let behandelaar = employee(&app, "behandelaar-1", "regelhet-behandelaar").await;
+    let (status, ontvangen) = behandelaar
         .post("/api/backoffice/vastleggingen", receipt)
         .await;
     assert_eq!(status, StatusCode::OK, "{ontvangen}");

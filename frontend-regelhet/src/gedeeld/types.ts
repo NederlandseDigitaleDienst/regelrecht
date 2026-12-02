@@ -607,7 +607,9 @@ export interface CelRecht {
   cel: string;
   cel_naam: string;
   lezen: boolean;
-  /** Records facts, sends copies of decisions and takes decisions. */
+  /** Handles: records facts that are no decision, sends copies of decisions and previews a decision. */
+  behandelen: boolean;
+  /** Takes decisions, besides handling. */
   beslissen: boolean;
 }
 

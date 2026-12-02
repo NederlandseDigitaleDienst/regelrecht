@@ -57,7 +57,7 @@ const beslisser: Ik = {
   burger: false,
   identiteit: null,
   niveau: 'beslisser',
-  cellen: [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }],
+  cellen: [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }],
   partijen_invoeren: false,
   klok_zetten: false,
 };
@@ -76,10 +76,10 @@ async function rond() {
 }
 
 /** The pane on the submission `c`, with `open` as the server's work queue. */
-function toon(stand: Stand, grammen: Gram[], open: Wachtend[] = [], r = router(), vormen: Vormen | null = null) {
+function toon(stand: Stand, grammen: Gram[], open: Wachtend[] = [], r = router(), vormen: Vormen | null = null, wie: Ik = beslisser) {
   const kroniek: Kroniek = { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', kop: grammen.length, grammen, stand };
   return mount(BehandelenPaneel, {
-    props: { cel: 'gemeente', id: 'c', casus, vormen, wie: beslisser, kronieken: [kroniek], open },
+    props: { cel: 'gemeente', id: 'c', casus, vormen, wie, kronieken: [kroniek], open },
     global: { stubs: { teleport: true }, plugins: [r] },
   });
 }
@@ -299,6 +299,35 @@ describe('the decision as it would be taken', () => {
     expect(w.findComponent(Bericht).exists()).toBe(false);
     expect(w.find('nldd-sheet').attributes('open')).toBeUndefined();
     expect(r.currentRoute.value.hash).toBe('');
+    voorvertoning.mockReset().mockResolvedValue({ stil: [] });
+  });
+
+  it('lets a handler prepare the decision, with the preview and why, but not take it', async () => {
+    const behandelaar: Ik = {
+      ...beslisser,
+      niveau: 'behandelaar',
+      cellen: [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: false }],
+    };
+    beslissen.mockClear();
+    voorvertoning.mockClear().mockResolvedValue(afgewezen);
+    const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], router(), null, behandelaar);
+    await rond();
+    // The preview runs for a handler as well.
+    expect(voorvertoning).toHaveBeenCalledWith(expect.objectContaining({ op: 'c' }), expect.anything());
+    // Under the title: preparing, not deciding.
+    expect(knop(w)).toBeUndefined();
+    const voorbereiden = w.findAll('nldd-button').find((b) => b.attributes('text') === 'Besluit voorbereiden');
+    expect(voorbereiden).toBeDefined();
+    await voorbereiden!.trigger('click');
+    await rond();
+    expect(w.find('nldd-sheet').attributes('open')).toBeDefined();
+    // The summary shows the decision as it would be taken, and why can be asked.
+    expect(w.findAll('nldd-sheet nldd-title').map((t) => t.attributes('text'))).toContain('Voorvertoning van het besluit');
+    expect(w.find('nldd-sheet nldd-link a[href="#waarop-het-besluit-rust"]').exists()).toBe(true);
+    // No button takes the decision; the sheet says who does.
+    expect(w.findAll('nldd-sheet nldd-button').map((b) => b.attributes('text'))).not.toContain('Wijs aanvraag af');
+    expect(w.findAll('nldd-sheet nldd-inline-dialog').map((d) => d.attributes('text'))).toContain('Een beslisser van deze cel neemt het besluit');
+    expect(beslissen).not.toHaveBeenCalled();
     voorvertoning.mockReset().mockResolvedValue({ stil: [] });
   });
 

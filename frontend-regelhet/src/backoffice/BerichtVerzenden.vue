@@ -15,13 +15,18 @@ import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import type { Gram, Vormen, Waarom } from '../gedeeld/types';
 import { backofficeApi } from './api';
 
-const props = defineProps<{
-  gram: Gram;
-  grammen: Gram[];
-  vormen: Vormen | null;
-  waarom?: Waarom | null;
-  celNaam: (cel: string) => string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    gram: Gram;
+    grammen: Gram[];
+    vormen: Vormen | null;
+    waarom?: Waarom | null;
+    celNaam: (cel: string) => string;
+    /** Whether the account may send and forward: a handler or more. Off unless the caller says so. */
+    mag?: boolean;
+  }>(),
+  { waarom: undefined, mag: false },
+);
 const emit = defineEmits<{ verzonden: [] }>();
 
 const spec = computed(() => props.vormen?.berichten ?? null);
@@ -99,7 +104,7 @@ async function doorsturen() {
     ></nldd-banner>
     <nldd-spacer size="8"></nldd-spacer>
   </template>
-  <nldd-container v-if="spec?.verzending" gap="8" layout="row">
+  <nldd-container v-if="spec?.verzending && mag" gap="8" layout="row">
     <nldd-button
       v-if="!laatste"
       appearance="primary"

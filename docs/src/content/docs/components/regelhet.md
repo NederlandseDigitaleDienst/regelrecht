@@ -177,7 +177,7 @@ With Keycloak the same case logs in on the token's claim of that key, and the st
 
 `GET /auth/logout` beside the test login ends the session and sends the browser to `/`, where the screen to get in waits again.
 
-`REGELHET_LOGIN` overrides that choice. `testlogin` gives the test login in test mode even when the OIDC variables are set, and reads none of them. A ZAD preview needs this: its `keycloak` service sets those variables in the container, while the realm may not have the RegelHet roles yet. Stable mode refuses `testlogin`. `oidc` refuses to start without the OIDC variables, and any other value stops the server too. The line `listening on 0.0.0.0:<port>` at startup names the login, the mode, the surface, the store and its pool size (`db_max_connections`), so the log shows what runs. So does `GET /auth/testpersonen`, which lists the accounts the login screen offers, derived from the case: on `burger` the citizens, on `backoffice` a decider of the executor and the admin.
+`REGELHET_LOGIN` overrides that choice. `testlogin` gives the test login in test mode even when the OIDC variables are set, and reads none of them. A ZAD preview needs this: its `keycloak` service sets those variables in the container, while the realm may not have the RegelHet roles yet. Stable mode refuses `testlogin`. `oidc` refuses to start without the OIDC variables, and any other value stops the server too. The line `listening on 0.0.0.0:<port>` at startup names the login, the mode, the surface, the store and its pool size (`db_max_connections`), so the log shows what runs. So does `GET /auth/testpersonen`, which lists the accounts the login screen offers, derived from the case: on `burger` the citizens, on `backoffice` a handler and a decider of the executor and the admin.
 
 An app can use the citizen routes without a browser through [FSC voor Burgers](/components/regelhet-fsc4b), when that channel is configured. [The app](/components/regelhet-app) does so with the citizen's screens in a webview.
 
@@ -204,11 +204,11 @@ The keys in requests and answers are those of the kern, as the PoC uses them (`v
 | `GET /api/backoffice/waarom/{id}` | reader | Why a decision of the executor came out as it did, with its chain of steps (`keten`); nothing of another cell's own chronicle but what reached the executor |
 | `GET /api/backoffice/tijdlijn/{id}` | reader | The [timeline](#the-timeline-of-an-application) of the application a record of the executor belongs to: the executor's own records, and of another cell no more than the id of what reached the executor |
 | `GET /api/backoffice/uitkomsten/{id}` | reader | What a submission of the executor gives under its own article, as for the citizen |
-| `POST /api/backoffice/voorvertoning` | decider | What a decision (`op`, `na`, `bevindingen`) on a submission of the executor would come to; with `?waarom=true` also why and its chain, read as for `waarom` (without it the preview costs a fraction of the memory and time, as why takes the decision again with the engine's whole trace); under `automatisch` what the system would then do itself; under `stil` the findings a policy leaves to the authority for this case, and under `mogelijk` every finding such a policy may leave, reached or not; records nothing |
+| `POST /api/backoffice/voorvertoning` | handler | What a decision (`op`, `na`, `bevindingen`) on a submission of the executor would come to; with `?waarom=true` also why and its chain, read as for `waarom` (without it the preview costs a fraction of the memory and time, as why takes the decision again with the engine's whole trace); under `automatisch` what the system would then do itself; under `stil` the findings a policy leaves to the authority for this case, and under `mogelijk` every finding such a policy may leave, reached or not; records nothing |
 | `GET /api/backoffice/verzoeken` | reader | The requests the executor's policy made, each with the party, whether it is open, and the executor's receipt of the answer |
-| `POST /api/backoffice/vastleggingen` | decider | A fact the executor records: `cel`, `feit`, `velden`, `verwijst_naar` |
+| `POST /api/backoffice/vastleggingen` | handler | A fact the executor records: `cel`, `feit`, `velden`, `verwijst_naar` |
 | `GET /api/backoffice/vervolg` | reader | Every grant and how far the acts after it are (see [After a grant](#after-a-grant)), and whom it is for: the login field (`aanvrager`) and, where the UI spec fills a field from the name of the login, that name as the application recorded it (`naam`, else null) |
-| `POST /api/backoffice/toezendingen` | decider | A copy of the executor's decision `besluit` to the cell it concerns |
+| `POST /api/backoffice/toezendingen` | handler | A copy of the executor's decision `besluit` to the cell it concerns |
 | `POST /api/backoffice/besluiten` | decider | A decision on a submission of the executor: `op`, `na`, `bevindingen` |
 | `PUT /api/backoffice/klok` | admin | In test mode, set the date with `{ "datum": "YYYY-MM-DD" }` |
 | `POST /api/backoffice/concepttoelichting` | decider | A draft explanation of the executor's decision `besluit` in plain language, by Vlam (see [A draft explanation by Vlam](#a-draft-explanation-by-vlam)): `{ "concept", "model" }`. Records nothing. Without Vlam configured the route does not exist |
@@ -264,7 +264,7 @@ Each layer has `elements`. An element has:
 |---|---|
 | `id`, `element` | names it; a letter and a table are called after it |
 | `builds_on` | the id of an element of another layer this one fills in. The server merges the two before anything else reads them: the fields and the outcomes by name (the keys of a field here go over the generic ones, a field of its own follows them), every other key this element does not give itself from the generic one (the pattern, the parts, the step). The generic element then drops out; one that nobody fills in stays as it is |
-| `role` | who sees it: a role that names whoever applies or objects (`aanvrager`, `belanghebbende`, `burger`, `indiener`) is the citizen's side, and so is the role of an element that fills in an element of such a role (`rol_generiek`), whatever the executor calls it; `beslisser` and `bestuursorgaan` are the decider's; any other role, such as one that examines an application, is for every employee, the reader included (`gedeeld/rollen.ts`) |
+| `role` | who sees it: a role that names whoever applies or objects (`aanvrager`, `belanghebbende`, `burger`, `indiener`) is the citizen's side, and so is the role of an element that fills in an element of such a role (`rol_generiek`), whatever the executor calls it; `beslisser` and `bestuursorgaan` are the decider's; `behandelaar` is for a handler and up; any other role, such as one that advises on an application, is for every employee, the reader included (`gedeeld/rollen.ts`) |
 | `basis` | left to the register: the provisions the element rests on |
 | `fields` | the fields it shows, asks or fills, each by `name` (below) |
 | `adds` | parts it adds to the generic element, each with `part`, `place`, `fields` and `facts`. A part that names fields and facts is a table per field: its rows the list of records the submission holds there, each row with the records of those facts it comes from (below) |
@@ -400,8 +400,8 @@ Which steps of the parking card are a person's and which the system's:
 | Making a decision known to the citizen | no step | the decision is in the dossier as soon as it is recorded |
 | Ordering the card | the system (article 7) | nothing to judge or observe |
 | Receipt of the printed card | a person of the post room | an observation |
-| Handing out the card | a decider | done by hand |
-| Copy of an own decision to another cell (`toezendingen`) | a decider | kept by hand: which decision goes where is not settled in the case |
+| Handing out the card | a handler | done by hand |
+| Copy of an own decision to another cell (`toezendingen`) | a handler | kept by hand: which decision goes where is not settled in the case |
 
 ## A draft explanation by Vlam
 
@@ -454,7 +454,7 @@ The case file offers the report beside a card whose acts are all done (`na_toeke
 
 ## The post room
 
-To record the receipt, an employee of the post room needs `regelhet-beslisser`, the role that also takes decisions: no step of the ladder records facts without deciding. The record says the post room established it, and `recorded_by` names the account. A role per department in Keycloak, so that only the post room records a receipt and decides nothing, is an open point.
+To record the receipt, an employee of the post room needs `regelhet-behandelaar`, which records facts and decides nothing. The record says the post room established it, and `recorded_by` names the account. A role per department in Keycloak, so that only the post room records a receipt, is an open point: any handler can record it.
 
 ## Running it locally
 

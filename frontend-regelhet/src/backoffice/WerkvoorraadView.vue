@@ -13,8 +13,9 @@
 // beside them, and the
 // submission being handled in the main pane (BehandelenPaneel.vue). The list
 // is in the address (`?lijst=`), so it stays when a submission opens. Every
-// employee opens a submission to read it; a decider decides on it there, and
-// opens the next act after a grant from its row. What the account may not do
+// employee opens a submission to read it; a handler records the next act
+// after a grant from its row, and only a decider decides on the submission
+// (BehandelenPaneel.vue). What the account may not do
 // does not show. What an external party does, such as the GGD's advice, comes
 // in through the admin panel.
 //
@@ -116,7 +117,7 @@ const recht = computed(() => wie.value?.cellen.find((c) => c.cel === casus.value
 /** The facts the executor records on their own; an act after a grant is recorded beside that grant. */
 const handelingen = computed(() => {
   const eigen = vormen.value?.eigen;
-  return recht.value?.beslissen && eigen?.cel === recht.value.cel
+  return recht.value?.behandelen && eigen?.cel === recht.value.cel
     ? eigen.handelingen.filter((h) => !vervolgFeiten(casus.value).has(h.feit))
     : [];
 });
@@ -216,7 +217,7 @@ function toekenningsRijen(): Rij[] {
         ontvangen: s.toegekend_op ?? '',
         lijsten: lijstenVanToekenning(doorSysteem),
         tekst: [casus.value?.titel, wie ? `voor ${wie}` : ''].filter(Boolean).join(' '),
-        regel: recht.value?.beslissen ? `${regel} · Volgende stap: ${knop}` : regel,
+        regel: recht.value?.behandelen ? `${regel} · Volgende stap: ${knop}` : regel,
         knop,
         handeling: doorSysteem ? undefined : vormen.value?.eigen.handelingen.find((h) => h.feit === s.volgende),
       },
@@ -486,15 +487,15 @@ async function klaar(naam: string) {
               <nldd-spacer-cell size="8"></nldd-spacer-cell>
               <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
             </nldd-list-item>
-            <!-- For a decider the row of a grant opens the sheet of its next act; a reader only sees how far it is. -->
+            <!-- For a handler the row of a grant opens the sheet of its next act; a reader only sees how far it is. -->
             <nldd-list-item
               v-else
               size="md"
-              :button="(recht.beslissen && r.handeling) || undefined"
-              @click="recht.beslissen && r.handeling && kiesFeit({ cel: recht.cel, handeling: r.handeling, verwijst_naar: r.sleutel, titel: r.knop })"
+              :button="(recht.behandelen && r.handeling) || undefined"
+              @click="recht.behandelen && r.handeling && kiesFeit({ cel: recht.cel, handeling: r.handeling, verwijst_naar: r.sleutel, titel: r.knop })"
             >
               <nldd-text-cell :text="r.tekst" :supporting-text="r.regel"></nldd-text-cell>
-              <template v-if="recht.beslissen && r.handeling">
+              <template v-if="recht.behandelen && r.handeling">
                 <nldd-spacer-cell size="8"></nldd-spacer-cell>
                 <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
               </template>
@@ -504,7 +505,7 @@ async function klaar(naam: string) {
         <template v-if="!recht.beslissen && zichtbaar.some((r) => r.soort === 'indiening')">
           <nldd-spacer size="8"></nldd-spacer>
           <nldd-text size="sm" color="secondary">
-            <p>Een beslisser neemt het besluit; u ziet de aanvragen wel.</p>
+            <p>{{ recht.behandelen ? 'Een beslisser neemt het besluit; u behandelt de aanvragen.' : 'Een beslisser neemt het besluit; u ziet de aanvragen wel.' }}</p>
           </nldd-text>
         </template>
       </nldd-simple-section>

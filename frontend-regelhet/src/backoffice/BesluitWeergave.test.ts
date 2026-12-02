@@ -44,9 +44,9 @@ const besluit: Gram = {
 const berichten = { berichtsoorten: [], verzending: { feit: 'beleid#9#bericht_verzonden' } } as unknown as Berichtenspec;
 const vormen = { teksten: {}, indieningen: {}, besluiten: {}, berichten } as unknown as Vormen;
 
-function toon(voorlopig: boolean, waarom: Waarom | null = null) {
+function toon(voorlopig: boolean, waarom: Waarom | null = null, verzenden = true) {
   return mount(BesluitWeergave, {
-    props: { besluit, casus, vormen, celNaam: () => 'gemeente Voorbeeld', voorlopig, toegewezen: false, grammen: [besluit], waarom },
+    props: { besluit, casus, vormen, celNaam: () => 'gemeente Voorbeeld', voorlopig, toegewezen: false, grammen: [besluit], waarom, verzenden },
     global: { stubs: { teleport: true, Bericht: { name: 'Bericht', template: '<div class="brief" />' } } },
   });
 }
@@ -131,6 +131,10 @@ describe('the decision in short', () => {
       expect.any(String),
     );
     expect(w.emitted('verzonden')).toHaveLength(1);
+  });
+
+  it('offers no button to send the letter to whom may not send it, such as a reader', () => {
+    expect(knoppen(toon(false, null, false))).not.toContain('Bericht verzenden');
   });
 
   it('names a violation of the letter beside the send button, since the letter itself is not on the screen', () => {

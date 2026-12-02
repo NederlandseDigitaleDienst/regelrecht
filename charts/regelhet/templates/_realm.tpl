@@ -103,11 +103,16 @@ roles:
       composite: true
       composites:
         realm: [regelhet-toegang]
-    - name: regelhet-beslisser
-      description: Also records facts, sends copies of decisions and takes decisions
+    - name: regelhet-behandelaar
+      description: Also handles an application, records facts and sends copies of decisions, without deciding
       composite: true
       composites:
         realm: [regelhet-lezer]
+    - name: regelhet-beslisser
+      description: Also takes decisions
+      composite: true
+      composites:
+        realm: [regelhet-behandelaar]
     - name: regelhet-admin
       description: Also sets the test clock and enters what an external party did
       composite: true
@@ -190,7 +195,7 @@ users:
         temporary: false
   {{- end }}
   {{- end }}
-  {{- range $role := list "beslisser" "admin" }}
+  {{- range $role := list "behandelaar" "beslisser" "admin" }}
   - username: {{ $role }}
     enabled: true
     email: {{ $role }}@example.org

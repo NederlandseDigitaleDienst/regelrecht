@@ -48,7 +48,9 @@ const props = withDefaults(defineProps<{
   waaromLaadt?: boolean;
   /** Why computing why failed, in words for the screen. */
   waaromFout?: string;
-}>(), { niveau: 4, toegewezen: undefined, waaromFout: '' });
+  /** Whether the account may send the message of the decision: a handler or more. */
+  verzenden?: boolean;
+}>(), { niveau: 4, toegewezen: undefined, waaromFout: '', verzenden: false });
 
 const emit = defineEmits<{ verzonden: []; waarom: [] }>();
 /** The decision as a whole record, once taken: then its message can be sent. */
@@ -136,6 +138,7 @@ const brief = ref(false);
         :vormen="vormen"
         :waarom="waarom"
         :cel-naam="celNaam"
+        :mag="verzenden"
         @verzonden="emit('verzonden')"
       />
       <template v-if="heeftBrief">

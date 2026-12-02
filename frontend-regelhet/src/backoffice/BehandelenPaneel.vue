@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // One submission, for the decider of the cell that holds it: what was
-// submitted, and under its title the button "Besluiten". That opens a sheet
+// submitted, and under its title the button "Besluiten". A handler gets
+// "Besluit voorbereiden" there instead: the same sheet with the findings,
+// the preview and why, without the button that takes the decision. That opens a sheet
 // with the findings the deciding article asks of the authority
 // (`GET /api/formulier`, `besluiten`), the decision as it would be taken, and
 // the button that takes it in one click, with no question after it: the line
@@ -105,9 +107,12 @@ const indiening = computed(() => gevonden.value ?? onthouden.value);
 const herkomstVan = computed(() =>
   indiening.value?.basis === props.casus.artikel ? herkomstenOpStuk(props.vormen?.indieningen[props.casus.artikel]) : {},
 );
-const mag = computed(() =>
-  props.namens ? (props.wie?.partijen_invoeren ?? false) : (props.wie?.cellen.find((c) => c.cel === props.cel)?.beslissen ?? false),
-);
+/** What the account may do at the cell of this pane: none when it only reads it. */
+const recht = computed(() => props.wie?.cellen.find((c) => c.cel === props.cel));
+/** Whether the account decides here: a decider, or on behalf of an external party the admin panel. */
+const mag = computed(() => (props.namens ? (props.wie?.partijen_invoeren ?? false) : (recht.value?.beslissen ?? false)));
+/** Whether the account handles here, such as sending the message of a decision: a handler or more. */
+const behandelt = computed(() => (props.namens ? mag.value : (recht.value?.behandelen ?? false)));
 const api = props.namens ? beheerApi : backofficeApi;
 const naamVanCel = (cel: string) => celNaam(cel, props.casus);
 /**
@@ -387,12 +392,17 @@ const voorvertoningsBevindingen = computed(() => {
   const tekst = bevindingen.value[veld];
   return JSON.stringify({ ...bevindingen.value, [veld]: typeof tekst === 'string' ? tekst.trim() !== '' : tekst != null });
 });
-/** Whether this pane may decide now, and so shows the preview. */
-const kanBeslissen = computed(() => !!indiening.value && !genomen.value && !eerder.value && wacht.value && mag.value);
+/**
+ * Whether this pane may prepare a decision now, and so shows the sheet with
+ * the findings and the preview: a handler or more, on a submission that waits.
+ */
+const kanVoorbereiden = computed(() => !!indiening.value && !genomen.value && !eerder.value && wacht.value && behandelt.value);
+/** Whether this pane may also take the decision: a decider. A handler prepares it and stops before the button. */
+const kanBeslissen = computed(() => kanVoorbereiden.value && mag.value);
 let wachttijd: ReturnType<typeof setTimeout> | undefined;
 watch(
   () => [
-    kanBeslissen.value,
+    kanVoorbereiden.value,
     props.id,
     na.value,
     // Not the standard motivation: it follows the outcome the preview gave,
@@ -404,7 +414,7 @@ watch(
   ],
   () => {
     clearTimeout(wachttijd);
-    if (!kanBeslissen.value) return;
+    if (!kanVoorbereiden.value) return;
     // What shows is stale from now until the new answer is in.
     rekent.value = true;
     // A finding typed in: ask once it settles.
@@ -691,10 +701,10 @@ async function beslissen() {
           :text="titel"
           :supporting-text="`Ontvangen ${longDate(indiening.recorded_on)} door ${naamVanCel(indiening.recording_actor)}`"
         ></nldd-title>
-        <template v-if="kanBeslissen">
+        <template v-if="kanVoorbereiden">
           <nldd-spacer size="16"></nldd-spacer>
           <nldd-button-group orientation="horizontal">
-            <nldd-button appearance="primary" text="Besluiten" @click="openBesluiten"></nldd-button>
+            <nldd-button :appearance="kanBeslissen ? 'primary' : 'secondary'" :text="kanBeslissen ? 'Besluiten' : 'Besluit voorbereiden'" @click="openBesluiten"></nldd-button>
           </nldd-button-group>
         </template>
         <template v-if="wachtOp">
@@ -804,6 +814,7 @@ async function beslissen() {
             :cel-naam="naamVanCel"
             :grammen="kroniek?.grammen"
             :toegewezen="toewijzingVan(besluit)"
+            :verzenden="behandelt"
             @verzonden="emit('besloten')"
           />
           <template v-if="!namens && wie?.concepttoelichting">
@@ -834,7 +845,7 @@ async function beslissen() {
   </nldd-page>
 
   <Teleport to="body">
-    <nldd-sheet width="720px" :open="besluiten && kanBeslissen ? true : undefined" accessible-label="Besluiten" @close="sluitBesluiten">
+    <nldd-sheet width="720px" :open="besluiten && kanVoorbereiden ? true : undefined" accessible-label="Besluiten" @close="sluitBesluiten">
       <nldd-page :key="pagina" sticky-header>
         <nldd-top-title-bar
           slot="header"
@@ -845,7 +856,7 @@ async function beslissen() {
           dismiss-text="Annuleer"
           :collapse-anchor="`${pagina}-titel`"
         ></nldd-top-title-bar>
-        <nldd-simple-section v-if="kanBeslissen">
+        <nldd-simple-section v-if="kanVoorbereiden">
           <nldd-container v-if="pagina === 'bevindingen'" ref="bevindingenEl">
             <nldd-title id="bevindingen-titel" size="display-2" heading-level="2" text="Besluiten" :supporting-text="besluitOver"></nldd-title>
             <template v-if="kopDatums">
@@ -1000,16 +1011,19 @@ async function beslissen() {
                 <nldd-banner variant="neutral" text="Nog niet" :supporting-text="nogNiet"></nldd-banner>
               </template>
               <nldd-spacer size="24"></nldd-spacer>
-              <nldd-text><p>{{ gevolg }}</p></nldd-text>
-              <nldd-spacer size="16"></nldd-spacer>
-              <nldd-button-group orientation="vertical">
-                <nldd-button
-                  :appearance="toewijzing === false ? 'destructive' : 'primary'"
-                  :text="beslisKnop"
-                  :loading="bezig || undefined"
-                  @click="neem"
-                ></nldd-button>
-              </nldd-button-group>
+              <template v-if="kanBeslissen">
+                <nldd-text><p>{{ gevolg }}</p></nldd-text>
+                <nldd-spacer size="16"></nldd-spacer>
+                <nldd-button-group orientation="vertical">
+                  <nldd-button
+                    :appearance="toewijzing === false ? 'destructive' : 'primary'"
+                    :text="beslisKnop"
+                    :loading="bezig || undefined"
+                    @click="neem"
+                  ></nldd-button>
+                </nldd-button-group>
+              </template>
+              <nldd-inline-dialog v-else icon="info" text="Een beslisser van deze cel neemt het besluit"></nldd-inline-dialog>
             </template>
           </nldd-container>
         </nldd-simple-section>

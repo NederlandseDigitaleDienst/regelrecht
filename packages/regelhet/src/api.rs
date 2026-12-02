@@ -34,12 +34,13 @@
 //! | `GET /api/backoffice/tijdlijn/{id}` | reader; a record the executor sees | the timeline of its application: the executor's records ([`crate::timeline`]) |
 //! | `GET /api/backoffice/uitkomsten/{id}` | reader; a submission of the executor | what it gives under its own article ([`backoffice_outcomes`]) |
 //! | `GET /api/backoffice/tabellen/{id}` | reader; a submission of the executor | the tables of the UI spec beside it, each row with the records it comes from ([`crate::table`]) |
-//! | `POST /api/backoffice/voorvertoning` | decider; a submission of the executor | what a decision ([`Decide`]) would come to, without why unless `?waarom=true` ([`PreviewQuery`]); records nothing |
+//! | `POST /api/backoffice/voorvertoning` | handler; a submission of the executor | what a decision ([`Decide`]) would come to, without why unless `?waarom=true` ([`PreviewQuery`]); records nothing |
 //! | `GET /api/backoffice/verzoeken` | reader | the requests the executor's policy made, and whether an answer came back ([`requests`]) |
-//! | `POST /api/backoffice/vastleggingen` | decider; for the executor | a fact the executor records ([`Record`]) |
+//! | `POST /api/backoffice/vastleggingen` | handler; for the executor | a fact the executor records ([`Record`]) |
 //! | `GET /api/backoffice/vervolg` | reader | every grant and how far the acts after it are ([`grants`]) |
-//! | `POST /api/backoffice/toezendingen` | decider; a decision of the executor | a copy of a decision ([`SendCopy`]) |
+//! | `POST /api/backoffice/toezendingen` | handler; a decision of the executor | a copy of a decision ([`SendCopy`]) |
 //! | `POST /api/backoffice/besluiten` | decider; a submission of the executor | a decision ([`Decide`]) |
+//! | `POST /api/backoffice/concepttoelichting` | decider; a decision of the executor; only with Vlam | a draft explanation of it in plain language ([`crate::vlam`]); records nothing |
 //! | `PUT /api/backoffice/klok` | admin | set the clock, test mode only: `{ "datum": "YYYY-MM-DD" }` |
 //! | `POST /api/backoffice/testomgeving/leegmaken` | admin; only in test mode, absent otherwise | empty every chronicle, the kept answers and the test clock ([`reset_test_environment`]) |
 //! | `GET /api/backoffice/beheer/partijen` | admin | per external party what waits for it ([`crate::service::ExternalParty`]) |
@@ -47,6 +48,11 @@
 //! | `POST /api/backoffice/beheer/voorvertoning` | admin; a submission of an external party | what its decision would come to, as above; records nothing |
 //! | `POST /api/backoffice/beheer/besluiten` | admin; a submission of an external party | its decision |
 //! | `POST /api/backoffice/beheer/toezendingen` | admin; a decision of an external party | a copy of it to the cell it concerns |
+//!
+//! Handling and deciding are apart ([`Level`]): a handler prepares an
+//! application (records what is no decision, sends copies, previews a
+//! decision and why), and only a decider decides on it or drafts its
+//! explanation.
 //!
 //! A citizen acts only for themself. The login field of their application
 //! comes from the claim of their account, never from the request, and a
@@ -880,6 +886,7 @@ async fn me(
                 "cel": service.executor(),
                 "cel_naam": service.executor_name(),
                 "lezen": true,
+                "behandelen": principal.has(Level::Handler),
                 "beslissen": principal.has(Level::Decider),
             })
         })
@@ -1111,8 +1118,9 @@ impl PreviewQuery {
     }
 }
 
-/// What a decision would come to, for a decider of the executor, as
-/// [`decide`] checks it; nothing is recorded.
+/// What a decision would come to, for a handler of the executor, as
+/// [`decide`] checks it; nothing is recorded. A handler prepares the
+/// decision with it, a decider takes it.
 async fn preview(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1120,7 +1128,7 @@ async fn preview(
     Json(d): Json<Decide>,
 ) -> ApiResult {
     executor_decision(&state, &d).await?;
-    principal.require(Level::Decider)?;
+    principal.require(Level::Handler)?;
     let preview = state.service.preview(d, q.uitleg()).await?;
     Ok(Json(for_executor(&state, preview).await?))
 }
@@ -1369,7 +1377,8 @@ async fn decide(
     Ok(Json(for_executor(&state, taken).await?))
 }
 
-/// A fact the executor records, by a decider.
+/// A fact the executor records, by a handler: a fact is no decision, which
+/// only [`decide`] takes.
 async fn record(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1383,7 +1392,7 @@ async fn record(
         tracing::warn!(sub = %principal.sub(), cell = %r.cell, "refused a fact for another cell");
         return Err(access::forbidden());
     }
-    principal.require(Level::Decider)?;
+    principal.require(Level::Handler)?;
     if r.request.is_some() {
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -1395,7 +1404,7 @@ async fn record(
         .map(Json)
 }
 
-/// A copy of a decision of the executor, by a decider.
+/// A copy of a decision of the executor, by a handler.
 async fn send_copy(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1403,7 +1412,7 @@ async fn send_copy(
     Json(s): Json<SendCopy>,
 ) -> ApiResult {
     executor_record(&state, &s.decision, "decision").await?;
-    principal.require(Level::Decider)?;
+    principal.require(Level::Handler)?;
     perform(&state, &headers, Step::SendCopy(s), &principal.actor())
         .await
         .map(Json)
