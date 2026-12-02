@@ -145,6 +145,42 @@ updates:
           - version-update:semver-major
           - version-update:semver-minor
 
+  # The other Dockerfiles deploy.yml builds. Without this entry their base
+  # images were only bumped by hand, and a CVE fixed upstream stayed in them.
+  # Same rules as the /frontend entry: an ignore for an image a directory does
+  # not use does nothing.
+  - package-ecosystem: docker
+    directories:
+      - /docs
+      - /frontend-demo
+      - /frontend-lawmaking
+      - /packages/grafana
+      - /packages/poc-napp
+      - /packages/poc-portal
+      - /packages/poc-wetsgeschiedenis
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 5
+    labels:
+      - dbot:deps
+      - dbot:docker
+    ignore:
+      - dependency-name: node
+        versions:
+          - '23'
+          - '25'
+          - '27'
+          - '29'
+          - '31'
+      # The Rust image version must match rust-toolchain.toml (source of
+      # truth); bump it manually together with the toolchain.
+      - dependency-name: rust
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+
   - package-ecosystem: npm
     directory: /docs
     schedule:
