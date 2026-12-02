@@ -75,6 +75,7 @@ import StukSheet from './StukSheet.vue';
 import type { Casus, Gram, Ik, Rol, Tabellen, Tijdlijn, Veld, Voorvertoning, Vormen, Waarom } from '../gedeeld/types';
 import { backofficeApi, beheerApi } from './api';
 import BesluitWeergave from './BesluitWeergave.vue';
+import { stukLinkIn } from './kroniekStuk';
 import ConceptToelichting from './ConceptToelichting.vue';
 import Notities from './Notities.vue';
 import Voorleggen from './Voorleggen.vue';
@@ -768,6 +769,7 @@ async function beslissen() {
             :leeg="t.leeg"
             :cel-naam="(cel: string) => tabellen?.cel_namen[cel] ?? naamVanCel(cel)"
             :teksten="vormen?.teksten"
+            :stuk-link="stukLinkIn(kronieken)"
           />
         </template>
 

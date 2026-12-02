@@ -1,12 +1,15 @@
 // The panel Gegevens: the executor's data as it stands now, what it rests on,
 // and a change of a row or a new row as a fact recorded anew, with the keys
-// of a changed row read-only. The names are made up.
+// of a changed row read-only; a column looked up in another record with the
+// record it comes from, a field a change keeps (`readonly`), a field the
+// server looks up (`derived`), and the search above a long table. The names
+// are made up.
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
-import type { Gegevenstabel, Handeling, Wetlink } from '../gedeeld/types';
-import { SLEUTEL_HERKOMST } from './gegevensbeheer';
+import type { Afgeleid, Gegevenstabel, Handeling, Wetlink } from '../gedeeld/types';
+import { SLEUTEL_HERKOMST, VAST_HERKOMST } from './gegevensbeheer';
 import GegevensView from './GegevensView.vue';
 
 const FEIT = 'regeling_x#3#lid_ingeschreven';
@@ -33,18 +36,34 @@ const tabel = (toevoegen: boolean): Gegevenstabel => ({
     },
   ],
 });
-const stand: { toevoegen: boolean; wetlinks: Wetlink[] } = { toevoegen: true, wetlinks: [] };
+const stand: { toevoegen: boolean; wetlinks: Wetlink[]; tabel?: Gegevenstabel; handeling: Handeling; grammen: { id: string }[] } = {
+  toevoegen: true,
+  wetlinks: [],
+  handeling,
+  grammen: [],
+};
 const vastleggen = vi.fn(async () => ({ id: 'r3' }));
-const gegevens = vi.fn(async () => [tabel(stand.toevoegen)]);
+const gegevens = vi.fn(async () => ({ gegevens: [stand.tabel ?? tabel(stand.toevoegen)], cel_namen: { registerhouder: 'Registerhouder Voorbeeld', vereniging: 'vereniging Voorbeeld' } }));
+/** The register of another cell: the name per number, as the server would look it up. */
+const REGISTER = 'register_x#2#persoon_geregistreerd';
+const NAMEN: Record<string, string> = { 'P-1': 'Anna Voorbeeld', 'P-2': 'Bram Proef' };
+const afgeleid = vi.fn(async (_tabel: string, velden: Record<string, unknown>): Promise<Afgeleid> => {
+  const naam = NAMEN[String(velden.persoon)];
+  return {
+    afgeleid: { naam: naam ? { waarde: naam, herkomst: { cel: 'registerhouder', wat: REGISTER, stuk: `p-${String(velden.persoon)}`, op: '2026-02-01' } } : null },
+    cel_namen: { registerhouder: 'Registerhouder Voorbeeld' },
+  };
+});
 
 vi.mock('./api', () => ({
   backofficeApi: {
     casus: async () => ({ cel: 'vereniging', cel_naam: 'vereniging Voorbeeld' }),
-    formulier: async () => ({ eigen: { cel: 'vereniging', cel_naam: 'vereniging Voorbeeld', handelingen: [handeling] }, andere_cellen: [], teksten: {}, wetlinks: stand.wetlinks }),
+    formulier: async () => ({ eigen: { cel: 'vereniging', cel_naam: 'vereniging Voorbeeld', handelingen: [stand.handeling] }, andere_cellen: [], teksten: {}, wetlinks: stand.wetlinks }),
     ik: async () => ({ niveau: 'lezer', cellen: [{ cel: 'vereniging', cel_naam: 'vereniging Voorbeeld', lezen: true, behandelen: false, beslissen: false, gegevens_beheren: true }] }),
-    kroniek: async () => ({ cel: 'vereniging', cel_naam: 'vereniging Voorbeeld', kop: 0, grammen: [] }),
+    kroniek: async () => ({ cel: 'vereniging', cel_naam: 'vereniging Voorbeeld', kop: 0, grammen: stand.grammen }),
     gegevens: () => gegevens(),
     vastleggen: (...a: unknown[]) => (vastleggen as (...a: unknown[]) => Promise<unknown>)(...a),
+    afgeleid: (t: string, v: Record<string, unknown>) => afgeleid(t, v),
   },
 }));
 
@@ -65,8 +84,12 @@ const formulier = (w: W) => w.findComponent(SpecFormulier);
 beforeEach(() => {
   vastleggen.mockClear();
   gegevens.mockClear();
+  afgeleid.mockClear();
   stand.toevoegen = true;
   stand.wetlinks = [];
+  stand.tabel = undefined;
+  stand.handeling = handeling;
+  stand.grammen = [];
 });
 
 describe('the panel Gegevens', () => {
@@ -135,5 +158,157 @@ describe('the panel Gegevens', () => {
     const w = await toon();
     expect(knop(w, 'Wijzigen')).toBeDefined();
     expect(knop(w, 'Toevoegen')).toBeUndefined();
+  });
+
+  describe('with values from other records', () => {
+    // A link between a person and a team: the person's name comes from the
+    // register of another cell, the team's place from the executor's own record.
+    const KOPPELING = 'regeling_x#4#koppeling_vastgelegd';
+    const koppeling: Handeling = {
+      feit: KOPPELING,
+      velden: [
+        { naam: 'team', type: 'string', basis: 'regeling_x#4' },
+        { naam: 'persoon', type: 'string', basis: 'regeling_x#4' },
+        { naam: 'naam', type: 'string', basis: 'regeling_x#4' },
+        { naam: 'rol', type: 'string', basis: 'regeling_x#4' },
+      ],
+      gegevensbeheer: true,
+    };
+    const naamOpzoeken = { fact: REGISTER, match: { nummer: 'persoon' }, value: 'naam' };
+    const rij = (team: string, persoon: string, rol: string, extra: Partial<Gegevenstabel['rijen'][number]> = {}) => ({
+      waarden: { team, persoon, rol, naam_register: NAMEN[persoon] ?? null, plaats: 'Voorbeeldstad' },
+      velden: { team, persoon, naam: NAMEN[persoon], rol },
+      stuk: `k-${team}`,
+      op: '2026-03-01',
+      eerder: 0,
+      opgezocht: {
+        ...(NAMEN[persoon] ? { naam_register: { cel: 'registerhouder', wat: REGISTER, stuk: `p-${persoon}`, op: '2026-02-01' } } : {}),
+        plaats: { cel: 'vereniging', wat: 'regeling_x#5#team_opgericht', stuk: `t-${team}`, op: '2026-01-05' },
+      },
+      ...extra,
+    });
+    const koppelingen = (rijen: Gegevenstabel['rijen']): Gegevenstabel => ({
+      beheer: { tabel: 'KOPPELINGEN', feit: KOPPELING, sleutels: ['team'], toevoegen: true, grondslag: [], alleen_lezen: ['persoon'], afgeleid: { naam: naamOpzoeken } },
+      tabel: {
+        naam: 'KOPPELINGEN',
+        rol: 'gegevensbeheerder',
+        feit: KOPPELING,
+        label: 'Koppelingen',
+        kolommen: [
+          { name: 'team', label: 'Team' },
+          { name: 'persoon', label: 'Persoon' },
+          { name: 'naam_register', label: 'Naam', lookup: naamOpzoeken },
+          { name: 'plaats', label: 'Plaats', lookup: { fact: 'regeling_x#5#team_opgericht', match: { team: 'team' }, value: 'plaats' } },
+          { name: 'rol', label: 'Rol' },
+        ],
+      },
+      rijen,
+    });
+    beforeEach(() => {
+      stand.handeling = koppeling;
+      stand.tabel = koppelingen([rij('T-1', 'P-1', 'lid'), rij('T-2', 'P-9', 'lid')]);
+    });
+
+    it('shows a looked-up value read-only with the cell, the fact and the day it comes from, and links the record the account may open', async () => {
+      stand.grammen = [{ id: 't-T-1' }];
+      const w = await toon();
+      const [eerste, tweede] = w.findAll('nldd-table-row:not([slot])');
+      const opgezocht = eerste!.findAll('[data-opgezocht]');
+      expect(opgezocht).toHaveLength(2);
+      // From another cell: named, with its fact and day, but no link into a chronicle the account does not read.
+      expect(opgezocht[0]!.text()).toContain('Anna Voorbeeld');
+      expect(opgezocht[0]!.text()).toContain('Uit Registerhouder Voorbeeld, persoon geregistreerd, 1 februari 2026');
+      expect(opgezocht[0]!.attributes('data-stuk')).toBe('p-P-1');
+      expect(opgezocht[0]!.find('a').exists()).toBe(false);
+      // From the executor's own chronicle: the line links to the record there.
+      expect(opgezocht[1]!.text()).toContain('Uit vereniging Voorbeeld, team opgericht, 5 januari 2026');
+      expect(opgezocht[1]!.find('a').attributes('href')).toBe('/backoffice/kroniek/vereniging?stuk=t-T-1');
+      // Nobody registered P-9: an empty cell that names no record.
+      const leeg = tweede!.findAll('[data-opgezocht]')[0]!;
+      expect(leeg.text().trim()).toBe('');
+      expect(leeg.attributes('data-stuk')).toBeUndefined();
+      // The table scrolls within itself, and no column breaks a word letter by letter.
+      const tabelEl = w.find('nldd-table');
+      expect(tabelEl.attributes('columns')).toBe('fit-content(20rem) fit-content(20rem) fit-content(20rem) fit-content(20rem) fit-content(20rem) minmax(max-content, 1fr) max-content');
+      expect(tabelEl.attributes('style')).toContain('max-width: 100%');
+    });
+
+    it('changes a row with its readonly field kept and its derived field looked up, and sends neither as typed', async () => {
+      const w = await toon();
+      await knop(w, 'Wijzigen')!.trigger('click');
+      await flushPromises();
+      const velden = () => formulier(w).props('velden') as { veld: { naam: string }; systeem?: { waarde: unknown; herkomst: string } }[];
+      const veld = (naam: string) => velden().find((v) => v.veld.naam === naam)!;
+      expect(veld('team').systeem).toEqual({ waarde: 'T-1', herkomst: SLEUTEL_HERKOMST });
+      expect(veld('persoon').systeem).toEqual({ waarde: 'P-1', herkomst: VAST_HERKOMST });
+      // The derived field: the value the server looked up, and the record it comes from.
+      expect(afgeleid).toHaveBeenCalledWith('KOPPELINGEN', { persoon: 'P-1' });
+      expect(veld('naam').systeem?.waarde).toBe('Anna Voorbeeld');
+      expect(veld('naam').systeem?.herkomst).toContain('Uit Registerhouder Voorbeeld, persoon geregistreerd, 1 februari 2026');
+      // Only the rest is typed; no column that is looked up is a field of the form.
+      expect(Object.keys(formulier(w).props('waarden') as object)).toEqual(['rol']);
+      expect(velden().map((v) => v.veld.naam)).not.toContain('naam_register');
+
+      formulier(w).vm.$emit('zet', 'rol', 'bestuur');
+      await knop(w, 'Opslaan')!.trigger('click');
+      await flushPromises();
+      // The read-only field goes as the row holds it; the derived one the server fills.
+      expect(vastleggen).toHaveBeenCalledWith({ cel: 'vereniging', feit: KOPPELING, velden: { team: 'T-1', persoon: 'P-1', rol: 'bestuur' } }, expect.any(String));
+    });
+
+    it('adds a row: the readonly field is typed, and the derived field follows it while it changes', async () => {
+      const w = await toon();
+      await knop(w, 'Toevoegen')!.trigger('click');
+      await flushPromises();
+      const velden = () => formulier(w).props('velden') as { veld: { naam: string }; systeem?: { waarde: unknown; herkomst: string } }[];
+      const naam = () => velden().find((v) => v.veld.naam === 'naam')!.systeem!;
+      expect(velden().filter((v) => !v.systeem).map((v) => v.veld.naam)).toEqual(['team', 'persoon', 'rol']);
+      expect(naam().waarde).toBeUndefined();
+
+      formulier(w).vm.$emit('zet', 'persoon', 'P-2');
+      await flushPromises();
+      expect(afgeleid).toHaveBeenLastCalledWith('KOPPELINGEN', { persoon: 'P-2' });
+      expect(naam().waarde).toBe('Bram Proef');
+
+      // A number nobody registered: no value, and the form says so rather than record.
+      formulier(w).vm.$emit('zet', 'persoon', 'P-7');
+      await flushPromises();
+      expect(naam().waarde).toBeUndefined();
+      expect(naam().herkomst).toContain('Niets gevonden bij persoon');
+      formulier(w).vm.$emit('zet', 'team', 'T-3');
+      await knop(w, 'Opslaan')!.trigger('click');
+      await flushPromises();
+      expect(vastleggen).not.toHaveBeenCalled();
+      expect(w.find('nldd-inline-dialog[text="Niet vastgelegd"]').attributes('supporting-text')).toContain('Geen persoon geregistreerd gevonden bij persoon P-7');
+
+      formulier(w).vm.$emit('zet', 'persoon', 'P-2');
+      await flushPromises();
+      await knop(w, 'Opslaan')!.trigger('click');
+      await flushPromises();
+      expect(vastleggen).toHaveBeenCalledWith({ cel: 'vereniging', feit: KOPPELING, velden: { team: 'T-3', persoon: 'P-2' } }, expect.any(String));
+    });
+
+    it('offers a search above a table of many rows, on what a row says and where its values come from', async () => {
+      const w = await toon();
+      expect(w.find('nldd-search-field').exists()).toBe(false);
+
+      stand.tabel = koppelingen(Array.from({ length: 9 }, (_, i) => rij(`T-${i + 1}`, i === 4 ? 'P-2' : 'P-1', i === 6 ? 'bestuur' : 'lid')));
+      const veel = await toon();
+      const zoek = veel.find('nldd-search-field');
+      expect(zoek.exists()).toBe(true);
+      const rijen = () => veel.findAll('nldd-table-row:not([slot])');
+      expect(rijen()).toHaveLength(9);
+      await zoek.trigger('input', { detail: { value: 'bram' } });
+      expect(rijen()).toHaveLength(1);
+      expect(rijen()[0]!.text()).toContain('Bram Proef');
+      expect(veel.text()).toContain('1 van 9 rijen');
+      await zoek.trigger('input', { detail: { value: 'BESTUUR t-7' } });
+      expect(rijen()).toHaveLength(1);
+      await zoek.trigger('input', { detail: { value: 'niemand' } });
+      expect(veel.find('nldd-table').exists()).toBe(false);
+      expect(veel.text()).toContain('Geen rij met deze tekst.');
+      await zoek.trigger('input', { detail: { value: '' } });
+      expect(rijen()).toHaveLength(9);
+    });
   });
 });

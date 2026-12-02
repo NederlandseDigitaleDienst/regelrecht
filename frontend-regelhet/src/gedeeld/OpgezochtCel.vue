@@ -1,0 +1,39 @@
+<script setup lang="ts">
+// A cell of a table whose value the server looked up in another record
+// (`lookup` on a column of the UI spec): the value, read-only, and under it
+// the record it comes from: the cell that recorded it, the fact and the day
+// ("Uit Telbureau, uitslag vastgesteld, 5 januari 2026"). Where the reader
+// may open that record, the line links to it in the chronicle (`link`). A row
+// no record matched leaves the cell empty.
+import { computed } from 'vue';
+import { opgezochtTekst } from './tabel';
+import type { Tabelbron } from './types';
+
+const props = withDefaults(
+  defineProps<{
+    /** What the cell says. */
+    tekst: string;
+    /** The record the value comes from; none when no record matched. */
+    bron?: Tabelbron;
+    celNaam?: (cel: string) => string;
+    /** Where the record opens in the chronicle, for a reader who may read it. */
+    link?: string;
+  }>(),
+  { bron: undefined, celNaam: (c: string) => c, link: undefined },
+);
+const herkomst = computed(() => (props.bron ? opgezochtTekst(props.bron, props.celNaam) : ''));
+</script>
+
+<template>
+  <nldd-cell data-opgezocht :data-stuk="bron?.stuk">
+    <nldd-container gap="2">
+      <nldd-text size="sm"><p>{{ tekst }}</p></nldd-text>
+      <nldd-text v-if="bron" size="sm" color="secondary">
+        <p>
+          <nldd-link v-if="link"><a :href="link" title="Open deze vastlegging in de kroniek">{{ herkomst }}</a></nldd-link>
+          <template v-else>{{ herkomst }}</template>
+        </p>
+      </nldd-text>
+    </nldd-container>
+  </nldd-cell>
+</template>

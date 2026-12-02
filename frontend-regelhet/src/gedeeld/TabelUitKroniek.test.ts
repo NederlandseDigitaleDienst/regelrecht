@@ -4,7 +4,7 @@
 // test, so it reads the attributes Vue sets on them.
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
-import { alsRijen, kolombreedtes, kolommen } from './tabel';
+import { alsRijen, gezochteRijen, kolombreedtes, kolommen } from './tabel';
 import TabelUitKroniek from './TabelUitKroniek.vue';
 import type { Tabel, Tabelrij } from './types';
 
@@ -119,5 +119,43 @@ describe('TabelUitKroniek', () => {
     const w = teken({ tabel: { naam: 'x', kolommen: [], label: 'Plaatsen' }, rijen: r });
     expect(w.find('nldd-table-row[slot="header"]').findAll('nldd-text-cell').map((c) => c.attributes('text'))).toEqual(['Wijk', 'Aantal']);
     expect(w.findAll('nldd-tag')).toHaveLength(0);
+  });
+
+  it('shows under a looked-up value the cell, the fact and the day of the record it comes from, with a link where the screen gives one', () => {
+    const lookup = { fact: 'register#2#persoon_geregistreerd', match: { nummer: 'persoon' }, value: 'naam' };
+    const t: Tabel = { naam: 'T2', feit: 'regeling#4#koppeling_vastgelegd', kolommen: [{ name: 'persoon', label: 'Persoon' }, { name: 'naam', label: 'Naam', lookup }] };
+    const bron = { cel: 'bureau', wat: lookup.fact, stuk: 'p1', op: '2026-02-02' };
+    const r: Tabelrij[] = [
+      { waarden: { persoon: 'P-1', naam: 'Anna Voorbeeld' }, herkomst: [], opgezocht: { naam: bron } },
+      { waarden: { persoon: 'P-9', naam: null }, herkomst: [] },
+    ];
+    const w = teken({ tabel: t, rijen: r });
+    const [, eerste, tweede] = w.findAll('nldd-table-row');
+    // The column itself is plain; the looked-up one names its record.
+    expect(eerste!.findAll('nldd-text-cell').map((c) => c.attributes('text'))).toEqual(['P-1']);
+    const cel = eerste!.find('[data-opgezocht]');
+    expect(cel.text()).toContain('Anna Voorbeeld');
+    expect(cel.text()).toContain('Uit Telbureau, persoon geregistreerd, 2 februari 2026');
+    expect(cel.attributes('data-stuk')).toBe('p1');
+    expect(cel.find('a').exists()).toBe(false);
+    // No record matched: the cell is empty and names none.
+    expect(tweede!.find('[data-opgezocht]').text().trim()).toBe('');
+    // A screen that can open the record links the line to it.
+    const metLink = teken({ tabel: t, rijen: r, stukLink: (b: { stuk: string }) => `/kroniek?stuk=${b.stuk}` });
+    expect(metLink.find('[data-opgezocht] a').attributes('href')).toBe('/kroniek?stuk=p1');
+    expect(metLink.find('[data-opgezocht] a').text()).toBe('Uit Telbureau, persoon geregistreerd, 2 februari 2026');
+  });
+
+  it('searches the rows on every word, in what the cells say, without case or accents', () => {
+    const kols = [{ name: 'wijk' }, { name: 'lijsten', columns: [{ name: 'aanduiding', label: 'Lijst' }] }];
+    const r = [
+      { waarden: { wijk: 'Noord', lijsten: [{ aanduiding: 'Één' }] } },
+      { waarden: { wijk: 'Zuid', lijsten: [{ aanduiding: 'Twee' }] } },
+    ];
+    expect(gezochteRijen(r, kols, '')).toHaveLength(2);
+    expect(gezochteRijen(r, kols, 'een NOORD')).toEqual([r[0]]);
+    expect(gezochteRijen(r, kols, 'noord twee')).toEqual([]);
+    // What a screen shows beside the cells counts too.
+    expect(gezochteRijen(r, kols, 'maart', (x) => (x === r[1] ? ['2 maart 2026'] : []))).toEqual([r[1]]);
   });
 });

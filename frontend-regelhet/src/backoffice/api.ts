@@ -3,7 +3,7 @@
 // client only names the routes.
 import { gedeeldApi } from '../gedeeld/api';
 import { haal, stuur } from '../gedeeld/http';
-import type { EigenVerzoek, Gegevenstabel, Gram, Klok, Kroniek, Notitie, Tabellen, Tijdlijn, Vervolgstand, Voorvertoning, Wachtend, Waarom, Werkvoorraad } from '../gedeeld/types';
+import type { Afgeleid, EigenVerzoek, Gegevenstabel, Gram, Klok, Kroniek, Notitie, Tabellen, Tijdlijn, Vervolgstand, Voorvertoning, Wachtend, Waarom, Werkvoorraad } from '../gedeeld/types';
 
 // The chronicle and the work queue are read by the organisation's front too
 // (src/organisatie/), so their shapes live in gedeeld/types.ts.
@@ -103,7 +103,9 @@ export const backofficeApi = {
     stuur<{ besluit: Gram; waarom: Waarom }>('POST', '/api/backoffice/besluiten', b, sleutel),
   vastleggen: (v: Vastlegging, sleutel: string) => stuur<Gram>('POST', '/api/backoffice/vastleggingen', v, sleutel),
   /** The executor's data the role `gegevensbeheerder` keeps (`edit`): per table the last record per key. */
-  gegevens: () => haal<{ gegevens: Gegevenstabel[] }>('/api/backoffice/gegevens').then((g) => g.gegevens),
+  gegevens: () => haal<{ gegevens: Gegevenstabel[]; cel_namen?: Record<string, string> }>('/api/backoffice/gegevens'),
+  /** What the server would look up for the derived fields of a row of the table `tabel` that holds `velden`; records nothing. */
+  afgeleid: (tabel: string, velden: Record<string, unknown>) => stuur<Afgeleid>('POST', '/api/backoffice/gegevens/afgeleid', { tabel, velden }),
   /** The requests the executor's policy made, and whether the answer came back. */
   verzoeken: () => haal<{ verzoeken: EigenVerzoek[] }>('/api/backoffice/verzoeken'),
   /** Every grant of the executor and how far the acts that follow it are. */

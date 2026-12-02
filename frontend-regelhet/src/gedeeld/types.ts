@@ -353,6 +353,19 @@ export interface Uielement {
 }
 
 /** A column of a table of the UI spec: the key in a row and its heading. */
+/**
+ * Where a value is looked up (`lookup` on a column, `derived` under `edit`;
+ * `ui_spec::TableLookup`): the last record of `fact` that equals the row on
+ * `match` (field of that record, or of an item of its list `each`, to field
+ * of the row) gives `value`.
+ */
+export interface Opzoeking {
+  fact: string;
+  each?: string;
+  match: Record<string, string>;
+  value: string;
+}
+
 export interface Tabelkolom {
   name: string;
   label?: string;
@@ -360,6 +373,8 @@ export interface Tabelkolom {
   link?: boolean;
   /** For a column that holds a list of records: the keys of an item with their labels, as a cell lists the items. */
   columns?: Tabelkolom[];
+  /** Set on a column whose value the server looks up in another record; read-only, with the record it comes from per row (`opgezocht`). */
+  lookup?: Opzoeking;
 }
 
 /**
@@ -400,6 +415,8 @@ export interface Tabelrij {
   zonder_herkomst?: string[];
   /** Set on a further item of the list of the record above (`each`): it holds the item's values only. */
   vervolg?: boolean;
+  /** Per column with `lookup` that found a record: the record its value comes from. */
+  opgezocht?: Record<string, Tabelbron>;
 }
 
 /** What the UI spec says of keeping a table of the executor's data (`edit`, `ui_spec::Beheertabel`). */
@@ -414,6 +431,22 @@ export interface Beheertabel {
   toevoegen: boolean;
   /** The articles the element rests on (`basis`), each `<regelwerk>#<artikel>`. */
   grondslag: string[];
+  /** The fields a change of a row keeps as they are (`readonly`); a new row gives them. */
+  alleen_lezen?: string[];
+  /** The fields nobody types (`derived`): per field where the server looks it up when it records the row. */
+  afgeleid?: Record<string, Opzoeking>;
+}
+
+/** What a lookup found: the value, and the record that holds it. */
+export interface Opgezocht {
+  waarde: unknown;
+  herkomst: Tabelbron;
+}
+
+/** `POST /api/backoffice/gegevens/afgeleid`: per derived field of a row what the server would look up, or null where no record matches. */
+export interface Afgeleid {
+  afgeleid: Record<string, Opgezocht | null>;
+  cel_namen: Record<string, string>;
 }
 
 /** A row of the executor's data: the last record of its keys. */
@@ -427,6 +460,8 @@ export interface Gegevensrij {
   op: string;
   /** How many records of these keys came before it. */
   eerder: number;
+  /** Per column with `lookup` that found a record: the record its value comes from. */
+  opgezocht?: Record<string, Tabelbron>;
 }
 
 /** A table of the executor's data as the panel Gegevens shows it. */

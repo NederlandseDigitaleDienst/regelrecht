@@ -3,7 +3,7 @@
 // is or answers to. Shared by the chronicle and the sheet that opens a record
 // (KroniekView.vue, StukSheet.vue).
 import { isBesluit, isIndiening, omschrijving, rolVan } from '../gedeeld/keten';
-import type { Casus, Gram } from '../gedeeld/types';
+import type { Casus, Gram, Tabelbron } from '../gedeeld/types';
 import type { Kroniek } from './api';
 
 /** Record `g` of chronicle `k` in words, by what the server says it is. */
@@ -17,6 +17,18 @@ export function noemStuk(id: string, casus: Casus | null | undefined, k: Kroniek
   if (!g) return 'een stuk in een andere kroniek';
   return casus ? `nr. ${i + 1}, ${omschrijfStuk(g, casus, k).toLowerCase()}` : `nr. ${i + 1}`;
 }
+
+/**
+ * Where the record a value of a table was looked up in opens in the chronicle
+ * (KroniekView.vue, `?stuk=`): only for a record of a chronicle the employee
+ * reads (`kronieken`), so a record of an external party gets no link.
+ */
+export const stukLinkIn =
+  (kronieken: Kroniek[]) =>
+  (b: Tabelbron): string | undefined =>
+    kronieken.some((k) => k.cel === b.cel && k.grammen.some((g) => g.id === b.stuk))
+      ? `/backoffice/kroniek/${encodeURIComponent(b.cel)}?stuk=${encodeURIComponent(b.stuk)}`
+      : undefined;
 
 /** The submission record `g` is or answers to, in chronicle `k`: what its panel in the work queue shows. */
 export function indieningVan(g: Gram, k: Kroniek | undefined): Gram | undefined {

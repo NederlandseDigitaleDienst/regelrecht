@@ -2,7 +2,11 @@
 // The sheet in which the panel Gegevens changes a row of the executor's data
 // or adds one (GegevensView.vue): the form of the fact, as the law asks it
 // and the UI spec names its fields. A change starts from what the row holds,
-// with its keys read-only; a new row starts empty. Saving records the fact
+// with its keys and its `readonly` fields read-only; a new row starts empty.
+// A field the UI spec derives (`derived`) is never typed: the sheet asks the
+// server what it looks up for the fields the form holds (`opzoeken`), again
+// whenever one of those changes, and shows the value with the record it comes
+// from. Saving records the fact
 // anew, with a key of its own against a second record when the answer gets
 // lost, through the same route and checks as any fact (`vastleggen`). The
 // record before stays in the chronicle (gegevensbeheer.ts).
@@ -10,10 +14,10 @@ import { computed, ref, useId, watch } from 'vue';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import { tabelTitel } from '../gedeeld/tabel';
-import type { Gram, Handeling, Vormen } from '../gedeeld/types';
+import type { Afgeleid, Gram, Handeling, Vormen } from '../gedeeld/types';
 import type { Vastlegging } from './api';
-import { bezwaar, gegevensBegin, gegevensvelden, teVersturen } from './gegevensbeheer';
-import type { Gegevenskeuze } from './gegevensbeheer';
+import { bezwaar, gegevensBegin, gegevensvelden, teVersturen, zoekvelden } from './gegevensbeheer';
+import type { Gegevenskeuze, Opzoekstand } from './gegevensbeheer';
 
 const props = defineProps<{
   /** The table and the row to change, or no row to add one; none closes the sheet. */
@@ -25,6 +29,8 @@ const props = defineProps<{
   teksten?: Vormen['teksten'];
   volgorde?: string[];
   vastleggen: (v: Vastlegging, sleutel: string) => Promise<Gram>;
+  /** What the server looks up for the derived fields of a row of the table that holds these fields (`POST /api/backoffice/gegevens/afgeleid`). */
+  opzoeken?: (tabel: string, velden: Record<string, unknown>) => Promise<Afgeleid>;
 }>();
 const emit = defineEmits<{ sluit: []; vastgelegd: [tekst: string] }>();
 
@@ -33,7 +39,9 @@ const melding = ref('');
 const bezig = ref(false);
 let sleutel = nieuweSleutel();
 
-const velden = computed(() => (props.keuze && props.handeling ? gegevensvelden(props.handeling, props.keuze, props.teksten) : []));
+/** What the server looked up for the derived fields, for the fields the form holds now. */
+const stand = ref<Opzoekstand>(null);
+const velden = computed(() => (props.keuze && props.handeling ? gegevensvelden(props.handeling, props.keuze, props.teksten, stand.value) : []));
 const naam = computed(() => (props.keuze ? tabelTitel(props.keuze.tabel.tabel) : ''));
 const titel = computed(() => (props.keuze ? `${naam.value}: ${props.keuze.rij ? 'rij wijzigen' : 'rij toevoegen'}` : ''));
 const titelId = `${useId()}-titel`;
@@ -42,9 +50,40 @@ const titelId = `${useId()}-titel`;
 watch(
   () => [props.keuze, props.handeling] as const,
   () => {
+    stand.value = null;
     waarden.value = props.keuze ? gegevensBegin(velden.value, props.keuze) : {};
     melding.value = '';
     sleutel = nieuweSleutel();
+  },
+  { immediate: true },
+);
+
+/** The fields the derived fields are looked up on, as the form would send them. */
+const gezocht = computed(() => {
+  const { keuze, handeling } = props;
+  if (!keuze || !handeling) return null;
+  const namen = zoekvelden(keuze.tabel);
+  if (!namen.length) return null;
+  const alle = teVersturen(waarden.value, keuze, handeling);
+  return Object.fromEntries(namen.filter((n) => alle[n] != null).map((n) => [n, alle[n]]));
+});
+// Look the derived fields up again whenever a field they hang on changes;
+// an answer to an earlier question is dropped.
+let vraag = 0;
+watch(
+  () => [props.keuze, JSON.stringify(gezocht.value)] as const,
+  async () => {
+    const { keuze, opzoeken } = props;
+    const op = gezocht.value;
+    const nummer = ++vraag;
+    if (!keuze || !opzoeken || !op) return;
+    try {
+      const antwoord = await opzoeken(keuze.tabel.beheer.tabel, op);
+      if (nummer === vraag) stand.value = antwoord;
+    } catch {
+      // Without an answer the form shows no value; the server looks it up when it records.
+      if (nummer === vraag) stand.value = null;
+    }
   },
   { immediate: true },
 );
@@ -53,7 +92,7 @@ async function opslaan() {
   const { keuze, handeling } = props;
   if (!keuze || !handeling) return;
   const velden = teVersturen(waarden.value, keuze, handeling);
-  melding.value = bezwaar(velden, keuze, handeling);
+  melding.value = bezwaar(velden, keuze, handeling, stand.value);
   if (melding.value) return;
   bezig.value = true;
   try {
