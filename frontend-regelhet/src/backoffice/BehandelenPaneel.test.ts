@@ -8,10 +8,11 @@ import { longDate } from '../gedeeld/datum';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import type { Casus, Gram, Ik, Stand, Tijdlijn, Voorvertoning } from '../gedeeld/types';
+import type { Gram, Ik, Stand, Tijdlijn, Voorvertoning } from '../gedeeld/types';
 import type { Beslissing, EigenVerzoek, Kroniek, VoorvertoningOpties, Wachtend } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
 import Bericht from '../gedeeld/Bericht.vue';
+import { maakCasus, maakGram } from '../testondersteuning/casus';
 
 const beslissen = vi.fn(async (b: Beslissing) => ({
   besluit: { ...gram('e', 'BESCHIKKING', 'awb#7:11', b.op), after: b.na, outputs: { verleend: true } },
@@ -34,20 +35,12 @@ vi.mock('./api', () => ({
   beheerApi: {},
 }));
 
-const casus: Casus = {
-  id: 'voorbeeld',
-  cel: 'gemeente',
-  cel_naam: 'gemeente Voorbeeld',
-  artikel: 'wet#1',
-  besluit: 'wet#1',
+const casus = maakCasus({
   uitkomst: 'verleend',
   andere_cellen: [{ cel: 'rechtbank', cel_naam: 'Rechtbank Voorbeeld' }],
-  indieningen: [],
   vandaag: '2026-12-01',
-};
-function gram(id: string, kind: string, basis: string, refers_to?: string): Gram {
-  return { id, kind, basis, refers_to, recorded_on: '2026-11-15', recording_actor: 'gemeente' };
-}
+});
+const gram = (id: string, kind: string, basis: string, refers_to?: string): Gram => maakGram(id, kind, { basis, refers_to, recorded_on: '2026-11-15' });
 const bezwaar = gram('c', 'BEZWAAR', 'awb#7:11', 'b');
 const opBezwaar = { ...gram('d', 'BESCHIKKING', 'awb#7:11', 'c'), outputs: { bestreden_besluit_herroepen: false } };
 const ontvangst = { ...gram('r', 'EXECUTOGRAM', 'awb#8:79', 'd'), fact: 'afschrift_van_de_uitspraak', recorded_on: '2026-11-20' };

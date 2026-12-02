@@ -6,24 +6,15 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { sha256 } from '../gedeeld/sha256';
-import type { Casus, Gram } from '../gedeeld/types';
+import type { Gram } from '../gedeeld/types';
 import type { Kroniek } from './api';
 import StukSheet from './StukSheet.vue';
+import { maakCasus } from '../testondersteuning/casus';
 
 const waarom = vi.fn();
 vi.mock('./api', () => ({ backofficeApi: { waarom: (id: string) => waarom(id) } }));
 
-const casus: Casus = {
-  id: 'voorbeeld',
-  cel: 'gemeente',
-  cel_naam: 'gemeente Voorbeeld',
-  artikel: 'wet#1',
-  besluit: 'wet#1',
-  uitkomst: 'verleend',
-  andere_cellen: [],
-  indieningen: [],
-  vandaag: '2026-12-01',
-};
+const casus = maakCasus({ uitkomst: 'verleend', vandaag: '2026-12-01' });
 const aanvraag: Gram = { id: 'a', kind: 'AANVRAAG', basis: 'wet#1', recorded_on: '2026-11-15', recording_actor: 'gemeente' };
 const besluit: Gram = { ...aanvraag, id: 'b', kind: 'BESCHIKKING', refers_to: 'a', outputs: { verleend: true } };
 const kroniek: Kroniek = {

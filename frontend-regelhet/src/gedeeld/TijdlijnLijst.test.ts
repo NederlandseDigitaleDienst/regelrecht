@@ -8,28 +8,20 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { artikelNaam } from './keten';
 import TijdlijnLijst from './TijdlijnLijst.vue';
 import type { Casus, Gram, Tijdlijn } from './types';
+import { maakCasus, maakGram } from '../testondersteuning/casus';
 
-const casus: Casus = {
-  id: 'voorbeeld',
-  cel: 'gemeente',
-  cel_naam: 'gemeente Voorbeeld',
-  artikel: 'wet#1',
-  besluit: 'wet#1',
+const casus = maakCasus({
   uitkomst: 'verleend',
   andere_cellen: [{ cel: 'rechtbank', cel_naam: 'Rechtbank Voorbeeld' }],
-  indieningen: [],
   na_toekenning: {
     stand: '',
     handelingen: [{ feit: 'beleid#5#kaart_ontvangen', knop: 'Ontvangst vastleggen', stand: '' }],
   },
   vandaag: '2026-10-20',
-};
-function gram(id: string, kind: string, extra: Partial<Gram> = {}): Gram {
-  return { id, kind, basis: 'wet#1', recorded_on: '2026-10-13', recording_actor: 'gemeente', ...extra };
-}
-const aanvraag = gram('a', 'AANVRAAG');
-const verzoek = gram('v', 'EXECUTOGRAM', { basis: 'beleid#9', fact: 'onderzoek_aangevraagd' });
-const besluit = gram('b', 'BESCHIKKING', { refers_to: 'a', outputs: { verleend: true, termijn_einddatum: '2026-12-01' } });
+});
+const aanvraag = maakGram('a', 'AANVRAAG');
+const verzoek = maakGram('v', 'EXECUTOGRAM', { basis: 'beleid#9', fact: 'onderzoek_aangevraagd' });
+const besluit = maakGram('b', 'BESCHIKKING', { refers_to: 'a', outputs: { verleend: true, termijn_einddatum: '2026-12-01' } });
 const tijdlijn: Tijdlijn = {
   stuk: 'a',
   grammen: [aanvraag, verzoek, besluit],
@@ -131,8 +123,8 @@ describe('the timeline of an application', () => {
   });
 
   it('puts the stages of a request of the policy under it, the receipts as minor steps, and opens what it adds in a sheet', async () => {
-    const ontvangen = gram('o', 'EXECUTOGRAM', { basis: 'beleid#9', fact: 'verzoek_ontvangen', recording_actor: 'ggd', fields: { aanvraag: 'a' } });
-    const antwoord = gram('n', 'EXECUTOGRAM', {
+    const ontvangen = maakGram('o', 'EXECUTOGRAM', { basis: 'beleid#9', fact: 'verzoek_ontvangen', recording_actor: 'ggd', fields: { aanvraag: 'a' } });
+    const antwoord = maakGram('n', 'EXECUTOGRAM', {
       basis: 'beleid#5',
       fact: 'advies_uitgebracht',
       recording_actor: 'ggd',

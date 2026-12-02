@@ -4,8 +4,9 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { artikelNaam } from '../gedeeld/keten';
-import type { Berichtenspec, Casus, Gram, Vormen, Waarom } from '../gedeeld/types';
+import type { Berichtenspec, Gram, Vormen, Waarom } from '../gedeeld/types';
 import BesluitWeergave from './BesluitWeergave.vue';
+import { maakCasus } from '../testondersteuning/casus';
 
 const vastleggen = vi.fn(async () => ({}));
 const { maakBericht } = vi.hoisted(() => ({ maakBericht: vi.fn(() => ({ schendingen: [] as unknown[] })) }));
@@ -24,17 +25,7 @@ vi.mock('../gedeeld/verzending', async (eigen) => ({
 
 enableAutoUnmount(afterEach);
 
-const casus: Casus = {
-  id: 'voorbeeld',
-  cel: 'gemeente',
-  cel_naam: 'gemeente Voorbeeld',
-  artikel: 'wet#1',
-  besluit: 'wet#2',
-  uitkomst: 'verleend',
-  andere_cellen: [],
-  indieningen: [],
-  vandaag: '2026-12-01',
-};
+const casus = maakCasus({ besluit: 'wet#2', uitkomst: 'verleend', vandaag: '2026-12-01' });
 const besluit: Gram = {
   id: 'b',
   kind: 'BESCHIKKING',
