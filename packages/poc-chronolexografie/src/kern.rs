@@ -851,6 +851,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // The tables a screen shows beside a submission, with their columns
         // and where a row comes from ([`crate::ui_spec::Tabel`]).
         "tabellen": corpus.ui_spec.tabellen,
+        // The tables among them that hold the executor's data (`edit`), by
+        // name: the panel Gegevens shows those, no screen of a submission.
+        "beheertabellen": corpus.ui_spec.gegevensbeheer.iter().map(|b| &b.tabel).collect::<Vec<_>>(),
         // Every element of the UI spec, its layers merged: who sees it, its
         // fields and its parts ([`crate::ui_spec::Overzicht`]).
         "elementen": corpus.ui_spec.elementen,

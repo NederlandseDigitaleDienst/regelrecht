@@ -8,7 +8,7 @@ import { longDate } from '../gedeeld/datum';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import type { Casus, Gram, Ik, Stand, Tijdlijn, Voorvertoning, Vormen } from '../gedeeld/types';
+import type { Casus, Gram, Ik, Stand, Tabellen, Tijdlijn, Voorvertoning, Vormen } from '../gedeeld/types';
 import type { Beslissing, EigenVerzoek, Kroniek, VoorvertoningOpties, Wachtend } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
 import Bericht from '../gedeeld/Bericht.vue';
@@ -23,6 +23,7 @@ const tijdlijn = vi.fn(
   async (): Promise<Tijdlijn> => ({ stuk: 'c', grammen: [], stand: { rollen: {}, herroepen: {}, antwoorden: {} }, door_het_systeem: {}, volgende: [] }),
 );
 const notitieSchrijven = vi.fn(async (over: string, tekst: string, soort?: string) => ({ nummer: 1, over, tekst, soort: soort ?? 'notitie', dag: '2026-12-01', auteur: null, eigen: true }));
+const tabellen = vi.fn(async (): Promise<Tabellen> => ({ tabellen: [], cel_namen: {} }));
 vi.mock('./api', () => ({
   backofficeApi: {
     beslissen: (b: Beslissing) => beslissen(b),
@@ -30,6 +31,7 @@ vi.mock('./api', () => ({
     verzoeken: () => verzoeken(),
     waarom: async () => ({ ingevuld: [], antwoorden: [], bevindingen: [] }),
     tijdlijn: () => tijdlijn(),
+    tabellen: () => tabellen(),
     notities: async () => [],
     notitieSchrijven: (over: string, tekst: string, soort?: string) => notitieSchrijven(over, tekst, soort),
   },
@@ -1084,6 +1086,37 @@ describe('the decision on one screen (decision_flow: direct)', () => {
     await open(w);
     expect(scherm(w).exists()).toBe(false);
     expect(w.find('nldd-modal-dialog').exists()).toBe(true);
+  });
+});
+
+describe('the tables beside a submission', () => {
+  const stand: Stand = { rollen, herroepen: {}, antwoorden: { c: { soort: 'open' } } };
+  const overzicht = { naam: 'OVERZICHT', feit: 'regeling_x#4#telling_ontvangen', kolommen: [{ name: 'wijk' }] };
+  const register = { naam: 'REGISTER', rol: 'gegevensbeheerder', feit: 'regeling_x#3#lid_ingeschreven', kolommen: [{ name: 'lid' }] };
+  const rij = (waarden: Record<string, unknown>) => ({ waarden, herkomst: [] });
+  const vormen = (tabellen: Vormen['tabellen'], beheertabellen: string[]) =>
+    ({ indieningen: {}, besluiten: {}, eigen: { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', handelingen: [] }, andere_cellen: [], tabellen, beheertabellen }) as Vormen;
+
+  it('never shows a table of the executor\'s data, which the panel Gegevens keeps, and asks for none when there is no other', async () => {
+    // Also when a server sends it along: the pane leaves it out.
+    tabellen.mockClear().mockResolvedValue({
+      tabellen: [
+        { tabel: overzicht, rijen: [rij({ wijk: 'Oost' })] },
+        { tabel: register, rijen: [rij({ lid: 'L-1' })] },
+      ],
+      cel_namen: {},
+    });
+    const admin: Ik = { ...beslisser, niveau: 'admin' };
+    const w = toon(stand, [bezwaar], [{ stuk: bezwaar }], router(), vormen([overzicht, register], ['REGISTER']), admin);
+    await rond();
+    expect(tabellen).toHaveBeenCalledTimes(1);
+    expect(w.findAllComponents({ name: 'TabelUitKroniek' }).map((t) => t.props('tabel').naam)).toEqual(['OVERZICHT']);
+    // Only kept tables in the UI spec: the pane does not ask at all.
+    tabellen.mockClear();
+    const zonder = toon(stand, [bezwaar], [{ stuk: bezwaar }], router(), vormen([register], ['REGISTER']), admin);
+    await rond();
+    expect(tabellen).not.toHaveBeenCalled();
+    expect(zonder.findComponent({ name: 'TabelUitKroniek' }).exists()).toBe(false);
   });
 });
 

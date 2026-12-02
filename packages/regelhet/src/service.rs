@@ -1842,7 +1842,8 @@ impl Service {
     }
 
     /// The tables of the UI spec beside the submission `id`
-    /// ([`crate::table`]): per table its rows, each with the records it comes
+    /// ([`crate::table`]), without the tables of the executor's data
+    /// (`edit`), which the panel Gegevens shows: per table its rows, each with the records it comes
     /// from, and per cell that recorded one of those its name. Nothing is
     /// recorded.
     ///
@@ -1874,10 +1875,20 @@ impl Service {
             } else {
                 Value::Null
             };
+            // Not a table of the executor's data (`edit`): that is kept in
+            // the panel Gegevens, whole, and is about no one submission.
+            let kept = |t: &regelrecht_poc_chronolexografie::ui_spec::Tabel| {
+                corpus
+                    .ui_spec
+                    .gegevensbeheer
+                    .iter()
+                    .any(|b| b.tabel == t.naam)
+            };
             let tables: Vec<crate::table::Table> = corpus
                 .ui_spec
                 .tabellen
                 .iter()
+                .filter(|t| !kept(t))
                 .map(|t| crate::table::table(t, &submission, &outcomes, &chronicles))
                 .collect();
             let names: Map<String, Value> = tables

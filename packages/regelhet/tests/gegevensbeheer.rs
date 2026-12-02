@@ -299,7 +299,12 @@ async fn a_column_is_looked_up_in_another_cell_and_names_the_record_it_comes_fro
     let column = format!(
         ", {{name: onderzoek, label: Onderzoek, lookup: {{{LOOKUP}, value: datum_onderzoek}}}}"
     );
-    let app = server_on(&case_with_element(dir.path(), &element_with(&column, ""))).await;
+    // Beside the table that is kept, a plain table of the same records with the same column.
+    let plain = format!(
+        "{{id: OVERZICHT, table: {{rows: {{fact: '{FACT}'}}, columns: [{{name: aanvraag}}{column}]}}}}"
+    );
+    let elements = format!("{}\n  - {plain}", element_with(&column, ""));
+    let app = server_on(&case_with_element(dir.path(), &elements)).await;
     let manager = employee(&app, "gb-1", DATA_MANAGER).await;
 
     ggd_records(&app, ANNA, "2026-10-01").await;
@@ -332,7 +337,9 @@ async fn a_column_is_looked_up_in_another_cell_and_names_the_record_it_comes_fro
     assert_eq!(rows[1]["waarden"]["onderzoek"], Value::Null);
     assert!(rows[1].get("opgezocht").is_none(), "{data}");
 
-    // The table beside a submission shows the same column, for every employee.
+    // A plain table beside a submission shows the same column, for every employee.
+    // The table that is kept (`edit`) stands in the panel Gegevens alone: it is
+    // about no one submission, so no screen of a submission gets it.
     let aanvraag = anna_applies(&app).await;
     let reader = employee(&app, "lezer-1", "regelhet-lezer").await;
     let (status, tables) = reader
@@ -346,8 +353,17 @@ async fn a_column_is_looked_up_in_another_cell_and_names_the_record_it_comes_fro
         .as_array()
         .unwrap()
         .iter()
-        .find(|t| t["tabel"]["naam"] == json!("REGISTER"))
-        .expect("the table of the register");
+        .find(|t| t["tabel"]["naam"] == json!("OVERZICHT"))
+        .expect("the plain table");
+    let names: Vec<&str> = tables["tabellen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["tabel"]["naam"].as_str())
+        .collect();
+    assert!(!names.contains(&"REGISTER"), "{names:?}");
+    let (_, forms) = reader.get("/api/formulier").await;
+    assert_eq!(forms["beheertabellen"], json!(["REGISTER"]));
     let anna = register["rijen"]
         .as_array()
         .unwrap()

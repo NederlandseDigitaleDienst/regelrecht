@@ -472,11 +472,15 @@ onUnmounted(() => {
 
 // The tables of the UI spec beside the submission (`table`), such as the
 // numbers it holds next to the records of another cell they come from; for
-// every employee, the reader included. Again when a chronicle changes.
+// every employee, the reader included. Again when a chronicle changes. A
+// table of the executor's data (`edit`, `beheertabellen` of the forms) is not
+// among them: the panel Gegevens shows it.
+/** Whether the table `naam` holds the executor's data (`edit`): the panel Gegevens shows it, this pane never. */
+const beheerd = (naam: string) => props.vormen?.beheertabellen?.includes(naam) ?? false;
 const tabellen = ref<Tabellen | null>(null);
 const tabellenFout = ref('');
 async function laadTabellen() {
-  if (props.namens || !props.vormen?.tabellen?.length) return;
+  if (props.namens || !props.vormen?.tabellen?.some((t) => !beheerd(t.naam))) return;
   try {
     tabellen.value = await backofficeApi.tabellen(props.id);
     tabellenFout.value = '';
@@ -488,7 +492,7 @@ watch(() => [props.id, props.vormen?.tabellen?.length, props.kronieken.map((k) =
 
 /** The tables for this employee's role: a table without a role is for every employee. */
 const mijnTabellen = computed(() =>
-  (tabellen.value?.tabellen ?? []).filter((t) => !t.tabel.rol || voorMedewerker(t.tabel.rol, props.wie?.niveau, t.tabel.rol_generiek)),
+  (tabellen.value?.tabellen ?? []).filter((t) => !beheerd(t.tabel.naam) && (!t.tabel.rol || voorMedewerker(t.tabel.rol, props.wie?.niveau, t.tabel.rol_generiek))),
 );
 /** Whether an element of the UI spec is for this employee's role, so its block shows. */
 const mijnElementen = computed(() => (props.vormen?.elementen ?? []).some((e) => voorMedewerker(e.rol, props.wie?.niveau, e.rol_generiek)));

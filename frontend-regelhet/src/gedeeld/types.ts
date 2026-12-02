@@ -228,6 +228,8 @@ export interface Vormen {
   berichten?: Berichtenspec;
   /** The tables a screen shows beside a submission, from the UI spec (`table`). */
   tabellen?: Tabel[];
+  /** The tables among `tabellen` that hold the executor's data (`edit`), by name: the panel Gegevens shows those, no screen of a submission. */
+  beheertabellen?: string[];
   /** Every element of the UI spec, its layers merged: who sees it, its fields and its parts. */
   elementen?: Uielement[];
   /** The field whose value names the applicant on a list, where the UI spec marks one (`display_name`). */
