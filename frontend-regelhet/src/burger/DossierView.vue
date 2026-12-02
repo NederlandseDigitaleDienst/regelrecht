@@ -22,7 +22,7 @@ import { leesbaar } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from '../gedeeld/datum';
 import { aanvraagStand, aanvragen as aanvragenVan } from '../gedeeld/dossier';
 import type { Dossier } from '../gedeeld/dossier';
-import { berichtHash, heeftBrief, isVerzending, verzondenBericht } from '../gedeeld/bericht';
+import { berichtHash, heeftBrief, isVerzending, verzondenBericht } from '../gedeeld/verzending';
 import { celNaam, isBesluit } from '../gedeeld/keten';
 import { foutTekst } from '../gedeeld/http';
 import BriefSheet from '../gedeeld/BriefSheet.vue';

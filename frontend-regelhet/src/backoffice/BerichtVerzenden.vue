@@ -14,7 +14,8 @@
 // templates against the law of the case, or the decision has none, the
 // screen says so instead.
 import { computed, ref } from 'vue';
-import { maakBericht, templateVoor, verzendingenVan, verzendvelden } from '../gedeeld/bericht';
+import { maakBericht, templateVoor } from '../gedeeld/bericht';
+import { verzendingenVan, verzendvelden } from '../gedeeld/verzending';
 import { gedeeldApi } from '../gedeeld/api';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import type { Gram, Vormen, Waarom } from '../gedeeld/types';

@@ -20,7 +20,8 @@
 import { computed, ref } from 'vue';
 import Bericht from '../gedeeld/Bericht.vue';
 import BerichtVerzenden from './BerichtVerzenden.vue';
-import { templateVoor, verzendingenVan } from '../gedeeld/bericht';
+import { templateVoor } from '../gedeeld/bericht';
+import { verzendingenVan } from '../gedeeld/verzending';
 import { heeftGronden } from '../gedeeld/waarom';
 import Gegevens from '../gedeeld/Gegevens.vue';
 import { artikelNaam } from '../gedeeld/keten';

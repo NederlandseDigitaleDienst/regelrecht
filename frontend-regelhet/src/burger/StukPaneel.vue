@@ -23,7 +23,7 @@ import { computed } from 'vue';
 import { hoofdletter } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { useRoute, useRouter } from 'vue-router';
 import Bericht from '../gedeeld/Bericht.vue';
-import { houdtBevrorenBericht, lijstvelden } from '../gedeeld/bericht';
+import { houdtBevrorenBericht, lijstvelden } from '../gedeeld/verzending';
 import { useSchermtitel } from '../gedeeld/schil';
 import { longDate } from '../gedeeld/datum';
 import { herkomstenOpStuk } from '../gedeeld/formulier';

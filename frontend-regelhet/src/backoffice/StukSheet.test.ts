@@ -5,7 +5,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { sha256 } from '../gedeeld/bericht';
+import { sha256 } from '../gedeeld/sha256';
 import type { Casus, Gram } from '../gedeeld/types';
 import type { Kroniek } from './api';
 import StukSheet from './StukSheet.vue';

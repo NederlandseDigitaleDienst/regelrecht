@@ -13,7 +13,7 @@ import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { hoofdletter, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
 import Bericht from '../gedeeld/Bericht.vue';
-import { verzendingenVan } from '../gedeeld/bericht';
+import { verzendingenVan } from '../gedeeld/verzending';
 import { longDate } from '../gedeeld/datum';
 import { beginwaarden, tegenBesluitVelden } from '../gedeeld/formulier';
 import Gegevens from '../gedeeld/Gegevens.vue';
