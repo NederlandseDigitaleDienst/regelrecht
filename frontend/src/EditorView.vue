@@ -720,11 +720,8 @@ const noteGroups = computed(() => {
   return [...groups.values()].sort((a, b) => a.start - b.start);
 });
 // A draft note lives in this browser's own localStorage, so it is the user's
-// by construction - every draft is deletable. Ownership (creator.id) is only
-// meaningful for committed notes in the shared repo; gating drafts on it broke
-// per-note delete for pre-login drafts (no creator) and legacy drafts (whose
-// creator.id was stored undefined by an earlier bug), leaving only the bulk
-// wipe. Committed notes are not __draft, so they still have no delete path.
+// by construction - every draft is deletable. Committed notes are not __draft,
+// so they have no delete path.
 function canDeleteNote(note: Note | null | undefined) {
   return !!note?.__draft;
 }

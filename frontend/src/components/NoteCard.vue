@@ -17,7 +17,7 @@ interface NoteBody {
   source?: string;
 }
 
-/** A note creator: the { id, name } shape, or a legacy plain string. */
+/** A note creator: the { name } shape, or a plain string. */
 type NoteCreator = { name?: string } | string;
 
 const props = withDefaults(defineProps<{
