@@ -672,3 +672,107 @@ body {
 .md .block-html th, .md .block-html td { padding: 0.55em 2em 0.55em 0; }
 .md .block-html thead th { border-bottom: 2px solid var(--primitives-color-donkergeel-200); }
 .md .block-html td:first-child { font-weight: 600; }
+
+/* ── Cards (kind: kaarten / stappen) ──────────────────────────────────────── */
+/* Card colours follow the deck: white lines on blue, one yellow `kern`. */
+.kaarten {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1.6 * var(--slide-unit));
+  margin-top: calc(0.8 * var(--slide-unit));
+}
+.kaarten-rij {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: calc(1.6 * var(--slide-unit));
+}
+.stappen .kaarten-rij {
+  gap: calc(4.4 * var(--slide-unit));
+}
+.kaart {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.8 * var(--slide-unit));
+  padding: calc(2.2 * var(--slide-unit));
+  border: 2px solid var(--ink-35);
+  border-radius: calc(1.2 * var(--slide-unit));
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  min-height: calc(14 * var(--slide-unit));
+}
+.stappen .kaart + .kaart::before {
+  content: '\2192';
+  position: absolute;
+  left: calc(-3.4 * var(--slide-unit));
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: calc(3.4 * var(--slide-unit));
+  line-height: 1;
+  color: var(--ink-72);
+}
+.kaart-nr {
+  font-family: 'RijksoverheidSerif', Georgia, serif;
+  font-weight: 700;
+  font-size: calc(5.5 * var(--slide-unit));
+  line-height: 1;
+  color: var(--ink-55);
+}
+.kaart-label {
+  font-size: calc(1.6 * var(--slide-unit));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-72);
+}
+.kaart-kop {
+  margin: 0;
+  font-family: 'RijksoverheidSerif', Georgia, serif;
+  font-weight: 700;
+  font-size: calc(3 * var(--slide-unit));
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.kaart-tekst {
+  font-size: calc(2.1 * var(--slide-unit));
+  line-height: 1.3;
+  color: var(--ink-85);
+}
+.kaart-tekst p {
+  margin: 0;
+}
+.kaart.kern {
+  background: var(--primitives-color-donkergeel-200);
+  border-color: var(--primitives-color-donkergeel-200);
+}
+.kaart.kern,
+.kaart.kern .kaart-nr,
+.kaart.kern .kaart-label,
+.kaart.kern .kaart-tekst {
+  color: var(--primitives-color-lintblauw-750);
+}
+.kaart.zacht {
+  background: none;
+  border-style: dashed;
+  border-color: var(--ink-35);
+}
+.kaart.zacht .kaart-kop {
+  color: var(--ink-85);
+}
+.kaart.zacht .kaart-tekst {
+  color: var(--ink-72);
+}
+.kaarten-rij.klein .kaart {
+  background: none;
+  border-width: 1px;
+  min-height: 0;
+  padding: calc(1.6 * var(--slide-unit));
+}
+.kaarten-rij.klein .kaart-kop {
+  font-size: calc(2.2 * var(--slide-unit));
+}
+.kaarten-rij.klein .kaart-tekst {
+  font-size: calc(1.7 * var(--slide-unit));
+}
+.kaarten-rij:has(> .kaart:nth-child(4)) .kaart-kop {
+  font-size: calc(2.4 * var(--slide-unit));
+}

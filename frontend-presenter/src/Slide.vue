@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import EditableBlock from './EditableBlock.vue';
 import { bodyBlocks, splitFrontmatter } from './lib/slideDoc.js';
+import { cardSet, groupCards } from './lib/cards.js';
 
 // One slide file, rendered like the demo deck's slide kinds
 // (frontend-demo/src/presentation/PresentationDeck.vue):
@@ -9,6 +10,8 @@ import { bodyBlocks, splitFrontmatter } from './lib/slideDoc.js';
 //   statement  every paragraph is one big line
 //   section    # Titel + plain lines
 //   closing    same as section
+//   kaarten    # Titel + a row of cards, one per ## heading (see lib/cards.js)
+//   stappen    the same, with arrows between the cards
 //   content    # Titel + any markdown (the default)
 
 const props = defineProps({
@@ -30,6 +33,19 @@ const rest = computed(() => all.value.slice(titleBlock.value ? 1 : 0));
 // On a title slide the first paragraph under the title is the subtitle.
 const subtitleBlock = computed(() => (kind.value === 'title' && rest.value[0]?.token.type === 'paragraph' ? rest.value[0] : null));
 const bodyAfterSubtitle = computed(() => rest.value.slice(subtitleBlock.value ? 1 : 0));
+
+// Cards: numbered across all rows, so `kern: 3` means the third card on the slide.
+const cards = computed(() => {
+  const { intro, rows } = groupCards(rest.value);
+  const kern = cardSet(fm.value.kern);
+  const zacht = cardSet(fm.value.zacht);
+  let n = 0;
+  return {
+    intro,
+    rows: rows.map((row) => row.map((c) => ({ ...c, n: ++n, kern: kern.has(n), zacht: zacht.has(n) }))),
+  };
+});
+const numbered = computed(() => fm.value.nummers === true);
 
 const today = new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 const dateLine = computed(() => fm.value.date ?? props.deckMeta.date ?? today);
@@ -87,6 +103,33 @@ function saveAffiliation(e) {
         </h1>
         <div class="md md-plain">
           <EditableBlock v-for="(b, j) in rest" :key="j" :block="b" :editing="editing" @commit="replace(b, $event)" />
+        </div>
+      </template>
+
+      <!-- Cards: a row of cards per --- -->
+      <template v-else-if="kind === 'kaarten' || kind === 'stappen'">
+        <span v-if="fm.overline" class="overline">{{ fm.overline }}</span>
+        <h1 v-if="titleBlock" class="title">
+          <EditableBlock :block="titleBlock" :editing="editing" inline @commit="replace(titleBlock, $event)" />
+        </h1>
+        <div v-if="cards.intro.length" class="md">
+          <EditableBlock v-for="(b, j) in cards.intro" :key="j" :block="b" :editing="editing" @commit="replace(b, $event)" />
+        </div>
+        <div class="kaarten" :class="{ stappen: kind === 'stappen' }">
+          <div v-for="(row, r) in cards.rows" :key="r" class="kaarten-rij" :class="{ klein: r > 0 }">
+            <div v-for="c in row" :key="c.n" class="kaart" :class="{ kern: c.kern, zacht: c.zacht }">
+              <span v-if="numbered" class="kaart-nr" aria-hidden="true">{{ c.n }}</span>
+              <span v-if="c.label" class="kaart-label">
+                <EditableBlock :block="c.label" :editing="editing" inline @commit="replace(c.label, $event)" />
+              </span>
+              <h2 class="kaart-kop">
+                <EditableBlock :block="c.heading" :editing="editing" inline @commit="replace(c.heading, $event)" />
+              </h2>
+              <div class="kaart-tekst">
+                <EditableBlock v-for="(b, j) in c.body" :key="j" :block="b" :editing="editing" @commit="replace(b, $event)" />
+              </div>
+            </div>
+          </div>
         </div>
       </template>
 
