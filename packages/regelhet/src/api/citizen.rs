@@ -161,7 +161,7 @@ async fn visible_records(
 /// Keep in the forms only what they say of the records in `visible`: the
 /// kern lists, per record of every cell, the fields it holds itself
 /// (`eigen_velden`), and its ids would tell anyone which records exist.
-pub(super) fn only_visible_records(forms: &mut Value, visible: &BTreeSet<String>) {
+fn only_visible_records(forms: &mut Value, visible: &BTreeSet<String>) {
     if let Some(own) = forms.get_mut("eigen_velden").and_then(Value::as_object_mut) {
         own.retain(|id, _| visible.contains(id));
     }
@@ -171,7 +171,7 @@ pub(super) fn only_visible_records(forms: &mut Value, visible: &BTreeSet<String>
 /// Without a login step of its own, a case offers there the identifiers
 /// recorded in its chronicles, of every applicant; this server logs in
 /// through its own login and must not show them to anyone.
-pub(super) fn without_login_offer(forms: &mut Value) {
+fn without_login_offer(forms: &mut Value) {
     if let Some(submissions) = forms.get_mut("indieningen").and_then(Value::as_object_mut) {
         for submission in submissions.values_mut() {
             if let Some(submission) = submission.as_object_mut() {
@@ -188,7 +188,7 @@ pub(super) fn without_login_offer(forms: &mut Value) {
 /// [`without_login_offer`] drops; without this, a screen would ask the
 /// applicant for the number the login already carries, and the submission
 /// would refuse it.
-pub(super) fn with_login_field_by_system(forms: &mut Value, field: &str) {
+fn with_login_field_by_system(forms: &mut Value, field: &str) {
     let Some(submissions) = forms.get_mut("indieningen").and_then(Value::as_object_mut) else {
         return;
     };
@@ -417,15 +417,123 @@ pub(super) fn submitter(state: &AppState, principal: &Principal, citizen: &Citiz
 /// spec that asks one does not start the server ([`crate::service::KEPT_CLAIMS`]), and the
 /// submission, with what it holds of the login, is kept with its
 /// idempotency key.
-pub(super) fn login_claims(
-    principal: &Principal,
-    login_field: &str,
-    subject: &str,
-) -> Map<String, Value> {
+fn login_claims(principal: &Principal, login_field: &str, subject: &str) -> Map<String, Value> {
     let mut inlog = Map::new();
     if let Some(name) = principal.name() {
         inlog.insert("naam".into(), Value::from(name));
     }
     inlog.insert(login_field.to_string(), Value::from(subject));
     inlog
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+
+    use super::*;
+
+    #[test]
+    fn the_forms_offer_no_identifiers_to_log_in_with() {
+        let mut forms = json!({
+            "indieningen": {
+                "a#1": { "soort": "AANVRAAG", "inloggen": { "keuzes": ["999990019"] } },
+                "a#2": { "soort": "BEZWAAR" },
+            },
+            "besluiten": {},
+        });
+        without_login_offer(&mut forms);
+        assert_eq!(
+            forms["indieningen"],
+            json!({ "a#1": { "soort": "AANVRAAG" }, "a#2": { "soort": "BEZWAAR" } })
+        );
+    }
+
+    #[test]
+    fn the_login_field_of_a_case_with_its_own_login_is_filled_by_the_login() {
+        let mut forms = json!({
+            "indieningen": {
+                "a#1": {
+                    "velden": [{ "naam": "kvk_nummer" }, { "naam": "kenteken" }],
+                    "systeem": { "dagtekening": { "soort": "datum" } },
+                },
+                "a#2": { "velden": [{ "naam": "kenteken" }], "systeem": {} },
+                "a#3": {
+                    "velden": [{ "naam": "kvk_nummer" }],
+                    "systeem": { "kvk_nummer": { "soort": "inloggen", "inlog": "naam" } },
+                },
+            },
+        });
+        with_login_field_by_system(&mut forms, "kvk_nummer");
+        assert_eq!(
+            forms["indieningen"]["a#1"]["systeem"],
+            json!({ "dagtekening": { "soort": "datum" }, "kvk_nummer": { "soort": "inloggen" } })
+        );
+        // A form that does not ask it gets nothing; what the kern says stays.
+        assert_eq!(forms["indieningen"]["a#2"]["systeem"], json!({}));
+        assert_eq!(
+            forms["indieningen"]["a#3"]["systeem"]["kvk_nummer"],
+            json!({ "soort": "inloggen", "inlog": "naam" })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_case_without_a_login_of_its_own_keeps_its_forms_as_the_kern_gives_them() {
+        use crate::clock::ControllableClock;
+        use crate::store::memory::InMemoryStore;
+        let (corpus, _) =
+            crate::case::load(std::path::Path::new(crate::config::DEFAULT_MANIFEST)).unwrap();
+        assert!(corpus.casus.inloggen.is_none());
+        let store = Arc::new(InMemoryStore::new());
+        let clock = Arc::new(ControllableClock::new(
+            Arc::clone(&store) as _,
+            corpus.casus.speeldatum,
+        ));
+        let service = crate::service::Service::start(corpus, store as _, clock)
+            .await
+            .unwrap();
+        let mut before = service.forms().await.unwrap();
+        without_login_offer(&mut before);
+        let mut after = before.clone();
+        with_login_field_by_system(&mut after, service.login_field());
+        assert_eq!(after, before);
+        // The kern itself marks the login field there, from the UI spec.
+        let application = service.application_article();
+        assert_eq!(
+            before["indieningen"][application]["systeem"][service.login_field()]["soort"],
+            "inloggen"
+        );
+    }
+
+    #[test]
+    fn the_forms_name_only_visible_records() {
+        let mut forms = json!({ "eigen_velden": { "mine": ["a"], "theirs": ["b"] } });
+        only_visible_records(&mut forms, &BTreeSet::from(["mine".to_string()]));
+        assert_eq!(forms["eigen_velden"], json!({ "mine": ["a"] }));
+    }
+
+    #[test]
+    fn a_field_filled_from_the_login_takes_the_identifier_or_the_name_and_nothing_else() {
+        use std::collections::{BTreeMap, BTreeSet};
+        let principal = Principal::new(
+            "burger-1".into(),
+            BTreeSet::from(["regelhet-burger".to_string()]),
+            BTreeMap::from([
+                ("bsn".to_string(), json!("999990032")),
+                ("telefoon".to_string(), json!("0600000000")),
+            ]),
+            crate::store::Channel::TestLogin,
+        )
+        .with_name(Some("Anna Voorbeeld".into()));
+        let inlog = login_claims(&principal, "bsn_aanvrager", "999990032");
+        // Only what every UI spec that starts may ask: no other claim.
+        assert_eq!(
+            inlog,
+            serde_json::from_value::<Map<String, Value>>(json!({
+                "naam": "Anna Voorbeeld",
+                "bsn_aanvrager": "999990032",
+            }))
+            .unwrap()
+        );
+    }
 }

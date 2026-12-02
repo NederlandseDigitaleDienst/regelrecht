@@ -98,3 +98,42 @@ impl IntoResponse for ApiError {
 }
 
 pub(super) type ApiResult = Result<Json<Value>, ApiError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_a_form_can_cause_answers_with_its_structure_beside_the_reason() {
+        use regelrecht_cel::{Weigering, Weigeringsoort};
+        let w = Weigering::new(
+            Weigeringsoort::OntbreektInAanvraag,
+            "laatste_verlofdag",
+            "leerplichtwet_1969#13a",
+            "the application lacks 'laatste_verlofdag'",
+        );
+        let e = ApiError::from(ServiceError::Geweigerd(w));
+        assert_eq!(e.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let body = e.body();
+        assert_eq!(body["weigering"]["soort"], "ontbreekt_in_aanvraag");
+        assert_eq!(body["weigering"]["artikel"], "leerplichtwet_1969#13a");
+        assert!(
+            body["fout"]
+                .as_str()
+                .is_some_and(|f| f.starts_with("refused: "))
+        );
+    }
+
+    #[test]
+    fn a_full_server_answers_503_with_its_reason() {
+        let e = ApiError::from(ServiceError::AtCapacity);
+        assert_eq!(e.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert!(
+            e.body()["fout"]
+                .as_str()
+                .is_some_and(|f| f.contains("try again")),
+            "{}",
+            e.body()
+        );
+    }
+}
