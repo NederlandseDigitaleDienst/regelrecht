@@ -29,6 +29,7 @@
 //! the chronicles ([`crate::login`]), and so do the challenges and sessions
 //! of FSC voor Burgers ([`crate::fsc4b`]) when that channel is configured.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -48,6 +49,7 @@ use crate::frontend::with_frontend;
 use crate::fsc4b::{Fsc4b, Fsc4bError};
 use crate::link::{Link, LinkError};
 use crate::login::Login;
+use crate::organisatie::settings::Membership;
 use crate::organisatie::statement::{Acceptor, StatementError};
 use crate::organisatie::{FrontError, FrontState};
 use crate::service::{Service, ServiceError};
@@ -152,18 +154,7 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
     }
     let subject_claim = subject_claim_of(config, &login, &corpus)?;
     let stores = open_store(&config.store, CONNECT_TIMEOUT, stable).await?;
-    // The test clock keeps its day in the store, so instances on one store
-    // tell the same date.
-    let controllable = (!stable).then(|| {
-        Arc::new(ControllableClock::new(
-            Arc::clone(&stores.chronicles),
-            corpus.casus.speeldatum,
-        ))
-    });
-    let clock: Arc<dyn Clock> = match &controllable {
-        Some(c) => Arc::clone(c) as _,
-        None => Arc::new(RealClock),
-    };
+    let (controllable, clock) = clocks(stable, &stores.chronicles, corpus.casus.speeldatum);
     let fsc4b = Fsc4b::open(&config.fsc4b, config.mode, stores.sessions.clone())?;
     let today = clock.today().await.map_err(|source| StartupError::Store {
         store: config.store.name(),
@@ -181,14 +172,7 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
         vlam = ?config.vlam,
         "starting"
     );
-    let service = Service::start(corpus, stores.chronicles, clock)
-        .await?
-        .with_link(
-            config.link.party.as_deref(),
-            config.link.peers.iter().map(|p| p.cell.clone()),
-        )?
-        .with_fallback_entry(config.mode == Mode::Test)
-        .with_heavy_work(config.heavy);
+    let service = start_service(config, corpus, stores.chronicles, clock).await?;
     let link = Link::open(
         &config.link,
         service.own_cell(),
@@ -197,17 +181,96 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
     )?;
     let service = Arc::new(service);
     let secure = login.secure_cookie() || config.https;
-    let mut state = AppState::new(
+    let state = AppState::new(
         Arc::clone(&service),
         config.mode,
         config.surface,
         controllable,
         login,
         &subject_claim,
-    );
-    state = state
-        .with_accent(config.accent)
-        .with_title(config.title.clone());
+    )
+    .with_accent(config.accent)
+    .with_title(config.title.clone());
+    let state = with_parts(
+        state,
+        config,
+        service,
+        Parts {
+            fsc4b,
+            files,
+            link,
+            membership,
+        },
+    )?;
+    serve(state, config, stores.sessions, secure).await
+}
+
+/// The clock of the service, and in test mode the same clock as one the
+/// test tools can move. The test clock keeps its day in the store, so
+/// instances on one store tell the same date.
+fn clocks(
+    stable: bool,
+    chronicles: &Arc<dyn ChronicleStore>,
+    start: chrono::NaiveDate,
+) -> (Option<Arc<ControllableClock>>, Arc<dyn Clock>) {
+    let controllable =
+        (!stable).then(|| Arc::new(ControllableClock::new(Arc::clone(chronicles), start)));
+    let clock: Arc<dyn Clock> = match &controllable {
+        Some(c) => Arc::clone(c) as _,
+        None => Arc::new(RealClock),
+    };
+    (controllable, clock)
+}
+
+/// Starts the service on `corpus` with the link, the fallback entry and the
+/// heavy work `config` asks for.
+///
+/// # Errors
+///
+/// When the service does not start or the link names an unknown party.
+async fn start_service(
+    config: &Config,
+    corpus: Corpus,
+    chronicles: Arc<dyn ChronicleStore>,
+    clock: Arc<dyn Clock>,
+) -> Result<Service, StartupError> {
+    Ok(Service::start(corpus, chronicles, clock)
+        .await?
+        .with_link(
+            config.link.party.as_deref(),
+            config.link.peers.iter().map(|p| p.cell.clone()),
+        )?
+        .with_fallback_entry(config.mode == Mode::Test)
+        .with_heavy_work(config.heavy))
+}
+
+/// The optional parts of a process: FSC voor Burgers, the link with other
+/// servers and the organisation it belongs to.
+struct Parts<'a> {
+    fsc4b: Option<Fsc4b>,
+    files: BTreeMap<String, String>,
+    link: Option<Link>,
+    membership: Option<&'a Membership>,
+}
+
+/// `state` with vlam and the optional [`Parts`] that are configured; an
+/// open link starts its work on `service` here.
+///
+/// # Errors
+///
+/// When the acceptor of the organisation's statements cannot be built.
+fn with_parts(
+    mut state: AppState,
+    config: &Config,
+    service: Arc<Service>,
+    parts: Parts<'_>,
+) -> Result<AppState, StartupError> {
+    let Parts {
+        fsc4b,
+        files,
+        link,
+        membership,
+    } = parts;
     if let Some(vlam) = &config.vlam {
         state = state.with_vlam(vlam.clone());
     }
@@ -235,7 +298,7 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
             acceptor: Arc::new(Acceptor::build(membership, config.surface, config.mode)?),
         });
     }
-    serve(state, config, stores.sessions, secure).await
+    Ok(state)
 }
 
 /// What no configuration may start with, before the case is read: stable
