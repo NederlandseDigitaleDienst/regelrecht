@@ -41,8 +41,12 @@ use serde_json::Value;
 /// what an executor adds); the calculation or the parts of the decision
 /// (`specificatie`); what else the authority tells, such as payment or the
 /// channel (`mededeling`); who signs and on whose behalf (`ondertekening`,
-/// 10:10); and the legal remedy (`rechtsmiddelen`, 3:45).
-pub const PLEKKEN: [&str; 11] = [
+/// 10:10); the legal remedy (`rechtsmiddelen`, 3:45); a closing line under
+/// all of that, such as when the message was laid down and made ready
+/// (`slotregel`); and an annex (`bijlage`). A kind of message may give its
+/// places another order (`volgorde`), such as the remedy before the
+/// signature.
+pub const PLEKKEN: [&str; 12] = [
     "kop",
     "inleiding",
     "dictum",
@@ -53,6 +57,7 @@ pub const PLEKKEN: [&str; 11] = [
     "mededeling",
     "ondertekening",
     "rechtsmiddelen",
+    "slotregel",
     "bijlage",
 ];
 
@@ -74,6 +79,11 @@ pub const NLDD: [&str; 6] = [
 /// remedy from the submissions the law allows against it, the signature with
 /// the mandate.
 pub const WET: [&str; 4] = ["grondslag", "keten", "rechtsmiddelen", "ondertekening"];
+
+/// How the points of a paragraph are marked (`punten_als`, on a paragraph
+/// of the text layer or on a part): bullets, which is what they are without
+/// it, letters (a, b, c) or numbers.
+pub const PUNTEN: [&str; 3] = ["bolletjes", "letters", "cijfers"];
 
 /// The channels a message goes out by, with the articles that govern them:
 /// by e-mail after a declaration of reachability (Awb 2:8), placed in a
@@ -203,6 +213,15 @@ struct Soort {
     sjabloon: Option<String>,
     #[serde(default)]
     sleutels: BTreeMap<String, serde_yaml_ng::Value>,
+    /// Per condition (a key) the field of a paragraph that holds its
+    /// heading when the condition holds, for a text layer that carries a
+    /// second heading under a field of its own. The screen reads it.
+    #[serde(default)]
+    kop_uit: BTreeMap<String, String>,
+    /// The order of the places of this kind of message, where it is not
+    /// that of [`PLEKKEN`]: every place a part stands in, each once, with
+    /// the heading first and the annex last. The screen reads it.
+    volgorde: Option<Vec<String>>,
     delen: Vec<Deel>,
     #[serde(default)]
     invarianten: Vec<Invariant>,
@@ -249,6 +268,9 @@ struct Deel {
     /// The heading of the part, where the template gives none; the screen reads it.
     #[allow(dead_code)]
     titel: Option<String>,
+    /// How the points of the paragraphs of this part are marked, where a
+    /// paragraph does not say so itself ([`PUNTEN`]).
+    punten_als: Option<String>,
 }
 
 /// Where the content of a part comes from. More than one may be given; the
@@ -283,6 +305,11 @@ struct Bijlage {
     labels: String,
     rijen: Rijen,
     groep: Option<String>,
+    /// The heading of a block in lines: per line a label of the text layer,
+    /// filled as a cell from the first row of the block. Without it the
+    /// heading is the one text `groep`.
+    #[serde(default)]
+    groepkop: Vec<String>,
     /// The field of a row that is its amount; without it the annex has no
     /// sums.
     #[allow(dead_code)]
@@ -359,12 +386,17 @@ struct Kanaal {
 /// The kinds of source a key may have: an outcome of the record, a field of
 /// the record or its submission, an outcome in the chain of the decision,
 /// what the submission gives under its own article, the record itself, a
-/// label from the UI spec, the sender from the text layer, or a sentence of
+/// label from the UI spec, the sender from the text layer, a sentence of
 /// the text layer (`zinnen`) that stands only when its own keys have a
-/// value, such as the sentence with the last day to object.
-pub const BRONSOORTEN: [&str; 8] = [
+/// value, such as the sentence with the last day to object, or a field of
+/// another record: a fact (`feit`, a `<regulation>#<article>#<fact>`, with
+/// the field under `veld`) the same cell recorded about the same
+/// submission, such as what an invitation to complete an application asked
+/// for, read by the decision that follows it.
+pub const BRONSOORTEN: [&str; 9] = [
     "uitkomst",
     "veld",
+    "feit",
     "keten",
     "indiening",
     "record",
@@ -409,7 +441,7 @@ pub fn lees(spec: &str, teksten: Option<&str>) -> Result<Berichtenspec, String> 
                 .collect()
         })
         .unwrap_or_default();
-    let bijlagen: BTreeMap<String, BTreeSet<String>> = tekstlaag
+    let bijlagen: Bijlageteksten = tekstlaag
         .as_ref()
         .and_then(|t| t.get("bijlagen"))
         .and_then(serde_yaml_ng::Value::as_mapping)
@@ -418,8 +450,13 @@ pub fn lees(spec: &str, teksten: Option<&str>) -> Result<Berichtenspec, String> 
                 .filter_map(|(k, v)| {
                     let labels = v
                         .as_mapping()?
-                        .keys()
-                        .filter_map(|l| l.as_str().map(str::to_string))
+                        .iter()
+                        .filter_map(|(l, t)| {
+                            Some((
+                                l.as_str()?.to_string(),
+                                sleutels_in(t.as_str().unwrap_or("")),
+                            ))
+                        })
                         .collect();
                     Some((k.as_str()?.to_string(), labels))
                 })
@@ -460,6 +497,10 @@ pub fn lees(spec: &str, teksten: Option<&str>) -> Result<Berichtenspec, String> 
     })
 }
 
+/// The texts of the annexes of the text layer (`bijlagen`): per annex its
+/// labels, each with the names its text holds in braces.
+type Bijlageteksten = BTreeMap<String, BTreeMap<String, BTreeSet<String>>>;
+
 fn naar_json(v: &serde_yaml_ng::Value) -> Result<Value, String> {
     serde_json::to_value(v).map_err(|e| format!("the message spec: {e}"))
 }
@@ -470,6 +511,8 @@ struct Alinea {
     kop: String,
     als: Option<String>,
     sleutels: BTreeSet<String>,
+    /// The conditions under which it carries another heading (`kop_bij`).
+    kop_bij: Vec<String>,
 }
 
 /// The templates of the text layer by id, each with its paragraphs and the
@@ -501,17 +544,43 @@ fn sjablonen(tekstlaag: Option<&serde_yaml_ng::Value>) -> Result<Sjablonen, Stri
                         };
                         let mut sleutels = sleutels_in(tekst("tekst"));
                         sleutels.extend(sleutels_in(tekst("kop")));
-                        Alinea {
+                        if let Some(p) = a.get("punten_als")
+                            && !p.as_str().is_some_and(|p| PUNTEN.contains(&p))
+                        {
+                            return Err(format!(
+                                "the text layer: a paragraph of the template '{id}' marks its points as '{}', which is none of {}",
+                                p.as_str().unwrap_or("?"),
+                                PUNTEN.join(", ")
+                            ));
+                        }
+                        let kop_bij = match a.get("kop_bij") {
+                            None => Vec::new(),
+                            Some(serde_yaml_ng::Value::Mapping(m))
+                                if m.iter().all(|(k, v)| k.is_string() && v.is_string()) =>
+                            {
+                                m.keys()
+                                    .filter_map(|k| k.as_str().map(str::to_string))
+                                    .collect()
+                            }
+                            Some(_) => {
+                                return Err(format!(
+                                    "the text layer: `kop_bij` of a paragraph of the template '{id}' gives per condition a heading"
+                                ));
+                            }
+                        };
+                        Ok(Alinea {
                             kop: tekst("kop").to_string(),
                             als: a
                                 .get("als")
                                 .and_then(serde_yaml_ng::Value::as_str)
                                 .map(str::to_string),
                             sleutels,
-                        }
+                            kop_bij,
+                        })
                     })
-                    .collect()
+                    .collect::<Result<Vec<_>, String>>()
             })
+            .transpose()?
             .unwrap_or_default();
         let mut overig = BTreeSet::new();
         if let Some(b) = s.get("betreft").and_then(serde_yaml_ng::Value::as_str) {
@@ -551,7 +620,7 @@ fn controleer(
     s: &Soort,
     sjablonen: &Sjablonen,
     zinnen: &BTreeMap<String, BTreeSet<String>>,
-    bijlagen: &BTreeMap<String, BTreeSet<String>>,
+    bijlagen: &Bijlageteksten,
     meldingen: &mut Vec<String>,
 ) -> Result<(), String> {
     let waar = format!("the message spec: kind '{}'", s.id);
@@ -630,6 +699,11 @@ fn controleer(
             }
         }
     }
+    if let Some(n) = s.kop_uit.keys().find(|n| !bekend(n)) {
+        return Err(format!(
+            "{waar}: `kop_uit` reads a heading when '{n}', a key without a source"
+        ));
+    }
     let mut delen = BTreeSet::new();
     for d in &s.delen {
         if !delen.insert(d.id.as_str()) {
@@ -659,6 +733,15 @@ fn controleer(
                 "{waar}: part '{}' takes '{w}' from the law, which gives {}",
                 d.id,
                 WET.join(", ")
+            ));
+        }
+        if let Some(p) = &d.punten_als
+            && !PUNTEN.contains(&p.as_str())
+        {
+            return Err(format!(
+                "{waar}: part '{}' marks its points as '{p}', which is none of {}",
+                d.id,
+                PUNTEN.join(", ")
             ));
         }
         if let Some(als) = &d.als
@@ -697,13 +780,49 @@ fn controleer(
                     .chain(&k.onder)
             });
             let vast = b.bedrag.as_ref().map(|_| "totaal".to_string());
-            let groep = b.groep.as_ref().map(|_| "groep".to_string());
-            for l in nodig.chain(&vast).chain(&groep) {
-                if !labels.contains(l) {
+            if b.groep.is_none() && !b.groepkop.is_empty() {
+                return Err(format!(
+                    "{waar}: the annex of part '{}' gives the heading of a block (`groepkop`) and names no field that makes the blocks (`groep`)",
+                    d.id
+                ));
+            }
+            // The heading of a block: the lines of `groepkop`, else the one text `groep`.
+            let groep = b
+                .groep
+                .as_ref()
+                .filter(|_| b.groepkop.is_empty())
+                .map(|_| "groep".to_string());
+            let samen = labels.get_key_value("samen").map(|(k, _)| k);
+            for l in nodig
+                .chain(&vast)
+                .chain(&groep)
+                .chain(&b.groepkop)
+                .chain(samen)
+            {
+                let Some(namen) = labels.get(l) else {
                     return Err(format!(
                         "{waar}: the annex of part '{}' names the text '{l}', which '{}' of the text layer has not",
                         d.id, b.labels
                     ));
+                };
+                // A name in a text of an annex is a field of a row or, when
+                // the row has none of that name, a key of the kind of
+                // message. Rows the spec builds have known fields, so a
+                // name that is neither is reported; rows of the model are
+                // known only with a record, where the screen fills them.
+                let Rijen::Uit(rijen) = &b.rijen else {
+                    continue;
+                };
+                for n in namen {
+                    let veld = rijen.iter().any(|r| r.velden.contains_key(n));
+                    let eigen = l == "samen" && n == "groep";
+                    let melding = format!(
+                        "{}: the text '{l}' of the annex of part '{}' names '{n}', which is no field of its rows and no key with a source",
+                        s.id, d.id
+                    );
+                    if !veld && !eigen && !bekend(n) && !meldingen.contains(&melding) {
+                        meldingen.push(melding);
+                    }
                 }
             }
         }
@@ -716,6 +835,47 @@ fn controleer(
                     ));
                 }
             }
+        }
+    }
+    // An order of its own names places of a message, each once, and every
+    // place a part stands in: a part in a place without a position would
+    // have none in the message. The heading opens and the annex closes.
+    if let Some(volgorde) = &s.volgorde {
+        let w = format!("{waar}: `volgorde`");
+        for (i, p) in volgorde.iter().enumerate() {
+            if !PLEKKEN.contains(&p.as_str()) {
+                return Err(format!(
+                    "{w} names '{p}', which is no place of a message ({})",
+                    PLEKKEN.join(", ")
+                ));
+            }
+            if volgorde[..i].contains(p) {
+                return Err(format!("{w} names '{p}' twice"));
+            }
+        }
+        if let Some(d) = s.delen.iter().find(|d| !volgorde.contains(&d.plek)) {
+            return Err(format!(
+                "{w} leaves out '{}', the place of part '{}'",
+                d.plek, d.id
+            ));
+        }
+        if volgorde
+            .iter()
+            .position(|p| p == "kop")
+            .is_some_and(|i| i > 0)
+        {
+            return Err(format!(
+                "{w} puts `kop` after another place; the heading opens a message"
+            ));
+        }
+        if volgorde
+            .iter()
+            .position(|p| p == "bijlage")
+            .is_some_and(|i| i + 1 < volgorde.len())
+        {
+            return Err(format!(
+                "{w} puts `bijlage` before another place; an annex closes a message"
+            ));
         }
     }
     // The places the pattern requires each have a part that says so.
@@ -768,7 +928,7 @@ fn controleer(
                 ));
                 continue;
             }
-            for n in a.sleutels.iter().chain(&a.als) {
+            for n in a.sleutels.iter().chain(&a.als).chain(&a.kop_bij) {
                 if !bekend(n) {
                     return Err(format!(
                         "{waar}: {naam} of the template '{id}' names '{n}', a key without a source"
@@ -867,10 +1027,29 @@ fn bron_van(b: &serde_yaml_ng::Value) -> Result<(), String> {
         // A condition over other keys; checked as a condition with every key known.
         return voorwaarde(b, &|_| true);
     }
+    // A field of another record: the fact names the record, `veld` its field.
+    let feit = m.get("feit");
+    if let Some(f) = feit {
+        let vorm = f
+            .as_str()
+            .is_some_and(|f| f.splitn(3, '#').filter(|d| !d.is_empty()).count() == 3);
+        if !vorm {
+            return Err("reads a fact (`feit`) that is no <regulation>#<article>#<fact>".into());
+        }
+        if !m.get("veld").is_some_and(serde_yaml_ng::Value::is_string) {
+            return Err("reads a fact (`feit`) and names no field of it (`veld`)".into());
+        }
+        if m.contains_key("eigen") {
+            return Err(
+                "reads a fact (`feit`), another record: `eigen` is for a field of the record itself"
+                    .into(),
+            );
+        }
+    }
     let soorten: Vec<&str> = m
         .keys()
         .filter_map(serde_yaml_ng::Value::as_str)
-        .filter(|k| BRONSOORTEN.contains(k))
+        .filter(|k| BRONSOORTEN.contains(k) && (feit.is_none() || *k != "veld"))
         .collect();
     if soorten.len() != 1 {
         return Err(format!(
@@ -1118,6 +1297,150 @@ berichtsoorten:
         lees(&uit, Some(&teksten)).unwrap();
         let e = lees(&uit.replace("deel: jaar", "deel: onbekend"), Some(&teksten)).unwrap_err();
         assert!(e.contains("'onbekend', a key without a source"), "{e}");
+        // A text of an annex may name a key of the kind of message beside the fields of a row. With rows the spec
+        // builds, a name that is neither is reported, not left blank without a word.
+        let met_sleutel = teksten.replace("groep: '{deel}'", "groep: '{deel} in {jaar}'");
+        assert!(lees(&uit, Some(&met_sleutel)).unwrap().meldingen.is_empty());
+        let s = lees(&uit, Some(&met_sleutel.replace("in {jaar}", "in {eeuw}"))).unwrap();
+        assert_eq!(s.meldingen.len(), 1, "{:?}", s.meldingen);
+        assert!(
+            s.meldingen[0].contains("names 'eeuw', which is no field of its rows and no key"),
+            "{:?}",
+            s.meldingen
+        );
+        // The heading of a block in lines: each a text of the text layer, and then the one text `groep` is not needed.
+        let regels = met.replace("groep: deel,", "groep: deel, groepkop: [kop_a, kop_b],");
+        let e = lees(&regels, Some(&teksten)).unwrap_err();
+        assert!(e.contains("names the text 'kop_a'"), "{e}");
+        let met_regels = teksten.replace(
+            "groep: '{deel}'",
+            "kop_a: 'Deel {deel}', kop_b: 'In {jaar}'",
+        );
+        let s = lees(&regels, Some(&met_regels)).unwrap();
+        assert_eq!(
+            s.berichtsoorten[0]["delen"][7]["bron"]["bijlage"]["groepkop"][1],
+            "kop_b"
+        );
+        let e = lees(&regels.replace("groep: deel, ", ""), Some(&met_regels)).unwrap_err();
+        assert!(e.contains("names no field that makes the blocks"), "{e}");
+        // Rows of the model have fields only a record shows: nothing to report here.
+        assert!(
+            lees(&met, Some(&met_sleutel.replace("in {jaar}", "in {eeuw}")))
+                .unwrap()
+                .meldingen
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_second_heading_and_marked_points_are_checked() {
+        // A paragraph may carry another heading under a condition, and say how its points are marked.
+        let teksten = TEKSTEN.replace(
+            "{kop: Bezwaar, tekst: Binnen zes weken.}",
+            "{kop: Bezwaar, kop_bij: {afwijzing: Niet eens}, punten_als: letters, punten: [een, twee], tekst: Binnen zes weken.}",
+        );
+        let s = lees(&spec(DELEN, ""), Some(&teksten)).unwrap();
+        assert!(s.meldingen.is_empty(), "{:?}", s.meldingen);
+        // The condition of the heading is a key with a source; the marking is one the screen knows.
+        let e = lees(
+            &spec(DELEN, ""),
+            Some(&teksten.replace("afwijzing: Niet eens", "soms: Niet eens")),
+        )
+        .unwrap_err();
+        assert!(e.contains("names 'soms', a key without a source"), "{e}");
+        let e = lees(
+            &spec(DELEN, ""),
+            Some(&teksten.replace("punten_als: letters", "punten_als: sterren")),
+        )
+        .unwrap_err();
+        assert!(e.contains("marks its points as 'sterren'"), "{e}");
+        // The spec may read the heading from a field of the paragraph, and mark the points of a part.
+        let uit = spec(
+            &DELEN.replace("{id: inleiding,", "{id: inleiding, punten_als: cijfers,"),
+            "    kop_uit: {afwijzing: kop_kort}",
+        );
+        lees(&uit, Some(TEKSTEN)).unwrap();
+        let e = lees(
+            &uit.replace("kop_uit: {afwijzing:", "kop_uit: {soms:"),
+            Some(TEKSTEN),
+        )
+        .unwrap_err();
+        assert!(e.contains("`kop_uit` reads a heading when 'soms'"), "{e}");
+        let e = lees(
+            &uit.replace("punten_als: cijfers", "punten_als: romeins"),
+            Some(TEKSTEN),
+        )
+        .unwrap_err();
+        assert!(e.contains("marks its points as 'romeins'"), "{e}");
+    }
+
+    #[test]
+    fn an_order_of_its_own_names_every_place_a_part_stands_in() {
+        const VOLGORDE: &str = "    volgorde: [inleiding, dictum, grondslag, motivering, specificatie, rechtsmiddelen, ondertekening, slotregel]";
+        // The remedy before the signature, and a closing line under it.
+        let teksten =
+            format!("{TEKSTEN}      - {{kop: Stand, tekst: 'Vastgesteld op {{dag}}.'}}\n");
+        let delen =
+            format!("{DELEN}\n      - {{id: stand, plek: slotregel, bron: {{tekst: [Stand]}}}}");
+        let s = lees(&spec(&delen, VOLGORDE), Some(&teksten)).unwrap();
+        assert_eq!(s.berichtsoorten[0]["volgorde"][5], "rechtsmiddelen");
+        assert!(s.meldingen.is_empty(), "{:?}", s.meldingen);
+        // Without an order of its own, the closing line has its place in the order of a message.
+        lees(&spec(&delen, ""), Some(&teksten)).unwrap();
+        let fout = |volgorde: &str| lees(&spec(&delen, volgorde), Some(&teksten)).unwrap_err();
+        let e = fout(&VOLGORDE.replace(", slotregel", ""));
+        assert!(
+            e.contains("leaves out 'slotregel', the place of part 'stand'"),
+            "{e}"
+        );
+        let e = fout(&VOLGORDE.replace("slotregel", "naschrift"));
+        assert!(e.contains("names 'naschrift', which is no place"), "{e}");
+        let e = fout(&VOLGORDE.replace("slotregel", "slotregel, dictum"));
+        assert!(e.contains("names 'dictum' twice"), "{e}");
+        let e = fout(&VOLGORDE.replace("slotregel", "bijlage, slotregel"));
+        assert!(e.contains("an annex closes a message"), "{e}");
+        let e = fout(&VOLGORDE.replace("slotregel", "slotregel, kop"));
+        assert!(e.contains("the heading opens a message"), "{e}");
+    }
+
+    #[test]
+    fn a_key_may_read_a_field_of_a_fact_about_the_same_submission() {
+        let met = |bron: &str| {
+            lees(
+                &spec(DELEN, "").replace("{veld: jaar}", bron),
+                Some(TEKSTEN),
+            )
+        };
+        let s = met("{feit: 'w#2#verzoek_verzonden', veld: gevraagd, vorm: tekst}").unwrap();
+        assert_eq!(
+            s.berichtsoorten[0]["sleutels"]["jaar"]["feit"],
+            "w#2#verzoek_verzonden"
+        );
+        // With a test it is a condition, as any source.
+        met("{feit: 'w#2#verzoek_verzonden', veld: gevraagd, gevuld: true}").unwrap();
+        // A fact is a <regulation>#<article>#<fact>, and names the field it gives.
+        let e = met("{feit: verzoek_verzonden, veld: gevraagd}").unwrap_err();
+        assert!(e.contains("is no <regulation>#<article>#<fact>"), "{e}");
+        let e = met("{feit: 'w#2#verzoek_verzonden'}").unwrap_err();
+        assert!(e.contains("names no field of it (`veld`)"), "{e}");
+        // No second source beside it, and `eigen` is for the record itself.
+        let e = met("{feit: 'w#2#verzoek_verzonden', veld: gevraagd, uitkomst: x}").unwrap_err();
+        assert!(e.contains("has 2 sources"), "{e}");
+        let e = met("{feit: 'w#2#verzoek_verzonden', veld: gevraagd, eigen: true}").unwrap_err();
+        assert!(
+            e.contains("`eigen` is for a field of the record itself"),
+            "{e}"
+        );
+        // Which kind of message a record gets is read from the record alone.
+        let e = lees(
+            &spec(DELEN, "").replace(
+                "uitkomst: toegekend}",
+                "uitkomst: toegekend, als: {feit: 'w#2#verzoek_verzonden', veld: gevraagd, gevuld: true}}",
+            ),
+            Some(TEKSTEN),
+        )
+        .unwrap_err();
+        assert!(e.contains("`vastlegging.als` tests"), "{e}");
     }
 
     #[test]
