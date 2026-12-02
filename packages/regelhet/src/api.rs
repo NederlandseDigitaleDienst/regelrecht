@@ -340,6 +340,7 @@ impl From<ServiceError> for ApiError {
             | ServiceError::Check(_)
             | ServiceError::Table(_)
             | ServiceError::AskWhen(_)
+            | ServiceError::ApplicationRule(_)
             | ServiceError::PaperTyped(_) => {
                 // The full error, with what the database said, goes to the
                 // log only.

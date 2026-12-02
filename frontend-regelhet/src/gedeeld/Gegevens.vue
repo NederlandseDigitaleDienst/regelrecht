@@ -29,11 +29,18 @@
 // record is about, such as the day it is dated. A screen that puts other
 // sections between what the record is about and the rest shows the two
 // apart (`deel`); rows of its own, such as how a submission stands, go in
-// front of the leading group (slot `voor`). It renders no wrapper of its own, so where it stands in a
+// front of the leading group (slot `voor`). Where the UI spec gives the value
+// of a field a text of its own on a record (`record.text`, per form
+// `record.on_form`; stuktekst.ts), that text stands in the place of the
+// value, with its articles as links; `formulier` names the form, the article
+// of the record shown. A row of `bij` may bring such a text itself
+// (`stukken`), as the row of the article does (`record_ground`). It renders no wrapper of its own, so where it stands in a
 // container with a gap the caller gives it a container without one.
 import { computed, useId, useSlots } from 'vue';
 import { kleineLetter } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { geordend, kaalSchermveld, stukWaarde } from './formulier';
+import type { Tekststuk } from './keten';
+import { platteTekst, stukTekst, veldSjabloon } from './stuktekst';
 import { alsRijen } from './tabel';
 import TabelUitKroniek from './TabelUitKroniek.vue';
 import TekstCel from './TekstCel.vue';
@@ -47,7 +54,9 @@ const props = defineProps<{
   label: string;
   noem?: (id: string) => string | undefined;
   herkomst?: Record<string, string>;
-  bij?: { naam: string; label: string; waarde: string }[];
+  bij?: { naam: string; label: string; waarde: string; stukken?: Tekststuk[] }[];
+  /** The form of the record shown, its article (`<regelwerk>#<article>`): a text the UI spec gives a value on that form goes first. */
+  formulier?: string;
   /** Heading level for the group titles, where they head a part of the page; without it they are a line of text. */
   kopniveau?: number;
   /** Only the leading group, what the record is about (`over`), or only the groups after it (`rest`). */
@@ -74,16 +83,20 @@ const groepen = computed(() => {
   const groepen = geordend(velden, props.volgorde).map((g) => ({
     titel: g.titel,
     samenvatting: g.velden.some((s) => props.teksten?.[s.veld.naam]?.record?.summary),
-    rijen: g.velden.map((s) => ({
+    rijen: g.velden.map((s) => {
+      const stukken = stukTekst(veldSjabloon(s.veld.naam, props.teksten, props.formulier), waarden, props.noem);
+      return {
       naam: s.veld.naam,
       label: s.label,
-      waarde: stukWaarde(s.veld.naam, waarden[s.veld.naam], props.teksten, props.noem),
+      waarde: stukken ? platteTekst(stukken) : stukWaarde(s.veld.naam, waarden[s.veld.naam], props.teksten, props.noem),
+      stukken,
       uitleg: [props.herkomst?.[s.veld.naam], s.help].filter((t): t is string => !!t),
       icoon: waarden[s.veld.naam] === true ? 'checked' : waarden[s.veld.naam] === false ? 'dismiss' : undefined,
       tabel: tabelVan(s.veld.naam),
       bij: false,
       samenvatting: !!props.teksten?.[s.veld.naam]?.record?.summary,
-    })),
+      };
+    }),
   }));
   // The group that says what the record is about leads, without a heading: the screen is about that record.
   // Without such a group, what is no field of the record leads as a group of its own.
@@ -131,11 +144,20 @@ const groepen = computed(() => {
           </nldd-text-cell>
           <nldd-text-cell v-else :text="r.label" :width="r.bij ? 'fit-content' : undefined"></nldd-text-cell>
           <nldd-spacer-cell size="16"></nldd-spacer-cell>
-          <template v-if="r.icoon">
+          <template v-if="r.icoon && !r.stukken">
             <nldd-icon-cell size="20" :icon="r.icoon"></nldd-icon-cell>
             <nldd-spacer-cell size="4"></nldd-spacer-cell>
           </template>
-          <TekstCel :text="r.waarde" :width="r.bij ? undefined : 'fit-content'" horizontal-alignment="right" />
+          <!-- A text of the UI spec in the place of the value, its articles as links. -->
+          <nldd-text-cell v-if="r.stukken" data-stuktekst :width="r.bij ? undefined : 'fit-content'" horizontal-alignment="right">
+            <p>
+              <template v-for="(s, k) in r.stukken" :key="k">
+                <template v-if="typeof s === 'string'">{{ s }}</template>
+                <nldd-link v-else><a :href="s.link" target="_blank" rel="noopener" @click.stop>{{ s.naam }}</a></nldd-link>
+              </template>
+            </p>
+          </nldd-text-cell>
+          <TekstCel v-else :text="r.waarde" :width="r.bij ? undefined : 'fit-content'" horizontal-alignment="right" />
         </nldd-list-item>
       </nldd-list>
       <template v-for="r in g.rijen.filter((x) => x.tabel)" :key="r.naam">

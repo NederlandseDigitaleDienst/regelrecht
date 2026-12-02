@@ -33,7 +33,7 @@ const props = withDefaults(
     bekendKop?: string;
     /** The tables of the UI spec: a known value that is a list of rows takes the columns of the one on its field. */
     tabellen?: Tabel[];
-    /** Per field, what its answer still lacks. */
+    /** Per field, what its answer still lacks, or what is wrong with its shape (`format`, vorm.ts). */
     fouten?: Record<string, string>;
     /** Per field of the law a rule checks, the message under it now. */
     meldingen?: Record<string, Controlemelding>;

@@ -140,6 +140,36 @@ describe('PapierenAanvraag', () => {
   });
 });
 
+describe('the shape of a field on paper (format)', () => {
+  beforeEach(() => papierenAanvraag.mockClear());
+
+  it('says what is wrong under the field and does not send it, and sends a value of the shape as a record holds it', async () => {
+    const metVorm: Vormen = {
+      ...vormen,
+      indieningen: { 'wet#1': { ...vorm, velden: [...vorm.velden, { naam: 'rekening', type: 'string', mag_leeg: true, basis: 'wet#1' }] } },
+      teksten: { ...vormen.teksten, rekening: { label: 'Rekeningnummer' } },
+      veldvorm: { rekening: 'iban' },
+    };
+    const w = toon(metVorm);
+    await flushPromises();
+    await typ(w, 'Nummer van de vereniging', '90123456');
+    await typ(w, 'Naam van de vereniging', 'Vereniging Noord');
+    await typ(w, 'Rekeningnummer', 'NL91 ABNA 0417');
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    expect(papierenAanvraag).not.toHaveBeenCalled();
+    const rekening = () => w.findAll('nldd-form-field').find((f) => f.attributes('label') === 'Rekeningnummer')!;
+    expect(rekening().find('nldd-text-field').attributes('invalid')).toBeDefined();
+    expect(rekening().find('nldd-validation-item').text()).toBe('Een IBAN uit NL heeft 18 tekens, dit zijn er 12');
+
+    await typ(w, 'Rekeningnummer', 'nl91 abna 0417 1643 00');
+    expect(rekening().find('nldd-validation-item').exists()).toBe(false);
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    expect(papierenAanvraag.mock.calls[0]?.[0].velden).toEqual({ vereniging: 'Vereniging Noord', rekening: 'NL91ABNA0417164300' });
+  });
+});
+
 describe('a field the employee types over from the paper form (typed)', () => {
   // A field the system derives on the screen and hides there, and one it shows; the paper form holds both as written.
   const metBron: Indieningsvorm = {

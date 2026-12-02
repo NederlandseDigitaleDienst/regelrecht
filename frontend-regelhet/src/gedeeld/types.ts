@@ -43,6 +43,10 @@ export interface Veldtekst {
     when_false?: string;
     /** Leave the field off a screen that shows the record (`record.hidden`); the record keeps it. */
     hidden?: boolean;
+    /** The text in the place of the field's value on a record (`record.text`, stuktekst.ts). */
+    text?: string;
+    /** Per form, the article of the record shown, the text that goes over `text` there (`record.on_form`). */
+    on_form?: Record<string, string>;
   };
   /** The lines a text field shows, for an answer of a few sentences; without it, one. */
   lines?: number;
@@ -287,6 +291,18 @@ export interface Vormen {
   samen_aanpassen?: Record<string, string[]>;
   /** Per regelwerk where a screen links an article of it, and on which sides (`law_links`, wetlinks.ts). */
   wetlinks?: Wetlink[];
+  /**
+   * Whether an applicant has one application at a time (`single_open`,
+   * eenLopend.ts): per which fields of the application (`per`; without them,
+   * every application counts), whether one that is decided on still stands in
+   * the way (`after_decision`), and what the portal says then (`message`,
+   * with `{field}` for a value of the application that stands in the way).
+   */
+  een_lopend?: { per?: string[]; na_besluit: 'allow' | 'refuse'; melding?: string } | null;
+  /** Per form, the article of a record, the text of the row that names what it rests on (`record_ground`, stuktekst.ts). */
+  grondslag?: Record<string, string>;
+  /** Per field the shape its value has (`format`), such as `iban` or `email` (vorm.ts). */
+  veldvorm?: Record<string, string>;
 }
 
 /** How a message of a check sounds; none of them stops a submission. */

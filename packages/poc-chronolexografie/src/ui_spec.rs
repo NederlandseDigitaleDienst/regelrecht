@@ -257,8 +257,13 @@ use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_yaml_ng::Value;
 
+mod een_lopend;
 mod gegevensbeheer;
+mod stuktekst;
+mod vorm;
+pub use een_lopend::{EenLopend, NaBesluit};
 pub use gegevensbeheer::{Beheertabel, ROL_GEGEVENSBEHEERDER};
+pub use vorm::Veldvorm;
 
 /// The part of a UI spec the poc reads, in either form.
 #[derive(Debug, Deserialize)]
@@ -360,6 +365,12 @@ struct Element {
     /// Whether an employee enters an application received on paper, and
     /// what it says of its channel ([`PapierenInvoer`]).
     paper_intake: Option<Value>,
+    /// Whether an applicant has one application at a time, and per which
+    /// fields ([`EenLopend`]).
+    single_open: Option<Value>,
+    /// Per form the text of the row that names the article a record rests
+    /// on ([`UiSpec::grondslag`]).
+    record_ground: Option<Value>,
 }
 
 /// The route by which an employee enters an application that came in on
@@ -586,6 +597,8 @@ struct Field {
     /// The prefilled fields the applicant changes together with this one
     /// ([`UiSpec::samen_aanpassen`]).
     edit_with: Option<Vec<String>>,
+    /// The shape of the field's value, such as `iban` ([`Veldvorm`]).
+    format: Option<String>,
 }
 
 /// A check of a field the applicant types (`check`): the form computes the
@@ -732,6 +745,11 @@ struct Record {
     /// ([`Stuktekst::hidden`]).
     #[serde(default)]
     hidden: bool,
+    /// The text in the place of the field's value ([`Stuktekst::text`]).
+    text: Option<String>,
+    /// Per form the text that goes over `text` there
+    /// ([`Stuktekst::on_form`]).
+    on_form: Option<BTreeMap<String, stuktekst::OpFormulier>>,
 }
 
 /// One input of a field the applicant answers in parts: the law asks one
@@ -858,6 +876,18 @@ pub struct UiSpec {
     /// keeps (`edit` on an element, [`Beheertabel`]). Without it there are
     /// none, as before.
     pub gegevensbeheer: Vec<Beheertabel>,
+    /// Whether an applicant has one application at a time, and per which
+    /// fields (`single_open` on an element). Without it an applicant applies
+    /// as often as they like, as before.
+    pub een_lopend: Option<EenLopend>,
+    /// Per field the applicant types, the shape its value has (`format`).
+    /// Without it a field takes any text, as before.
+    pub veldvorm: BTreeMap<String, Veldvorm>,
+    /// Per form, the article of a record (`<regelwerk>#<article>`), the
+    /// text of the row that names what the record rests on (`record_ground`
+    /// on an element), in the syntax of [`Stuktekst::text`]. Without it
+    /// that row names the article of the record, as before.
+    pub grondslag: BTreeMap<String, String>,
 }
 
 /// An element of the UI spec as a screen lists it per role: its id, its name,
@@ -1024,6 +1054,18 @@ pub struct Stuktekst {
     /// value or a table the authority fetched itself.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// The text a screen that shows a recorded submission puts in the place
+    /// of the field's value (`record.text`), with `{field}` for a value of
+    /// the record and `{<regelwerk>#<article>}` or
+    /// `{<regelwerk>#<article>|words}` for an article, which links where
+    /// the UI spec links its regelwerk. Without it the screen shows the
+    /// value, as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// Per form, the article of the record shown (`<regelwerk>#<article>`),
+    /// the text that goes over `text` there (`record.on_form`).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub on_form: BTreeMap<String, String>,
 }
 
 /// One input of a field the screen asks in parts. The law asks one value, so
@@ -1362,6 +1404,30 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         .map(|es| eenmalig(es, "paper_intake", papieren_invoer))
         .transpose()?
         .flatten();
+    let een_lopend = register
+        .elements
+        .as_deref()
+        .map(|es| eenmalig(es, "single_open", een_lopend::lees))
+        .transpose()?
+        .flatten();
+    let grondslag = register
+        .elements
+        .as_deref()
+        .map(stuktekst::grondslag)
+        .transpose()?
+        .unwrap_or_default();
+    let stukwaarden = register
+        .elements
+        .as_deref()
+        .map(stuktekst::per_veld)
+        .transpose()?
+        .unwrap_or_default();
+    let veldvorm = register
+        .elements
+        .as_deref()
+        .map(vorm::per_veld)
+        .transpose()?
+        .unwrap_or_default();
     let kroniek_filter = aan(register.elements.as_deref(), "chronicle_filter", |e| {
         e.chronicle_filter
     })?;
@@ -1415,6 +1481,15 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
     };
     let (systeem, verborgen) = formulier(&elements)?;
     let mut teksten = teksten;
+    for (veld, waarde) in stukwaarden {
+        let record = teksten
+            .entry(veld)
+            .or_default()
+            .record
+            .get_or_insert_default();
+        record.text = waarde.text;
+        record.on_form = waarde.on_form;
+    }
     for (veld, vulling) in &systeem {
         if *vulling == Systeemvulling::Indiening(Indieningsgegeven::GevraagdBesluit) {
             teksten.entry(veld.clone()).or_default().names_article = true;
@@ -1548,6 +1623,26 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
              only a question of the form carries a check"
         ));
     }
+    for veld in veldvorm.keys() {
+        let vinkje = teksten.get(veld).and_then(|t| t.widget.as_deref()) == Some("checkbox")
+            || bevestig_voorinvulling
+                .values()
+                .any(|b| b.als.as_deref() == Some(veld));
+        let waarom = if systeem.contains_key(veld) {
+            "fills it by the system"
+        } else if verborgen.contains(veld) {
+            "hides it"
+        } else if vinkje {
+            "asks it as a checkbox"
+        } else if delen.contains_key(veld) {
+            "asks it in parts"
+        } else {
+            continue;
+        };
+        return Err(format!(
+            "the UI spec gives '{veld}' a `format` and {waarom}; only a field the applicant              types as one text has a shape to check"
+        ));
+    }
     Ok(UiSpec {
         prefill,
         systeem,
@@ -1577,6 +1672,9 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         controles,
         wetlinks,
         gegevensbeheer,
+        een_lopend,
+        veldvorm,
+        grondslag,
     })
 }
 
@@ -3927,6 +4025,237 @@ elements:
              {id: B, paper_intake: {field: kanaal, value: post}}]",
         ] {
             assert!(lees(fout).is_err(), "{fout}");
+        }
+    }
+
+    #[test]
+    fn an_element_may_hold_an_applicant_to_one_application_at_a_time() {
+        assert_eq!(lees("elements: [{id: UI1}]").unwrap().een_lopend, None);
+        assert_eq!(
+            lees("elements: [{id: A, single_open: true}, {id: B, single_open: false}]")
+                .unwrap()
+                .een_lopend,
+            Some(EenLopend::default())
+        );
+        let regel = lees(
+            "elements: [{id: A, single_open: {per: [tijdvak, soort], after_decision: refuse, \
+             message: 'Al aangevraagd voor {tijdvak}.'}}]",
+        )
+        .unwrap()
+        .een_lopend
+        .unwrap();
+        assert_eq!(regel.per, ["tijdvak", "soort"]);
+        assert_eq!(regel.na_besluit, NaBesluit::Refuse);
+        assert_eq!(
+            serde_json::to_value(&regel).unwrap(),
+            serde_json::json!({
+                "per": ["tijdvak", "soort"],
+                "na_besluit": "refuse",
+                "melding": "Al aangevraagd voor {tijdvak}.",
+            })
+        );
+        // Without `after_decision` a decided application stands in nobody's way.
+        let regel = lees("elements: [{id: A, single_open: {per: [tijdvak]}}]")
+            .unwrap()
+            .een_lopend
+            .unwrap();
+        assert_eq!(regel.na_besluit, NaBesluit::Allow);
+        assert_eq!(
+            serde_json::to_value(&regel).unwrap(),
+            serde_json::json!({ "per": ["tijdvak"], "na_besluit": "allow" })
+        );
+        // Without `per` in a map: every application of the applicant, with the other keys.
+        assert!(
+            lees("elements: [{id: A, single_open: {after_decision: refuse}}]")
+                .unwrap()
+                .een_lopend
+                .unwrap()
+                .per
+                .is_empty()
+        );
+        for fout in [
+            "elements: [{id: A, single_open: {per: []}}]",
+            "elements: [{id: A, single_open: {per: [' ']}}]",
+            "elements: [{id: A, single_open: {per: [tijdvak, tijdvak]}}]",
+            "elements: [{id: A, single_open: {per: tijdvak}}]",
+            "elements: [{id: A, single_open: {per: [tijdvak], until: besluit}}]",
+            "elements: [{id: A, single_open: {per: [tijdvak], after_decision: maybe}}]",
+            "elements: [{id: A, single_open: {per: [tijdvak], message: ' '}}]",
+            "elements: [{id: A, single_open: yes please}]",
+            "elements: [{id: A, single_open: {per: [tijdvak]}}, \
+             {id: B, single_open: {per: [soort]}}]",
+        ] {
+            assert!(lees(fout).is_err(), "{fout}");
+        }
+    }
+
+    #[test]
+    fn a_field_may_say_the_shape_of_its_value() {
+        assert!(
+            lees("elements: [{id: UI1, fields: [{name: rekening}]}]")
+                .unwrap()
+                .veldvorm
+                .is_empty()
+        );
+        let spec = lees(
+            "elements: [{id: UI1, fields: [{name: rekening, format: iban, required: true}, \
+             {name: contact, format: email}]}, {id: UI2, fields: [{name: rekening, format: iban}]}]",
+        )
+        .unwrap();
+        assert_eq!(
+            spec.veldvorm,
+            BTreeMap::from([
+                ("contact".to_string(), Veldvorm::Email),
+                ("rekening".to_string(), Veldvorm::Iban),
+            ])
+        );
+        for (fout, waarom) in [
+            (
+                "elements: [{id: UI1, fields: [{name: woonplaats, format: postcode}]}]",
+                "which is none of: email, iban",
+            ),
+            (
+                "elements: [{id: UI1, fields: [{format: iban}]}]",
+                "a field without a `name`",
+            ),
+            (
+                "elements: [{id: UI1, fields: [{name: rekening, format: iban}]}, \
+                 {id: UI2, fields: [{name: rekening, format: email}]}]",
+                "different `format`",
+            ),
+            (
+                "elements: [{id: UI1, fields: [{name: rekening, format: iban, fill: {by: system}}]}]",
+                "fills it by the system",
+            ),
+            (
+                "elements: [{id: UI1, fields: [{name: rekening, format: iban}]}, \
+                 {id: UI2, fields: [{name: rekening, fill: {by: system, value: x}}]}]",
+                "fills it by the system",
+            ),
+            (
+                "elements: [{id: UI1, fields: [{name: rekening, format: iban, visibility: hidden}]}]",
+                "hides it",
+            ),
+            (
+                "elements: [{id: UI1, fields: [{name: akkoord, format: email, widget: checkbox}]}]",
+                "asks it as a checkbox",
+            ),
+            (
+                "elements: [{id: UI1, fields: [{name: rekening, format: iban, \
+                 parts: [{name: land}, {name: nummer}]}]}]",
+                "asks it in parts",
+            ),
+        ] {
+            let e = lees(fout).unwrap_err();
+            assert!(e.contains(waarom), "{fout}: {e}");
+        }
+    }
+
+    #[test]
+    fn a_record_may_say_its_ground_and_the_value_of_a_field_in_words() {
+        let zonder =
+            lees("elements: [{id: UI1, fields: [{name: gevraagd, record: {label: G}}]}]").unwrap();
+        assert!(zonder.grondslag.is_empty());
+        assert_eq!(
+            zonder.teksten["gevraagd"].record.as_ref().unwrap().text,
+            None
+        );
+        let spec = lees(
+            "
+elements:
+  - id: UI1
+    record_ground:
+      'regeling_x#3': '{regeling_x#3} jo. {regeling_x#5|5} en {regeling_x#6|6}'
+    fields:
+      - name: gevraagd
+        record:
+          text: 'Bijdrage over {tijdvak} ({regeling_x#3})'
+          on_form:
+            'regeling_x#4': {text: 'Aanvulling over {tijdvak}'}
+  - id: UI2
+    record_ground: {'regeling_x#4': '{regeling_x#4} jo. {regeling_x#8|artikel 8}'}
+    fields:
+      - {name: gevraagd, record: {text: 'Bijdrage over {tijdvak} ({regeling_x#3})'}}
+",
+        )
+        .unwrap();
+        assert_eq!(
+            spec.grondslag,
+            BTreeMap::from([
+                (
+                    "regeling_x#3".to_string(),
+                    "{regeling_x#3} jo. {regeling_x#5|5} en {regeling_x#6|6}".to_string()
+                ),
+                (
+                    "regeling_x#4".to_string(),
+                    "{regeling_x#4} jo. {regeling_x#8|artikel 8}".to_string()
+                ),
+            ])
+        );
+        assert_eq!(
+            serde_json::to_value(&spec.teksten["gevraagd"]).unwrap(),
+            serde_json::json!({ "record": {
+                "text": "Bijdrage over {tijdvak} ({regeling_x#3})",
+                "on_form": { "regeling_x#4": "Aanvulling over {tijdvak}" },
+            } })
+        );
+        for (fout, waarom) in [
+            (
+                "elements: [{id: A, record_ground: Tekst}]",
+                "a map of a form",
+            ),
+            ("elements: [{id: A, record_ground: {}}]", "names no form"),
+            (
+                "elements: [{id: A, record_ground: {application: Tekst}}]",
+                "no <regelwerk>#<article>",
+            ),
+            (
+                "elements: [{id: A, record_ground: {'regeling_x#3': ' '}}]",
+                "is empty",
+            ),
+            (
+                "elements: [{id: A, record_ground: {'regeling_x#3': '{geen artikel#3}'}}]",
+                "no <regelwerk>#<article>",
+            ),
+            (
+                "elements: [{id: A, record_ground: {'regeling_x#3': Een}}, \
+                 {id: B, record_ground: {'regeling_x#3': Twee}}]",
+                "different `record_ground`",
+            ),
+            (
+                "elements: [{id: A, fields: [{name: gevraagd, record: {text: ''}}]}]",
+                "is empty",
+            ),
+            (
+                "elements: [{id: A, fields: [{name: gevraagd, record: {text: 'Over {tijdvak'}}]}]",
+                "without its",
+            ),
+            (
+                "elements: [{id: A, fields: [{record: {text: Tekst}}]}]",
+                "a field without a `name`",
+            ),
+            (
+                "elements: [{id: A, fields: [{name: gevraagd, record: {tekst: Tekst}}]}]",
+                "unknown field",
+            ),
+            (
+                "elements: [{id: A, fields: [{name: gevraagd, \
+                 record: {on_form: {'regeling_x#4': {text: T, label: L}}}}]}]",
+                "unknown field",
+            ),
+            (
+                "elements: [{id: A, fields: [{name: gevraagd, \
+                 record: {on_form: {decision: {text: T}}}}]}]",
+                "no <regelwerk>#<article>",
+            ),
+            (
+                "elements: [{id: A, fields: [{name: gevraagd, record: {text: Een}}]}, \
+                 {id: B, fields: [{name: gevraagd, record: {text: Twee}}]}]",
+                "a different text on a record",
+            ),
+        ] {
+            let e = lees(fout).unwrap_err();
+            assert!(e.contains(waarom), "{fout}: {e}");
         }
     }
 

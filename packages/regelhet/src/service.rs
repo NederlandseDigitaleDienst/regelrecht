@@ -28,6 +28,7 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use regelrecht_cel::Gram;
+use regelrecht_poc_chronolexografie::aanvraagregels;
 use regelrecht_poc_chronolexografie::brongegevens::{self, Brongegevens};
 use regelrecht_poc_chronolexografie::inlogstap;
 use regelrecht_poc_chronolexografie::kern::{self, Cellen, Corpus, Indiener};
@@ -336,6 +337,9 @@ impl Step {
             Self::Submit(s) => {
                 let article = s.article.as_deref().unwrap_or(&corpus.casus.artikel);
                 let mut fields = s.fields.clone();
+                // A field the UI spec gives a shape (`format`) holds a value
+                // of that shape, by whichever route it came in.
+                aanvraagregels::in_vorm(corpus, &mut fields)?;
                 // What the system fills is filled here, on the day the step
                 // runs and on the chronicles it runs on, so the day of the
                 // application is the day it is recorded on.
@@ -369,6 +373,14 @@ impl Step {
                 // names, over what the system fills in it otherwise.
                 if let Some(kanaal) = paper.and_then(|p| p.kanaal.as_ref()) {
                     fields.insert(kanaal.veld.clone(), kanaal.waarde.clone());
+                }
+                // One application at a time, where the UI spec says so
+                // (`single_open`): checked on the chronicles the step runs
+                // on, so two requests at once do not both get through.
+                if corpus.ui_spec.een_lopend.is_some() {
+                    let applicant = login_field(corpus)
+                        .map_err(|e| regelrecht_cel::Error::Setup(e.to_string()))?;
+                    aanvraagregels::een_tegelijk(corpus, cellen, article, &applicant, &fields)?;
                 }
                 let (gram, by_policy) = kern::indienen_volgens_beleid(
                     corpus,
@@ -594,6 +606,16 @@ pub enum ServiceError {
         .0.join("; ")
     )]
     AskWhen(Vec<String>),
+    /// The UI spec holds an applicant to one application per a field the
+    /// application does not hold (`per` of `single_open`,
+    /// [`aanvraagregels::perioden_zonder_veld`]), or gives a shape to a field
+    /// no submission asks as a text (`format`,
+    /// [`aanvraagregels::vormen_zonder_tekstveld`]).
+    #[error(
+        "the UI spec names a field the law does not ask so: {}",
+        .0.join("; ")
+    )]
+    ApplicationRule(Vec<String>),
     /// The UI spec lets an employee type over, from an application on
     /// paper, the field the login fills with who applies (`typed` of
     /// `paper_intake`); the employee gives that apart.
@@ -902,6 +924,14 @@ impl Service {
             let wrong = kern::tabellen_zonder_lijst(&corpus, today)?;
             if !wrong.is_empty() {
                 return Err(ServiceError::Table(wrong));
+            }
+        }
+        if corpus.ui_spec.een_lopend.is_some() || !corpus.ui_spec.veldvorm.is_empty() {
+            let today = clock.today().await?;
+            let mut unknown = aanvraagregels::perioden_zonder_veld(&corpus, today)?;
+            unknown.extend(aanvraagregels::vormen_zonder_tekstveld(&corpus, today)?);
+            if !unknown.is_empty() {
+                return Err(ServiceError::ApplicationRule(unknown));
             }
         }
         if !corpus.ui_spec.vraag_als.is_empty() {

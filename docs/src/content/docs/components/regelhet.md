@@ -360,6 +360,33 @@ This holds for every submission a citizen makes, not only the case's own applica
     pending: 'We gaan het lidnummer na.'    # optional: while the output has no value
 ```
 
+### The shape of a field
+
+`format` on a field the applicant types names the shape its value has: `email` or `iban`. The step that records a submission checks it, so the screen's route (`POST /api/indieningen`) and the route for paper (`POST /api/backoffice/indieningen`) both answer 422 for a value of another shape, with what is wrong. An IBAN has a country code the server knows, the length of that country, and check digits that fit the number (ISO 7064, mod 97); spaces and small letters are allowed, and the record holds the number without spaces, in capitals. An e-mail address is read strictly: one `@`, a name before it, and after it a domain of at least two labels that ends in letters. An empty field has no shape to check; whether it may stay empty is `required`'s to say.
+
+```yaml
+- {name: rekeningnummer, format: iban, required: true}
+- {name: contactadres, format: email}
+```
+
+The UI spec is refused with a `format` it does not know, or with one on a field the applicant does not type as one text: a field the system fills, a hidden one, a checkbox, or one asked in `parts`. The server does not start when no submission of the case asks the field as a text. A shape is a row in `ui_spec/vorm.rs` with the function that reads it, and in `gedeeld/vorm.ts` for the screens, so a new one such as a postcode is added in those two places.
+
+### One application at a time
+
+`single_open` on an element holds an applicant to one application under the case's own article at a time. While an earlier application of the same applicant waits for a decision, the server refuses a new one with 422 and names the one that stands in the way, by either route. An application waits when no decision was taken on it, or when its decision was revoked and a new one is to follow ([What answers a submission](#what-answers-a-submission)). RegelHet has no step by which an applicant withdraws an application, so nothing else ends the wait.
+
+```yaml
+- id: AANVRAAG
+  single_open:
+    per: [tijdvak]          # the same applicant and the same value in each of these fields
+    after_decision: refuse       # allow (the default): a decided application stands in nobody's way
+    message: 'U hebt voor {tijdvak} al een aanvraag gedaan.'
+```
+
+`per` names the fields of the application that tell one period from another; a number and the same number as text are the same value. Without `per`, or with `single_open: true`, every application of the applicant counts. With `after_decision: refuse` an application that is decided on keeps standing in the way, whatever the decision was. `message` is what the portal says in the place of the form, with `{field}` for a value of the application that stands in the way. The check runs in the step that records the application, on the chronicles that step runs on and after the system has filled its fields, so a period the system fills counts, and two requests at once do not both get through.
+
+The UI spec is refused with an unknown key under `single_open`, an empty `per`, or two elements that say it differently. The server does not start when `per` names a field the application does not hold.
+
 ## An application on paper
 
 An application that comes in on paper reaches the process through an employee. With `paper_intake` on an element of the UI spec, a handler (`regelhet-behandelaar` or up) enters it on behalf of the applicant with `POST /api/backoffice/indieningen`: `aanvrager`, the number the login identifies an applicant by (the subject claim, such as a BSN, or the KvK number for a business), checked as the test login checks it; `naam`, the name where the form fills one from the login; `ontvangen`, the day the application was received; and `velden`, what the applicant filled in, the same fields as on the screen. The server takes it as it takes the citizen's own application, with the same refusals of a field the system fills and the same system values, and runs the step on the day of receipt instead of today, so the date of the application is that day: a letter counts on the day it was received. That day may not lie after today by the clock of the case, and since a chronicle does not go back in time, it may not lie before the executor's last record either. No means of login is known, so a field filled with `login_method` stays empty. With `paper_intake: {field: <field>, value: <value>}` that field of the application holds the value, such as `{field: kanaal, value: papier}`, instead of what the system fills in it otherwise, and a request that sends it is refused. With `typed: [<field>, ...]` beside those two, such as `{field: kanaal, value: papier, typed: [zetel, jaar_oprichting]}`, the employee may type those fields over from the paper form: fields the system fills otherwise, such as one it derives from a register (`fill: {by: system, from: ...}`), which a paper form holds as the applicant wrote it. Only those may stand among `velden` beside what the applicant fills; what the employee gives for one goes in the application instead of the system's value, and the sources of the other fields read it so. One left out or empty the system fills as on the screen. The UI spec is refused when `typed` names a field the system does not fill, the channel's field, or the field the login fills with who applies. The store keeps the employee's account in `recorded_by` and `beheerpaneel` in `recorded_via`, as for what an admin enters for an external party, so the chronicle says who entered it. Without the key the route does not exist.

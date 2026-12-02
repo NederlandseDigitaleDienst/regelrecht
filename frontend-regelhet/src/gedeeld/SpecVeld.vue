@@ -7,7 +7,9 @@
 // "Onderzoek nodig" rather than "Nee". An empty judgement is "Niet
 // beoordeeld". A yes or no the UI spec asks as a checkbox (`widget:
 // checkbox`) is one, on the form of a party. Every other field
-// is the shared VeldInvoer of the chronolexografie poc.
+// is the shared VeldInvoer of the chronolexografie poc. `fout` is what the
+// form holds against the answer once it judged it: a judgement still missing,
+// or a text of another shape than the UI spec asks (`format`).
 import OordeelKeuze from '@regelrecht/frontend-shared/components/chronolex/OordeelKeuze.vue';
 import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInvoer.vue';
 import type { Formulierveld } from './formulier';
@@ -47,6 +49,7 @@ const alsKeuze = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? 
     :width="veld.deel?.width"
     :verplicht="veld.verplicht"
     :regels="veld.regels"
+    :fout="fout"
     :veld="veld.veld"
     :label="veld.label"
     :help="veld.help"

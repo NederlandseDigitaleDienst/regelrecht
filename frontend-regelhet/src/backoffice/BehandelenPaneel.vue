@@ -61,6 +61,7 @@ import { metMotivering, motivering, motiveringOntbreekt, uitkomsten } from '../g
 import Gegevens from '../gedeeld/Gegevens.vue';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import { antwoordOp, artikelNaam, celNaam, heeftVerwijzing, herroeping as herroepingVan, herroepingTekst, omschrijving, rolVan, toegewezen } from '../gedeeld/keten';
+import { grondRij } from '../gedeeld/stuktekst';
 import TekstCel from '../gedeeld/TekstCel.vue';
 import Verwezen from '../gedeeld/Verwezen.vue';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
@@ -651,7 +652,7 @@ const waaropBesloten = computed(() => {
   const rijen = [{ label: 'Besluit over', waarde: besluitOver.value }];
   if (toewijzing.value !== undefined) rijen.push({ label: 'Uitkomst', waarde: toewijzing.value ? 'Toewijzen' : 'Afwijzen' });
   const basis = voorvertoning.value?.voorlopig?.besluit.basis;
-  if (basis) rijen.push({ label: 'Op grond van', waarde: artikelNaam(basis) });
+  if (basis) rijen.push({ label: 'Op grond van', waarde: grondRij(basis, props.vormen).waarde });
   // The motivation whole, standard text included, under the field's own name.
   const gegeven = metMotivering(bevindingen.value, motiveringNu.value);
   for (const v of geordend(vragen.value, verschenen.value).flatMap((g) => g.velden)) {
@@ -752,7 +753,8 @@ async function beslissen() {
           :volgorde="vormen?.volgorde"
           :noem="noemStuk"
           :herkomst="herkomstVan"
-          :bij="[{ naam: 'grondslag', label: 'Op grond van', waarde: artikelNaam(indiening.basis) }]"
+          :bij="[grondRij(indiening.basis, vormen, indiening.fields)]"
+          :formulier="indiening.basis"
           label="Gegevens van de aanvraag"
         />
 
