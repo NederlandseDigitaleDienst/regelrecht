@@ -2,8 +2,9 @@
 // A table of the executor's data shown per group of rows (`group` under
 // `table` of the UI spec; GegevensView.vue): on the left the columns of the
 // group, such as a number and the name that goes with it, once per group; on
-// the right the rows of that group, one line each, with how the row stands
-// and what the role does with it (RijStatus.vue, RijActies.vue).
+// the right the rows of that group, one line each, and in the last column
+// what the role does with the row or how it stands (RijActies.vue,
+// RijStatus.vue).
 //
 // It is one `<table>`: one heading row and, per group, a `<tbody>` of rows
 // that all have the same cells in the same order. The columns of the group
@@ -18,9 +19,10 @@
 // longer than that breaks inside its cell (`overflow-wrap: break-word`, which
 // does not let a column shrink below its longest word, so no word breaks
 // letter by letter). Where a looked-up value comes from is one line that takes
-// its width from the cell (OpgezochtCel.vue, `compact`). The column of the
-// button is as wide as its button and never wraps. A table wider than its
-// place scrolls sideways within itself.
+// its width from the cell (OpgezochtCel.vue, `compact`). A table wider than
+// its place scrolls sideways within itself, and its last column, with how the
+// row stands and its button, stays at the right edge meanwhile
+// (`position: sticky`), so the button is in view without scrolling.
 //
 // The groups stand in a fixed order (groepen.ts). Above `perPagina` groups
 // the table shows that many, with a button that shows as many more.
@@ -29,6 +31,7 @@ import OpgezochtCel from '../gedeeld/OpgezochtCel.vue';
 import { celRegels, kop } from '../gedeeld/tabel';
 import type { Gegevensrij, Gegevenstabel, Tabelbron, Tabelgroep, Tabelkolom } from '../gedeeld/types';
 import Verwezen from '../gedeeld/Verwezen.vue';
+import { magWijzigen } from './gegevensbeheer';
 import { GROEPEN_PER_PAGINA, groepeer, groepKolommen } from './groepen';
 import RijActies from './RijActies.vue';
 import RijStatus from './RijStatus.vue';
@@ -65,6 +68,7 @@ watch(
 const zichtbaar = computed(() => groepen.value.slice(0, getoond.value));
 const rest = computed(() => groepen.value.length - zichtbaar.value.length);
 const voorstellen = computed(() => !!props.tabel.beheer.bevestigen);
+const kanWijzigen = computed(() => magWijzigen(props.tabel));
 const tekst = (r: Gegevensrij, k: Tabelkolom) => celRegels(r.waarden[k.name], k).join(' · ');
 </script>
 
@@ -76,10 +80,9 @@ const tekst = (r: Gegevensrij, k: Tabelkolom) => celRegels(r.waarden[k.name], k)
           <th v-for="{ k, vanGroep } in alle" :key="k.name" scope="col" :class="{ groep: vanGroep }">
             <nldd-text size="sm"><p>{{ kop(k) }}</p></nldd-text>
           </th>
-          <th scope="col">
+          <th scope="col" class="vast">
             <nldd-text size="sm"><p>{{ voorstellen ? 'Stand' : 'Vastgelegd op' }}</p></nldd-text>
           </th>
-          <th scope="col" class="acties"><span class="verborgen">Actie</span></th>
         </tr>
       </thead>
       <tbody v-for="g in zichtbaar" :key="g.sleutel" data-groep>
@@ -105,10 +108,13 @@ const tekst = (r: Gegevensrij, k: Tabelkolom) => celRegels(r.waarden[k.name], k)
               </div>
             </component>
           </template>
-          <td>
-            <div class="cel stand"><RijStatus kaal :rij="r" :link="eigenLink" /></div>
+          <!-- How the row stands and what the role does with it: one column that stays in view while the rest scrolls under it. -->
+          <td class="vast" data-vast>
+            <div class="stand">
+              <RijActies v-if="r.te_bevestigen || kanWijzigen" kaal :tabel="tabel" :rij="r" @wijzig="emit('wijzig', r)" @bevestig="emit('bevestig', r)" />
+              <RijStatus v-if="!r.te_bevestigen" kaal :rij="r" :link="eigenLink" />
+            </div>
           </td>
-          <td class="acties"><RijActies kaal :tabel="tabel" :rij="r" @wijzig="emit('wijzig', r)" @bevestig="emit('bevestig', r)" /></td>
         </tr>
       </tbody>
     </table>
@@ -133,7 +139,9 @@ const tekst = (r: Gegevensrij, k: Tabelkolom) => celRegels(r.waarden[k.name], k)
 }
 table {
   width: 100%;
-  border-collapse: collapse;
+  /* Separate borders: with collapsed ones the line of a sticky cell scrolls away from it. */
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: auto;
 }
 th,
@@ -160,24 +168,27 @@ td.vervolg {
   word-break: normal;
   hyphens: none;
 }
-.cel.stand {
-  min-width: 10rem;
-  max-width: 14rem;
-}
-.cel :deep(p) {
+.cel :deep(p),
+.stand :deep(p) {
   margin: 0;
 }
-/* As wide as its button, and no wider. */
-.acties {
-  width: 1%;
-  white-space: nowrap;
+/*
+ * The last column, with how the row stands and its button, stays at the right
+ * edge of the table while the other columns scroll under it: the button is in
+ * view without scrolling. It has the background of the page, so what scrolls
+ * under it does not show through, and a line on its left that sets it apart.
+ */
+.vast {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--semantics-surfaces-base-background-color, Canvas);
+  border-inline-start: 1px solid var(--primitives-color-neutral-200, currentColor);
 }
-.verborgen {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+/* Two short lines at most: the button or the day, and under it who or how often. */
+.stand {
+  display: block;
+  width: max-content;
+  max-width: 13rem;
 }
 </style>

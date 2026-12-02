@@ -105,8 +105,8 @@ describe('the table per group', () => {
     const kop = w.findAll('thead tr');
     expect(kop).toHaveLength(1);
     const koppen = cellen(kop[0]!).map((c) => c.text());
-    // The columns of the group first, then those of a row, how the row stands and the button.
-    expect(koppen).toEqual(['Lidnummer', 'Naam', 'Lijst', 'Gebied', 'Grond', 'Stand', 'Actie']);
+    // The columns of the group first, then those of a row, and one column for how the row stands and its button.
+    expect(koppen).toEqual(['Lidnummer', 'Naam', 'Lijst', 'Gebied', 'Grond', 'Stand']);
     const rijen = w.findAll('tbody tr');
     expect(rijen).toHaveLength(RIJEN.length);
     for (const r of rijen) expect(cellen(r)).toHaveLength(koppen.length);
@@ -142,7 +142,7 @@ describe('the table per group', () => {
     const w = toon();
     // Every value stands in the wrapper that sets its measure, also an empty one.
     for (const r of w.findAll('tbody tr')) {
-      for (const c of cellen(r).slice(0, 6)) {
+      for (const c of cellen(r).slice(0, 5)) {
         if (!c.classes().includes('vervolg')) expect(c.find('.cel').exists()).toBe(true);
       }
     }
@@ -152,7 +152,6 @@ describe('the table per group', () => {
     const stijl = bron.slice(bron.indexOf('<style'));
     expect(stijl).toMatch(/\.groepstabel\s*\{[^}]*overflow-x:\s*auto/);
     expect(stijl).toMatch(/\.cel\s*\{[^}]*max-width:\s*20rem[^}]*overflow-wrap:\s*break-word/);
-    expect(stijl).toMatch(/\.acties\s*\{[^}]*white-space:\s*nowrap/);
     // Nothing that breaks a word letter by letter, and no layout per row.
     expect(stijl).not.toMatch(/break-all|overflow-wrap:\s*anywhere|display:\s*(grid|flex)/);
     // A looked-up value: where it comes from on one line, in full on hover; none without a record.
@@ -175,7 +174,7 @@ describe('the table per group', () => {
     expect(w.emitted('bevestig')![0]).toEqual([RIJEN[2]]);
     // A confirmed row: who and when, linked to the record; nothing to do without `change`.
     expect(rijen[0]!.findAll('nldd-button')).toHaveLength(0);
-    expect(rijen[0]!.find('[data-status]').text()).toBe('Bevestigd op 2 maart 2026 door gb-1');
+    expect(rijen[0]!.find('[data-status]').findAll('p').map((p) => p.text())).toEqual(['Bevestigd op 2 maart 2026', 'door gb-1']);
     expect(rijen[0]!.find('[data-status] a').attributes('href')).toBe('/backoffice/kroniek/vereniging?stuk=k-L-4-D');
     // Neither a field to type in nor a button to add or remove a line.
     expect(w.findAll('input, select, textarea, nldd-text-field, nldd-dropdown')).toHaveLength(0);
@@ -185,6 +184,20 @@ describe('the table per group', () => {
     expect(eerste.findAll('nldd-button').map((b) => b.attributes('text'))).toEqual(['Wijzigen']);
     await eerste.find('nldd-button').trigger('click');
     expect(metWijzigen.emitted('wijzig')![0]).toEqual([RIJEN[4]]);
+  });
+
+  it('keeps the column with the button in view while the rest scrolls under it', () => {
+    const w = toon();
+    // One last column holds the button of a proposal, or how a confirmed row stands.
+    const rijen = w.findAll('tbody tr');
+    for (const r of [w.find('thead tr'), ...rijen]) expect(cellen(r).at(-1)!.classes()).toContain('vast');
+    expect(rijen[1]!.find('td.vast nldd-button').attributes('text')).toBe('Match');
+    expect(rijen[1]!.find('td.vast [data-status]').exists()).toBe(false);
+    expect(rijen[0]!.find('td.vast [data-status]').exists()).toBe(true);
+    // Sticky at the right edge, opaque and set apart, in the heading as in the rows.
+    const stijl = bron.slice(bron.indexOf('<style'));
+    expect(stijl).toMatch(/\.vast\s*\{[^}]*position:\s*sticky;[^}]*right:\s*0;[^}]*background:[^}]*border-inline-start:/);
+    expect(stijl).toMatch(/border-collapse:\s*separate/);
   });
 
   it('shows a number of groups and as many more on request', async () => {
