@@ -436,6 +436,54 @@ annotations:
         assert!(parse_and_validate_annotation_yaml(&yaml).is_ok());
     }
 
+    /// A note as the editor sends it (`NoteCreator.vue`, then
+    /// `toSidecarNote` in `useDraftNotes.ts`) for a signed-in user: the
+    /// creator as `{ name }`, and a body that combines a comment, an
+    /// ambiguity tag and a link.
+    fn editor_note_yaml(creator: &str) -> String {
+        format!(
+            r#"
+$schema: "{SCHEMA_URL}"
+annotations:
+  - type: Annotation
+    motivation: commenting
+    creator: {creator}
+    workflow: open
+    target:
+      source: "regelrecht://wet_op_de_zorgtoeslag"
+      selector:
+        type: TextQuoteSelector
+        exact: zorgtoeslag
+    body:
+      - type: TextualBody
+        value: een toelichting
+        purpose: commenting
+        format: text/plain
+        language: nl
+      - type: TextualBody
+        value: open-norm-partial
+        purpose: tagging
+      - type: SpecificResource
+        source: "regelrecht://wet_op_de_zorgtoeslag/hoogte_zorgtoeslag#hoogte_zorgtoeslag"
+        purpose: linking
+"#
+        )
+    }
+
+    #[test]
+    fn note_as_the_editor_sends_it_passes() {
+        let result = parse_and_validate_annotation_yaml(&editor_note_yaml("{ name: J. de Vries }"));
+        assert!(result.is_ok(), "{:?}", result.err());
+    }
+
+    #[test]
+    fn creator_id_is_rejected() {
+        // The editor drops creator.id before sending for this reason: the
+        // schema's creator object has `additionalProperties: false`.
+        let yaml = editor_note_yaml("{ id: 3f2a-subject, name: J. de Vries }");
+        assert!(parse_and_validate_annotation_yaml(&yaml).is_err());
+    }
+
     #[test]
     fn missing_required_field_fails_with_message() {
         // No `target` — schema requires it on an Annotation.

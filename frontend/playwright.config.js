@@ -18,7 +18,10 @@ export default defineConfig({
     headless: true,
   },
   webServer: {
-    command: 'npx vite --port 7100 --host 0.0.0.0',
+    // --bypass-lock: since Vite 8.4 a second dev server for the same project
+    // refuses to start. Locally `just dev` often runs one on another port,
+    // and this server on 7100 is a separate one on purpose.
+    command: 'npx vite --port 7100 --host 0.0.0.0 --bypass-lock',
     port: 7100,
     reuseExistingServer: !process.env.CI,
   },

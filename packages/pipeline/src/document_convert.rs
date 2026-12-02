@@ -231,7 +231,7 @@ pub async fn list_traject_document_jobs(
         LIMIT 100
         "#
     );
-    let rows = sqlx::query_as::<_, TrajectJobView>(&query)
+    let rows = sqlx::query_as::<_, TrajectJobView>(sqlx::AssertSqlSafe(query))
         .bind(traject_ref)
         .fetch_all(pool)
         .await?;

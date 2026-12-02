@@ -18,8 +18,8 @@
     "nldd:check": "node ../script/check-nldd-imports.mjs src src/nldd-components.js"
   },
   "dependencies": {
-    "@cucumber/gherkin": "^42.0.1",
-    "@cucumber/messages": "^34.2.1",
+    "@cucumber/gherkin": "^43.0.0",
+    "@cucumber/messages": "^35.0.0",
     "@nldd/design-system": "^0.29.1",
     "@regelrecht/frontend-shared": "*",
     "@vue-flow/background": "^1.3.2",
@@ -34,20 +34,20 @@
     "pinia": "^4.1.0",
     "vue": "^3.5.46",
     "vue-echarts": "^8.3.2",
-    "vue-router": "^5.5.1"
+    "vue-router": "^5.5.3"
   },
   "devDependencies": {
     "@pinia/testing": "^2.0.2",
     "@playwright/test": "^1.65.1",
     "@tsconfig/node24": "^24.0.6",
-    "@types/node": "^26.6.10",
+    "@types/node": "^26.6.11",
     "@vitejs/plugin-vue": "^6.0.11",
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.9.1",
     "happy-dom": "^21.0.4",
-    "jsdom": "^30.1.2",
+    "jsdom": "^31.0.1",
     "typescript": "~6.0.3",
-    "vite": "^8.3.8",
+    "vite": "^8.4.0",
     "vitest": "^5.1.2",
     "vue-tsc": "^3.3.14"
   }
