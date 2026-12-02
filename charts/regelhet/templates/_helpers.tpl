@@ -374,3 +374,15 @@ its objects instead of leaving the old ones behind.
 {{- printf "%s-secrets" .Release.Name -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+The securityContext of a container of this chart that writes nothing to its
+own filesystem: no escalation, a read-only root and no capabilities.
+Keycloak writes its build at start and keeps a context of its own.
+*/}}
+{{- define "regelhet.containerSecurityContext" -}}
+allowPrivilegeEscalation: false
+readOnlyRootFilesystem: true
+capabilities:
+  drop: ["ALL"]
+{{- end -}}

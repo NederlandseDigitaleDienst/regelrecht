@@ -76,10 +76,7 @@ spec:
           args:
             - cat {{ range $i, $_ := . }}/snapshot/{{ $i }}/part {{ end }}| tar -xzf - -C /case
           securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
+            {{- include "regelhet.containerSecurityContext" . | nindent 12 }}
           resources:
             requests:
               cpu: 50m
@@ -152,10 +149,7 @@ spec:
                   key: token
             {{- end }}
           securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
+            {{- include "regelhet.containerSecurityContext" . | nindent 12 }}
           resources:
             requests:
               cpu: 50m
@@ -365,10 +359,7 @@ spec:
             periodSeconds: 20
             failureThreshold: 3
           securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
+            {{- include "regelhet.containerSecurityContext" . | nindent 12 }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
