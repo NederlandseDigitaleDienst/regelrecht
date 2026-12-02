@@ -44,7 +44,9 @@ Scenario: An override that a later version drops applies to an earlier date
   Then output "uitkomst_bedrag" equals 250
 ```
 
-The scenarios are in `bdd/conformance/override_versions.feature`. Awb 6:8 is the case that asked for this: the Awb of 2026 no longer declares it as a hook ([RFC-059](/rfcs/rfc-059)), while a decision announced in 2025 still counts its objection period from it. The corpus holds the Awb from 1 July 2021 on, so a decision dated before that finds no procedure in force and is refused, as below.
+The scenarios are in `bdd/conformance/override_versions.feature`. Awb 6:8 is the case that asked for this: the Awb of 2026 no longer declares it as a hook ([RFC-059](/rfcs/rfc-059)), while a decision announced in 2025 still counts its objection period from it.
+
+The corpus holds the Awb from 1 April 2002 on, the earliest state of BWBR0005537 in the Basiswettenbestand. The act has applied since 1 January 1994, but wetten.overheid.nl has no consolidated text from before 2002, so the corpus has no version for those eight years. A decision dated before 1 April 2002 finds no procedure in force and is refused, as below. The version of 2002 runs until the one of 1 July 2021 and carries the `machine_readable` of that version only on the articles whose text matches it; `corpus/regulation/nl/wet/algemene_wet_bestuursrecht/scenarios/oudste_versie.feature` pins both sides of 1 April 2002.
 
 When the rulework of a hook or an override has no version in force on the date, or its version in force lacks the article, the engine skips it and records why on the [Execution Receipt](./execution-provenance). A procedure is stricter. When no rulework that defines the procedure of a decision has a version in force on the date, the engine refuses to take the decision, because whether the hearing or the objection period applies is then not established. The template check of RegelHet reports such a decision too. A version in force that defines no procedure for the legal character is an ordinary answer: the decision is taken in one go.
 

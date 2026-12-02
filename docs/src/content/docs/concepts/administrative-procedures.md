@@ -7,6 +7,8 @@ A specific law says that someone may apply for something. The procedure around t
 
 [RFC-045](/rfcs/rfc-045) gives the design and its reasons. [Chronolexography](/concepts/chronolexography) shows how a cell, the organization that keeps a chronicle of its legal facts, records the procedure.
 
+The Awb is in the corpus in full, as harvested, in `corpus/regulation/nl/wet/algemene_wet_bestuursrecht`, from its state of 1 April 2002 on. A decision dated earlier finds no procedure in force ([Temporal Validity and Dates](/concepts/temporal-and-dates#declarations-follow-the-version-in-force)).
+
 ## What an article establishes
 
 An article that establishes an application and decides on it lists both under `produces`:
@@ -71,7 +73,7 @@ execution:
   actions: [{output: dag_van_bekendmaking, value: $besluit_datum}]
 ```
 
-The hook on 3:41 fires at stage `BESLUIT` and gives `bekendmaking_datum`. The cell runs stage `BEKENDMAKING` with that date: a date a later stage requires comes from what an earlier stage gave by that name. Without such a policy the term has no value and the cell refuses the decision; it does not pick the day itself. A regelwerk without the hook, such as the Awb of 2021 in the chronolexography corpus, still leaves the day to the cell.
+The hook on 3:41 fires at stage `BESLUIT` and gives `bekendmaking_datum`. The cell runs stage `BEKENDMAKING` with that date: a date a later stage requires comes from what an earlier stage gave by that name. Without such a policy the term has no value and the cell refuses the decision; it does not pick the day itself. A version without the hook, such as the Awb of 2002 or of 2021 in `corpus/regulation`, still leaves the day to the cell.
 
 Which way the authority sends the decision is a second open term of 3:41 (`wijze_van_toezending`), filled by the same policies. They send on paper: Awb 2:8 allows electronic sending only to someone who made known explicitly that they can be reached that way, and the application does not record that fact. Article 2:8 is executable and has its own scenarios.
 
@@ -127,7 +129,7 @@ The authority judges two questions of admissibility case by case, as open terms 
 
 Only `outputs` count. A `derived` end date that shifts because the day is later does not make the objection founded.
 
-In the Awb of the chronolexography PoC, 7:11 declares the effect `revokes: bestreden_besluit` when `bestreden_besluit_herroepen` is true. A reduction that plays the chronicle then no longer counts the contested decision ([Which records count](/concepts/chronolexography#which-records-count)).
+In the Awb in `corpus/regulation`, 7:11 declares the effect `revokes: bestreden_besluit` when `bestreden_besluit_herroepen` is true. A reduction that plays the chronicle then no longer counts the contested decision ([Which records count](/concepts/chronolexography#which-records-count)).
 
 ## Appeal
 
@@ -168,11 +170,11 @@ produces:
 | A rule breached, legal effects kept | Well founded: the decision is annulled, and no new decision is needed |
 | A rule breached, and the court decides the case itself | Well founded: the decision is annulled, and the judgment holds the decision in its place. There is no order |
 
-A party records the receipt of the copy of the judgment (8:79) as a fact (`Cell::record_receipt`). In the Awb of the PoC that fact revokes the decision it refers to when the court annulled it with its legal effects (`rechtsgevolgen_vernietigd`). A judgment that keeps the legal effects revokes nothing. When the court decides the case itself, the copy holds the decision in its place (`uitspraak_in_de_plaats`) as an `object`, not a `decision`: the receiving cell reads it and does not take it anew.
+A party records the receipt of the copy of the judgment (8:79) as a fact (`Cell::record_receipt`). In the Awb of 2021 and of 2026 in `corpus/regulation` that fact revokes the decision it refers to when the court annulled it with its legal effects (`rechtsgevolgen_vernietigd`). A judgment that keeps the legal effects revokes nothing. When the court decides the case itself, the copy holds the decision in its place (`uitspraak_in_de_plaats`) as an `object`, not a `decision`: the receiving cell reads it and does not take it anew.
 
 A provisional measure of the voorzieningenrechter lapses as soon as the objection, or the appeal against the decision on it, is withdrawn (8:85 lid 2 onder b). The PoC records the withdrawal as a fact of 6:21 that refers to the objection or to the decision on it, so a reduction finds it beside the decision. Under a, where the period for appeal passes unused, the measure does not lapse yet in the PoC ([open questions](/concepts/chronolexography/open-questions)).
 
-[RFC-053](/rfcs/rfc-053) gives the design. `packages/poc-chronolexografie/corpus/regulation/nl/wet/algemene_wet_bestuursrecht/scenarios/beroep.feature` plays these cases.
+[RFC-053](/rfcs/rfc-053) gives the design. The PoC plays these cases on the Awb in `corpus/regulation`, in `packages/poc-chronolexografie/corpus/regulation/nl/wet/algemene_wet_bestuursrecht/scenarios/beroep.feature`.
 
 ## Open questions
 

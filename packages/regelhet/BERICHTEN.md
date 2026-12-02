@@ -66,11 +66,14 @@ De server controleert de templates bij het laden van een bron tegen de wet van d
 - een besluit zonder template;
 - een output die het bericht moet tonen, zonder plek in het template;
 - een plek voor een output die het besluit en zijn hooks niet geven;
-- een besluit waarvoor geen hook een `rechtsmiddel` geeft, zodat het niet stil zonder rechtsmiddel uitgaat. Die naam is een afspraak van het platform: de hook die het rechtsmiddel geeft (in de Awb van de poc artikel 3:45), noemt zijn output zo.
+- twee templates op hetzelfde besluit, dezelfde indiening of hetzelfde feit;
+- een besluit waarvan de procedure op de speeldatum niet geldt, omdat het regelwerk dat haar geeft dan geen versie heeft.
 
-Een sleutel of veld dat niets in de wet noemt, weigert zij ook. Een geweigerde bron houdt haar casussen, maar geen vastlegging toont een bericht. CI draait de controle over de manifesten die `just regelhet-check-all` noemt.
+Geen outputnaam is voor de controle bijzonder. Het rechtsmiddel staat in het bericht omdat de hook van artikel 3:45 van de Awb (in `corpus/regulation`) het op stage `BEKENDMAKING` geeft, net als elke andere mededeling. Welke indieningen tegen een besluit openstaan, leest de server niet uit die output: hij voert het artikel dat op de indiening beslist hypothetisch uit, met het besluit als het bestreden besluit en al het andere onbekend (`src/rechtsmiddel.rs` van de poc-crate, [RFC-059](../../docs/src/content/rfcs/rfc-059.md)).
 
-Wat alleen per vastlegging te zien is, staat in het bericht als fout: een waarde waarvoor het template geen zin heeft, of een output die de engine onbepaald liet. Het scherm van de medewerker zegt het naast "Bericht verzenden", en de burger ziet dat het bericht niet in orde is.
+Een sleutel of veld dat niets in de wet noemt, weigert zij ook. Een geweigerde bron houdt haar casussen, maar geen vastlegging toont een bericht. De server geeft de redenen mee onder `berichten.weigering`, en het scherm van de medewerker toont ze waar anders "Bericht verzenden" zou staan. CI draait de controle over de manifesten die `just regelhet-check-all` noemt.
+
+Wat alleen per vastlegging te zien is, staat in het bericht als fout: een waarde waarvoor het template geen zin heeft, een output die de engine onbepaald liet, of een deel met `uit: keten` terwijl de keten van het besluit ontbreekt, bijvoorbeeld omdat het ophalen ervan mislukte. Het scherm van de medewerker zegt het naast "Bericht verzenden" en verzendt niet; de burger ziet dat het bericht niet in orde is.
 
 ## Verzenden en doorsturen
 
