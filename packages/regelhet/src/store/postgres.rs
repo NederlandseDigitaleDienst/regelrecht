@@ -728,6 +728,7 @@ mod tests {
                 "grams",
                 "heads",
                 "link_deliveries",
+                "notes",
                 "receipts",
                 "stable",
                 "test_clock"
