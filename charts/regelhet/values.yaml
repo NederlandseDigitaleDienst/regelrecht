@@ -14,7 +14,7 @@ image:
   # release that leaves image.ref out of its values follows main that way. The
   # screens come from the image and the case from case.ref; with case.ref main
   # the two stay close.
-  ref: code.digitaledienst.overheid.nl/regelrecht/regelhet:c5f553222b8cba72c4bbac0bc6905110482c4be6
+  ref: code.digitaledienst.overheid.nl/regelrecht/regelhet:ed7c55c42a5776856652b08e14fe46d3b24ef310
   pullPolicy: IfNotPresent
 
 # The case: a git repository with a source manifest (bron.yaml). With
@@ -29,7 +29,7 @@ case:
   # it to the commit of each new image while repoUrl is this repository, so
   # the case and the code that reads it always come from the same commit: a
   # case from a later commit may need a parser the image does not have yet.
-  ref: c5f553222b8cba72c4bbac0bc6905110482c4be6
+  ref: ed7c55c42a5776856652b08e14fe46d3b24ef310
   # Path of the manifest inside the repository. The manifest's `repo_root` is
   # resolved from there, so ../.. points at /case for the default path.
   path: packages/regelhet/bron.yaml
