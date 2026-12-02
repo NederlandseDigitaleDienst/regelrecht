@@ -73,12 +73,11 @@
 //! not parse gets axum's own plain-text rejection.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
 use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use chrono::NaiveDate;
@@ -87,279 +86,27 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::access::{self, Level, Principal};
-use crate::clock::ControllableClock;
-use crate::config::Mode;
-use crate::fsc4b::Fsc4b;
 use crate::link::Link;
-use crate::login::{Host, Login};
-use crate::organisatie::statement::Acceptor;
-use crate::service::{Decide, Record, SendCopy, Service, ServiceError, Step, Submit};
-use crate::store::{Actor, IdempotencyKey, StoreError};
-use crate::surface::Surface;
+use crate::service::{Decide, Record, SendCopy, ServiceError, Step, Submit};
+use crate::store::{Actor, IdempotencyKey};
 use crate::theme::{AccentColor, Title};
 use crate::visibility;
-use crate::vlam::{self, VlamConfig};
+use crate::vlam::{self};
 
 mod citizen;
+mod error;
+mod state;
 
 pub(crate) use citizen::{
     CitizenResult, case_of, dossier_of, explain_for, forms_for, submit_for, timeline_for,
 };
 use citizen::{door_het_systeem, submitter};
+pub use error::ApiError;
+use error::ApiResult;
+pub use state::{AppState, Organisation};
 
 /// The header that carries a request's [`IdempotencyKey`].
 pub const IDEMPOTENCY_KEY: &str = "idempotency-key";
-
-/// What every handler shares.
-#[derive(Debug, Clone)]
-pub struct AppState {
-    service: Arc<Service>,
-    mode: Mode,
-    /// The side of the process this instance serves.
-    surface: Surface,
-    /// The clock the API sets, in test mode; none when the clock is real.
-    clock: Option<Arc<ControllableClock>>,
-    login: Login,
-    /// The claim of a citizen's account that identifies them.
-    subject_claim: Arc<str>,
-    http_client: reqwest::Client,
-    /// The FSC voor Burgers channel, when it is configured.
-    fsc4b: Option<Arc<Fsc4b>>,
-    /// The accent colour of the screens; none leaves them `donkerblauw`.
-    accent: Option<AccentColor>,
-    /// Vlam, for a draft explanation of a decision; none turns that off.
-    vlam: Option<Arc<VlamConfig>>,
-    /// The title in the bar of the screens; none carries the case's own.
-    title: Option<Title>,
-    /// The link with the servers of other cells, when one is configured.
-    link: Option<Arc<Link>>,
-    /// The organisation the process belongs to, when it belongs to one.
-    organisation: Option<Organisation>,
-}
-
-/// The organisation a process belongs to: what its screens show of it, and
-/// the check of its statements.
-#[derive(Debug, Clone)]
-pub struct Organisation {
-    /// Its name.
-    pub name: String,
-    /// Its front on this instance's side, for the link back.
-    pub url: Option<String>,
-    pub acceptor: Arc<Acceptor>,
-}
-
-impl AppState {
-    pub fn new(
-        service: Arc<Service>,
-        mode: Mode,
-        surface: Surface,
-        clock: Option<Arc<ControllableClock>>,
-        login: Login,
-        subject_claim: &str,
-    ) -> Self {
-        Self {
-            service,
-            mode,
-            surface,
-            clock,
-            login,
-            subject_claim: subject_claim.into(),
-            http_client: regelrecht_auth::http_client(),
-            fsc4b: None,
-            accent: None,
-            vlam: None,
-            title: None,
-            link: None,
-            organisation: None,
-        }
-    }
-
-    /// The state of a process that belongs to `organisation`.
-    pub fn with_organisation(mut self, organisation: Organisation) -> Self {
-        self.organisation = Some(organisation);
-        self
-    }
-
-    /// The state with the screens in the accent colour `accent`.
-    pub fn with_accent(mut self, accent: Option<AccentColor>) -> Self {
-        self.accent = accent;
-        self
-    }
-
-    /// The state with a draft explanation of a decision by Vlam.
-    pub fn with_vlam(mut self, vlam: VlamConfig) -> Self {
-        self.vlam = Some(Arc::new(vlam));
-        self
-    }
-
-    /// The state with `title` in the bar of the screens, or the case's own
-    /// title when `None`.
-    pub fn with_title(mut self, title: Option<Title>) -> Self {
-        self.title = title;
-        self
-    }
-
-    /// The state with the FSC voor Burgers channel `fsc4b` open.
-    pub fn with_fsc4b(mut self, fsc4b: Arc<Fsc4b>) -> Self {
-        self.fsc4b = Some(fsc4b);
-        self
-    }
-
-    /// The state with the link `link` to the servers of other cells.
-    pub fn with_link(mut self, link: Arc<Link>) -> Self {
-        self.link = Some(link);
-        self
-    }
-
-    /// The link with the servers of other cells, when one is configured.
-    pub fn link(&self) -> Option<&Arc<Link>> {
-        self.link.as_ref()
-    }
-
-    /// The FSC voor Burgers channel, when it is configured.
-    pub fn fsc4b(&self) -> Option<&Arc<Fsc4b>> {
-        self.fsc4b.as_ref()
-    }
-
-    /// The side of the process this instance serves.
-    pub fn surface(&self) -> Surface {
-        self.surface
-    }
-
-    /// The claim of a citizen's account that identifies them.
-    pub fn subject_claim(&self) -> &str {
-        &self.subject_claim
-    }
-
-    pub fn http_client(&self) -> &reqwest::Client {
-        &self.http_client
-    }
-
-    /// The process this server runs.
-    pub fn service(&self) -> &Service {
-        &self.service
-    }
-}
-
-impl Host for AppState {
-    fn surface(&self) -> Surface {
-        self.surface
-    }
-    fn subject_claim(&self) -> &str {
-        &self.subject_claim
-    }
-    fn login(&self) -> &Login {
-        &self.login
-    }
-    fn http_client(&self) -> &reqwest::Client {
-        &self.http_client
-    }
-    fn acceptor(&self) -> Option<&Acceptor> {
-        self.organisation.as_ref().map(|o| o.acceptor.as_ref())
-    }
-    async fn test_personas(&self) -> Vec<Value> {
-        crate::login::process_personas(self)
-    }
-    fn has_login_step(&self) -> bool {
-        self.service.login_step().is_some()
-    }
-    async fn login_offer(&self) -> Result<Option<Value>, ApiError> {
-        self.service.login_offer().await.map_err(ApiError::from)
-    }
-    async fn step_log_in(&self, user: &str, password: &str) -> Result<(String, String), ApiError> {
-        crate::login::process_step_log_in(self, user, password, None).await
-    }
-}
-
-/// An error as the API answers it.
-#[derive(Debug)]
-pub struct ApiError {
-    status: StatusCode,
-    message: String,
-    /// A refusal a form can cause, structured, beside the message
-    /// (`regelrecht_cel::Weigering`).
-    weigering: Option<Box<regelrecht_cel::Weigering>>,
-}
-
-impl ApiError {
-    pub fn new(status: StatusCode, message: impl Into<String>) -> Self {
-        Self {
-            status,
-            message: message.into(),
-            weigering: None,
-        }
-    }
-
-    pub fn status(&self) -> StatusCode {
-        self.status
-    }
-
-    /// The answer's body, as [`IntoResponse`] writes it.
-    pub fn body(&self) -> Value {
-        match &self.weigering {
-            Some(w) => json!({ "fout": self.message, "weigering": w }),
-            None => json!({ "fout": self.message }),
-        }
-    }
-
-    /// The answer for a record the caller may not see, whether or not it
-    /// exists.
-    fn not_yours(what: &str) -> Self {
-        Self::new(
-            StatusCode::NOT_FOUND,
-            format!("there is no {what} with this id that you may act on"),
-        )
-    }
-}
-
-impl From<ServiceError> for ApiError {
-    fn from(e: ServiceError) -> Self {
-        let status = match &e {
-            ServiceError::Refused(_) => StatusCode::UNPROCESSABLE_ENTITY,
-            ServiceError::Geweigerd(w) => {
-                return Self {
-                    weigering: Some(Box::new(w.clone())),
-                    ..Self::new(StatusCode::UNPROCESSABLE_ENTITY, e.to_string())
-                };
-            }
-            ServiceError::UnknownCell(_) => StatusCode::NOT_FOUND,
-            ServiceError::KeyReused(_) | ServiceError::Busy => StatusCode::CONFLICT,
-            // Not the request's fault and not a failure: the same request
-            // goes through once a heavy evaluation before it is done.
-            ServiceError::AtCapacity => StatusCode::SERVICE_UNAVAILABLE,
-            ServiceError::Store(StoreError::Conflict { .. } | StoreError::Reset { .. }) => {
-                StatusCode::CONFLICT
-            }
-            ServiceError::Store(
-                StoreError::Backend(_)
-                | StoreError::UnknownFormat { .. }
-                | StoreError::DuplicateGram { .. },
-            )
-            | ServiceError::Internal(_)
-            | ServiceError::LoginField(_)
-            | ServiceError::Prefill(_)
-            | ServiceError::LoginClaim(_)
-            | ServiceError::Handout(_) => {
-                // The full error, with what the database said, goes to the
-                // log only.
-                tracing::error!(error = %e, "request failed");
-                return Self::new(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "the server failed on this request; the cause is in its log",
-                );
-            }
-        };
-        Self::new(status, e.to_string())
-    }
-}
-
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        (self.status, Json(self.body())).into_response()
-    }
-}
-
-type ApiResult = Result<Json<Value>, ApiError>;
 
 /// The routes of the API on `state`, with the login's routes, for the
 /// surface of `state`; the session layer goes around them
@@ -1244,6 +991,8 @@ async fn reset_test_environment(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::citizen::{
         login_claims, only_visible_records, with_login_field_by_system, without_login_offer,
     };
