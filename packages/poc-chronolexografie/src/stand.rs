@@ -394,7 +394,8 @@ fn in_plaats_van(
 
 /// What the chronicle `grams` of one cell says about the process ([`Stand`]),
 /// under the law in `service`, with the submissions of the case
-/// `indieningen` for what can be made against each decision.
+/// `indieningen` for what can be made against each decision. Works out the
+/// remedies anew; [`stand_met`] keeps them between reads.
 ///
 /// # Errors
 ///
@@ -403,6 +404,21 @@ pub fn stand(
     service: &LawExecutionService,
     indieningen: &[Indiening],
     grams: &[Gram],
+) -> Result<Stand> {
+    stand_met(service, indieningen, grams, &rechtsmiddel::Cache::default())
+}
+
+/// [`stand`], with the remedies against each decision from `cache` where it
+/// has them ([`rechtsmiddel::Cache`]): one per law.
+///
+/// # Errors
+///
+/// When a record names no article in its basis.
+pub fn stand_met(
+    service: &LawExecutionService,
+    indieningen: &[Indiening],
+    grams: &[Gram],
+    cache: &rechtsmiddel::Cache,
 ) -> Result<Stand> {
     let mut rollen = BTreeMap::new();
     for g in grams {
@@ -465,8 +481,13 @@ pub fn stand(
         };
         antwoorden.insert(stuk.id.clone(), antwoord);
     }
-    let rechtsmiddelen =
-        rechtsmiddel::tegen(service, indieningen, grams, |g| rol_van(g) == Rol::Besluit)?;
+    let rechtsmiddelen = rechtsmiddel::tegen(
+        service,
+        indieningen,
+        grams,
+        |g| rol_van(g) == Rol::Besluit,
+        cache,
+    )?;
     Ok(Stand {
         rollen,
         herroepen,

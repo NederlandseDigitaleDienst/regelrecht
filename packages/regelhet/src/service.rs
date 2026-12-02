@@ -1723,7 +1723,8 @@ impl Service {
         let grams = stored.into_grams();
         let corpus = Arc::clone(&self.corpus);
         let (grams, stand) = blocking(move || {
-            let stand = stand::stand(corpus.service()?, &corpus.afleiding.indieningen, &grams)?
+            let stand = corpus
+                .stand(&grams)?
                 .met_woorden(&corpus.berichten.herroepingswoorden());
             Ok((grams, stand))
         })
@@ -2065,13 +2066,10 @@ impl Service {
 /// What the kern says of each of `chronicles` ([`stand::stand`]), in their
 /// order.
 fn stands_of(corpus: &Corpus, chronicles: &[Vec<Gram>]) -> Result<Vec<Stand>, ServiceError> {
-    let service = corpus.service()?;
     let woorden = corpus.berichten.herroepingswoorden();
     chronicles
         .iter()
-        .map(|grams| {
-            Ok(stand::stand(service, &corpus.afleiding.indieningen, grams)?.met_woorden(&woorden))
-        })
+        .map(|grams| Ok(corpus.stand(grams)?.met_woorden(&woorden)))
         .collect()
 }
 

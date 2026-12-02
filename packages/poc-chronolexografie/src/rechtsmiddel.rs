@@ -23,6 +23,7 @@
 //! authority of its own, such as the court of artikel 8:70, is not.
 
 use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
 
 use regelrecht_cel::Gram;
 use regelrecht_engine::{Call, LawExecutionService, ParameterType};
@@ -102,8 +103,12 @@ fn staat_open(
         "findings": {},
         "outputs": besluit.outputs,
     });
-    let Ok(waarde) = stored::from_stored(&waarde) else {
-        return true;
+    let waarde = match stored::from_stored(&waarde) {
+        Ok(w) => w,
+        Err(e) => {
+            tracing::warn!(besluit = %besluit.id, error = %e, "the contested decision does not read as a value; the remedy is offered");
+            return true;
+        }
     };
     let parameters = article
         .get_parameters()
@@ -126,7 +131,13 @@ fn staat_open(
         Ok(result) => uitkomst
             .iter()
             .any(|o| result.outputs.get(*o).is_none_or(Value::contains_unknown)),
-        Err(_) => true,
+        // Fail open: a remedy the law might allow is offered, and the
+        // authority decides. Said in the log, so a law that never runs here
+        // does not go unnoticed.
+        Err(e) => {
+            tracing::warn!(besluit = %besluit.id, artikel = %indiening.besluit, error = %e, "the deciding article of a remedy did not run; the remedy is offered");
+            true
+        }
     }
 }
 
@@ -148,11 +159,62 @@ pub struct Rechtsmiddel {
     pub termijneinde: Option<String>,
 }
 
+/// The remedies against decisions already worked out by [`tegen`], so a
+/// chronicle read again does not run the deciding articles again. A record is
+/// never changed once recorded, so the key is the decision as recorded with
+/// the article of the submission it answers: a chronicle that changes adds
+/// decisions, and a decision that differs in any way has another key. Hold
+/// one per law, as [`crate::kern::Corpus`] does: another law is another
+/// cache.
+#[derive(Debug, Default)]
+pub struct Cache(Mutex<BTreeMap<String, Vec<Rechtsmiddel>>>);
+
+/// How many decisions a [`Cache`] holds before it starts over.
+const CACHE_CAPACITY: usize = 4096;
+
+impl Cache {
+    fn get(&self, key: &str) -> Option<Vec<Rechtsmiddel>> {
+        // A panic while the lock was held leaves no half-written entry: an
+        // entry goes in whole, so the map is read on.
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(key)
+            .cloned()
+    }
+
+    fn insert(&self, key: String, middelen: Vec<Rechtsmiddel>) {
+        let mut map = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if map.len() >= CACHE_CAPACITY {
+            map.clear();
+        }
+        map.insert(key, middelen);
+    }
+
+    /// How many decisions it holds.
+    pub fn len(&self) -> usize {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).len()
+    }
+
+    /// Whether it holds none.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// The key of `besluit`, taken on `taken_on`, in a [`Cache`]; `None` when
+/// the decision does not serialize, and then it is not cached.
+fn sleutel(besluit: &Gram, taken_on: &str) -> Option<String> {
+    let gram = serde_json::to_string(besluit).ok()?;
+    Some(format!("{taken_on}\n{gram}"))
+}
+
 /// Per decision in `grams` that refers to a submission in them, by its id,
 /// the submissions of `indieningen` that can be made against it
 /// ([`staat_open`]), in the order of `indieningen`. A decision against which
 /// none can be made is left out. Per decision one execution of the deciding
-/// article of each submission against a decision that its cell can take.
+/// article of each submission against a decision that its cell can take, the
+/// first time `cache` meets that decision; after that it answers from `cache`.
 ///
 /// # Errors
 ///
@@ -164,6 +226,7 @@ pub fn tegen(
     indieningen: &[Indiening],
     grams: &[Gram],
     is_besluit: impl Fn(&Gram) -> bool,
+    cache: &Cache,
 ) -> Result<BTreeMap<String, Vec<Rechtsmiddel>>> {
     let mut uit = BTreeMap::new();
     for besluit in grams.iter().filter(|g| is_besluit(g)) {
@@ -175,6 +238,13 @@ pub fn tegen(
         else {
             continue;
         };
+        let sleutel = sleutel(besluit, taken_on);
+        if let Some(middelen) = sleutel.as_deref().and_then(|k| cache.get(k)) {
+            if !middelen.is_empty() {
+                uit.insert(besluit.id.clone(), middelen);
+            }
+            continue;
+        }
         let mut middelen = Vec::new();
         for i in indieningen {
             let open = i.bestreden.as_ref().is_some_and(|b| {
@@ -189,6 +259,9 @@ pub fn tegen(
                     termijneinde: termijneinde(service, &i.artikel, besluit)?,
                 });
             }
+        }
+        if let Some(k) = sleutel {
+            cache.insert(k, middelen.clone());
         }
         if !middelen.is_empty() {
             uit.insert(besluit.id.clone(), middelen);
@@ -307,10 +380,43 @@ articles:
             aanvraag("a3", "remedy_exception_under_or#3"),
             besluit("b3", "a3"),
         ];
-        let open = tegen(&service, &[bezwaar], &grams, |g| g.kind == "BESCHIKKING")
-            .unwrap_or_else(|e| panic!("{e}"));
+        let cache = Cache::default();
+        let open = tegen(
+            &service,
+            std::slice::from_ref(&bezwaar),
+            &grams,
+            |g| g.kind == "BESCHIKKING",
+            &cache,
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
         assert!(open.contains_key("b1"), "{open:?}");
         assert!(!open.contains_key("b3"), "{open:?}");
+
+        // Read again, the chronicle is answered from the cache, also for the
+        // decision against which nothing can be made.
+        assert_eq!(cache.len(), 2);
+        let leeg = LawExecutionService::new();
+        let weer = tegen(
+            &leeg,
+            &[bezwaar],
+            &grams,
+            |g| g.kind == "BESCHIKKING",
+            &cache,
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(weer, open);
+    }
+
+    /// A decision recorded differently is another decision to the cache.
+    #[test]
+    fn the_cache_is_keyed_by_the_decision_as_recorded() {
+        let b = besluit("b1", "a1");
+        let mut ander = b.clone();
+        ander.recorded_on =
+            chrono::NaiveDate::from_ymd_opt(2026, 3, 3).unwrap_or_else(|| panic!("date"));
+        assert_ne!(sleutel(&b, "w#1"), sleutel(&ander, "w#1"));
+        assert_ne!(sleutel(&b, "w#1"), sleutel(&b, "w#3"));
+        assert_eq!(sleutel(&b, "w#1"), sleutel(&b.clone(), "w#1"));
     }
 
     #[test]

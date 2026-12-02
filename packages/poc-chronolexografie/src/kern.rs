@@ -48,6 +48,9 @@ pub struct Corpus {
     files: Arc<dyn Files>,
     /// The service on [`Corpus::versies`] once built ([`Corpus::service`]).
     service: Arc<ServiceCache>,
+    /// The remedies against each decision once worked out on that service
+    /// ([`Corpus::stand`]).
+    rechtsmiddelen: Arc<crate::rechtsmiddel::Cache>,
     /// What the UI spec of the case's source says ([`crate::ui_spec`]), or
     /// for a case of this crate its own ([`eigen_ui_spec`]): how the form of
     /// the application fills and shows each field, and the views beside each
@@ -275,6 +278,7 @@ impl Corpus {
             andere_dirs,
             files,
             service: Arc::default(),
+            rechtsmiddelen: Arc::default(),
             ui_spec: crate::ui_spec::UiSpec::default(),
             berichten: crate::berichten::Berichtenspec::default(),
         };
@@ -476,6 +480,24 @@ impl Corpus {
         }
         // Two threads may build it at once; the first one kept counts.
         Ok(self.service.0.get_or_init(|| service))
+    }
+
+    /// What the chronicle `grams` of a cell of the case says about the
+    /// process ([`crate::stand::stand`]), on the service of this corpus and
+    /// with its submissions. The remedies against a decision are worked out
+    /// once per corpus and kept ([`crate::rechtsmiddel::Cache`]).
+    ///
+    /// # Errors
+    ///
+    /// When the service does not build, or a record names no article in its
+    /// basis.
+    pub fn stand(&self, grams: &[Gram]) -> Result<crate::stand::Stand> {
+        crate::stand::stand_met(
+            self.service()?,
+            &self.afleiding.indieningen,
+            grams,
+            &self.rechtsmiddelen,
+        )
     }
 
     /// The law and article whose decision the application asks for.
