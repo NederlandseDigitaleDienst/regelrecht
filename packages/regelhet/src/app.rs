@@ -40,6 +40,7 @@ use axum::extract::Request;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::IntoResponse;
+use regelrecht_poc_chronolexografie::kern::Corpus;
 use sqlx::PgPool;
 use tower::ServiceExt;
 use tower_http::services::{ServeDir, ServeFile};
@@ -149,63 +150,14 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
         Role::Organisation(settings) => return build_front(config, settings, login),
         Role::Process(membership) => membership.as_ref(),
     };
+    check_startup(config, &login)?;
     let stable = config.mode == Mode::Stable;
-    if stable && (matches!(login, Login::TestLogin) || config.store == StoreChoice::Memory) {
-        return Err(StartupError::StableNeedsLogin);
-    }
-    if stable && config.surface == Surface::All {
-        return Err(StartupError::StableNeedsOneSurface);
-    }
-    // The configuration refuses it already; a Config built by hand does not
-    // pass that check.
-    if stable && config.vlam.is_some() {
-        return Err(StartupError::StableVlam);
-    }
-    if !config.surface.serves_citizens() && !matches!(config.fsc4b, Fsc4bChoice::Off) {
-        return Err(StartupError::Fsc4bOnBackoffice);
-    }
     let files = case::files(&config.manifest)?;
     let (corpus, messages) = case::from_files(files.clone(), config.case.as_deref())?;
     for message in &messages {
         tracing::warn!(%message, "loading the case");
     }
-    // The login step is a simulation: it takes one password every user
-    // shares, and the authentication it records is made up. A stable
-    // chronicle keeps what happened, so it records none.
-    if stable
-        && corpus
-            .casus
-            .inloggen
-            .as_ref()
-            .is_some_and(|l| l.inlogstap.is_some())
-    {
-        return Err(StartupError::StableSimulatedLoginStep);
-    }
-    let subject_claim =
-        config.subject_claim_for(corpus.casus.inloggen.as_ref().map(|l| l.sleutel.as_str()));
-    // A case that logs in on a key of its own fills that key, whatever the
-    // setting: a KvK number under `bsn` would pass no check of either.
-    if let (Some(set), Some(login)) = (&config.subject_claim, &corpus.casus.inloggen)
-        && *set != login.sleutel
-    {
-        return Err(StartupError::ClaimNotCaseKey(
-            set.clone(),
-            login.sleutel.clone(),
-        ));
-    }
-    // The configuration checked its claim against Keycloak and FSC voor
-    // Burgers; one the case brings is checked here.
-    if config.subject_claim.is_none() && subject_claim != DEFAULT_SUBJECT_CLAIM {
-        if matches!(login, Login::Oidc(_)) {
-            return Err(StartupError::CaseClaim(
-                subject_claim,
-                "the login through Keycloak",
-            ));
-        }
-        if !matches!(config.fsc4b, Fsc4bChoice::Off) {
-            return Err(StartupError::CaseClaim(subject_claim, "FSC voor Burgers"));
-        }
-    }
+    let subject_claim = subject_claim_of(config, &login, &corpus)?;
     let stores = open_store(&config.store, CONNECT_TIMEOUT, stable).await?;
     // The test clock keeps its day in the store, so instances on one store
     // tell the same date.
@@ -290,6 +242,101 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
             acceptor: Arc::new(Acceptor::build(membership, config.surface, config.mode)?),
         });
     }
+    serve(state, config, stores.sessions, secure).await
+}
+
+/// What no configuration may start with, before the case is read: stable
+/// mode with the test login or the store in memory, on both surfaces at
+/// once or with vlam, and FSC voor Burgers on the back office.
+///
+/// # Errors
+///
+/// The [`StartupError`] that names the combination.
+fn check_startup(config: &Config, login: &Login) -> Result<(), StartupError> {
+    let stable = config.mode == Mode::Stable;
+    if stable && (matches!(login, Login::TestLogin) || config.store == StoreChoice::Memory) {
+        return Err(StartupError::StableNeedsLogin);
+    }
+    if stable && config.surface == Surface::All {
+        return Err(StartupError::StableNeedsOneSurface);
+    }
+    // The configuration refuses it already; a Config built by hand does not
+    // pass that check.
+    if stable && config.vlam.is_some() {
+        return Err(StartupError::StableVlam);
+    }
+    if !config.surface.serves_citizens() && !matches!(config.fsc4b, Fsc4bChoice::Off) {
+        return Err(StartupError::Fsc4bOnBackoffice);
+    }
+    Ok(())
+}
+
+/// The claim that identifies an applicant: the one the configuration sets,
+/// or else the key the case logs in on, checked against the login and the
+/// case. Stable mode refuses a case with a simulated login step.
+///
+/// # Errors
+///
+/// The [`StartupError`] that names what does not fit.
+fn subject_claim_of(
+    config: &Config,
+    login: &Login,
+    corpus: &Corpus,
+) -> Result<String, StartupError> {
+    let stable = config.mode == Mode::Stable;
+    // The login step is a simulation: it takes one password every user
+    // shares, and the authentication it records is made up. A stable
+    // chronicle keeps what happened, so it records none.
+    if stable
+        && corpus
+            .casus
+            .inloggen
+            .as_ref()
+            .is_some_and(|l| l.inlogstap.is_some())
+    {
+        return Err(StartupError::StableSimulatedLoginStep);
+    }
+    let subject_claim =
+        config.subject_claim_for(corpus.casus.inloggen.as_ref().map(|l| l.sleutel.as_str()));
+    // A case that logs in on a key of its own fills that key, whatever the
+    // setting: a KvK number under `bsn` would pass no check of either.
+    if let (Some(set), Some(login)) = (&config.subject_claim, &corpus.casus.inloggen)
+        && *set != login.sleutel
+    {
+        return Err(StartupError::ClaimNotCaseKey(
+            set.clone(),
+            login.sleutel.clone(),
+        ));
+    }
+    // The configuration checked its claim against Keycloak and FSC voor
+    // Burgers; one the case brings is checked here.
+    if config.subject_claim.is_none() && subject_claim != DEFAULT_SUBJECT_CLAIM {
+        if matches!(login, Login::Oidc(_)) {
+            return Err(StartupError::CaseClaim(
+                subject_claim,
+                "the login through Keycloak",
+            ));
+        }
+        if !matches!(config.fsc4b, Fsc4bChoice::Off) {
+            return Err(StartupError::CaseClaim(subject_claim, "FSC voor Burgers"));
+        }
+    }
+    Ok(subject_claim)
+}
+
+/// The process's routes for `state`, with its screens, its sessions in
+/// `sessions` (Postgres) or in memory, and around everything the CORS of
+/// FSC voor Burgers.
+///
+/// # Errors
+///
+/// [`StartupError::Sessions`] when the sessions table cannot be made.
+async fn serve(
+    state: AppState,
+    config: &Config,
+    sessions: Option<PgPool>,
+    secure: bool,
+) -> Result<Router, StartupError> {
     let frontend = config.frontend.join(config.surface.name());
     // Around everything, so that an error under /fsc4b/ carries it too.
     let cors = state.fsc4b().and_then(|f| crate::fsc4b::cors(f.origins()));
@@ -297,7 +344,7 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
         middleware::from_fn_with_state(state, regelrecht_auth::refresh_session_token::<AppState>),
     );
     let surface = config.surface;
-    let app = match stores.sessions {
+    let app = match sessions {
         None => with_sessions(app, MemoryStore::default(), surface, secure),
         Some(pool) => with_sessions(app, postgres_sessions(pool).await?, surface, secure),
     };
