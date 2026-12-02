@@ -125,13 +125,22 @@ func readCaseLogin(data []byte, manifestPath string) (*caseLogin, error) {
 	return &caseLogin{Key: c.Inloggen.Sleutel, Applicants: applicants(c), Step: c.Inloggen.Inlogstap != nil}, nil
 }
 
-// yamlFiles are the YAML files of a tar.gz, by their path.
+// snapshotMaxUnpacked is the most the YAML files of a snapshot may hold
+// together once unpacked. The packed size is capped at snapshotMaxBytes, but
+// gzip compresses repetitive text a thousandfold: without a cap on what comes
+// out, a case repository could make the plugin's pod run out of memory.
+const snapshotMaxUnpacked = snapshotMaxBytes * 8
+
+// yamlFiles are the YAML files of a tar.gz, by their path. A snapshot whose
+// YAML files hold more than snapshotMaxUnpacked bytes together is refused,
+// not cut off: a truncated file would fail later as a puzzling YAML error.
 func yamlFiles(data []byte) (map[string][]byte, error) {
 	gz, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("the snapshot is no tar.gz: %w", err)
 	}
 	files := map[string][]byte{}
+	total := 0
 	tr := tar.NewReader(gz)
 	for {
 		h, err := tr.Next()
@@ -144,10 +153,17 @@ func yamlFiles(data []byte) (map[string][]byte, error) {
 		if h.Typeflag != tar.TypeReg || !(strings.HasSuffix(h.Name, ".yaml") || strings.HasSuffix(h.Name, ".yml")) {
 			continue
 		}
-		b, err := io.ReadAll(io.LimitReader(tr, snapshotMaxBytes*8))
+		left := snapshotMaxUnpacked - total
+		b, err := io.ReadAll(io.LimitReader(tr, int64(left)+1))
 		if err != nil {
 			return nil, fmt.Errorf("read %s from the snapshot: %w", h.Name, err)
 		}
+		if len(b) > left {
+			return nil, fmt.Errorf("the YAML files of the snapshot hold more than %d bytes unpacked", snapshotMaxUnpacked)
+		}
+		// The name counts too: many empty files would otherwise grow the map
+		// without adding to the total.
+		total += len(b) + len(h.Name)
 		files[path.Clean(h.Name)] = b
 	}
 }
