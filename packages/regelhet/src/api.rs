@@ -565,37 +565,7 @@ async fn dossier(
 /// field for it), so a screen can name it without reading the chronicle.
 /// Employees only: the route is the back office's.
 async fn grants(State(state): State<AppState>) -> ApiResult {
-    let service = &state.service;
-    let standen = service.standen().await?;
-    let kroniek = service.chronicle(service.executor()).await?;
-    let grams = kroniek["grammen"].as_array().cloned().unwrap_or_default();
-    let record = |id: &str| grams.iter().find(|g| g["id"] == id);
-    let mut vervolg = Vec::with_capacity(standen.len());
-    for stand in standen {
-        let toegekend_op = record(&stand.toekenning).map(|g| g["recorded_on"].clone());
-        let besluit = record(&stand.besluit);
-        let aanvrager = besluit
-            .and_then(|g| g["fields"].get(service.login_field()))
-            .cloned();
-        // The name as the application recorded it, from the login; on the
-        // decision too when it took the application's fields along.
-        let aanvraag = besluit
-            .and_then(|g| g["refers_to"].as_str())
-            .and_then(&record);
-        let naam = service.name_field().and_then(|veld| {
-            [besluit, aanvraag]
-                .into_iter()
-                .flatten()
-                .find_map(|g| g["fields"].get(veld).filter(|v| v.is_string()))
-                .cloned()
-        });
-        let mut rij = serde_json::to_value(&stand)
-            .map_err(|e| ApiError::from(ServiceError::Internal(e.to_string())))?;
-        rij["toegekend_op"] = toegekend_op.unwrap_or(Value::Null);
-        rij["aanvrager"] = aanvrager.unwrap_or(Value::Null);
-        rij["naam"] = naam.unwrap_or(Value::Null);
-        vervolg.push(rij);
-    }
+    let vervolg = state.service.grants().await?;
     Ok(Json(json!({ "vervolg": vervolg })))
 }
 

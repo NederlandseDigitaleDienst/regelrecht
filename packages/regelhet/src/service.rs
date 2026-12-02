@@ -55,7 +55,7 @@ use login::login_field;
 pub use login::{LoginOutcome, NAME_FIELDS};
 pub use person::{Dossier, SourceData};
 pub use step::{Decide, LogIn, Record, SendCopy, Step, Submit, TakeOver};
-pub use views::{Waiting, WorkQueue};
+pub use views::{Grant, Waiting, WorkQueue};
 
 /// How often a step runs in all, the first run included, before the service
 /// gives up after conflicts.

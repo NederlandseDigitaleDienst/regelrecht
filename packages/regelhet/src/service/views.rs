@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use chrono::NaiveDate;
 use regelrecht_cel::Gram;
 use regelrecht_poc_chronolexografie::kern;
 use regelrecht_poc_chronolexografie::stand::{self, Stand};
@@ -46,6 +47,25 @@ impl From<stand::Open<'_, '_>> for Waiting {
 pub struct WorkQueue {
     /// The submissions that wait for its decision, in chronicle order.
     pub open: Vec<Waiting>,
+}
+
+/// A grant with how far the acts after it are, as the back office lists it
+/// ([`Service::grants`]): the aggregate, the day of the grant, and the
+/// applicant by the login field and by name.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Grant {
+    #[serde(flatten)]
+    pub stand: vervolg::Stand,
+    /// The day the record that granted was recorded.
+    #[serde(rename = "toegekend_op")]
+    pub granted_on: Option<NaiveDate>,
+    /// The login field of the decision on the application.
+    #[serde(rename = "aanvrager")]
+    pub applicant: Option<Value>,
+    /// The name as the application recorded it, from the login; on the
+    /// decision too when it took the application's fields along.
+    #[serde(rename = "naam")]
+    pub name: Option<Value>,
 }
 
 impl Service {
@@ -368,5 +388,42 @@ impl Service {
             Ok(vervolg::standen(&corpus, &cellen, today)?)
         })
         .await
+    }
+
+    /// Every grant of the executor and how far the acts after it are
+    /// ([`Service::standen`]), each with its day and its applicant from the
+    /// executor's chronicle.
+    ///
+    /// # Errors
+    ///
+    /// When the store fails or the kern cannot play the aggregates.
+    pub async fn grants(&self) -> Result<Vec<Grant>, ServiceError> {
+        let standen = self.standen().await?;
+        let grams = self.store.load(self.executor()).await?.into_grams();
+        let record = |id: &str| grams.iter().find(|g| g.id == id);
+        Ok(standen
+            .into_iter()
+            .map(|stand| {
+                let decision = record(&stand.besluit);
+                let application = decision
+                    .and_then(|g| g.refers_to.as_deref())
+                    .and_then(&record);
+                let name = self.name_field().and_then(|field| {
+                    [decision, application]
+                        .into_iter()
+                        .flatten()
+                        .find_map(|g| g.fields.get(field).filter(|v| v.is_string()))
+                        .cloned()
+                });
+                Grant {
+                    granted_on: record(&stand.toekenning).map(|g| g.recorded_on),
+                    applicant: decision
+                        .and_then(|g| g.fields.get(self.login_field()))
+                        .cloned(),
+                    name,
+                    stand,
+                }
+            })
+            .collect())
     }
 }
