@@ -22,12 +22,13 @@ const verzoeken = vi.fn(async (): Promise<{ verzoeken: EigenVerzoek[] }> => ({ v
 const tijdlijn = vi.fn(
   async (): Promise<Tijdlijn> => ({ stuk: 'c', grammen: [], stand: { rollen: {}, herroepen: {}, antwoorden: {} }, door_het_systeem: {}, volgende: [] }),
 );
+const waarom = vi.fn(async (_besluit: string) => ({ ingevuld: [], antwoorden: [], bevindingen: [] }));
 vi.mock('./api', () => ({
   backofficeApi: {
     beslissen: (b: Beslissing) => beslissen(b),
     voorvertoning: (b: Beslissing, o?: VoorvertoningOpties) => voorvertoning(b, o),
     verzoeken: () => verzoeken(),
-    waarom: async () => ({ ingevuld: [], antwoorden: [], bevindingen: [] }),
+    waarom: (besluit: string) => waarom(besluit),
     tijdlijn: () => tijdlijn(),
   },
   beheerApi: {},
@@ -106,6 +107,14 @@ describe('the decision button', () => {
     await rond();
     expect(knop(w)).toBeUndefined();
     expect(w.findAll('nldd-banner').map((b) => b.attributes('text'))).toContain('Op deze aanvraag is besloten op 15 november 2026');
+  });
+
+  it('says so when what an earlier decision rests on cannot be fetched, as when the server is busy', async () => {
+    waarom.mockRejectedValueOnce(new Error('De server rekent al zoveel als hij mag'));
+    const w = toon(besloten, [bezwaar, opBezwaar]);
+    await rond();
+    const banner = w.findAll('nldd-banner').find((b) => b.attributes('text') === 'De onderbouwing lukt niet');
+    expect(banner?.attributes('supporting-text')).toContain('De server rekent al zoveel als hij mag');
   });
 
   it('does not show when the queue no longer holds it, also while the chronicle the screen loaded still says it is open', async () => {

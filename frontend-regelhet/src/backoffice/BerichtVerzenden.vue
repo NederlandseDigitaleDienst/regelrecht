@@ -8,6 +8,11 @@
 // to the cell whose receipt the article names, which records it in its own
 // chronicle. Nothing is overwritten: a message sent again replaces the last
 // one and names it.
+//
+// The button is there only when there is a message to send: a template for
+// the decision, and no violation in it. When the server refused the
+// templates against the law of the case, or the decision has none, the
+// screen says so instead.
 import { computed, ref } from 'vue';
 import { maakBericht, templateVoor, verzendingenVan, verzendvelden } from '../gedeeld/bericht';
 import { gedeeldApi } from '../gedeeld/api';
@@ -20,6 +25,8 @@ const props = defineProps<{
   grammen: Gram[];
   vormen: Vormen | null;
   waarom?: Waarom | null;
+  /** Whether why the decision came out so is still being fetched: the message waits for its statement of reasons. */
+  waaromLaadt?: boolean;
   celNaam: (cel: string) => string;
 }>();
 const emit = defineEmits<{ verzonden: [] }>();
@@ -37,6 +44,10 @@ const doorgestuurd = computed(() => {
  * screen shows no letter, so this is where a violation of its template shows
  * before it is sent.
  */
+/** The template of the decision; none when the server refused the templates or none is bound to its article. */
+const template = computed(() => (spec.value ? templateVoor(props.gram, 'besluit', spec.value) : undefined));
+/** Why the server refused the templates against the law of the case (`berichten::controleer`). */
+const weigering = computed(() => spec.value?.weigering ?? []);
 const model = computed(() => {
   const s = spec.value;
   const template = s ? templateVoor(props.gram, 'besluit', s) : undefined;
@@ -92,7 +103,33 @@ async function doorsturen() {
 </script>
 
 <template>
-  <template v-if="spec?.verzending && !laatste && model?.schendingen.length">
+  <template v-if="spec?.verzending && !laatste && weigering.length">
+    <nldd-banner
+      variant="critical"
+      text="De berichten kunnen niet worden verzonden"
+      supporting-text="De templates van de berichten kloppen niet met de wet van deze casus. Zo gaat er geen bericht uit."
+    ></nldd-banner>
+    <nldd-spacer size="8"></nldd-spacer>
+    <nldd-list appearance="box-base" accessible-label="Waarom de templates zijn geweigerd">
+      <nldd-list-item v-for="(w, i) in weigering" :key="i" size="md">
+        <nldd-text-cell :text="w"></nldd-text-cell>
+      </nldd-list-item>
+    </nldd-list>
+    <nldd-spacer size="8"></nldd-spacer>
+  </template>
+  <template v-else-if="spec?.verzending && !laatste && !template">
+    <nldd-inline-dialog
+      icon="info"
+      text="Voor dit besluit is geen bericht"
+      supporting-text="Geen template hoort bij het artikel van dit besluit, dus er is niets te verzenden."
+    ></nldd-inline-dialog>
+    <nldd-spacer size="8"></nldd-spacer>
+  </template>
+  <template v-else-if="spec?.verzending && !laatste && waaromLaadt">
+    <nldd-activity-indicator text="Het bericht wacht op de onderbouwing van het besluit" show-text></nldd-activity-indicator>
+    <nldd-spacer size="8"></nldd-spacer>
+  </template>
+  <template v-else-if="spec?.verzending && !laatste && model?.schendingen.length">
     <nldd-banner
       variant="critical"
       :text="`Het bericht heeft ${model.schendingen.length === 1 ? 'een fout' : `${model.schendingen.length} fouten`}`"
@@ -102,10 +139,10 @@ async function doorsturen() {
   </template>
   <nldd-container v-if="spec?.verzending" gap="8" layout="row">
     <nldd-button
-      v-if="!laatste"
+      v-if="!laatste && model"
       appearance="primary"
       text="Bericht verzenden"
-      :disabled="bezig || !!model?.schendingen.length || undefined"
+      :disabled="bezig || waaromLaadt || !!model.schendingen.length || undefined"
       @click="verzenden"
     ></nldd-button>
     <nldd-button

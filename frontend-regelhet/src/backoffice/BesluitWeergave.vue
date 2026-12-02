@@ -44,9 +44,9 @@ const props = withDefaults(defineProps<{
   grammen?: Gram[];
   /** A preview without why whose pane can compute it now: then a link asks for it. */
   waaromTeVragen?: boolean;
-  /** Whether why is being computed. */
+  /** Whether why is being computed or fetched. */
   waaromLaadt?: boolean;
-  /** Why computing why failed, in words for the screen. */
+  /** Why computing or fetching why failed, in words for the screen; for a decision taken its message cannot go without it. */
   waaromFout?: string;
 }>(), { niveau: 4, toegewezen: undefined, waaromFout: '' });
 
@@ -111,7 +111,7 @@ const brief = ref(false);
         <VolledigeKeten :keten="waarom.keten" :casus="casus" :teksten="vormen?.teksten" />
       </template>
     </template>
-    <template v-else-if="voorlopig && (waaromTeVragen || waaromLaadt || waaromFout)">
+    <template v-else-if="(voorlopig && waaromTeVragen) || waaromLaadt || waaromFout">
       <nldd-spacer size="24"></nldd-spacer>
       <nldd-title :heading-level="niveau" size="display-5" text="Waarop het besluit rust"></nldd-title>
       <nldd-spacer size="8"></nldd-spacer>
@@ -119,7 +119,7 @@ const brief = ref(false);
       <template v-else>
         <nldd-banner v-if="waaromFout" variant="warning" text="De onderbouwing lukt niet" :supporting-text="waaromFout"></nldd-banner>
         <nldd-spacer v-if="waaromFout" size="8"></nldd-spacer>
-        <nldd-text v-if="waaromTeVragen">
+        <nldd-text v-if="voorlopig && waaromTeVragen">
           <p>
             De voorvertoning rekent alleen de uitkomst uit.
             <nldd-link><a href="#waarop-het-besluit-rust" @click.prevent="emit('waarom')">Bereken de onderbouwing</a></nldd-link>
@@ -135,6 +135,7 @@ const brief = ref(false);
         :grammen="grammen ?? []"
         :vormen="vormen"
         :waarom="waarom"
+        :waarom-laadt="waaromLaadt"
         :cel-naam="celNaam"
         @verzonden="emit('verzonden')"
       />

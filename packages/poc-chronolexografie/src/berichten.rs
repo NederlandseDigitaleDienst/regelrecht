@@ -70,8 +70,9 @@ pub struct Berichtenspec {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tekstlaag: Option<Value>,
     /// Why the templates were refused for a case ([`controleer`]): then no
-    /// record of it shows as a message.
-    #[serde(skip)]
+    /// record of it shows as a message, and a screen says why instead of
+    /// offering to send one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub weigering: Vec<String>,
     /// The templates as read, for [`controleer`].
     #[serde(skip)]
@@ -273,15 +274,21 @@ impl Template {
         uit
     }
 
-    /// The record the template is bound to, in words, for a message.
-    fn record(&self) -> String {
+    /// The record the template is bound to, in words, without the template:
+    /// two templates with the same binding are two templates on one record.
+    fn binding(&self) -> String {
         let (rol, waar) = match (&self.besluit, &self.indiening, &self.feit) {
             (Some(a), _, _) => ("the decision of", a),
             (_, Some(a), _) => ("the submission of", a),
             (_, _, Some(f)) => ("the fact", f),
             _ => ("nothing", &self.id),
         };
-        format!("template '{}' ({rol} {waar})", self.id)
+        format!("{rol} {waar}")
+    }
+
+    /// The template and the record it is bound to, in words, for a message.
+    fn record(&self) -> String {
+        format!("template '{}' ({})", self.id, self.binding())
     }
 }
 
@@ -334,10 +341,11 @@ pub fn lees(spec: Option<&str>, teksten: Option<&str>) -> Result<Berichtenspec, 
                 t.record()
             ));
         }
-        let record = t.record();
-        if !records.insert(record.clone()) {
+        if !records.insert(t.binding()) {
             return Err(format!(
-                "the templates: two templates on the record of {record}"
+                "the templates: two templates on {}; the second is '{}'",
+                t.binding(),
+                t.id
             ));
         }
     }
@@ -804,12 +812,17 @@ templates:
         assert!(lees(Some(&geen), None).unwrap_err().contains("bound to 0"));
         let twee = TEMPLATE.replace("besluit: 'w#1'", "besluit: 'w#1'\n    feit: 'w#1#f'");
         assert!(lees(Some(&twee), None).unwrap_err().contains("bound to 2"));
-        let dubbel = format!("{TEMPLATE}{}", &TEMPLATE["\ntemplates:\n".len()..]);
+        // A second template with an id of its own on the same decision.
+        let tweede = TEMPLATE["\ntemplates:\n".len()..].replace("id: besluit", "id: ander_besluit");
+        let dubbel = format!("{TEMPLATE}{tweede}");
+        let e = lees(Some(&dubbel), None).unwrap_err();
         assert!(
-            lees(Some(&dubbel), None)
-                .unwrap_err()
-                .contains("two templates")
+            e.contains("two templates on the decision of w#1") && e.contains("'ander_besluit'"),
+            "{e}"
         );
+        // A template on another decision is no duplicate.
+        let elders = tweede.replace("besluit: 'w#1'", "besluit: 'w#3'");
+        assert!(lees(Some(&format!("{TEMPLATE}{elders}")), None).is_ok());
     }
 
     #[test]
@@ -1108,5 +1121,161 @@ articles:
         );
         let spec = lees(Some(&met), Some(HUISSTIJL)).unwrap();
         assert_eq!(controleer(&spec, &service, on), Vec::<String>::new());
+    }
+
+    /// A template list with `extra` appended to the one template of the
+    /// decision of `w#1`.
+    fn met(extra: &str) -> String {
+        format!("{TEMPLATE}{extra}")
+    }
+
+    #[test]
+    fn a_decision_made_known_without_a_template_is_an_error() {
+        let f = fouten("templates: []\n");
+        assert!(
+            f.iter().any(|f| f
+                == "the decision of w#1 is made known (stage BEKENDMAKING) and has no template"),
+            "{f:?}"
+        );
+    }
+
+    #[test]
+    fn a_template_on_a_decision_the_law_does_not_make_known_is_an_error() {
+        let f = fouten(&met(
+            "  - {id: elders, besluit: 'w#3', titel: E, delen: [{toont: elders, nldd: nldd-text}]}\n",
+        ));
+        assert!(
+            f.iter()
+                .any(|f| f.contains("'elders'") && f.contains("the law has no decision of w#3")),
+            "{f:?}"
+        );
+    }
+
+    #[test]
+    fn a_message_about_a_submission_names_an_article_that_establishes_one() {
+        let f = fouten(&met(
+            "  - {id: ontvangst, indiening: 'w#3', volgt_uit: elders, titel: O, delen: []}\n",
+        ));
+        assert!(
+            f.iter()
+                .any(|f| f.contains("w#3 establishes no submission")),
+            "{f:?}"
+        );
+    }
+
+    #[test]
+    fn a_message_about_a_fact_names_a_fact_the_article_requires() {
+        let f = fouten(&met(
+            "  - {id: verzoek, feit: 'w#4#anders', titel: V, delen: [{toont: wat, nldd: nldd-text}]}\n",
+        ));
+        assert!(
+            f.iter()
+                .any(|f| f.contains("w#4 requires no fact 'anders'")),
+            "{f:?}"
+        );
+    }
+
+    #[test]
+    fn an_addressee_names_an_output_or_parameter_of_the_law() {
+        let f = fouten(&TEMPLATE.replace(
+            "    kanaal: wijze\n",
+            "    kanaal: wijze\n    geadresseerde: [wat, niemand]\n",
+        ));
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(f[0].contains("is addressed by 'niemand'"), "{f:?}");
+    }
+
+    /// A hook whose `applies_to.basis` names another decision does not fire
+    /// on this one: its output is no part of the message.
+    #[test]
+    fn a_hook_for_another_basis_adds_nothing_to_the_message() {
+        let mut service = LawExecutionService::new();
+        service.load_law(WET).unwrap();
+        service
+            .load_law(&BELEID_MET_MOTIVERING.replace("basis: w#1", "basis: w#9"))
+            .unwrap();
+        let on = NaiveDate::from_ymd_opt(2026, 6, 1).unwrap();
+        let besluit = bekendmakingen(&service, on)
+            .besluiten
+            .into_iter()
+            .find(|b| b.artikel == "w#1")
+            .unwrap();
+        assert!(
+            !besluit.verplicht.contains_key("motivering_zin"),
+            "{besluit:?}"
+        );
+        assert!(!besluit.bekend.contains("motivering_zin"), "{besluit:?}");
+        let spec = lees(Some(TEMPLATE), Some(HUISSTIJL)).unwrap();
+        assert_eq!(controleer(&spec, &service, on), Vec::<String>::new());
+    }
+
+    /// A fictional general act `algemeen` that defines the procedure of a
+    /// BESCHIKKING, in force from 2026-01-01 only.
+    const ALGEMEEN: &str = r#"
+$id: algemeen
+regulatory_layer: WET
+publication_date: '2025-12-01'
+valid_from: '2026-01-01'
+procedure:
+  - id: beschikking
+    default: true
+    applies_to:
+      legal_character: BESCHIKKING
+    stages:
+      - name: BESLUIT
+      - name: BEKENDMAKING
+articles:
+  - number: '1'
+    text: FICTIEF. Een besluit wordt bekendgemaakt.
+"#;
+
+    /// Before the act that defines its procedure is in force, a decision is
+    /// not placed among those made known: why is reported, and the check
+    /// names it, instead of passing the decision by as one without a message.
+    #[test]
+    fn a_decision_whose_procedure_is_not_in_force_is_reported() {
+        let begin = WET.find("procedure:").unwrap();
+        let eind = WET.find("articles:").unwrap();
+        // `w` without a procedure of its own, and in force a year earlier.
+        let zonder = format!("{}{}", &WET[..begin], &WET[eind..])
+            .replace("valid_from: '2026-01-01'", "valid_from: '2025-01-01'")
+            .replace(
+                "publication_date: '2026-01-01'",
+                "publication_date: '2025-01-01'",
+            );
+        let mut service = LawExecutionService::new();
+        service.load_law(&zonder).unwrap();
+        service.load_law(ALGEMEEN).unwrap();
+
+        let ervoor = bekendmakingen(&service, NaiveDate::from_ymd_opt(2025, 12, 31).unwrap());
+        assert!(ervoor.besluiten.is_empty(), "{:?}", ervoor.besluiten);
+        assert_eq!(ervoor.onbepaald.len(), 1, "{:?}", ervoor.onbepaald);
+        assert!(
+            ervoor.onbepaald[0].starts_with("the decision of w#1:")
+                && ervoor.onbepaald[0].contains("no version in force"),
+            "{:?}",
+            ervoor.onbepaald
+        );
+
+        let erna = bekendmakingen(&service, NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
+        assert!(erna.onbepaald.is_empty(), "{:?}", erna.onbepaald);
+        assert_eq!(
+            erna.besluiten
+                .iter()
+                .map(|b| b.artikel.as_str())
+                .collect::<Vec<_>>(),
+            ["w#1"]
+        );
+    }
+
+    #[test]
+    fn a_refused_spec_carries_its_reasons_to_the_screen() {
+        let s = lees(Some(TEMPLATE), None).unwrap();
+        assert!(serde_json::to_value(&s).unwrap().get("weigering").is_none());
+        let g = s.geweigerd(vec!["the decision of w#1 has no template".into()]);
+        assert_eq!(
+            serde_json::to_value(&g).unwrap()["weigering"],
+            serde_json::json!(["the decision of w#1 has no template"])
+        );
     }
 }

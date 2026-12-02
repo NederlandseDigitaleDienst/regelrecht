@@ -165,6 +165,16 @@ describe('a record as a message, by its template', () => {
     expect(regels[0]?.toelichting).toMatch(/^Volgens /);
   });
 
+  it('refuses to send a part that shows the chain when the chain is missing, as when fetching it failed', () => {
+    const zonder = maak(besluit(uitkomsten()), { waarom: null });
+    expect(zonder.schendingen.map((s) => s.soort)).toEqual(['geen_keten']);
+    expect(zonder.schendingen[0]?.tekst).toContain('Waarom wij zo besluiten');
+    const zonderKeten = maak(besluit(uitkomsten()), { waarom: { ...keten, keten: undefined } });
+    expect(zonderKeten.schendingen.map((s) => s.soort)).toEqual(['geen_keten']);
+    // A chain that is there but names no filled term is no violation: the decision rests on nothing to explain.
+    expect(maak(besluit(uitkomsten()), { waarom: { ...keten, keten: [] } }).schendingen).toEqual([]);
+  });
+
   it('refuses to send what the law left undetermined, and marks a key without a value', () => {
     const m = maak(besluit(uitkomsten({ termijn_einddatum: { __unknown: true } })));
     expect(m.schendingen.map((s) => s.soort)).toContain('onbepaald');

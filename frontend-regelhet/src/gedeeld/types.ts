@@ -327,6 +327,8 @@ export interface Berichtenspec {
   verzending?: Verzending;
   templates: Template[];
   tekstlaag?: Tekstlaag;
+  /** Why the server refused the templates against the law of the case; then there are none. */
+  weigering?: string[];
 }
 
 /** One input of a field the screen asks in parts; the form joins them into the one value the law asks. */

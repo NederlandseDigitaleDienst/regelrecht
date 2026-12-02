@@ -49,7 +49,7 @@ export type Berichtstatus = 'concept' | 'vastgesteld' | 'bekendgemaakt';
 
 /** What does not hold for this message: what, and on what. */
 export interface Schending {
-  soort: 'geen_tekst' | 'onbepaald' | 'sleutel_zonder_waarde' | 'spec';
+  soort: 'geen_tekst' | 'onbepaald' | 'sleutel_zonder_waarde' | 'geen_keten' | 'spec';
   tekst: string;
 }
 
@@ -286,7 +286,14 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
       if (zin === '') return null;
       deel.alineas.push(vul(zin));
     }
-    if (d.uit === 'keten') deel.regels = ketenregels(b.waarom?.keten, inWoorden, label);
+    if (d.uit === 'keten') {
+      // The chain is the content of this part, such as the statement of reasons: without it the part would go out
+      // empty. A chain that could not be fetched is a violation, never an empty part.
+      if (!b.waarom?.keten) {
+        meld({ soort: 'geen_keten', tekst: `De onderbouwing van het besluit ontbreekt, dus '${d.kop ?? eerste}' blijft leeg; zo gaat het bericht niet uit.` });
+      }
+      deel.regels = ketenregels(b.waarom?.keten, inWoorden, label);
+    }
     else if (!d.tekst) {
       if (Array.isArray(v)) deel.tabel = tabelVan(v);
       else deel.regels = regelsVan(eerste, v);

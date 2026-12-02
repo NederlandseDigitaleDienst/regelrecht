@@ -222,12 +222,27 @@ const wacht = computed(() => !!wachtend.value);
 /** A decision already on the submission that stands, taken before this screen opened. */
 const eerder = computed(() => (antwoord.value?.soort === 'besloten' ? laatste.value : undefined));
 const eerderWaarom = ref<Waarom | null>(null);
+/** Whether why the earlier decision came out so is being fetched, and why that failed, in words for the screen. */
+const eerderWaaromLaadt = ref(false);
+const eerderWaaromFout = ref('');
 const besluit = computed(() => genomen.value?.besluit ?? eerder.value ?? null);
 const waarom = computed(() => genomen.value?.waarom ?? eerderWaarom.value);
 const stand = (g: Pick<Gram, 'outputs'>) => toegewezen(g, props.casus);
 
+// Why the earlier decision came out so is also the statement of reasons in its message: a failure to fetch it is
+// shown, and the message cannot be sent without it (bericht.ts reports the missing chain).
 async function laadEerder() {
-  if (eerder.value && !genomen.value) eerderWaarom.value = await backofficeApi.waarom(eerder.value.id).catch(() => null);
+  if (!eerder.value || genomen.value) return;
+  eerderWaaromLaadt.value = true;
+  eerderWaaromFout.value = '';
+  try {
+    eerderWaarom.value = await backofficeApi.waarom(eerder.value.id);
+  } catch (e) {
+    eerderWaarom.value = null;
+    eerderWaaromFout.value = foutTekst(e);
+  } finally {
+    eerderWaaromLaadt.value = false;
+  }
 }
 onMounted(laadEerder);
 
@@ -676,6 +691,8 @@ async function beslissen() {
           <BesluitWeergave
             :besluit="besluit"
             :waarom="waarom"
+            :waarom-laadt="!genomen && eerderWaaromLaadt"
+            :waarom-fout="genomen ? '' : eerderWaaromFout"
             :casus="casus"
             :vormen="vormen"
             :cel-naam="naamVanCel"
