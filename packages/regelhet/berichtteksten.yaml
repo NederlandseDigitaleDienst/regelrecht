@@ -60,6 +60,8 @@ sjablonen:
     aanhef: Geachte heer of mevrouw,
     alineas:
       - tekst: Op {aanvraagdag} vroeg u een gehandicaptenparkeerkaart aan.
+      - als: aanvuldag
+        tekst: Wij vroegen u uw aanvraag uiterlijk op {aanvuldag} aan te vullen.
       - kop: Ons besluit
         als: toekenning
         tekst: >-

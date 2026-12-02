@@ -465,6 +465,11 @@ export type Berichtplek =
 export interface Sleutelbron {
   uitkomst?: string;
   veld?: string;
+  /**
+   * `<regulation>#<article>#<fact>`: `veld` is then read from the record of that fact which the same cell wrote
+   * about the same submission, not from the record of the message.
+   */
+  feit?: string;
   keten?: string;
   indiening?: string;
   record?: 'recorded_on' | 'id' | 'kenmerk';

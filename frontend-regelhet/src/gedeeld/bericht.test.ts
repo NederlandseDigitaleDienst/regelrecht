@@ -329,6 +329,53 @@ describe('a record as a message', () => {
     expect(zonder.schendingen.map((x) => x.soort)).toEqual(['sleutel_zonder_waarde']);
   });
 
+  it('reads a field of a fact the same cell recorded about the same submission, and of no other record', () => {
+    const FEIT = 'voorbeeldwet#9#aanvulling_gevraagd';
+    const feit = (id: string, extra: Partial<Gram> = {}, velden: Record<string, unknown> = {}): Gram => ({
+      id,
+      kind: 'EXECUTOGRAM',
+      basis: 'voorbeeldwet#9',
+      fact: 'aanvulling_gevraagd',
+      fields: { aanvraag: 'a1', gevraagd: `gevraagd in ${id}`, ...velden },
+      recorded_on: '2026-10-15',
+      recording_actor: 'gemeente',
+      ...extra,
+    });
+    const s: Berichtsoort = {
+      ...soort,
+      sleutels: { ...soort.sleutels, toelichting: { feit: FEIT, veld: 'gevraagd', vorm: 'tekst' }, gevraagd: { feit: FEIT, veld: 'gevraagd', gevuld: true } },
+    };
+    const g = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01' });
+    const lees = (...andere: Gram[]) => {
+      const b = maakBericht(s, { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, ...andere, g], waarom: keten(20000, 12272), afzender: 'gemeente', celNaam: namen }, { ...spec, berichtsoorten: [s] });
+      expect(b.schendingen).toEqual([]);
+      // The paragraph 'Motivering' under `als: toelichting` is the text of the key, when it has a value.
+      return b.onderdelen.find((o) => o.id === 'motivering')!.alineas.map((a) => a.tekst)[1];
+    };
+    // The fact about the application the decision answers.
+    expect(lees(feit('f1'))).toBe('gevraagd in f1');
+    // Of two, the last one; one recorded after the decision does not count.
+    expect(lees(feit('f1'), feit('f2', { recorded_on: '2026-10-18' }))).toBe('gevraagd in f2');
+    expect(lees(feit('f2', { recorded_on: '2026-10-18' }), feit('f1'))).toBe('gevraagd in f2');
+    expect(lees(feit('f1'), feit('f3', { recorded_on: '2026-10-21' }))).toBe('gevraagd in f1');
+    // Not a record of another cell, of another fact, or about another submission; nor one that links to nothing.
+    expect(lees(feit('f1', { recording_actor: 'rechtbank' }))).toBeUndefined();
+    expect(lees(feit('f1', { fact: 'iets_anders' }))).toBeUndefined();
+    const ander: Gram = { ...aanvraag, id: 'a2' };
+    expect(lees(ander, feit('f1', {}, { aanvraag: 'a2' }))).toBeUndefined();
+    expect(lees(feit('f1', {}, { aanvraag: undefined }))).toBeUndefined();
+    // A fact about the decision itself is about the same submission too.
+    expect(lees(feit('f1', { refers_to: g.id, recorded_on: '2026-10-20' }, { aanvraag: undefined }))).toBe('gevraagd in f1');
+    // With a test it is a condition; in a text without a value it is a visible gap.
+    const b = maakBericht(
+      { ...s, sleutels: { ...s.sleutels, jaar: { feit: FEIT, veld: 'gevraagd' } } },
+      { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente' },
+      spec,
+    );
+    expect(b.onderwerp).toBe('Toelage [jaar ontbreekt] toegekend');
+    expect(b.schendingen.map((x) => x.soort)).toEqual(['sleutel_zonder_waarde']);
+  });
+
   it('shows the employee the concept with its violations, and the citizen a notice', () => {
     const g = besluit({ toegekend: true, bedrag: 0 });
     const props = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente', spec };

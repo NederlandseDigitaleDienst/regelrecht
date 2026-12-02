@@ -386,12 +386,17 @@ struct Kanaal {
 /// The kinds of source a key may have: an outcome of the record, a field of
 /// the record or its submission, an outcome in the chain of the decision,
 /// what the submission gives under its own article, the record itself, a
-/// label from the UI spec, the sender from the text layer, or a sentence of
+/// label from the UI spec, the sender from the text layer, a sentence of
 /// the text layer (`zinnen`) that stands only when its own keys have a
-/// value, such as the sentence with the last day to object.
-pub const BRONSOORTEN: [&str; 8] = [
+/// value, such as the sentence with the last day to object, or a field of
+/// another record: a fact (`feit`, a `<regulation>#<article>#<fact>`, with
+/// the field under `veld`) the same cell recorded about the same
+/// submission, such as what an invitation to complete an application asked
+/// for, read by the decision that follows it.
+pub const BRONSOORTEN: [&str; 9] = [
     "uitkomst",
     "veld",
+    "feit",
     "keten",
     "indiening",
     "record",
@@ -1022,10 +1027,29 @@ fn bron_van(b: &serde_yaml_ng::Value) -> Result<(), String> {
         // A condition over other keys; checked as a condition with every key known.
         return voorwaarde(b, &|_| true);
     }
+    // A field of another record: the fact names the record, `veld` its field.
+    let feit = m.get("feit");
+    if let Some(f) = feit {
+        let vorm = f
+            .as_str()
+            .is_some_and(|f| f.splitn(3, '#').filter(|d| !d.is_empty()).count() == 3);
+        if !vorm {
+            return Err("reads a fact (`feit`) that is no <regulation>#<article>#<fact>".into());
+        }
+        if !m.get("veld").is_some_and(serde_yaml_ng::Value::is_string) {
+            return Err("reads a fact (`feit`) and names no field of it (`veld`)".into());
+        }
+        if m.contains_key("eigen") {
+            return Err(
+                "reads a fact (`feit`), another record: `eigen` is for a field of the record itself"
+                    .into(),
+            );
+        }
+    }
     let soorten: Vec<&str> = m
         .keys()
         .filter_map(serde_yaml_ng::Value::as_str)
-        .filter(|k| BRONSOORTEN.contains(k))
+        .filter(|k| BRONSOORTEN.contains(k) && (feit.is_none() || *k != "veld"))
         .collect();
     if soorten.len() != 1 {
         return Err(format!(
@@ -1377,6 +1401,46 @@ berichtsoorten:
         assert!(e.contains("an annex closes a message"), "{e}");
         let e = fout(&VOLGORDE.replace("slotregel", "slotregel, kop"));
         assert!(e.contains("the heading opens a message"), "{e}");
+    }
+
+    #[test]
+    fn a_key_may_read_a_field_of_a_fact_about_the_same_submission() {
+        let met = |bron: &str| {
+            lees(
+                &spec(DELEN, "").replace("{veld: jaar}", bron),
+                Some(TEKSTEN),
+            )
+        };
+        let s = met("{feit: 'w#2#verzoek_verzonden', veld: gevraagd, vorm: tekst}").unwrap();
+        assert_eq!(
+            s.berichtsoorten[0]["sleutels"]["jaar"]["feit"],
+            "w#2#verzoek_verzonden"
+        );
+        // With a test it is a condition, as any source.
+        met("{feit: 'w#2#verzoek_verzonden', veld: gevraagd, gevuld: true}").unwrap();
+        // A fact is a <regulation>#<article>#<fact>, and names the field it gives.
+        let e = met("{feit: verzoek_verzonden, veld: gevraagd}").unwrap_err();
+        assert!(e.contains("is no <regulation>#<article>#<fact>"), "{e}");
+        let e = met("{feit: 'w#2#verzoek_verzonden'}").unwrap_err();
+        assert!(e.contains("names no field of it (`veld`)"), "{e}");
+        // No second source beside it, and `eigen` is for the record itself.
+        let e = met("{feit: 'w#2#verzoek_verzonden', veld: gevraagd, uitkomst: x}").unwrap_err();
+        assert!(e.contains("has 2 sources"), "{e}");
+        let e = met("{feit: 'w#2#verzoek_verzonden', veld: gevraagd, eigen: true}").unwrap_err();
+        assert!(
+            e.contains("`eigen` is for a field of the record itself"),
+            "{e}"
+        );
+        // Which kind of message a record gets is read from the record alone.
+        let e = lees(
+            &spec(DELEN, "").replace(
+                "uitkomst: toegekend}",
+                "uitkomst: toegekend, als: {feit: 'w#2#verzoek_verzonden', veld: gevraagd, gevuld: true}}",
+            ),
+            Some(TEKSTEN),
+        )
+        .unwrap_err();
+        assert!(e.contains("`vastlegging.als` tests"), "{e}");
     }
 
     #[test]

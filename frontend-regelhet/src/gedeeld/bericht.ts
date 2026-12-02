@@ -379,9 +379,29 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
   for (const m of spec?.meldingen ?? []) if (m.startsWith(`${soort.id}:`)) meld({ soort: 'spec', tekst: m });
   if (soort.sjabloon && !sjabloon) meld({ soort: 'spec', tekst: `Het sjabloon '${soort.sjabloon}' staat niet in de tekstlaag.` });
 
+  /**
+   * The record of the fact `feit` (`<regulation>#<article>#<fact>`) a key may read (`Sleutelbron.feit`): one the
+   * cell of this record wrote itself, about the same submission (it links to this record or to a record this one
+   * answers, by the links a message already follows), and not after this record. Of several, the last counts.
+   */
+  const feitVan = (feit: string): Gram | undefined => {
+    const dossier = new Set([gram.id, ...eerder.map((g) => g.id)]);
+    return grammen
+      .filter(
+        (g) =>
+          g.id !== gram.id &&
+          !!g.fact &&
+          `${g.basis}#${g.fact}` === feit &&
+          g.recording_actor === gram.recording_actor &&
+          g.recorded_on <= gram.recorded_on &&
+          voorgangers(g, grammen).some((v) => dossier.has(v.id)),
+      )
+      .reduce<Gram | undefined>((laatste, g) => (laatste && laatste.recorded_on > g.recorded_on ? laatste : g), undefined);
+  };
   /** The raw value of a source. */
   const ruw = (bron: Sleutelbron): unknown => {
     if (bron.uitkomst) return gram.outputs?.[bron.uitkomst];
+    if (bron.feit) return bron.veld ? feitVan(bron.feit)?.fields?.[bron.veld] : undefined;
     if (bron.veld) {
       const waar = bron.eigen ? [gram.fields, gram.findings] : [gram.fields, gram.findings, ...eerder.map((g) => g.fields)];
       return waar.map((x) => x?.[bron.veld!]).find(zegtIets);

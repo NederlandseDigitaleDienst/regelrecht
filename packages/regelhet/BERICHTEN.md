@@ -194,7 +194,23 @@ Een sleutel (`{aanvraagdag}`) of voorwaarde (`als: toekenning`) in de tekst krij
       bezwaarzin: {zin: bezwaarzin}                          # een zin uit de tekstlaag
 ```
 
-De bronnen: `uitkomst` (van de vastlegging), `veld` (van de vastlegging of het stuk waarop zij antwoordt, het dichtstbijzijnde eerst; met `eigen: true` alleen van de vastlegging zelf, zoals de motivering van een beslissing op bezwaar, die niet die van het bestreden besluit is), `keten` (een uitkomst in de keten van het besluit, uit `waarom`), `indiening` (wat een indiening onder haar eigen artikel geeft), `record` (`recorded_on`, `id`, `kenmerk`), `label` (de naam van een veld in de UI-beschrijving), `afzender` (uit de tekstlaag) en `zin` (een zin uit de tekstlaag, die alleen staat als al haar sleutels een waarde hebben). Met een toets (`is`, `gelijk`, `groter_dan`, `gevuld`, `niet_gevuld`) wordt een sleutel een voorwaarde; `alle`, `een_van` en `niet` combineren voorwaarden. `vorm` zegt hoe een waarde wordt geschreven: `bedrag` (eurocent als euro), `datum`, `getal` of `tekst`.
+De bronnen: `uitkomst` (van de vastlegging), `veld` (van de vastlegging of het stuk waarop zij antwoordt, het dichtstbijzijnde eerst; met `eigen: true` alleen van de vastlegging zelf, zoals de motivering van een beslissing op bezwaar, die niet die van het bestreden besluit is), `feit` met `veld` (een veld van een andere vastlegging, zie hieronder), `keten` (een uitkomst in de keten van het besluit, uit `waarom`), `indiening` (wat een indiening onder haar eigen artikel geeft), `record` (`recorded_on`, `id`, `kenmerk`), `label` (de naam van een veld in de UI-beschrijving), `afzender` (uit de tekstlaag) en `zin` (een zin uit de tekstlaag, die alleen staat als al haar sleutels een waarde hebben). Met een toets (`is`, `gelijk`, `groter_dan`, `gevuld`, `niet_gevuld`) wordt een sleutel een voorwaarde; `alle`, `een_van` en `niet` combineren voorwaarden. `vorm` zegt hoe een waarde wordt geschreven: `bedrag` (eurocent als euro), `datum`, `getal` of `tekst`.
+
+**Een andere vastlegging lezen.** Met `feit` leest een sleutel een veld van een andere vastlegging in dezelfde kroniek: het feit `<regelwerk>#<artikel>#<feit>` over dezelfde indiening. Zo noemt een besluit wat een eerder verzoek om aanvulling vroeg.
+
+```yaml
+    sleutels:
+      aanvuldag: {feit: 'regelwerk#12#verzoek_tot_aanvulling_verzonden', veld: aanvullen_uiterlijk, vorm: datum}
+```
+
+Welke vastlegging dat is, ligt vast en is smal:
+
+- alleen een vastlegging van **dezelfde cel** als de vastlegging van het bericht: een bericht citeert niet uit de kroniek van een ander;
+- alleen een vastlegging over **dezelfde indiening**: zij verwijst naar de vastlegging van het bericht of naar een stuk waarop die antwoordt, langs dezelfde koppeling die een bericht al volgt (`refers_to`, wat van een andere cel binnenkwam, of het veld `aanvraag` van een feit);
+- niet van ná de vastlegging van het bericht; van meer dan één telt de laatste;
+- alleen uit wat de lezer al mag zien: het bericht leest de vastleggingen van het dossier, niets daarbuiten.
+
+Is er geen zo'n vastlegging, dan heeft de sleutel geen waarde: als voorwaarde (`als: aanvuldag`) laat hij de alinea weg, in een tekst staat hij als `[sleutel ontbreekt]`. De server weigert een `feit` dat geen `<regelwerk>#<artikel>#<feit>` is, zonder `veld`, of met `eigen`. Welk bericht bij een vastlegging hoort (`vastlegging.als`) leest alleen die vastlegging zelf.
 
 **Het briefhoofd.** De tekstlaag geeft onder `briefhoofd` de tekst in het lint bovenaan (`lint`, anders de naam van de afzender), het `retouradres` boven het adresblok en de regels van de `voettekst`. Het lint is een neutrale balk met tekst: het design system levert geen beeldmerk voor een andere afzender dan de Rijksoverheid, en een logo van een echte organisatie komt niet in deze repository. Rechts staat de kenmerkkolom: datum, onze referentie, uw brief van (de dag van het stuk waarop het bericht antwoordt), betreft, het kanaal en de bijlage. Geprint is het bericht een brief op papier van 210 bij 297 mm met "Blad x van y" onderaan elk blad; een concept draagt een stempel.
 
@@ -266,4 +282,4 @@ verzending:
 
 ## De parkeerkaart van Wilgendaal
 
-`berichten.yaml` heeft vier berichtsoorten op dit template: de **beschikking** (toekenning en afwijzing op één template, met de kaart als specificatie en de gegevens op de kaart als kleine bijlage in kolommen), de **ontvangstbevestiging** van de aanvraag, het **herstelverzoek** (Awb 4:5, uit artikel 12 van het fictieve beleid) en de **beslissing op bezwaar** (niet-ontvankelijk, ongegrond en gegrond op één template). De teksten staan in `berichtteksten.yaml`, met het briefhoofd van de gemeente. Verzenden en doorsturen gaan langs artikel 13 van het fictieve beleid: het college legt het verzonden bericht vast, en de rechtbank de ontvangst van een doorgestuurd bericht.
+`berichten.yaml` heeft vier berichtsoorten op dit template: de **beschikking** (toekenning en afwijzing op één template, met de kaart als specificatie, de gegevens op de kaart als kleine bijlage in kolommen, en de dag uit een eerder herstelverzoek als dat er was), de **ontvangstbevestiging** van de aanvraag, het **herstelverzoek** (Awb 4:5, uit artikel 12 van het fictieve beleid) en de **beslissing op bezwaar** (niet-ontvankelijk, ongegrond en gegrond op één template). De teksten staan in `berichtteksten.yaml`, met het briefhoofd van de gemeente. Verzenden en doorsturen gaan langs artikel 13 van het fictieve beleid: het college legt het verzonden bericht vast, en de rechtbank de ontvangst van een doorgestuurd bericht.

@@ -58,6 +58,14 @@ berichtsoorten:
       bezwaardag: {uitkomst: termijn_einddatum, vorm: datum}
       bezwaarzin: {zin: bezwaarzin}
       houder: {veld: naam_aanvrager, vorm: tekst}
+      # Uit een andere vastlegging over dezelfde aanvraag: de dag uit het
+      # verzoek om aanvulling (artikel 12 van het beleid), als het college er
+      # een verstuurde. Zonder zo'n verzoek heeft de sleutel geen waarde en
+      # staat de alinea er niet.
+      aanvuldag:
+        feit: 'beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#12#verzoek_tot_aanvulling_verzonden'
+        veld: aanvullen_uiterlijk
+        vorm: datum
       bestuurder: {uitkomst: kaart_vermeldt_bestuurder}
       passagier: {uitkomst: kaart_vermeldt_passagier}
     delen:
