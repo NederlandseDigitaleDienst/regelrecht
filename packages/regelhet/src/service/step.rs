@@ -150,99 +150,65 @@ impl Applied {
     }
 }
 
-impl Step {
-    /// Run the step of the kern on `cellen`, on `on`, and then every act the
-    /// system takes itself that the step brought about, such as ordering a
-    /// card once a grant counts (`vervolg::automatisch`): only for the
-    /// grants this step changed. Those land in the same commit as the step,
-    /// recorded by the article that has the system take them
-    /// ([`Commit::by_policy`]).
-    pub(super) fn apply(
-        &self,
-        corpus: &Corpus,
-        cellen: &mut Cellen,
-        on: NaiveDate,
-    ) -> kern::Result<Applied> {
-        let voor = vervolg::standen(corpus, cellen, on)?;
-        let mut applied = self.apply_step(corpus, cellen, on)?;
-        applied
-            .by_policy
-            .extend(vervolg::automatisch(corpus, cellen, &voor, on)?);
-        Ok(applied)
+impl Submit {
+    /// The submission recorded by the kern, with what the system fills in it
+    /// ([`Step::apply`]).
+    fn apply(&self, corpus: &Corpus, cellen: &mut Cellen, on: NaiveDate) -> kern::Result<Applied> {
+        let article = self.article.as_deref().unwrap_or(&corpus.casus.artikel);
+        let mut fields = self.fields.clone();
+        // What the system fills is filled here, on the day the step
+        // runs and on the chronicles it runs on, so the day of the
+        // application is the day it is recorded on.
+        if let Some(submitter) = &self.submitter {
+            let filled = kern::systeemvelden(
+                corpus,
+                cellen,
+                article,
+                self.refers_to.as_deref(),
+                submitter,
+                &fields,
+                on,
+            )?;
+            fields.extend(filled);
+        }
+        let (gram, by_policy) = kern::indienen_volgens_beleid(
+            corpus,
+            cellen,
+            article,
+            self.refers_to.as_deref(),
+            &fields,
+            on,
+        )?;
+        Ok(Applied {
+            response: to_value(&gram)?,
+            by_policy,
+        })
     }
+}
 
-    /// The step of the kern itself ([`Step::apply`]).
-    fn apply_step(
-        &self,
-        corpus: &Corpus,
-        cellen: &mut Cellen,
-        on: NaiveDate,
-    ) -> kern::Result<Applied> {
+impl Record {
+    /// The fact recorded by the kern: an answer to a request, or a fact with
+    /// what the system fills in it ([`Step::apply`]).
+    fn apply(&self, corpus: &Corpus, cellen: &mut Cellen, on: NaiveDate) -> kern::Result<Applied> {
         match self {
-            Self::Submit(s) => {
-                let article = s.article.as_deref().unwrap_or(&corpus.casus.artikel);
-                let mut fields = s.fields.clone();
-                // What the system fills is filled here, on the day the step
-                // runs and on the chronicles it runs on, so the day of the
-                // application is the day it is recorded on.
-                if let Some(submitter) = &s.submitter {
-                    let filled = kern::systeemvelden(
-                        corpus,
-                        cellen,
-                        article,
-                        s.refers_to.as_deref(),
-                        submitter,
-                        &fields,
-                        on,
-                    )?;
-                    fields.extend(filled);
-                }
-                let (gram, by_policy) = kern::indienen_volgens_beleid(
-                    corpus,
-                    cellen,
-                    article,
-                    s.refers_to.as_deref(),
-                    &fields,
-                    on,
-                )?;
-                Ok(Applied {
-                    response: to_value(&gram)?,
-                    by_policy,
-                })
-            }
-            Self::Decide(d) => {
-                let findings = with_system_findings(corpus, cellen, d, on)?;
-                // Why, without the whole trace as text: no screen of this
-                // server reads it ([`crate::visibility`] drops it).
-                let besluit = kern::beslissen_met(
-                    corpus,
-                    cellen,
-                    &d.submission,
-                    d.after.as_deref(),
-                    &findings,
-                    on,
-                    kern::Uitleg::Met,
-                )?;
-                to_value(&besluit).map(Applied::only)
-            }
-            Self::Record(Record {
+            Record {
                 cell,
                 fact,
                 fields,
                 refers_to: None,
                 request: Some(request),
-            }) => {
+            } => {
                 let gram = verzoek::beantwoorden(corpus, cellen, cell, request, fact, fields, on)?;
                 to_value(&gram).map(Applied::only)
             }
-            Self::Record(Record {
+            Record {
                 request: Some(_), ..
-            }) => Err(regelrecht_cel::Error::Refused(
+            } => Err(regelrecht_cel::Error::Refused(
                 "a fact answers a request (`verzoek`) or refers to a record (`verwijst_naar`), \
                  not both"
                     .into(),
             )),
-            Self::Record(r) => {
+            r => {
                 // An open request this fact would answer is answered from the
                 // request, so the answer cannot miss the request it belongs to.
                 if let Some(open) = verzoek::open_voor(corpus, cellen, &r.cell, &r.fact, &r.fields)?
@@ -282,6 +248,56 @@ impl Step {
                 )?;
                 to_value(&gram).map(Applied::only)
             }
+        }
+    }
+}
+
+impl Step {
+    /// Run the step of the kern on `cellen`, on `on`, and then every act the
+    /// system takes itself that the step brought about, such as ordering a
+    /// card once a grant counts (`vervolg::automatisch`): only for the
+    /// grants this step changed. Those land in the same commit as the step,
+    /// recorded by the article that has the system take them
+    /// ([`Commit::by_policy`]).
+    pub(super) fn apply(
+        &self,
+        corpus: &Corpus,
+        cellen: &mut Cellen,
+        on: NaiveDate,
+    ) -> kern::Result<Applied> {
+        let voor = vervolg::standen(corpus, cellen, on)?;
+        let mut applied = self.apply_step(corpus, cellen, on)?;
+        applied
+            .by_policy
+            .extend(vervolg::automatisch(corpus, cellen, &voor, on)?);
+        Ok(applied)
+    }
+
+    /// The step of the kern itself ([`Step::apply`]).
+    fn apply_step(
+        &self,
+        corpus: &Corpus,
+        cellen: &mut Cellen,
+        on: NaiveDate,
+    ) -> kern::Result<Applied> {
+        match self {
+            Self::Submit(s) => s.apply(corpus, cellen, on),
+            Self::Decide(d) => {
+                let findings = with_system_findings(corpus, cellen, d, on)?;
+                // Why, without the whole trace as text: no screen of this
+                // server reads it ([`crate::visibility`] drops it).
+                let besluit = kern::beslissen_met(
+                    corpus,
+                    cellen,
+                    &d.submission,
+                    d.after.as_deref(),
+                    &findings,
+                    on,
+                    kern::Uitleg::Met,
+                )?;
+                to_value(&besluit).map(Applied::only)
+            }
+            Self::Record(r) => r.apply(corpus, cellen, on),
             Self::SendCopy(s) => {
                 to_value(&kern::toezenden(corpus, cellen, &s.decision, on)?).map(Applied::only)
             }
