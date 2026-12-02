@@ -27,47 +27,6 @@ const RECEIPT: &str =
 const HANDOUT: &str =
     "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt";
 
-/// A fact `feit` of the executor about the record `about`, with `fields`.
-fn record(feit: &str, about: &Value, fields: &Value) -> Value {
-    json!({
-        "cel": GEMEENTE,
-        "feit": feit,
-        "velden": fields,
-        "verwijst_naar": about,
-    })
-}
-
-/// The decision on Anna's application, with the findings that grant.
-fn granting(aanvraag: &Value) -> Value {
-    json!({ "op": aanvraag["id"], "bevindingen": findings() })
-}
-
-/// Anna applies and the GGD advises; the answer is the application, and the
-/// clock stands on 2026-10-20.
-async fn anna_is_advised(app: &Router) -> Value {
-    let aanvraag = anna_applies(app).await;
-    set_clock(app, "2026-10-16").await;
-    ggd_advises(app, ANNA).await;
-    set_clock(app, "2026-10-20").await;
-    aanvraag
-}
-
-/// Anna applies, the GGD advises, and the municipality grants the card on
-/// 2026-10-20; the answer is the decision.
-async fn anna_is_granted(app: &Router) -> Value {
-    let aanvraag = anna_is_advised(app).await;
-    let beslisser = employee(app, "gemeente-1", "regelhet-beslisser").await;
-    let (status, besluit) = beslisser
-        .post("/api/backoffice/besluiten", granting(&aanvraag))
-        .await;
-    assert_eq!(status, StatusCode::OK, "{besluit}");
-    assert_eq!(
-        besluit["besluit"]["outputs"]["gehandicaptenparkeerkaart_verstrekt"],
-        json!(true)
-    );
-    besluit["besluit"].clone()
-}
-
 /// The executor's chronicle as a reader sees it.
 async fn chronicle(app: &Router) -> Value {
     let reader = employee(app, "lezer-1", "regelhet-lezer").await;
@@ -94,23 +53,6 @@ async fn order_of(app: &Router, grant: &Value) -> Option<Value> {
     let orders = orders_of(app, grant).await;
     assert!(orders.len() <= 1, "{orders:?}");
     orders.into_iter().next()
-}
-
-/// The grants and how far each is, as a reader sees them.
-async fn grants(app: &Router) -> Vec<Value> {
-    let reader = employee(app, "lezer-1", "regelhet-lezer").await;
-    let (status, vervolg) = reader.get("/api/backoffice/vervolg").await;
-    assert_eq!(status, StatusCode::OK, "{vervolg}");
-    vervolg["vervolg"].as_array().unwrap().clone()
-}
-
-/// A decider records `body`; the answer is the status and the record or the
-/// reason.
-async fn decider_records(app: &Router, body: Value) -> (StatusCode, Value) {
-    employee(app, "beslisser-1", "regelhet-beslisser")
-        .await
-        .post("/api/backoffice/vastleggingen", body)
-        .await
 }
 
 fn reason(why: &Value) -> &str {
@@ -272,14 +214,14 @@ async fn nobody_orders_by_hand_and_a_persons_act_waits_until_the_state_allows_it
 
     // The order is the system's: a decider cannot record it, also not a
     // second time.
-    let (status, why) = decider_records(&app, record(ORDER, id, &json!({}))).await;
+    let (status, why) = decider_records(&app, fact(ORDER, id, &json!({}))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
     assert!(reason(&why).contains("records no fact"), "{why}");
 
     // Not before the state allows it: no handing out before the receipt.
     let (status, why) = decider_records(
         &app,
-        record(HANDOUT, id, &json!({ "per_post_verzonden": false })),
+        fact(HANDOUT, id, &json!({ "per_post_verzonden": false })),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
@@ -297,14 +239,14 @@ async fn nobody_orders_by_hand_and_a_persons_act_waits_until_the_state_allows_it
         "{why}"
     );
     let (status, why) =
-        decider_records(&app, record(RECEIPT, &besluit["refers_to"], &json!({}))).await;
+        decider_records(&app, fact(RECEIPT, &besluit["refers_to"], &json!({}))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
     assert!(reason(&why).contains("is a submission"), "{why}");
 
     // The day and the post room are the system's to fill.
     let (status, why) = decider_records(
         &app,
-        record(RECEIPT, id, &json!({ "datum_ontvangst": "2026-10-01" })),
+        fact(RECEIPT, id, &json!({ "datum_ontvangst": "2026-10-01" })),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
@@ -318,7 +260,7 @@ async fn the_post_room_receives_and_the_card_is_handed_out_once_each() {
     let id = &besluit["id"];
 
     set_clock(&app, "2026-11-02").await;
-    let (status, ontvangen) = decider_records(&app, record(RECEIPT, id, &json!({}))).await;
+    let (status, ontvangen) = decider_records(&app, fact(RECEIPT, id, &json!({}))).await;
     assert_eq!(status, StatusCode::OK, "{ontvangen}");
     assert_eq!(
         ontvangen["fields"],
@@ -331,7 +273,7 @@ async fn the_post_room_receives_and_the_card_is_handed_out_once_each() {
             .get(ontvangen["id"].as_str().unwrap())
             .is_none()
     );
-    let (status, why) = decider_records(&app, record(RECEIPT, id, &json!({}))).await;
+    let (status, why) = decider_records(&app, fact(RECEIPT, id, &json!({}))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
     assert!(reason(&why).contains("already recorded"), "{why}");
     // The receipt is in, so handing out is what the state allows now.
@@ -340,7 +282,7 @@ async fn the_post_room_receives_and_the_card_is_handed_out_once_each() {
     set_clock(&app, "2026-11-04").await;
     let (status, uitgereikt) = decider_records(
         &app,
-        record(HANDOUT, id, &json!({ "per_post_verzonden": true })),
+        fact(HANDOUT, id, &json!({ "per_post_verzonden": true })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{uitgereikt}");
@@ -350,7 +292,7 @@ async fn the_post_room_receives_and_the_card_is_handed_out_once_each() {
     );
     let (status, why) = decider_records(
         &app,
-        record(HANDOUT, id, &json!({ "per_post_verzonden": false })),
+        fact(HANDOUT, id, &json!({ "per_post_verzonden": false })),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
@@ -377,7 +319,7 @@ async fn the_post_room_receives_and_the_card_is_handed_out_once_each() {
 async fn each_employee_sees_the_grants_and_a_decider_records_the_acts() {
     let app = server().await;
     let besluit = anna_is_granted(&app).await;
-    let receipt = record(RECEIPT, &besluit["id"], &json!({}));
+    let receipt = fact(RECEIPT, &besluit["id"], &json!({}));
 
     // A reader sees how far the card is, but records nothing.
     assert_eq!(grants(&app).await.len(), 1);
@@ -457,7 +399,7 @@ async fn no_act_follows_a_refusal() {
     assert_eq!(grants(&app).await, Vec::<Value>::new());
     assert!(order_of(&app, &besluit["besluit"]["id"]).await.is_none());
     let (status, why) =
-        decider_records(&app, record(RECEIPT, &besluit["besluit"]["id"], &json!({}))).await;
+        decider_records(&app, fact(RECEIPT, &besluit["besluit"]["id"], &json!({}))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
     assert!(reason(&why).contains("grants nothing"), "{why}");
 }
@@ -525,7 +467,7 @@ async fn no_act_follows_a_grant_revoked_on_objection() {
     // also when it refers to the decision on the objection.
     assert!(order_of(&app, &beslissing["besluit"]["id"]).await.is_none());
     assert_eq!(grants(&app).await, Vec::<Value>::new());
-    let (status, why) = decider_records(&app, record(RECEIPT, &id, &json!({}))).await;
+    let (status, why) = decider_records(&app, fact(RECEIPT, &id, &json!({}))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
     assert!(
         why["fout"].as_str().unwrap().contains("grants nothing"),
@@ -533,7 +475,7 @@ async fn no_act_follows_a_grant_revoked_on_objection() {
     );
     let (status, why) = decider_records(
         &app,
-        record(RECEIPT, &beslissing["besluit"]["id"], &json!({})),
+        fact(RECEIPT, &beslissing["besluit"]["id"], &json!({})),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");

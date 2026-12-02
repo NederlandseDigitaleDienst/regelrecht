@@ -309,6 +309,68 @@ pub async fn anna_applies(app: &Router) -> Value {
     aanvraag
 }
 
+/// A fact `feit` of the executor about the record `about`, with `fields`.
+pub fn fact(feit: &str, about: &Value, fields: &Value) -> Value {
+    json!({ "cel": GEMEENTE, "feit": feit, "velden": fields, "verwijst_naar": about })
+}
+
+/// The decision on the application `aanvraag`, with the findings that grant.
+pub fn granting(aanvraag: &Value) -> Value {
+    json!({ "op": aanvraag["id"], "bevindingen": findings() })
+}
+
+/// The municipality's decider decides with `body`; the answer is the
+/// decision.
+pub async fn decide(app: &Router, body: Value) -> Value {
+    let (status, besluit) = employee(app, "gemeente-1", "regelhet-beslisser")
+        .await
+        .post("/api/backoffice/besluiten", body)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{besluit}");
+    besluit["besluit"].clone()
+}
+
+/// A decider records `body`; the answer is the status and the record or the
+/// reason.
+pub async fn decider_records(app: &Router, body: Value) -> (StatusCode, Value) {
+    employee(app, "beslisser-1", "regelhet-beslisser")
+        .await
+        .post("/api/backoffice/vastleggingen", body)
+        .await
+}
+
+/// Anna applies and the GGD advises; the answer is the application, and the
+/// clock stands on 2026-10-20.
+pub async fn anna_is_advised(app: &Router) -> Value {
+    let aanvraag = anna_applies(app).await;
+    set_clock(app, "2026-10-16").await;
+    ggd_advises(app, ANNA).await;
+    set_clock(app, "2026-10-20").await;
+    aanvraag
+}
+
+/// Anna applies, the GGD advises, and the municipality grants the card on
+/// 2026-10-20; the answer is the decision.
+pub async fn anna_is_granted(app: &Router) -> Value {
+    let aanvraag = anna_is_advised(app).await;
+    let besluit = decide(app, granting(&aanvraag)).await;
+    assert_eq!(
+        besluit["outputs"]["gehandicaptenparkeerkaart_verstrekt"],
+        json!(true)
+    );
+    besluit
+}
+
+/// The grants and how far each is, as a reader sees them.
+pub async fn grants(app: &Router) -> Vec<Value> {
+    let (status, vervolg) = employee(app, "lezer-1", "regelhet-lezer")
+        .await
+        .get("/api/backoffice/vervolg")
+        .await;
+    assert_eq!(status, StatusCode::OK, "{vervolg}");
+    vervolg["vervolg"].as_array().unwrap().clone()
+}
+
 /// Every record id anywhere in `v`, also inside a longer string: the
 /// chronicles give out ids as UUIDs.
 pub fn record_ids(v: &Value, into: &mut std::collections::BTreeSet<String>) {

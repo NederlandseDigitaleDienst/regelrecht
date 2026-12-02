@@ -84,15 +84,10 @@ async fn server_with_vlam(base_url: String) -> Router {
 /// Anna applies and the decider decides; the id of the decision.
 async fn a_decision(app: &Router) -> String {
     let aanvraag = anna_applies(app).await;
-    let (status, besluit) = employee(app, "gemeente-1", "regelhet-beslisser")
-        .await
-        .post(
-            "/api/backoffice/besluiten",
-            json!({ "op": aanvraag["id"], "bevindingen": findings() }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{besluit}");
-    besluit["besluit"]["id"].as_str().unwrap().to_string()
+    decide(app, granting(&aanvraag)).await["id"]
+        .as_str()
+        .unwrap()
+        .to_string()
 }
 
 #[tokio::test]
