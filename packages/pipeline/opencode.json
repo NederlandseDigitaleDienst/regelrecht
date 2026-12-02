@@ -2,7 +2,15 @@
   "$schema": "https://opencode.ai/config.json",
   "model": "vlam/vlam-code-vast",
   "permission": {
-    "task": "deny"
+    "task": "deny",
+    "external_directory": {
+      "*": "deny",
+      "/tmp/opencode/*": "allow"
+    },
+    "read": {
+      "*.env": "deny",
+      "*.env.*": "deny"
+    }
   },
   "agent": {
     "title": {
@@ -17,8 +25,9 @@
         "vlam-code-vast": {
           "name": "DeepSeek",
           "limit": {
-            "context": 128000,
-            "output": 32000
+            "context": 240000,
+            "input": 240000,
+            "output": 0
           }
         }
       }

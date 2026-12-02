@@ -225,6 +225,14 @@ async fn a_cut_off_step_logs_what_it_wrote_as_reasoning_and_text() {
         .with_writer(log.clone())
         .with_ansi(false)
         .finish();
+    // A second dispatcher, alive for the whole test. With one dispatcher in
+    // the process, tracing-core asks only the default of whichever thread
+    // registers a callsite first, and caches the answer for every thread. A
+    // test running beside this one, with no subscriber, then registers the
+    // shared callsites of the supervisor as of interest to nobody, and this
+    // test's subscriber never sees them. With two, every live dispatcher is
+    // asked, this test's included.
+    let _second = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
     let _default = tracing::subscriber::set_default(subscriber);
 
     let (dir, provider) = opencode("opencode-cut-off.jsonl", 0);

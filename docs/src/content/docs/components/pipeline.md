@@ -317,11 +317,28 @@ tokens and whether the reasoning came back in a field of its own, by length
 only. A server that ignores a setting answers as if it were absent, so two
 lines with the same token count do not prove the setting was rejected.
 
-opencode sends the model's output limit (`limit.output` in `opencode.json`,
-32000) as `max_tokens` on every call, and the chat call in the
-check asks for the same limit, so a deploy also shows whether VLAM accepts it.
-32000 is also opencode's own ceiling: a higher limit needs
-`OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` as well as `limit.output`.
+`limit.output` in `opencode.json` is 0, which makes opencode send its own
+ceiling as `max_tokens` on every call: 32000 in version 1.19.5, and whatever a
+later version raises it to. The chat call in the check asks for 32000 too, so a
+deploy also shows whether VLAM accepts it. That number is written in
+`entrypoint-enrich.sh` and has to follow an opencode upgrade. Going above the
+ceiling needs `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX`.
+
+`limit.input` is 240000, the `max_input_tokens` VLAM lists for the model.
+opencode summarizes a session once a step passes that number minus a reserve of
+at most 20000, so at 220000 tokens, and a higher output ceiling does not change
+that. `limit.context` is required next to it and has the same value. There is
+no useful default: without `limit` opencode never summarizes on its token count.
+A model with another maximum needs other values here.
+
+opencode asks for permission before it touches a path outside the working
+directory or reads a `.env` file. In a worker nobody can answer, and the
+automatic rejection ends the run with exit code 0, which looks like an agent
+that was done. `opencode.json` therefore denies both: the model gets the error
+and continues. Two directories outside the working directory stay available:
+`/tmp/opencode`, which opencode's shell tool tells the model to use for
+temporary files, and opencode's own directory for long tool output. With
+`TMPDIR` set, the first one moves and needs another rule.
 
 If the model reasons before it acts, the reasoning can count against that
 limit even when VLAM reports zero reasoning tokens. The three chat lines of the
