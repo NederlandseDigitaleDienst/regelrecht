@@ -50,7 +50,7 @@ pub mod clock;
 pub mod config;
 pub mod dossier;
 pub mod external;
-pub mod frontend;
+mod frontend;
 pub mod fsc4b;
 pub mod identity;
 pub mod link;

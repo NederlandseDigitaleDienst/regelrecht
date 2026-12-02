@@ -58,7 +58,7 @@
 //!
 //! The citizen's routes are offered a second time, under `/fsc4b`, to apps
 //! of the FSC voor Burgers channel ([`crate::fsc4b`]), when that channel is
-//! configured; the handlers of [`citizen`] serve both.
+//! configured; the handlers in `api/citizen.rs` serve both.
 //!
 //! Which groups exist follows from the instance's surface
 //! ([`crate::surface::Surface`]): an instance for citizens registers the

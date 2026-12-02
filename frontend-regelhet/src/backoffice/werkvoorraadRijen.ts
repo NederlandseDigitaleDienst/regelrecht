@@ -1,7 +1,7 @@
 /**
  * The rows of the work queue's lists, from what the back office loaded: each
  * submission of the executor, waiting or decided, and per grant each act its
- * state allows now. Pure, so the rows can be tested without the view.
+ * state allows now. A pure function of what it is given; the view only feeds it.
  */
 import { toon } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { isIndiening } from '../gedeeld/keten';

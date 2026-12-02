@@ -4,7 +4,7 @@
 //! `regelrecht_auth` log in through Keycloak and write the account's `sub`,
 //! realm roles and the claims of [`crate::config::Config::subject_claim`]
 //! into the session. In test mode without OIDC configuration the test login
-//! ([`test_login`]) writes the same keys with whatever roles and claims it is
+//! ([`test_login()`]) writes the same keys with whatever roles and claims it is
 //! sent, or, for the simulated DigiD of the citizen's side, a citizen with
 //! the number and name it is sent ([`SimulatedDigid`]). The rest of the
 //! server reads only the session
@@ -27,7 +27,7 @@
 //! session as a login does, marked as handed over ([`OrganisationMark`]), so
 //! what the account records is kept as through the organisation.
 //!
-//! Both the process ([`AppState`]) and the front of an organisation
+//! Both the process ([`AppState`](crate::api::AppState)) and the front of an organisation
 //! ([`crate::organisatie::FrontState`]) log in this way; [`Host`] is what
 //! each gives the login and the principal of a request.
 
@@ -64,7 +64,7 @@ pub use test_login::{TestLogin, citizen_personas, process_personas};
 use test_login::{simulation, test_login, test_logout, test_personas};
 
 /// What a server's state gives the login and the principal of a request:
-/// the state of a process ([`AppState`]) or of an organisation's front.
+/// the state of a process ([`AppState`](crate::api::AppState)) or of an organisation's front.
 pub trait Host: Clone + Send + Sync + 'static {
     /// The side the instance serves.
     fn surface(&self) -> Surface;

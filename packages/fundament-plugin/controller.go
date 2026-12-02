@@ -306,7 +306,7 @@ func setAddresses(w *v1alpha1.RegelHet, domain string) hosts {
 }
 
 // organisatieOf is the Organisatie w belongs to, nil when it names none. A
-// non-nil result means the reconcile stops there: w was refused.
+// non-nil *ctrl.Result means the reconcile stops there: w was refused.
 func (r *RegelHetReconciler) organisatieOf(ctx context.Context, w *v1alpha1.RegelHet) (*v1alpha1.Organisatie, *ctrl.Result, error) {
 	if w.Spec.Organisatie == nil {
 		apimeta.RemoveStatusCondition(&w.Status.Conditions, v1alpha1.ConditionOrganisatieFound)
@@ -325,7 +325,7 @@ func (r *RegelHetReconciler) organisatieOf(ctx context.Context, w *v1alpha1.Rege
 }
 
 // executorOf is, for a party, the RegelHet of the executor it is linked
-// to; nil for an executor. A non-nil result means the reconcile stops there:
+// to; nil for an executor. A non-nil *ctrl.Result means the reconcile stops there:
 // the link is pending or refused.
 func (r *RegelHetReconciler) executorOf(ctx context.Context, w *v1alpha1.RegelHet) (*v1alpha1.RegelHet, *ctrl.Result, error) {
 	if !isParty(w) {
