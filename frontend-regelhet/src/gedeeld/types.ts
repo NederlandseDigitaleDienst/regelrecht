@@ -239,6 +239,8 @@ export interface Vormen {
    * the words the UI spec gives it; absent, a decision is recorded in one click.
    */
   bevestiging?: { title?: string; text?: string; confirm?: string; cancel?: string } | null;
+  /** Whether a decision is prepared and taken on one screen (`decision_flow: direct`): no pages, no dialog, one button per role. */
+  besluit_direct?: boolean;
   /** Per field the form shows only on a condition: while the field `field` holds `equals` (`visible_when`). */
   voorwaarden?: Record<string, Voorwaarde>;
   /** Per finding the screen of a decision asks only on a condition on the submission decided on (`ask_when`). */

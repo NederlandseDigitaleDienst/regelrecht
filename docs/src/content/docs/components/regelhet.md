@@ -191,7 +191,7 @@ The keys in requests and answers are those of the kern, as the PoC uses them (`v
 |---|---|---|
 | `GET /health` | anyone | `ok` once the server runs |
 | `GET /api/casus` | citizen or employee | The case and today's date |
-| `GET /api/formulier` | citizen or employee | The forms of the process today, with what the UI spec says of each field |
+| `GET /api/formulier` | citizen or employee | The forms of the process today, with what the UI spec says of each field; `besluit_direct` says whether a decision is prepared and taken on one screen (`decision_flow: direct` on an element, see [the screens](/components/regelhet-frontend)) |
 | `POST /api/formulier/systeem` | citizen | A form before it is submitted, on what it holds now (`artikel`, `velden`): what the system would fill (`systeem`, or why not under `systeem_fout`) and what the rule of each [check](#a-check-under-a-field) says (`controles`). Records nothing |
 | `GET /api/klok` | citizen or employee | Today's date, and whether it can be set |
 | `GET /api/ik` | citizen or employee | Who is logged in, what the account may do for the executor (`cellen`), and whether it may use the admin panel (`partijen_invoeren`) |

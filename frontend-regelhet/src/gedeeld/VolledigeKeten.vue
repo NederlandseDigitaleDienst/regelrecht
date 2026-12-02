@@ -17,7 +17,13 @@ import { artikelNaam, wetNaam } from '@regelrecht/frontend-shared/chronolex/waar
 import { kaalSchermveld } from './formulier';
 import type { Casus, Vormen } from './types';
 
-const props = defineProps<{ keten: Stap[]; casus: Casus; teksten?: Vormen['teksten'] }>();
+const props = defineProps<{
+  keten: Stap[];
+  casus: Casus;
+  teksten?: Vormen['teksten'];
+  /** Fold the steps open in place, where the caller is a sheet itself and opens no second one. */
+  inklapbaar?: boolean;
+}>();
 
 const OMSCHRIJVING = 'Elk artikel dat het besluit uitvoerde, wat het opleverde en wie elk open begrip invulde';
 const open = ref(false);
@@ -33,7 +39,18 @@ const laag = (wet: string) => laagVanMap(regelwerk(wet)?.map ?? '');
 </script>
 
 <template>
-  <template v-if="knopen.length">
+  <details v-if="knopen.length && inklapbaar" data-keten>
+    <summary><nldd-text><span>Volledige keten</span></nldd-text></summary>
+    <nldd-spacer size="8"></nldd-spacer>
+    <nldd-text color="secondary">
+      <p>{{ OMSCHRIJVING }}.</p>
+    </nldd-text>
+    <nldd-spacer size="8"></nldd-spacer>
+    <nldd-list type="tree" appearance="box-base" accessible-label="Stappen van het besluit">
+      <KetenStap v-for="k in knopen" :key="k.nummer" :knoop="k" :namen="namen" :laag="laag" size="md" />
+    </nldd-list>
+  </details>
+  <template v-else-if="knopen.length">
     <nldd-text>
       <p>
         {{ OMSCHRIJVING }}, staat in de

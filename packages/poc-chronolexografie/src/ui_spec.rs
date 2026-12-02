@@ -115,6 +115,11 @@
 //! text at most over every element; a generic element passes it on to the
 //! element that builds on it.
 //!
+//! An element may carry `decision_flow: direct`: the screen prepares and
+//! takes a decision on one screen, with the words of `confirm` as a line
+//! above its one button and no dialog ([`UiSpec::besluit_direct`]). Without
+//! it, or with `steps`, the screen keeps its pages.
+//!
 //! An element may carry `confirm`: before a decision is recorded, the screen
 //! asks whether the decider is sure, with a summary of what the decision
 //! rests on ([`UiSpec::bevestiging`]). `confirm: true` asks it in the
@@ -349,6 +354,9 @@ struct Element {
     /// Whether a decision asks a confirmation before it is recorded, and in
     /// which words ([`UiSpec::bevestiging`]).
     confirm: Option<Value>,
+    /// How the screen takes a decision ([`UiSpec::besluit_direct`]):
+    /// `direct` for one screen, `steps` or nothing for the pages as before.
+    decision_flow: Option<String>,
     /// The standard motivation of a decision per outcome ([`Motivering`]).
     motivation: Option<Motivering>,
     /// The outcome that holds the last day to decide on a submission
@@ -924,6 +932,12 @@ pub struct UiSpec {
     /// an element), with the words the UI spec gives it. Without it the
     /// decision is recorded in one click, as before.
     pub bevestiging: Option<Bevestiging>,
+    /// Whether a decision is prepared and taken on one screen
+    /// (`decision_flow: direct` on an element): the outcome, the findings
+    /// still to answer, what the system fills and one button, with the
+    /// words of `confirm` as a line above that button and no dialog. Without
+    /// it the screen keeps its pages.
+    pub besluit_direct: bool,
     /// Per field the form shows only on a condition, that condition
     /// (`visible_when`). A field without one shows as before.
     pub voorwaarden: BTreeMap<String, Voorwaarde>,
@@ -1573,6 +1587,25 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         })
         .transpose()?
         .flatten();
+    let besluit_direct = register
+        .elements
+        .as_deref()
+        .map(|es| {
+            eenmalig(es, "decision_flow", |e, naam| {
+                match e.decision_flow.as_deref() {
+                    None => Ok(None),
+                    Some("direct") => Ok(Some(true)),
+                    Some("steps") => Ok(Some(false)),
+                    Some(anders) => Err(format!(
+                        "the UI spec: `decision_flow` of {naam} is '{anders}'; it is `direct` \
+                         (one screen) or `steps` (the pages, as without it)"
+                    )),
+                }
+            })
+        })
+        .transpose()?
+        .flatten()
+        .unwrap_or(false);
     if let Some((i, e)) = register
         .elements
         .iter()
@@ -1779,6 +1812,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         weergavenaam,
         aanhef,
         bevestiging,
+        besluit_direct,
         voorwaarden,
         vraag_als,
         motivering,
@@ -4868,6 +4902,26 @@ elements:
         assert_eq!(gelaagd.aanhef.as_deref(), Some("Algemeen."));
         let twee = lees("elements: [{id: UI1, intro: a}, {id: UI2, intro: b}]").unwrap_err();
         assert!(twee.contains("different `intro`"), "{twee}");
+    }
+
+    #[test]
+    fn an_element_may_put_the_decision_on_one_screen() {
+        let direct =
+            lees("elements: [{id: AWB3, element: besluit_nemen, decision_flow: direct}]").unwrap();
+        assert!(direct.besluit_direct);
+        // Without it, or with `steps`, the screen keeps its pages.
+        assert!(!lees("elements: [{id: AWB3}]").unwrap().besluit_direct);
+        assert!(
+            !lees("elements: [{id: AWB3, decision_flow: steps}]")
+                .unwrap()
+                .besluit_direct
+        );
+        // Another word, and two elements that say different things, are refused.
+        assert!(lees("elements: [{id: AWB3, decision_flow: fast}]").is_err());
+        assert!(
+            lees("elements: [{id: A, decision_flow: direct}, {id: B, decision_flow: steps}]")
+                .is_err()
+        );
     }
 
     #[test]

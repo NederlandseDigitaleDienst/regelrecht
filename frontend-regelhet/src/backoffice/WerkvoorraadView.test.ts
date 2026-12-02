@@ -260,6 +260,17 @@ describe('the work queue', () => {
       expect(lijsten(w)).toEqual(['Te doen 3', 'Te beslissen 1', 'Na toekenning 1', 'Alle aanvragen 3']);
       expect(teksten(w, 'Te beslissen')).toEqual(['Ontvangen 14 oktober 2026 · Voorgelegd 16 oktober 2026']);
       expect(rijenVan(w, 'Te beslissen')[0]?.find('nldd-badge').attributes('text')).toBe('In steekproef');
+      // A row of Te beslissen opens the submission; where the decision is one screen (`decision_flow: direct`), that screen at once.
+      await rijenVan(w, 'Te beslissen')[0]!.trigger('click');
+      await flushPromises();
+      expect(w.router.currentRoute.value.hash).toBe('');
+      (vormen as { besluit_direct?: boolean }).besluit_direct = true;
+      const direct = await toon([{ ...recht, beslissen: true }], 'te-beslissen');
+      await rijenVan(direct, 'Te beslissen')[0]!.trigger('click');
+      await flushPromises();
+      expect(direct.router.currentRoute.value.params.id).toBe('b2');
+      expect(direct.router.currentRoute.value.hash).toBe('#besluiten');
+      delete (vormen as { besluit_direct?: boolean }).besluit_direct;
       // What was sent back is to do again, with the reason.
       const doen = await toon([{ ...recht, beslissen: true }], 'te-doen');
       const terug = rijenVan(doen, 'Te doen').find((r) => r.find('nldd-badge').exists());

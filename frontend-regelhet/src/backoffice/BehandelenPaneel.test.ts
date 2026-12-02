@@ -22,6 +22,7 @@ const verzoeken = vi.fn(async (): Promise<{ verzoeken: EigenVerzoek[] }> => ({ v
 const tijdlijn = vi.fn(
   async (): Promise<Tijdlijn> => ({ stuk: 'c', grammen: [], stand: { rollen: {}, herroepen: {}, antwoorden: {} }, door_het_systeem: {}, volgende: [] }),
 );
+const notitieSchrijven = vi.fn(async (over: string, tekst: string, soort?: string) => ({ nummer: 1, over, tekst, soort: soort ?? 'notitie', dag: '2026-12-01', auteur: null, eigen: true }));
 vi.mock('./api', () => ({
   backofficeApi: {
     beslissen: (b: Beslissing) => beslissen(b),
@@ -30,6 +31,7 @@ vi.mock('./api', () => ({
     waarom: async () => ({ ingevuld: [], antwoorden: [], bevindingen: [] }),
     tijdlijn: () => tijdlijn(),
     notities: async () => [],
+    notitieSchrijven: (over: string, tekst: string, soort?: string) => notitieSchrijven(over, tekst, soort),
   },
   beheerApi: {},
 }));
@@ -888,6 +890,200 @@ describe('the decision as it would be taken', () => {
     await new Promise((r) => setTimeout(r, 350));
     await rond();
     expect(voorvertoning).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the decision on one screen (decision_flow: direct)', () => {
+  const wacht: Stand = { rollen, herroepen: {}, antwoorden: { c: { soort: 'open' } } };
+  const aanvraag = gram('c', 'AANVRAAG', 'wet#1');
+  const toegewezen = (waarom?: unknown) =>
+    ({
+      stil: [],
+      voorlopig: { besluit: { ...gram('p', 'BESCHIKKING', 'wet#1', 'c'), outputs: { verleend: true, bedrag: 250 } }, ...(waarom ? { waarom } : {}) },
+    }) as Voorvertoning;
+  const afgewezen = { stil: [], voorlopig: { besluit: { ...gram('p', 'BESCHIKKING', 'wet#1', 'c'), outputs: { verleend: false } } } };
+  /** The forms of a case that decides on one screen, with `bevindingen` asked of the authority and `meer` beside it. */
+  const vormen = (bevindingen: unknown[] = [], meer: Record<string, unknown> = {}) =>
+    ({
+      indieningen: { 'wet#1': { soort: 'AANVRAAG', basis: 'wet#1', besluit: 'wet#1', cel: 'gemeente', velden: [] } },
+      besluiten: { 'wet#1': { soort: 'BESCHIKKING', basis: 'wet#1', cel: 'gemeente', ambtshalve: false, bevindingen, uitvoer: [], systeem: { besluitdatum: { soort: 'datum', waarde: '2026-12-01' } } } },
+      eigen: { cel: 'gemeente', handelingen: [] },
+      andere_cellen: [],
+      besluit_direct: true,
+      ...meer,
+    }) as unknown as Vormen;
+  const behandelaar: Ik = {
+    ...beslisser,
+    niveau: 'behandelaar',
+    cellen: [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: false }],
+  };
+  type W = ReturnType<typeof toon>;
+  const scherm = (w: W) => w.find('[data-besluit-direct]');
+  const knoppen = (w: W) => scherm(w).findAll('[data-deel="knop"] nldd-button');
+  async function open(w: W, tekst = 'Besluiten') {
+    await w.findAll('nldd-button').find((b) => b.attributes('text') === tekst)!.trigger('click');
+    await rond();
+  }
+  afterEach(() => voorvertoning.mockReset().mockResolvedValue({ stil: [] }));
+
+  it('shows outcome, findings, what the system fills and one button, top to bottom, and decides in one click', async () => {
+    beslissen.mockClear();
+    voorvertoning.mockClear().mockResolvedValue(toegewezen());
+    const r = router();
+    const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], r, vormen([], { bevestiging: { title: 'Zeker?', text: 'Dit besluit kent {bedrag} euro toe en is niet terug te draaien.' } }));
+    await rond();
+    await open(w);
+    expect(r.currentRoute.value.hash).toBe('#besluiten');
+    // One screen: its parts in order, and none of the pages.
+    expect(scherm(w).findAll('[data-deel]').map((d) => d.attributes('data-deel'))).toEqual(['uitkomst', 'systeem', 'knop']);
+    expect(w.findAll('nldd-sheet nldd-button').map((b) => b.attributes('text'))).not.toContain('Verder naar samenvatting');
+    // The outcome on top: granted, with what the decision gives.
+    const uitkomst = scherm(w).find('[data-deel="uitkomst"]');
+    expect(uitkomst.find('nldd-title nldd-tag').attributes('text')).toBe('Toegewezen');
+    expect(uitkomst.html()).toContain('250');
+    // What the system fills is there, folded shut.
+    const systeem = scherm(w).find('details[data-systeem]');
+    expect(systeem.attributes('open')).toBeUndefined();
+    expect(systeem.find('nldd-list[accessible-label="Vult het systeem in"]').exists()).toBe(true);
+    // The words of `confirm` are a line above the button; no dialog exists, and none opens.
+    expect(scherm(w).find('[data-bevestigregel]').text()).toBe('Dit besluit kent 250 euro toe en is niet terug te draaien.');
+    expect(w.find('nldd-modal-dialog').exists()).toBe(false);
+    expect(knoppen(w).map((b) => b.attributes('text'))).toEqual(['Neem besluit']);
+    expect(knoppen(w)[0]!.attributes('disabled')).toBeUndefined();
+    // One click records the decision and closes the screen.
+    await knoppen(w)[0]!.trigger('click');
+    await rond();
+    expect(beslissen).toHaveBeenCalledTimes(1);
+    expect(beslissen).toHaveBeenCalledWith({ op: 'c', na: undefined, bevindingen: {} });
+    expect(r.currentRoute.value.hash).toBe('');
+    expect(w.emitted('besloten')).toHaveLength(1);
+  });
+
+  it('folds why and the points the law leaves open in place, without a second sheet', async () => {
+    const vraag = { naam: 'loopbeperking', type: 'boolean', basis: 'wet#1' };
+    voorvertoning.mockClear().mockResolvedValue(toegewezen());
+    const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], router(), vormen([vraag]));
+    await rond();
+    await open(w);
+    // Which article leaves each finding to the executor: a section of this screen.
+    const herkomst = scherm(w).find('details[data-herkomst]');
+    expect(herkomst.find('summary').text()).toBe('Punten die de wet aan gemeente Voorbeeld overlaat');
+    expect(herkomst.find('li').text()).toBe('Loopbeperking');
+    expect(scherm(w).find('nldd-link[href="#besluiten-herkomst"]').exists()).toBe(false);
+    // Why: opening it computes it, and it shows in place.
+    const waarom = () => scherm(w).find('details[data-waarom]');
+    expect(waarom().find('summary').text()).toBe('Waarom');
+    voorvertoning.mockClear().mockResolvedValue(toegewezen({ ingevuld: [], antwoorden: [], bevindingen: [], keten: [{ soort: 'artikel', wet: 'wet', artikel: '1', stappen: [{ soort: 'uitkomst', naam: 'verleend', waarde: true, ontbreekt: [], stappen: [] }] }] }));
+    (waarom().element as HTMLDetailsElement).open = true;
+    await waarom().trigger('toggle');
+    await rond();
+    expect(voorvertoning).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ waarom: true }));
+    expect(waarom().find('details[data-keten] nldd-list[type="tree"]').exists()).toBe(true);
+    // Only the sheet of the screen itself: none for why, none for the chain.
+    const lagen = w.findAll('nldd-sheet').map((x) => x.attributes('accessible-label'));
+    expect(lagen).not.toContain('Onderbouwing');
+    expect(lagen).not.toContain('Volledige keten');
+  });
+
+  it('says at the field what is missing, and on the button, which works once it is given', async () => {
+    const vraag = { naam: 'loopbeperking', type: 'boolean', basis: 'wet#1', beleid: true };
+    beslissen.mockClear();
+    voorvertoning.mockClear().mockResolvedValue({
+      stil: [],
+      geweigerd: "the policy leaves 'loopbeperking' to the authority for this case: no judgement was given",
+    });
+    const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], router(), vormen([vraag]));
+    await rond();
+    await open(w);
+    // The finding stands between the outcome and the button, with what it lacks, without a try first.
+    expect(scherm(w).findAll('[data-deel]').map((d) => d.attributes('data-deel'))).toEqual(['uitkomst', 'bevindingen', 'systeem', 'knop']);
+    expect(scherm(w).find('[data-deel="bevindingen"] nldd-title').attributes('text')).toBe('Nog te beantwoorden');
+    expect(scherm(w).find('nldd-radio-button-group').attributes('invalid')).toBeDefined();
+    expect(scherm(w).find('nldd-validation-item').text()).toBe('Een oordeel: het besluit kan niet zonder deze bevinding.');
+    expect(scherm(w).findAll('nldd-banner').map((b) => b.attributes('text'))).not.toContain('Er is nog geen besluit te berekenen');
+    // The button names what is missing, and does nothing.
+    expect(knoppen(w)[0]!.attributes('text')).toBe('Nog nodig: loopbeperking');
+    expect(knoppen(w)[0]!.attributes('disabled')).toBeDefined();
+    await knoppen(w)[0]!.trigger('click');
+    await rond();
+    expect(beslissen).not.toHaveBeenCalled();
+    // Answered: the outcome follows, and the button works.
+    voorvertoning.mockResolvedValue(toegewezen());
+    w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', 'loopbeperking', true);
+    await new Promise((x) => setTimeout(x, 350));
+    await rond();
+    expect(scherm(w).find('nldd-radio-button-group').attributes('invalid')).toBeUndefined();
+    expect(knoppen(w)[0]!.attributes('text')).toBe('Neem besluit');
+    expect(knoppen(w)[0]!.attributes('disabled')).toBeUndefined();
+    await knoppen(w)[0]!.trigger('click');
+    await rond();
+    expect(beslissen).toHaveBeenCalledWith({ op: 'c', na: undefined, bevindingen: { loopbeperking: true } });
+  });
+
+  it('holds a refusal to the motivation the UI spec requires, at its field and on the button', async () => {
+    beslissen.mockClear();
+    voorvertoning.mockClear().mockResolvedValue(afgewezen);
+    const w = toon(
+      wacht,
+      [aanvraag],
+      [{ stuk: aanvraag }],
+      router(),
+      vormen([{ naam: 'motivering', type: 'string', mag_leeg: true, basis: 'wet#1' }], {
+        motivering: { field: 'motivering', templates: { afwijzen: 'De aanvraag voldoet niet aan artikel 1.' }, required_on: ['afwijzen'] },
+      }),
+    );
+    await rond();
+    await open(w);
+    expect(scherm(w).find('[data-deel="uitkomst"] nldd-title nldd-tag').attributes('text')).toBe('Afgewezen');
+    expect(scherm(w).find('nldd-validation-item').text()).toBe('Bij dit besluit is een motivering van u verplicht.');
+    expect(knoppen(w)[0]!.attributes('text')).toMatch(/^Nog nodig: /);
+    expect(knoppen(w)[0]!.attributes('disabled')).toBeDefined();
+    w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', 'motivering', 'De aanvrager woont elders.');
+    await new Promise((x) => setTimeout(x, 350));
+    await rond();
+    expect(knoppen(w)[0]!.attributes('text')).toBe('Neem besluit');
+    expect(knoppen(w)[0]!.attributes('appearance')).toBe('destructive');
+    await knoppen(w)[0]!.trigger('click');
+    await rond();
+    expect(beslissen).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a handler the same screen with one button that puts the submission before the decider', async () => {
+    beslissen.mockClear();
+    notitieSchrijven.mockClear();
+    voorvertoning.mockClear().mockResolvedValue(toegewezen());
+    const r = router();
+    const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], r, vormen([], { beslislijst: {} }), behandelaar);
+    await rond();
+    await open(w, 'Besluit voorbereiden');
+    expect(scherm(w).find('[data-deel="uitkomst"] nldd-title nldd-tag').attributes('text')).toBe('Toegewezen');
+    expect(knoppen(w).map((b) => b.attributes('text'))).toEqual(['Leg voor']);
+    await knoppen(w)[0]!.trigger('click');
+    await rond();
+    expect(notitieSchrijven).toHaveBeenCalledWith('c', '', 'voorgelegd');
+    expect(beslissen).not.toHaveBeenCalled();
+    expect(w.emitted('voorgelegd')).toHaveLength(1);
+    expect(r.currentRoute.value.hash).toBe('');
+    // Once it is before the decider, the screen says so and offers no second time.
+    await open(w, 'Besluit voorbereiden');
+    expect(knoppen(w)).toHaveLength(0);
+    expect(scherm(w).findAll('nldd-inline-dialog').map((d) => d.attributes('text'))).toContain('Voorgelegd aan de beslisser');
+    // Without a list Te beslissen there is nothing to put before anyone.
+    const zonder = toon(wacht, [aanvraag], [{ stuk: aanvraag }], router(), vormen(), behandelaar);
+    await rond();
+    await open(zonder, 'Besluit voorbereiden');
+    expect(knoppen(zonder)).toHaveLength(0);
+    expect(scherm(zonder).findAll('nldd-inline-dialog').map((d) => d.attributes('text'))).toContain('Een beslisser van deze cel neemt het besluit');
+  });
+
+  it('keeps the pages and the dialog without the key', async () => {
+    voorvertoning.mockClear().mockResolvedValue(toegewezen());
+    const zonder = vormen([], { besluit_direct: false, bevestiging: {} });
+    const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], router(), zonder);
+    await rond();
+    await open(w);
+    expect(scherm(w).exists()).toBe(false);
+    expect(w.find('nldd-modal-dialog').exists()).toBe(true);
   });
 });
 

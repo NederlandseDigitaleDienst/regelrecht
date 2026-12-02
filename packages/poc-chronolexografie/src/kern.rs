@@ -796,6 +796,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         "aanhef": corpus.ui_spec.aanhef,
         // The confirmation a decision asks before it is recorded (`confirm`).
         "bevestiging": corpus.ui_spec.bevestiging,
+        // Whether a decision is prepared and taken on one screen
+        // (`decision_flow: direct`).
+        "besluit_direct": corpus.ui_spec.besluit_direct,
         // Per field the form shows only on a condition, that condition
         // (`visible_when`).
         "voorwaarden": corpus.ui_spec.voorwaarden,

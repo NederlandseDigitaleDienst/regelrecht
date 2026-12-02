@@ -21,6 +21,17 @@
 // preview never asks for it. While the condition does not hold, the sheet
 // neither asks nor sends it. A handler who prepares the decision to put it
 // before the decider answers the same questions on the same sheet.
+//
+// Where the UI spec says so (`decision_flow: direct`, `besluit_direct` of the
+// forms) that sheet is one screen without pages and without a dialog: on top
+// the outcome of the preview with the last day to decide, then the findings
+// that ask an answer, then folded shut what the system fills and which
+// article leaves each finding to the executor, and at the bottom one button:
+// "Neem besluit" for a decider, "Leg voor" for a handler where the UI spec
+// has a list Te beslissen. Why folds open under the outcome. The words of
+// `confirm` stand as a line above the button, and the button records at once.
+// While a finding or a required motivation is missing, the field says so and
+// the button, switched off, names what is missing.
 // The preview and the decision taken show in one view
 // (BesluitWeergave.vue), with why and the full chain; for the preview why
 // comes only when the decider asks for it. The main pane beside
@@ -80,6 +91,7 @@ import { stukLinkIn } from './kroniekStuk';
 import ConceptToelichting from './ConceptToelichting.vue';
 import Notities from './Notities.vue';
 import Voorleggen from './Voorleggen.vue';
+import { stapVan, VOORGELEGD } from './beslislijst';
 import type { EigenVerzoek, Kroniek, Wachtend } from './api';
 import { feitNaam } from './feit';
 import { verzoekenBij } from '../gedeeld/verzoek';
@@ -558,6 +570,8 @@ const SAMENVATTING = '#besluiten-samenvatting';
 const HERKOMST = '#besluiten-herkomst';
 const route = useRoute();
 const router = useRouter();
+/** Whether the sheet is one screen (`decision_flow: direct` of the UI spec): no pages and no dialog. */
+const direct = computed(() => !!props.vormen?.besluit_direct);
 /** Whether the sheet in which the decider decides is open. */
 const besluiten = computed(() => [BESLUITEN, SAMENVATTING, HERKOMST].includes(route.hash));
 /**
@@ -565,10 +579,10 @@ const besluiten = computed(() => [BESLUITEN, SAMENVATTING, HERKOMST].includes(ro
  * A decision that asks no findings has only the summary.
  */
 const pagina = computed(() =>
-  route.hash === SAMENVATTING || !velden.value.length ? 'samenvatting' : route.hash === HERKOMST ? 'herkomst' : 'bevindingen',
+  direct.value ? 'direct' : route.hash === SAMENVATTING || !velden.value.length ? 'samenvatting' : route.hash === HERKOMST ? 'herkomst' : 'bevindingen',
 );
 const paginaTitel = computed(() =>
-  pagina.value === 'samenvatting' ? `Samenvatting: ${kleineLetter(besluitOver.value)}` : pagina.value === 'herkomst' ? 'Waar deze punten vandaan komen' : `Besluiten: ${kleineLetter(besluitOver.value)}`,
+  pagina.value === 'samenvatting' ? `Samenvatting: ${kleineLetter(besluitOver.value)}` : pagina.value === 'direct' ? `Besluiten: ${kleineLetter(besluitOver.value)}` : pagina.value === 'herkomst' ? 'Waar deze punten vandaan komen' : `Besluiten: ${kleineLetter(besluitOver.value)}`,
 );
 /** The finding on the sheet the preview still needs a judgement on, if the refusal names one. */
 const ontbreekt = computed(() => {
@@ -583,6 +597,56 @@ const motiveringMist = computed(() => motiveringOntbreekt(bevindingen.value, mot
 const fouten = computed(() =>
   verderGeprobeerd.value && ontbreekt.value ? { [ontbreekt.value]: 'Een oordeel: het besluit kan niet zonder deze bevinding.' } : {},
 );
+/**
+ * On the one screen (`direct`) what is missing stands at its field from the
+ * start, not after a try: the finding the decision cannot do without, or the
+ * motivation the UI spec requires on this outcome.
+ */
+const directFouten = computed(() => {
+  if (ontbreekt.value) return { [ontbreekt.value]: 'Een oordeel: het besluit kan niet zonder deze bevinding.' };
+  const m = motiveringNu.value;
+  return m && motiveringMist.value ? { [m.veld]: 'Bij dit besluit is een motivering van u verplicht.' } : {};
+});
+/** What the one screen still misses before its button works, in the words of the field; nothing when it can go. */
+const nogNodig = computed(() => {
+  const naam = ontbreekt.value || (motiveringMist.value ? motiveringNu.value?.veld : '');
+  return naam ? (velden.value.find((v) => v.veld.naam === naam)?.label ?? naam) : '';
+});
+/** Whether the one screen has an outcome that is current and complete: then its button works at once. */
+const kanDirect = computed(
+  () => !!voorvertoning.value?.voorlopig && !voorvertoningFout.value && !rekent.value && !nogNodig.value,
+);
+/** What the button of the one screen says: what it does, or switched off what is still missing. */
+const directKnop = (doet: string) => (nogNodig.value ? `Nog nodig: ${kleineLetter(nogNodig.value)}` : doet);
+
+// Where a handler puts the submission before the decider from the one screen
+// (`decide_list`): whether it is there already, from the notes.
+const stappen = ref<Awaited<ReturnType<typeof backofficeApi.notities>>>([]);
+const legtVoor = computed(() => direct.value && !props.namens && !!props.vormen?.beslislijst && kanVoorbereiden.value && !kanBeslissen.value);
+const alVoorgelegd = computed(() => stapVan(stappen.value, props.id)?.soort === VOORGELEGD);
+/** Counts what this pane wrote to the list, so the block under the title reads the notes again. */
+const voorgelegdKeer = ref(0);
+async function laadStappen() {
+  if (!legtVoor.value) return;
+  stappen.value = await backofficeApi.notities().catch(() => stappen.value);
+}
+watch([legtVoor, () => props.id], laadStappen, { immediate: true });
+/** Put the submission before the decider, in one click; advice goes with the block under the title. */
+async function legVoor() {
+  if (bezig.value || !kanDirect.value) return;
+  bezig.value = true;
+  melding.value = '';
+  try {
+    stappen.value = [...stappen.value, await backofficeApi.notitieSchrijven(props.id, '', VOORGELEGD)];
+    voorgelegdKeer.value += 1;
+    sluitBesluiten();
+    emit('voorgelegd');
+  } catch (e) {
+    melding.value = foutTekst(e);
+  } finally {
+    bezig.value = false;
+  }
+}
 const bevindingenEl = ref<HTMLElement>();
 async function verder() {
   if (!ontbreekt.value && !motiveringMist.value) return naarSamenvatting();
@@ -675,7 +739,7 @@ function neem() {
   bevestigen.value = false;
   if (rekent.value) nogNiet.value = 'De voorvertoning wordt nog bijgewerkt. Kijk of de uitkomst klopt en probeer het dan opnieuw.';
   else if (motiveringMist.value) nogNiet.value = 'Bij dit besluit is een motivering van u verplicht. Vul die aan bij Besluiten.';
-  else if (bevestiging.value && !bevestigd) bevestigen.value = true;
+  else if (bevestiging.value && !bevestigd && !direct.value) bevestigen.value = true;
   else void beslissen();
 }
 
@@ -745,7 +809,7 @@ async function beslissen() {
         <!-- Where the UI spec has a list Te beslissen: put before the decider, or sent back. -->
         <template v-if="!namens && vormen?.beslislijst && wacht && !genomen">
           <nldd-spacer size="16"></nldd-spacer>
-          <Voorleggen :key="id" :over="id" :beslist="mag" :steekproef="steekproef" @gewijzigd="emit('voorgelegd')" />
+          <Voorleggen :key="`${id}-${voorgelegdKeer}`" :over="id" :beslist="mag" :steekproef="steekproef" @gewijzigd="(laadStappen(), emit('voorgelegd'))" />
         </template>
         <nldd-spacer size="24"></nldd-spacer>
         <Gegevens
@@ -894,13 +958,166 @@ async function beslissen() {
           slot="header"
           heading-level="2"
           :text="paginaTitel"
-          :back-text="pagina !== 'bevindingen' && velden.length ? 'Besluiten' : ''"
-          :back-href="pagina !== 'bevindingen' && velden.length ? BESLUITEN : ''"
+          :back-text="pagina !== 'bevindingen' && pagina !== 'direct' && velden.length ? 'Besluiten' : ''"
+          :back-href="pagina !== 'bevindingen' && pagina !== 'direct' && velden.length ? BESLUITEN : ''"
           dismiss-text="Annuleer"
           :collapse-anchor="`${pagina}-titel`"
         ></nldd-top-title-bar>
         <nldd-simple-section v-if="kanVoorbereiden">
-          <nldd-container v-if="pagina === 'bevindingen'" ref="bevindingenEl">
+          <!-- One screen (`decision_flow: direct`): outcome, findings, what the system fills, one button. -->
+          <nldd-container v-if="pagina === 'direct'" data-besluit-direct>
+            <nldd-title id="direct-titel" size="display-2" heading-level="2" text="Besluiten" :supporting-text="besluitOver"></nldd-title>
+            <template v-if="kopDatums">
+              <nldd-spacer size="8"></nldd-spacer>
+              <nldd-text color="secondary"><p>{{ kopDatums }}</p></nldd-text>
+            </template>
+            <nldd-spacer size="24"></nldd-spacer>
+            <template v-if="na">
+              <nldd-banner
+                variant="neutral"
+                text="Opnieuw beslissen"
+                :supporting-text="`Het nieuwe besluit volgt op ${noemStuk(na) ?? 'het stuk dat het eerdere besluit vernietigde'}.`"
+              ></nldd-banner>
+              <nldd-spacer size="24"></nldd-spacer>
+            </template>
+
+            <!-- 1. The outcome of the preview. -->
+            <div data-deel="uitkomst">
+              <nldd-banner v-if="voorvertoningFout" variant="critical" text="De voorvertoning lukt niet" :supporting-text="voorvertoningFout"></nldd-banner>
+              <nldd-activity-indicator v-else-if="!voorvertoning" text="Het besluit wordt berekend" show-text></nldd-activity-indicator>
+              <nldd-banner
+                v-else-if="voorvertoning.geweigerd && !ontbreekt"
+                variant="warning"
+                text="Er is nog geen besluit te berekenen"
+                :supporting-text="weigering"
+              ></nldd-banner>
+              <nldd-text v-else-if="ontbreekt" color="secondary"><p>De uitkomst volgt zodra het punt hieronder is beantwoord.</p></nldd-text>
+              <BesluitWeergave
+                v-else-if="voorvertoning.voorlopig"
+                :besluit="voorvertoning.voorlopig.besluit"
+                :waarom="voorvertoning.voorlopig.waarom"
+                :waarom-te-vragen="!rekent"
+                :waarom-laadt="waaromLaadt"
+                :waarom-fout="waaromFout"
+                :casus="casus"
+                :vormen="vormen"
+                :cel-naam="naamVanCel"
+                :grammen="kroniek?.grammen"
+                :toegewezen="toewijzing"
+                :niveau="3"
+                voorlopig
+                inklapbaar
+                @waarom="vraagWaarom"
+              />
+              <template v-if="rekent && voorvertoning">
+                <nldd-spacer size="8"></nldd-spacer>
+                <nldd-text size="sm" color="secondary" role="status"><p>De uitkomst wordt bijgewerkt.</p></nldd-text>
+              </template>
+            </div>
+
+            <!-- 2. The findings that ask an answer. -->
+            <div v-if="velden.length" data-deel="bevindingen">
+              <nldd-spacer size="24"></nldd-spacer>
+              <nldd-title heading-level="3" size="display-5" :text="velden.length === 1 ? 'Nog te beantwoorden' : 'Te beantwoorden'"></nldd-title>
+              <nldd-spacer size="8"></nldd-spacer>
+              <SpecFormulier
+                :velden="velden"
+                :waarden="bevindingen"
+                :volgorde="verschenen"
+                :artikelen="false"
+                :fouten="directFouten"
+                oordeel
+                @zet="(n, v) => (bevindingen[n] = v)"
+              />
+            </div>
+
+            <!-- 3. Folded shut: what the system fills, and where the findings come from. -->
+            <div data-deel="systeem">
+              <template v-if="Object.keys(systeemwaarden).length || (voorvertoning?.voorlopig && voorvertoning.automatisch?.length)">
+                <nldd-spacer size="24"></nldd-spacer>
+                <details data-systeem>
+                  <summary><nldd-text><span>Wat het systeem invult</span></nldd-text></summary>
+                  <template v-if="Object.keys(systeemwaarden).length">
+                    <nldd-spacer size="8"></nldd-spacer>
+                    <Gegevens :waarden="systeemwaarden" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" label="Vult het systeem in" />
+                  </template>
+                  <template v-if="voorvertoning?.voorlopig && voorvertoning.automatisch?.length">
+                    <nldd-spacer size="8"></nldd-spacer>
+                    <nldd-text color="secondary"><p>Daarna legt het systeem zelf vast:</p></nldd-text>
+                    <nldd-list appearance="box-base" accessible-label="Wat het systeem daarna zelf vastlegt">
+                      <nldd-list-item v-for="(a, i) in voorvertoning.automatisch" :key="i" size="md">
+                        <TekstCel :text="feitNaam(a.feit)" :supporting-text="`Volgens ${artikelNaam(a.artikel)}`" />
+                      </nldd-list-item>
+                    </nldd-list>
+                  </template>
+                </details>
+              </template>
+              <template v-if="herkomstPerArtikel.length">
+                <nldd-spacer size="8"></nldd-spacer>
+                <details data-herkomst>
+                  <summary>
+                    <nldd-text><span>Punten die de wet aan {{ naamVanCel(cel) }} overlaat</span></nldd-text>
+                  </summary>
+                  <template v-for="a in herkomstPerArtikel" :key="a.artikel">
+                    <nldd-spacer size="8"></nldd-spacer>
+                    <nldd-text>
+                      <p><Verwezen v-if="heeftVerwijzing(a.artikel)" :tekst="a.artikel" /><template v-else>{{ a.artikel }}</template></p>
+                    </nldd-text>
+                    <nldd-rich-text>
+                      <ul>
+                        <li v-for="p in a.punten" :key="p">{{ p }}</li>
+                        <li v-for="p in a.mogelijk" :key="`m-${p}`">{{ p }} (kan nog gevraagd worden, afhankelijk van eerdere antwoorden)</li>
+                      </ul>
+                    </nldd-rich-text>
+                  </template>
+                </details>
+              </template>
+            </div>
+
+            <!-- 4. One button per role. -->
+            <div data-deel="knop">
+              <template v-if="melding">
+                <nldd-spacer size="24"></nldd-spacer>
+                <nldd-banner variant="critical" text="Dat lukt niet" :supporting-text="melding"></nldd-banner>
+              </template>
+              <nldd-spacer size="24"></nldd-spacer>
+              <template v-if="kanBeslissen">
+                <!-- The words of `confirm` of the UI spec, or the screen's own: a line, no dialog. -->
+                <nldd-text data-bevestigregel>
+                  <p>{{ bevestiging?.tekst ?? 'Het besluit wordt direct vastgelegd en is niet terug te draaien.' }}</p>
+                </nldd-text>
+                <nldd-spacer size="16"></nldd-spacer>
+                <nldd-button-group orientation="vertical">
+                  <nldd-button
+                    :appearance="toewijzing === false ? 'destructive' : 'primary'"
+                    :text="directKnop('Neem besluit')"
+                    :loading="bezig || undefined"
+                    :disabled="!kanDirect || undefined"
+                    @click="kanDirect && neem()"
+                  ></nldd-button>
+                </nldd-button-group>
+              </template>
+              <template v-else-if="legtVoor">
+                <nldd-inline-dialog v-if="alVoorgelegd" icon="info" text="Voorgelegd aan de beslisser"></nldd-inline-dialog>
+                <template v-else>
+                  <nldd-text><p>De beslisser krijgt deze aanvraag in de lijst Te beslissen. Een advies kunt u erbij zetten onder de titel van de aanvraag.</p></nldd-text>
+                  <nldd-spacer size="16"></nldd-spacer>
+                  <nldd-button-group orientation="vertical">
+                    <nldd-button
+                      appearance="primary"
+                      :text="directKnop('Leg voor')"
+                      :loading="bezig || undefined"
+                      :disabled="!kanDirect || undefined"
+                      @click="legVoor"
+                    ></nldd-button>
+                  </nldd-button-group>
+                </template>
+              </template>
+              <nldd-inline-dialog v-else icon="info" text="Een beslisser van deze cel neemt het besluit"></nldd-inline-dialog>
+            </div>
+          </nldd-container>
+
+          <nldd-container v-else-if="pagina === 'bevindingen'" ref="bevindingenEl">
             <nldd-title id="bevindingen-titel" size="display-2" heading-level="2" text="Besluiten" :supporting-text="besluitOver"></nldd-title>
             <template v-if="kopDatums">
               <nldd-spacer size="8"></nldd-spacer>
@@ -1074,7 +1291,7 @@ async function beslissen() {
     </nldd-sheet>
     <!-- Only where the UI spec asks it (`confirm`): the way back comes first. -->
     <nldd-modal-dialog
-      v-if="bevestiging"
+      v-if="bevestiging && !direct"
       variant="alert"
       :open="(bevestigen && besluiten && kanBeslissen) || undefined"
       :text="bevestiging.titel"

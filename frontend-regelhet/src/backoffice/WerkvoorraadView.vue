@@ -381,7 +381,9 @@ function kies(naam: Lijst) {
 function openIndiening(id: string) {
   if (!casus.value) return;
   const query = { ...(route.query.lijst ? { lijst: lijst.value } : {}), ...filterQuery(filter.value) };
-  router.push({ name: 'behandelen', params: { cel: casus.value.cel, id }, query });
+  // Where the decision is one screen (`decision_flow: direct`), the list Te beslissen opens that screen at once.
+  const hash = vormen.value?.besluit_direct && lijst.value === 'te-beslissen' ? '#besluiten' : undefined;
+  router.push({ name: 'behandelen', params: { cel: casus.value.cel, id }, query, hash });
 }
 
 // The back button of the list (or of the empty state in its place) leads to the lists, that of the submission to its list.
