@@ -85,6 +85,11 @@ const ROUTES: &[(Group, &str, &str)] = &[
     (Group::Backoffice, "POST", "/api/backoffice/notities"),
     (Group::Backoffice, "POST", "/api/backoffice/indieningen"),
     (Group::Backoffice, "GET", "/api/backoffice/gegevens"),
+    (
+        Group::Backoffice,
+        "POST",
+        "/api/backoffice/gegevens/afgeleid",
+    ),
     (Group::Backoffice, "GET", "/api/backoffice/beheer/partijen"),
     (
         Group::Backoffice,
