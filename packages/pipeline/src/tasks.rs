@@ -80,7 +80,7 @@ where
         "INSERT INTO tasks (task_type, assignee_account_id, traject_id, job_id, title, payload) \
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING {RETURNING}",
     );
-    let task = sqlx::query_as::<_, Task>(&query)
+    let task = sqlx::query_as::<_, Task>(sqlx::AssertSqlSafe(query))
         .bind(new.task_type.as_str())
         .bind(new.assignee_account_id)
         .bind(new.traject_id)
@@ -101,7 +101,7 @@ pub async fn list_open_tasks_for_account(pool: &PgPool, account_id: Uuid) -> Res
          WHERE assignee_account_id = $1 AND status = 'open' \
          ORDER BY created_at DESC LIMIT 100",
     );
-    let tasks = sqlx::query_as::<_, Task>(&query)
+    let tasks = sqlx::query_as::<_, Task>(sqlx::AssertSqlSafe(query))
         .bind(account_id)
         .fetch_all(pool)
         .await?;
@@ -180,7 +180,7 @@ pub async fn get_task_for_account(
 ) -> Result<Option<Task>> {
     let query =
         format!("SELECT {RETURNING} FROM tasks WHERE id = $1 AND assignee_account_id = $2",);
-    let task = sqlx::query_as::<_, Task>(&query)
+    let task = sqlx::query_as::<_, Task>(sqlx::AssertSqlSafe(query))
         .bind(task_id)
         .bind(account_id)
         .fetch_optional(pool)
@@ -205,7 +205,7 @@ pub async fn list_tasks_for_job_and_account(
          WHERE job_id = $1 AND assignee_account_id = $2 \
          ORDER BY created_at, id",
     );
-    let tasks = sqlx::query_as::<_, Task>(&query)
+    let tasks = sqlx::query_as::<_, Task>(sqlx::AssertSqlSafe(query))
         .bind(job_id)
         .bind(account_id)
         .fetch_all(pool)
@@ -265,7 +265,7 @@ pub async fn resolve_task(
          WHERE id = $1 AND assignee_account_id = $2 AND status = 'open' \
          RETURNING {RETURNING}",
     );
-    let task = sqlx::query_as::<_, Task>(&query)
+    let task = sqlx::query_as::<_, Task>(sqlx::AssertSqlSafe(query))
         .bind(task_id)
         .bind(account_id)
         .bind(new_status)
