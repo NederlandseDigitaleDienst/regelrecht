@@ -18,6 +18,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { hoofdletter } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from '../gedeeld/datum';
+import InfoKnop from '../gedeeld/InfoKnop.vue';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import { artikelNaam, omschrijving } from '../gedeeld/keten';
 import { useMenuactie } from '../gedeeld/schil';
@@ -189,15 +190,10 @@ async function toezenden(cel: string, besluit: Gram) {
         <nldd-simple-section width="full">
           <nldd-title id="beheer-titel" size="display-3">
             <h3>Beheerpaneel</h3>
-            <nldd-icon-button slot="end" appearance="neutral-base" size="sm" icon="info" tooltip-timing="never" text="Over het beheerpaneel">
-              <nldd-popover slot="popup" role="region" accessible-label="Over het beheerpaneel">
-                <nldd-container padding="16">
-                  <nldd-text>
-                    <p>Wat een externe partij in het proces doet, voert u hier namens haar in. De kroniek legt vast dat het via het beheerpaneel binnenkwam, en door welk account.</p>
-                  </nldd-text>
-                </nldd-container>
-              </nldd-popover>
-            </nldd-icon-button>
+            <InfoKnop
+              label="Over het beheerpaneel"
+              tekst="Wat een externe partij in het proces doet, voert u hier namens haar in. De kroniek legt vast dat het via het beheerpaneel binnenkwam, en door welk account."
+            />
           </nldd-title>
           <nldd-spacer size="16"></nldd-spacer>
           <nldd-activity-indicator v-if="laden || (!panel && !fout)" text="Het beheerpaneel laden" show-text></nldd-activity-indicator>
@@ -242,21 +238,7 @@ async function toezenden(cel: string, besluit: Gram) {
         <nldd-simple-section>
           <nldd-title id="partij-titel" size="display-3">
             <h3>{{ hoofdletter(partij.cel_naam) }}</h3>
-            <nldd-icon-button
-              v-if="hier && overPartij(hier)"
-              slot="end"
-              appearance="neutral-base"
-              size="sm"
-              icon="info"
-              tooltip-timing="never"
-              :text="`Over ${partij.cel_naam}`"
-            >
-              <nldd-popover slot="popup" role="region" :accessible-label="`Over ${partij.cel_naam}`">
-                <nldd-container padding="16">
-                  <nldd-text><p>{{ overPartij(hier) }}</p></nldd-text>
-                </nldd-container>
-              </nldd-popover>
-            </nldd-icon-button>
+            <InfoKnop v-if="hier && overPartij(hier)" :label="`Over ${partij.cel_naam}`" :tekst="overPartij(hier)" />
           </nldd-title>
           <nldd-spacer size="16"></nldd-spacer>
           <template v-if="gedaan && gedaan.cel === cel">
