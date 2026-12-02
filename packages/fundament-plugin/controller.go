@@ -161,21 +161,7 @@ func (r *RegelHetReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 }
 
 func (r *RegelHetReconciler) reconcile(ctx context.Context, w *v1alpha1.RegelHet) (ctrl.Result, error) {
-	h := hostsOf(w, r.Config.Domain)
-	w.Status.URL = "https://" + h.burger + "/"
-	w.Status.BackofficeURL = "https://" + h.backoffice + "/"
-	if isParty(w) {
-		// A party has one instance, for its staff, on its hostname itself,
-		// and no citizens' side.
-		w.Status.URL = ""
-		w.Status.BackofficeURL = "https://" + partyHost(w, r.Config.Domain) + "/"
-	}
-	w.Status.LoginURL, w.Status.KeycloakSecret = "", ""
-	w.Status.Fsc4bDiscoveryURL = ""
-	if h.login != "" {
-		w.Status.LoginURL = "https://" + h.login + "/"
-		w.Status.KeycloakSecret = keycloakSecret(w)
-	}
+	h := setAddresses(w, r.Config.Domain)
 	reason, message, err := regelhetRefusal(ctx, r.Client, r.Config, w)
 	if err != nil {
 		return ctrl.Result{}, err
@@ -195,43 +181,13 @@ func (r *RegelHetReconciler) reconcile(ctx context.Context, w *v1alpha1.RegelHet
 		w.Status.Fsc4bDiscoveryURL = "https://" + h.burger + fsc4bDiscoveryPath
 	}
 
-	var organisatie *v1alpha1.Organisatie
-	if w.Spec.Organisatie == nil {
-		apimeta.RemoveStatusCondition(&w.Status.Conditions, v1alpha1.ConditionOrganisatieFound)
-	} else {
-		m, err := resolveOrganisatie(ctx, r.Client, r.Namespaces, r.Config.Domain, w)
-		if err != nil {
-			return ctrl.Result{}, err
-		}
-		apimeta.SetStatusCondition(&w.Status.Conditions, m.condition)
-		if m.refused {
-			refuse(w, m.condition.Reason, m.condition.Message)
-			return ctrl.Result{}, nil
-		}
-		organisatie = m.organisatie
+	organisatie, stop, err := r.organisatieOf(ctx, w)
+	if stop != nil || err != nil {
+		return orZero(stop), err
 	}
-	var executor *v1alpha1.RegelHet
-	if isParty(w) {
-		link, err := resolveExecutor(ctx, r.Client, r.Namespaces, r.Config, w)
-		if err != nil {
-			return ctrl.Result{}, err
-		}
-		apimeta.SetStatusCondition(&w.Status.Conditions, link.condition)
-		if link.pending() {
-			// Without the executor's cell there is no peer, and a release
-			// with no peer would run every cell of the case on its own.
-			c := link.condition
-			apimeta.SetStatusCondition(&w.Status.Conditions, metav1.Condition{
-				Type: v1alpha1.ConditionReady, Status: metav1.ConditionFalse, Reason: c.Reason, Message: c.Message,
-			})
-			w.Status.Phase, w.Status.Message = v1alpha1.PhasePending, c.Message
-			return ctrl.Result{RequeueAfter: partiesRequeue}, nil
-		}
-		if link.executor == nil {
-			refuse(w, link.condition.Reason, link.condition.Message)
-			return ctrl.Result{RequeueAfter: retryRequeue}, nil
-		}
-		executor = link.executor
+	executor, stop, err := r.executorOf(ctx, w)
+	if stop != nil || err != nil {
+		return orZero(stop), err
 	}
 	token, err := r.tokenState(ctx, w)
 	if err != nil {
@@ -313,6 +269,84 @@ func (r *RegelHetReconciler) reconcile(ctx context.Context, w *v1alpha1.RegelHet
 		refuse(w, snap.condition.Reason, fmt.Sprintf("%s; the regelhet still runs the copy of commit %s", snap.condition.Message, running.commit))
 	}
 	return result, err
+}
+
+// setAddresses sets the addresses of w in its status: its citizens' side and
+// back office, or for a party only its staff's instance, and its login. It
+// returns the hosts, for what the reconcile derives from them.
+func setAddresses(w *v1alpha1.RegelHet, domain string) hosts {
+	h := hostsOf(w, domain)
+	w.Status.URL = "https://" + h.burger + "/"
+	w.Status.BackofficeURL = "https://" + h.backoffice + "/"
+	if isParty(w) {
+		// A party has one instance, for its staff, on its hostname itself,
+		// and no citizens' side.
+		w.Status.URL = ""
+		w.Status.BackofficeURL = "https://" + partyHost(w, domain) + "/"
+	}
+	w.Status.LoginURL, w.Status.KeycloakSecret = "", ""
+	w.Status.Fsc4bDiscoveryURL = ""
+	if h.login != "" {
+		w.Status.LoginURL = "https://" + h.login + "/"
+		w.Status.KeycloakSecret = keycloakSecret(w)
+	}
+	return h
+}
+
+// organisatieOf is the Organisatie w belongs to, nil when it names none. A
+// non-nil result means the reconcile stops there: w was refused.
+func (r *RegelHetReconciler) organisatieOf(ctx context.Context, w *v1alpha1.RegelHet) (*v1alpha1.Organisatie, *ctrl.Result, error) {
+	if w.Spec.Organisatie == nil {
+		apimeta.RemoveStatusCondition(&w.Status.Conditions, v1alpha1.ConditionOrganisatieFound)
+		return nil, nil, nil
+	}
+	m, err := resolveOrganisatie(ctx, r.Client, r.Namespaces, r.Config.Domain, w)
+	if err != nil {
+		return nil, nil, err
+	}
+	apimeta.SetStatusCondition(&w.Status.Conditions, m.condition)
+	if m.refused {
+		refuse(w, m.condition.Reason, m.condition.Message)
+		return nil, &ctrl.Result{}, nil
+	}
+	return m.organisatie, nil, nil
+}
+
+// executorOf is, for a party, the RegelHet of the executor it is linked
+// to; nil for an executor. A non-nil result means the reconcile stops there:
+// the link is pending or refused.
+func (r *RegelHetReconciler) executorOf(ctx context.Context, w *v1alpha1.RegelHet) (*v1alpha1.RegelHet, *ctrl.Result, error) {
+	if !isParty(w) {
+		return nil, nil, nil
+	}
+	link, err := resolveExecutor(ctx, r.Client, r.Namespaces, r.Config, w)
+	if err != nil {
+		return nil, nil, err
+	}
+	apimeta.SetStatusCondition(&w.Status.Conditions, link.condition)
+	if link.pending() {
+		// Without the executor's cell there is no peer, and a release
+		// with no peer would run every cell of the case on its own.
+		c := link.condition
+		apimeta.SetStatusCondition(&w.Status.Conditions, metav1.Condition{
+			Type: v1alpha1.ConditionReady, Status: metav1.ConditionFalse, Reason: c.Reason, Message: c.Message,
+		})
+		w.Status.Phase, w.Status.Message = v1alpha1.PhasePending, c.Message
+		return nil, &ctrl.Result{RequeueAfter: partiesRequeue}, nil
+	}
+	if link.executor == nil {
+		refuse(w, link.condition.Reason, link.condition.Message)
+		return nil, &ctrl.Result{RequeueAfter: retryRequeue}, nil
+	}
+	return link.executor, nil, nil
+}
+
+// orZero is the result a helper stopped the reconcile with, or none.
+func orZero(r *ctrl.Result) ctrl.Result {
+	if r == nil {
+		return ctrl.Result{}
+	}
+	return *r
 }
 
 // releaseRuns reports whether the HelmRelease name is ready on the values
