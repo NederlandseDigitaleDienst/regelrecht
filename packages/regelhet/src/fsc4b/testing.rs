@@ -271,8 +271,8 @@ pub async fn test_login(http: &reqwest::Client, base: &str, sub: &str, roles: &[
 /// A decider of the municipality decides on the submission `op` of the
 /// server at `base` with `findings`, through the test login of the browser
 /// channel; the id of the decision comes back. For a test that asks why a
-/// decision came out so. The findings are the test's: which ones a decision
-/// needs, the regelwerk of its case says.
+/// decision came out so. The caller supplies the findings; which ones a
+/// decision needs depends on the regelwerk of the case.
 pub async fn decide_as_municipality(
     http: &reqwest::Client,
     base: &str,
