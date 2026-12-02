@@ -73,6 +73,19 @@ export interface Vastlegging {
   verzoek?: string;
 }
 
+/**
+ * An application that came in on paper, as an employee enters it: the number
+ * that identifies the applicant (what the login gives otherwise), their name
+ * if the form names it, the day it was received, and what the applicant
+ * filled in.
+ */
+export interface PapierenAanvraag {
+  aanvrager: string;
+  naam?: string;
+  ontvangen: string;
+  velden: Record<string, unknown>;
+}
+
 export const backofficeApi = {
   ...gedeeldApi,
   werkvoorraad: () => haal<Werkvoorraad>('/api/backoffice/werkvoorraad'),
@@ -102,6 +115,8 @@ export const backofficeApi = {
   /** Keep a note beside the record `over`; nothing is recorded in the chronicle. */
   notitieSchrijven: (over: string, tekst: string, soort?: string) =>
     stuur<Notitie>('POST', '/api/backoffice/notities', soort ? { over, tekst, soort } : { over, tekst }),
+  /** Enter an application received on paper on behalf of the applicant (`paper_intake`); it counts from the day it was received. */
+  papierenAanvraag: (a: PapierenAanvraag, sleutel: string) => stuur<Gram>('POST', '/api/backoffice/indieningen', a, sleutel),
   concepttoelichting: (besluit: string) =>
     stuur<{ concept: string; model: string }>('POST', '/api/backoffice/concepttoelichting', { besluit }),
 };

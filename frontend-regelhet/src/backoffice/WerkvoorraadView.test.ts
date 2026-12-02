@@ -8,6 +8,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import type { EigenVerzoek, Kroniek } from './api';
 import { menuactie } from '../gedeeld/schil';
 import type { Casus, Gram, Ik, Notitie, Vervolgstand, Vormen } from '../gedeeld/types';
+import PapierenAanvraag from './PapierenAanvraag.vue';
 import WerkvoorraadView from './WerkvoorraadView.vue';
 
 const casus: Casus = {
@@ -272,6 +273,35 @@ describe('the work queue', () => {
     } finally {
       delete vormen.beslislijst;
       notities.value = [];
+      werk.value = [{ stuk: aanvraag }];
+      kroniek.value = [aanvraag];
+    }
+  });
+
+  it('lets a handler enter an application on paper where the UI spec has it, and opens it in Te doen', async () => {
+    const recht = { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: false };
+    const KNOP = 'Aanvraag op papier invoeren';
+    try {
+      // Without the key there is no such button.
+      expect(knoppen(await toon([recht]))).not.toContain(KNOP);
+      vormen.papieren_invoer = { kanaal: { veld: 'kanaal', waarde: 'papier' } };
+      // A reader enters nothing.
+      expect(knoppen(await toon([{ ...recht, behandelen: false }]))).not.toContain(KNOP);
+      const w = await toon([recht]);
+      const sheet = w.findComponent(PapierenAanvraag);
+      expect(sheet.props('open')).toBe(false);
+      await w.find(`nldd-button[text="${KNOP}"]`).trigger('click');
+      expect(sheet.props('open')).toBe(true);
+      const nieuw: Gram = { ...aanvraag, id: 'p', recorded_on: '2026-10-12' };
+      kroniek.value = [aanvraag, nieuw];
+      werk.value = [{ stuk: aanvraag }, { stuk: nieuw }];
+      sheet.vm.$emit('ingevoerd', nieuw);
+      await flushPromises();
+      expect(sheet.props('open')).toBe(false);
+      expect(w.router.currentRoute.value.params).toEqual({ cel: 'gemeente', id: 'p' });
+      expect(w.router.currentRoute.value.query).toEqual({ lijst: 'te-doen' });
+    } finally {
+      delete vormen.papieren_invoer;
       werk.value = [{ stuk: aanvraag }];
       kroniek.value = [aanvraag];
     }

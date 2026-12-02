@@ -28,6 +28,10 @@
 // where the decider decides or sends it back with a reason (beslislijst.ts,
 // Voorleggen.vue). A share of it may be marked as in the sample. Nothing is
 // decided without the decider.
+//
+// Where the UI spec has it (`paper_intake`), a handler enters an application
+// that came in on paper, on behalf of the applicant, from a button under the
+// lists (PapierenAanvraag.vue). Once recorded, it opens in Te doen.
 
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -49,6 +53,7 @@ import type { Lijst } from './lijsten';
 import { medewerkerStand, vervolgFeiten } from '../gedeeld/vervolg';
 import type { Vervolgstand } from '../gedeeld/types';
 import FeitVastleggen from './FeitVastleggen.vue';
+import PapierenAanvraag from './PapierenAanvraag.vue';
 import { isFeit, useVastlegKeuze } from './vastlegadres';
 import { filterQuery, filterVan, filtert, gefilterd, GEEN_FILTER, namenVan, statussenVan } from './zoeken';
 import type { Filter, Status } from './zoeken';
@@ -137,6 +142,16 @@ const recht = computed(() => wie.value?.cellen.find((c) => c.cel === casus.value
 const beslislijst = computed(() => vormen.value?.beslislijst ?? null);
 /** Whether the account has the list Te beslissen: where there is one, for a decider. */
 const beslist = computed(() => !!beslislijst.value && !!recht.value?.beslissen);
+
+/** The route for an application on paper, where the UI spec has it and the account handles applications. */
+const papierenInvoer = computed(() => (recht.value?.behandelen ? (vormen.value?.papieren_invoer ?? null) : null));
+const papierOpen = ref(false);
+/** An application entered from paper: it waits in Te doen, and opens there. */
+async function ingevoerd(aanvraag: Gram) {
+  papierOpen.value = false;
+  await laad(true);
+  if (casus.value) await router.push({ name: 'behandelen', params: { cel: casus.value.cel, id: aanvraag.id }, query: { lijst: 'te-doen' } });
+}
 
 /** The facts the executor records on their own; an act after a grant is recorded beside that grant. */
 const handelingen = computed(() => {
@@ -430,6 +445,12 @@ async function klaar(naam: string) {
                 <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
               </nldd-list-item>
             </nldd-list>
+            <template v-if="papierenInvoer">
+              <nldd-spacer size="16"></nldd-spacer>
+              <nldd-button-group>
+                <nldd-button appearance="secondary" start-icon="add" text="Aanvraag op papier invoeren" @click="papierOpen = true"></nldd-button>
+              </nldd-button-group>
+            </template>
           </template>
         </template>
       </nldd-simple-section>
@@ -603,5 +624,14 @@ async function klaar(naam: string) {
     </div>
   </nldd-navigation-split-view>
 
+  <PapierenAanvraag
+    v-if="papierenInvoer && casus && vormen"
+    :open="papierOpen"
+    :casus="casus"
+    :vormen="vormen"
+    :invoer="papierenInvoer"
+    @sluit="papierOpen = false"
+    @ingevoerd="ingevoerd"
+  />
   <FeitVastleggen :keuze="keuze" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" :vastleggen="backofficeApi.vastleggen" @sluit="sluit" @vastgelegd="klaar" />
 </template>

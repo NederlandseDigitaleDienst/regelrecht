@@ -40,6 +40,7 @@
 //! | `GET /api/backoffice/vervolg` | reader | every grant and how far the acts after it are ([`grants`]) |
 //! | `POST /api/backoffice/toezendingen` | handler; a decision of the executor | a copy of a decision ([`SendCopy`]) |
 //! | `POST /api/backoffice/besluiten` | decider; a submission of the executor | a decision ([`Decide`]) |
+//! | `POST /api/backoffice/indieningen` | handler; only with `paper_intake` in the UI spec, absent otherwise | an application received on paper, entered on behalf of the applicant ([`PaperSubmit`]) |
 //! | `POST /api/backoffice/concepttoelichting` | decider; a decision of the executor; only with Vlam | a draft explanation of it in plain language ([`crate::vlam`]); records nothing |
 //! | `PUT /api/backoffice/klok` | admin | set the clock, test mode only: `{ "datum": "YYYY-MM-DD" }` |
 //! | `POST /api/backoffice/testomgeving/leegmaken` | admin; only in test mode, absent otherwise | empty every chronicle, the kept answers and the test clock ([`reset_test_environment`]) |
@@ -395,6 +396,11 @@ pub fn router(state: AppState) -> Router {
     // send it back.
     if state.service.keeps_notes() || state.service.has_decide_list() {
         backoffice = backoffice.route("/api/backoffice/notities", get(notes).post(write_note));
+    }
+    // An application received on paper is entered only where the UI spec
+    // asks for it.
+    if state.service.paper_intake().is_some() {
+        backoffice = backoffice.route("/api/backoffice/indieningen", post(submit_on_paper));
     }
     // Without Vlam the route is not there, and the screens offer no draft.
     if state.vlam.is_some() {
@@ -1306,16 +1312,7 @@ pub(crate) async fn submit_for(
         .as_deref()
         .is_none_or(|a| a == state.service.application_article());
     // A field the system fills is the system's in every kind of submission.
-    if let Some(system) = state
-        .service
-        .system_fields()
-        .find(|f| s.fields.contains_key(*f))
-    {
-        return Err(ApiError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            format!("'{system}' is filled by the system, not from the request"),
-        ));
-    }
+    no_system_fields(state, &s.fields)?;
     if let Some(id) = &s.refers_to
         && !state.service.dossier(citizen.subject()).await?.holds(id)
     {
@@ -1336,6 +1333,108 @@ pub(crate) async fn submit_for(
     // where its form asks it, comes from who submits.
     s.submitter = Some(submitter(state, principal, &citizen));
     perform(state, headers, Step::Submit(s), &principal.actor()).await
+}
+
+/// Refuse `fields` of a submission that name a field the system fills: the
+/// login field, and what the UI spec has the system fill.
+fn no_system_fields(state: &AppState, fields: &Map<String, Value>) -> Result<(), ApiError> {
+    match state
+        .service
+        .system_fields()
+        .find(|f| fields.contains_key(*f))
+    {
+        Some(system) => Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("'{system}' is filled by the system, not from the request"),
+        )),
+        None => Ok(()),
+    }
+}
+
+/// The longest name of an applicant an employee enters, in characters.
+const NAME_MAX: usize = 200;
+
+/// An application of the case's own article that came in on paper, as an
+/// employee enters it on behalf of the applicant (`paper_intake` in the UI
+/// spec): who applies (`aanvrager`, the number the login identifies an
+/// applicant by), their name if the form names it (`naam`, what the login's
+/// name fills otherwise), the day it was received (`ontvangen`) and what the
+/// applicant filled in (`velden`), the same fields as on the screen.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PaperSubmit {
+    aanvrager: String,
+    #[serde(default)]
+    naam: Option<String>,
+    ontvangen: NaiveDate,
+    #[serde(default)]
+    velden: Map<String, Value>,
+}
+
+/// An application received on paper, entered by a handler on behalf of the
+/// applicant, with the same forms, checks and system values as one the
+/// applicant submits themself ([`submit_for`]). What the login gives there,
+/// the employee gives here: the applicant's number, checked as the login
+/// checks it, and their name. The application counts from the day it was
+/// received, which may not lie after today by the clock of the case
+/// ([`Submit::received_on`]); the field the UI spec names says it came in on
+/// paper. No means of login is known. The store keeps the employee beside
+/// it, through the admin panel's channel, as for what an admin enters on
+/// behalf of an external party.
+async fn submit_on_paper(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    headers: HeaderMap,
+    Json(p): Json<PaperSubmit>,
+) -> ApiResult {
+    principal.require(Level::Handler)?;
+    let unprocessable = |m: String| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, m);
+    let applicant = state
+        .identifier()
+        .parse(&p.aanvrager)
+        .map_err(|m| unprocessable(m.to_string()))?;
+    no_system_fields(&state, &p.velden)?;
+    let channel = state.service.paper_intake().and_then(|i| i.kanaal.as_ref());
+    if let Some(k) = channel
+        && p.velden.contains_key(&k.veld)
+    {
+        return Err(unprocessable(format!(
+            "'{}' says the application came in on paper; the server fills it",
+            k.veld
+        )));
+    }
+    let name = p.naam.as_deref().map(str::trim).filter(|n| !n.is_empty());
+    if name.is_some_and(|n| n.chars().count() > NAME_MAX) {
+        return Err(unprocessable(format!(
+            "a name holds at most {NAME_MAX} characters"
+        )));
+    }
+    let field = state.service.login_field();
+    let mut inlog = Map::new();
+    if let Some(name) = name {
+        inlog.insert(crate::service::NAME_CLAIM.into(), Value::from(name));
+    }
+    inlog.insert(field.to_string(), Value::from(applicant.as_str()));
+    let mut fields = p.velden;
+    fields.insert(field.to_string(), Value::from(applicant));
+    let s = Submit {
+        article: None,
+        refers_to: None,
+        fields,
+        submitter: Some(Indiener {
+            inlog,
+            inlogmiddel: None,
+        }),
+        received_on: Some(p.ontvangen),
+    };
+    perform(
+        &state,
+        &headers,
+        Step::Submit(s),
+        &principal.admin_panel_actor(),
+    )
+    .await
+    .map(Json)
 }
 
 /// What the server knows of the citizen `principal` who submits an

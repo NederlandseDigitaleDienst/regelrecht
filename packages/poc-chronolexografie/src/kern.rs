@@ -815,6 +815,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // The list Te beslissen and the share it marks as in the sample
         // (`decide_list`).
         "beslislijst": corpus.ui_spec.beslislijst,
+        // Whether an employee enters an application received on paper, and
+        // the field that then says so (`paper_intake`).
+        "papieren_invoer": corpus.ui_spec.papieren_invoer,
         // Per prefilled field whose prefill the applicant confirms with a
         // checkbox, how (`confirm_prefill`).
         "bevestig_voorinvulling": corpus.ui_spec.bevestig_voorinvulling,

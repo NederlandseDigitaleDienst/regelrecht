@@ -138,6 +138,13 @@
 //! them as in the sample, drawn from the submission's id. Nothing is decided
 //! without a person.
 //!
+//! An element may carry `paper_intake`: an employee enters in the back
+//! office an application that came in on paper, on behalf of the applicant
+//! and on the day it was received ([`PapierenInvoer`]). With `{field:
+//! <field>, value: <value>}` that field of the application holds `value`
+//! instead of what the system fills in it otherwise, so the application
+//! says by which channel it came in.
+//!
 //! An element may carry `notes: true`: employees keep notes beside a
 //! submission, with who wrote each and when, seen only by employees
 //! ([`UiSpec::notities`]). A note is no fact of the law, and no decision rests
@@ -287,6 +294,38 @@ struct Element {
     /// Whether the work queue has a list Te beslissen, and the sample it
     /// marks ([`Beslislijst`]).
     decide_list: Option<Value>,
+    /// Whether an employee enters an application received on paper, and
+    /// what it says of its channel ([`PapierenInvoer`]).
+    paper_intake: Option<Value>,
+}
+
+/// The route by which an employee enters an application that came in on
+/// paper (`paper_intake` on an element): on behalf of the applicant, whom the
+/// employee names, on the day it was received. `kanaal` is the field of the
+/// application that says by which channel it came in, with the value it then
+/// holds (`paper_intake: {field: <field>, value: <value>}`), instead of what
+/// the system fills in it otherwise. With `paper_intake: true` the
+/// application holds what it would hold otherwise.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct PapierenInvoer {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kanaal: Option<Kanaalveld>,
+}
+
+/// A field of the application with the value it holds when the application
+/// came in by a channel other than the screen ([`PapierenInvoer`]).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Kanaalveld {
+    pub veld: String,
+    pub waarde: serde_json::Value,
+}
+
+/// `paper_intake` as the UI spec writes it, in its map form.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PaperIntake {
+    field: String,
+    value: Value,
 }
 
 /// The list Te beslissen in the work queue (`decide_list` on an element):
@@ -628,6 +667,10 @@ pub struct UiSpec {
     /// The list Te beslissen in the work queue (`decide_list` on an
     /// element). Without it the work queue has no such list, as before.
     pub beslislijst: Option<Beslislijst>,
+    /// The route by which an employee enters an application received on
+    /// paper (`paper_intake` on an element). Without it there is none, as
+    /// before.
+    pub papieren_invoer: Option<PapierenInvoer>,
     /// Per prefilled field whose prefill the applicant confirms with a
     /// checkbox, how (`confirm_prefill`). Without it a prefill shows as
     /// known, and the applicant may change it, as before.
@@ -1105,6 +1148,12 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         })
         .transpose()?
         .flatten();
+    let papieren_invoer = register
+        .elements
+        .as_deref()
+        .map(|es| eenmalig(es, "paper_intake", papieren_invoer))
+        .transpose()?
+        .flatten();
     let kroniek_filter = aan(register.elements.as_deref(), "chronicle_filter", |e| {
         e.chronicle_filter
     })?;
@@ -1242,6 +1291,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         kroniek_filter,
         notities,
         beslislijst,
+        papieren_invoer,
         bevestig_voorinvulling,
         wetlinks,
     })
@@ -1696,6 +1746,47 @@ fn weergavenaam(elements: &[Element]) -> Result<Option<String>, String> {
 /// shows one. Two elements that give different
 /// values are refused, as two labels of one field are; an empty value counts
 /// as none.
+/// What the element `e`, named `naam`, says of `paper_intake`: `true`,
+/// `false`, or a map with the `field` that says by which channel the
+/// application came in and the `value` it then holds, a text, a number or a
+/// boolean.
+fn papieren_invoer(e: &Element, naam: &str) -> Result<Option<PapierenInvoer>, String> {
+    let v = match &e.paper_intake {
+        None | Some(Value::Bool(false)) => return Ok(None),
+        Some(Value::Bool(true)) => return Ok(Some(PapierenInvoer::default())),
+        Some(v) => v,
+    };
+    let invoer: PaperIntake = serde_yaml_ng::from_value(v.clone()).map_err(|fout| {
+        format!(
+            "the UI spec: `paper_intake` of {naam} is `true`, `false` or a map with \
+             `field` and `value`: {fout}"
+        )
+    })?;
+    let veld = invoer.field.trim();
+    if veld.is_empty() {
+        return Err(format!(
+            "the UI spec: `paper_intake` of {naam} names no `field`"
+        ));
+    }
+    if !matches!(
+        invoer.value,
+        Value::String(_) | Value::Number(_) | Value::Bool(_)
+    ) {
+        return Err(format!(
+            "the UI spec: the `value` of `paper_intake` of {naam} is a text, a number or \
+             a boolean"
+        ));
+    }
+    let waarde = serde_json::to_value(&invoer.value)
+        .map_err(|fout| format!("the UI spec: the `value` of `paper_intake` of {naam}: {fout}"))?;
+    Ok(Some(PapierenInvoer {
+        kanaal: Some(Kanaalveld {
+            veld: veld.to_string(),
+            waarde,
+        }),
+    }))
+}
+
 fn eenmalig<T: PartialEq>(
     elements: &[Element],
     sleutel: &str,
@@ -3350,6 +3441,43 @@ elements:
             "elements: [{id: A, decide_list: {sample: 120}}]",
             "elements: [{id: A, decide_list: {rate: 0.1}}]",
             "elements: [{id: A, decide_list: {sample: 10}}, {id: B, decide_list: {sample: 20}}]",
+        ] {
+            assert!(lees(fout).is_err(), "{fout}");
+        }
+    }
+
+    #[test]
+    fn an_element_may_let_an_employee_enter_an_application_received_on_paper() {
+        assert_eq!(lees("elements: [{id: UI1}]").unwrap().papieren_invoer, None);
+        assert_eq!(
+            lees("elements: [{id: A, paper_intake: true}]")
+                .unwrap()
+                .papieren_invoer,
+            Some(PapierenInvoer { kanaal: None })
+        );
+        assert_eq!(
+            lees(
+                "elements: [{id: A, paper_intake: {field: kanaal, value: papier}}, \
+                 {id: B, paper_intake: false}]"
+            )
+            .unwrap()
+            .papieren_invoer,
+            Some(PapierenInvoer {
+                kanaal: Some(Kanaalveld {
+                    veld: "kanaal".into(),
+                    waarde: serde_json::json!("papier"),
+                })
+            })
+        );
+        for fout in [
+            "elements: [{id: A, paper_intake: {field: kanaal}}]",
+            "elements: [{id: A, paper_intake: {value: papier}}]",
+            "elements: [{id: A, paper_intake: {field: ' ', value: papier}}]",
+            "elements: [{id: A, paper_intake: {field: kanaal, value: [papier]}}]",
+            "elements: [{id: A, paper_intake: {field: kanaal, value: papier, via: post}}]",
+            "elements: [{id: A, paper_intake: yes please}]",
+            "elements: [{id: A, paper_intake: {field: kanaal, value: papier}}, \
+             {id: B, paper_intake: {field: kanaal, value: post}}]",
         ] {
             assert!(lees(fout).is_err(), "{fout}");
         }

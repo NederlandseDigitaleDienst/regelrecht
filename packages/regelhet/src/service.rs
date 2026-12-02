@@ -32,7 +32,7 @@ use regelrecht_poc_chronolexografie::brongegevens::{self, Brongegevens};
 use regelrecht_poc_chronolexografie::inlogstap;
 use regelrecht_poc_chronolexografie::kern::{self, Cellen, Corpus, Indiener};
 use regelrecht_poc_chronolexografie::stand::{self, Stand};
-use regelrecht_poc_chronolexografie::ui_spec::Systeemvulling;
+use regelrecht_poc_chronolexografie::ui_spec::{PapierenInvoer, Systeemvulling};
 use regelrecht_poc_chronolexografie::vervolg;
 use regelrecht_poc_chronolexografie::verzoek::{self, Verzoek};
 use serde::{Deserialize, Serialize};
@@ -133,6 +133,19 @@ pub struct Submit {
         skip_serializing_if = "Option::is_none"
     )]
     pub submitter: Option<Indiener>,
+    /// The day an application that came in on paper was received, which an
+    /// employee entered on behalf of the applicant (`paper_intake` in the UI
+    /// spec): set by the server, never read from a request. The step runs on
+    /// that day instead of today, so the application counts from the day it
+    /// was received, and the field that says by which channel it came in
+    /// holds what the UI spec gives for paper ([`Service::paper_intake`]).
+    #[serde(
+        default,
+        skip_deserializing,
+        rename = "ontvangen",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub received_on: Option<NaiveDate>,
 }
 
 /// A decision on the submission `op`, after the record `na` if given, with
@@ -288,6 +301,15 @@ impl Applied {
 }
 
 impl Step {
+    /// The day the step runs on when it is not today: the day an application
+    /// on paper was received ([`Submit::received_on`]).
+    fn received_on(&self) -> Option<NaiveDate> {
+        match self {
+            Self::Submit(s) => s.received_on,
+            _ => None,
+        }
+    }
+
     /// Run the step of the kern on `cellen`, on `on`, and then every act the
     /// system takes itself that the step brought about, such as ordering a
     /// card once a grant counts (`vervolg::automatisch`): only for the
@@ -328,6 +350,17 @@ impl Step {
                         on,
                     )?;
                     fields.extend(filled);
+                }
+                // An application on paper says so in the field the UI spec
+                // names, over what the system fills in it otherwise.
+                if s.received_on.is_some()
+                    && let Some(kanaal) = corpus
+                        .ui_spec
+                        .papieren_invoer
+                        .as_ref()
+                        .and_then(|p| p.kanaal.as_ref())
+                {
+                    fields.insert(kanaal.veld.clone(), kanaal.waarde.clone());
                 }
                 let (gram, by_policy) = kern::indienen_volgens_beleid(
                     corpus,
@@ -1738,6 +1771,13 @@ impl Service {
         self.corpus.ui_spec.notities
     }
 
+    /// The route by which an employee enters an application that came in on
+    /// paper (`paper_intake` in the UI spec), and the field that then says
+    /// so; `None` without it.
+    pub fn paper_intake(&self) -> Option<&PapierenInvoer> {
+        self.corpus.ui_spec.papieren_invoer.as_ref()
+    }
+
     /// Whether the work queue has a list Te beslissen (`decide_list` in the
     /// UI spec): a submission is put before the decider, and sent back, by a
     /// note of its own kind.
@@ -2068,6 +2108,17 @@ impl Service {
         let corpus = Arc::clone(&self.corpus);
         let cells = self.cells.clone();
         let today = self.today().await?;
+        // An application on paper counts from the day it was received, which
+        // lies on or before today by the clock of the case.
+        let on = match step.received_on() {
+            Some(day) if day > today => {
+                return Err(ServiceError::Refused(format!(
+                    "the day of receipt ({day}) lies after today ({today})"
+                )));
+            }
+            Some(day) => day,
+            None => today,
+        };
         blocking(move || {
             let _turn = turn;
             let before: Vec<Vec<String>> = read
@@ -2076,7 +2127,7 @@ impl Service {
                 .map(|c| c.grams.iter().map(|g| g.gram.id.clone()).collect())
                 .collect();
             let mut cellen = restore(&corpus, read)?;
-            let applied = step.apply(&corpus, &mut cellen, today)?;
+            let applied = step.apply(&corpus, &mut cellen, on)?;
             let appends = appended(cells, before, cellen.kronieken())?;
             Ok(Ran {
                 response: applied.response,
@@ -2697,6 +2748,7 @@ pub(crate) mod tests {
             }))
             .unwrap(),
             submitter: Some(submitter("DigiD")),
+            received_on: None,
         })
     }
 
@@ -2725,6 +2777,71 @@ pub(crate) mod tests {
             corpus.casus.speeldatum,
         ));
         Service::start(corpus, store, clock).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_application_on_paper_counts_from_the_day_it_was_received_and_says_so() {
+        use regelrecht_poc_chronolexografie::ui_spec::Kanaalveld;
+        let s = service_with(|c| {
+            c.ui_spec.papieren_invoer = Some(PapierenInvoer {
+                kanaal: Some(Kanaalveld {
+                    veld: "aanvraag_ondertekend".into(),
+                    waarde: json!(true),
+                }),
+            });
+        })
+        .await;
+        let on_paper = |day: &str| {
+            let mut step = submission();
+            if let Step::Submit(submit) = &mut step {
+                // What the employee gives: the number, no means of login.
+                submit.submitter = Some(Indiener {
+                    inlog: serde_json::from_value(json!({ "bsn_aanvrager": "999990020" })).unwrap(),
+                    inlogmiddel: None,
+                });
+                submit.received_on = Some(day.parse().unwrap());
+            }
+            step
+        };
+        let employee = Actor {
+            account: "medewerker-1".into(),
+            channel: crate::store::Channel::AdminPanel,
+        };
+        // Today is the case's day to play, 2026-10-13: the day after is
+        // refused, and nothing is recorded.
+        let e = s
+            .perform(None, on_paper("2026-10-14"), &employee)
+            .await
+            .unwrap_err();
+        assert!(matches!(e, ServiceError::Refused(_)), "{e}");
+        assert_eq!(s.store.load("gemeente_wilgendaal").await.unwrap().head(), 0);
+
+        let gram = s
+            .perform(None, on_paper("2026-10-09"), &employee)
+            .await
+            .unwrap();
+        assert_eq!(gram["recorded_on"], json!("2026-10-09"), "{gram}");
+        assert_eq!(gram["fields"]["dagtekening"], json!("2026-10-09"), "{gram}");
+        assert_eq!(gram["fields"]["bsn_aanvrager"], json!("999990020"));
+        // The field the UI spec names holds its value for paper, over what
+        // the system fills in it otherwise.
+        assert_eq!(gram["fields"]["aanvraag_ondertekend"], json!(true));
+        let stored = s.store.load("gemeente_wilgendaal").await.unwrap();
+        assert_eq!(stored.grams[0].recorded_by.as_deref(), Some("medewerker-1"));
+        assert_eq!(
+            stored.grams[0].recorded_via,
+            Some(crate::store::Channel::AdminPanel)
+        );
+        // A step from the screen runs on today, as before.
+        let today = s.perform(None, submission(), &actor()).await.unwrap();
+        assert_eq!(today["recorded_on"], json!("2026-10-13"));
+        // The chronicle does not go back in time: a day of receipt before
+        // its last record is refused.
+        let e = s
+            .perform(None, on_paper("2026-10-10"), &employee)
+            .await
+            .unwrap_err();
+        assert!(matches!(e, ServiceError::Refused(_)), "{e}");
     }
 
     #[tokio::test]

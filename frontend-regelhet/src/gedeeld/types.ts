@@ -243,6 +243,12 @@ export interface Vormen {
    */
   beslislijst?: { steekproef?: number | null } | null;
   /**
+   * Whether an employee enters an application received on paper on behalf of
+   * the applicant (`paper_intake`), and the field that then says it came in on
+   * paper, with its value (`kanaal`); absent, there is no such route.
+   */
+  papieren_invoer?: { kanaal?: { veld: string; waarde: unknown } } | null;
+  /**
    * Per prefilled field whose prefill the applicant confirms with an
    * unchecked checkbox (`confirm_prefill`): its text (`label`, with `{field}`),
    * the line under it, the fields confirmed with it, and the field of the law
