@@ -1165,12 +1165,7 @@ regelhet-check-all:
 # (frontend-regelhet, `--mode burgerapp`): the cell, the engine and the game
 # of packages/poc-chronolexografie, into frontend-regelhet/burgerapp/wasm/pkg.
 # The build of the app stops with a clear message without it.
-burgerapp-wasm:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    bindgen=$({{just_executable()}} wasm-bindgen-cli)
-    cargo build --manifest-path packages/Cargo.toml --package regelrecht-poc-chronolexografie --features wasm --target wasm32-unknown-unknown --release --target-dir packages/target
-    "$bindgen" --target web --out-dir frontend-regelhet/burgerapp/wasm/pkg packages/target/wasm32-unknown-unknown/release/regelrecht_poc_chronolexografie.wasm
+burgerapp-wasm: (chronolexografie-wasm "frontend-regelhet/burgerapp/wasm/pkg")
 
 # The citizen's own app in the browser, on the Vite dev server at
 # http://localhost:7150/burger.html. It talks to the RegelHets in
@@ -1238,13 +1233,18 @@ poc-wetsgeschiedenis port="8420":
 # De cel, de engine en het spel draaien in de browser van de bezoeker
 # (packages/poc-chronolexografie, feature `wasm`). copy-assets.js van de app
 # stopt met een duidelijke melding als dit er niet is.
-poc-chronolexografie-wasm:
+poc-chronolexografie-wasm: (chronolexografie-wasm "packages/poc-chronolexografie/frontend/public/wasm/pkg")
+
+# The crate of packages/poc-chronolexografie (feature `wasm`) as WebAssembly,
+# with its JS bindings in `out`: for the poc and for the citizen's app.
+[private]
+chronolexografie-wasm out:
     #!/usr/bin/env bash
     set -euo pipefail
     bindgen=$({{just_executable()}} wasm-bindgen-cli)
-    # Zelfde vaste target-map als wasm-build, om dezelfde reden.
+    # The same fixed target dir as wasm-build, for the same reason.
     cargo build --manifest-path packages/Cargo.toml --package regelrecht-poc-chronolexografie --features wasm --target wasm32-unknown-unknown --release --target-dir packages/target
-    "$bindgen" --target web --out-dir packages/poc-chronolexografie/frontend/public/wasm/pkg packages/target/wasm32-unknown-unknown/release/regelrecht_poc_chronolexografie.wasm
+    "$bindgen" --target web --out-dir "{{out}}" packages/target/wasm32-unknown-unknown/release/regelrecht_poc_chronolexografie.wasm
 
 # Start de chronolexografie-poc los, op de vite-dev-server (http://localhost:5410)
 #
