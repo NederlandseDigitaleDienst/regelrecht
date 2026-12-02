@@ -251,11 +251,14 @@ async fn a_cut_off_step_logs_what_it_wrote_as_reasoning_and_text() {
     assert!(line.contains("tool_input_chars=0"), "{line}");
 }
 
-/// Whoever waits on a run sees the same thing on either provider: the status
-/// follows from the worker's call, and the recorded streams differ in
-/// everything else.
+/// Whoever waits on a run sees the same thing on either provider. The step
+/// comes from the call the worker names before it starts the agent, and the
+/// counts from the law file (fixed here), so this shows that neither dialect's
+/// reading of its stream changes what the editor is told, while what the
+/// worker records from those streams does differ.
 #[tokio::test]
 async fn both_providers_give_the_same_run_activity() {
+    let mut snapshots = Vec::new();
     for (dir, provider) in [
         claude("claude-success.jsonl", 0),
         opencode("opencode-success.jsonl", 0),
@@ -273,5 +276,10 @@ async fn both_providers_give_the_same_run_activity() {
             },
             "{provider:?}"
         );
+        snapshots.push(config.activity.snapshot());
     }
+    assert_ne!(
+        snapshots[0], snapshots[1],
+        "the recordings differ in what the worker saw"
+    );
 }

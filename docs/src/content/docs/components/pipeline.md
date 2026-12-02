@@ -264,11 +264,15 @@ In the editor, *Taken* and the details of a run show less: the step and, in the
 details, how many articles of the law are executable. `run_activity.rs` derives
 both from the JSON, and the editor's API sends nothing else from it. The step
 follows from the last call the worker started, so it is the same for every
-provider and stays while the worker runs its own checks between two calls. The
+provider. It stays while the worker runs its own checks between two calls and
+after the last call until the job ends, the commit of its result included.
+With `ENRICH_WINDOW_CONCURRENCY` above 1 the windows share it, and the step is
+that of whichever window started a call last. The
 agent's note is not used. There is no percentage: a gate only calls the agent
 when it has findings, and the article count covers the whole law, so it can be
 complete while the gates still run. Claiming a job clears the progress of an
-earlier attempt. A claude job held back by the hourly budget shows as queued,
+earlier attempt. A worker that lost its claim can still write progress for a
+moment, because the write carries no claim. A claude job held back by the hourly budget shows as queued,
 because the reason is only in the worker's log.
 
 A claude call that writes nothing for `ENRICH_AGENT_IDLE_SECS` (default 600)

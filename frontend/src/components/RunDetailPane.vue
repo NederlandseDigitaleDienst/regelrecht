@@ -44,8 +44,6 @@ interface Row {
   value: string;
 }
 
-}
-
 const rows = computed<Row[]>(() => {
   const r = run.value;
   if (!r) return [];

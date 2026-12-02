@@ -4596,7 +4596,8 @@ mod tests {
     use super::*;
 
     /// A call without a step shows as no step at all to whoever waits on the
-    /// run. The match makes a new gate fail to compile until it is listed.
+    /// run. A new gate fails to compile in `listed` until it has an arm; add
+    /// it to `gates` in the same change, which nothing checks.
     #[test]
     fn every_agent_call_has_a_run_step() {
         use crate::run_activity::RunStep;

@@ -22,8 +22,8 @@ export interface RunActivity {
 }
 
 const STEP_TEXT: Record<RunStep, string> = {
-  draft: 'Regelwerk wordt opgesteld',
-  schema: 'Opmaak wordt hersteld',
+  draft: 'Artikelen worden uitvoerbaar gemaakt',
+  schema: 'Schemafouten worden hersteld',
   checks: 'Bevindingen worden verwerkt',
   markings: 'Markeringen worden nagelopen',
   references: 'Verwijzingen worden gecontroleerd',
