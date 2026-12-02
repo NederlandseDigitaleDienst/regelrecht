@@ -889,16 +889,22 @@ fn required_parameter_not_passed(
 /// by `nullable`; there the `required` flag decides, as before. Across laws a
 /// `null` required parameter is the skip rule in
 /// `resolve_external_input_internal`, so this is checked at depth 0 only.
+///
+/// `allow_unknown` is set for a hypothetical call, which evaluates what the
+/// known facts settle: an unknown parameter is then allowed, but a `null` the
+/// type rules out is still refused, also when an unknown parameter comes
+/// before it.
 fn required_parameter_for_nobody(
     article: &Article,
     parameters: &BTreeMap<String, Value>,
+    allow_unknown: bool,
 ) -> Option<(String, &'static str)> {
     article
         .get_parameters()
         .iter()
         .find_map(|p| match parameters.get(&p.name) {
             Some(Value::Null) if !p.is_nullable() => Some((p.name.clone(), "null")),
-            Some(Value::Unknown(_)) if p.required != Some(false) => {
+            Some(Value::Unknown(_)) if !allow_unknown && p.required != Some(false) => {
                 Some((p.name.clone(), "unknown"))
             }
             _ => None,
@@ -913,13 +919,19 @@ fn required_parameter_for_nobody(
 /// are empty: a hook fires within the execution that settles them, and reads
 /// an output through the article that gives it. `None` when the caller did
 /// not say on which submission the decision is taken: a decision value
-/// without `taken_on` is none.
+/// without `taken_on` is none. `None` too for an article run below the top
+/// (a cross-law call, or a decision value read through its article): the
+/// caller's `taken_on` belongs to the decision of the call, and paired with
+/// another article it would name a decision nobody took.
 fn host_decision(
     law: &ArticleBasedLaw,
     article: &Article,
     parameters: &BTreeMap<String, Value>,
     res_ctx: &ResolutionContext<'_>,
 ) -> Option<Value> {
+    if res_ctx.depth != 0 {
+        return None;
+    }
     let taken_on = res_ctx.taken_on.as_ref()?;
     Some(Value::Object(BTreeMap::from([
         (
@@ -4769,8 +4781,8 @@ impl LawExecutionService {
         // `resolve_external_input_internal`, so it never gets here with a
         // deeper depth.
         if res_ctx.depth == 0
-            && let Some((name, value)) = required_parameter_for_nobody(article, &parameters)
-            && !(res_ctx.hypothetical && value == "unknown")
+            && let Some((name, value)) =
+                required_parameter_for_nobody(article, &parameters, res_ctx.hypothetical)
         {
             return Err(EngineError::MissingParameter {
                 law_id: law.id.clone(),
@@ -10737,14 +10749,17 @@ articles:
         // Required and not nullable: neither empty form is allowed.
         let article = parameter_article("required: true");
         assert_eq!(
-            required_parameter_for_nobody(&article, &null()),
+            required_parameter_for_nobody(&article, &null(), false),
             hit("null")
         );
         assert_eq!(
-            required_parameter_for_nobody(&article, &unk()),
+            required_parameter_for_nobody(&article, &unk(), false),
             hit("unknown")
         );
-        assert_eq!(required_parameter_for_nobody(&article, &some()), None);
+        assert_eq!(
+            required_parameter_for_nobody(&article, &some(), false),
+            None
+        );
 
         // Required and nullable: null is an absence the law decides on;
         // unknown still names nobody.
@@ -10752,9 +10767,12 @@ articles:
             "required: true
             nullable: true",
         );
-        assert_eq!(required_parameter_for_nobody(&article, &null()), None);
         assert_eq!(
-            required_parameter_for_nobody(&article, &unk()),
+            required_parameter_for_nobody(&article, &null(), false),
+            None
+        );
+        assert_eq!(
+            required_parameter_for_nobody(&article, &unk(), false),
             hit("unknown")
         );
 
@@ -10762,18 +10780,72 @@ articles:
         // but may not pass an absence the type rules out.
         let article = parameter_article("required: false");
         assert_eq!(
-            required_parameter_for_nobody(&article, &null()),
+            required_parameter_for_nobody(&article, &null(), false),
             hit("null")
         );
-        assert_eq!(required_parameter_for_nobody(&article, &unk()), None);
+        assert_eq!(required_parameter_for_nobody(&article, &unk(), false), None);
 
         // Optional and nullable: both empty forms are allowed.
         let article = parameter_article(
             "required: false
             nullable: true",
         );
-        assert_eq!(required_parameter_for_nobody(&article, &null()), None);
-        assert_eq!(required_parameter_for_nobody(&article, &unk()), None);
+        assert_eq!(
+            required_parameter_for_nobody(&article, &null(), false),
+            None
+        );
+        assert_eq!(required_parameter_for_nobody(&article, &unk(), false), None);
+    }
+
+    #[test]
+    fn a_hypothetical_call_still_refuses_a_null_after_an_unknown() {
+        // A hypothetical call allows an unknown parameter, but that must not
+        // hide a later parameter passed as a `null` its type rules out.
+        let yaml = r#"
+$id: hypothetical_null_wet
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Test.
+    machine_readable:
+      execution:
+        parameters:
+          - name: a
+            type: number
+            required: true
+          - name: b
+            type: number
+            required: true
+        output:
+          - name: gelijk
+            type: boolean
+        actions:
+          - output: gelijk
+            operation: EQUALS
+            subject: $a
+            value: $b
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(yaml).unwrap();
+        let article = service
+            .get_law("hypothetical_null_wet")
+            .unwrap()
+            .find_article_by_output("gelijk")
+            .unwrap()
+            .clone();
+        let unknown = Value::unknown("hypothetical_null_wet", "a", MissingKind::NotPassed);
+        let both = params(&[("a", unknown.clone()), ("b", Value::Null)]);
+        assert_eq!(
+            required_parameter_for_nobody(&article, &both, true),
+            Some(("b".to_string(), "null"))
+        );
+        let only_unknown = params(&[("a", unknown), ("b", Value::Int(1))]);
+        assert_eq!(
+            required_parameter_for_nobody(&article, &only_unknown, true),
+            None
+        );
     }
 
     fn fill_laws(form_param_required: &str) -> (String, String) {
@@ -12991,6 +13063,37 @@ articles:
         };
         assert!(on("2025-06-01"));
         assert!(!on("2026-06-01"));
+    }
+
+    /// The caller's `taken_on` belongs to the decision of the call: an
+    /// article run below the top, such as one a cross-law call reaches, gets
+    /// no decision value from it.
+    #[test]
+    fn a_decision_below_the_top_is_not_paired_with_the_callers_submission() {
+        let deciding = r#"
+$id: nested_decision_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        parameters: [{name: aantal, type: number}]
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        let law = service.resolver().get_law("nested_decision_law").unwrap();
+        let article = law.find_article_by_number("1").unwrap();
+        let params = BTreeMap::from([("aantal".to_string(), Value::Int(3))]);
+        let mut ctx = ResolutionContext::new("2025-06-01").unwrap();
+        ctx.taken_on = Some("nested_decision_law#9".into());
+        assert!(host_decision(law, article, &params, &ctx).is_some());
+        ctx.enter("outer".into());
+        assert_eq!(host_decision(law, article, &params, &ctx), None);
     }
 
     /// A hook on a submission does not get the decision of the article: only
