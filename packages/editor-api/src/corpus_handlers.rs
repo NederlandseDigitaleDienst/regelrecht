@@ -31,7 +31,7 @@ use regelrecht_corpus::timing;
 use crate::accounts::AccountRecord;
 use crate::corpus_load;
 use crate::credentials::{self, TrajectCredentials, WriteAuthorization};
-use crate::error::HandlerError;
+use crate::error::{ErrorCode, HandlerError};
 use crate::state::{AppState, CorpusState};
 use crate::traject_corpus::{ScenarioListEntry, TrajectCorpus, TrajectCorpusError};
 use crate::traject_index_diagnosis::{
@@ -156,7 +156,7 @@ pub(crate) enum ReadScope {
 /// struct — never in the shared `TrajectCorpus` or any cache key.
 pub(crate) struct TrajectScope {
     traject: Arc<TrajectCorpus>,
-    own_read_token: Result<Option<String>, (StatusCode, String)>,
+    own_read_token: Result<Option<String>, HandlerError>,
     /// The caller's editor account. Only used for logging on the
     /// index-failure path: reading the logs back, an operator needs to know
     /// *whose* access path broke, and an account id says that without
@@ -169,7 +169,7 @@ impl TrajectScope {
     /// deferred 428 when this deployment requires a user token for that
     /// source and the caller hasn't linked one. Call this at the moment
     /// a read actually targets the writable-own backend — not earlier.
-    fn own_read_token(&self) -> Result<Option<&str>, (StatusCode, String)> {
+    fn own_read_token(&self) -> Result<Option<&str>, HandlerError> {
         match &self.own_read_token {
             Ok(token) => Ok(token.as_deref()),
             Err(e) => Err(e.clone()),
@@ -179,7 +179,7 @@ impl TrajectScope {
     /// [`Self::own_read_token`], but only when `law_id`'s body actually
     /// resolves from the writable-own source — a seed-served law must
     /// neither carry the personal token nor trip the deferred 428.
-    fn own_read_token_for_law(&self, law_id: &str) -> Result<Option<&str>, (StatusCode, String)> {
+    fn own_read_token_for_law(&self, law_id: &str) -> Result<Option<&str>, HandlerError> {
         let from_own = self
             .traject
             .corpus
@@ -196,10 +196,7 @@ impl TrajectScope {
     /// Like [`Self::own_read_token_for_law`], for the full version set:
     /// the token (or deferred 428) applies as soon as *any* indexed
     /// version of the law lives on the writable-own source.
-    fn own_read_token_for_law_versions(
-        &self,
-        law_id: &str,
-    ) -> Result<Option<&str>, (StatusCode, String)> {
+    fn own_read_token_for_law_versions(&self, law_id: &str) -> Result<Option<&str>, HandlerError> {
         let any_own = self
             .traject
             .corpus
@@ -302,7 +299,7 @@ impl ReadScope {
     /// Mirrors [`Self::law_yaml`] but returns the full version set (newest-first)
     /// so the scenario loader can hand them all to the engine. An unknown law is
     /// an empty vec, not an error.
-    async fn law_yaml_versions(&self, law_id: &str) -> Result<Vec<String>, (StatusCode, String)> {
+    async fn law_yaml_versions(&self, law_id: &str) -> Result<Vec<String>, HandlerError> {
         match self {
             ReadScope::Traject(t) => {
                 let token = t.own_read_token_for_law_versions(law_id)?;
@@ -320,6 +317,7 @@ impl ReadScope {
                             StatusCode::BAD_GATEWAY,
                             format!("Kon de versies van '{law_id}' niet laden"),
                         )
+                            .into()
                     })
             }
             // Bodies loaded up front come from the map, the others are
@@ -455,7 +453,7 @@ pub(crate) async fn resolve_own_read_token(
     account_id: Uuid,
     headers: &axum::http::HeaderMap,
     traject: &TrajectCorpus,
-) -> Result<Option<String>, (StatusCode, String)> {
+) -> Result<Option<String>, HandlerError> {
     let Some(entry) = traject.corpus.backends.get(&traject.writable_own_source_id) else {
         return Ok(None);
     };
@@ -519,7 +517,7 @@ async fn require_traject_scope(
     account: &AccountRecord,
     headers: &axum::http::HeaderMap,
     traject_ref: &str,
-) -> Result<ReadScope, (StatusCode, String)> {
+) -> Result<ReadScope, HandlerError> {
     let traject =
         require_traject_corpus_with_scan_token(state, session, account, headers, traject_ref)
             .await?;
@@ -534,7 +532,7 @@ async fn require_traject_corpus_with_scan_token(
     account: &AccountRecord,
     headers: &axum::http::HeaderMap,
     traject_ref: &str,
-) -> Result<Arc<TrajectCorpus>, (StatusCode, String)> {
+) -> Result<Arc<TrajectCorpus>, HandlerError> {
     // Resolve the user's linked-token *candidate* BEFORE the corpus build:
     // the index scan of a token-less writable-own repo authenticates with
     // it (`ScanTokenOverride` scopes it to that one source, and only when
@@ -575,7 +573,7 @@ async fn require_traject_corpus_with_scan_token(
 /// The extra GitHub calls that costs land **only here**, on a request
 /// that has already failed; the happy path returns on the first line
 /// without touching the network.
-async fn require_traject_index(scope: &ReadScope) -> Result<(), (StatusCode, String)> {
+async fn require_traject_index(scope: &ReadScope) -> Result<(), HandlerError> {
     let ReadScope::Traject(t) = scope else {
         return Ok(());
     };
@@ -601,7 +599,7 @@ async fn require_traject_index(scope: &ReadScope) -> Result<(), (StatusCode, Str
         (None, None) => (None, TokenOrigin::Absent),
     };
 
-    let (kind, status, message) = match t.traject.own_source_target() {
+    let (kind, failure) = match t.traject.own_source_target() {
         Some(target) => {
             // From the traject's own settings, like the scan's client, so the
             // probe reaches the same host that just refused it.
@@ -618,17 +616,18 @@ async fn require_traject_index(scope: &ReadScope) -> Result<(), (StatusCode, Str
                     IndexFailureKind::Unknown
                 }
             };
-            let (status, message) = index_failure_to_status(kind, &target, origin);
-            (kind, status, message)
+            (kind, index_failure_to_status(kind, &target, origin))
         }
         // A writable-own source that isn't GitHub-backed (local dev /
         // preview stack): there is no repo to interrogate.
         None => (
             IndexFailureKind::Unknown,
-            StatusCode::BAD_GATEWAY,
-            "De bibliotheek van dit traject kon niet worden gelezen. Probeer het opnieuw en \
-             meld het als het blijft misgaan."
-                .to_string(),
+            HandlerError::from((
+                StatusCode::BAD_GATEWAY,
+                "De bibliotheek van dit traject kon niet worden gelezen. Probeer het opnieuw en \
+                 meld het als het blijft misgaan."
+                    .to_string(),
+            )),
         ),
     };
 
@@ -642,11 +641,11 @@ async fn require_traject_index(scope: &ReadScope) -> Result<(), (StatusCode, Str
         account = %t.account_id,
         kind = %kind,
         token_origin = %origin.as_str(),
-        status = status.as_u16(),
+        status = failure.status.as_u16(),
         error = %scan_error,
         "traject library refused: writable-own source failed to index"
     );
-    Err((status, message))
+    Err(failure)
 }
 
 /// GET /api/sources — list all registered corpus sources (global). Answers
@@ -664,7 +663,7 @@ pub async fn list_traject_sources(
     session: Session,
     Path(traject_ref): Path<String>,
     headers: axum::http::HeaderMap,
-) -> Result<Json<Vec<SourceSummary>>, (StatusCode, String)> {
+) -> Result<Json<Vec<SourceSummary>>, HandlerError> {
     let scope = require_traject_scope(&state, &session, &account, &headers, &traject_ref).await?;
     Ok(Json(list_sources_in_scope(&scope)))
 }
@@ -705,7 +704,7 @@ pub async fn list_traject_corpus_laws(
     Path(traject_ref): Path<String>,
     Query(params): Query<PaginationParams>,
     headers: axum::http::HeaderMap,
-) -> Result<CorpusLawsResponse, (StatusCode, String)> {
+) -> Result<CorpusLawsResponse, HandlerError> {
     let scope = require_traject_scope(&state, &session, &account, &headers, &traject_ref).await?;
     // No silent central-only fallback: a traject whose own repo couldn't
     // be scanned fails this listing loudly, with the cause classified and
@@ -980,7 +979,7 @@ pub async fn list_traject_changed_laws(
     session: Session,
     Path(traject_ref): Path<String>,
     headers: axum::http::HeaderMap,
-) -> Result<Json<Vec<String>>, (StatusCode, String)> {
+) -> Result<Json<Vec<String>>, HandlerError> {
     let traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
     let own_read_token = match resolve_own_read_token(&state, account.id, &headers, &traject).await
     {
@@ -990,7 +989,7 @@ pub async fn list_traject_changed_laws(
         // the database) is a real failure and propagates like it does for
         // every other caller of this `Result` in the crate — folding it
         // into `None` would hide a real outage behind a 200.
-        Err((StatusCode::PRECONDITION_REQUIRED, _)) => None,
+        Err(e) if e.status == StatusCode::PRECONDITION_REQUIRED => None,
         Err(e) => return Err(e),
     };
     let ids = traject
@@ -1093,7 +1092,7 @@ pub async fn get_corpus_law_versions(
     Path(law_id): Path<String>,
 ) -> Result<Json<Vec<String>>, HandlerError> {
     let scope = global_scope(&state).await?;
-    Ok(get_corpus_law_versions_in_scope(&scope, &law_id).await?)
+    get_corpus_law_versions_in_scope(&scope, &law_id).await
 }
 
 /// GET /api/trajects/{traject_id}/corpus/laws/{law_id}/versions — same as the
@@ -1105,7 +1104,7 @@ pub async fn get_traject_corpus_law_versions(
     session: Session,
     Path((traject_ref, law_id)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
-) -> Result<Json<Vec<String>>, (StatusCode, String)> {
+) -> Result<Json<Vec<String>>, HandlerError> {
     let scope = require_traject_scope(&state, &session, &account, &headers, &traject_ref).await?;
     get_corpus_law_versions_in_scope(&scope, &law_id).await
 }
@@ -1113,7 +1112,7 @@ pub async fn get_traject_corpus_law_versions(
 async fn get_corpus_law_versions_in_scope(
     scope: &ReadScope,
     law_id: &str,
-) -> Result<Json<Vec<String>>, (StatusCode, String)> {
+) -> Result<Json<Vec<String>>, HandlerError> {
     // A backend failure (lazy fetch threw) is a 502, distinguishable from
     // a genuine "no such law" empty array (see `ReadScope::law_yaml_versions`).
     let versions = scope.law_yaml_versions(law_id).await?;
@@ -1210,7 +1209,7 @@ pub async fn list_traject_law_implementors(
     session: Session,
     Path((traject_ref, law_id)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
-) -> Result<Json<Vec<String>>, (StatusCode, String)> {
+) -> Result<Json<Vec<String>>, HandlerError> {
     let traject =
         require_traject_corpus_with_scan_token(&state, &session, &account, &headers, &traject_ref)
             .await?;
@@ -1336,7 +1335,7 @@ pub async fn list_scenarios(
     Path(law_id): Path<String>,
 ) -> Result<Json<Vec<ScenarioEntry>>, HandlerError> {
     let scope = global_scope(&state).await?;
-    Ok(list_scenarios_in_scope(&scope, &law_id).await?)
+    list_scenarios_in_scope(&scope, &law_id).await
 }
 
 /// GET /api/trajects/{traject_id}/corpus/laws/{law_id}/scenarios — same as
@@ -1348,7 +1347,7 @@ pub async fn list_traject_scenarios(
     session: Session,
     Path((traject_ref, law_id)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
-) -> Result<Json<Vec<ScenarioEntry>>, (StatusCode, String)> {
+) -> Result<Json<Vec<ScenarioEntry>>, HandlerError> {
     let scope = require_traject_scope(&state, &session, &account, &headers, &traject_ref).await?;
     list_scenarios_in_scope(&scope, &law_id).await
 }
@@ -1356,7 +1355,7 @@ pub async fn list_traject_scenarios(
 async fn list_scenarios_in_scope(
     scope: &ReadScope,
     law_id: &str,
-) -> Result<Json<Vec<ScenarioEntry>>, (StatusCode, String)> {
+) -> Result<Json<Vec<ScenarioEntry>>, HandlerError> {
     // Surface real backend errors (permissions, broken git checkout, …) as
     // 500 instead of swallowing them as "no scenarios". `list_files` itself
     // already returns `Ok(vec![])` for a missing directory, so anything that
@@ -1466,7 +1465,7 @@ async fn list_scenarios_in_scope(
                         // it would serve a listing entry whose GET can
                         // only 404.
                         Ok(None) => continue,
-                        Err((_, err)) => {
+                        Err(HandlerError { message: err, .. }) => {
                             tracing::warn!(
                                 law_id = %law_id,
                                 file = %filename,
@@ -1559,7 +1558,7 @@ pub async fn get_scenario(
     Path((law_id, filename)): Path<(String, String)>,
 ) -> Result<EtaggedContentResponse, HandlerError> {
     let scope = global_scope(&state).await?;
-    Ok(get_scenario_in_scope(&scope, &law_id, &filename).await?)
+    get_scenario_in_scope(&scope, &law_id, &filename).await
 }
 
 /// GET /api/trajects/{traject_id}/corpus/laws/{law_id}/scenarios/{filename}
@@ -1570,7 +1569,7 @@ pub async fn get_traject_scenario(
     session: Session,
     Path((traject_ref, law_id, filename)): Path<(String, String, String)>,
     headers: axum::http::HeaderMap,
-) -> Result<EtaggedContentResponse, (StatusCode, String)> {
+) -> Result<EtaggedContentResponse, HandlerError> {
     let scope = require_traject_scope(&state, &session, &account, &headers, &traject_ref).await?;
     get_scenario_in_scope(&scope, &law_id, &filename).await
 }
@@ -1579,7 +1578,7 @@ async fn get_scenario_in_scope(
     scope: &ReadScope,
     law_id: &str,
     filename: &str,
-) -> Result<EtaggedContentResponse, (StatusCode, String)> {
+) -> Result<EtaggedContentResponse, HandlerError> {
     validate_scenario_filename(filename)?;
 
     let content = match scope {
@@ -1648,7 +1647,7 @@ type SharedBackend = Arc<Mutex<Box<dyn RepoBackend>>>;
 fn resolve_annotation_read_backend(
     scope: &ReadScope,
     law_id: &str,
-) -> Result<AnnotationReadTarget, (StatusCode, String)> {
+) -> Result<AnnotationReadTarget, HandlerError> {
     match scope {
         ReadScope::Traject(ts) => {
             let traject = &ts.traject;
@@ -1663,9 +1662,9 @@ fn resolve_annotation_read_backend(
                 .backends
                 .get(&target_source_id)
                 .ok_or_else(|| {
-                    (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        "Writable backend not initialised".to_string(),
+                    HandlerError::unavailable(
+                        ErrorCode::SourceUnavailable,
+                        "Writable backend not initialised",
                     )
                 })?;
             Ok(AnnotationReadTarget {
@@ -1743,7 +1742,7 @@ pub async fn get_annotations(
     Path(law_id): Path<String>,
 ) -> Result<YamlResponse, HandlerError> {
     let scope = global_scope(&state).await?;
-    Ok(get_annotations_in_scope(&scope, &law_id).await?)
+    get_annotations_in_scope(&scope, &law_id).await
 }
 
 /// GET /api/trajects/{traject_id}/corpus/laws/{law_id}/annotations — same
@@ -1756,7 +1755,7 @@ pub async fn get_traject_annotations(
     Extension(account): Extension<AccountRecord>,
     Path((traject_ref, law_id)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
-) -> Result<YamlResponse, (StatusCode, String)> {
+) -> Result<YamlResponse, HandlerError> {
     let scope = require_traject_scope(&state, &session, &account, &headers, &traject_ref).await?;
     // An absent sidecar is fine here: the caller may still have personal
     // notes, which then make up the whole document. So may a law the
@@ -1764,7 +1763,7 @@ pub async fn get_traject_annotations(
     // to scan); only without personal notes is that a 404.
     let (sidecar, law_known) = match read_annotations_in_scope(&scope, &law_id).await {
         Ok(sidecar) => (sidecar, true),
-        Err((StatusCode::NOT_FOUND, _)) => (None, false),
+        Err(e) if e.status == StatusCode::NOT_FOUND => (None, false),
         Err(other) => return Err(other),
     };
     drop(scope);
@@ -1783,7 +1782,7 @@ pub async fn get_traject_annotations(
 
     let content = if personal.is_empty() {
         if !law_known {
-            return Err((StatusCode::NOT_FOUND, format!("Law '{law_id}' not found")));
+            return Err((StatusCode::NOT_FOUND, format!("Law '{law_id}' not found")).into());
         }
         sidecar.unwrap_or_else(empty_notes_document)
     } else {
@@ -1811,7 +1810,7 @@ pub async fn get_traject_annotations(
 async fn get_annotations_in_scope(
     scope: &ReadScope,
     law_id: &str,
-) -> Result<YamlResponse, (StatusCode, String)> {
+) -> Result<YamlResponse, HandlerError> {
     let content = read_annotations_in_scope(scope, law_id)
         .await?
         .unwrap_or_else(empty_notes_document);
@@ -1845,7 +1844,7 @@ fn annotations_cache_key(law_id: &str) -> String {
 async fn read_annotations_in_scope(
     scope: &ReadScope,
     law_id: &str,
-) -> Result<Option<String>, (StatusCode, String)> {
+) -> Result<Option<String>, HandlerError> {
     // Captured before the cache probe: `store_sidecar_read` drops the
     // store when a save bumped the generation while this (potentially
     // slow) read was in flight, so it can never mask fresher content.
@@ -1924,19 +1923,20 @@ async fn read_annotations_in_scope(
 // ---------------------------------------------------------------------------
 
 /// Validate a scenario filename (no path traversal, must end with `.feature`).
-fn validate_scenario_filename(filename: &str) -> Result<(), (StatusCode, String)> {
+fn validate_scenario_filename(filename: &str) -> Result<(), HandlerError> {
     if filename.contains('/')
         || filename.contains('\\')
         || filename.contains("..")
         || filename.contains('\0')
     {
-        return Err((StatusCode::BAD_REQUEST, "Invalid filename".to_string()));
+        return Err((StatusCode::BAD_REQUEST, "Invalid filename".to_string()).into());
     }
     if !filename.ends_with(".feature") {
         return Err((
             StatusCode::BAD_REQUEST,
             "Only .feature files are supported".to_string(),
-        ));
+        )
+            .into());
     }
     Ok(())
 }
@@ -1950,13 +1950,14 @@ fn validate_scenario_filename(filename: &str) -> Result<(), (StatusCode, String)
 /// sources). Taking its parent gives the directory the backend writes to,
 /// without making any assumption about the structural depth of the corpus
 /// layout.
-fn law_relative_dir(law: &LoadedLaw) -> Result<PathBuf, (StatusCode, String)> {
+fn law_relative_dir(law: &LoadedLaw) -> Result<PathBuf, HandlerError> {
     let rel = std::path::Path::new(&law.relative_path);
     rel.parent().map(PathBuf::from).ok_or_else(|| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
             "Cannot determine law directory".to_string(),
         )
+            .into()
     })
 }
 
@@ -1995,7 +1996,7 @@ struct ResolvedBackend {
 async fn resolve_backend_for_law(
     corpus: &crate::state::CorpusState,
     law_id: &str,
-) -> Result<ResolvedBackend, (StatusCode, String)> {
+) -> Result<ResolvedBackend, HandlerError> {
     let law = corpus
         .source_map
         .get_law(law_id)
@@ -2076,7 +2077,8 @@ async fn resolve_backend_for_law(
             "No backend registered for source '{}' (the source that owns law '{}')",
             law.source_id, law_id
         ),
-    ))
+    )
+        .into())
 }
 
 /// Map a [`CorpusError`] from a write / delete / persist operation to an
@@ -2181,9 +2183,7 @@ async fn editor_user_from_session(session: &Session) -> Option<EditorUser> {
 /// and will hit this 403 even when the user's email *is* verified at
 /// the IdP. The message therefore nudges towards a re-login, which
 /// re-runs the OIDC callback and populates the missing claim.
-pub(crate) async fn require_editor_user(
-    session: &Session,
-) -> Result<EditorUser, (StatusCode, String)> {
+pub(crate) async fn require_editor_user(session: &Session) -> Result<EditorUser, HandlerError> {
     editor_user_from_session(session).await.ok_or_else(|| {
         (
             StatusCode::FORBIDDEN,
@@ -2195,6 +2195,7 @@ pub(crate) async fn require_editor_user(
              voor je account."
                 .to_string(),
         )
+            .into()
     })
 }
 
@@ -2221,7 +2222,7 @@ pub(crate) async fn require_traject_corpus_from_ref(
     state: &AppState,
     session: &Session,
     traject_ref: &str,
-) -> Result<Arc<TrajectCorpus>, (StatusCode, String)> {
+) -> Result<Arc<TrajectCorpus>, HandlerError> {
     require_traject_corpus_from_ref_with_scan_token(state, session, traject_ref, None).await
 }
 
@@ -2236,11 +2237,10 @@ async fn require_traject_corpus_from_ref_with_scan_token(
     session: &Session,
     traject_ref: &str,
     own_scan_token: Option<&str>,
-) -> Result<Arc<TrajectCorpus>, (StatusCode, String)> {
-    let pool = state.pool.as_ref().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "database not configured".to_string(),
-    ))?;
+) -> Result<Arc<TrajectCorpus>, HandlerError> {
+    let pool = state.pool.as_ref().ok_or_else(|| {
+        HandlerError::unavailable(ErrorCode::DatabaseUnavailable, "database not configured")
+    })?;
     let traject_id = resolve_traject_ref(pool, traject_ref).await?;
 
     // Membership re-check: a single EXISTS join keeps this on the hot
@@ -2286,7 +2286,8 @@ async fn require_traject_corpus_from_ref_with_scan_token(
         return Err((
             StatusCode::FORBIDDEN,
             "Je hebt geen toegang meer tot dit traject".to_string(),
-        ));
+        )
+            .into());
     }
 
     let github = state.corpus.snapshot().github.clone();
@@ -2294,7 +2295,7 @@ async fn require_traject_corpus_from_ref_with_scan_token(
         .trajects
         .get_or_build(pool, traject_id, &github, own_scan_token)
         .await
-        .map_err(|e| traject_corpus_error(traject_id, e))
+        .map_err(|e| traject_corpus_error(traject_id, e).into())
 }
 
 /// `traject_id` is carried in purely so the one log line here names the
@@ -2324,12 +2325,12 @@ fn traject_corpus_error(traject_id: Uuid, e: TrajectCorpusError) -> (StatusCode,
 fn traject_law<'a>(
     traject: &'a TrajectCorpus,
     law_id: &str,
-) -> Result<&'a LoadedLaw, (StatusCode, String)> {
+) -> Result<&'a LoadedLaw, HandlerError> {
     traject
         .corpus
         .source_map
         .get_law(law_id)
-        .ok_or_else(|| (StatusCode::NOT_FOUND, format!("Law '{}' not found", law_id)))
+        .ok_or_else(|| (StatusCode::NOT_FOUND, format!("Law '{law_id}' not found")).into())
 }
 
 /// Write-target source id for a law in a traject — the single routing
@@ -2375,7 +2376,7 @@ pub(crate) struct TrajectLawWrite {
 pub(crate) async fn resolve_traject_law_write(
     traject: &Arc<TrajectCorpus>,
     law_id: &str,
-) -> Result<TrajectLawWrite, (StatusCode, String)> {
+) -> Result<TrajectLawWrite, HandlerError> {
     let law = traject_law(traject, law_id)?.clone();
 
     let write_target_source_id = traject_write_source_id(traject, &law);
@@ -2383,10 +2384,12 @@ pub(crate) async fn resolve_traject_law_write(
         .corpus
         .backends
         .get(&write_target_source_id)
-        .ok_or((
-            StatusCode::SERVICE_UNAVAILABLE,
-            "Writable backend not initialised".to_string(),
-        ))?;
+        .ok_or_else(|| {
+            HandlerError::unavailable(
+                ErrorCode::SourceUnavailable,
+                "Writable backend not initialised",
+            )
+        })?;
     // Per-source write mutex: every save to the same traject source
     // serialises here, so contention (a second save waiting out the
     // first's GitHub round-trips) shows up as a fat `lock` phase.
@@ -2404,10 +2407,7 @@ pub(crate) async fn resolve_traject_law_write(
 }
 
 /// Source-relative path of a law's scenario file.
-fn scenario_relative_path(
-    law: &LoadedLaw,
-    filename: &str,
-) -> Result<PathBuf, (StatusCode, String)> {
+fn scenario_relative_path(law: &LoadedLaw, filename: &str) -> Result<PathBuf, HandlerError> {
     Ok(law_relative_dir(law)?.join("scenarios").join(filename))
 }
 
@@ -2432,7 +2432,7 @@ async fn current_content_for_write(
     relative_path: &std::path::Path,
     kind: &'static str,
     own_read_token: Option<&str>,
-) -> Result<Option<String>, (StatusCode, String)> {
+) -> Result<Option<String>, HandlerError> {
     if let Some(text) = write
         .backend
         .read_file_with_token(relative_path, own_read_token)
@@ -2469,7 +2469,7 @@ async fn read_seed_fallback(
     write_source_id: &str,
     relative_path: &std::path::Path,
     kind: &'static str,
-) -> Result<Option<String>, (StatusCode, String)> {
+) -> Result<Option<String>, HandlerError> {
     if law.source_id == write_source_id {
         return Ok(None);
     }
@@ -2480,7 +2480,7 @@ async fn read_seed_fallback(
     backend
         .read_file(relative_path)
         .await
-        .map_err(corpus_write_error(kind))
+        .map_err(|e| corpus_write_error(kind)(e).into())
 }
 
 /// Read a law-scoped file for a traject GET through the **same routing
@@ -2506,12 +2506,18 @@ async fn read_traject_file_via_write_target(
     relative_path: &std::path::Path,
     kind: &'static str,
     own_read_token: Option<&str>,
-) -> Result<Option<String>, (StatusCode, String)> {
+) -> Result<Option<String>, HandlerError> {
     let write_source_id = traject_write_source_id(traject, law);
-    let entry = traject.corpus.backends.get(&write_source_id).ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "Writable backend not initialised".to_string(),
-    ))?;
+    let entry = traject
+        .corpus
+        .backends
+        .get(&write_source_id)
+        .ok_or_else(|| {
+            HandlerError::unavailable(
+                ErrorCode::SourceUnavailable,
+                "Writable backend not initialised",
+            )
+        })?;
     {
         let backend = entry.backend.lock().await;
         // The write target is the writable-own source, so this leg may
@@ -2554,7 +2560,7 @@ async fn read_traject_scenario_cached(
     ts: &TrajectScope,
     law: &LoadedLaw,
     relative_path: &std::path::Path,
-) -> Result<Option<String>, (StatusCode, String)> {
+) -> Result<Option<String>, HandlerError> {
     let traject = &ts.traject;
     let key = scenario_cache_key(relative_path);
     // Generation captured before the cache probe: a save/delete landing
@@ -2617,7 +2623,7 @@ pub async fn save_scenario(
     Path((traject_ref, law_id, filename)): Path<(String, String, String)>,
     headers: axum::http::HeaderMap,
     body: String,
-) -> Result<axum::response::Response, (StatusCode, String)> {
+) -> Result<axum::response::Response, HandlerError> {
     use axum::response::IntoResponse;
     validate_scenario_filename(&filename)?;
     let author = Some(require_editor_user(&session).await?);
@@ -2717,7 +2723,7 @@ const VISIBILITY_KEY: &str = "regelrecht:visibility";
 /// the author meant to keep personal.
 fn partition_notes_by_visibility(
     notes: Vec<serde_json::Value>,
-) -> Result<(Vec<serde_json::Value>, Vec<serde_json::Value>), (StatusCode, String)> {
+) -> Result<(Vec<serde_json::Value>, Vec<serde_json::Value>), HandlerError> {
     let mut public = Vec::new();
     let mut personal = Vec::new();
     for mut note in notes {
@@ -2731,7 +2737,8 @@ fn partition_notes_by_visibility(
                     return Err((
                         StatusCode::BAD_REQUEST,
                         "regelrecht:visibility must be \"personal\" or \"public\"".to_string(),
-                    ));
+                    )
+                        .into());
                 }
             },
         }
@@ -2767,7 +2774,7 @@ pub async fn save_annotations(
     Path((traject_ref, law_id)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
     body: String,
-) -> Result<Json<SaveResponse>, (StatusCode, String)> {
+) -> Result<Json<SaveResponse>, HandlerError> {
     let author = Some(require_editor_user(&session).await?);
 
     // Body is a JSON array of new notes. Parse + bound it before touching
@@ -2783,7 +2790,8 @@ pub async fn save_annotations(
         return Err((
             StatusCode::PAYLOAD_TOO_LARGE,
             format!("Too many notes in one save (max {})", MAX_NOTES_PER_SAVE),
-        ));
+        )
+            .into());
     }
 
     let (public_notes, personal_notes) = partition_notes_by_visibility(new_notes)?;
@@ -2799,10 +2807,12 @@ pub async fn save_annotations(
     // stored, so a 400/409 never leaves a half-saved batch behind.
     let mut personal_saved = 0usize;
     if !personal_notes.is_empty() {
-        let pool = state.pool.as_ref().ok_or((
-            StatusCode::SERVICE_UNAVAILABLE,
-            "Personal notes need a database".to_string(),
-        ))?;
+        let pool = state.pool.as_ref().ok_or_else(|| {
+            HandlerError::unavailable(
+                ErrorCode::DatabaseUnavailable,
+                "Personal notes need a database",
+            )
+        })?;
         let mut requests = Vec::with_capacity(personal_notes.len());
         for note in &personal_notes {
             let req = user_notes::annotation_to_request(&law_id, note)
@@ -2900,7 +2910,8 @@ pub async fn save_annotations(
                      current schema. This is not a problem with your note; the \
                      existing file must be repaired before new notes can be added."
                 .to_string(),
-        ));
+        )
+            .into());
     }
 
     // Append-only: keep the base file's bytes verbatim (preserves the
@@ -2954,7 +2965,8 @@ pub async fn save_annotations(
         return Err((
             StatusCode::BAD_REQUEST,
             "Notes are not valid against the annotation schema".to_string(),
-        ));
+        )
+            .into());
     }
 
     // Every note must be about the law this path writes to (RFC-018 §1
@@ -2973,7 +2985,8 @@ pub async fn save_annotations(
         return Err((
             StatusCode::BAD_REQUEST,
             "A note's target does not match the law it is being saved to".to_string(),
-        ));
+        )
+            .into());
     }
 
     // Before the write, not after: from here on a tree listing taken
@@ -3026,7 +3039,7 @@ pub async fn save_law(
     Path((traject_ref, law_id)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
     body: String,
-) -> Result<axum::response::Response, (StatusCode, String)> {
+) -> Result<axum::response::Response, HandlerError> {
     use axum::response::IntoResponse;
     let author = Some(require_editor_user(&session).await?);
 
@@ -3102,10 +3115,7 @@ pub async fn save_law(
 /// via de frontend in de supporting-text van een dialoog, en een id uit de
 /// body daarin renderen zou self-XSS zijn zodra die attribuut-tekst ooit als
 /// markup gelezen wordt. De aanroeper kent `law_id` al.
-pub(crate) fn validate_whole_law_body(
-    body: &str,
-    law_id: &str,
-) -> Result<(), (StatusCode, String)> {
+pub(crate) fn validate_whole_law_body(body: &str, law_id: &str) -> Result<(), HandlerError> {
     validate_yaml_syntax(body).map_err(|e| {
         tracing::debug!(law_id = %law_id, error = %e, "law write received malformed YAML body");
         (
@@ -3125,7 +3135,8 @@ pub(crate) fn validate_whole_law_body(
         return Err((
             StatusCode::BAD_REQUEST,
             "Body $id does not match path law_id".to_string(),
-        ));
+        )
+            .into());
     }
     Ok(())
 }
@@ -3169,9 +3180,9 @@ pub(crate) async fn write_composed_law<F>(
     if_match: Option<String>,
     needs_current: bool,
     compose: F,
-) -> Result<WrittenLaw, (StatusCode, String)>
+) -> Result<WrittenLaw, HandlerError>
 where
-    F: FnOnce(Option<&str>) -> Result<(String, String), (StatusCode, String)>,
+    F: FnOnce(Option<&str>) -> Result<(String, String), HandlerError>,
 {
     // Optimistic concurrency, same semantics as the document PUT: a
     // present `If-Match` must equal the current content's ETag (412 on
@@ -3238,7 +3249,7 @@ pub async fn delete_scenario(
     session: Session,
     Path((traject_ref, law_id, filename)): Path<(String, String, String)>,
     headers: axum::http::HeaderMap,
-) -> Result<Json<SaveResponse>, (StatusCode, String)> {
+) -> Result<Json<SaveResponse>, HandlerError> {
     validate_scenario_filename(&filename)?;
     let author = Some(require_editor_user(&session).await?);
 
@@ -3299,7 +3310,7 @@ pub async fn delete_scenario(
                 .await;
         }
         Ok(None) => traject.record_scenario_deleted(&law_id, &filename).await,
-        Err((_, err)) => {
+        Err(HandlerError { message: err, .. }) => {
             tracing::warn!(
                 law_id = %law_id,
                 file = %filename,
@@ -3321,7 +3332,7 @@ pub async fn delete_scenario(
 pub async fn reload_corpus(
     State(state): State<AppState>,
     body: Option<Json<ReloadRequest>>,
-) -> Result<Json<ReloadResponse>, (StatusCode, String)> {
+) -> Result<Json<ReloadResponse>, HandlerError> {
     // Single-flight: each reload fans out to GitHub (one call per law
     // source). Without this gate, an authenticated client firing parallel
     // reloads can exhaust the 5000 req/hr token quota and break corpus
@@ -3418,18 +3429,20 @@ pub(crate) fn document_etag(content: &str) -> String {
 /// tree. Rules: non-empty; no leading `/`, no `\`, no NUL; no `.`
 /// or `..` segments; segments match `[a-z0-9._-]+`; the file
 /// extension is one of [`ALLOWED_DOCUMENT_EXTENSIONS`].
-fn validate_document_path(raw: &str) -> Result<(), (StatusCode, String)> {
+fn validate_document_path(raw: &str) -> Result<(), HandlerError> {
     if raw.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
             "Pad mag niet leeg zijn".to_string(),
-        ));
+        )
+            .into());
     }
     if raw.starts_with('/') || raw.contains('\\') || raw.contains('\0') {
         return Err((
             StatusCode::BAD_REQUEST,
             "Ongeldige tekens in pad".to_string(),
-        ));
+        )
+            .into());
     }
     let segments: Vec<&str> = raw.split('/').collect();
     for segment in &segments {
@@ -3437,13 +3450,15 @@ fn validate_document_path(raw: &str) -> Result<(), (StatusCode, String)> {
             return Err((
                 StatusCode::BAD_REQUEST,
                 "Pad bevat lege segmenten".to_string(),
-            ));
+            )
+                .into());
         }
         if *segment == "." || *segment == ".." || segment.starts_with('.') {
             return Err((
                 StatusCode::BAD_REQUEST,
                 "Pad mag geen '.' of '..' bevatten".to_string(),
-            ));
+            )
+                .into());
         }
         if !segment
             .chars()
@@ -3452,7 +3467,8 @@ fn validate_document_path(raw: &str) -> Result<(), (StatusCode, String)> {
             return Err((
                 StatusCode::BAD_REQUEST,
                 "Pad mag alleen kleine letters, cijfers en '._-' bevatten".to_string(),
-            ));
+            )
+                .into());
         }
     }
     // `segments` is non-empty because `raw` is non-empty (checked
@@ -3476,7 +3492,8 @@ fn validate_document_path(raw: &str) -> Result<(), (StatusCode, String)> {
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-        ));
+        )
+            .into());
     }
     Ok(())
 }
@@ -3496,15 +3513,17 @@ fn traject_documents_base(traject_ref: &str) -> PathBuf {
 async fn resolve_traject_documents_writer(
     state: &AppState,
     traject: &Arc<TrajectCorpus>,
-) -> Result<DocumentsWriter, (StatusCode, String)> {
+) -> Result<DocumentsWriter, HandlerError> {
     let entry = traject
         .corpus
         .backends
         .get(&traject.writable_own_source_id)
-        .ok_or((
-            StatusCode::SERVICE_UNAVAILABLE,
-            "Writable backend not initialised".to_string(),
-        ))?;
+        .ok_or_else(|| {
+            HandlerError::unavailable(
+                ErrorCode::SourceUnavailable,
+                "Writable backend not initialised",
+            )
+        })?;
     let writable = entry.writable;
     let backend = entry.backend.clone().lock_owned().await;
     // The writability gate runs here so the read-only callers of this
@@ -3570,7 +3589,7 @@ async fn enforce_if_match(
     relative_path: &std::path::Path,
     if_match: Option<&str>,
     read_token: Option<&str>,
-) -> Result<Option<String>, (StatusCode, String)> {
+) -> Result<Option<String>, HandlerError> {
     let current = backend
         .read_file_with_token(relative_path, read_token)
         .await
@@ -3590,7 +3609,7 @@ fn check_if_match(
     current: Option<&str>,
     if_match: Option<&str>,
     noun: &'static str,
-) -> Result<Option<String>, (StatusCode, String)> {
+) -> Result<Option<String>, HandlerError> {
     let current_etag = current.map(document_etag);
     if let Some(client) = if_match {
         match (client, &current_etag) {
@@ -3599,14 +3618,16 @@ fn check_if_match(
                 return Err((
                     StatusCode::PRECONDITION_FAILED,
                     format!("{noun} bestaat (nog) niet"),
-                ));
+                )
+                    .into());
             }
             (val, Some(etag)) if val == etag.as_str() => {}
             _ => {
                 return Err((
                     StatusCode::PRECONDITION_FAILED,
                     format!("{noun} is intussen door iemand anders gewijzigd"),
-                ));
+                )
+                    .into());
             }
         }
     }
@@ -3625,7 +3646,7 @@ pub async fn list_traject_documents(
     session: Session,
     Path(traject_ref): Path<String>,
     headers: axum::http::HeaderMap,
-) -> Result<Json<TrajectDocumentList>, (StatusCode, String)> {
+) -> Result<Json<TrajectDocumentList>, HandlerError> {
     let traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
     let writer = resolve_traject_documents_writer(&state, &traject).await?;
     // Documents live exclusively on the writable-own source, so this read
@@ -3734,10 +3755,7 @@ impl UploadDocumentQuery {
 /// `Some(list)` rejects any extension outside the list with a 415 (the
 /// wet-upload). Split out of [`read_upload_multipart`] so the gate is unit-
 /// testable without building a multipart request.
-fn check_upload_format(
-    filename: &str,
-    allowed: Option<&[&str]>,
-) -> Result<(), (StatusCode, String)> {
+fn check_upload_format(filename: &str, allowed: Option<&[&str]>) -> Result<(), HandlerError> {
     let Some(allowed) = allowed else {
         return Ok(());
     };
@@ -3753,7 +3771,8 @@ fn check_upload_format(
     Err((
         StatusCode::UNSUPPORTED_MEDIA_TYPE,
         format!("Dit bestandsformaat wordt niet ondersteund. Toegestaan: {list}."),
-    ))
+    )
+        .into())
 }
 
 /// The lowercased file extension of `filename`, or an empty string when it has
@@ -3777,7 +3796,7 @@ fn lowercase_extension(filename: &str) -> String {
 async fn read_upload_multipart(
     multipart: &mut Multipart,
     allowed: Option<&[&str]>,
-) -> Result<(String, String, Vec<u8>), (StatusCode, String)> {
+) -> Result<(String, String, Vec<u8>), HandlerError> {
     let mut filename: Option<String> = None;
     let mut content_type: Option<String> = None;
     let mut data: Option<Vec<u8>> = None;
@@ -3924,11 +3943,10 @@ pub async fn upload_traject_document(
     Query(query): Query<UploadDocumentQuery>,
     headers: axum::http::HeaderMap,
     mut multipart: Multipart,
-) -> Result<(StatusCode, Json<UploadDocumentResponse>), (StatusCode, String)> {
-    let pool = state.pool.as_ref().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "database not configured".to_string(),
-    ))?;
+) -> Result<(StatusCode, Json<UploadDocumentResponse>), HandlerError> {
+    let pool = state.pool.as_ref().ok_or_else(|| {
+        HandlerError::unavailable(ErrorCode::DatabaseUnavailable, "database not configured")
+    })?;
     // Membership guard (also resolves the traject); the id feeds the job payload.
     let traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
     let traject_id = resolve_traject_ref(pool, &traject_ref).await?;
@@ -3969,7 +3987,8 @@ pub async fn upload_traject_document(
                  niet omgezet. Upload het opnieuw met 'Omzetten met AI toestaan' aan, of lever \
                  het aan als PDF, Word (.docx) of markdown."
             ),
-        ));
+        )
+            .into());
     }
 
     // Derive a collision-safe target markdown path against the existing docs.
@@ -4143,11 +4162,10 @@ pub async fn upload_traject_law(
     session: Session,
     Path(traject_ref): Path<String>,
     mut multipart: Multipart,
-) -> Result<(StatusCode, Json<UploadLawResponse>), (StatusCode, String)> {
-    let pool = state.pool.as_ref().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "database not configured".to_string(),
-    ))?;
+) -> Result<(StatusCode, Json<UploadLawResponse>), HandlerError> {
+    let pool = state.pool.as_ref().ok_or_else(|| {
+        HandlerError::unavailable(ErrorCode::DatabaseUnavailable, "database not configured")
+    })?;
     // Membership guard (also resolves the traject); the id feeds the job payload.
     let _traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
     let traject_id = resolve_traject_ref(pool, &traject_ref).await?;
@@ -4229,7 +4247,7 @@ pub async fn create_traject_law(
     Path(traject_ref): Path<String>,
     headers: axum::http::HeaderMap,
     body: String,
-) -> Result<axum::response::Response, (StatusCode, String)> {
+) -> Result<axum::response::Response, HandlerError> {
     use axum::response::IntoResponse;
     let author = Some(require_editor_user(&session).await?);
 
@@ -4238,10 +4256,9 @@ pub async fn create_traject_law(
     // for non-members (same ordering as the upload handlers).
     let traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
     let traject_id = resolve_traject_ref(
-        state.pool.as_ref().ok_or((
-            StatusCode::SERVICE_UNAVAILABLE,
-            "database not configured".to_string(),
-        ))?,
+        state.pool.as_ref().ok_or_else(|| {
+            HandlerError::unavailable(ErrorCode::DatabaseUnavailable, "database not configured")
+        })?,
         &traject_ref,
     )
     .await?;
@@ -4270,7 +4287,8 @@ pub async fn create_traject_law(
             StatusCode::CONFLICT,
             "Er bestaat al een regelwerk met dit $id in dit traject; pas het $id in de YAML aan."
                 .to_string(),
-        ));
+        )
+            .into());
     }
 
     // Standard corpus layout, relative to the writable-own source root.
@@ -4300,7 +4318,7 @@ pub async fn create_traject_law(
             StatusCode::CONFLICT,
             "Er staat al een versie van een regelwerk op dit pad in het traject; pas het $id in de YAML aan."
                 .to_string(),
-        ));
+        ).into());
     }
 
     writer
@@ -4372,17 +4390,16 @@ pub async fn promote_corpus_law(
     session: Session,
     Path((traject_ref, law_id)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
-) -> Result<Json<PromoteResponse>, (StatusCode, String)> {
+) -> Result<Json<PromoteResponse>, HandlerError> {
     let author = Some(require_editor_user(&session).await?);
 
     // Membership guard FIRST (same ordering as create_traject_law), and the
     // traject-id for the cache invalidation afterwards.
     let traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
     let traject_id = resolve_traject_ref(
-        state.pool.as_ref().ok_or((
-            StatusCode::SERVICE_UNAVAILABLE,
-            "database not configured".to_string(),
-        ))?,
+        state.pool.as_ref().ok_or_else(|| {
+            HandlerError::unavailable(ErrorCode::DatabaseUnavailable, "database not configured")
+        })?,
         &traject_ref,
     )
     .await?;
@@ -4397,7 +4414,8 @@ pub async fn promote_corpus_law(
         return Err((
             StatusCode::CONFLICT,
             "Dit regelwerk staat al in dit traject.".to_string(),
-        ));
+        )
+            .into());
     }
 
     // Verzamel alle te kopiëren bestanden uit de seed-bron(nen), vóórdat de
@@ -4448,7 +4466,8 @@ pub async fn promote_corpus_law(
             return Err((
                 StatusCode::CONFLICT,
                 "Dit regelwerk staat al (deels) in dit traject.".to_string(),
-            ));
+            )
+                .into());
         }
         tracing::info!(
             law_id = %law_id,
@@ -4509,7 +4528,7 @@ pub async fn promote_corpus_law(
 async fn collect_promote_files(
     traject: &Arc<TrajectCorpus>,
     law_id: &str,
-) -> Result<Vec<PromoteFile>, (StatusCode, String)> {
+) -> Result<Vec<PromoteFile>, HandlerError> {
     let not_found = || {
         (
             StatusCode::NOT_FOUND,
@@ -4526,7 +4545,7 @@ async fn collect_promote_files(
         .cloned()
         .collect();
     if versions.is_empty() {
-        return Err(not_found());
+        return Err(not_found().into());
     }
 
     let fetch_error = |what: &'static str, path: &std::path::Path, e: &dyn std::fmt::Display| {
@@ -4550,7 +4569,8 @@ async fn collect_promote_files(
             return Err((
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Ongeldig bronpad in de corpus-index.".to_string(),
-            ));
+            )
+                .into());
         }
         if !seen.insert(relative_path.clone()) {
             continue;
@@ -4625,11 +4645,10 @@ pub async fn list_traject_document_convert_jobs(
     State(state): State<AppState>,
     session: Session,
     Path(traject_ref): Path<String>,
-) -> Result<Json<TrajectJobList>, (StatusCode, String)> {
-    let pool = state.pool.as_ref().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "database not configured".to_string(),
-    ))?;
+) -> Result<Json<TrajectJobList>, HandlerError> {
+    let pool = state.pool.as_ref().ok_or_else(|| {
+        HandlerError::unavailable(ErrorCode::DatabaseUnavailable, "database not configured")
+    })?;
     // Membership guard.
     require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
     let jobs = regelrecht_pipeline::document_convert::list_traject_document_jobs(
@@ -4651,11 +4670,10 @@ pub async fn cancel_traject_document_convert_job(
     State(state): State<AppState>,
     session: Session,
     Path((traject_ref, job_id)): Path<(String, uuid::Uuid)>,
-) -> Result<StatusCode, (StatusCode, String)> {
-    let pool = state.pool.as_ref().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "database not configured".to_string(),
-    ))?;
+) -> Result<StatusCode, HandlerError> {
+    let pool = state.pool.as_ref().ok_or_else(|| {
+        HandlerError::unavailable(ErrorCode::DatabaseUnavailable, "database not configured")
+    })?;
     // Membership guard — any traject member may cancel its conversions.
     require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
     regelrecht_pipeline::document_convert::cancel_traject_document_job(pool, &traject_ref, job_id)
@@ -4675,7 +4693,7 @@ pub async fn get_traject_document(
     session: Session,
     Path((traject_ref, doc_path)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
-) -> Result<axum::response::Response, (StatusCode, String)> {
+) -> Result<axum::response::Response, HandlerError> {
     use axum::response::IntoResponse;
     validate_document_path(&doc_path)?;
     let traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
@@ -4726,7 +4744,7 @@ pub async fn save_traject_document(
     Path((traject_ref, doc_path)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
     body: String,
-) -> Result<axum::response::Response, (StatusCode, String)> {
+) -> Result<axum::response::Response, HandlerError> {
     use axum::response::IntoResponse;
     validate_document_path(&doc_path)?;
     let author = Some(require_editor_user(&session).await?);
@@ -4747,7 +4765,8 @@ pub async fn save_traject_document(
         return Err((
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "Alleen text/markdown of text/plain is toegestaan".to_string(),
-        ));
+        )
+            .into());
     }
 
     let traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
@@ -4817,7 +4836,7 @@ pub async fn delete_traject_document(
     session: Session,
     Path((traject_ref, doc_path)): Path<(String, String)>,
     headers: axum::http::HeaderMap,
-) -> Result<Json<SaveResponse>, (StatusCode, String)> {
+) -> Result<Json<SaveResponse>, HandlerError> {
     validate_document_path(&doc_path)?;
     let author = Some(require_editor_user(&session).await?);
 
@@ -4838,7 +4857,7 @@ pub async fn delete_traject_document(
     .await?
     .is_some();
     if !existed {
-        return Err((StatusCode::NOT_FOUND, "Document niet gevonden".to_string()));
+        return Err((StatusCode::NOT_FOUND, "Document niet gevonden".to_string()).into());
     }
 
     writer
@@ -4899,7 +4918,7 @@ mod tests {
             serde_json::json!({"regelrecht:visibility": null}),
         ] {
             let err = partition_notes_by_visibility(vec![bad]).unwrap_err();
-            assert_eq!(err.0, StatusCode::BAD_REQUEST);
+            assert_eq!(err.status, StatusCode::BAD_REQUEST);
         }
     }
 
@@ -4986,11 +5005,11 @@ mod tests {
     async fn require_editor_user_returns_403_when_unverified() {
         let s = session_with(Some("Alice"), Some("alice@example.com"), Some(false)).await;
         let err = require_editor_user(&s).await.expect_err("must refuse");
-        assert_eq!(err.0, StatusCode::FORBIDDEN);
+        assert_eq!(err.status, StatusCode::FORBIDDEN);
         assert!(
-            err.1.contains("e-mailadres"),
+            err.message.contains("e-mailadres"),
             "message should mention email verification: {}",
-            err.1
+            err.message
         );
     }
 
@@ -5193,7 +5212,7 @@ mod tests {
         // The wet-upload keeps its allow-list: a non-listed format is 415, a
         // listed one passes.
         let err = check_upload_format("scan.png", Some(UPLOAD_DOCUMENT_EXTENSIONS)).unwrap_err();
-        assert_eq!(err.0, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(err.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
         for name in ["brief.pdf", "brief.doc", "brief.docx", "BRIEF.PDF"] {
             assert!(
                 check_upload_format(name, Some(UPLOAD_DOCUMENT_EXTENSIONS)).is_ok(),
@@ -5330,7 +5349,7 @@ mod tests {
         let err = enforce_if_match(&backend, StdPath::new("x"), Some("\"stale\""), None)
             .await
             .expect_err("must refuse stale etag");
-        assert_eq!(err.0, StatusCode::PRECONDITION_FAILED);
+        assert_eq!(err.status, StatusCode::PRECONDITION_FAILED);
     }
 
     #[tokio::test]
@@ -5353,7 +5372,7 @@ mod tests {
         let err = enforce_if_match(&backend, StdPath::new("x"), Some("*"), None)
             .await
             .expect_err("must refuse `*` against missing file");
-        assert_eq!(err.0, StatusCode::PRECONDITION_FAILED);
+        assert_eq!(err.status, StatusCode::PRECONDITION_FAILED);
     }
 
     #[tokio::test]
@@ -5465,11 +5484,11 @@ mod tests {
         let stale = document_etag("$id: wet\nname: v1\n");
         let err = check_if_match(Some(current), Some(&stale), "Regelwerk")
             .expect_err("stale etag must be refused");
-        assert_eq!(err.0, StatusCode::PRECONDITION_FAILED);
+        assert_eq!(err.status, StatusCode::PRECONDITION_FAILED);
         assert!(
-            err.1.contains("Regelwerk"),
+            err.message.contains("Regelwerk"),
             "message should name the noun: {}",
-            err.1
+            err.message
         );
     }
 
@@ -5488,7 +5507,7 @@ mod tests {
         let stale = document_etag("Feature: weg\n");
         let err = check_if_match(None, Some(&stale), "Scenario")
             .expect_err("etag against missing file must be refused");
-        assert_eq!(err.0, StatusCode::PRECONDITION_FAILED);
+        assert_eq!(err.status, StatusCode::PRECONDITION_FAILED);
     }
 
     // --- extract_target_law_ids ---
