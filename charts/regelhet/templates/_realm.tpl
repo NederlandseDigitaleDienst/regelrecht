@@ -88,7 +88,8 @@ enabled: true
 sslRequired: external
 registrationAllowed: false
 # The login gate holds nothing; the other roles contain it, and each step
-# of the employees' ladder contains the one below.
+# of the employees' ladder contains the one below. The data manager stands
+# beside the ladder: it reads, and keeps the data the UI spec gives it.
 roles:
   realm:
     - name: regelhet-toegang
@@ -118,6 +119,11 @@ roles:
       composite: true
       composites:
         realm: [regelhet-beslisser]
+    - name: regelhet-gegevensbeheerder
+      description: Beside the ladder, reads and keeps the executor's own data that the UI spec gives this role (edit), without handling or deciding
+      composite: true
+      composites:
+        realm: [regelhet-lezer]
 components:
   org.keycloak.userprofile.UserProfileProvider:
     - providerId: declarative-user-profile
@@ -195,7 +201,7 @@ users:
         temporary: false
   {{- end }}
   {{- end }}
-  {{- range $role := list "behandelaar" "beslisser" "admin" }}
+  {{- range $role := list "behandelaar" "beslisser" "admin" "gegevensbeheerder" }}
   - username: {{ $role }}
     enabled: true
     email: {{ $role }}@example.org

@@ -352,6 +352,9 @@ jobs:
           grep -q 'name: regelhet-beslisser' realm.yaml
           grep -A4 'name: regelhet-beslisser' realm.yaml | grep -q 'realm: \[regelhet-behandelaar\]'
           grep -q 'realmRoles: \[regelhet-behandelaar\]' realm.yaml
+          # The data manager beside the ladder: it reads, and has a test account.
+          grep -A4 'name: regelhet-gegevensbeheerder' realm.yaml | grep -q 'realm: \[regelhet-lezer\]'
+          grep -q 'realmRoles: \[regelhet-gegevensbeheerder\]' realm.yaml
           # A case that logs in on a KvK number, as the Fundament plugin sets
           # it: the claim from the user attribute, and the case's applicants as
           # test accounts instead of the two citizens.
