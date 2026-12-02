@@ -1,12 +1,14 @@
 //! Logging in through the case's own login step: which field the login
 //! fills, what the begin knows about who logs in, and what a login came to.
 
-use crate::store::{Actor, Channel, IdempotencyKey};
+use std::sync::Arc;
+
 use regelrecht_poc_chronolexografie::inlogstap;
 use regelrecht_poc_chronolexografie::kern::Corpus;
 use regelrecht_poc_chronolexografie::ui_spec::Systeemvulling;
 use serde_json::{Map, Value};
-use std::sync::Arc;
+
+use crate::store::{Actor, Channel, IdempotencyKey};
 
 use super::{LogIn, NAME_CLAIM, Service, ServiceError, Step, blocking, restore};
 
