@@ -78,7 +78,7 @@ pub struct SendCopy {
 }
 
 /// The cell `cel` records the fact `feit` as its own server recorded it and
-/// sent it over a link (`kern::overnemen`, [`Service::take_over`]).
+/// sent it over a link (`kern::overnemen`, [`Service::take_over`](super::Service::take_over)).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TakeOver {
@@ -94,7 +94,7 @@ pub struct TakeOver {
 }
 
 /// A step that records. Its JSON form, tagged with `stap`, is the request a
-/// [`Receipt`] keeps.
+/// [`Receipt`](crate::store::Receipt) keeps.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "stap")]
 pub enum Step {
@@ -114,7 +114,7 @@ pub enum Step {
 
 /// A login through the login step of the case (`inloggen.inlogstap`), as
 /// with eHerkenning: the user name and the password the applicant gave
-/// ([`Service::log_in`]). The password is the one every test account of the
+/// ([`Service::log_in`](super::Service::log_in)). The password is the one every test account of the
 /// simulation shares, and it is never stored: a login commits without a key,
 /// so no receipt holds the request.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -135,7 +135,7 @@ impl std::fmt::Debug for LogIn {
 }
 
 /// What a step came to in the kern: its answer, and the records the
-/// executor's policy made in it besides ([`Commit::by_policy`]).
+/// executor's policy made in it besides ([`Commit::by_policy`](crate::store::Commit::by_policy)).
 pub(super) struct Applied {
     pub(super) response: Value,
     pub(super) by_policy: Vec<String>,
@@ -258,7 +258,7 @@ impl Step {
     /// card once a grant counts (`vervolg::automatisch`): only for the
     /// grants this step changed. Those land in the same commit as the step,
     /// recorded by the article that has the system take them
-    /// ([`Commit::by_policy`]).
+    /// ([`Commit::by_policy`](crate::store::Commit::by_policy)).
     pub(super) fn apply(
         &self,
         corpus: &Corpus,

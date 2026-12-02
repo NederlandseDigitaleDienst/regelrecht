@@ -1,4 +1,4 @@
-//! The HTTP API over the [`Service`], in JSON. The keys of a request and an
+//! The HTTP API over the [`Service`](crate::service::Service), in JSON. The keys of a request and an
 //! answer are those of the kern (`velden`, `bevindingen`, `op`), as the
 //! chronolexografie poc speaks them.
 //!
@@ -7,12 +7,12 @@
 //! groups, each behind its own gate ([`crate::access`] holds the roles).
 //!
 //! The back office works for one cell, the executor
-//! ([`Service::executor`]): its routes reach the executor's records only.
+//! ([`Service::executor`](crate::service::Service::executor)): its routes reach the executor's records only.
 //! The other cells of the case are external parties; the admin panel
 //! (`/api/backoffice/beheer/...`) lets an admin enter what such a party did,
 //! and reaches only that party's records and only what the input needs
 //! ([`crate::external`]). What it records is kept as entered through the
-//! panel ([`Channel::AdminPanel`]), by the admin's account.
+//! panel ([`Channel::AdminPanel`](crate::store::Channel::AdminPanel)), by the admin's account.
 //!
 //! | Method and path | Who | What |
 //! |---|---|---|
@@ -34,12 +34,12 @@
 //! | `GET /api/backoffice/tijdlijn/{id}` | reader; a record the executor sees | the timeline of its application: the executor's records ([`crate::timeline`]) |
 //! | `GET /api/backoffice/uitkomsten/{id}` | reader; a submission of the executor | what it gives under its own article ([`backoffice_outcomes`]) |
 //! | `GET /api/backoffice/tabellen/{id}` | reader; a submission of the executor | the tables of the UI spec beside it, each row with the records it comes from ([`crate::table`]) |
-//! | `POST /api/backoffice/voorvertoning` | decider; a submission of the executor | what a decision ([`Decide`]) would come to, without why unless `?waarom=true` ([`PreviewQuery`]); records nothing |
+//! | `POST /api/backoffice/voorvertoning` | decider; a submission of the executor | what a decision ([`Decide`](crate::service::Decide)) would come to, without why unless `?waarom=true` ([`PreviewQuery`](backoffice::PreviewQuery)); records nothing |
 //! | `GET /api/backoffice/verzoeken` | reader | the requests the executor's policy made, and whether an answer came back ([`requests`]) |
-//! | `POST /api/backoffice/vastleggingen` | decider; for the executor | a fact the executor records ([`Record`]) |
+//! | `POST /api/backoffice/vastleggingen` | decider; for the executor | a fact the executor records ([`Record`](crate::service::Record)) |
 //! | `GET /api/backoffice/vervolg` | reader | every grant and how far the acts after it are ([`grants`]) |
-//! | `POST /api/backoffice/toezendingen` | decider; a decision of the executor | a copy of a decision ([`SendCopy`]) |
-//! | `POST /api/backoffice/besluiten` | decider; a submission of the executor | a decision ([`Decide`]) |
+//! | `POST /api/backoffice/toezendingen` | decider; a decision of the executor | a copy of a decision ([`SendCopy`](crate::service::SendCopy)) |
+//! | `POST /api/backoffice/besluiten` | decider; a submission of the executor | a decision ([`Decide`](crate::service::Decide)) |
 //! | `PUT /api/backoffice/klok` | admin | set the clock, test mode only: `{ "datum": "YYYY-MM-DD" }` |
 //! | `POST /api/backoffice/testomgeving/leegmaken` | admin; only in test mode, absent otherwise | empty every chronicle, the kept answers and the test clock ([`reset_test_environment`]) |
 //! | `GET /api/backoffice/beheer/partijen` | admin | per external party what waits for it ([`crate::service::ExternalParty`]) |
@@ -72,31 +72,35 @@
 //! records anew. An error answers `{ "fout": "<why>" }`; a body that does
 //! not parse gets axum's own plain-text rejection.
 
-use std::collections::BTreeSet;
-
-use axum::extract::{Path, Query, Request, State};
+use axum::extract::{Path, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
-use chrono::NaiveDate;
-use regelrecht_poc_chronolexografie::kern::Uitleg;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::access::{self, Level, Principal};
 use crate::link::Link;
-use crate::service::{Decide, Record, SendCopy, ServiceError, Step, Submit};
+use crate::service::{ServiceError, Step, Submit};
 use crate::store::{Actor, IdempotencyKey};
 use crate::theme::{AccentColor, Title};
-use crate::visibility;
-use crate::vlam::{self};
 
+mod admin_panel;
+mod backoffice;
 mod citizen;
 mod error;
 mod state;
+mod test_tools;
 
+use admin_panel::{
+    decide_external, external_parties, preview_external, record_external, send_copy_external,
+};
+use backoffice::{
+    backoffice_explain, backoffice_outcomes, backoffice_tables, backoffice_timeline, chronicle,
+    decide, draft_explanation, grants, preview, record, requests, send_copy, work_queue,
+};
 pub(crate) use citizen::{
     CitizenResult, case_of, dossier_of, explain_for, forms_for, submit_for, timeline_for,
 };
@@ -104,6 +108,7 @@ use citizen::{door_het_systeem, submitter};
 pub use error::ApiError;
 use error::ApiResult;
 pub use state::{AppState, Organisation};
+use test_tools::{clock, reset_test_environment, set_clock};
 
 /// The header that carries a request's [`IdempotencyKey`].
 pub const IDEMPOTENCY_KEY: &str = "idempotency-key";
@@ -304,18 +309,6 @@ async fn dossier(
     dossier_of(&state, &principal).await.map(Json)
 }
 
-/// Every grant of the executor, with how far the acts that follow it are,
-/// for any employee: what a reader may see of the executor's chronicle.
-/// Each carries the day of the record that granted (`toegekend_op`) and
-/// whom it concerns (`aanvrager`, the login field of the decision, and
-/// `naam`, the applicant's name from the application when the UI spec has a
-/// field for it), so a screen can name it without reading the chronicle.
-/// Employees only: the route is the back office's.
-async fn grants(State(state): State<AppState>) -> ApiResult {
-    let vervolg = state.service.grants().await?;
-    Ok(Json(json!({ "vervolg": vervolg })))
-}
-
 /// Who is logged in, for a screen to show what they may do: their name,
 /// whether they are a citizen and with which identifier, their level on the
 /// ladder, and for an employee what that level lets them do for the
@@ -403,179 +396,9 @@ async fn dossier_timeline(
     timeline_for(&state, &principal, &id).await.map(Json)
 }
 
-/// The timeline of the application a record the executor's employees may
-/// see belongs to ([`crate::timeline`]): only records of the executor, and
-/// of another cell no more than the id of what reached the executor, as for
-/// why a decision came out so.
-async fn backoffice_timeline(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult {
-    let executor = state.service.executor();
-    let own = state.service.record_ids(|cell| cell == executor).await?;
-    let visible = state.service.seen_by_executor().await?;
-    if !visible.contains(&id) {
-        return Err(ApiError::new(
-            StatusCode::NOT_FOUND,
-            "no record of the executor with this id",
-        ));
-    }
-    let timeline = state
-        .service
-        .timeline(&id)
-        .await?
-        .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "no record with this id"))?
-        .within(|x| own.contains(x), |x| visible.contains(x));
-    Ok(Json(to_value(&timeline)?))
-}
-
 /// `value` as JSON.
 fn to_value(value: &impl serde::Serialize) -> Result<Value, ApiError> {
     serde_json::to_value(value).map_err(|e| ServiceError::Internal(e.to_string()).into())
-}
-
-/// `value`, which explains a decision, as an employee of the executor may
-/// see it ([`visibility::for_reader`]): nothing of another cell's own chronicle
-/// but what reached the executor.
-async fn for_executor(state: &AppState, value: Value) -> Result<Value, ApiError> {
-    let visible = state.service.seen_by_executor().await?;
-    Ok(visibility::for_reader(
-        value,
-        Some(state.service.executor()),
-        &visible,
-    ))
-}
-
-/// Why a decision of the executor came out so.
-async fn backoffice_explain(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult {
-    executor_record(&state, &id, "decision").await?;
-    let waarom = state.service.explain(&id).await?;
-    Ok(Json(for_executor(&state, waarom).await?))
-}
-
-/// What the executor's submission `id` gives under its own article, such as
-/// the last day of the period to decide that a hook on the application sets
-/// (`kern::wat_volgt`): what a letter acknowledging it says.
-async fn backoffice_outcomes(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult {
-    executor_record(&state, &id, "submission").await?;
-    Ok(Json(state.service.outcomes(&id).await?))
-}
-
-/// The tables of the UI spec beside a submission of the executor
-/// ([`crate::table`]), for every employee: each row with the records it
-/// comes from, of the executor or of another cell. Of a record of another
-/// cell the table names the cell, the fact and the day, not what else the
-/// record holds.
-async fn backoffice_tables(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult {
-    executor_record(&state, &id, "submission").await?;
-    Ok(Json(state.service.tables(&id).await?))
-}
-
-/// The decision a draft explanation is asked for.
-#[derive(Debug, Deserialize)]
-struct DraftFor {
-    besluit: String,
-}
-
-/// A draft explanation of a decision of the executor in plain language, by
-/// Vlam, for a decider ([`crate::vlam`]). Vlam reads what an employee of the
-/// executor sees of the decision, without personal data; nothing is recorded.
-async fn draft_explanation(
-    State(state): State<AppState>,
-    Extension(principal): Extension<Principal>,
-    Json(d): Json<DraftFor>,
-) -> ApiResult {
-    principal.require(Level::Decider)?;
-    let Some(config) = state.vlam.clone() else {
-        return Err(ApiError::new(
-            StatusCode::NOT_FOUND,
-            "Vlam is not configured",
-        ));
-    };
-    executor_record(&state, &d.besluit, "decision").await?;
-    let waarom = state.service.explain(&d.besluit).await?;
-    let waarom = for_executor(&state, waarom).await?;
-    let executor = state.service.executor();
-    let chronicle = state.service.chronicle(executor).await?;
-    let gram = chronicle["grammen"]
-        .as_array()
-        .and_then(|g| g.iter().find(|g| g["id"] == d.besluit.as_str()))
-        .ok_or_else(|| ApiError::not_yours("decision"))?;
-    let input = vlam::draft_input(state.service.executor_name(), gram, waarom);
-    let concept = vlam::draft_explanation(&config, &input)
-        .await
-        .map_err(|e| {
-            tracing::warn!(error = %e, "no draft explanation from Vlam");
-            ApiError::new(StatusCode::BAD_GATEWAY, e.to_string())
-        })?;
-    tracing::info!(sub = %principal.sub(), decision = %d.besluit, "Vlam drafted an explanation");
-    Ok(Json(json!({ "concept": concept, "model": config.model })))
-}
-
-/// Whether a preview also says why its outcome came out so: `?waarom=true`.
-/// Without, it holds the outcome alone, which costs a fraction of the memory
-/// and time ([`Uitleg`]); the screen asks for why only when someone opens it.
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PreviewQuery {
-    #[serde(default)]
-    waarom: bool,
-}
-
-impl PreviewQuery {
-    fn uitleg(&self) -> Uitleg {
-        if self.waarom {
-            Uitleg::Met
-        } else {
-            Uitleg::Zonder
-        }
-    }
-}
-
-/// What a decision would come to, for a decider of the executor, as
-/// [`decide`] checks it; nothing is recorded.
-async fn preview(
-    State(state): State<AppState>,
-    Extension(principal): Extension<Principal>,
-    Query(q): Query<PreviewQuery>,
-    Json(d): Json<Decide>,
-) -> ApiResult {
-    executor_decision(&state, &d).await?;
-    principal.require(Level::Decider)?;
-    let preview = state.service.preview(d, q.uitleg()).await?;
-    Ok(Json(for_executor(&state, preview).await?))
-}
-
-/// The executor's chronicle. Another cell of the case is refused, as an
-/// external party whose chronicle no employee reads; a cell the case does
-/// not have answers 404.
-async fn chronicle(
-    State(state): State<AppState>,
-    Extension(principal): Extension<Principal>,
-    Path(cel): Path<String>,
-) -> ApiResult {
-    if state.service.is_external(&cel) {
-        tracing::warn!(sub = %principal.sub(), cell = %cel, "refused an external party's chronicle");
-        return Err(access::forbidden());
-    }
-    let mut kroniek = state.service.chronicle(&cel).await?;
-    let ids: BTreeSet<String> = kroniek["grammen"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|g| g["id"].as_str().map(str::to_string))
-        .collect();
-    kroniek["door_het_systeem"] =
-        Value::Object(door_het_systeem(&state, |id| ids.contains(id)).await?);
-    Ok(Json(kroniek))
-}
-
-/// What waits for a decision of the executor: per submission the record the
-/// decision is to be taken after, when an earlier one was revoked (`na`).
-async fn work_queue(State(state): State<AppState>) -> ApiResult {
-    let queue = state.service.work_queue().await?;
-    Ok(Json(json!({
-        "cel": state.service.executor(),
-        "cel_naam": state.service.executor_name(),
-        "open": queue.open,
-    })))
 }
 
 /// The request's key, or none without the header.
@@ -604,47 +427,6 @@ async fn perform(
         link.wake();
     }
     Ok(answer)
-}
-
-/// Allow when the executor's chronicle holds the record `id`; `what` names
-/// the record in the 404 otherwise. Every route that reaches it lets a
-/// reader or more through, so a holder that is the executor is readable.
-async fn executor_record(state: &AppState, id: &str, what: &str) -> Result<(), ApiError> {
-    match state.service.holder(id).await? {
-        Some(cell) if cell == state.service.executor() => Ok(()),
-        _ => Err(ApiError::not_yours(what)),
-    }
-}
-
-/// Allow a decision `d` for the executor: on a submission in its
-/// chronicle, after a record in it if one is named.
-async fn executor_decision(state: &AppState, d: &Decide) -> Result<(), ApiError> {
-    executor_record(state, &d.submission, "submission").await?;
-    if let Some(after) = &d.after {
-        executor_record(state, after, "record").await?;
-    }
-    Ok(())
-}
-
-/// The external party whose chronicle holds the record `id`; `what` names
-/// the record in the 404 otherwise, also when the executor holds it.
-async fn external_holder(state: &AppState, id: &str, what: &str) -> Result<String, ApiError> {
-    match state.service.holder(id).await? {
-        Some(cell) if state.service.enters_for(&cell) => Ok(cell),
-        _ => Err(ApiError::not_yours(what)),
-    }
-}
-
-/// Allow a decision `d` for an external party: on a submission in its
-/// chronicle, after a record in that same chronicle if one is named.
-async fn external_decision(state: &AppState, d: &Decide) -> Result<(), ApiError> {
-    let cell = external_holder(state, &d.submission, "submission of an external party").await?;
-    if let Some(after) = &d.after
-        && external_holder(state, after, "record").await? != cell
-    {
-        return Err(ApiError::not_yours("record"));
-    }
-    Ok(())
 }
 
 /// A citizen submits for themself: the login field is theirs, and a
@@ -683,225 +465,6 @@ async fn submit(
     submit_for(&state, &principal, &headers, s).await.map(Json)
 }
 
-/// A decision, by a decider of the executor.
-async fn decide(
-    State(state): State<AppState>,
-    Extension(principal): Extension<Principal>,
-    headers: HeaderMap,
-    Json(d): Json<Decide>,
-) -> ApiResult {
-    executor_decision(&state, &d).await?;
-    principal.require(Level::Decider)?;
-    let taken = perform(&state, &headers, Step::Decide(d), &principal.actor()).await?;
-    Ok(Json(for_executor(&state, taken).await?))
-}
-
-/// A fact the executor records, by a decider.
-async fn record(
-    State(state): State<AppState>,
-    Extension(principal): Extension<Principal>,
-    headers: HeaderMap,
-    Json(r): Json<Record>,
-) -> ApiResult {
-    // The kern resolves `verwijst_naar` only within the chronicle of
-    // `r.cell` (a record id or a kenmerk of its beginning), which is the
-    // executor's here, so it needs no check of its own.
-    if r.cell != state.service.executor() {
-        tracing::warn!(sub = %principal.sub(), cell = %r.cell, "refused a fact for another cell");
-        return Err(access::forbidden());
-    }
-    principal.require(Level::Decider)?;
-    if r.request.is_some() {
-        return Err(ApiError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "the executor answers no request; an external party does, through the admin panel",
-        ));
-    }
-    perform(&state, &headers, Step::Record(r), &principal.actor())
-        .await
-        .map(Json)
-}
-
-/// A copy of a decision of the executor, by a decider.
-async fn send_copy(
-    State(state): State<AppState>,
-    Extension(principal): Extension<Principal>,
-    headers: HeaderMap,
-    Json(s): Json<SendCopy>,
-) -> ApiResult {
-    executor_record(&state, &s.decision, "decision").await?;
-    principal.require(Level::Decider)?;
-    perform(&state, &headers, Step::SendCopy(s), &principal.actor())
-        .await
-        .map(Json)
-}
-
-/// The requests the executor's policy made when an application came in,
-/// such as the request to the GGD for an examination: per request its
-/// record in the executor's chronicle, the party it went to, whether it is
-/// still open, and the executor's record of the answer it received. Not the
-/// party's own records: the executor reads what came back to it, not the
-/// party's chronicle.
-async fn requests(State(state): State<AppState>) -> ApiResult {
-    let requests: Vec<Value> = state
-        .service
-        .requests()
-        .await?
-        .into_iter()
-        .map(|r| {
-            json!({
-                "verzoek": r.verzoek,
-                "aan": r.aan,
-                "aan_naam": state.service.cell_name(&r.aan),
-                "open": r.open(),
-                "antwoord_ontvangen": r.antwoord_ontvangen,
-            })
-        })
-        .collect();
-    Ok(Json(json!({ "verzoeken": requests })))
-}
-
-/// Per external party what the admin panel needs: the submissions that
-/// wait for its decision (`open`), its decisions of which no copy was
-/// received yet (`toe_te_zenden`), and the requests of the executor it has
-/// not answered (`verzoeken`), each with the fact that answers it. The facts
-/// it records and the decision forms come with the forms
-/// (`GET /api/formulier`); `antwoord_op_verzoek` names those that answer a
-/// request, which a party with an open request records from it.
-async fn external_parties(State(state): State<AppState>) -> ApiResult {
-    let parties: Vec<Value> = state
-        .service
-        .external_parties()
-        .await?
-        .into_iter()
-        .map(|p| {
-            json!({
-                "cel": p.cell,
-                "cel_naam": p.name,
-                "nooduitweg": p.fallback,
-                "open": p.open,
-                "toe_te_zenden": p.unsent,
-                "verzoeken": p.requests.iter().map(|r| json!({
-                    "verzoek": r.received,
-                    "antwoordfeit": r.answer,
-                })).collect::<Vec<_>>(),
-                "beantwoord": p.answered.iter().map(|r| json!({
-                    "verzoek": r.received,
-                    "antwoord": r.answer,
-                })).collect::<Vec<_>>(),
-            })
-        })
-        .collect();
-    Ok(Json(json!({
-        "uitvoerder": {
-            "cel": state.service.executor(),
-            "cel_naam": state.service.executor_name(),
-        },
-        "partijen": parties,
-        "gekoppeld": state.service.linked_cells().map(|cel| json!({
-            "cel": cel,
-            "cel_naam": state.service.cell_name(cel),
-            "voorkant": state.link.as_ref().and_then(|link| link.front_of(cel)),
-        })).collect::<Vec<_>>(),
-        "antwoord_op_verzoek": state.service.answer_facts(),
-    })))
-}
-
-/// Who enters an external party's act, as the store keeps it: an admin
-/// through the admin panel, or on the party's own server the employee
-/// themself, through the login.
-fn entering_actor(state: &AppState, principal: &Principal) -> Actor {
-    if state.service.party().is_some() {
-        principal.actor()
-    } else {
-        principal.admin_panel_actor()
-    }
-}
-
-/// A fact an external party records, entered by an admin.
-async fn record_external(
-    State(state): State<AppState>,
-    Extension(principal): Extension<Principal>,
-    headers: HeaderMap,
-    Json(r): Json<Record>,
-) -> ApiResult {
-    // As for the executor, the kern resolves `verwijst_naar` within the
-    // party's own chronicle only.
-    if !state.service.enters_for(&r.cell) {
-        return Err(ApiError::new(
-            StatusCode::NOT_FOUND,
-            format!(
-                "'{}' is no external party of this process whose acts are entered here",
-                r.cell
-            ),
-        ));
-    }
-    perform(
-        &state,
-        &headers,
-        Step::Record(r),
-        &entering_actor(&state, &principal),
-    )
-    .await
-    .map(Json)
-}
-
-/// What an external party's decision would come to; nothing is recorded.
-async fn preview_external(
-    State(state): State<AppState>,
-    Query(q): Query<PreviewQuery>,
-    Json(d): Json<Decide>,
-) -> ApiResult {
-    external_decision(&state, &d).await?;
-    Ok(Json(state.service.preview(d, q.uitleg()).await?))
-}
-
-/// An external party's decision on a submission in its chronicle, entered by
-/// an admin.
-async fn decide_external(
-    State(state): State<AppState>,
-    Extension(principal): Extension<Principal>,
-    headers: HeaderMap,
-    Json(d): Json<Decide>,
-) -> ApiResult {
-    external_decision(&state, &d).await?;
-    perform(
-        &state,
-        &headers,
-        Step::Decide(d),
-        &entering_actor(&state, &principal),
-    )
-    .await
-    .map(Json)
-}
-
-/// A copy of an external party's decision to the cell it concerns, entered
-/// by an admin.
-async fn send_copy_external(
-    State(state): State<AppState>,
-    Extension(principal): Extension<Principal>,
-    headers: HeaderMap,
-    Json(s): Json<SendCopy>,
-) -> ApiResult {
-    external_holder(&state, &s.decision, "decision of an external party").await?;
-    perform(
-        &state,
-        &headers,
-        Step::SendCopy(s),
-        &entering_actor(&state, &principal),
-    )
-    .await
-    .map(Json)
-}
-
-async fn clock_state(state: &AppState) -> ApiResult {
-    Ok(Json(json!({
-        "datum": state.service.today().await?,
-        "modus": state.mode.to_string(),
-        "bestuurbaar": state.clock.is_some(),
-    })))
-}
-
 /// How the screens look: the accent colour, a theme of the NLDD design
 /// system, or `null` when none is set (the screens then wear `donkerblauw`),
 /// and the title in their bar, the deployment's or else the case's own.
@@ -928,69 +491,9 @@ pub(crate) fn appearance_of(state: &AppState) -> Value {
     })
 }
 
-async fn clock(State(state): State<AppState>) -> ApiResult {
-    clock_state(&state).await
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SetClock {
-    datum: NaiveDate,
-}
-
-async fn set_clock(
-    State(state): State<AppState>,
-    Extension(principal): Extension<Principal>,
-    Json(body): Json<SetClock>,
-) -> ApiResult {
-    if !principal.has(Level::Admin) {
-        return Err(access::forbidden());
-    }
-    let Some(clock) = &state.clock else {
-        return Err(ApiError::new(
-            StatusCode::CONFLICT,
-            format!(
-                "the clock follows the real date in {} mode and cannot be set",
-                state.mode
-            ),
-        ));
-    };
-    clock
-        .set(body.datum)
-        .await
-        .map_err(|e| ApiError::from(ServiceError::from(e)))?;
-    tracing::info!(sub = %principal.sub(), day = %body.datum, "clock set");
-    clock_state(&state).await
-}
-
-/// `POST /api/backoffice/testomgeving/leegmaken`: empty the test setup, for
-/// the admin, only in test mode. Every chronicle goes, with what the admin
-/// panel entered for external parties, the answers kept under idempotency
-/// keys and the test clock, which stands on the case's start again. The
-/// sessions stay, so the admin is not logged out and a citizen still in
-/// sees an empty dossier. The log keeps who did it.
-async fn reset_test_environment(
-    State(state): State<AppState>,
-    Extension(principal): Extension<Principal>,
-) -> ApiResult {
-    if !principal.has(Level::Admin) {
-        return Err(access::forbidden());
-    }
-    // Registered only with a settable clock; checked again, so a stable
-    // instance can never empty a chronicle.
-    if state.clock.is_none() {
-        return Err(ApiError::new(
-            StatusCode::NOT_FOUND,
-            "there is no such route",
-        ));
-    }
-    state.service.reset().await?;
-    tracing::warn!(sub = %principal.sub(), "the test environment was emptied");
-    clock_state(&state).await
-}
-
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::sync::Arc;
 
     use super::citizen::{

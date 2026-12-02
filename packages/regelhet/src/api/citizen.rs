@@ -315,7 +315,7 @@ pub(crate) async fn explain_for(
     ))
 }
 
-/// [`dossier_timeline`] for the citizen `principal`.
+/// [`dossier_timeline`](super::dossier_timeline) for the citizen `principal`.
 pub(crate) async fn timeline_for(
     state: &AppState,
     principal: &Principal,

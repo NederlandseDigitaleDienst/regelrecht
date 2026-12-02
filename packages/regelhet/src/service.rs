@@ -592,7 +592,7 @@ impl Service {
     }
 
     /// Every cell's chronicle, in the order of the case, with what the kern
-    /// says of it ([`stand::stand`]).
+    /// says of it ([`stand::stand`](regelrecht_poc_chronolexografie::stand::stand)).
     async fn stands(&self) -> Result<(Vec<Vec<Gram>>, Vec<Stand>), ServiceError> {
         let read = self.read().await?;
         let corpus = Arc::clone(&self.corpus);
@@ -631,7 +631,7 @@ impl Service {
     }
 }
 
-/// What the kern says of each of `chronicles` ([`stand::stand`]), in their
+/// What the kern says of each of `chronicles` ([`stand::stand`](regelrecht_poc_chronolexografie::stand::stand)), in their
 /// order.
 fn stands_of(corpus: &Corpus, chronicles: &[Vec<Gram>]) -> Result<Vec<Stand>, ServiceError> {
     let woorden = corpus.berichten.herroepingswoorden();

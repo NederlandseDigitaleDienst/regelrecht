@@ -54,7 +54,7 @@ pub struct Handoff {
 /// # Errors
 ///
 /// 400 when `naar` is no path of this server, 401 when the statement is
-/// refused ([`Acceptor::accept`]), 403 when it gives no role here.
+/// refused ([`Acceptor::accept`](crate::organisatie::statement::Acceptor::accept)), 403 when it gives no role here.
 pub async fn organisation_handoff(
     State(state): State<AppState>,
     session: Session,

@@ -360,7 +360,7 @@ impl Service {
     }
 
     /// Per record the server recorded by an article of the executor's own
-    /// policy, without a person ([`Channel::Policy`]), that article: the
+    /// policy, without a person ([`Channel::Policy`](crate::store::Channel::Policy)), that article: the
     /// request to the GGD an application brings about, the order of a card
     /// once a grant counts. A screen says of such a record that the system
     /// made it, and by which article.

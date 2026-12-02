@@ -88,7 +88,7 @@ pub struct TestLogin {
 /// `POST /auth/testlogin`: a session for the account in the body, as the
 /// OIDC callback would have made it, or for a citizen of the simulated
 /// DigiD. There only in test mode without OIDC configuration
-/// ([`Login::routes`]).
+/// ([`Login::routes`](super::Login::routes)).
 pub(super) async fn test_login<S: Host>(
     State(state): State<S>,
     session: Session,
