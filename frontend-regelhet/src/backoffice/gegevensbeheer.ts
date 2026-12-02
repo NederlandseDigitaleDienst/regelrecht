@@ -61,7 +61,8 @@ export function gegevensvelden(handeling: Handeling, keuze: Gegevenskeuze, tekst
   return handeling.velden.map((veld) => {
     const v: Formulierveld = { ...schermveld(veld, teksten), groep: '' };
     const naam = veld.naam;
-    if (naam in afgeleid) return { ...v, systeem: { waarde: stand?.afgeleid[naam]?.waarde, herkomst: afgeleidHerkomst(naam, keuze, stand, label) } };
+    // Until the server answered, a row that is changed shows what it holds.
+    if (naam in afgeleid) return { ...v, systeem: { waarde: stand ? stand.afgeleid[naam]?.waarde : keuze.rij?.velden[naam], herkomst: afgeleidHerkomst(naam, keuze, stand, label) } };
     if (keuze.rij && sleutels.includes(naam)) return { ...v, systeem: { waarde: keuze.rij.velden[naam], herkomst: SLEUTEL_HERKOMST } };
     if (keuze.rij && vast.includes(naam)) return { ...v, systeem: { waarde: keuze.rij.velden[naam], herkomst: VAST_HERKOMST } };
     const hoe = systeem[naam];
