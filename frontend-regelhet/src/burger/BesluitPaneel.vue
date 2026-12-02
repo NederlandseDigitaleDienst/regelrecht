@@ -29,6 +29,7 @@ import {
   rechtsmiddelenTegen,
   termijn,
   toegewezen,
+  uitkomstTag,
 } from '../gedeeld/keten';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import { useSchermtitel } from '../gedeeld/schil';
@@ -67,7 +68,7 @@ const titel = computed(() =>
 );
 useSchermtitel(() => titel.value);
 const naamVanCel = (cel: string) => celNaam(cel, props.casus);
-const uitkomst = computed(() => (besluit.value ? toegewezen(besluit.value, props.casus) : undefined));
+const uitkomst = computed(() => uitkomstTag(besluit.value ? toegewezen(besluit.value, props.casus) : undefined));
 /** What revoked this decision, if anything did, in a sentence. */
 const herroeping = computed(() => {
   const h = besluit.value ? herroepingVan(besluit.value.id, props.stand, props.dossier) : undefined;
@@ -75,7 +76,7 @@ const herroeping = computed(() => {
 });
 /** The new decision this decision took in the place of the one it revoked, while it holds. */
 const nieuw = computed(() => (besluit.value ? nieuwBesluitVan(besluit.value.id, props.stand) : undefined));
-const nieuwUitkomst = computed(() => (nieuw.value ? toegewezen(nieuw.value, props.casus) : undefined));
+const nieuwUitkomst = computed(() => uitkomstTag(nieuw.value ? toegewezen(nieuw.value, props.casus) : undefined));
 const tegen = computed(() => (besluit.value ? rechtsmiddelenTegen(besluit.value.id, props.stand) : []));
 
 watch(
@@ -146,10 +147,10 @@ async function indienen() {
       >
         <h3>{{ titel }}</h3>
         <nldd-tag
-          v-if="uitkomst !== undefined"
+          v-if="uitkomst"
           slot="end"
-          :text="uitkomst ? 'Toegewezen' : 'Afgewezen'"
-          :color="uitkomst ? 'success' : 'critical'"
+          :text="uitkomst.tekst"
+          :color="uitkomst.kleur"
         ></nldd-tag>
       </nldd-title>
       <nldd-inline-dialog v-if="!besluit" text="Dit besluit staat niet in uw dossier"></nldd-inline-dialog>
@@ -166,9 +167,9 @@ async function indienen() {
           <nldd-text color="secondary"><p>Dit besluit herriep het eerdere besluit en nam een nieuw besluit in de plaats daarvan.</p></nldd-text>
           <nldd-spacer size="8"></nldd-spacer>
           <nldd-tag
-            v-if="nieuwUitkomst !== undefined"
-            :text="nieuwUitkomst ? 'Toegewezen' : 'Afgewezen'"
-            :color="nieuwUitkomst ? 'success' : 'critical'"
+            v-if="nieuwUitkomst"
+            :text="nieuwUitkomst.tekst"
+            :color="nieuwUitkomst.kleur"
           ></nldd-tag>
           <Gegevens :waarden="nieuw.outputs" :teksten="vormen?.teksten" label="Uitkomst van het nieuwe besluit" />
           <nldd-spacer size="24"></nldd-spacer>

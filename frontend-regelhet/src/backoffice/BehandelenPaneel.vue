@@ -47,7 +47,7 @@ import { geordend, herkomstenOpStuk, opVolgorde, indieningTitel, isAanvraag, kaa
 import type { Schermveld } from '../gedeeld/formulier';
 import Gegevens from '../gedeeld/Gegevens.vue';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
-import { antwoordOp, artikelNaam, celNaam, herroeping as herroepingVan, herroepingTekst, omschrijving, rolVan, toegewezen } from '../gedeeld/keten';
+import { antwoordOp, artikelNaam, celNaam, herroeping as herroepingVan, herroepingTekst, omschrijving, rolVan, toegewezen, uitkomstTag } from '../gedeeld/keten';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import { useSchermtitel } from '../gedeeld/schil';
 import { voorMedewerker } from '../gedeeld/rollen';
@@ -228,6 +228,7 @@ const eerderWaaromFout = ref('');
 const besluit = computed(() => genomen.value?.besluit ?? eerder.value ?? null);
 const waarom = computed(() => genomen.value?.waarom ?? eerderWaarom.value);
 const stand = (g: Pick<Gram, 'outputs'>) => toegewezen(g, props.casus);
+const inDePlaatsUitkomst = computed(() => (inDePlaats.value ? uitkomstTag(stand(inDePlaats.value)) : null));
 
 // Why the earlier decision came out so is also the statement of reasons in its message: a failure to fetch it is
 // shown, and the message cannot be sent without it (bericht.ts reports the missing chain).
@@ -671,10 +672,10 @@ async function beslissen() {
             :supporting-text="`Genomen in de plaats van het eerdere besluit. ${herroeping.tekst}.`"
           >
             <nldd-tag
-              v-if="stand(inDePlaats) !== undefined"
+              v-if="inDePlaatsUitkomst"
               slot="end"
-              :text="stand(inDePlaats) ? 'Toegewezen' : 'Afgewezen'"
-              :color="stand(inDePlaats) ? 'success' : 'critical'"
+              :text="inDePlaatsUitkomst.tekst"
+              :color="inDePlaatsUitkomst.kleur"
             ></nldd-tag>
           </nldd-title>
           <nldd-spacer size="8"></nldd-spacer>

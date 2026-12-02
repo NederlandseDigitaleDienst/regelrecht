@@ -5,7 +5,7 @@
 // list in a process (burger/DossierView.vue) and the list over every process
 // of an organisation (organisatie/MijnAanvragenView.vue) make their rows with
 // it, so both say the same of the same application.
-import { antwoordOp, HERROEPEN_ZONDER_WOORD, herroeping, isIndiening, ketens, omschrijving, onderVerzoeken, rolVan, toegewezen } from './keten';
+import { antwoordOp, HERROEPEN_ZONDER_WOORD, herroeping, isIndiening, ketens, omschrijving, onderVerzoeken, rolVan, toegewezen, uitkomstTag } from './keten';
 import type { Knoop } from './keten';
 import type { Casus, Gram, Stand, VerzoekInDossier, Vervolgaanvraag, Vervolgstand } from './types';
 import { burgerStand } from './vervolg';
@@ -107,9 +107,7 @@ export function aanvraagStand(g: Gram, casus: Casus, d: Dossier): AanvraagStand 
   if (a.soort === 'vervallen') {
     return { tekst: herroeping(a.besluit, d.stand, d.grammen)?.woord ?? HERROEPEN_ZONDER_WOORD, kleur: 'warning' };
   }
-  const t = toegewezen(a.soort === 'in_de_plaats' ? a.nieuw : (d.grammen.find((x) => x.id === a.besluit) ?? {}), casus);
-  if (t === undefined) return null;
-  return t ? { tekst: 'Toegewezen', kleur: 'success' } : { tekst: 'Afgewezen', kleur: 'critical' };
+  return uitkomstTag(toegewezen(a.soort === 'in_de_plaats' ? a.nieuw : (d.grammen.find((x) => x.id === a.besluit) ?? {}), casus));
 }
 
 /** How far the acts after the grant `g` are, in the citizen's words, if `g` granted and the case names such acts. */
