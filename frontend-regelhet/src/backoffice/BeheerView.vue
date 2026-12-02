@@ -19,14 +19,13 @@ import { useRouter } from 'vue-router';
 import { hoofdletter } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from '../gedeeld/datum';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
-import { artikelNaam, omschrijving, waardeTekst } from '../gedeeld/keten';
-import { kaalSchermveld } from '../gedeeld/formulier';
+import { artikelNaam, omschrijving } from '../gedeeld/keten';
 import { useMenuactie } from '../gedeeld/schil';
 import type { Gram, Handeling } from '../gedeeld/types';
 import { beheerApi } from './api';
-import type { OpenVerzoek, Partijen } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
 import { vastlegNaam } from './feit';
+import { openVerzoeken, usePartijen, voorWie } from './partij';
 import FeitVastleggen from './FeitVastleggen.vue';
 import { isFeit, useVastlegKeuze } from './vastlegadres';
 import { useBackoffice } from './useBackoffice';
@@ -34,13 +33,7 @@ import { useBackoffice } from './useBackoffice';
 const props = defineProps<{ cel?: string; id?: string }>();
 const router = useRouter();
 const { casus, vormen, wie, kronieken, fout, laden, laad } = useBackoffice();
-const panel = ref<Partijen | null>(null);
-
-async function laadAlles() {
-  const [, p] = await Promise.all([laad(), beheerApi.partijen().catch((e: unknown) => foutTekst(e))]);
-  if (typeof p === 'string') fout.value = p;
-  else panel.value = p;
-}
+const { panel, laadAlles } = usePartijen(() => laad(), fout);
 onMounted(laadAlles);
 
 /**
@@ -58,10 +51,7 @@ const partijen = computed(() =>
       // An answer without a request: for an applicant with none open, such
       // as one the policy asked nothing for because they had a card before.
       zonderVerzoek: alle.filter((h) => opVerzoek.includes(h.feit)),
-      verzoeken: p.verzoeken.flatMap((v) => {
-        const handeling = alle.find((h) => h.feit === v.antwoordfeit);
-        return handeling ? [{ ...v, handeling, vast: vastUit(v, handeling) }] : [];
-      }),
+      verzoeken: openVerzoeken(p.verzoeken, alle),
     };
   }),
 );
@@ -71,17 +61,6 @@ const openVoorKeuze = computed(
   () => partijen.value.find((p) => p.cel === keuze.value?.cel)?.verzoeken.filter((v) => v.handeling.feit === keuze.value?.handeling.feit) ?? [],
 );
 
-/** The fields of the answer that the request holds, with the request's values. */
-function vastUit(v: OpenVerzoek, h: Handeling): Record<string, unknown> {
-  return Object.fromEntries(h.velden.filter((veld) => veld.naam in (v.verzoek.fields ?? {})).map((veld) => [veld.naam, v.verzoek.fields?.[veld.naam]]));
-}
-
-/** For whom a request is, in words: each field it fixes, by its label. */
-function voorWie(vast: Record<string, unknown>): string {
-  return Object.entries(vast)
-    .map(([naam, waarde]) => `${kaalSchermveld(naam, vormen.value?.teksten).label} ${waardeTekst(waarde)}`)
-    .join(', ');
-}
 const gekozen = computed(() => partijen.value.find((p) => p.cel === props.cel));
 
 // The parties with a server of their own (PartijView.vue there). The panel
@@ -342,7 +321,7 @@ async function toezenden(cel: string, besluit: Gram) {
               >
                 <nldd-text-cell
                   :text="omschrijving(v.verzoek, casus, 'vastlegging')"
-                  :supporting-text="`Voor ${voorWie(v.vast)} · gevraagd op ${longDate(v.verzoek.recorded_on)}`"
+                  :supporting-text="`Voor ${voorWie(v.vast, vormen?.teksten)} · gevraagd op ${longDate(v.verzoek.recorded_on)}`"
                 ></nldd-text-cell>
                 <nldd-spacer-cell size="8"></nldd-spacer-cell>
                 <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>

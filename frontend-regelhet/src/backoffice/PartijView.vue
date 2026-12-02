@@ -11,25 +11,17 @@
 // process (`GET /api/formulier`), as everywhere in the back office.
 import { computed, onMounted, ref } from 'vue';
 import { longDate } from '../gedeeld/datum';
-import { foutTekst } from '../gedeeld/http';
-import { omschrijving, waardeTekst } from '../gedeeld/keten';
-import { kaalSchermveld } from '../gedeeld/formulier';
+import { omschrijving } from '../gedeeld/keten';
 import type { Gram, Handeling } from '../gedeeld/types';
 import { beheerApi } from './api';
-import type { Partijen } from './api';
 import { feitNaam } from './feit';
+import { openVerzoeken, usePartijen, vastUit, voorWie } from './partij';
 import FeitVastleggen from './FeitVastleggen.vue';
 import { isFeit, useVastlegKeuze } from './vastlegadres';
 import { useBackoffice } from './useBackoffice';
 
 const { casus, vormen, wie, fout, laden, laad } = useBackoffice();
-const panel = ref<Partijen | null>(null);
-
-async function laadAlles() {
-  const [, p] = await Promise.all([laad(true), beheerApi.partijen().catch((e: unknown) => foutTekst(e))]);
-  if (typeof p === 'string') fout.value = p;
-  else panel.value = p;
-}
+const { panel, laadAlles } = usePartijen(() => laad(true), fout);
 onMounted(laadAlles);
 
 /** The party this server works for, as the panel gives it: the only one it lists. */
@@ -37,18 +29,6 @@ const partij = computed(() => panel.value?.partijen.find((p) => p.cel === wie.va
 const naam = computed(() => wie.value?.partij?.cel_naam ?? '');
 const vrager = computed(() => panel.value?.uitvoerder.cel_naam ?? '');
 const handelingen = computed<Handeling[]>(() => vormen.value?.andere_cellen.find((c) => c.cel === partij.value?.cel)?.handelingen ?? []);
-
-/** The fields of the answer `h` that the request `verzoek` holds, with the request's values. */
-function vastUit(verzoek: Gram, h: Handeling): Record<string, unknown> {
-  return Object.fromEntries(h.velden.filter((v) => v.naam in (verzoek.fields ?? {})).map((v) => [v.naam, verzoek.fields?.[v.naam]]));
-}
-
-/** For whom a request is, in words: each field it fixes, by its label. */
-function voorWie(vast: Record<string, unknown>): string {
-  return Object.entries(vast)
-    .map(([veld, waarde]) => `${kaalSchermveld(veld, vormen.value?.teksten).label} ${waardeTekst(waarde)}`)
-    .join(', ');
-}
 
 /**
  * What a request asks, in words. The party's chronicle holds the receipt of
@@ -60,18 +40,13 @@ function verzoekNaam(verzoek: Gram): string {
 }
 
 /** The open requests, each with the fact that answers it and the fields it already holds. */
-const open = computed(() =>
-  (partij.value?.verzoeken ?? []).flatMap((v) => {
-    const handeling = handelingen.value.find((h) => h.feit === v.antwoordfeit);
-    return handeling ? [{ ...v, handeling, vast: vastUit(v.verzoek, handeling) }] : [];
-  }),
-);
+const open = computed(() => openVerzoeken(partij.value?.verzoeken ?? [], handelingen.value));
 
 /** The answered requests, latest first, each with for whom it was. */
 const beantwoord = computed(() =>
   (partij.value?.beantwoord ?? []).map((b) => {
     const handeling = handelingen.value.find((h) => h.feit === `${b.antwoord.basis}#${b.antwoord.fact}`);
-    return { ...b, voor: handeling ? voorWie(vastUit(b.verzoek, handeling)) : '' };
+    return { ...b, voor: handeling ? voorWie(vastUit(b.verzoek, handeling), vormen.value?.teksten) : '' };
   }),
 );
 
@@ -123,7 +98,7 @@ async function vastgelegd(feit: string) {
           >
             <nldd-text-cell
               :text="verzoekNaam(v.verzoek)"
-              :supporting-text="`Voor ${voorWie(v.vast)} · gevraagd op ${longDate(v.verzoek.recorded_on)} door ${vrager}`"
+              :supporting-text="`Voor ${voorWie(v.vast, vormen?.teksten)} · gevraagd op ${longDate(v.verzoek.recorded_on)} door ${vrager}`"
             ></nldd-text-cell>
             <nldd-spacer-cell size="8"></nldd-spacer-cell>
             <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
