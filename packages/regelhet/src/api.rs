@@ -338,7 +338,9 @@ impl From<ServiceError> for ApiError {
             | ServiceError::Handout(_)
             | ServiceError::ManagedData(_)
             | ServiceError::Check(_)
-            | ServiceError::Table(_) => {
+            | ServiceError::Table(_)
+            | ServiceError::AskWhen(_)
+            | ServiceError::PaperTyped(_) => {
                 // The full error, with what the database said, goes to the
                 // log only.
                 tracing::error!(error = %e, "request failed");
@@ -1403,7 +1405,9 @@ const NAME_MAX: usize = 200;
 /// spec): who applies (`aanvrager`, the number the login identifies an
 /// applicant by), their name if the form names it (`naam`, what the login's
 /// name fills otherwise), the day it was received (`ontvangen`) and what the
-/// applicant filled in (`velden`), the same fields as on the screen.
+/// applicant filled in (`velden`), the same fields as on the screen, and
+/// with them the fields the UI spec lets the employee type over from the
+/// paper form (`typed`).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PaperSubmit {
@@ -1422,7 +1426,11 @@ pub(crate) struct PaperSubmit {
 /// checks it, and their name. The application counts from the day it was
 /// received, which may not lie after today by the clock of the case
 /// ([`Submit::received_on`]); the field the UI spec names says it came in on
-/// paper. No means of login is known. The store keeps the employee beside
+/// paper. A field the system fills otherwise may stand among `velden` only
+/// where the UI spec lets the employee type it over (`typed` of
+/// `paper_intake`): what the employee gives for it goes in the application,
+/// and one left out or empty the system fills as on the screen. No means of
+/// login is known. The store keeps the employee beside
 /// it, through the admin panel's channel, as for what an admin enters on
 /// behalf of an external party.
 async fn submit_on_paper(
@@ -1437,10 +1445,21 @@ async fn submit_on_paper(
         .identifier()
         .parse(&p.aanvrager)
         .map_err(|m| unprocessable(m.to_string()))?;
-    no_system_fields(&state, &p.velden)?;
+    // What the employee left empty of the fields typed over is no value: the
+    // system fills those.
+    let mut velden = p.velden;
+    let typed: Vec<&str> = state.service.paper_typed().collect();
+    velden.retain(|field, value| {
+        !typed.contains(&field.as_str())
+            || !matches!(value, Value::Null)
+                && !matches!(value, Value::String(s) if s.trim().is_empty())
+    });
+    let mut asked = velden.clone();
+    asked.retain(|field, _| !typed.contains(&field.as_str()));
+    no_system_fields(&state, &asked)?;
     let channel = state.service.paper_intake().and_then(|i| i.kanaal.as_ref());
     if let Some(k) = channel
-        && p.velden.contains_key(&k.veld)
+        && velden.contains_key(&k.veld)
     {
         return Err(unprocessable(format!(
             "'{}' says the application came in on paper; the server fills it",
@@ -1459,7 +1478,7 @@ async fn submit_on_paper(
         inlog.insert(crate::service::NAME_CLAIM.into(), Value::from(name));
     }
     inlog.insert(field.to_string(), Value::from(applicant.as_str()));
-    let mut fields = p.velden;
+    let mut fields = velden;
     fields.insert(field.to_string(), Value::from(applicant));
     let s = Submit {
         article: None,

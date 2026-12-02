@@ -339,27 +339,35 @@ impl Step {
                 // What the system fills is filled here, on the day the step
                 // runs and on the chronicles it runs on, so the day of the
                 // application is the day it is recorded on.
+                // On paper only: what the employee typed over from the paper
+                // form in a field the system fills otherwise (`typed` of
+                // `paper_intake`) stays as given, and the sources read it so.
+                let paper = s.received_on.and(corpus.ui_spec.papieren_invoer.as_ref());
+                let typed: Vec<String> = paper
+                    .map(|p| {
+                        p.overtypt
+                            .iter()
+                            .filter(|f| fields.contains_key(*f))
+                            .cloned()
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 if let Some(submitter) = &s.submitter {
-                    let filled = kern::systeemvelden(
+                    let filled = kern::systeemvelden_behalve(
                         corpus,
                         cellen,
                         article,
                         s.refers_to.as_deref(),
                         submitter,
                         &fields,
+                        &typed,
                         on,
                     )?;
                     fields.extend(filled);
                 }
                 // An application on paper says so in the field the UI spec
                 // names, over what the system fills in it otherwise.
-                if s.received_on.is_some()
-                    && let Some(kanaal) = corpus
-                        .ui_spec
-                        .papieren_invoer
-                        .as_ref()
-                        .and_then(|p| p.kanaal.as_ref())
-                {
+                if let Some(kanaal) = paper.and_then(|p| p.kanaal.as_ref()) {
                     fields.insert(kanaal.veld.clone(), kanaal.waarde.clone());
                 }
                 let (gram, by_policy) = kern::indienen_volgens_beleid(
@@ -578,6 +586,22 @@ pub enum ServiceError {
         .0.join("; ")
     )]
     Table(Vec<String>),
+    /// The UI spec asks a finding on a condition the law gives no ground
+    /// for (`ask_when`, [`kern::vragen_zonder_grond`]): the submission lacks
+    /// the field, or no decision on it takes the finding.
+    #[error(
+        "the UI spec asks a finding on a condition the law gives no ground for: {}",
+        .0.join("; ")
+    )]
+    AskWhen(Vec<String>),
+    /// The UI spec lets an employee type over, from an application on
+    /// paper, the field the login fills with who applies (`typed` of
+    /// `paper_intake`); the employee gives that apart.
+    #[error(
+        "the UI spec lets an employee type '{0}' over from paper (`typed` of `paper_intake`), \
+         the field the login fills; the employee gives who applies above the form"
+    )]
+    PaperTyped(String),
     /// The UI spec keeps a fact of the executor's data (`edit`) that the
     /// executor does not record, or by a key that is no field of it.
     #[error("the UI spec keeps the executor's data by `edit`, but {0}")]
@@ -879,6 +903,19 @@ impl Service {
             if !wrong.is_empty() {
                 return Err(ServiceError::Table(wrong));
             }
+        }
+        if !corpus.ui_spec.vraag_als.is_empty() {
+            let today = clock.today().await?;
+            let cellen = corpus.cell()?;
+            let groundless = kern::vragen_zonder_grond(&corpus, &cellen, today)?;
+            if !groundless.is_empty() {
+                return Err(ServiceError::AskWhen(groundless));
+            }
+        }
+        if let Some(paper) = &corpus.ui_spec.papieren_invoer
+            && paper.overtypt.contains(&login_field)
+        {
+            return Err(ServiceError::PaperTyped(login_field));
         }
         if !corpus.casus.uitgeven.is_empty() {
             let today = clock.today().await?;
@@ -1901,6 +1938,17 @@ impl Service {
     /// so; `None` without it.
     pub fn paper_intake(&self) -> Option<&PapierenInvoer> {
         self.corpus.ui_spec.papieren_invoer.as_ref()
+    }
+
+    /// The fields of the case's application that the system fills otherwise
+    /// and an employee may type over from an application on paper (`typed`
+    /// of `paper_intake`); never the login field.
+    pub fn paper_typed(&self) -> impl Iterator<Item = &str> {
+        self.paper_intake()
+            .into_iter()
+            .flat_map(|p| &p.overtypt)
+            .map(String::as_str)
+            .filter(|f| *f != self.login_field)
     }
 
     /// Whether the work queue has a list Te beslissen (`decide_list` in the
@@ -2947,6 +2995,7 @@ pub(crate) mod tests {
                     veld: "aanvraag_ondertekend".into(),
                     waarde: json!(true),
                 }),
+                overtypt: Vec::new(),
             });
         })
         .await;
@@ -3217,6 +3266,29 @@ pub(crate) mod tests {
         let e = Service::start(corpus, store, clock).await.unwrap_err();
         assert!(
             matches!(&e, ServiceError::Table(why) if why.len() == 1 && why[0].contains("'T9'")),
+            "{e}"
+        );
+    }
+
+    /// The employee gives who applies above the paper form: the UI spec may
+    /// not have the login field typed over (`typed` of `paper_intake`), also
+    /// where only the case says which field that is.
+    #[tokio::test]
+    async fn typing_the_login_field_over_on_paper_stops_the_server() {
+        let (mut corpus, _) =
+            crate::case::load(std::path::Path::new(crate::config::DEFAULT_MANIFEST)).unwrap();
+        corpus.ui_spec.papieren_invoer = Some(PapierenInvoer {
+            kanaal: None,
+            overtypt: vec!["bsn_aanvrager".into()],
+        });
+        let store = Arc::new(InMemoryStore::new());
+        let clock = Arc::new(ControllableClock::new(
+            Arc::clone(&store) as _,
+            corpus.casus.speeldatum,
+        ));
+        let e = Service::start(corpus, store, clock).await.unwrap_err();
+        assert!(
+            matches!(&e, ServiceError::PaperTyped(field) if field == "bsn_aanvrager"),
             "{e}"
         );
     }
