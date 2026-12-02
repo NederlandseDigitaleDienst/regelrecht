@@ -17,7 +17,7 @@ import { computed, inject, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { longDate } from '../gedeeld/datum';
 import { aanvraagformulier, aanvraagVelden, beginwaarden, herkomsten, schermveld, voorgevuldeWaarden } from '../gedeeld/formulier';
-import { foutTekst, nieuweSleutel } from '../gedeeld/http';
+import { useActie } from '../gedeeld/useActie';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import type { Gram } from '../gedeeld/types';
 import { burgerApi } from './api';
@@ -54,10 +54,8 @@ const ingediend = ref<Gram | null>(null);
 const pagina = computed(() => (ingediend.value ? 'ingediend' : route.hash === AANVRAAG_WETTEN ? 'herkomst' : 'formulier'));
 /** What was submitted, in words: `Aanvraag`. */
 const soortIngediend = computed(() => hoofdletter(leesbaar((vorm.value?.soort ?? 'aanvraag').toLowerCase())));
-const bezig = ref(false);
-const melding = ref('');
+const { bezig, fout: melding, voer, nieuweActie } = useActie();
 // One key per filled-in form: a click sent twice records one application.
-let sleutel = nieuweSleutel();
 
 // What this application is about, in a sentence: the thing the case is named
 // after, and the cell it is asked from. The title names a thing you apply for
@@ -143,7 +141,7 @@ const velden = computed(() => (formulier.value?.groepen ?? []).flatMap((g) => g.
 async function begin() {
   ingediend.value = null;
   melding.value = '';
-  sleutel = nieuweSleutel();
+  nieuweActie();
   await laad();
   bewerkt.value = new Set();
   waarden.value = formulier.value ? { ...beginwaarden(formulier.value.invullen), ...voorgevuldeWaarden(vorm.value) } : {};
@@ -178,21 +176,19 @@ async function indienen() {
     melding.value = 'Begin bij het besluit in uw dossier: deze aanvraag gaat over een besluit.';
     return;
   }
-  bezig.value = true;
-  melding.value = '';
-  try {
-    ingediend.value = await burgerApi.indienen(
-      { artikel: artikel.value, ...(overToekenning.value && op.value ? { op: op.value } : {}), velden: aanvraagVelden(vorm.value, waarden.value, vormen.value?.delen) },
-      sleutel,
-    );
-    sleutel = nieuweSleutel();
-    // The dossier beside the sheet shows the new record.
-    emit('ingediend');
-  } catch (e) {
-    melding.value = foutTekst(e);
-  } finally {
-    bezig.value = false;
-  }
+  const v = vorm.value;
+  await voer(
+    (sleutel) =>
+      burgerApi.indienen(
+        { artikel: artikel.value, ...(overToekenning.value && op.value ? { op: op.value } : {}), velden: aanvraagVelden(v, waarden.value, vormen.value?.delen) },
+        sleutel,
+      ),
+    (g) => {
+      ingediend.value = g;
+      // The dossier beside the sheet shows the new record.
+      emit('ingediend');
+    },
+  );
 }
 </script>
 

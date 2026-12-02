@@ -46,7 +46,7 @@ import { longDate } from '../gedeeld/datum';
 import { geordend, herkomstenOpStuk, opVolgorde, indieningTitel, isAanvraag, kaalSchermveld, schermveld } from '../gedeeld/formulier';
 import type { Schermveld } from '../gedeeld/formulier';
 import Gegevens from '../gedeeld/Gegevens.vue';
-import { foutTekst, nieuweSleutel } from '../gedeeld/http';
+import { foutTekst } from '../gedeeld/http';
 import { antwoordOp, artikelNaam, celNaam, herroeping as herroepingVan, herroepingTekst, omschrijving, rolVan, toegewezen, uitkomstTag } from '../gedeeld/keten';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import { useSchermtitel } from '../gedeeld/schil';
@@ -58,6 +58,7 @@ import { berichtHash, heeftBrief } from '../gedeeld/verzending';
 import TijdlijnLijst from '../gedeeld/TijdlijnLijst.vue';
 import StukSheet from './StukSheet.vue';
 import type { Casus, Gram, Ik, Rol, Tabellen, Tijdlijn, Veld, Voorvertoning, Vormen, Waarom } from '../gedeeld/types';
+import { useActie } from '../gedeeld/useActie';
 import { backofficeApi, beheerApi } from './api';
 import BesluitWeergave from './BesluitWeergave.vue';
 import ConceptToelichting from './ConceptToelichting.vue';
@@ -195,9 +196,7 @@ const herkomstPerArtikel = computed(() => {
 
 const voorvertoning = ref<Voorvertoning | null>(null);
 const genomen = ref<{ besluit: Gram; waarom: Waarom } | null>(null);
-const melding = ref('');
-const bezig = ref(false);
-let sleutel = nieuweSleutel();
+const { bezig, fout: melding, voer } = useActie();
 
 /** What answers the submission now, as the server says; for the executor's own submissions. */
 const antwoord = computed(() => (!props.namens && kroniek.value ? antwoordOp(props.id, kroniek.value.stand) : undefined));
@@ -544,19 +543,15 @@ function sluitBesluiten() {
 
 async function beslissen() {
   if (bezig.value) return;
-  bezig.value = true;
-  melding.value = '';
-  try {
-    genomen.value = await api.beslissen({ op: props.id, na: na.value, bevindingen: zonderLeeg(bevindingen.value) }, sleutel);
-    sleutel = nieuweSleutel();
-    sluitBesluiten();
-    emit('besloten');
-    await laadVerzoeken();
-  } catch (e) {
-    melding.value = foutTekst(e);
-  } finally {
-    bezig.value = false;
-  }
+  await voer(
+    (sleutel) => api.beslissen({ op: props.id, na: na.value, bevindingen: zonderLeeg(bevindingen.value) }, sleutel),
+    async (g) => {
+      genomen.value = g;
+      sluitBesluiten();
+      emit('besloten');
+      await laadVerzoeken();
+    },
+  );
 }
 </script>
 

@@ -17,7 +17,7 @@ import { verzendingenVan } from '../gedeeld/verzending';
 import { longDate } from '../gedeeld/datum';
 import { beginwaarden, tegenBesluitVelden } from '../gedeeld/formulier';
 import Gegevens from '../gedeeld/Gegevens.vue';
-import { foutTekst, nieuweSleutel } from '../gedeeld/http';
+import { foutTekst } from '../gedeeld/http';
 import {
   artikelNaam,
   besluitNaam,
@@ -34,6 +34,7 @@ import {
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import { useSchermtitel } from '../gedeeld/schil';
 import type { Casus, Gram, Rechtsmiddel, Stand, Vormen, Waarom } from '../gedeeld/types';
+import { useActie } from '../gedeeld/useActie';
 import WaaromLijst from '../gedeeld/WaaromLijst.vue';
 import { burgerApi } from './api';
 
@@ -98,9 +99,7 @@ watch(
 const open = ref(false);
 const keuze = ref<Rechtsmiddel | null>(null);
 const waarden = ref<Record<string, unknown>>({});
-const melding = ref('');
-const bezig = ref(false);
-let sleutel = nieuweSleutel();
+const { bezig, fout: melding, voer, nieuweActie } = useActie();
 const velden = computed(() => {
   const vorm = keuze.value && props.vormen?.indieningen[keuze.value.artikel];
   return vorm && besluit.value ? tegenBesluitVelden(vorm, besluit.value, props.vormen?.teksten) : [];
@@ -110,27 +109,22 @@ const soortNaam = (i: Rechtsmiddel) => hoofdletter(i.soort.toLowerCase());
 function start(i: Rechtsmiddel) {
   keuze.value = i;
   melding.value = '';
-  sleutel = nieuweSleutel();
+  nieuweActie();
   waarden.value = beginwaarden(velden.value);
   open.value = true;
 }
 
 async function indienen() {
-  if (!keuze.value || !besluit.value) return;
-  bezig.value = true;
-  melding.value = '';
-  try {
-    await burgerApi.indienen(
-      { artikel: keuze.value.artikel, op: besluit.value.id, velden: zonderLeeg(waarden.value) },
-      sleutel,
-    );
-    open.value = false;
-    await router.push({ name: 'dossier', query: { ingediend: keuze.value.soort } });
-  } catch (e) {
-    melding.value = foutTekst(e);
-  } finally {
-    bezig.value = false;
-  }
+  const k = keuze.value;
+  const b = besluit.value;
+  if (!k || !b) return;
+  await voer(
+    (sleutel) => burgerApi.indienen({ artikel: k.artikel, op: b.id, velden: zonderLeeg(waarden.value) }, sleutel),
+    async () => {
+      open.value = false;
+      await router.push({ name: 'dossier', query: { ingediend: k.soort } });
+    },
+  );
 }
 </script>
 
