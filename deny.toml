@@ -10,6 +10,14 @@ ignore = [
     # Transitive dep via openidconnect -> rsa; no patched version available.
     # We don't use RSA directly; the OIDC flow uses HTTPS transport security.
     "RUSTSEC-2023-0071",
+    # RUSTSEC-2026-0543 / RUSTSEC-2026-0555: chrono and chrono-tz are
+    # unmaintained. Informational only, no vulnerability; no patched version
+    # exists. chrono is a direct dependency of most crates and of sqlx, and
+    # openidconnect/oauth2 pull it in as well, so replacing it (jiff or time)
+    # is its own piece of work. Tracked in issue #2136; remove both lines
+    # when that lands.
+    "RUSTSEC-2026-0543",
+    "RUSTSEC-2026-0555",
 ]
 
 [licenses]

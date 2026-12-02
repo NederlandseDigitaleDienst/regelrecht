@@ -73,10 +73,10 @@ async fn migrate(
     schema: Option<&str>,
 ) -> Result<(), MigrateError> {
     if let Some(schema) = schema {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "CREATE SCHEMA IF NOT EXISTS {}",
             quote_identifier(schema)
-        ))
+        )))
         .execute(conn.as_mut())
         .await
         .map_err(MigrateError::Execute)?;
