@@ -134,6 +134,19 @@
 //! ([`UiSpec::uiterste_datum`]). The screen on which a decision is taken names
 //! that day and today in its heading. One outcome at most over every element.
 //!
+//! An element may carry `known_first: true`: the application form shows what
+//! is already known (what the system fills and what a source prefills) above
+//! its questions, one list per `group` ([`UiSpec::bekend_eerst`]). Without it
+//! that list stands under the questions, as before.
+//!
+//! A field the form prefills from a source may carry `edit_with: [<field>,
+//! ...]`: the form shows it and those fields together among what is known,
+//! with one button that opens them all as inputs, holding the prefill
+//! ([`UiSpec::samen_aanpassen`]). Each must be a field the form prefills from
+//! a source and shows as known: not hidden, not confirmed with a checkbox
+//! (`confirm_prefill`), not a checkbox itself. A field in two sets is
+//! refused.
+//!
 //! An element may carry `queue_search: true`: the work queue of the back
 //! office offers a search field and a filter on the applicant's name and on
 //! the status of a row, kept in the address ([`UiSpec::werkvoorraad_zoeken`]).
@@ -298,6 +311,9 @@ struct Element {
     /// Whether the work queue offers a search field and filters
     /// ([`UiSpec::werkvoorraad_zoeken`]).
     queue_search: Option<bool>,
+    /// Whether the application form shows what is known above its
+    /// questions ([`UiSpec::bekend_eerst`]).
+    known_first: Option<bool>,
     /// Whether the chronicle offers a search field and filters
     /// ([`UiSpec::kroniek_filter`]).
     chronicle_filter: Option<bool>,
@@ -515,6 +531,9 @@ struct Field {
     /// What a rule says of the field's value, under it on the form
     /// ([`Controle`]).
     check: Option<Controle>,
+    /// The prefilled fields the applicant changes together with this one
+    /// ([`UiSpec::samen_aanpassen`]).
+    edit_with: Option<Vec<String>>,
 }
 
 /// A check of a field the applicant types (`check`): the form computes the
@@ -743,6 +762,15 @@ pub struct UiSpec {
     /// (`queue_search: true` on an element). Without it the lists show as
     /// before.
     pub werkvoorraad_zoeken: bool,
+    /// Whether the application form shows what is already known above its
+    /// questions (`known_first: true` on an element). Without it that stands
+    /// under the questions, as before.
+    pub bekend_eerst: bool,
+    /// Per prefilled field the applicant changes together with others, those
+    /// others (`edit_with`): the form shows them together among what is
+    /// known, with one button that opens them all. Without it each prefilled
+    /// field has a button of its own, as before.
+    pub samen_aanpassen: BTreeMap<String, Vec<String>>,
     /// Whether the chronicle of the back office offers a search field and a
     /// filter on the kind of a record and on the article it rests on
     /// (`chronicle_filter: true` on an element). Without it the chronicle
@@ -1216,6 +1244,15 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
     let werkvoorraad_zoeken = aan(register.elements.as_deref(), "queue_search", |e| {
         e.queue_search
     })?;
+    let bekend_eerst = aan(register.elements.as_deref(), "known_first", |e| {
+        e.known_first
+    })?;
+    let samen_aanpassen = register
+        .elements
+        .as_deref()
+        .map(samen_aanpassen)
+        .transpose()?
+        .unwrap_or_default();
     let beslislijst = register
         .elements
         .as_deref()
@@ -1367,6 +1404,21 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
             ));
         }
     }
+    for (veld, met) in &samen_aanpassen {
+        for v in std::iter::once(veld).chain(met) {
+            let bevestigd = bevestig_voorinvulling
+                .iter()
+                .any(|(b, x)| b == v || x.with.contains(v));
+            let vinkje = teksten.get(v).and_then(|t| t.widget.as_deref()) == Some("checkbox");
+            if !prefill.contains_key(v) || verborgen.contains(v) || bevestigd || vinkje {
+                return Err(format!(
+                    "the UI spec changes '{v}' together with '{veld}' (`edit_with`), but the form \
+                     does not show it as a prefill to change: name a field it prefills from a \
+                     source (`fill: {{from}}`), shows, and does not confirm with a checkbox"
+                ));
+            }
+        }
+    }
     if let Some(veld) = controles
         .keys()
         .find(|v| systeem.contains_key(*v) || verborgen.contains(*v))
@@ -1394,6 +1446,8 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         motivering,
         uiterste_datum,
         werkvoorraad_zoeken,
+        bekend_eerst,
+        samen_aanpassen,
         kroniek_filter,
         notities,
         beslislijst,
@@ -1516,6 +1570,56 @@ fn bevestigingen(elements: &[Element]) -> Result<BTreeMap<String, Bevestigvoorin
         }
     }
     Ok(uit.into_iter().map(|(v, (b, _))| (v, b)).collect())
+}
+
+/// Per field the fields the applicant changes together with it (`edit_with`),
+/// over every element. A set on a field without a name, an empty set, a set
+/// that names the field itself, two different sets for one field, and a
+/// field in two sets are refused.
+fn samen_aanpassen(elements: &[Element]) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let mut uit: BTreeMap<String, (Vec<String>, String)> = BTreeMap::new();
+    for (i, element) in elements.iter().enumerate() {
+        let naam = element_name(element.id.as_ref(), i);
+        for field in &element.fields {
+            let Some(met) = &field.edit_with else {
+                continue;
+            };
+            let Some(veld) = field.name.as_deref().filter(|v| !v.is_empty()) else {
+                return Err(format!(
+                    "the UI spec: {naam} gives `edit_with` to a field without a `name`"
+                ));
+            };
+            if met.is_empty() || met.iter().any(|m| m == veld || m.trim().is_empty()) {
+                return Err(format!(
+                    "the UI spec: {naam} changes '{veld}' together with no other field, or with \
+                     itself (`edit_with`)"
+                ));
+            }
+            match uit.get(veld) {
+                Some((eerder, door)) if eerder != met => {
+                    return Err(format!(
+                        "the UI spec: {door} and {naam} change '{veld}' together with different \
+                         fields (`edit_with`)"
+                    ));
+                }
+                Some(_) => {}
+                None => {
+                    uit.insert(veld.to_owned(), (met.clone(), naam.clone()));
+                }
+            }
+        }
+    }
+    let mut gezien: BTreeSet<&str> = BTreeSet::new();
+    for (veld, (met, _)) in &uit {
+        for v in std::iter::once(veld).chain(met) {
+            if !gezien.insert(v) {
+                return Err(format!(
+                    "the UI spec changes '{v}' in two sets (`edit_with`); one set per field"
+                ));
+            }
+        }
+    }
+    Ok(uit.into_iter().map(|(v, (m, _))| (v, m)).collect())
 }
 
 /// Per field the check of its value (`check`, [`Controle`]), over every
@@ -3846,6 +3950,88 @@ elements:
         assert!(!lees_met("false").unwrap().bevestig_voorinvulling["a"].checked);
         let e = lees_met("ja").unwrap_err();
         assert!(e.contains("expected a boolean"), "{e}");
+    }
+
+    #[test]
+    fn the_form_may_show_what_is_known_first_and_change_prefills_together() {
+        let spec = lees(
+            "
+elements:
+  - id: UI1
+    known_first: true
+    fields:
+      - {name: lidnummer, fill: {from: 'register#2#lidnummer'}, edit_with: [vereniging, plaats]}
+      - {name: vereniging, fill: {from: 'register#2#vereniging'}}
+      - {name: plaats, fill: {from: 'register#2#plaats'}}
+",
+        )
+        .unwrap();
+        assert!(spec.bekend_eerst);
+        assert_eq!(spec.samen_aanpassen["lidnummer"], ["vereniging", "plaats"]);
+        // Without the keys, as before.
+        let kaal =
+            lees("elements: [{id: UI1, fields: [{name: a, fill: {from: 'w#1#a'}}]}]").unwrap();
+        assert!(!kaal.bekend_eerst && kaal.samen_aanpassen.is_empty());
+    }
+
+    #[test]
+    fn a_set_to_change_together_that_does_not_hold_is_refused() {
+        let weigert = |velden: &str, verwacht: &str| {
+            let e = lees(&format!("elements: [{{id: UI1, fields: [{velden}]}}]")).unwrap_err();
+            assert!(e.contains(verwacht), "{velden}: {e}");
+        };
+        let a = "{name: a, fill: {from: 'w#1#a'}, edit_with: [b]}";
+        // A field that does not exist in the UI spec, or is no prefill.
+        weigert(a, "does not show it as a prefill");
+        weigert(
+            &format!("{a}, {{name: b}}"),
+            "does not show it as a prefill",
+        );
+        weigert(
+            &format!("{a}, {{name: b, fill: {{by: system}}}}"),
+            "does not show it as a prefill",
+        );
+        // Not to change: hidden, confirmed with a checkbox, or a checkbox.
+        weigert(
+            &format!("{a}, {{name: b, fill: {{from: 'w#1#b'}}, visibility: hidden}}"),
+            "does not show it as a prefill",
+        );
+        weigert(
+            &format!(
+                "{a}, {{name: b, fill: {{from: 'w#1#b'}}, confirm_prefill: {{label: Klopt}}}}"
+            ),
+            "does not show it as a prefill",
+        );
+        weigert(
+            &format!("{a}, {{name: b, fill: {{from: 'w#1#b'}}, widget: checkbox}}"),
+            "does not show it as a prefill",
+        );
+        // The field itself must be one to change too.
+        weigert(
+            "{name: a, edit_with: [b]}, {name: b, fill: {from: 'w#1#b'}}",
+            "does not show it as a prefill",
+        );
+        weigert(
+            "{name: a, fill: {from: 'w#1#a'}, edit_with: []}",
+            "with no other field",
+        );
+        weigert(
+            "{name: a, fill: {from: 'w#1#a'}, edit_with: [a]}",
+            "with no other field",
+        );
+        weigert(
+            "{fill: {from: 'w#1#a'}, edit_with: [b]}",
+            "without a `name`",
+        );
+        // A field in two sets.
+        weigert(
+            "{name: a, fill: {from: 'w#1#a'}, edit_with: [c]}, {name: b, fill: {from: 'w#1#b'}, edit_with: [c]}, {name: c, fill: {from: 'w#1#c'}}",
+            "in two sets",
+        );
+        weigert(
+            "{name: a, fill: {from: 'w#1#a'}, edit_with: [b]}, {name: b, fill: {from: 'w#1#b'}, edit_with: [c]}, {name: c, fill: {from: 'w#1#c'}}",
+            "in two sets",
+        );
     }
 
     #[test]

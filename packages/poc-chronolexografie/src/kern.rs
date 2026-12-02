@@ -825,6 +825,11 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // value of it (`check`); the form computes it as the applicant types
         // ([`controles`]).
         "controles": corpus.ui_spec.controles,
+        // Whether the application form shows what is known above its
+        // questions (`known_first`), and per prefilled field the others the
+        // applicant changes together with it (`edit_with`).
+        "bekend_eerst": corpus.ui_spec.bekend_eerst,
+        "samen_aanpassen": corpus.ui_spec.samen_aanpassen,
         // Which message to the citizen follows from which record, with the
         // text layer of the authority ([`crate::berichten`]).
         "berichten": corpus.berichten,
