@@ -451,6 +451,34 @@ export interface Beheertabel {
   alleen_lezen?: string[];
   /** The fields nobody types (`derived`): per field where the server looks it up when it records the row. */
   afgeleid?: Record<string, Opzoeking>;
+  /** Whether a row is changed (`change`); absent means it is, as without `confirm_from`. */
+  wijzigen?: boolean;
+  /** The rows start as proposals the role confirms (`confirm_from`). */
+  bevestigen?: {
+    /** The fact of the proposals: the rows of the table. */
+    voorstel: string;
+    /** Field of the fact kept to the field of the proposal that gives it. */
+    velden: Record<string, string>;
+    /** The fields of a proposal that hold the address and the description of the document it rests on. */
+    document?: { url: string; label?: string };
+    /** What the button that confirms a proposal says. */
+    knop: string;
+  };
+}
+
+/** The record of the fact kept that confirmed a proposal. */
+export interface Bevestigd {
+  stuk: string;
+  op: string;
+  /** The account whose request recorded it, where the server kept it. */
+  door: string | null;
+}
+
+/** What confirming a proposal records, as the server would take it from the proposal. */
+export interface TeBevestigen {
+  velden: Record<string, unknown>;
+  /** The document the proposal rests on: `url` only for a web address. */
+  document?: { url: string | null; label: string | null };
 }
 
 /** What a lookup found: the value, and the record that holds it. */
@@ -478,6 +506,10 @@ export interface Gegevensrij {
   eerder: number;
   /** Per column with `lookup` that found a record: the record its value comes from. */
   opgezocht?: Record<string, Tabelbron>;
+  /** In a table of proposals (`confirm_from`): the record that confirmed the row, or null while nobody did. */
+  bevestigd?: Bevestigd | null;
+  /** On a proposal nobody confirmed: what confirming it records. */
+  te_bevestigen?: TeBevestigen;
 }
 
 /** A table of the executor's data as the panel Gegevens shows it. */

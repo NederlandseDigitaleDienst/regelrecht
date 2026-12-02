@@ -12,6 +12,7 @@
 import { leesbaar, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { beginwaarden, schermveld } from '../gedeeld/formulier';
 import type { Formulierveld } from '../gedeeld/formulier';
+import { longDate } from '../gedeeld/datum';
 import { cel, opgezochtTekst, watTekst } from '../gedeeld/tabel';
 import type { Afgeleid, Gegevensrij, Gegevenstabel, Handeling, Vormen } from '../gedeeld/types';
 
@@ -20,6 +21,19 @@ export interface Gegevenskeuze {
   tabel: Gegevenstabel;
   rij?: Gegevensrij;
 }
+
+/** Whether the panel changes a row of `tabel` (`change`): as before unless the UI spec says not, and with `confirm_from` only where it says so. */
+export const magWijzigen = (tabel: Gegevenstabel) => tabel.beheer.wijzigen !== false;
+
+/** A row in words, by its keys: what it holds, or for a proposal nobody confirmed what confirming would record. */
+export const rijNaam = (tabel: Gegevenstabel, rij: Gegevensrij) => {
+  const velden = rij.te_bevestigen?.velden ?? rij.velden;
+  return tabel.beheer.sleutels.map((k) => cel(velden[k])).join(', ');
+};
+
+/** When a row was recorded, in a line: the day, and how often it was changed; for a proposal nobody confirmed, the day it was proposed. */
+export const rijRegel = (r: Gegevensrij) =>
+  r.bevestigd === null ? `Voorgesteld op ${longDate(r.op)}` : `${longDate(r.op)}${r.eerder ? ` · ${r.eerder}× eerder gewijzigd` : ''}`;
 
 /** The line under a key of a row that is changed: it stays as it is. */
 export const SLEUTEL_HERKOMST = 'De sleutel van deze rij; die blijft gelijk.';

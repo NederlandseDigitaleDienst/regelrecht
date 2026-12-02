@@ -311,4 +311,135 @@ describe('the panel Gegevens', () => {
       expect(rijen()).toHaveLength(9);
     });
   });
+
+  describe('with rows that start as a proposal', () => {
+    // A proposed link between a list and a member, with the document it rests on.
+    const VOORSTEL = 'regeling_x#4#koppeling_voorgesteld';
+    const KOPPELING = 'regeling_x#4#koppeling_vastgelegd';
+    const koppeling: Handeling = {
+      feit: KOPPELING,
+      velden: [
+        { naam: 'lijst', type: 'string', basis: 'regeling_x#4' },
+        { naam: 'lid', type: 'string', basis: 'regeling_x#4' },
+        { naam: 'grond', type: 'string', basis: 'regeling_x#4' },
+      ],
+      gegevensbeheer: true,
+    };
+    const voorstel = (lijst: string, lid: string, url: string | null = 'https://voorbeeld.example/besluit-1'): Gegevenstabel['rijen'][number] => ({
+      waarden: { lijst, lid, bron_omschrijving: 'Besluit van 1 maart' },
+      velden: {},
+      stuk: `v-${lijst}`,
+      op: '2026-03-01',
+      eerder: 0,
+      bevestigd: null,
+      te_bevestigen: { velden: { lijst, lid, grond: 'Besluit van 1 maart' }, document: { url, label: 'Besluit van 1 maart' } },
+    });
+    const bevestigd = (lijst: string, lid: string): Gegevenstabel['rijen'][number] => ({
+      waarden: { lijst, lid, bron_omschrijving: 'Besluit van 1 maart' },
+      velden: { lijst, lid, grond: 'Besluit van 1 maart' },
+      stuk: `v-${lijst}`,
+      op: '2026-03-01',
+      eerder: 0,
+      bevestigd: { stuk: `k-${lijst}`, op: '2026-03-02', door: 'gb-1' },
+    });
+    const voorstellen = (rijen: Gegevenstabel['rijen'], beheer: Partial<Gegevenstabel['beheer']> = {}): Gegevenstabel => ({
+      beheer: {
+        tabel: 'KOPPELINGEN',
+        feit: KOPPELING,
+        sleutels: ['lijst'],
+        toevoegen: false,
+        wijzigen: false,
+        grondslag: [],
+        bevestigen: { voorstel: VOORSTEL, velden: { lijst: 'lijst', lid: 'lid', grond: 'bron_omschrijving' }, document: { url: 'bron_url', label: 'bron_omschrijving' }, knop: 'Match' },
+        ...beheer,
+      },
+      tabel: { naam: 'KOPPELINGEN', rol: 'gegevensbeheerder', feit: VOORSTEL, label: 'Koppelingen', kolommen: [{ name: 'lijst', label: 'Lijst' }, { name: 'lid', label: 'Lid' }, { name: 'bron_omschrijving', label: 'Bron' }] },
+      rijen,
+    });
+    const paneel = (w: W) => w.find('[data-bevestigen]');
+    beforeEach(() => {
+      stand.handeling = koppeling;
+      stand.tabel = voorstellen([voorstel('A', 'L-1'), bevestigd('B', 'L-2')]);
+      stand.grammen = [{ id: 'k-B' }];
+    });
+
+    it('gives a proposal one button, in the words of the UI spec, and nothing else to do with a row', async () => {
+      const w = await toon();
+      const [open, klaar] = w.findAll('nldd-table-row:not([slot])');
+      const knoppen = open!.findAll('nldd-button');
+      expect(knoppen.map((b) => b.attributes('text'))).toEqual(['Match']);
+      expect(knoppen[0]!.attributes('accessible-label')).toBe('Match: A');
+      expect(open!.find('[data-status]').text()).toBe('Voorgesteld op 1 maart 2026');
+      // Confirmed: by whom and when, with a link to the record in the chronicle; no button without `change`.
+      expect(klaar!.findAll('nldd-button')).toHaveLength(0);
+      const status = klaar!.find('[data-status]');
+      expect(status.text()).toBe('Bevestigd op 2 maart 2026 door gb-1');
+      expect(status.attributes('data-bevestigd')).toBe('k-B');
+      expect(status.find('a').attributes('href')).toBe('/backoffice/kroniek/vereniging?stuk=k-B');
+      // Neither a row to add nor one to change, as the UI spec turned neither on.
+      expect(knop(w, 'Toevoegen')).toBeUndefined();
+      expect(knop(w, 'Wijzigen')).toBeUndefined();
+    });
+
+    it('confirms in one panel: what is recorded, the document as a link, and one button that names the proposal alone', async () => {
+      const w = await toon();
+      expect(paneel(w).exists()).toBe(false);
+      await knop(w, 'Match')!.trigger('click');
+      await flushPromises();
+      const p = paneel(w);
+      expect(p.exists()).toBe(true);
+      // What is recorded, as the server took it from the proposal.
+      expect(p.html()).toContain('Besluit van 1 maart');
+      expect(p.html()).toContain('L-1');
+      expect(p.text()).toContain('koppeling vastgelegd');
+      // The document opens beside the screen.
+      const link = p.find('[data-document] a');
+      expect(link.attributes('href')).toBe('https://voorbeeld.example/besluit-1');
+      expect(link.attributes('target')).toBe('_blank');
+      expect(link.attributes('rel')).toContain('noopener');
+      expect(link.text()).toBe('Besluit van 1 maart');
+      // One button, no form to type in and no dialog after it.
+      expect(p.findAll('nldd-button').map((b) => b.attributes('text'))).toEqual(['Bevestigen']);
+      expect(p.findComponent(SpecFormulier).exists()).toBe(false);
+      expect(w.find('nldd-modal-dialog').exists()).toBe(false);
+
+      stand.tabel = voorstellen([bevestigd('A', 'L-1'), bevestigd('B', 'L-2')]);
+      await p.find('nldd-button').trigger('click');
+      await flushPromises();
+      expect(vastleggen).toHaveBeenCalledTimes(1);
+      expect(vastleggen).toHaveBeenCalledWith({ cel: 'vereniging', feit: KOPPELING, bevestigt: 'v-A' }, expect.any(String));
+      // The panel closes, the table loads again and the row is confirmed.
+      expect(paneel(w).exists()).toBe(false);
+      expect(w.find('nldd-banner').attributes('text')).toBe('A is bevestigd in Koppelingen');
+      expect(knop(w, 'Match')).toBeUndefined();
+      expect(w.findAll('[data-bevestigd]')).toHaveLength(2);
+    });
+
+    it('shows what is no web address as text, and a refusal of the server in the panel', async () => {
+      stand.tabel = voorstellen([voorstel('A', 'L-1', null)]);
+      const w = await toon();
+      await knop(w, 'Match')!.trigger('click');
+      await flushPromises();
+      expect(paneel(w).find('[data-document]').text()).toContain('Besluit van 1 maart');
+      expect(paneel(w).find('[data-document] a').exists()).toBe(false);
+      vastleggen.mockRejectedValueOnce(new Error('the proposal is confirmed already'));
+      await paneel(w).find('nldd-button').trigger('click');
+      await flushPromises();
+      expect(paneel(w).find('nldd-inline-dialog[text="Niet vastgelegd"]').attributes('supporting-text')).toContain('confirmed already');
+      expect(paneel(w).exists()).toBe(true);
+    });
+
+    it('changes a confirmed row and adds one only where the UI spec turns that on', async () => {
+      stand.tabel = voorstellen([voorstel('A', 'L-1'), bevestigd('B', 'L-2')], { wijzigen: true, toevoegen: true });
+      const w = await toon();
+      const [open, klaar] = w.findAll('nldd-table-row:not([slot])');
+      // A proposal is confirmed first; a row that is kept is changed with the form it always had.
+      expect(open!.findAll('nldd-button').map((b) => b.attributes('text'))).toEqual(['Match']);
+      expect(klaar!.findAll('nldd-button').map((b) => b.attributes('text'))).toEqual(['Wijzigen']);
+      expect(knop(w, 'Toevoegen')).toBeDefined();
+      await knop(w, 'Wijzigen')!.trigger('click');
+      await flushPromises();
+      expect(formulier(w).props('waarden')).toEqual({ lid: 'L-2', grond: 'Besluit van 1 maart' });
+    });
+  });
 });

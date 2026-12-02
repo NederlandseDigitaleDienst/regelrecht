@@ -7,7 +7,12 @@
 // rests on ("Op grond van", linked where the UI spec says so), and per row a
 // button to change it; with `add`, a button to add a row. Both open the form
 // of the fact (GegevenVastleggen.vue), and saving records the fact anew:
-// the chronicle keeps what was there before. A column the server looks up in
+// the chronicle keeps what was there before. Where the rows start as
+// proposals (`confirm_from`), a proposal has one button, in the words of the
+// UI spec, that opens the panel that confirms it (VoorstelBevestigen.vue);
+// after it the row says it is confirmed, on which day and by whom, with a
+// link to that record in the chronicle. A row is changed there only where the
+// UI spec says so (`change`). A column the server looks up in
 // another record (`lookup`) is read-only and names under each value the
 // record it comes from, with a link to it in the chronicle where the account
 // reads that chronicle (OpgezochtCel.vue). The table scrolls within itself
@@ -16,17 +21,20 @@
 // every word typed.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { longDate } from '../gedeeld/datum';
 import { foutTekst } from '../gedeeld/http';
 import { artikelLink, artikelNaam, heeftVerwijzing } from '../gedeeld/keten';
 import OpgezochtCel from '../gedeeld/OpgezochtCel.vue';
-import { cel, celRegels, gezochteRijen, KOLOM, kolommen, kop, tabelTitel, ZOEKEN_VANAF } from '../gedeeld/tabel';
+import { celRegels, gezochteRijen, KOLOM, kolommen, kop, tabelTitel, ZOEKEN_VANAF } from '../gedeeld/tabel';
 import TekstCel from '../gedeeld/TekstCel.vue';
 import type { Gegevensrij, Gegevenstabel } from '../gedeeld/types';
 import Verwezen from '../gedeeld/Verwezen.vue';
 import { backofficeApi } from './api';
+import { rijRegel } from './gegevensbeheer';
 import type { Gegevenskeuze } from './gegevensbeheer';
 import GegevenVastleggen from './GegevenVastleggen.vue';
+import RijActies from './RijActies.vue';
+import RijStatus from './RijStatus.vue';
+import VoorstelBevestigen from './VoorstelBevestigen.vue';
 import { stukLinkIn } from './kroniekStuk';
 import { useBackoffice } from './useBackoffice';
 
@@ -62,9 +70,12 @@ const kols = computed(() =>
 const uitvoerder = computed(() => wie.value?.cellen.find((c) => c.gegevens_beheren)?.cel ?? vormen.value?.eigen.cel ?? '');
 /** The fact of the chosen table as the executor records it: its fields, from the law. */
 const handeling = computed(() => vormen.value?.eigen.handelingen.find((h) => h.feit === gekozen.value?.beheer.feit) ?? null);
-/** A row in words, for the button that changes it. */
-const rijNaam = (t: Gegevenstabel, r: Gegevensrij) => t.beheer.sleutels.map((k) => cel(r.velden[k])).join(', ');
-const regelOnder = (r: Gegevensrij) => `${longDate(r.op)}${r.eerder ? ` · ${r.eerder}× eerder gewijzigd` : ''}`;
+/** What a row says of its record, for the search: its day, and for a confirmed proposal who confirmed it. */
+const regelOnder = (r: Gegevensrij) => [rijRegel(r), r.bevestigd ? `bevestigd ${r.bevestigd.door ?? ''}` : ''].join(' ');
+/** Whether the rows of the chosen table start as proposals (`confirm_from`). */
+const voorstellen = computed(() => !!gekozen.value?.beheer.bevestigen);
+/** Where a record of the executor opens in the chronicle, if the account reads it. */
+const eigenLink = (stuk: string) => stukLink.value({ cel: uitvoerder.value, wat: '', stuk, op: '' });
 const celNaam = (c: string) => celNamen.value[c] ?? c;
 /** Where a record a value was looked up in opens in the chronicle, if the account reads that chronicle. */
 const stukLink = computed(() => stukLinkIn(kronieken.value));
@@ -89,6 +100,8 @@ function waarde(e: Event): string {
 }
 
 const keuze = ref<Gegevenskeuze | null>(null);
+/** The proposal the panel that confirms is open on. */
+const teBevestigen = ref<Gegevenskeuze | null>(null);
 const gedaan = ref('');
 watch(
   () => props.tabel,
@@ -99,6 +112,7 @@ watch(
 );
 async function klaar(tekst: string) {
   keuze.value = null;
+  teBevestigen.value = null;
   gedaan.value = tekst;
   await laadGegevens();
 }
@@ -188,7 +202,7 @@ async function klaar(tekst: string) {
           <nldd-table v-if="zichtbaar.length" :columns="breedtes" :accessible-label="titel(gekozen)" style="max-width: 100%; min-width: 0">
             <nldd-table-row slot="header">
               <nldd-text-cell v-for="k in kols" :key="k.name" size="sm" :text="kop(k)"></nldd-text-cell>
-              <nldd-text-cell size="sm" text="Vastgelegd op"></nldd-text-cell>
+              <nldd-text-cell size="sm" :text="voorstellen ? 'Stand' : 'Vastgelegd op'"></nldd-text-cell>
               <nldd-text-cell size="sm" text=""></nldd-text-cell>
             </nldd-table-row>
             <nldd-table-row v-for="r in zichtbaar" :key="r.stuk">
@@ -204,16 +218,9 @@ async function klaar(tekst: string) {
                 <!-- A web address is a link only in a column the UI spec marks `link: true`. -->
                 <TekstCel v-else size="sm" :text="celRegels(r.waarden[k.name], k).join(' · ')" :webadressen="k.link" />
               </template>
-              <nldd-text-cell size="sm" :text="regelOnder(r)"></nldd-text-cell>
-              <nldd-cell>
-                <nldd-button
-                  size="sm"
-                  appearance="secondary"
-                  text="Wijzigen"
-                  :accessible-label="`Wijzig ${rijNaam(gekozen, r)}`"
-                  @click="keuze = { tabel: gekozen, rij: r }"
-                ></nldd-button>
-              </nldd-cell>
+              <RijStatus v-if="voorstellen" :rij="r" :link="eigenLink" />
+              <nldd-text-cell v-else size="sm" :text="rijRegel(r)"></nldd-text-cell>
+              <RijActies :tabel="gekozen" :rij="r" @wijzig="keuze = { tabel: gekozen, rij: r }" @bevestig="teBevestigen = { tabel: gekozen, rij: r }" />
             </nldd-table-row>
           </nldd-table>
           <template v-if="gekozen.beheer.toevoegen">
@@ -241,6 +248,15 @@ async function klaar(tekst: string) {
     :vastleggen="backofficeApi.vastleggen"
     :opzoeken="backofficeApi.afgeleid"
     @sluit="keuze = null"
+    @vastgelegd="klaar"
+  />
+  <VoorstelBevestigen
+    :keuze="teBevestigen"
+    :cel="uitvoerder"
+    :teksten="vormen?.teksten"
+    :volgorde="vormen?.volgorde"
+    :vastleggen="backofficeApi.vastleggen"
+    @sluit="teBevestigen = null"
     @vastgelegd="klaar"
   />
 </template>

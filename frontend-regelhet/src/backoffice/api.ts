@@ -67,8 +67,11 @@ export interface Partijen {
 export interface Vastlegging {
   cel: string;
   feit: string;
-  velden: Record<string, unknown>;
+  /** None on a fact that confirms a proposal: the server takes them from the proposal. */
+  velden?: Record<string, unknown>;
   verwijst_naar?: string;
+  /** The proposal this fact confirms (`confirm_from` of the UI spec), by id. */
+  bevestigt?: string;
   /** The receipt of the request this fact answers; the fields it shares with the request come from it. */
   verzoek?: string;
 }
