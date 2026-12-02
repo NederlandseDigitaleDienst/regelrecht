@@ -200,6 +200,12 @@ export interface Berichtmodel {
   kanaal: { code: Kanaalcode | 'onbekend'; naam: string; grond: string[] } | null;
   onderdelen: Berichtonderdeel[];
   schendingen: Schending[];
+  /**
+   * What the spec says of the template of this kind of message (`meldingen`), such as a paragraph of the template
+   * that stands in no part: no fault of this message, so no violation. For the employee only, never frozen with a
+   * message sent, and no reason not to send.
+   */
+  opmerkingen?: string[];
   /** The text in the band on top of the letter: the sender, never a logo (`briefhoofd.lint`). */
   lint?: string;
   /** The return address over the address block (`briefhoofd.retouradres`). */
@@ -376,7 +382,8 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
   const meld = (s: Schending) => {
     if (!schendingen.some((x) => x.soort === s.soort && x.tekst === s.tekst)) schendingen.push(s);
   };
-  for (const m of spec?.meldingen ?? []) if (m.startsWith(`${soort.id}:`)) meld({ soort: 'spec', tekst: m });
+  // What the spec says of this kind of message is about its template, not about this message: a remark, no violation.
+  const opmerkingen = (spec?.meldingen ?? []).filter((m) => m.startsWith(`${soort.id}:`)).map((m) => m.slice(soort.id.length + 1).trim());
   if (soort.sjabloon && !sjabloon) meld({ soort: 'spec', tekst: `Het sjabloon '${soort.sjabloon}' staat niet in de tekstlaag.` });
 
   /**
@@ -717,7 +724,7 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
     .map(onderdeel)
     .filter((o) => o.plek === 'ondertekening' || o.ontbreekt || o.alineas.length + o.regels.length + o.opsomming.length > 0 || o.tabel || o.bijlage);
 
-  // Every paragraph of the template stands in a part, or the spec said so (`meldingen`).
+  // Every paragraph of the template stands in a part, or the spec said so (`meldingen`, a remark on the model).
   // The signature: the closing, the organisation, under mandate on whose behalf (Awb 10:10), and the role.
   const ondertekening = onderdelen.find((o) => o.plek === 'ondertekening');
   const rol = sjabloon?.ondertekenaar ? laag?.afzender?.rollen?.[sjabloon.ondertekenaar] : undefined;
@@ -803,6 +810,7 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
     kanaal,
     onderdelen,
     schendingen,
+    ...(opmerkingen.length ? { opmerkingen } : {}),
     lint: laag?.briefhoofd?.lint ?? laag?.afzender?.organisatie ?? b.afzender,
     retouradres: laag?.briefhoofd?.retouradres,
     voettekst: laag?.briefhoofd?.voettekst,
@@ -868,7 +876,9 @@ export interface Bevroren {
  * a later change of the spec, the text layer or the record does not change it.
  */
 export function bevries(model: Berichtmodel): Bevroren {
-  const inhoud = JSON.stringify({ ...model, status: 'bekendgemaakt', onderwerp: model.onderwerp.replace(/^Concept: /, '') });
+  // Without the remarks about the template: they are for the employee, and the frozen message keeps the shape it had.
+  const { opmerkingen: _opmerkingen, ...bericht } = model;
+  const inhoud = JSON.stringify({ ...bericht, status: 'bekendgemaakt', onderwerp: model.onderwerp.replace(/^Concept: /, '') });
   return { inhoud, hash: sha256(inhoud) };
 }
 

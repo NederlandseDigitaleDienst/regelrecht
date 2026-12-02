@@ -235,7 +235,7 @@ Altijd, zonder dat de spec ze noemt:
 - **elk deel dat de wet eist, is gevuld** of staat zichtbaar als "ontbreekt";
 - **geen sleutel zonder bron**: een sleutel of voorwaarde die de spec niet bindt, weigert de server al bij het laden; komt hij toch voor, dan staat hij als `[sleutel: geen bron]` in het bericht;
 - **geen sleutel zonder waarde**: een sleutel waarvoor de vastlegging geen waarde heeft, staat als `[sleutel ontbreekt]` in het bericht;
-- **elke alinea van het sjabloon heeft een plek**: een alinea die geen deel opneemt, meldt de server bij de berichtsoort;
+- **elke alinea van het sjabloon heeft een plek**: een alinea die geen deel opneemt, meldt de server bij de berichtsoort. Dat is een opmerking over het sjabloon, geen schending van een bericht: het scherm toont haar aan de medewerker als een rustige, uitklapbare regel (`opmerkingen` van het berichtmodel), zij houdt het verzenden niet tegen en zij wordt niet meebevroren met een verzonden bericht;
 - **het rechtskarakter klopt**: een besluit is van het rechtskarakter dat de binding noemt.
 
 Op te nemen per berichtsoort:

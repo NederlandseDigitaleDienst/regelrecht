@@ -26,8 +26,10 @@
 // Two views: `burger`, the message as it reaches the citizen; `medewerker`,
 // with above it whether every invariant of the template holds and what does
 // not, and whether and when it went. A violation of the message shows in
-// both: to the citizen as a notice that the message is not in order. A gap of
-// the spec itself is for the employee: it is no fault of this message.
+// both: to the citizen as a notice that the message is not in order. What the
+// spec says of the template itself (`opmerkingen`, such as a paragraph that
+// stands in no part) is for the employee, as a quiet line that folds open: it
+// is no fault of this message, no violation, and no reason not to send.
 import { computed } from 'vue';
 import { berichtsoortVoor, houdtBevrorenBericht, kortHash, maakBericht, verzondenBericht } from './bericht';
 import type { Berichtbronnen, Berichtstatus } from './bericht';
@@ -56,6 +58,13 @@ const bericht = computed(() => {
   return soort ? maakBericht(soort, props, spec.value) : null;
 });
 const medewerker = computed(() => props.weergave === 'medewerker');
+/** The line that folds the remarks about the template open: how many paragraphs have no place, or how many remarks. */
+const opmerkingenKop = computed(() => {
+  const o = bericht.value?.opmerkingen ?? [];
+  const alineas = o.every((x) => x.includes('stands in no part'));
+  if (alineas) return o.length === 1 ? 'Eén alinea van het sjabloon heeft in dit bericht geen plek' : `${o.length} alinea's van het sjabloon hebben in dit bericht geen plek`;
+  return o.length === 1 ? 'Eén opmerking over het sjabloon van dit bericht' : `${o.length} opmerkingen over het sjabloon van dit bericht`;
+});
 const hoofd = computed(() => bericht.value?.onderdelen.filter((o) => o.plek !== 'bijlage') ?? []);
 const bijlagen = computed(() => bericht.value?.onderdelen.filter((o) => o.plek === 'bijlage') ?? []);
 const kenmerken = computed(() => {
@@ -120,6 +129,17 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
           <nldd-text-cell :text="s.tekst" :supporting-text="s.soort.replace(/_/g, ' ')"></nldd-text-cell>
         </nldd-list-item>
       </nldd-list>
+      <!-- What the spec says of the template: no fault of this message, so a quiet line that folds open. -->
+      <details v-if="bericht.opmerkingen?.length" data-opmerkingen>
+        <summary>
+          <nldd-text size="sm" color="secondary"><span>{{ opmerkingenKop }}</span></nldd-text>
+        </summary>
+        <nldd-rich-text>
+          <ul>
+            <li v-for="(o, i) in bericht.opmerkingen" :key="i">{{ o }}</li>
+          </ul>
+        </nldd-rich-text>
+      </details>
     </template>
     <nldd-banner
       v-else-if="bericht.schendingen.some((s) => s.soort !== 'spec')"

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   STANDAARDSOORT,
   berichtsoortVoor,
+  bevries,
   heeftBrief,
   isVerzending,
   lijstvelden,
@@ -631,5 +632,53 @@ describe('a message sent', () => {
     expect(verzondenBericht(geknoeid)?.schendingen.map((s) => s.tekst)).toContain(
       'De inhoud van het verzonden bericht klopt niet met de hash die bij het verzenden werd vastgelegd.',
     );
+  });
+});
+
+describe('a remark of the spec about the template', () => {
+  // What the server says of the template of a kind of message, such as a paragraph no part takes.
+  const melding = "the paragraph 'slotzin' of the template 'toekenning' stands in no part, so no message of this kind shows it";
+  const metMelding: Berichtenspec = { ...spec, meldingen: [`${soort.id}: ${melding}`, 'een_andere_soort: iets anders'] };
+  const g = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01', bekendgemaakt: true });
+  const bronnen = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente', celNaam: namen };
+
+  it('is no violation of the message: the message is complete and may be sent', () => {
+    const b = maakBericht(soort, bronnen, metMelding);
+    expect(b.schendingen).toEqual([]);
+    // Only what the spec says of this kind, without the name of the kind before it.
+    expect(b.opmerkingen).toEqual([melding]);
+    // Without such a remark the model says nothing of it.
+    expect(maakBericht(soort, bronnen, spec)).not.toHaveProperty('opmerkingen');
+  });
+
+  it('is not frozen with a message sent, which keeps the content and the hash it would have without it', () => {
+    const zonder = bevries(maakBericht(soort, bronnen, spec));
+    const met = bevries(maakBericht(soort, bronnen, metMelding));
+    expect(met).toEqual(zonder);
+    expect(JSON.parse(met.inhoud)).not.toHaveProperty('opmerkingen');
+    // A message sent before this distinction, with such a remark among its violations, reads as it was frozen.
+    const oud = { ...JSON.parse(zonder.inhoud), schendingen: [{ soort: 'spec', tekst: `${soort.id}: ${melding}` }] };
+    const inhoud = JSON.stringify(oud);
+    const feit: Gram = { ...g, id: 'v-oud', kind: 'EXECUTOGRAM', fields: { inhoud, hash: sha256(inhoud), verzonden_op: '2026-10-21' } };
+    expect(verzondenBericht(feit)?.schendingen).toEqual(oud.schendingen);
+  });
+
+  it('shows to the employee as a quiet line that folds open, not as a red banner, and not to the citizen', () => {
+    const medewerker = mount(Bericht, { props: { ...bronnen, spec: metMelding, weergave: 'medewerker' as const } });
+    const banners = medewerker.findAll('nldd-banner');
+    expect(banners.map((x) => x.attributes('text'))).toContain('Alle invarianten gelden');
+    expect(banners.some((x) => x.attributes('variant') === 'critical')).toBe(false);
+    const regel = medewerker.find('details[data-opmerkingen]');
+    expect(regel.attributes('open')).toBeUndefined();
+    expect(regel.find('summary').text()).toBe('Eén alinea van het sjabloon heeft in dit bericht geen plek');
+    expect(regel.findAll('li').map((x) => x.text())).toEqual([melding]);
+    // More of them are counted.
+    const twee = { ...metMelding, meldingen: [...metMelding.meldingen!, `${soort.id}: ${melding.replace('slotzin', 'aanhef')}`] };
+    expect(mount(Bericht, { props: { ...bronnen, spec: twee, weergave: 'medewerker' as const } }).find('details[data-opmerkingen] summary').text()).toBe(
+      "2 alinea's van het sjabloon hebben in dit bericht geen plek",
+    );
+    const burger = mount(Bericht, { props: { ...bronnen, spec: metMelding, weergave: 'burger' as const } });
+    expect(burger.find('details[data-opmerkingen]').exists()).toBe(false);
+    expect(burger.findAll('nldd-banner').map((x) => x.attributes('text'))).not.toContain('Dit bericht is niet in orde');
   });
 });

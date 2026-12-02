@@ -106,6 +106,8 @@ describe('whether the screen sends the message itself', () => {
       expect(nietDirect({ ...compleet, kanaal: { code, naam: '', grond: [] } } as unknown as Berichtmodel, spec(true))).toContain('portaal');
     }
     expect(nietDirect({ ...compleet, kanaal: null }, spec(true))).toContain('portaal');
+    // A remark of the spec about the template, such as a paragraph no part takes, holds nothing back.
+    expect(nietDirect({ ...compleet, opmerkingen: ['the paragraph x stands in no part'] } as Berichtmodel, spec(true))).toBe('');
     // A violation of the template, such as a key without a value.
     const schending = { ...compleet, schendingen: [{ soort: 'sleutel_zonder_waarde', tekst: 'x' }] } as Berichtmodel;
     expect(nietDirect(schending, spec(true))).toContain('niet compleet');
