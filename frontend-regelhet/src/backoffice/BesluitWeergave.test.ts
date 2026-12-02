@@ -16,6 +16,9 @@ vi.mock('../gedeeld/bericht', async (eigen) => ({
   ...(await eigen<typeof import('../gedeeld/bericht')>()),
   templateVoor: () => ({ id: 'beschikking' }),
   maakBericht,
+}));
+vi.mock('../gedeeld/verzending', async (eigen) => ({
+  ...(await eigen<typeof import('../gedeeld/verzending')>()),
   verzendvelden: () => ({ inhoud: 'brief', hash: 'h' }),
 }));
 

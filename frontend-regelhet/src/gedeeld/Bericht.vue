@@ -25,7 +25,8 @@
 // whether and when it went. A violation of the message shows in
 // both: to the citizen as a notice that the message is not in order.
 import { computed } from 'vue';
-import { houdtBevrorenBericht, kortHash, maakBericht, templateVoor, verzondenBericht } from './bericht';
+import { maakBericht, templateVoor } from './bericht';
+import { houdtBevrorenBericht, kortHash, verzondenBericht } from './verzending';
 import type { Berichtbronnen, Berichtstatus } from './bericht';
 import BerichtTabel from './BerichtTabel.vue';
 import { longDate } from './datum';

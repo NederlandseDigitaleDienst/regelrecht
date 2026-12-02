@@ -6,7 +6,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { sha256 } from '../gedeeld/bericht';
+import { sha256 } from '../gedeeld/sha256';
 import type { Berichtmodel } from '../gedeeld/bericht';
 import type { Casus, Gram, Stand, Vervolgstand } from '../gedeeld/types';
 import { burgerRoutes } from './routes';

@@ -10,7 +10,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Bericht from './Bericht.vue';
-import { BERICHT } from './bericht';
+import { BERICHT } from './verzending';
 import { celNaam, isIndiening, rolVan } from './keten';
 import type { Casus, Gram, Stand, Vormen } from './types';
 

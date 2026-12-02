@@ -1,16 +1,8 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
-import {
-  heeftBrief,
-  isVerzending,
-  lijstvelden,
-  maakBericht,
-  sha256,
-  templateVoor,
-  verzendingenVan,
-  verzendvelden,
-  verzondenBericht,
-} from './bericht';
+import { maakBericht, templateVoor } from './bericht';
+import { sha256 } from './sha256';
+import { heeftBrief, isVerzending, lijstvelden, verzendingenVan, verzendvelden, verzondenBericht } from './verzending';
 import type { Berichtmodel } from './bericht';
 import Bericht from './Bericht.vue';
 import type { Berichtenspec, Gram, Stand, Template, Vormen, Waarom } from './types';

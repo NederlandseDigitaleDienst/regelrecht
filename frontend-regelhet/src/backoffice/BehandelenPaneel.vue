@@ -54,7 +54,7 @@ import { voorMedewerker } from '../gedeeld/rollen';
 import TabelUitKroniek from '../gedeeld/TabelUitKroniek.vue';
 import ElementenPerRol from './ElementenPerRol.vue';
 import BriefSheet from '../gedeeld/BriefSheet.vue';
-import { berichtHash, heeftBrief } from '../gedeeld/bericht';
+import { berichtHash, heeftBrief } from '../gedeeld/verzending';
 import TijdlijnLijst from '../gedeeld/TijdlijnLijst.vue';
 import StukSheet from './StukSheet.vue';
 import type { Casus, Gram, Ik, Rol, Tabellen, Tijdlijn, Veld, Voorvertoning, Vormen, Waarom } from '../gedeeld/types';

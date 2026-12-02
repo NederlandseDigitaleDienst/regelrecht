@@ -14,7 +14,7 @@
 //!   serves one side ([`crate::surface::Surface`]), never both.
 //!
 //! The surface decides the routes ([`crate::api::router`]), the session
-//! cookie and the mark on each session ([`SurfaceSessions`]), and which
+//! cookie and the mark on each session ([`crate::sessions::SurfaceSessions`]), and which
 //! build of the screens is served: the directory of the surface's name
 //! under `REGELHET_FRONTEND`.
 //!
@@ -29,48 +29,35 @@
 //! the chronicles ([`crate::login`]), and so do the challenges and sessions
 //! of FSC voor Burgers ([`crate::fsc4b`]) when that channel is configured.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use std::path::Path;
-
 use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware;
-use axum::response::IntoResponse;
+use regelrecht_poc_chronolexografie::kern::Corpus;
 use sqlx::PgPool;
-use tower::ServiceExt;
-use tower_http::services::{ServeDir, ServeFile};
-use tower_sessions::cookie::time::Duration as CookieDuration;
-use tower_sessions::{ExpiredDeletion, Expiry, SessionManagerLayer, SessionStore};
 use tower_sessions_memory_store::MemoryStore;
 
-use crate::api::{ApiError, AppState, Organisation, router};
+use crate::api::{AppState, Organisation, router};
 use crate::case::{self, CaseError};
 use crate::clock::{Clock, ControllableClock, RealClock};
 use crate::config::{
     Config, DEFAULT_SUBJECT_CLAIM, FrontSettings, Fsc4bChoice, Mode, Role, StoreChoice,
 };
+use crate::frontend::with_frontend;
 use crate::fsc4b::{Fsc4b, Fsc4bError};
 use crate::link::{Link, LinkError};
-use crate::login::{Login, SESSION_TABLE, SurfaceSessions};
+use crate::login::Login;
+use crate::organisatie::settings::Membership;
 use crate::organisatie::statement::{Acceptor, StatementError};
 use crate::organisatie::{FrontError, FrontState};
 use crate::service::{Service, ServiceError};
+use crate::sessions::{postgres_sessions, with_sessions};
 use crate::store::memory::InMemoryStore;
-use crate::store::postgres::{
-    CONNECT_TIMEOUT, MIGRATION_LOCK_KEY, PoolSize, PostgresStore, SCHEMA,
-};
+use crate::store::postgres::{CONNECT_TIMEOUT, PoolSize, PostgresStore};
 use crate::store::{ChronicleStore, StoreError};
 use crate::surface::Surface;
-
-/// How long a session lasts without a request, as the editor's.
-const SESSION_INACTIVITY_HOURS: i64 = 8;
-
-/// How often expired sessions are removed from Postgres.
-const SESSION_CLEANUP_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Why the server does not start.
 #[derive(Debug, thiserror::Error)]
@@ -158,6 +145,170 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
         Role::Organisation(settings) => return build_front(config, settings, login),
         Role::Process(membership) => membership.as_ref(),
     };
+    check_startup(config, &login)?;
+    let stable = config.mode == Mode::Stable;
+    let files = case::files(&config.manifest)?;
+    let (corpus, messages) = case::from_files(files.clone(), config.case.as_deref())?;
+    for message in &messages {
+        tracing::warn!(%message, "loading the case");
+    }
+    let subject_claim = subject_claim_of(config, &login, &corpus)?;
+    let stores = open_store(&config.store, CONNECT_TIMEOUT, stable).await?;
+    let (controllable, clock) = clocks(stable, &stores.chronicles, corpus.casus.speeldatum);
+    let fsc4b = Fsc4b::open(&config.fsc4b, config.mode, stores.sessions.clone())?;
+    let today = clock.today().await.map_err(|source| StartupError::Store {
+        store: config.store.name(),
+        source,
+    })?;
+    tracing::info!(
+        mode = %config.mode,
+        surface = %config.surface,
+        case = %corpus.casus.id,
+        manifest = %config.manifest.display(),
+        today = %today,
+        store = config.store.name(),
+        login = ?login,
+        fsc4b = ?config.fsc4b,
+        vlam = ?config.vlam,
+        "starting"
+    );
+    let service = start_service(config, corpus, stores.chronicles, clock).await?;
+    let link = Link::open(
+        &config.link,
+        service.own_cell(),
+        config.mode,
+        regelrecht_auth::http_client(),
+    )?;
+    let service = Arc::new(service);
+    let secure = login.secure_cookie() || config.https;
+    let state = AppState::new(
+        Arc::clone(&service),
+        config.mode,
+        config.surface,
+        controllable,
+        login,
+        &subject_claim,
+    )
+    .with_accent(config.accent)
+    .with_title(config.title.clone());
+    let state = with_parts(
+        state,
+        config,
+        service,
+        Parts {
+            fsc4b,
+            files,
+            link,
+            membership,
+        },
+    )?;
+    serve(state, config, stores.sessions, secure).await
+}
+
+/// The clock of the service, and in test mode the same clock as one the
+/// test tools can move. The test clock keeps its day in the store, so
+/// instances on one store tell the same date.
+fn clocks(
+    stable: bool,
+    chronicles: &Arc<dyn ChronicleStore>,
+    start: chrono::NaiveDate,
+) -> (Option<Arc<ControllableClock>>, Arc<dyn Clock>) {
+    let controllable =
+        (!stable).then(|| Arc::new(ControllableClock::new(Arc::clone(chronicles), start)));
+    let clock: Arc<dyn Clock> = match &controllable {
+        Some(c) => Arc::clone(c) as _,
+        None => Arc::new(RealClock),
+    };
+    (controllable, clock)
+}
+
+/// Starts the service on `corpus` with the link, the fallback entry and the
+/// heavy work `config` asks for.
+///
+/// # Errors
+///
+/// When the service does not start or the link names an unknown party.
+async fn start_service(
+    config: &Config,
+    corpus: Corpus,
+    chronicles: Arc<dyn ChronicleStore>,
+    clock: Arc<dyn Clock>,
+) -> Result<Service, StartupError> {
+    Ok(Service::start(corpus, chronicles, clock)
+        .await?
+        .with_link(
+            config.link.party.as_deref(),
+            config.link.peers.iter().map(|p| p.cell.clone()),
+        )?
+        .with_fallback_entry(config.mode == Mode::Test)
+        .with_heavy_work(config.heavy))
+}
+
+/// The optional parts of a process: FSC voor Burgers, the link with other
+/// servers and the organisation it belongs to.
+struct Parts<'a> {
+    fsc4b: Option<Fsc4b>,
+    files: BTreeMap<String, String>,
+    link: Option<Link>,
+    membership: Option<&'a Membership>,
+}
+
+/// `state` with vlam and the optional [`Parts`] that are configured; an
+/// open link starts its work on `service` here.
+///
+/// # Errors
+///
+/// When the acceptor of the organisation's statements cannot be built.
+fn with_parts(
+    mut state: AppState,
+    config: &Config,
+    service: Arc<Service>,
+    parts: Parts<'_>,
+) -> Result<AppState, StartupError> {
+    let Parts {
+        fsc4b,
+        files,
+        link,
+        membership,
+    } = parts;
+    if let Some(vlam) = &config.vlam {
+        state = state.with_vlam(vlam.clone());
+    }
+    if let Some(fsc4b) = fsc4b {
+        let fsc4b = fsc4b
+            .with_bundle(files)
+            .with_origins(config.fsc4b_origins.clone());
+        state = state.with_fsc4b(Arc::new(fsc4b));
+    }
+    if let Some(link) = link {
+        let link = Arc::new(link);
+        tracing::info!(own = %service.own_cell(), linked = ?link.cells().collect::<Vec<_>>(), "link open");
+        link.spawn(service);
+        state = state.with_link(link);
+    }
+    if let Some(membership) = membership {
+        tracing::info!(
+            organisation = %membership.organisation_id,
+            process = %membership.process_id,
+            "belongs to an organisation"
+        );
+        state = state.with_organisation(Organisation {
+            name: membership.name.clone(),
+            url: membership.url.clone(),
+            acceptor: Arc::new(Acceptor::build(membership, config.surface, config.mode)?),
+        });
+    }
+    Ok(state)
+}
+
+/// What no configuration may start with, before the case is read: stable
+/// mode with the test login or the store in memory, on both surfaces at
+/// once or with vlam, and FSC voor Burgers on the back office.
+///
+/// # Errors
+///
+/// The [`StartupError`] that names the combination.
+fn check_startup(config: &Config, login: &Login) -> Result<(), StartupError> {
     let stable = config.mode == Mode::Stable;
     if stable && (matches!(login, Login::TestLogin) || config.store == StoreChoice::Memory) {
         return Err(StartupError::StableNeedsLogin);
@@ -173,11 +324,22 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
     if !config.surface.serves_citizens() && !matches!(config.fsc4b, Fsc4bChoice::Off) {
         return Err(StartupError::Fsc4bOnBackoffice);
     }
-    let files = case::files(&config.manifest)?;
-    let (corpus, messages) = case::from_files(files.clone(), config.case.as_deref())?;
-    for message in &messages {
-        tracing::warn!(%message, "loading the case");
-    }
+    Ok(())
+}
+
+/// The claim that identifies an applicant: the one the configuration sets,
+/// or else the key the case logs in on, checked against the login and the
+/// case. Stable mode refuses a case with a simulated login step.
+///
+/// # Errors
+///
+/// The [`StartupError`] that names what does not fit.
+fn subject_claim_of(
+    config: &Config,
+    login: &Login,
+    corpus: &Corpus,
+) -> Result<String, StartupError> {
+    let stable = config.mode == Mode::Stable;
     // The login step is a simulation: it takes one password every user
     // shares, and the authentication it records is made up. A stable
     // chronicle keeps what happened, so it records none.
@@ -215,90 +377,22 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
             return Err(StartupError::CaseClaim(subject_claim, "FSC voor Burgers"));
         }
     }
-    let stores = open_store(&config.store, CONNECT_TIMEOUT, stable).await?;
-    // The test clock keeps its day in the store, so instances on one store
-    // tell the same date.
-    let controllable = (!stable).then(|| {
-        Arc::new(ControllableClock::new(
-            Arc::clone(&stores.chronicles),
-            corpus.casus.speeldatum,
-        ))
-    });
-    let clock: Arc<dyn Clock> = match &controllable {
-        Some(c) => Arc::clone(c) as _,
-        None => Arc::new(RealClock),
-    };
-    let fsc4b = Fsc4b::open(&config.fsc4b, config.mode, stores.sessions.clone())?;
-    let today = clock.today().await.map_err(|source| StartupError::Store {
-        store: config.store.name(),
-        source,
-    })?;
-    tracing::info!(
-        mode = %config.mode,
-        surface = %config.surface,
-        case = %corpus.casus.id,
-        manifest = %config.manifest.display(),
-        today = %today,
-        store = config.store.name(),
-        login = ?login,
-        fsc4b = ?config.fsc4b,
-        vlam = ?config.vlam,
-        "starting"
-    );
-    let service = Service::start(corpus, stores.chronicles, clock)
-        .await?
-        .with_link(
-            config.link.party.as_deref(),
-            config.link.peers.iter().map(|p| p.cell.clone()),
-        )?
-        .with_fallback_entry(config.mode == Mode::Test)
-        .with_heavy_work(config.heavy);
-    let link = Link::open(
-        &config.link,
-        service.own_cell(),
-        config.mode,
-        regelrecht_auth::http_client(),
-    )?;
-    let service = Arc::new(service);
-    let secure = login.secure_cookie() || config.https;
-    let mut state = AppState::new(
-        Arc::clone(&service),
-        config.mode,
-        config.surface,
-        controllable,
-        login,
-        &subject_claim,
-    );
-    state = state
-        .with_accent(config.accent)
-        .with_title(config.title.clone());
-    if let Some(vlam) = &config.vlam {
-        state = state.with_vlam(vlam.clone());
-    }
-    if let Some(fsc4b) = fsc4b {
-        let fsc4b = fsc4b
-            .with_bundle(files)
-            .with_origins(config.fsc4b_origins.clone());
-        state = state.with_fsc4b(Arc::new(fsc4b));
-    }
-    if let Some(link) = link {
-        let link = Arc::new(link);
-        tracing::info!(own = %service.own_cell(), linked = ?link.cells().collect::<Vec<_>>(), "link open");
-        link.spawn(service);
-        state = state.with_link(link);
-    }
-    if let Some(membership) = membership {
-        tracing::info!(
-            organisation = %membership.organisation_id,
-            process = %membership.process_id,
-            "belongs to an organisation"
-        );
-        state = state.with_organisation(Organisation {
-            name: membership.name.clone(),
-            url: membership.url.clone(),
-            acceptor: Arc::new(Acceptor::build(membership, config.surface, config.mode)?),
-        });
-    }
+    Ok(subject_claim)
+}
+
+/// The process's routes for `state`, with its screens, its sessions in
+/// `sessions` (Postgres) or in memory, and around everything the CORS of
+/// FSC voor Burgers.
+///
+/// # Errors
+///
+/// [`StartupError::Sessions`] when the sessions table cannot be made.
+async fn serve(
+    state: AppState,
+    config: &Config,
+    sessions: Option<PgPool>,
+    secure: bool,
+) -> Result<Router, StartupError> {
     let frontend = config.frontend.join(config.surface.name());
     // Around everything, so that an error under /fsc4b/ carries it too.
     let cors = state.fsc4b().and_then(|f| crate::fsc4b::cors(f.origins()));
@@ -306,7 +400,7 @@ pub async fn build_with(config: &Config, login: Login) -> Result<Router, Startup
         middleware::from_fn_with_state(state, regelrecht_auth::refresh_session_token::<AppState>),
     );
     let surface = config.surface;
-    let app = match stores.sessions {
+    let app = match sessions {
         None => with_sessions(app, MemoryStore::default(), surface, secure),
         Some(pool) => with_sessions(app, postgres_sessions(pool).await?, surface, secure),
     };
@@ -345,146 +439,6 @@ fn build_front(
         config.surface,
         secure,
     ))
-}
-
-/// `app` with the built frontend in `dir` behind it, when `dir` holds an
-/// `index.html`: a path that is no route of the API is a file of the
-/// frontend, or else its `index.html`, so a deep link opens the app. A path
-/// under `/api/` or `/auth/` that is no route stays a `404` of the API, so
-/// a mistyped call never gets a page back. Without the frontend the server
-/// serves the API alone.
-///
-/// The page names its scripts by a hash of their content, so a new build
-/// gives them new names and removes the old. A browser that kept the old
-/// page would then ask for scripts that are gone, and get the page back in
-/// their place: the app opens without its screens. So the page goes out with
-/// `no-cache`, which has the browser check it on every load, and a missing
-/// file under `/assets/` is a `404`, never the page.
-fn with_frontend(app: Router, dir: &Path) -> Router {
-    let index = dir.join("index.html");
-    if !index.is_file() {
-        tracing::info!(frontend = %dir.display(), "no built frontend; serving the API alone");
-        return app;
-    }
-    tracing::info!(frontend = %dir.display(), "serving the frontend");
-    let files = ServeDir::new(dir).fallback(ServeFile::new(index));
-    let assets = ServeDir::new(dir);
-    app.fallback(move |request: Request| {
-        let files = files.clone();
-        let assets = assets.clone();
-        async move {
-            let path = request.uri().path();
-            // `/fsc4b/` too: a route of FSC voor Burgers that does not exist,
-            // or a channel that is off, answers 404 to an app, not the screens.
-            if path.starts_with("/api/")
-                || path.starts_with("/auth/")
-                || path.starts_with("/fsc4b/")
-                || path.starts_with("/organisatie/")
-            {
-                return ApiError::new(StatusCode::NOT_FOUND, "there is no such route")
-                    .into_response();
-            }
-            let mut response = if path.starts_with("/assets/") {
-                match assets.oneshot(request).await {
-                    Ok(response) => response.map(Body::new),
-                    Err(e) => match e {},
-                }
-            } else {
-                match files.oneshot(request).await {
-                    Ok(response) => response.map(Body::new),
-                    Err(e) => match e {},
-                }
-            };
-            let is_page = response
-                .headers()
-                .get(header::CONTENT_TYPE)
-                .is_some_and(|t| t.as_bytes().starts_with(b"text/html"));
-            if is_page {
-                response
-                    .headers_mut()
-                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-            }
-            response
-        }
-    })
-}
-
-/// `app` with its sessions in `store`, under the cookie of `surface` and
-/// marked with it.
-fn with_sessions<St: SessionStore + Clone>(
-    app: Router,
-    store: St,
-    surface: Surface,
-    secure: bool,
-) -> Router {
-    let layer = SessionManagerLayer::new(SurfaceSessions::new(store, surface))
-        .with_name(surface.session_cookie())
-        .with_expiry(Expiry::OnInactivity(CookieDuration::hours(
-            SESSION_INACTIVITY_HOURS,
-        )))
-        .with_same_site(tower_sessions::cookie::SameSite::Lax)
-        .with_http_only(true)
-        .with_secure(secure);
-    app.layer(layer)
-}
-
-/// The session store in the table [`SESSION_TABLE`] of the schema
-/// [`SCHEMA`], made if it is not there, with a task that removes expired
-/// sessions. The table is made under the advisory lock of the schema's
-/// migrations, so two instances that start at once on a new database do not
-/// both make it.
-///
-/// # Errors
-///
-/// [`StartupError::Sessions`] when the table cannot be made.
-async fn postgres_sessions(
-    pool: PgPool,
-) -> Result<tower_sessions_sqlx_store::PostgresStore, StartupError> {
-    let store = tower_sessions_sqlx_store::PostgresStore::new(pool.clone())
-        .with_schema_name(SCHEMA)
-        .and_then(|s| s.with_table_name(SESSION_TABLE))
-        .map_err(StartupError::Sessions)?;
-    migrate_sessions(&pool, &store)
-        .await
-        .map_err(StartupError::Sessions)?;
-    let cleaner = store.clone();
-    tokio::spawn(async move {
-        if let Err(e) = cleaner
-            .continuously_delete_expired(SESSION_CLEANUP_INTERVAL)
-            .await
-        {
-            tracing::error!(error = %e, "removing expired sessions stopped");
-        }
-    });
-    Ok(store)
-}
-
-/// Make the sessions table of `store`, holding the migrations' advisory
-/// lock on a connection of `pool` while it does.
-async fn migrate_sessions(
-    pool: &PgPool,
-    store: &tower_sessions_sqlx_store::PostgresStore,
-) -> Result<(), String> {
-    let mut conn = pool.acquire().await.map_err(|e| e.to_string())?;
-    sqlx::query("SELECT pg_advisory_lock($1)")
-        .bind(MIGRATION_LOCK_KEY)
-        .execute(&mut *conn)
-        .await
-        .map_err(|e| e.to_string())?;
-    let migrated = store.migrate().await.map_err(|e| e.to_string());
-    let unlocked = sqlx::query("SELECT pg_advisory_unlock($1)")
-        .bind(MIGRATION_LOCK_KEY)
-        .execute(&mut *conn)
-        .await;
-    if let Err(e) = unlocked {
-        // A connection that may still hold the lock goes back to no pool:
-        // closing it ends its session, and the lock with it.
-        if let Err(close) = conn.close().await {
-            tracing::warn!(error = %close, "closing the connection that held the migration lock");
-        }
-        return Err(e.to_string());
-    }
-    migrated
 }
 
 /// The stores a configuration opens: the chronicles, and the database the
@@ -553,6 +507,7 @@ mod tests {
 
     use super::*;
     use crate::config::{DEFAULT_MANIFEST, DEFAULT_PORT, LoginChoice};
+    use crate::store::postgres::SCHEMA;
 
     fn config(mode: Mode) -> Config {
         Config {

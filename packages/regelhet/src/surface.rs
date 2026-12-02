@@ -16,7 +16,7 @@
 //!   store filters them when it writes a session, and the principal of a
 //!   request once more when it reads one;
 //! - the name of the session cookie, and the mark a session carries of the
-//!   surface it was made on ([`crate::login::SurfaceSessions`]), so that a
+//!   surface it was made on ([`crate::sessions::SurfaceSessions`]), so that a
 //!   session of one side is no session on the other although both live in
 //!   the table `wetsproces.sessions`;
 //! - which accounts the test login offers: those of the sides it serves;

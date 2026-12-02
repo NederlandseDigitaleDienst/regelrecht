@@ -20,19 +20,18 @@
 
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { toon } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { foutTekst } from '../gedeeld/http';
-import { isIndiening } from '../gedeeld/keten';
 import { useMenuactie } from '../gedeeld/schil';
-import { indieningInWoorden, wachtOpBij } from '../gedeeld/werkvoorraad';
-import type { Gram, Handeling } from '../gedeeld/types';
+import type { Handeling } from '../gedeeld/types';
 import { backofficeApi } from './api';
-import type { EigenVerzoek, Kroniek, Werkvoorraad } from './api';
+import type { EigenVerzoek, Werkvoorraad } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
-import { feitNaam, vastlegNaam } from './feit';
-import { LIJSTEN, lijstVan, lijstenVanIndiening, lijstenVanToekenning, nieuwsteEerst, oudsteEerst } from './lijsten';
+import { vastlegNaam } from './feit';
+import { rijenVan } from './werkvoorraadRijen';
+import type { Rij } from './werkvoorraadRijen';
+import { LIJSTEN, lijstVan, nieuwsteEerst, oudsteEerst } from './lijsten';
 import type { Lijst } from './lijsten';
-import { medewerkerStand, vervolgFeiten } from '../gedeeld/vervolg';
+import { vervolgFeiten } from '../gedeeld/vervolg';
 import type { Vervolgstand } from '../gedeeld/types';
 import FeitVastleggen from './FeitVastleggen.vue';
 import { isFeit, useVastlegKeuze } from './vastlegadres';
@@ -125,109 +124,17 @@ useMenuactie(() => {
   };
 });
 
-/**
- * A row of a list: a submission, decided or not, or an act after a grant that
- * its state allows now (`bij` is the grant). `sinds` is the day it waits
- * since, `ontvangen` the day it came in.
- */
-type Rij =
-  | { soort: 'indiening'; sleutel: string; sinds: string; ontvangen: string; lijsten: Lijst[]; tekst: string; regel: string; opnieuw: boolean }
-  | {
-      soort: 'toekenning';
-      sleutel: string;
-      bij: string;
-      sinds: string;
-      ontvangen: string;
-      lijsten: Lijst[];
-      tekst: string;
-      regel: string;
-      knop: string;
-      handeling?: Handeling;
-    };
-
-/** The day the decision that answers a submission no longer waiting was taken: the new one in the place of a revoked one, else its own. */
-function beslotenOp(stuk: Gram, kroniek: Kroniek): string | undefined {
-  const a = kroniek.stand.antwoorden[stuk.id];
-  if (!a || a.soort === 'open') return undefined;
-  if (a.soort === 'in_de_plaats') return a.nieuw.recorded_on;
-  return kroniek.grammen.find((g) => g.id === a.besluit)?.recorded_on;
-}
-
-/**
- * A submission in words: when it came in, and while it waits for a decision
- * (`open`), when its decision was revoked the record to decide after and whom
- * it waits on when a request about it is still open; once decided, when.
- */
-function indieningsRij(stuk: Gram, open: { na?: string } | undefined, kroniek: Kroniek): Rij {
-  const wachtOp = open ? wachtOpBij(stuk, verzoeken.value) : [];
-  const woorden = indieningInWoorden({
-    stuk,
+const rijen = computed((): Rij[] =>
+  rijenVan({
     casus: casus.value,
     vormen: vormen.value,
-    kroniek,
-    na: open?.na,
-    wachtOp,
-    besloten: open ? undefined : beslotenOp(stuk, kroniek),
-    grammen: kronieken.value.flatMap((k) => k.grammen),
-  });
-  return {
-    soort: 'indiening',
-    sleutel: stuk.id,
-    sinds: woorden.sinds,
-    ontvangen: stuk.recorded_on,
-    lijsten: lijstenVanIndiening(!!open, wachtOp.length > 0),
-    tekst: woorden.tekst,
-    regel: woorden.regel,
-    opnieuw: woorden.opnieuw,
-  };
-}
-
-/**
- * Per grant, a row for each act its state allows now (`kan`), as the case
- * names it: how far the grant is and that act. More than one act can be
- * possible at once; a grant whose state allows none has no row.
- */
-function toekenningsRijen(): Rij[] {
-  const na = casus.value?.na_toekenning;
-  if (!na) return [];
-  return vervolg.value.flatMap((s): Rij[] => {
-    // By name where the application recorded one, else by the login field.
-    const wie = s.naam || (s.aanvrager ? toon(s.aanvrager) : '');
-    const regel = medewerkerStand(s, na);
-    const gedaan = s.stappen.flatMap((st) => (st.gedaan ? [st.gedaan] : [])).sort();
-    return s.kan.map((feit): Rij => {
-      const handeling = na.handelingen.find((h) => h.feit === feit);
-      // An act the system takes itself has no button: it waits for the system.
-      const doorSysteem = !!handeling?.door_het_systeem;
-      const knop = doorSysteem ? 'wacht op het systeem' : (handeling?.knop ?? `${feitNaam(feit)} vastleggen`);
-      return {
-        soort: 'toekenning',
-        sleutel: `${s.toekenning} ${feit}`,
-        bij: s.toekenning,
-        sinds: gedaan.at(-1) ?? s.toegekend_op ?? '',
-        ontvangen: s.toegekend_op ?? '',
-        lijsten: lijstenVanToekenning(doorSysteem),
-        tekst: [casus.value?.titel, wie ? `voor ${wie}` : ''].filter(Boolean).join(' '),
-        regel: recht.value?.beslissen ? `${regel} · Volgende stap: ${knop}` : regel,
-        knop,
-        handeling: doorSysteem ? undefined : vormen.value?.eigen.handelingen.find((h) => h.feit === feit),
-      };
-    });
-  });
-}
-
-/**
- * Every row, whatever list it is in: each submission in the executor's
- * chronicle, waiting as the server's queue says or decided, and the grants.
- */
-const rijen = computed((): Rij[] => {
-  const kroniek = kronieken.value.find((k) => k.cel === casus.value?.cel);
-  if (!kroniek) return toekenningsRijen();
-  const open = new Map((werkvoorraad.value?.cel === kroniek.cel ? werkvoorraad.value.open : []).map((w) => [w.stuk.id, w]));
-  // A waiting submission comes from the queue; one the chronicle lacks still shows.
-  const stukken = [...kroniek.grammen.filter((g) => isIndiening(g, kroniek.stand) && !open.has(g.id)), ...[...open.values()].map((w) => w.stuk)];
-  return [...stukken.map((stuk) => indieningsRij(stuk, open.get(stuk.id), kroniek)), ...toekenningsRijen()];
-});
+    kronieken: kronieken.value,
+    werkvoorraad: werkvoorraad.value,
+    verzoeken: verzoeken.value,
+    vervolg: vervolg.value,
+    magBeslissen: !!recht.value?.beslissen,
+  }),
+);
 /**
  * The list the address names. When it names none, the list of the open
  * submission, so the row of what the main pane shows is in view; else Te doen.
