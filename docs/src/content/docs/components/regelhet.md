@@ -207,8 +207,8 @@ The keys in requests and answers are those of the kern, as the PoC uses them (`v
 | `GET /api/backoffice/uitkomsten/{id}` | reader | What a submission of the executor gives under its own article, as for the citizen |
 | `POST /api/backoffice/voorvertoning` | handler | What a decision (`op`, `na`, `bevindingen`) on a submission of the executor would come to; with `?waarom=true` also why and its chain, read as for `waarom` (without it the preview costs a fraction of the memory and time, as why takes the decision again with the engine's whole trace); under `automatisch` what the system would then do itself; under `stil` the findings a policy leaves to the authority for this case, and under `mogelijk` every finding such a policy may leave, reached or not; records nothing |
 | `GET /api/backoffice/verzoeken` | reader | The requests the executor's policy made, each with the party, whether it is open, and the executor's receipt of the answer |
-| `POST /api/backoffice/vastleggingen` | handler | A fact the executor records: `cel`, `feit`, `velden`, `verwijst_naar`. A fact of [the executor's data](#the-executors-data) a data manager or an admin records instead, about no other record |
-| `GET /api/backoffice/gegevens` | data manager or admin | [The executor's data](#the-executors-data) as it stands now: per table with `edit` in the UI spec what keeping it says (`beheer`: `feit`, `sleutels`, `toevoegen`, `grondslag`, and where given `alleen_lezen` and `afgeleid`), the table element (`tabel`) and the rows (`rijen`: `waarden`, `velden`, `stuk`, `op`, `eerder`, and per looked-up column its record under `opgezocht`); `cel_namen` names the cells of those records. Without `edit` in the UI spec the route does not exist |
+| `POST /api/backoffice/vastleggingen` | handler | A fact the executor records: `cel`, `feit`, `velden`, `verwijst_naar`. A fact of [the executor's data](#the-executors-data) a data manager or an admin records instead, about no other record; with `bevestigt` and without `velden` it confirms that proposal ([Rows that start as a proposal](#rows-that-start-as-a-proposal)) |
+| `GET /api/backoffice/gegevens` | data manager or admin | [The executor's data](#the-executors-data) as it stands now: per table with `edit` in the UI spec what keeping it says (`beheer`: `feit`, `sleutels`, `toevoegen`, `grondslag`, and where given `alleen_lezen` and `afgeleid`), the table element (`tabel`) and the rows (`rijen`: `waarden`, `velden`, `stuk`, `op`, `eerder`, per looked-up column its record under `opgezocht`, and in a table of proposals `bevestigd` and `te_bevestigen`); `cel_namen` names the cells of those records. Without `edit` in the UI spec the route does not exist |
 | `POST /api/backoffice/gegevens/afgeleid` | data manager or admin | What the server would look up for the derived fields of a row: `{tabel, velden}` gives `afgeleid` and `cel_namen` ([Values from other records](#values-from-other-records)). Records nothing. Without `edit` in the UI spec the route does not exist |
 | `GET /api/backoffice/vervolg` | reader | Every grant and how far the acts after it are (see [After a grant](#after-a-grant)), and whom it is for: the login field (`aanvrager`) and, where the UI spec fills a field from the name of the login, that name as the application recorded it (`naam`, else null) |
 | `POST /api/backoffice/toezendingen` | handler | A copy of the executor's decision `besluit` to the cell it concerns |
@@ -360,6 +360,41 @@ A row of such a table is often a link between two things that other records say 
 Each looked-up cell names the record its value comes from, so a value stays traceable to the cell that recorded it: a row carries per such column `opgezocht.<column>` with `cel`, `wat` (the fact), `stuk` (the record's id) and `op` (the day it was recorded), in `GET /api/backoffice/gegevens` and in `GET /api/backoffice/tabellen/{id}`, both with the names of those cells under `cel_namen`. The screens put it under the value ("Uit <cel>, <feit>, <datum>", `gedeeld/OpgezochtCel.vue`) and link it to the record in the chronicle for an account that reads that chronicle; a record of an external party is named without a link. A lookup shows a value of another cell's record to every employee who sees the table, so name only what they may see. `POST /api/backoffice/gegevens/afgeleid` with `{tabel, velden}` gives a data manager, per derived field, the value and record the server would take now (`afgeleid.<field>`: `waarde`, `herkomst`; `null` without a match); the form asks it again whenever a field it is looked up on changes, and shows the result read-only.
 
 The PoC refuses a lookup without `fact`, `match` or `value`, an unknown key in it, a `lookup` in a table whose rows are no records of a fact or on a key of an item, and a `derived` that is also `readonly` or matched on a derived field (`ui_spec/opzoeken.rs`, `ui_spec/gegevensbeheer.rs`). The server does not start (`kern::opzoekingen_zonder_veld`) when the fact is one no article requires, `each` is no list of it, a key of `match` or `value` is no field of it (nor a declared column of its list), a field of `match` is no field of the row, or a field under `readonly` or `derived` is no field of the fact kept. The panel shows a search field above a table of eight rows or more, on the text of a row; the table scrolls within itself as a table from the chronicle does.
+
+### Rows that start as a proposal
+
+A tool of the executor may record a proposal, such as a link it found between a number and a name with the document that shows it. `confirm_from` under `edit` makes the table show those proposals and gives the data manager one button per row that records the fact kept:
+
+```yaml
+- id: KOPPELINGEN
+  role: gegevensbeheerder
+  table:
+    rows: {fact: 'regeling_x#4#koppeling_voorgesteld'}   # the proposals
+    columns: [{name: lijst}, {name: gebied}, {name: lid}, {name: bron_omschrijving, label: Bron}]
+  edit:
+    confirm_from:
+      records: 'regeling_x#4#koppeling_vastgelegd'       # the fact kept
+      fields: {lid: lid, lijst: lijst, gebied: gebied, grond: bron_omschrijving}
+      document: {url: bron_url, label: bron_omschrijving}
+      label: Match
+      latest_per: [lijst, gebied]
+```
+
+| key | what it does |
+|---|---|
+| `records` | The fact the button records: the fact the element keeps (`beheer.feit`). `edit.fact` may repeat it. The table's `rows.fact` is the fact of the proposals |
+| `fields` | `{<field of the fact kept>: <field of the proposal>}`: the values the record takes from the proposal. A field the proposal does not hold stays out |
+| `document` | The fields of the proposal that hold the web address (`url`) and the description (`label`) of the document it rests on. The panel shows it as a link before the role confirms, and only an `http(s)` address is a link. To keep the address in the fact kept as well, name it under `fields` |
+| `label` | What the button says; "Bevestigen" without it |
+| `latest_per` | The key of the fact kept, as without `confirm_from` (it may stand under `edit` instead). A proposal is confirmed once a record of the fact kept holds its values on these keys; every key must be among `fields` |
+
+`POST /api/backoffice/vastleggingen` with `{cel, feit, bevestigt: <id of the proposal>}` confirms, for a data manager or an admin as for any fact kept. The request gives no `velden` and no `verwijst_naar` (`422`): the server takes the values from the proposal, fills the fields under `derived`, and records the fact about the proposal (`refers_to`), so the chronicle shows where the row comes from. It refuses (`422`) an id that is no proposal in the executor's chronicle, a proposal a later one with the same key replaced, one that gives no value for a key, and one that is confirmed already.
+
+A row of `GET /api/backoffice/gegevens` is then the last proposal per key (`stuk`, `op`), with `bevestigd: {stuk, op, door}` (the record that confirmed it, its day and the account that asked) or `null`, and while it is `null` `te_bevestigen: {velden, document: {url, label}}`: what confirming would record. A confirmed row shows what the fact kept holds now, under the columns of the proposal, and carries its fields under `velden`.
+
+Beside confirming, `add: true` adds a row without a proposal and `change: true` changes a confirmed row, both with the form as before, with `readonly` and `derived`; such a row comes after the proposals. Without them the server refuses a row given by hand (`422`). In a table without `confirm_from`, `change: false` takes "Wijzigen" off the rows. `lookup` on a column reads the fields a row shows.
+
+The PoC refuses a `confirm_from` whose `records` is no fact or the fact of the rows, that names another fact or key than `edit`, without `fields`, with a key that is not among `fields`, with a field that is also `derived`, with an empty name, or with an unknown key. The server does not start when the executor records neither fact, a name under `fields` or `document` is no field of its fact, or a record of the fact kept may not refer to another record: a fact without effects does so only in a regelwerk on schema v0.8.17 or later.
 
 ## What the server fills in an application
 

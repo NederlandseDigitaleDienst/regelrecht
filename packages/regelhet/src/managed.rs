@@ -17,9 +17,18 @@
 //! of `edit` stays what the row holds when the row is changed, and a field
 //! under `derived` the server looks up itself in another record when it
 //! records the row.
+//!
+//! The rows of a table may start as proposals (`confirm_from` of `edit`,
+//! [`Bevestigen`]): records of another fact of the executor, which a tool of
+//! its own made. The table then shows per key the last proposal, and the
+//! role confirms one with a button: the server records the fact kept with
+//! the values of the proposal ([`confirm`]), about the proposal, so the
+//! chronicle shows where the row comes from. A proposal is confirmed once a
+//! record of the fact kept holds its key; the row then shows what that
+//! record holds, and names it (`bevestigd`).
 
 use regelrecht_cel::chronicle::{EXECUTOGRAM, Gram};
-use regelrecht_poc_chronolexografie::ui_spec::{Beheertabel, Tabel};
+use regelrecht_poc_chronolexografie::ui_spec::{Beheertabel, Bevestigen, Tabel};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -49,6 +58,54 @@ pub struct Row {
     /// comes from.
     #[serde(rename = "opgezocht", skip_serializing_if = "BTreeMap::is_empty")]
     pub looked_up: BTreeMap<String, Source>,
+    /// In a table of proposals (`confirm_from`): the record of the fact kept
+    /// that confirmed this row, or `null` while nobody did. Absent in any
+    /// other table.
+    #[serde(rename = "bevestigd", skip_serializing_if = "Option::is_none")]
+    pub confirmed: Option<Option<Confirmed>>,
+    /// On a proposal nobody confirmed: what confirming it records.
+    #[serde(rename = "te_bevestigen", skip_serializing_if = "Option::is_none")]
+    pub to_confirm: Option<ToConfirm>,
+}
+
+/// The record that confirmed a proposal: the last record of the fact kept
+/// with its key.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Confirmed {
+    /// The record, by id.
+    #[serde(rename = "stuk")]
+    pub record: String,
+    /// The day it was recorded.
+    #[serde(rename = "op")]
+    pub on: String,
+    /// The account whose request recorded it, where the store kept it.
+    #[serde(rename = "door")]
+    pub by: Option<String>,
+}
+
+/// What confirming a proposal records, as the screen shows it before the
+/// role confirms.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ToConfirm {
+    /// The fields of the fact kept, with the values of the proposal; a
+    /// derived field with what the server looks up now, where a record
+    /// matches.
+    #[serde(rename = "velden")]
+    pub fields: Map<String, Value>,
+    /// The document the proposal rests on, where the UI spec names its
+    /// fields and the proposal holds one of them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub document: Option<DocumentRef>,
+}
+
+/// A document a proposal rests on.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DocumentRef {
+    /// Its web address, when the proposal holds an `http(s)` one: nothing
+    /// else is a link on a screen.
+    pub url: Option<String>,
+    /// Its description, or else its address as text.
+    pub label: Option<String>,
 }
 
 /// A table of the executor's data as the panel Gegevens shows it.
@@ -83,6 +140,127 @@ fn key_of(spec: &Beheertabel, fields: &Map<String, Value>) -> Vec<Value> {
         .collect()
 }
 
+/// The fields of a gram as a JSON object.
+fn fields_of(gram: &Gram) -> Map<String, Value> {
+    gram.fields.clone().into_iter().collect()
+}
+
+/// The fields of the fact kept that a proposal with `proposal` gives
+/// (`fields` of `confirm_from`); a field the proposal does not hold stays out.
+fn mapped(confirm: &Bevestigen, proposal: &Map<String, Value>) -> Map<String, Value> {
+    confirm
+        .velden
+        .iter()
+        .filter_map(|(kept, from)| {
+            let v = proposal.get(from).filter(|v| !v.is_null())?;
+            Some((kept.clone(), v.clone()))
+        })
+        .collect()
+}
+
+/// The last record of the fact kept by `spec` with `key`, in `chronicle`.
+fn held<'a>(spec: &Beheertabel, key: &[Value], chronicle: &'a [Gram]) -> Option<&'a Gram> {
+    chronicle
+        .iter()
+        .filter(|g| records(g, &spec.feit))
+        .rfind(|g| key_of(spec, &fields_of(g)) == key)
+}
+
+/// A key in words, for a refusal: `lijst = "A", gebied = "Noord"`.
+fn key_words(spec: &Beheertabel, key: &[Value]) -> String {
+    spec.sleutels
+        .iter()
+        .zip(key)
+        .map(|(k, v)| format!("{k} = {v}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The fields the executor records when the role confirms the proposal
+/// `proposal`, a record of `chronicle`, the executor's own (`confirm_from`
+/// of `spec`): the values of the proposal, and nothing of the request.
+/// [`prepare`] fills the derived fields after it.
+///
+/// # Errors
+///
+/// In words: `spec` confirms no proposals; `proposal` is no proposal in the
+/// chronicle; a later proposal of the same key replaced it; it gives no value
+/// for a key; or a record of the fact kept holds its key already.
+pub fn confirm(
+    spec: &Beheertabel,
+    proposal: &str,
+    chronicle: &[Gram],
+) -> Result<Map<String, Value>, String> {
+    let Some(confirm) = &spec.bevestigen else {
+        return Err(format!(
+            "'{}' is not recorded by confirming a proposal (`confirm_from`)",
+            spec.feit
+        ));
+    };
+    let proposals = || chronicle.iter().filter(|g| records(g, &confirm.voorstel));
+    let Some(gram) = proposals().find(|g| g.id == proposal) else {
+        return Err(format!(
+            "'{proposal}' is no proposal ('{}') in the chronicle of the executor",
+            confirm.voorstel
+        ));
+    };
+    let fields = mapped(confirm, &fields_of(gram));
+    let key = key_of(spec, &fields);
+    if let Some(i) = key.iter().position(Value::is_null) {
+        return Err(format!(
+            "the proposal '{proposal}' gives no '{}', a key of the row (`latest_per`)",
+            spec.sleutels[i]
+        ));
+    }
+    let last = proposals().rfind(|g| key_of(spec, &mapped(confirm, &fields_of(g))) == key);
+    if let Some(later) = last.filter(|g| g.id != proposal) {
+        return Err(format!(
+            "the proposal '{proposal}' was replaced by a later one with the same key ('{}')",
+            later.id
+        ));
+    }
+    if let Some(held) = held(spec, &key, chronicle) {
+        return Err(format!(
+            "the proposal '{proposal}' is confirmed already: '{}' holds {}",
+            held.id,
+            key_words(spec, &key)
+        ));
+    }
+    Ok(fields)
+}
+
+/// Whether the role may record a row of `spec` with `fields` without a
+/// proposal, in a table whose rows start as proposals: a new row only with
+/// `add`, a change of a row only with `change`. Any other table lets it, as
+/// the screen offers it.
+///
+/// # Errors
+///
+/// In words, when the UI spec leaves that to confirming.
+pub fn unconfirmed(
+    spec: &Beheertabel,
+    fields: &Map<String, Value>,
+    chronicle: &[Gram],
+) -> Result<(), String> {
+    if spec.bevestigen.is_none() {
+        return Ok(());
+    }
+    let key = key_of(spec, fields);
+    match held(spec, &key, chronicle) {
+        Some(_) if spec.wijzigen => Ok(()),
+        None if spec.toevoegen => Ok(()),
+        Some(_) => Err(format!(
+            "a row of '{}' is not changed (`change`): it holds what its proposal said",
+            spec.tabel
+        )),
+        None => Err(format!(
+            "a row of '{}' is recorded by confirming a proposal (`bevestigt`), not by \
+             giving its fields (`add`)",
+            spec.tabel
+        )),
+    }
+}
+
 /// The fields the executor records for a row of `spec` when the role gives
 /// `fields`, on `chronicles` (every cell's records) with `chronicle` the
 /// executor's own: what was given, with each field under `derived` as the
@@ -101,11 +279,7 @@ pub fn prepare(
     chronicles: &[Vec<Gram>],
 ) -> Result<Map<String, Value>, String> {
     let key = key_of(spec, fields);
-    let held = chronicle
-        .iter()
-        .filter(|g| records(g, &spec.feit))
-        .rfind(|g| key_of(spec, &g.fields.clone().into_iter().collect()) == key);
-    if let Some(held) = held {
+    if let Some(held) = held(spec, &key, chronicle) {
         let null = Value::Null;
         let changed = spec
             .alleen_lezen
@@ -154,36 +328,66 @@ pub fn prepare(
 
 /// The current state of `spec`, shown as `table`, in `chronicle`, the
 /// executor's records in the order it made them. `chronicles` are every
-/// cell's records, which the columns with `lookup` read.
+/// cell's records, which the columns with `lookup` read. `by` names the
+/// account that recorded a record of the executor, where the store kept it.
 pub fn current(
     spec: &Beheertabel,
     table: &Tabel,
     chronicle: &[Gram],
     chronicles: &[Vec<Gram>],
+    by: &dyn Fn(&str) -> Option<String>,
 ) -> Managed {
+    let mut rows = kept(spec, chronicle);
+    if let Some(confirm) = &spec.bevestigen {
+        rows = proposed(spec, confirm, rows, chronicle, chronicles, by);
+    }
+    let lookups = Lookups::of(table, chronicles);
+    let rows = rows
+        .into_iter()
+        .map(|(_, mut row)| {
+            // What the row shows: its own fields, or for a proposal those of
+            // the proposal under what the fact kept holds now.
+            let shown = std::mem::take(&mut row.values);
+            row.values = if table.kolommen.is_empty() {
+                shown.clone()
+            } else {
+                table
+                    .kolommen
+                    .iter()
+                    .map(|k| {
+                        let v = shown.get(&k.name).cloned().unwrap_or(Value::Null);
+                        (k.name.clone(), v)
+                    })
+                    .collect()
+            };
+            row.looked_up = lookups.fill(&shown, &mut row.values);
+            row
+        })
+        .collect();
+    Managed {
+        spec: spec.clone(),
+        table: table.clone(),
+        rows,
+    }
+}
+
+/// Per key of `spec` the last record of the fact kept in `chronicle`, in the
+/// order the keys first came in. `values` holds every field until
+/// [`current`] keeps to the columns.
+fn kept(spec: &Beheertabel, chronicle: &[Gram]) -> Vec<(Vec<Value>, Row)> {
     let mut rows: Vec<(Vec<Value>, Row)> = Vec::new();
     for g in chronicle.iter().filter(|g| records(g, &spec.feit)) {
-        let fields: Map<String, Value> = g.fields.clone().into_iter().collect();
+        let fields = fields_of(g);
         let key = key_of(spec, &fields);
-        let values = if table.kolommen.is_empty() {
-            fields.clone()
-        } else {
-            table
-                .kolommen
-                .iter()
-                .map(|k| {
-                    let v = fields.get(&k.name).cloned().unwrap_or(Value::Null);
-                    (k.name.clone(), v)
-                })
-                .collect()
-        };
         let mut row = Row {
-            values,
+            values: fields.clone(),
             fields,
             record: g.id.clone(),
             on: g.recorded_on.to_string(),
             earlier: 0,
             looked_up: BTreeMap::new(),
+            confirmed: None,
+            to_confirm: None,
         };
         match rows.iter_mut().find(|(k, _)| *k == key) {
             Some((_, held)) => {
@@ -193,19 +397,106 @@ pub fn current(
             None => rows.push((key, row)),
         }
     }
-    let lookups = Lookups::of(table, chronicles);
-    let rows = rows
-        .into_iter()
-        .map(|(_, mut row)| {
-            row.looked_up = lookups.fill(&row.fields, &mut row.values);
-            row
-        })
-        .collect();
-    Managed {
-        spec: spec.clone(),
-        table: table.clone(),
-        rows,
+    rows
+}
+
+/// The rows of a table of proposals (`confirm`): per key the last proposal
+/// in `chronicle`, in the order the keys first came in, each with the record
+/// of the fact kept that confirmed it (`kept`) or with what confirming would
+/// record; then the rows kept that no proposal names, such as one added by
+/// hand. A confirmed row shows the proposal's fields with, under the names
+/// of the proposal, what the fact kept holds now.
+fn proposed(
+    spec: &Beheertabel,
+    confirm: &Bevestigen,
+    mut kept: Vec<(Vec<Value>, Row)>,
+    chronicle: &[Gram],
+    chronicles: &[Vec<Gram>],
+    by: &dyn Fn(&str) -> Option<String>,
+) -> Vec<(Vec<Value>, Row)> {
+    // The fields of a record kept, under the names the proposal gives them.
+    let as_proposed = |fields: &Map<String, Value>| -> Map<String, Value> {
+        confirm
+            .velden
+            .iter()
+            .filter_map(|(kept, from)| Some((from.clone(), fields.get(kept)?.clone())))
+            .collect()
+    };
+    let confirmed = |row: &Row| Confirmed {
+        record: row.record.clone(),
+        on: row.on.clone(),
+        by: by(&row.record),
+    };
+    let mut rows: Vec<(Vec<Value>, Row)> = Vec::new();
+    for g in chronicle.iter().filter(|g| records(g, &confirm.voorstel)) {
+        let proposal = fields_of(g);
+        let mut to_record = mapped(confirm, &proposal);
+        let key = key_of(spec, &to_record);
+        let held = kept.iter().position(|(k, _)| *k == key);
+        let row = match held.map(|i| &kept[i].1) {
+            Some(held) => {
+                let mut values = proposal;
+                values.extend(as_proposed(&held.fields));
+                Row {
+                    values,
+                    fields: held.fields.clone(),
+                    record: g.id.clone(),
+                    on: g.recorded_on.to_string(),
+                    earlier: held.earlier,
+                    looked_up: BTreeMap::new(),
+                    confirmed: Some(Some(confirmed(held))),
+                    to_confirm: None,
+                }
+            }
+            None => {
+                for (field, lookup) in &spec.afgeleid {
+                    if let Some(found) = crate::table::look_up(lookup, &to_record, chronicles) {
+                        to_record.insert(field.clone(), found.value);
+                    }
+                }
+                let text = |field: &str| match proposal.get(field) {
+                    Some(Value::String(s)) if !s.trim().is_empty() => Some(s.trim().to_string()),
+                    _ => None,
+                };
+                let document = confirm.document.as_ref().and_then(|d| {
+                    let address = text(&d.url);
+                    let web = |a: &String| a.starts_with("https://") || a.starts_with("http://");
+                    let label = d
+                        .label
+                        .as_deref()
+                        .and_then(text)
+                        .or_else(|| address.clone());
+                    let url = address.filter(web);
+                    (url.is_some() || label.is_some()).then_some(DocumentRef { url, label })
+                });
+                Row {
+                    values: proposal,
+                    fields: Map::new(),
+                    record: g.id.clone(),
+                    on: g.recorded_on.to_string(),
+                    earlier: 0,
+                    looked_up: BTreeMap::new(),
+                    confirmed: Some(None),
+                    to_confirm: Some(ToConfirm {
+                        fields: to_record,
+                        document,
+                    }),
+                }
+            }
+        };
+        match rows.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, earlier)) => *earlier = row,
+            None => rows.push((key, row)),
+        }
     }
+    // What is kept without a proposal, after the proposals.
+    kept.retain(|(key, _)| !rows.iter().any(|(k, _)| k == key));
+    for (key, mut row) in kept {
+        row.values.extend(as_proposed(&row.fields));
+        row.confirmed = Some(Some(confirmed(&row)));
+        rows.push((key, row));
+    }
+    rows
 }
 
 #[cfg(test)]
@@ -248,6 +539,8 @@ mod tests {
             grondslag: vec!["regeling_x#3".into()],
             alleen_lezen: Vec::new(),
             afgeleid: BTreeMap::new(),
+            wijzigen: true,
+            bevestigen: None,
         }
     }
 
@@ -306,7 +599,13 @@ mod tests {
                 json!({"lidnummer": 1, "naam": "Anna B."}),
             ),
         ];
-        let m = current(&spec(&["lidnummer"]), &table(&["naam"]), &chronicle, &[]);
+        let m = current(
+            &spec(&["lidnummer"]),
+            &table(&["naam"]),
+            &chronicle,
+            &[],
+            &|_| None,
+        );
         assert_eq!(m.rows.len(), 2);
         assert_eq!(m.rows[0].record, "r3", "the change, where the row stood");
         assert_eq!(m.rows[0].on, "2026-01-05");
@@ -343,7 +642,13 @@ mod tests {
             ),
             gram("r4", FEIT, "2026-01-03", json!({"wijk": "Noord", "n": 4})),
         ];
-        let m = current(&spec(&["jaar", "wijk"]), &table(&[]), &chronicle, &[]);
+        let m = current(
+            &spec(&["jaar", "wijk"]),
+            &table(&[]),
+            &chronicle,
+            &[],
+            &|_| None,
+        );
         let ids: Vec<&str> = m.rows.iter().map(|r| r.record.as_str()).collect();
         assert_eq!(ids, ["r3", "r2", "r4"]);
         // Without columns a row shows every field.
@@ -404,7 +709,7 @@ mod tests {
         let mut t = table(&["lidnummer", "rol", "naam_register"]);
         t.kolommen[2].lookup = Some(name_lookup());
         let chronicles = vec![own.to_vec(), theirs];
-        let m = current(&spec(&["lidnummer"]), &t, &own, &chronicles);
+        let m = current(&spec(&["lidnummer"]), &t, &own, &chronicles, &|_| None);
         assert_eq!(
             json!(m.rows[0].values),
             json!({"lidnummer": 1, "rol": "bestuur", "naam_register": "Anna Voorbeeld-Jansen"})
@@ -495,10 +800,180 @@ mod tests {
         assert!(e.contains("holds no 'naam'"), "{e}");
     }
 
+    const VOORSTEL: &str = "regeling_x#4#koppeling_voorgesteld";
+    const KOPPELING: &str = "regeling_x#4#koppeling_vastgelegd";
+
+    /// A table of proposed links between a list and a member, keyed on the list.
+    fn links() -> (Beheertabel, Tabel) {
+        let mut s = spec(&["lijst"]);
+        s.feit = KOPPELING.into();
+        s.toevoegen = false;
+        s.wijzigen = false;
+        s.bevestigen = Some(Bevestigen {
+            voorstel: VOORSTEL.into(),
+            velden: BTreeMap::from([
+                ("lijst".to_string(), "lijst".to_string()),
+                ("lid".to_string(), "lid".to_string()),
+                ("grond".to_string(), "bron_omschrijving".to_string()),
+            ]),
+            document: Some(regelrecht_poc_chronolexografie::ui_spec::Document {
+                url: "bron_url".into(),
+                label: Some("bron_omschrijving".into()),
+            }),
+            knop: "Match".into(),
+        });
+        let mut t = table(&["lijst", "lid", "bron_omschrijving"]);
+        t.feit = Some(VOORSTEL.into());
+        (s, t)
+    }
+
+    fn proposal(id: &str, lijst: &str, lid: i64, url: &str) -> Gram {
+        gram(
+            id,
+            VOORSTEL,
+            "2026-03-01",
+            json!({"lijst": lijst, "lid": lid, "bron_url": url, "bron_omschrijving": "Besluit van 1 maart", "score": 9}),
+        )
+    }
+
+    #[test]
+    fn a_proposal_shows_what_confirming_records_and_then_the_record_that_confirmed_it() {
+        let (s, t) = links();
+        let mut own = vec![
+            proposal("v1", "A", 1, "https://voorbeeld.example/besluit-1"),
+            proposal("v2", "B", 2, "javascript:alert(1)"),
+        ];
+        let m = current(&s, &t, &own, &[], &|_| None);
+        assert_eq!(m.rows.len(), 2);
+        let row = json!(m.rows[0]);
+        assert_eq!(row["stuk"], "v1");
+        assert_eq!(row["bevestigd"], Value::Null);
+        assert!(row.as_object().unwrap().contains_key("bevestigd"));
+        assert_eq!(
+            row["te_bevestigen"],
+            json!({
+                "velden": {"lijst": "A", "lid": 1, "grond": "Besluit van 1 maart"},
+                "document": {"url": "https://voorbeeld.example/besluit-1", "label": "Besluit van 1 maart"},
+            })
+        );
+        assert_eq!(
+            row["waarden"],
+            json!({"lijst": "A", "lid": 1, "bron_omschrijving": "Besluit van 1 maart"})
+        );
+        // Only a web address is a link; anything else a proposal holds there is not.
+        assert_eq!(
+            json!(m.rows[1])["te_bevestigen"]["document"]["url"],
+            Value::Null
+        );
+
+        // Confirmed: the values of the proposal, recorded about it.
+        let fields = confirm(&s, "v1", &own).unwrap();
+        assert_eq!(json!(fields), row["te_bevestigen"]["velden"]);
+        let mut g = gram("k1", KOPPELING, "2026-03-02", json!(fields));
+        g.refers_to = Some("v1".into());
+        own.push(g);
+        let by = |id: &str| (id == "k1").then(|| "gb-1".to_string());
+        let m = current(&s, &t, &own, &[], &by);
+        let row = json!(m.rows[0]);
+        assert_eq!(row["stuk"], "v1", "the row stays the proposal's");
+        assert_eq!(
+            row["bevestigd"],
+            json!({"stuk": "k1", "op": "2026-03-02", "door": "gb-1"})
+        );
+        assert!(row.get("te_bevestigen").is_none());
+        assert_eq!(row["velden"]["grond"], "Besluit van 1 maart");
+        assert_eq!(json!(m.rows[1])["bevestigd"], Value::Null);
+
+        // A change of the row kept shows in the table, under the proposal's names.
+        own.push(gram(
+            "k2",
+            KOPPELING,
+            "2026-03-03",
+            json!({"lijst": "A", "lid": 7, "grond": "Besluit van 3 maart"}),
+        ));
+        // And a row kept that no proposal names comes after the proposals.
+        own.push(gram(
+            "k3",
+            KOPPELING,
+            "2026-03-03",
+            json!({"lijst": "C", "lid": 3}),
+        ));
+        let m = current(&s, &t, &own, &[], &|_| None);
+        assert_eq!(m.rows.len(), 3);
+        assert_eq!(
+            json!(m.rows[0].values),
+            json!({"lijst": "A", "lid": 7, "bron_omschrijving": "Besluit van 3 maart"})
+        );
+        assert_eq!(m.rows[0].earlier, 1);
+        assert_eq!(json!(m.rows[0])["bevestigd"]["stuk"], "k2");
+        assert_eq!(m.rows[2].record, "k3");
+        assert_eq!(json!(m.rows[2])["bevestigd"]["stuk"], "k3");
+        assert_eq!(m.rows[2].values["lid"], json!(3));
+    }
+
+    #[test]
+    fn a_proposal_is_confirmed_once_and_only_the_last_of_its_key() {
+        let (s, _) = links();
+        let mut own = vec![
+            proposal("v1", "A", 1, "https://voorbeeld.example/1"),
+            gram("x1", FEIT, "2026-03-01", json!({"lijst": "A"})),
+            gram("v0", VOORSTEL, "2026-03-01", json!({"lid": 4})),
+        ];
+        // No proposal: an id that does not exist, a record of another fact.
+        for id in ["v9", "x1"] {
+            let e = confirm(&s, id, &own).unwrap_err();
+            assert!(e.contains("is no proposal"), "{e}");
+        }
+        // A proposal without a key.
+        let e = confirm(&s, "v0", &own).unwrap_err();
+        assert!(e.contains("'lijst'"), "{e}");
+        // A later proposal of the same key replaces the one before.
+        own.push(proposal("v2", "A", 2, "https://voorbeeld.example/2"));
+        let e = confirm(&s, "v1", &own).unwrap_err();
+        assert!(e.contains("replaced") && e.contains("v2"), "{e}");
+        let fields = confirm(&s, "v2", &own).unwrap();
+        assert_eq!(fields["lid"], json!(2));
+        // Once confirmed, not again.
+        own.push(gram("k1", KOPPELING, "2026-03-02", json!(fields)));
+        let e = confirm(&s, "v2", &own).unwrap_err();
+        assert!(e.contains("confirmed already") && e.contains("k1"), "{e}");
+        // A table without `confirm_from` confirms nothing.
+        let e = confirm(&spec(&["lijst"]), "v2", &own).unwrap_err();
+        assert!(e.contains("confirm_from"), "{e}");
+    }
+
+    #[test]
+    fn a_row_of_proposals_is_added_or_changed_by_hand_only_where_the_ui_spec_says_so() {
+        let (mut s, _) = links();
+        let own = [gram(
+            "k1",
+            KOPPELING,
+            "2026-03-02",
+            json!({"lijst": "A", "lid": 1}),
+        )];
+        let change = fields(json!({"lijst": "A", "lid": 2}));
+        let new = fields(json!({"lijst": "B", "lid": 2}));
+        assert!(
+            unconfirmed(&s, &change, &own)
+                .unwrap_err()
+                .contains("`change`")
+        );
+        assert!(unconfirmed(&s, &new, &own).unwrap_err().contains("`add`"));
+        s.wijzigen = true;
+        assert!(unconfirmed(&s, &change, &own).is_ok());
+        assert!(unconfirmed(&s, &new, &own).is_err());
+        s.toevoegen = true;
+        assert!(unconfirmed(&s, &new, &own).is_ok());
+        // Any other table records as before.
+        let mut plain = spec(&["lijst"]);
+        plain.toevoegen = false;
+        assert!(unconfirmed(&plain, &new, &own).is_ok());
+    }
+
     #[test]
     fn without_records_there_are_no_rows() {
         assert!(
-            current(&spec(&["lidnummer"]), &table(&[]), &[], &[])
+            current(&spec(&["lidnummer"]), &table(&[]), &[], &[], &|_| None)
                 .rows
                 .is_empty()
         );

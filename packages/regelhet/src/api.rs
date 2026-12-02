@@ -36,7 +36,7 @@
 //! | `GET /api/backoffice/tabellen/{id}` | reader; a submission of the executor | the tables of the UI spec beside it, each row with the records it comes from ([`crate::table`]) |
 //! | `POST /api/backoffice/voorvertoning` | handler; a submission of the executor | what a decision ([`Decide`]) would come to, without why unless `?waarom=true` ([`PreviewQuery`]); records nothing |
 //! | `GET /api/backoffice/verzoeken` | reader | the requests the executor's policy made, and whether an answer came back ([`requests`]) |
-//! | `POST /api/backoffice/vastleggingen` | handler; for the executor; a fact of the executor's data: a data manager or admin instead | a fact the executor records ([`Record`]) |
+//! | `POST /api/backoffice/vastleggingen` | handler; for the executor; a fact of the executor's data: a data manager or admin instead | a fact the executor records ([`Record`]); with `bevestigt`, one of the executor's data that confirms a proposal ([`crate::managed::confirm`]) |
 //! | `GET /api/backoffice/gegevens` | data manager or admin; only with `edit` in the UI spec, absent otherwise | the executor's data as it stands now, per table with `edit` ([`crate::managed`]) |
 //! | `POST /api/backoffice/gegevens/afgeleid` | data manager or admin; only with `edit` in the UI spec, absent otherwise | what the server would look up for the fields under `derived` of a row; records nothing |
 //! | `GET /api/backoffice/vervolg` | reader | every grant and how far the acts after it are ([`grants`]) |

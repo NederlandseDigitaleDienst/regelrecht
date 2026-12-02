@@ -266,7 +266,9 @@ mod opzoeken;
 mod stuktekst;
 mod vorm;
 pub use een_lopend::{EenLopend, NaBesluit};
-pub use gegevensbeheer::{Beheertabel, ROL_GEGEVENSBEHEERDER};
+pub use gegevensbeheer::{
+    Beheertabel, Bevestigen, Document, KNOP_BEVESTIGEN, ROL_GEGEVENSBEHEERDER,
+};
 pub use opzoeken::TableLookup;
 pub use vorm::Veldvorm;
 

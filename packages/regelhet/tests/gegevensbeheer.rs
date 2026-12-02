@@ -506,3 +506,257 @@ async fn a_lookup_the_law_does_not_hold_stops_the_server() {
         assert!(e.contains(why), "{element}: {e}");
     }
 }
+
+/// An element whose rows are proposals: a message forwarded stands in for
+/// what a tool of the executor proposes, and `FACT` is what confirming one
+/// records, keyed on `aanvraag`. `edit` comes beside `confirm_from`.
+fn proposals(edit: &str) -> String {
+    format!(
+        "{{id: VOORSTELLEN, role: gegevensbeheerder, \
+         table: {{rows: {{fact: '{OTHER}'}}, columns: [{{name: bericht}}, {{name: inhoud}}]}}, \
+         edit: {{confirm_from: {{records: '{FACT}', \
+           fields: {{bsn_aanvrager: bsn_aanvrager, aanvraag: bericht, ontbrekende_gegevens: inhoud}}, \
+           document: {{url: hash, label: berichtsoort}}, label: Match, latest_per: [aanvraag]}}, \
+           derived: {{aanvullen_uiterlijk: {{{LOOKUP}, value: datum_onderzoek}}}}{edit}}}}}"
+    )
+}
+
+/// The case under `root` with `element`, and the regelwerk of `FACT` on the
+/// schema from which any fact may refer to a record (v0.8.17): the record
+/// that confirms a proposal is about that proposal.
+fn case_that_refers(root: &std::path::Path, element: &str) -> std::path::PathBuf {
+    let manifest = case_with_element(root, element);
+    let law = walk(root)
+        .into_iter()
+        .find(|p| {
+            p.to_string_lossy()
+                .contains("/beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal/")
+        })
+        .expect("the regelwerk of the fact");
+    let text = std::fs::read_to_string(&law).unwrap();
+    assert!(text.contains("v0.8.9"), "the fixture moved on; drop this");
+    std::fs::write(
+        &law,
+        text.replacen(
+            "schema-v0.8.9/schema/v0.8.9",
+            "schema-v0.8.17/schema/v0.8.17",
+            1,
+        ),
+    )
+    .unwrap();
+    manifest
+}
+
+/// Every file under `dir`.
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(walk(&path));
+        } else {
+            out.push(path);
+        }
+    }
+    out
+}
+
+/// A handler records a proposal about `bsn`, with `url` as its document.
+async fn propose(app: &Router, bsn: &str, key: &str, url: &str) -> Value {
+    let handler = employee(app, "bh-1", "regelhet-behandelaar").await;
+    let (status, record) = handler
+        .post(
+            RECORD,
+            json!({"cel": GEMEENTE, "feit": OTHER, "velden": {
+                "bsn_aanvrager": bsn, "bericht": key, "berichtsoort": "Besluit van 1 maart",
+                "inhoud": "Een pasfoto.", "hash": url,
+            }}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{record}");
+    record
+}
+
+fn confirming(proposal: &Value) -> Value {
+    json!({"cel": GEMEENTE, "feit": FACT, "bevestigt": proposal["id"]})
+}
+
+#[tokio::test]
+async fn a_data_manager_confirms_a_proposal_and_the_record_names_where_it_comes_from() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = server_on(&case_that_refers(dir.path(), &proposals(""))).await;
+    let manager = employee(&app, "gb-1", DATA_MANAGER).await;
+    ggd_records(&app, ANNA, "2026-10-16").await;
+    let first = propose(&app, ANNA, "A-1", "https://voorbeeld.example/besluit-1").await;
+
+    // The panel: the proposal, not confirmed, with what confirming records.
+    let (status, data) = manager.get(ROUTE).await;
+    assert_eq!(status, StatusCode::OK, "{data}");
+    let table = &data["gegevens"][0];
+    assert_eq!(table["beheer"]["feit"], json!(FACT));
+    assert_eq!(table["beheer"]["bevestigen"]["voorstel"], json!(OTHER));
+    assert_eq!(table["beheer"]["bevestigen"]["knop"], json!("Match"));
+    assert_eq!(table["beheer"]["wijzigen"], json!(false));
+    let row = &table["rijen"][0];
+    assert_eq!(row["stuk"], first["id"]);
+    assert_eq!(row["bevestigd"], Value::Null);
+    assert_eq!(
+        row["te_bevestigen"],
+        json!({
+            "velden": {
+                "bsn_aanvrager": ANNA, "aanvraag": "A-1", "ontbrekende_gegevens": "Een pasfoto.",
+                "aanvullen_uiterlijk": "2026-10-16",
+            },
+            "document": {"url": "https://voorbeeld.example/besluit-1", "label": "Besluit van 1 maart"},
+        })
+    );
+
+    // Only who keeps the data confirms; the request gives no values of its own.
+    let handler = employee(&app, "bh-1", "regelhet-behandelaar").await;
+    assert_eq!(
+        handler.post(RECORD, confirming(&first)).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let before = head(&app).await;
+    let mut with_fields = confirming(&first);
+    with_fields["velden"] = json!({"ontbrekende_gegevens": "Iets anders."});
+    let mut about = confirming(&first);
+    about["verwijst_naar"] = first["id"].clone();
+    // A proposal that does not exist, and a fact that is not kept by confirming.
+    let missing = json!({"cel": GEMEENTE, "feit": FACT, "bevestigt": "bestaat-niet"});
+    for body in [with_fields, missing] {
+        let (status, answer) = manager.post(RECORD, body.clone()).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}: {answer}");
+    }
+    assert_eq!(manager.post(RECORD, about).await.0, StatusCode::FORBIDDEN);
+    // Without `add` no row comes in by hand.
+    let (status, answer) = manager.post(RECORD, row_of(ANNA, "A-9", json!({}))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
+    assert_eq!(head(&app).await, before, "nothing was recorded");
+
+    // Confirm: the values of the proposal, the derived field, about the proposal.
+    set_clock(&app, "2026-10-20").await;
+    let (status, record) = manager.post(RECORD, confirming(&first)).await;
+    assert_eq!(status, StatusCode::OK, "{record}");
+    assert_eq!(record["refers_to"], first["id"]);
+    assert_eq!(
+        record["fields"],
+        json!({
+            "bsn_aanvrager": ANNA, "aanvraag": "A-1", "ontbrekende_gegevens": "Een pasfoto.",
+            "aanvullen_uiterlijk": "2026-10-16",
+        })
+    );
+    // The chronicle holds it, with the proposal it refers to.
+    let (_, chronicle) = manager
+        .get(&format!("/api/backoffice/cellen/{GEMEENTE}/kroniek"))
+        .await;
+    let kept = chronicle["grammen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["id"] == record["id"])
+        .expect("the record in the chronicle");
+    assert_eq!(kept["refers_to"], first["id"]);
+
+    // The row is confirmed: by which record, when and by whom.
+    let (_, data) = manager.get(ROUTE).await;
+    let row = &data["gegevens"][0]["rijen"][0];
+    assert_eq!(row["stuk"], first["id"]);
+    assert_eq!(
+        row["bevestigd"],
+        json!({"stuk": record["id"], "op": "2026-10-20", "door": "gb-1"})
+    );
+    assert!(row.get("te_bevestigen").is_none(), "{row}");
+
+    // Not a second time, and without `change` not by hand either.
+    let (status, answer) = manager.post(RECORD, confirming(&first)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
+    assert!(answer.to_string().contains("confirmed already"), "{answer}");
+    let (status, _) = manager.post(RECORD, row_of(ANNA, "A-1", json!({}))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn beside_confirming_a_row_is_changed_and_added_where_the_ui_spec_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let edit = ", change: true, add: true, readonly: [bsn_aanvrager]";
+    let app = server_on(&case_that_refers(dir.path(), &proposals(edit))).await;
+    let manager = employee(&app, "gb-1", DATA_MANAGER).await;
+    ggd_records(&app, ANNA, "2026-10-16").await;
+    let first = propose(&app, ANNA, "A-1", "geen webadres").await;
+    let (_, data) = manager.get(ROUTE).await;
+    assert_eq!(data["gegevens"][0]["beheer"].get("wijzigen"), None);
+    // What is no web address is no link.
+    let document = &data["gegevens"][0]["rijen"][0]["te_bevestigen"]["document"];
+    assert_eq!(document["url"], Value::Null);
+    assert_eq!(document["label"], json!("Besluit van 1 maart"));
+
+    let (status, _) = manager.post(RECORD, confirming(&first)).await;
+    assert_eq!(status, StatusCode::OK);
+    // A change of the confirmed row; the table shows it under the proposal's column.
+    let mut change = row_of(ANNA, "A-1", json!({}));
+    change["velden"]["ontbrekende_gegevens"] = json!("Een recente pasfoto.");
+    let (status, changed) = manager.post(RECORD, change).await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    // The field it keeps stays.
+    let (status, _) = manager.post(RECORD, row_of(BRAM, "A-1", json!({}))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    // A row without a proposal.
+    let (status, added) = manager.post(RECORD, row_of(ANNA, "A-2", json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+
+    let (_, data) = manager.get(ROUTE).await;
+    let rows = data["gegevens"][0]["rijen"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{data}");
+    assert_eq!(rows[0]["waarden"]["inhoud"], json!("Een recente pasfoto."));
+    assert_eq!(rows[0]["bevestigd"]["stuk"], changed["id"]);
+    assert_eq!(rows[0]["eerder"], json!(1));
+    assert_eq!(rows[1]["stuk"], added["id"]);
+    assert_eq!(rows[1]["waarden"]["bericht"], json!("A-2"));
+}
+
+#[tokio::test]
+async fn a_confirm_from_that_does_not_fit_the_law_stops_the_server() {
+    let refused = [
+        // A field of the fact kept, a field of the proposal, a document field, that is none.
+        (
+            "aanvraag: bericht, lidnummer: inhoud",
+            "hash",
+            FACT,
+            "lidnummer",
+        ),
+        (
+            "aanvraag: bericht, ontbrekende_gegevens: tekst",
+            "hash",
+            FACT,
+            "tekst",
+        ),
+        ("aanvraag: bericht", "bron_url", FACT, "bron_url"),
+        // A fact the executor does not record.
+        ("aanvraag: bericht", "hash", ADVICE, "does not record"),
+    ];
+    // A fact kept whose regelwerk lets no such record refer to its proposal.
+    let old = [("aanvraag: bericht", "hash", FACT, "v0.8.17", false)];
+    let refused = refused.map(|(a, b, c, d)| (a, b, c, d, true));
+    for (fields, url, records, names, refers) in refused.into_iter().chain(old) {
+        let dir = tempfile::tempdir().unwrap();
+        let element = format!(
+            "{{id: VOORSTELLEN, role: gegevensbeheerder, table: {{rows: {{fact: '{OTHER}'}}}}, \
+             edit: {{confirm_from: {{records: '{records}', fields: {{{fields}}}, \
+             document: {{url: {url}}}, latest_per: [aanvraag]}}}}}}"
+        );
+        let mut config = config(regelrecht_regelhet::config::Mode::Test);
+        config.manifest = if refers {
+            case_that_refers(dir.path(), &element)
+        } else {
+            case_with_element(dir.path(), &element)
+        };
+        let e = regelrecht_regelhet::app::build_with(
+            &config,
+            regelrecht_regelhet::login::Login::TestLogin,
+        )
+        .await
+        .expect_err("the server does not start");
+        assert!(e.to_string().contains(names), "{fields}: {e}");
+    }
+}

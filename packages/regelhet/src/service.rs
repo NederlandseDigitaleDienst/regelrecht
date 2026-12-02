@@ -166,7 +166,10 @@ pub struct Decide {
 /// about the record `verwijst_naar` if given (`kern::vastleggen_verwijzend`).
 /// With `verzoek`, the fact answers the request whose receipt in the
 /// chronicle of `cel` that id names (`verzoek::beantwoorden`): the fields the
-/// answer shares with the request come from the request.
+/// answer shares with the request come from the request. With `bevestigt`,
+/// the fact confirms the proposal that id names in the executor's chronicle
+/// (`confirm_from` of the UI spec, [`crate::managed::confirm`]): its fields
+/// come from the proposal, and the request gives none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Record {
@@ -180,6 +183,8 @@ pub struct Record {
     pub refers_to: Option<String>,
     #[serde(default, rename = "verzoek", skip_serializing_if = "Option::is_none")]
     pub request: Option<String>,
+    #[serde(default, rename = "bevestigt", skip_serializing_if = "Option::is_none")]
+    pub confirms: Option<String>,
 }
 
 /// The cell that holds the decision `besluit` sends a copy of it to the cell
@@ -416,6 +421,7 @@ impl Step {
                 fields,
                 refers_to: None,
                 request: Some(request),
+                confirms: None,
             }) => {
                 let gram = verzoek::beantwoorden(corpus, cellen, cell, request, fact, fields, on)?;
                 to_value(&gram).map(Applied::only)
@@ -423,10 +429,20 @@ impl Step {
             Self::Record(Record {
                 request: Some(_), ..
             }) => Err(regelrecht_cel::Error::Refused(
-                "a fact answers a request (`verzoek`) or refers to a record (`verwijst_naar`), \
-                 not both"
+                "a fact answers a request (`verzoek`), refers to a record (`verwijst_naar`) or \
+                 confirms a proposal (`bevestigt`), not two of them"
                     .into(),
             )),
+            Self::Record(r)
+                if r.confirms.is_some() && (r.refers_to.is_some() || !r.fields.is_empty()) =>
+            {
+                Err(regelrecht_cel::Error::Refused(
+                    "a fact that confirms a proposal (`bevestigt`) takes its fields from the \
+                     proposal and refers to it; the request gives neither `velden` nor \
+                     `verwijst_naar`"
+                        .into(),
+                ))
+            }
             Self::Record(r) => {
                 // An open request this fact would answer is answered from the
                 // request, so the answer cannot miss the request it belongs to.
@@ -455,18 +471,35 @@ impl Step {
                     )));
                 }
                 let mut fields = r.fields.clone();
+                let mut refers_to = r.refers_to.clone();
                 // A row of the executor's data: what the role may not change
                 // stays, and what the UI spec derives is looked up here, on
                 // the chronicles the step runs on ([`crate::managed::prepare`]).
+                // A row that confirms a proposal takes its fields from that
+                // proposal and is recorded about it ([`crate::managed::confirm`]).
                 let kept = corpus
                     .ui_spec
                     .gegevensbeheer
                     .iter()
-                    .find(|b| b.feit == r.fact && r.cell == corpus.casus.cel)
-                    .filter(|b| !b.alleen_lezen.is_empty() || !b.afgeleid.is_empty());
+                    .find(|b| b.feit == r.fact && r.cell == corpus.casus.cel);
+                if r.confirms.is_some() && kept.is_none() {
+                    return Err(regelrecht_cel::Error::Refused(format!(
+                        "'{}' is not recorded by confirming a proposal (`confirm_from`)",
+                        r.fact
+                    )));
+                }
                 if let Some(spec) = kept {
                     let chronicles = cellen.kronieken();
                     let own = chronicles.first().map_or(&[][..], Vec::as_slice);
+                    match &r.confirms {
+                        Some(proposal) => {
+                            fields = crate::managed::confirm(spec, proposal, own)
+                                .map_err(regelrecht_cel::Error::Refused)?;
+                            refers_to = Some(proposal.clone());
+                        }
+                        None => crate::managed::unconfirmed(spec, &fields, own)
+                            .map_err(regelrecht_cel::Error::Refused)?,
+                    }
                     fields = crate::managed::prepare(spec, &fields, own, &chronicles)
                         .map_err(regelrecht_cel::Error::Refused)?;
                 }
@@ -477,7 +510,7 @@ impl Step {
                     &r.cell,
                     &r.fact,
                     &fields,
-                    r.refers_to.as_deref(),
+                    refers_to.as_deref(),
                     on,
                 )?;
                 to_value(&gram).map(Applied::only)
@@ -1985,7 +2018,21 @@ impl Service {
     ///
     /// When the store fails.
     pub async fn managed_tables(&self) -> Result<Vec<crate::managed::Managed>, ServiceError> {
-        let chronicles = self.chronicles().await?;
+        let read = self.read().await?;
+        // Who recorded what, as the store kept it; not what the server
+        // recorded itself by an article of the policy.
+        let by: BTreeMap<String, String> = read
+            .chronicles
+            .iter()
+            .flat_map(|c| &c.grams)
+            .filter(|g| g.recorded_via != Some(Channel::Policy))
+            .filter_map(|g| Some((g.gram.id.clone(), g.recorded_by.clone()?)))
+            .collect();
+        let chronicles: Vec<Vec<Gram>> = read
+            .chronicles
+            .into_iter()
+            .map(StoredChronicle::into_grams)
+            .collect();
         let own = self.own(&chronicles);
         let spec = &self.corpus.ui_spec;
         Ok(spec
@@ -1993,7 +2040,9 @@ impl Service {
             .iter()
             .filter_map(|b| {
                 let table = spec.tabellen.iter().find(|t| t.naam == b.tabel)?;
-                Some(crate::managed::current(b, table, own, &chronicles))
+                Some(crate::managed::current(b, table, own, &chronicles, &|id| {
+                    by.get(id).cloned()
+                }))
             })
             .collect())
     }
@@ -2509,6 +2558,54 @@ fn managed_fields(corpus: &Corpus, on: NaiveDate) -> Result<(), ServiceError> {
                 b.tabel, b.feit
             )));
         }
+        let Some(confirm) = &b.bevestigen else {
+            continue;
+        };
+        if let Some(field) = unknown(confirm.velden.keys().collect()) {
+            return Err(ServiceError::ManagedData(format!(
+                "'{}' takes '{field}' from the proposal (`confirm_from.fields`), which is no \
+                 field of '{}'",
+                b.tabel, b.feit
+            )));
+        }
+        // The record that confirms is about its proposal (`refers_to`),
+        // which the law of the fact kept must allow.
+        if !regelrecht_cel::cell::fact_may_refer(service, &b.feit, on)? {
+            return Err(ServiceError::ManagedData(format!(
+                "'{}' confirms proposals into '{}', whose record refers to the proposal \
+                 (`refers_to`); a fact without effects does so only in a regelwerk on schema \
+                 v0.8.17 or later",
+                b.tabel, b.feit
+            )));
+        }
+        // The proposals are records of the executor too: a tool of its own
+        // made them.
+        let proposed = regelrecht_cel::shape::fact_fields(
+            service,
+            &confirm.voorstel,
+            on,
+            Some(cellen.eigen.authority()),
+        )
+        .map_err(|e| {
+            ServiceError::ManagedData(format!(
+                "the executor does not record the proposals '{}' ('{}'): {e}",
+                confirm.voorstel, b.tabel
+            ))
+        })?;
+        let from = confirm.velden.values();
+        let document = confirm
+            .document
+            .iter()
+            .flat_map(|d| [Some(&d.url), d.label.as_ref()]);
+        if let Some(field) = from
+            .chain(document.flatten())
+            .find(|n| !proposed.iter().any(|f| &f.name == *n))
+        {
+            return Err(ServiceError::ManagedData(format!(
+                "'{}' reads '{field}' of a proposal (`confirm_from`), which is no field of '{}'",
+                b.tabel, confirm.voorstel
+            )));
+        }
     }
     Ok(())
 }
@@ -2929,6 +3026,7 @@ pub(crate) mod tests {
             .unwrap(),
             refers_to: None,
             request: Some(received.id),
+            confirms: None,
         });
         ggd.store
             .set_test_day("2026-10-16".parse().unwrap())
