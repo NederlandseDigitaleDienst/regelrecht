@@ -12,9 +12,9 @@ use regelrecht_poc_chronolexografie::verzoek;
 use serde_json::Value;
 
 use crate::external;
-use crate::store::{Actor, IdempotencyKey};
+use crate::store::{Actor, IdempotencyKey, StoredChronicle};
 
-use super::{Service, ServiceError, Step, TakeOver, Waiting, blocking, restore};
+use super::{Service, ServiceError, Step, TakeOver, Waiting, blocking, restore, stands_of};
 
 /// What a link with the servers of other cells makes of this one
 /// ([`Service::with_link`]).
@@ -312,8 +312,23 @@ impl Service {
     ///
     /// When the store fails, or the kern cannot read a record's article.
     pub async fn external_parties(&self) -> Result<Vec<ExternalParty>, ServiceError> {
-        let requests = self.requests().await?;
-        let (chronicles, stands) = self.stands().await?;
+        // One read for both, so a commit in between cannot show a request
+        // as open beside a standing that already holds its answer.
+        let read = self.read().await?;
+        let corpus = Arc::clone(&self.corpus);
+        let (requests, chronicles, stands) = blocking(move || {
+            let chronicles: Vec<Vec<Gram>> = read
+                .chronicles
+                .iter()
+                .cloned()
+                .map(StoredChronicle::into_grams)
+                .collect();
+            let stands = stands_of(&corpus, &chronicles)?;
+            let cellen = restore(&corpus, read)?;
+            let requests = verzoek::verzoeken(&corpus, &cellen)?;
+            Ok((requests, chronicles, stands))
+        })
+        .await?;
         let afleiding = &self.corpus.afleiding;
         let chronicles: Vec<(&str, Vec<Gram>, Stand)> = self
             .cells

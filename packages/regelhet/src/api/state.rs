@@ -176,7 +176,14 @@ impl Host for AppState {
         self.service.login_offer().await.map_err(ApiError::from)
     }
     async fn step_log_in(&self, user: &str, password: &str) -> Result<(String, String), ApiError> {
-        crate::login::process_step_log_in(self, user, password, None).await
+        crate::login::process_step_log_in(
+            self,
+            user,
+            password,
+            None,
+            &crate::service::Service::step_actor(user),
+        )
+        .await
     }
 }
 

@@ -94,6 +94,31 @@ impl Service {
         &self.login_field
     }
 
+    /// The fields of the case's application that identify the applicant: the
+    /// login field, and every field the UI spec fills from the login
+    /// (`Systeemvulling::Inloggen` or `Inlogclaim`), such as a name or an
+    /// address. What leaves this server for a model goes without them.
+    pub fn identity_fields(&self) -> Vec<&str> {
+        let from_login = self
+            .corpus
+            .ui_spec
+            .systeem
+            .iter()
+            .filter(|(_, fill)| {
+                matches!(
+                    fill,
+                    Systeemvulling::Inloggen | Systeemvulling::Inlogclaim(_)
+                )
+            })
+            .map(|(field, _)| field.as_str());
+        let mut fields: Vec<&str> = std::iter::once(self.login_field())
+            .chain(from_login)
+            .collect();
+        fields.sort_unstable();
+        fields.dedup();
+        fields
+    }
+
     /// The field of the case's application that holds the applicant's name:
     /// the one the UI spec fills from the login's name ([`NAME_CLAIM`]).
     /// `None` when the spec names none.
@@ -176,7 +201,9 @@ impl Service {
     /// that user may act for the service, and when it may, records the fact
     /// of the case's login, in a commit of its own
     /// (`inlogstap::inloggen`). With `key` a second login under the same key
-    /// gives the first one's outcome and records nothing.
+    /// gives the first one's outcome and records nothing. `actor` is who
+    /// logged in and how, as the record keeps it: the test login's form, or
+    /// an account of Keycloak ([`Service::step_actor`]).
     ///
     /// # Errors
     ///
@@ -187,15 +214,21 @@ impl Service {
         gebruikersnaam: &str,
         wachtwoord: &str,
         key: Option<IdempotencyKey>,
+        actor: &Actor,
     ) -> Result<LoginOutcome, ServiceError> {
-        let actor = Actor {
-            account: format!("inlogstap:{gebruikersnaam}"),
-            channel: Channel::TestLogin,
-        };
         let step = Step::LogIn(LogIn {
             gebruikersnaam: gebruikersnaam.to_owned(),
             wachtwoord: wachtwoord.to_owned(),
         });
-        LoginOutcome::from_answer(&self.perform(key, step, &actor).await?)
+        LoginOutcome::from_answer(&self.perform(key, step, actor).await?)
+    }
+
+    /// Who logs in at the login step through the test login's form, with
+    /// `gebruikersnaam`: no account but the step's own user.
+    pub fn step_actor(gebruikersnaam: &str) -> Actor {
+        Actor {
+            account: format!("inlogstap:{gebruikersnaam}"),
+            channel: Channel::TestLogin,
+        }
     }
 }

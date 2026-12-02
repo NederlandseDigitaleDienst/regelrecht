@@ -29,6 +29,7 @@ pub async fn process_step_log_in(
     user: &str,
     password: &str,
     key: Option<IdempotencyKey>,
+    actor: &crate::store::Actor,
 ) -> Result<(String, String), ApiError> {
     let bad = |message: &str| ApiError::new(StatusCode::BAD_REQUEST, message);
     let service = state.service();
@@ -36,7 +37,7 @@ pub async fn process_step_log_in(
         return Err(bad("Deze casus heeft geen inlogstap."));
     };
     let claims = match service
-        .log_in(user, password, key)
+        .log_in(user, password, key, actor)
         .await
         .map_err(ApiError::from)?
     {
@@ -93,10 +94,11 @@ const SESSION_KEY_STEP_LOGIN: &str = "regelhet.inlogstap";
 /// requires. The Keycloak user name (`preferred_username`) is the user name
 /// at the step; the step must assert the number the token carries.
 ///
-/// A refusal, or a number other than the token's, records nothing and is
-/// noted in the session too, so it is not tried on every request: the
-/// application then lacks the authentication, as it would after a real
-/// refusal.
+/// A refusal records nothing and is noted in the session, so it is not tried
+/// on every request: the application then lacks the authentication, as it
+/// would after a real refusal. A number other than the token's is noted the
+/// same way, but only after the step has recorded the login of its own user:
+/// the step's number is known only once it has answered.
 ///
 /// # Errors
 ///
@@ -126,9 +128,17 @@ pub async fn record_step_login(
     // step commit once for this session and account, and the others replay
     // its answer.
     // A session not stored yet has no id, and no key: it is one request.
+    // The account enters the key as a hash, so a `sub` of any length or
+    // alphabet still makes a key that parses.
     let key = session.id().and_then(|id| {
-        format!("inlogstap:{id}:{}", principal.sub())
+        use sha2::{Digest, Sha256};
+        let sub: String = Sha256::digest(principal.sub().as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        format!("inlogstap:{id}:{sub}")
             .parse::<IdempotencyKey>()
+            .inspect_err(|e| tracing::warn!(error = %e, "no idempotency key for the login step"))
             .ok()
     });
     let claim = state.subject_claim();
@@ -144,6 +154,9 @@ pub async fn record_step_login(
                 user,
                 regelrecht_poc_chronolexografie::inlogstap::WACHTWOORD,
                 key,
+                // The record keeps the Keycloak account that logged in, not
+                // the test login's form.
+                &principal.actor(),
             )
             .await
             {

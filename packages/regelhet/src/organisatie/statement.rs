@@ -91,7 +91,7 @@ pub enum StatementError {
     Audience(String),
     #[error("the statement has expired or is not valid yet")]
     Expired,
-    #[error("the statement lives longer than {MAX_LIFETIME_SECS} seconds")]
+    #[error("the statement's lifetime is not between 0 and {MAX_LIFETIME_SECS} seconds")]
     Lifetime,
     #[error("the statement carries `{0}`, which is no role of this server")]
     Role(String),
@@ -292,7 +292,7 @@ impl Acceptor {
                 .ok_or(StatementError::Claim(name))
         };
         let (iat, exp) = (time("iat")?, time("exp")?);
-        if exp - iat > MAX_LIFETIME_SECS {
+        if !lifetime_allowed(iat, exp) {
             return Err(StatementError::Lifetime);
         }
         if exp < now - CLOCK_SKEW_SECS || iat > now + CLOCK_SKEW_SECS {
@@ -417,6 +417,15 @@ impl Acceptor {
     }
 }
 
+/// Whether a statement issued at `iat` and expiring at `exp` lives between 0
+/// and [`MAX_LIFETIME_SECS`] seconds. Checked: both come from the token, and a
+/// wrapped difference could let an over-long lifetime pass. `exp` before
+/// `iat` is no lifetime.
+fn lifetime_allowed(iat: i64, exp: i64) -> bool {
+    exp.checked_sub(iat)
+        .is_some_and(|d| (0..=MAX_LIFETIME_SECS).contains(&d))
+}
+
 /// The key at `url`, a JWK.
 async fn fetch(client: &reqwest::Client, url: &str) -> Result<VerifyingKey, StatementError> {
     let failed = |e: &dyn std::fmt::Display| StatementError::NoKey(format!("{url}: {e}"));
@@ -539,6 +548,16 @@ mod tests {
             backoffice.accept(&token, NOW).await.unwrap_err(),
             StatementError::Issuer("tnt-x/elders".into())
         );
+    }
+
+    #[test]
+    fn a_lifetime_outside_its_bounds_or_that_overflows_is_refused() {
+        assert!(lifetime_allowed(NOW, NOW));
+        assert!(lifetime_allowed(NOW, NOW + MAX_LIFETIME_SECS));
+        assert!(!lifetime_allowed(NOW, NOW + MAX_LIFETIME_SECS + 1));
+        assert!(!lifetime_allowed(NOW, NOW - 1), "exp before iat");
+        assert!(!lifetime_allowed(i64::MIN, i64::MAX), "overflow");
+        assert!(!lifetime_allowed(i64::MAX, i64::MIN), "overflow");
     }
 
     #[tokio::test]

@@ -543,7 +543,7 @@ mod tests {
             }],
             key: None,
         };
-        Link::open(&settings, OWN, Mode::Test, reqwest::Client::new())
+        Link::open(&settings, OWN, Mode::Test, regelrecht_auth::http_client())
             .unwrap()
             .unwrap()
     }
