@@ -30,7 +30,7 @@
   "dependencies": {
     "@astrojs/markdown-remark": "7.3.10",
     "@astrojs/mdx": "^8.1.6",
-    "@cucumber/gherkin": "^42.0.1",
+    "@cucumber/gherkin": "^43.0.0",
     "@cucumber/messages": "^34.2.1",
     "@nldd/design-system": "^0.29.1",
     "astro": "^7.4.13",
