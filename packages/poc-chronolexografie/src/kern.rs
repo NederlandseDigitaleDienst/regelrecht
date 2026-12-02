@@ -832,6 +832,11 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // Whether the application form shows what is known above its
         // questions (`known_first`), and per prefilled field the others the
         // applicant changes together with it (`edit_with`).
+        // Whether an applicant has one application at a time, per which
+        // fields, and what the portal then says (`single_open`).
+        "een_lopend": corpus.ui_spec.een_lopend,
+        // Per field the shape its value has (`format`), such as `iban`.
+        "veldvorm": corpus.ui_spec.veldvorm,
         "bekend_eerst": corpus.ui_spec.bekend_eerst,
         "samen_aanpassen": corpus.ui_spec.samen_aanpassen,
         // Which message to the citizen follows from which record, with the
