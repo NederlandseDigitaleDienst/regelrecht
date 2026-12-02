@@ -36,7 +36,8 @@
 //! | `GET /api/backoffice/tabellen/{id}` | reader; a submission of the executor | the tables of the UI spec beside it, each row with the records it comes from ([`crate::table`]) |
 //! | `POST /api/backoffice/voorvertoning` | handler; a submission of the executor | what a decision ([`Decide`]) would come to, without why unless `?waarom=true` ([`PreviewQuery`]); records nothing |
 //! | `GET /api/backoffice/verzoeken` | reader | the requests the executor's policy made, and whether an answer came back ([`requests`]) |
-//! | `POST /api/backoffice/vastleggingen` | handler; for the executor | a fact the executor records ([`Record`]) |
+//! | `POST /api/backoffice/vastleggingen` | handler; for the executor; a fact of the executor's data: a data manager or admin instead | a fact the executor records ([`Record`]) |
+//! | `GET /api/backoffice/gegevens` | data manager or admin; only with `edit` in the UI spec, absent otherwise | the executor's data as it stands now, per table with `edit` ([`crate::managed`]) |
 //! | `GET /api/backoffice/vervolg` | reader | every grant and how far the acts after it are ([`grants`]) |
 //! | `POST /api/backoffice/toezendingen` | handler; a decision of the executor | a copy of a decision ([`SendCopy`]) |
 //! | `POST /api/backoffice/besluiten` | decider; a submission of the executor | a decision ([`Decide`]) |
@@ -54,6 +55,14 @@
 //! application (records what is no decision, sends copies, previews a
 //! decision and why), and only a decider decides on it or drafts its
 //! explanation.
+//!
+//! A data manager ([`access::DATA_MANAGER`]) stands beside the ladder: it
+//! reads as a reader, and records only the facts of the executor's data
+//! that the UI spec gives the role `gegevensbeheerder` to keep (`edit`),
+//! through the same route, with the same checks, as a handler records a
+//! fact. Those facts are the data manager's (and an admin's): a handler
+//! does not record them. Each change is a record of its own; the chronicle keeps the ones
+//! before. Without `edit` in the UI spec the role reads and no more.
 //!
 //! A citizen acts only for themself. The login field of their application
 //! comes from the claim of their account, never from the request, and a
@@ -326,7 +335,8 @@ impl From<ServiceError> for ApiError {
             | ServiceError::LoginField(_)
             | ServiceError::Prefill(_)
             | ServiceError::LoginClaim(_)
-            | ServiceError::Handout(_) => {
+            | ServiceError::Handout(_)
+            | ServiceError::ManagedData(_) => {
                 // The full error, with what the database said, goes to the
                 // log only.
                 tracing::error!(error = %e, "request failed");
@@ -396,6 +406,11 @@ pub fn router(state: AppState) -> Router {
     // send it back.
     if state.service.keeps_notes() || state.service.has_decide_list() {
         backoffice = backoffice.route("/api/backoffice/notities", get(notes).post(write_note));
+    }
+    // The executor's data is kept only where the UI spec gives the role
+    // `gegevensbeheerder` a table to keep (`edit`).
+    if !state.service.managed_data().is_empty() {
+        backoffice = backoffice.route("/api/backoffice/gegevens", get(managed_data));
     }
     // An application received on paper is entered only where the UI spec
     // asks for it.
@@ -563,6 +578,7 @@ pub(crate) async fn forms_for(state: &AppState, principal: &Principal) -> Citize
     with_login_field_by_system(&mut forms, state.service.login_field());
     let visible = visible_records(state, principal).await?;
     only_visible_records(&mut forms, &visible);
+    with_managed_facts(&mut forms, &state.service);
     if let Ok(citizen) = principal.citizen(&state.subject_claim) {
         // What the form of the case's application starts with, per field the
         // UI spec prefills: the applicant may change it (`voorgevuld`). The
@@ -625,6 +641,28 @@ pub(crate) async fn forms_for(state: &AppState, principal: &Principal) -> Citize
         }
     }
     Ok(forms)
+}
+
+/// Mark each fact the executor records (`eigen.handelingen` of `forms`) that
+/// is of the executor's data the role `gegevensbeheerder` keeps
+/// (`gegevensbeheer: true`): the panel Gegevens records it, and no handler
+/// ([`may_record`]).
+fn with_managed_facts(forms: &mut Value, service: &Service) {
+    let Some(acts) = forms
+        .get_mut("eigen")
+        .and_then(|e| e.get_mut("handelingen"))
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    for act in acts {
+        let managed = act["feit"]
+            .as_str()
+            .is_some_and(|f| service.is_managed_fact(f));
+        if let (true, Some(act)) = (managed, act.as_object_mut()) {
+            act.insert("gegevensbeheer".into(), Value::Bool(true));
+        }
+    }
 }
 
 /// Put in the application form of `forms` (under `article`) what the system
@@ -900,6 +938,8 @@ async fn me(
                 "lezen": true,
                 "behandelen": principal.has(Level::Handler),
                 "beslissen": principal.has(Level::Decider),
+                "gegevens_beheren": principal.manages_data()
+                    && !service.managed_data().is_empty(),
             })
         })
         .into_iter()
@@ -1482,8 +1522,37 @@ async fn decide(
     Ok(Json(for_executor(&state, taken).await?))
 }
 
+/// The executor's data as it stands now, for a data manager or an admin
+/// ([`crate::managed`]): per table the UI spec gives the role
+/// `gegevensbeheerder` to keep, the last record per key.
+async fn managed_data(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+) -> ApiResult {
+    if !principal.manages_data() {
+        tracing::warn!(sub = %principal.sub(), "refused the executor's data");
+        return Err(access::forbidden());
+    }
+    let tables = state.service.managed_tables().await?;
+    Ok(Json(json!({ "gegevens": tables })))
+}
+
+/// Whether `principal` may have the executor record `r`. A fact of the
+/// executor's data that the UI spec gives the role `gegevensbeheerder` to
+/// keep: a data manager or an admin, on its own (about no other record);
+/// a handler or a decider does not, as keeping that data is no part of
+/// handling an application. Any other fact: a handler.
+fn may_record(state: &AppState, principal: &Principal, r: &Record) -> bool {
+    if state.service.is_managed_fact(&r.fact) {
+        principal.manages_data() && r.refers_to.is_none()
+    } else {
+        principal.has(Level::Handler)
+    }
+}
+
 /// A fact the executor records, by a handler: a fact is no decision, which
-/// only [`decide`] takes.
+/// only [`decide`] takes. A data manager records the executor's data the
+/// same way ([`may_record`]).
 async fn record(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1497,7 +1566,10 @@ async fn record(
         tracing::warn!(sub = %principal.sub(), cell = %r.cell, "refused a fact for another cell");
         return Err(access::forbidden());
     }
-    principal.require(Level::Handler)?;
+    if !may_record(&state, &principal, &r) {
+        tracing::warn!(sub = %principal.sub(), fact = %r.fact, "refused a fact");
+        return Err(access::forbidden());
+    }
     if r.request.is_some() {
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,

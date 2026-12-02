@@ -84,6 +84,7 @@ const ROUTES: &[(Group, &str, &str)] = &[
     (Group::Backoffice, "GET", "/api/backoffice/notities"),
     (Group::Backoffice, "POST", "/api/backoffice/notities"),
     (Group::Backoffice, "POST", "/api/backoffice/indieningen"),
+    (Group::Backoffice, "GET", "/api/backoffice/gegevens"),
     (Group::Backoffice, "GET", "/api/backoffice/beheer/partijen"),
     (
         Group::Backoffice,
@@ -118,8 +119,9 @@ fn registers(surface: Surface, group: Group) -> bool {
 
 /// A server in test mode on `surface`, with FSC voor Burgers on the demo
 /// Stelsel where the surface serves citizens, Vlam configured, and a UI spec
-/// that keeps notes and takes applications on paper, so their routes are in
-/// the table too. Nothing here calls Vlam.
+/// that keeps notes, takes applications on paper and gives the role
+/// `gegevensbeheerder` data to keep, so their routes are in the table too.
+/// Nothing here calls Vlam.
 async fn on(surface: Surface) -> Router {
     let mut c = config_on(Mode::Test, surface);
     // The server reads the case when it starts; the copy stays for the
@@ -127,7 +129,10 @@ async fn on(surface: Surface) -> Router {
     let dir = Box::leak(Box::new(tempfile::tempdir().unwrap()));
     c.manifest = case_with_element(
         dir.path(),
-        "{id: BEHANDELING, notes: true, paper_intake: true}",
+        "{id: BEHANDELING, notes: true, paper_intake: true}\n  \
+         - {id: REGISTER, role: gegevensbeheerder, \
+         table: {rows: {fact: 'beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#12#verzoek_tot_aanvulling_verzonden'}}, \
+         edit: {latest_per: [aanvraag]}}",
     );
     c.vlam = Some(VlamConfig {
         base_url: "http://vlam.invalid/v1".into(),

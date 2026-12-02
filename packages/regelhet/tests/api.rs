@@ -569,7 +569,7 @@ async fn me_says_what_the_account_may_do_and_nothing_of_other_cells() {
     assert_eq!(
         ik["cellen"],
         json!([{ "cel": GEMEENTE, "cel_naam": "gemeente Wilgendaal", "lezen": true,
-                 "behandelen": true, "beslissen": true }])
+                 "behandelen": true, "beslissen": true, "gegevens_beheren": false }])
     );
     assert_eq!(ik["partijen_invoeren"], json!(false));
 

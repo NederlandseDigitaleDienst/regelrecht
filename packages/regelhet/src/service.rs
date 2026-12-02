@@ -32,7 +32,7 @@ use regelrecht_poc_chronolexografie::brongegevens::{self, Brongegevens};
 use regelrecht_poc_chronolexografie::inlogstap;
 use regelrecht_poc_chronolexografie::kern::{self, Cellen, Corpus, Indiener};
 use regelrecht_poc_chronolexografie::stand::{self, Stand};
-use regelrecht_poc_chronolexografie::ui_spec::{PapierenInvoer, Systeemvulling};
+use regelrecht_poc_chronolexografie::ui_spec::{Beheertabel, PapierenInvoer, Systeemvulling};
 use regelrecht_poc_chronolexografie::vervolg;
 use regelrecht_poc_chronolexografie::verzoek::{self, Verzoek};
 use serde::{Deserialize, Serialize};
@@ -563,6 +563,10 @@ pub enum ServiceError {
         .0.join("; ")
     )]
     Handout(Vec<String>),
+    /// The UI spec keeps a fact of the executor's data (`edit`) that the
+    /// executor does not record, or by a key that is no field of it.
+    #[error("the UI spec keeps the executor's data by `edit`, but {0}")]
+    ManagedData(String),
 }
 
 /// The claims of a login that a field of the UI spec can take with
@@ -855,6 +859,10 @@ impl Service {
             if !refused.is_empty() {
                 return Err(ServiceError::Handout(refused));
             }
+        }
+        if !corpus.ui_spec.gegevensbeheer.is_empty() {
+            let today = clock.today().await?;
+            managed_fields(&corpus, today)?;
         }
         let service = Self {
             corpus: Arc::new(corpus),
@@ -1765,6 +1773,38 @@ impl Service {
         }))
     }
 
+    /// The tables of the executor's data the UI spec gives the role
+    /// `gegevensbeheerder` to keep (`edit`); none without it.
+    pub fn managed_data(&self) -> &[Beheertabel] {
+        &self.corpus.ui_spec.gegevensbeheer
+    }
+
+    /// Whether `fact` is one of the executor's data the UI spec gives the
+    /// role `gegevensbeheerder` to keep.
+    pub fn is_managed_fact(&self, fact: &str) -> bool {
+        self.managed_data().iter().any(|b| b.feit == fact)
+    }
+
+    /// The executor's data as it stands now ([`crate::managed`]): per table
+    /// of [`Service::managed_data`] the last record per key in the
+    /// executor's chronicle. Nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// When the store fails.
+    pub async fn managed_tables(&self) -> Result<Vec<crate::managed::Managed>, ServiceError> {
+        let grams = self.store.load(self.executor()).await?.into_grams();
+        let spec = &self.corpus.ui_spec;
+        Ok(spec
+            .gegevensbeheer
+            .iter()
+            .filter_map(|b| {
+                let table = spec.tabellen.iter().find(|t| t.naam == b.tabel)?;
+                Some(crate::managed::current(b, table, &grams))
+            })
+            .collect())
+    }
+
     /// Whether employees keep notes beside a submission (`notes` in the UI
     /// spec).
     pub fn keeps_notes(&self) -> bool {
@@ -2160,6 +2200,39 @@ impl Service {
         }
         Ok(Read { chronicles })
     }
+}
+
+/// Refuse a UI spec that keeps a fact of the executor's data (`edit`) the
+/// executor does not record on `on`, or by a key (`latest_per`) that is no
+/// field of that fact: such a panel would refuse every change.
+fn managed_fields(corpus: &Corpus, on: NaiveDate) -> Result<(), ServiceError> {
+    let service = corpus.service()?;
+    let cellen = corpus.cell()?;
+    for b in &corpus.ui_spec.gegevensbeheer {
+        let fields = regelrecht_cel::shape::fact_fields(
+            service,
+            &b.feit,
+            on,
+            Some(cellen.eigen.authority()),
+        )
+        .map_err(|e| {
+            ServiceError::ManagedData(format!(
+                "the executor does not record '{}' ('{}'): {e}",
+                b.feit, b.tabel
+            ))
+        })?;
+        if let Some(key) = b
+            .sleutels
+            .iter()
+            .find(|k| !fields.iter().any(|f| &f.name == *k))
+        {
+            return Err(ServiceError::ManagedData(format!(
+                "'{}' keys its rows on '{key}' (`latest_per`), which is no field of '{}'",
+                b.tabel, b.feit
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// What the kern says of each of `chronicles` ([`stand::stand`]), in their

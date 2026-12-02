@@ -58,7 +58,7 @@ use serde_json::{Value, json};
 use tower_sessions::session::{Id, Record};
 use tower_sessions::{Session, SessionStore, session_store};
 
-use crate::access::{CITIZEN, Level, Principal};
+use crate::access::{CITIZEN, DATA_MANAGER, Level, Principal, ROLE_PREFIX};
 use crate::api::{ApiError, AppState};
 use crate::config::LoginChoice;
 use crate::identity::{Identifier, Kind};
@@ -366,6 +366,9 @@ const _: () = assert!(TEST_CITIZEN_NAMES.len() == TEST_CITIZENS.len());
 const TEST_HANDLER_NAME: &str = "Bas Bedacht";
 const TEST_DECIDER_NAME: &str = "Carla Fictief";
 const TEST_ADMIN_NAME: &str = "Daan Verzonnen";
+/// The made-up name of the data manager of the test login, where the UI spec
+/// has data to keep.
+const TEST_DATA_MANAGER_NAME: &str = "Eva Gedicht";
 
 /// A test login: the account, its realm roles and its claims.
 #[derive(Debug, Deserialize)]
@@ -901,7 +904,8 @@ fn applicant_personas(state: &AppState) -> Vec<Value> {
 
 /// The employees of the test login, each with a made-up name: a handler and
 /// a decider of the executor, each with their step of the ladder and nothing
-/// else, and an admin.
+/// else, and an admin. Where the UI spec gives the role `gegevensbeheerder`
+/// data to keep (`edit`), also a data manager, with that role alone.
 ///
 /// On the server of an external party they are that party's own: its staff
 /// log in there, not the executor's, and `partij` says so, so the login
@@ -936,6 +940,18 @@ fn employee_personas(state: &AppState) -> Vec<Value> {
             })
         })
         .collect();
+    if party.is_none() && !service.managed_data().is_empty() {
+        personas.push(json!({
+            "soort": "medewerker",
+            "sub": format!("gegevensbeheerder-{cell}"),
+            "rollen": [DATA_MANAGER],
+            "niveau": DATA_MANAGER.strip_prefix(ROLE_PREFIX).unwrap_or(DATA_MANAGER),
+            "naam": TEST_DATA_MANAGER_NAME,
+            "cel": cell,
+            "cel_naam": cell_name,
+            "partij": false,
+        }));
+    }
     personas.push(json!({
         "soort": "beheerder",
         "sub": "beheerder",
