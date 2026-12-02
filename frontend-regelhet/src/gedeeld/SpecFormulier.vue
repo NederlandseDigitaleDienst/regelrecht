@@ -3,9 +3,10 @@
 // the headings of its groups; a field the UI spec does not name follows, in
 // the order of the law (formulier.ts `geordend`). A field with `systeem` is
 // already filled, by the system or by a request: it is no question, so it
-// stands apart, under the questions, in one list of what is already known,
-// with its value and where that comes from, as a recorded submission shows it
-// (Gegevens.vue). Whoever fills in the form starts with what is asked. The
+// stands apart, under the questions, in what is already known, one list per
+// group, with its value and where that comes from, as a recorded submission
+// shows it (BekendeGegevens.vue). Whoever fills in the form starts with what
+// is asked, unless the UI spec puts what is known first (`known_first`). The
 // name of an article under a field links to where an editor shows it, where
 // the UI spec says so for this side (`law_links`, Verwezen.vue). Under a
 // field a rule checks (`check`) stands the message the form gives it now
@@ -13,15 +14,12 @@
 // stands for it, such as the last part of an address, or under the list of
 // what is known. It only says something; it never stops the form.
 import { computed } from 'vue';
-import { geordend } from './formulier';
+import BekendeGegevens from './BekendeGegevens.vue';
+import { geordend, meldingVariant as variant } from './formulier';
 import type { Controlemelding, Formulierveld, Veldgroep } from './formulier';
-import { waardeTekst } from './keten';
 import SpecVeld from './SpecVeld.vue';
-import TabelUitKroniek from './TabelUitKroniek.vue';
-import { alsRijen } from './tabel';
-import TekstCel from './TekstCel.vue';
 import Verwezen from './Verwezen.vue';
-import type { Tabel } from './types';
+import type { Tabel, Vormen } from './types';
 
 const props = withDefaults(
   defineProps<{
@@ -39,8 +37,22 @@ const props = withDefaults(
     fouten?: Record<string, string>;
     /** Per field of the law a rule checks, the message under it now. */
     meldingen?: Record<string, Controlemelding>;
+    /** Show what is already known above the questions (`known_first`). */
+    bekendEerst?: boolean;
+    /** Per prefilled field the others changed together with it (`edit_with`). */
+    samen?: Vormen['samen_aanpassen'];
   }>(),
-  { oordeel: false, volgorde: () => [], artikelen: true, bekendKop: '', tabellen: () => [], fouten: () => ({}), meldingen: () => ({}) },
+  {
+    oordeel: false,
+    volgorde: () => [],
+    artikelen: true,
+    bekendKop: '',
+    tabellen: () => [],
+    fouten: () => ({}),
+    meldingen: () => ({}),
+    bekendEerst: false,
+    samen: () => ({}),
+  },
 );
 const emit = defineEmits<{ zet: [naam: string, waarde: unknown]; bewerk: [naam: string] }>();
 /** The questions, in their groups. */
@@ -52,6 +64,15 @@ const groepen = computed(() =>
 );
 /** What is already known, in the order of the UI spec, under the questions. */
 const bekendeVelden = computed(() => geordend(props.velden.filter((v) => v.systeem), props.volgorde).flatMap((g) => g.velden));
+/** What the block of what is known takes. */
+const bekendBlok = computed(() => ({
+  velden: bekendeVelden.value,
+  artikelen: props.artikelen,
+  kop: props.bekendKop,
+  tabellen: props.tabellen,
+  meldingen: props.meldingen,
+  samen: props.samen,
+}));
 
 /** The field of the law an input stands for: itself, the field it is a part of, or the field whose prefill it confirms. */
 const staatVoor = (v: Formulierveld) => v.deel?.veld ?? v.bevestigt ?? v.veld.naam;
@@ -60,15 +81,6 @@ const laatste = computed(() => new Map(groepen.value.flatMap((g) => g.velden).ma
 /** The message under the question `v`, if it is the last that stands for a field a rule checks. */
 const melding = (v: Formulierveld): Controlemelding | undefined =>
   laatste.value.get(staatVoor(v)) === v.veld.naam ? props.meldingen[staatVoor(v)] : undefined;
-/** The known fields a rule checks, with their message: under the list of what is known. */
-const bekendeMeldingen = computed(() =>
-  bekendeVelden.value.flatMap((v) => {
-    const m = props.meldingen[v.veld.naam];
-    return m ? [{ naam: v.veld.naam, ...m }] : [];
-  }),
-);
-/** The banner of a tone: it went well, it says something, it warns, or something is wrong. */
-const variant = (toon: Controlemelding['toon']) => ({ success: 'success', info: 'neutral', warning: 'warning', error: 'critical' })[toon];
 
 /** Whether this field draws a bare checkbox: a plain yes or no (or one the UI spec asks as a checkbox), with no help under it and not required. */
 const isVinkje = (v: Formulierveld) =>
@@ -85,21 +97,14 @@ const groepsArtikel = (g: Veldgroep) => {
   const eerste = g.velden[0]?.veld.basis ?? '';
   return eerste && g.velden.every((v) => v.veld.basis === eerste) ? eerste : '';
 };
-/** A known value that is a list of rows: it shows as a table under the list, read-only, not as one line. */
-const alsTabel = (v: Formulierveld) => alsRijen(v.systeem?.waarde);
-const tabelVan = (v: Formulierveld): Tabel =>
-  props.tabellen.find((t) => t.veld === v.veld.naam) ?? { naam: v.veld.naam, kolommen: [] };
-/** What a filled field holds, in words. */
-const bekend = (v: Formulierveld) => (v.systeem?.waarde == null ? '' : waardeTekst(v.systeem.waarde));
-/** The line under a field: what the UI spec says, the article it rests on, and who filled it. */
-const onder = (v: Formulierveld) =>
-  [v.help, props.artikelen && v.veld.basis ? `Volgens ${v.veld.basis}.` : '', v.systeem?.herkomst]
-    .filter(Boolean)
-    .join(' ');
 </script>
 
 <template>
   <nldd-container>
+    <template v-if="bekendeVelden.length && bekendEerst">
+      <BekendeGegevens v-bind="bekendBlok" @bewerk="(n) => emit('bewerk', n)" />
+      <nldd-spacer v-if="groepen.length" size="24"></nldd-spacer>
+    </template>
     <template v-for="(g, i) in groepen" :key="i">
       <nldd-spacer v-if="i > 0" size="24"></nldd-spacer>
       <template v-if="vinkjesGroep(g)">
@@ -144,33 +149,9 @@ const onder = (v: Formulierveld) =>
         </template>
       </template>
     </template>
-    <template v-if="bekendeVelden.length">
+    <template v-if="bekendeVelden.length && !bekendEerst">
       <nldd-spacer v-if="groepen.length" size="24"></nldd-spacer>
-      <nldd-title heading-level="4" size="display-6" text="Wat al bekend is"></nldd-title>
-      <nldd-spacer size="8"></nldd-spacer>
-      <template v-if="bekendKop">
-        <nldd-text><p>{{ bekendKop }}</p></nldd-text>
-        <nldd-spacer size="8"></nldd-spacer>
-      </template>
-      <nldd-list appearance="box-base" accessible-label="Wat al bekend is">
-        <nldd-list-item v-for="v in bekendeVelden.filter((b) => !alsTabel(b))" :key="v.veld.naam">
-          <!-- The label and help come from the UI spec, so a web address in them is a link; the value beside them is text. -->
-          <TekstCel :text="v.label" :supporting-text="onder(v)" webadressen />
-          <nldd-spacer-cell size="16"></nldd-spacer-cell>
-          <TekstCel :text="bekend(v)" width="fit-content" horizontal-alignment="right" />
-          <nldd-cell v-if="v.systeem?.aanpasbaar" width="fit-content">
-            <nldd-button size="sm" appearance="secondary" text="Aanpassen" :accessible-label="`${v.label} aanpassen`" @click="emit('bewerk', v.veld.naam)"></nldd-button>
-          </nldd-cell>
-        </nldd-list-item>
-      </nldd-list>
-      <template v-for="v in bekendeVelden.filter((b) => alsTabel(b))" :key="v.veld.naam">
-        <nldd-spacer size="16"></nldd-spacer>
-        <TabelUitKroniek :tabel="{ ...tabelVan(v), label: v.label, help: onder(v) }" :rijen="alsTabel(v) ?? []" />
-      </template>
-      <template v-for="m in bekendeMeldingen" :key="`melding-${m.naam}`">
-        <nldd-spacer size="8"></nldd-spacer>
-        <nldd-banner size="sm" :variant="variant(m.toon)" :text="m.tekst" :data-veld="m.naam"></nldd-banner>
-      </template>
+      <BekendeGegevens v-bind="bekendBlok" @bewerk="(n) => emit('bewerk', n)" />
     </template>
   </nldd-container>
 </template>

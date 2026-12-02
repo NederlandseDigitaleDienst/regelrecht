@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, controlemeldingen, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, stukWaarde, tegenBesluitVelden, voorgevuldeWaarden } from './formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, bekendeLijsten, controlemeldingen, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, stukWaarde, tegenBesluitVelden, voorgevuldeWaarden } from './formulier';
+import type { Formulierveld } from './formulier';
 import type { Casus, Gram, Indieningsvorm, Vormen } from './types';
 
 // A made-up application, not of any case: the form follows from what the
@@ -538,5 +539,43 @@ describe('a prefill confirmed with a checkbox that starts checked (confirm_prefi
     ]);
     // What the applicant changes is what goes in, with the confirmation as no.
     expect(aanvraagVelden(metLid, { ...uit, lidnummer: 'L-2' }, {}, {}, spec)).toEqual({ lidnummer: 'L-2', vereniging: 'Club Y', lid_bevestigd: false });
+  });
+});
+
+describe('bekendeLijsten', () => {
+  // Made-up prefills of a register and what the system fills, in the order of the UI spec.
+  const veld = (naam: string, groep: string, aanpasbaar: boolean): Formulierveld => ({
+    veld: { naam, type: 'string', basis: 'voorbeeldwet#3' },
+    label: naam,
+    help: '',
+    groep,
+    systeem: { waarde: 'x', herkomst: '', ...(aanpasbaar ? { aanpasbaar: true } : {}) },
+  });
+  const velden = [
+    veld('nummer', '', false),
+    veld('lidnummer', 'Lid', true),
+    veld('adres', '', true),
+    veld('plaats', 'Woonplaats', true),
+    veld('vereniging', 'Lid', true),
+    veld('datum', '', false),
+  ];
+  const vorm = (l: ReturnType<typeof bekendeLijsten>) =>
+    l.map((g) => [g.titel, g.velden.map((r) => `${r.veld.veld.naam}${r.aanpassen ? `[${r.aanpassen.join(',')}]` : ''}`)]);
+
+  it('makes a list per group in the order of the fields, the fields without a group in one, each prefill with its own button', () => {
+    expect(vorm(bekendeLijsten(velden))).toEqual([
+      ['', ['nummer', 'adres[adres]', 'datum']],
+      ['Lid', ['lidnummer[lidnummer]', 'vereniging[vereniging]']],
+      ['Woonplaats', ['plaats[plaats]']],
+    ]);
+  });
+
+  it('puts a set changed together where its first field stands, with one button for all of it', () => {
+    expect(vorm(bekendeLijsten(velden, { plaats: ['lidnummer', 'adres'] }))).toEqual([
+      ['', ['nummer', 'datum']],
+      ['Lid', ['lidnummer[lidnummer,adres,plaats]', 'adres', 'plaats', 'vereniging[vereniging]']],
+    ]);
+    // A field the form does not show as a prefill to change is no part of a set.
+    expect(vorm(bekendeLijsten(velden, { lidnummer: ['nummer'] }))[1]).toEqual(['Lid', ['lidnummer[lidnummer]', 'vereniging[vereniging]']]);
   });
 });

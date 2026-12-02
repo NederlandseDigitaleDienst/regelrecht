@@ -263,6 +263,10 @@ export interface Vormen {
    * submission.
    */
   controles?: Record<string, Controle>;
+  /** Whether the application form shows what is already known above its questions (`known_first`). */
+  bekend_eerst?: boolean;
+  /** Per prefilled field, the others the applicant changes together with it, with one button (`edit_with`). */
+  samen_aanpassen?: Record<string, string[]>;
   /** Per regelwerk where a screen links an article of it, and on which sides (`law_links`, wetlinks.ts). */
   wetlinks?: Wetlink[];
 }

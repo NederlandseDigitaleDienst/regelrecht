@@ -103,12 +103,12 @@ describe('SpecFormulier', () => {
       wil_een_vergunning: { group: 'Over u' },
     }, '999990019');
     const w = mount(SpecFormulier, { props: { velden: groepen.flatMap((g) => g.velden), waarden: {}, volgorde: ['nummer_aanvrager', 'wil_een_vergunning'] } });
-    // The question keeps its group; what is known gets a heading of its own.
-    expect(w.findAll('nldd-title').map((t) => t.attributes('text'))).toEqual(['Over u', 'Wat al bekend is']);
+    // The question keeps its group; what is known gets a heading of its own, and its list the heading of the group.
+    expect(w.findAll('nldd-title').map((t) => t.attributes('text'))).toEqual(['Over u', 'Wat al bekend is', 'Over u']);
     // The list stands after the questions, although the UI spec names the field first.
     const lijst = w.find('nldd-list');
     expect(lijst.element.compareDocumentPosition(w.find('nldd-checkbox-field').element) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-    expect(lijst.attributes('accessible-label')).toBe('Wat al bekend is');
+    expect(lijst.attributes('accessible-label')).toBe('Over u');
     const [naam, waarde] = lijst.findAll('nldd-text-cell');
     expect(naam!.attributes('text')).toBe('Nummer aanvrager');
     expect(naam!.attributes('supporting-text')).toBe(
@@ -234,5 +234,52 @@ describe('SpecFormulier', () => {
     expect(html.indexOf('Bekend.')).toBeGreaterThan(html.indexOf('Wat al bekend is'));
     // Without messages, no banner, as before.
     expect(teken().findAll('nldd-banner')).toHaveLength(0);
+  });
+
+  describe('what is already known', () => {
+    // A made-up form with a question and four prefills of a register, two in a group.
+    const metVoorinvulling: Indieningsvorm = {
+      ...vorm,
+      velden: [
+        ...vorm.velden,
+        { naam: 'lidnummer', type: 'string', mag_leeg: true, basis: 'voorbeeldwet#3' },
+        { naam: 'vereniging', type: 'string', mag_leeg: true, basis: 'voorbeeldwet#3' },
+        { naam: 'plaats', type: 'string', mag_leeg: true, basis: 'voorbeeldwet#3' },
+      ],
+      voorgevuld: { lidnummer: { waarde: 'L-1' }, vereniging: { waarde: 'Club Y' }, plaats: { waarde: 'Ergens' } },
+    };
+    const teksten = { lidnummer: { group: 'Lidmaatschap', label: 'Lidnummer' }, vereniging: { group: 'Lidmaatschap', label: 'Vereniging' }, plaats: { label: 'Plaats' } };
+    const teken = (props: Record<string, unknown> = {}) => {
+      const { groepen } = aanvraagformulier(metVoorinvulling, teksten, '999990019');
+      return mount(SpecFormulier, { props: { velden: groepen.flatMap((g) => g.velden), waarden: {}, ...props } });
+    };
+    const knoppen = (w: ReturnType<typeof teken>) => w.findAll('nldd-button[text="Aanpassen"]').map((b) => b.attributes('accessible-label'));
+
+    it('shows a list per group, under the questions, each prefill with its own button, as before', () => {
+      const w = teken();
+      expect(w.findAll('nldd-list').map((l) => l.attributes('accessible-label'))).toEqual(['Wat al bekend is', 'Lidmaatschap']);
+      expect(knoppen(w)).toEqual(['Plaats aanpassen', 'Lidnummer aanpassen', 'Vereniging aanpassen']);
+      const lijst = w.find('nldd-list');
+      expect(lijst.element.compareDocumentPosition(w.find('nldd-checkbox-field').element) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    });
+
+    it('puts what is known above the questions with known_first', () => {
+      const w = teken({ bekendEerst: true });
+      const lijst = w.find('nldd-list');
+      expect(lijst.element.compareDocumentPosition(w.find('nldd-checkbox-field').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('opens a set changed together with one button, and shows the message of a check under its list', async () => {
+      const w = teken({ samen: { lidnummer: ['vereniging', 'plaats'] }, meldingen: { vereniging: { toon: 'warning', tekst: 'Onbekende club.' } } });
+      expect(w.findAll('nldd-list')).toHaveLength(2);
+      const set = w.findAll('nldd-list')[1]!;
+      expect(set.findAll('nldd-list-item').map((r) => r.attributes('data-veld'))).toEqual(['lidnummer', 'vereniging', 'plaats']);
+      expect(knoppen(w)).toEqual(['Lidnummer, Vereniging, Plaats aanpassen']);
+      await w.find('nldd-button[text="Aanpassen"]').trigger('click');
+      expect(w.emitted('bewerk')).toEqual([['lidnummer'], ['vereniging'], ['plaats']]);
+      // The message stands under the list of its field.
+      const html = w.html();
+      expect(html.indexOf('Onbekende club.')).toBeGreaterThan(html.indexOf('data-veld="plaats"'));
+    });
   });
 });

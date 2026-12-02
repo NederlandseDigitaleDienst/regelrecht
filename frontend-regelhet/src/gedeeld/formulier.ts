@@ -406,11 +406,63 @@ export function ingevuld(sjabloon: string | null | undefined, waarden: Record<st
   return compleet ? tekst : undefined;
 }
 
+/** A row of what is already known: the field, and the fields its button opens, if it has one. */
+export interface Bekenderij {
+  veld: Formulierveld;
+  /** The fields the button "Aanpassen" on this row opens: the field itself, or every field of its set (`edit_with`). */
+  aanpassen?: string[];
+}
+
+/**
+ * What is already known (`velden`, each with `systeem`, already in order),
+ * one list per `group` in the order of the fields, the fields without a group
+ * in one list without a heading. A set the applicant changes together
+ * (`samen`, `edit_with`: per field the others) stands together where its first
+ * field stands, in that field's list, with one button on its first row that
+ * opens every field of it; a prefill outside a set has a button of its own.
+ */
+export function bekendeLijsten(velden: Formulierveld[], samen: Vormen['samen_aanpassen'] = {}): Veldgroep<Bekenderij>[] {
+  const aanpasbaar = new Map(velden.filter((v) => v.systeem?.aanpasbaar).map((v) => [v.veld.naam, v]));
+  const setVan = new Map<string, string[]>();
+  for (const [veld, met] of Object.entries(samen ?? {})) {
+    const set = [veld, ...met].filter((n) => aanpasbaar.has(n));
+    if (set.length > 1) for (const n of set) setVan.set(n, set);
+  }
+  const lijsten: Veldgroep<Bekenderij>[] = [];
+  const lijst = (titel: string) => {
+    let l = lijsten.find((x) => x.titel === titel);
+    if (!l) lijsten.push((l = { titel, velden: [] }));
+    return l;
+  };
+  const geplaatst = new Set<string>();
+  for (const v of velden) {
+    if (geplaatst.has(v.veld.naam)) continue;
+    const set = setVan.get(v.veld.naam);
+    const l = lijst(v.groep);
+    if (!set) {
+      geplaatst.add(v.veld.naam);
+      l.velden.push({ veld: v, ...(v.systeem?.aanpasbaar ? { aanpassen: [v.veld.naam] } : {}) });
+      continue;
+    }
+    // The set in the order of the fields, from here.
+    const leden = velden.filter((x) => set.includes(x.veld.naam));
+    leden.forEach((x, i) => {
+      geplaatst.add(x.veld.naam);
+      l.velden.push({ veld: x, ...(i === 0 ? { aanpassen: leden.map((y) => y.veld.naam) } : {}) });
+    });
+  }
+  return lijsten;
+}
+
 /** The message of a check under a field (`check`): how it sounds and what it says. */
 export interface Controlemelding {
   toon: Toon;
   tekst: string;
 }
+
+/** The variant of `nldd-banner` for the tone of a message: it went well, it says something, it warns, or something is wrong. */
+const VARIANTEN = { success: 'success', info: 'neutral', warning: 'warning', error: 'critical' } as const satisfies Record<Toon, string>;
+export const meldingVariant = (toon: Toon) => VARIANTEN[toon];
 
 /** What the rules of the checks gave, and on which fields of the form (`POST /api/formulier/systeem`). */
 export interface Gecontroleerd {

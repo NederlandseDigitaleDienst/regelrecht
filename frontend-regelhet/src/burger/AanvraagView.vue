@@ -14,7 +14,10 @@
 // that start empty, or with the prefill where the checkbox started checked.
 // Under a field a rule checks (`check`), the form shows what that rule says of
 // what it holds now, asked with what the system fills; such a message warns,
-// but never stops the submission. What the UI spec hides stays off the form.
+// but never stops the submission. What is already known stands in a list per
+// group, above the questions where the UI spec says `known_first`; a set the
+// UI spec has changed together (`edit_with`) opens with one button. What the
+// UI spec hides stays off the form.
 // Once submitted, the sheet says so and offers to
 // open the application in the dossier or to start another. Where the
 // transport offers a prediction (`VOORSPELLING`), its panel stands above the
@@ -341,6 +344,8 @@ async function indienen() {
                     bekend-kop="We gebruiken de volgende gegevens voor uw aanvraag. Deze zijn al bij ons bekend."
                     :tabellen="vormen?.tabellen"
                     :meldingen="meldingen"
+                    :bekend-eerst="vormen?.bekend_eerst"
+                    :samen="vormen?.samen_aanpassen"
                     @bewerk="(n) => (bewerkt = new Set([...bewerkt, n]))"
                     @zet="(n, v) => (waarden[n] = v)" />
                   <template v-if="open && voorspelling && vorm && artikel && !overToekenning">

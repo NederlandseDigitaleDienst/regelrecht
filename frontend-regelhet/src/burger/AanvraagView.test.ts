@@ -371,4 +371,34 @@ describe('AanvraagView', () => {
       expect(systeemwaarden).not.toHaveBeenCalled();
     });
   });
+
+  it('opens a set of prefills changed together (edit_with) as inputs holding what was known', async () => {
+    vormenErbij = {
+      indieningen: {
+        'wet#1': {
+          ...vorm,
+          velden: [...vorm.velden, { naam: 'lidnummer', type: 'string', mag_leeg: true, basis: 'wet#1' }, { naam: 'vereniging', type: 'string', mag_leeg: true, basis: 'wet#1' }],
+          voorgevuld: { lidnummer: { waarde: 'L-1' }, vereniging: { waarde: 'Club Y' } },
+        },
+      },
+      teksten: { lidnummer: { label: 'Lidnummer' }, vereniging: { label: 'Vereniging' } },
+      samen_aanpassen: { lidnummer: ['vereniging'] },
+      bekend_eerst: true,
+    };
+    const router = createRouter({ history: createMemoryHistory(), routes: burgerRoutes });
+    await router.push('/burger#nieuwe-aanvraag');
+    const w = mount({ template: '<RouterView />' }, { global: { plugins: [router], stubs: { teleport: true } } });
+    await flushPromises();
+    const knoppen = w.findAll('nldd-button[text="Aanpassen"]');
+    expect(knoppen).toHaveLength(1);
+    // What is known stands above the question.
+    const lijst = w.find('nldd-list');
+    expect(lijst.element.compareDocumentPosition(w.find('nldd-form-field').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await knoppen[0]!.trigger('click');
+    await flushPromises();
+    const invoer = (label: string) => w.findAll('nldd-form-field').find((f) => f.attributes('label') === label)?.find('nldd-text-field');
+    expect(invoer('Lidnummer')?.attributes('value')).toBe('L-1');
+    expect(invoer('Vereniging')?.attributes('value')).toBe('Club Y');
+    expect(w.findAll('nldd-button[text="Aanpassen"]')).toHaveLength(0);
+  });
 });
