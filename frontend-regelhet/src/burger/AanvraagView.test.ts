@@ -33,6 +33,8 @@ const nieuw: Gram = { id: 'n', kind: 'AANVRAAG', basis: 'wet#1', recorded_on: '2
 let casusErbij: Partial<Casus> = {};
 let vormenErbij: Record<string, unknown> = {};
 const dossier = vi.fn<() => Gram[]>();
+/** What answers each submission of the dossier, by id. */
+let antwoorden: Record<string, unknown> = {};
 const indienen = vi.fn(async () => nieuw);
 const systeemwaarden = vi.fn(async (_artikel: string, _velden: Record<string, unknown>): Promise<Formuliervoorbeeld> => ({ systeem: {} }));
 vi.mock('./api', () => ({
@@ -40,7 +42,7 @@ vi.mock('./api', () => ({
     casus: async () => ({ ...casus, ...casusErbij }),
     formulier: async () => ({ indieningen: { 'wet#1': vorm }, besluiten: {}, teksten: {}, ...vormenErbij }),
     ik: async () => null,
-    dossier: async () => ({ grammen: dossier(), stand: { rollen: { n: 'indiening' }, herroepen: {}, antwoorden: { n: { soort: 'open' } } }, vervolg: [] }),
+    dossier: async () => ({ grammen: dossier(), stand: { rollen: { n: 'indiening', e: 'indiening' }, herroepen: {}, antwoorden }, vervolg: [] }),
     tijdlijn: async () => null,
     indienen: (...a: unknown[]) => indienen(...(a as [])),
     systeemwaarden: (artikel: string, velden: Record<string, unknown>) => systeemwaarden(artikel, velden),
@@ -66,6 +68,7 @@ describe('AanvraagView', () => {
     systeemwaarden.mockReset().mockResolvedValue({ systeem: {} });
     casusErbij = {};
     vormenErbij = {};
+    antwoorden = { n: { soort: 'open' } };
   });
 
   it('says the application is in, and the dossier beside it loads it', async () => {
@@ -400,5 +403,179 @@ describe('AanvraagView', () => {
     expect(invoer('Lidnummer')?.attributes('value')).toBe('L-1');
     expect(invoer('Vereniging')?.attributes('value')).toBe('Club Y');
     expect(w.findAll('nldd-button[text="Aanpassen"]')).toHaveLength(0);
+  });
+
+  describe('one application at a time (single_open)', () => {
+    const eerder: Gram = { id: 'e', kind: 'AANVRAAG', basis: 'wet#1', recorded_on: '2026-10-01', recording_actor: 'gemeente', fields: { tijdvak: 2027 } };
+    const metTijdvak = (extra: Record<string, unknown> = {}) => ({
+      indieningen: { 'wet#1': { ...vorm, velden: [...vorm.velden, { naam: 'tijdvak', type: 'number', mag_leeg: true, basis: 'wet#1' }] } },
+      teksten: { tijdvak: { label: 'Tijdvak' } },
+      ...extra,
+    });
+    async function open() {
+      const router = createRouter({ history: createMemoryHistory(), routes: burgerRoutes });
+      await router.push('/burger#nieuwe-aanvraag');
+      const w = mount({ template: '<RouterView />' }, { global: { plugins: [router], stubs: { teleport: true } } });
+      await flushPromises();
+      return { w, router };
+    }
+    const lopend = (w: Awaited<ReturnType<typeof open>>['w']) => w.find('nldd-inline-dialog[data-lopend]');
+
+    it('shows no form but a message with the way to the application that waits', async () => {
+      dossier.mockReturnValue([eerder]);
+      antwoorden = { e: { soort: 'open' } };
+      vormenErbij = { een_lopend: { na_besluit: 'allow' } };
+      const { w, router } = await open();
+      expect(w.find('form').exists()).toBe(false);
+      expect(lopend(w).attributes('text')).toBe('U hebt al een lopende aanvraag');
+      expect(lopend(w).attributes('supporting-text')).toBe('U hebt al een aanvraag lopen. U kunt een nieuwe aanvraag doen zodra daarop is besloten.');
+      // No line about the fields of a form that is not there.
+      expect(w.text()).not.toContain('Wat al bekend is, hoeft u niet in te vullen');
+      await lopend(w).find('nldd-button').trigger('click');
+      await flushPromises();
+      expect(router.currentRoute.value.path).toBe('/burger/dossier/e');
+      expect(router.currentRoute.value.hash).toBe('');
+    });
+
+    it('says it in the words of the UI spec, with the values of that application', async () => {
+      dossier.mockReturnValue([eerder]);
+      antwoorden = { e: { soort: 'open' } };
+      vormenErbij = { een_lopend: { na_besluit: 'allow', melding: 'U hebt voor {tijdvak} al een aanvraag gedaan.' } };
+      const { w } = await open();
+      expect(lopend(w).attributes('supporting-text')).toBe('U hebt voor 2027 al een aanvraag gedaan.');
+    });
+
+    it('lets the applicant apply again once it is decided on, unless the UI spec refuses then too', async () => {
+      dossier.mockReturnValue([eerder]);
+      antwoorden = { e: { soort: 'besloten', besluit: 'b' } };
+      vormenErbij = { een_lopend: { na_besluit: 'allow' } };
+      const eerst = await open();
+      expect(lopend(eerst.w).exists()).toBe(false);
+      expect(eerst.w.find('form').exists()).toBe(true);
+      eerst.w.unmount();
+      vormenErbij = { een_lopend: { na_besluit: 'refuse' } };
+      const { w } = await open();
+      expect(w.find('form').exists()).toBe(false);
+      expect(lopend(w).attributes('text')).toBe('U hebt deze aanvraag al gedaan');
+    });
+
+    it('holds only the period of that application against a new one, where the system fills the period', async () => {
+      dossier.mockReturnValue([eerder]);
+      antwoorden = { e: { soort: 'open' } };
+      const metSysteem = (tijdvak: number) => {
+        const v = metTijdvak({ een_lopend: { per: ['tijdvak'], na_besluit: 'allow' } });
+        return { ...v, indieningen: { 'wet#1': { ...v.indieningen['wet#1'], systeem: { tijdvak: { soort: 'bron', bron: 'wet#2#tijdvak', waarde: tijdvak } } } } };
+      };
+      vormenErbij = metSysteem(2027);
+      const zelfde = await open();
+      expect(zelfde.w.find('form').exists()).toBe(false);
+      expect(lopend(zelfde.w).exists()).toBe(true);
+      zelfde.w.unmount();
+      vormenErbij = metSysteem(2028);
+      const { w } = await open();
+      expect(lopend(w).exists()).toBe(false);
+      expect(w.find('form').exists()).toBe(true);
+    });
+
+    it('keeps the form where the applicant chooses the period, without a button once the period is one applied for', async () => {
+      dossier.mockReturnValue([eerder]);
+      antwoorden = { e: { soort: 'open' } };
+      vormenErbij = metTijdvak({ een_lopend: { per: ['tijdvak'], na_besluit: 'allow' } });
+      const { w } = await open();
+      // No period yet: the form asks it.
+      expect(lopend(w).exists()).toBe(false);
+      expect(w.find('nldd-button[type="submit"]').exists()).toBe(true);
+      w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', 'tijdvak', 2027);
+      await flushPromises();
+      expect(lopend(w).exists()).toBe(true);
+      expect(w.find('form').exists()).toBe(true);
+      expect(w.find('nldd-button[type="submit"]').exists()).toBe(false);
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      expect(indienen).not.toHaveBeenCalled();
+      // Another period is free.
+      w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', 'tijdvak', 2028);
+      await flushPromises();
+      expect(lopend(w).exists()).toBe(false);
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      expect(indienen).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers no other application after one, where every application counts', async () => {
+      vormenErbij = { een_lopend: { na_besluit: 'allow' } };
+      const { w } = await dienIn();
+      expect(indienen).toHaveBeenCalledTimes(1);
+      expect(knop(w, 'Bekijk aanvraag')).toBeDefined();
+      expect(knop(w, 'Doe nog een aanvraag')).toBeUndefined();
+    });
+  });
+
+  describe('the shape of a field (format)', () => {
+    const metRekening = () => ({
+      indieningen: { 'wet#1': { ...vorm, velden: [...vorm.velden, { naam: 'rekening', type: 'string', mag_leeg: true, basis: 'wet#1' }, { naam: 'contact', type: 'string', mag_leeg: true, basis: 'wet#1' }] } },
+      teksten: { rekening: { label: 'Rekeningnummer' }, contact: { label: 'E-mailadres' } },
+      veldvorm: { rekening: 'iban', contact: 'email' },
+    });
+    async function open() {
+      const router = createRouter({ history: createMemoryHistory(), routes: burgerRoutes });
+      await router.push('/burger#nieuwe-aanvraag');
+      const w = mount({ template: '<RouterView />' }, { global: { plugins: [router], stubs: { teleport: true } } });
+      await flushPromises();
+      return w;
+    }
+    const veld = (w: Awaited<ReturnType<typeof open>>, label: string) => w.findAll('nldd-form-field').find((f) => f.attributes('label') === label)!;
+    async function zet(w: Awaited<ReturnType<typeof open>>, naam: string, waarde: unknown) {
+      w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', naam, waarde);
+      await flushPromises();
+    }
+
+    it('says what is wrong under the field on submit, and does not submit', async () => {
+      vormenErbij = metRekening();
+      const w = await open();
+      await zet(w, 'rekening', 'NL91 ABNA 0417 1643 01');
+      await zet(w, 'contact', 'naam@voorbeeld');
+      // Nothing is held against a field while it is being typed.
+      expect(veld(w, 'Rekeningnummer').find('nldd-text-field').attributes('invalid')).toBeUndefined();
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      expect(indienen).not.toHaveBeenCalled();
+      const rekening = veld(w, 'Rekeningnummer');
+      const fout = rekening.find('nldd-validation-list nldd-validation-item');
+      expect(fout.text()).toBe('Dit IBAN klopt niet: controleer of u het goed hebt overgenomen');
+      expect(rekening.find('nldd-text-field').attributes('invalid')).toBeDefined();
+      expect(rekening.find('nldd-text-field').attributes('unmet')).toBe(fout.attributes('id'));
+      expect(veld(w, 'E-mailadres').find('nldd-validation-item').text()).toBe('Geen geldig e-mailadres, zoals naam@voorbeeld.nl');
+      // Each error stands under its field, so nothing above the button repeats it.
+      expect(w.find('nldd-inline-dialog[text="De aanvraag is niet ingediend"]').exists()).toBe(false);
+      // Repaired, the field is fine again, and the other still holds the form.
+      await zet(w, 'rekening', 'nl91 abna 0417 1643 00');
+      expect(veld(w, 'Rekeningnummer').find('nldd-text-field').attributes('invalid')).toBeUndefined();
+      expect(veld(w, 'Rekeningnummer').find('nldd-validation-item').exists()).toBe(false);
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      expect(indienen).not.toHaveBeenCalled();
+    });
+
+    it('sends a value of the shape as a record holds it, and an empty field not at all', async () => {
+      vormenErbij = metRekening();
+      const w = await open();
+      await zet(w, 'rekening', 'nl91 abna 0417 1643 00');
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      expect(indienen).toHaveBeenCalledTimes(1);
+      const velden = ((indienen.mock.calls[0] as unknown[])[0] as { velden: Record<string, unknown> }).velden;
+      expect(velden).toEqual({ rekening: 'NL91ABNA0417164300' });
+    });
+
+    it('says above the button what is wrong with a prefill that has no input', async () => {
+      vormenErbij = metRekening();
+      (vormenErbij.indieningen as Record<string, Indieningsvorm>)['wet#1']!.voorgevuld = { rekening: { waarde: 'NL00TEST0123456789' } };
+      const w = await open();
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      expect(indienen).not.toHaveBeenCalled();
+      expect(w.find('nldd-inline-dialog[text="De aanvraag is niet ingediend"]').attributes('supporting-text')).toMatch(/^Rekeningnummer: /);
+    });
   });
 });
