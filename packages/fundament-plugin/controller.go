@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -17,7 +16,6 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
@@ -372,80 +370,7 @@ func refuse(w *v1alpha1.RegelHet, reason, message string) {
 	regelhetStatus(w).refuse(reason, message)
 }
 
-// applyOwned server-side applies obj, owned by owner.
-func applyOwned(ctx context.Context, c client.Client, scheme *runtime.Scheme, owner client.Object, obj *unstructured.Unstructured) error {
-	if err := controllerutil.SetControllerReference(owner, obj, scheme); err != nil {
-		return fmt.Errorf("own %s %s: %w", obj.GetKind(), obj.GetName(), err)
-	}
-	//nolint:staticcheck // client.Apply with an unstructured object is the simplest SSA path here.
-	if err := c.Patch(ctx, obj, client.Apply, client.FieldOwner(fieldOwner), client.ForceOwnership); err != nil {
-		return fmt.Errorf("apply %s %s/%s: %w", obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
-	}
-	return nil
-}
-
-// releaseCondition is ReleaseReady: the HelmRelease's Ready, with Stalled
-// (Flux gave up until the spec changes) as a failure of its own.
-// owner is a RegelHet or an Organisatie, and version its spec.version.
-func releaseCondition(ctx context.Context, reader client.Reader, owner client.Object, version string) metav1.Condition {
-	c := metav1.Condition{Type: v1alpha1.ConditionReleaseReady, Status: metav1.ConditionFalse, Reason: reasonReleasePending}
-	hr := &unstructured.Unstructured{}
-	hr.SetGroupVersionKind(helmReleaseGVK)
-	if err := reader.Get(ctx, client.ObjectKeyFromObject(owner), hr); err != nil {
-		c.Message = "the HelmRelease is not readable yet: " + err.Error()
-		return c
-	}
-	ready, msg := condition(hr, "Ready")
-	stalled, stalledMsg := condition(hr, "Stalled")
-	c.Message = "Flux: " + msg
-	switch {
-	case ready:
-		c.Status, c.Reason = metav1.ConditionTrue, reasonReleaseReady
-	case stalled:
-		c.Reason, c.Message = reasonReleaseStalled, "Flux gave up: "+stalledMsg
-	case version != "" && strings.Contains(msg, chartMissingMarker):
-		// Flux retries this forever without stalling, while the commit
-		// will never get a chart.
-		c.Reason = reasonChartNotInCommit
-		c.Message = fmt.Sprintf("commit %s has no %s, so it cannot run here; choose a later commit or leave version empty (Flux: %s)", version, chartPath, msg)
-	}
-	return c
-}
-
 // chartMissingMarker is what helm-controller says on a HelmRelease whose
 // source has no chart at the path: "HelmChart ... is not ready: invalid
 // chart reference: stat .../charts/regelhet: no such file or directory".
 const chartMissingMarker = "invalid chart reference"
-
-// deleteChartSecret deletes the Secret <release>-<component> that the Job of
-// the chart generated for the release key, once its object is gone. Only a
-// Secret with the chart's labels for this release and component is deleted,
-// and only the one that was read (its UID).
-func deleteChartSecret(ctx context.Context, secrets client.Reader, c client.Client, key client.ObjectKey, component string) error {
-	var secret corev1.Secret
-	name := client.ObjectKey{Namespace: key.Namespace, Name: key.Name + "-" + component}
-	if err := secrets.Get(ctx, name, &secret); err != nil {
-		return client.IgnoreNotFound(err)
-	}
-	l := secret.Labels
-	if (l[appLabel] != secretAppName && l[appLabel] != appName) || l[instanceLabel] != key.Name || l[componentLabel] != component {
-		return nil
-	}
-	err := c.Delete(ctx, &secret, client.Preconditions{UID: &secret.UID})
-	if err := client.IgnoreNotFound(err); err != nil {
-		return fmt.Errorf("delete the Secret %s: %w", name, err)
-	}
-	return nil
-}
-
-// shareAnAddress reports whether a and b have an address in common.
-func shareAnAddress(a, b []string) bool {
-	for _, x := range a {
-		for _, y := range b {
-			if x == y {
-				return true
-			}
-		}
-	}
-	return false
-}
