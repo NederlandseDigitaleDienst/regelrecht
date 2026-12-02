@@ -4,7 +4,11 @@
 // What the login gives otherwise, the employee gives: the number that
 // identifies the applicant, and their name where the form fills one from the
 // login. The day of submission is the day it was received, and the field the
-// UI spec names says it came in on paper. Nothing here names a field of a case.
+// UI spec names says it came in on paper. A field the system fills otherwise
+// that the paper form holds as the applicant wrote it, the employee types over
+// where the UI spec says so (`typed`): an input like any other, never
+// required, which the system fills when it is left empty. Nothing here names
+// a field of a case.
 import { doorInloggen } from '../gedeeld/formulier';
 import type { Formulierveld } from '../gedeeld/formulier';
 import type { Indieningsvorm, Vormen } from '../gedeeld/types';
@@ -24,16 +28,50 @@ export function inlogvelden(vorm: Indieningsvorm | undefined): { nummer?: string
 }
 
 /**
+ * The fields of `vorm` the employee types over from the paper form (`typed` of
+ * `paper_intake`): those the UI spec names that the system fills otherwise on
+ * this form. Never the channel's field or a field the login fills, which the
+ * server refuses there as well.
+ */
+export function overTeTypen(vorm: Indieningsvorm, invoer: PapierenInvoer): string[] {
+  const systeem = vorm.systeem ?? {};
+  return (invoer.overtypt ?? []).filter((naam) => {
+    const hoe = systeem[naam];
+    return !!hoe && hoe.soort !== 'inloggen' && naam !== invoer.kanaal?.veld && vorm.velden.some((v) => v.naam === naam);
+  });
+}
+
+/**
  * `vorm` as an employee fills it from paper: without a prefill, which a source
  * gives for whoever logged in, and with the field that says by which channel
  * the application came in among what the system fills, with the value for
- * paper, so the form neither asks nor sends it.
+ * paper, so the form neither asks nor sends it. A field the employee types
+ * over ([`overTeTypen`]) is a question of the form instead: shown also where
+ * the UI spec hides it from the applicant, and never required, since the
+ * system fills it when it is left empty.
  */
 export function vormOpPapier(vorm: Indieningsvorm, invoer: PapierenInvoer): Indieningsvorm {
   const kanaal = invoer.kanaal;
   const systeem = { ...(vorm.systeem ?? {}) };
   if (kanaal && vorm.velden.some((v) => v.naam === kanaal.veld)) systeem[kanaal.veld] = { soort: 'waarde', waarde: kanaal.waarde };
-  return { ...vorm, voorgevuld: undefined, systeem };
+  const getypt = overTeTypen(vorm, invoer);
+  for (const naam of getypt) delete systeem[naam];
+  return {
+    ...vorm,
+    voorgevuld: undefined,
+    systeem,
+    velden: vorm.velden.map((v) => (getypt.includes(v.naam) ? { ...v, mag_leeg: true } : v)),
+    verborgen: vorm.verborgen?.filter((naam) => !getypt.includes(naam)),
+  };
+}
+
+/** Under a field the employee types over: that it may stay empty, and what then fills it. */
+export const OVERTYPEN = 'Neem over als het op de aanvraag staat. Laat u dit leeg, dan vult het systeem het in.';
+
+/** The input of a field the employee types over ([`overTeTypen`]): named as the form names it, optional, with [`OVERTYPEN`] under it. */
+export function overgetypt(veld: Formulierveld, getypt: string[]): Formulierveld {
+  if (!getypt.includes(veld.veld.naam)) return veld;
+  return { ...veld, verplicht: undefined, help: [veld.help, OVERTYPEN].filter(Boolean).join(' ') };
 }
 
 /** What the employee gives of the paper application beside the form. */

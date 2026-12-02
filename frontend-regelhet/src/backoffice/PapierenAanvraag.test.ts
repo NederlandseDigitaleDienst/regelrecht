@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Casus, Gram, Indieningsvorm, Vormen } from '../gedeeld/types';
 import type { PapierenAanvraag as Aanvraag } from './api';
 import PapierenAanvraag from './PapierenAanvraag.vue';
-import { inlogvelden, opPapier, vormOpPapier } from './papier';
+import { inlogvelden, opPapier, overTeTypen, OVERTYPEN, vormOpPapier } from './papier';
 
 const casus: Casus = {
   id: 'voorbeeld',
@@ -57,8 +57,8 @@ vi.mock('./api', () => ({
   backofficeApi: { papierenAanvraag: (a: Aanvraag, sleutel: string) => papierenAanvraag(a, sleutel) },
 }));
 
-function toon() {
-  return mount(PapierenAanvraag, { props: { open: true, casus, vormen, invoer }, global: { stubs: { teleport: true } } });
+function toon(met: Vormen = vormen, hoe: NonNullable<Vormen['papieren_invoer']> = invoer) {
+  return mount(PapierenAanvraag, { props: { open: true, casus, vormen: met, invoer: hoe }, global: { stubs: { teleport: true } } });
 }
 type Scherm = ReturnType<typeof toon>;
 /** Type `tekst` into the field labelled `label`. */
@@ -137,6 +137,61 @@ describe('PapierenAanvraag', () => {
     await flushPromises();
     expect(w.find('nldd-inline-dialog').attributes('supporting-text')).toContain('acht cijfers');
     expect(w.emitted('ingevoerd')).toBeUndefined();
+  });
+});
+
+describe('a field the employee types over from the paper form (typed)', () => {
+  // A field the system derives on the screen and hides there, and one it shows; the paper form holds both as written.
+  const metBron: Indieningsvorm = {
+    ...vorm,
+    velden: [...vorm.velden, { naam: 'zetel', type: 'string', basis: 'wet#1' }, { naam: 'jaar', type: 'number', basis: 'wet#1' }],
+    systeem: { ...vorm.systeem, zetel: { soort: 'bron', bron: 'wet#2#zetel', waarde: null }, jaar: { soort: 'bron', bron: 'wet#2#jaar', waarde: null } },
+    verborgen: ['zetel'],
+  };
+  const metBronnen: Vormen = {
+    ...vormen,
+    indieningen: { 'wet#1': metBron },
+    teksten: { ...vormen.teksten, zetel: { label: 'Zetel', help: 'De plaats van vestiging.' }, jaar: { label: 'Jaar van oprichting' } },
+  };
+  const typed = { ...invoer, overtypt: ['zetel', 'jaar'] };
+
+  beforeEach(() => papierenAanvraag.mockClear());
+
+  it('is an optional input under the label of the field, with what happens when it stays empty', async () => {
+    const w = toon(metBronnen, typed);
+    await flushPromises();
+    expect(labels(w)).toEqual(['Nummer van de vereniging', 'Naam', 'Ontvangen op', 'Naam van de vereniging', 'Zetel', 'Jaar van oprichting']);
+    const zetel = w.findAllComponents({ name: 'VeldInvoer' }).find((v) => v.props('label') === 'Zetel')!;
+    expect(zetel.props('help')).toBe(`De plaats van vestiging. ${OVERTYPEN}`);
+    expect(zetel.props('verplicht')).toBeFalsy();
+    expect(zetel.find('[required]').exists()).toBe(false);
+    // No longer among what the system fills on paper.
+    expect(bekend(w).map(([naam]) => naam)).toEqual(['Nummer van de vereniging', 'Naam', 'Dagtekening', 'Kanaal', 'Middel']);
+    // Without the key the form is as before: the system fills both, and hides one.
+    expect(labels(toon(metBronnen))).toEqual(['Nummer van de vereniging', 'Naam', 'Ontvangen op', 'Naam van de vereniging']);
+  });
+
+  it('sends what the employee typed, and leaves an empty one to the system', async () => {
+    const w = toon(metBronnen, typed);
+    await flushPromises();
+    await typ(w, 'Nummer van de vereniging', '90123456');
+    await typ(w, 'Naam van de vereniging', 'Vereniging Noord');
+    await typ(w, 'Zetel', 'Voorbeeldstad');
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    expect(papierenAanvraag.mock.calls[0]?.[0].velden).toEqual({ vereniging: 'Vereniging Noord', zetel: 'Voorbeeldstad' });
+  });
+
+  it('is only a field the system fills otherwise: not the channel, not what the login fills, not a question', () => {
+    const alles = { ...invoer, overtypt: ['zetel', 'kanaal', 'nummer_aanvrager', 'naam_aanvrager', 'vereniging', 'onbekend'] };
+    expect(overTeTypen(metBron, alles)).toEqual(['zetel']);
+    const op = vormOpPapier(metBron, alles);
+    expect(op.systeem?.zetel).toBeUndefined();
+    expect(op.verborgen).toEqual([]);
+    expect(op.velden.find((v) => v.naam === 'zetel')?.mag_leeg).toBe(true);
+    // The channel stays the system's, with its value for paper.
+    expect(op.systeem?.kanaal).toEqual({ soort: 'waarde', waarde: 'papier' });
+    expect(overTeTypen(metBron, invoer)).toEqual([]);
   });
 });
 

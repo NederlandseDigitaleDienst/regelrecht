@@ -6,7 +6,9 @@
 // login; then the day the application was received, today to start with. A
 // letter counts on the day it was received, so the application counts from
 // that day, which lies not after today by the clock of the case. Under it the
-// same form the applicant fills on the screen, without a prefill. The server
+// same form the applicant fills on the screen, without a prefill, and with the
+// fields the UI spec lets the employee type over from the paper form (`typed`)
+// as inputs: optional, since the system fills what is left empty. The server
 // checks it as it checks one from the screen
 // (`POST /api/backoffice/indieningen`); once recorded, the work queue opens it.
 import { computed, ref, watch } from 'vue';
@@ -16,7 +18,7 @@ import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import type { Casus, Gram, Vormen } from '../gedeeld/types';
 import { backofficeApi } from './api';
-import { inlogvelden, opPapier, vormOpPapier } from './papier';
+import { inlogvelden, opPapier, overgetypt, overTeTypen, vormOpPapier } from './papier';
 import type { PapierenInvoer } from './papier';
 
 const props = defineProps<{ open: boolean; casus: Casus; vormen: Vormen; invoer: PapierenInvoer }>();
@@ -96,8 +98,10 @@ const velden = computed(() => {
   return (formulier.value?.groepen ?? [])
     .flatMap((g) => g.velden)
     .filter((f) => zichtbaar(f.deel?.veld ?? f.veld.naam, props.vormen.voorwaarden, waarden.value))
-    .map((f) => opPapier(f, v, props.invoer, papier.value));
+    .map((f) => overgetypt(opPapier(f, v, props.invoer, papier.value), getypt.value));
 });
+/** The fields the employee types over from the paper form, which the system fills otherwise (`typed`). */
+const getypt = computed(() => (vormVanCasus.value ? overTeTypen(vormVanCasus.value, props.invoer) : []));
 
 /** An empty form, with today as the day of receipt and a key of its own. */
 function begin() {
