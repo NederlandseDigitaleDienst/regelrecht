@@ -199,26 +199,9 @@ func (r *RegelHetReconciler) reconcile(ctx context.Context, w *v1alpha1.RegelHet
 		return ctrl.Result{}, err
 	}
 	apimeta.SetStatusCondition(&w.Status.Conditions, snap.condition)
-	// The release runs the snapshot of the spec as it is now, or, while a
-	// new one is taken or fails, the one it ran before.
-	running := snap.current
-	if running == nil {
-		if running, err = r.runningSnapshot(ctx, w); err != nil {
-			return ctrl.Result{}, err
-		}
-	}
-	if running == nil {
-		// Nothing to install yet: the first snapshot is on its way, or failed.
-		c := snap.condition
-		apimeta.SetStatusCondition(&w.Status.Conditions, metav1.Condition{
-			Type: v1alpha1.ConditionReady, Status: metav1.ConditionFalse, Reason: c.Reason, Message: c.Message,
-		})
-		w.Status.Message = c.Message
-		w.Status.Phase = v1alpha1.PhasePending
-		if c.Reason != reasonSnapshotPending && c.Reason != reasonTokenMissing {
-			w.Status.Phase = v1alpha1.PhaseFailed
-		}
-		return ctrl.Result{RequeueAfter: snap.requeue}, nil
+	running, stop, err := r.runningOrPending(ctx, w, snap)
+	if stop != nil || err != nil {
+		return orZero(stop), err
 	}
 	w.Status.Snapshot = &v1alpha1.SnapshotStatus{Commit: running.commit, ConfigMaps: running.configMaps}
 	if reason, message := loginStepRefusal(w, running); reason != "" {
@@ -269,6 +252,35 @@ func (r *RegelHetReconciler) reconcile(ctx context.Context, w *v1alpha1.RegelHet
 		refuse(w, snap.condition.Reason, fmt.Sprintf("%s; the regelhet still runs the copy of commit %s", snap.condition.Message, running.commit))
 	}
 	return result, err
+}
+
+// runningOrPending is the snapshot the release runs: the one of the spec as
+// it is now, or, while a new one is taken or fails, the one it ran before.
+// Without either there is nothing to install yet; w is then marked pending
+// or failed after its snapshot condition, and the non-nil result says when
+// to look again.
+func (r *RegelHetReconciler) runningOrPending(ctx context.Context, w *v1alpha1.RegelHet, snap snapshotState) (*snapshot, *ctrl.Result, error) {
+	running := snap.current
+	if running == nil {
+		var err error
+		if running, err = r.runningSnapshot(ctx, w); err != nil {
+			return nil, nil, err
+		}
+	}
+	if running != nil {
+		return running, nil, nil
+	}
+	// Nothing to install yet: the first snapshot is on its way, or failed.
+	c := snap.condition
+	apimeta.SetStatusCondition(&w.Status.Conditions, metav1.Condition{
+		Type: v1alpha1.ConditionReady, Status: metav1.ConditionFalse, Reason: c.Reason, Message: c.Message,
+	})
+	w.Status.Message = c.Message
+	w.Status.Phase = v1alpha1.PhasePending
+	if c.Reason != reasonSnapshotPending && c.Reason != reasonTokenMissing {
+		w.Status.Phase = v1alpha1.PhaseFailed
+	}
+	return nil, &ctrl.Result{RequeueAfter: snap.requeue}, nil
 }
 
 // setAddresses sets the addresses of w in its status: its citizens' side and
