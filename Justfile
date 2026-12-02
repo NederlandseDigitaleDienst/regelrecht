@@ -264,6 +264,12 @@ dockerfile-consistency-test:
 playwright-image-test:
     node --test script/playwright-image.test.mjs
 
+# The weekly image scan names its images by hand; every image deploy.yml
+# builds has to be in it, or a CVE in that image raises no alert.
+[doc("Check that the image scan covers every deployed image")]
+image-scan-test:
+    node --test script/image-scan.test.mjs
+
 # How the docs accessibility gate gets its .debs: the fallback over the
 # sources and the SHA256 check. `curl` and `dpkg` are stubs on PATH, so
 # nothing goes over the network and nothing is installed.
