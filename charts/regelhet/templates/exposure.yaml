@@ -11,6 +11,8 @@ or this release's own.
 {{- if or $shared $listenerSet }}
 {{- $httpParent = dict "group" "gateway.networking.k8s.io" "kind" "Gateway" "name" .Values.gateway.shared.name "namespace" .Values.gateway.shared.namespace "sectionName" .Values.gateway.shared.httpListener }}
 {{- end }}
+{{- /* The parent the HTTPRoute of each host hangs from: the ListenerSet, or this release's Gateway. */}}
+{{- $routeParentKind := ternary "ListenerSet" "Gateway" $listenerSet }}
 {{- if $listenerSet }}
 {{- /*
 Mode listenerSet: an HTTPS listener per host on the shared Gateway, added
@@ -44,27 +46,6 @@ spec:
         namespaces:
           from: Same
     {{- end }}
-{{- range $routes }}
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  name: {{ .name }}
-  labels:
-    {{- include "regelhet.labels" $ | nindent 4 }}
-spec:
-  parentRefs:
-    - group: gateway.networking.k8s.io
-      kind: ListenerSet
-      name: {{ $.Release.Name }}
-      sectionName: https{{ .suffix }}
-  hostnames:
-    - {{ .host }}
-  rules:
-    - backendRefs:
-        - name: {{ .name }}
-          port: {{ .port }}
-{{- end }}
 {{- else }}
 apiVersion: cert-manager.io/v1
 kind: Issuer
@@ -145,27 +126,6 @@ spec:
         namespaces:
           from: Same
     {{- end }}
-{{- range $routes }}
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  name: {{ .name }}
-  labels:
-    {{- include "regelhet.labels" $ | nindent 4 }}
-spec:
-  parentRefs:
-    - group: gateway.networking.k8s.io
-      kind: Gateway
-      name: {{ $.Release.Name }}
-      sectionName: https{{ .suffix }}
-  hostnames:
-    - {{ .host }}
-  rules:
-    - backendRefs:
-        - name: {{ .name }}
-          port: {{ .port }}
-{{- end }}
 {{- if $shared }}
 ---
 # Port 443 of the shared Gateway passes the TLS of these hosts through,
@@ -195,6 +155,27 @@ spec:
           name: {{ printf "%s-%s" .Release.Name .Values.gateway.className }}
           port: 443
 {{- end }}
+{{- end }}
+{{- range $routes }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .name }}
+  labels:
+    {{- include "regelhet.labels" $ | nindent 4 }}
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: {{ $routeParentKind }}
+      name: {{ $.Release.Name }}
+      sectionName: https{{ .suffix }}
+  hostnames:
+    - {{ .host }}
+  rules:
+    - backendRefs:
+        - name: {{ .name }}
+          port: {{ .port }}
 {{- end }}
 ---
 # Plain HTTP goes to HTTPS. The ACME solver's route on the same listener
