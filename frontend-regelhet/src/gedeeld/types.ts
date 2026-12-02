@@ -251,14 +251,49 @@ export interface Vormen {
    */
   papieren_invoer?: { kanaal?: { veld: string; waarde: unknown } } | null;
   /**
-   * Per prefilled field whose prefill the applicant confirms with an
-   * unchecked checkbox (`confirm_prefill`): its text (`label`, with `{field}`),
-   * the line under it, the fields confirmed with it, and the field of the law
-   * the confirmation goes in (`as`).
+   * Per prefilled field whose prefill the applicant confirms with a checkbox
+   * (`confirm_prefill`): its text (`label`, with `{field}`), the line under
+   * it, the fields confirmed with it, the field of the law the confirmation
+   * goes in (`as`), and whether it starts checked (`checked`; unchecked
+   * otherwise).
    */
-  bevestig_voorinvulling?: Record<string, { label: string; help?: string; with?: string[]; as?: string }>;
+  bevestig_voorinvulling?: Record<string, { label: string; help?: string; with?: string[]; as?: string; checked?: boolean }>;
+  /**
+   * Per field a rule checks (`check`): the rule's output, the message per
+   * value of it, and the text while it has none. The form computes it as the
+   * applicant types and shows the message under the field; it never stops a
+   * submission.
+   */
+  controles?: Record<string, Controle>;
+  /** Whether the application form shows what is already known above its questions (`known_first`). */
+  bekend_eerst?: boolean;
+  /** Per prefilled field, the others the applicant changes together with it, with one button (`edit_with`). */
+  samen_aanpassen?: Record<string, string[]>;
   /** Per regelwerk where a screen links an article of it, and on which sides (`law_links`, wetlinks.ts). */
   wetlinks?: Wetlink[];
+}
+
+/** How a message of a check sounds; none of them stops a submission. */
+export type Toon = 'success' | 'info' | 'warning' | 'error';
+
+/**
+ * A check of a field (`check` in the UI spec): the output `from`
+ * (`<regelwerk>#<article>#<output>`), per value of it as text (`true`, `3`,
+ * `onbekend`) a message with `{field}` for a value of the form, and the text
+ * while the output has no value (`pending`).
+ */
+export interface Controle {
+  from: string;
+  messages: Record<string, { tone: Toon; text: string }>;
+  pending?: string;
+}
+
+/** What the rule of a check gave on the form as it was sent (`POST /api/formulier/systeem`). */
+export interface Controleuitkomst {
+  bron: string;
+  waarde: unknown;
+  /** Why the rule gave nothing, if the cell refused it. */
+  fout?: string;
 }
 
 /**
@@ -307,6 +342,8 @@ export interface Tabelkolom {
   label?: string;
   /** Whether a web address in this column is a link (`link: true` of the UI spec); without, it stays text. */
   link?: boolean;
+  /** For a column that holds a list of records: the keys of an item with their labels, as a cell lists the items. */
+  columns?: Tabelkolom[];
 }
 
 /**
@@ -324,6 +361,8 @@ export interface Tabel {
   uitkomst?: string;
   feit?: string;
   kolommen: Tabelkolom[];
+  /** With `feit`: the field of the fact whose list makes a row per item (`rows.each`). */
+  elk?: string;
   herkomst?: { fact: string; match: string[] }[];
   label?: string;
   help?: string;
@@ -343,6 +382,8 @@ export interface Tabelrij {
   herkomst: Tabelbron[];
   /** The facts of `herkomst` that no record matched. */
   zonder_herkomst?: string[];
+  /** Set on a further item of the list of the record above (`each`): it holds the item's values only. */
+  vervolg?: boolean;
 }
 
 /** What the UI spec says of keeping a table of the executor's data (`edit`, `ui_spec::Beheertabel`). */

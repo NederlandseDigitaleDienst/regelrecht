@@ -31,22 +31,44 @@ export const cel = (v: unknown) => (v === null || v === undefined ? '' : waardeT
 
 const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** A record in one line: each key in words with its value, `Aanduiding: Noord, aantal: 3`; empty keys stay out. */
-const recordRegel = (r: Record<string, unknown>) =>
-  Object.entries(r)
-    .filter(([, v]) => v !== null && v !== undefined && v !== '')
-    .map(([k, v], i) => `${i ? leesbaar(k) : hoofdletter(leesbaar(k))}: ${cel(v)}`)
-    .join(', ');
+const gevuld = (v: unknown) => v !== null && v !== undefined && v !== '';
 
 /**
- * What a cell says, line by line: a list of records in a cell, such as the
- * lists of a result, a line per record, and a single record one line, rather
- * than their JSON; any other value one line, as `cel` says it.
+ * A record in one line: each key the column names (`labels`, its `columns`)
+ * with its label, `Lijst: Noord · Aantal: 3`, in their order; any other key by
+ * its value alone, never by its name in the law. Empty keys stay out.
  */
-export function celRegels(v: unknown): string[] {
-  if (Array.isArray(v) && v.length && v.every(isRecord)) return v.map(recordRegel);
-  if (isRecord(v) && !('basis' in v)) return [recordRegel(v)];
+const recordRegel = (r: Record<string, unknown>, labels: Tabelkolom[] = []) =>
+  [
+    ...labels.filter((k) => gevuld(r[k.name])).map((k) => `${kop(k)}: ${cel(r[k.name])}`),
+    ...Object.entries(r)
+      .filter(([k, v]) => gevuld(v) && !labels.some((l) => l.name === k))
+      .map(([, v]) => cel(v)),
+  ].join(' · ');
+
+/**
+ * What a cell of `kolom` says, line by line: a list of records in a cell,
+ * such as the lists of a result, a line per record, and a single record one
+ * line, rather than their JSON, with the labels the column gives the keys of
+ * an item ([`recordRegel`]); any other value one line, as `cel` says it.
+ */
+export function celRegels(v: unknown, kolom?: Tabelkolom): string[] {
+  if (Array.isArray(v) && v.length && v.every(isRecord)) return v.map((r) => recordRegel(r, kolom?.columns));
+  if (isRecord(v) && !('basis' in v)) return [recordRegel(v, kolom?.columns)];
   return [cel(v)];
+}
+
+/**
+ * The track list of a table (`columns` of `nldd-table`): every column at
+ * least wide enough for its longest word and at most a readable measure, so a
+ * word never breaks letter by letter and one long value does not push the rest
+ * out; the column of where a row comes from takes the rest, never less than
+ * its tag, fact and day. A table wider than its place scrolls within itself.
+ * `vullend` spreads the columns over the width where no such column takes it.
+ */
+export function kolombreedtes(aantal: number, metHerkomst: boolean, vullend = false): string {
+  const kolom = vullend && !metHerkomst ? 'minmax(min-content, 1fr)' : 'fit-content(20rem)';
+  return [...Array.from({ length: aantal }, () => kolom), ...(metHerkomst ? ['minmax(16rem, 1fr)'] : [])].join(' ');
 }
 
 /** The title of a table: its label, the field's label, the fact its rows come from, or else its element in words. */

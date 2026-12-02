@@ -611,6 +611,44 @@ mod tests {
         );
     }
 
+    /// A table that makes a row per item (`each`) names a list of its fact;
+    /// any other field, or a fact its article does not require, is named.
+    #[test]
+    fn a_table_with_each_names_a_list_of_its_fact() {
+        let mut bron = voorinvullen_bron();
+        bron.bestanden.insert(
+            "ui_spec.yaml".into(),
+            "elements:
+  - {id: T1, table: {rows: {fact: 'voorbeeld_register#2#bestuur_vastgesteld', each: bestuur}}}
+  - {id: T2, table: {rows: {fact: 'voorbeeld_register#2#bestuur_vastgesteld', each: nummer}}}
+  - {id: T3, table: {rows: {fact: 'voorbeeld_register#2#bestuur_vastgesteld', each: onbekend}}}
+  - {id: T4, table: {rows: {fact: 'voorbeeld_register#2#geen_feit', each: bestuur}}}
+  - {id: T5, table: {rows: {fact: 'voorbeeld_register#2#bestuur_vastgesteld'}}}
+"
+            .into(),
+        );
+        let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+        assert!(standen[0].fout.is_none(), "{:?}", standen[0]);
+        let c = alle
+            .iter()
+            .find(|c| c.casus.id == "voorbeeld_inschrijving")
+            .unwrap();
+        let fout = crate::kern::tabellen_zonder_lijst(c, c.casus.speeldatum).unwrap();
+        assert_eq!(fout.len(), 3, "{fout:?}");
+        assert!(
+            fout[0].contains("'T2'") && fout[0].contains("no list"),
+            "{fout:?}"
+        );
+        assert!(
+            fout[1].contains("'T3'") && fout[1].contains("holds no field"),
+            "{fout:?}"
+        );
+        assert!(
+            fout[2].contains("'T4'") && fout[2].contains("no fact"),
+            "{fout:?}"
+        );
+    }
+
     #[test]
     fn the_form_of_a_case_from_a_source_names_what_its_ui_spec_prefills() {
         let (mut spel, casus, dag) = voorinvullen_spel(voorinvullen_bron());

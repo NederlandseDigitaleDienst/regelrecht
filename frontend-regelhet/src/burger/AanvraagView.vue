@@ -8,10 +8,17 @@
 // What the system fills (the login, the clock, a fixed value, a rule) shows
 // read-only, with the value the server will record and its origin; the
 // server fills it itself, so the form does not send it. A prefill the UI spec
-// has the applicant confirm (`confirm_prefill`) is an unchecked checkbox with
-// the value in its text: checked, the form sends the prefill; unchecked, the
-// applicant gives the field anew. What the UI spec
-// hides stays off the form. Once submitted, the sheet says so and offers to
+// has the applicant confirm (`confirm_prefill`) is a checkbox with the value in
+// its text, unchecked unless the UI spec says `checked`: checked, the form
+// sends the prefill; unchecked, the applicant gives the field anew, in inputs
+// that start empty, or with the prefill where the checkbox started checked.
+// Under a field a rule checks (`check`), the form shows what that rule says of
+// what it holds now, asked with what the system fills; such a message warns,
+// but never stops the submission. What is already known stands in a list per
+// group, above the questions where the UI spec says `known_first`; a set the
+// UI spec has changed together (`edit_with`) opens with one button. What the
+// UI spec hides stays off the form.
+// Once submitted, the sheet says so and offers to
 // open the application in the dossier or to start another. Where the
 // transport offers a prediction (`VOORSPELLING`), its panel stands above the
 // button and works on what the form holds, on this device.
@@ -19,7 +26,8 @@ import { hoofdletter, kleineLetter, leesbaar } from '@regelrecht/frontend-shared
 import { computed, inject, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { longDate } from '../gedeeld/datum';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, herkomsten, ingevuld, schermveld, voorgevuldeWaarden, zichtbaar } from '../gedeeld/formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, controlemeldingen, herkomsten, ingevuld, schermveld, voorgevuldeWaarden, zichtbaar } from '../gedeeld/formulier';
+import type { Gecontroleerd } from '../gedeeld/formulier';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import type { Gram } from '../gedeeld/types';
@@ -114,25 +122,49 @@ const vorm = computed(() => {
   );
   return { ...v, systeem };
 });
+/** What the rules of the checks gave (`check`), and on which fields, from the last answer of the server. */
+const gecontroleerd = ref<Gecontroleerd | undefined>();
 // A source of what the system fills may read what the applicant fills in, such
-// as the year an amount depends on: ask again once the form settles.
+// as the year an amount depends on, and so may the rule of a check: ask again
+// once the form settles. Only the answer to the last question counts.
 let systeemVraag: ReturnType<typeof setTimeout> | undefined;
+let vraagNummer = 0;
 watch(
   () => JSON.stringify(waarden.value),
   () => {
     clearTimeout(systeemVraag);
     const a = artikel.value;
     const v = artikel.value && vormen.value ? vormen.value.indieningen[artikel.value] : undefined;
-    if (!a || !v?.systeem || !Object.values(v.systeem).some((h) => h.bron)) return;
+    const rekent = Object.values(v?.systeem ?? {}).some((h) => h.bron);
+    const controleert = Object.keys(vormen.value?.controles ?? {}).some((naam) => v?.velden.some((f) => f.naam === naam));
+    if (!a || !v || !(rekent || controleert)) return;
     systeemVraag = setTimeout(async () => {
+      const velden = aanvraagVelden(v, waarden.value, vormen.value?.delen, vormen.value?.voorwaarden, vormen.value?.bevestig_voorinvulling);
+      const nummer = ++vraagNummer;
       try {
-        systeemNu.value = await burgerApi.systeemwaarden(a, aanvraagVelden(v, waarden.value, vormen.value?.delen, vormen.value?.voorwaarden, vormen.value?.bevestig_voorinvulling));
+        const antwoord = await burgerApi.systeemwaarden(a, velden);
+        if (nummer !== vraagNummer) return;
+        // Where the system cannot say what it fills, the form keeps what it showed.
+        if (!antwoord.systeem_fout) systeemNu.value = antwoord.systeem ?? {};
+        gecontroleerd.value = { velden, uitkomsten: antwoord.controles ?? {} };
       } catch {
         // The form keeps what the server gave when it opened; the submission fills anew.
       }
     }, 300);
   },
 );
+/**
+ * Per field a rule checks, the message under it now ([`controlemeldingen`]):
+ * on the fields as the form would send them, with what the system fills for
+ * the values a text names.
+ */
+const meldingen = computed(() => {
+  const v = vorm.value;
+  if (!v || !vormen.value?.controles) return {};
+  const nu = aanvraagVelden(v, waarden.value, vormen.value.delen, vormen.value.voorwaarden, vormen.value.bevestig_voorinvulling);
+  const systeem = Object.fromEntries(Object.entries(v.systeem ?? {}).flatMap(([naam, hoe]) => ('waarde' in hoe ? [[naam, hoe.waarde]] : [])));
+  return controlemeldingen(vormen.value.controles, nu, gecontroleerd.value, { ...systeem, ...nu });
+});
 const formulier = computed(() =>
   vorm.value
     ? aanvraagformulier(
@@ -165,6 +197,7 @@ const velden = computed(() =>
 async function begin() {
   ingediend.value = null;
   melding.value = '';
+  gecontroleerd.value = undefined;
   sleutel = nieuweSleutel();
   await laad();
   bewerkt.value = new Set();
@@ -310,6 +343,9 @@ async function indienen() {
                     :artikelen="false"
                     bekend-kop="We gebruiken de volgende gegevens voor uw aanvraag. Deze zijn al bij ons bekend."
                     :tabellen="vormen?.tabellen"
+                    :meldingen="meldingen"
+                    :bekend-eerst="vormen?.bekend_eerst"
+                    :samen="vormen?.samen_aanpassen"
                     @bewerk="(n) => (bewerkt = new Set([...bewerkt, n]))"
                     @zet="(n, v) => (waarden[n] = v)" />
                   <template v-if="open && voorspelling && vorm && artikel && !overToekenning">

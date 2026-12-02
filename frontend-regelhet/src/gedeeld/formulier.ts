@@ -7,7 +7,7 @@
 import { hoofdletter, leesbaar, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { tegenBesluit } from '@regelrecht/frontend-shared/chronolex/voorinvulling';
 import { artikelNaam, omschrijving, waardeTekst } from './keten';
-import type { Casus, Gram, Indieningsvorm, Systeemvulling, Veld, Veldtekst, Vormen } from './types';
+import type { Casus, Controleuitkomst, Gram, Indieningsvorm, Systeemvulling, Toon, Veld, Veldtekst, Vormen } from './types';
 
 /** A field as a screen shows it. */
 export interface Schermveld {
@@ -346,10 +346,12 @@ export function aanvraagformulier(
     const hoe = systeem[v.naam];
     const veld: Formulierveld = schermveld(v, teksten, false, ['application', vorm.basis]);
     const voor = voorgevuld[v.naam];
-    // A prefill the applicant confirms (`confirm_prefill`): an unchecked
-    // checkbox with the prefilled value in its text, where the field stands.
-    // Checked, the form sends the prefill; unchecked, the field and those
-    // confirmed with it are inputs, empty, and the field itself is required.
+    // A prefill the applicant confirms (`confirm_prefill`): a checkbox with
+    // the prefilled value in its text, where the field stands. Checked, the
+    // form sends the prefill; unchecked, the field and those confirmed with
+    // it are inputs, and the field itself is required. They start empty, or
+    // with the prefill where the checkbox starts checked (`checked`,
+    // [`voorgevuldeWaarden`]).
     const bevestiging = teBevestigen.find((b) => b.velden.includes(v.naam));
     if (!hoe && bevestiging) {
       const eigen: Formulierveld = verplicht?.includes(v.naam) || bevestiging.veld === v.naam ? { ...veld, verplicht: true } : veld;
@@ -404,6 +406,115 @@ export function ingevuld(sjabloon: string | null | undefined, waarden: Record<st
   return compleet ? tekst : undefined;
 }
 
+/** A row of what is already known: the field, and the fields its button opens, if it has one. */
+export interface Bekenderij {
+  veld: Formulierveld;
+  /** The fields the button "Aanpassen" on this row opens: the field itself, or every field of its set (`edit_with`). */
+  aanpassen?: string[];
+}
+
+/**
+ * What is already known (`velden`, each with `systeem`, already in order),
+ * one list per `group` in the order of the fields, the fields without a group
+ * in one list without a heading. A set the applicant changes together
+ * (`samen`, `edit_with`: per field the others) stands together where its first
+ * field stands, in that field's list, with one button on its first row that
+ * opens every field of it; a prefill outside a set has a button of its own.
+ */
+export function bekendeLijsten(velden: Formulierveld[], samen: Vormen['samen_aanpassen'] = {}): Veldgroep<Bekenderij>[] {
+  const aanpasbaar = new Map(velden.filter((v) => v.systeem?.aanpasbaar).map((v) => [v.veld.naam, v]));
+  const setVan = new Map<string, string[]>();
+  for (const [veld, met] of Object.entries(samen ?? {})) {
+    const set = [veld, ...met].filter((n) => aanpasbaar.has(n));
+    if (set.length > 1) for (const n of set) setVan.set(n, set);
+  }
+  const lijsten: Veldgroep<Bekenderij>[] = [];
+  const lijst = (titel: string) => {
+    let l = lijsten.find((x) => x.titel === titel);
+    if (!l) lijsten.push((l = { titel, velden: [] }));
+    return l;
+  };
+  const geplaatst = new Set<string>();
+  for (const v of velden) {
+    if (geplaatst.has(v.veld.naam)) continue;
+    const set = setVan.get(v.veld.naam);
+    const l = lijst(v.groep);
+    if (!set) {
+      geplaatst.add(v.veld.naam);
+      l.velden.push({ veld: v, ...(v.systeem?.aanpasbaar ? { aanpassen: [v.veld.naam] } : {}) });
+      continue;
+    }
+    // The set in the order of the fields, from here.
+    const leden = velden.filter((x) => set.includes(x.veld.naam));
+    leden.forEach((x, i) => {
+      geplaatst.add(x.veld.naam);
+      l.velden.push({ veld: x, ...(i === 0 ? { aanpassen: leden.map((y) => y.veld.naam) } : {}) });
+    });
+  }
+  return lijsten;
+}
+
+/** The message of a check under a field (`check`): how it sounds and what it says. */
+export interface Controlemelding {
+  toon: Toon;
+  tekst: string;
+}
+
+/** The variant of `nldd-banner` for the tone of a message: it went well, it says something, it warns, or something is wrong. */
+const VARIANTEN = { success: 'success', info: 'neutral', warning: 'warning', error: 'critical' } as const satisfies Record<Toon, string>;
+export const meldingVariant = (toon: Toon) => VARIANTEN[toon];
+
+/** What the rules of the checks gave, and on which fields of the form (`POST /api/formulier/systeem`). */
+export interface Gecontroleerd {
+  velden: Record<string, unknown>;
+  uitkomsten: Record<string, Controleuitkomst>;
+}
+
+const leeg = (w: unknown) => w === undefined || w === null || (typeof w === 'string' && !w.trim()) || (Array.isArray(w) && !w.length);
+
+/**
+ * Per field a rule checks (`controles`), the message the form shows under it
+ * now. `nu` are the fields as the form would send them now ([`aanvraagVelden`]),
+ * `gerekend` what the rules gave and on what. A field without a value shows
+ * nothing. An outcome counts while the field still holds what it was computed
+ * on, so a message does not speak of a value the applicant has since changed;
+ * until the new one is in, and while the rule gives nothing, the field shows
+ * the check's `pending` text, if any. A value without a message shows
+ * nothing. `{naam}` in a text is the value of that field in `bekend` (what
+ * the form holds and the system fills); a text that names a field without a
+ * value leaves that field out. A message only says something: it never stops
+ * a submission.
+ */
+export function controlemeldingen(
+  controles: Vormen['controles'] = {},
+  nu: Record<string, unknown> = {},
+  gerekend?: Gecontroleerd,
+  bekend: Record<string, unknown> = nu,
+): Record<string, Controlemelding> {
+  // Every value the text names that the form holds; one it does not hold drops out, with the space before it.
+  const tekst = (sjabloon: string) =>
+    sjabloon
+      .replace(/\{([^{}\s]+)\}/g, (_, naam: string) => ingevuld(`{${naam}}`, bekend) ?? '')
+      .replace(/\s+([.,;:!?])/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const uit: Record<string, Controlemelding> = {};
+  for (const [veld, c] of Object.entries(controles ?? {})) {
+    const waarde = nu[veld];
+    if (leeg(waarde)) continue;
+    const actueel = gerekend && JSON.stringify(gerekend.velden[veld]) === JSON.stringify(waarde);
+    const uitkomst = actueel ? gerekend.uitkomsten[veld]?.waarde : undefined;
+    if (uitkomst === undefined || uitkomst === null) {
+      if (c.pending) uit[veld] = { toon: 'info', tekst: tekst(c.pending) };
+      continue;
+    }
+    const sleutel = typeof uitkomst === 'string' ? uitkomst : typeof uitkomst === 'boolean' || typeof uitkomst === 'number' ? String(uitkomst) : undefined;
+    const m = sleutel === undefined ? undefined : c.messages[sleutel];
+    if (m) uit[veld] = { toon: m.tone, tekst: tekst(m.text) };
+  }
+  return uit;
+}
+
 /**
  * Whether the form shows the field `naam` with the values it holds now: a
  * field the UI spec shows on a condition (`visible_when`) while the field it
@@ -424,19 +535,26 @@ export function zichtbaar(naam: string, voorwaarden: Vormen['voorwaarden'] = {},
  * prefill (`voorgevuld`), but for a checkbox (`widget: checkbox` in
  * `teksten`), which starts unchecked whatever a source gives, and for a field
  * whose prefill the applicant confirms (`bevestigen`): its input starts empty,
- * and the confirmation sends the prefill ([`aanvraagVelden`]).
+ * and the confirmation sends the prefill ([`aanvraagVelden`]). A confirmation
+ * that starts checked (`checked`) is checked here, and its fields keep their
+ * prefill, so that unchecked they are inputs that hold it, to change.
  */
 export const voorgevuldeWaarden = (
   vorm: Indieningsvorm | undefined,
   teksten: Vormen['teksten'] = {},
   bevestigen: Vormen['bevestig_voorinvulling'] = {},
 ): Record<string, unknown> => {
-  const bevestigd = new Set(bevestigingen(vorm, bevestigen).flatMap((b) => b.velden));
-  return Object.fromEntries(
-    Object.entries(vorm?.voorgevuld ?? {})
-      .filter(([naam, v]) => v.waarde != null && teksten?.[naam]?.widget !== 'checkbox' && !bevestigd.has(naam))
-      .map(([naam, v]) => [naam, v.waarde]),
-  );
+  const teBevestigen = bevestigingen(vorm, bevestigen);
+  const aan = teBevestigen.filter((b) => bevestigen?.[b.veld]?.checked);
+  const leegTeBeginnen = new Set(teBevestigen.filter((b) => !aan.includes(b)).flatMap((b) => b.velden));
+  return {
+    ...Object.fromEntries(
+      Object.entries(vorm?.voorgevuld ?? {})
+        .filter(([naam, v]) => v.waarde != null && teksten?.[naam]?.widget !== 'checkbox' && !leegTeBeginnen.has(naam))
+        .map(([naam, v]) => [naam, v.waarde]),
+    ),
+    ...Object.fromEntries(aan.map((b) => [b.sleutel, true])),
+  };
 };
 
 /** The fields of a submission against the decision `besluit`, as the screen shows them (`tegenBesluit`). */

@@ -159,10 +159,12 @@ mod tests {
                     name: c.to_string(),
                     label: None,
                     link: false,
+                    columns: Vec::new(),
                 })
                 .collect(),
             herkomst: Vec::new(),
             bij_indiening: BTreeMap::new(),
+            elk: None,
             label: None,
             help: None,
         }

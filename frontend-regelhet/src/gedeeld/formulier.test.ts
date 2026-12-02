@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, stukWaarde, tegenBesluitVelden, voorgevuldeWaarden } from './formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, bekendeLijsten, controlemeldingen, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, stukWaarde, tegenBesluitVelden, voorgevuldeWaarden } from './formulier';
+import type { Formulierveld } from './formulier';
 import type { Casus, Gram, Indieningsvorm, Vormen } from './types';
 
 // A made-up application, not of any case: the form follows from what the
@@ -446,5 +447,135 @@ describe('zichtbaar', () => {
     expect(aanvraagVelden(v, { ...waarden, eigen_rekening: false }, {}, voorwaarden)).toEqual({ ...waarden, eigen_rekening: false });
     // Without conditions, as before.
     expect(aanvraagVelden(v, waarden)).toEqual(waarden);
+  });
+});
+
+describe('controlemeldingen', () => {
+  // A made-up check: a rule says whether a member number is known.
+  const controles: Vormen['controles'] = {
+    lidnummer: {
+      from: 'regeling_x#4#lidnummer_bekend',
+      messages: {
+        true: { tone: 'success', text: 'Lidnummer {lidnummer} is bekend bij {vereniging}.' },
+        false: { tone: 'warning', text: 'Dit lidnummer kennen we niet.' },
+        '3': { tone: 'error', text: 'Drie.' },
+      },
+      pending: 'We gaan {lidnummer} na.',
+    },
+  };
+  const gerekend = (lidnummer: unknown, waarde: unknown) => ({
+    velden: { lidnummer },
+    uitkomsten: { lidnummer: { bron: 'regeling_x#4#lidnummer_bekend', waarde } },
+  });
+
+  it('gives the message of the value the rule gave, with the values of the form in it', () => {
+    const nu = { lidnummer: 'L-1' };
+    expect(controlemeldingen(controles, nu, gerekend('L-1', true), { ...nu, vereniging: 'Club Y' })).toEqual({
+      lidnummer: { toon: 'success', tekst: 'Lidnummer L-1 is bekend bij Club Y.' },
+    });
+    expect(controlemeldingen(controles, nu, gerekend('L-1', false))).toEqual({
+      lidnummer: { toon: 'warning', tekst: 'Dit lidnummer kennen we niet.' },
+    });
+    // A number is its text; a field the text names without a value drops out.
+    expect(controlemeldingen(controles, nu, gerekend('L-1', 3)).lidnummer?.toon).toBe('error');
+    expect(controlemeldingen(controles, nu, gerekend('L-1', true)).lidnummer?.tekst).toBe('Lidnummer L-1 is bekend bij.');
+  });
+
+  it('shows nothing for an empty field or a value without a message', () => {
+    expect(controlemeldingen(controles, {}, gerekend('L-1', true))).toEqual({});
+    expect(controlemeldingen(controles, { lidnummer: '  ' }, gerekend('  ', true))).toEqual({});
+    expect(controlemeldingen(controles, { lidnummer: 'L-1' }, gerekend('L-1', 'anders'))).toEqual({});
+    expect(controlemeldingen(controles, { lidnummer: 'L-1' }, gerekend('L-1', { rij: 1 }))).toEqual({});
+    expect(controlemeldingen(undefined, { lidnummer: 'L-1' }, gerekend('L-1', true))).toEqual({});
+  });
+
+  it('says it is pending while the rule gives nothing, or has not seen the value the field holds now', () => {
+    const wacht = { lidnummer: { toon: 'info', tekst: 'We gaan L-2 na.' } };
+    expect(controlemeldingen(controles, { lidnummer: 'L-2' })).toEqual(wacht);
+    expect(controlemeldingen(controles, { lidnummer: 'L-2' }, gerekend('L-2', null))).toEqual(wacht);
+    // Computed on the value before: not about this one.
+    expect(controlemeldingen(controles, { lidnummer: 'L-2' }, gerekend('L-1', true))).toEqual(wacht);
+    // Without `pending`, nothing until the rule says something.
+    const zonder = { lidnummer: { ...controles.lidnummer!, pending: undefined } };
+    expect(controlemeldingen(zonder, { lidnummer: 'L-2' }, gerekend('L-1', true))).toEqual({});
+  });
+});
+
+describe('a prefill confirmed with a checkbox that starts checked (confirm_prefill.checked)', () => {
+  // A made-up member number and the club it belongs to, both prefilled from a register.
+  const metLid: Indieningsvorm = {
+    ...vorm,
+    velden: [
+      { naam: 'lidnummer', type: 'string', mag_leeg: true, basis: 'voorbeeldwet#3' },
+      { naam: 'vereniging', type: 'string', mag_leeg: true, basis: 'voorbeeldwet#3' },
+      { naam: 'lid_bevestigd', type: 'boolean', mag_leeg: true, basis: 'voorbeeldwet#3' },
+    ],
+    systeem: {},
+    verborgen: ['lid_bevestigd'],
+    voorgevuld: { lidnummer: { waarde: 'L-1', bron: 'register#2#lidnummer' }, vereniging: { waarde: 'Club Y' } },
+  };
+  const spec = { lidnummer: { label: 'Klopt: {lidnummer}', with: ['vereniging'], as: 'lid_bevestigd', checked: true } };
+
+  it('starts checked, with the prefill in the fields it confirms', () => {
+    expect(voorgevuldeWaarden(metLid, {}, spec)).toEqual({ lidnummer: 'L-1', vereniging: 'Club Y', lid_bevestigd: true });
+    // Without `checked` it starts unchecked and the inputs empty, as before.
+    const { checked: _, ...uit } = spec.lidnummer;
+    expect(voorgevuldeWaarden(metLid, {}, { lidnummer: uit })).toEqual({});
+    // Without a prefill there is nothing to confirm: no checkbox, an empty field.
+    expect(voorgevuldeWaarden({ ...metLid, voorgevuld: {} }, {}, spec)).toEqual({});
+  });
+
+  it('shows the checkbox alone while checked, and unchecked the inputs holding the prefill, the field required', () => {
+    const waarden = voorgevuldeWaarden(metLid, {}, spec);
+    const velden = (w: Record<string, unknown>) =>
+      aanvraagformulier(metLid, {}, null, [], {}, [], new Set(), { spec, waarden: w }).invullen.map((v) => [v.veld.naam, !!v.verplicht, w[v.veld.naam] ?? null]);
+    expect(velden(waarden)).toEqual([['lid_bevestigd', false, true]]);
+    expect(aanvraagVelden(metLid, waarden, {}, {}, spec)).toEqual({ lidnummer: 'L-1', vereniging: 'Club Y', lid_bevestigd: true });
+    const uit = { ...waarden, lid_bevestigd: false };
+    expect(velden(uit)).toEqual([
+      ['lid_bevestigd', false, false],
+      ['lidnummer', true, 'L-1'],
+      ['vereniging', false, 'Club Y'],
+    ]);
+    // What the applicant changes is what goes in, with the confirmation as no.
+    expect(aanvraagVelden(metLid, { ...uit, lidnummer: 'L-2' }, {}, {}, spec)).toEqual({ lidnummer: 'L-2', vereniging: 'Club Y', lid_bevestigd: false });
+  });
+});
+
+describe('bekendeLijsten', () => {
+  // Made-up prefills of a register and what the system fills, in the order of the UI spec.
+  const veld = (naam: string, groep: string, aanpasbaar: boolean): Formulierveld => ({
+    veld: { naam, type: 'string', basis: 'voorbeeldwet#3' },
+    label: naam,
+    help: '',
+    groep,
+    systeem: { waarde: 'x', herkomst: '', ...(aanpasbaar ? { aanpasbaar: true } : {}) },
+  });
+  const velden = [
+    veld('nummer', '', false),
+    veld('lidnummer', 'Lid', true),
+    veld('adres', '', true),
+    veld('plaats', 'Woonplaats', true),
+    veld('vereniging', 'Lid', true),
+    veld('datum', '', false),
+  ];
+  const vorm = (l: ReturnType<typeof bekendeLijsten>) =>
+    l.map((g) => [g.titel, g.velden.map((r) => `${r.veld.veld.naam}${r.aanpassen ? `[${r.aanpassen.join(',')}]` : ''}`)]);
+
+  it('makes a list per group in the order of the fields, the fields without a group in one, each prefill with its own button', () => {
+    expect(vorm(bekendeLijsten(velden))).toEqual([
+      ['', ['nummer', 'adres[adres]', 'datum']],
+      ['Lid', ['lidnummer[lidnummer]', 'vereniging[vereniging]']],
+      ['Woonplaats', ['plaats[plaats]']],
+    ]);
+  });
+
+  it('puts a set changed together where its first field stands, with one button for all of it', () => {
+    expect(vorm(bekendeLijsten(velden, { plaats: ['lidnummer', 'adres'] }))).toEqual([
+      ['', ['nummer', 'datum']],
+      ['Lid', ['lidnummer[lidnummer,adres,plaats]', 'adres', 'plaats', 'vereniging[vereniging]']],
+    ]);
+    // A field the form does not show as a prefill to change is no part of a set.
+    expect(vorm(bekendeLijsten(velden, { lidnummer: ['nummer'] }))[1]).toEqual(['Lid', ['lidnummer[lidnummer]', 'vereniging[vereniging]']]);
   });
 });

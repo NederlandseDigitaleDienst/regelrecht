@@ -8,7 +8,7 @@ import { gedeeldApi } from '../gedeeld/api';
 import { haal, stuur } from '../gedeeld/http';
 import { leesDossier } from '../gedeeld/dossier';
 import type { DossierAntwoord } from '../gedeeld/dossier';
-import type { Gram, Tijdlijn, Waarom } from '../gedeeld/types';
+import type { Controleuitkomst, Gram, Tijdlijn, Waarom } from '../gedeeld/types';
 
 /** A submission as a citizen sends it: under `artikel` (the case's own application when left out), about the record `op`. */
 export interface Indiening {
@@ -17,10 +17,21 @@ export interface Indiening {
   velden: Record<string, unknown>;
 }
 
+/** What `POST /api/formulier/systeem` answers: a form before it is submitted. */
+export interface Formuliervoorbeeld {
+  systeem: Record<string, unknown>;
+  systeem_fout?: string;
+  controles?: Record<string, Controleuitkomst>;
+}
+
 export const burgerApi = {
-  /** What the system would fill in a submission under `artikel` on what the form holds now. */
+  /**
+   * What the form of a submission under `artikel` shows on what it holds now:
+   * what the system would fill (`systeem`; with `systeem_fout` when it cannot
+   * say), and per field a rule checks what that rule says (`controles`).
+   */
   systeemwaarden: (artikel: string, velden: Record<string, unknown>) =>
-    stuur<Record<string, unknown>>('POST', '/api/formulier/systeem', { artikel, velden }),
+    stuur<Formuliervoorbeeld>('POST', '/api/formulier/systeem', { artikel, velden }),
   ...gedeeldApi,
   /**
    * The records about the citizen, what the kern says of them (`stand`), and

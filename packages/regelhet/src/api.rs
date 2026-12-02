@@ -27,7 +27,7 @@
 //! | `GET /api/dossier/tijdlijn/{id}` | citizen; a record of their dossier | the timeline of its application, within the dossier ([`crate::timeline`]) |
 //! | `GET /api/dossier/uitkomsten/{id}` | citizen; a submission of their dossier | what it gives under its own article, such as the last day to decide: what its acknowledgement says |
 //! | `POST /api/indieningen` | citizen | a submission ([`Submit`]) for themself |
-//! | `POST /api/formulier/systeem` | citizen | what the system would fill in a submission on what the form holds now; records nothing |
+//! | `POST /api/formulier/systeem` | citizen | what the system would fill in a submission on what the form holds now, and what the rules of the UI spec's checks say of it; records nothing |
 //! | `GET /api/backoffice/cellen/{cel}/kroniek` | reader; the executor only | the executor's chronicle, with what the kern says of it (`stand`) |
 //! | `GET /api/backoffice/werkvoorraad` | reader | the executor's submissions that wait for a decision ([`crate::service::WorkQueue`]) |
 //! | `GET /api/backoffice/waarom/{id}` | reader; a decision of the executor | why it came out so |
@@ -336,7 +336,9 @@ impl From<ServiceError> for ApiError {
             | ServiceError::Prefill(_)
             | ServiceError::LoginClaim(_)
             | ServiceError::Handout(_)
-            | ServiceError::ManagedData(_) => {
+            | ServiceError::ManagedData(_)
+            | ServiceError::Check(_)
+            | ServiceError::Table(_) => {
                 // The full error, with what the database said, goes to the
                 // log only.
                 tracing::error!(error = %e, "request failed");
@@ -1292,9 +1294,11 @@ async fn external_decision(state: &AppState, d: &Decide) -> Result<(), ApiError>
 /// A citizen submits for themself: the login field is theirs, and a
 /// reference goes to a record of their own dossier.
 /// What the system would fill in a submission under `artikel` of this
-/// citizen today, on what the form holds now (`velden`): the form asks it
-/// again when the applicant fills a field a source reads, such as the year
-/// an amount or a table depends on. Nothing is recorded.
+/// citizen today, on what the form holds now (`velden`), and what the rule
+/// of each check of the UI spec says of it ([`Service::form_preview`]): the
+/// form asks it again when the applicant fills a field a source or a rule
+/// reads, such as the year an amount or a table depends on. Nothing is
+/// recorded.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SystemValues {
@@ -1309,11 +1313,11 @@ async fn system_values(
     Json(v): Json<SystemValues>,
 ) -> ApiResult {
     let citizen = principal.citizen(&state.subject_claim)?;
-    let values = state
+    let preview = state
         .service
-        .system_preview(v.artikel, submitter(&state, &principal, &citizen), v.velden)
+        .form_preview(v.artikel, submitter(&state, &principal, &citizen), v.velden)
         .await?;
-    Ok(Json(Value::Object(values)))
+    Ok(Json(preview))
 }
 
 async fn submit(

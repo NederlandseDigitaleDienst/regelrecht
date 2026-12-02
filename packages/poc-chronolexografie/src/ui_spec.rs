@@ -79,7 +79,20 @@
 //!
 //! A field the form prefills from a source may carry `confirm_prefill`: the
 //! applicant confirms the prefill with an unchecked checkbox, or gives the
-//! field anew ([`Bevestigvoorinvulling`]).
+//! field anew ([`Bevestigvoorinvulling`]). With `checked: true` the checkbox
+//! starts checked, and unchecked the fields start with the prefill, to
+//! change.
+//!
+//! A field the applicant types may carry `check`: the form shows, under the
+//! field, what a rule says of what the form holds now, as a message that
+//! warns but never stops a submission ([`Controle`]). `from` names the rule's
+//! output, `<regelwerk>#<article>#<output>`, which the form computes again
+//! as the applicant types, as it does what the system fills; `messages`
+//! gives per value of that output a `tone` (`success`, `info`, `warning` or
+//! `error`) and a `text`, with `{field}` for a value of the form; `pending`
+//! is the text while the output has no value yet. A value without a message
+//! shows none. A field the system fills or the form hides is no question, so
+//! a check on it is refused, as is a source that is no output reference.
 //!
 //! A field the applicant types may carry `required: true`: the form does not
 //! submit without it. That is the screen's own demand, not the law's. A law
@@ -120,6 +133,19 @@
 //! day to decide on a submission, such as the end of the term of Awb 4:13
 //! ([`UiSpec::uiterste_datum`]). The screen on which a decision is taken names
 //! that day and today in its heading. One outcome at most over every element.
+//!
+//! An element may carry `known_first: true`: the application form shows what
+//! is already known (what the system fills and what a source prefills) above
+//! its questions, one list per `group` ([`UiSpec::bekend_eerst`]). Without it
+//! that list stands under the questions, as before.
+//!
+//! A field the form prefills from a source may carry `edit_with: [<field>,
+//! ...]`: the form shows it and those fields together among what is known,
+//! with one button that opens them all as inputs, holding the prefill
+//! ([`UiSpec::samen_aanpassen`]). Each must be a field the form prefills from
+//! a source and shows as known: not hidden, not confirmed with a checkbox
+//! (`confirm_prefill`), not a checkbox itself. A field in two sets is
+//! refused.
 //!
 //! An element may carry `queue_search: true`: the work queue of the back
 //! office offers a search field and a filter on the applicant's name and on
@@ -167,7 +193,9 @@
 //! <regelwerk>#<article>#<fact>}` (every record of that fact; with
 //! `submission: {<key of a row>: <field of the submission>}` only the records
 //! whose key equals that field of the submission, such as the records about
-//! the applicant), with `columns`
+//! the applicant; with `each: <field>` a row per item of the list of records
+//! that field of the fact holds, the item's keys as columns beside the
+//! record's), with `columns`
 //! (the keys of a row, each with a `label`, and `link: true` where a web
 //! address in it is a link) and `provenance` (the records of
 //! a fact of another cell a row comes from, matched on the keys of `match`),
@@ -292,6 +320,9 @@ struct Element {
     /// Whether the work queue offers a search field and filters
     /// ([`UiSpec::werkvoorraad_zoeken`]).
     queue_search: Option<bool>,
+    /// Whether the application form shows what is known above its
+    /// questions ([`UiSpec::bekend_eerst`]).
+    known_first: Option<bool>,
     /// Whether the chronicle offers a search field and filters
     /// ([`UiSpec::kroniek_filter`]).
     chronicle_filter: Option<bool>,
@@ -426,6 +457,9 @@ struct RowsOf {
     /// submission it names (`{<key of a row>: <field of the submission>}`).
     #[serde(default)]
     submission: BTreeMap<String, String>,
+    /// With `fact`: the field of the fact that holds a list of records, a
+    /// row per item ([`Tabel::elk`]).
+    each: Option<String>,
 }
 
 /// A table element (`table`): its rows, its columns, and the records of
@@ -457,6 +491,11 @@ pub struct TableColumn {
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub link: bool,
+    /// For a column that holds a list of records: the keys of an item, each
+    /// with its `label`, as a cell lists the items one under the other.
+    /// Without it a cell lists the values alone, never a key's name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<TableColumn>,
 }
 
 /// Where a row of a table comes from besides the record that holds it: the
@@ -506,6 +545,77 @@ struct Field {
     /// The applicant confirms the prefill of the field with a checkbox
     /// ([`Bevestigvoorinvulling`]).
     confirm_prefill: Option<Bevestigvoorinvulling>,
+    /// What a rule says of the field's value, under it on the form
+    /// ([`Controle`]).
+    check: Option<Controle>,
+    /// The prefilled fields the applicant changes together with this one
+    /// ([`UiSpec::samen_aanpassen`]).
+    edit_with: Option<Vec<String>>,
+}
+
+/// A check of a field the applicant types (`check`): the form computes the
+/// output `from` (`<regelwerk>#<article>#<output>`) on what it holds now,
+/// as it computes what the system fills, and once the field has a value it
+/// shows under it the message `messages` gives for that output's value
+/// ([`Controlemelding`]). While the output has no value, it shows `pending`,
+/// if given. A value without a message shows nothing. The message never
+/// stops a submission: the rule may be wrong, or the applicant may know
+/// better, and the decision is the authority's. A key of `messages` is the
+/// value as text: `true`, `false`, a number or a string. An unknown key is
+/// refused, as in [`Fill`].
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Controle {
+    pub from: String,
+    #[serde(deserialize_with = "meldingen")]
+    pub messages: BTreeMap<String, Controlemelding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<String>,
+}
+
+/// The message a check shows for one value of its output: how it sounds
+/// (`tone`) and what it says (`text`, with `{field}` for a value of the
+/// form). An unknown key is refused, as in [`Fill`].
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Controlemelding {
+    pub tone: Toon,
+    pub text: String,
+}
+
+/// How a message of a check sounds: it went well, it says something, it
+/// warns, or it says something is wrong. None of them stops a submission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Toon {
+    Success,
+    Info,
+    Warning,
+    Error,
+}
+
+/// The `messages` of a check, by the value as text: a key in YAML may be a
+/// yes or no or a number, as an output may be.
+fn meldingen<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, Controlemelding>, D::Error> {
+    use serde::de::Error as _;
+    let mut uit = BTreeMap::new();
+    for (sleutel, melding) in serde_yaml_ng::Mapping::deserialize(d)? {
+        let waarde = match sleutel {
+            Value::String(s) => s,
+            Value::Bool(b) => b.to_string(),
+            Value::Number(n) => n.to_string(),
+            other => {
+                return Err(D::Error::custom(format!(
+                    "a key of `messages` is a value of the output: a yes or no, a number or a                      text, not {other:?}"
+                )));
+            }
+        };
+        let melding = Controlemelding::deserialize(melding).map_err(D::Error::custom)?;
+        uit.insert(waarde, melding);
+    }
+    Ok(uit)
 }
 
 /// How the applicant confirms what a source prefilled (`confirm_prefill` on
@@ -517,8 +627,11 @@ struct Field {
 /// empty, and the field itself is required: the applicant gives it anew.
 /// The checkbox itself goes in the submission as the field `as`, where the
 /// law asks one of that name, so the chronicle records the confirmation;
-/// such a field is best hidden from the form. An unknown key is refused, as
-/// in [`Fill`].
+/// such a field is best hidden from the form. With `checked: true` the
+/// checkbox starts checked, so the prefill holds unless the applicant says
+/// otherwise; unchecked, the fields are inputs that start with the prefill,
+/// to change, and the field itself stays required. Without a prefill there
+/// is no checkbox either way. An unknown key is refused, as in [`Fill`].
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bevestigvoorinvulling {
@@ -529,6 +642,10 @@ pub struct Bevestigvoorinvulling {
     pub with: Vec<String>,
     #[serde(rename = "as", default, skip_serializing_if = "Option::is_none")]
     pub als: Option<String>,
+    /// The checkbox starts checked (`checked: true`): the prefill holds
+    /// until the applicant unchecks it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub checked: bool,
 }
 
 /// How one form, or one kind of form, names a field where that differs from
@@ -662,6 +779,15 @@ pub struct UiSpec {
     /// (`queue_search: true` on an element). Without it the lists show as
     /// before.
     pub werkvoorraad_zoeken: bool,
+    /// Whether the application form shows what is already known above its
+    /// questions (`known_first: true` on an element). Without it that stands
+    /// under the questions, as before.
+    pub bekend_eerst: bool,
+    /// Per prefilled field the applicant changes together with others, those
+    /// others (`edit_with`): the form shows them together among what is
+    /// known, with one button that opens them all. Without it each prefilled
+    /// field has a button of its own, as before.
+    pub samen_aanpassen: BTreeMap<String, Vec<String>>,
     /// Whether the chronicle of the back office offers a search field and a
     /// filter on the kind of a record and on the article it rests on
     /// (`chronicle_filter: true` on an element). Without it the chronicle
@@ -682,6 +808,9 @@ pub struct UiSpec {
     /// checkbox, how (`confirm_prefill`). Without it a prefill shows as
     /// known, and the applicant may change it, as before.
     pub bevestig_voorinvulling: BTreeMap<String, Bevestigvoorinvulling>,
+    /// Per field the applicant types that a rule checks, how (`check`).
+    /// Without it the form shows no message under a field, as before.
+    pub controles: BTreeMap<String, Controle>,
     /// Per regelwerk where a screen links an article of it (`law_links`), in
     /// the order of the UI spec. A regelwerk it does not name gets no link,
     /// as before.
@@ -766,6 +895,12 @@ pub struct Tabel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub feit: Option<String>,
     pub kolommen: Vec<TableColumn>,
+    /// With `feit`: the field of the fact that holds a list of records
+    /// (`rows.each`). Each item is a row of its own, its keys columns beside
+    /// those of the record; the record's own values stand in the first row
+    /// of its items. A server refuses a field that is no list of the fact.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elk: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub herkomst: Vec<TableProvenance>,
     /// With `feit`: only the records whose key equals the field of the
@@ -1119,6 +1254,12 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         .map(bevestigingen)
         .transpose()?
         .unwrap_or_default();
+    let controles = register
+        .elements
+        .as_deref()
+        .map(controles)
+        .transpose()?
+        .unwrap_or_default();
     let uiterste_datum = register
         .elements
         .as_deref()
@@ -1132,6 +1273,15 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
     let werkvoorraad_zoeken = aan(register.elements.as_deref(), "queue_search", |e| {
         e.queue_search
     })?;
+    let bekend_eerst = aan(register.elements.as_deref(), "known_first", |e| {
+        e.known_first
+    })?;
+    let samen_aanpassen = register
+        .elements
+        .as_deref()
+        .map(samen_aanpassen)
+        .transpose()?
+        .unwrap_or_default();
     let beslislijst = register
         .elements
         .as_deref()
@@ -1283,6 +1433,30 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
             ));
         }
     }
+    for (veld, met) in &samen_aanpassen {
+        for v in std::iter::once(veld).chain(met) {
+            let bevestigd = bevestig_voorinvulling
+                .iter()
+                .any(|(b, x)| b == v || x.with.contains(v));
+            let vinkje = teksten.get(v).and_then(|t| t.widget.as_deref()) == Some("checkbox");
+            if !prefill.contains_key(v) || verborgen.contains(v) || bevestigd || vinkje {
+                return Err(format!(
+                    "the UI spec changes '{v}' together with '{veld}' (`edit_with`), but the form \
+                     does not show it as a prefill to change: name a field it prefills from a \
+                     source (`fill: {{from}}`), shows, and does not confirm with a checkbox"
+                ));
+            }
+        }
+    }
+    if let Some(veld) = controles
+        .keys()
+        .find(|v| systeem.contains_key(*v) || verborgen.contains(*v))
+    {
+        return Err(format!(
+            "the UI spec checks '{veld}' (`check`) and fills it by the system or hides it; \
+             only a question of the form carries a check"
+        ));
+    }
     Ok(UiSpec {
         prefill,
         systeem,
@@ -1301,11 +1475,14 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         motivering,
         uiterste_datum,
         werkvoorraad_zoeken,
+        bekend_eerst,
+        samen_aanpassen,
         kroniek_filter,
         notities,
         beslislijst,
         papieren_invoer,
         bevestig_voorinvulling,
+        controles,
         wetlinks,
         gegevensbeheer,
     })
@@ -1423,6 +1600,118 @@ fn bevestigingen(elements: &[Element]) -> Result<BTreeMap<String, Bevestigvoorin
         }
     }
     Ok(uit.into_iter().map(|(v, (b, _))| (v, b)).collect())
+}
+
+/// Per field the fields the applicant changes together with it (`edit_with`),
+/// over every element. A set on a field without a name, an empty set, a set
+/// that names the field itself, two different sets for one field, and a
+/// field in two sets are refused.
+fn samen_aanpassen(elements: &[Element]) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let mut uit: BTreeMap<String, (Vec<String>, String)> = BTreeMap::new();
+    for (i, element) in elements.iter().enumerate() {
+        let naam = element_name(element.id.as_ref(), i);
+        for field in &element.fields {
+            let Some(met) = &field.edit_with else {
+                continue;
+            };
+            let Some(veld) = field.name.as_deref().filter(|v| !v.is_empty()) else {
+                return Err(format!(
+                    "the UI spec: {naam} gives `edit_with` to a field without a `name`"
+                ));
+            };
+            if met.is_empty() || met.iter().any(|m| m == veld || m.trim().is_empty()) {
+                return Err(format!(
+                    "the UI spec: {naam} changes '{veld}' together with no other field, or with \
+                     itself (`edit_with`)"
+                ));
+            }
+            match uit.get(veld) {
+                Some((eerder, door)) if eerder != met => {
+                    return Err(format!(
+                        "the UI spec: {door} and {naam} change '{veld}' together with different \
+                         fields (`edit_with`)"
+                    ));
+                }
+                Some(_) => {}
+                None => {
+                    uit.insert(veld.to_owned(), (met.clone(), naam.clone()));
+                }
+            }
+        }
+    }
+    let mut gezien: BTreeSet<&str> = BTreeSet::new();
+    for (veld, (met, _)) in &uit {
+        for v in std::iter::once(veld).chain(met) {
+            if !gezien.insert(v) {
+                return Err(format!(
+                    "the UI spec changes '{v}' in two sets (`edit_with`); one set per field"
+                ));
+            }
+        }
+    }
+    Ok(uit.into_iter().map(|(v, (m, _))| (v, m)).collect())
+}
+
+/// Per field the check of its value (`check`, [`Controle`]), over every
+/// element. A check on a field without a name, with a source that is no
+/// `<regelwerk>#<article>#<output>`, without messages, or with an empty text,
+/// and two different ones for one field, are refused.
+fn controles(elements: &[Element]) -> Result<BTreeMap<String, Controle>, String> {
+    let mut uit: BTreeMap<String, (Controle, String)> = BTreeMap::new();
+    for (i, element) in elements.iter().enumerate() {
+        let naam = element_name(element.id.as_ref(), i);
+        for field in &element.fields {
+            let Some(c) = &field.check else {
+                continue;
+            };
+            let Some(veld) = field.name.as_deref().filter(|v| !v.is_empty()) else {
+                return Err(format!(
+                    "the UI spec: {naam} gives `check` to a field without a `name`"
+                ));
+            };
+            if !regelrecht_law_model::is_fact_reference(&c.from) {
+                return Err(format!(
+                    "the UI spec: {naam} checks '{veld}' with '{}', which is no \
+                     <regelwerk>#<article>#<output>",
+                    c.from
+                ));
+            }
+            if c.messages.is_empty() {
+                return Err(format!(
+                    "the UI spec: {naam} checks '{veld}' without `messages`; give a message \
+                     per value of the output that says something"
+                ));
+            }
+            if let Some(w) = c
+                .messages
+                .iter()
+                .find(|(_, m)| m.text.trim().is_empty())
+                .map(|(w, _)| w)
+            {
+                return Err(format!(
+                    "the UI spec: {naam} checks '{veld}' with an empty `text` for '{w}'"
+                ));
+            }
+            if c.pending.as_deref().is_some_and(|p| p.trim().is_empty()) {
+                return Err(format!(
+                    "the UI spec: {naam} checks '{veld}' with an empty `pending`; leave it out \
+                     for no message"
+                ));
+            }
+            match uit.get(veld) {
+                Some((eerder, door)) if eerder != c => {
+                    return Err(format!(
+                        "the UI spec: {door} and {naam} check '{veld}' differently"
+                    ));
+                }
+                Some(_) => {}
+                None => {
+                    uit.insert(veld.to_owned(), (c.clone(), naam.clone()));
+                }
+            }
+        }
+    }
+    Ok(uit.into_iter().map(|(v, (c, _))| (v, c)).collect())
 }
 
 /// The UI spec in `tekst` as one register: every YAML document in it (a
@@ -1638,6 +1927,18 @@ fn tabellen(elements: &[Element]) -> Result<Vec<Tabel>, String> {
                 ));
             }
         }
+        if rows.each.is_some() && rows.fact.is_none() {
+            return Err(format!(
+                "the UI spec: the table '{naam}' makes a row per item (`each`), which only a \
+                 table of the records of a `fact` does"
+            ));
+        }
+        if rows.each.as_deref().is_some_and(|e| e.trim().is_empty()) {
+            return Err(format!(
+                "the UI spec: the table '{naam}' has an empty `each`; name the field of the \
+                 fact that holds the list"
+            ));
+        }
         if !rows.submission.is_empty() && rows.fact.is_none() {
             return Err(format!(
                 "the UI spec: the table '{naam}' matches its rows on the submission \
@@ -1668,6 +1969,7 @@ fn tabellen(elements: &[Element]) -> Result<Vec<Tabel>, String> {
             uitkomst: rows.outcome.clone(),
             feit: rows.fact.clone(),
             kolommen: table.columns.clone(),
+            elk: rows.each.clone(),
             herkomst: table.provenance.clone(),
             bij_indiening: rows.submission.clone(),
             label: table.label.clone(),
@@ -1694,6 +1996,7 @@ fn afgeleid(element: &Element, i: usize) -> Vec<Tabel> {
         uitkomst: None,
         feit: None,
         kolommen: Vec::new(),
+        elk: None,
         herkomst: Vec::new(),
         bij_indiening: BTreeMap::new(),
         label: None,
@@ -3640,6 +3943,9 @@ elements:
             serde_json::to_value(b).unwrap()["as"],
             serde_json::json!("rekening_bevestigd")
         );
+        // Unchecked to start with, unless it says otherwise.
+        assert!(!b.checked);
+        assert!(serde_json::to_value(b).unwrap().get("checked").is_none());
         assert!(
             lees("elements: [{id: UI1, fields: [{name: a, fill: {from: 'w#1#a'}}]}]")
                 .unwrap()
@@ -3670,6 +3976,253 @@ elements:
         )
         .unwrap_err();
         assert!(e.contains("unknown field `als`"), "{e}");
+    }
+
+    #[test]
+    fn a_confirmation_of_a_prefill_may_start_checked() {
+        let lees_met = |checked: &str| {
+            lees(&format!(
+                "elements: [{{id: UI1, fields: [{{name: a, fill: {{from: 'w#1#a'}}, confirm_prefill: {{label: Klopt, checked: {checked}}}}}]}}]"
+            ))
+        };
+        let b = &lees_met("true").unwrap().bevestig_voorinvulling["a"];
+        assert!(b.checked);
+        assert_eq!(
+            serde_json::to_value(b).unwrap()["checked"],
+            serde_json::json!(true)
+        );
+        assert!(!lees_met("false").unwrap().bevestig_voorinvulling["a"].checked);
+        let e = lees_met("ja").unwrap_err();
+        assert!(e.contains("expected a boolean"), "{e}");
+    }
+
+    #[test]
+    fn the_form_may_show_what_is_known_first_and_change_prefills_together() {
+        let spec = lees(
+            "
+elements:
+  - id: UI1
+    known_first: true
+    fields:
+      - {name: lidnummer, fill: {from: 'register#2#lidnummer'}, edit_with: [vereniging, plaats]}
+      - {name: vereniging, fill: {from: 'register#2#vereniging'}}
+      - {name: plaats, fill: {from: 'register#2#plaats'}}
+",
+        )
+        .unwrap();
+        assert!(spec.bekend_eerst);
+        assert_eq!(spec.samen_aanpassen["lidnummer"], ["vereniging", "plaats"]);
+        // Without the keys, as before.
+        let kaal =
+            lees("elements: [{id: UI1, fields: [{name: a, fill: {from: 'w#1#a'}}]}]").unwrap();
+        assert!(!kaal.bekend_eerst && kaal.samen_aanpassen.is_empty());
+    }
+
+    #[test]
+    fn a_set_to_change_together_that_does_not_hold_is_refused() {
+        let weigert = |velden: &str, verwacht: &str| {
+            let e = lees(&format!("elements: [{{id: UI1, fields: [{velden}]}}]")).unwrap_err();
+            assert!(e.contains(verwacht), "{velden}: {e}");
+        };
+        let a = "{name: a, fill: {from: 'w#1#a'}, edit_with: [b]}";
+        // A field that does not exist in the UI spec, or is no prefill.
+        weigert(a, "does not show it as a prefill");
+        weigert(
+            &format!("{a}, {{name: b}}"),
+            "does not show it as a prefill",
+        );
+        weigert(
+            &format!("{a}, {{name: b, fill: {{by: system}}}}"),
+            "does not show it as a prefill",
+        );
+        // Not to change: hidden, confirmed with a checkbox, or a checkbox.
+        weigert(
+            &format!("{a}, {{name: b, fill: {{from: 'w#1#b'}}, visibility: hidden}}"),
+            "does not show it as a prefill",
+        );
+        weigert(
+            &format!(
+                "{a}, {{name: b, fill: {{from: 'w#1#b'}}, confirm_prefill: {{label: Klopt}}}}"
+            ),
+            "does not show it as a prefill",
+        );
+        weigert(
+            &format!("{a}, {{name: b, fill: {{from: 'w#1#b'}}, widget: checkbox}}"),
+            "does not show it as a prefill",
+        );
+        // The field itself must be one to change too.
+        weigert(
+            "{name: a, edit_with: [b]}, {name: b, fill: {from: 'w#1#b'}}",
+            "does not show it as a prefill",
+        );
+        weigert(
+            "{name: a, fill: {from: 'w#1#a'}, edit_with: []}",
+            "with no other field",
+        );
+        weigert(
+            "{name: a, fill: {from: 'w#1#a'}, edit_with: [a]}",
+            "with no other field",
+        );
+        weigert(
+            "{fill: {from: 'w#1#a'}, edit_with: [b]}",
+            "without a `name`",
+        );
+        // A field in two sets.
+        weigert(
+            "{name: a, fill: {from: 'w#1#a'}, edit_with: [c]}, {name: b, fill: {from: 'w#1#b'}, edit_with: [c]}, {name: c, fill: {from: 'w#1#c'}}",
+            "in two sets",
+        );
+        weigert(
+            "{name: a, fill: {from: 'w#1#a'}, edit_with: [b]}, {name: b, fill: {from: 'w#1#b'}, edit_with: [c]}, {name: c, fill: {from: 'w#1#c'}}",
+            "in two sets",
+        );
+    }
+
+    #[test]
+    fn a_table_of_a_fact_may_make_a_row_per_item_of_a_list() {
+        let spec = lees(
+            "
+elements:
+  - id: T1
+    table:
+      rows: {fact: 'register_x#3#uitslag_vastgesteld', each: lijsten}
+      columns:
+        - {name: orgaan, label: Orgaan}
+        - {name: aanduiding, label: Lijst}
+        - {name: aantal, label: Aantal}
+  - id: T2
+    table:
+      rows: {fact: 'register_x#3#uitslag_vastgesteld'}
+      columns:
+        - name: lijsten
+          label: Lijsten
+          columns: [{name: aanduiding, label: Lijst}, {name: aantal, label: Aantal}]
+",
+        )
+        .unwrap();
+        assert_eq!(spec.tabellen[0].elk.as_deref(), Some("lijsten"));
+        assert_eq!(
+            serde_json::to_value(&spec.tabellen[0]).unwrap()["elk"],
+            serde_json::json!("lijsten")
+        );
+        assert_eq!(spec.tabellen[1].elk, None);
+        assert_eq!(
+            spec.tabellen[1].kolommen[0].columns[0].label.as_deref(),
+            Some("Lijst")
+        );
+        for (rows, verwacht) in [
+            (
+                "{field: a, each: b}",
+                "only a table of the records of a `fact`",
+            ),
+            ("{fact: 'w#1#f', each: ''}", "empty `each`"),
+        ] {
+            let e = lees(&format!("elements: [{{id: T, table: {{rows: {rows}}}}}]")).unwrap_err();
+            assert!(e.contains(verwacht), "{rows}: {e}");
+        }
+        let e = lees(
+            "elements: [{id: T, table: {rows: {fact: 'w#1#f'}, columns: [{name: a, columns: [{name: b, kleur: rood}]}]}}]",
+        )
+        .unwrap_err();
+        assert!(e.contains("unknown field `kleur`"), "{e}");
+    }
+
+    #[test]
+    fn a_field_may_show_what_a_rule_says_of_its_value() {
+        let spec = lees(
+            "
+elements:
+  - id: UI1
+    fields:
+      - name: lidnummer
+        check:
+          from: 'regeling_x#4#lidnummer_bekend'
+          messages:
+            true: {tone: success, text: 'Lidnummer {lidnummer} is bekend.'}
+            false: {tone: warning, text: 'Dit lidnummer kennen we niet.'}
+            onbekend: {tone: info, text: 'Nog niet na te gaan.'}
+            3: {tone: error, text: 'Drie.'}
+          pending: 'We gaan het na.'
+",
+        )
+        .unwrap();
+        let c = &spec.controles["lidnummer"];
+        assert_eq!(c.from, "regeling_x#4#lidnummer_bekend");
+        assert_eq!(c.messages["true"].tone, Toon::Success);
+        assert_eq!(c.messages["false"].text, "Dit lidnummer kennen we niet.");
+        assert_eq!(c.messages["onbekend"].tone, Toon::Info);
+        assert_eq!(c.messages["3"].tone, Toon::Error);
+        assert_eq!(c.pending.as_deref(), Some("We gaan het na."));
+        assert_eq!(
+            serde_json::to_value(c).unwrap()["messages"]["false"],
+            serde_json::json!({"tone": "warning", "text": "Dit lidnummer kennen we niet."})
+        );
+        // Without it, no check, as before.
+        assert!(
+            lees("elements: [{id: UI1, fields: [{name: a}]}]")
+                .unwrap()
+                .controles
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_check_that_does_not_read_is_refused() {
+        let weigert = |check: &str, verwacht: &str| {
+            let e = lees(&format!(
+                "elements: [{{id: UI1, fields: [{{name: a, check: {check}}}]}}]"
+            ))
+            .unwrap_err();
+            assert!(e.contains(verwacht), "{check}: {e}");
+        };
+        let melding = "{true: {tone: info, text: Goed}}";
+        weigert(
+            &format!("{{from: 'w#1#x', messages: {melding}, als: y}}"),
+            "unknown field `als`",
+        );
+        weigert(
+            &format!("{{from: 'w#1', messages: {melding}}}"),
+            "no <regelwerk>#<article>#<output>",
+        );
+        weigert("{from: 'w#1#x', messages: {}}", "without `messages`");
+        weigert("{from: 'w#1#x'}", "missing field `messages`");
+        weigert(
+            "{from: 'w#1#x', messages: {true: {tone: loud, text: Goed}}}",
+            "unknown variant `loud`",
+        );
+        weigert(
+            "{from: 'w#1#x', messages: {true: {tone: info, text: Goed, kleur: rood}}}",
+            "unknown field `kleur`",
+        );
+        weigert(
+            "{from: 'w#1#x', messages: {true: {tone: info, text: ' '}}}",
+            "empty `text`",
+        );
+        weigert(
+            &format!("{{from: 'w#1#x', messages: {melding}, pending: ''}}"),
+            "empty `pending`",
+        );
+        let e = lees(&format!(
+            "elements: [{{id: UI1, fields: [{{check: {{from: 'w#1#x', messages: {melding}}}}}]}}]"
+        ))
+        .unwrap_err();
+        assert!(e.contains("without a `name`"), "{e}");
+        let e = lees(&format!(
+            "elements:\n  - {{id: UI1, fields: [{{name: a, check: {{from: 'w#1#x', messages: {melding}}}}}]}}\n  - {{id: UI2, fields: [{{name: a, check: {{from: 'w#1#y', messages: {melding}}}}}]}}\n"
+        ))
+        .unwrap_err();
+        assert!(e.contains("check 'a' differently"), "{e}");
+        // Only a question of the form carries a check.
+        let e = lees(&format!(
+            "elements: [{{id: UI1, fields: [{{name: a, fill: {{by: system}}, check: {{from: 'w#1#x', messages: {melding}}}}}]}}]"
+        ))
+        .unwrap_err();
+        assert!(e.contains("only a question of the form"), "{e}");
+        let e = lees(&format!(
+            "elements: [{{id: UI1, fields: [{{name: a, visibility: hidden, check: {{from: 'w#1#x', messages: {melding}}}}}]}}]"
+        ))
+        .unwrap_err();
+        assert!(e.contains("only a question of the form"), "{e}");
     }
 
     #[test]

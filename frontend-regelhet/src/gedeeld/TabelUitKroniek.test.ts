@@ -4,7 +4,7 @@
 // test, so it reads the attributes Vue sets on them.
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
-import { alsRijen, kolommen } from './tabel';
+import { alsRijen, kolombreedtes, kolommen } from './tabel';
 import TabelUitKroniek from './TabelUitKroniek.vue';
 import type { Tabel, Tabelrij } from './types';
 
@@ -69,8 +69,41 @@ describe('TabelUitKroniek', () => {
     const r = alsRijen([{ wijk: 'Oost', regels: [{ omschrijving: 'A', aantal: 2 }, { omschrijving: 'B', aantal: 1, opmerking: null }] }])!;
     const w = teken({ tabel: { naam: 'x', kolommen: [] }, rijen: r });
     const [, rij] = w.findAll('nldd-table-row');
-    expect(rij!.findAll('nldd-text').map((t) => t.text())).toEqual(['Omschrijving: A, aantal: 2', 'Omschrijving: B, aantal: 1']);
+    // Without labels the values alone: never a key by its name in the law.
+    expect(rij!.findAll('nldd-text').map((t) => t.text())).toEqual(['A · 2', 'B · 1']);
     expect(w.text()).not.toContain('{');
+    expect(w.text()).not.toContain('omschrijving');
+    // With the labels the column gives the keys of an item, in their order.
+    const metLabels = teken({
+      tabel: { naam: 'x', kolommen: [{ name: 'wijk' }, { name: 'regels', label: 'Regels', columns: [{ name: 'aantal', label: 'Aantal' }, { name: 'omschrijving', label: 'Regel' }] }] },
+      rijen: r,
+    });
+    expect(metLabels.findAll('nldd-table-row')[1]!.findAll('nldd-text').map((t) => t.text())).toEqual(['Aantal: 2 · Regel: A', 'Aantal: 1 · Regel: B']);
+  });
+
+  it('shows a row per item where the server made them (each), the record in its first row', () => {
+    const tabel = { naam: 'T', feit: 'register_x#3#uitslag_vastgesteld', elk: 'lijsten', kolommen: [{ name: 'orgaan', label: 'Orgaan' }, { name: 'aanduiding', label: 'Lijst' }, { name: 'aantal', label: 'Aantal' }] };
+    const bron = { cel: 'bureau', wat: 'register_x#3#uitslag_vastgesteld', stuk: 'u1', op: '2026-01-02' };
+    const w = teken({
+      tabel,
+      rijen: [
+        { waarden: { orgaan: 'Raad', aanduiding: 'Noord', aantal: 2 }, herkomst: [bron] },
+        { waarden: { orgaan: null, aanduiding: 'Zuid', aantal: 3 }, herkomst: [], vervolg: true },
+      ],
+    });
+    const rijen = w.findAll('nldd-table-row');
+    expect(rijen[0]!.findAll('nldd-text-cell').map((c) => c.attributes('text'))).toEqual(['Orgaan', 'Lijst', 'Aantal', 'Herkomst']);
+    expect(rijen[2]!.attributes('data-vervolg')).toBe('true');
+    expect(rijen[2]!.findAll('nldd-text-cell').map((c) => c.attributes('text'))).toEqual(['', 'Zuid', '3']);
+    expect(rijen[2]!.findAll('nldd-tag')).toHaveLength(0);
+  });
+
+  it('never gets wider than its place: columns that do not break a word, and room for where a row comes from', () => {
+    expect(kolombreedtes(2, true)).toBe('fit-content(20rem) fit-content(20rem) minmax(16rem, 1fr)');
+    expect(kolombreedtes(1, false)).toBe('fit-content(20rem)');
+    expect(kolombreedtes(1, false, true)).toBe('minmax(min-content, 1fr)');
+    const w = teken({ tabel: { naam: 'x', kolommen: [] }, rijen: alsRijen([{ wijk: 'Oost' }])! });
+    expect(w.find('nldd-table').attributes('style')).toContain('max-width: 100%');
   });
 
   it('titles a table without a label after the fact its rows come from, or its element in words', () => {

@@ -192,6 +192,7 @@ The keys in requests and answers are those of the kern, as the PoC uses them (`v
 | `GET /health` | anyone | `ok` once the server runs |
 | `GET /api/casus` | citizen or employee | The case and today's date |
 | `GET /api/formulier` | citizen or employee | The forms of the process today, with what the UI spec says of each field |
+| `POST /api/formulier/systeem` | citizen | A form before it is submitted, on what it holds now (`artikel`, `velden`): what the system would fill (`systeem`, or why not under `systeem_fout`) and what the rule of each [check](#a-check-under-a-field) says (`controles`). Records nothing |
 | `GET /api/klok` | citizen or employee | Today's date, and whether it can be set |
 | `GET /api/ik` | citizen or employee | Who is logged in, what the account may do for the executor (`cellen`), and whether it may use the admin panel (`partijen_invoeren`) |
 | `GET /api/dossier` | citizen | The records about the citizen, from every cell, with their standing (`stand`, [below](#what-answers-a-submission)), under `vervolg` how far the acts after each of their grants are, and under `verzoeken` per request of the policy the ids of its records in the dossier (the request, its receipt, the answer and the receipt of that), so a screen can hang the answer under its request |
@@ -292,6 +293,24 @@ Every other key of an element or a field is left to the register, so a register 
 
 `GET /api/backoffice/tabellen/{id}` gives, beside a submission of the executor, every table of the UI spec: per row its values and where it comes from (`herkomst`): the record that holds it, and per fact of the table the last record of it, in any cell's chronicle, that matches the row. A row matches a record on the keys of `match`, or without `match` on every key the row and the record share whose value is no list or record. A row that no record of a fact matches says so (`zonder_herkomst`). Of a record of another cell the table gives the cell, the fact, the record's id and the day, not what else the record holds. A table of a fact holds the records of that fact that belong to the submission: those that match a row of a list of records the submission holds on the keys they share, or else the submission itself; a fact that shares no key with the submission gives every record. `gedeeld/TabelUitKroniek.vue` shows a table with `nldd-table`, a column per key and a tag per record a row comes from; the application form shows a list of records the system filled as such a table, read-only and without sources. The tables come from `packages/regelhet/src/table.rs`.
 
+A field of a record may hold a list of records itself, such as the lists of a result, each with a name and a count. With `each` under `rows` of a table of a fact, each item of that list is a row of its own: the item's keys are columns beside the record's, named in `columns` like any other, and the record's own values and where it comes from stand in the first row of its items only (`vervolg` on the rows after it; `nldd-table` has no row span). A record with an empty list is one row. The server refuses to start when `each` names a field that is no list of the fact in the law in force (`kern::tabellen_zonder_lijst`). Without `each` a cell lists the items one under the other, each key with the label the column gives it under its own `columns`, and a key without one by its value alone; never by its name in the law. A table never gets wider than its place: it scrolls within itself, a column is at least as wide as its longest word and at most 20rem wide unless it is the only one that spreads, and the column of where a row comes from keeps room for its cell, fact and day.
+
+```yaml
+- id: T1
+  table:
+    rows: {fact: 'register_x#3#uitslag_vastgesteld', each: lijsten}
+    columns:
+      - {name: orgaan, label: Orgaan}
+      - {name: aanduiding, label: Lijst}
+      - {name: aantal, label: Stemmen}
+- id: T2   # the same lists in one cell, an item per line
+  table:
+    rows: {fact: 'register_x#3#uitslag_vastgesteld'}
+    columns:
+      - {name: orgaan, label: Orgaan}
+      - {name: lijsten, label: Lijsten, columns: [{name: aanduiding, label: Lijst}, {name: aantal, label: Stemmen}]}
+```
+
 ## The executor's data
 
 Some data the executor keeps itself, such as a register, a figure its policy works with, or the day something opens. An element of the role `gegevensbeheerder` with a `table` of the records of a fact may add `edit`, and the role `regelhet-gegevensbeheerder` then keeps that table in the panel Gegevens of the back office:
@@ -326,6 +345,20 @@ The UI spec decides how the value of each field of the application comes about. 
 These fields are input fields of the application: Awb 4:2 asks that an application holds them. The rule generates a value for such a field, and the execution of the law reads it as it would read the same value typed in, so nothing changes in how the law is executed. That is why they are no open terms that policy fills. The choice of the executor sits in an article of its own policy that can be read, explained and changed apart from the law.
 
 This holds for every submission a citizen makes, not only the case's own application: the server fills, per submission, the fields its form asks that the UI spec has the system fill. `GET /api/formulier` gives a citizen, per field the system fills, the value the server would record now (`waarde`), so the form shows what will be recorded for the fields it does not hide. For a hidden field the forms still say how the system fills it, so a screen that shows a recorded application can name the origin. When a rule cannot run, the form says why under `systeem_fout`, and the submission refuses with the reason.
+
+### A check under a field
+
+`check` on a field the citizen fills has a rule look at what the form holds while it is filled in, and puts what the rule says under the field, such as whether a number matches the name it belongs to. It warns; it never stops a submission, since the rule may be wrong and the decision is the authority's. `POST /api/formulier/systeem` runs the rule on the form as the system would fill it, the login field included, and gives per field its output under `controles` (`kern::controles`); a rule that cannot say yet gives `null`. The server refuses to start when a rule is not in the law in force (`ServiceError::Check`). The screens show the messages ([RegelHet Screens](/components/regelhet-frontend)).
+
+```yaml
+- name: lidnummer
+  check:
+    from: 'regeling_x#4#lidnummer_bekend'   # <regelwerk>#<article>#<output>
+    messages:                               # per value of the output; another value shows nothing
+      true: {tone: success, text: 'Lidnummer {lidnummer} is bekend.'}
+      false: {tone: warning, text: 'Dit lidnummer kennen we niet. U kunt de aanvraag toch indienen.'}
+    pending: 'We gaan het lidnummer na.'    # optional: while the output has no value
+```
 
 ## An application on paper
 
