@@ -33,12 +33,25 @@ const onder = computed(() => {
   <component :is="kaal ? 'div' : 'nldd-cell'" data-status :data-bevestigd="bevestigd ? bevestigd.stuk : undefined">
     <nldd-container gap="2">
       <nldd-text size="sm">
-        <p>
+        <p class="regel">
           <nldd-link v-if="naar"><a :href="naar" title="Open de vastlegging in de kroniek">{{ tekst }}</a></nldd-link>
           <template v-else>{{ tekst }}</template>
         </p>
       </nldd-text>
-      <nldd-text v-if="onder" size="sm" color="secondary"><p>{{ onder }}</p></nldd-text>
+      <!-- One line: a long account is cut off where the cell ends, and reads in full on hover. -->
+      <nldd-text v-if="onder" size="sm" color="secondary"><p class="regel onder" :title="onder">{{ onder }}</p></nldd-text>
     </nldd-container>
   </component>
 </template>
+
+<style scoped>
+/* A line of the status never breaks inside a word; the second is cut off where its cell ends. */
+.regel {
+  margin: 0;
+}
+.onder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

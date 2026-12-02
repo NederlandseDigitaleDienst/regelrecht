@@ -185,10 +185,15 @@ td.vervolg {
   background: var(--semantics-surfaces-base-background-color, Canvas);
   border-inline-start: 1px solid var(--primitives-color-neutral-200, currentColor);
 }
-/* Two short lines at most: the button or the day, and under it who or how often. */
+/*
+ * A fixed width, not one taken from what the cell holds: the words of the
+ * design system that stand in it have no width of their own to give, and a
+ * column sized on them shrank to one letter. Wide enough for "Bevestigd op 31
+ * december 2028" on one line; under it the account, cut off where the column
+ * ends (RijStatus.vue).
+ */
 .stand {
-  display: block;
-  width: max-content;
-  max-width: 13rem;
+  width: 14rem;
+  min-width: 14rem;
 }
 </style>

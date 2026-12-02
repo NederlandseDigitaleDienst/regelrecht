@@ -11,6 +11,7 @@ import type { Gegevensrij, Gegevenstabel, Tabelgroep } from '../gedeeld/types';
 import { groepeer, groepKolommen } from './groepen';
 import Groepstabel from './Groepstabel.vue';
 import bron from './Groepstabel.vue?raw';
+import statusBron from './RijStatus.vue?raw';
 
 const VOORSTEL = 'regeling_x#4#koppeling_voorgesteld';
 const KOPPELING = 'regeling_x#4#koppeling_vastgelegd';
@@ -198,6 +199,30 @@ describe('the table per group', () => {
     const stijl = bron.slice(bron.indexOf('<style'));
     expect(stijl).toMatch(/\.vast\s*\{[^}]*position:\s*sticky;[^}]*right:\s*0;[^}]*background:[^}]*border-inline-start:/);
     expect(stijl).toMatch(/border-collapse:\s*separate/);
+  });
+
+  it('gives the column of the status a width of its own, so its words never break letter by letter', () => {
+    // The earlier tests held only the columns of values to their wrapper (`.cel`); this column took its width
+    // from what it holds (`max-content`), which is nothing for the words of the design system in it.
+    const w = toon();
+    const stijl = bron.slice(bron.indexOf('<style'));
+    const regel = /\.stand\s*\{([^}]*)\}/.exec(stijl)?.[1] ?? '';
+    const rem = (eigenschap: string) => Number(new RegExp(`(?:^|[\\s;])${eigenschap}:\\s*([\\d.]+)rem`).exec(regel)?.[1] ?? 0);
+    // Wide enough for "Bevestigd op 31 december 2028" on one line.
+    expect(rem('min-width')).toBeGreaterThanOrEqual(11);
+    expect(rem('width')).toBe(rem('min-width'));
+    expect(regel).not.toMatch(/max-content|min-content|fit-content|1%/);
+    // Nothing in the table breaks a word between letters.
+    for (const css of [stijl, statusBron.slice(statusBron.indexOf('<style'))]) {
+      expect(css).not.toMatch(/overflow-wrap:\s*anywhere|word-break:\s*break|line-break:\s*anywhere/);
+    }
+    // Every row holds its status or its button in that block, in the last cell.
+    for (const r of w.findAll('tbody tr')) expect(cellen(r).at(-1)!.find('.stand').exists()).toBe(true);
+    // Who confirmed stands on a line of its own, cut off where the column ends and in full on hover.
+    const door = w.findAll('tbody tr')[0]!.find('[data-status] p.onder');
+    expect(door.text()).toBe('door gb-1');
+    expect(door.attributes('title')).toBe('door gb-1');
+    expect(statusBron).toMatch(/\.onder\s*\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap/);
   });
 
   it('shows a number of groups and as many more on request', async () => {
