@@ -634,3 +634,32 @@ body {
 .statement .statement-line {
   display: block;
 }
+
+/* ── Diagrams and tables straight on the blue surface ─────────────────────── */
+/* Mermaid bakes its colours into an id-scoped <style> inside each SVG, so only
+   !important wins here. The class `kern` highlights one node in yellow. */
+.card.mermaid { background: transparent; box-shadow: none; padding: 0; color: var(--ink); }
+.mermaid-svg svg { max-width: 100% !important; max-height: 62vh; }
+.mermaid-svg svg .node rect, .mermaid-svg svg .node polygon, .mermaid-svg svg .node circle, .mermaid-svg svg .node ellipse, .mermaid-svg svg .node path {
+  fill: color-mix(in srgb, var(--ink) 8%, transparent) !important; stroke: var(--ink-72) !important; stroke-width: 1.5px !important;
+}
+.mermaid-svg svg .nodeLabel, .mermaid-svg svg .nodeLabel p, .mermaid-svg svg .label span { color: var(--ink) !important; }
+.mermaid-svg svg text, .mermaid-svg svg tspan { fill: var(--ink-85) !important; }
+.mermaid-svg svg .flowchart-link, .mermaid-svg svg .edgePaths .path { stroke: var(--ink-55) !important; stroke-width: 1.5px !important; }
+.mermaid-svg svg .marker, .mermaid-svg svg .marker path, .mermaid-svg svg .arrowMarkerPath { fill: var(--ink-55) !important; stroke: var(--ink-55) !important; }
+.mermaid-svg svg .edgeLabel, .mermaid-svg svg .edgeLabel p, .mermaid-svg svg .labelBkg { background-color: var(--primitives-color-lintblauw-750) !important; }
+.mermaid-svg svg .edgeLabel rect, .mermaid-svg svg .edgeLabels rect.background { fill: transparent !important; opacity: 0 !important; }
+.mermaid-svg svg .edgeLabel span, .mermaid-svg svg .edgeLabel p { color: var(--ink-85) !important; }
+.mermaid-svg svg .edgeLabel text, .mermaid-svg svg .edgeLabel tspan {
+  paint-order: stroke; stroke: var(--primitives-color-lintblauw-750) !important; stroke-width: 8px !important; stroke-linejoin: round;
+}
+.mermaid-svg svg .cluster rect { fill: transparent !important; stroke: var(--ink-35) !important; stroke-dasharray: 4 4; }
+.mermaid-svg svg .cluster-label span, .mermaid-svg svg .cluster-label p, .mermaid-svg svg .cluster text, .mermaid-svg svg .cluster tspan { color: var(--ink-72) !important; fill: var(--ink-72) !important; }
+.mermaid-svg svg .node.kern rect, .mermaid-svg svg .node.kern polygon, .mermaid-svg svg .node.kern ellipse, .mermaid-svg svg .node.kern path {
+  fill: var(--primitives-color-donkergeel-200) !important; stroke: var(--primitives-color-donkergeel-200) !important;
+}
+.mermaid-svg svg .node.kern .nodeLabel, .mermaid-svg svg .node.kern .nodeLabel p { color: var(--primitives-color-lintblauw-750) !important; }
+.md .block-html table { font-size: 1em; }
+.md .block-html th, .md .block-html td { padding: 0.55em 2em 0.55em 0; }
+.md .block-html thead th { border-bottom: 2px solid var(--primitives-color-donkergeel-200); }
+.md .block-html td:first-child { font-weight: 600; }
