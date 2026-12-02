@@ -377,11 +377,7 @@ async fn dossier_outcomes(
     Extension(principal): Extension<Principal>,
     Path(id): Path<String>,
 ) -> ApiResult {
-    let citizen = principal.citizen(&state.subject_claim)?;
-    let dossier = state.service.dossier(citizen.subject()).await?;
-    if !dossier.holds(&id) {
-        return Err(ApiError::not_yours("submission in your dossier"));
-    }
+    citizen::own_dossier(&state, &principal, &id, "submission in your dossier").await?;
     Ok(Json(state.service.outcomes(&id).await?))
 }
 
