@@ -246,7 +246,7 @@ worker writes `jobs.progress` with two parts:
 - at the top level, the note the agent writes before each step (`phase`,
   `step`, `total_steps`), as before;
 - under `worker`, what the worker saw: the current call (`translate` or a
-  gate), how long it has run, how long ago the agent last wrote anything, the
+  gate), the last call started, how long the current one has run, how long ago the agent last wrote anything, the
   number of turns and tool calls, the last few tool calls (`Edit
   laws/…/law.yaml`), and how many of the law's articles carry
   `machine_readable` so far. The tool summary names the tool and what it works
@@ -259,6 +259,21 @@ last. When the claude CLI exits with an error, such as an API call that kept
 failing, the error also carries the reason the CLI gave in its closing
 `result` event. The CLI writes nothing to stderr in that case, so without it
 the job would only say `exit status: 1`.
+
+In the editor, *Taken* and the details of a run show less: the step and, in the
+details, how many articles of the law are executable. `run_activity.rs` derives
+both from the JSON, and the editor's API sends nothing else from it. The step
+follows from the last call the worker started, so it is the same for every
+provider. It stays while the worker runs its own checks between two calls and
+after the last call until the job ends, the commit of its result included.
+With `ENRICH_WINDOW_CONCURRENCY` above 1 the windows share it, and the step is
+that of whichever window started a call last. The
+agent's note is not used. There is no percentage: a gate only calls the agent
+when it has findings, and the article count covers the whole law, so it can be
+complete while the gates still run. Claiming a job clears the progress of an
+earlier attempt. A worker that lost its claim can still write progress for a
+moment, because the write carries no claim. A claude job held back by the hourly budget shows as queued,
+because the reason is only in the worker's log.
 
 A claude call that writes nothing for `ENRICH_AGENT_IDLE_SECS` (default 600)
 is stopped as stalled, and fails like a timeout, with the same retries. With
@@ -317,11 +332,28 @@ tokens and whether the reasoning came back in a field of its own, by length
 only. A server that ignores a setting answers as if it were absent, so two
 lines with the same token count do not prove the setting was rejected.
 
-opencode sends the model's output limit (`limit.output` in `opencode.json`,
-32000) as `max_tokens` on every call, and the chat call in the
-check asks for the same limit, so a deploy also shows whether VLAM accepts it.
-32000 is also opencode's own ceiling: a higher limit needs
-`OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` as well as `limit.output`.
+`limit.output` in `opencode.json` is 0, which makes opencode send its own
+ceiling as `max_tokens` on every call: 32000 in version 1.19.5, and whatever a
+later version raises it to. The chat call in the check asks for 32000 too, so a
+deploy also shows whether VLAM accepts it. That number is written in
+`entrypoint-enrich.sh` and has to follow an opencode upgrade. Going above the
+ceiling needs `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX`.
+
+`limit.input` is 240000, the `max_input_tokens` VLAM lists for the model.
+opencode summarizes a session once a step passes that number minus a reserve of
+at most 20000, so at 220000 tokens, and a higher output ceiling does not change
+that. `limit.context` is required next to it and has the same value. There is
+no useful default: without `limit` opencode never summarizes on its token count.
+A model with another maximum needs other values here.
+
+opencode asks for permission before it touches a path outside the working
+directory or reads a `.env` file. In a worker nobody can answer, and the
+automatic rejection ends the run with exit code 0, which looks like an agent
+that was done. `opencode.json` therefore denies both: the model gets the error
+and continues. Two directories outside the working directory stay available:
+`/tmp/opencode`, which opencode's shell tool tells the model to use for
+temporary files, and opencode's own directory for long tool output. With
+`TMPDIR` set, the first one moves and needs another rule.
 
 If the model reasons before it acts, the reasoning can count against that
 limit even when VLAM reports zero reasoning tokens. The three chat lines of the

@@ -246,7 +246,12 @@ async fn user_token_reads_serve_the_private_traject_repo_and_fail_loud_without_l
     )
     .await
     .expect_err("documentenlijst zonder koppeling moet weigeren, niet leeg teruggeven");
-    assert_eq!(err.0, StatusCode::PRECONDITION_REQUIRED, "{}", err.1);
+    assert_eq!(
+        err.status,
+        StatusCode::PRECONDITION_REQUIRED,
+        "{}",
+        err.message
+    );
 
     let err = get_traject_document(
         State(state.clone()),
@@ -257,7 +262,12 @@ async fn user_token_reads_serve_the_private_traject_repo_and_fail_loud_without_l
     )
     .await
     .expect_err("document-GET zonder koppeling moet weigeren, niet 404'en");
-    assert_eq!(err.0, StatusCode::PRECONDITION_REQUIRED, "{}", err.1);
+    assert_eq!(
+        err.status,
+        StatusCode::PRECONDITION_REQUIRED,
+        "{}",
+        err.message
+    );
 
     let err = get_traject_corpus_law(
         State(state.clone()),
@@ -288,7 +298,12 @@ async fn user_token_reads_serve_the_private_traject_repo_and_fail_loud_without_l
     )
     .await
     .expect_err("scenario-GET (write-target = traject-repo) zonder koppeling moet weigeren");
-    assert_eq!(err.0, StatusCode::PRECONDITION_REQUIRED, "{}", err.1);
+    assert_eq!(
+        err.status,
+        StatusCode::PRECONDITION_REQUIRED,
+        "{}",
+        err.message
+    );
 
     // …maar reads die de writable-own NIET raken blijven werken: de
     // seed-wet leest gewoon, en de wettenlijst (index-only) toont de

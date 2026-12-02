@@ -141,7 +141,7 @@ async fn notes_are_private_per_account() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err, StatusCode::NOT_FOUND);
+    assert_eq!(err.status, StatusCode::NOT_FOUND);
 
     // Bob cannot delete Alice's note either.
     let err = user_notes::remove(
@@ -151,7 +151,7 @@ async fn notes_are_private_per_account() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err, StatusCode::NOT_FOUND);
+    assert_eq!(err.status, StatusCode::NOT_FOUND);
 
     // Alice's note is untouched.
     let notes = list_notes(&state, &alice, "test_wet").await;
@@ -282,7 +282,7 @@ async fn selector_roundtrips_and_is_kept_on_value_only_update() {
         )
         .await
         .unwrap_err();
-        assert_eq!(err, StatusCode::BAD_REQUEST);
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
     }
 
     // Oversized selector (> 8 KiB serialized) is rejected.
@@ -302,7 +302,7 @@ async fn selector_roundtrips_and_is_kept_on_value_only_update() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err, StatusCode::BAD_REQUEST);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -329,7 +329,7 @@ async fn create_rejects_beyond_per_law_cap() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err, StatusCode::CONFLICT);
+    assert_eq!(err.status, StatusCode::CONFLICT);
 
     // Another law is unaffected by the cap.
     create_note(&state, &alice, "andere_wet", "past nog").await;
@@ -362,7 +362,7 @@ async fn delete_removes_note() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err, StatusCode::NOT_FOUND);
+    assert_eq!(err.status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -381,7 +381,7 @@ async fn rejects_invalid_input() {
         )
         .await
         .unwrap_err();
-        assert_eq!(err, StatusCode::BAD_REQUEST);
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
     }
 
     // Unknown format / motivation.
@@ -398,7 +398,7 @@ async fn rejects_invalid_input() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err, StatusCode::BAD_REQUEST);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
 
     let err = user_notes::create(
         State(state.clone()),
@@ -413,7 +413,7 @@ async fn rejects_invalid_input() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err, StatusCode::BAD_REQUEST);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
 
     // Oversized body value (> 64 KiB).
     let err = user_notes::create(
@@ -424,7 +424,7 @@ async fn rejects_invalid_input() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err, StatusCode::BAD_REQUEST);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
 
     // Empty, oversized, and non-slug law ids (spaces, uppercase, slashes)
     // are rejected by every handler that takes one.
@@ -442,7 +442,7 @@ async fn rejects_invalid_input() {
         )
         .await
         .unwrap_err();
-        assert_eq!(err, StatusCode::BAD_REQUEST);
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
 
         let err = user_notes::create(
             State(state.clone()),
@@ -452,7 +452,7 @@ async fn rejects_invalid_input() {
         )
         .await
         .unwrap_err();
-        assert_eq!(err, StatusCode::BAD_REQUEST);
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
 
         let err = user_notes::remove(
             State(state.clone()),
@@ -461,7 +461,7 @@ async fn rejects_invalid_input() {
         )
         .await
         .unwrap_err();
-        assert_eq!(err, StatusCode::BAD_REQUEST);
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
     }
 }
 

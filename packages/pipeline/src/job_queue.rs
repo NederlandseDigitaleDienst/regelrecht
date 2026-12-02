@@ -189,6 +189,9 @@ where
 /// Jobs scheduled in the future (`scheduled_at > now()`, set by the retry
 /// backoff) are skipped until they become due.
 /// Returns None if no jobs are available.
+///
+/// Clears the progress of an earlier attempt, which describes work this
+/// attempt has yet to do.
 #[tracing::instrument(skip(executor))]
 pub async fn claim_job<'e, E>(executor: E, job_type: Option<JobType>) -> Result<Option<Job>>
 where
@@ -200,7 +203,8 @@ where
     let job = sqlx::query_as::<_, Job>(
         r#"
         UPDATE jobs
-        SET status = 'processing', started_at = now(), heartbeat_at = now(), attempts = attempts + 1
+        SET status = 'processing', started_at = now(), heartbeat_at = now(), attempts = attempts + 1,
+            progress = NULL
         WHERE id = (
             SELECT id FROM jobs
             WHERE status = 'pending'
@@ -243,7 +247,8 @@ where
     let job = sqlx::query_as::<_, Job>(
         r#"
         UPDATE jobs
-        SET status = 'processing', started_at = now(), heartbeat_at = now(), attempts = attempts + 1
+        SET status = 'processing', started_at = now(), heartbeat_at = now(), attempts = attempts + 1,
+            progress = NULL
         WHERE id = (
             SELECT id FROM jobs
             WHERE status = 'pending'

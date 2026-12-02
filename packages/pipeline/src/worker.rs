@@ -3286,7 +3286,7 @@ impl ProgressSources {
 
 /// The value written to `jobs.progress`. The agent's note stays at the top
 /// level, where it always was; what the worker observed goes under `worker`.
-fn progress_value(
+pub(crate) fn progress_value(
     note: Option<serde_json::Value>,
     activity: serde_json::Value,
     counts: Option<(usize, usize)>,

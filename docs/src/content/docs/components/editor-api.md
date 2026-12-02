@@ -73,12 +73,18 @@ While there is nothing to serve, the load is tried again after 5 seconds, doubli
 
 #### Error codes
 
-The status 503 has several causes, so an error can name its cause in the `X-Error-Code` header (`error.rs`). The body stays a plain text message, because the frontend shows it to the user. A 503 without the header can also come from the ingress, for example during a deploy.
+The status 503 has several causes, so every 503 that the editor API produces itself names its cause in the `X-Error-Code` header (`error.rs`). Only the readiness probe `/health/ready` answers 503 without a code. Two tests guard this. One scans the source and fails when another file names the status or passes a literal `503` to a call. The other requests every route on a server without a database and fails on a 503 without a code. A 503 without the header can come from the ingress, for example during a deploy, or from a service behind `/api/harvest/*` or `/api/harvest-admin/*`, whose status is passed on. The code does not change the body: plain text, JSON for the feature flags, or empty. Not every message is written for a user, so the frontend shows one only for the codes it lists as such.
 
 | Code | Meaning |
 |------|---------|
 | `corpus_loading` | The global corpus has not been loaded yet. Try again after `Retry-After` seconds. |
 | `fetch_limit_reached` | This hour's fetches for the global scope are used up. Trying again soon does not help. |
+| `database_unavailable` | The request needs a database, and the server has no database pool, as when OIDC is off. |
+| `account_unavailable` | The route needs an account, and the session has no user to find one for. |
+| `source_unavailable` | The source that the traject reads from or writes to has no backend. |
+| `service_not_configured` | A setting is missing: the URL of the pipeline API or the harvester-admin API, or the token for a repository. |
+| `github_unreachable` | GitHub could not be reached, or its rate limit is used up. |
+| `github_client_failed` | The GitHub client could not be built. |
 
 ### Trajects
 
@@ -102,7 +108,7 @@ Reader + account for reads, Writer + account for changes. Membership is checked 
 
 Member roles are `owner` and `contributor`.
 
-A run belongs to a traject through the ref it was requested under, matched on the id part at its end, so the runs of a renamed traject stay with it. Each run carries its state, its timestamps, the name of the member who requested it, the last error, and for an enrichment the provider, the article counts from its result and how its review tasks were resolved, with a separate count of the open ones assigned to the member asking. The worker's progress note comes along only while a run is processing.
+A run belongs to a traject through the ref it was requested under, matched on the id part at its end, so the runs of a renamed traject stay with it. Each run carries its state, its timestamps, the name of the member who requested it, the last error, and for an enrichment the provider, the article counts from its result and how its review tasks were resolved, with a separate count of the open ones assigned to the member asking. While a run is processing it also carries `activity`: the step it is in and how many of the law's articles are executable. That is all the editor gets of the worker's progress (see [Pipeline: Progress and stalls](/components/pipeline#progress-and-stalls)). The running jobs in `/api/tasks` carry the same `activity`, with `attempts` and `max_attempts`.
 
 With `law_id`, the list holds the runs whose `law_id` is that law's `$id` (its enrichments), plus, with `bwb_id`, the traject harvest that carries that BWB id: a harvest is requested before the law has an `$id`. The filter is applied in the query, so the cap of 200 counts that law's runs only.
 

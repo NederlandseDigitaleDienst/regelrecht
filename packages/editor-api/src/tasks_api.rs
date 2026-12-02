@@ -14,10 +14,14 @@ use uuid::Uuid;
 use regelrecht_pipeline::tasks::{self, BlobKind, RunningTaskJob, Task, TaskStatus};
 
 use crate::accounts::AccountRecord;
+use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
 
-fn get_pool(state: &AppState) -> Result<&sqlx::PgPool, StatusCode> {
-    state.pool.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)
+fn get_pool(state: &AppState) -> Result<&sqlx::PgPool, HandlerError> {
+    state
+        .pool
+        .as_ref()
+        .ok_or_else(|| HandlerError::unavailable(ErrorCode::DatabaseUnavailable, ""))
 }
 
 fn db_error<E: std::fmt::Display>(e: E) -> StatusCode {
@@ -42,7 +46,7 @@ pub struct TaskListResponse {
 pub async fn list(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
-) -> Result<Json<TaskListResponse>, StatusCode> {
+) -> Result<Json<TaskListResponse>, HandlerError> {
     let pool = get_pool(&state)?;
     let tasks = tasks::list_open_tasks_for_account(pool, account.id)
         .await
@@ -81,7 +85,7 @@ pub async fn detail(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
     Path(task_id): Path<Uuid>,
-) -> Result<Json<TaskDetailResponse>, StatusCode> {
+) -> Result<Json<TaskDetailResponse>, HandlerError> {
     let pool = get_pool(&state)?;
     let task = tasks::get_task_for_account(pool, task_id, account.id)
         .await
@@ -134,7 +138,7 @@ pub async fn resolve(
     Extension(account): Extension<AccountRecord>,
     Path(task_id): Path<Uuid>,
     Json(req): Json<ResolveRequest>,
-) -> Result<Json<Task>, StatusCode> {
+) -> Result<Json<Task>, HandlerError> {
     let pool = get_pool(&state)?;
     let task = tasks::resolve_task(pool, task_id, account.id, req.action.into())
         .await

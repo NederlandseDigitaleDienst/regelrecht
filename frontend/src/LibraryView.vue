@@ -1683,10 +1683,14 @@ const articleNotFound = computed(() =>
 // 404 means the law isn't in the active traject's corpus; the error UI shows a traject-specific message.
 const lawErrorIs404 = computed(() => lawError.value?.status === 404);
 
-// An error with a code comes with a message written for the user, such as that
-// the hourly limit on opening ruleworks is reached.
+// The codes whose message is written for the user, such as that the hourly
+// limit on opening ruleworks is reached. Other codes can come with a technical
+// message, which is for operators.
+const USER_FACING_ERROR_CODES = new Set(['corpus_loading', 'fetch_limit_reached']);
 const lawErrorSupportingText = computed(
-  () => (lawError.value?.code && lawError.value.body) || 'De gegevens konden niet worden opgehaald.',
+  () =>
+    (USER_FACING_ERROR_CODES.has(lawError.value?.code ?? '') && lawError.value?.body) ||
+    'De gegevens konden niet worden opgehaald.',
 );
 
 // Reflect navigation depth in the document title, most-specific first so the

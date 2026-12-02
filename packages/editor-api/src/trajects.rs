@@ -16,6 +16,7 @@ use uuid::Uuid;
 use regelrecht_pipeline::tasks;
 
 use crate::accounts::AccountRecord;
+use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -324,8 +325,11 @@ pub struct AddMemberResponse {
 // Helpers
 // ---------------------------------------------------------------------------
 
-fn get_pool(state: &AppState) -> Result<&PgPool, StatusCode> {
-    state.pool.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)
+fn get_pool(state: &AppState) -> Result<&PgPool, HandlerError> {
+    state
+        .pool
+        .as_ref()
+        .ok_or_else(|| HandlerError::unavailable(ErrorCode::DatabaseUnavailable, ""))
 }
 
 fn db_err<E: std::fmt::Display>(context: &'static str) -> impl FnOnce(E) -> StatusCode {
@@ -335,14 +339,13 @@ fn db_err<E: std::fmt::Display>(context: &'static str) -> impl FnOnce(E) -> Stat
     }
 }
 
-/// Same as [`get_pool`] but for handlers that return `(StatusCode, String)`
-/// so the body can carry a user-facing message. Used by `create` where
-/// failure reasons (missing token, missing branch, …) need to reach the UI.
-fn get_pool_msg(state: &AppState) -> Result<&PgPool, (StatusCode, String)> {
-    state.pool.as_ref().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "database not configured".to_string(),
-    ))
+/// Same as [`get_pool`], with a message in the body. Used by the handlers
+/// whose failure reasons (missing token, missing branch, …) need to reach the
+/// UI, such as `create`.
+fn get_pool_msg(state: &AppState) -> Result<&PgPool, HandlerError> {
+    state.pool.as_ref().ok_or_else(|| {
+        HandlerError::unavailable(ErrorCode::DatabaseUnavailable, "database not configured")
+    })
 }
 
 /// Same as [`db_err`] but returning `(StatusCode, String)`. Empty body —
@@ -473,10 +476,7 @@ pub fn derive_auth_ref(owner: &str, repo: &str) -> String {
 /// must rebuild the ref against a fresh traject). A tracing error on
 /// the duplicate branch catches the case in production before it bites
 /// a user.
-pub async fn resolve_traject_ref(
-    pool: &PgPool,
-    traject_ref: &str,
-) -> Result<Uuid, (StatusCode, String)> {
+pub async fn resolve_traject_ref(pool: &PgPool, traject_ref: &str) -> Result<Uuid, HandlerError> {
     // 8-hex suffix preceded by a dash. Anything else (bare UUID, raw
     // slug without suffix, garbage) is a 400 — we don't try to fall
     // back to a bare-uuid lookup because that path no longer exists in
@@ -491,7 +491,8 @@ pub async fn resolve_traject_ref(
         return Err((
             StatusCode::BAD_REQUEST,
             "Malformed traject reference".to_string(),
-        ));
+        )
+            .into());
     }
     let suffix_start = traject_ref.len().checked_sub(8).ok_or_else(|| {
         (
@@ -510,7 +511,8 @@ pub async fn resolve_traject_ref(
         return Err((
             StatusCode::BAD_REQUEST,
             "Malformed traject reference".to_string(),
-        ));
+        )
+            .into());
     }
     let separator = &traject_ref[suffix_start - 1..suffix_start];
     let suffix = &traject_ref[suffix_start..];
@@ -518,7 +520,8 @@ pub async fn resolve_traject_ref(
         return Err((
             StatusCode::BAD_REQUEST,
             "Malformed traject reference".to_string(),
-        ));
+        )
+            .into());
     }
     let suffix_lower = suffix.to_ascii_lowercase();
 
@@ -541,7 +544,7 @@ pub async fn resolve_traject_ref(
         })?;
     match rows.len() {
         1 => Ok(rows[0].0),
-        0 => Err((StatusCode::NOT_FOUND, "Traject not found".to_string())),
+        0 => Err((StatusCode::NOT_FOUND, "Traject not found".to_string()).into()),
         _ => {
             // Two trajects whose UUIDs share the same first 8 hex
             // chars — astronomical odds, but if it happens the URL is
@@ -554,7 +557,8 @@ pub async fn resolve_traject_ref(
             Err((
                 StatusCode::CONFLICT,
                 "Traject reference is ambiguous (id-suffix collision); contact support".to_string(),
-            ))
+            )
+                .into())
         }
     }
 }
@@ -684,7 +688,7 @@ fn validate_status(status: &str) -> Result<(), StatusCode> {
 pub async fn list(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
-) -> Result<Json<Vec<TrajectSummary>>, StatusCode> {
+) -> Result<Json<Vec<TrajectSummary>>, HandlerError> {
     let pool = get_pool(&state)?;
     let mut rows: Vec<TrajectSummary> = sqlx::query_as(
         "SELECT t.id, t.name, t.description, t.scope,
@@ -710,7 +714,7 @@ pub async fn get(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
     Path(id): Path<Uuid>,
-) -> Result<Json<TrajectDetail>, StatusCode> {
+) -> Result<Json<TrajectDetail>, HandlerError> {
     let pool = get_pool(&state)?;
     let role = require_membership(pool, id, account.id).await?;
 
@@ -826,7 +830,7 @@ async fn resolve_writable_target(
     // and reused verbatim for both the GitHub ref-create below and the
     // `gh_branch` column.
     writable_branch: &str,
-) -> Result<WritableTarget, (StatusCode, String)> {
+) -> Result<WritableTarget, HandlerError> {
     let owner = req
         .repo_owner
         .as_deref()
@@ -867,7 +871,8 @@ async fn resolve_writable_target(
                     StatusCode::BAD_REQUEST,
                     "base_branch bevat tekens die niet zijn toegestaan in een git branch-naam"
                         .to_string(),
-                ));
+                )
+                    .into());
             }
             // Validate the optional repo sub-path at the API boundary.
             // `GitBackend::resolve` only validates the inner *relative*
@@ -888,7 +893,7 @@ async fn resolve_writable_target(
             if let Some(ref p) = repo_path
                 && !valid_repo_path(p)
             {
-                return Err((StatusCode::BAD_REQUEST, REPO_PATH_INVALID_MSG.to_string()));
+                return Err((StatusCode::BAD_REQUEST, REPO_PATH_INVALID_MSG.to_string()).into());
             }
             preflight_repo(
                 state,
@@ -926,7 +931,8 @@ async fn resolve_writable_target(
             "repo_owner, repo_name en base_branch moeten alle drie worden meegegeven \
              (of alle drie weggelaten worden voor de standaard MinBZK repo)"
                 .to_string(),
-        )),
+        )
+            .into()),
     }
 }
 
@@ -934,21 +940,23 @@ async fn resolve_writable_target(
 /// the `auth_ref` that names their token (`CORPUS_AUTH_{AUTH_REF}_TOKEN`).
 /// Shared by `create` and `move_repo` so both refuse the same input with
 /// the same words.
-fn validate_repo_coords(owner: &str, repo: &str) -> Result<String, (StatusCode, String)> {
+fn validate_repo_coords(owner: &str, repo: &str) -> Result<String, HandlerError> {
     if !valid_repo_segment(owner) || !valid_repo_segment(repo) {
         return Err((
             StatusCode::BAD_REQUEST,
             "repo_owner / repo_name mogen alleen letters, cijfers, en \
              de tekens '-', '_' en '.' bevatten"
                 .to_string(),
-        ));
+        )
+            .into());
     }
     let auth_ref = derive_auth_ref(owner, repo);
     if auth_ref.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
             format!("owner/repo \"{owner}/{repo}\" produces an empty auth_ref"),
-        ));
+        )
+            .into());
     }
     // Reject the rare collision where a user-supplied owner/repo
     // combination derives to the same slug as the hardcoded central
@@ -971,7 +979,8 @@ fn validate_repo_coords(owner: &str, repo: &str) -> Result<String, (StatusCode, 
                  gebruik een andere repo of laat de repo-velden weg om naar de centrale \
                  MinBZK-repo te wijzen"
             ),
-        ));
+        )
+            .into());
     }
     Ok(auth_ref)
 }
@@ -994,7 +1003,7 @@ async fn preflight_repo(
     writable_branch: &str,
     auth_ref: &str,
     consequence: &str,
-) -> Result<(), (StatusCode, String)> {
+) -> Result<(), HandlerError> {
     // Resolve the token to preflight the repo with through the one
     // credential service, following the same precedence rule as the
     // write path: a configured per-repo service token goes first — the
@@ -1018,9 +1027,9 @@ async fn preflight_repo(
     let github = state.corpus.snapshot().github.clone();
     let mut client = github.client().map_err(|e| {
         tracing::error!(error = %e, "failed to build GitHub client for repo preflight");
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "kon de GitHub-client niet initialiseren".to_string(),
+        HandlerError::unavailable(
+            ErrorCode::GithubClientFailed,
+            "kon de GitHub-client niet initialiseren",
         )
     })?;
     // The OAuth config's `api_base` (a pub field, overridable in tests
@@ -1118,9 +1127,9 @@ fn repo_access_error_to_status(
     owner: &str,
     repo: &str,
     base_branch: &str,
-) -> (StatusCode, String) {
+) -> HandlerError {
     use regelrecht_github::RepoAccessError as E;
-    match err {
+    let (status, message) = match err {
         // The *user* is fully authenticated (made it through OIDC + this
         // handler's middleware). What failed is the *operator's*
         // GitHub PAT — that is an upstream credential issue, not a
@@ -1145,10 +1154,10 @@ fn repo_access_error_to_status(
         ),
         E::Transport(msg) => {
             tracing::warn!(error = %msg, "transport error validating repo");
-            (
-                StatusCode::SERVICE_UNAVAILABLE,
-                "kon GitHub niet bereiken om de repo te valideren".to_string(),
-            )
+            return HandlerError::unavailable(
+                ErrorCode::GithubUnreachable,
+                "kon GitHub niet bereiken om de repo te valideren",
+            );
         }
         E::Other(msg) => {
             tracing::warn!(error = %msg, "unexpected GitHub response validating repo");
@@ -1157,7 +1166,8 @@ fn repo_access_error_to_status(
                 "onverwacht antwoord van GitHub bij repo-validatie".to_string(),
             )
         }
-    }
+    };
+    (status, message).into()
 }
 
 /// POST /api/trajects — create a new traject.
@@ -1182,10 +1192,10 @@ pub async fn create(
     Extension(account): Extension<AccountRecord>,
     headers: axum::http::HeaderMap,
     Json(req): Json<CreateTrajectRequest>,
-) -> Result<(StatusCode, Json<TrajectSummary>), (StatusCode, String)> {
+) -> Result<(StatusCode, Json<TrajectSummary>), HandlerError> {
     let name = req.name.trim();
     if name.is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "name is required".to_string()));
+        return Err((StatusCode::BAD_REQUEST, "name is required".to_string()).into());
     }
 
     // Mint the traject id client-side so the writable-branch name (derived
@@ -1214,7 +1224,7 @@ pub async fn create(
     // it, so make it findable instead: one error log with the exact
     // coordinates. Grouping the DB work in a block puts that log on *every*
     // failure path (begin, each insert, commit), not just the first one.
-    let persisted: Result<(), (StatusCode, String)> = async {
+    let persisted: Result<(), HandlerError> = async {
         let pool = get_pool_msg(&state)?;
         let mut tx = pool.begin().await.map_err(db_err_msg("begin tx"))?;
 
@@ -1348,10 +1358,9 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(summary)))
 }
 
-/// Lift a bare-status error into the `(StatusCode, String)` shape used
-/// by handlers that also return user-facing messages. An empty body is
-/// the right answer for these: 403/500/503 carry nothing the caller can
-/// act on beyond the status itself.
+/// A bare-status error as an empty text, for handlers that also return
+/// user-facing messages. An empty body is the right answer for these:
+/// 403/500 carry nothing the caller can act on beyond the status itself.
 fn bare(status: StatusCode) -> (StatusCode, String) {
     (status, String::new())
 }
@@ -1359,15 +1368,15 @@ fn bare(status: StatusCode) -> (StatusCode, String) {
 /// PATCH /api/trajects/:id — owner-only update of metadata fields and of
 /// the root path (`gh_path`) of the traject's own corpus source.
 ///
-/// Returns `(StatusCode, String)` on failure so the path-validation and
-/// central-corpus rejections can explain themselves in the UI; the other
+/// Returns a message on failure so the path-validation and central-corpus
+/// rejections can explain themselves in the UI; the other
 /// failures keep an empty body (see [`bare`]).
 pub async fn update(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateTrajectRequest>,
-) -> Result<StatusCode, (StatusCode, String)> {
+) -> Result<StatusCode, HandlerError> {
     let pool = get_pool_msg(&state)?;
     require_owner(pool, id, account.id).await.map_err(bare)?;
     if let Some(ref s) = req.status {
@@ -1378,7 +1387,7 @@ pub async fn update(
     if let Some(ref n) = req.name
         && n.trim().is_empty()
     {
-        return Err(bare(StatusCode::BAD_REQUEST));
+        return Err(bare(StatusCode::BAD_REQUEST).into());
     }
 
     // `Option<Option<String>>`: the outer layer is "was the field sent
@@ -1397,7 +1406,7 @@ pub async fn update(
         // would let the backend read/write outside the traject's repo
         // subtree.
         if !valid_repo_path(path) {
-            return Err((StatusCode::BAD_REQUEST, REPO_PATH_INVALID_MSG.to_string()));
+            return Err((StatusCode::BAD_REQUEST, REPO_PATH_INVALID_MSG.to_string()).into());
         }
     }
 
@@ -1460,7 +1469,7 @@ async fn update_own_repo_path(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     traject_id: Uuid,
     new_path: Option<&str>,
-) -> Result<(), (StatusCode, String)> {
+) -> Result<(), HandlerError> {
     let row: Option<(String, Option<String>)> = sqlx::query_as(
         "SELECT source_type::text, auth_ref
          FROM traject_corpus_sources
@@ -1520,7 +1529,7 @@ pub async fn move_repo(
     headers: axum::http::HeaderMap,
     Path(id): Path<Uuid>,
     Json(req): Json<MoveRepoRequest>,
-) -> Result<StatusCode, (StatusCode, String)> {
+) -> Result<StatusCode, HandlerError> {
     let pool = get_pool_msg(&state)?;
     require_admin(pool, &session, id).await.map_err(bare)?;
 
@@ -1599,7 +1608,8 @@ pub async fn move_repo(
             "het traject is intussen gewijzigd of verwijderd; laad het opnieuw en \
              probeer het nog eens"
                 .to_string(),
-        ));
+        )
+            .into());
     }
 
     tracing::info!(
@@ -1628,7 +1638,7 @@ fn refuse_unmovable_own_source(
     source_type: &str,
     auth_ref: Option<&str>,
     what: &str,
-) -> Result<(), (StatusCode, String)> {
+) -> Result<(), HandlerError> {
     // `auth_ref` is the marker, not owner/repo: it decides which token
     // the writes run over, and `create` rejects any user-supplied repo
     // that derives to the central ref — so this value appears on
@@ -1641,7 +1651,8 @@ fn refuse_unmovable_own_source(
                  daar liggen repo en pad vast ('{CENTRAL_WRITABLE_PATH}'). Maak een traject \
                  op een eigen repo om een ander {what} te gebruiken."
             ),
-        ));
+        )
+            .into());
     }
     if source_type != "github" {
         return Err((
@@ -1650,7 +1661,8 @@ fn refuse_unmovable_own_source(
                 "de eigen bron van dit traject is geen GitHub-repo, dus er is geen {what} te \
                  wijzigen"
             ),
-        ));
+        )
+            .into());
     }
     Ok(())
 }
@@ -1679,7 +1691,7 @@ pub async fn delete(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
     Path(id): Path<Uuid>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, HandlerError> {
     let pool = get_pool(&state)?;
     require_owner(pool, id, account.id).await?;
 
@@ -1702,7 +1714,7 @@ pub async fn delete(
     if affected == 0 {
         // Dropping the tx rolls the dismissals back with it — nothing was
         // deleted, so nothing should have been closed either.
-        return Err(StatusCode::NOT_FOUND);
+        return Err(StatusCode::NOT_FOUND.into());
     }
 
     for job_id in job_ids {
@@ -1732,7 +1744,7 @@ pub async fn add_member(
     Extension(account): Extension<AccountRecord>,
     Path(id): Path<Uuid>,
     Json(req): Json<AddMemberRequest>,
-) -> Result<Json<AddMemberResponse>, StatusCode> {
+) -> Result<Json<AddMemberResponse>, HandlerError> {
     let pool = get_pool(&state)?;
     require_owner(pool, id, account.id).await?;
     validate_role(&req.role)?;
@@ -1797,7 +1809,7 @@ pub async fn add_member(
         .rows_affected();
 
         if affected == 0 {
-            return Err(StatusCode::CONFLICT);
+            return Err(StatusCode::CONFLICT.into());
         }
         sqlx::query("DELETE FROM traject_invites WHERE traject_id = $1 AND email = $2")
             .bind(id)
@@ -1844,7 +1856,7 @@ pub async fn remove_invite(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
     Path((id, email)): Path<(Uuid, String)>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, HandlerError> {
     let pool = get_pool(&state)?;
     require_owner(pool, id, account.id).await?;
     let email = normalize_email(&email).ok_or(StatusCode::BAD_REQUEST)?;
@@ -1858,7 +1870,7 @@ pub async fn remove_invite(
         .rows_affected();
 
     if affected == 0 {
-        return Err(StatusCode::NOT_FOUND);
+        return Err(StatusCode::NOT_FOUND.into());
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1869,7 +1881,7 @@ pub async fn update_member(
     Extension(account): Extension<AccountRecord>,
     Path((id, account_id)): Path<(Uuid, Uuid)>,
     Json(req): Json<UpdateMemberRequest>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, HandlerError> {
     let pool = get_pool(&state)?;
     require_owner(pool, id, account.id).await?;
     validate_role(&req.role)?;
@@ -1905,7 +1917,7 @@ pub async fn update_member(
     .rows_affected();
 
     if affected == 0 {
-        return distinguish_member_missing_or_conflict(pool, id, account_id).await;
+        return Ok(distinguish_member_missing_or_conflict(pool, id, account_id).await?);
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1915,7 +1927,7 @@ pub async fn remove_member(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
     Path((id, account_id)): Path<(Uuid, Uuid)>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, HandlerError> {
     let pool = get_pool(&state)?;
     require_owner(pool, id, account.id).await?;
 
@@ -1944,7 +1956,7 @@ pub async fn remove_member(
     .rows_affected();
 
     if affected == 0 {
-        return distinguish_member_missing_or_conflict(pool, id, account_id).await;
+        return Ok(distinguish_member_missing_or_conflict(pool, id, account_id).await?);
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1961,7 +1973,7 @@ pub async fn leave(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
     Path(id): Path<Uuid>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, HandlerError> {
     let pool = get_pool(&state)?;
     require_membership(pool, id, account.id).await?;
 
@@ -1996,7 +2008,7 @@ pub async fn leave(
         // the guard. The narrow window where the row was concurrently
         // removed between the membership check and the DELETE would
         // also yield 0 — distinguish with one more read.
-        return distinguish_member_missing_or_conflict(pool, id, account.id).await;
+        return Ok(distinguish_member_missing_or_conflict(pool, id, account.id).await?);
     }
 
     Ok(StatusCode::NO_CONTENT)
@@ -2084,6 +2096,14 @@ impl SeedSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_preflight_that_cannot_reach_github_says_so() {
+        let err = regelrecht_github::RepoAccessError::Transport("timeout".to_string());
+        let error = repo_access_error_to_status(&err, "example-org", "corpus", "main");
+        assert_eq!(error.status.as_u16(), 503);
+        assert_eq!(error.code, Some(ErrorCode::GithubUnreachable));
+    }
 
     #[test]
     fn slugify_strips_specials() {

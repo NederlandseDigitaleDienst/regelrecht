@@ -58,6 +58,7 @@ use uuid::Uuid;
 use regelrecht_corpus::auth::{TokenContext, TokenDecision, token_env_name};
 use regelrecht_corpus::backend::{EditorUser, RepoBackend, WriteContext};
 
+use crate::error::{ErrorCode, HandlerError};
 use crate::github_oauth::{self, GithubOAuth};
 use crate::state::AppState;
 
@@ -81,7 +82,7 @@ use crate::state::AppState;
 pub async fn write_requires_user_token(
     state: &AppState,
     oauth: &GithubOAuth,
-) -> Result<bool, (StatusCode, String)> {
+) -> Result<bool, HandlerError> {
     if oauth.require_user_token {
         return Ok(true);
     }
@@ -98,6 +99,7 @@ pub async fn write_requires_user_token(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Kon de feature-flags niet lezen; probeer het opnieuw.".to_string(),
             )
+                .into()
         })
 }
 
@@ -113,7 +115,7 @@ pub async fn write_requires_user_token(
 /// writable-at-rest backend must keep working. So the gate consults this
 /// tolerant variant; the token resolvers, which only run once an OAuth config
 /// is known present, consult the strict one.
-async fn user_token_write_mode(state: &AppState) -> Result<bool, (StatusCode, String)> {
+async fn user_token_write_mode(state: &AppState) -> Result<bool, HandlerError> {
     match state.config.github_oauth.as_ref() {
         Some(oauth) => write_requires_user_token(state, oauth).await,
         None => Ok(false),
@@ -137,14 +139,14 @@ pub(crate) async fn assert_writable(
     state: &AppState,
     backend: &dyn RepoBackend,
     writable_at_rest: bool,
-) -> Result<(), (StatusCode, String)> {
+) -> Result<(), HandlerError> {
     if writable_at_rest {
         return Ok(());
     }
     if backend.supports_token_override() && user_token_write_mode(state).await? {
         return Ok(());
     }
-    Err((StatusCode::FORBIDDEN, "Source is read-only".to_string()))
+    Err((StatusCode::FORBIDDEN, "Source is read-only".to_string()).into())
 }
 
 /// A resolved write authorization for a single traject write.
@@ -236,7 +238,7 @@ impl<'a> TrajectCredentials<'a> {
         &self,
         backend: &dyn RepoBackend,
         writable_at_rest: bool,
-    ) -> Result<Option<String>, (StatusCode, String)> {
+    ) -> Result<Option<String>, HandlerError> {
         if !backend.supports_token_override() || writable_at_rest {
             return Ok(None);
         }
@@ -253,7 +255,7 @@ impl<'a> TrajectCredentials<'a> {
         &self,
         backend: &dyn RepoBackend,
         writable_at_rest: bool,
-    ) -> Result<WriteAuthorization, (StatusCode, String)> {
+    ) -> Result<WriteAuthorization, HandlerError> {
         assert_writable(self.state, backend, writable_at_rest).await?;
         let token_override = if !backend.supports_token_override() || writable_at_rest {
             // Local/clone backend (ignores the override) or a backend with its
@@ -279,14 +281,14 @@ impl<'a> TrajectCredentials<'a> {
     /// corpus-side `ScanTokenOverride` enforces that) and defer the `Err` (428
     /// connect-flow) until a traject-scoped read actually needs the
     /// writable-own source.
-    pub async fn read_scan_candidate(&self) -> Result<Option<String>, (StatusCode, String)> {
+    pub async fn read_scan_candidate(&self) -> Result<Option<String>, HandlerError> {
         self.user_read_token().await
     }
 
     /// The write-path user token **without** a backend to scope it to.
     ///
     /// `Ok(None)` when this deployment does not require a user token; the
-    /// linked token when it does and the caller has one; `Err((428, …))` when
+    /// linked token when it does and the caller has one; a 428 error when
     /// it does and the caller hasn't (or it expired). Used by
     /// [`Self::for_new_repo_preflight`] and exercised directly by the
     /// requiredness tests.
@@ -296,7 +298,7 @@ impl<'a> TrajectCredentials<'a> {
     /// responsible for that precedence itself (the create-traject preflight
     /// resolves the configured token first — see
     /// [`Self::for_new_repo_preflight`]).
-    pub async fn user_write_token(&self) -> Result<Option<String>, (StatusCode, String)> {
+    pub async fn user_write_token(&self) -> Result<Option<String>, HandlerError> {
         self.user_token_when_required(
             "Je GitHub-koppeling is verlopen. Koppel je account opnieuw om op te slaan.",
             "Koppel je GitHub-account om in dit traject op te slaan. \
@@ -307,7 +309,7 @@ impl<'a> TrajectCredentials<'a> {
 
     /// The read-path analogue of [`Self::user_write_token`] (same requiredness
     /// gate and 428 semantics, read-flavoured messages).
-    async fn user_read_token(&self) -> Result<Option<String>, (StatusCode, String)> {
+    async fn user_read_token(&self) -> Result<Option<String>, HandlerError> {
         self.user_token_when_required(
             "Je GitHub-koppeling is verlopen. Koppel je account opnieuw om de \
              inhoud van dit traject te kunnen lezen.",
@@ -336,10 +338,7 @@ impl<'a> TrajectCredentials<'a> {
     /// * no service token, required + unlinked/expired → 428 (connect-flow);
     /// * no service token, not required → 503 with the `token_env_name` hint so
     ///   the operator knows which env var to set.
-    pub async fn for_new_repo_preflight(
-        &self,
-        auth_ref: &str,
-    ) -> Result<String, (StatusCode, String)> {
+    pub async fn for_new_repo_preflight(&self, auth_ref: &str) -> Result<String, HandlerError> {
         let github = self.state.corpus.snapshot().github.clone();
         let service_token = github
             .credentials()
@@ -361,8 +360,8 @@ impl<'a> TrajectCredentials<'a> {
                     env_name = %env_name,
                     "no token configured for user-supplied repo"
                 );
-                (
-                    StatusCode::SERVICE_UNAVAILABLE,
+                HandlerError::unavailable(
+                    ErrorCode::ServiceNotConfigured,
                     format!(
                         "deze repo is nog niet door je beheerder geconfigureerd \
                              (verwacht env var {env_name})"
@@ -386,7 +385,7 @@ impl<'a> TrajectCredentials<'a> {
         &self,
         expired_msg: &str,
         missing_msg: &str,
-    ) -> Result<Option<String>, (StatusCode, String)> {
+    ) -> Result<Option<String>, HandlerError> {
         let Some(oauth) = self.state.config.github_oauth.as_ref() else {
             return Ok(None);
         };
@@ -418,8 +417,10 @@ impl<'a> TrajectCredentials<'a> {
                 );
                 Ok(Some(link.access_token))
             }
-            Some(_expired) => Err((StatusCode::PRECONDITION_REQUIRED, expired_msg.to_string())),
-            None => Err((StatusCode::PRECONDITION_REQUIRED, missing_msg.to_string())),
+            Some(_expired) => {
+                Err((StatusCode::PRECONDITION_REQUIRED, expired_msg.to_string()).into())
+            }
+            None => Err((StatusCode::PRECONDITION_REQUIRED, missing_msg.to_string()).into()),
         }
     }
 }
@@ -588,7 +589,7 @@ mod tests {
         let headers = HeaderMap::new();
         let creds = TrajectCredentials::new(&state, account, &headers);
         let err = creds.for_read(&overridable(), false).await.unwrap_err();
-        assert_eq!(err.0, StatusCode::PRECONDITION_REQUIRED);
+        assert_eq!(err.status, StatusCode::PRECONDITION_REQUIRED);
     }
 
     #[tokio::test]
@@ -626,7 +627,7 @@ mod tests {
         let headers = HeaderMap::new();
         let creds = TrajectCredentials::new(&state, account, &headers);
         let err = creds.for_write(&overridable(), false).await.unwrap_err();
-        assert_eq!(err.0, StatusCode::FORBIDDEN);
+        assert_eq!(err.status, StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]
@@ -640,7 +641,7 @@ mod tests {
             .for_write(&non_overridable(), false)
             .await
             .unwrap_err();
-        assert_eq!(err.0, StatusCode::FORBIDDEN);
+        assert_eq!(err.status, StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]
@@ -663,7 +664,7 @@ mod tests {
         let headers = HeaderMap::new();
         let creds = TrajectCredentials::new(&state, account, &headers);
         let err = creds.for_write(&overridable(), false).await.unwrap_err();
-        assert_eq!(err.0, StatusCode::PRECONDITION_REQUIRED);
+        assert_eq!(err.status, StatusCode::PRECONDITION_REQUIRED);
     }
 
     // --- Backend-less variants --------------------------------------------
@@ -677,7 +678,7 @@ mod tests {
         let headers = HeaderMap::new();
         let creds = TrajectCredentials::new(&state, account, &headers);
         let err = creds.read_scan_candidate().await.unwrap_err();
-        assert_eq!(err.0, StatusCode::PRECONDITION_REQUIRED);
+        assert_eq!(err.status, StatusCode::PRECONDITION_REQUIRED);
 
         // Not required → None.
         let state = state_with(false, true);
@@ -698,7 +699,7 @@ mod tests {
             .for_new_repo_preflight("example-unconfigured-ref")
             .await
             .unwrap_err();
-        assert_eq!(err.0, StatusCode::PRECONDITION_REQUIRED);
+        assert_eq!(err.status, StatusCode::PRECONDITION_REQUIRED);
     }
 
     #[tokio::test]
@@ -713,7 +714,11 @@ mod tests {
             .for_new_repo_preflight("example-unconfigured-ref")
             .await
             .unwrap_err();
-        assert_eq!(err.0, StatusCode::SERVICE_UNAVAILABLE);
-        assert!(err.1.contains("CORPUS_AUTH_EXAMPLE_UNCONFIGURED_REF_TOKEN"));
+        assert_eq!(err.status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(err.code, Some(ErrorCode::ServiceNotConfigured));
+        assert!(
+            err.message
+                .contains("CORPUS_AUTH_EXAMPLE_UNCONFIGURED_REF_TOKEN")
+        );
     }
 }

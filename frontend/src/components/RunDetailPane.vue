@@ -15,6 +15,7 @@
 import { computed } from 'vue';
 import { useTrajectRunsStore } from '../stores/trajectRuns';
 import {
+  articlesText,
   coverageText,
   durationText,
   formatMoment,
@@ -43,10 +44,6 @@ interface Row {
   value: string;
 }
 
-function asText(value: unknown): string | null {
-  return typeof value === 'string' && value !== '' ? value : null;
-}
-
 const rows = computed<Row[]>(() => {
   const r = run.value;
   if (!r) return [];
@@ -58,15 +55,8 @@ const rows = computed<Row[]>(() => {
     [r.status === 'failed' ? 'Mislukt' : 'Klaar', formatMoment(r.completed_at)],
     [isActive(r) ? 'Loopt al' : 'Duur', durationText(r)],
     ['Pogingen', r.attempts > 1 ? `${r.attempts} van ${r.max_attempts}` : null],
-    // The worker's own note on what it is doing, while it does it.
-    ['Fase', isActive(r) ? asText((r.progress as Record<string, unknown> | null)?.phase) : null],
     ['Taalmodel', r.provider],
-    [
-      'Uitvoerbare artikelen',
-      r.articles_total != null && r.articles_with_machine_readable != null
-        ? `${r.articles_with_machine_readable} van ${r.articles_total}`
-        : null,
-    ],
+    ['Uitvoerbare artikelen', articlesText(r)],
     ['Nieuw verrijkt', coverageText(r.coverage_score)],
     ['Conversie', r.converted_with],
     ['Beoordeling', reviewSummary(r)],

@@ -17,6 +17,7 @@ use uuid::Uuid;
 use regelrecht_auth::SESSION_KEY_SUB;
 
 use crate::accounts::AccountRecord;
+use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
 use crate::trajects::{require_membership, resolve_traject_ref};
 
@@ -28,8 +29,11 @@ async fn get_person_sub(session: &Session) -> Result<String, StatusCode> {
         .ok_or(StatusCode::UNAUTHORIZED)
 }
 
-fn get_pool(state: &AppState) -> Result<&sqlx::PgPool, StatusCode> {
-    state.pool.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)
+fn get_pool(state: &AppState) -> Result<&sqlx::PgPool, HandlerError> {
+    state
+        .pool
+        .as_ref()
+        .ok_or_else(|| HandlerError::unavailable(ErrorCode::DatabaseUnavailable, ""))
 }
 
 fn validate_law_id(law_id: &str) -> Result<(), StatusCode> {
@@ -50,11 +54,11 @@ async fn scope_traject(
     state: &AppState,
     account: &AccountRecord,
     traject_ref: &str,
-) -> Result<Uuid, StatusCode> {
+) -> Result<Uuid, HandlerError> {
     let pool = get_pool(state)?;
     let traject_id = resolve_traject_ref(pool, traject_ref)
         .await
-        .map_err(|(status, _)| status)?;
+        .map_err(HandlerError::without_message)?;
     require_membership(pool, traject_id, account.id).await?;
     Ok(traject_id)
 }
@@ -66,7 +70,7 @@ async fn list_for(
     state: &AppState,
     session: &Session,
     traject_id: Option<Uuid>,
-) -> Result<Json<Vec<String>>, StatusCode> {
+) -> Result<Json<Vec<String>>, HandlerError> {
     let person_sub = get_person_sub(session).await?;
     let pool = get_pool(state)?;
 
@@ -93,7 +97,7 @@ async fn add_for(
     session: &Session,
     traject_id: Option<Uuid>,
     law_id: &str,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, HandlerError> {
     validate_law_id(law_id)?;
     let person_sub = get_person_sub(session).await?;
     let pool = get_pool(state)?;
@@ -141,7 +145,7 @@ async fn add_for(
     if exists {
         Ok(StatusCode::NO_CONTENT)
     } else {
-        Err(StatusCode::CONFLICT)
+        Err(StatusCode::CONFLICT.into())
     }
 }
 
@@ -154,7 +158,7 @@ async fn remove_for(
     session: &Session,
     traject_id: Option<Uuid>,
     law_id: &str,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, HandlerError> {
     validate_law_id(law_id)?;
     let person_sub = get_person_sub(session).await?;
     let pool = get_pool(state)?;
@@ -180,7 +184,7 @@ async fn remove_for(
 pub async fn list(
     State(state): State<AppState>,
     session: Session,
-) -> Result<Json<Vec<String>>, StatusCode> {
+) -> Result<Json<Vec<String>>, HandlerError> {
     list_for(&state, &session, None).await
 }
 
@@ -189,7 +193,7 @@ pub async fn add(
     State(state): State<AppState>,
     session: Session,
     Path(law_id): Path<String>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, HandlerError> {
     add_for(&state, &session, None, &law_id).await
 }
 
@@ -198,7 +202,7 @@ pub async fn remove(
     State(state): State<AppState>,
     session: Session,
     Path(law_id): Path<String>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, HandlerError> {
     remove_for(&state, &session, None, &law_id).await
 }
 
@@ -208,7 +212,7 @@ pub async fn list_traject(
     session: Session,
     axum::Extension(account): axum::Extension<AccountRecord>,
     Path(traject_ref): Path<String>,
-) -> Result<Json<Vec<String>>, StatusCode> {
+) -> Result<Json<Vec<String>>, HandlerError> {
     let traject_id = scope_traject(&state, &account, &traject_ref).await?;
     list_for(&state, &session, Some(traject_id)).await
 }
@@ -219,7 +223,7 @@ pub async fn add_traject(
     session: Session,
     axum::Extension(account): axum::Extension<AccountRecord>,
     Path((traject_ref, law_id)): Path<(String, String)>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, HandlerError> {
     let traject_id = scope_traject(&state, &account, &traject_ref).await?;
     add_for(&state, &session, Some(traject_id), &law_id).await
 }
@@ -230,7 +234,7 @@ pub async fn remove_traject(
     session: Session,
     axum::Extension(account): axum::Extension<AccountRecord>,
     Path((traject_ref, law_id)): Path<(String, String)>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, HandlerError> {
     let traject_id = scope_traject(&state, &account, &traject_ref).await?;
     remove_for(&state, &session, Some(traject_id), &law_id).await
 }
@@ -296,18 +300,24 @@ mod tests {
 
         // Starring a law that is already in the set is still fine...
         assert_eq!(
-            add_for(&state, &session, None, "wet_1").await,
+            add_for(&state, &session, None, "wet_1")
+                .await
+                .map_err(|e| e.status),
             Ok(StatusCode::NO_CONTENT)
         );
         // ...but one more law than the cap is refused.
         assert_eq!(
-            add_for(&state, &session, None, "wet_extra").await,
+            add_for(&state, &session, None, "wet_extra")
+                .await
+                .map_err(|e| e.status),
             Err(StatusCode::CONFLICT)
         );
         // Another person's set is not affected by this one being full.
         let other = session_for("sub-other").await;
         assert_eq!(
-            add_for(&state, &other, None, "wet_extra").await,
+            add_for(&state, &other, None, "wet_extra")
+                .await
+                .map_err(|e| e.status),
             Ok(StatusCode::CREATED)
         );
     }
