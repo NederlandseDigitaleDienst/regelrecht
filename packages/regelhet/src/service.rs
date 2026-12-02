@@ -27,7 +27,6 @@ use std::sync::Arc;
 use chrono::NaiveDate;
 use regelrecht_cel::Gram;
 use regelrecht_poc_chronolexografie::brongegevens::{self, Brongegevens};
-use regelrecht_poc_chronolexografie::inlogstap;
 use regelrecht_poc_chronolexografie::kern::{self, Cellen, Corpus, Indiener};
 use regelrecht_poc_chronolexografie::stand::{self, Stand};
 use regelrecht_poc_chronolexografie::ui_spec::Systeemvulling;
@@ -45,10 +44,13 @@ use crate::store::{
 };
 
 mod heavy;
+mod login;
 mod step;
 
 use heavy::Turns;
 pub use heavy::{DEFAULT_HEAVY_LIMIT, DEFAULT_HEAVY_WAIT, HeavyWork};
+use login::login_field;
+pub use login::{LoginOutcome, NAME_FIELDS};
 use step::with_system_findings;
 pub use step::{Decide, LogIn, Record, SendCopy, Step, Submit, TakeOver};
 
@@ -56,58 +58,7 @@ pub use step::{Decide, LogIn, Record, SendCopy, Step, Submit, TakeOver};
 /// gives up after conflicts.
 pub const MAX_ATTEMPTS: usize = 3;
 
-/// What a login through the case's login step came to ([`Service::log_in`]).
-#[derive(Debug, Clone, PartialEq)]
-pub enum LoginOutcome {
-    /// The service asserts these claims, and its cell recorded the
-    /// authentication.
-    LoggedIn(Map<String, Value>),
-    /// The password is not the simulation's; nothing was recorded.
-    WrongPassword,
-    /// The register holds no authorization of this user for the service;
-    /// nothing was recorded.
-    NotAuthorized,
-}
-
-impl LoginOutcome {
-    /// The outcome in `answer`, the step's answer as `inlogstap::Inlog`
-    /// serializes it.
-    ///
-    /// # Errors
-    ///
-    /// [`ServiceError::Internal`] for an answer of another shape: a change of
-    /// `Inlog` is said, not read as a refusal.
-    fn from_answer(answer: &Value) -> Result<Self, ServiceError> {
-        match (answer["uitkomst"].as_str(), answer["reden"].as_str()) {
-            (Some("ingelogd"), _) => answer["claims"]
-                .as_object()
-                .cloned()
-                .map(Self::LoggedIn)
-                .ok_or_else(|| ServiceError::Internal("a login without claims".into())),
-            (Some("geweigerd"), Some("wachtwoord")) => Ok(Self::WrongPassword),
-            (Some("geweigerd"), Some("geen_machtiging")) => Ok(Self::NotAuthorized),
-            _ => Err(ServiceError::Internal(format!(
-                "the login step answered in an unknown shape: {answer}"
-            ))),
-        }
-    }
-}
-
-/// The fields of a record that name the identity beside a login key, in
-/// order: the case's own `inloggen.naam` is tried first
-/// ([`Service::begin_identities`] takes these when it has none).
-pub const NAME_FIELDS: [&str; 3] = ["handelsnaam", "statutaire_naam", "naam"];
-
-/// A login key as text: a string as it is, a number in digits.
-fn identity_text(value: &Value) -> Option<String> {
-    match value {
-        Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_owned()),
-        Value::Number(n) => Some(n.to_string()),
-        _ => None,
-    }
-}
-
-pub(super) fn to_value(value: &impl Serialize) -> kern::Result<Value> {
+fn to_value(value: &impl Serialize) -> kern::Result<Value> {
     serde_json::to_value(value)
         .map_err(|e| regelrecht_cel::Error::Setup(format!("the answer does not serialize: {e}")))
 }
@@ -275,31 +226,6 @@ struct LinkRole {
 pub struct Outbound {
     pub to: String,
     pub gram: Gram,
-}
-
-/// The field of the case's application that the login fills: the case's
-/// own login field (`inloggen.veld`), or else the one field its UI spec
-/// has the system fill from the login (`fill: {by: system}` without a
-/// source).
-///
-/// # Errors
-///
-/// [`ServiceError::LoginField`] when the UI spec names none or several.
-fn login_field(corpus: &Corpus) -> Result<String, ServiceError> {
-    if let Some(login) = &corpus.casus.inloggen {
-        return Ok(login.veld.clone());
-    }
-    let mut fields = corpus
-        .ui_spec
-        .systeem
-        .iter()
-        .filter(|(_, fill)| matches!(fill, Systeemvulling::Inloggen))
-        .map(|(field, _)| field);
-    match (fields.next(), fields.next()) {
-        (Some(field), None) => Ok(field.clone()),
-        (None, _) => Err(ServiceError::LoginField(0)),
-        (Some(_), Some(_)) => Err(ServiceError::LoginField(2 + fields.count())),
-    }
 }
 
 /// An external party as the admin panel shows it ([`Service::external_parties`]).
@@ -524,23 +450,6 @@ impl Service {
             .collect())
     }
 
-    /// The field of the case's application that identifies the applicant.
-    pub fn login_field(&self) -> &str {
-        &self.login_field
-    }
-
-    /// The field of the case's application that holds the applicant's name:
-    /// the one the UI spec fills from the login's name ([`NAME_CLAIM`]).
-    /// `None` when the spec names none.
-    pub fn name_field(&self) -> Option<&str> {
-        self.corpus
-            .ui_spec
-            .systeem
-            .iter()
-            .find(|(_, fill)| matches!(fill, Systeemvulling::Inlogclaim(c) if c == NAME_CLAIM))
-            .map(|(field, _)| field.as_str())
-    }
-
     /// The case's own title (`titel` in the case file), which the screens
     /// carry in their bar when the deployment names none.
     pub fn case_title(&self) -> &str {
@@ -668,99 +577,6 @@ impl Service {
             Ok(kern::vormen(&corpus, &cellen, today)?)
         })
         .await
-    }
-
-    /// What the login screen of the case's login step shows today: the cell
-    /// that checks, the service, the password of the simulation and the user
-    /// names of the means of login that cell issued (`inlogstap::aanbod`).
-    /// `None` for a case without a login step.
-    ///
-    /// # Errors
-    ///
-    /// When the store fails or the cell of the step is not of the case.
-    pub async fn login_offer(&self) -> Result<Option<Value>, ServiceError> {
-        if self.login_step().is_none() {
-            return Ok(None);
-        }
-        let read = self.read().await?;
-        let corpus = Arc::clone(&self.corpus);
-        let today = self.today().await?;
-        blocking(move || {
-            let cellen = restore(&corpus, read)?;
-            Ok(Some(inlogstap::aanbod(&corpus, &cellen, today)?))
-        })
-        .await
-    }
-
-    /// The login step of the case (`inloggen.inlogstap`), if it has one.
-    pub fn login_step(&self) -> Option<&regelrecht_poc_chronolexografie::casus::Inlogstap> {
-        self.corpus.casus.inloggen.as_ref()?.inlogstap.as_ref()
-    }
-
-    /// The login of the case (`inloggen`), if it has one.
-    pub fn login(&self) -> Option<&regelrecht_poc_chronolexografie::casus::Inloggen> {
-        self.corpus.casus.inloggen.as_ref()
-    }
-
-    /// The identities the case's begin gives for the login key `key`, such
-    /// as the businesses of a Chamber of Commerce cell for `kvk_nummer`:
-    /// each value of `key` in what any cell records before the first step,
-    /// in the order of the case, with the first name a record beside it
-    /// gives ([`NAME_FIELDS`]).
-    pub fn begin_identities(&self, key: &str) -> Vec<(String, Option<String>)> {
-        let casus = &self.corpus.casus;
-        let begins = std::iter::once(casus.begin.as_ref())
-            .chain(casus.andere_cellen.iter().map(|a| a.begin.as_ref()))
-            .flatten();
-        let mut out: Vec<(String, Option<String>)> = Vec::new();
-        for record in begins.flat_map(|b| &b.executogrammen) {
-            let Some(value) = record.velden.get(key).and_then(identity_text) else {
-                continue;
-            };
-            let own = self.login().and_then(|l| l.naam.as_deref());
-            let name = own
-                .into_iter()
-                .chain(NAME_FIELDS)
-                .find_map(|f| record.velden.get(f).and_then(Value::as_str))
-                .map(str::to_owned);
-            match out.iter_mut().find(|(v, _)| *v == value) {
-                Some((_, known)) => {
-                    if known.is_none() {
-                        *known = name;
-                    }
-                }
-                None => out.push((value, name)),
-            }
-        }
-        out
-    }
-
-    /// Log in through the case's login step as `gebruikersnaam` with
-    /// `wachtwoord`, on today's date: the cell of the step answers whether
-    /// that user may act for the service, and when it may, records the fact
-    /// of the case's login, in a commit of its own
-    /// (`inlogstap::inloggen`). With `key` a second login under the same key
-    /// gives the first one's outcome and records nothing.
-    ///
-    /// # Errors
-    ///
-    /// What [`Service::perform`] refuses, such as a case without a login
-    /// step.
-    pub async fn log_in(
-        &self,
-        gebruikersnaam: &str,
-        wachtwoord: &str,
-        key: Option<IdempotencyKey>,
-    ) -> Result<LoginOutcome, ServiceError> {
-        let actor = Actor {
-            account: format!("inlogstap:{gebruikersnaam}"),
-            channel: Channel::TestLogin,
-        };
-        let step = Step::LogIn(LogIn {
-            gebruikersnaam: gebruikersnaam.to_owned(),
-            wachtwoord: wachtwoord.to_owned(),
-        });
-        LoginOutcome::from_answer(&self.perform(key, step, &actor).await?)
     }
 
     /// The cell this server runs the process for, whose employees log in to
