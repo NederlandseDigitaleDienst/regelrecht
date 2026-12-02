@@ -208,7 +208,8 @@ The keys in requests and answers are those of the kern, as the PoC uses them (`v
 | `POST /api/backoffice/voorvertoning` | handler | What a decision (`op`, `na`, `bevindingen`) on a submission of the executor would come to; with `?waarom=true` also why and its chain, read as for `waarom` (without it the preview costs a fraction of the memory and time, as why takes the decision again with the engine's whole trace); under `automatisch` what the system would then do itself; under `stil` the findings a policy leaves to the authority for this case, and under `mogelijk` every finding such a policy may leave, reached or not; records nothing |
 | `GET /api/backoffice/verzoeken` | reader | The requests the executor's policy made, each with the party, whether it is open, and the executor's receipt of the answer |
 | `POST /api/backoffice/vastleggingen` | handler | A fact the executor records: `cel`, `feit`, `velden`, `verwijst_naar`. A fact of [the executor's data](#the-executors-data) a data manager or an admin records instead, about no other record |
-| `GET /api/backoffice/gegevens` | data manager or admin | [The executor's data](#the-executors-data) as it stands now: per table with `edit` in the UI spec what keeping it says (`beheer`: `feit`, `sleutels`, `toevoegen`, `grondslag`), the table element (`tabel`) and the rows (`rijen`: `waarden`, `velden`, `stuk`, `op`, `eerder`). Without `edit` in the UI spec the route does not exist |
+| `GET /api/backoffice/gegevens` | data manager or admin | [The executor's data](#the-executors-data) as it stands now: per table with `edit` in the UI spec what keeping it says (`beheer`: `feit`, `sleutels`, `toevoegen`, `grondslag`, and where given `alleen_lezen` and `afgeleid`), the table element (`tabel`) and the rows (`rijen`: `waarden`, `velden`, `stuk`, `op`, `eerder`, and per looked-up column its record under `opgezocht`); `cel_namen` names the cells of those records. Without `edit` in the UI spec the route does not exist |
+| `POST /api/backoffice/gegevens/afgeleid` | data manager or admin | What the server would look up for the derived fields of a row: `{tabel, velden}` gives `afgeleid` and `cel_namen` ([Values from other records](#values-from-other-records)). Records nothing. Without `edit` in the UI spec the route does not exist |
 | `GET /api/backoffice/vervolg` | reader | Every grant and how far the acts after it are (see [After a grant](#after-a-grant)), and whom it is for: the login field (`aanvrager`) and, where the UI spec fills a field from the name of the login, that name as the application recorded it (`naam`, else null) |
 | `POST /api/backoffice/toezendingen` | handler | A copy of the executor's decision `besluit` to the cell it concerns |
 | `POST /api/backoffice/besluiten` | decider | A decision on a submission of the executor: `op`, `na`, `bevindingen` |
@@ -274,7 +275,7 @@ Each layer has `elements`. An element has:
 | `facts` | facts whose records the element shows: a table per fact, of the records that belong to the submission |
 | `outcomes` | left to the register: what follows from what the element records |
 | `letter`, `parts` | a letter ([the decision as a letter](#the-decision-as-a-letter)) |
-| `table` | a table given in full: `rows` (`field`, `outcome` or `fact`; beside `fact`, `submission: {<key of a row>: <field of the submission>}` keeps to the records whose key equals that field of the submission, such as those about the applicant, where record and submission name the value apart; a submission without the field shows none), `columns` (each a `name` and a `label`, and `link: true` where a web address in the column is a link; without it the address stays text, as a value may come from what an applicant typed. Set `link: true` only on a column none of whose sources is a submission, nor a fact a policy records with fields of one), `provenance` (each a `fact` and the keys to `match` on), `label` and `help` |
+| `table` | a table given in full (a column may add `lookup`, see [Values from other records](#values-from-other-records)): `rows` (`field`, `outcome` or `fact`; beside `fact`, `submission: {<key of a row>: <field of the submission>}` keeps to the records whose key equals that field of the submission, such as those about the applicant, where record and submission name the value apart; a submission without the field shows none), `columns` (each a `name` and a `label`, and `link: true` where a web address in the column is a link; without it the address stays text, as a value may come from what an applicant typed. Set `link: true` only on a column none of whose sources is a submission, nor a fact a policy records with fields of one), `provenance` (each a `fact` and the keys to `match` on), `label` and `help` |
 
 A field has `name` and:
 
@@ -327,6 +328,38 @@ Some data the executor keeps itself, such as a register, a figure its policy wor
 ```
 
 A row is the last record of the fact per value of the keys of `latest_per`, in the place where its keys first came in (`packages/regelhet/src/managed.rs`). To change a row the role records the fact anew with the same keys, and to add one (`add: true`) with keys of its own, through `POST /api/backoffice/vastleggingen` as any fact: with an idempotency key, `recorded_by`, and the checks of the fields. The record before stays in the executor's chronicle, which is only ever added to, so it holds the history of every row. `edit.fact` may be left out; given, it is the fact of the rows. `basis` says what the element rests on: an article of a regelwerk (`regulation`) under `law` or `policy`; one under `policy` without a regulation is of the regelwerk of the fact. The PoC refuses `edit` on an element of another role or without `table`, a table whose rows are no fact or another fact than `edit.fact`, `edit` without a key, and an unknown key in it (`ui_spec/gegevensbeheer.rs`). The server does not start when the executor does not record the fact, or a key is no field of it. A data manager records only such facts, and about no other record; a handler and a decider no longer do, so the work queue does not offer them. An admin may. The element stays a table as before. Without `edit` there is no panel, and the role reads and no more.
+
+### Values from other records
+
+A row of such a table is often a link between two things that other records say more about, such as a person a register names. Three keys bring that in without the role typing it:
+
+```yaml
+- id: KOPPELINGEN
+  role: gegevensbeheerder
+  table:
+    rows: {fact: 'regeling_x#4#koppeling_vastgelegd'}
+    columns:
+      - {name: lijst, label: Lijst}
+      - {name: lid, label: Lidnummer}
+      - {name: naam_register, label: Naam, lookup: {fact: 'register_x#2#lid_ingeschreven', match: {lidnummer: lid}, value: naam}}
+      - {name: stemmen, label: Stemmen, lookup: {fact: 'register_y#3#uitslag_vastgesteld', each: lijsten, match: {aanduiding: lijst, gebied: gebied}, value: aantal}}
+  edit:
+    latest_per: [lijst, gebied]
+    add: true
+    readonly: [lid]
+    derived:
+      naam: {fact: 'register_x#2#lid_ingeschreven', match: {lidnummer: lid}, value: naam}
+```
+
+| key | what it does |
+|---|---|
+| `lookup` on a column | The column is no field of the row: its value is `value` of the last record of `fact`, in the chronicle of the executor or of any other cell, that equals the row on `match` (`{<field of that record>: <field of the row>}`). With `each` the lookup goes through the items of that list of the record; a key of `match` or `value` the item lacks is the record's own. The last record is the one recorded on the latest day, and of one day the later one. Values are compared as recorded, so the number `1` is not the text `"1"`. Without a match the cell is empty. The column works in every table of the records of a fact (`rows.fact`), also beside a submission ([A table from the chronicle](#a-table-from-the-chronicle)), and is never an input |
+| `edit.readonly` | Fields a change of a row keeps. The form shows them read-only with the row's value; a new row gives them. The server refuses a record that differs on one from the row as it stands (`422`) |
+| `edit.derived` | Fields nobody types, each a lookup as above on the fields of the row. The server fills the value when it records the row, refuses a value sent along that differs, and refuses the row when no record matches or the record found holds no value (`422`, naming the fact and the fields it looked on) |
+
+Each looked-up cell names the record its value comes from, so a value stays traceable to the cell that recorded it: a row carries per such column `opgezocht.<column>` with `cel`, `wat` (the fact), `stuk` (the record's id) and `op` (the day it was recorded), in `GET /api/backoffice/gegevens` and in `GET /api/backoffice/tabellen/{id}`, both with the names of those cells under `cel_namen`. The screens put it under the value ("Uit <cel>, <feit>, <datum>", `gedeeld/OpgezochtCel.vue`) and link it to the record in the chronicle for an account that reads that chronicle; a record of an external party is named without a link. A lookup shows a value of another cell's record to every employee who sees the table, so name only what they may see. `POST /api/backoffice/gegevens/afgeleid` with `{tabel, velden}` gives a data manager, per derived field, the value and record the server would take now (`afgeleid.<field>`: `waarde`, `herkomst`; `null` without a match); the form asks it again whenever a field it is looked up on changes, and shows the result read-only.
+
+The PoC refuses a lookup without `fact`, `match` or `value`, an unknown key in it, a `lookup` in a table whose rows are no records of a fact or on a key of an item, and a `derived` that is also `readonly` or matched on a derived field (`ui_spec/opzoeken.rs`, `ui_spec/gegevensbeheer.rs`). The server does not start (`kern::opzoekingen_zonder_veld`) when the fact is one no article requires, `each` is no list of it, a key of `match` or `value` is no field of it (nor a declared column of its list), a field of `match` is no field of the row, or a field under `readonly` or `derived` is no field of the fact kept. The panel shows a search field above a table of eight rows or more, on the text of a row; the table scrolls within itself as a table from the chronicle does.
 
 ## What the server fills in an application
 

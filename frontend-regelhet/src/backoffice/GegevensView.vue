@@ -7,29 +7,42 @@
 // rests on ("Op grond van", linked where the UI spec says so), and per row a
 // button to change it; with `add`, a button to add a row. Both open the form
 // of the fact (GegevenVastleggen.vue), and saving records the fact anew:
-// the chronicle keeps what was there before.
+// the chronicle keeps what was there before. A column the server looks up in
+// another record (`lookup`) is read-only and names under each value the
+// record it comes from, with a link to it in the chronicle where the account
+// reads that chronicle (OpgezochtCel.vue). The table scrolls within itself
+// and no column breaks a word letter by letter (tabel.ts `KOLOM`); from
+// `ZOEKEN_VANAF` rows a search field above it keeps to the rows that hold
+// every word typed.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { longDate } from '../gedeeld/datum';
 import { foutTekst } from '../gedeeld/http';
 import { artikelLink, artikelNaam, heeftVerwijzing } from '../gedeeld/keten';
-import { cel, kolommen, kop, tabelTitel } from '../gedeeld/tabel';
+import OpgezochtCel from '../gedeeld/OpgezochtCel.vue';
+import { cel, celRegels, gezochteRijen, KOLOM, kolommen, kop, tabelTitel, ZOEKEN_VANAF } from '../gedeeld/tabel';
+import TekstCel from '../gedeeld/TekstCel.vue';
 import type { Gegevensrij, Gegevenstabel } from '../gedeeld/types';
 import Verwezen from '../gedeeld/Verwezen.vue';
 import { backofficeApi } from './api';
 import type { Gegevenskeuze } from './gegevensbeheer';
 import GegevenVastleggen from './GegevenVastleggen.vue';
+import { stukLinkIn } from './kroniekStuk';
 import { useBackoffice } from './useBackoffice';
 
 const props = defineProps<{ tabel?: string }>();
 const router = useRouter();
-const { vormen, wie, fout: laadFout, laden, laad } = useBackoffice();
+const { vormen, wie, kronieken, fout: laadFout, laden, laad } = useBackoffice();
 
 const tabellen = ref<Gegevenstabel[]>([]);
+/** The names of the cells a looked-up value comes from. */
+const celNamen = ref<Record<string, string>>({});
 const fout = ref('');
 async function laadGegevens() {
   try {
-    tabellen.value = await backofficeApi.gegevens();
+    const g = await backofficeApi.gegevens();
+    tabellen.value = g.gegevens;
+    celNamen.value = g.cel_namen ?? {};
     fout.value = '';
   } catch (e) {
     fout.value = foutTekst(e);
@@ -52,6 +65,28 @@ const handeling = computed(() => vormen.value?.eigen.handelingen.find((h) => h.f
 /** A row in words, for the button that changes it. */
 const rijNaam = (t: Gegevenstabel, r: Gegevensrij) => t.beheer.sleutels.map((k) => cel(r.velden[k])).join(', ');
 const regelOnder = (r: Gegevensrij) => `${longDate(r.op)}${r.eerder ? ` · ${r.eerder}× eerder gewijzigd` : ''}`;
+const celNaam = (c: string) => celNamen.value[c] ?? c;
+/** Where a record a value was looked up in opens in the chronicle, if the account reads that chronicle. */
+const stukLink = computed(() => stukLinkIn(kronieken.value));
+/** The tracks of the table: a column per key, the day of the record, and the button. */
+const breedtes = computed(() => [...kols.value.map(() => KOLOM), 'minmax(max-content, 1fr)', 'max-content'].join(' '));
+
+/** What the search field holds; it stays with its table. */
+const zoek = ref('');
+/** Whether the table has so many rows that a search helps. */
+const zoekbaar = computed(() => (gekozen.value?.rijen.length ?? 0) >= ZOEKEN_VANAF);
+/** The rows the search lets through: on what their cells say, where a looked-up value comes from, and the day. */
+const zichtbaar = computed(() =>
+  gekozen.value && zoekbaar.value
+    ? gezochteRijen(gekozen.value.rijen, kols.value, zoek.value, (r) => [regelOnder(r), ...Object.values(r.opgezocht ?? {}).map((b) => celNaam(b.cel))])
+    : (gekozen.value?.rijen ?? []),
+);
+/** The value a field of the design system reports, from its `input` event. */
+function waarde(e: Event): string {
+  const detail = (e as CustomEvent<{ value?: unknown }>).detail;
+  if (detail && typeof detail === 'object' && 'value' in detail) return String(detail.value ?? '');
+  return (e.target as HTMLInputElement | null)?.value ?? '';
+}
 
 const keuze = ref<Gegevenskeuze | null>(null);
 const gedaan = ref('');
@@ -59,6 +94,7 @@ watch(
   () => props.tabel,
   () => {
     gedaan.value = '';
+    zoek.value = '';
   },
 );
 async function klaar(tekst: string) {
@@ -135,14 +171,39 @@ async function klaar(tekst: string) {
             <nldd-spacer size="16"></nldd-spacer>
           </template>
           <nldd-text v-if="!gekozen.rijen.length" color="secondary"><p>Nog niets vastgelegd.</p></nldd-text>
-          <nldd-table v-else :columns="`${kols.map(() => 'max-content').join(' ')} 1fr max-content`" :accessible-label="titel(gekozen)">
+          <template v-else-if="zoekbaar">
+            <nldd-search-field
+              size="md"
+              placeholder="Zoek in de tabel"
+              accessible-label="Zoek in de tabel"
+              :value="zoek"
+              @input="zoek = waarde($event)"
+            ></nldd-search-field>
+            <nldd-spacer size="8"></nldd-spacer>
+            <nldd-text v-if="zoek.trim()" size="sm" color="secondary" role="status">
+              <p>{{ zichtbaar.length ? `${zichtbaar.length} van ${gekozen.rijen.length} rijen` : 'Geen rij met deze tekst.' }}</p>
+            </nldd-text>
+            <nldd-spacer size="8"></nldd-spacer>
+          </template>
+          <nldd-table v-if="zichtbaar.length" :columns="breedtes" :accessible-label="titel(gekozen)" style="max-width: 100%; min-width: 0">
             <nldd-table-row slot="header">
               <nldd-text-cell v-for="k in kols" :key="k.name" size="sm" :text="kop(k)"></nldd-text-cell>
               <nldd-text-cell size="sm" text="Vastgelegd op"></nldd-text-cell>
               <nldd-text-cell size="sm" text=""></nldd-text-cell>
             </nldd-table-row>
-            <nldd-table-row v-for="r in gekozen.rijen" :key="r.stuk">
-              <nldd-text-cell v-for="k in kols" :key="k.name" size="sm" :text="cel(r.waarden[k.name])"></nldd-text-cell>
+            <nldd-table-row v-for="r in zichtbaar" :key="r.stuk">
+              <template v-for="k in kols" :key="k.name">
+                <!-- A value looked up in another record: read-only, with the record it comes from. -->
+                <OpgezochtCel
+                  v-if="k.lookup"
+                  :tekst="celRegels(r.waarden[k.name], k).join(' · ')"
+                  :bron="r.opgezocht?.[k.name]"
+                  :cel-naam="celNaam"
+                  :link="r.opgezocht?.[k.name] && stukLink(r.opgezocht[k.name]!)"
+                />
+                <!-- A web address is a link only in a column the UI spec marks `link: true`. -->
+                <TekstCel v-else size="sm" :text="celRegels(r.waarden[k.name], k).join(' · ')" :webadressen="k.link" />
+              </template>
               <nldd-text-cell size="sm" :text="regelOnder(r)"></nldd-text-cell>
               <nldd-cell>
                 <nldd-button
@@ -178,6 +239,7 @@ async function klaar(tekst: string) {
     :teksten="vormen?.teksten"
     :volgorde="vormen?.volgorde"
     :vastleggen="backofficeApi.vastleggen"
+    :opzoeken="backofficeApi.afgeleid"
     @sluit="keuze = null"
     @vastgelegd="klaar"
   />

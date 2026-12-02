@@ -1658,6 +1658,123 @@ pub fn tabellen_zonder_lijst(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Strin
         .collect())
 }
 
+/// The lookups of the UI spec (`lookup` on a column of a table, `derived`
+/// under `edit`; [`crate::ui_spec::TableLookup`]) that can find nothing in
+/// the law in force on `on`, each with why: a fact no article requires, an
+/// `each` that is no list of it, a field of `match` or a `value` that is no
+/// field of the fact (nor, with `each`, a column of its list), or a field of
+/// `match` the row does not hold. A server refuses to start on one, since the
+/// column would stay empty and a derived field would refuse every row.
+///
+/// A list that declares no columns is not checked on the keys of its items,
+/// and neither is a row of a fact no article requires.
+///
+/// # Errors
+///
+/// When the corpus does not load.
+pub fn opzoekingen_zonder_veld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<String>> {
+    use crate::ui_spec::TableLookup;
+    use std::collections::BTreeSet;
+
+    let service = corpus.service()?;
+    let velden = |feit: &str| shape::fact_fields(service, feit, on, None);
+    // The names of the fields of a fact, and of the columns of its list
+    // `elk`; no columns when the list declares none.
+    let namen = |velden: &[shape::Field], elk: Option<&str>| {
+        let eigen: BTreeSet<String> = velden.iter().map(|f| f.name.clone()).collect();
+        let lijst = elk.map(|elk| {
+            velden
+                .iter()
+                .find(|f| f.name == elk && f.type_ == ParameterType::Array)
+                .map(|f| {
+                    f.columns
+                        .as_ref()
+                        .map(|k| k.iter().map(|k| k.name.clone()).collect::<BTreeSet<_>>())
+                })
+        });
+        (eigen, lijst)
+    };
+    let fout = |lookup: &TableLookup, rij: Option<&BTreeSet<String>>| -> Option<String> {
+        let feit = &lookup.fact;
+        let (eigen, lijst) = match velden(feit) {
+            Ok(v) => namen(&v, lookup.each.as_deref()),
+            Err(e) => return Some(e.to_string()),
+        };
+        // `None`: no `each`; `Some(None)`: a list that declares no columns.
+        let kolommen = match lijst {
+            None => None,
+            Some(None) => {
+                let each = lookup.each.as_deref().unwrap_or_default();
+                return Some(format!("'{each}' (`each`) is no list of {feit}"));
+            }
+            Some(Some(kolommen)) => Some(kolommen),
+        };
+        let onbekend = |veld: &String| match &kolommen {
+            _ if eigen.contains(veld) => false,
+            None => true,
+            Some(None) => false,
+            Some(Some(k)) => !k.contains(veld),
+        };
+        if let Some(veld) = lookup.on.keys().find(|k| onbekend(k)) {
+            return Some(format!("'{veld}' (`match`) is no field of {feit}"));
+        }
+        if onbekend(&lookup.value) {
+            return Some(format!(
+                "'{}' (`value`) is no field of {feit}",
+                lookup.value
+            ));
+        }
+        let rij = rij?;
+        lookup
+            .on
+            .values()
+            .find(|v| !rij.contains(*v))
+            .map(|v| format!("the row holds no field '{v}' (`match`)"))
+    };
+    let mut fouten = Vec::new();
+    for t in &corpus.ui_spec.tabellen {
+        let Some(feit) = t.feit.as_deref() else {
+            continue;
+        };
+        if !t.kolommen.iter().any(|k| k.lookup.is_some()) {
+            continue;
+        }
+        // What a row holds: the fields of its fact, and with `each` the
+        // columns of an item; unknown when the law does not say.
+        let rij = velden(feit).ok().and_then(|v| {
+            let (mut eigen, lijst) = namen(&v, t.elk.as_deref());
+            match lijst {
+                None => Some(eigen),
+                Some(Some(Some(kolommen))) => {
+                    eigen.extend(kolommen);
+                    Some(eigen)
+                }
+                Some(_) => None,
+            }
+        });
+        for k in &t.kolommen {
+            if let Some(waarom) = k.lookup.as_ref().and_then(|l| fout(l, rij.as_ref())) {
+                fouten.push(format!(
+                    "the column '{}' of the table '{}' (`lookup`): {waarom}",
+                    k.name, t.naam
+                ));
+            }
+        }
+    }
+    for b in &corpus.ui_spec.gegevensbeheer {
+        let rij = velden(&b.feit).ok().map(|v| namen(&v, None).0);
+        for (veld, lookup) in &b.afgeleid {
+            if let Some(waarom) = fout(lookup, rij.as_ref()) {
+                fouten.push(format!(
+                    "the derived field '{veld}' of '{}' (`derived`): {waarom}",
+                    b.tabel
+                ));
+            }
+        }
+    }
+    Ok(fouten)
+}
+
 /// The field of the submission `vorm` that holds the last day to make it
 /// in time: the date the article that names its moment declares beside it,
 /// as Awb 6:9 names the receipt of an objection and reads it against the end

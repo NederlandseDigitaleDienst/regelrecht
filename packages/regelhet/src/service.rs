@@ -455,6 +455,21 @@ impl Step {
                     )));
                 }
                 let mut fields = r.fields.clone();
+                // A row of the executor's data: what the role may not change
+                // stays, and what the UI spec derives is looked up here, on
+                // the chronicles the step runs on ([`crate::managed::prepare`]).
+                let kept = corpus
+                    .ui_spec
+                    .gegevensbeheer
+                    .iter()
+                    .find(|b| b.feit == r.fact && r.cell == corpus.casus.cel)
+                    .filter(|b| !b.alleen_lezen.is_empty() || !b.afgeleid.is_empty());
+                if let Some(spec) = kept {
+                    let chronicles = cellen.kronieken();
+                    let own = chronicles.first().map_or(&[][..], Vec::as_slice);
+                    fields = crate::managed::prepare(spec, &fields, own, &chronicles)
+                        .map_err(regelrecht_cel::Error::Refused)?;
+                }
                 fields.extend(filled);
                 let gram = kern::vastleggen_verwijzend(
                     corpus,
@@ -598,6 +613,14 @@ pub enum ServiceError {
         .0.join("; ")
     )]
     Table(Vec<String>),
+    /// The UI spec looks a value up (`lookup` on a column, `derived` under
+    /// `edit`) in a fact or on a field the law in force does not hold
+    /// ([`kern::opzoekingen_zonder_veld`]).
+    #[error(
+        "the UI spec looks a value up where the law holds none: {}",
+        .0.join("; ")
+    )]
+    Lookup(Vec<String>),
     /// The UI spec asks a finding on a condition the law gives no ground
     /// for (`ask_when`, [`kern::vragen_zonder_grond`]): the submission lacks
     /// the field, or no decision on it takes the finding.
@@ -959,6 +982,23 @@ impl Service {
         if !corpus.ui_spec.gegevensbeheer.is_empty() {
             let today = clock.today().await?;
             managed_fields(&corpus, today)?;
+        }
+        let looks_up = corpus
+            .ui_spec
+            .tabellen
+            .iter()
+            .any(|t| t.kolommen.iter().any(|k| k.lookup.is_some()))
+            || corpus
+                .ui_spec
+                .gegevensbeheer
+                .iter()
+                .any(|b| !b.afgeleid.is_empty());
+        if looks_up {
+            let today = clock.today().await?;
+            let wrong = kern::opzoekingen_zonder_veld(&corpus, today)?;
+            if !wrong.is_empty() {
+                return Err(ServiceError::Lookup(wrong));
+            }
         }
         let service = Self {
             corpus: Arc::new(corpus),
@@ -1810,7 +1850,7 @@ impl Service {
             let names: Map<String, Value> = tables
                 .iter()
                 .flat_map(|t| &t.rows)
-                .flat_map(|r| &r.sources)
+                .flat_map(|r| r.sources.iter().chain(r.looked_up.values()))
                 .map(|s| (s.cell.clone(), Value::from(corpus.cel_naam(&s.cell))))
                 .collect();
             Ok(json!({"tabellen": tables, "cel_namen": names}))
@@ -1945,16 +1985,76 @@ impl Service {
     ///
     /// When the store fails.
     pub async fn managed_tables(&self) -> Result<Vec<crate::managed::Managed>, ServiceError> {
-        let grams = self.store.load(self.executor()).await?.into_grams();
+        let chronicles = self.chronicles().await?;
+        let own = self.own(&chronicles);
         let spec = &self.corpus.ui_spec;
         Ok(spec
             .gegevensbeheer
             .iter()
             .filter_map(|b| {
                 let table = spec.tabellen.iter().find(|t| t.naam == b.tabel)?;
-                Some(crate::managed::current(b, table, &grams))
+                Some(crate::managed::current(b, table, own, &chronicles))
             })
             .collect())
+    }
+
+    /// Every cell's records at one moment, in the order of the case.
+    async fn chronicles(&self) -> Result<Vec<Vec<Gram>>, ServiceError> {
+        Ok(self
+            .read()
+            .await?
+            .chronicles
+            .into_iter()
+            .map(StoredChronicle::into_grams)
+            .collect())
+    }
+
+    /// The executor's records among `chronicles`, every cell's in the order
+    /// of the case.
+    fn own<'a>(&self, chronicles: &'a [Vec<Gram>]) -> &'a [Gram] {
+        self.cells
+            .iter()
+            .position(|c| c == self.executor())
+            .and_then(|i| chronicles.get(i))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// What the fields under `derived` of the table `table` of the
+    /// executor's data come to for a row with `fields`, as the form of the
+    /// panel Gegevens shows them while the role types: per derived field the
+    /// value looked up and the record it comes from, or `null` where no
+    /// record matches; and per cell that holds such a record its name.
+    /// Nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// [`ServiceError::Refused`] when the UI spec keeps no table `table`;
+    /// when the store fails.
+    pub async fn derived_values(
+        &self,
+        table: &str,
+        fields: &Map<String, Value>,
+    ) -> Result<Value, ServiceError> {
+        let Some(spec) = self.managed_data().iter().find(|b| b.tabel == table) else {
+            return Err(ServiceError::Refused(format!(
+                "the UI spec keeps no table '{table}'"
+            )));
+        };
+        let chronicles = self.chronicles().await?;
+        let mut names = Map::new();
+        let derived: Map<String, Value> = spec
+            .afgeleid
+            .iter()
+            .map(|(field, lookup)| {
+                let found = crate::table::look_up(lookup, fields, &chronicles);
+                if let Some(f) = &found {
+                    let cell = &f.source.cell;
+                    names.insert(cell.clone(), Value::from(self.corpus.cel_naam(cell)));
+                }
+                (field.clone(), json!(found))
+            })
+            .collect();
+        Ok(json!({"afgeleid": derived, "cel_namen": names}))
     }
 
     /// Whether employees keep notes beside a submission (`notes` in the UI
@@ -2366,8 +2466,9 @@ impl Service {
 }
 
 /// Refuse a UI spec that keeps a fact of the executor's data (`edit`) the
-/// executor does not record on `on`, or by a key (`latest_per`) that is no
-/// field of that fact: such a panel would refuse every change.
+/// executor does not record on `on`, or by a key (`latest_per`), a field to
+/// keep (`readonly`) or a field to look up (`derived`) that is no field of
+/// that fact: such a panel would refuse every change.
 fn managed_fields(corpus: &Corpus, on: NaiveDate) -> Result<(), ServiceError> {
     let service = corpus.service()?;
     let cellen = corpus.cell()?;
@@ -2384,13 +2485,27 @@ fn managed_fields(corpus: &Corpus, on: NaiveDate) -> Result<(), ServiceError> {
                 b.feit, b.tabel
             ))
         })?;
-        if let Some(key) = b
-            .sleutels
-            .iter()
-            .find(|k| !fields.iter().any(|f| &f.name == *k))
-        {
+        let unknown = |names: Vec<&String>| {
+            names
+                .into_iter()
+                .find(|n| !fields.iter().any(|f| &f.name == *n))
+                .cloned()
+        };
+        if let Some(key) = unknown(b.sleutels.iter().collect()) {
             return Err(ServiceError::ManagedData(format!(
                 "'{}' keys its rows on '{key}' (`latest_per`), which is no field of '{}'",
+                b.tabel, b.feit
+            )));
+        }
+        if let Some(field) = unknown(b.alleen_lezen.iter().collect()) {
+            return Err(ServiceError::ManagedData(format!(
+                "'{}' keeps '{field}' as it is (`readonly`), which is no field of '{}'",
+                b.tabel, b.feit
+            )));
+        }
+        if let Some(field) = unknown(b.afgeleid.keys().collect()) {
+            return Err(ServiceError::ManagedData(format!(
+                "'{}' derives '{field}' (`derived`), which is no field of '{}'",
                 b.tabel, b.feit
             )));
         }

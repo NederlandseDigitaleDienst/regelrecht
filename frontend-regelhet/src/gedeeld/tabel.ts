@@ -67,9 +67,12 @@ export function celRegels(v: unknown, kolom?: Tabelkolom): string[] {
  * `vullend` spreads the columns over the width where no such column takes it.
  */
 export function kolombreedtes(aantal: number, metHerkomst: boolean, vullend = false): string {
-  const kolom = vullend && !metHerkomst ? 'minmax(min-content, 1fr)' : 'fit-content(20rem)';
+  const kolom = vullend && !metHerkomst ? 'minmax(min-content, 1fr)' : KOLOM;
   return [...Array.from({ length: aantal }, () => kolom), ...(metHerkomst ? ['minmax(16rem, 1fr)'] : [])].join(' ');
 }
+
+/** The track of one column of values: as wide as its longest word at least, a readable measure at most. */
+export const KOLOM = 'fit-content(20rem)';
 
 /** The title of a table: its label, the field's label, the fact its rows come from, or else its element in words. */
 export function tabelTitel(tabel: Tabel, veldlabel?: string): string {
@@ -84,6 +87,34 @@ export function watTekst(wat: string): string {
   const delen = wat.split('#');
   return hoofdletter(leesbaar(delen[delen.length - 1] ?? wat));
 }
+
+/** Where a looked-up value comes from, in a line under it: `Uit Telbureau, telling ontvangen, 2 februari 2026`. */
+export const opgezochtTekst = (b: Tabelbron, celNaam: (cel: string) => string) =>
+  `Uit ${celNaam(b.cel)}, ${watTekst(b.wat).toLowerCase()}, ${longDate(b.op)}`;
+
+/** A text without case and accents, to search in. */
+const plat = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+/**
+ * The rows that hold every word of `zoek` somewhere in what their cells say
+ * (`kols`, as the table shows them) or in `meer`, what a screen shows beside
+ * them; every row when `zoek` is empty.
+ */
+export function gezochteRijen<T extends { waarden: Record<string, unknown> }>(rijen: T[], kols: Tabelkolom[], zoek: string, meer: (r: T) => string[] = () => []): T[] {
+  const woorden = plat(zoek).split(/\s+/).filter(Boolean);
+  if (!woorden.length) return rijen;
+  return rijen.filter((r) => {
+    const hooi = plat([...kols.flatMap((k) => celRegels(r.waarden[k.name], k)), ...meer(r)].join(' '));
+    return woorden.every((w) => hooi.includes(w));
+  });
+}
+
+/** From how many rows a table gets a search field above it. */
+export const ZOEKEN_VANAF = 8;
 
 /** Where a row comes from, in a line: `Telbureau · telling ontvangen · 2 februari 2026`. */
 export const bronTekst = (b: Tabelbron, celNaam: (cel: string) => string) =>

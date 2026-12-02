@@ -38,6 +38,7 @@
 //! | `GET /api/backoffice/verzoeken` | reader | the requests the executor's policy made, and whether an answer came back ([`requests`]) |
 //! | `POST /api/backoffice/vastleggingen` | handler; for the executor; a fact of the executor's data: a data manager or admin instead | a fact the executor records ([`Record`]) |
 //! | `GET /api/backoffice/gegevens` | data manager or admin; only with `edit` in the UI spec, absent otherwise | the executor's data as it stands now, per table with `edit` ([`crate::managed`]) |
+//! | `POST /api/backoffice/gegevens/afgeleid` | data manager or admin; only with `edit` in the UI spec, absent otherwise | what the server would look up for the fields under `derived` of a row; records nothing |
 //! | `GET /api/backoffice/vervolg` | reader | every grant and how far the acts after it are ([`grants`]) |
 //! | `POST /api/backoffice/toezendingen` | handler; a decision of the executor | a copy of a decision ([`SendCopy`]) |
 //! | `POST /api/backoffice/besluiten` | decider; a submission of the executor | a decision ([`Decide`]) |
@@ -339,6 +340,7 @@ impl From<ServiceError> for ApiError {
             | ServiceError::ManagedData(_)
             | ServiceError::Check(_)
             | ServiceError::Table(_)
+            | ServiceError::Lookup(_)
             | ServiceError::AskWhen(_)
             | ServiceError::ApplicationRule(_)
             | ServiceError::PaperTyped(_) => {
@@ -415,7 +417,9 @@ pub fn router(state: AppState) -> Router {
     // The executor's data is kept only where the UI spec gives the role
     // `gegevensbeheerder` a table to keep (`edit`).
     if !state.service.managed_data().is_empty() {
-        backoffice = backoffice.route("/api/backoffice/gegevens", get(managed_data));
+        backoffice = backoffice
+            .route("/api/backoffice/gegevens", get(managed_data))
+            .route("/api/backoffice/gegevens/afgeleid", post(derived_values));
     }
     // An application received on paper is entered only where the UI spec
     // asks for it.
@@ -1558,7 +1562,45 @@ async fn managed_data(
         return Err(access::forbidden());
     }
     let tables = state.service.managed_tables().await?;
-    Ok(Json(json!({ "gegevens": tables })))
+    let names: Map<String, Value> = tables
+        .iter()
+        .flat_map(|t| &t.rows)
+        .flat_map(|r| r.looked_up.values())
+        .map(|s| {
+            (
+                s.cell.clone(),
+                Value::from(state.service.cell_name(&s.cell)),
+            )
+        })
+        .collect();
+    Ok(Json(json!({ "gegevens": tables, "cel_namen": names })))
+}
+
+/// A row of a table of the executor's data as the form holds it while a data
+/// manager types.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DerivedFor {
+    tabel: String,
+    #[serde(default)]
+    velden: Map<String, Value>,
+}
+
+/// What the server would look up for the fields under `derived` of a table
+/// of the executor's data, for a data manager or an admin
+/// ([`Service::derived_values`]). Records nothing.
+async fn derived_values(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Json(d): Json<DerivedFor>,
+) -> ApiResult {
+    if !principal.manages_data() {
+        tracing::warn!(sub = %principal.sub(), "refused a lookup in the executor's data");
+        return Err(access::forbidden());
+    }
+    Ok(Json(
+        state.service.derived_values(&d.tabel, &d.velden).await?,
+    ))
 }
 
 /// Whether `principal` may have the executor record `r`. A fact of the
