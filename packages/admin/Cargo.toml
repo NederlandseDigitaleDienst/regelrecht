@@ -35,7 +35,7 @@ tower-sessions-sqlx-store.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider", "json"] }
 url.workspace = true
 time.workspace = true
-prometheus-client = "0.25"
+prometheus-client = "0.26"
 strum.workspace = true
 subtle.workspace = true
 sha2.workspace = true
