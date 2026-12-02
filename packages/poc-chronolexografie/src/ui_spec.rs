@@ -228,6 +228,9 @@
 //! submission, with per row where it comes from: which cell, which record,
 //! on which day.
 //!
+//! A column may take its value from another record (`lookup`,
+//! [`TableLookup`]).
+//!
 //! An element of the role `gegevensbeheerder` with a table of the records of
 //! a fact may add `edit`: that role keeps those records, the executor's own
 //! data, by recording the fact anew ([`gegevensbeheer`]).
@@ -258,7 +261,9 @@ use serde::de::IgnoredAny;
 use serde_yaml_ng::Value;
 
 mod gegevensbeheer;
+mod opzoeken;
 pub use gegevensbeheer::{Beheertabel, ROL_GEGEVENSBEHEERDER};
+pub use opzoeken::TableLookup;
 
 /// The part of a UI spec the poc reads, in either form.
 #[derive(Debug, Deserialize)]
@@ -528,6 +533,10 @@ pub struct TableColumn {
     /// Without it a cell lists the values alone, never a key's name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<TableColumn>,
+    /// The value comes from another record, not from the row itself
+    /// ([`TableLookup`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lookup: Option<TableLookup>,
 }
 
 /// Where a row of a table comes from besides the record that holds it: the
@@ -2052,6 +2061,7 @@ fn tabellen(elements: &[Element]) -> Result<Vec<Tabel>, String> {
                 "the UI spec: two tables are called '{naam}'; give each its own id"
             ));
         }
+        opzoeken::in_tabel(&naam, &table.columns, rows.fact.is_some())?;
         uit.push(Tabel {
             naam,
             element: element.element.clone(),
