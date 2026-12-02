@@ -23,7 +23,7 @@ import BerichtVerzenden from './BerichtVerzenden.vue';
 import { berichtsoortVoor, verzendingenVan } from '../gedeeld/bericht';
 import { heeftGronden } from '../gedeeld/waarom';
 import Gegevens from '../gedeeld/Gegevens.vue';
-import { artikelNaam } from '../gedeeld/keten';
+import { grondRij } from '../gedeeld/stuktekst';
 import type { Casus, Gram, Vormen, Waarom } from '../gedeeld/types';
 import VolledigeKeten from '../gedeeld/VolledigeKeten.vue';
 import WaaromLijst from '../gedeeld/WaaromLijst.vue';
@@ -82,7 +82,8 @@ const brief = ref(false);
       :waarden="besluit.outputs"
       :teksten="vormen?.teksten"
       :volgorde="vormen?.volgorde"
-      :bij="[{ naam: 'grondslag', label: 'Op grond van', waarde: artikelNaam(besluit.basis) }]"
+      :bij="[grondRij(besluit.basis, vormen, besluit.outputs)]"
+      :formulier="besluit.basis"
       :label="voorlopig ? 'Uitkomst van de voorvertoning' : 'Uitkomst van het besluit'"
     />
     <template v-if="waarom">

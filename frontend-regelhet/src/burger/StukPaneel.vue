@@ -30,7 +30,6 @@ import { herkomstenOpStuk } from '../gedeeld/formulier';
 import Gegevens from '../gedeeld/Gegevens.vue';
 import {
   antwoordOp,
-  artikelNaam,
   besluitNaam,
   celNaam,
   herroeping,
@@ -41,6 +40,7 @@ import {
   toegewezen,
   waarover,
 } from '../gedeeld/keten';
+import { grondRij } from '../gedeeld/stuktekst';
 import type { Casus, Gram, Stand, Vervolgaanvraag, Vormen } from '../gedeeld/types';
 import { AANVRAAG } from './routes';
 
@@ -156,7 +156,8 @@ const open = (g: Gram) => router.push({ name: 'stuk', params: { id: g.id } });
           :noem="noemId"
           :herkomst="herkomst"
           :label="indiening ? 'Wat u indiende' : 'Wat er is vastgelegd'"
-          :bij="[{ naam: 'grondslag', label: 'Op grond van', waarde: artikelNaam(stuk.basis) }]"
+          :bij="[grondRij(stuk.basis, vormen, stuk.fields)]"
+          :formulier="stuk.basis"
         >
           <template v-if="status && indiening" #voor>
             <nldd-list-item size="md">
@@ -256,6 +257,7 @@ const open = (g: Gram) => router.push({ name: 'stuk', params: { id: g.id } });
           :noem="noemId"
           :herkomst="herkomst"
           :kopniveau="4"
+          :formulier="stuk.basis"
           :label="indiening ? 'Wat u indiende' : 'Wat er is vastgelegd'"
         />
         <!-- A message sent is its letter; the letter about any other record opens from the timeline. -->
