@@ -33,7 +33,6 @@ const bodyAfterSubtitle = computed(() => rest.value.slice(subtitleBlock.value ? 
 
 const today = new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 const dateLine = computed(() => fm.value.date ?? props.deckMeta.date ?? today);
-const affiliation = computed(() => fm.value.footer ?? props.deckMeta.affiliation ?? '');
 
 // Blocks are keyed by position, not by offset: a save that changes the length
 // of one block must not remount (and close) an edit open in a later one.
@@ -43,6 +42,10 @@ function replace(block, text) {
 function savePresenter(e) {
   const v = e.target?.value ?? '';
   if (v !== (props.deckMeta.presenter ?? '')) emit('meta', 'presenter', v);
+}
+function saveAffiliation(e) {
+  const v = e.target?.value ?? '';
+  if (v !== (props.deckMeta.affiliation ?? '')) emit('meta', 'affiliation', v);
 }
 </script>
 
@@ -63,7 +66,8 @@ function savePresenter(e) {
         </div>
         <div class="title-meta">
           <input class="presenter" :value="deckMeta.presenter ?? ''" placeholder="Naam presentator" aria-label="Naam presentator" @change="savePresenter" />
-          <span v-if="affiliation" class="affiliation">{{ affiliation }}</span>
+          <span v-if="fm.footer" class="affiliation">{{ fm.footer }}</span>
+          <input v-else class="presenter affiliation" :value="deckMeta.affiliation ?? ''" placeholder="Organisatie" aria-label="Organisatie" @change="saveAffiliation" />
         </div>
       </template>
 

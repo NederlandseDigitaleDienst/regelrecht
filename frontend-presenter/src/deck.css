@@ -170,8 +170,17 @@ body {
   border: 0;
   border-bottom: 1px solid var(--ink-35);
   padding: 0.1rem 0;
-  width: min(24ch, 100%);
+  width: min(48ch, 100%);
   outline: none;
+}
+.presenter.affiliation {
+  font-weight: 400;
+  color: var(--ink-85);
+  border-bottom-color: transparent;
+}
+.presenter.affiliation:hover,
+.presenter.affiliation:focus {
+  border-bottom-color: var(--ink-35);
 }
 .presenter::placeholder {
   color: color-mix(in srgb, var(--ink) 50%, transparent);
