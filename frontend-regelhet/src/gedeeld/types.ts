@@ -287,6 +287,16 @@ export interface Vormen {
   samen_aanpassen?: Record<string, string[]>;
   /** Per regelwerk where a screen links an article of it, and on which sides (`law_links`, wetlinks.ts). */
   wetlinks?: Wetlink[];
+  /**
+   * Whether an applicant has one application at a time (`single_open`,
+   * eenLopend.ts): per which fields of the application (`per`; without them,
+   * every application counts), whether one that is decided on still stands in
+   * the way (`after_decision`), and what the portal says then (`message`,
+   * with `{field}` for a value of the application that stands in the way).
+   */
+  een_lopend?: { per?: string[]; na_besluit: 'allow' | 'refuse'; melding?: string } | null;
+  /** Per field the shape its value has (`format`), such as `iban` or `email` (vorm.ts). */
+  veldvorm?: Record<string, string>;
 }
 
 /** How a message of a check sounds; none of them stops a submission. */

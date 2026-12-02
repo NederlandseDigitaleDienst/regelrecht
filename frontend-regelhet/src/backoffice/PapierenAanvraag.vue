@@ -8,7 +8,9 @@
 // that day, which lies not after today by the clock of the case. Under it the
 // same form the applicant fills on the screen, without a prefill, and with the
 // fields the UI spec lets the employee type over from the paper form (`typed`)
-// as inputs: optional, since the system fills what is left empty. The server
+// as inputs: optional, since the system fills what is left empty. A field
+// the UI spec gives a shape (`format`, gedeeld/vorm.ts) says what is wrong
+// under it on submit, as on the applicant's screen. The server
 // checks it as it checks one from the screen
 // (`POST /api/backoffice/indieningen`); once recorded, the work queue opens it.
 import { computed, ref, watch } from 'vue';
@@ -17,6 +19,7 @@ import type { Formulierveld } from '../gedeeld/formulier';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import type { Casus, Gram, Vormen } from '../gedeeld/types';
+import { inVorm, vormfouten } from '../gedeeld/vorm';
 import { backofficeApi } from './api';
 import { inlogvelden, opPapier, overgetypt, overTeTypen, vormOpPapier } from './papier';
 import type { PapierenInvoer } from './papier';
@@ -103,9 +106,16 @@ const velden = computed(() => {
 /** The fields the employee types over from the paper form, which the system fills otherwise (`typed`). */
 const getypt = computed(() => (vormVanCasus.value ? overTeTypen(vormVanCasus.value, props.invoer) : []));
 
+/** The fields of the application as the sheet would send them now. */
+const teVersturen = () => (vorm.value ? aanvraagVelden(vorm.value, waarden.value, props.vormen.delen, props.vormen.voorwaarden) : {});
+/** Whether the employee tried to submit; from then on a field says what is wrong with its shape (`format`). */
+const beoordeeld = ref(false);
+const vormFouten = computed(() => (beoordeeld.value ? vormfouten(props.vormen.veldvorm, teVersturen()) : {}));
+
 /** An empty form, with today as the day of receipt and a key of its own. */
 function begin() {
   melding.value = '';
+  beoordeeld.value = false;
   sleutel = nieuweSleutel();
   gegevens.value = { [ONTVANGEN]: props.casus.vandaag };
   waarden.value = formulier.value ? beginwaarden(formulier.value.invullen) : {};
@@ -124,6 +134,8 @@ async function opslaan() {
     melding.value = 'De dag van ontvangst ligt na vandaag. Een aanvraag telt vanaf de dag waarop zij binnenkwam.';
     return;
   }
+  beoordeeld.value = true;
+  if (Object.keys(vormFouten.value).length) return;
   bezig.value = true;
   try {
     const aanvraag = await backofficeApi.papierenAanvraag(
@@ -131,7 +143,7 @@ async function opslaan() {
         aanvrager: aanvrager.trim(),
         ...(login.value.naam && naam.trim() ? { naam: naam.trim() } : {}),
         ontvangen,
-        velden: aanvraagVelden(vorm.value, waarden.value, props.vormen.delen, props.vormen.voorwaarden),
+        velden: inVorm(props.vormen.veldvorm, teVersturen()),
       },
       sleutel,
     );
@@ -185,6 +197,7 @@ async function opslaan() {
                   :artikelen="false"
                   bekend-kop="Dit vult het systeem in bij een aanvraag op papier."
                   :tabellen="vormen.tabellen"
+                  :fouten="vormFouten"
                   @zet="(n, v) => (waarden[n] = v)"
                 />
                 <template v-if="melding">
