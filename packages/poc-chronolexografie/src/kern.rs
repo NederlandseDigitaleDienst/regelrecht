@@ -821,6 +821,10 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // Per prefilled field whose prefill the applicant confirms with a
         // checkbox, how (`confirm_prefill`).
         "bevestig_voorinvulling": corpus.ui_spec.bevestig_voorinvulling,
+        // Per field a rule checks, the rule's output and the message per
+        // value of it (`check`); the form computes it as the applicant types
+        // ([`controles`]).
+        "controles": corpus.ui_spec.controles,
         // Which message to the citizen follows from which record, with the
         // text layer of the authority ([`crate::berichten`]).
         "berichten": corpus.berichten,
@@ -1323,6 +1327,79 @@ pub fn systeemvelden(
         open = nog;
     }
     Ok(uit)
+}
+
+/// What each check of the UI spec gives on the submission under `artikel`
+/// as the form holds it now (`check`, [`crate::ui_spec::Controle`]): per
+/// field the form asks that a rule checks, the output of that rule on
+/// `velden` (what the applicant filled and what the system fills), as a
+/// prefill computes it ([`voorinvullen`]). A field the form leaves empty and
+/// the law lets be absent reaches the rule as `null`. A rule that cannot say
+/// yet, such as one that reads a field still empty, gives `null`; one the
+/// cell refuses gives `null` with the reason (`fout`). Nothing is recorded,
+/// and nothing here stops a submission: a check only says something.
+///
+/// # Errors
+///
+/// Refused when `artikel` establishes no submission on `on`, or the corpus
+/// does not load or a value the rule gave cannot be stored.
+pub fn controles(
+    corpus: &Corpus,
+    cellen: &Cellen,
+    artikel: &str,
+    velden: &Map<String, Value>,
+    on: NaiveDate,
+) -> Result<Map<String, Value>> {
+    let spec = &corpus.ui_spec;
+    if spec.controles.is_empty() {
+        return Ok(Map::new());
+    }
+    let service = corpus.service()?;
+    let (law, article) = basis(artikel)?;
+    let aanvraag = shape::derive(service, law, article, on)?;
+    let invoer = met_lege_velden(service, artikel, None, velden, on)?;
+    let sfeer = cellen.sfeer();
+    let mut uit = Map::new();
+    for (veld, c) in spec.controles.iter().filter(|(v, _)| vraagt(&aanvraag, v)) {
+        let gevonden = match cellen.eigen.consult(service, &sfeer, &c.from, &invoer, on) {
+            Ok(result) => {
+                let waarde = match uit_bron(&result, &c.from)?["waarde"].take() {
+                    Value::Object(o) if o.contains_key("__unknown") => Value::Null,
+                    w => w,
+                };
+                json!({ "bron": c.from, "waarde": waarde })
+            }
+            Err(e) => json!({ "bron": c.from, "waarde": null, "fout": e.to_string() }),
+        };
+        uit.insert(veld.clone(), gevonden);
+    }
+    Ok(uit)
+}
+
+/// The checks of the UI spec (`check`) whose rule the law in force on `on`
+/// does not hold, each with why: an article that is not there, or one
+/// without that output. A server refuses to start on one, since the form
+/// would never show its messages.
+///
+/// # Errors
+///
+/// When the corpus does not load.
+pub fn controles_zonder_regel(corpus: &Corpus, on: NaiveDate) -> Result<Vec<String>> {
+    let service = corpus.service()?;
+    Ok(corpus
+        .ui_spec
+        .controles
+        .iter()
+        .filter_map(|(veld, c)| {
+            let naam = c.from.rsplit('#').next().unwrap_or_default();
+            let fout = match bron_artikel(service, &c.from, on) {
+                Ok(art) if art.get_outputs().iter().any(|o| o.name == naam) => return None,
+                Ok(_) => format!("{} has no output '{naam}'", c.from),
+                Err(e) => e,
+            };
+            Some(format!("the check of '{veld}': {fout}"))
+        })
+        .collect())
 }
 
 /// The field of the submission `vorm` that holds the last day to make it

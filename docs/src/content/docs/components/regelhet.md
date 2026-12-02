@@ -192,6 +192,7 @@ The keys in requests and answers are those of the kern, as the PoC uses them (`v
 | `GET /health` | anyone | `ok` once the server runs |
 | `GET /api/casus` | citizen or employee | The case and today's date |
 | `GET /api/formulier` | citizen or employee | The forms of the process today, with what the UI spec says of each field |
+| `POST /api/formulier/systeem` | citizen | A form before it is submitted, on what it holds now (`artikel`, `velden`): what the system would fill (`systeem`, or why not under `systeem_fout`) and what the rule of each [check](#a-check-under-a-field) says (`controles`). Records nothing |
 | `GET /api/klok` | citizen or employee | Today's date, and whether it can be set |
 | `GET /api/ik` | citizen or employee | Who is logged in, what the account may do for the executor (`cellen`), and whether it may use the admin panel (`partijen_invoeren`) |
 | `GET /api/dossier` | citizen | The records about the citizen, from every cell, with their standing (`stand`, [below](#what-answers-a-submission)), under `vervolg` how far the acts after each of their grants are, and under `verzoeken` per request of the policy the ids of its records in the dossier (the request, its receipt, the answer and the receipt of that), so a screen can hang the answer under its request |
@@ -308,6 +309,20 @@ The UI spec decides how the value of each field of the application comes about. 
 These fields are input fields of the application: Awb 4:2 asks that an application holds them. The rule generates a value for such a field, and the execution of the law reads it as it would read the same value typed in, so nothing changes in how the law is executed. That is why they are no open terms that policy fills. The choice of the executor sits in an article of its own policy that can be read, explained and changed apart from the law.
 
 This holds for every submission a citizen makes, not only the case's own application: the server fills, per submission, the fields its form asks that the UI spec has the system fill. `GET /api/formulier` gives a citizen, per field the system fills, the value the server would record now (`waarde`), so the form shows what will be recorded for the fields it does not hide. For a hidden field the forms still say how the system fills it, so a screen that shows a recorded application can name the origin. When a rule cannot run, the form says why under `systeem_fout`, and the submission refuses with the reason.
+
+### A check under a field
+
+`check` on a field the citizen fills has a rule look at what the form holds while it is filled in, and puts what the rule says under the field, such as whether a number matches the name it belongs to. It warns; it never stops a submission, since the rule may be wrong and the decision is the authority's. `POST /api/formulier/systeem` runs the rule on the form as the system would fill it, the login field included, and gives per field its output under `controles` (`kern::controles`); a rule that cannot say yet gives `null`. The server refuses to start when a rule is not in the law in force (`ServiceError::Check`). The screens show the messages ([RegelHet Screens](/components/regelhet-frontend)).
+
+```yaml
+- name: lidnummer
+  check:
+    from: 'regeling_x#4#lidnummer_bekend'   # <regelwerk>#<article>#<output>
+    messages:                               # per value of the output; another value shows nothing
+      true: {tone: success, text: 'Lidnummer {lidnummer} is bekend.'}
+      false: {tone: warning, text: 'Dit lidnummer kennen we niet. U kunt de aanvraag toch indienen.'}
+    pending: 'We gaan het lidnummer na.'    # optional: while the output has no value
+```
 
 ## An application on paper
 
