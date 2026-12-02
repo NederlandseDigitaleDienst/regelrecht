@@ -435,6 +435,116 @@ describe('the decision as it would be taken', () => {
     voorvertoning.mockReset().mockResolvedValue({ stil: [] });
   });
 
+  describe('a finding the UI spec asks on a condition on the submission (ask_when)', () => {
+    /** The forms, with a finding of the decision asked only while the application came in on paper. */
+    const vormen = {
+      indieningen: { 'wet#1': { soort: 'AANVRAAG', basis: 'wet#1', besluit: 'wet#1', cel: 'gemeente', velden: [] } },
+      besluiten: {
+        'wet#1': {
+          soort: 'BESCHIKKING',
+          basis: 'wet#1',
+          cel: 'gemeente',
+          ambtshalve: false,
+          bevindingen: [{ naam: 'bereikbaar', type: 'boolean', mag_leeg: true, basis: 'wet#1' }],
+          op_voorwaarde: [{ naam: 'pas_gezien', type: 'boolean', mag_leeg: false, basis: 'wet#2', als: { field: 'kanaal', equals: 'papier' } }],
+          uitvoer: [],
+        },
+      },
+      eigen: { cel: 'gemeente', handelingen: [] },
+      andere_cellen: [],
+      teksten: { pas_gezien: { label: 'Pas ingezien' }, bereikbaar: { label: 'Bereikbaar' } },
+      vraag_als: { pas_gezien: { field: 'kanaal', equals: 'papier' } },
+    } as unknown as Vormen;
+    const langs = (kanaal: string) => ({ ...aanvraag, fields: { kanaal } });
+    const vragen = (w: ReturnType<typeof toon>) => w.findAllComponents({ name: 'OordeelKeuze' }).map((o) => o.props('label'));
+    const zet = (w: ReturnType<typeof toon>, naam: string, waarde: unknown) => w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', naam, waarde);
+    const laatste = () => voorvertoning.mock.calls.at(-1)?.[0].bevindingen;
+
+    it('asks it while the condition holds, though the preview does not ask for it, and sends it with the preview and the decision', async () => {
+      beslissen.mockClear();
+      voorvertoning.mockClear().mockResolvedValue(afgewezen);
+      const r = router();
+      const papier = langs('papier');
+      const w = toon(wacht, [papier], [{ stuk: papier }], r, vormen);
+      await rond();
+      await knop(w)?.trigger('click');
+      await rond();
+      // Under the deciding article's own finding, named as the UI spec names it.
+      expect(vragen(w)).toEqual(['Bereikbaar', 'Pas ingezien']);
+      zet(w, 'pas_gezien', true);
+      await new Promise((x) => setTimeout(x, 350));
+      await rond();
+      expect(laatste()).toEqual({ pas_gezien: true });
+      // The page that says where the findings come from names its article.
+      await r.push({ path: r.currentRoute.value.path, hash: '#besluiten-herkomst' });
+      await rond();
+      expect(w.find('nldd-sheet').text()).toContain('Pas ingezien');
+      await r.push({ path: r.currentRoute.value.path, hash: '#besluiten-samenvatting' });
+      await rond();
+      await inSheet(w).trigger('click');
+      await rond();
+      expect(beslissen).toHaveBeenCalledWith(expect.objectContaining({ bevindingen: { pas_gezien: true } }));
+      voorvertoning.mockReset().mockResolvedValue({ stil: [] });
+    });
+
+    it('neither asks nor sends it while the condition does not hold', async () => {
+      voorvertoning.mockClear().mockResolvedValue(afgewezen);
+      const scherm = langs('scherm');
+      const w = toon(wacht, [scherm], [{ stuk: scherm }], router(), vormen);
+      await rond();
+      await knop(w)?.trigger('click');
+      await rond();
+      expect(vragen(w)).toEqual(['Bereikbaar']);
+      // Whatever the sheet came to hold of it, the preview does not get it.
+      zet(w, 'pas_gezien', true);
+      zet(w, 'bereikbaar', true);
+      await new Promise((x) => setTimeout(x, 350));
+      await rond();
+      expect(laatste()).toEqual({ bereikbaar: true });
+      // A submission without the field counts as one that does not hold the value.
+      const zonder = toon(wacht, [aanvraag], [{ stuk: aanvraag }], router(), vormen);
+      await rond();
+      await knop(zonder)?.trigger('click');
+      await rond();
+      expect(vragen(zonder)).toEqual(['Bereikbaar']);
+      voorvertoning.mockReset().mockResolvedValue({ stil: [] });
+    });
+
+    it('asks it of a handler who prepares the decision as well', async () => {
+      const behandelaar: Ik = {
+        ...beslisser,
+        niveau: 'behandelaar',
+        cellen: [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: false }],
+      };
+      beslissen.mockClear();
+      voorvertoning.mockClear().mockResolvedValue(afgewezen);
+      const papier = langs('papier');
+      const w = toon(wacht, [papier], [{ stuk: papier }], router(), vormen, behandelaar);
+      await rond();
+      await w.findAll('nldd-button').find((b) => b.attributes('text') === 'Besluit voorbereiden')!.trigger('click');
+      await rond();
+      expect(vragen(w)).toEqual(['Bereikbaar', 'Pas ingezien']);
+      zet(w, 'pas_gezien', false);
+      await new Promise((x) => setTimeout(x, 350));
+      await rond();
+      expect(laatste()).toEqual({ pas_gezien: false });
+      expect(beslissen).not.toHaveBeenCalled();
+      voorvertoning.mockReset().mockResolvedValue({ stil: [] });
+    });
+
+    it('asks it once when the preview asks for it too', async () => {
+      const stil = { naam: 'pas_gezien', type: 'boolean', basis: 'wet#2', beleid: true };
+      voorvertoning.mockClear().mockResolvedValue({ stil: [stil], geweigerd: 'missing' });
+      const papier = langs('papier');
+      const w = toon(wacht, [papier], [{ stuk: papier }], router(), vormen);
+      await rond();
+      await knop(w)?.trigger('click');
+      await rond();
+      expect(vragen(w)).toEqual(['Bereikbaar', 'Pas ingezien']);
+      voorvertoning.mockReset().mockResolvedValue({ stil: [] });
+    });
+  });
+
   it('puts the standard motivation of the UI spec before what the decider adds, and requires an addition on a refusal', async () => {
     beslissen.mockClear();
     voorvertoning.mockClear().mockResolvedValue(afgewezen);

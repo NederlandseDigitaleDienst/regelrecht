@@ -18,6 +18,12 @@ export interface Veld {
   beleid?: boolean;
 }
 
+/** A condition of the UI spec on a field: it holds while the field `field` holds `equals` (`visible_when`, `ask_when`). */
+export interface Voorwaarde {
+  field: string;
+  equals: unknown;
+}
+
 /** How a screen names a field, where the UI spec says so (`label`, `help`, `group`). */
 export interface Veldtekst {
   label?: string;
@@ -98,6 +104,12 @@ export interface Besluitvorm {
   cel: string;
   ambtshalve: boolean;
   bevindingen: Veld[];
+  /**
+   * The findings the UI spec has the form ask only while a field of the
+   * submission decided on holds a value (`ask_when`): each as a field, with
+   * that condition (`als`). The form does not ask them otherwise.
+   */
+  op_voorwaarde?: (Veld & { als: Voorwaarde })[];
   uitvoer: string[];
   /** Per output of the deciding article, what the law says of it. */
   uitleg?: Record<string, Uitvoeruitleg>;
@@ -224,7 +236,9 @@ export interface Vormen {
    */
   bevestiging?: { title?: string; text?: string; confirm?: string; cancel?: string } | null;
   /** Per field the form shows only on a condition: while the field `field` holds `equals` (`visible_when`). */
-  voorwaarden?: Record<string, { field: string; equals: unknown }>;
+  voorwaarden?: Record<string, Voorwaarde>;
+  /** Per finding the screen of a decision asks only on a condition on the submission decided on (`ask_when`). */
+  vraag_als?: Record<string, Voorwaarde>;
   /**
    * The standard motivation of a decision per outcome (`motivation`): the
    * finding that holds it, a text per outcome, the outcomes on which the
@@ -247,9 +261,11 @@ export interface Vormen {
   /**
    * Whether an employee enters an application received on paper on behalf of
    * the applicant (`paper_intake`), and the field that then says it came in on
-   * paper, with its value (`kanaal`); absent, there is no such route.
+   * paper, with its value (`kanaal`); absent, there is no such route. The
+   * fields the system fills otherwise that the employee may type over from
+   * the paper form (`typed`, here `overtypt`).
    */
-  papieren_invoer?: { kanaal?: { veld: string; waarde: unknown } } | null;
+  papieren_invoer?: { kanaal?: { veld: string; waarde: unknown }; overtypt?: string[] } | null;
   /**
    * Per prefilled field whose prefill the applicant confirms with a checkbox
    * (`confirm_prefill`): its text (`label`, with `{field}`), the line under

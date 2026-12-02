@@ -7,7 +7,7 @@
 import { hoofdletter, leesbaar, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { tegenBesluit } from '@regelrecht/frontend-shared/chronolex/voorinvulling';
 import { artikelNaam, omschrijving, waardeTekst } from './keten';
-import type { Casus, Controleuitkomst, Gram, Indieningsvorm, Systeemvulling, Toon, Veld, Veldtekst, Vormen } from './types';
+import type { Casus, Controleuitkomst, Gram, Indieningsvorm, Systeemvulling, Toon, Veld, Veldtekst, Voorwaarde, Vormen } from './types';
 
 /** A field as a screen shows it. */
 export interface Schermveld {
@@ -526,9 +526,15 @@ export function zichtbaar(naam: string, voorwaarden: Vormen['voorwaarden'] = {},
   if (!v) return true;
   // A loop of conditions shows nothing of it rather than hang the form.
   if (gezien.includes(naam)) return false;
-  const waarde = waarden[v.field] ?? null;
-  return JSON.stringify(waarde) === JSON.stringify(v.equals ?? null) && zichtbaar(v.field, voorwaarden, waarden, [...gezien, naam]);
+  return geldt(v, waarden) && zichtbaar(v.field, voorwaarden, waarden, [...gezien, naam]);
 }
+
+/**
+ * Whether the condition `als` of the UI spec holds on `waarden`: the field it
+ * names holds the value it names. An empty value counts as `null`.
+ */
+export const geldt = (als: Voorwaarde, waarden: Record<string, unknown> = {}): boolean =>
+  JSON.stringify(waarden[als.field] ?? null) === JSON.stringify(als.equals ?? null);
 
 /**
  * What the form starts with besides its empty fields: the value of every

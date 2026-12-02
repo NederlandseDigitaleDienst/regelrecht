@@ -14,7 +14,14 @@
 // runs when the pane opens and again when a finding changes, the chronicles
 // change (a fact recorded, an advice received) or the test clock moves. It
 // may ask more: a finding a policy leaves to the authority for this case
-// (`stil`). The preview and the decision taken show in one view
+// (`stil`). The sheet also asks a finding the UI spec names on a condition
+// (`ask_when`, `op_voorwaarde` of the decision form) while the submission
+// holds the value it names, such as whether a proof of identity was seen for
+// an application on paper: a finding the decision can do without, so the
+// preview never asks for it. While the condition does not hold, the sheet
+// neither asks nor sends it. A handler who prepares the decision to put it
+// before the decider answers the same questions on the same sheet.
+// The preview and the decision taken show in one view
 // (BesluitWeergave.vue), with why and the full chain; for the preview why
 // comes only when the decider asks for it. The main pane beside
 // the work queue (WerkvoorraadView.vue), which hands it what it loaded.
@@ -48,7 +55,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ontbrekendeBevinding, weigeringInWoorden } from '@regelrecht/frontend-shared/chronolex/weigering';
 import { kleineLetter, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from '../gedeeld/datum';
-import { geordend, herkomstenOpStuk, ingevuld, opVolgorde, indieningTitel, isAanvraag, kaalSchermveld, schermveld, stukWaarde } from '../gedeeld/formulier';
+import { geldt, geordend, herkomstenOpStuk, ingevuld, opVolgorde, indieningTitel, isAanvraag, kaalSchermveld, schermveld, stukWaarde } from '../gedeeld/formulier';
 import type { Formulierveld, Schermveld } from '../gedeeld/formulier';
 import { metMotivering, motivering, motiveringOntbreekt, uitkomsten } from '../gedeeld/motivering';
 import Gegevens from '../gedeeld/Gegevens.vue';
@@ -167,12 +174,22 @@ const systeemwaarden = computed(() => {
       .map(([naam, hoe]) => [naam, hoe.waarde]),
   );
 });
+/**
+ * The findings the UI spec has the sheet ask on a condition (`ask_when`)
+ * whose condition holds on what the submission holds: each as a field of the
+ * sheet. One whose condition does not hold is no question here.
+ */
+const opVoorwaarde = computed<Veld[]>(() =>
+  (besluitvorm.value?.op_voorwaarde ?? []).filter((v) => geldt(v.als, indiening.value?.fields)).map(({ als: _als, ...veld }) => veld),
+);
 const vragen = computed<Schermveld[]>(() => {
   const verborgen = new Set(besluitvorm.value?.verborgen ?? []);
-  const eigen = (besluitvorm.value?.bevindingen ?? []).filter((v) => !(v.naam in doorSysteem.value) && !verborgen.has(v.naam));
-  const extra = stil.value.filter((s) => !eigen.some((e) => e.naam === s.naam));
+  const teVragen = (v: Veld) => !(v.naam in doorSysteem.value) && !verborgen.has(v.naam);
+  const eigen = (besluitvorm.value?.bevindingen ?? []).filter(teVragen);
+  const gevraagd = [...eigen, ...opVoorwaarde.value.filter((v) => teVragen(v) && !eigen.some((e) => e.naam === v.naam))];
+  const extra = stil.value.filter((s) => !gevraagd.some((e) => e.naam === s.naam));
   // The texts of a decision: a field may be named otherwise on it than on the application (`on_form`).
-  return [...eigen, ...extra].map((v) => schermveld(v, props.vormen?.teksten, false, opBesluit.value));
+  return [...gevraagd, ...extra].map((v) => schermveld(v, props.vormen?.teksten, false, opBesluit.value));
 });
 const bevindingen = ref<Record<string, unknown>>({});
 /**
@@ -208,8 +225,16 @@ const velden = computed<Formulierveld[]>(() => {
     return { ...v, label: m.standaard ? m.label : v.label, help, verplicht: m.verplicht || undefined };
   });
 });
-/** The findings as the decision takes them: the motivation with its standard text before it. */
-const teSturen = () => zonderLeeg(metMotivering(bevindingen.value, motiveringNu.value));
+/**
+ * The findings as the decision takes them: the motivation with its standard
+ * text before it, and without a finding asked on a condition (`ask_when`)
+ * that the sheet does not ask for this submission.
+ */
+const teSturen = () => {
+  const uit: Record<string, unknown> = { ...zonderLeeg(metMotivering(bevindingen.value, motiveringNu.value)) };
+  for (const v of besluitvorm.value?.op_voorwaarde ?? []) if (!vragen.value.some((g) => g.veld.naam === v.naam)) delete uit[v.naam];
+  return uit;
+};
 /**
  * The order the findings stand in on the sheet: those there from the start in
  * the order of the UI spec, and each one the preview asks for later under
