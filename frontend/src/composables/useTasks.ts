@@ -12,6 +12,7 @@ import type { MaybeRefOrGetter, WatchSource } from 'vue';
 import { apiFetch } from '@regelrecht/frontend-shared';
 import type { RunningJob, Task, TaskPayload } from '../lib/taskCategories';
 import { jobInTraject, taskInTraject } from '../lib/taskReview';
+import type { RunActivity } from '../lib/trajectRuns';
 
 /** The payload fields read in the editor; the backend stores free-form JSON. */
 export interface TaskRecordPayload extends TaskPayload {
@@ -42,6 +43,10 @@ export interface RunningTaskJob extends RunningJob {
   target_path: string | null;
   status: string;
   created_at: string;
+  attempts?: number;
+  max_attempts?: number;
+  /** What the job is doing; empty for a job that reports no progress. */
+  activity?: RunActivity | null;
 }
 
 /** `GET /api/tasks` (TaskListResponse in tasks_api.rs). */

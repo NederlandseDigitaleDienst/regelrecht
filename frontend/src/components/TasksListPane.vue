@@ -47,6 +47,7 @@ import {
 } from '../lib/taskTitle';
 import { groupTasks, listByAge } from '../lib/taskGroups';
 import { taskDetailRows } from '../lib/taskDetails';
+import { runningStateText } from '../lib/trajectRuns';
 import { useTrajectRunsStore } from '../stores/trajectRuns';
 import type { TaskGroup } from '../lib/taskGroups';
 import {
@@ -125,7 +126,8 @@ function taskSupportingText(task: TaskRecord): string | undefined {
   return byAge.value ? contextName(taskContext(task), taskLawId(task), displayName) : undefined;
 }
 function jobSupportingText(job: RunningTaskJob): string | undefined {
-  return byAge.value ? contextName(jobContext(job), jobLawId(job), displayName) : undefined;
+  const context = byAge.value ? contextName(jobContext(job), jobLawId(job), displayName) : undefined;
+  return [runningStateText(job), context].filter(Boolean).join(' · ') || undefined;
 }
 
 const isEmpty = computed(() => groups.value.length === 0);

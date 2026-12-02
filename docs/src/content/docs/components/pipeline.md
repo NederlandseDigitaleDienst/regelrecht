@@ -246,7 +246,7 @@ worker writes `jobs.progress` with two parts:
 - at the top level, the note the agent writes before each step (`phase`,
   `step`, `total_steps`), as before;
 - under `worker`, what the worker saw: the current call (`translate` or a
-  gate), how long it has run, how long ago the agent last wrote anything, the
+  gate), the last call started, how long the current one has run, how long ago the agent last wrote anything, the
   number of turns and tool calls, the last few tool calls (`Edit
   laws/…/law.yaml`), and how many of the law's articles carry
   `machine_readable` so far. The tool summary names the tool and what it works
@@ -259,6 +259,21 @@ last. When the claude CLI exits with an error, such as an API call that kept
 failing, the error also carries the reason the CLI gave in its closing
 `result` event. The CLI writes nothing to stderr in that case, so without it
 the job would only say `exit status: 1`.
+
+In the editor, *Taken* and the details of a run show less: the step and, in the
+details, how many articles of the law are executable. `run_activity.rs` derives
+both from the JSON, and the editor's API sends nothing else from it. The step
+follows from the last call the worker started, so it is the same for every
+provider. It stays while the worker runs its own checks between two calls and
+after the last call until the job ends, the commit of its result included.
+With `ENRICH_WINDOW_CONCURRENCY` above 1 the windows share it, and the step is
+that of whichever window started a call last. The
+agent's note is not used. There is no percentage: a gate only calls the agent
+when it has findings, and the article count covers the whole law, so it can be
+complete while the gates still run. Claiming a job clears the progress of an
+earlier attempt. A worker that lost its claim can still write progress for a
+moment, because the write carries no claim. A claude job held back by the hourly budget shows as queued,
+because the reason is only in the worker's log.
 
 A claude call that writes nothing for `ENRICH_AGENT_IDLE_SECS` (default 600)
 is stopped as stalled, and fails like a timeout, with the same retries. With

@@ -108,7 +108,7 @@ Reader + account for reads, Writer + account for changes. Membership is checked 
 
 Member roles are `owner` and `contributor`.
 
-A run belongs to a traject through the ref it was requested under, matched on the id part at its end, so the runs of a renamed traject stay with it. Each run carries its state, its timestamps, the name of the member who requested it, the last error, and for an enrichment the provider, the article counts from its result and how its review tasks were resolved, with a separate count of the open ones assigned to the member asking. The worker's progress note comes along only while a run is processing.
+A run belongs to a traject through the ref it was requested under, matched on the id part at its end, so the runs of a renamed traject stay with it. Each run carries its state, its timestamps, the name of the member who requested it, the last error, and for an enrichment the provider, the article counts from its result and how its review tasks were resolved, with a separate count of the open ones assigned to the member asking. While a run is processing it also carries `activity`: the step it is in and how many of the law's articles are executable. That is all the editor gets of the worker's progress (see [Pipeline: Progress and stalls](/components/pipeline#progress-and-stalls)). The running jobs in `/api/tasks` carry the same `activity`, with `attempts` and `max_attempts`.
 
 With `law_id`, the list holds the runs whose `law_id` is that law's `$id` (its enrichments), plus, with `bwb_id`, the traject harvest that carries that BWB id: a harvest is requested before the law has an `$id`. The filter is applied in the query, so the cap of 200 counts that law's runs only.
 

@@ -10,6 +10,7 @@ use regelrecht_pipeline::document_convert::{
 };
 use regelrecht_pipeline::job_queue::{self, CreateJobRequest};
 use regelrecht_pipeline::models::JobType;
+use regelrecht_pipeline::run_activity::{RunActivity, RunStep};
 use regelrecht_pipeline::tasks::{self, BlobKind, NewTask, TaskStatus, TaskType};
 use regelrecht_pipeline::test_utils::TestDb;
 use regelrecht_pipeline::worker::{
@@ -1475,6 +1476,25 @@ async fn test_list_running_task_jobs_for_account() {
         .unwrap()
         .unwrap();
     assert_eq!(claimed.id, own_job.id);
+
+    // While it runs, the list says what it does and on which attempt.
+    let progress = json!({
+        "worker": { "last_call": "marking", "articles": 9, "articles_with_machine_readable": 9 },
+    });
+    job_queue::update_progress(&db.pool, own_job.id, progress)
+        .await
+        .unwrap();
+    let running = tasks::list_running_task_jobs_for_account(&db.pool, account_id)
+        .await
+        .unwrap();
+    let enrich = running.iter().find(|j| j.job_id == own_job.id).unwrap();
+    assert_eq!((enrich.attempts, enrich.max_attempts), (1, 3));
+    assert_eq!(enrich.activity.step, Some(RunStep::Markings));
+    assert_eq!(enrich.activity.articles_total, Some(9));
+    // The conversion still waits, so there is nothing to say about it.
+    let waiting = running.iter().find(|j| j.job_id == own_doc_job.id).unwrap();
+    assert_eq!(waiting.activity, RunActivity::default());
+
     job_queue::complete_job(&db.pool, own_job.id, None)
         .await
         .unwrap();

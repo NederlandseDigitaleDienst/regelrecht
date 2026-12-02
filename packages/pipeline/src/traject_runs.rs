@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use crate::error::Result;
 use crate::models::{JobStatus, JobType};
+use crate::run_activity::RunActivity;
 
 /// How many runs one request returns at most, newest first.
 pub const MAX_RUNS: i64 = 200;
@@ -69,9 +70,10 @@ pub struct TrajectRun {
     /// Document conversion only: the route the conversion took
     /// (deterministic or with a language model).
     pub converted_with: Option<String>,
-    /// The worker's progress note, only while the run is processing: on a
-    /// stopped run it describes a moment that has passed.
-    pub progress: Option<serde_json::Value>,
+    /// What the run is doing, only while it is processing: on a stopped run it
+    /// would describe a moment that has passed.
+    #[sqlx(try_from = "Option<serde_json::Value>")]
+    pub activity: RunActivity,
     /// The review tasks this run created, by status, whoever they are
     /// assigned to.
     pub tasks_open: i64,
@@ -132,7 +134,7 @@ pub async fn list_traject_runs(
                 (j.result->>'articles_with_machine_readable')::bigint AS articles_with_machine_readable, \
                 (j.result->>'coverage_score')::float8 AS coverage_score, \
                 j.result->>'converted_with' AS converted_with, \
-                CASE WHEN j.status = 'processing' THEN j.progress END AS progress, \
+                CASE WHEN j.status = 'processing' THEN j.progress END AS activity, \
                 COALESCE(t.open, 0) AS tasks_open, \
                 COALESCE(t.approved, 0) AS tasks_approved, \
                 COALESCE(t.rejected, 0) AS tasks_rejected, \

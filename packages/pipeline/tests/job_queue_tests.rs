@@ -881,3 +881,30 @@ async fn test_count_enrich_jobs_started_this_hour() {
         .unwrap();
     assert_eq!(claude, 1, "backdated run excluded from this hour's count");
 }
+
+/// A new attempt starts without the progress of the one before it: until the
+/// worker writes its first, that would show as what the job does now.
+#[tokio::test]
+async fn claiming_a_job_clears_the_progress_of_an_earlier_attempt() {
+    let db = TestDb::new().await;
+    for job_type in [JobType::Enrich, JobType::Harvest] {
+        let req = CreateJobRequest::new(job_type, "test_law").with_max_attempts(3);
+        let job = job_queue::create_job(&db.pool, req).await.unwrap();
+        for attempt in 1..=2 {
+            let claimed = match job_type {
+                JobType::Enrich => job_queue::claim_enrich_job(&db.pool, None, "claude").await,
+                _ => job_queue::claim_job(&db.pool, Some(job_type)).await,
+            };
+            let claimed = claimed.unwrap().expect("the job is due");
+            assert_eq!((claimed.id, claimed.attempts), (job.id, attempt));
+            assert_eq!(claimed.progress, None, "{job_type:?}, attempt {attempt}");
+
+            let progress = json!({ "worker": { "last_call": "checks" } });
+            job_queue::update_progress(&db.pool, job.id, progress)
+                .await
+                .unwrap();
+            job_queue::fail_job(&db.pool, job.id, None).await.unwrap();
+            make_due(&db.pool, job.id).await;
+        }
+    }
+}

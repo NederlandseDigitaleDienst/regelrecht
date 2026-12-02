@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use crate::error::Result;
 use crate::models::{JobStatus, JobType};
+use crate::run_activity::RunActivity;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(type_name = "task_status", rename_all = "lowercase")]
@@ -138,6 +139,11 @@ pub struct RunningTaskJob {
     pub target_path: Option<String>,
     pub status: JobStatus,
     pub created_at: DateTime<Utc>,
+    pub attempts: i32,
+    pub max_attempts: i32,
+    /// What the job is doing, only while it is processing.
+    #[sqlx(try_from = "Option<serde_json::Value>")]
+    pub activity: RunActivity,
 }
 
 /// Lopende (pending/processing) taak-flow-jobs van een account, nieuwste
@@ -151,7 +157,8 @@ pub async fn list_running_task_jobs_for_account(
     let jobs = sqlx::query_as::<_, RunningTaskJob>(
         "SELECT id AS job_id, job_type, law_id, traject_ref, \
                 COALESCE(payload->>'target_path', payload->>'filename') AS target_path, \
-                status, created_at \
+                status, created_at, attempts, max_attempts, \
+                CASE WHEN status = 'processing' THEN progress END AS activity \
          FROM jobs \
          WHERE job_type IN ('enrich', 'document_convert', 'law_convert', 'traject_harvest') \
            AND status IN ('pending', 'processing') \

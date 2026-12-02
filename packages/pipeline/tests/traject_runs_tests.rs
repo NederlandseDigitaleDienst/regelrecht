@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use regelrecht_pipeline::job_queue::{self, CreateJobRequest};
 use regelrecht_pipeline::models::{JobStatus, JobType};
+use regelrecht_pipeline::run_activity::{RunActivity, RunStep};
 use regelrecht_pipeline::tasks::{self, NewTask, TaskType};
 use regelrecht_pipeline::test_utils::TestDb;
 use regelrecht_pipeline::traject_runs::{LawFilter, list_traject_runs};
@@ -184,7 +185,10 @@ async fn seed_runs(db: &TestDb) -> SeededRuns {
         json!({ "requested_by": alice, "deliver": "task" }),
     )
     .await;
-    let progress = json!({ "phase": "modelleren" });
+    let progress = json!({
+        "phase": "note of the agent",
+        "worker": { "last_call": "checks", "articles": 9, "articles_with_machine_readable": 4 },
+    });
     set_state(db, running, "processing", None, Some(progress)).await;
 
     // Not this traject's: another traject, a corpus-wide run, a corpus harvest.
@@ -234,7 +238,7 @@ async fn gives_an_enrichment_its_outcome_and_review() {
     assert_eq!(enrich.articles_with_machine_readable, Some(9));
     assert_eq!(enrich.coverage_score, Some(0.75));
     // Progress describes a running job; a finished one carries none.
-    assert_eq!(enrich.progress, None);
+    assert_eq!(enrich.activity, RunActivity::default());
     let review = (
         enrich.tasks_open,
         enrich.tasks_approved,
@@ -258,7 +262,7 @@ async fn counts_the_open_tasks_of_the_member_asking() {
 }
 
 #[tokio::test]
-async fn gives_a_failed_run_its_error_and_a_running_one_its_progress() {
+async fn gives_a_failed_run_its_error_and_a_running_one_its_activity() {
     let db = TestDb::new().await;
     let seeded = seed_runs(&db).await;
     let runs = list_traject_runs(&db.pool, traject_id(), seeded.alice, None)
@@ -273,7 +277,14 @@ async fn gives_a_failed_run_its_error_and_a_running_one_its_progress() {
 
     let running = runs.iter().find(|r| r.job_id == seeded.running).unwrap();
     assert_eq!(running.status, JobStatus::Processing);
-    assert_eq!(running.progress, Some(json!({ "phase": "modelleren" })));
+    assert_eq!(
+        running.activity,
+        RunActivity {
+            step: Some(RunStep::Checks),
+            articles_total: Some(9),
+            articles_with_machine_readable: Some(4),
+        }
+    );
 }
 
 #[tokio::test]

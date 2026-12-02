@@ -4642,6 +4642,37 @@ fn collect_markings_from(law: &ArticleBasedLaw) -> Vec<CapturedMarking> {
 mod tests {
     use super::*;
 
+    /// A call without a step shows as no step at all to whoever waits on the
+    /// run. A new gate fails to compile in `listed` until it has an arm; add
+    /// it to `gates` in the same change, which nothing checks.
+    #[test]
+    fn every_agent_call_has_a_run_step() {
+        use crate::run_activity::RunStep;
+
+        let listed = |gate: Gate| match gate {
+            Gate::Schema | Gate::Checks | Gate::Marking | Gate::Reconcile | Gate::Binding => gate,
+        };
+        let gates = [
+            Gate::Schema,
+            Gate::Checks,
+            Gate::Marking,
+            Gate::Reconcile,
+            Gate::Binding,
+        ];
+        assert_eq!(
+            RunStep::from_call(pass_label(&Pass::Translate)),
+            Some(RunStep::Draft)
+        );
+        for gate in gates.map(listed) {
+            let pass = Pass::Feedback(Feedback {
+                gate,
+                findings: Vec::new(),
+            });
+            let label = pass_label(&pass);
+            assert!(RunStep::from_call(label).is_some(), "{label}");
+        }
+    }
+
     #[test]
     fn pick_enrich_base_uses_preferred_when_remote_has_it() {
         assert_eq!(pick_enrich_base("pr574", true), "pr574");

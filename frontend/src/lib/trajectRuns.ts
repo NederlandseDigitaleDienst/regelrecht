@@ -11,6 +11,32 @@
 export type RunStatus = 'pending' | 'processing' | 'completed' | 'failed';
 export type RunJobType = 'enrich' | 'traject_harvest' | 'document_convert' | 'law_convert';
 
+/** The step an enrichment is in (RunStep in packages/pipeline/src/run_activity.rs). */
+export type RunStep = 'draft' | 'schema' | 'checks' | 'markings' | 'references';
+
+/** What a run is doing, the same for every provider (RunActivity, same file). */
+export interface RunActivity {
+  step: RunStep | null;
+  articles_total: number | null;
+  articles_with_machine_readable: number | null;
+}
+
+const STEP_TEXT: Record<RunStep, string> = {
+  draft: 'Artikelen worden uitvoerbaar gemaakt',
+  schema: 'Schemafouten worden hersteld',
+  checks: 'Bevindingen worden verwerkt',
+  markings: 'Markeringen worden nagelopen',
+  references: 'Verwijzingen worden gecontroleerd',
+};
+
+/** What the state of a run is read from; a run and a running task job both have it. */
+export interface RunState {
+  status: string;
+  attempts?: number;
+  max_attempts?: number;
+  activity?: RunActivity | null;
+}
+
 /** One run (TrajectRun in packages/pipeline/src/traject_runs.rs). */
 export interface TrajectRun {
   job_id: string;
@@ -31,7 +57,7 @@ export interface TrajectRun {
   articles_with_machine_readable: number | null;
   coverage_score: number | null;
   converted_with: string | null;
-  progress: unknown;
+  activity: RunActivity | null;
   tasks_open: number;
   tasks_approved: number;
   tasks_rejected: number;
@@ -83,17 +109,24 @@ export function runLawTitle(run: TrajectRun): string {
   return runTitle(run);
 }
 
+/** The step of a run that is being processed, in words; null when unknown. */
+export function runStepText(run: RunState): string | null {
+  const step = run.status === 'processing' ? run.activity?.step : null;
+  // A step from a newer server has no text here.
+  return (step && STEP_TEXT[step]) || null;
+}
+
 /**
  * The state of the run in words. A run that failed once and waits for its next
  * attempt is pending again, but saying "In de wachtrij" would hide that
  * something went wrong.
  */
-export function runStatusText(run: TrajectRun): string {
+export function runStatusText(run: RunState): string {
   switch (run.status) {
     case 'processing':
-      return 'Bezig';
+      return runStepText(run) ?? 'Bezig';
     case 'pending':
-      return run.attempts > 0
+      return run.attempts
         ? `Nieuwe poging (${run.attempts + 1} van ${run.max_attempts})`
         : 'In de wachtrij';
     case 'completed':
@@ -103,6 +136,26 @@ export function runStatusText(run: TrajectRun): string {
     default:
       return run.status;
   }
+}
+
+/**
+ * The state of a job that is still going, for a row that already says so with
+ * a spinner: null when there is nothing to add to that.
+ */
+export function runningStateText(job: RunState): string | null {
+  const text = runStatusText(job);
+  return text === 'Bezig' ? null : text;
+}
+
+/**
+ * How many articles are executable: while the run goes as the law stands now,
+ * afterwards as the run left it. Null when not known.
+ */
+export function articlesText(run: TrajectRun): string | null {
+  const counts = run.status === 'processing' ? run.activity : run;
+  const total = counts?.articles_total;
+  const done = counts?.articles_with_machine_readable;
+  return total != null && done != null ? `${done} van ${total}` : null;
 }
 
 /**
