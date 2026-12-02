@@ -23,11 +23,11 @@
 //! `policy`, an article of a regelwerk (`regulation`); an article of
 //! `policy` without one is of the regelwerk of the fact.
 //!
-//! Refused: `edit` on an element of another role or without `table`, a table
-//! whose rows are no fact or another fact than `edit.fact`, no key in
-//! `latest_per` or a key twice, and an unknown key in `edit`. Whether a key
-//! is a field of the fact the law says; the server that runs the case checks
-//! it when it starts.
+//! Refused: `edit` on an element of another role or without `table`; a
+//! table whose rows are no fact, another fact than `edit.fact`, or a row per
+//! item of a list (`each`); no key in `latest_per` or a key twice; and an
+//! unknown key in `edit`. Whether a key is a field of the fact the law says;
+//! the server that runs the case checks it when it starts.
 
 use std::collections::BTreeSet;
 
@@ -104,6 +104,12 @@ pub(super) fn lees(gelaagd: &Value) -> Result<Vec<Beheertabel>, String> {
                  from no fact (`table.rows.fact`)"
             ));
         };
+        if table.get("rows").and_then(|r| r.get("each")).is_some() {
+            return Err(format!(
+                "the UI spec: '{naam}' edits a table with a row per item of a list (`each`); \
+                 a row to change is a record of the fact"
+            ));
+        }
         let feit = edit.fact.unwrap_or_else(|| rijen.to_string());
         if feit != rijen {
             return Err(format!(
@@ -235,6 +241,11 @@ mod tests {
             format!(
                 "{{id: L, role: gegevensbeheerder, table: {{rows: {{fact: '{FEIT}'}}}}, \
                   edit: {{fact: 'regeling_x#3#ander_feit', latest_per: [a]}}}}"
+            ),
+            // A row per item of a list.
+            format!(
+                "{{id: L, role: gegevensbeheerder, table: {{rows: {{fact: '{FEIT}', each: leden}}}}, \
+                  edit: {{latest_per: [a]}}}}"
             ),
             // Rows that are no fact.
             "{id: L, role: gegevensbeheerder, table: {rows: {field: leden}}, \
