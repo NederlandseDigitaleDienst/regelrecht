@@ -7,6 +7,7 @@
  * a value the template has no words for or an output the engine could not determine, is listed (`schendingen`); a
  * screen shows it and does not send the message.
  */
+import { isUnknown } from '@regelrecht/frontend-shared';
 import { longDate } from './datum';
 import { kaalSchermveld, stukWaarde } from './formulier';
 import { artikelNaam, isBesluit, rolVan } from './keten';
@@ -144,11 +145,8 @@ function uitlegVan(vormen: Vormen | null): Record<string, Uitvoeruitleg> {
 export const euro = (cent: number): string =>
   new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' }).format(cent / 100);
 
-/** Whether `v` is a value the engine could not determine. */
-const onbepaald = (v: unknown): boolean => typeof v === 'object' && v !== null && '__unknown' in v;
-
 /** Whether `v` says something: not empty, and not a value the engine could not determine. */
-export const zegtIets = (v: unknown): boolean => v !== null && v !== undefined && v !== '' && !onbepaald(v);
+export const zegtIets = (v: unknown): boolean => v !== null && v !== undefined && v !== '' && !isUnknown(v);
 
 /** Whether `v` is a decision as a value (`decision`): an object with its article and its outputs. */
 const isBesluitwaarde = (v: unknown): v is { basis?: string; outputs: Record<string, unknown> } =>
@@ -227,7 +225,7 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
   const vul = (tekst: string): string =>
     tekst.replace(/\{([A-Za-z0-9_]+)\}/g, (_, naam: string) => {
       const v = waarde(naam);
-      if (onbepaald(v)) {
+      if (isUnknown(v)) {
         meld({ soort: 'onbepaald', tekst: `De wet gaf geen waarde voor '${naam}'; zo gaat het bericht niet uit.` });
         return `[${naam} onbepaald]`;
       }
@@ -264,7 +262,7 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
     const eerste = namen[0] ?? '';
     const deel: Berichtonderdeel = { id: eerste, titel: d.kop, nldd: d.nldd, alineas: [], regels: [], tabel: null };
     for (const n of namen) {
-      if (onbepaald(waarde(n))) meld({ soort: 'onbepaald', tekst: `De wet gaf geen waarde voor '${n}'; zo gaat het bericht niet uit.` });
+      if (isUnknown(waarde(n))) meld({ soort: 'onbepaald', tekst: `De wet gaf geen waarde voor '${n}'; zo gaat het bericht niet uit.` });
     }
     if (namen.length > 1) {
       deel.regels = namen.flatMap((n) => regelsVan(n, waarde(n)));
@@ -277,7 +275,7 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
       return null;
     }
     // An output the law left undetermined is reported above; it gets no phrase.
-    if (onbepaald(v)) return deel;
+    if (isUnknown(v)) return deel;
     // An output that is null asks no place: the hook says there is nothing to communicate.
     if (!zegtIets(v)) return null;
     if (typeof d.tekst === 'string') deel.alineas.push(vul(d.tekst));

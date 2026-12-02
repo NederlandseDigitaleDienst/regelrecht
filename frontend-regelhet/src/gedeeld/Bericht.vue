@@ -25,6 +25,7 @@
 // whether and when it went. A violation of the message shows in
 // both: to the citizen as a notice that the message is not in order.
 import { computed } from 'vue';
+import { leesbaar } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { maakBericht, templateVoor } from './bericht';
 import { houdtBevrorenBericht, kortHash, verzondenBericht } from './verzending';
 import type { Berichtbronnen, Berichtstatus } from './bericht';
@@ -111,7 +112,7 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
       ></nldd-banner>
       <nldd-list v-if="bericht.schendingen.length" appearance="box-base" accessible-label="Fouten in het bericht">
         <nldd-list-item v-for="(s, i) in bericht.schendingen" :key="i" size="md">
-          <nldd-text-cell :text="s.tekst" :supporting-text="s.soort.replace(/_/g, ' ')"></nldd-text-cell>
+          <nldd-text-cell :text="s.tekst" :supporting-text="leesbaar(s.soort)"></nldd-text-cell>
         </nldd-list-item>
       </nldd-list>
     </template>
