@@ -65,7 +65,7 @@ function aanpassen(namen: string[]) {
   <template v-for="(l, i) in lijsten" :key="l.titel || '-'">
     <nldd-spacer v-if="i > 0" size="16"></nldd-spacer>
     <template v-if="l.titel">
-      <nldd-title heading-level="5" size="display-7" :text="l.titel"></nldd-title>
+      <nldd-title heading-level="5" size="display-6" :text="l.titel"></nldd-title>
       <nldd-spacer size="8"></nldd-spacer>
     </template>
     <nldd-list v-if="l.velden.some((r) => !alsTabel(r.veld))" appearance="box-base" :accessible-label="l.titel || 'Wat al bekend is'">
