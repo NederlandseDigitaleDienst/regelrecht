@@ -30,7 +30,7 @@ export const burgerRoutes: RouteRecordRaw[] = [
         hash: AANVRAAG,
         icoon: 'add',
         uitleg: {
-          tekst: 'Hier vraagt u de kaart aan',
+          tekst: 'Hier begint u een aanvraag',
           toelichting: 'U hebt nog geen aanvraag gedaan. Met deze knop begint u er een.',
         },
       },

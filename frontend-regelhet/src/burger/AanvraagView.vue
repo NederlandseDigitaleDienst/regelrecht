@@ -273,7 +273,7 @@ async function indienen() {
                 <nldd-inline-dialog
                   icon="warning"
                   icon-color="critical"
-                  text="Niet alles wat de gemeente invult, is te tonen"
+                  :text="`Niet alles wat ${casus?.cel_naam ?? 'de organisatie'} invult, is te tonen`"
                   :supporting-text="vorm.systeem_fout"
                 ></nldd-inline-dialog>
                 <nldd-spacer size="16"></nldd-spacer>
