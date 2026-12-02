@@ -210,7 +210,7 @@ pub async fn demo_reset(
         "register_partijen",
         "register_gebieden",
     ] {
-        sqlx::query(&format!("DELETE FROM {tabel}"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {tabel}")))
             .execute(&mut *tx)
             .await
             .map_err(internal_error)?;

@@ -101,10 +101,10 @@ impl TestDatabase {
         let admin = PgPool::connect(&format!("{}/postgres", server.base_url))
             .await
             .unwrap();
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "CREATE DATABASE {}",
             super::quote_identifier(&name)
-        ))
+        )))
         .execute(&admin)
         .await
         .unwrap();
