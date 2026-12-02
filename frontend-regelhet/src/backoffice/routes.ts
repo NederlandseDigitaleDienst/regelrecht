@@ -1,6 +1,7 @@
 // The routes of the back office, each screen a chunk of its own. The
 // sections are the shell's tabs (`meta.tabs`, gedeeld/schil.ts); the admin
-// panel shows only to who enters what an external party did. The tools of
+// panel shows only to who enters what an external party did, and the panel
+// Gegevens only to who keeps the executor's data (`edit` in the UI spec). The tools of
 // the test setup are no section but open over any of them from the account
 // menu, for who may set the clock: the clock as a sheet (`KLOK`), emptying
 // the setup as a dialog (`LEGEN`). The work queue and the submission being
@@ -25,6 +26,7 @@ export const backofficeRoutes: RouteRecordRaw[] = [
       tabs: [
         { naam: 'werkvoorraad', tekst: 'Aanvragen', pad: '/backoffice', icoon: 'inbox', ook: ['behandelen'], recht: 'uitvoerder' },
         { naam: 'kroniek', tekst: 'Kroniek', pad: '/backoffice/kroniek', icoon: 'history', recht: 'uitvoerder' },
+        { naam: 'gegevens', tekst: 'Gegevens', pad: '/backoffice/gegevens', icoon: 'list', recht: 'gegevens_beheren' },
         // On the server of an external party, the same screen under the name
         // its own staff know it by.
         { naam: 'partij', tekst: 'Verzoeken', pad: '/backoffice/verzoeken', icoon: 'inbox', recht: 'partij' },
@@ -47,6 +49,7 @@ export const backofficeRoutes: RouteRecordRaw[] = [
         props: true,
       },
       { path: 'kroniek/:cel?', name: 'kroniek', component: () => import('./KroniekView.vue'), props: true },
+      { path: 'gegevens/:tabel?', name: 'gegevens', component: () => import('./GegevensView.vue'), props: true },
       // The addresses of the clock when it was a screen, last called the simulation.
       { path: 'simulatie', redirect: { path: '/backoffice', hash: KLOK } },
       { path: 'klok', redirect: { path: '/backoffice', hash: KLOK } },

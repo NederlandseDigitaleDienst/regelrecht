@@ -116,6 +116,8 @@ export interface Handeling {
    * day by the clock, or `waarde`, a fixed value) and the value it records.
    */
   systeem?: Record<string, { soort: 'datum' | 'waarde'; waarde: unknown }>;
+  /** Set on a fact of the executor's data that the role `gegevensbeheerder` keeps (`edit`): the panel Gegevens records it, no handler. */
+  gegevensbeheer?: boolean;
 }
 
 /** One act after a grant, as the case names it (`na_toekenning`). */
@@ -341,6 +343,40 @@ export interface Tabelrij {
   herkomst: Tabelbron[];
   /** The facts of `herkomst` that no record matched. */
   zonder_herkomst?: string[];
+}
+
+/** What the UI spec says of keeping a table of the executor's data (`edit`, `ui_spec::Beheertabel`). */
+export interface Beheertabel {
+  /** The table element, by name. */
+  tabel: string;
+  /** The fact its rows are records of, `<regelwerk>#<artikel>#<feit>`. */
+  feit: string;
+  /** The keys of a row (`latest_per`): a change keeps them. */
+  sleutels: string[];
+  /** Whether a row may be added (`add`). */
+  toevoegen: boolean;
+  /** The articles the element rests on (`basis`), each `<regelwerk>#<artikel>`. */
+  grondslag: string[];
+}
+
+/** A row of the executor's data: the last record of its keys. */
+export interface Gegevensrij {
+  /** Per column its value. */
+  waarden: Record<string, unknown>;
+  /** Every field of the record, which a change starts from. */
+  velden: Record<string, unknown>;
+  /** The record, by id, and the day it was recorded. */
+  stuk: string;
+  op: string;
+  /** How many records of these keys came before it. */
+  eerder: number;
+}
+
+/** A table of the executor's data as the panel Gegevens shows it. */
+export interface Gegevenstabel {
+  beheer: Beheertabel;
+  tabel: Tabel;
+  rijen: Gegevensrij[];
 }
 
 /** `GET /api/backoffice/tabellen/{id}`: the tables beside one submission. */
@@ -642,6 +678,8 @@ export interface CelRecht {
   behandelen: boolean;
   /** Takes decisions, besides handling. */
   beslissen: boolean;
+  /** Keeps the executor's data the UI spec gives the role `gegevensbeheerder` (`edit`), in the panel Gegevens. */
+  gegevens_beheren?: boolean;
 }
 
 /** `GET /api/ik`: who is logged in and what they may do. */

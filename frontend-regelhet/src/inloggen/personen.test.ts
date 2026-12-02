@@ -17,4 +17,12 @@ describe('an employee of the test login', () => {
     expect(personaUitleg(behandelaar)).toContain('beslist niet');
     expect(personaUitleg(beslisser)).toContain('neemt de besluiten');
   });
+
+  it('names a data manager in a colour of its own, as one who handles nothing', () => {
+    const beheerder = medewerker('gegevensbeheerder');
+    expect(personaRol(beheerder)).toBe('Gegevensbeheerder');
+    expect(personaKleur(beheerder)).toBe('mintgroen');
+    expect(personaUitleg(beheerder)).toContain('vaste gegevens');
+    expect(personaUitleg(beheerder)).toContain('behandelt geen aanvragen');
+  });
 });

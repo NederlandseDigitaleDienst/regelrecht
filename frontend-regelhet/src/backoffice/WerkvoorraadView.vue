@@ -153,11 +153,14 @@ async function ingevoerd(aanvraag: Gram) {
   if (casus.value) await router.push({ name: 'behandelen', params: { cel: casus.value.cel, id: aanvraag.id }, query: { lijst: 'te-doen' } });
 }
 
-/** The facts the executor records on their own; an act after a grant is recorded beside that grant. */
+/**
+ * The facts the executor records on their own; an act after a grant is
+ * recorded beside that grant, and the executor's data in the panel Gegevens.
+ */
 const handelingen = computed(() => {
   const eigen = vormen.value?.eigen;
   return recht.value?.behandelen && eigen?.cel === recht.value.cel
-    ? eigen.handelingen.filter((h) => !vervolgFeiten(casus.value).has(h.feit))
+    ? eigen.handelingen.filter((h) => !vervolgFeiten(casus.value).has(h.feit) && !h.gegevensbeheer)
     : [];
 });
 

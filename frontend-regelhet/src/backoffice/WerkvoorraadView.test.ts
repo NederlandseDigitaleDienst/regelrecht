@@ -40,6 +40,8 @@ const vormen: Vormen = {
       { feit: 'wet#9#betaling_ontvangen', velden: [{ naam: 'bedrag', type: 'amount' }] },
       { feit: 'beleid#5#vergunning_gedrukt', velden: [{ naam: 'datum_druk', type: 'date' }], systeem: { datum_druk: { soort: 'datum', waarde: '2026-10-13' } } },
       { feit: 'beleid#5#vergunning_verzonden', velden: [{ naam: 'datum_verzending', type: 'date' }] },
+      // The executor's data, which the panel Gegevens keeps.
+      { feit: 'register#2#lid_ingeschreven', velden: [{ naam: 'lidnummer', type: 'string' }], gegevensbeheer: true },
     ],
   },
   andere_cellen: [
@@ -374,7 +376,8 @@ describe('the work queue', () => {
     const w = await toon([{ ...recht, behandelen: true, beslissen: true }]);
     expect(menuactie.value?.tekst).toBe('Vastleggen');
     expect(vastleggen(w)).toEqual(['Ontvangen betaling']);
-    // The advisor's advice goes through the admin panel, not the work queue.
+    // The advisor's advice goes through the admin panel, not the work queue,
+    // and the executor's data through the panel Gegevens.
     expect(vastleggen(w)).not.toContain('Uitgebracht advies');
     // Choosing it opens the sheet of that fact.
     menuactie.value?.opties[0]?.kies();
