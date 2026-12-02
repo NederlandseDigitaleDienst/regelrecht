@@ -302,13 +302,8 @@ async fn write_session(
     account: &SessionAccount<'_>,
     mark: Option<&OrganisationMark>,
 ) -> Result<(), ApiError> {
-    let failed = |e: tower_sessions::session::Error| {
-        tracing::error!(error = %e, "writing the session of a login");
-        ApiError::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "the server failed on this request; the cause is in its log",
-        )
-    };
+    let failed =
+        |e: tower_sessions::session::Error| ApiError::internal("writing the session of a login", e);
     session.clear().await;
     session.cycle_id().await.map_err(failed)?;
     session

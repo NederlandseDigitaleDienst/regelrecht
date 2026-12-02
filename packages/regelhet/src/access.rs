@@ -380,13 +380,8 @@ fn statement_header(parts: &Parts) -> Option<&str> {
 
 /// The principal a browser session holds, or none when it holds no login.
 async fn of_session<S: Host>(session: &Session, state: &S) -> Result<Option<Principal>, ApiError> {
-    let read_error = |e: tower_sessions::session::Error| {
-        tracing::error!(error = %e, "reading the session");
-        ApiError::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "the server failed on this request; the cause is in its log",
-        )
-    };
+    let read_error =
+        |e: tower_sessions::session::Error| ApiError::internal("reading the session", e);
     let authenticated: Option<bool> = session
         .get(SESSION_KEY_AUTHENTICATED)
         .await

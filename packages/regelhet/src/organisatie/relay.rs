@@ -207,13 +207,7 @@ pub async fn open(
             &process.audience(side),
             now_unix(),
         )
-        .map_err(|e| {
-            tracing::error!(error = %e, "signing a statement");
-            ApiError::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "the server failed on this request; the cause is in its log",
-            )
-        })?;
+        .map_err(|e| ApiError::internal("signing a statement", e))?;
     let query = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("token", &token)
         .append_pair("naar", naar)
