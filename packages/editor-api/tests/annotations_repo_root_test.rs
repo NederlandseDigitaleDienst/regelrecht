@@ -39,7 +39,7 @@ const OWN_REPO: &str = "example-org/regelrecht-corpus-example";
 const OWN_BRANCH: &str = "traject-voorbeeld";
 const OWN_SUBPATH: &str = "regulation/nl";
 /// Same schema the handler stamps on a fresh sidecar.
-const SCHEMA_URL: &str = "https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/annotation/v1/annotation-schema.json";
+const SCHEMA_URL: &str = "https://raw.githubusercontent.com/MinBZK/regelrecht/refs/heads/main/schema/v0.5.3/annotation-schema.json";
 
 fn root_sidecar() -> String {
     format!("/repos/{OWN_REPO}/contents/annotations/{LAW_ID}/annotations.yaml")

@@ -22,8 +22,7 @@ use jsonschema::Validator;
 use regelrecht_engine::annotation::{SkipReason, TextQuoteSelector, law_id_from_source, resolve};
 use regelrecht_engine::article::{ArticleBasedLaw, LawLoad};
 
-const ANNOTATION_SCHEMA: &str =
-    include_str!("../../../../schema/annotation/v1/annotation-schema.json");
+const ANNOTATION_SCHEMA: &str = include_str!("../../../../schema/v0.5.3/annotation-schema.json");
 
 fn main() {
     let root = match resolve_repo_root(
@@ -99,7 +98,7 @@ fn main() {
             failed = true;
             continue;
         }
-        eprintln!("OK: {} (annotation schema v1)", path.display());
+        eprintln!("OK: {} (annotation schema v0.5.3)", path.display());
 
         warnings += check_notes(path, &doc, &vocabulary, &root);
     }

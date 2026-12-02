@@ -150,12 +150,12 @@ export function useDraftNotes(
       // a valid file to commit, so no work is lost.
     }
     const annotations = [
-      ...committed.map(stripDraftMarker),
-      ...snapshotDrafts.map(stripDraftMarker),
+      ...committed.map(toSidecarNote),
+      ...snapshotDrafts.map(toSidecarNote),
     ];
     const doc = {
       $schema:
-        'https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/annotation/v1/annotation-schema.json',
+        'https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/v0.5.3/annotation-schema.json',
       annotations,
     };
     // lineWidth -1: never fold long body strings, so the YAML diff stays
@@ -173,8 +173,8 @@ export function useDraftNotes(
   function exportYamlFromNotes(notes: Note[]): string {
     const doc = {
       $schema:
-        'https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/annotation/v1/annotation-schema.json',
-      annotations: notes.map(stripDraftMarker),
+        'https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/heads/main/schema/v0.5.3/annotation-schema.json',
+      annotations: notes.map(toSidecarNote),
     };
     return yaml.dump(doc, { lineWidth: -1, noRefs: true });
   }
@@ -243,9 +243,9 @@ export function useDraftNotes(
 
   async function saveToRepo(): Promise<NotesSaveResult> {
     // Snapshot drafts BEFORE the await (watch(lawId) swaps drafts.value on a
-    // law switch). Strip the internal __draft marker; the backend gets clean
-    // W3C Annotation objects.
-    const newNotes = drafts.value.map(stripDraftMarker);
+    // law switch). toSidecarNote drops the internal __draft marker and any
+    // creator.id; the backend gets clean W3C Annotation objects.
+    const newNotes = drafts.value.map(toSidecarNote);
     const { id, pr, noChange } = await putNotesToRepo(newNotes);
     // Clear the law we saved, not lawId.value, which may have switched.
     clearDrafts(id);
@@ -256,7 +256,7 @@ export function useDraftNotes(
   // Per-note "publiek maken": publish a single draft to the repo. On success
   // it's committed, so drop just that draft - not the whole set.
   async function publishNote(note: Note): Promise<NotesSaveResult> {
-    const { pr, noChange } = await putNotesToRepo([stripDraftMarker(note)]);
+    const { pr, noChange } = await putNotesToRepo([toSidecarNote(note)]);
     const i = drafts.value.indexOf(note);
     if (i >= 0) removeDraft(i);
     return { pr, noChange };
@@ -277,10 +277,21 @@ export function useDraftNotes(
   };
 }
 
-function stripDraftMarker(note: Note): Note {
-  if (note && typeof note === 'object' && '__draft' in note) {
-    const { __draft, ...rest } = note;
-    return rest;
+/**
+ * The note as it leaves the browser: without the internal `__draft` marker,
+ * and without a `creator.id`. Earlier versions of the note creator wrote the
+ * Keycloak subject there; the annotation schema does not allow it (the
+ * backend rejects the whole save), and the commit author already records who
+ * saved. Drafts written by those versions still carry it in localStorage, so
+ * it is dropped here rather than only where new notes are built.
+ */
+function toSidecarNote(note: Note): Note {
+  if (!note || typeof note !== 'object') return note;
+  const { __draft, ...rest } = note;
+  const creator = rest.creator;
+  if (creator && typeof creator === 'object' && 'id' in creator) {
+    const { id, ...creatorRest } = creator as Record<string, unknown>;
+    rest.creator = creatorRest;
   }
-  return note;
+  return rest;
 }
