@@ -8,12 +8,14 @@
 // What the system fills (the login, the clock, a fixed value, a rule) shows
 // read-only, with the value the server will record and its origin; the
 // server fills it itself, so the form does not send it. A prefill the UI spec
-// has the applicant confirm (`confirm_prefill`) is an unchecked checkbox with
-// the value in its text: checked, the form sends the prefill; unchecked, the
-// applicant gives the field anew. Under a field a rule checks (`check`), the
-// form shows what that rule says of what it holds now, asked with what the
-// system fills; such a message warns, but never stops the submission. What the
-// UI spec hides stays off the form. Once submitted, the sheet says so and offers to
+// has the applicant confirm (`confirm_prefill`) is a checkbox with the value in
+// its text, unchecked unless the UI spec says `checked`: checked, the form
+// sends the prefill; unchecked, the applicant gives the field anew, in inputs
+// that start empty, or with the prefill where the checkbox started checked.
+// Under a field a rule checks (`check`), the form shows what that rule says of
+// what it holds now, asked with what the system fills; such a message warns,
+// but never stops the submission. What the UI spec hides stays off the form.
+// Once submitted, the sheet says so and offers to
 // open the application in the dossier or to start another. Where the
 // transport offers a prediction (`VOORSPELLING`), its panel stands above the
 // button and works on what the form holds, on this device.

@@ -79,7 +79,9 @@
 //!
 //! A field the form prefills from a source may carry `confirm_prefill`: the
 //! applicant confirms the prefill with an unchecked checkbox, or gives the
-//! field anew ([`Bevestigvoorinvulling`]).
+//! field anew ([`Bevestigvoorinvulling`]). With `checked: true` the checkbox
+//! starts checked, and unchecked the fields start with the prefill, to
+//! change.
 //!
 //! A field the applicant types may carry `check`: the form shows, under the
 //! field, what a rule says of what the form holds now, as a message that
@@ -589,8 +591,11 @@ fn meldingen<'de, D: serde::Deserializer<'de>>(
 /// empty, and the field itself is required: the applicant gives it anew.
 /// The checkbox itself goes in the submission as the field `as`, where the
 /// law asks one of that name, so the chronicle records the confirmation;
-/// such a field is best hidden from the form. An unknown key is refused, as
-/// in [`Fill`].
+/// such a field is best hidden from the form. With `checked: true` the
+/// checkbox starts checked, so the prefill holds unless the applicant says
+/// otherwise; unchecked, the fields are inputs that start with the prefill,
+/// to change, and the field itself stays required. Without a prefill there
+/// is no checkbox either way. An unknown key is refused, as in [`Fill`].
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bevestigvoorinvulling {
@@ -601,6 +606,10 @@ pub struct Bevestigvoorinvulling {
     pub with: Vec<String>,
     #[serde(rename = "as", default, skip_serializing_if = "Option::is_none")]
     pub als: Option<String>,
+    /// The checkbox starts checked (`checked: true`): the prefill holds
+    /// until the applicant unchecks it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub checked: bool,
 }
 
 /// How one form, or one kind of form, names a field where that differs from
@@ -3786,6 +3795,9 @@ elements:
             serde_json::to_value(b).unwrap()["as"],
             serde_json::json!("rekening_bevestigd")
         );
+        // Unchecked to start with, unless it says otherwise.
+        assert!(!b.checked);
+        assert!(serde_json::to_value(b).unwrap().get("checked").is_none());
         assert!(
             lees("elements: [{id: UI1, fields: [{name: a, fill: {from: 'w#1#a'}}]}]")
                 .unwrap()
@@ -3816,6 +3828,24 @@ elements:
         )
         .unwrap_err();
         assert!(e.contains("unknown field `als`"), "{e}");
+    }
+
+    #[test]
+    fn a_confirmation_of_a_prefill_may_start_checked() {
+        let lees_met = |checked: &str| {
+            lees(&format!(
+                "elements: [{{id: UI1, fields: [{{name: a, fill: {{from: 'w#1#a'}}, confirm_prefill: {{label: Klopt, checked: {checked}}}}}]}}]"
+            ))
+        };
+        let b = &lees_met("true").unwrap().bevestig_voorinvulling["a"];
+        assert!(b.checked);
+        assert_eq!(
+            serde_json::to_value(b).unwrap()["checked"],
+            serde_json::json!(true)
+        );
+        assert!(!lees_met("false").unwrap().bevestig_voorinvulling["a"].checked);
+        let e = lees_met("ja").unwrap_err();
+        assert!(e.contains("expected a boolean"), "{e}");
     }
 
     #[test]

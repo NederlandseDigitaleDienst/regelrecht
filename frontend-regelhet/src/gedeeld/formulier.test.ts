@@ -499,3 +499,44 @@ describe('controlemeldingen', () => {
     expect(controlemeldingen(zonder, { lidnummer: 'L-2' }, gerekend('L-1', true))).toEqual({});
   });
 });
+
+describe('a prefill confirmed with a checkbox that starts checked (confirm_prefill.checked)', () => {
+  // A made-up member number and the club it belongs to, both prefilled from a register.
+  const metLid: Indieningsvorm = {
+    ...vorm,
+    velden: [
+      { naam: 'lidnummer', type: 'string', mag_leeg: true, basis: 'voorbeeldwet#3' },
+      { naam: 'vereniging', type: 'string', mag_leeg: true, basis: 'voorbeeldwet#3' },
+      { naam: 'lid_bevestigd', type: 'boolean', mag_leeg: true, basis: 'voorbeeldwet#3' },
+    ],
+    systeem: {},
+    verborgen: ['lid_bevestigd'],
+    voorgevuld: { lidnummer: { waarde: 'L-1', bron: 'register#2#lidnummer' }, vereniging: { waarde: 'Club Y' } },
+  };
+  const spec = { lidnummer: { label: 'Klopt: {lidnummer}', with: ['vereniging'], as: 'lid_bevestigd', checked: true } };
+
+  it('starts checked, with the prefill in the fields it confirms', () => {
+    expect(voorgevuldeWaarden(metLid, {}, spec)).toEqual({ lidnummer: 'L-1', vereniging: 'Club Y', lid_bevestigd: true });
+    // Without `checked` it starts unchecked and the inputs empty, as before.
+    const { checked: _, ...uit } = spec.lidnummer;
+    expect(voorgevuldeWaarden(metLid, {}, { lidnummer: uit })).toEqual({});
+    // Without a prefill there is nothing to confirm: no checkbox, an empty field.
+    expect(voorgevuldeWaarden({ ...metLid, voorgevuld: {} }, {}, spec)).toEqual({});
+  });
+
+  it('shows the checkbox alone while checked, and unchecked the inputs holding the prefill, the field required', () => {
+    const waarden = voorgevuldeWaarden(metLid, {}, spec);
+    const velden = (w: Record<string, unknown>) =>
+      aanvraagformulier(metLid, {}, null, [], {}, [], new Set(), { spec, waarden: w }).invullen.map((v) => [v.veld.naam, !!v.verplicht, w[v.veld.naam] ?? null]);
+    expect(velden(waarden)).toEqual([['lid_bevestigd', false, true]]);
+    expect(aanvraagVelden(metLid, waarden, {}, {}, spec)).toEqual({ lidnummer: 'L-1', vereniging: 'Club Y', lid_bevestigd: true });
+    const uit = { ...waarden, lid_bevestigd: false };
+    expect(velden(uit)).toEqual([
+      ['lid_bevestigd', false, false],
+      ['lidnummer', true, 'L-1'],
+      ['vereniging', false, 'Club Y'],
+    ]);
+    // What the applicant changes is what goes in, with the confirmation as no.
+    expect(aanvraagVelden(metLid, { ...uit, lidnummer: 'L-2' }, {}, {}, spec)).toEqual({ lidnummer: 'L-2', vereniging: 'Club Y', lid_bevestigd: false });
+  });
+});

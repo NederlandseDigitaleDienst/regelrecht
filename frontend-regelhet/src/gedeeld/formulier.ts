@@ -346,10 +346,12 @@ export function aanvraagformulier(
     const hoe = systeem[v.naam];
     const veld: Formulierveld = schermveld(v, teksten, false, ['application', vorm.basis]);
     const voor = voorgevuld[v.naam];
-    // A prefill the applicant confirms (`confirm_prefill`): an unchecked
-    // checkbox with the prefilled value in its text, where the field stands.
-    // Checked, the form sends the prefill; unchecked, the field and those
-    // confirmed with it are inputs, empty, and the field itself is required.
+    // A prefill the applicant confirms (`confirm_prefill`): a checkbox with
+    // the prefilled value in its text, where the field stands. Checked, the
+    // form sends the prefill; unchecked, the field and those confirmed with
+    // it are inputs, and the field itself is required. They start empty, or
+    // with the prefill where the checkbox starts checked (`checked`,
+    // [`voorgevuldeWaarden`]).
     const bevestiging = teBevestigen.find((b) => b.velden.includes(v.naam));
     if (!hoe && bevestiging) {
       const eigen: Formulierveld = verplicht?.includes(v.naam) || bevestiging.veld === v.naam ? { ...veld, verplicht: true } : veld;
@@ -481,19 +483,26 @@ export function zichtbaar(naam: string, voorwaarden: Vormen['voorwaarden'] = {},
  * prefill (`voorgevuld`), but for a checkbox (`widget: checkbox` in
  * `teksten`), which starts unchecked whatever a source gives, and for a field
  * whose prefill the applicant confirms (`bevestigen`): its input starts empty,
- * and the confirmation sends the prefill ([`aanvraagVelden`]).
+ * and the confirmation sends the prefill ([`aanvraagVelden`]). A confirmation
+ * that starts checked (`checked`) is checked here, and its fields keep their
+ * prefill, so that unchecked they are inputs that hold it, to change.
  */
 export const voorgevuldeWaarden = (
   vorm: Indieningsvorm | undefined,
   teksten: Vormen['teksten'] = {},
   bevestigen: Vormen['bevestig_voorinvulling'] = {},
 ): Record<string, unknown> => {
-  const bevestigd = new Set(bevestigingen(vorm, bevestigen).flatMap((b) => b.velden));
-  return Object.fromEntries(
-    Object.entries(vorm?.voorgevuld ?? {})
-      .filter(([naam, v]) => v.waarde != null && teksten?.[naam]?.widget !== 'checkbox' && !bevestigd.has(naam))
-      .map(([naam, v]) => [naam, v.waarde]),
-  );
+  const teBevestigen = bevestigingen(vorm, bevestigen);
+  const aan = teBevestigen.filter((b) => bevestigen?.[b.veld]?.checked);
+  const leegTeBeginnen = new Set(teBevestigen.filter((b) => !aan.includes(b)).flatMap((b) => b.velden));
+  return {
+    ...Object.fromEntries(
+      Object.entries(vorm?.voorgevuld ?? {})
+        .filter(([naam, v]) => v.waarde != null && teksten?.[naam]?.widget !== 'checkbox' && !leegTeBeginnen.has(naam))
+        .map(([naam, v]) => [naam, v.waarde]),
+    ),
+    ...Object.fromEntries(aan.map((b) => [b.sleutel, true])),
+  };
 };
 
 /** The fields of a submission against the decision `besluit`, as the screen shows them (`tegenBesluit`). */

@@ -249,12 +249,13 @@ export interface Vormen {
    */
   papieren_invoer?: { kanaal?: { veld: string; waarde: unknown } } | null;
   /**
-   * Per prefilled field whose prefill the applicant confirms with an
-   * unchecked checkbox (`confirm_prefill`): its text (`label`, with `{field}`),
-   * the line under it, the fields confirmed with it, and the field of the law
-   * the confirmation goes in (`as`).
+   * Per prefilled field whose prefill the applicant confirms with a checkbox
+   * (`confirm_prefill`): its text (`label`, with `{field}`), the line under
+   * it, the fields confirmed with it, the field of the law the confirmation
+   * goes in (`as`), and whether it starts checked (`checked`; unchecked
+   * otherwise).
    */
-  bevestig_voorinvulling?: Record<string, { label: string; help?: string; with?: string[]; as?: string }>;
+  bevestig_voorinvulling?: Record<string, { label: string; help?: string; with?: string[]; as?: string; checked?: boolean }>;
   /**
    * Per field a rule checks (`check`): the rule's output, the message per
    * value of it, and the text while it has none. The form computes it as the
