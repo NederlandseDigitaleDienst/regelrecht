@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // A table of a message as one NLDD block (`nldd-table`): a specification (its
 // rows and total), or an annex in columns with its rows grouped, a sum per
-// group and the total. A block of its own, so a generic table from the
+// group and the total. The heading of a group is one line, or the lines the
+// spec gives (`groepkop`), each a row. A block of its own, so a generic table from the
 // chronicle can take its place without touching the rest of the message
 // (Bericht.vue).
 import { computed } from 'vue';
@@ -26,8 +27,8 @@ const leeg = computed(() => (props.bijlage ? props.bijlage.kolommen.slice(2).map
       <nldd-text-cell v-for="(k, i) in bijlage.kolommen" :key="i" :text="k" :horizontal-alignment="i > 0 ? 'right' : undefined"></nldd-text-cell>
     </nldd-table-row>
     <template v-for="(g, gi) in bijlage.groepen" :key="gi">
-      <nldd-table-row v-if="g.titel">
-        <nldd-text-cell :text="g.titel" row-header size="sm" color="secondary"></nldd-text-cell>
+      <nldd-table-row v-for="(regel, ki) in g.kop ?? (g.titel ? [g.titel] : [])" :key="`kop-${ki}`" class="bijlage-blokkop">
+        <nldd-text-cell :text="regel" row-header size="sm" color="secondary"></nldd-text-cell>
         <nldd-cell v-for="i in bijlage.kolommen.length - 1" :key="i"></nldd-cell>
       </nldd-table-row>
       <nldd-table-row v-for="(r, ri) in g.rijen" :key="ri">

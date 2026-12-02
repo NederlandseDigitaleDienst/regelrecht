@@ -78,6 +78,9 @@ fn bronnen_aanwezig(soort: &Value, record: &Value, extra: &[&Value]) {
     for (naam, bron) in soort["sleutels"].as_object().unwrap() {
         let (waar, veld) = if let Some(u) = bron["uitkomst"].as_str() {
             ("outputs", u)
+        } else if bron.get("feit").is_some() {
+            // A field of another record, when there is one: see `feit_van`.
+            continue;
         } else if let Some(v) = bron["veld"].as_str() {
             ("fields", v)
         } else {
@@ -93,6 +96,33 @@ fn bronnen_aanwezig(soort: &Value, record: &Value, extra: &[&Value]) {
             soort["id"]
         );
     }
+}
+
+/// The record a key of `soort` with the source `feit` reads for `record`,
+/// among `grammen` (what the reader sees), as the screen finds it: the fact
+/// of that name the same cell recorded about the submission the record
+/// answers. Returns the field the key reads.
+fn feit_van<'g>(
+    soort: &Value,
+    sleutel: &str,
+    record: &Value,
+    grammen: &'g Value,
+) -> Option<&'g Value> {
+    let bron = &soort["sleutels"][sleutel];
+    let feit = bron["feit"].as_str().unwrap();
+    let veld = bron["veld"].as_str().unwrap();
+    grammen
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| {
+            g["fact"]
+                .as_str()
+                .is_some_and(|f| format!("{}#{f}", g["basis"].as_str().unwrap()) == feit)
+                && g["recording_actor"] == record["recording_actor"]
+                && g["fields"]["aanvraag"] == record["refers_to"]
+        })
+        .and_then(|g| g["fields"].get(veld))
 }
 
 #[tokio::test]
@@ -213,6 +243,15 @@ async fn each_record_a_message_follows_from_has_one_kind_and_what_its_keys_read(
     assert_eq!(s.len(), 1);
     assert_eq!(s[0]["vastlegging"]["rechtskarakter"], besluit["kind"]);
     bronnen_aanwezig(s[0], &besluit, &[&aanvraag]);
+    // A key that reads another record (`feit`): the citizen's dossier holds the invitation to complete the
+    // application, which the municipality recorded about the application this decision answers.
+    let (_, dossier) = anna.get("/api/dossier").await;
+    assert_eq!(
+        feit_van(s[0], "aanvuldag", &besluit, &dossier["grammen"]),
+        Some(&json!("2026-10-27")),
+        "{}",
+        dossier["grammen"]
+    );
     keep(&app, "toekenning", &besluit, None).await;
 
     // The objection, and the decision on it: a new examination finds no
@@ -306,6 +345,12 @@ async fn a_refusal_has_the_same_kind_of_message_as_a_grant() {
     assert_eq!(s.len(), 1);
     assert_eq!(s[0]["id"], "beschikking");
     bronnen_aanwezig(s[0], &besluit, &[&aanvraag]);
+    // No invitation to complete this application went out: the key that reads one has no record to read.
+    let (_, dossier) = citizen(&app, "anna", ANNA).await.get("/api/dossier").await;
+    assert_eq!(
+        feit_van(s[0], "aanvuldag", &besluit, &dossier["grammen"]),
+        None
+    );
     keep(&app, "afwijzing", &besluit, None).await;
 }
 

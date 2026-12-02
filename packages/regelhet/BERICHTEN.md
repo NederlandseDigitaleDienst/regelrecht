@@ -61,7 +61,7 @@ Per deel:
         titel: Uw kaart            # een kop, als het sjabloon er geen geeft
 ```
 
-- **`plek`** is een van `kop`, `inleiding`, `dictum`, `grondslag`, `motivering`, `onderbouwing`, `specificatie`, `mededeling`, `ondertekening`, `rechtsmiddelen`, `bijlage`. De plek bepaalt de **volgorde**: een bericht toont zijn delen altijd in deze volgorde, in welke volgorde de spec ze ook noemt.
+- **`plek`** is een van `kop`, `inleiding`, `dictum`, `grondslag`, `motivering`, `onderbouwing`, `specificatie`, `mededeling`, `ondertekening`, `rechtsmiddelen`, `slotregel`, `bijlage`. De plek bepaalt de **volgorde**: een bericht toont zijn delen in deze volgorde, in welke volgorde de spec ze ook noemt. Een berichtsoort kan haar plekken een eigen volgorde geven, zie hieronder.
 - **`bron`** zegt waar de inhoud vandaan komt; meer dan één mag:
   - `tekst`: alinea's van het sjabloon, op kop (`''` voor de alinea's zonder kop) of op positie (een getal);
   - `regels`: velden van de vastlegging of van het stuk waarop zij antwoordt, met hun waarde;
@@ -71,6 +71,22 @@ Per deel:
 - **`nldd`** is een van `nldd-rich-text`, `nldd-box`, `nldd-table`, `nldd-list`, `nldd-identity`, `nldd-text`. Een element dat het scherm niet kent, weigert de server.
 
 Een deel dat de wet eist en leeg blijft, staat in het bericht als **"Dit onderdeel ontbreekt"**, met het artikel erbij.
+
+**Een eigen volgorde en een slotregel.** Met `volgorde` op de berichtsoort staan haar plekken in die volgorde, bijvoorbeeld de rechtsmiddelen vóór de ondertekening. De plek `slotregel` is voor een regel onder de ondertekening, zoals wanneer het bericht is vastgesteld en klaargezet: een alinea van het sjabloon met sleutels, getoond als kleine tekst zonder kop.
+
+```yaml
+  - id: beschikking
+    volgorde: [kop, inleiding, dictum, grondslag, motivering, rechtsmiddelen, ondertekening, slotregel, bijlage]
+    sleutels:
+      besluitdag: {veld: besluit_datum, eigen: true, vorm: datum}
+      klaardag: {veld: bekendmaking_datum, eigen: true, vorm: datum}
+    delen:
+      - {id: stand, plek: slotregel, bron: {tekst: [Stand]}, nldd: nldd-text}
+# tekstlaag
+      - {kop: Stand, tekst: 'Vastgesteld op {besluitdag} · klaargezet op {klaardag}'}
+```
+
+De server weigert een `volgorde` die een plek noemt die geen plek is, een plek twee keer noemt, de plek van een deel weglaat, `kop` niet vooraan zet of `bijlage` niet achteraan: een bijlage sluit het bericht, op een eigen blad.
 
 **Een bijlage in kolommen.** Een deel met `bron.bijlage` toont rijen in kolommen, zoals een berekening per post. De rijen komen uit het model: een sleutel waarvan de waarde rijen zijn, of rijen die de spec uit sleutels bouwt (`velden`, eventueel onder `als`). Elke kop en elke cel komt uit de tekstlaag (`bijlagen.<labels>`), met de velden van een rij tussen accolades; de spec noemt alleen velden en tekstsleutels.
 
@@ -88,6 +104,35 @@ Een deel dat de wet eist en leeg blijft, staat in het bericht als **"Dit onderde
               - {kop: kop_post, tekst: cel_post}
               - {kop: kop_aantal, tekst: cel_aantal, onder: cel_deel, onder_als: {veld: deel, groter_dan: 1}}
             totaal: modeltotaal       # de sleutel waarvan de waarde het totaal is
+```
+
+Een naam tussen accolades in een tekst van een bijlage is een veld van de rij. Heeft de rij geen veld met die naam en de berichtsoort wel een sleutel, dan is het die sleutel: zo noemt de kop van een blok of de regel van een som wat de vastlegging één keer draagt en niet per rij.
+
+```yaml
+# berichten.yaml
+    sleutels:
+      jaar: {veld: jaar, vorm: tekst}
+# tekstlaag
+bijlagen:
+  per_post:
+    groep: '{soort} in {jaar}'          # {soort} uit de rij, {jaar} uit de sleutels
+    samen: 'Samen voor {groep} in {jaar}'
+```
+
+Voor zo'n sleutel geldt wat overal geldt: zonder waarde staat hij als `[sleutel ontbreekt]` in de bijlage, met een schending. Bouwt de spec de rijen zelf (`velden`), dan kent de server hun velden en meldt hij bij de berichtsoort een naam die geen veld en geen sleutel is. Rijen uit het model kent alleen de vastlegging; een naam die daar veld noch sleutel is, laat de cel leeg.
+
+De kop van een blok is één regel (de tekst `groep`), of de regels die de spec onder `groepkop` noemt: per regel een tekst uit de tekstlaag, gevuld zoals een cel uit de eerste rij van het blok. De regel van de som (`samen`) wordt ook zo gevuld; `{groep}` is daarin de kop van het blok. Met `groepkop` hoeft de tekst `groep` er niet te zijn.
+
+```yaml
+# berichten.yaml
+            groep: soort
+            groepkop: [kop_soort, kop_jaar]   # tekstsleutels, elk een regel
+# tekstlaag
+bijlagen:
+  per_post:
+    kop_soort: 'Soort: {soort}'
+    kop_jaar: 'Jaar: {jaar}'
+    samen: 'Samen voor {soort}'
 ```
 
 Een bijlage rekent niet. Elk bedrag per rij komt uit het model; de som per blok is de som van zijn rijen (met de tekst `samen`), en het totaal is de waarde van `totaal`. Wat moet gelden is een invariant: de rijen maken samen het totaal, en met `bedrag_is_totaal` op de bijlage is het totaal het bedrag van het besluit. Een bijlage staat in de brief na de ondertekening, en geprint op een eigen blad.
@@ -115,6 +160,28 @@ sjablonen:
     slot: Met vriendelijke groet,
 ```
 
+**Een tweede kop en genummerde punten.** Een alinea kan onder een voorwaarde een andere kop tonen (`kop_bij`, per voorwaarde een kop; gelden er meer, dan telt de eerste op naam). Een deel neemt de alinea nog steeds op haar eigen `kop`. De punten van een alinea zijn bolletjes, of met `punten_als` letters (a, b, c) of cijfers.
+
+```yaml
+    alineas:
+      - kop: Waarom wij zo besluiten
+        kop_bij: {afwijzing: Waarom wij uw aanvraag afwijzen}
+        tekst: 'U voldoet aan de volgende voorwaarden:'
+        punten: [u woont in de gemeente, u vroeg op tijd aan]
+        punten_als: letters           # bolletjes (standaard) | letters | cijfers
+```
+
+Is de tekstlaag een register van een ander, dan zegt de berichtenspec hetzelfde zonder haar te wijzigen: `kop_uit` op de berichtsoort noemt per voorwaarde het veld van de alinea waarin de andere kop staat, en `punten_als` op een deel geldt voor de alinea's van dat deel die het zelf niet zeggen.
+
+```yaml
+# berichten.yaml
+    kop_uit: {afwijzing: kop_kort}   # geldt `afwijzing`, dan toont een alinea haar veld `kop_kort`
+    delen:
+      - {id: motivering, plek: motivering, bron: {tekst: [Waarom wij zo besluiten]}, punten_als: cijfers}
+```
+
+De voorwaarde van een kop is een sleutel met een bron, en `punten_als` een van de drie vormen; anders weigert de server.
+
 Een sleutel (`{aanvraagdag}`) of voorwaarde (`als: toekenning`) in de tekst krijgt in de berichtenspec zijn bron. Een sleutel zonder toets mag ook als voorwaarde dienen: de alinea staat dan als hij een waarde heeft.
 
 ```yaml
@@ -127,7 +194,23 @@ Een sleutel (`{aanvraagdag}`) of voorwaarde (`als: toekenning`) in de tekst krij
       bezwaarzin: {zin: bezwaarzin}                          # een zin uit de tekstlaag
 ```
 
-De bronnen: `uitkomst` (van de vastlegging), `veld` (van de vastlegging of het stuk waarop zij antwoordt, het dichtstbijzijnde eerst; met `eigen: true` alleen van de vastlegging zelf, zoals de motivering van een beslissing op bezwaar, die niet die van het bestreden besluit is), `keten` (een uitkomst in de keten van het besluit, uit `waarom`), `indiening` (wat een indiening onder haar eigen artikel geeft), `record` (`recorded_on`, `id`, `kenmerk`), `label` (de naam van een veld in de UI-beschrijving), `afzender` (uit de tekstlaag) en `zin` (een zin uit de tekstlaag, die alleen staat als al haar sleutels een waarde hebben). Met een toets (`is`, `gelijk`, `groter_dan`, `gevuld`, `niet_gevuld`) wordt een sleutel een voorwaarde; `alle`, `een_van` en `niet` combineren voorwaarden. `vorm` zegt hoe een waarde wordt geschreven: `bedrag` (eurocent als euro), `datum`, `getal` of `tekst`.
+De bronnen: `uitkomst` (van de vastlegging), `veld` (van de vastlegging of het stuk waarop zij antwoordt, het dichtstbijzijnde eerst; met `eigen: true` alleen van de vastlegging zelf, zoals de motivering van een beslissing op bezwaar, die niet die van het bestreden besluit is), `feit` met `veld` (een veld van een andere vastlegging, zie hieronder), `keten` (een uitkomst in de keten van het besluit, uit `waarom`), `indiening` (wat een indiening onder haar eigen artikel geeft), `record` (`recorded_on`, `id`, `kenmerk`), `label` (de naam van een veld in de UI-beschrijving), `afzender` (uit de tekstlaag) en `zin` (een zin uit de tekstlaag, die alleen staat als al haar sleutels een waarde hebben). Met een toets (`is`, `gelijk`, `groter_dan`, `gevuld`, `niet_gevuld`) wordt een sleutel een voorwaarde; `alle`, `een_van` en `niet` combineren voorwaarden. `vorm` zegt hoe een waarde wordt geschreven: `bedrag` (eurocent als euro), `datum`, `getal` of `tekst`.
+
+**Een andere vastlegging lezen.** Met `feit` leest een sleutel een veld van een andere vastlegging in dezelfde kroniek: het feit `<regelwerk>#<artikel>#<feit>` over dezelfde indiening. Zo noemt een besluit wat een eerder verzoek om aanvulling vroeg.
+
+```yaml
+    sleutels:
+      aanvuldag: {feit: 'regelwerk#12#verzoek_tot_aanvulling_verzonden', veld: aanvullen_uiterlijk, vorm: datum}
+```
+
+Welke vastlegging dat is, ligt vast en is smal:
+
+- alleen een vastlegging van **dezelfde cel** als de vastlegging van het bericht: een bericht citeert niet uit de kroniek van een ander;
+- alleen een vastlegging over **dezelfde indiening**: zij verwijst naar de vastlegging van het bericht of naar een stuk waarop die antwoordt, langs dezelfde koppeling die een bericht al volgt (`refers_to`, wat van een andere cel binnenkwam, of het veld `aanvraag` van een feit);
+- niet van ná de vastlegging van het bericht; van meer dan één telt de laatste;
+- alleen uit wat de lezer al mag zien: het bericht leest de vastleggingen van het dossier, niets daarbuiten.
+
+Is er geen zo'n vastlegging, dan heeft de sleutel geen waarde: als voorwaarde (`als: aanvuldag`) laat hij de alinea weg, in een tekst staat hij als `[sleutel ontbreekt]`. De server weigert een `feit` dat geen `<regelwerk>#<artikel>#<feit>` is, zonder `veld`, of met `eigen`. Welk bericht bij een vastlegging hoort (`vastlegging.als`) leest alleen die vastlegging zelf.
 
 **Het briefhoofd.** De tekstlaag geeft onder `briefhoofd` de tekst in het lint bovenaan (`lint`, anders de naam van de afzender), het `retouradres` boven het adresblok en de regels van de `voettekst`. Het lint is een neutrale balk met tekst: het design system levert geen beeldmerk voor een andere afzender dan de Rijksoverheid, en een logo van een echte organisatie komt niet in deze repository. Rechts staat de kenmerkkolom: datum, onze referentie, uw brief van (de dag van het stuk waarop het bericht antwoordt), betreft, het kanaal en de bijlage. Geprint is het bericht een brief op papier van 210 bij 297 mm met "Blad x van y" onderaan elk blad; een concept draagt een stempel.
 
@@ -199,4 +282,4 @@ verzending:
 
 ## De parkeerkaart van Wilgendaal
 
-`berichten.yaml` heeft vier berichtsoorten op dit template: de **beschikking** (toekenning en afwijzing op één template, met de kaart als specificatie en de gegevens op de kaart als kleine bijlage in kolommen), de **ontvangstbevestiging** van de aanvraag, het **herstelverzoek** (Awb 4:5, uit artikel 12 van het fictieve beleid) en de **beslissing op bezwaar** (niet-ontvankelijk, ongegrond en gegrond op één template). De teksten staan in `berichtteksten.yaml`, met het briefhoofd van de gemeente. Verzenden en doorsturen gaan langs artikel 13 van het fictieve beleid: het college legt het verzonden bericht vast, en de rechtbank de ontvangst van een doorgestuurd bericht.
+`berichten.yaml` heeft vier berichtsoorten op dit template: de **beschikking** (toekenning en afwijzing op één template, met de kaart als specificatie, de gegevens op de kaart als kleine bijlage in kolommen, en de dag uit een eerder herstelverzoek als dat er was), de **ontvangstbevestiging** van de aanvraag, het **herstelverzoek** (Awb 4:5, uit artikel 12 van het fictieve beleid) en de **beslissing op bezwaar** (niet-ontvankelijk, ongegrond en gegrond op één template). De teksten staan in `berichtteksten.yaml`, met het briefhoofd van de gemeente. Verzenden en doorsturen gaan langs artikel 13 van het fictieve beleid: het college legt het verzonden bericht vast, en de rechtbank de ontvangst van een doorgestuurd bericht.

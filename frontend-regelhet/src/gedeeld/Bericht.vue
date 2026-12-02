@@ -5,8 +5,10 @@
 // layer's `briefhoofd.lint`; never a logo: the design system has none for a
 // sender other than the Rijksoverheid); under it the return address and the
 // address block, and on the right the column of references (date, our
-// reference, your letter of, subject, the channel). Then the text, the
-// signature, an annex on a page of its own, and the footer. Printed, it is an
+// reference, your letter of, subject, the channel). Then the text and the
+// signature in the order of the message (the spec may put the remedy before
+// the signature, and a closing line under it), an annex on a page of its
+// own, and the footer. Printed, it is an
 // sheet of 210 by 297 mm with "Blad x van y" at the foot of each page.
 //
 // Built of NLDD components: running text, the decision and the remedy in a
@@ -166,12 +168,21 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
             <nldd-text v-if="bericht.slot"><p>{{ bericht.slot }}</p></nldd-text>
             <nldd-text v-for="(a, i) in o.alineas" :key="i"><p>{{ a.tekst }}</p></nldd-text>
           </nldd-container>
+          <!-- A closing line under the signature: small, without a heading. -->
+          <nldd-text v-else-if="o.plek === 'slotregel'" class="brief-slotregel">
+            <p v-for="(a, i) in o.alineas" :key="i">{{ a.tekst }}</p>
+          </nldd-text>
           <component :is="o.nldd === 'nldd-box' ? 'nldd-box' : 'nldd-container'" v-else :background="o.nldd === 'nldd-box' ? 'tinted' : undefined">
             <nldd-container :padding="o.nldd === 'nldd-box' ? '16' : undefined" gap="8">
               <nldd-title v-if="o.titel" heading-level="5" size="display-6" :text="o.titel" :supporting-text="o.vereist_door"></nldd-title>
               <template v-for="(a, i) in o.alineas" :key="i">
                 <nldd-title v-if="a.kop && (i > 0 || a.kop !== o.titel)" heading-level="6" size="display-6" :text="a.kop"></nldd-title>
-                <nldd-rich-text><p>{{ a.tekst }}</p><ul v-if="a.punten.length"><li v-for="(p, j) in a.punten" :key="j">{{ p }}</li></ul></nldd-rich-text>
+                <nldd-rich-text
+                  ><p>{{ a.tekst }}</p
+                  ><component :is="a.punten_als ? 'ol' : 'ul'" v-if="a.punten.length" :class="a.punten_als ? `punten-${a.punten_als}` : undefined"
+                    ><li v-for="(p, j) in a.punten" :key="j">{{ p }}</li></component
+                  ></nldd-rich-text
+                >
               </template>
               <nldd-list v-if="o.opsomming.length" appearance="box-base" :accessible-label="o.titel || o.id">
                 <nldd-list-item v-for="(s, i) in o.opsomming" :key="i" size="sm">
@@ -265,6 +276,19 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
 }
 .brief-kenmerken dd {
   margin: 0 0 8px;
+}
+/* The points of a paragraph, lettered or numbered when the text layer or the spec says so (`punten_als`). */
+.punten-letters {
+  list-style-type: lower-alpha;
+}
+.punten-cijfers {
+  list-style-type: decimal;
+}
+.brief-slotregel {
+  font-size: 0.85em;
+}
+.brief-slotregel p {
+  margin: 0;
 }
 .brief-voet {
   display: flex;

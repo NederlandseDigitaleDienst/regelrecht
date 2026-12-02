@@ -54,6 +54,7 @@ export const PLEKKEN: Berichtplek[] = [
   'mededeling',
   'ondertekening',
   'rechtsmiddelen',
+  'slotregel',
   'bijlage',
 ];
 
@@ -69,6 +70,7 @@ const KOPPEN: Record<Berichtplek, string> = {
   mededeling: '',
   ondertekening: '',
   rechtsmiddelen: 'Bent u het niet eens met dit besluit?',
+  slotregel: '',
   bijlage: 'Bijlage',
 };
 
@@ -103,6 +105,8 @@ export interface Berichtalinea {
   kop?: string;
   tekst: string;
   punten: string[];
+  /** How the points are marked: letters or numbers; bullets without it. */
+  punten_als?: 'letters' | 'cijfers';
 }
 
 /** A field and its value. */
@@ -135,6 +139,8 @@ export interface Bijlagerij {
 /** A group of rows of an annex, such as the rows under one register, with their sum. */
 export interface Bijlagegroep {
   titel?: string;
+  /** The heading of the block in lines, when the spec gives it so (`groepkop`); else `titel` is the one line. */
+  kop?: string[];
   rijen: Bijlagerij[];
   /** The sum of the amounts of the rows, with its label. */
   subtotaal: { label: string; waarde: string; bedrag: number } | null;
@@ -373,9 +379,29 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
   for (const m of spec?.meldingen ?? []) if (m.startsWith(`${soort.id}:`)) meld({ soort: 'spec', tekst: m });
   if (soort.sjabloon && !sjabloon) meld({ soort: 'spec', tekst: `Het sjabloon '${soort.sjabloon}' staat niet in de tekstlaag.` });
 
+  /**
+   * The record of the fact `feit` (`<regulation>#<article>#<fact>`) a key may read (`Sleutelbron.feit`): one the
+   * cell of this record wrote itself, about the same submission (it links to this record or to a record this one
+   * answers, by the links a message already follows), and not after this record. Of several, the last counts.
+   */
+  const feitVan = (feit: string): Gram | undefined => {
+    const dossier = new Set([gram.id, ...eerder.map((g) => g.id)]);
+    return grammen
+      .filter(
+        (g) =>
+          g.id !== gram.id &&
+          !!g.fact &&
+          `${g.basis}#${g.fact}` === feit &&
+          g.recording_actor === gram.recording_actor &&
+          g.recorded_on <= gram.recorded_on &&
+          voorgangers(g, grammen).some((v) => dossier.has(v.id)),
+      )
+      .reduce<Gram | undefined>((laatste, g) => (laatste && laatste.recorded_on > g.recorded_on ? laatste : g), undefined);
+  };
   /** The raw value of a source. */
   const ruw = (bron: Sleutelbron): unknown => {
     if (bron.uitkomst) return gram.outputs?.[bron.uitkomst];
+    if (bron.feit) return bron.veld ? feitVan(bron.feit)?.fields?.[bron.veld] : undefined;
     if (bron.veld) {
       const waar = bron.eigen ? [gram.fields, gram.findings] : [gram.fields, gram.findings, ...eerder.map((g) => g.fields)];
       return waar.map((x) => x?.[bron.veld!]).find(zegtIets);
@@ -438,22 +464,23 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
   };
   const bronNaam = (bron: Sleutelbron): string =>
     bron.uitkomst ?? bron.veld ?? bron.keten ?? bron.indiening ?? bron.label ?? bron.zin ?? '';
-  /** A key in a text: its value in words, or a visible gap and a violation. */
-  const vul = (tekst: string, waar: string): string =>
-    tekst.replace(/\{([A-Za-z0-9_]+)\}/g, (_, naam: string) => {
-      const bron = soort.sleutels?.[naam];
-      if (!bron) {
-        meld({ soort: 'sleutel_zonder_bron', tekst: `${waar} noemt {${naam}}, maar de berichtenspec zegt niet waar die vandaan komt.` });
-        return `[${naam}: geen bron]`;
-      }
-      const v = sleutelRuw(naam);
-      if (!zegtIets(v)) {
-        if (bron.zin) return '';
-        meld({ soort: 'sleutel_zonder_waarde', tekst: `${waar} noemt {${naam}}, maar het stuk geeft geen waarde.` });
-        return `[${naam} ontbreekt]`;
-      }
-      return bron.zin || bron.afzender || bron.label ? String(v) : inWoorden(bronNaam(bron), v, bron.vorm);
-    });
+  /** The key `naam` as `waar` names it: its value in words, or a visible gap and a violation. */
+  const sleutelTekst = (naam: string, waar: string): string => {
+    const bron = soort.sleutels?.[naam];
+    if (!bron) {
+      meld({ soort: 'sleutel_zonder_bron', tekst: `${waar} noemt {${naam}}, maar de berichtenspec zegt niet waar die vandaan komt.` });
+      return `[${naam}: geen bron]`;
+    }
+    const v = sleutelRuw(naam);
+    if (!zegtIets(v)) {
+      if (bron.zin) return '';
+      meld({ soort: 'sleutel_zonder_waarde', tekst: `${waar} noemt {${naam}}, maar het stuk geeft geen waarde.` });
+      return `[${naam} ontbreekt]`;
+    }
+    return bron.zin || bron.afzender || bron.label ? String(v) : inWoorden(bronNaam(bron), v, bron.vorm);
+  };
+  /** The keys in a text, each filled ([`sleutelTekst`]). */
+  const vul = (tekst: string, waar: string): string => tekst.replace(/\{([A-Za-z0-9_]+)\}/g, (_, naam: string) => sleutelTekst(naam, waar));
   /** A sentence of the text layer: empty when one of its keys has no value. */
   const zin = (id: string): string | undefined => {
     const tekst = laag?.zinnen?.[id];
@@ -476,8 +503,23 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
 
   const alineas = sjabloon?.alineas ?? [];
   const alineaNaam = (a: Alinea, i: number) => (a.kop ? `De alinea '${a.kop}'` : `Alinea ${i + 1}`);
+  /**
+   * The heading a paragraph shows: another one under a condition, from the paragraph itself (`kop_bij`) or from
+   * the field the spec names (`kop_uit`), else its own. A part still takes the paragraph by its own heading.
+   */
+  const kopVan = (a: Alinea, waar: string): string | undefined => {
+    for (const [als, kop] of Object.entries(a.kop_bij ?? {})) if (geldt(als, `${waar} (kop_bij)`)) return kop;
+    for (const [als, veld] of Object.entries(soort.kop_uit ?? {})) {
+      const kop = (a as unknown as Record<string, unknown>)[veld];
+      if (typeof kop === 'string' && geldt(als, `${waar} (kop_uit)`)) return kop;
+    }
+    return a.kop;
+  };
   const besluit = b.rol === 'besluit';
-  const delen = PLEKKEN.flatMap((plek) => soort.delen.filter((d) => d.plek === plek));
+  // The parts in the order of their places: that of a message, or the one the kind of message gives (`volgorde`).
+  // A place it leaves out keeps its turn after those it names, so no part is lost.
+  const orde = soort.volgorde ? [...soort.volgorde, ...PLEKKEN.filter((p) => !soort.volgorde!.includes(p))] : PLEKKEN;
+  const delen = orde.flatMap((plek) => soort.delen.filter((d) => d.plek === plek));
 
   const kopdeel = delen.find((d) => d.plek === 'kop');
   const geadresseerde = (kopdeel?.bron?.regels ?? ['naam_aanvrager', 'adres_aanvrager', 'naam_indiener', 'adres_indiener'])
@@ -491,7 +533,13 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
       const gekozen = (bron.tekst ?? []).some((t) => (typeof t === 'number' ? t === i : t === (a.kop ?? '')));
       if (!gekozen || !geldt(a.als, alineaNaam(a, i))) return;
       const waar = alineaNaam(a, i);
-      tekst.push({ kop: a.kop, tekst: vul(a.tekst ?? '', waar), punten: (a.punten ?? []).map((p) => vul(p, waar)) });
+      const vorm = a.punten_als ?? d.punten_als;
+      tekst.push({
+        kop: kopVan(a, waar),
+        tekst: vul(a.tekst ?? '', waar),
+        punten: (a.punten ?? []).map((p) => vul(p, waar)),
+        ...(vorm === 'letters' || vorm === 'cijfers' ? { punten_als: vorm } : {}),
+      });
     });
     const regels: Berichtregel[] = (bron.regels ?? []).flatMap((n) => {
       const v = [ruw({ veld: n }), gram.outputs?.[n], b.uitkomsten?.[n]].find(zegtIets);
@@ -534,10 +582,18 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
         return t ?? `[${k}]`;
       };
       const getal = (n: number) => new Intl.NumberFormat('nl-NL').format(n);
-      /** A label with the fields of `rij` in braces; undefined when one of them has no value. */
-      const vulRij = (k: string, rij: Record<string, unknown>): string | undefined => {
+      /**
+       * A label with the fields of `rij` in braces; undefined when one of them has no value. A name the row has
+       * no field for is read as a key of the kind of message, when it has that key: so the heading of a block can
+       * name what the record holds once, not per row. Such a key without a value is a visible gap, as elsewhere.
+       * `vast` gives names a text of its own, such as `{groep}` in the line of a sum; with `altijd` the text
+       * stands with a field left empty.
+       */
+      const vulRij = (k: string, rij: Record<string, unknown>, vast: Record<string, string> = {}, altijd = false): string | undefined => {
         let leeg = false;
         const t = label(k).replace(/\{([A-Za-z0-9_]+)\}/g, (_, v: string) => {
+          if (v in vast) return vast[v]!;
+          if (!(v in rij) && soort.sleutels?.[v]) return sleutelTekst(v, `De bijlage (de tekst '${k}')`);
           const w = rij[v];
           if (!zegtIets(w)) {
             leeg = true;
@@ -546,7 +602,7 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
           if (typeof w === 'number') return (bb.bedragen ?? []).includes(v) ? euro(w) : getal(w);
           return String(w).replace(/_/g, ' ');
         });
-        return leeg ? undefined : t;
+        return leeg && !altijd ? undefined : t;
       };
       /** The rows: the value of a key that is a list of rows, or rows the spec builds from keys (`velden`, under `als`). */
       let waarde: unknown;
@@ -570,12 +626,19 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
       } else if (waarde.length) {
         const rijen = waarde as Record<string, unknown>[];
         const groepen: Bijlagegroep[] = [];
+        // A block per value of the field `groep`. Its heading is the text `groep`, or the lines of `groepkop`; each
+        // is filled as a cell from the first row of the block, and so is the line of its sum (`samen`).
+        const blokken = new Map<unknown, { groep: Bijlagegroep; eerste: Record<string, unknown> }>();
+        const inRegels = bb.groep && bb.groepkop?.length ? bb.groepkop : undefined;
         for (const r of rijen) {
-          const titel = bb.groep ? vulRij('groep', r) : undefined;
-          let g = groepen.find((x) => x.titel === titel);
+          const kop = inRegels?.map((k) => vulRij(k, r)).filter((x): x is string => x !== undefined);
+          const titel = !bb.groep ? undefined : kop && labels.groep === undefined ? kop[0] : vulRij('groep', r);
+          const sleutel = inRegels ? String(r[bb.groep!] ?? '') : titel;
+          let g = blokken.get(sleutel)?.groep;
           if (!g) {
-            g = { titel, rijen: [], subtotaal: null };
+            g = { titel, ...(kop ? { kop } : {}), rijen: [], subtotaal: null };
             groepen.push(g);
+            blokken.set(sleutel, { groep: g, eerste: r });
           }
           const bedrag = bb.bedrag && typeof r[bb.bedrag] === 'number' ? (r[bb.bedrag] as number) : null;
           g.rijen.push({
@@ -596,7 +659,9 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
           for (const g of groepen) {
             if (bb.groep && labels.samen !== undefined) {
               const t = som(g.rijen);
-              g.subtotaal = { label: label('samen').replace('{groep}', g.titel ?? ''), waarde: euro(t), bedrag: t };
+              // The line of the sum, filled as a cell from the first row of the block; `{groep}` is its heading.
+              const eerste = [...blokken.values()].find((x) => x.groep === g)?.eerste ?? {};
+              g.subtotaal = { label: vulRij('samen', eerste, { groep: g.titel ?? '' }, true) ?? '', waarde: euro(t), bedrag: t };
             }
           }
           const sommen = groepen.reduce((a, g) => a + (g.subtotaal?.bedrag ?? som(g.rijen)), 0);
@@ -630,8 +695,11 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
     return {
       id: d.id,
       plek: d.plek,
-      titel: d.titel ?? tekst[0]?.kop ?? KOPPEN[d.plek],
-      nldd: d.nldd ?? (d.plek === 'dictum' || d.plek === 'rechtsmiddelen' ? 'nldd-box' : bron.tabel ? 'nldd-table' : 'nldd-rich-text'),
+      // A closing line has no heading: the heading of its paragraph only names it for the part.
+      titel: d.titel ?? (d.plek === 'slotregel' ? '' : (tekst[0]?.kop ?? KOPPEN[d.plek])),
+      nldd:
+        d.nldd ??
+        (d.plek === 'dictum' || d.plek === 'rechtsmiddelen' ? 'nldd-box' : d.plek === 'slotregel' ? 'nldd-text' : bron.tabel ? 'nldd-table' : 'nldd-rich-text'),
       alineas: [...tekst, ...eigen],
       regels,
       opsomming,

@@ -471,6 +471,7 @@ export type Berichtplek =
   | 'mededeling'
   | 'ondertekening'
   | 'rechtsmiddelen'
+  | 'slotregel'
   | 'bijlage';
 
 /**
@@ -480,6 +481,11 @@ export type Berichtplek =
 export interface Sleutelbron {
   uitkomst?: string;
   veld?: string;
+  /**
+   * `<regulation>#<article>#<fact>`: `veld` is then read from the record of that fact which the same cell wrote
+   * about the same submission, not from the record of the message.
+   */
+  feit?: string;
   keten?: string;
   indiening?: string;
   record?: 'recorded_on' | 'id' | 'kenmerk';
@@ -515,7 +521,12 @@ export interface Berichtdeel {
   als?: string;
   nldd?: string;
   titel?: string;
+  /** How the points of its paragraphs are marked, where a paragraph does not say so itself. */
+  punten_als?: Puntvorm;
 }
+
+/** How the points of a paragraph are marked (`berichten::PUNTEN`); bullets without it. */
+export type Puntvorm = 'bolletjes' | 'letters' | 'cijfers';
 
 /** A column of an annex: its heading and its cell, as label keys of the text layer (`bijlagen`). */
 export interface Bijlagekolom {
@@ -539,6 +550,8 @@ export interface Bijlagebron {
   /** A key whose value is a list of rows, or rows the spec builds from keys: per row field a key, under `als`. */
   rijen: string | { als?: string; velden: Record<string, string> }[];
   groep?: string;
+  /** The heading of a block in lines: per line a label, filled as a cell from the first row of the block. */
+  groepkop?: string[];
   /** The field of a row that is its amount; without it the annex has no sums. */
   bedrag?: string;
   /** The fields of a row that are amounts in eurocent. */
@@ -573,6 +586,13 @@ export interface Berichtsoort {
   };
   sjabloon?: string;
   sleutels?: Record<string, Sleutelbron>;
+  /**
+   * Per condition (a key) the field of a paragraph that holds its heading when the condition holds, for a text
+   * layer that carries a second heading under a field of its own.
+   */
+  kop_uit?: Record<string, string>;
+  /** The order of its places, where it is not that of a message (`berichten::PLEKKEN`). */
+  volgorde?: Berichtplek[];
   delen: Berichtdeel[];
   invarianten?: Berichtinvariant[];
   status?: { bekendgemaakt: Sleutelbron };
@@ -583,10 +603,14 @@ export type Kanaalcode = 'email' | 'portaal' | 'papier';
 
 /** One paragraph of a template of the text layer. */
 export interface Alinea {
+  /** The heading: also the name a part takes the paragraph by (`bron.tekst`). */
   kop?: string;
+  /** Per condition (a key) the heading shown in place of `kop` when it holds; the first by name counts. */
+  kop_bij?: Record<string, string>;
   tekst?: string;
   als?: string;
   punten?: string[];
+  punten_als?: Puntvorm;
 }
 
 /** A template of the text layer: the texts of one message. */

@@ -238,6 +238,144 @@ describe('a record as a message', () => {
     expect(rechtsmiddelenVan({ ...g, outputs: { termijn_einddatum: '2026-12-01' } }, vormen, namen).termijn).toEqual({ einde: '2026-12-01' });
   });
 
+  it('shows a paragraph under another heading when a condition holds, and its points lettered or numbered', () => {
+    /** The spec with the paragraph 'Motivering' changed, and the kind of message with `extra`. */
+    const met = (alinea: Record<string, unknown>, extra: Partial<Berichtsoort> = {}) => {
+      const s: Berichtsoort = { ...soort, ...extra };
+      const sjabloon = spec.tekstlaag!.sjablonen![0]!;
+      const alineas = sjabloon.alineas!.map((a) => (a.kop === 'Motivering' && !a.als ? { ...a, ...alinea } : a));
+      const eigen: Berichtenspec = { berichtsoorten: [s], tekstlaag: { ...spec.tekstlaag, sjablonen: [{ ...sjabloon, alineas }] } };
+      return (g: Gram) => ({ s, eigen, b: maakBericht(s, { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente', celNaam: namen }, eigen) });
+    };
+    const toe = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01' });
+    const af = besluit({ toegekend: false, bedrag: 0 });
+    const motivering = (b: ReturnType<typeof maakBericht>) => b.onderdelen.find((o) => o.id === 'motivering')!;
+    // In the text layer: `kop_bij` per condition. The part still takes the paragraph by its own heading.
+    const bij = met({ kop_bij: { afwijzing: 'Waarom wij afwijzen' }, punten: ['voorwaarde een', 'voorwaarde twee voor {jaar}'], punten_als: 'letters' });
+    expect(motivering(bij(toe).b).titel).toBe('Motivering');
+    expect(motivering(bij(af).b).titel).toBe('Waarom wij afwijzen');
+    expect(motivering(bij(af).b).alineas[0]).toEqual({
+      kop: 'Waarom wij afwijzen',
+      tekst: 'U voldoet aan de voorwaarden.',
+      punten: ['voorwaarde een', 'voorwaarde twee voor 2027'],
+      punten_als: 'letters',
+    });
+    expect(bij(af).b.schendingen).toEqual([]);
+    // In the spec: the field of the paragraph that holds the heading under a condition, and the marking per part.
+    const uit = met(
+      { kop_kort: 'Kort gezegd', punten: ['een', 'twee'] },
+      { kop_uit: { afwijzing: 'kop_kort' }, delen: soort.delen.map((d) => (d.id === 'motivering' ? { ...d, punten_als: 'cijfers' as const } : d)) },
+    );
+    expect(motivering(uit(toe).b).alineas[0]!.kop).toBe('Motivering');
+    expect(motivering(uit(af).b).alineas[0]).toMatchObject({ kop: 'Kort gezegd', punten_als: 'cijfers' });
+    // Without either, a paragraph shows its own heading and bullets, as before.
+    expect(motivering(maak(af, keten(0, 0))).alineas[0]).toEqual({ kop: 'Motivering', tekst: 'U voldoet aan de voorwaarden.', punten: [] });
+    // Shown: an ordered list with letters, or one with numbers; bullets otherwise.
+    const toon = (x: ReturnType<ReturnType<typeof met>>, g: Gram) =>
+      mount(Bericht, { props: { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente', spec: x.eigen } });
+    expect(toon(bij(toe), toe).find('ol.punten-letters').findAll('li').map((l) => l.text())).toEqual(['voorwaarde een', 'voorwaarde twee voor 2027']);
+    expect(toon(uit(toe), toe).find('ol.punten-cijfers').findAll('li')).toHaveLength(2);
+    const bol = met({ punten: ['een', 'twee'] });
+    const m = toon(bol(toe), toe);
+    expect(m.find('ol').exists()).toBe(false);
+    expect(m.find('ul').findAll('li')).toHaveLength(2);
+    // A condition of a heading the spec gives no source is a violation, not a silent no.
+    const zonder = met({ kop_bij: { soms: 'Soms' } });
+    expect(zonder(toe).b.schendingen.map((s) => s.soort)).toEqual(['sleutel_zonder_bron']);
+  });
+
+  it('orders its places as the kind of message says, with a closing line under the signature', () => {
+    const g = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01', klaargezet_op: '2026-10-21' });
+    const sjabloon = spec.tekstlaag!.sjablonen![0]!;
+    const laag = { ...spec.tekstlaag, sjablonen: [{ ...sjabloon, alineas: [...sjabloon.alineas!, { kop: 'Stand', tekst: 'Vastgesteld op {aanvraagdag} · klaargezet op {klaardag}' }] }] };
+    const met = (extra: Partial<Berichtsoort>) => {
+      const s: Berichtsoort = {
+        ...soort,
+        sleutels: { ...soort.sleutels, klaardag: { uitkomst: 'klaargezet_op', vorm: 'datum' } },
+        // Named out of order on purpose: the place gives the order, not the list.
+        delen: [{ id: 'stand', plek: 'slotregel', bron: { tekst: ['Stand'] } }, ...soort.delen],
+        ...extra,
+      };
+      const eigen: Berichtenspec = { berichtsoorten: [s], tekstlaag: laag };
+      const bronnen = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente', celNaam: namen };
+      return { b: maakBericht(s, bronnen, eigen), m: () => mount(Bericht, { props: { ...bronnen, spec: eigen } }) };
+    };
+    // The order of a message: the remedy after the signature, the closing line after both.
+    const gewoon = met({});
+    expect(gewoon.b.schendingen).toEqual([]);
+    expect(gewoon.b.onderdelen.map((o) => o.plek)).toEqual(['inleiding', 'dictum', 'grondslag', 'motivering', 'specificatie', 'ondertekening', 'rechtsmiddelen', 'slotregel']);
+    // An order of its own: the remedy before the signature, the closing line last.
+    const eigen = met({ volgorde: ['kop', 'inleiding', 'dictum', 'grondslag', 'motivering', 'specificatie', 'rechtsmiddelen', 'ondertekening', 'slotregel'] });
+    expect(eigen.b.schendingen).toEqual([]);
+    expect(eigen.b.onderdelen.map((o) => o.plek)).toEqual(['inleiding', 'dictum', 'grondslag', 'motivering', 'specificatie', 'rechtsmiddelen', 'ondertekening', 'slotregel']);
+    const stand = eigen.b.onderdelen.at(-1)!;
+    expect(stand).toMatchObject({ titel: '', nldd: 'nldd-text', alineas: [{ tekst: 'Vastgesteld op 20 oktober 2026 · klaargezet op 21 oktober 2026' }] });
+    // Shown: the closing line as text without a heading, after the signature.
+    const m = eigen.m();
+    expect(m.find('.brief-slotregel').text()).toBe('Vastgesteld op 20 oktober 2026 · klaargezet op 21 oktober 2026');
+    const tekst = m.text();
+    expect(tekst.indexOf('U kunt bezwaar maken')).toBeLessThan(tekst.indexOf('Met vriendelijke groet,'));
+    expect(tekst.indexOf('Met vriendelijke groet,')).toBeLessThan(tekst.indexOf('Vastgesteld op'));
+    const m2 = gewoon.m().text();
+    expect(m2.indexOf('Met vriendelijke groet,')).toBeLessThan(m2.indexOf('U kunt bezwaar maken'));
+    // An order that leaves a place out loses no part: the place keeps its turn after those named.
+    const half = met({ volgorde: ['rechtsmiddelen', 'ondertekening'] });
+    expect(half.b.onderdelen.map((o) => o.plek)).toEqual(['rechtsmiddelen', 'ondertekening', 'inleiding', 'dictum', 'grondslag', 'motivering', 'specificatie', 'slotregel']);
+    // A key of the closing line without a value is a visible gap, as in any paragraph.
+    const leeg = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01' });
+    const s: Berichtsoort = { ...soort, sleutels: { ...soort.sleutels, klaardag: { uitkomst: 'klaargezet_op', vorm: 'datum' } }, delen: [...soort.delen, { id: 'stand', plek: 'slotregel', bron: { tekst: ['Stand'] } }] };
+    const zonder = maakBericht(s, { gram: leeg, rol: 'besluit', vormen, grammen: [aanvraag, leeg], waarom: keten(20000, 12272), afzender: 'gemeente' }, { berichtsoorten: [s], tekstlaag: laag });
+    expect(zonder.onderdelen.at(-1)!.alineas[0]!.tekst).toBe('Vastgesteld op 20 oktober 2026 · klaargezet op [klaardag ontbreekt]');
+    expect(zonder.schendingen.map((x) => x.soort)).toEqual(['sleutel_zonder_waarde']);
+  });
+
+  it('reads a field of a fact the same cell recorded about the same submission, and of no other record', () => {
+    const FEIT = 'voorbeeldwet#9#aanvulling_gevraagd';
+    const feit = (id: string, extra: Partial<Gram> = {}, velden: Record<string, unknown> = {}): Gram => ({
+      id,
+      kind: 'EXECUTOGRAM',
+      basis: 'voorbeeldwet#9',
+      fact: 'aanvulling_gevraagd',
+      fields: { aanvraag: 'a1', gevraagd: `gevraagd in ${id}`, ...velden },
+      recorded_on: '2026-10-15',
+      recording_actor: 'gemeente',
+      ...extra,
+    });
+    const s: Berichtsoort = {
+      ...soort,
+      sleutels: { ...soort.sleutels, toelichting: { feit: FEIT, veld: 'gevraagd', vorm: 'tekst' }, gevraagd: { feit: FEIT, veld: 'gevraagd', gevuld: true } },
+    };
+    const g = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01' });
+    const lees = (...andere: Gram[]) => {
+      const b = maakBericht(s, { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, ...andere, g], waarom: keten(20000, 12272), afzender: 'gemeente', celNaam: namen }, { ...spec, berichtsoorten: [s] });
+      expect(b.schendingen).toEqual([]);
+      // The paragraph 'Motivering' under `als: toelichting` is the text of the key, when it has a value.
+      return b.onderdelen.find((o) => o.id === 'motivering')!.alineas.map((a) => a.tekst)[1];
+    };
+    // The fact about the application the decision answers.
+    expect(lees(feit('f1'))).toBe('gevraagd in f1');
+    // Of two, the last one; one recorded after the decision does not count.
+    expect(lees(feit('f1'), feit('f2', { recorded_on: '2026-10-18' }))).toBe('gevraagd in f2');
+    expect(lees(feit('f2', { recorded_on: '2026-10-18' }), feit('f1'))).toBe('gevraagd in f2');
+    expect(lees(feit('f1'), feit('f3', { recorded_on: '2026-10-21' }))).toBe('gevraagd in f1');
+    // Not a record of another cell, of another fact, or about another submission; nor one that links to nothing.
+    expect(lees(feit('f1', { recording_actor: 'rechtbank' }))).toBeUndefined();
+    expect(lees(feit('f1', { fact: 'iets_anders' }))).toBeUndefined();
+    const ander: Gram = { ...aanvraag, id: 'a2' };
+    expect(lees(ander, feit('f1', {}, { aanvraag: 'a2' }))).toBeUndefined();
+    expect(lees(feit('f1', {}, { aanvraag: undefined }))).toBeUndefined();
+    // A fact about the decision itself is about the same submission too.
+    expect(lees(feit('f1', { refers_to: g.id, recorded_on: '2026-10-20' }, { aanvraag: undefined }))).toBe('gevraagd in f1');
+    // With a test it is a condition; in a text without a value it is a visible gap.
+    const b = maakBericht(
+      { ...s, sleutels: { ...s.sleutels, jaar: { feit: FEIT, veld: 'gevraagd' } } },
+      { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente' },
+      spec,
+    );
+    expect(b.onderwerp).toBe('Toelage [jaar ontbreekt] toegekend');
+    expect(b.schendingen.map((x) => x.soort)).toEqual(['sleutel_zonder_waarde']);
+  });
+
   it('shows the employee the concept with its violations, and the citizen a notice', () => {
     const g = besluit({ toegekend: true, bedrag: 0 });
     const props = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente', spec };
@@ -335,6 +473,67 @@ describe('a message as a letter, with an annex', () => {
     expect(nul.schendingen.map((s) => t(s.tekst))).toContain('Het bedrag in het besluit (€ 0,00) is niet het totaal van de specificatie (€ 3.967,00).');
     const scheef = bouw(besluit({ toegekend: true, bedrag: 400000, regels, modeltotaal: 400000 }));
     expect(scheef.schendingen.map((s) => t(s.tekst))).toContain('De regels van de bijlage tellen op tot € 3.967,00, maar het totaal is € 4.000,00.');
+  });
+
+  /** The message of `x` with the texts of the annex changed, and further keys on the kind of message. */
+  const metTeksten = (teksten: Record<string, string>, x: Gram = g(396700), bron: Partial<NonNullable<NonNullable<Berichtsoort['delen'][number]['bron']>['bijlage']>> = {}) => {
+    const eigen: Berichtsoort = {
+      ...metBijlage,
+      delen: metBijlage.delen.map((d) => (d.bron?.bijlage ? { ...d, bron: { bijlage: { ...d.bron.bijlage, ...bron } } } : d)),
+    };
+    const eigenSpec: Berichtenspec = { berichtsoorten: [eigen], tekstlaag: { ...laag, bijlagen: { per_post: { ...laag.bijlagen.per_post, ...teksten } } } };
+    return maakBericht(eigen, { gram: x, rol: 'besluit', vormen, grammen: [aanvraag, x], waarom: keten(1, 1), afzender: 'gemeente', celNaam: namen }, eigenSpec);
+  };
+
+  it('lets a text of an annex name a key of the kind of message beside the fields of a row', () => {
+    const b = metTeksten({ groep: '{soort} in {jaar}', samen: 'Samen voor {groep}, aangevraagd op {aanvraagdag}' });
+    expect(b.schendingen).toEqual([]);
+    const bijlage = b.onderdelen.find((o) => o.id === 'berekening')!.bijlage!;
+    expect(bijlage.groepen.map((x) => x.titel)).toEqual(['Wonen in 2027', 'Wonen en reizen in 2027']);
+    expect(bijlage.groepen[0]!.subtotaal?.label).toBe('Samen voor Wonen in 2027, aangevraagd op 20 oktober 2026');
+    // A field of the row comes first: `{bedrag}` in a cell is the amount of the row, not the key of that name.
+    expect(t(bijlage.groepen[0]!.rijen[0]!.cellen[2]!.tekst)).toBe('€ 1.974,00');
+    // A key without a value is a visible gap and a violation, as in a paragraph.
+    const gat = metTeksten({ groep: '{soort}: {toelichting}' });
+    expect(gat.onderdelen.find((o) => o.id === 'berekening')!.bijlage!.groepen[0]!.titel).toBe('Wonen: [toelichting ontbreekt]');
+    expect(gat.schendingen.map((s) => s.soort)).toEqual(['sleutel_zonder_waarde']);
+    expect(gat.schendingen[0]!.tekst).toContain("De bijlage (de tekst 'groep') noemt {toelichting}");
+  });
+
+  it('gives a block a heading in lines, and fills the line of its sum as a cell', () => {
+    const b = metTeksten(
+      { kop_soort: 'Soort: {soort}', kop_jaar: 'Jaar: {jaar}', kop_plaats: 'Eerste plaats: {plaats}', samen: 'Samen voor {soort} ({groep})' },
+      g(396700),
+      { groepkop: ['kop_soort', 'kop_jaar', 'kop_plaats'] },
+    );
+    expect(b.schendingen).toEqual([]);
+    const bijlage = b.onderdelen.find((o) => o.id === 'berekening')!.bijlage!;
+    // A line is filled from the first row of the block and from the keys; the blocks are those of the field.
+    expect(bijlage.groepen.map((x) => x.kop)).toEqual([
+      ['Soort: Wonen', 'Jaar: 2027', 'Eerste plaats: Wilgendaal'],
+      ['Soort: Wonen en reizen', 'Jaar: 2027', 'Eerste plaats: Elders'],
+    ]);
+    expect(bijlage.groepen.map((x) => x.rijen.length)).toEqual([2, 1]);
+    // The text `groep` stays the name of the block in the line of the sum; other names are fields of its first row.
+    expect(bijlage.groepen.map((x) => x.subtotaal?.label)).toEqual(['Samen voor Wonen (Wonen)', 'Samen voor Wonen en reizen (Wonen en reizen)']);
+    // Shown: a row per line over the rows of the block.
+    const x = g(396700);
+    const eigen = { ...metBijlage, delen: metBijlage.delen.map((d) => (d.bron?.bijlage ? { ...d, bron: { bijlage: { ...d.bron.bijlage, groepkop: ['kop_soort', 'kop_jaar'] } } } : d)) };
+    const m = mount(Bericht, {
+      props: {
+        gram: x,
+        rol: 'besluit' as const,
+        vormen,
+        grammen: [aanvraag, x],
+        waarom: keten(1, 1),
+        afzender: 'gemeente',
+        spec: { berichtsoorten: [eigen], tekstlaag: { ...laag, bijlagen: { per_post: { ...laag.bijlagen.per_post, kop_soort: 'Soort: {soort}', kop_jaar: 'Jaar: {jaar}' } } } },
+      },
+    });
+    expect(m.findAll('.bijlage-blokkop nldd-text-cell').map((c) => c.attributes('text'))).toEqual(['Soort: Wonen', 'Jaar: 2027', 'Soort: Wonen en reizen', 'Jaar: 2027']);
+    // Without `groepkop` the heading is the one text `groep`, as before.
+    const een = mount(Bericht, { props: { gram: x, rol: 'besluit' as const, vormen, grammen: [aanvraag, x], waarom: keten(1, 1), afzender: 'gemeente', spec: metSpec } });
+    expect(een.findAll('.bijlage-blokkop nldd-text-cell').map((c) => c.attributes('text'))).toEqual(['Wonen', 'Wonen en reizen']);
   });
 
   it('prints as a letter: the band, the return address, the column of references, the stamp of a concept', () => {
