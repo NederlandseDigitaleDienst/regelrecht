@@ -358,10 +358,9 @@ function save() {
   };
   const p = person.value;
   if (p) {
-    // `/auth/status` returns the Keycloak subject as `sub` (there is no `id`
-    // field); it is the stable per-user identity, so a committed note records
-    // its author via creator.id = sub (creator.name is the display name).
-    note.creator = { id: p.sub, name: p.name };
+    // Only the display name: the annotation schema allows no `id` on the
+    // creator, and the commit that saves the note records who saved it.
+    note.creator = { name: p.name };
   }
   // Action status is optional; only attach a concrete open/resolved value.
   if (workflow.value !== 'none') {

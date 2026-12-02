@@ -243,11 +243,11 @@ pub async fn fetch_notes(
 ) -> Result<Vec<UserNote>, StatusCode> {
     validate_law_id(law_id)?;
 
-    let rows: Vec<NoteRow> = sqlx::query_as(&format!(
+    let rows: Vec<NoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {RETURNING} \
          FROM user_notes WHERE account_id = $1 AND law_id = $2 \
          ORDER BY created_at ASC LIMIT $3",
-    ))
+    )))
     .bind(account_id)
     .bind(law_id)
     .bind(MAX_NOTES_PER_LAW)
@@ -445,12 +445,12 @@ pub async fn insert_notes(
             }
         }
 
-        let row: Option<NoteRow> = sqlx::query_as(&format!(
+        let row: Option<NoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "INSERT INTO user_notes (account_id, law_id, motivation, body_value, body_format, selector) \
              SELECT $1, $2, $3, $4, $5, $6 \
              WHERE (SELECT COUNT(*) FROM user_notes WHERE account_id = $1 AND law_id = $2) < $7 \
              RETURNING {RETURNING}",
-        ))
+        )))
         .bind(account_id)
         .bind(law_id)
         .bind(&motivation)
@@ -528,13 +528,13 @@ pub async fn update(
     let selector_present = selector.is_some();
     let selector_value = selector.flatten();
 
-    let row: Option<NoteRow> = sqlx::query_as(&format!(
+    let row: Option<NoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE user_notes SET motivation = COALESCE($4, motivation), body_value = $5, \
          body_format = COALESCE($6, body_format), \
          selector = CASE WHEN $8 THEN $7 ELSE selector END \
          WHERE id = $1 AND account_id = $2 AND law_id = $3 \
          RETURNING {RETURNING}",
-    ))
+    )))
     .bind(note_id)
     .bind(account.id)
     .bind(&law_id)
