@@ -644,8 +644,11 @@ pub struct TableColumn {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub link: bool,
+    /// Whether a web address in the column is a link (`link: true`), or the
+    /// value itself links to the address another field of the row holds
+    /// (`link: {url: <field>}`, [`ColumnLink`]).
+    #[serde(default, skip_serializing_if = "ColumnLink::is_off")]
+    pub link: ColumnLink,
     /// For a column that holds a list of records: the keys of an item, each
     /// with its `label`, as a cell lists the items one under the other.
     /// Without it a cell lists the values alone, never a key's name.
@@ -655,6 +658,58 @@ pub struct TableColumn {
     /// ([`TableLookup`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lookup: Option<TableLookup>,
+}
+
+/// What `link` on a column says: yes or no, for a web address the column
+/// itself holds; or where the address is that its value links to.
+///
+/// ```yaml
+/// columns:
+///   - {name: bron, link: true}
+///   - {name: lijst, label: Lijst, link: {url: bron_url, title: bron_omschrijving}}
+/// ```
+///
+/// With `url` the value of the column is the text of the link, and the
+/// address is what the field `url` of the same row holds: a field of the
+/// fact of the rows, which need not be a column. `title` names the field
+/// that says what the address leads to. Only a table of the records of a
+/// fact has such a column. A screen links only an `http(s)` address.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(untagged)]
+pub enum ColumnLink {
+    Flag(bool),
+    To(LinkTo),
+}
+
+/// The fields of a row that hold the address a column links to and what
+/// that address leads to.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkTo {
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+impl Default for ColumnLink {
+    fn default() -> Self {
+        Self::Flag(false)
+    }
+}
+
+impl ColumnLink {
+    /// Whether the column says nothing of links.
+    pub fn is_off(&self) -> bool {
+        *self == Self::Flag(false)
+    }
+
+    /// Where the address is the value links to, if the column says so.
+    pub fn to(&self) -> Option<&LinkTo> {
+        match self {
+            Self::To(to) => Some(to),
+            Self::Flag(_) => None,
+        }
+    }
 }
 
 /// Where a row of a table comes from besides the record that holds it: the
@@ -2307,6 +2362,7 @@ fn tabellen(elements: &[Element]) -> Result<Vec<Tabel>, String> {
             ));
         }
         opzoeken::in_tabel(&naam, &table.columns, rows.fact.is_some())?;
+        koppelingen(&naam, &table.columns, rows.fact.is_some())?;
         if let Some(groep) = &table.group {
             groep.controleer(&naam, &table.columns)?;
         }
@@ -2328,6 +2384,37 @@ fn tabellen(elements: &[Element]) -> Result<Vec<Tabel>, String> {
         });
     }
     Ok(uit)
+}
+
+/// Check the columns of the table `naam` whose value links to an address in
+/// another field (`link: {url}`): only in a table of the records of a fact
+/// (`uit_feit`), on a column of the table itself, with a field named.
+fn koppelingen(naam: &str, kolommen: &[TableColumn], uit_feit: bool) -> Result<(), String> {
+    for k in kolommen {
+        if let Some(inner) = k.columns.iter().find(|c| c.link.to().is_some()) {
+            return Err(format!(
+                "the UI spec: the table '{naam}' links '{}', a key of an item of '{}', to a \
+                 field (`link.url`); only a column of the table itself does",
+                inner.name, k.name
+            ));
+        }
+        let Some(to) = k.link.to() else { continue };
+        if !uit_feit {
+            return Err(format!(
+                "the UI spec: the table '{naam}' links the column '{}' to a field of the row \
+                 (`link.url`), which only a table of the records of a `fact` does",
+                k.name
+            ));
+        }
+        if to.url.trim().is_empty() || to.title.as_deref().is_some_and(|t| t.trim().is_empty()) {
+            return Err(format!(
+                "the UI spec: the column '{}' of the table '{naam}' names an empty field under \
+                 `link`; name the field of the row that holds the address (`url`)",
+                k.name
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The tables an element without `table` implies ([`Tabel`]): per part it
@@ -3177,13 +3264,13 @@ mod tests {
     fn a_column_links_web_addresses_only_when_it_says_so() {
         let kolom: TableColumn =
             serde_yaml_ng::from_str("{name: bron, label: Bron, link: true}").unwrap();
-        assert!(kolom.link);
+        assert_eq!(kolom.link, ColumnLink::Flag(true));
         assert_eq!(
             serde_json::to_value(&kolom).unwrap(),
             serde_json::json!({ "name": "bron", "label": "Bron", "link": true })
         );
         let kolom: TableColumn = serde_yaml_ng::from_str("{name: bron}").unwrap();
-        assert!(!kolom.link);
+        assert!(kolom.link.is_off());
         // Without it the column leaves the key out, as before.
         assert_eq!(
             serde_json::to_value(&kolom).unwrap(),
@@ -3231,6 +3318,45 @@ elements:
     facts: ['telling#3#telling_ontvangen']
 "#;
 
+    #[test]
+    fn a_column_may_link_its_value_to_the_address_in_another_field_of_the_row() {
+        let tabel = |rows: &str, kolom: &str| {
+            format!("elements:\n  - {{id: T, table: {{rows: {rows}, columns: [{kolom}]}}}}\n")
+        };
+        const FEIT: &str = "{fact: 'regeling_x#4#koppeling_voorgesteld'}";
+        let s = lees(&tabel(
+            FEIT,
+            "{name: lijst, link: {url: bron_url, title: bron_omschrijving}}, {name: gebied, link: {url: bron_url}}",
+        ))
+        .unwrap();
+        let to = s.tabellen[0].kolommen[0].link.to().unwrap();
+        assert_eq!(to.url, "bron_url");
+        assert_eq!(to.title.as_deref(), Some("bron_omschrijving"));
+        // A screen gets it as the UI spec writes it.
+        let json = serde_json::to_value(&s.tabellen[0].kolommen).unwrap();
+        assert_eq!(
+            json[0]["link"],
+            serde_json::json!({"url": "bron_url", "title": "bron_omschrijving"})
+        );
+        assert_eq!(json[1]["link"], serde_json::json!({"url": "bron_url"}));
+        let refused = [
+            // No field, an empty one, an empty title, an unknown key, another value.
+            tabel(FEIT, "{name: lijst, link: {title: bron_omschrijving}}"),
+            tabel(FEIT, "{name: lijst, link: {url: ''}}"),
+            tabel(FEIT, "{name: lijst, link: {url: bron_url, title: ''}}"),
+            tabel(FEIT, "{name: lijst, link: {url: bron_url, target: nieuw}}"),
+            tabel(FEIT, "{name: lijst, link: bron_url}"),
+            // A table whose rows are no records of a fact, and a key of an item.
+            tabel("{field: lijsten}", "{name: lijst, link: {url: bron_url}}"),
+            tabel(
+                FEIT,
+                "{name: lijsten, columns: [{name: lijst, link: {url: bron_url}}]}",
+            ),
+        ];
+        for spec in refused {
+            assert!(lees(&spec).is_err(), "{spec}");
+        }
+    }
     #[test]
     fn a_table_of_a_fact_may_keep_to_the_records_of_the_submission() {
         let spec = lees(

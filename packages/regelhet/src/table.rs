@@ -58,6 +58,37 @@ pub struct Source {
     pub on: String,
 }
 
+/// Where the value of a column links to (`link: {url, title}` on the
+/// column): the web address a field of the row holds, and what it leads to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Link {
+    pub url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+/// Per column of `table` whose value links to an address in another field
+/// (`link.url`), that address as the row with `fields` holds it, with what
+/// `link.title` says of it. Only an `http(s)` address: anything else a
+/// field holds is no link on a screen, so the column stays text there.
+pub fn links(table: &Tabel, fields: &Map<String, Value>) -> BTreeMap<String, Link> {
+    let text = |field: &str| match fields.get(field) {
+        Some(Value::String(s)) if !s.trim().is_empty() => Some(s.trim().to_string()),
+        _ => None,
+    };
+    table
+        .kolommen
+        .iter()
+        .filter_map(|k| {
+            let to = k.link.to()?;
+            let url =
+                text(&to.url).filter(|u| u.starts_with("https://") || u.starts_with("http://"))?;
+            let title = to.title.as_deref().and_then(text);
+            Some((k.name.clone(), Link { url, title }))
+        })
+        .collect()
+}
+
 /// One row of a table, with where it comes from.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Row {
@@ -74,6 +105,10 @@ pub struct Row {
     /// comes from.
     #[serde(rename = "opgezocht", skip_serializing_if = "BTreeMap::is_empty")]
     pub looked_up: BTreeMap<String, Source>,
+    /// Per column whose value links to an address in another field of the
+    /// row (`link.url`): that address and what it leads to ([`links`]).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub links: BTreeMap<String, Link>,
     /// Set on a row that continues the record of the row above it: a
     /// further item of its list (`each`), without the record's own values.
     #[serde(rename = "vervolg", skip_serializing_if = "std::ops::Not::not")]
@@ -386,6 +421,7 @@ pub fn table(spec: &Tabel, submission: &Gram, outcomes: &Value, chronicles: &[Ve
                 let mut values = values(spec, shown);
                 let looked_up = lookups.fill(whole, &mut values);
                 Row {
+                    links: links(spec, whole),
                     values,
                     sources: if first { sources.clone() } else { Vec::new() },
                     unmatched: if first { unmatched.clone() } else { Vec::new() },
@@ -445,6 +481,7 @@ pub fn table(spec: &Tabel, submission: &Gram, outcomes: &Value, chronicles: &[Ve
                         sources,
                         unmatched,
                         looked_up: BTreeMap::new(),
+                        links: BTreeMap::new(),
                         continues: false,
                     });
                 }
@@ -523,14 +560,14 @@ mod tests {
                 TableColumn {
                     name: "wijk".into(),
                     label: Some("Wijk".into()),
-                    link: false,
+                    link: Default::default(),
                     columns: Vec::new(),
                     lookup: None,
                 },
                 TableColumn {
                     name: "aantal".into(),
                     label: Some("Aantal".into()),
-                    link: false,
+                    link: Default::default(),
                     columns: Vec::new(),
                     lookup: None,
                 },
@@ -641,7 +678,7 @@ mod tests {
             .map(|n| TableColumn {
                 name: n.into(),
                 label: None,
-                link: false,
+                link: Default::default(),
                 columns: Vec::new(),
                 lookup: None,
             })
@@ -863,7 +900,7 @@ mod tests {
         TableColumn {
             name: name.into(),
             label: None,
-            link: false,
+            link: Default::default(),
             columns: Vec::new(),
             lookup,
         }

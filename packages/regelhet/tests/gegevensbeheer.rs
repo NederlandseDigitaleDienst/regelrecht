@@ -529,7 +529,7 @@ async fn a_lookup_the_law_does_not_hold_stops_the_server() {
 fn proposals(edit: &str) -> String {
     format!(
         "{{id: VOORSTELLEN, role: gegevensbeheerder, \
-         table: {{rows: {{fact: '{OTHER}'}}, columns: [{{name: bericht}}, {{name: inhoud}}]}}, \
+         table: {{rows: {{fact: '{OTHER}'}}, columns: [{{name: bericht, link: {{url: hash, title: berichtsoort}}}}, {{name: inhoud}}]}}, \
          edit: {{confirm_from: {{records: '{FACT}', \
            fields: {{bsn_aanvrager: bsn_aanvrager, aanvraag: bericht, ontbrekende_gegevens: inhoud}}, \
            document: {{url: hash, label: berichtsoort}}, label: Match, latest_per: [aanvraag]}}, \
@@ -618,6 +618,15 @@ async fn a_data_manager_confirms_a_proposal_and_the_record_names_where_it_comes_
     let row = &table["rijen"][0];
     assert_eq!(row["stuk"], first["id"]);
     assert_eq!(row["bevestigd"], Value::Null);
+    // The column that links to the document carries its address, from a field that is no column.
+    assert_eq!(
+        row["links"],
+        json!({"bericht": {"url": "https://voorbeeld.example/besluit-1", "title": "Besluit van 1 maart"}})
+    );
+    assert_eq!(
+        table["tabel"]["kolommen"][0]["link"],
+        json!({"url": "hash", "title": "berichtsoort"})
+    );
     assert_eq!(
         row["te_bevestigen"],
         json!({
@@ -685,6 +694,11 @@ async fn a_data_manager_confirms_a_proposal_and_the_record_names_where_it_comes_
         json!({"stuk": record["id"], "op": "2026-10-20", "door": "gb-1"})
     );
     assert!(row.get("te_bevestigen").is_none(), "{row}");
+    // Confirmed, the row still links to the document of its proposal.
+    assert_eq!(
+        row["links"]["bericht"]["url"],
+        json!("https://voorbeeld.example/besluit-1")
+    );
 
     // Not a second time, and without `change` not by hand either.
     let (status, answer) = manager.post(RECORD, confirming(&first)).await;
@@ -704,7 +718,8 @@ async fn beside_confirming_a_row_is_changed_and_added_where_the_ui_spec_says_so(
     let first = propose(&app, ANNA, "A-1", "geen webadres").await;
     let (_, data) = manager.get(ROUTE).await;
     assert_eq!(data["gegevens"][0]["beheer"].get("wijzigen"), None);
-    // What is no web address is no link.
+    // What is no web address is no link, in the panel and in the column.
+    assert!(data["gegevens"][0]["rijen"][0].get("links").is_none());
     let document = &data["gegevens"][0]["rijen"][0]["te_bevestigen"]["document"];
     assert_eq!(document["url"], Value::Null);
     assert_eq!(document["label"], json!("Besluit van 1 maart"));
@@ -777,4 +792,52 @@ async fn a_confirm_from_that_does_not_fit_the_law_stops_the_server() {
         .expect_err("the server does not start");
         assert!(e.to_string().contains(names), "{fields}: {e}");
     }
+}
+
+#[tokio::test]
+async fn a_column_that_links_to_a_field_the_row_does_not_hold_stops_the_server() {
+    for (link, names) in [
+        ("{url: bron_url}", "bron_url"),
+        ("{url: hash, title: omschrijving}", "omschrijving"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let element = format!(
+            "{{id: OVERZICHT, table: {{rows: {{fact: '{OTHER}'}}, columns: [{{name: bericht, link: {link}}}]}}}}"
+        );
+        let mut config = config(regelrecht_regelhet::config::Mode::Test);
+        config.manifest = case_with_element(dir.path(), &element);
+        let e = regelrecht_regelhet::app::build_with(
+            &config,
+            regelrecht_regelhet::login::Login::TestLogin,
+        )
+        .await
+        .expect_err("the server does not start");
+        assert!(e.to_string().contains(names), "{link}: {e}");
+    }
+    // A table beside a submission carries the address per row as well.
+    let dir = tempfile::tempdir().unwrap();
+    let element = format!(
+        "{{id: OVERZICHT, table: {{rows: {{fact: '{OTHER}'}}, columns: [{{name: bericht, link: {{url: hash}}}}]}}}}"
+    );
+    let app = server_on(&case_with_element(dir.path(), &element)).await;
+    propose(&app, ANNA, "A-1", "https://voorbeeld.example/besluit-1").await;
+    let aanvraag = anna_applies(&app).await;
+    let reader = employee(&app, "lezer-1", "regelhet-lezer").await;
+    let (status, tables) = reader
+        .get(&format!(
+            "/api/backoffice/tabellen/{}",
+            aanvraag["id"].as_str().unwrap()
+        ))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{tables}");
+    let table = tables["tabellen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["tabel"]["naam"] == json!("OVERZICHT"))
+        .expect("the table");
+    assert_eq!(
+        table["rijen"][0]["links"],
+        json!({"bericht": {"url": "https://voorbeeld.example/besluit-1"}})
+    );
 }

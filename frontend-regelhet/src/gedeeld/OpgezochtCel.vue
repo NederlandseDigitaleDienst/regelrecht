@@ -24,15 +24,22 @@ const props = withDefaults(
     link?: string;
     /** A block in a plain table cell, with where the value comes from on one line. */
     compact?: boolean;
+    /** Where the value itself leads: a web address of a document, which opens beside the screen (`link: {url}` on the column). */
+    naar?: { url: string; title?: string };
   }>(),
-  { bron: undefined, celNaam: (c: string) => c, link: undefined, compact: false },
+  { bron: undefined, celNaam: (c: string) => c, link: undefined, compact: false, naar: undefined },
 );
 const herkomst = computed(() => (props.bron ? opgezochtTekst(props.bron, props.celNaam) : ''));
 </script>
 
 <template>
   <div v-if="compact" class="opgezocht" data-opgezocht :data-stuk="bron?.stuk">
-    <nldd-text size="sm"><p>{{ tekst }}</p></nldd-text>
+    <nldd-text size="sm">
+      <p>
+        <nldd-link v-if="naar && tekst"><a :href="naar.url" target="_blank" rel="noopener noreferrer" :title="naar.title" data-kolomlink>{{ tekst }}</a></nldd-link>
+        <template v-else>{{ tekst }}</template>
+      </p>
+    </nldd-text>
     <div v-if="bron" class="opgezocht-herkomst" :title="herkomst">
       <nldd-text size="sm" color="secondary">
         <p>
@@ -44,7 +51,12 @@ const herkomst = computed(() => (props.bron ? opgezochtTekst(props.bron, props.c
   </div>
   <nldd-cell v-else data-opgezocht :data-stuk="bron?.stuk">
     <nldd-container gap="2">
-      <nldd-text size="sm"><p>{{ tekst }}</p></nldd-text>
+      <nldd-text size="sm">
+      <p>
+        <nldd-link v-if="naar && tekst"><a :href="naar.url" target="_blank" rel="noopener noreferrer" :title="naar.title" data-kolomlink>{{ tekst }}</a></nldd-link>
+        <template v-else>{{ tekst }}</template>
+      </p>
+    </nldd-text>
       <nldd-text v-if="bron" size="sm" color="secondary">
         <p>
           <nldd-link v-if="link"><a :href="link" title="Open deze vastlegging in de kroniek">{{ herkomst }}</a></nldd-link>

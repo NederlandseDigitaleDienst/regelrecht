@@ -1016,16 +1016,15 @@ impl Service {
             let today = clock.today().await?;
             managed_fields(&corpus, today)?;
         }
-        let looks_up = corpus
-            .ui_spec
-            .tabellen
-            .iter()
-            .any(|t| t.kolommen.iter().any(|k| k.lookup.is_some()))
-            || corpus
-                .ui_spec
-                .gegevensbeheer
+        let looks_up = corpus.ui_spec.tabellen.iter().any(|t| {
+            t.kolommen
                 .iter()
-                .any(|b| !b.afgeleid.is_empty());
+                .any(|k| k.lookup.is_some() || k.link.to().is_some())
+        }) || corpus
+            .ui_spec
+            .gegevensbeheer
+            .iter()
+            .any(|b| !b.afgeleid.is_empty());
         if looks_up {
             let today = clock.today().await?;
             let wrong = kern::opzoekingen_zonder_veld(&corpus, today)?;

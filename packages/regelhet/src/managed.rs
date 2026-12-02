@@ -58,6 +58,11 @@ pub struct Row {
     /// comes from.
     #[serde(rename = "opgezocht", skip_serializing_if = "BTreeMap::is_empty")]
     pub looked_up: BTreeMap<String, Source>,
+    /// Per column whose value links to an address in another field of the
+    /// row (`link.url`): that address and what it leads to. For a proposal,
+    /// confirmed or not, the address the proposal holds.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub links: BTreeMap<String, crate::table::Link>,
     /// In a table of proposals (`confirm_from`): the record of the fact kept
     /// that confirmed this row, or `null` while nobody did. Absent in any
     /// other table.
@@ -361,6 +366,7 @@ pub fn current(
                     .collect()
             };
             row.looked_up = lookups.fill(&shown, &mut row.values);
+            row.links = crate::table::links(table, &shown);
             row
         })
         .collect();
@@ -386,6 +392,7 @@ fn kept(spec: &Beheertabel, chronicle: &[Gram]) -> Vec<(Vec<Value>, Row)> {
             on: g.recorded_on.to_string(),
             earlier: 0,
             looked_up: BTreeMap::new(),
+            links: BTreeMap::new(),
             confirmed: None,
             to_confirm: None,
         };
@@ -444,6 +451,7 @@ fn proposed(
                     on: g.recorded_on.to_string(),
                     earlier: held.earlier,
                     looked_up: BTreeMap::new(),
+                    links: BTreeMap::new(),
                     confirmed: Some(Some(confirmed(held))),
                     to_confirm: None,
                 }
@@ -476,6 +484,7 @@ fn proposed(
                     on: g.recorded_on.to_string(),
                     earlier: 0,
                     looked_up: BTreeMap::new(),
+                    links: BTreeMap::new(),
                     confirmed: Some(None),
                     to_confirm: Some(ToConfirm {
                         fields: to_record,
@@ -558,7 +567,7 @@ mod tests {
                 .map(|c| TableColumn {
                     name: c.to_string(),
                     label: None,
-                    link: false,
+                    link: Default::default(),
                     columns: Vec::new(),
                     lookup: None,
                 })
@@ -825,6 +834,12 @@ mod tests {
         });
         let mut t = table(&["lijst", "lid", "bron_omschrijving"]);
         t.feit = Some(VOORSTEL.into());
+        t.kolommen[0].link = regelrecht_poc_chronolexografie::ui_spec::ColumnLink::To(
+            regelrecht_poc_chronolexografie::ui_spec::LinkTo {
+                url: "bron_url".into(),
+                title: Some("bron_omschrijving".into()),
+            },
+        );
         (s, t)
     }
 
@@ -861,6 +876,15 @@ mod tests {
             row["waarden"],
             json!({"lijst": "A", "lid": 1, "bron_omschrijving": "Besluit van 1 maart"})
         );
+        // The column that links to the document: the address of the proposal, with what it leads to.
+        assert_eq!(
+            row["links"],
+            json!({"lijst": {"url": "https://voorbeeld.example/besluit-1", "title": "Besluit van 1 maart"}})
+        );
+        assert!(
+            json!(m.rows[1]).get("links").is_none(),
+            "no web address, no link"
+        );
         // Only a web address is a link; anything else a proposal holds there is not.
         assert_eq!(
             json!(m.rows[1])["te_bevestigen"]["document"]["url"],
@@ -877,6 +901,11 @@ mod tests {
         let m = current(&s, &t, &own, &[], &by);
         let row = json!(m.rows[0]);
         assert_eq!(row["stuk"], "v1", "the row stays the proposal's");
+        // Confirmed, the row still links to the document its proposal names.
+        assert_eq!(
+            row["links"]["lijst"]["url"],
+            "https://voorbeeld.example/besluit-1"
+        );
         assert_eq!(
             row["bevestigd"],
             json!({"stuk": "k1", "op": "2026-03-02", "door": "gb-1"})
@@ -908,6 +937,8 @@ mod tests {
         assert_eq!(m.rows[0].earlier, 1);
         assert_eq!(json!(m.rows[0])["bevestigd"]["stuk"], "k2");
         assert_eq!(m.rows[2].record, "k3");
+        // A row kept without a proposal has no document to link to.
+        assert!(json!(m.rows[2]).get("links").is_none());
         assert_eq!(json!(m.rows[2])["bevestigd"]["stuk"], "k3");
         assert_eq!(m.rows[2].values["lid"], json!(3));
     }

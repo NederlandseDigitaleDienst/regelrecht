@@ -3,7 +3,7 @@
 import { hoofdletter, leesbaar } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from './datum';
 import { waardeTekst } from './keten';
-import type { Tabel, Tabelbron, Tabelkolom, Tabelrij } from './types';
+import type { Rijlink, Tabel, Tabelbron, Tabelkolom, Tabelrij } from './types';
 
 /**
  * A value as rows of a table, when it is a non-empty list of records; a row
@@ -143,3 +143,18 @@ export const ZOEKEN_VANAF = 8;
 /** Where a row comes from, in a line: `Telbureau · telling ontvangen · 2 februari 2026`. */
 export const bronTekst = (b: Tabelbron, celNaam: (cel: string) => string) =>
   `${celNaam(b.cel)} · ${watTekst(b.wat).toLowerCase()} · ${longDate(b.op)}`;
+
+/** Whether a web address the column `k` itself holds is a link (`link: true`). */
+export const metWebadressen = (k: Tabelkolom): boolean => k.link === true;
+
+/**
+ * Where the value of the column `k` leads for `rij`, where the column links
+ * its value to the address in another field of the row (`link: {url}`) and
+ * the row holds a web address there (`links` of the row, from the server).
+ * Only `http(s)`: anything else is no link, and the value stays text.
+ */
+export function kolomLink(rij: { links?: Record<string, Rijlink> }, k: Tabelkolom): Rijlink | undefined {
+  if (!k.link || k.link === true) return undefined;
+  const naar = rij.links?.[k.name];
+  return naar && /^https?:\/\//i.test(naar.url) ? naar : undefined;
+}

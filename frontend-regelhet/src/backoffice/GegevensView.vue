@@ -26,7 +26,7 @@ import { useRouter } from 'vue-router';
 import { foutTekst } from '../gedeeld/http';
 import { artikelLink, artikelNaam, heeftVerwijzing } from '../gedeeld/keten';
 import OpgezochtCel from '../gedeeld/OpgezochtCel.vue';
-import { celRegels, gezochteRijen, kolommen, kolomspoor, kolomTeksten, kop, tabelTitel, ZOEKEN_VANAF } from '../gedeeld/tabel';
+import { celRegels, gezochteRijen, kolomLink, kolommen, metWebadressen, kolomspoor, kolomTeksten, kop, tabelTitel, ZOEKEN_VANAF } from '../gedeeld/tabel';
 import TekstCel from '../gedeeld/TekstCel.vue';
 import type { Gegevensrij, Gegevenstabel } from '../gedeeld/types';
 import Verwezen from '../gedeeld/Verwezen.vue';
@@ -232,10 +232,11 @@ async function klaar(tekst: string) {
                     :bron="r.opgezocht?.[k.name]"
                     :cel-naam="celNaam"
                     :link="r.opgezocht?.[k.name] && stukLink(r.opgezocht[k.name]!)"
+                    :naar="kolomLink(r, k)"
                   />
                 </nldd-cell>
                 <!-- A web address is a link only in a column the UI spec marks `link: true`. -->
-                <TekstCel v-else size="sm" :text="celRegels(r.waarden[k.name], k).join(' · ')" :webadressen="k.link" />
+                <TekstCel v-else size="sm" :text="celRegels(r.waarden[k.name], k).join(' · ')" :webadressen="metWebadressen(k)" :naar="kolomLink(r, k)" />
               </template>
               <RijStatus v-if="voorstellen" :rij="r" :link="eigenLink" />
               <nldd-text-cell v-else size="sm" :text="rijRegel(r)"></nldd-text-cell>

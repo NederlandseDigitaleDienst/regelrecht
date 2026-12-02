@@ -1742,7 +1742,11 @@ pub fn opzoekingen_zonder_veld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Str
         let Some(feit) = t.feit.as_deref() else {
             continue;
         };
-        if !t.kolommen.iter().any(|k| k.lookup.is_some()) {
+        if !t
+            .kolommen
+            .iter()
+            .any(|k| k.lookup.is_some() || k.link.to().is_some())
+        {
             continue;
         }
         // What a row holds: the fields of its fact, and with `each` the
@@ -1759,6 +1763,21 @@ pub fn opzoekingen_zonder_veld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Str
             }
         });
         for k in &t.kolommen {
+            // A column that links to a field of the row (`link.url`): that
+            // field, and the one that says what it leads to, are fields of
+            // the row.
+            if let (Some(to), Some(rij)) = (k.link.to(), rij.as_ref()) {
+                let velden = [("url", Some(&to.url)), ("title", to.title.as_ref())];
+                for (sleutel, veld) in velden {
+                    if let Some(veld) = veld.filter(|v| !rij.contains(*v)) {
+                        fouten.push(format!(
+                            "the column '{}' of the table '{}' (`link.{sleutel}`): the row \
+                             holds no field '{veld}'",
+                            k.name, t.naam
+                        ));
+                    }
+                }
+            }
             if let Some(waarom) = k.lookup.as_ref().and_then(|l| fout(l, rij.as_ref())) {
                 fouten.push(format!(
                     "the column '{}' of the table '{}' (`lookup`): {waarom}",

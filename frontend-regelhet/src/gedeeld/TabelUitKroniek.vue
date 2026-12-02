@@ -19,13 +19,15 @@
 // record (`lookup`) shows per cell the record its value comes from, on one
 // line that is cut off where the cell ends and reads in full on hover
 // (OpgezochtCel.vue, `compact`), with a link to it in the chronicle where the
-// screen gives one (`stukLink`).
+// screen gives one (`stukLink`). A column may link its value to the address
+// another field of the row holds (`link: {url}`): the value is then the text
+// of a link that opens beside the screen, where the row holds a web address.
 import { computed } from 'vue';
 import { artikelLink, artikelNaam, heeftVerwijzing } from './keten';
 import OpgezochtCel from './OpgezochtCel.vue';
 import TekstCel from './TekstCel.vue';
 import Verwezen from './Verwezen.vue';
-import { bronTekst, celRegels, kolombreedtes, kolommen, kolomTeksten, kop, tabelTitel, watTekst } from './tabel';
+import { bronTekst, celRegels, kolombreedtes, kolomLink, kolommen, kolomTeksten, kop, metWebadressen, tabelTitel, watTekst } from './tabel';
 import type { Tabel, Tabelbron, Tabelrij, Veldtekst } from './types';
 
 const props = withDefaults(
@@ -75,13 +77,20 @@ const breedtes = computed(() => kolombreedtes(kolomTeksten(kols.value, props.rij
               :bron="r.opgezocht?.[k.name]"
               :cel-naam="celNaam"
               :link="r.opgezocht?.[k.name] && stukLink(r.opgezocht[k.name]!)"
+              :naar="kolomLink(r, k)"
             />
           </nldd-cell>
-          <TekstCel v-else-if="celRegels(r.waarden[k.name], k).length < 2" size="sm" :text="celRegels(r.waarden[k.name], k)[0]" :webadressen="k.link" />
+          <TekstCel
+            v-else-if="celRegels(r.waarden[k.name], k).length < 2"
+            size="sm"
+            :text="celRegels(r.waarden[k.name], k)[0]"
+            :webadressen="metWebadressen(k)"
+            :naar="kolomLink(r, k)"
+          />
           <!-- A list of records in a cell, a line per record. -->
           <nldd-cell v-else>
             <nldd-container gap="4">
-              <nldd-text v-for="(regel, j) in celRegels(r.waarden[k.name], k)" :key="j" size="sm"><p><Verwezen :tekst="regel" :webadressen="k.link" /></p></nldd-text>
+              <nldd-text v-for="(regel, j) in celRegels(r.waarden[k.name], k)" :key="j" size="sm"><p><Verwezen :tekst="regel" :webadressen="metWebadressen(k)" /></p></nldd-text>
             </nldd-container>
           </nldd-cell>
         </template>

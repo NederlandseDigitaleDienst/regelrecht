@@ -225,6 +225,36 @@ describe('the table per group', () => {
     expect(statusBron).toMatch(/\.onder\s*\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap/);
   });
 
+  it('links the value of a column to the address another field of the row holds, also in the group and for a looked-up value', () => {
+    // The list links to its document, and so does the looked-up name in the group; the address is no column.
+    const naar = { url: 'https://voorbeeld.example/besluit-1', title: 'Besluit van 1 maart' };
+    const kols = kolommen.map((k) => (k.name === 'lijst' || k.name === 'naam' ? { ...k, link: { url: 'bron_url', title: 'bron_omschrijving' } } : k));
+    const rijen = [
+      rij('L-1', 'A', false, { links: { lijst: naar, naam: naar } }),
+      rij('L-2', 'B', true, { links: { lijst: { url: 'javascript:alert(1)' } } }),
+      rij('L-2', 'C', true),
+    ];
+    const w = mount(Groepstabel, {
+      props: { tabel: tabel(rijen), groep, kolommen: kols, rijen, titel: 'Koppelingen', celNaam: (c: string) => c, stukLink: () => undefined, eigenLink: () => undefined },
+    });
+    const links = w.findAll('a[data-kolomlink]');
+    expect(links.map((a) => a.text())).toEqual(['Naam van L-1', 'A']);
+    for (const a of links) {
+      expect(a.attributes('href')).toBe(naar.url);
+      expect(a.attributes('target')).toBe('_blank');
+      expect(a.attributes('rel')).toBe('noopener noreferrer');
+      expect(a.attributes('title')).toBe('Besluit van 1 maart');
+    }
+    // No address for the row, or one that is no web address: plain text, as any value.
+    const tekst = w.findAll('tbody tr').map((r) => cellen(r)[2]!);
+    expect(tekst.map((c) => c.text())).toEqual(['B', 'C', 'A']);
+    expect(tekst[0]!.find('a').exists()).toBe(false);
+    expect(tekst[1]!.find('a').exists()).toBe(false);
+    expect(w.html()).not.toContain('javascript:');
+    // A column without the key links nothing, whatever the row carries.
+    expect(toon([rij('L-1', 'A', false, { links: { lijst: naar } })]).find('a[data-kolomlink]').exists()).toBe(false);
+  });
+
   it('shows a number of groups and as many more on request', async () => {
     const w = toon(RIJEN, { ...groep, page: 2 });
     const groepen = () => w.findAll('tbody[data-groep]');

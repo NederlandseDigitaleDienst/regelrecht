@@ -175,3 +175,32 @@ describe('TabelUitKroniek', () => {
     expect(gezochteRijen(r, kols, 'maart', (x) => (x === r[1] ? ['2 maart 2026'] : []))).toEqual([r[1]]);
   });
 });
+
+describe('a column that links its value', () => {
+  const t: Tabel = {
+    naam: 'T3',
+    feit: 'regeling#4#koppeling_voorgesteld',
+    kolommen: [{ name: 'lijst', label: 'Lijst', link: { url: 'bron_url', title: 'bron_omschrijving' } }, { name: 'bron', link: true }],
+  };
+  it('shows the value as a link to the address of the row, in a new tab, and as text without one', () => {
+    const naar = { url: 'https://voorbeeld.example/besluit-1', title: 'Besluit van 1 maart' };
+    const w = teken({
+      tabel: t,
+      rijen: [
+        { waarden: { lijst: 'Lijst A', bron: 'https://voorbeeld.example/bron' }, herkomst: [], links: { lijst: naar } },
+        { waarden: { lijst: 'Lijst B', bron: 'geen adres' }, herkomst: [] },
+        { waarden: { lijst: 'Lijst C', bron: '' }, herkomst: [], links: { lijst: { url: 'ftp://voorbeeld.example/x' } } },
+      ],
+    });
+    const links = w.findAll('a[data-kolomlink]');
+    expect(links).toHaveLength(1);
+    expect(links[0]!.text()).toBe('Lijst A');
+    expect(links[0]!.attributes()).toMatchObject({ href: naar.url, target: '_blank', rel: 'noopener noreferrer', title: 'Besluit van 1 maart' });
+    // Without a web address for the row the value is text, as before.
+    const [, , tweede, derde] = w.findAll('nldd-table-row');
+    expect(tweede!.find('nldd-text-cell').attributes('text')).toBe('Lijst B');
+    expect(derde!.find('nldd-text-cell').attributes('text')).toBe('Lijst C');
+    // `link: true` still links a web address the column itself holds, with the address as its text.
+    expect(w.find('a[href="https://voorbeeld.example/bron"]').text()).toContain('voorbeeld.example/bron');
+  });
+});

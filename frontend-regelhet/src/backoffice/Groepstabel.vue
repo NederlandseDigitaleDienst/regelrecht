@@ -28,7 +28,7 @@
 // the table shows that many, with a button that shows as many more.
 import { computed, ref, watch } from 'vue';
 import OpgezochtCel from '../gedeeld/OpgezochtCel.vue';
-import { celRegels, kop } from '../gedeeld/tabel';
+import { celRegels, kolomLink, kop, metWebadressen } from '../gedeeld/tabel';
 import type { Gegevensrij, Gegevenstabel, Tabelbron, Tabelgroep, Tabelkolom } from '../gedeeld/types';
 import Verwezen from '../gedeeld/Verwezen.vue';
 import { magWijzigen } from './gegevensbeheer';
@@ -100,10 +100,18 @@ const tekst = (r: Gegevensrij, k: Tabelkolom) => celRegels(r.waarden[k.name], k)
                   :bron="r.opgezocht?.[k.name]"
                   :cel-naam="celNaam"
                   :link="r.opgezocht?.[k.name] && stukLink(r.opgezocht[k.name]!)"
+                  :naar="kolomLink(r, k)"
                 />
                 <!-- A web address is a link only in a column the UI spec marks `link: true`. -->
                 <nldd-text v-else size="sm">
-                  <p><Verwezen v-if="k.link" :tekst="tekst(r, k)" webadressen /><template v-else>{{ tekst(r, k) }}</template></p>
+                  <p>
+                    <!-- The value as a link to the address another field of the row holds (`link: {url}`), such as a name that leads to its document. -->
+                    <nldd-link v-if="kolomLink(r, k) && tekst(r, k)">
+                      <a :href="kolomLink(r, k)!.url" target="_blank" rel="noopener noreferrer" :title="kolomLink(r, k)!.title" data-kolomlink>{{ tekst(r, k) }}</a>
+                    </nldd-link>
+                    <Verwezen v-else-if="metWebadressen(k)" :tekst="tekst(r, k)" webadressen />
+                    <template v-else>{{ tekst(r, k) }}</template>
+                  </p>
                 </nldd-text>
               </div>
             </component>

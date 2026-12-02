@@ -361,6 +361,17 @@ Each looked-up cell names the record its value comes from, so a value stays trac
 
 The PoC refuses a lookup without `fact`, `match` or `value`, an unknown key in it, a `lookup` in a table whose rows are no records of a fact or on a key of an item, and a `derived` that is also `readonly` or matched on a derived field (`ui_spec/opzoeken.rs`, `ui_spec/gegevensbeheer.rs`). The server does not start (`kern::opzoekingen_zonder_veld`) when the fact is one no article requires, `each` is no list of it, a key of `match` or `value` is no field of it (nor a declared column of its list), a field of `match` is no field of the row, or a field under `readonly` or `derived` is no field of the fact kept. The panel shows a search field above a table of eight rows or more, on the text of a row; the table scrolls within itself as a table from the chronicle does.
 
+### A value that links to its document
+
+A column may show its value as a link to the web address another field of the row holds, such as a name that leads to the document it comes from, without a column for the address:
+
+```yaml
+columns:
+  - {name: lijst, label: Lijst, link: {url: bron_url, title: bron_omschrijving}}
+```
+
+`url` and `title` are fields of the fact of the rows (`rows.fact`; with `confirm_from` the proposal) and need not be columns; `title` is optional and becomes the tooltip of the link. A row carries per such column `links.<column>` with `url` and `title`, in `GET /api/backoffice/gegevens` and in `GET /api/backoffice/tabellen/{id}`, and only for an `http(s)` address: without one the value is plain text. The screens open the link in a new tab (`rel="noopener noreferrer"`), in the grouped table also for a column of the group, and for a looked-up column too. A confirmed row keeps the address of the proposal it came from; a row kept without a proposal has none. `link: true` works as before: a web address the column itself holds is a link. The PoC refuses a `link` with an unknown key, without `url` or with an empty field, in a table whose rows are no records of a fact, or on a key of an item; the server does not start when `url` or `title` is no field of the fact of the rows.
+
 ### Rows that start as a proposal
 
 A tool of the executor may record a proposal, such as a link it found between a number and a name with the document that shows it. `confirm_from` under `edit` makes the table show those proposals and gives the data manager one button per row that records the fact kept:

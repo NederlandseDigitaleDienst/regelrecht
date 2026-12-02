@@ -390,11 +390,25 @@ export interface Tabelkolom {
   name: string;
   label?: string;
   /** Whether a web address in this column is a link (`link: true` of the UI spec); without, it stays text. */
-  link?: boolean;
+  link?: boolean | Kolomlink;
   /** For a column that holds a list of records: the keys of an item with their labels, as a cell lists the items. */
   columns?: Tabelkolom[];
   /** Set on a column whose value the server looks up in another record; read-only, with the record it comes from per row (`opgezocht`). */
   lookup?: Opzoeking;
+}
+
+/** A column whose value links to the address another field of the row holds (`link: {url, title}` on the column). */
+export interface Kolomlink {
+  /** The field of the row that holds the web address. */
+  url: string;
+  /** The field of the row that says what the address leads to. */
+  title?: string;
+}
+
+/** Where the value of such a column leads for one row, as the server read it from the row: only an `http(s)` address. */
+export interface Rijlink {
+  url: string;
+  title?: string;
 }
 
 /**
@@ -451,6 +465,8 @@ export interface Tabelrij {
   vervolg?: boolean;
   /** Per column with `lookup` that found a record: the record its value comes from. */
   opgezocht?: Record<string, Tabelbron>;
+  /** Per column whose value links to an address in another field of the row (`link.url`): that address. */
+  links?: Record<string, Rijlink>;
 }
 
 /** What the UI spec says of keeping a table of the executor's data (`edit`, `ui_spec::Beheertabel`). */
@@ -524,6 +540,8 @@ export interface Gegevensrij {
   eerder: number;
   /** Per column with `lookup` that found a record: the record its value comes from. */
   opgezocht?: Record<string, Tabelbron>;
+  /** Per column whose value links to an address in another field of the row (`link.url`): that address. */
+  links?: Record<string, Rijlink>;
   /** In a table of proposals (`confirm_from`): the record that confirmed the row, or null while nobody did. */
   bevestigd?: Bevestigd | null;
   /** On a proposal nobody confirmed: what confirming it records. */
