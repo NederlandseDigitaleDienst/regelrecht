@@ -455,6 +455,7 @@ export type Berichtplek =
   | 'mededeling'
   | 'ondertekening'
   | 'rechtsmiddelen'
+  | 'slotregel'
   | 'bijlage';
 
 /**
@@ -569,6 +570,8 @@ export interface Berichtsoort {
    * layer that carries a second heading under a field of its own.
    */
   kop_uit?: Record<string, string>;
+  /** The order of its places, where it is not that of a message (`berichten::PLEKKEN`). */
+  volgorde?: Berichtplek[];
   delen: Berichtdeel[];
   invarianten?: Berichtinvariant[];
   status?: { bekendgemaakt: Sleutelbron };

@@ -61,7 +61,7 @@ Per deel:
         titel: Uw kaart            # een kop, als het sjabloon er geen geeft
 ```
 
-- **`plek`** is een van `kop`, `inleiding`, `dictum`, `grondslag`, `motivering`, `onderbouwing`, `specificatie`, `mededeling`, `ondertekening`, `rechtsmiddelen`, `bijlage`. De plek bepaalt de **volgorde**: een bericht toont zijn delen altijd in deze volgorde, in welke volgorde de spec ze ook noemt.
+- **`plek`** is een van `kop`, `inleiding`, `dictum`, `grondslag`, `motivering`, `onderbouwing`, `specificatie`, `mededeling`, `ondertekening`, `rechtsmiddelen`, `slotregel`, `bijlage`. De plek bepaalt de **volgorde**: een bericht toont zijn delen in deze volgorde, in welke volgorde de spec ze ook noemt. Een berichtsoort kan haar plekken een eigen volgorde geven, zie hieronder.
 - **`bron`** zegt waar de inhoud vandaan komt; meer dan één mag:
   - `tekst`: alinea's van het sjabloon, op kop (`''` voor de alinea's zonder kop) of op positie (een getal);
   - `regels`: velden van de vastlegging of van het stuk waarop zij antwoordt, met hun waarde;
@@ -71,6 +71,22 @@ Per deel:
 - **`nldd`** is een van `nldd-rich-text`, `nldd-box`, `nldd-table`, `nldd-list`, `nldd-identity`, `nldd-text`. Een element dat het scherm niet kent, weigert de server.
 
 Een deel dat de wet eist en leeg blijft, staat in het bericht als **"Dit onderdeel ontbreekt"**, met het artikel erbij.
+
+**Een eigen volgorde en een slotregel.** Met `volgorde` op de berichtsoort staan haar plekken in die volgorde, bijvoorbeeld de rechtsmiddelen vóór de ondertekening. De plek `slotregel` is voor een regel onder de ondertekening, zoals wanneer het bericht is vastgesteld en klaargezet: een alinea van het sjabloon met sleutels, getoond als kleine tekst zonder kop.
+
+```yaml
+  - id: beschikking
+    volgorde: [kop, inleiding, dictum, grondslag, motivering, rechtsmiddelen, ondertekening, slotregel, bijlage]
+    sleutels:
+      besluitdag: {veld: besluit_datum, eigen: true, vorm: datum}
+      klaardag: {veld: bekendmaking_datum, eigen: true, vorm: datum}
+    delen:
+      - {id: stand, plek: slotregel, bron: {tekst: [Stand]}, nldd: nldd-text}
+# tekstlaag
+      - {kop: Stand, tekst: 'Vastgesteld op {besluitdag} · klaargezet op {klaardag}'}
+```
+
+De server weigert een `volgorde` die een plek noemt die geen plek is, een plek twee keer noemt, de plek van een deel weglaat, `kop` niet vooraan zet of `bijlage` niet achteraan: een bijlage sluit het bericht, op een eigen blad.
 
 **Een bijlage in kolommen.** Een deel met `bron.bijlage` toont rijen in kolommen, zoals een berekening per post. De rijen komen uit het model: een sleutel waarvan de waarde rijen zijn, of rijen die de spec uit sleutels bouwt (`velden`, eventueel onder `als`). Elke kop en elke cel komt uit de tekstlaag (`bijlagen.<labels>`), met de velden van een rij tussen accolades; de spec noemt alleen velden en tekstsleutels.
 

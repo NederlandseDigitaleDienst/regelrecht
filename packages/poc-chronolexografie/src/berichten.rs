@@ -41,8 +41,12 @@ use serde_json::Value;
 /// what an executor adds); the calculation or the parts of the decision
 /// (`specificatie`); what else the authority tells, such as payment or the
 /// channel (`mededeling`); who signs and on whose behalf (`ondertekening`,
-/// 10:10); and the legal remedy (`rechtsmiddelen`, 3:45).
-pub const PLEKKEN: [&str; 11] = [
+/// 10:10); the legal remedy (`rechtsmiddelen`, 3:45); a closing line under
+/// all of that, such as when the message was laid down and made ready
+/// (`slotregel`); and an annex (`bijlage`). A kind of message may give its
+/// places another order (`volgorde`), such as the remedy before the
+/// signature.
+pub const PLEKKEN: [&str; 12] = [
     "kop",
     "inleiding",
     "dictum",
@@ -53,6 +57,7 @@ pub const PLEKKEN: [&str; 11] = [
     "mededeling",
     "ondertekening",
     "rechtsmiddelen",
+    "slotregel",
     "bijlage",
 ];
 
@@ -213,6 +218,10 @@ struct Soort {
     /// second heading under a field of its own. The screen reads it.
     #[serde(default)]
     kop_uit: BTreeMap<String, String>,
+    /// The order of the places of this kind of message, where it is not
+    /// that of [`PLEKKEN`]: every place a part stands in, each once, with
+    /// the heading first and the annex last. The screen reads it.
+    volgorde: Option<Vec<String>>,
     delen: Vec<Deel>,
     #[serde(default)]
     invarianten: Vec<Invariant>,
@@ -823,6 +832,47 @@ fn controleer(
             }
         }
     }
+    // An order of its own names places of a message, each once, and every
+    // place a part stands in: a part in a place without a position would
+    // have none in the message. The heading opens and the annex closes.
+    if let Some(volgorde) = &s.volgorde {
+        let w = format!("{waar}: `volgorde`");
+        for (i, p) in volgorde.iter().enumerate() {
+            if !PLEKKEN.contains(&p.as_str()) {
+                return Err(format!(
+                    "{w} names '{p}', which is no place of a message ({})",
+                    PLEKKEN.join(", ")
+                ));
+            }
+            if volgorde[..i].contains(p) {
+                return Err(format!("{w} names '{p}' twice"));
+            }
+        }
+        if let Some(d) = s.delen.iter().find(|d| !volgorde.contains(&d.plek)) {
+            return Err(format!(
+                "{w} leaves out '{}', the place of part '{}'",
+                d.plek, d.id
+            ));
+        }
+        if volgorde
+            .iter()
+            .position(|p| p == "kop")
+            .is_some_and(|i| i > 0)
+        {
+            return Err(format!(
+                "{w} puts `kop` after another place; the heading opens a message"
+            ));
+        }
+        if volgorde
+            .iter()
+            .position(|p| p == "bijlage")
+            .is_some_and(|i| i + 1 < volgorde.len())
+        {
+            return Err(format!(
+                "{w} puts `bijlage` before another place; an annex closes a message"
+            ));
+        }
+    }
     // The places the pattern requires each have a part that says so.
     for (plek, artikel) in *vereist {
         if !s
@@ -1298,6 +1348,35 @@ berichtsoorten:
         )
         .unwrap_err();
         assert!(e.contains("marks its points as 'romeins'"), "{e}");
+    }
+
+    #[test]
+    fn an_order_of_its_own_names_every_place_a_part_stands_in() {
+        const VOLGORDE: &str = "    volgorde: [inleiding, dictum, grondslag, motivering, specificatie, rechtsmiddelen, ondertekening, slotregel]";
+        // The remedy before the signature, and a closing line under it.
+        let teksten =
+            format!("{TEKSTEN}      - {{kop: Stand, tekst: 'Vastgesteld op {{dag}}.'}}\n");
+        let delen =
+            format!("{DELEN}\n      - {{id: stand, plek: slotregel, bron: {{tekst: [Stand]}}}}");
+        let s = lees(&spec(&delen, VOLGORDE), Some(&teksten)).unwrap();
+        assert_eq!(s.berichtsoorten[0]["volgorde"][5], "rechtsmiddelen");
+        assert!(s.meldingen.is_empty(), "{:?}", s.meldingen);
+        // Without an order of its own, the closing line has its place in the order of a message.
+        lees(&spec(&delen, ""), Some(&teksten)).unwrap();
+        let fout = |volgorde: &str| lees(&spec(&delen, volgorde), Some(&teksten)).unwrap_err();
+        let e = fout(&VOLGORDE.replace(", slotregel", ""));
+        assert!(
+            e.contains("leaves out 'slotregel', the place of part 'stand'"),
+            "{e}"
+        );
+        let e = fout(&VOLGORDE.replace("slotregel", "naschrift"));
+        assert!(e.contains("names 'naschrift', which is no place"), "{e}");
+        let e = fout(&VOLGORDE.replace("slotregel", "slotregel, dictum"));
+        assert!(e.contains("names 'dictum' twice"), "{e}");
+        let e = fout(&VOLGORDE.replace("slotregel", "bijlage, slotregel"));
+        assert!(e.contains("an annex closes a message"), "{e}");
+        let e = fout(&VOLGORDE.replace("slotregel", "slotregel, kop"));
+        assert!(e.contains("the heading opens a message"), "{e}");
     }
 
     #[test]

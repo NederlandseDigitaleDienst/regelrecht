@@ -284,6 +284,51 @@ describe('a record as a message', () => {
     expect(zonder(toe).b.schendingen.map((s) => s.soort)).toEqual(['sleutel_zonder_bron']);
   });
 
+  it('orders its places as the kind of message says, with a closing line under the signature', () => {
+    const g = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01', klaargezet_op: '2026-10-21' });
+    const sjabloon = spec.tekstlaag!.sjablonen![0]!;
+    const laag = { ...spec.tekstlaag, sjablonen: [{ ...sjabloon, alineas: [...sjabloon.alineas!, { kop: 'Stand', tekst: 'Vastgesteld op {aanvraagdag} · klaargezet op {klaardag}' }] }] };
+    const met = (extra: Partial<Berichtsoort>) => {
+      const s: Berichtsoort = {
+        ...soort,
+        sleutels: { ...soort.sleutels, klaardag: { uitkomst: 'klaargezet_op', vorm: 'datum' } },
+        // Named out of order on purpose: the place gives the order, not the list.
+        delen: [{ id: 'stand', plek: 'slotregel', bron: { tekst: ['Stand'] } }, ...soort.delen],
+        ...extra,
+      };
+      const eigen: Berichtenspec = { berichtsoorten: [s], tekstlaag: laag };
+      const bronnen = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente', celNaam: namen };
+      return { b: maakBericht(s, bronnen, eigen), m: () => mount(Bericht, { props: { ...bronnen, spec: eigen } }) };
+    };
+    // The order of a message: the remedy after the signature, the closing line after both.
+    const gewoon = met({});
+    expect(gewoon.b.schendingen).toEqual([]);
+    expect(gewoon.b.onderdelen.map((o) => o.plek)).toEqual(['inleiding', 'dictum', 'grondslag', 'motivering', 'specificatie', 'ondertekening', 'rechtsmiddelen', 'slotregel']);
+    // An order of its own: the remedy before the signature, the closing line last.
+    const eigen = met({ volgorde: ['kop', 'inleiding', 'dictum', 'grondslag', 'motivering', 'specificatie', 'rechtsmiddelen', 'ondertekening', 'slotregel'] });
+    expect(eigen.b.schendingen).toEqual([]);
+    expect(eigen.b.onderdelen.map((o) => o.plek)).toEqual(['inleiding', 'dictum', 'grondslag', 'motivering', 'specificatie', 'rechtsmiddelen', 'ondertekening', 'slotregel']);
+    const stand = eigen.b.onderdelen.at(-1)!;
+    expect(stand).toMatchObject({ titel: '', nldd: 'nldd-text', alineas: [{ tekst: 'Vastgesteld op 20 oktober 2026 · klaargezet op 21 oktober 2026' }] });
+    // Shown: the closing line as text without a heading, after the signature.
+    const m = eigen.m();
+    expect(m.find('.brief-slotregel').text()).toBe('Vastgesteld op 20 oktober 2026 · klaargezet op 21 oktober 2026');
+    const tekst = m.text();
+    expect(tekst.indexOf('U kunt bezwaar maken')).toBeLessThan(tekst.indexOf('Met vriendelijke groet,'));
+    expect(tekst.indexOf('Met vriendelijke groet,')).toBeLessThan(tekst.indexOf('Vastgesteld op'));
+    const m2 = gewoon.m().text();
+    expect(m2.indexOf('Met vriendelijke groet,')).toBeLessThan(m2.indexOf('U kunt bezwaar maken'));
+    // An order that leaves a place out loses no part: the place keeps its turn after those named.
+    const half = met({ volgorde: ['rechtsmiddelen', 'ondertekening'] });
+    expect(half.b.onderdelen.map((o) => o.plek)).toEqual(['rechtsmiddelen', 'ondertekening', 'inleiding', 'dictum', 'grondslag', 'motivering', 'specificatie', 'slotregel']);
+    // A key of the closing line without a value is a visible gap, as in any paragraph.
+    const leeg = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01' });
+    const s: Berichtsoort = { ...soort, sleutels: { ...soort.sleutels, klaardag: { uitkomst: 'klaargezet_op', vorm: 'datum' } }, delen: [...soort.delen, { id: 'stand', plek: 'slotregel', bron: { tekst: ['Stand'] } }] };
+    const zonder = maakBericht(s, { gram: leeg, rol: 'besluit', vormen, grammen: [aanvraag, leeg], waarom: keten(20000, 12272), afzender: 'gemeente' }, { berichtsoorten: [s], tekstlaag: laag });
+    expect(zonder.onderdelen.at(-1)!.alineas[0]!.tekst).toBe('Vastgesteld op 20 oktober 2026 · klaargezet op [klaardag ontbreekt]');
+    expect(zonder.schendingen.map((x) => x.soort)).toEqual(['sleutel_zonder_waarde']);
+  });
+
   it('shows the employee the concept with its violations, and the citizen a notice', () => {
     const g = besluit({ toegekend: true, bedrag: 0 });
     const props = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente', spec };

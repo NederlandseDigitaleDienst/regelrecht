@@ -54,6 +54,7 @@ export const PLEKKEN: Berichtplek[] = [
   'mededeling',
   'ondertekening',
   'rechtsmiddelen',
+  'slotregel',
   'bijlage',
 ];
 
@@ -69,6 +70,7 @@ const KOPPEN: Record<Berichtplek, string> = {
   mededeling: '',
   ondertekening: '',
   rechtsmiddelen: 'Bent u het niet eens met dit besluit?',
+  slotregel: '',
   bijlage: 'Bijlage',
 };
 
@@ -494,7 +496,10 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
     return a.kop;
   };
   const besluit = b.rol === 'besluit';
-  const delen = PLEKKEN.flatMap((plek) => soort.delen.filter((d) => d.plek === plek));
+  // The parts in the order of their places: that of a message, or the one the kind of message gives (`volgorde`).
+  // A place it leaves out keeps its turn after those it names, so no part is lost.
+  const orde = soort.volgorde ? [...soort.volgorde, ...PLEKKEN.filter((p) => !soort.volgorde!.includes(p))] : PLEKKEN;
+  const delen = orde.flatMap((plek) => soort.delen.filter((d) => d.plek === plek));
 
   const kopdeel = delen.find((d) => d.plek === 'kop');
   const geadresseerde = (kopdeel?.bron?.regels ?? ['naam_aanvrager', 'adres_aanvrager', 'naam_indiener', 'adres_indiener'])
@@ -670,8 +675,11 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
     return {
       id: d.id,
       plek: d.plek,
-      titel: d.titel ?? tekst[0]?.kop ?? KOPPEN[d.plek],
-      nldd: d.nldd ?? (d.plek === 'dictum' || d.plek === 'rechtsmiddelen' ? 'nldd-box' : bron.tabel ? 'nldd-table' : 'nldd-rich-text'),
+      // A closing line has no heading: the heading of its paragraph only names it for the part.
+      titel: d.titel ?? (d.plek === 'slotregel' ? '' : (tekst[0]?.kop ?? KOPPEN[d.plek])),
+      nldd:
+        d.nldd ??
+        (d.plek === 'dictum' || d.plek === 'rechtsmiddelen' ? 'nldd-box' : d.plek === 'slotregel' ? 'nldd-text' : bron.tabel ? 'nldd-table' : 'nldd-rich-text'),
       alineas: [...tekst, ...eigen],
       regels,
       opsomming,
