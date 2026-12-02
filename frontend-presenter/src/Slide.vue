@@ -111,7 +111,8 @@ function saveAffiliation(e) {
         <h1 v-if="titleBlock" class="title">
           <EditableBlock :block="titleBlock" :editing="editing" inline @commit="replace(titleBlock, $event)" />
         </h1>
-        <div class="kaarten" :class="{ stappen: kind === 'stappen' }">
+        <div class="kaarten" :class="{ stappen: kind === 'stappen', kader: !!fm.kader }">
+          <span v-if="fm.kader" class="kader-label">{{ fm.kader }}</span>
           <template v-for="(row, r) in cards" :key="r">
           <div v-if="row.lead.length" class="md">
             <EditableBlock v-for="(b, j) in row.lead" :key="j" :block="b" :editing="editing" @commit="replace(b, $event)" />

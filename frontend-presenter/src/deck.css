@@ -776,3 +776,20 @@ body {
 .kaarten-rij:not(.klein):has(> .kaart:nth-child(4)) .kaart-kop {
   font-size: calc(2.4 * var(--slide-unit));
 }
+
+/* `kader: <label>` puts all cards inside one large frame, the scope. */
+.kaarten.kader {
+  position: relative;
+  padding: calc(3.6 * var(--slide-unit)) calc(2.2 * var(--slide-unit)) calc(2.2 * var(--slide-unit));
+  border: 2px solid var(--ink-55);
+  border-radius: calc(1.6 * var(--slide-unit));
+}
+.kader-label {
+  position: absolute;
+  top: calc(1 * var(--slide-unit));
+  left: calc(2.2 * var(--slide-unit));
+  font-size: calc(1.6 * var(--slide-unit));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-72);
+}
