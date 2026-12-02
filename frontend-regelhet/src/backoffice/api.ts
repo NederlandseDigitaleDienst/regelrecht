@@ -73,6 +73,18 @@ export interface Vastlegging {
   verzoek?: string;
 }
 
+/**
+ * Previewing, taking a decision and recording a fact, under `prefix`: the
+ * executor's own routes, or the admin panel's for the external parties.
+ */
+const beslisRoutes = (prefix: string) => ({
+  /** What the decision `b` would come to; why only with `waarom` ({@link VoorvertoningOpties}). */
+  voorvertoning: (b: Beslissing, o: VoorvertoningOpties = {}) =>
+    stuur<Voorvertoning>('POST', `${prefix}/voorvertoning${o.waarom ? '?waarom=true' : ''}`, b, undefined, o.signaal),
+  beslissen: (b: Beslissing, sleutel: string) => stuur<{ besluit: Gram; waarom: Waarom }>('POST', `${prefix}/besluiten`, b, sleutel),
+  vastleggen: (v: Vastlegging, sleutel: string) => stuur<Gram>('POST', `${prefix}/vastleggingen`, v, sleutel),
+});
+
 export const backofficeApi = {
   ...gedeeldApi,
   werkvoorraad: () => haal<Werkvoorraad>('/api/backoffice/werkvoorraad'),
@@ -83,12 +95,7 @@ export const backofficeApi = {
   /** The timeline of the application the record `id` belongs to: the executor's records. */
   tijdlijn: (id: string) => haal<Tijdlijn>(`/api/backoffice/tijdlijn/${encodeURIComponent(id)}`),
   uitkomsten: (id: string) => haal<Record<string, unknown>>(`/api/backoffice/uitkomsten/${encodeURIComponent(id)}`),
-  /** What the decision `b` would come to; why only with `waarom` ({@link VoorvertoningOpties}). */
-  voorvertoning: (b: Beslissing, o: VoorvertoningOpties = {}) =>
-    stuur<Voorvertoning>('POST', `/api/backoffice/voorvertoning${o.waarom ? '?waarom=true' : ''}`, b, undefined, o.signaal),
-  beslissen: (b: Beslissing, sleutel: string) =>
-    stuur<{ besluit: Gram; waarom: Waarom }>('POST', '/api/backoffice/besluiten', b, sleutel),
-  vastleggen: (v: Vastlegging, sleutel: string) => stuur<Gram>('POST', '/api/backoffice/vastleggingen', v, sleutel),
+  ...beslisRoutes('/api/backoffice'),
   /** The requests the executor's policy made, and whether the answer came back. */
   verzoeken: () => haal<{ verzoeken: EigenVerzoek[] }>('/api/backoffice/verzoeken'),
   /** Every grant of the executor and how far the acts that follow it are. */
@@ -108,11 +115,7 @@ export const backofficeApi = {
  */
 export const beheerApi = {
   partijen: () => haal<Partijen>('/api/backoffice/beheer/partijen'),
-  voorvertoning: (b: Beslissing, o: VoorvertoningOpties = {}) =>
-    stuur<Voorvertoning>('POST', `/api/backoffice/beheer/voorvertoning${o.waarom ? '?waarom=true' : ''}`, b, undefined, o.signaal),
-  beslissen: (b: Beslissing, sleutel: string) =>
-    stuur<{ besluit: Gram; waarom: Waarom }>('POST', '/api/backoffice/beheer/besluiten', b, sleutel),
-  vastleggen: (v: Vastlegging, sleutel: string) => stuur<Gram>('POST', '/api/backoffice/beheer/vastleggingen', v, sleutel),
+  ...beslisRoutes('/api/backoffice/beheer'),
   toezenden: (besluit: string, sleutel: string) =>
     stuur<Gram>('POST', '/api/backoffice/beheer/toezendingen', { besluit }, sleutel),
 };
