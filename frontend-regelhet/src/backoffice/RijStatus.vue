@@ -2,8 +2,9 @@
 // How a row of the executor's data stands, in one cell of its table
 // (GegevensView.vue): the day of its record and how often it was changed; in
 // a table of proposals (`confirm_from`) whether the proposal is confirmed, on
-// which day and by which account, with a link to that record in the chronicle
-// for an account that reads it, or the day it was proposed.
+// which day, with a link to that record in the chronicle for an account that
+// reads it, and on a second short line by which account; or the day it was
+// proposed.
 import { computed } from 'vue';
 import { longDate } from '../gedeeld/datum';
 import type { Gegevensrij } from '../gedeeld/types';
@@ -18,9 +19,13 @@ const props = defineProps<{
 }>();
 const bevestigd = computed(() => props.rij.bevestigd ?? null);
 const naar = computed(() => (bevestigd.value ? props.link?.(bevestigd.value.stuk) : undefined));
-const tekst = computed(() => {
+/** The first line: that it is confirmed and when, or the day of the record. */
+const tekst = computed(() => (bevestigd.value ? `Bevestigd op ${longDate(bevestigd.value.op)}` : rijRegel(props.rij)));
+/** The second, short line under a confirmed row: by whom, and how often it changed since. */
+const onder = computed(() => {
   const b = bevestigd.value;
-  return b ? `Bevestigd op ${longDate(b.op)}${b.door ? ` door ${b.door}` : ''}` : rijRegel(props.rij);
+  if (!b) return '';
+  return [b.door ? `door ${b.door}` : '', props.rij.eerder ? `${props.rij.eerder}× daarna gewijzigd` : ''].filter(Boolean).join(' · ');
 });
 </script>
 
@@ -33,7 +38,7 @@ const tekst = computed(() => {
           <template v-else>{{ tekst }}</template>
         </p>
       </nldd-text>
-      <nldd-text v-if="bevestigd && rij.eerder" size="sm" color="secondary"><p>{{ rij.eerder }}× daarna gewijzigd</p></nldd-text>
+      <nldd-text v-if="onder" size="sm" color="secondary"><p>{{ onder }}</p></nldd-text>
     </nldd-container>
   </component>
 </template>

@@ -58,21 +58,45 @@ export function celRegels(v: unknown, kolom?: Tabelkolom): string[] {
   return [cel(v)];
 }
 
+/** The narrowest and the widest a column of values is made by what it holds, in characters. */
+export const SPOOR_MIN = 8;
+export const SPOOR_MAX = 36;
+
 /**
- * The track list of a table (`columns` of `nldd-table`): every column at
- * least wide enough for its longest word and at most a readable measure, so a
- * word never breaks letter by letter and one long value does not push the rest
- * out; the column of where a row comes from takes the rest, never less than
- * its tag, fact and day. A table wider than its place scrolls within itself.
- * `vullend` spreads the columns over the width where no such column takes it.
+ * The track of one column of values (`columns` of `nldd-table`), by what the
+ * column says (`teksten`: its heading and its cells): never narrower than its
+ * longest word (`min-content`), and as wide as its longest text, within a
+ * readable measure, where there is room.
+ *
+ * The minimum is `min-content` on the track itself, not `fit-content()`: a
+ * cell of the design system has `min-width: 0`, and a track whose minimum is
+ * `auto`, as that of `fit-content()` is, takes its floor from that minimum of
+ * its cells, so it shrinks to nothing in a table narrower than its columns
+ * and every word breaks letter by letter. A `min-content` minimum is sized on
+ * what the cells hold, whatever their `min-width`.
  */
-export function kolombreedtes(aantal: number, metHerkomst: boolean, vullend = false): string {
-  const kolom = vullend && !metHerkomst ? 'minmax(min-content, 1fr)' : KOLOM;
-  return [...Array.from({ length: aantal }, () => kolom), ...(metHerkomst ? ['minmax(16rem, 1fr)'] : [])].join(' ');
+export function kolomspoor(teksten: string[] = []): string {
+  const langste = Math.max(0, ...teksten.map((t) => t.length));
+  return `minmax(min-content, ${Math.min(SPOOR_MAX, Math.max(SPOOR_MIN, langste + 2))}ch)`;
 }
 
-/** The track of one column of values: as wide as its longest word at least, a readable measure at most. */
-export const KOLOM = 'fit-content(20rem)';
+/** What each of `kols` says in a table of `rijen`, per column: its heading, then every line of its cells. */
+export const kolomTeksten = (kols: Tabelkolom[], rijen: { waarden: Record<string, unknown> }[]): string[][] =>
+  kols.map((k) => [kop(k), ...rijen.flatMap((r) => celRegels(r.waarden[k.name], k))]);
+
+/**
+ * The track list of a table (`columns` of `nldd-table`), a track per column
+ * of `teksten` ([`kolomTeksten`], [`kolomspoor`]): no column gets narrower
+ * than its longest word, so a word never breaks letter by letter, and one
+ * long value does not push the rest out; the column of where a row comes from
+ * takes the rest, never less than its tag, fact and day. A table wider than
+ * its place scrolls within itself. `vullend` spreads the columns over the
+ * width where no such column takes it, each still at least its longest word.
+ */
+export function kolombreedtes(teksten: string[][], metHerkomst: boolean, vullend = false): string {
+  const kolom = (t: string[]) => (vullend && !metHerkomst ? 'minmax(min-content, 1fr)' : kolomspoor(t));
+  return [...teksten.map(kolom), ...(metHerkomst ? ['minmax(16rem, 1fr)'] : [])].join(' ');
+}
 
 /** The title of a table: its label, the field's label, the fact its rows come from, or else its element in words. */
 export function tabelTitel(tabel: Tabel, veldlabel?: string): string {

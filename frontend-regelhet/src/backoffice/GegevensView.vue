@@ -16,7 +16,7 @@
 // another record (`lookup`) is read-only and names under each value the
 // record it comes from, with a link to it in the chronicle where the account
 // reads that chronicle (OpgezochtCel.vue). The table scrolls within itself
-// and no column breaks a word letter by letter (tabel.ts `KOLOM`); from
+// and no column breaks a word letter by letter (tabel.ts `kolomspoor`); from
 // `ZOEKEN_VANAF` rows a search field above it keeps to the rows that hold
 // every word typed. With `group` on the table the rows stand per group in one
 // plain table, the columns of the group once on the left (Groepstabel.vue),
@@ -26,7 +26,7 @@ import { useRouter } from 'vue-router';
 import { foutTekst } from '../gedeeld/http';
 import { artikelLink, artikelNaam, heeftVerwijzing } from '../gedeeld/keten';
 import OpgezochtCel from '../gedeeld/OpgezochtCel.vue';
-import { celRegels, gezochteRijen, KOLOM, kolommen, kop, tabelTitel, ZOEKEN_VANAF } from '../gedeeld/tabel';
+import { celRegels, gezochteRijen, kolommen, kolomspoor, kolomTeksten, kop, tabelTitel, ZOEKEN_VANAF } from '../gedeeld/tabel';
 import TekstCel from '../gedeeld/TekstCel.vue';
 import type { Gegevensrij, Gegevenstabel } from '../gedeeld/types';
 import Verwezen from '../gedeeld/Verwezen.vue';
@@ -83,7 +83,7 @@ const celNaam = (c: string) => celNamen.value[c] ?? c;
 /** Where a record a value was looked up in opens in the chronicle, if the account reads that chronicle. */
 const stukLink = computed(() => stukLinkIn(kronieken.value));
 /** The tracks of the table: a column per key, the day of the record, and the button. */
-const breedtes = computed(() => [...kols.value.map(() => KOLOM), 'minmax(max-content, 1fr)', 'max-content'].join(' '));
+const breedtes = computed(() => [...kolomTeksten(kols.value, gekozen.value?.rijen ?? []).map(kolomspoor), 'minmax(max-content, 1fr)', 'max-content'].join(' '));
 
 /** What the search field holds; it stays with its table. */
 const zoek = ref('');
@@ -225,13 +225,15 @@ async function klaar(tekst: string) {
             <nldd-table-row v-for="r in zichtbaar" :key="r.stuk">
               <template v-for="k in kols" :key="k.name">
                 <!-- A value looked up in another record: read-only, with the record it comes from. -->
-                <OpgezochtCel
-                  v-if="k.lookup"
-                  :tekst="celRegels(r.waarden[k.name], k).join(' · ')"
-                  :bron="r.opgezocht?.[k.name]"
-                  :cel-naam="celNaam"
-                  :link="r.opgezocht?.[k.name] && stukLink(r.opgezocht[k.name]!)"
-                />
+                <nldd-cell v-if="k.lookup">
+                  <OpgezochtCel
+                    compact
+                    :tekst="celRegels(r.waarden[k.name], k).join(' · ')"
+                    :bron="r.opgezocht?.[k.name]"
+                    :cel-naam="celNaam"
+                    :link="r.opgezocht?.[k.name] && stukLink(r.opgezocht[k.name]!)"
+                  />
+                </nldd-cell>
                 <!-- A web address is a link only in a column the UI spec marks `link: true`. -->
                 <TekstCel v-else size="sm" :text="celRegels(r.waarden[k.name], k).join(' · ')" :webadressen="k.link" />
               </template>

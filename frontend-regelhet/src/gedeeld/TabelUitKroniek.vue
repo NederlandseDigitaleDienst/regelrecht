@@ -13,17 +13,19 @@
 // the column gives its keys (`columns`), never their names in the law. With
 // `each` the server makes a row per item, and a further item of a record
 // leaves the record's own cells empty (`vervolg`). The table is never wider
-// than its place: it scrolls within itself, and no column gets so narrow that
-// a word breaks letter by letter (tabel.ts `kolombreedtes`). A column the
-// server looks up in another record (`lookup`) shows per cell the record its
-// value comes from (OpgezochtCel.vue), with a link to it in the chronicle
-// where the screen gives one (`stukLink`).
+// than its place: it scrolls within itself, and no column gets narrower than
+// its longest word, in neither of its modes, so no word breaks letter by
+// letter (tabel.ts `kolombreedtes`). A column the server looks up in another
+// record (`lookup`) shows per cell the record its value comes from, on one
+// line that is cut off where the cell ends and reads in full on hover
+// (OpgezochtCel.vue, `compact`), with a link to it in the chronicle where the
+// screen gives one (`stukLink`).
 import { computed } from 'vue';
 import { artikelLink, artikelNaam, heeftVerwijzing } from './keten';
 import OpgezochtCel from './OpgezochtCel.vue';
 import TekstCel from './TekstCel.vue';
 import Verwezen from './Verwezen.vue';
-import { bronTekst, celRegels, kolombreedtes, kolommen, kop, tabelTitel, watTekst } from './tabel';
+import { bronTekst, celRegels, kolombreedtes, kolommen, kolomTeksten, kop, tabelTitel, watTekst } from './tabel';
 import type { Tabel, Tabelbron, Tabelrij, Veldtekst } from './types';
 
 const props = withDefaults(
@@ -47,7 +49,7 @@ const kols = computed(() => kolommen(props.tabel, props.rijen));
 /** Whether a row names where it comes from: only on the back office, from the server. */
 const metHerkomst = computed(() => props.rijen.some((r) => r.herkomst.length || r.zonder_herkomst?.length));
 const titel = computed(() => tabelTitel(props.tabel, props.teksten[props.tabel.veld ?? '']?.label));
-const breedtes = computed(() => kolombreedtes(kols.value.length, metHerkomst.value, props.vullend));
+const breedtes = computed(() => kolombreedtes(kolomTeksten(kols.value, props.rijen), metHerkomst.value, props.vullend));
 </script>
 
 <template>
@@ -66,13 +68,15 @@ const breedtes = computed(() => kolombreedtes(kols.value.length, metHerkomst.val
         <template v-for="k in kols" :key="k.name">
           <!-- A cell that names an article shows it as a link; a web address (such as the source of a record) only in a column the UI spec marks `link: true`. -->
           <!-- A value looked up in another record, with the record it comes from. -->
-          <OpgezochtCel
-            v-if="k.lookup"
-            :tekst="celRegels(r.waarden[k.name], k).join(' · ')"
-            :bron="r.opgezocht?.[k.name]"
-            :cel-naam="celNaam"
-            :link="r.opgezocht?.[k.name] && stukLink(r.opgezocht[k.name]!)"
-          />
+          <nldd-cell v-if="k.lookup">
+            <OpgezochtCel
+              compact
+              :tekst="celRegels(r.waarden[k.name], k).join(' · ')"
+              :bron="r.opgezocht?.[k.name]"
+              :cel-naam="celNaam"
+              :link="r.opgezocht?.[k.name] && stukLink(r.opgezocht[k.name]!)"
+            />
+          </nldd-cell>
           <TekstCel v-else-if="celRegels(r.waarden[k.name], k).length < 2" size="sm" :text="celRegels(r.waarden[k.name], k)[0]" :webadressen="k.link" />
           <!-- A list of records in a cell, a line per record. -->
           <nldd-cell v-else>

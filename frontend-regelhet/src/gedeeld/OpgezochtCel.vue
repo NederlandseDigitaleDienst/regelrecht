@@ -59,6 +59,8 @@ const herkomst = computed(() => (props.bron ? opgezochtTekst(props.bron, props.c
 /* Wide enough to read where the value comes from, whatever the value is. */
 .opgezocht {
   min-width: 12rem;
+  /* In a cell of the design system, which lays its content out as a column: as wide as the cell. */
+  align-self: stretch;
 }
 /*
  * One line, cut off where the cell ends. `width: 0` with `min-width: 100%`

@@ -245,7 +245,8 @@ describe('the panel Gegevens', () => {
       expect(leeg.attributes('data-stuk')).toBeUndefined();
       // The table scrolls within itself, and no column breaks a word letter by letter.
       const tabelEl = w.find('nldd-table');
-      expect(tabelEl.attributes('columns')).toBe('fit-content(20rem) fit-content(20rem) fit-content(20rem) fit-content(20rem) fit-content(20rem) minmax(max-content, 1fr) max-content');
+      expect(tabelEl.attributes('columns')).toMatch(/^(minmax\(min-content, \d+ch\) ){5}minmax\(max-content, 1fr\) max-content$/);
+      expect(tabelEl.attributes('columns')).not.toContain('fit-content');
       expect(tabelEl.attributes('style')).toContain('max-width: 100%');
     });
 
@@ -389,7 +390,7 @@ describe('the panel Gegevens', () => {
       // Confirmed: by whom and when, with a link to the record in the chronicle; no button without `change`.
       expect(klaar!.findAll('nldd-button')).toHaveLength(0);
       const status = klaar!.find('[data-status]');
-      expect(status.text()).toBe('Bevestigd op 2 maart 2026 door gb-1');
+      expect(status.findAll('p').map((p) => p.text())).toEqual(['Bevestigd op 2 maart 2026', 'door gb-1']);
       expect(status.attributes('data-bevestigd')).toBe('k-B');
       expect(status.find('a').attributes('href')).toBe('/backoffice/kroniek/vereniging?stuk=k-B');
       // Neither a row to add nor one to change, as the UI spec turned neither on.

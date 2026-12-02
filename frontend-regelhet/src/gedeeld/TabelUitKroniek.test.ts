@@ -4,7 +4,7 @@
 // test, so it reads the attributes Vue sets on them.
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
-import { alsRijen, gezochteRijen, kolombreedtes, kolommen } from './tabel';
+import { alsRijen, gezochteRijen, kolombreedtes, kolommen, kolomTeksten } from './tabel';
 import TabelUitKroniek from './TabelUitKroniek.vue';
 import type { Tabel, Tabelrij } from './types';
 
@@ -99,9 +99,21 @@ describe('TabelUitKroniek', () => {
   });
 
   it('never gets wider than its place: columns that do not break a word, and room for where a row comes from', () => {
-    expect(kolombreedtes(2, true)).toBe('fit-content(20rem) fit-content(20rem) minmax(16rem, 1fr)');
-    expect(kolombreedtes(1, false)).toBe('fit-content(20rem)');
-    expect(kolombreedtes(1, false, true)).toBe('minmax(min-content, 1fr)');
+    // Every column of values has `min-content` as the minimum of its track: its longest word, whatever
+    // the cell's own `min-width` is. Not `fit-content()`, whose minimum is `auto` and follows the
+    // `min-width: 0` of a cell of the design system, so a narrow table broke every word letter by letter.
+    const kort = ['Wijk', 'Oost'];
+    const lang = ['Geregistreerde aanduiding', 'Een aanduiding die langer is dan een regel van een kolom breed mag zijn'];
+    expect(kolombreedtes([kort, lang], true)).toBe('minmax(min-content, 8ch) minmax(min-content, 36ch) minmax(16rem, 1fr)');
+    expect(kolombreedtes([['Statutaire naam', 'Voorbeeld']], false)).toBe('minmax(min-content, 17ch)');
+    // Spread over the width, a column still never gets narrower than its longest word.
+    expect(kolombreedtes([kort, lang], false, true)).toBe('minmax(min-content, 1fr) minmax(min-content, 1fr)');
+    for (const sporen of [kolombreedtes([kort, lang], true), kolombreedtes([kort], false), kolombreedtes([kort, lang], false, true)]) {
+      expect(sporen).not.toMatch(/fit-content|minmax\(0|auto/);
+      for (const spoor of sporen.split(/ (?=minmax)/)) expect(spoor).toMatch(/^minmax\((min-content|16rem), /);
+    }
+    // The heading counts as what a column says, and so does every line of a cell.
+    expect(kolomTeksten([{ name: 'wijk', label: 'Wijk van de stad' }], [{ waarden: { wijk: 'Oost' } }])).toEqual([['Wijk van de stad', 'Oost']]);
     const w = teken({ tabel: { naam: 'x', kolommen: [] }, rijen: alsRijen([{ wijk: 'Oost' }])! });
     expect(w.find('nldd-table').attributes('style')).toContain('max-width: 100%');
   });
@@ -138,6 +150,10 @@ describe('TabelUitKroniek', () => {
     expect(cel.text()).toContain('Uit Telbureau, persoon geregistreerd, 2 februari 2026');
     expect(cel.attributes('data-stuk')).toBe('p1');
     expect(cel.find('a').exists()).toBe(false);
+    // Where it comes from is one line, cut off where the cell ends and in full on hover, in a cell of the table.
+    expect(cel.element.parentElement!.tagName.toLowerCase()).toBe('nldd-cell');
+    expect(cel.find('.opgezocht-herkomst').attributes('title')).toBe('Uit Telbureau, persoon geregistreerd, 2 februari 2026');
+    expect(cel.findAll('.opgezocht-herkomst p')).toHaveLength(1);
     // No record matched: the cell is empty and names none.
     expect(tweede!.find('[data-opgezocht]').text().trim()).toBe('');
     // A screen that can open the record links the line to it.
