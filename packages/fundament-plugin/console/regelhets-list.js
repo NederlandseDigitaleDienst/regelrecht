@@ -1,4 +1,4 @@
-import { loadSdk, loadNlddDesignSystem, escapeHtml, navigateToDetail, createRoute } from './_shared.js';
+import { loadSdk, loadNlddDesignSystem, escapeHtml, navigateToDetail, createRoute, listInProject, showReadError } from './_shared.js';
 import { REGELHET_RESOURCE, phaseBadge } from './regelhets-body.js';
 
 await Promise.all([loadSdk(), loadNlddDesignSystem()]);
@@ -10,11 +10,7 @@ document.getElementById('new-btn').addEventListener('click', () => createRoute()
 // the RegelHet instances in each. Without them (an organization page) it lists
 // what the user may see on the cluster.
 async function listAll() {
-  const namespaces = Array.isArray(ctx.namespaces) && ctx.namespaces.length > 0 ? ctx.namespaces : [undefined];
-  const lists = await Promise.all(
-    namespaces.map((namespace) => fundament.k8s.list({ ...REGELHET_RESOURCE, namespace })),
-  );
-  return lists.flatMap((l) => l.items ?? []).sort((a, b) => a.metadata.name.localeCompare(b.metadata.name));
+  return (await listInProject(ctx, REGELHET_RESOURCE)).sort((a, b) => a.metadata.name.localeCompare(b.metadata.name));
 }
 
 function rowHtml(item, displayNames) {
@@ -47,8 +43,5 @@ try {
     });
   }
 } catch (err) {
-  const banner = document.createElement('nldd-banner');
-  banner.setAttribute('variant', 'critical');
-  banner.setAttribute('text', `De procedures zijn niet te lezen: ${err?.message ?? err}`);
-  content.replaceChildren(banner);
+  showReadError(content, 'De procedures zijn', err);
 }

@@ -7,6 +7,7 @@ import {
   conditionPairs,
   deleteSectionHtml,
   wireDelete,
+  showReadError,
 } from './_shared.js';
 import { REGELHET_RESOURCE, failureAdvice, phaseBadge, partijText } from './regelhets-body.js';
 
@@ -162,8 +163,5 @@ function organisatieText(ref, item) {
 try {
   show(await fundament.k8s.get({ ...REGELHET_RESOURCE, name, namespace }));
 } catch (err) {
-  const banner = document.createElement('nldd-banner');
-  banner.setAttribute('variant', 'critical');
-  banner.setAttribute('text', `Deze procedure is niet te lezen: ${err?.message ?? err}`);
-  content.replaceChildren(banner);
+  showReadError(content, 'Deze procedure is', err);
 }
