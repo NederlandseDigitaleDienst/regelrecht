@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use super::{ConfigError, Mode, check_bsn_claim, public_url};
+use super::{ConfigError, DEFAULT_SUBJECT_CLAIM, Mode};
 
 /// Whether and how the FSC voor Burgers channel is open.
 #[derive(Clone, Default)]
@@ -197,4 +197,27 @@ pub(super) fn fsc4b_choice(
         return Err(ConfigError::StableFsc4bNeedsHttps(settings.public_url));
     }
     Ok(Fsc4bChoice::On(settings))
+}
+
+/// The channel reads the citizen's identity from the `bsn` of a credential,
+/// which fills the same claim as the login does.
+fn check_bsn_claim(subject_claim: &str) -> Result<(), ConfigError> {
+    if subject_claim == DEFAULT_SUBJECT_CLAIM {
+        Ok(())
+    } else {
+        Err(ConfigError::Fsc4bNeedsBsn(subject_claim.to_string()))
+    }
+}
+
+/// `REGELHET_FSC4B_PUBLIC_URL`, or else `BASE_URL`, without a trailing
+/// slash; it must be an `http(s)` URL.
+fn public_url(set: &impl Fn(&str) -> Option<String>) -> Result<Option<String>, ConfigError> {
+    let Some(url) = set("REGELHET_FSC4B_PUBLIC_URL").or_else(|| set("BASE_URL")) else {
+        return Ok(None);
+    };
+    let url = url.trim().trim_end_matches('/').to_string();
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(ConfigError::BadFsc4bPublicUrl(url));
+    }
+    Ok(Some(url))
 }
