@@ -24,7 +24,7 @@
 .screenshots/
 
 # Frontend
-node_modules/
+node_modules
 frontend/dist/
 frontend/public/wasm/pkg/
 frontend-poc-portal/dist/
