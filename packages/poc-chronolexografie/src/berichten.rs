@@ -283,6 +283,11 @@ struct Bijlage {
     labels: String,
     rijen: Rijen,
     groep: Option<String>,
+    /// The heading of a block in lines: per line a label of the text layer,
+    /// filled as a cell from the first row of the block. Without it the
+    /// heading is the one text `groep`.
+    #[serde(default)]
+    groepkop: Vec<String>,
     /// The field of a row that is its amount; without it the annex has no
     /// sums.
     #[allow(dead_code)]
@@ -706,9 +711,25 @@ fn controleer(
                     .chain(&k.onder)
             });
             let vast = b.bedrag.as_ref().map(|_| "totaal".to_string());
-            let groep = b.groep.as_ref().map(|_| "groep".to_string());
+            if b.groep.is_none() && !b.groepkop.is_empty() {
+                return Err(format!(
+                    "{waar}: the annex of part '{}' gives the heading of a block (`groepkop`) and names no field that makes the blocks (`groep`)",
+                    d.id
+                ));
+            }
+            // The heading of a block: the lines of `groepkop`, else the one text `groep`.
+            let groep = b
+                .groep
+                .as_ref()
+                .filter(|_| b.groepkop.is_empty())
+                .map(|_| "groep".to_string());
             let samen = labels.get_key_value("samen").map(|(k, _)| k);
-            for l in nodig.chain(&vast).chain(&groep).chain(samen) {
+            for l in nodig
+                .chain(&vast)
+                .chain(&groep)
+                .chain(&b.groepkop)
+                .chain(samen)
+            {
                 let Some(namen) = labels.get(l) else {
                     return Err(format!(
                         "{waar}: the annex of part '{}' names the text '{l}', which '{}' of the text layer has not",
@@ -1158,6 +1179,21 @@ berichtsoorten:
             "{:?}",
             s.meldingen
         );
+        // The heading of a block in lines: each a text of the text layer, and then the one text `groep` is not needed.
+        let regels = met.replace("groep: deel,", "groep: deel, groepkop: [kop_a, kop_b],");
+        let e = lees(&regels, Some(&teksten)).unwrap_err();
+        assert!(e.contains("names the text 'kop_a'"), "{e}");
+        let met_regels = teksten.replace(
+            "groep: '{deel}'",
+            "kop_a: 'Deel {deel}', kop_b: 'In {jaar}'",
+        );
+        let s = lees(&regels, Some(&met_regels)).unwrap();
+        assert_eq!(
+            s.berichtsoorten[0]["delen"][7]["bron"]["bijlage"]["groepkop"][1],
+            "kop_b"
+        );
+        let e = lees(&regels.replace("groep: deel, ", ""), Some(&met_regels)).unwrap_err();
+        assert!(e.contains("names no field that makes the blocks"), "{e}");
         // Rows of the model have fields only a record shows: nothing to report here.
         assert!(
             lees(&met, Some(&met_sleutel.replace("in {jaar}", "in {eeuw}")))

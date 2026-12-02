@@ -362,6 +362,42 @@ describe('a message as a letter, with an annex', () => {
     expect(gat.schendingen[0]!.tekst).toContain("De bijlage (de tekst 'groep') noemt {toelichting}");
   });
 
+  it('gives a block a heading in lines, and fills the line of its sum as a cell', () => {
+    const b = metTeksten(
+      { kop_soort: 'Soort: {soort}', kop_jaar: 'Jaar: {jaar}', kop_plaats: 'Eerste plaats: {plaats}', samen: 'Samen voor {soort} ({groep})' },
+      g(396700),
+      { groepkop: ['kop_soort', 'kop_jaar', 'kop_plaats'] },
+    );
+    expect(b.schendingen).toEqual([]);
+    const bijlage = b.onderdelen.find((o) => o.id === 'berekening')!.bijlage!;
+    // A line is filled from the first row of the block and from the keys; the blocks are those of the field.
+    expect(bijlage.groepen.map((x) => x.kop)).toEqual([
+      ['Soort: Wonen', 'Jaar: 2027', 'Eerste plaats: Wilgendaal'],
+      ['Soort: Wonen en reizen', 'Jaar: 2027', 'Eerste plaats: Elders'],
+    ]);
+    expect(bijlage.groepen.map((x) => x.rijen.length)).toEqual([2, 1]);
+    // The text `groep` stays the name of the block in the line of the sum; other names are fields of its first row.
+    expect(bijlage.groepen.map((x) => x.subtotaal?.label)).toEqual(['Samen voor Wonen (Wonen)', 'Samen voor Wonen en reizen (Wonen en reizen)']);
+    // Shown: a row per line over the rows of the block.
+    const x = g(396700);
+    const eigen = { ...metBijlage, delen: metBijlage.delen.map((d) => (d.bron?.bijlage ? { ...d, bron: { bijlage: { ...d.bron.bijlage, groepkop: ['kop_soort', 'kop_jaar'] } } } : d)) };
+    const m = mount(Bericht, {
+      props: {
+        gram: x,
+        rol: 'besluit' as const,
+        vormen,
+        grammen: [aanvraag, x],
+        waarom: keten(1, 1),
+        afzender: 'gemeente',
+        spec: { berichtsoorten: [eigen], tekstlaag: { ...laag, bijlagen: { per_post: { ...laag.bijlagen.per_post, kop_soort: 'Soort: {soort}', kop_jaar: 'Jaar: {jaar}' } } } },
+      },
+    });
+    expect(m.findAll('.bijlage-blokkop nldd-text-cell').map((c) => c.attributes('text'))).toEqual(['Soort: Wonen', 'Jaar: 2027', 'Soort: Wonen en reizen', 'Jaar: 2027']);
+    // Without `groepkop` the heading is the one text `groep`, as before.
+    const een = mount(Bericht, { props: { gram: x, rol: 'besluit' as const, vormen, grammen: [aanvraag, x], waarom: keten(1, 1), afzender: 'gemeente', spec: metSpec } });
+    expect(een.findAll('.bijlage-blokkop nldd-text-cell').map((c) => c.attributes('text'))).toEqual(['Wonen', 'Wonen en reizen']);
+  });
+
   it('prints as a letter: the band, the return address, the column of references, the stamp of a concept', () => {
     const x = g(396700);
     const props = { gram: x, rol: 'besluit' as const, vormen, grammen: [aanvraag, x], waarom: keten(1, 1), afzender: 'gemeente', spec: metSpec };

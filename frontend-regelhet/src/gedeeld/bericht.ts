@@ -135,6 +135,8 @@ export interface Bijlagerij {
 /** A group of rows of an annex, such as the rows under one register, with their sum. */
 export interface Bijlagegroep {
   titel?: string;
+  /** The heading of the block in lines, when the spec gives it so (`groepkop`); else `titel` is the one line. */
+  kop?: string[];
   rijen: Bijlagerij[];
   /** The sum of the amounts of the rows, with its label. */
   subtotaal: { label: string; waarde: string; bedrag: number } | null;
@@ -539,9 +541,10 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
        * A label with the fields of `rij` in braces; undefined when one of them has no value. A name the row has
        * no field for is read as a key of the kind of message, when it has that key: so the heading of a block can
        * name what the record holds once, not per row. Such a key without a value is a visible gap, as elsewhere.
-       * `vast` gives names a text of its own, such as `{groep}` in the line of a sum.
+       * `vast` gives names a text of its own, such as `{groep}` in the line of a sum; with `altijd` the text
+       * stands with a field left empty.
        */
-      const vulRij = (k: string, rij: Record<string, unknown>, vast: Record<string, string> = {}): string | undefined => {
+      const vulRij = (k: string, rij: Record<string, unknown>, vast: Record<string, string> = {}, altijd = false): string | undefined => {
         let leeg = false;
         const t = label(k).replace(/\{([A-Za-z0-9_]+)\}/g, (_, v: string) => {
           if (v in vast) return vast[v]!;
@@ -554,7 +557,7 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
           if (typeof w === 'number') return (bb.bedragen ?? []).includes(v) ? euro(w) : getal(w);
           return String(w).replace(/_/g, ' ');
         });
-        return leeg ? undefined : t;
+        return leeg && !altijd ? undefined : t;
       };
       /** The rows: the value of a key that is a list of rows, or rows the spec builds from keys (`velden`, under `als`). */
       let waarde: unknown;
@@ -578,12 +581,19 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
       } else if (waarde.length) {
         const rijen = waarde as Record<string, unknown>[];
         const groepen: Bijlagegroep[] = [];
+        // A block per value of the field `groep`. Its heading is the text `groep`, or the lines of `groepkop`; each
+        // is filled as a cell from the first row of the block, and so is the line of its sum (`samen`).
+        const blokken = new Map<unknown, { groep: Bijlagegroep; eerste: Record<string, unknown> }>();
+        const inRegels = bb.groep && bb.groepkop?.length ? bb.groepkop : undefined;
         for (const r of rijen) {
-          const titel = bb.groep ? vulRij('groep', r) : undefined;
-          let g = groepen.find((x) => x.titel === titel);
+          const kop = inRegels?.map((k) => vulRij(k, r)).filter((x): x is string => x !== undefined);
+          const titel = !bb.groep ? undefined : kop && labels.groep === undefined ? kop[0] : vulRij('groep', r);
+          const sleutel = inRegels ? String(r[bb.groep!] ?? '') : titel;
+          let g = blokken.get(sleutel)?.groep;
           if (!g) {
-            g = { titel, rijen: [], subtotaal: null };
+            g = { titel, ...(kop ? { kop } : {}), rijen: [], subtotaal: null };
             groepen.push(g);
+            blokken.set(sleutel, { groep: g, eerste: r });
           }
           const bedrag = bb.bedrag && typeof r[bb.bedrag] === 'number' ? (r[bb.bedrag] as number) : null;
           g.rijen.push({
@@ -604,8 +614,9 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
           for (const g of groepen) {
             if (bb.groep && labels.samen !== undefined) {
               const t = som(g.rijen);
-              // The line of the sum: `{groep}` is the heading of the block, another name a key of the kind of message.
-              g.subtotaal = { label: vulRij('samen', {}, { groep: g.titel ?? '' }) ?? label('samen'), waarde: euro(t), bedrag: t };
+              // The line of the sum, filled as a cell from the first row of the block; `{groep}` is its heading.
+              const eerste = [...blokken.values()].find((x) => x.groep === g)?.eerste ?? {};
+              g.subtotaal = { label: vulRij('samen', eerste, { groep: g.titel ?? '' }, true) ?? '', waarde: euro(t), bedrag: t };
             }
           }
           const sommen = groepen.reduce((a, g) => a + (g.subtotaal?.bedrag ?? som(g.rijen)), 0);

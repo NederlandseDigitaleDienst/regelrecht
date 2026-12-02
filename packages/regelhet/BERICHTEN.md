@@ -105,6 +105,20 @@ bijlagen:
 
 Voor zo'n sleutel geldt wat overal geldt: zonder waarde staat hij als `[sleutel ontbreekt]` in de bijlage, met een schending. Bouwt de spec de rijen zelf (`velden`), dan kent de server hun velden en meldt hij bij de berichtsoort een naam die geen veld en geen sleutel is. Rijen uit het model kent alleen de vastlegging; een naam die daar veld noch sleutel is, laat de cel leeg.
 
+De kop van een blok is één regel (de tekst `groep`), of de regels die de spec onder `groepkop` noemt: per regel een tekst uit de tekstlaag, gevuld zoals een cel uit de eerste rij van het blok. De regel van de som (`samen`) wordt ook zo gevuld; `{groep}` is daarin de kop van het blok. Met `groepkop` hoeft de tekst `groep` er niet te zijn.
+
+```yaml
+# berichten.yaml
+            groep: soort
+            groepkop: [kop_soort, kop_jaar]   # tekstsleutels, elk een regel
+# tekstlaag
+bijlagen:
+  per_post:
+    kop_soort: 'Soort: {soort}'
+    kop_jaar: 'Jaar: {jaar}'
+    samen: 'Samen voor {soort}'
+```
+
 Een bijlage rekent niet. Elk bedrag per rij komt uit het model; de som per blok is de som van zijn rijen (met de tekst `samen`), en het totaal is de waarde van `totaal`. Wat moet gelden is een invariant: de rijen maken samen het totaal, en met `bedrag_is_totaal` op de bijlage is het totaal het bedrag van het besluit. Een bijlage staat in de brief na de ondertekening, en geprint op een eigen blad.
 
 ### 3. De tekstlaag en de sleutels

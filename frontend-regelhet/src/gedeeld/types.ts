@@ -523,6 +523,8 @@ export interface Bijlagebron {
   /** A key whose value is a list of rows, or rows the spec builds from keys: per row field a key, under `als`. */
   rijen: string | { als?: string; velden: Record<string, string> }[];
   groep?: string;
+  /** The heading of a block in lines: per line a label, filled as a cell from the first row of the block. */
+  groepkop?: string[];
   /** The field of a row that is its amount; without it the annex has no sums. */
   bedrag?: string;
   /** The fields of a row that are amounts in eurocent. */
