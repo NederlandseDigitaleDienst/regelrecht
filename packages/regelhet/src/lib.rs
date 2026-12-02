@@ -56,6 +56,7 @@ pub mod link;
 pub mod login;
 pub mod organisatie;
 pub mod service;
+pub mod sessions;
 pub mod store;
 pub mod surface;
 pub mod table;

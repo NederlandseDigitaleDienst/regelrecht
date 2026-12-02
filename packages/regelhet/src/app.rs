@@ -14,7 +14,7 @@
 //!   serves one side ([`crate::surface::Surface`]), never both.
 //!
 //! The surface decides the routes ([`crate::api::router`]), the session
-//! cookie and the mark on each session ([`SurfaceSessions`]), and which
+//! cookie and the mark on each session ([`crate::sessions::SurfaceSessions`]), and which
 //! build of the screens is served: the directory of the surface's name
 //! under `REGELHET_FRONTEND`.
 //!
@@ -43,8 +43,6 @@ use axum::response::IntoResponse;
 use sqlx::PgPool;
 use tower::ServiceExt;
 use tower_http::services::{ServeDir, ServeFile};
-use tower_sessions::cookie::time::Duration as CookieDuration;
-use tower_sessions::{ExpiredDeletion, Expiry, SessionManagerLayer, SessionStore};
 use tower_sessions_memory_store::MemoryStore;
 
 use crate::api::{ApiError, AppState, Organisation, router};
@@ -55,22 +53,15 @@ use crate::config::{
 };
 use crate::fsc4b::{Fsc4b, Fsc4bError};
 use crate::link::{Link, LinkError};
-use crate::login::{Login, SESSION_TABLE, SurfaceSessions};
+use crate::login::Login;
 use crate::organisatie::statement::{Acceptor, StatementError};
 use crate::organisatie::{FrontError, FrontState};
 use crate::service::{Service, ServiceError};
+use crate::sessions::{postgres_sessions, with_sessions};
 use crate::store::memory::InMemoryStore;
-use crate::store::postgres::{
-    CONNECT_TIMEOUT, MIGRATION_LOCK_KEY, PoolSize, PostgresStore, SCHEMA,
-};
+use crate::store::postgres::{CONNECT_TIMEOUT, PoolSize, PostgresStore};
 use crate::store::{ChronicleStore, StoreError};
 use crate::surface::Surface;
-
-/// How long a session lasts without a request, as the editor's.
-const SESSION_INACTIVITY_HOURS: i64 = 8;
-
-/// How often expired sessions are removed from Postgres.
-const SESSION_CLEANUP_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Why the server does not start.
 #[derive(Debug, thiserror::Error)]
@@ -409,84 +400,6 @@ fn with_frontend(app: Router, dir: &Path) -> Router {
     })
 }
 
-/// `app` with its sessions in `store`, under the cookie of `surface` and
-/// marked with it.
-fn with_sessions<St: SessionStore + Clone>(
-    app: Router,
-    store: St,
-    surface: Surface,
-    secure: bool,
-) -> Router {
-    let layer = SessionManagerLayer::new(SurfaceSessions::new(store, surface))
-        .with_name(surface.session_cookie())
-        .with_expiry(Expiry::OnInactivity(CookieDuration::hours(
-            SESSION_INACTIVITY_HOURS,
-        )))
-        .with_same_site(tower_sessions::cookie::SameSite::Lax)
-        .with_http_only(true)
-        .with_secure(secure);
-    app.layer(layer)
-}
-
-/// The session store in the table [`SESSION_TABLE`] of the schema
-/// [`SCHEMA`], made if it is not there, with a task that removes expired
-/// sessions. The table is made under the advisory lock of the schema's
-/// migrations, so two instances that start at once on a new database do not
-/// both make it.
-///
-/// # Errors
-///
-/// [`StartupError::Sessions`] when the table cannot be made.
-async fn postgres_sessions(
-    pool: PgPool,
-) -> Result<tower_sessions_sqlx_store::PostgresStore, StartupError> {
-    let store = tower_sessions_sqlx_store::PostgresStore::new(pool.clone())
-        .with_schema_name(SCHEMA)
-        .and_then(|s| s.with_table_name(SESSION_TABLE))
-        .map_err(StartupError::Sessions)?;
-    migrate_sessions(&pool, &store)
-        .await
-        .map_err(StartupError::Sessions)?;
-    let cleaner = store.clone();
-    tokio::spawn(async move {
-        if let Err(e) = cleaner
-            .continuously_delete_expired(SESSION_CLEANUP_INTERVAL)
-            .await
-        {
-            tracing::error!(error = %e, "removing expired sessions stopped");
-        }
-    });
-    Ok(store)
-}
-
-/// Make the sessions table of `store`, holding the migrations' advisory
-/// lock on a connection of `pool` while it does.
-async fn migrate_sessions(
-    pool: &PgPool,
-    store: &tower_sessions_sqlx_store::PostgresStore,
-) -> Result<(), String> {
-    let mut conn = pool.acquire().await.map_err(|e| e.to_string())?;
-    sqlx::query("SELECT pg_advisory_lock($1)")
-        .bind(MIGRATION_LOCK_KEY)
-        .execute(&mut *conn)
-        .await
-        .map_err(|e| e.to_string())?;
-    let migrated = store.migrate().await.map_err(|e| e.to_string());
-    let unlocked = sqlx::query("SELECT pg_advisory_unlock($1)")
-        .bind(MIGRATION_LOCK_KEY)
-        .execute(&mut *conn)
-        .await;
-    if let Err(e) = unlocked {
-        // A connection that may still hold the lock goes back to no pool:
-        // closing it ends its session, and the lock with it.
-        if let Err(close) = conn.close().await {
-            tracing::warn!(error = %close, "closing the connection that held the migration lock");
-        }
-        return Err(e.to_string());
-    }
-    migrated
-}
-
 /// The stores a configuration opens: the chronicles, and the database the
 /// sessions share with them when they live in Postgres.
 #[derive(Debug)]
@@ -553,6 +466,7 @@ mod tests {
 
     use super::*;
     use crate::config::{DEFAULT_MANIFEST, DEFAULT_PORT, LoginChoice};
+    use crate::store::postgres::SCHEMA;
 
     fn config(mode: Mode) -> Config {
         Config {
