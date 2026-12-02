@@ -251,6 +251,13 @@ repos:
         pass_filenames: false
         files: ^((frontend|frontend-demo)/Dockerfile|packages/(admin|pipeline|poc-portal|poc-napp)/Dockerfile|packages/Cargo\.toml|rust-toolchain\.toml|\.github/workflows/deploy\.yml|script/dockerfile-consistency\.test\.mjs)$
 
+      - id: image-scan
+        name: Image Scan dekt elk image dat deploy.yml bouwt
+        entry: just image-scan-test
+        language: system
+        pass_filenames: false
+        files: ^(\.github/workflows/(deploy|image-scan)\.yml|script/image-scan\.test\.mjs)$
+
       - id: playwright-image
         name: Playwright-image in CI volgt de lockfiles
         entry: just playwright-image-test

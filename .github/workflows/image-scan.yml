@@ -35,7 +35,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Dezelfde acht als de image-name-regels in deploy.yml.
+        # Dezelfde als de image-name-regels in deploy.yml;
+        # script/image-scan.test.mjs houdt de twee gelijk.
         image:
           - regelrecht-editor
           - regelrecht-admin
@@ -45,6 +46,10 @@ jobs:
           - regelrecht-grafana
           - regelrecht-lawmaking
           - regelrecht-docs
+          - regelrecht-demo
+          - regelrecht-poc
+          - regelrecht-poc-napp
+          - regelrecht-poc-wetsgeschiedenis
     steps:
       - name: Log in to Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4
