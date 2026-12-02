@@ -1407,6 +1407,42 @@ pub fn controles_zonder_regel(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Stri
         .collect())
 }
 
+/// The tables of the UI spec that make a row per item of a list (`each`,
+/// [`crate::ui_spec::Tabel::elk`]) on a field that is no list of their fact
+/// in the law in force on `on`, each with why: a fact its article does not
+/// require, a field the fact does not hold, or one that is no list. A server
+/// refuses to start on one, since the table would show no item.
+///
+/// # Errors
+///
+/// When the corpus does not load.
+pub fn tabellen_zonder_lijst(corpus: &Corpus, on: NaiveDate) -> Result<Vec<String>> {
+    let service = corpus.service()?;
+    Ok(corpus
+        .ui_spec
+        .tabellen
+        .iter()
+        .filter_map(|t| {
+            let (elk, feit) = (t.elk.as_deref()?, t.feit.as_deref()?);
+            let naam = feit.rsplit('#').next().unwrap_or_default();
+            let fout = match bron_artikel(service, feit, on) {
+                Err(e) => e,
+                Ok(art) => match art.required_fact(naam) {
+                    None => format!("{feit} is no fact its article requires"),
+                    Some(r) if !r.parameters.iter().flatten().any(|p| p == elk) => {
+                        format!("{feit} holds no field '{elk}'")
+                    }
+                    Some(_) => match art.get_parameters().iter().find(|p| p.name == elk) {
+                        Some(p) if p.param_type == ParameterType::Array => return None,
+                        _ => format!("'{elk}' of {feit} is no list"),
+                    },
+                },
+            };
+            Some(format!("the table '{}' (`each: {elk}`): {fout}", t.naam))
+        })
+        .collect())
+}
+
 /// The field of the submission `vorm` that holds the last day to make it
 /// in time: the date the article that names its moment declares beside it,
 /// as Awb 6:9 names the receipt of an objection and reads it against the end

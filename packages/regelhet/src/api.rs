@@ -327,7 +327,8 @@ impl From<ServiceError> for ApiError {
             | ServiceError::Prefill(_)
             | ServiceError::LoginClaim(_)
             | ServiceError::Handout(_)
-            | ServiceError::Check(_) => {
+            | ServiceError::Check(_)
+            | ServiceError::Table(_) => {
                 // The full error, with what the database said, goes to the
                 // log only.
                 tracing::error!(error = %e, "request failed");

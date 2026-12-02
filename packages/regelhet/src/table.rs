@@ -18,6 +18,12 @@
 //! submission: those whose fields equal, on the keys they share, a row of a
 //! list of records the submission holds, or else a field of the submission
 //! itself. A fact that shares no key with the submission gives every record.
+//!
+//! A table of a fact with `each` makes a row per item of the list of records
+//! that field of a record holds: the item's keys are columns beside those of
+//! the record, and the record's own values, with where it comes from, stand
+//! in the first row of its items only; the rows after it continue it
+//! (`vervolg`). A record whose list is empty is one row.
 
 use regelrecht_cel::chronicle::{EXECUTOGRAM, Gram};
 use regelrecht_poc_chronolexografie::ui_spec::Tabel;
@@ -54,6 +60,10 @@ pub struct Row {
     /// The facts of `provenance` no record of which matched the row.
     #[serde(rename = "zonder_herkomst", skip_serializing_if = "Vec::is_empty")]
     pub unmatched: Vec<String>,
+    /// Set on a row that continues the record of the row above it: a
+    /// further item of its list (`each`), without the record's own values.
+    #[serde(rename = "vervolg", skip_serializing_if = "std::ops::Not::not")]
+    pub continues: bool,
 }
 
 /// A table as a screen shows it beside one submission.
@@ -234,11 +244,54 @@ pub fn table(spec: &Tabel, submission: &Gram, outcomes: &Value, chronicles: &[Ve
             let fields: Map<String, Value> = g.fields.clone().into_iter().collect();
             let (mut sources, unmatched) = provenance(spec, &fields, chronicles);
             sources.insert(0, source(g, fact.clone()));
-            rows.push(Row {
-                values: values(spec, &fields),
+            let Some(each) = &spec.elk else {
+                rows.push(Row {
+                    values: values(spec, &fields),
+                    sources,
+                    unmatched,
+                    continues: false,
+                });
+                continue;
+            };
+            let items = fields.get(each).map(records).unwrap_or_default();
+            let mut own = fields.clone();
+            own.remove(each);
+            let first = Row {
+                values: values(spec, &own),
                 sources,
                 unmatched,
-            });
+                continues: false,
+            };
+            if items.is_empty() {
+                rows.push(first);
+                continue;
+            }
+            for (i, item) in items.into_iter().enumerate() {
+                // A key of the record goes before one of the item; the record's
+                // values stand in its first row only.
+                let mut row: Map<String, Value> = if i == 0 {
+                    own.clone()
+                } else {
+                    own.keys().map(|k| (k.clone(), Value::Null)).collect()
+                };
+                for (k, v) in item {
+                    row.entry(k.clone()).or_insert_with(|| v.clone());
+                }
+                rows.push(Row {
+                    values: values(spec, &row),
+                    sources: if i == 0 {
+                        first.sources.clone()
+                    } else {
+                        Vec::new()
+                    },
+                    unmatched: if i == 0 {
+                        first.unmatched.clone()
+                    } else {
+                        Vec::new()
+                    },
+                    continues: i > 0,
+                });
+            }
         }
     } else {
         let (array, held_by) = match (&spec.veld, &spec.uitkomst) {
@@ -255,6 +308,7 @@ pub fn table(spec: &Tabel, submission: &Gram, outcomes: &Value, chronicles: &[Ve
                         values: values(spec, row),
                         sources,
                         unmatched,
+                        continues: false,
                     });
                 }
             }
@@ -334,13 +388,16 @@ mod tests {
                     name: "wijk".into(),
                     label: Some("Wijk".into()),
                     link: false,
+                    columns: Vec::new(),
                 },
                 TableColumn {
                     name: "aantal".into(),
                     label: Some("Aantal".into()),
                     link: false,
+                    columns: Vec::new(),
                 },
             ],
+            elk: None,
             herkomst: vec![TableProvenance {
                 fact: "telling#3#telling_ontvangen".into(),
                 on: vec!["wijk".into()],
@@ -431,6 +488,68 @@ mod tests {
         assert_eq!(t.rows.len(), 1);
         assert_eq!(t.rows[0].sources[0].cell, "bureau");
         assert_eq!(t.rows[0].values["aantal"], json!(4));
+    }
+
+    #[test]
+    fn a_table_with_each_makes_a_row_per_item_of_the_list_of_a_record() {
+        let mut s = spec();
+        s.veld = None;
+        s.feit = Some("telling#3#uitslag_vastgesteld".into());
+        s.elk = Some("lijsten".into());
+        s.herkomst.clear();
+        s.kolommen = ["orgaan", "aanduiding", "aantal"]
+            .into_iter()
+            .map(|n| TableColumn {
+                name: n.into(),
+                label: None,
+                link: false,
+                columns: Vec::new(),
+            })
+            .collect();
+        let aanvraag = gram(
+            "a1",
+            "AANVRAAG",
+            "regeling#2",
+            None,
+            "gemeente",
+            "2026-03-06",
+            json!({}),
+        );
+        let uitslag = |id: &str, orgaan: &str, lijsten: Value| {
+            gram(
+                id,
+                EXECUTOGRAM,
+                "telling#3",
+                Some("uitslag_vastgesteld"),
+                "bureau",
+                "2026-01-02",
+                json!({"orgaan": orgaan, "lijsten": lijsten}),
+            )
+        };
+        let chronicles = vec![vec![
+            uitslag(
+                "u1",
+                "Raad",
+                json!([{"aanduiding": "Noord", "aantal": 2}, {"aanduiding": "Zuid", "aantal": 3}]),
+            ),
+            uitslag("u2", "Bestuur", json!([])),
+        ]];
+        let t = table(&s, &aanvraag, &Value::Null, &chronicles);
+        let waarden: Vec<Value> = t.rows.iter().map(|r| json!(r.values)).collect();
+        assert_eq!(
+            waarden,
+            [
+                json!({"orgaan": "Raad", "aanduiding": "Noord", "aantal": 2}),
+                json!({"orgaan": null, "aanduiding": "Zuid", "aantal": 3}),
+                json!({"orgaan": "Bestuur", "aanduiding": null, "aantal": null}),
+            ]
+        );
+        // Where it comes from stands with the record's first row.
+        assert_eq!(t.rows[0].sources[0].record, "u1");
+        assert!(t.rows[1].sources.is_empty() && t.rows[1].continues);
+        assert!(!t.rows[2].continues);
+        assert_eq!(json!(t.rows[1])["vervolg"], json!(true));
+        assert!(json!(t.rows[0]).get("vervolg").is_none());
     }
 
     #[test]

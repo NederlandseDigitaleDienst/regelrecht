@@ -292,6 +292,24 @@ Every other key of an element or a field is left to the register, so a register 
 
 `GET /api/backoffice/tabellen/{id}` gives, beside a submission of the executor, every table of the UI spec: per row its values and where it comes from (`herkomst`): the record that holds it, and per fact of the table the last record of it, in any cell's chronicle, that matches the row. A row matches a record on the keys of `match`, or without `match` on every key the row and the record share whose value is no list or record. A row that no record of a fact matches says so (`zonder_herkomst`). Of a record of another cell the table gives the cell, the fact, the record's id and the day, not what else the record holds. A table of a fact holds the records of that fact that belong to the submission: those that match a row of a list of records the submission holds on the keys they share, or else the submission itself; a fact that shares no key with the submission gives every record. `gedeeld/TabelUitKroniek.vue` shows a table with `nldd-table`, a column per key and a tag per record a row comes from; the application form shows a list of records the system filled as such a table, read-only and without sources. The tables come from `packages/regelhet/src/table.rs`.
 
+A field of a record may hold a list of records itself, such as the lists of a result, each with a name and a count. With `each` under `rows` of a table of a fact, each item of that list is a row of its own: the item's keys are columns beside the record's, named in `columns` like any other, and the record's own values and where it comes from stand in the first row of its items only (`vervolg` on the rows after it; `nldd-table` has no row span). A record with an empty list is one row. The server refuses to start when `each` names a field that is no list of the fact in the law in force (`kern::tabellen_zonder_lijst`). Without `each` a cell lists the items one under the other, each key with the label the column gives it under its own `columns`, and a key without one by its value alone; never by its name in the law. A table never gets wider than its place: it scrolls within itself, a column is at least as wide as its longest word and at most 20rem wide unless it is the only one that spreads, and the column of where a row comes from keeps room for its cell, fact and day.
+
+```yaml
+- id: T1
+  table:
+    rows: {fact: 'register_x#3#uitslag_vastgesteld', each: lijsten}
+    columns:
+      - {name: orgaan, label: Orgaan}
+      - {name: aanduiding, label: Lijst}
+      - {name: aantal, label: Stemmen}
+- id: T2   # the same lists in one cell, an item per line
+  table:
+    rows: {fact: 'register_x#3#uitslag_vastgesteld'}
+    columns:
+      - {name: orgaan, label: Orgaan}
+      - {name: lijsten, label: Lijsten, columns: [{name: aanduiding, label: Lijst}, {name: aantal, label: Stemmen}]}
+```
+
 ## What the server fills in an application
 
 The UI spec decides how the value of each field of the application comes about. A field without `fill` is the citizen's to fill in. For a field with `fill: {by: system}` the server makes the value itself when the application comes in, inside the step that records it, so the value belongs to the same day and the same chronicles as the record (`kern::systeemvelden`):

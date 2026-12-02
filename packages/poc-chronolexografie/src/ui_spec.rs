@@ -193,7 +193,9 @@
 //! <regelwerk>#<article>#<fact>}` (every record of that fact; with
 //! `submission: {<key of a row>: <field of the submission>}` only the records
 //! whose key equals that field of the submission, such as the records about
-//! the applicant), with `columns`
+//! the applicant; with `each: <field>` a row per item of the list of records
+//! that field of the fact holds, the item's keys as columns beside the
+//! record's), with `columns`
 //! (the keys of a row, each with a `label`, and `link: true` where a web
 //! address in it is a link) and `provenance` (the records of
 //! a fact of another cell a row comes from, matched on the keys of `match`),
@@ -448,6 +450,9 @@ struct RowsOf {
     /// submission it names (`{<key of a row>: <field of the submission>}`).
     #[serde(default)]
     submission: BTreeMap<String, String>,
+    /// With `fact`: the field of the fact that holds a list of records, a
+    /// row per item ([`Tabel::elk`]).
+    each: Option<String>,
 }
 
 /// A table element (`table`): its rows, its columns, and the records of
@@ -479,6 +484,11 @@ pub struct TableColumn {
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub link: bool,
+    /// For a column that holds a list of records: the keys of an item, each
+    /// with its `label`, as a cell lists the items one under the other.
+    /// Without it a cell lists the values alone, never a key's name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<TableColumn>,
 }
 
 /// Where a row of a table comes from besides the record that holds it: the
@@ -874,6 +884,12 @@ pub struct Tabel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub feit: Option<String>,
     pub kolommen: Vec<TableColumn>,
+    /// With `feit`: the field of the fact that holds a list of records
+    /// (`rows.each`). Each item is a row of its own, its keys columns beside
+    /// those of the record; the record's own values stand in the first row
+    /// of its items. A server refuses a field that is no list of the fact.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elk: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub herkomst: Vec<TableProvenance>,
     /// With `feit`: only the records whose key equals the field of the
@@ -1897,6 +1913,18 @@ fn tabellen(elements: &[Element]) -> Result<Vec<Tabel>, String> {
                 ));
             }
         }
+        if rows.each.is_some() && rows.fact.is_none() {
+            return Err(format!(
+                "the UI spec: the table '{naam}' makes a row per item (`each`), which only a \
+                 table of the records of a `fact` does"
+            ));
+        }
+        if rows.each.as_deref().is_some_and(|e| e.trim().is_empty()) {
+            return Err(format!(
+                "the UI spec: the table '{naam}' has an empty `each`; name the field of the \
+                 fact that holds the list"
+            ));
+        }
         if !rows.submission.is_empty() && rows.fact.is_none() {
             return Err(format!(
                 "the UI spec: the table '{naam}' matches its rows on the submission \
@@ -1927,6 +1955,7 @@ fn tabellen(elements: &[Element]) -> Result<Vec<Tabel>, String> {
             uitkomst: rows.outcome.clone(),
             feit: rows.fact.clone(),
             kolommen: table.columns.clone(),
+            elk: rows.each.clone(),
             herkomst: table.provenance.clone(),
             bij_indiening: rows.submission.clone(),
             label: table.label.clone(),
@@ -1953,6 +1982,7 @@ fn afgeleid(element: &Element, i: usize) -> Vec<Tabel> {
         uitkomst: None,
         feit: None,
         kolommen: Vec::new(),
+        elk: None,
         herkomst: Vec::new(),
         bij_indiening: BTreeMap::new(),
         label: None,
@@ -4032,6 +4062,55 @@ elements:
             "{name: a, fill: {from: 'w#1#a'}, edit_with: [b]}, {name: b, fill: {from: 'w#1#b'}, edit_with: [c]}, {name: c, fill: {from: 'w#1#c'}}",
             "in two sets",
         );
+    }
+
+    #[test]
+    fn a_table_of_a_fact_may_make_a_row_per_item_of_a_list() {
+        let spec = lees(
+            "
+elements:
+  - id: T1
+    table:
+      rows: {fact: 'register_x#3#uitslag_vastgesteld', each: lijsten}
+      columns:
+        - {name: orgaan, label: Orgaan}
+        - {name: aanduiding, label: Lijst}
+        - {name: aantal, label: Aantal}
+  - id: T2
+    table:
+      rows: {fact: 'register_x#3#uitslag_vastgesteld'}
+      columns:
+        - name: lijsten
+          label: Lijsten
+          columns: [{name: aanduiding, label: Lijst}, {name: aantal, label: Aantal}]
+",
+        )
+        .unwrap();
+        assert_eq!(spec.tabellen[0].elk.as_deref(), Some("lijsten"));
+        assert_eq!(
+            serde_json::to_value(&spec.tabellen[0]).unwrap()["elk"],
+            serde_json::json!("lijsten")
+        );
+        assert_eq!(spec.tabellen[1].elk, None);
+        assert_eq!(
+            spec.tabellen[1].kolommen[0].columns[0].label.as_deref(),
+            Some("Lijst")
+        );
+        for (rows, verwacht) in [
+            (
+                "{field: a, each: b}",
+                "only a table of the records of a `fact`",
+            ),
+            ("{fact: 'w#1#f', each: ''}", "empty `each`"),
+        ] {
+            let e = lees(&format!("elements: [{{id: T, table: {{rows: {rows}}}}}]")).unwrap_err();
+            assert!(e.contains(verwacht), "{rows}: {e}");
+        }
+        let e = lees(
+            "elements: [{id: T, table: {rows: {fact: 'w#1#f'}, columns: [{name: a, columns: [{name: b, kleur: rood}]}]}}]",
+        )
+        .unwrap_err();
+        assert!(e.contains("unknown field `kleur`"), "{e}");
     }
 
     #[test]

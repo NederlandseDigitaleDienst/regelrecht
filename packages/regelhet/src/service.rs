@@ -571,6 +571,13 @@ pub enum ServiceError {
         .0.join("; ")
     )]
     Check(Vec<String>),
+    /// The UI spec makes a row per item of a list (`each` of a table) on a
+    /// field that is no list of its fact ([`kern::tabellen_zonder_lijst`]).
+    #[error(
+        "the UI spec makes a table row per item of a field that is no list of its fact: {}",
+        .0.join("; ")
+    )]
+    Table(Vec<String>),
 }
 
 /// The claims of a login that a field of the UI spec can take with
@@ -860,6 +867,13 @@ impl Service {
             let missing = kern::controles_zonder_regel(&corpus, today)?;
             if !missing.is_empty() {
                 return Err(ServiceError::Check(missing));
+            }
+        }
+        if corpus.ui_spec.tabellen.iter().any(|t| t.elk.is_some()) {
+            let today = clock.today().await?;
+            let wrong = kern::tabellen_zonder_lijst(&corpus, today)?;
+            if !wrong.is_empty() {
+                return Err(ServiceError::Table(wrong));
             }
         }
         if !corpus.casus.uitgeven.is_empty() {
@@ -2334,6 +2348,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::clock::ControllableClock;
     use crate::store::memory::InMemoryStore;
+    use regelrecht_poc_chronolexografie::ui_spec::Tabel;
 
     /// The store in memory, refusing the first `conflicts` commits as if
     /// another request got in first. With `reset_first` the next commit
@@ -3098,6 +3113,39 @@ pub(crate) mod tests {
             .unwrap_err();
         assert!(matches!(&e, ServiceError::Check(_)), "{e}");
         assert!(start(COMPLEET).await.is_ok());
+    }
+
+    /// A table that makes a row per item of a field that is no list of its
+    /// fact would show no item: the server does not start.
+    #[tokio::test]
+    async fn a_table_with_each_on_no_list_stops_the_server() {
+        let (mut corpus, _) =
+            crate::case::load(std::path::Path::new(crate::config::DEFAULT_MANIFEST)).unwrap();
+        corpus.ui_spec.tabellen.push(Tabel {
+            naam: "T9".into(),
+            element: None,
+            rol: None,
+            rol_generiek: None,
+            veld: None,
+            uitkomst: None,
+            feit: Some("regeling_x#1#niet_vastgelegd".into()),
+            kolommen: Vec::new(),
+            elk: Some("lijst".into()),
+            herkomst: Vec::new(),
+            bij_indiening: BTreeMap::new(),
+            label: None,
+            help: None,
+        });
+        let store = Arc::new(InMemoryStore::new());
+        let clock = Arc::new(ControllableClock::new(
+            Arc::clone(&store) as _,
+            corpus.casus.speeldatum,
+        ));
+        let e = Service::start(corpus, store, clock).await.unwrap_err();
+        assert!(
+            matches!(&e, ServiceError::Table(why) if why.len() == 1 && why[0].contains("'T9'")),
+            "{e}"
+        );
     }
 
     #[tokio::test]
