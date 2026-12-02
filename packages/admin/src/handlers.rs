@@ -194,7 +194,7 @@ pub async fn list_law_entries(
     };
 
     let data: Vec<LawEntry> = if let Some(ref status) = params.status {
-        sqlx::query_as::<_, LawEntry>(&query_str)
+        sqlx::query_as::<_, LawEntry>(sqlx::AssertSqlSafe(query_str))
             .bind(status)
             .bind(limit)
             .bind(offset)
@@ -202,7 +202,7 @@ pub async fn list_law_entries(
             .await
             .map_err(db_err("data query failed"))?
     } else {
-        sqlx::query_as::<_, LawEntry>(&query_str)
+        sqlx::query_as::<_, LawEntry>(sqlx::AssertSqlSafe(query_str))
             .bind(limit)
             .bind(offset)
             .fetch_all(pool)
@@ -331,7 +331,7 @@ pub async fn list_markings(
     let (where_sql, binds) = markings_where(&params);
 
     let count_sql = format!("SELECT COUNT(*) FROM markings m {where_sql}");
-    let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql);
+    let mut count_query = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql));
     for bind in &binds {
         count_query = match bind {
             Bind::Text(v) => count_query.bind(v.clone()),
@@ -359,7 +359,7 @@ pub async fn list_markings(
          ORDER BY m.{sort_column} {order} LIMIT ${limit_idx} OFFSET ${offset_idx}"
     );
 
-    let mut data_query = sqlx::query_as::<_, Marking>(&data_sql);
+    let mut data_query = sqlx::query_as::<_, Marking>(sqlx::AssertSqlSafe(data_sql));
     for bind in &binds {
         data_query = match bind {
             Bind::Text(v) => data_query.bind(v.clone()),
@@ -426,7 +426,7 @@ pub async fn list_marking_clusters(
          ORDER BY laws DESC, markings DESC"
     );
 
-    let mut query = sqlx::query_as::<_, MarkingCluster>(&sql);
+    let mut query = sqlx::query_as::<_, MarkingCluster>(sqlx::AssertSqlSafe(sql));
     for bind in &binds {
         query = match bind {
             Bind::Text(v) => query.bind(v.clone()),
@@ -527,7 +527,7 @@ pub async fn list_untranslatables(
     // Count query (no join needed — filters are all on the untranslatables table).
     // Filter values are bound in the same order for the count and data queries.
     let count_sql = format!("SELECT COUNT(*) FROM untranslatables u {where_sql}");
-    let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql);
+    let mut count_query = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql));
     if let Some(ref law_id) = params.law_id {
         count_query = count_query.bind(format!("%{}%", like_escape(law_id)));
     }
@@ -561,7 +561,7 @@ pub async fn list_untranslatables(
          ORDER BY u.{sort_column} {order} LIMIT ${limit_idx} OFFSET ${offset_idx}"
     );
 
-    let mut data_query = sqlx::query_as::<_, Untranslatable>(&data_sql);
+    let mut data_query = sqlx::query_as::<_, Untranslatable>(sqlx::AssertSqlSafe(data_sql));
     if let Some(ref law_id) = params.law_id {
         data_query = data_query.bind(format!("%{}%", like_escape(law_id)));
     }
@@ -686,7 +686,7 @@ pub async fn list_jobs(
     // Count query
     let count_sql = format!("SELECT COUNT(*) FROM jobs {where_sql}");
 
-    let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql);
+    let mut count_query = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql));
     if let Some(ref status) = params.status {
         count_query = count_query.bind(status);
     }
@@ -715,7 +715,7 @@ pub async fn list_jobs(
          ORDER BY {sort_expr} {order} LIMIT ${limit_idx} OFFSET ${offset_idx}"
     );
 
-    let mut data_query = sqlx::query_as::<_, Job>(&data_sql);
+    let mut data_query = sqlx::query_as::<_, Job>(sqlx::AssertSqlSafe(data_sql));
     if let Some(ref status) = params.status {
         data_query = data_query.bind(status);
     }
@@ -787,7 +787,7 @@ pub async fn list_jobs_summary(
     // Count query (distinct law_ids matching filters)
     let count_sql = format!("SELECT COUNT(DISTINCT law_id) FROM jobs {where_sql}");
 
-    let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql);
+    let mut count_query = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql));
     if let Some(ref status) = params.status {
         count_query = count_query.bind(status);
     }
@@ -842,7 +842,7 @@ pub async fn list_jobs_summary(
          ORDER BY {order_by_clause} LIMIT ${limit_idx} OFFSET ${offset_idx}"
     );
 
-    let mut data_query = sqlx::query_as::<_, JobSummary>(&data_sql);
+    let mut data_query = sqlx::query_as::<_, JobSummary>(sqlx::AssertSqlSafe(data_sql));
     if let Some(ref status) = params.status {
         data_query = data_query.bind(status);
     }
