@@ -144,6 +144,28 @@ sjablonen:
     slot: Met vriendelijke groet,
 ```
 
+**Een tweede kop en genummerde punten.** Een alinea kan onder een voorwaarde een andere kop tonen (`kop_bij`, per voorwaarde een kop; gelden er meer, dan telt de eerste op naam). Een deel neemt de alinea nog steeds op haar eigen `kop`. De punten van een alinea zijn bolletjes, of met `punten_als` letters (a, b, c) of cijfers.
+
+```yaml
+    alineas:
+      - kop: Waarom wij zo besluiten
+        kop_bij: {afwijzing: Waarom wij uw aanvraag afwijzen}
+        tekst: 'U voldoet aan de volgende voorwaarden:'
+        punten: [u woont in de gemeente, u vroeg op tijd aan]
+        punten_als: letters           # bolletjes (standaard) | letters | cijfers
+```
+
+Is de tekstlaag een register van een ander, dan zegt de berichtenspec hetzelfde zonder haar te wijzigen: `kop_uit` op de berichtsoort noemt per voorwaarde het veld van de alinea waarin de andere kop staat, en `punten_als` op een deel geldt voor de alinea's van dat deel die het zelf niet zeggen.
+
+```yaml
+# berichten.yaml
+    kop_uit: {afwijzing: kop_kort}   # geldt `afwijzing`, dan toont een alinea haar veld `kop_kort`
+    delen:
+      - {id: motivering, plek: motivering, bron: {tekst: [Waarom wij zo besluiten]}, punten_als: cijfers}
+```
+
+De voorwaarde van een kop is een sleutel met een bron, en `punten_als` een van de drie vormen; anders weigert de server.
+
 Een sleutel (`{aanvraagdag}`) of voorwaarde (`als: toekenning`) in de tekst krijgt in de berichtenspec zijn bron. Een sleutel zonder toets mag ook als voorwaarde dienen: de alinea staat dan als hij een waarde heeft.
 
 ```yaml

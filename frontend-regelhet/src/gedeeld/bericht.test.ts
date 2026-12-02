@@ -238,6 +238,52 @@ describe('a record as a message', () => {
     expect(rechtsmiddelenVan({ ...g, outputs: { termijn_einddatum: '2026-12-01' } }, vormen, namen).termijn).toEqual({ einde: '2026-12-01' });
   });
 
+  it('shows a paragraph under another heading when a condition holds, and its points lettered or numbered', () => {
+    /** The spec with the paragraph 'Motivering' changed, and the kind of message with `extra`. */
+    const met = (alinea: Record<string, unknown>, extra: Partial<Berichtsoort> = {}) => {
+      const s: Berichtsoort = { ...soort, ...extra };
+      const sjabloon = spec.tekstlaag!.sjablonen![0]!;
+      const alineas = sjabloon.alineas!.map((a) => (a.kop === 'Motivering' && !a.als ? { ...a, ...alinea } : a));
+      const eigen: Berichtenspec = { berichtsoorten: [s], tekstlaag: { ...spec.tekstlaag, sjablonen: [{ ...sjabloon, alineas }] } };
+      return (g: Gram) => ({ s, eigen, b: maakBericht(s, { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente', celNaam: namen }, eigen) });
+    };
+    const toe = besluit({ toegekend: true, bedrag: 32272, termijn_einddatum: '2026-12-01' });
+    const af = besluit({ toegekend: false, bedrag: 0 });
+    const motivering = (b: ReturnType<typeof maakBericht>) => b.onderdelen.find((o) => o.id === 'motivering')!;
+    // In the text layer: `kop_bij` per condition. The part still takes the paragraph by its own heading.
+    const bij = met({ kop_bij: { afwijzing: 'Waarom wij afwijzen' }, punten: ['voorwaarde een', 'voorwaarde twee voor {jaar}'], punten_als: 'letters' });
+    expect(motivering(bij(toe).b).titel).toBe('Motivering');
+    expect(motivering(bij(af).b).titel).toBe('Waarom wij afwijzen');
+    expect(motivering(bij(af).b).alineas[0]).toEqual({
+      kop: 'Waarom wij afwijzen',
+      tekst: 'U voldoet aan de voorwaarden.',
+      punten: ['voorwaarde een', 'voorwaarde twee voor 2027'],
+      punten_als: 'letters',
+    });
+    expect(bij(af).b.schendingen).toEqual([]);
+    // In the spec: the field of the paragraph that holds the heading under a condition, and the marking per part.
+    const uit = met(
+      { kop_kort: 'Kort gezegd', punten: ['een', 'twee'] },
+      { kop_uit: { afwijzing: 'kop_kort' }, delen: soort.delen.map((d) => (d.id === 'motivering' ? { ...d, punten_als: 'cijfers' as const } : d)) },
+    );
+    expect(motivering(uit(toe).b).alineas[0]!.kop).toBe('Motivering');
+    expect(motivering(uit(af).b).alineas[0]).toMatchObject({ kop: 'Kort gezegd', punten_als: 'cijfers' });
+    // Without either, a paragraph shows its own heading and bullets, as before.
+    expect(motivering(maak(af, keten(0, 0))).alineas[0]).toEqual({ kop: 'Motivering', tekst: 'U voldoet aan de voorwaarden.', punten: [] });
+    // Shown: an ordered list with letters, or one with numbers; bullets otherwise.
+    const toon = (x: ReturnType<ReturnType<typeof met>>, g: Gram) =>
+      mount(Bericht, { props: { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente', spec: x.eigen } });
+    expect(toon(bij(toe), toe).find('ol.punten-letters').findAll('li').map((l) => l.text())).toEqual(['voorwaarde een', 'voorwaarde twee voor 2027']);
+    expect(toon(uit(toe), toe).find('ol.punten-cijfers').findAll('li')).toHaveLength(2);
+    const bol = met({ punten: ['een', 'twee'] });
+    const m = toon(bol(toe), toe);
+    expect(m.find('ol').exists()).toBe(false);
+    expect(m.find('ul').findAll('li')).toHaveLength(2);
+    // A condition of a heading the spec gives no source is a violation, not a silent no.
+    const zonder = met({ kop_bij: { soms: 'Soms' } });
+    expect(zonder(toe).b.schendingen.map((s) => s.soort)).toEqual(['sleutel_zonder_bron']);
+  });
+
   it('shows the employee the concept with its violations, and the citizen a notice', () => {
     const g = besluit({ toegekend: true, bedrag: 0 });
     const props = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten(20000, 12272), afzender: 'gemeente', spec };

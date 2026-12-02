@@ -171,7 +171,12 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
               <nldd-title v-if="o.titel" heading-level="5" size="display-6" :text="o.titel" :supporting-text="o.vereist_door"></nldd-title>
               <template v-for="(a, i) in o.alineas" :key="i">
                 <nldd-title v-if="a.kop && (i > 0 || a.kop !== o.titel)" heading-level="6" size="display-6" :text="a.kop"></nldd-title>
-                <nldd-rich-text><p>{{ a.tekst }}</p><ul v-if="a.punten.length"><li v-for="(p, j) in a.punten" :key="j">{{ p }}</li></ul></nldd-rich-text>
+                <nldd-rich-text
+                  ><p>{{ a.tekst }}</p
+                  ><component :is="a.punten_als ? 'ol' : 'ul'" v-if="a.punten.length" :class="a.punten_als ? `punten-${a.punten_als}` : undefined"
+                    ><li v-for="(p, j) in a.punten" :key="j">{{ p }}</li></component
+                  ></nldd-rich-text
+                >
               </template>
               <nldd-list v-if="o.opsomming.length" appearance="box-base" :accessible-label="o.titel || o.id">
                 <nldd-list-item v-for="(s, i) in o.opsomming" :key="i" size="sm">
@@ -265,6 +270,13 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
 }
 .brief-kenmerken dd {
   margin: 0 0 8px;
+}
+/* The points of a paragraph, lettered or numbered when the text layer or the spec says so (`punten_als`). */
+.punten-letters {
+  list-style-type: lower-alpha;
+}
+.punten-cijfers {
+  list-style-type: decimal;
 }
 .brief-voet {
   display: flex;

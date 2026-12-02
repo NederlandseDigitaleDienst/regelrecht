@@ -103,6 +103,8 @@ export interface Berichtalinea {
   kop?: string;
   tekst: string;
   punten: string[];
+  /** How the points are marked: letters or numbers; bullets without it. */
+  punten_als?: 'letters' | 'cijfers';
 }
 
 /** A field and its value. */
@@ -479,6 +481,18 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
 
   const alineas = sjabloon?.alineas ?? [];
   const alineaNaam = (a: Alinea, i: number) => (a.kop ? `De alinea '${a.kop}'` : `Alinea ${i + 1}`);
+  /**
+   * The heading a paragraph shows: another one under a condition, from the paragraph itself (`kop_bij`) or from
+   * the field the spec names (`kop_uit`), else its own. A part still takes the paragraph by its own heading.
+   */
+  const kopVan = (a: Alinea, waar: string): string | undefined => {
+    for (const [als, kop] of Object.entries(a.kop_bij ?? {})) if (geldt(als, `${waar} (kop_bij)`)) return kop;
+    for (const [als, veld] of Object.entries(soort.kop_uit ?? {})) {
+      const kop = (a as unknown as Record<string, unknown>)[veld];
+      if (typeof kop === 'string' && geldt(als, `${waar} (kop_uit)`)) return kop;
+    }
+    return a.kop;
+  };
   const besluit = b.rol === 'besluit';
   const delen = PLEKKEN.flatMap((plek) => soort.delen.filter((d) => d.plek === plek));
 
@@ -494,7 +508,13 @@ export function maakBericht(soort: Berichtsoort, b: Berichtbronnen, spec?: Beric
       const gekozen = (bron.tekst ?? []).some((t) => (typeof t === 'number' ? t === i : t === (a.kop ?? '')));
       if (!gekozen || !geldt(a.als, alineaNaam(a, i))) return;
       const waar = alineaNaam(a, i);
-      tekst.push({ kop: a.kop, tekst: vul(a.tekst ?? '', waar), punten: (a.punten ?? []).map((p) => vul(p, waar)) });
+      const vorm = a.punten_als ?? d.punten_als;
+      tekst.push({
+        kop: kopVan(a, waar),
+        tekst: vul(a.tekst ?? '', waar),
+        punten: (a.punten ?? []).map((p) => vul(p, waar)),
+        ...(vorm === 'letters' || vorm === 'cijfers' ? { punten_als: vorm } : {}),
+      });
     });
     const regels: Berichtregel[] = (bron.regels ?? []).flatMap((n) => {
       const v = [ruw({ veld: n }), gram.outputs?.[n], b.uitkomsten?.[n]].find(zegtIets);

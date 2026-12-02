@@ -75,6 +75,11 @@ pub const NLDD: [&str; 6] = [
 /// the mandate.
 pub const WET: [&str; 4] = ["grondslag", "keten", "rechtsmiddelen", "ondertekening"];
 
+/// How the points of a paragraph are marked (`punten_als`, on a paragraph
+/// of the text layer or on a part): bullets, which is what they are without
+/// it, letters (a, b, c) or numbers.
+pub const PUNTEN: [&str; 3] = ["bolletjes", "letters", "cijfers"];
+
 /// The channels a message goes out by, with the articles that govern them:
 /// by e-mail after a declaration of reachability (Awb 2:8), placed in a
 /// portal with a notice (2:8 with 2:10), or on paper (3:41).
@@ -203,6 +208,11 @@ struct Soort {
     sjabloon: Option<String>,
     #[serde(default)]
     sleutels: BTreeMap<String, serde_yaml_ng::Value>,
+    /// Per condition (a key) the field of a paragraph that holds its
+    /// heading when the condition holds, for a text layer that carries a
+    /// second heading under a field of its own. The screen reads it.
+    #[serde(default)]
+    kop_uit: BTreeMap<String, String>,
     delen: Vec<Deel>,
     #[serde(default)]
     invarianten: Vec<Invariant>,
@@ -249,6 +259,9 @@ struct Deel {
     /// The heading of the part, where the template gives none; the screen reads it.
     #[allow(dead_code)]
     titel: Option<String>,
+    /// How the points of the paragraphs of this part are marked, where a
+    /// paragraph does not say so itself ([`PUNTEN`]).
+    punten_als: Option<String>,
 }
 
 /// Where the content of a part comes from. More than one may be given; the
@@ -484,6 +497,8 @@ struct Alinea {
     kop: String,
     als: Option<String>,
     sleutels: BTreeSet<String>,
+    /// The conditions under which it carries another heading (`kop_bij`).
+    kop_bij: Vec<String>,
 }
 
 /// The templates of the text layer by id, each with its paragraphs and the
@@ -515,17 +530,43 @@ fn sjablonen(tekstlaag: Option<&serde_yaml_ng::Value>) -> Result<Sjablonen, Stri
                         };
                         let mut sleutels = sleutels_in(tekst("tekst"));
                         sleutels.extend(sleutels_in(tekst("kop")));
-                        Alinea {
+                        if let Some(p) = a.get("punten_als")
+                            && !p.as_str().is_some_and(|p| PUNTEN.contains(&p))
+                        {
+                            return Err(format!(
+                                "the text layer: a paragraph of the template '{id}' marks its points as '{}', which is none of {}",
+                                p.as_str().unwrap_or("?"),
+                                PUNTEN.join(", ")
+                            ));
+                        }
+                        let kop_bij = match a.get("kop_bij") {
+                            None => Vec::new(),
+                            Some(serde_yaml_ng::Value::Mapping(m))
+                                if m.iter().all(|(k, v)| k.is_string() && v.is_string()) =>
+                            {
+                                m.keys()
+                                    .filter_map(|k| k.as_str().map(str::to_string))
+                                    .collect()
+                            }
+                            Some(_) => {
+                                return Err(format!(
+                                    "the text layer: `kop_bij` of a paragraph of the template '{id}' gives per condition a heading"
+                                ));
+                            }
+                        };
+                        Ok(Alinea {
                             kop: tekst("kop").to_string(),
                             als: a
                                 .get("als")
                                 .and_then(serde_yaml_ng::Value::as_str)
                                 .map(str::to_string),
                             sleutels,
-                        }
+                            kop_bij,
+                        })
                     })
-                    .collect()
+                    .collect::<Result<Vec<_>, String>>()
             })
+            .transpose()?
             .unwrap_or_default();
         let mut overig = BTreeSet::new();
         if let Some(b) = s.get("betreft").and_then(serde_yaml_ng::Value::as_str) {
@@ -644,6 +685,11 @@ fn controleer(
             }
         }
     }
+    if let Some(n) = s.kop_uit.keys().find(|n| !bekend(n)) {
+        return Err(format!(
+            "{waar}: `kop_uit` reads a heading when '{n}', a key without a source"
+        ));
+    }
     let mut delen = BTreeSet::new();
     for d in &s.delen {
         if !delen.insert(d.id.as_str()) {
@@ -673,6 +719,15 @@ fn controleer(
                 "{waar}: part '{}' takes '{w}' from the law, which gives {}",
                 d.id,
                 WET.join(", ")
+            ));
+        }
+        if let Some(p) = &d.punten_als
+            && !PUNTEN.contains(&p.as_str())
+        {
+            return Err(format!(
+                "{waar}: part '{}' marks its points as '{p}', which is none of {}",
+                d.id,
+                PUNTEN.join(", ")
             ));
         }
         if let Some(als) = &d.als
@@ -818,7 +873,7 @@ fn controleer(
                 ));
                 continue;
             }
-            for n in a.sleutels.iter().chain(&a.als) {
+            for n in a.sleutels.iter().chain(&a.als).chain(&a.kop_bij) {
                 if !bekend(n) {
                     return Err(format!(
                         "{waar}: {naam} of the template '{id}' names '{n}', a key without a source"
@@ -1201,6 +1256,48 @@ berichtsoorten:
                 .meldingen
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_second_heading_and_marked_points_are_checked() {
+        // A paragraph may carry another heading under a condition, and say how its points are marked.
+        let teksten = TEKSTEN.replace(
+            "{kop: Bezwaar, tekst: Binnen zes weken.}",
+            "{kop: Bezwaar, kop_bij: {afwijzing: Niet eens}, punten_als: letters, punten: [een, twee], tekst: Binnen zes weken.}",
+        );
+        let s = lees(&spec(DELEN, ""), Some(&teksten)).unwrap();
+        assert!(s.meldingen.is_empty(), "{:?}", s.meldingen);
+        // The condition of the heading is a key with a source; the marking is one the screen knows.
+        let e = lees(
+            &spec(DELEN, ""),
+            Some(&teksten.replace("afwijzing: Niet eens", "soms: Niet eens")),
+        )
+        .unwrap_err();
+        assert!(e.contains("names 'soms', a key without a source"), "{e}");
+        let e = lees(
+            &spec(DELEN, ""),
+            Some(&teksten.replace("punten_als: letters", "punten_als: sterren")),
+        )
+        .unwrap_err();
+        assert!(e.contains("marks its points as 'sterren'"), "{e}");
+        // The spec may read the heading from a field of the paragraph, and mark the points of a part.
+        let uit = spec(
+            &DELEN.replace("{id: inleiding,", "{id: inleiding, punten_als: cijfers,"),
+            "    kop_uit: {afwijzing: kop_kort}",
+        );
+        lees(&uit, Some(TEKSTEN)).unwrap();
+        let e = lees(
+            &uit.replace("kop_uit: {afwijzing:", "kop_uit: {soms:"),
+            Some(TEKSTEN),
+        )
+        .unwrap_err();
+        assert!(e.contains("`kop_uit` reads a heading when 'soms'"), "{e}");
+        let e = lees(
+            &uit.replace("punten_als: cijfers", "punten_als: romeins"),
+            Some(TEKSTEN),
+        )
+        .unwrap_err();
+        assert!(e.contains("marks its points as 'romeins'"), "{e}");
     }
 
     #[test]

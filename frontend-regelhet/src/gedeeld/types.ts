@@ -499,7 +499,12 @@ export interface Berichtdeel {
   als?: string;
   nldd?: string;
   titel?: string;
+  /** How the points of its paragraphs are marked, where a paragraph does not say so itself. */
+  punten_als?: Puntvorm;
 }
+
+/** How the points of a paragraph are marked (`berichten::PUNTEN`); bullets without it. */
+export type Puntvorm = 'bolletjes' | 'letters' | 'cijfers';
 
 /** A column of an annex: its heading and its cell, as label keys of the text layer (`bijlagen`). */
 export interface Bijlagekolom {
@@ -559,6 +564,11 @@ export interface Berichtsoort {
   };
   sjabloon?: string;
   sleutels?: Record<string, Sleutelbron>;
+  /**
+   * Per condition (a key) the field of a paragraph that holds its heading when the condition holds, for a text
+   * layer that carries a second heading under a field of its own.
+   */
+  kop_uit?: Record<string, string>;
   delen: Berichtdeel[];
   invarianten?: Berichtinvariant[];
   status?: { bekendgemaakt: Sleutelbron };
@@ -569,10 +579,14 @@ export type Kanaalcode = 'email' | 'portaal' | 'papier';
 
 /** One paragraph of a template of the text layer. */
 export interface Alinea {
+  /** The heading: also the name a part takes the paragraph by (`bron.tekst`). */
   kop?: string;
+  /** Per condition (a key) the heading shown in place of `kop` when it holds; the first by name counts. */
+  kop_bij?: Record<string, string>;
   tekst?: string;
   als?: string;
   punten?: string[];
+  punten_als?: Puntvorm;
 }
 
 /** A template of the text layer: the texts of one message. */
