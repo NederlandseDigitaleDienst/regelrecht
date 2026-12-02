@@ -36,14 +36,13 @@ const bodyAfterSubtitle = computed(() => rest.value.slice(subtitleBlock.value ? 
 
 // Cards: numbered across all rows, so `kern: 3` means the third card on the slide.
 const cards = computed(() => {
-  const { intro, rows } = groupCards(rest.value);
   const kern = cardSet(fm.value.kern);
   const zacht = cardSet(fm.value.zacht);
   let n = 0;
-  return {
-    intro,
-    rows: rows.map((row) => row.map((c) => ({ ...c, n: ++n, kern: kern.has(n), zacht: zacht.has(n) }))),
-  };
+  return groupCards(rest.value).map((row) => ({
+    lead: row.lead,
+    cards: row.cards.map((c) => ({ ...c, n: ++n, kern: kern.has(n), zacht: zacht.has(n) })),
+  }));
 });
 const numbered = computed(() => fm.value.nummers === true);
 
@@ -112,12 +111,13 @@ function saveAffiliation(e) {
         <h1 v-if="titleBlock" class="title">
           <EditableBlock :block="titleBlock" :editing="editing" inline @commit="replace(titleBlock, $event)" />
         </h1>
-        <div v-if="cards.intro.length" class="md">
-          <EditableBlock v-for="(b, j) in cards.intro" :key="j" :block="b" :editing="editing" @commit="replace(b, $event)" />
-        </div>
         <div class="kaarten" :class="{ stappen: kind === 'stappen' }">
-          <div v-for="(row, r) in cards.rows" :key="r" class="kaarten-rij" :class="{ klein: r > 0 }">
-            <div v-for="c in row" :key="c.n" class="kaart" :class="{ kern: c.kern, zacht: c.zacht }">
+          <template v-for="(row, r) in cards" :key="r">
+          <div v-if="row.lead.length" class="md">
+            <EditableBlock v-for="(b, j) in row.lead" :key="j" :block="b" :editing="editing" @commit="replace(b, $event)" />
+          </div>
+          <div v-if="row.cards.length" class="kaarten-rij" :class="{ klein: r > 0 }">
+            <div v-for="c in row.cards" :key="c.n" class="kaart" :class="{ kern: c.kern, zacht: c.zacht }">
               <span v-if="numbered" class="kaart-nr" aria-hidden="true">{{ c.n }}</span>
               <span v-if="c.label" class="kaart-label">
                 <EditableBlock :block="c.label" :editing="editing" inline @commit="replace(c.label, $event)" />
@@ -130,6 +130,7 @@ function saveAffiliation(e) {
               </div>
             </div>
           </div>
+          </template>
         </div>
       </template>
 

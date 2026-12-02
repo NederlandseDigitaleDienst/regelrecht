@@ -750,15 +750,15 @@ body {
 .kaart.kern .kaart-tekst {
   color: var(--primitives-color-lintblauw-750);
 }
-.kaart.zacht {
+.kaart.zacht:not(.kern) {
   background: none;
   border-style: dashed;
   border-color: var(--ink-35);
 }
-.kaart.zacht .kaart-kop {
+.kaart.zacht:not(.kern) .kaart-kop {
   color: var(--ink-85);
 }
-.kaart.zacht .kaart-tekst {
+.kaart.zacht:not(.kern) .kaart-tekst {
   color: var(--ink-72);
 }
 .kaarten-rij.klein .kaart {
@@ -773,6 +773,6 @@ body {
 .kaarten-rij.klein .kaart-tekst {
   font-size: calc(1.7 * var(--slide-unit));
 }
-.kaarten-rij:has(> .kaart:nth-child(4)) .kaart-kop {
+.kaarten-rij:not(.klein):has(> .kaart:nth-child(4)) .kaart-kop {
   font-size: calc(2.4 * var(--slide-unit));
 }
