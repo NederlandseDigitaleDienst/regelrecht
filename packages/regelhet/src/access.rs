@@ -256,6 +256,23 @@ impl Principal {
         self.level().is_some_and(|held| held >= level)
     }
 
+    /// Who is logged in as `GET /api/ik` shows it: the fields every server
+    /// gives, with the citizen identified by the claim `claim`, and then the
+    /// fields of `own`, an object of what this server adds.
+    pub fn me(&self, claim: &str, own: Value) -> Value {
+        let mut me = serde_json::json!({
+            "sub": self.sub(),
+            "naam": self.name(),
+            "burger": self.is_citizen(),
+            "identiteit": self.citizen(claim).ok().map(|c| c.subject),
+            "niveau": self.level().map(Level::name),
+        });
+        if let (Some(fields), Value::Object(own)) = (me.as_object_mut(), own) {
+            fields.extend(own);
+        }
+        me
+    }
+
     /// The principal as a citizen identified by the claim `claim`.
     ///
     /// # Errors
