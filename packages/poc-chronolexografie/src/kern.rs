@@ -1022,7 +1022,14 @@ fn bereikbare_oordelen(
         for t in service.decision_terms(&law_id, &article, &dag, &Default::default())? {
             if t.law_id != law_id || t.article != article {
                 todo.push((t.law_id, t.article));
-            } else if t.is_finding(wie) && !uit.iter().any(|u| u.id == t.id) {
+                continue;
+            }
+            // The articles that fill the term, also one with no open term of
+            // its own: it may read an article that has one.
+            for (wet, nummer) in t.filled_by.iter().filter_map(|f| f.split_once('#')) {
+                todo.push((wet.to_string(), nummer.to_string()));
+            }
+            if t.is_finding(wie) && !uit.iter().any(|u| u.id == t.id) {
                 uit.push(t);
             }
         }
