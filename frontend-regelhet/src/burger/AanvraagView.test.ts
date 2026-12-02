@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { Casus, Gram, Indieningsvorm } from '../gedeeld/types';
+import type { Formuliervoorbeeld } from './api';
 import { burgerRoutes } from './routes';
 
 const casus: Casus = {
@@ -33,6 +34,7 @@ let casusErbij: Partial<Casus> = {};
 let vormenErbij: Record<string, unknown> = {};
 const dossier = vi.fn<() => Gram[]>();
 const indienen = vi.fn(async () => nieuw);
+const systeemwaarden = vi.fn(async (_artikel: string, _velden: Record<string, unknown>): Promise<Formuliervoorbeeld> => ({ systeem: {} }));
 vi.mock('./api', () => ({
   burgerApi: {
     casus: async () => ({ ...casus, ...casusErbij }),
@@ -41,6 +43,7 @@ vi.mock('./api', () => ({
     dossier: async () => ({ grammen: dossier(), stand: { rollen: { n: 'indiening' }, herroepen: {}, antwoorden: { n: { soort: 'open' } } }, vervolg: [] }),
     tijdlijn: async () => null,
     indienen: (...a: unknown[]) => indienen(...(a as [])),
+    systeemwaarden: (artikel: string, velden: Record<string, unknown>) => systeemwaarden(artikel, velden),
   },
 }));
 
@@ -60,6 +63,7 @@ describe('AanvraagView', () => {
   beforeEach(() => {
     dossier.mockReset().mockReturnValue([]);
     indienen.mockClear();
+    systeemwaarden.mockReset().mockResolvedValue({ systeem: {} });
     casusErbij = {};
     vormenErbij = {};
   });
@@ -253,6 +257,72 @@ describe('AanvraagView', () => {
       const w = await open();
       expect(w.findAll('nldd-checkbox-field').some((c) => c.attributes('label')?.startsWith('Deze rekening'))).toBe(false);
       expect(w.html()).toContain('Aanpassen');
+    });
+  });
+
+  describe('a check of a field (check)', () => {
+    const metControle = () => ({
+      indieningen: { 'wet#1': { ...vorm, velden: [...vorm.velden, { naam: 'lidnummer', type: 'string', mag_leeg: true, basis: 'wet#1' }] } },
+      teksten: { lidnummer: { label: 'Lidnummer' } },
+      controles: {
+        lidnummer: {
+          from: 'regeling_x#4#lidnummer_bekend',
+          messages: {
+            true: { tone: 'success', text: 'Lidnummer {lidnummer} is bekend.' },
+            false: { tone: 'warning', text: 'Dit lidnummer kennen we niet. U kunt de aanvraag toch indienen.' },
+          },
+        },
+      },
+    });
+    async function open() {
+      const router = createRouter({ history: createMemoryHistory(), routes: burgerRoutes });
+      await router.push('/burger#nieuwe-aanvraag');
+      const w = mount({ template: '<RouterView />' }, { global: { plugins: [router], stubs: { teleport: true } } });
+      await flushPromises();
+      return w;
+    }
+    /** Type in a field and wait until the form has asked the server again. */
+    async function typ(w: Awaited<ReturnType<typeof open>>, naam: string, waarde: unknown) {
+      w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', naam, waarde);
+      await flushPromises();
+      await new Promise((r) => setTimeout(r, 350));
+      await flushPromises();
+    }
+    const banner = (w: Awaited<ReturnType<typeof open>>) => w.find('nldd-banner[data-veld="lidnummer"]');
+
+    it('asks the rule again as the field changes, shows its message under the field, and still submits', async () => {
+      vormenErbij = metControle();
+      systeemwaarden.mockImplementation(async (_a, velden) => ({
+        systeem: {},
+        controles: { lidnummer: { bron: 'regeling_x#4#lidnummer_bekend', waarde: velden.lidnummer === 'L-1' } },
+      }));
+      const w = await open();
+      // Nothing under an empty field.
+      expect(banner(w).exists()).toBe(false);
+      await typ(w, 'lidnummer', 'L-1');
+      expect(systeemwaarden).toHaveBeenLastCalledWith('wet#1', { lidnummer: 'L-1' });
+      expect(banner(w).attributes('variant')).toBe('success');
+      expect(banner(w).attributes('text')).toBe('Lidnummer L-1 is bekend.');
+      await typ(w, 'lidnummer', 'L-9');
+      expect(banner(w).attributes('variant')).toBe('warning');
+      // A warning stops nothing: the application goes in with the value.
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      expect(indienen).toHaveBeenCalledTimes(1);
+      expect((indienen.mock.calls[0] as unknown[])[0]).toMatchObject({ velden: { lidnummer: 'L-9' } });
+    });
+
+    it('shows nothing for a value without a message, and asks nothing without a check', async () => {
+      vormenErbij = metControle();
+      systeemwaarden.mockResolvedValue({ systeem: {}, controles: { lidnummer: { bron: 'regeling_x#4#lidnummer_bekend', waarde: null } } });
+      const w = await open();
+      await typ(w, 'lidnummer', 'L-1');
+      expect(banner(w).exists()).toBe(false);
+      vormenErbij = { ...metControle(), controles: undefined };
+      systeemwaarden.mockClear();
+      const v = await open();
+      await typ(v, 'lidnummer', 'L-1');
+      expect(systeemwaarden).not.toHaveBeenCalled();
     });
   });
 });

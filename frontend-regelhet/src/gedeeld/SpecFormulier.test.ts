@@ -207,4 +207,32 @@ describe('SpecFormulier', () => {
     await w.find('nldd-radio-button-field[value="ja"]').trigger('change', { detail: { checked: true, value: 'ja' } });
     expect(w.emitted('zet')).toEqual([['ondertekend', true]]);
   });
+
+  it('shows the message of a check under its field, under the last part of a field asked in parts, and under what is known', () => {
+    const metAdres: Indieningsvorm = {
+      ...vorm,
+      velden: [...vorm.velden, { naam: 'adres', type: 'string', mag_leeg: true, basis: 'voorbeeldwet#3' }],
+      voorgevuld: { geheim: { waarde: 'x' } },
+    };
+    const delen = { adres: [{ naam: 'straat' }, { naam: 'plaats' }] };
+    const { groepen } = aanvraagformulier({ ...metAdres, verborgen: [] }, {}, '999990019', [], delen);
+    const meldingen = {
+      adres: { toon: 'warning' as const, tekst: 'Dit adres kennen we niet.' },
+      dagtekening: { toon: 'success' as const, tekst: 'Op tijd.' },
+      geheim: { toon: 'info' as const, tekst: 'Bekend.' },
+    };
+    const w = mount(SpecFormulier, { props: { velden: groepen.flatMap((g) => g.velden), waarden: {}, meldingen } });
+    const banners = w.findAll('nldd-banner');
+    expect(banners.map((b) => [b.attributes('data-veld'), b.attributes('variant'), b.attributes('text')])).toEqual([
+      ['dagtekening', 'success', 'Op tijd.'],
+      ['adres', 'warning', 'Dit adres kennen we niet.'],
+      ['geheim', 'neutral', 'Bekend.'],
+    ]);
+    // Once, under the last part of the address.
+    const html = w.html();
+    expect(html.indexOf('Dit adres kennen we niet.')).toBeGreaterThan(html.lastIndexOf('label="Plaats"'));
+    expect(html.indexOf('Bekend.')).toBeGreaterThan(html.indexOf('Wat al bekend is'));
+    // Without messages, no banner, as before.
+    expect(teken().findAll('nldd-banner')).toHaveLength(0);
+  });
 });

@@ -7,7 +7,7 @@
 import { hoofdletter, leesbaar, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { tegenBesluit } from '@regelrecht/frontend-shared/chronolex/voorinvulling';
 import { artikelNaam, omschrijving, waardeTekst } from './keten';
-import type { Casus, Gram, Indieningsvorm, Systeemvulling, Veld, Veldtekst, Vormen } from './types';
+import type { Casus, Controleuitkomst, Gram, Indieningsvorm, Systeemvulling, Toon, Veld, Veldtekst, Vormen } from './types';
 
 /** A field as a screen shows it. */
 export interface Schermveld {
@@ -402,6 +402,63 @@ export function ingevuld(sjabloon: string | null | undefined, waarden: Record<st
     return typeof w === 'number' ? String(w) : waardeTekst(w);
   });
   return compleet ? tekst : undefined;
+}
+
+/** The message of a check under a field (`check`): how it sounds and what it says. */
+export interface Controlemelding {
+  toon: Toon;
+  tekst: string;
+}
+
+/** What the rules of the checks gave, and on which fields of the form (`POST /api/formulier/systeem`). */
+export interface Gecontroleerd {
+  velden: Record<string, unknown>;
+  uitkomsten: Record<string, Controleuitkomst>;
+}
+
+const leeg = (w: unknown) => w === undefined || w === null || (typeof w === 'string' && !w.trim()) || (Array.isArray(w) && !w.length);
+
+/**
+ * Per field a rule checks (`controles`), the message the form shows under it
+ * now. `nu` are the fields as the form would send them now ([`aanvraagVelden`]),
+ * `gerekend` what the rules gave and on what. A field without a value shows
+ * nothing. An outcome counts while the field still holds what it was computed
+ * on, so a message does not speak of a value the applicant has since changed;
+ * until the new one is in, and while the rule gives nothing, the field shows
+ * the check's `pending` text, if any. A value without a message shows
+ * nothing. `{naam}` in a text is the value of that field in `bekend` (what
+ * the form holds and the system fills); a text that names a field without a
+ * value leaves that field out. A message only says something: it never stops
+ * a submission.
+ */
+export function controlemeldingen(
+  controles: Vormen['controles'] = {},
+  nu: Record<string, unknown> = {},
+  gerekend?: Gecontroleerd,
+  bekend: Record<string, unknown> = nu,
+): Record<string, Controlemelding> {
+  // Every value the text names that the form holds; one it does not hold drops out, with the space before it.
+  const tekst = (sjabloon: string) =>
+    sjabloon
+      .replace(/\{([^{}\s]+)\}/g, (_, naam: string) => ingevuld(`{${naam}}`, bekend) ?? '')
+      .replace(/\s+([.,;:!?])/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const uit: Record<string, Controlemelding> = {};
+  for (const [veld, c] of Object.entries(controles ?? {})) {
+    const waarde = nu[veld];
+    if (leeg(waarde)) continue;
+    const actueel = gerekend && JSON.stringify(gerekend.velden[veld]) === JSON.stringify(waarde);
+    const uitkomst = actueel ? gerekend.uitkomsten[veld]?.waarde : undefined;
+    if (uitkomst === undefined || uitkomst === null) {
+      if (c.pending) uit[veld] = { toon: 'info', tekst: tekst(c.pending) };
+      continue;
+    }
+    const sleutel = typeof uitkomst === 'string' ? uitkomst : typeof uitkomst === 'boolean' || typeof uitkomst === 'number' ? String(uitkomst) : undefined;
+    const m = sleutel === undefined ? undefined : c.messages[sleutel];
+    if (m) uit[veld] = { toon: m.tone, tekst: tekst(m.text) };
+  }
+  return uit;
 }
 
 /**

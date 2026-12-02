@@ -255,8 +255,38 @@ export interface Vormen {
    * the confirmation goes in (`as`).
    */
   bevestig_voorinvulling?: Record<string, { label: string; help?: string; with?: string[]; as?: string }>;
+  /**
+   * Per field a rule checks (`check`): the rule's output, the message per
+   * value of it, and the text while it has none. The form computes it as the
+   * applicant types and shows the message under the field; it never stops a
+   * submission.
+   */
+  controles?: Record<string, Controle>;
   /** Per regelwerk where a screen links an article of it, and on which sides (`law_links`, wetlinks.ts). */
   wetlinks?: Wetlink[];
+}
+
+/** How a message of a check sounds; none of them stops a submission. */
+export type Toon = 'success' | 'info' | 'warning' | 'error';
+
+/**
+ * A check of a field (`check` in the UI spec): the output `from`
+ * (`<regelwerk>#<article>#<output>`), per value of it as text (`true`, `3`,
+ * `onbekend`) a message with `{field}` for a value of the form, and the text
+ * while the output has no value (`pending`).
+ */
+export interface Controle {
+  from: string;
+  messages: Record<string, { tone: Toon; text: string }>;
+  pending?: string;
+}
+
+/** What the rule of a check gave on the form as it was sent (`POST /api/formulier/systeem`). */
+export interface Controleuitkomst {
+  bron: string;
+  waarde: unknown;
+  /** Why the rule gave nothing, if the cell refused it. */
+  fout?: string;
 }
 
 /**

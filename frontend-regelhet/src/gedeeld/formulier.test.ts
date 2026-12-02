@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, stukWaarde, tegenBesluitVelden, voorgevuldeWaarden } from './formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, controlemeldingen, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, stukWaarde, tegenBesluitVelden, voorgevuldeWaarden } from './formulier';
 import type { Casus, Gram, Indieningsvorm, Vormen } from './types';
 
 // A made-up application, not of any case: the form follows from what the
@@ -446,5 +446,56 @@ describe('zichtbaar', () => {
     expect(aanvraagVelden(v, { ...waarden, eigen_rekening: false }, {}, voorwaarden)).toEqual({ ...waarden, eigen_rekening: false });
     // Without conditions, as before.
     expect(aanvraagVelden(v, waarden)).toEqual(waarden);
+  });
+});
+
+describe('controlemeldingen', () => {
+  // A made-up check: a rule says whether a member number is known.
+  const controles: Vormen['controles'] = {
+    lidnummer: {
+      from: 'regeling_x#4#lidnummer_bekend',
+      messages: {
+        true: { tone: 'success', text: 'Lidnummer {lidnummer} is bekend bij {vereniging}.' },
+        false: { tone: 'warning', text: 'Dit lidnummer kennen we niet.' },
+        '3': { tone: 'error', text: 'Drie.' },
+      },
+      pending: 'We gaan {lidnummer} na.',
+    },
+  };
+  const gerekend = (lidnummer: unknown, waarde: unknown) => ({
+    velden: { lidnummer },
+    uitkomsten: { lidnummer: { bron: 'regeling_x#4#lidnummer_bekend', waarde } },
+  });
+
+  it('gives the message of the value the rule gave, with the values of the form in it', () => {
+    const nu = { lidnummer: 'L-1' };
+    expect(controlemeldingen(controles, nu, gerekend('L-1', true), { ...nu, vereniging: 'Club Y' })).toEqual({
+      lidnummer: { toon: 'success', tekst: 'Lidnummer L-1 is bekend bij Club Y.' },
+    });
+    expect(controlemeldingen(controles, nu, gerekend('L-1', false))).toEqual({
+      lidnummer: { toon: 'warning', tekst: 'Dit lidnummer kennen we niet.' },
+    });
+    // A number is its text; a field the text names without a value drops out.
+    expect(controlemeldingen(controles, nu, gerekend('L-1', 3)).lidnummer?.toon).toBe('error');
+    expect(controlemeldingen(controles, nu, gerekend('L-1', true)).lidnummer?.tekst).toBe('Lidnummer L-1 is bekend bij.');
+  });
+
+  it('shows nothing for an empty field or a value without a message', () => {
+    expect(controlemeldingen(controles, {}, gerekend('L-1', true))).toEqual({});
+    expect(controlemeldingen(controles, { lidnummer: '  ' }, gerekend('  ', true))).toEqual({});
+    expect(controlemeldingen(controles, { lidnummer: 'L-1' }, gerekend('L-1', 'anders'))).toEqual({});
+    expect(controlemeldingen(controles, { lidnummer: 'L-1' }, gerekend('L-1', { rij: 1 }))).toEqual({});
+    expect(controlemeldingen(undefined, { lidnummer: 'L-1' }, gerekend('L-1', true))).toEqual({});
+  });
+
+  it('says it is pending while the rule gives nothing, or has not seen the value the field holds now', () => {
+    const wacht = { lidnummer: { toon: 'info', tekst: 'We gaan L-2 na.' } };
+    expect(controlemeldingen(controles, { lidnummer: 'L-2' })).toEqual(wacht);
+    expect(controlemeldingen(controles, { lidnummer: 'L-2' }, gerekend('L-2', null))).toEqual(wacht);
+    // Computed on the value before: not about this one.
+    expect(controlemeldingen(controles, { lidnummer: 'L-2' }, gerekend('L-1', true))).toEqual(wacht);
+    // Without `pending`, nothing until the rule says something.
+    const zonder = { lidnummer: { ...controles.lidnummer!, pending: undefined } };
+    expect(controlemeldingen(zonder, { lidnummer: 'L-2' }, gerekend('L-1', true))).toEqual({});
   });
 });
