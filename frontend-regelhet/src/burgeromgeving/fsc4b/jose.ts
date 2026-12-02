@@ -12,6 +12,7 @@ import {
   calculateJwkThumbprint,
   compactDecrypt,
   compactVerify,
+  decodeJwt,
   decodeProtectedHeader,
   exportJWK,
   importJWK,
@@ -94,10 +95,7 @@ export async function verifieer(jws: string, jwk: JWK): Promise<Record<string, u
  * checks on every session.
  */
 export function onverifieerd(jws: string): Record<string, unknown> {
-  const delen = jws.trim().split('.');
-  if (delen.length !== 3 || !delen[1]) throw new Error('a JWS has three segments');
-  const b64 = delen[1].replace(/-/g, '+').replace(/_/g, '/');
-  return claims(uitBase64(b64 + '='.repeat((4 - (b64.length % 4)) % 4)));
+  return decodeJwt(jws.trim());
 }
 
 function claims(bytes: Uint8Array): Record<string, unknown> {
