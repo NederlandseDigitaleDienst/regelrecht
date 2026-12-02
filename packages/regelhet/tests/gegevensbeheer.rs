@@ -529,8 +529,10 @@ fn case_that_refers(root: &std::path::Path, element: &str) -> std::path::PathBuf
     let law = walk(root)
         .into_iter()
         .find(|p| {
-            p.to_string_lossy()
-                .contains("/beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal/")
+            // The regelwerk itself, not the scenarios beside it.
+            p.extension().is_some_and(|e| e == "yaml")
+                && p.to_string_lossy()
+                    .contains("/beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal/")
         })
         .expect("the regelwerk of the fact");
     let text = std::fs::read_to_string(&law).unwrap();
