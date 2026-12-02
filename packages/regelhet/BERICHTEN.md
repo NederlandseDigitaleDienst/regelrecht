@@ -268,6 +268,17 @@ verzending:
 
 - **Verzenden** legt het feit vast in de kroniek van de afzender, met de berichtsoort, de vastlegging waar het bij hoort, het kanaal, de dag en de **bevroren inhoud**: het bericht zoals de burger het leest, als tekst, met een SHA-256-hash ervan (`verzendvelden` en `bevries` in `gedeeld/bericht.ts`). Een latere wijziging van de spec, de tekstlaag of de vastlegging verandert een verzonden bericht niet: wie het verzonden bericht toont, leest het uit het feit en bouwt het niet opnieuw op. Een nieuw bericht vervangt het vorige met een verwijzing (`vervangt`); niets wordt overschreven.
 - De **dag van verzending** is de dag van bekendmaking (Awb 3:41): een feit, geen invoerveld. De burger ziet het bericht onder "Mijn berichten" in haar dossier, uit dat feit; de medewerker ziet boven het besluit de verzonden versie, met de dag en de hash.
+- **Verzenden direct na het besluit** zet de spec aan met `na_besluit: true` onder `verzending`:
+
+  ```yaml
+  verzending:
+    feit: 'regeling_x#9#bericht_verzonden'
+    na_besluit: true
+  ```
+
+  Het scherm dat het besluit neemt (`BehandelenPaneel.vue`) verzendt dan het bericht van dat besluit direct nadat het besluit is vastgelegd, met dezelfde code als de knop "Bericht verzenden" (`backoffice/verzenden.ts`). Het doet dat alleen voor de berichtsoort die bij het besluit hoort, alleen als het bericht compleet is (geen schending van het sjabloon, dus ook geen sleutel zonder waarde) en alleen als het kanaal het portaal is; een brief op papier moet nog de deur uit en blijft een handeling van een medewerker. De verzending staat op naam van de beslisser, want die doet haar, en is niet gemarkeerd als door het systeem gedaan. Het scherm meldt daarna "Besluit genomen en bericht verzonden", of "Besluit genomen; het bericht is nog niet verzonden" met de reden; in dat geval staat de knop er zoals altijd. Mislukt het verzenden, dan blijft het besluit staan. De verzending heeft één idempotentiesleutel per besluit, dus een tweede poging verzendt niet dubbel; na een herlaad verzendt het scherm niet uit zichzelf. Zonder de sleutel verandert er niets.
+
+  **Bekende beperking.** Het besluit en de verzending zijn twee stappen, geen één: sluit de browser ertussen, dan is het besluit genomen en het bericht niet verzonden, en verzendt een medewerker het met de knop. De server kan dit niet zelf doen, want hij bouwt geen bericht op: het bericht, de bevroren inhoud en de hash ontstaan in de browser (`gedeeld/bericht.ts`). Verzenden in de stap van het besluit zelf, als stap van het systeem, vraagt dat de opbouw van een bericht ook op de server bestaat en dezelfde inhoud en hash geeft; dat is het vervolg.
 - **Doorsturen** is een feit van hetzelfde artikel, met dezelfde parameters als de ontvangst bij de andere cel (zoals de rechtbank). De kern levert het af zoals elk feit tussen cellen: de ontvanger legt de ontvangst in haar eigen kroniek vast. Van twee feiten met dezelfde parameters is het eerstgenoemde in `requires` het verzonden feit en het latere de ontvangst; zo legt de cel van de zaak een feit vast dat zij doorstuurt, en nooit de ontvangst ervan.
 
 ## Een nieuwe berichtsoort toevoegen

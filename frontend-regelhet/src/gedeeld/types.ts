@@ -733,6 +733,8 @@ export interface Verzending {
   feit: string;
   doorsturen?: string;
   velden?: Record<string, Sleutelbron>;
+  /** The screen that takes a decision sends its message right after it, where the message is complete and goes through the portal (`na_besluit`). */
+  na_besluit?: boolean;
 }
 
 /** The message spec as the forms carry it. */

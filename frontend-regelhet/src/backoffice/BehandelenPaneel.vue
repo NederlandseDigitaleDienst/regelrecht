@@ -47,6 +47,13 @@
 // of a judgment that annulled a decision on objection, the decider decides
 // again after it; after a withdrawal nothing waits.
 //
+// Where the message spec says so (`verzending.na_besluit`) the pane sends the
+// message of the decision right after it took the decision, as the button
+// "Bericht verzenden" would and on the name of the decider (verzenden.ts):
+// only a complete message that goes through the portal. The banner then says
+// both, or that the message is not sent yet and why; the button stays for
+// that case. The decision stands either way.
+//
 // With `namens` it is the pane beside the admin panel (BeheerView.vue): the
 // submission waits for an external party, such as an appeal for the court,
 // is one of what the panel shows of that party (`open`), and the admin
@@ -91,6 +98,7 @@ import { stukLinkIn } from './kroniekStuk';
 import ConceptToelichting from './ConceptToelichting.vue';
 import Notities from './Notities.vue';
 import Voorleggen from './Voorleggen.vue';
+import { berichtVan, directeSleutel, nietDirect, verzend } from './verzenden';
 import { stapVan, VOORGELEGD } from './beslislijst';
 import type { EigenVerzoek, Kroniek, Wachtend } from './api';
 import { feitNaam } from './feit';
@@ -758,6 +766,42 @@ function sluitBesluiten() {
   if (besluiten.value) void router.push({ path: route.path, query: route.query });
 }
 
+/**
+ * What became of the message of the decision this pane just took, where the
+ * message spec has the screen send it right after the decision
+ * (`verzending.na_besluit`): sent, or not, with why. Null without that key,
+ * and for a decision entered on behalf of an external party.
+ */
+const directVerzonden = ref<{ verzonden: boolean; waarom: string } | null>(null);
+watch(
+  () => props.id,
+  () => (directVerzonden.value = null),
+);
+/**
+ * Send the message of the decision just taken, as the button "Bericht
+ * verzenden" would, on the name of the decider: only a complete message that
+ * goes through the portal (verzenden.ts `nietDirect`). A failure leaves the
+ * decision as it is and the button where it was. One key per decision: a
+ * second try sends nothing twice.
+ */
+async function verzendDirect(g: { besluit: Gram; waarom: Waarom }) {
+  const spec = props.vormen?.berichten;
+  if (props.namens || !spec?.verzending?.na_besluit) return;
+  const grammen = [...(kroniek.value?.grammen ?? []).filter((x) => x.id !== g.besluit.id), g.besluit];
+  try {
+    const model = berichtVan({ gram: g.besluit, grammen, vormen: props.vormen, waarom: g.waarom, celNaam: naamVanCel });
+    const waarom = nietDirect(model, spec);
+    if (waarom || !model) {
+      directVerzonden.value = { verzonden: false, waarom };
+      return;
+    }
+    await verzend(model, g.besluit, grammen, spec, directeSleutel(g.besluit.id));
+    directVerzonden.value = { verzonden: true, waarom: '' };
+  } catch (e) {
+    directVerzonden.value = { verzonden: false, waarom: foutTekst(e) };
+  }
+}
+
 async function beslissen() {
   if (bezig.value) return;
   bezig.value = true;
@@ -766,6 +810,8 @@ async function beslissen() {
     genomen.value = await api.beslissen({ op: props.id, na: na.value, bevindingen: teSturen() }, sleutel);
     sleutel = nieuweSleutel();
     sluitBesluiten();
+    // The decision stands, whatever becomes of its message.
+    await verzendDirect(genomen.value);
     emit('besloten');
     await laadVerzoeken();
   } catch (e) {
@@ -908,8 +954,15 @@ async function beslissen() {
         <template v-if="besluit">
           <nldd-spacer size="24"></nldd-spacer>
           <nldd-banner
+            v-if="genomen && directVerzonden && !directVerzonden.verzonden"
+            variant="warning"
+            text="Besluit genomen; het bericht is nog niet verzonden"
+            :supporting-text="directVerzonden.waarom"
+          ></nldd-banner>
+          <nldd-banner
+            v-else
             :variant="genomen ? 'success' : 'neutral'"
-            :text="genomen ? 'Het besluit is genomen' : `Op deze aanvraag is besloten op ${longDate(besluit.recorded_on)}`"
+            :text="genomen ? (directVerzonden ? 'Besluit genomen en bericht verzonden' : 'Het besluit is genomen') : `Op deze aanvraag is besloten op ${longDate(besluit.recorded_on)}`"
           ></nldd-banner>
           <nldd-spacer size="24"></nldd-spacer>
           <BesluitWeergave

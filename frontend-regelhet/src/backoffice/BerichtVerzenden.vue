@@ -9,11 +9,11 @@
 // chronicle. Nothing is overwritten: a message sent again replaces the last
 // one and names it.
 import { computed, ref } from 'vue';
-import { berichtsoortVoor, maakBericht, verzendingenVan, verzendvelden } from '../gedeeld/bericht';
-import { gedeeldApi } from '../gedeeld/api';
+import { verzendingenVan } from '../gedeeld/bericht';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import type { Gram, Vormen, Waarom } from '../gedeeld/types';
 import { backofficeApi } from './api';
+import { berichtVan, verzend } from './verzenden';
 
 const props = withDefaults(
   defineProps<{
@@ -42,16 +42,7 @@ const doorgestuurd = computed(() => {
  * screen shows no letter, so this is where a violation of its template shows
  * before it is sent.
  */
-const model = computed(() => {
-  const s = spec.value;
-  const soort = s ? berichtsoortVoor(props.gram, 'besluit', s) : undefined;
-  if (!s || !soort) return null;
-  return maakBericht(
-    soort,
-    { gram: props.gram, rol: 'besluit', vormen: props.vormen, grammen: props.grammen, waarom: props.waarom, afzender: props.celNaam(props.gram.recording_actor), celNaam: props.celNaam },
-    s,
-  );
-});
+const model = computed(() => berichtVan({ gram: props.gram, grammen: props.grammen, vormen: props.vormen, waarom: props.waarom, celNaam: props.celNaam }));
 const bezig = ref(false);
 const fout = ref<string | null>(null);
 let sleutel = nieuweSleutel();
@@ -63,9 +54,7 @@ async function verzenden() {
   bezig.value = true;
   fout.value = null;
   try {
-    const { datum } = await gedeeldApi.klok();
-    const velden = verzendvelden(m, props.gram, props.grammen, s, datum, laatste.value?.id ?? null);
-    await backofficeApi.vastleggen({ cel: props.gram.recording_actor, feit: s.verzending.feit, velden }, sleutel);
+    await verzend(m, props.gram, props.grammen, s, sleutel, laatste.value?.id ?? null);
     sleutel = nieuweSleutel();
     emit('verzonden');
   } catch (e) {

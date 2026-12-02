@@ -187,6 +187,14 @@ struct Verzending {
     #[serde(default)]
     #[allow(dead_code)]
     velden: BTreeMap<String, serde_yaml_ng::Value>,
+    /// Whether the screen that takes a decision sends its message right
+    /// after it (`na_besluit: true`): only a message that is complete and
+    /// goes through the portal, on the name of the decider. Without it
+    /// sending is an act of its own, as before. The screen reads it; the
+    /// server builds no message and sends none.
+    #[serde(default)]
+    #[allow(dead_code)]
+    na_besluit: bool,
 }
 
 /// The fields the fact of sending must hold: what the message is, what it
@@ -1454,6 +1462,13 @@ berichtsoorten:
             s.verzending.as_ref().unwrap()["feit"],
             "w#2#bericht_verzonden"
         );
+        // Whether the screen sends right after the decision goes to the screen as written;
+        // without the key it says nothing, and anything but yes or no is refused.
+        assert!(s.verzending.as_ref().unwrap().get("na_besluit").is_none());
+        let direct = met.replace("verzending: {", "verzending: {na_besluit: true, ");
+        let s = lees(&direct, Some(TEKSTEN)).unwrap();
+        assert_eq!(s.verzending.as_ref().unwrap()["na_besluit"], true);
+        assert!(lees(&direct.replace("true", "altijd"), Some(TEKSTEN)).is_err());
         let e = lees(
             &met.replace("w#2#bericht_verzonden", "bericht_verzonden"),
             Some(TEKSTEN),
