@@ -175,6 +175,10 @@
 //! submission, with per row where it comes from: which cell, which record,
 //! on which day.
 //!
+//! An element of the role `gegevensbeheerder` with a table of the records of
+//! a fact may add `edit`: that role keeps those records, the executor's own
+//! data, by recording the fact anew ([`gegevensbeheer`]).
+//!
 //! Beside its elements a UI spec may say where a screen links an article of
 //! a regelwerk (`law_links`, at the top of a document): per regelwerk an
 //! address with `{law}` and `{article}`, and the surfaces that show the link
@@ -199,6 +203,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_yaml_ng::Value;
+
+mod gegevensbeheer;
+pub use gegevensbeheer::{Beheertabel, ROL_GEGEVENSBEHEERDER};
 
 /// The part of a UI spec the poc reads, in either form.
 #[derive(Debug, Deserialize)]
@@ -679,6 +686,10 @@ pub struct UiSpec {
     /// the order of the UI spec. A regelwerk it does not name gets no link,
     /// as before.
     pub wetlinks: Vec<Wetlink>,
+    /// The tables of the executor's data that the role `gegevensbeheerder`
+    /// keeps (`edit` on an element, [`Beheertabel`]). Without it there are
+    /// none, as before.
+    pub gegevensbeheer: Vec<Beheertabel>,
 }
 
 /// An element of the UI spec as a screen lists it per role: its id, its name,
@@ -1033,8 +1044,10 @@ pub fn prefill(tekst: &str) -> Result<BTreeMap<String, String>, String> {
 /// element asks while it or another hides it or fills it by the system. A
 /// `by` other than `system` is no error: the field is left to the register.
 pub fn lees(tekst: &str) -> Result<UiSpec, String> {
+    let gelaagd = lagen(tekst)?;
+    let gegevensbeheer = gegevensbeheer::lees(&gelaagd)?;
     let register: Register =
-        serde_yaml_ng::from_value(lagen(tekst)?).map_err(|e| format!("the UI spec: {e}"))?;
+        serde_yaml_ng::from_value(gelaagd).map_err(|e| format!("the UI spec: {e}"))?;
     let elementen = register
         .elements
         .as_deref()
@@ -1294,6 +1307,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         papieren_invoer,
         bevestig_voorinvulling,
         wetlinks,
+        gegevensbeheer,
     })
 }
 
