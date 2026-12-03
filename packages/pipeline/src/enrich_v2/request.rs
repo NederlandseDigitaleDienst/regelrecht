@@ -75,7 +75,8 @@ impl EnrichRequest {
         let version = request.get("version");
         match version.and_then(serde_json::Value::as_u64) {
             Some(version) if (1..=u64::from(CONTRACT_VERSION)).contains(&version) => Ok(()),
-            Some(version) if version > u64::from(CONTRACT_VERSION) => Err(format!(
+            // Past the first arm a version is either zero or too new.
+            Some(version) if version != 0 => Err(format!(
                 "the job asks for enrichment request version {version} and this worker reads \
                  up to version {CONTRACT_VERSION}; a newer worker has to run it"
             )),
@@ -272,6 +273,10 @@ mod tests {
         let request = EnrichRequest::for_articles(vec![" 4 ".to_string()]);
 
         assert!(request.validate().unwrap_err().contains("padded"));
+        assert_eq!(
+            EnrichRequest::for_articles(vec!["4".to_string()]).validate(),
+            Ok(())
+        );
     }
 
     #[test]
@@ -289,6 +294,7 @@ mod tests {
         let request = EnrichRequest::default();
 
         assert!(request.is_default());
+        assert!(!EnrichRequest::for_articles(vec!["4".to_string()]).is_default());
         assert!(request.scope.is_whole_law());
         assert_eq!(request.validate(), Ok(()));
     }

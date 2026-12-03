@@ -242,17 +242,16 @@ pub fn hold(base: &str, after: &str, scope: &WriteScope) -> Result<Held, Unenfor
 /// `onto` with the lines of each of `entries` replaced by that entry's lines
 /// in `from`. Every other line of `onto` stays as it is.
 ///
-/// `None` when the line range of an entry cannot be found in either text, when
-/// two ranges overlap, or when a text has carriage returns, which a join on
-/// `\n` would drop. A line range is found by its `- number:` line, and a law
-/// text may hold such a line of its own; the caller checks the result and
-/// falls back when this returns `None` or a text that does not check out.
+/// `None` when the line range of an entry cannot be found in either text or
+/// when two ranges overlap. A line range is found by its `- number:` line, and
+/// a law text may hold such a line of its own; the caller checks the result
+/// and falls back when this returns `None` or a text that does not check out.
+///
+/// The result ends its lines on `\n`, also when a text came with carriage
+/// returns.
 ///
 /// A comment between two entries belongs to the range of the entry above it.
 fn transplant(onto: &str, from: &str, entries: &[EntryDiff]) -> Option<String> {
-    if onto.contains('\r') || from.contains('\r') {
-        return None;
-    }
     let from_lines: Vec<String> = from.lines().map(str::to_string).collect();
     let mut lines: Vec<String> = onto.lines().map(str::to_string).collect();
     let mut spans = entries
@@ -487,13 +486,61 @@ articles:
     }
 
     #[test]
-    fn a_file_with_carriage_returns_is_held_without_working_on_its_lines() {
+    fn a_file_with_carriage_returns_is_held_and_keeps_its_comments() {
         let base = LAW.replace('\n', "\r\n");
         let after = with_machine_readable(LAW, "3").replace('\n', "\r\n");
 
         let held = hold(&base, &after, &scope(&["2"])).unwrap();
 
-        assert_eq!(diff_entries(&base, &held.text), Some(vec![]));
+        assert_eq!(held.text, LAW, "the lines end on a line feed afterwards");
+    }
+
+    /// The law as a run left it that also rewrote the comment at the top and
+    /// gave each of `modelled` a model.
+    fn rewritten(modelled: &[&str]) -> String {
+        modelled.iter().fold(
+            LAW.replace("# Fictional rulework", "# Rewritten rulework"),
+            |law, number| with_machine_readable(&law, number),
+        )
+    }
+
+    #[test]
+    fn a_restore_leaves_every_other_line_as_the_run_wrote_it() {
+        // The last entry, two entries next to each other, and two entries
+        // with one between them.
+        for (touched, allowed, kept) in [
+            (["2", "3"], "2", vec!["2"]),
+            (["2", "3"], "1", vec![]),
+            (["1", "3"], "2", vec![]),
+        ] {
+            let held = hold(LAW, &rewritten(&touched), &scope(&[allowed])).unwrap();
+
+            assert_eq!(held.text, rewritten(&kept), "{touched:?} under {allowed}");
+            assert_eq!(held.reverted.len(), touched.len() - kept.len());
+        }
+    }
+
+    #[test]
+    fn a_restore_keeps_what_the_run_wrote_beside_the_entries() {
+        let after =
+            format!("name: Testwet\n{LAW}  - number: '4'\n    text: Een verzonnen artikel.\n");
+
+        let held = hold(LAW, &after, &scope(&["2"])).unwrap();
+
+        let doc: Value = serde_yaml_ng::from_str(&held.text).unwrap();
+        assert_eq!(doc["name"], "Testwet");
+        assert_eq!(diff_entries(LAW, &held.text), Some(vec![]));
+    }
+
+    #[test]
+    fn a_candidate_checks_out_only_when_it_restores_outside_and_keeps_inside() {
+        let after = with_machine_readable(&with_machine_readable(LAW, "2"), "3");
+        let (was, is) = (entries(LAW).unwrap(), entries(&after).unwrap());
+        let checks_out = |candidate: &str| is_held(candidate, &after, &was, &is, &scope(&["2"]));
+
+        assert!(checks_out(&with_machine_readable(LAW, "2")));
+        assert!(!checks_out(&after), "entry 3 is still the run's");
+        assert!(!checks_out(LAW), "the model the run wrote for 2 is gone");
     }
 
     #[test]
@@ -544,9 +591,11 @@ articles:
     fn duplicate_numbers_cannot_be_held() {
         let twice = LAW.replace("number: '3'", "number: '1'");
 
-        let held = hold(&twice, &twice, &scope(&["2"]));
+        for (base, after) in [(LAW, twice.as_str()), (twice.as_str(), LAW)] {
+            let held = hold(base, after, &scope(&["2"]));
 
-        assert_eq!(held, Err(Unenforceable::DuplicateNumbers));
+            assert_eq!(held, Err(Unenforceable::DuplicateNumbers));
+        }
     }
 
     #[test]

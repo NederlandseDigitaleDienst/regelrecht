@@ -457,16 +457,27 @@ articles:
         let renamed = split.replace("name: premie", "name: basispremie");
 
         assert_eq!(stelsel.broken(&law(&split), &law(&renamed)).len(), 1);
-        // `20` is another article, not an entry under `2`.
+        // `20` is another article, not an entry under `2`: what it loses was
+        // never what this reader reached.
         let other = LAW.replace("number: '2'", "number: '20'");
+        let other_renamed = other.replace("name: premie", "name: basispremie");
         assert!(
             stelsel
-                .broken(
-                    &law(&other),
-                    &law(&LAW.replace("number: '2'", "number: '21'"))
-                )
+                .broken(&law(&other), &law(&other_renamed))
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn an_entry_whose_number_the_yaml_did_not_quote_is_found() {
+        let unquoted = LAW.replace("number: '2'", "number: 2");
+        let stelsel = context(vec![Consumer {
+            target_article: Some("2".to_string()),
+            ..consumer(ConsumerKind::SourceOutput, "premie")
+        }]);
+        let renamed = unquoted.replace("name: premie", "name: basispremie");
+
+        assert_eq!(stelsel.broken(&law(&unquoted), &law(&renamed)).len(), 1);
     }
 
     #[test]

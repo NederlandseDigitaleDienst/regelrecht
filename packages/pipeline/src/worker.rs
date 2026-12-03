@@ -2336,7 +2336,9 @@ async fn finalize_failed_task_job_tx(
 /// the same worker would refuse it again, and a job that quietly retries tells
 /// nobody. Any other job fails the ordinary way, as an unreadable payload did
 /// before requests existed.
-async fn refuse_enrich_job(
+///
+/// Public for the integration tests, like the other `*_task_job` helpers.
+pub async fn refuse_enrich_job(
     pool: &PgPool,
     job: &crate::models::Job,
     raw: &serde_json::Value,

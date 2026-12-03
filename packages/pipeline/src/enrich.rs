@@ -4334,15 +4334,17 @@ pub async fn execute_enrich_with_runner(
                 .map(|(start, _)| targeted || *start > 0),
             ..payload.clone()
         };
-        let sub_windows = match (&chunk_window, config.window_concurrency) {
-            (Some((_, numbers)), n) if n > 1 => {
+        // `split_window` returns the window whole for a concurrency of 1, so
+        // there is no second check of that here.
+        let sub_windows = match &chunk_window {
+            Some((_, numbers)) => {
                 let raw = tokio::fs::read_to_string(&yaml_abs).await?;
                 let graph = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(&raw)
                     .map(|doc| crate::enrich_v2::refgraph::Graph::scan(&doc))
                     .unwrap_or_default();
-                split_window(&graph, numbers, n)
+                split_window(&graph, numbers, config.window_concurrency)
             }
-            _ => Vec::new(),
+            None => Vec::new(),
         };
         if sub_windows.len() > 1 {
             let reverted = run_windows_concurrently(
@@ -10488,6 +10490,155 @@ articles:
 
             assert_eq!(written.contains(&stelsel_path), delivered, "{deliver:?}");
         }
+    }
+
+    /// A window of the walk whose only change is a rewrite of a model that
+    /// was already there has not shown that the window was reviewed: the
+    /// credit for a rewrite is for a request, whose cursor does not move.
+    #[tokio::test]
+    async fn a_window_of_the_walk_that_only_rewrote_a_model_is_no_progress() {
+        /// Replaces the empty model of article 1 with a full one.
+        struct RewritingRunner;
+        #[async_trait::async_trait]
+        impl LlmRunner for RewritingRunner {
+            async fn run(&self, call: &AgentCall<'_>, _config: &EnrichConfig) -> Result<AgentRun> {
+                if matches!(call.payload.pass, Pass::Translate) {
+                    let text = tokio::fs::read_to_string(call.yaml_abs).await?;
+                    let rewritten = text.replacen(
+                        "#Artikel1\n    machine_readable: {}\n",
+                        &format!("#Artikel1\n{PRODUCES_PREMIUM}"),
+                        1,
+                    );
+                    assert_ne!(rewritten, text, "the test runner has to change the model");
+                    tokio::fs::write(call.yaml_abs, rewritten).await?;
+                }
+                Ok(AgentRun::default())
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let law_dir = dir.path().join("regulation/nl/wet/test_law");
+        tokio::fs::create_dir_all(&law_dir).await.unwrap();
+        let yaml_path = "regulation/nl/wet/test_law/2025-01-01.yaml";
+        tokio::fs::write(dir.path().join(yaml_path), four_article_law_with_models())
+            .await
+            .unwrap();
+        let mut config = test_config(LlmProvider::OpenCode {
+            path: "fake".into(),
+            model: None,
+        });
+        config.max_articles_per_run = 2;
+
+        let failed = execute_enrich_with_runner(
+            &chunk_test_payload(yaml_path),
+            dir.path(),
+            &config,
+            "",
+            &RewritingRunner,
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+
+        assert!(failed.contains(CHUNK_NO_OUTPUT_MARKER), "{failed}");
+    }
+
+    /// Translates like [`ScriptedRunner`], and answers a schema round by
+    /// deleting article 4, the last entry of the law, altogether.
+    struct EntryDeletingRunner {
+        scripted: ScriptedRunner,
+    }
+
+    #[async_trait::async_trait]
+    impl LlmRunner for EntryDeletingRunner {
+        async fn run(&self, call: &AgentCall<'_>, config: &EnrichConfig) -> Result<AgentRun> {
+            if matches!(&call.payload.pass, Pass::Feedback(f) if f.gate == Gate::Schema) {
+                let text = tokio::fs::read_to_string(call.yaml_abs).await?;
+                let without = text.split("  - number: '4'\n").next().unwrap_or_default();
+                tokio::fs::write(call.yaml_abs, without).await?;
+                return Ok(AgentRun::default());
+            }
+            self.scripted.run(call, config).await
+        }
+    }
+
+    /// A request keeps the guard it started with through its closing gates.
+    /// So a requested article the last schema round deletes comes back as it
+    /// was before the request, and not as the model that round was asked to
+    /// repair.
+    #[tokio::test]
+    async fn a_requested_article_the_last_schema_round_deleted_comes_back_as_it_was() {
+        let (dir, config, yaml_path) = finished_law_with_a_dangling_entry_one("4").await;
+        let path = dir.path().join(&yaml_path);
+        let before = tokio::fs::read_to_string(&path).await.unwrap();
+        let payload = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["4".into()]),
+            ..chunk_test_payload(&yaml_path)
+        };
+        // Article 4 reads a name nothing defines. The binding repair connects
+        // it and leaves a field the schema refuses.
+        let mut scripted = ScriptedRunner::new(vec![(
+            "4",
+            READS_OWN_OUTPUT
+                .replace("hoogte", "bedrag")
+                .replace("value: $premie", "value: $onbekend"),
+        )]);
+        scripted.binding_fix = Some((
+            "value: $onbekend",
+            "value: $premie\n            onbekend_veld: true",
+        ));
+        let runner = EntryDeletingRunner { scripted };
+
+        let failed = execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
+            .await
+            .unwrap_err()
+            .to_string();
+
+        assert!(failed.contains(CHUNK_NO_OUTPUT_MARKER), "{failed}");
+        assert_eq!(tokio::fs::read_to_string(&path).await.unwrap(), before);
+    }
+
+    /// A run at the end of the walk has no window, and its closing passes are
+    /// over the whole law. The schema gate after them is too: it is not held
+    /// to the entries the binding repair wrote.
+    #[tokio::test]
+    async fn the_last_schema_gate_of_a_run_without_a_window_reads_the_whole_law() {
+        const BROKEN: &str = "\n            onbekend_veld: true";
+        let (dir, config, yaml_path) = finished_law_with_a_dangling_entry_one("").await;
+        let path = dir.path().join(&yaml_path);
+        // What an older run left in article 3: a field the schema refuses.
+        let text = tokio::fs::read_to_string(&path).await.unwrap();
+        let broken = text.replacen("value: 1000", &format!("value: 1000{BROKEN}"), 1);
+        assert_ne!(broken, text);
+        tokio::fs::write(&path, broken).await.unwrap();
+        let mut runner = ScriptedRunner::new(Vec::new());
+        runner.binding_fix = Some(("value: $onbekend", "value: $premie"));
+        runner.schema_fix = vec![(BROKEN, "")];
+
+        let (result, _) = execute_enrich_with_runner(
+            &chunk_test_payload(&yaml_path),
+            dir.path(),
+            &config,
+            "",
+            &runner,
+        )
+        .await
+        .unwrap();
+
+        assert!(
+            !runner
+                .passes
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|p| p == "translate"),
+            "the cursor stands at the end, so no window is translated"
+        );
+        let schema = result
+            .feedback
+            .iter()
+            .find(|g| g.gate == "schema-final")
+            .expect("the binding repair wrote, so the schema gate runs");
+        assert_eq!((schema.findings_initial, schema.findings_final), (1, 0));
     }
 
     /// Removes the model of article 4.
