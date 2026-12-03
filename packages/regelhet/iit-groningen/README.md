@@ -118,7 +118,5 @@ packages/regelhet/iit-groningen/leg-testprofiel-vast.sh 999990044
   zelf. Een herroeping op bezwaar of een vernietiging door de rechter telt nog niet.
 - **Normen tot 2026.** Het beleid kent de normen van juli 2022 tot en met juli 2026. Na 2026
   rekent het met die van juli 2026.
-- **Teksten over de kaart.** Twee teksten in de schermen gaan nog over de kaart:
-  `frontend-regelhet/src/burger/routes.ts` ("Hier vraagt u de kaart aan") en het beheerpaneel.
 - **Leefvorm als tekst.** De behandelaar typt de leefvorm. Een tikfout geeft de norm en grens van
   een alleenstaande.
