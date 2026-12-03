@@ -86,6 +86,16 @@ async fn upload_exists(db: &TestDb, upload_id: Uuid) -> bool {
 async fn cancels_a_pending_job_and_removes_its_source_upload() {
     let db = TestDb::new().await;
     let (job_id, upload_id) = seed_convert_job(&db, "verslag.md").await;
+    let reserved = || async {
+        regelrecht_pipeline::document_convert::reserved_target_paths(&db.pool, TRAJECT_A)
+            .await
+            .expect("reserved")
+    };
+    assert_eq!(
+        reserved().await,
+        ["verslag.md"],
+        "a waiting job holds its name"
+    );
 
     let outcome = stop_traject_run(&db.pool, traject_a(), job_id, StopScope::Any)
         .await
@@ -98,11 +108,7 @@ async fn cancels_a_pending_job_and_removes_its_source_upload() {
         "the now-orphaned upload is gone"
     );
     // The name is free again for a new upload.
-    let reserved =
-        regelrecht_pipeline::document_convert::reserved_target_paths(&db.pool, TRAJECT_A)
-            .await
-            .expect("reserved");
-    assert!(reserved.is_empty());
+    assert!(reserved().await.is_empty());
 }
 
 #[tokio::test]
