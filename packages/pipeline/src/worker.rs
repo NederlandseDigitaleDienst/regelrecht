@@ -580,6 +580,7 @@ async fn process_next_job(
                         source_etag: None,
                         new_law: None,
                         chunk_articles: None,
+                        request: Default::default(),
                         skip_mvt: None,
                         // Queue payload: a session never outlives its window.
                         session: None,
@@ -2017,8 +2018,7 @@ pub async fn finish_enrich_task_job(
     law_complete: bool,
     result_json: Option<serde_json::Value>,
 ) -> Result<Option<crate::models::Job>> {
-    let payload: EnrichPayload = serde_json::from_value(job.payload.clone().unwrap_or_default())
-        .map_err(|e| PipelineError::Enrich(format!("invalid enrich payload: {e}")))?;
+    let payload = EnrichPayload::from_job_payload(job.payload.clone().unwrap_or_default())?;
 
     // Vóór de transactie, want delete_blobs_for_job hieronder gooit de
     // input-blobs weg: dit is de bronsnapshot waartegen we de proposal diffen.
@@ -2295,8 +2295,8 @@ async fn finalize_failed_task_job_tx(
     job: &crate::models::Job,
     error: &str,
 ) -> Result<()> {
-    let payload: EnrichPayload = serde_json::from_value(job.payload.clone().unwrap_or_default())
-        .map_err(|e| PipelineError::Enrich(format!("invalid enrich payload: {e}")))?;
+    // Read for aftercare: a job refused for its request still has a requester.
+    let payload = EnrichPayload::for_aftercare(job.payload.clone().unwrap_or_default())?;
 
     crate::tasks::delete_blobs_for_job(&mut **tx, job.id).await?;
     let title = if payload.new_law == Some(true) {
@@ -2324,6 +2324,33 @@ async fn finalize_failed_task_job_tx(
     )
     .await?;
     Ok(())
+}
+
+/// Fail a job whose payload this worker cannot run.
+///
+/// A task-flow job fails for good and its requester gets the failure task:
+/// the same worker would refuse it again, and a job that quietly retries tells
+/// nobody. Any other job fails the ordinary way, as an unreadable payload did
+/// before requests existed.
+async fn refuse_enrich_job(
+    pool: &PgPool,
+    job: &crate::models::Job,
+    raw: &serde_json::Value,
+    error: &str,
+) {
+    let requested_as_task = EnrichPayload::for_aftercare(raw.clone()).is_ok_and(|payload| {
+        payload.deliver_as_task() && payload.requested_by.is_some() && payload.traject_id.is_some()
+    });
+    let failed = if requested_as_task {
+        fail_enrich_task_job(pool, job, error).await
+    } else {
+        job_queue::fail_job(pool, job.id, Some(serde_json::json!({ "error": error })))
+            .await
+            .map(|_| ())
+    };
+    if let Err(fail_err) = failed {
+        tracing::error!(job_id = %job.id, error = %fail_err, "failed to mark job as failed");
+    }
 }
 
 /// Taak-flow falen (terminaal): faal de job onvoorwaardelijk en ruim
@@ -2384,8 +2411,15 @@ pub async fn fail_enrich_task_job_with_retry(
 ///
 /// Zonder vertaalstap (`ENRICH_STEPS` zonder `window`) schuift de cursor niet
 /// op; een vervolgjob zou hetzelfde venster dan eindeloos herhalen.
-fn task_walk_complete(law_complete: bool, steps: crate::enrich::RunSteps) -> bool {
-    law_complete || !steps.window
+///
+/// A request for named articles is done after its one run for the same
+/// reason: it does not move the cursor, so a follow-up job would repeat it.
+fn task_walk_complete(
+    law_complete: bool,
+    steps: crate::enrich::RunSteps,
+    scope: &crate::enrich_v2::request::Scope,
+) -> bool {
+    law_complete || !steps.window || !scope.is_whole_law()
 }
 
 /// Taak-flow-verwerking van een enrich-job: werkdirectory uit input-blobs,
@@ -2505,7 +2539,11 @@ async fn process_enrich_task_job(
                     None
                 }
             };
-            let law_complete = task_walk_complete(result.law_complete, bounded_config.steps);
+            let law_complete = task_walk_complete(
+                result.law_complete,
+                bounded_config.steps,
+                &payload.request.scope,
+            );
             match finish_enrich_task_job(
                 pool,
                 job,
@@ -2621,6 +2659,8 @@ pub async fn complete_enrich_success_tx(
             skip_mvt: None,
             // The continuation is a new window and opens its own session.
             session: None,
+            // Only a walk over the whole law has a continuation.
+            request: Default::default(),
         };
         let continuation_json = serde_json::to_value(&continuation_payload).map_err(|e| {
             PipelineError::Enrich(format!("serialize continuation enrich payload: {e}"))
@@ -2726,15 +2766,11 @@ async fn process_next_enrich_job(
     let _heartbeat = job_queue::JobHeartbeat::start(pool.clone(), &job, job_timeout);
 
     let payload: EnrichPayload = match &job.payload {
-        Some(p) => match serde_json::from_value(p.clone()) {
+        Some(p) => match EnrichPayload::from_job_payload(p.clone()) {
             Ok(parsed) => parsed,
             Err(e) => {
                 tracing::error!(job_id = %job.id, error = %e, "invalid enrich payload");
-                let error_json =
-                    serde_json::json!({ "error": format!("invalid enrich payload: {e}") });
-                if let Err(fail_err) = job_queue::fail_job(pool, job.id, Some(error_json)).await {
-                    tracing::error!(job_id = %job.id, error = %fail_err, "failed to mark job as failed");
-                }
+                refuse_enrich_job(pool, &job, p, &e.to_string()).await;
                 return Ok(JobOutcome::Processed);
             }
         },
@@ -3433,15 +3469,26 @@ pub async fn handle_reaped_enrich_jobs(
         let Some(payload_json) = job.payload.as_ref() else {
             continue;
         };
-        let payload: EnrichPayload = match serde_json::from_value(payload_json.clone()) {
+        let payload = match EnrichPayload::from_job_payload(payload_json.clone()) {
             Ok(p) => p,
             Err(e) => {
+                // A payload this worker has to refuse is not retried from
+                // here, because the retry would be queued without its request.
+                // The law still leaves `enriching`, unless the job was a
+                // task-flow job, which never touched the law's status.
+                let task_flow = EnrichPayload::for_aftercare(payload_json.clone())
+                    .map(|payload| payload.deliver_as_task());
                 tracing::warn!(
                     job_id = %job.id,
                     law_id = %job.law_id,
                     error = %e,
-                    "reaped enrich job has an unparseable payload; skipping law-status aftercare"
+                    "reaped enrich job has a payload this worker cannot run; no retry is queued"
                 );
+                if matches!(task_flow, Ok(false))
+                    && let Err(e) = law_status::mark_enrich_failed(pool, &job.law_id).await
+                {
+                    tracing::warn!(error = %e, law_id = %job.law_id, "failed to update law status to enrich_failed");
+                }
                 continue;
             }
         };
@@ -4104,10 +4151,23 @@ articles:
             window: false,
             reconcile: true,
         };
-        assert!(!task_walk_complete(false, walking));
-        assert!(task_walk_complete(true, walking));
-        assert!(task_walk_complete(false, reconcile_only));
-        assert!(task_walk_complete(true, reconcile_only));
+        let whole_law = crate::enrich_v2::request::Scope::WholeLaw {};
+        assert!(!task_walk_complete(false, walking, &whole_law));
+        assert!(task_walk_complete(true, walking, &whole_law));
+        assert!(task_walk_complete(false, reconcile_only, &whole_law));
+        assert!(task_walk_complete(true, reconcile_only, &whole_law));
+    }
+
+    #[test]
+    fn a_request_for_articles_gets_no_follow_up_job() {
+        let articles = crate::enrich_v2::request::Scope::Articles {
+            articles: vec!["3".to_string()],
+        };
+        assert!(task_walk_complete(
+            false,
+            crate::enrich::RunSteps::all(),
+            &articles
+        ));
     }
 
     fn config_with_timeouts(secs: u64) -> crate::enrich::EnrichConfig {

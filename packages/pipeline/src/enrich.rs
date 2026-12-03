@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::enrich_v2::request::EnrichRequest;
+use crate::enrich_v2::scope::{self, EntryChange, EntryDiff, WriteScope};
 use crate::enrich_v2::{capabilities, context};
 use crate::error::{PipelineError, Result};
 // The agent subprocess lives in `crate::agent`; these names stay reachable
@@ -1230,9 +1232,49 @@ pub struct EnrichPayload {
     /// `chunk_articles`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skip_mvt: Option<bool>,
+    /// What whoever requested this enrichment asked for: which part of the
+    /// law. Absent from a payload for the whole law, so those read as they
+    /// did before requests existed. Read a payload off the queue with
+    /// [`EnrichPayload::from_job_payload`], which refuses a request this
+    /// worker is too old for.
+    #[serde(default, skip_serializing_if = "EnrichRequest::is_default")]
+    pub request: EnrichRequest,
 }
 
 impl EnrichPayload {
+    /// Read a payload off the job queue, to run it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the JSON is not an enrich payload, when its
+    /// request was written for a newer worker, or when the request is not
+    /// valid. None of these gets better by trying again on this worker.
+    pub fn from_job_payload(payload: serde_json::Value) -> Result<Self> {
+        EnrichRequest::check_version(&payload).map_err(PipelineError::Enrich)?;
+        let parsed: Self = serde_json::from_value(payload)
+            .map_err(|e| PipelineError::Enrich(format!("invalid enrich payload: {e}")))?;
+        parsed.request.validate().map_err(PipelineError::Enrich)?;
+        Ok(parsed)
+    }
+
+    /// Read a payload to clean up after a job, not to run it.
+    ///
+    /// The request is left out before reading: who to tell and what to clean
+    /// up does not depend on it, and a job this worker had to refuse still has
+    /// a requester waiting. The payload this returns asks for the whole law,
+    /// so it is never to be queued or run.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the JSON is not an enrich payload at all.
+    pub fn for_aftercare(mut payload: serde_json::Value) -> Result<Self> {
+        if let Some(fields) = payload.as_object_mut() {
+            fields.remove("request");
+        }
+        serde_json::from_value(payload)
+            .map_err(|e| PipelineError::Enrich(format!("invalid enrich payload: {e}")))
+    }
+
     /// Taak-flow: resultaat naar Postgres + taak i.p.v. push naar git.
     pub fn deliver_as_task(&self) -> bool {
         self.deliver.as_deref() == Some("task")
@@ -1253,6 +1295,18 @@ impl EnrichPayload {
                 "enrich-payload met traject-doel zonder deliver=task: traject-oplevering \
                  loopt altijd via een review-taak, het corpus-brede push-pad is alleen \
                  voor de centrale corpus-repo"
+                    .to_string(),
+            ));
+        }
+        // The corpus-wide lane reads a run that did not finish the law as one
+        // window of a walk: it queues a follow-up job for the whole law, and
+        // it marks the law `enriched` when the run says the walk is over. A
+        // request for named articles is neither. Such a request is delivered
+        // as a review task.
+        if !self.request.scope.is_whole_law() {
+            return Err(PipelineError::Worker(
+                "an enrichment request for named articles is delivered as a review task \
+                 (deliver=task); the corpus-wide lane only walks whole laws"
                     .to_string(),
             ));
         }
@@ -1496,6 +1550,17 @@ pub struct EnrichResult {
     /// so a stored result says what produced its figures.
     #[serde(default)]
     pub session_reuse: String,
+    /// Entries the run changed outside its scope and that were put back
+    /// before the gates ran, each with the pass that had changed it. Empty
+    /// for a run that kept to its window and for a run over the whole law.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scope_reverted: Vec<ScopeRevert>,
+    /// The passes after which the scope could not be checked, because the law
+    /// could not be read or its numbers did not identify its entries. Empty
+    /// means every pass was checked; with an entry here, an empty
+    /// `scope_reverted` does not say the run kept to its window.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scope_unchecked: Vec<String>,
 }
 
 /// Serde default for [`EnrichResult::law_complete`]: results stored before
@@ -1688,13 +1753,6 @@ pub struct EnrichConfig {
     /// law-generate skill batches internally per ~15, so one chunk ≈ one
     /// skill batch.
     pub max_articles_per_run: usize,
-    /// Enrich exactly this entry, by number, instead of the window the cursor
-    /// points at. Sits beside `max_articles_per_run` because it answers the
-    /// same question — which entries this run may touch — and it wins when
-    /// set. The run fails when the law has no such entry; it leaves the
-    /// cursor where it was, because a repair is not progress through the
-    /// document.
-    pub target_articles: Vec<String>,
     /// Feedback rounds per gate. Default one everywhere.
     pub feedback_rounds: FeedbackRounds,
     /// What a window is (`ENRICH_WINDOW_MODE`). See [`WindowMode`]; default
@@ -1773,7 +1831,6 @@ impl EnrichConfig {
             memory_poll_interval: Duration::from_millis(100),
             // Chunking off by default in tests; chunk tests opt in explicitly.
             max_articles_per_run: 0,
-            target_articles: Vec::new(),
             feedback_rounds: FeedbackRounds::default(),
             window_mode: WindowMode::default(),
             window_concurrency: 1,
@@ -1798,7 +1855,6 @@ impl EnrichConfig {
         provider: LlmProvider,
         timeout: Duration,
         max_articles: usize,
-        target_articles: Vec<String>,
         feedback_rounds: FeedbackRounds,
         effort: Option<String>,
         session_reuse: SessionReuse,
@@ -1814,7 +1870,6 @@ impl EnrichConfig {
             max_rss_mb: 0,
             memory_poll_interval: DEFAULT_MEMORY_POLL_INTERVAL,
             max_articles_per_run: max_articles,
-            target_articles,
             feedback_rounds,
             window_mode: WindowMode::default(),
             window_concurrency: 1,
@@ -1917,9 +1972,6 @@ impl EnrichConfig {
             max_rss_mb,
             memory_poll_interval: DEFAULT_MEMORY_POLL_INTERVAL,
             max_articles_per_run,
-            // A worker walks whole laws; a named entry is a local, targeted
-            // instruction and has no env var to arrive through.
-            target_articles: Vec::new(),
             feedback_rounds,
             window_mode,
             window_concurrency,
@@ -1983,7 +2035,6 @@ impl EnrichConfig {
             max_rss_mb: self.max_rss_mb,
             memory_poll_interval: self.memory_poll_interval,
             max_articles_per_run: self.max_articles_per_run,
-            target_articles: self.target_articles.clone(),
             feedback_rounds: self.feedback_rounds,
             window_mode: self.window_mode,
             window_concurrency: self.window_concurrency,
@@ -2999,12 +3050,14 @@ pub(crate) const CHUNK_NO_OUTPUT_MARKER: &str = "enrichment chunk produced no re
 /// falling finding count bought by declaring more of the law unmodellable is
 /// the opposite outcome from one bought by translating it.
 ///
-/// `window` is the articles this run is about, and it is passed in rather than
-/// read off `payload`. A queue payload never carries one: the worker writes
-/// `chunk_articles: None` and the windowed copy exists only inside the branch
-/// that runs the agent. Reading it from the payload therefore narrowed nothing
-/// on any real job, and handed the gate the whole law while the run had a
-/// window. `None` means the whole law, which is what a run without a window is.
+/// `guard` holds the entries this run is about, and it is passed in rather
+/// than read off `payload`. A queue payload never carries a window: the worker
+/// writes `chunk_articles: None` and the windowed copy exists only inside the
+/// branch that runs the agent. Reading it from the payload therefore narrowed
+/// nothing on any real job, and handed the gate the whole law while the run
+/// had a window. The same entries bound what a round may write: anything it
+/// changes outside them is put back before the gate reads the file again.
+/// `None` means the whole law, which is what a run without a window is.
 async fn run_feedback_rounds(
     gate: Gate,
     yaml_abs: &Path,
@@ -3013,10 +3066,11 @@ async fn run_feedback_rounds(
     // works in; they are the same directory and now one parameter.
     corpus_root: &Path,
     payload: &EnrichPayload,
-    window: Option<&[String]>,
+    guard: Option<&ScopeGuard>,
     config: &EnrichConfig,
     runner: &dyn LlmRunner,
 ) -> Result<GateFeedback> {
+    let window = guard.map(ScopeGuard::window);
     let reading = evaluate_gate(gate, yaml_abs, corpus_root, window).await?;
     let mut findings = reading.answerable;
     if !reading.outside_corpus.is_empty() {
@@ -3075,6 +3129,11 @@ async fn run_feedback_rounds(
             &round_config,
         )
         .await?;
+        // Before the gate reads the file again: a repair that reached outside
+        // the scope is undone first, and the gate then judges what is left.
+        if let Some(guard) = guard {
+            guard.enforce(yaml_abs, gate.label()).await?;
+        }
 
         let reading = evaluate_gate(gate, yaml_abs, corpus_root, window).await?;
         findings = reading.answerable;
@@ -3089,10 +3148,8 @@ async fn run_feedback_rounds(
             Some(RoundStop::Unchanged)
         } else if findings_after >= findings_before {
             Some(RoundStop::NoDecrease)
-        } else if round == budget {
-            Some(RoundStop::Budget)
         } else {
-            None
+            (round == budget).then_some(RoundStop::Budget)
         };
 
         // Findings and markings on one line: whoever reads the log sees both
@@ -3125,6 +3182,12 @@ async fn run_feedback_rounds(
         }
     }
 
+    settle_gate(gate, &findings, progress)
+}
+
+/// What a gate comes to once its rounds are spent: cleared, recorded, or a
+/// failed job.
+fn settle_gate(gate: Gate, findings: &[String], progress: GateFeedback) -> Result<GateFeedback> {
     if findings.is_empty() {
         tracing::info!(gate = gate.label(), "feedback cleared the gate");
         return Ok(progress);
@@ -3175,7 +3238,7 @@ async fn run_windows_concurrently(
     repo_path: &Path,
     config: &EnrichConfig,
     runner: &dyn LlmRunner,
-) -> Result<()> {
+) -> Result<Vec<EntryDiff>> {
     let base = tokio::fs::read_to_string(yaml_abs).await?;
     let scratch = tempfile::tempdir()?;
 
@@ -3209,21 +3272,31 @@ async fn run_windows_concurrently(
                 .map(|parent| std::sync::Arc::new(AgentSession::new(parent.reuse()))),
             ..payload.clone()
         };
+        let base = &base;
         runs.push(async move {
             call_agent(runner, &their_payload, &their_yaml, &checkout, config).await?;
             let text = tokio::fs::read_to_string(&their_yaml).await?;
-            Ok::<_, PipelineError>(text)
+            // Each copy is held to its own slice before the merge, the same
+            // way a single agent is held to the window. A copy that cannot be
+            // held goes to the merge as it is, and the merge refuses it.
+            let held = scope::hold(base, &text, &WriteScope::new(numbers.clone()));
+            Ok::<_, PipelineError>(
+                held.map_or_else(|_| (text, Vec::new()), |held| (held.text, held.reverted)),
+            )
         });
     }
 
-    let texts = futures::future::try_join_all(runs).await?;
+    let (texts, reverted): (Vec<String>, Vec<Vec<EntryDiff>>) = futures::future::try_join_all(runs)
+        .await?
+        .into_iter()
+        .unzip();
     let merged = merge_windows(
         &base,
         &sub_windows.iter().cloned().zip(texts).collect::<Vec<_>>(),
     )
     .map_err(PipelineError::Enrich)?;
     tokio::fs::write(yaml_abs, merged).await?;
-    Ok(())
+    Ok(reverted.into_iter().flatten().collect())
 }
 
 /// Recursive copy of a directory tree, for the per-window checkouts.
@@ -3575,34 +3648,140 @@ fn schema_error_article(raw: &str, error: &str) -> Option<String> {
 /// version does not parse: the caller then learns nothing it can narrow on,
 /// and the schema gate that reads the file will say why.
 fn changed_entries(before: &str, after: &str) -> Vec<String> {
-    fn entries(raw: &str) -> Option<Vec<(String, serde_yaml_ng::Value)>> {
-        let doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(raw).ok()?;
-        Some(
-            doc.get("articles")?
-                .as_sequence()?
-                .iter()
-                .filter_map(|article| {
-                    let number = match article.get("number")? {
-                        serde_yaml_ng::Value::String(s) => s.clone(),
-                        other => serde_yaml_ng::to_string(other).ok()?.trim().to_string(),
-                    };
-                    Some((number, article.clone()))
-                })
-                .collect(),
-        )
-    }
-    let (Some(before), Some(after)) = (entries(before), entries(after)) else {
-        return Vec::new();
-    };
-    after
+    scope::diff_entries(before, after)
+        .unwrap_or_default()
         .into_iter()
-        .filter(|(number, entry)| {
-            !before
-                .iter()
-                .any(|(was_number, was)| was_number == number && was == entry)
-        })
-        .map(|(number, _)| number)
+        .filter(|found| found.change != EntryChange::Removed)
+        .map(|found| found.entry)
         .collect()
+}
+
+/// One entry a run changed outside its scope and that was put back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScopeRevert {
+    /// The entry's `number`.
+    pub entry: String,
+    /// What the run had done to it.
+    pub change: EntryChange,
+    /// The pass after which it was put back: `translate`, or a gate's label.
+    pub after: String,
+}
+
+/// The entries a run may change, the law to restore the others from, and what
+/// has been put back so far.
+///
+/// One value for the whole run instead of a window here and a list of numbers
+/// there: the prompt, the gates and the restore all have to mean the same
+/// entries, and they did not when each read its own copy.
+#[derive(Debug)]
+pub(crate) struct ScopeGuard {
+    /// The law before the first writer this guard watches.
+    base: String,
+    scope: WriteScope,
+    reverted: Mutex<Vec<ScopeRevert>>,
+    /// The passes after which the law could not be held.
+    unchecked: Mutex<Vec<String>>,
+}
+
+impl ScopeGuard {
+    pub(crate) fn new(base: String, entries: Vec<String>) -> Self {
+        Self {
+            base,
+            scope: WriteScope::new(entries),
+            reverted: Mutex::new(Vec::new()),
+            unchecked: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The entries in scope, which is also the window the gates judge.
+    fn window(&self) -> &[String] {
+        self.scope.entries()
+    }
+
+    /// Put back whatever the last writer changed outside the scope.
+    ///
+    /// Called after every agent call and before the gate that reads the file
+    /// next, so a gate never approves an entry that is about to be restored.
+    /// A law that cannot be held (the writer left it unreadable) is left as it
+    /// is, logged and recorded: the schema gate reads the same file and asks
+    /// for the repair, and the next call here holds the repaired file against
+    /// the same base.
+    async fn enforce(&self, yaml_abs: &Path, after: &str) -> Result<()> {
+        let text = tokio::fs::read_to_string(yaml_abs).await?;
+        if text == self.base {
+            return Ok(());
+        }
+        let held = match scope::hold(&self.base, &text, &self.scope) {
+            Ok(held) => held,
+            Err(why) => {
+                tracing::warn!(
+                    law = %yaml_abs.display(),
+                    after,
+                    %why,
+                    "the run's scope could not be checked after this pass"
+                );
+                self.unchecked
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push(after.to_string());
+                return Ok(());
+            }
+        };
+        if held.reverted.is_empty() {
+            return Ok(());
+        }
+        tokio::fs::write(yaml_abs, &held.text).await?;
+        tracing::warn!(
+            law = %yaml_abs.display(),
+            after,
+            entries = %held
+                .reverted
+                .iter()
+                .map(|found| found.entry.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+            "entries outside the run's scope were changed and have been put back"
+        );
+        self.record(held.reverted, after);
+        Ok(())
+    }
+
+    fn record(&self, found: Vec<EntryDiff>, after: &str) {
+        self.reverted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(found.into_iter().map(|found| ScopeRevert {
+                entry: found.entry,
+                change: found.change,
+                after: after.to_string(),
+            }));
+    }
+
+    /// A guard for a pass that follows a writer with a wider reach: the law as
+    /// it stands now is the new base, and `more` entries join the scope. What
+    /// was put back so far carries over.
+    fn rebased(&self, base: String, more: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            base,
+            scope: self.scope.widened(more),
+            reverted: Mutex::new(self.reverted()),
+            unchecked: Mutex::new(self.unchecked()),
+        }
+    }
+
+    fn unchecked(&self) -> Vec<String> {
+        self.unchecked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    fn reverted(&self) -> Vec<ScopeRevert> {
+        self.reverted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
 }
 
 fn in_window(window: Option<&[String]>, article: Option<&str>) -> bool {
@@ -3828,7 +4007,8 @@ pub async fn execute_enrich_with_runner(
     // ordinary walk past articles no agent has seen. The termination property
     // of the cursor mode is therefore untouched: it still advances only when a
     // window is walked, in `ceil(total / N)` successful runs.
-    let targeted = !config.target_articles.is_empty();
+    let targets = payload.request.scope.articles();
+    let targeted = !targets.is_empty();
     // Entry numbers in document order, so the window boundary can keep a
     // top-level article together (see `plan_chunk`).
     let entry_numbers: Vec<String> = law.articles.iter().map(|a| a.number.clone()).collect();
@@ -3845,7 +4025,7 @@ pub async fn execute_enrich_with_runner(
             // plans a set of articles per law, and enriching them in one window
             // pays the session cost once instead of once per article.
             let mut numbers: Vec<String> = Vec::new();
-            for article in &config.target_articles {
+            for article in targets {
                 let found = entries_of(&entry_numbers, article);
                 if found.is_empty() {
                     // Loud on purpose: naming an entry that is not there is a
@@ -3970,6 +4150,15 @@ pub async fn execute_enrich_with_runner(
     // — complete trivially instead of prompting an agent with zero articles.
     let empty_window =
         matches!(&chunk_window, Some((_, numbers)) if numbers.is_empty()) || !config.steps.window;
+    // What this run may change, for every pass of the window: the translation
+    // and the gates after it. A run over the whole law has no scope to hold.
+    let guard = match &chunk_window {
+        Some((_, numbers)) if !numbers.is_empty() => Some(ScopeGuard::new(
+            tokio::fs::read_to_string(&yaml_abs).await?,
+            numbers.clone(),
+        )),
+        _ => None,
+    };
     if empty_window {
         tracing::info!(
             law_id = %payload.law_id,
@@ -4006,7 +4195,7 @@ pub async fn execute_enrich_with_runner(
             _ => Vec::new(),
         };
         if sub_windows.len() > 1 {
-            run_windows_concurrently(
+            let reverted = run_windows_concurrently(
                 &sub_windows,
                 &normalized_payload,
                 &yaml_abs,
@@ -4016,8 +4205,18 @@ pub async fn execute_enrich_with_runner(
                 runner,
             )
             .await?;
+            if let Some(guard) = &guard {
+                guard.record(reverted, "translate");
+            }
         } else {
             call_agent(runner, &normalized_payload, &yaml_abs, repo_path, config).await?;
+        }
+        // Before anything judges the file: what the translation changed
+        // outside its window is put back, so the gates below see the law this
+        // run delivers and a run that only wrote out of scope counts as a run
+        // that changed nothing.
+        if let Some(guard) = &guard {
+            guard.enforce(&yaml_abs, "translate").await?;
         }
 
         tracing::info!(law_id = %payload.law_id, provider = %provider_name, "enrichment completed");
@@ -4071,7 +4270,7 @@ pub async fn execute_enrich_with_runner(
                     &yaml_abs,
                     repo_path,
                     payload,
-                    gate_window.as_deref(),
+                    guard.as_ref(),
                     config,
                     runner,
                 )
@@ -4130,7 +4329,7 @@ pub async fn execute_enrich_with_runner(
     } else {
         false
     };
-    let mut schema_final_window = gate_window.clone();
+    let mut binding_changed: Vec<String> = Vec::new();
     let mut binding_pass_wrote = false;
     if walk_finished {
         let before_binding = tokio::fs::read_to_string(&yaml_abs).await?;
@@ -4149,13 +4348,7 @@ pub async fn execute_enrich_with_runner(
         let after_binding = tokio::fs::read_to_string(&yaml_abs).await?;
         if after_binding != before_binding {
             binding_pass_wrote = true;
-            if let Some(window) = schema_final_window.as_mut() {
-                for number in changed_entries(&before_binding, &after_binding) {
-                    if !window.contains(&number) {
-                        window.push(number);
-                    }
-                }
-            }
+            binding_changed = changed_entries(&before_binding, &after_binding);
         }
     }
 
@@ -4178,13 +4371,25 @@ pub async fn execute_enrich_with_runner(
     // the model, so a schema-invalid law could be committed off a run that
     // reported success. The gate belongs after the last writer, which is what
     // it now is.
+    //
+    // The closing pass and the binding gate write across the whole law, on
+    // purpose. So where either wrote, the scope of this last gate starts from
+    // the law as they left it, with the entries the binding repair changed
+    // added to the window.
+    let closing_guard = match &guard {
+        Some(guard) if closing_pass_wrote || binding_pass_wrote => {
+            Some(guard.rebased(tokio::fs::read_to_string(&yaml_abs).await?, binding_changed))
+        }
+        _ => None,
+    };
+    let final_guard = closing_guard.as_ref().or(guard.as_ref());
     if file_changed_this_run || closing_pass_wrote || binding_pass_wrote {
         let mut closing = run_feedback_rounds(
             Gate::Schema,
             &yaml_abs,
             repo_path,
             payload,
-            schema_final_window.as_deref(),
+            final_guard,
             config,
             runner,
         )
@@ -4454,6 +4659,8 @@ pub async fn execute_enrich_with_runner(
         agent_calls,
         models,
         session_reuse: config.session_reuse.label().to_string(),
+        scope_reverted: final_guard.map(ScopeGuard::reverted).unwrap_or_default(),
+        scope_unchecked: final_guard.map(ScopeGuard::unchecked).unwrap_or_default(),
     };
 
     Ok((result, written_files))
@@ -4741,6 +4948,7 @@ mod tests {
     #[test]
     fn test_enrich_payload_serde_roundtrip() {
         let payload = EnrichPayload {
+            request: Default::default(),
             pass: Pass::Translate,
             law_id: "BWBR0018451".to_string(),
             yaml_path: "regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml".to_string(),
@@ -4765,6 +4973,7 @@ mod tests {
         // Verify backward compatibility: provider and depth are optional and
         // skipped when None (old queued payloads omit them entirely).
         let payload_no_provider = EnrichPayload {
+            request: Default::default(),
             pass: Pass::Translate,
             law_id: "BWBR0018451".to_string(),
             yaml_path: "regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml".to_string(),
@@ -4795,6 +5004,7 @@ mod tests {
     /// Minimale corpus-brede payload; de guard-tests zetten er traject-velden op.
     fn corpus_wide_payload() -> EnrichPayload {
         EnrichPayload {
+            request: Default::default(),
             pass: Pass::Translate,
             law_id: "BWBR0018451".to_string(),
             yaml_path: "regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml".to_string(),
@@ -4819,6 +5029,58 @@ mod tests {
         corpus_wide_payload()
             .require_corpus_wide_target()
             .expect("corpus-brede payload hoort door de guard te komen");
+    }
+
+    #[test]
+    fn the_corpus_wide_lane_refuses_a_request_for_named_articles() {
+        let mut scoped = corpus_wide_payload();
+        scoped.request = EnrichRequest::for_articles(vec!["3".to_string()]);
+
+        let err = scoped.require_corpus_wide_target().unwrap_err();
+
+        assert!(err.to_string().contains("named articles"), "{err}");
+    }
+
+    #[test]
+    fn a_payload_written_for_a_newer_worker_is_refused() {
+        let payload = serde_json::json!({
+            "law_id": "wet_x",
+            "yaml_path": "laws/wet_x/law.yaml",
+            "request": { "version": 2, "scope": { "kind": "chapter", "chapter": "2" } },
+        });
+
+        let err = EnrichPayload::from_job_payload(payload).unwrap_err();
+
+        assert!(err.to_string().contains("version 2"), "{err}");
+    }
+
+    #[test]
+    fn a_payload_from_before_requests_existed_is_the_whole_law() {
+        let payload = serde_json::json!({ "law_id": "wet_x", "yaml_path": "laws/wet_x/law.yaml" });
+
+        let parsed = EnrichPayload::from_job_payload(payload).unwrap();
+
+        assert!(parsed.request.scope.is_whole_law());
+    }
+
+    #[test]
+    fn a_payload_for_the_whole_law_is_written_without_a_request() {
+        let wire = serde_json::to_value(corpus_wide_payload()).unwrap();
+
+        assert_eq!(wire.get("request"), None);
+    }
+
+    #[test]
+    fn a_request_without_articles_is_refused_when_the_payload_is_read() {
+        let payload = serde_json::json!({
+            "law_id": "wet_x",
+            "yaml_path": "laws/wet_x/law.yaml",
+            "request": { "version": 1, "scope": { "kind": "articles", "articles": [] } },
+        });
+
+        let err = EnrichPayload::from_job_payload(payload).unwrap_err();
+
+        assert!(err.to_string().contains("names no article"), "{err}");
     }
 
     #[test]
@@ -4861,6 +5123,8 @@ mod tests {
             agent_calls: Vec::new(),
             models: Vec::new(),
             session_reuse: SessionReuse::Off.label().to_string(),
+            scope_reverted: Vec::new(),
+            scope_unchecked: Vec::new(),
         };
 
         let json = serde_json::to_value(&result).unwrap();
@@ -5195,6 +5459,7 @@ articles:
         // Nieuwe payloads dragen de taak-velden mee.
         let account = uuid::Uuid::new_v4();
         let new = EnrichPayload {
+            request: Default::default(),
             pass: Pass::Translate,
             law_id: "x".into(),
             yaml_path: "laws/x/law.yaml".into(),
@@ -6348,13 +6613,16 @@ articles:
         );
 
         // The same job, now told which article it is about.
-        let window = vec!["2".to_string()];
+        let guard = ScopeGuard::new(
+            tokio::fs::read_to_string(&path).await.unwrap(),
+            vec!["2".to_string()],
+        );
         let windowed = run_feedback_rounds(
             Gate::Marking,
             &path,
             dir.path(),
             &payload,
-            Some(&window),
+            Some(&guard),
             &config,
             &runner,
         )
@@ -7224,6 +7492,7 @@ articles:
             .unwrap();
 
         let payload = EnrichPayload {
+            request: Default::default(),
             pass: Pass::Translate,
             law_id: "BWBR0000001".into(),
             yaml_path: yaml_path.into(),
@@ -7354,6 +7623,7 @@ articles:
             .unwrap();
 
         let payload = EnrichPayload {
+            request: Default::default(),
             pass: Pass::Translate,
             law_id: "BWBR0000001".into(),
             yaml_path: yaml_path.into(),
@@ -7406,6 +7676,7 @@ articles:
             .unwrap();
 
         let payload = EnrichPayload {
+            request: Default::default(),
             pass: Pass::Translate,
             law_id: "BWBR0000001".into(),
             yaml_path: yaml_path.into(),
@@ -8278,6 +8549,7 @@ articles:
     fn enrich_payload_chunk_fields_are_transport_only() {
         // Queue payloads never carry the chunk fields: absent when None…
         let bare = EnrichPayload {
+            request: Default::default(),
             pass: Pass::Translate,
             law_id: "x".into(),
             yaml_path: "regulation/a.yaml".into(),
@@ -8436,6 +8708,7 @@ articles:
 
     fn chunk_test_payload(yaml_path: &str) -> EnrichPayload {
         EnrichPayload {
+            request: Default::default(),
             pass: Pass::Translate,
             law_id: "BWBR0000001".into(),
             yaml_path: yaml_path.into(),
@@ -9208,8 +9481,11 @@ articles:
             model: None,
         });
         config.max_articles_per_run = 2;
-        config.target_articles = vec!["4".into()];
-        let payload = chunk_test_payload(yaml_path);
+        let whole_law = chunk_test_payload(yaml_path);
+        let payload = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["4".into()]),
+            ..whole_law.clone()
+        };
         let runner = FakeChunkRunner::new(false);
 
         let (result, _) =
@@ -9236,9 +9512,8 @@ articles:
 
         // And the ordinary walk still starts at the beginning, which is the
         // termination property the cursor mode may not lose.
-        config.target_articles = Vec::new();
         let (result, _) =
-            execute_enrich_with_runner(&payload, dir.path(), &config, "sha1", &runner)
+            execute_enrich_with_runner(&whole_law, dir.path(), &config, "sha1", &runner)
                 .await
                 .unwrap();
         assert_eq!(result.enrich_cursor, 2);
@@ -9261,15 +9536,17 @@ articles:
             .await
             .unwrap();
 
-        let mut config = test_config(LlmProvider::OpenCode {
+        let config = test_config(LlmProvider::OpenCode {
             path: "fake".into(),
             model: None,
         });
-        config.target_articles = vec!["2.1.i".into()];
         let runner = FakeChunkRunner::new(false);
 
         let err = execute_enrich_with_runner(
-            &chunk_test_payload(yaml_path),
+            &EnrichPayload {
+                request: EnrichRequest::for_articles(vec!["2.1.i".into()]),
+                ..chunk_test_payload(yaml_path)
+            },
             dir.path(),
             &config,
             "sha1",
@@ -9551,6 +9828,285 @@ articles:
             err.to_string().contains(CHUNK_NO_OUTPUT_MARKER),
             "out-of-window edit must not count as window progress: {err}"
         );
+    }
+
+    /// Translates its window and also models article 1, which no window in
+    /// these tests holds.
+    struct OverreachingRunner;
+
+    #[async_trait::async_trait]
+    impl LlmRunner for OverreachingRunner {
+        async fn run(&self, call: &AgentCall<'_>, _config: &EnrichConfig) -> Result<AgentRun> {
+            let Some(chunk) = call.payload.chunk_articles.clone() else {
+                return Ok(AgentRun::default());
+            };
+            let mut content = tokio::fs::read_to_string(call.yaml_abs).await?;
+            for number in chunk.iter().map(String::as_str).chain(["1"]) {
+                let entry = format!("#Artikel{number}\n");
+                content = content.replace(&entry, &format!("{entry}    machine_readable: {{}}\n"));
+            }
+            tokio::fs::write(call.yaml_abs, content).await?;
+            Ok(AgentRun::default())
+        }
+    }
+
+    #[tokio::test]
+    async fn an_entry_changed_outside_the_request_is_put_back_and_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let law_dir = dir.path().join("regulation/nl/wet/test_law");
+        tokio::fs::create_dir_all(&law_dir).await.unwrap();
+        let yaml_path = "regulation/nl/wet/test_law/2025-01-01.yaml";
+        tokio::fs::write(dir.path().join(yaml_path), four_article_law())
+            .await
+            .unwrap();
+        let config = test_config(LlmProvider::OpenCode {
+            path: "fake".into(),
+            model: None,
+        });
+        let payload = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["4".into()]),
+            ..chunk_test_payload(yaml_path)
+        };
+
+        let (result, _) =
+            execute_enrich_with_runner(&payload, dir.path(), &config, "sha1", &OverreachingRunner)
+                .await
+                .unwrap();
+
+        assert_eq!(
+            result.scope_reverted,
+            vec![ScopeRevert {
+                entry: "1".to_string(),
+                change: EntryChange::Changed,
+                after: "translate".to_string(),
+            }]
+        );
+        assert_eq!(result.articles_with_machine_readable, 1);
+        let delivered = tokio::fs::read_to_string(dir.path().join(yaml_path))
+            .await
+            .unwrap();
+        assert_eq!(
+            delivered,
+            four_article_law().replace("#Artikel4\n", "#Artikel4\n    machine_readable: {}\n"),
+            "only the requested article differs, and the rest of the file is as it was"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_window_of_the_walk_is_held_to_its_entries_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let law_dir = dir.path().join("regulation/nl/wet/test_law");
+        tokio::fs::create_dir_all(&law_dir).await.unwrap();
+        let yaml_path = "regulation/nl/wet/test_law/2025-01-01.yaml";
+        // The first window is behind us; the walk stands at article 3.
+        tokio::fs::write(dir.path().join(yaml_path), four_article_law())
+            .await
+            .unwrap();
+        tokio::fs::write(
+            law_dir.join(".enrichment.yaml"),
+            format!(
+                "enrich_cursor: 2\nenrich_cursor_path: {yaml_path}\nenrich_cursor_mode: document\n"
+            ),
+        )
+        .await
+        .unwrap();
+        let mut config = test_config(LlmProvider::OpenCode {
+            path: "fake".into(),
+            model: None,
+        });
+        config.max_articles_per_run = 2;
+
+        let (result, _) = execute_enrich_with_runner(
+            &chunk_test_payload(yaml_path),
+            dir.path(),
+            &config,
+            "sha1",
+            &OverreachingRunner,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            result
+                .scope_reverted
+                .iter()
+                .map(|r| r.entry.as_str())
+                .collect::<Vec<_>>(),
+            vec!["1"]
+        );
+        assert_eq!(result.articles_with_machine_readable, 2);
+    }
+
+    /// Answers a feedback round by adding an entry the law does not have,
+    /// numbered so that it counts towards the window of article 2.
+    struct SpillingRunner;
+
+    #[async_trait::async_trait]
+    impl LlmRunner for SpillingRunner {
+        async fn run(&self, call: &AgentCall<'_>, _config: &EnrichConfig) -> Result<AgentRun> {
+            let mut content = tokio::fs::read_to_string(call.yaml_abs).await?;
+            content.push_str(
+                "  - number: '2.1'\n    text: De raad beslist naar redelijkheid en billijkheid.\n",
+            );
+            tokio::fs::write(call.yaml_abs, content).await?;
+            Ok(AgentRun::default())
+        }
+    }
+
+    #[tokio::test]
+    async fn what_a_feedback_round_wrote_out_of_scope_is_put_back_before_the_gate_reads() {
+        // The added entry is silent like the others, so a gate that read the
+        // file before the restore would count two findings in the window.
+        let (dir, path) = silent_law_on_disk(3).await;
+        let config = rounds_config(FeedbackRounds::uniform(1));
+        let payload = chunk_test_payload("regulation/nl/wet/test_law/2025-01-01.yaml");
+        let base = tokio::fs::read_to_string(&path).await.unwrap();
+        let guard = ScopeGuard::new(base.clone(), vec!["2".to_string()]);
+
+        let progress = run_feedback_rounds(
+            Gate::Marking,
+            &path,
+            dir.path(),
+            &payload,
+            Some(&guard),
+            &config,
+            &SpillingRunner,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            guard.reverted(),
+            vec![ScopeRevert {
+                entry: "2.1".to_string(),
+                change: EntryChange::Added,
+                after: "marking".to_string(),
+            }]
+        );
+        assert_eq!(tokio::fs::read_to_string(&path).await.unwrap(), base);
+        assert_eq!(progress.findings_initial, 1);
+        assert_eq!(
+            progress.findings_final, 1,
+            "the gate read the file after the restore"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_pass_that_leaves_the_law_unreadable_is_recorded_as_unchecked() {
+        let (_dir, path) = silent_law_on_disk(2).await;
+        let guard = ScopeGuard::new(
+            tokio::fs::read_to_string(&path).await.unwrap(),
+            vec!["2".to_string()],
+        );
+        tokio::fs::write(&path, "articles: [unclosed")
+            .await
+            .unwrap();
+
+        guard.enforce(&path, "translate").await.unwrap();
+
+        assert_eq!(guard.unchecked(), vec!["translate".to_string()]);
+        assert_eq!(guard.reverted(), vec![]);
+        assert_eq!(
+            tokio::fs::read_to_string(&path).await.unwrap(),
+            "articles: [unclosed",
+            "the file is left for the schema gate to ask about"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_guard_for_the_last_gate_starts_from_the_law_as_the_closing_passes_left_it() {
+        let (_dir, path) = silent_law_on_disk(3).await;
+        let base = tokio::fs::read_to_string(&path).await.unwrap();
+        let guard = ScopeGuard::new(base.clone(), vec!["2".to_string()]);
+        // The binding repair, which works across the whole law, wrote entry 1.
+        let after_closing = base.replace("#Artikel1\n", "#Artikel1\n    machine_readable: {}\n");
+        let closing = guard.rebased(after_closing.clone(), vec!["1".to_string()]);
+        // The last schema round then writes entries 1 and 3.
+        let after_round = after_closing
+            .replace("machine_readable: {}", "machine_readable: {execution: {}}")
+            .replace("#Artikel3\n", "#Artikel3\n    machine_readable: {}\n");
+        tokio::fs::write(&path, &after_round).await.unwrap();
+
+        closing.enforce(&path, "schema").await.unwrap();
+
+        assert_eq!(closing.window(), ["2".to_string(), "1".to_string()]);
+        assert_eq!(
+            closing
+                .reverted()
+                .iter()
+                .map(|r| r.entry.as_str())
+                .collect::<Vec<_>>(),
+            vec!["3"],
+            "entry 1 joined the scope with the binding repair; entry 3 did not"
+        );
+        assert_eq!(
+            tokio::fs::read_to_string(&path).await.unwrap(),
+            after_closing.replace("machine_readable: {}", "machine_readable: {execution: {}}")
+        );
+    }
+
+    #[tokio::test]
+    async fn each_slice_of_a_split_window_is_held_before_the_merge() {
+        // Both agents also model article 1, which neither was given. Without
+        // the hold the merge refuses the run for it.
+        let dir = tempfile::tempdir().unwrap();
+        let law_rel = "regulation/nl/wet/test_law/2025-01-01.yaml";
+        let law_abs = dir.path().join(law_rel);
+        tokio::fs::create_dir_all(law_abs.parent().unwrap())
+            .await
+            .unwrap();
+        tokio::fs::write(&law_abs, four_article_law())
+            .await
+            .unwrap();
+        let config = test_config(LlmProvider::OpenCode {
+            path: "fake".into(),
+            model: None,
+        });
+
+        let reverted = run_windows_concurrently(
+            &[vec!["2".to_string()], vec!["3".to_string()]],
+            &chunk_test_payload(law_rel),
+            &law_abs,
+            law_rel,
+            dir.path(),
+            &config,
+            &OverreachingRunner,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            reverted,
+            vec![
+                EntryDiff {
+                    entry: "1".to_string(),
+                    change: EntryChange::Changed,
+                };
+                2
+            ]
+        );
+        let merged = tokio::fs::read_to_string(&law_abs).await.unwrap();
+        assert_eq!(
+            changed_entries(four_article_law(), &merged),
+            vec!["2".to_string(), "3".to_string()]
+        );
+    }
+
+    #[test]
+    fn a_refused_payload_can_still_be_read_to_tell_its_requester() {
+        let requester = Uuid::new_v4();
+        let payload = serde_json::json!({
+            "law_id": "wet_x",
+            "yaml_path": "laws/wet_x/law.yaml",
+            "deliver": "task",
+            "requested_by": requester,
+            "request": { "version": 2, "scope": { "kind": "chapter", "chapter": "2" } },
+        });
+
+        let read = EnrichPayload::for_aftercare(payload).unwrap();
+
+        assert!(read.deliver_as_task());
+        assert_eq!(read.requested_by, Some(requester));
     }
 
     #[tokio::test]

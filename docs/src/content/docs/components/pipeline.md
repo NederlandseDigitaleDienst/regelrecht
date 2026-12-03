@@ -45,7 +45,7 @@ flowchart LR
 | `harvest_request.rs` | The one entry point for "request a harvest", shared by the pipeline API and the admin API |
 | `traject_harvest.rs` | Harvest of a law for one traject, delivered as a review task instead of written to the corpus |
 | `enrich.rs` | Enrichment execution: call the LLM to add `machine_readable` sections |
-| `enrich_v2/` | The model-free parts of enrichment: checks, capability plan, reference graph, closing pass |
+| `enrich_v2/` | The model-free parts of enrichment: the request, the write scope, checks, capability plan, reference graph, closing pass |
 | `document_convert.rs` | Uploaded document (docx, PDF and others) to a markdown werkdocument |
 | `law_convert.rs` | Uploaded PDF or Word document to a base rulework, followed by a task-flow enrich |
 | `law_migrate.rs` | Lift a version of a rulework to schema v0.7.1 (structurally v0.7.0); a version at v0.8.0 or later is left alone |
@@ -235,6 +235,65 @@ compared; `enrich-once --session-reuse` prints the same table locally.
 The reasoning behind both, including why a window follows document order rather
 than "the next articles without `machine_readable`", is in the doc comments on
 `plan_chunk` and `SessionReuse` in `enrich.rs`.
+
+### Requests and scope
+
+What an enrichment is asked to do travels in the job payload as `request`, with
+a `version` and a `scope`. The type is `EnrichRequest` in
+`enrich_v2/request.rs`, and it is the only definition: the editor-api, the
+admin API and `enrich-once` build that type and write none of its keys by hand.
+
+| `scope.kind` | What the run does |
+|---|---|
+| `whole_law` | Walks the law from the cursor on, a window at a time. A payload without a `request` means this. |
+| `articles` | Enriches the articles in `scope.articles` in one run and moves no cursor. An article stands for its entry and every entry the harvest hung under it: `69` covers `69.1` and `69.1.a`. |
+
+A worker refuses a payload whose `version` is higher than the one it reads
+(`CONTRACT_VERSION`), and it refuses a field inside `request` that it does not
+know at a version it does know. Before this, a worker dropped what it did not
+recognize and ran what was left, and what is left of "enrich article 3" is
+"enrich the whole law". A worker from before requests existed still does that,
+which is why a new kind of request is only sent once every worker that can
+claim the job has been deployed with the version that reads it.
+
+A task-flow job that is refused fails for good and its requester gets the
+failure task. A refused job that the reaper finds takes its law out of
+`enriching` and gets no retry, because the retry would be queued without the
+request.
+
+A request for named articles is delivered as review tasks (`deliver: task`) and
+gets no follow-up job. The corpus-wide lane refuses it. That lane reads a run
+that did not finish the law as one window of a walk and queues the next one
+for the whole law, and it marks the law `enriched` when a run reports the walk
+finished. A request for articles is neither.
+
+A run with a window is held to it: a window of the walk, a request for
+articles, and each slice of a window that `ENRICH_WINDOW_CONCURRENCY` splits.
+After the translation pass and after every feedback round, the worker compares
+the law with what it was before the run. It puts back each entry outside the
+window that changed, removes each entry that was added, and restores each entry
+that was removed, inside the window too. This happens before the next gate
+reads the file, so the gates judge the law the run delivers.
+
+The restore keeps as much of the file as it can, and checks its own result
+before using it. First it puts the lines of the restored entries into the file
+the agent left. If that does not check out, it puts the lines of the entries
+the agent was allowed to change into the file from before the run; a run that
+changed nothing inside its window then leaves that file byte for byte. As a
+last resort it writes the parsed law out again, which loses the comments. The
+order of the entries and the keys beside `articles` are not held.
+
+What was put back is in the job result as `scope_reverted`: the entry, what the
+run had done to it (`changed`, `added` or `removed`), and the pass after which
+it was restored. A law that cannot be compared, because a pass left it
+unreadable or two entries carry the same number, is left as it is. The pass is
+then listed in `scope_unchecked`, and the next pass is compared with the same
+law from before the run.
+
+The closing reconcile pass and the binding gate write across the whole law on
+purpose, also when they follow a request for articles on a law whose walk had
+already finished. Where either wrote, the final schema gate starts from the law
+as they left it, and the entries the binding repair changed join its window.
 
 ### Progress and stalls
 
