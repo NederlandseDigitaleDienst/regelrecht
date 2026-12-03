@@ -2618,7 +2618,9 @@ pub async fn cancel_enrich_task_job(pool: &PgPool, job: &crate::models::Job) -> 
 ///
 /// Returns an error when marking the job fails; the reaper then ends it as
 /// cancelled once the heartbeat stops.
-async fn cancel_document_convert_job(
+///
+/// Public for the integration tests, like [`cancel_enrich_task_job`].
+pub async fn cancel_document_convert_job(
     pool: &PgPool,
     job: &crate::models::Job,
     payload: &DocumentConvertPayload,

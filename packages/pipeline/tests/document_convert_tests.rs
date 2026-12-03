@@ -170,6 +170,15 @@ async fn a_processing_job_is_left_to_its_worker() {
             .unwrap(),
         job_queue::Beat::StopRequested
     );
+
+    // The worker ends it: cancelled, and the upload nothing will read goes.
+    let payload =
+        serde_json::from_value(claimed.payload.clone().expect("payload")).expect("payload");
+    regelrecht_pipeline::worker::cancel_document_convert_job(&db.pool, &claimed, &payload)
+        .await
+        .expect("cancel");
+    assert_eq!(status(&db, job_id).await, JobStatus::Cancelled);
+    assert!(!upload_exists(&db, upload_id).await);
 }
 
 #[tokio::test]
