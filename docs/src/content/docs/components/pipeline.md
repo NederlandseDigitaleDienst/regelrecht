@@ -267,7 +267,7 @@ changes a reviewer had rejected.
 
 Within one window, `ENRICH_SESSION_REUSE` decides how the translation pass and
 the feedback rounds of the gates share an agent session: all of them (`window`,
-the default), only the schema repair (`repair`), or none (`off`). It applies to
+the default), only the repairs of the hard gates (`repair`), or none (`off`). It applies to
 the claude provider and never crosses a window. Token use and cost of every
 call land in the job result (`agent_calls`, `usage`), which is how the modes are
 compared; `enrich-once --session-reuse` prints the same table locally.
@@ -445,6 +445,41 @@ the lookup finishes in the background for the next request. In a walk over
 the whole regelwerk the file travels along to each next window, and there the
 readers appear in the brief only: the gate that checks them runs for requests
 for articles.
+
+### The type gate
+
+After the schema gate, the worker runs the engine's type check on the law: the
+nullability rules of RFC-036 and the typing rules of RFC-037. The engine runs
+the same check when it loads a law and refuses the whole law on one finding, so
+a regelwerk that is schema-valid can still fail to open in the editor. The gate
+finds that while the agent that wrote the article can still repair it.
+
+The gate is hard, like the schema gate: the findings go to the agent for one
+round, and a finding that survives fails the job, which then commits nothing.
+A round that leaves the law unreadable to the engine fails the job as well.
+
+While the walk is under way the gate reports only on the articles of its
+window. It leaves out a call to an article (`source.article`) that a later
+window has yet to write, because the window cannot repair that and the job
+would fail on every attempt.
+
+The gate runs a second time after the closing pass and the final schema gate,
+in the result as `types-final`, because those write too. In the run that ends
+the walk this second time covers the whole law, so it also reports what an
+earlier window left, and the calls that were left out before. If its repair
+writes, the result is held to the schema once more, without another round.
+
+Two limits:
+
+- The law is checked on its own. The part of rule N5 that compares an input
+  with the output of another law needs that law, and `just validate` checks it
+  against the whole corpus.
+- A law the engine cannot read before any round ran, such as a file over the
+  size the engine takes, is not checked. The result says so in `unmeasured` on
+  the gate, and the job does not fail on it.
+
+`ENRICH_FEEDBACK_ROUNDS=types=0` turns the gate into a measurement: the
+findings are in the result, no round runs and the job does not fail on them.
 
 ### Progress and stalls
 
@@ -695,7 +730,7 @@ without one.
 | `CLAUDE_CODE_OAUTH_TOKEN` | none | Subscription token for the claude provider; several comma-separated tokens are rotated over time |
 | `SKILLS_DIR` | `/opt/skills` | Skills baked into the image, linked into the checkout when the directory exists |
 | `ENRICH_MAX_ARTICLES_PER_RUN` | 15 | Max articles per enrich run (chunked enrichment); `0` disables chunking |
-| `ENRICH_FEEDBACK_ROUNDS` | 1 | Feedback rounds per gate; `2` or `checks=2,marking=3` |
+| `ENRICH_FEEDBACK_ROUNDS` | 1 | Feedback rounds per gate; `2` or `checks=2,marking=3`. The gates are `schema`, `types`, `checks`, `marking`, `reconcile` and `binding` |
 | `ENRICH_SESSION_REUSE` | `window` | Session sharing within one window: `window`, `repair` or `off` |
 | `ENRICH_STEPS` | every step | Which steps of the chain to run, e.g. `reconcile` for the closing pass alone |
 | `ENRICH_WINDOW_MODE` | `entries` | What a window is: `entries` counts entries, `layers` uses the dependency layers of RFC-033 |
@@ -707,7 +742,7 @@ without one.
 
 `LLM_TIMEOUT_SECS` is a ceiling per agent call, and one run makes several: a
 translation pass, a feedback round per gate, the closing pass and the final
-schema gate. The worker lowers it when the job budget cannot hold that many,
+schema and type gates. The worker lowers it when the job budget cannot hold that many,
 so raising `LLM_TIMEOUT_SECS` without raising `WORKER_JOB_TIMEOUT_SECS` buys
 nothing.
 
@@ -716,8 +751,8 @@ The shares are not equal. The translation pass writes every
 budget, less a 30 s reserve; each feedback round the run may make is capped at
 one, counted from `ENRICH_FEEDBACK_ROUNDS`. A lower `LLM_TIMEOUT_SECS` stays as
 it is. With `WORKER_JOB_TIMEOUT_SECS=3900` and one round per gate the caps are
-1290 s for the translation and 430 s per round, where an even split gave each
-call about 550 s. More rounds per gate make every share smaller.
+about 1055 s for the translation and 352 s per round. More rounds per gate make
+every share smaller.
 
 ## Database Schema
 
