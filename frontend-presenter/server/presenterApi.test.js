@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createSlide, indexCorpus, listDecks, lookupArticle, lookupDeckArticle, readAllLaws, readFeature, readLawVersions, pickVersion, readDeck, resolveDeckFile, writeDeckFile } from './presenterApi.js';
+import { createSlide, indexCorpus, orderSlides, listDecks, lookupArticle, lookupDeckArticle, readAllLaws, readFeature, readLawVersions, pickVersion, readDeck, resolveDeckFile, writeDeckFile } from './presenterApi.js';
 
 let tmp;
 let decks;
@@ -76,6 +76,31 @@ describe('readDeck / writeDeckFile', () => {
     fs.writeFileSync(path.join(decks, 'demo', 'deck.yaml'), 'title: [\n');
     expect(listDecks(decks)).toEqual([{ name: 'demo', title: 'demo', slides: 2 }]);
     expect(readDeck(decks, 'demo').meta).toEqual({});
+  });
+});
+
+describe('volgorde in deck.yaml', () => {
+  it('orders listed files first, keeps the rest sorted, and reports missing entries', () => {
+    const { order, missing } = orderSlides(['b.md', 'a.md', 'c.md', 'z.md'], ['c', 'a.md', 'weg', 'c']);
+    expect(order).toEqual(['c.md', 'a.md', 'b.md', 'z.md']);
+    expect(missing).toEqual(['weg']);
+  });
+
+  it('sorts by name without a list', () => {
+    expect(orderSlides(['10-x.md', '2-y.md'], undefined).order).toEqual(['2-y.md', '10-x.md']);
+  });
+
+  it('readDeck follows the list', () => {
+    fs.writeFileSync(path.join(decks, 'demo', 'deck.yaml'), 'title: Demo\nvolgorde:\n  - 02-verder\n  - 01-titel\n');
+    expect(readDeck(decks, 'demo').slides.map((s) => s.file)).toEqual(['02-verder.md', '01-titel.md']);
+  });
+
+  it('a new slide goes into the list right after the current one', () => {
+    fs.writeFileSync(path.join(decks, 'demo', 'deck.yaml'), '# opmerking\ntitle: Demo\nvolgorde:\n  - 02-verder\n  - 01-titel\ndate: 1 januari\n');
+    const { file } = createSlide(decks, 'demo', '02-verder.md');
+    expect(file).toBe('nieuw-1.md');
+    expect(fs.readFileSync(path.join(decks, 'demo', 'deck.yaml'), 'utf8')).toBe('# opmerking\ntitle: Demo\nvolgorde:\n  - 02-verder\n  - nieuw-1\n  - 01-titel\ndate: 1 januari\n');
+    expect(readDeck(decks, 'demo').slides.map((s) => s.file)).toEqual(['02-verder.md', 'nieuw-1.md', '01-titel.md']);
   });
 });
 
