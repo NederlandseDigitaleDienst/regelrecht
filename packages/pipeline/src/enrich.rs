@@ -4875,7 +4875,9 @@ pub async fn execute_enrich_with_runner(
     // was left for this moment. That run declares the law finished, so the
     // gate runs whether or not this run wrote. Until then it keeps to the
     // window, and a request for articles keeps to its articles throughout.
-    if walk_finished || file_changed_this_run || closing_pass_wrote || binding_pass_wrote {
+    // The binding repair is not named here: it only runs once the walk is
+    // finished or this run has written.
+    if walk_finished || file_changed_this_run || closing_pass_wrote {
         let types_guard = if walk_finished && !targeted {
             None
         } else {
@@ -10483,16 +10485,17 @@ articles:
         assert!(whole.answerable[0].starts_with("[T5] art. 1 "));
     }
 
-    /// The article number is matched whole: a call to article 2 is not
-    /// excused by article 21 being unwritten.
+    /// The article number is matched whole: a call to article 21 is not
+    /// excused by article 2 being unwritten.
     #[tokio::test]
     async fn a_call_to_an_article_inside_the_window_is_not_left_waiting() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("2025-01-01.yaml");
-        tokio::fs::write(&path, CALLS_A_LATER_ARTICLE)
-            .await
-            .unwrap();
-        let window = ["1".to_string(), "2".to_string()];
+        let calls_21 =
+            CALLS_A_LATER_ARTICLE.replace("article: test_law#2\n", "article: test_law#21\n");
+        assert_ne!(calls_21, CALLS_A_LATER_ARTICLE);
+        tokio::fs::write(&path, calls_21).await.unwrap();
+        let window = ["1".to_string(), "21".to_string()];
 
         let windowed = evaluate_gate(Gate::Types, &path, dir.path(), Some(&window))
             .await
