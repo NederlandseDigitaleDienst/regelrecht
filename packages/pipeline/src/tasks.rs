@@ -621,4 +621,10 @@ pub(crate) fn add_enrich_retry_fields(
     if let Some(articles) = articles.filter(|articles| !articles.is_empty()) {
         task_payload["articles"] = serde_json::json!(articles);
     }
+    if let Some(recipe) = job_payload
+        .pointer("/request/recipe")
+        .and_then(|v| v.as_str())
+    {
+        task_payload["recipe"] = serde_json::json!(recipe);
+    }
 }

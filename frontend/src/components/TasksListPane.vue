@@ -208,8 +208,8 @@ async function confirmReject(): Promise<void> {
 // "Probeer opnieuw" on a failed task. Two mechanisms behind one intent: a
 // conversion can only run again through a new upload (the job runs with
 // max_attempts=1 on purpose, see corpus_handlers.rs), an enrichment you simply
-// request again. Again means the same request: the model and the articles of
-// the one that failed, which the failure task carries. Without them a failed
+// request again. Again means the same request: the model, the articles and the
+// recipe of the one that failed, which the failure task carries. Without them a failed
 // request for one article would come back as one for the whole regelwerk.
 async function retry(task: TaskRecord): Promise<void> {
   closeDetails();
@@ -225,6 +225,7 @@ async function retry(task: TaskRecord): Promise<void> {
     lawId,
     task.payload?.provider || undefined,
     Array.isArray(articles) && articles.length > 0 ? articles : undefined,
+    task.payload?.recipe || undefined,
   );
   await refresh();
 }

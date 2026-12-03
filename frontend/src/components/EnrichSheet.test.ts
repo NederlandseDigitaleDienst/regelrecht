@@ -62,6 +62,48 @@ describe('EnrichSheet', () => {
     expect(w.emitted('requested')).toEqual([[{ article: '3' }]]);
   });
 
+  it('offers a check only for an article that has a model', async () => {
+    const request = vi.fn<Request>().mockResolvedValue(started);
+    await openSheet('3', request);
+    expect(inSheet('nldd-radio-button-group[name="recipe"]')).toHaveLength(0);
+    mounted?.unmount();
+
+    const w = mount(EnrichSheet, {
+      props: { articleNumber: '3', request, articleModel: { execution: {} } },
+      attachTo: document.body,
+    });
+    mounted = w;
+    (w.vm as unknown as { show: () => void }).show();
+    await flush(w);
+    expect(inSheet('nldd-radio-button-group[name="recipe"]')).toHaveLength(1);
+
+    pick('verify');
+    await flush(w);
+    expect(inSheet('[data-testid="enrich-sheet-submit"]')[0]?.getAttribute('text')).toBe('Start controle');
+    await submit(w);
+
+    expect(request).toHaveBeenCalledWith(undefined, ['3'], 'verify');
+  });
+
+  it('does not ask for a check of the whole regelwerk when the reach changed after the choice', async () => {
+    const request = vi.fn<Request>().mockResolvedValue(started);
+    const w = mount(EnrichSheet, {
+      props: { articleNumber: '3', request, articleModel: { execution: {} } },
+      attachTo: document.body,
+    });
+    mounted = w;
+    (w.vm as unknown as { show: () => void }).show();
+    await flush(w);
+
+    pick('verify');
+    pick('law');
+    await flush(w);
+    expect(inSheet('nldd-radio-button-group[name="recipe"]')).toHaveLength(0);
+    await submit(w);
+
+    expect(request).toHaveBeenCalledWith(undefined, undefined);
+  });
+
   it('asks for the whole regelwerk when that is chosen', async () => {
     const request = vi.fn<Request>().mockResolvedValue(started);
     const w = await openSheet('3', request);

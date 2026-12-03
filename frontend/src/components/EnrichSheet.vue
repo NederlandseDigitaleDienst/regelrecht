@@ -26,6 +26,9 @@ interface EnrichOutcome {
   tooMany: boolean;
 }
 
+/** A recipe a request names; without one the model is written and checked. */
+export type EnrichRecipe = 'verify';
+
 /** What was asked for, for the view to report. */
 export interface EnrichRequested {
   /** The article that was asked for; null for the whole regelwerk. */
@@ -36,9 +39,10 @@ const props = withDefaults(
   defineProps<{
     /** The open article. Without one only the whole regelwerk can be asked for. */
     articleNumber?: string | null;
-    /** Sends the request: the provider (undefined for the default) and the
-     *  articles (undefined for the whole regelwerk). */
-    request: (provider?: string, articles?: string[]) => Promise<EnrichOutcome>;
+    /** Sends the request: the provider (undefined for the default), the
+     *  articles (undefined for the whole regelwerk) and the recipe (left out
+     *  for writing the model). */
+    request: (provider?: string, articles?: string[], recipe?: EnrichRecipe) => Promise<EnrichOutcome>;
     /** The `machine_readable` of the open article, to tell which readers of
      *  the regelwerk read this article. */
     articleModel?: unknown;
@@ -54,12 +58,15 @@ const emit = defineEmits<{
 }>();
 
 type Reach = 'article' | 'law';
+/** What the run does: write the model, or only check the one that is there. */
+type Recipe = 'translate' | EnrichRecipe;
 /** The radio value that stands for "no provider named". */
 const DEFAULT_PROVIDER = '';
 
 const sheetEl = ref<NLDDSheet | null>(null);
 const reach = ref<Reach>('law');
 const provider = ref(DEFAULT_PROVIDER);
+const recipe = ref<Recipe>('translate');
 const busy = ref(false);
 const error = ref('');
 /** The article the sheet was opened for. Held here and not read off the prop
@@ -109,6 +116,14 @@ async function lookUpReaders(): Promise<void> {
   const found = await props.loadReaders().catch(() => null);
   if (lookup === readersLookup) readers.value = found;
 }
+/** A check needs a model to check, and is offered for one article: the walk
+ *  over a whole regelwerk is a translation. */
+const canVerify = computed(() => reach.value === 'article' && model.value != null);
+const recipeHelp = computed(() =>
+  recipe.value === 'verify'
+    ? 'Het model dat er staat wordt naast de wettekst gelegd. Je krijgt alleen een voorstel als er iets niet klopt.'
+    : 'Het model wordt opnieuw geschreven vanuit de wettekst en daarna gecontroleerd.',
+);
 const reachHelp = computed(() =>
   reach.value === 'article'
     ? 'Alleen dit artikel krijgt een voorstel. De rest van het regelwerk blijft zoals het is.'
@@ -126,6 +141,7 @@ function show(): void {
     // quicker, and a whole regelwerk is one choice away.
     reach.value = article.value ? 'article' : 'law';
     provider.value = DEFAULT_PROVIDER;
+    recipe.value = 'translate';
     error.value = '';
   }
   sheetEl.value?.show?.();
@@ -143,6 +159,10 @@ function onReachChange(e: Event): void {
   const value = chosen(e);
   if (value === 'article' || value === 'law') reach.value = value;
 }
+function onRecipeChange(e: Event): void {
+  const value = chosen(e);
+  if (value === 'translate' || value === 'verify') recipe.value = value;
+}
 function onProviderChange(e: Event): void {
   const value = chosen(e);
   if (value !== null) provider.value = value;
@@ -154,9 +174,13 @@ async function submit(): Promise<void> {
   busy.value = true;
   error.value = '';
   try {
+    // The choice is only on screen while a check is possible; a choice made
+    // before the reach changed does not ride along.
+    const verify = canVerify.value && recipe.value === 'verify';
     const { alreadyRunning, tooMany } = await props.request(
       provider.value || undefined,
       asked ? [asked] : undefined,
+      ...(verify ? (['verify'] as const) : []),
     );
     if (alreadyRunning) {
       error.value = 'Er loopt al een verrijking voor dit regelwerk. Wacht tot die klaar is.';
@@ -211,6 +235,22 @@ defineExpose({ show });
                   ></nldd-radio-button-field>
                 </nldd-radio-button-group>
                 <nldd-form-field-help-text>{{ reachHelp }}</nldd-form-field-help-text>
+              </nldd-form-field>
+
+              <nldd-form-field v-if="canVerify" label="Wat moet er gebeuren?">
+                <nldd-radio-button-group name="recipe" @change="onRecipeChange">
+                  <nldd-radio-button-field
+                    value="translate"
+                    label="Opnieuw verrijken"
+                    :checked="recipe === 'translate' || undefined"
+                  ></nldd-radio-button-field>
+                  <nldd-radio-button-field
+                    value="verify"
+                    label="Alleen controleren"
+                    :checked="recipe === 'verify' || undefined"
+                  ></nldd-radio-button-field>
+                </nldd-radio-button-group>
+                <nldd-form-field-help-text>{{ recipeHelp }}</nldd-form-field-help-text>
               </nldd-form-field>
 
               <nldd-form-section
@@ -272,7 +312,7 @@ defineExpose({ show });
                     type="submit"
                     width="full"
                     data-testid="enrich-sheet-submit"
-                    :text="busy ? 'Bezig…' : 'Start verrijking'"
+                    :text="busy ? 'Bezig…' : canVerify && recipe === 'verify' ? 'Start controle' : 'Start verrijking'"
                     :disabled="busy || undefined"
                   ></nldd-button>
                 </nldd-button-group>

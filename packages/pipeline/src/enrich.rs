@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::enrich_v2::request::EnrichRequest;
+use crate::enrich_v2::request::{EnrichRequest, Recipe};
 use crate::enrich_v2::scope::{self, EntryChange, EntryDiff, WriteScope};
 use crate::enrich_v2::{capabilities, context};
 use crate::error::{PipelineError, Result};
@@ -779,7 +779,7 @@ pub(crate) async fn call_agent(
     // runtime as the translation it answers and the prompt tells it so
     // ("You have no network and no search"). A deny list that only applied
     // to the first pass would make that sentence false from round two on.
-    let (plan, deny) = chain_plan(repo_path);
+    let (plan, deny) = chain_plan(repo_path, payload.request.recipe);
     // A feedback pass asks for one thing and gives the agent nothing
     // else to do, so it cannot wander back into translating.
     if let Pass::Feedback(feedback) = &payload.pass {
@@ -866,7 +866,15 @@ pub(crate) async fn call_agent(
         payload.chunk_articles.as_deref(),
         payload.skip_mvt.unwrap_or(false),
         brief.is_some(),
+        payload.request.recipe,
     );
+    // The skills teach the field names of the current schema. A law on an
+    // older one is told which names its own schema takes before it writes,
+    // and not by the schema gate afterwards, at the cost of a round.
+    let prompt = match vocabulary_of(yaml_abs).await {
+        Vocabulary::Markings => prompt,
+        Vocabulary::Legacy => format!("{prompt}\n{LEGACY_VOCABULARY_NOTE}"),
+    };
     let call = AgentCall {
         payload,
         prompt: &prompt,
@@ -2093,6 +2101,7 @@ pub fn enrich_branch_name(provider_name: &str) -> String {
 /// not exist.
 fn chain_plan(
     repo_path: &Path,
+    recipe: Recipe,
 ) -> (
     Vec<(&'static capabilities::StepSpec, capabilities::StepPlan)>,
     Vec<String>,
@@ -2101,7 +2110,7 @@ fn chain_plan(
         .iter()
         .map(|t| (*t).to_owned())
         .collect();
-    let read: Vec<(&'static capabilities::StepSpec, Option<String>)> = capabilities::CHAIN
+    let read: Vec<(&'static capabilities::StepSpec, Option<String>)> = capabilities::chain(recipe)
         .iter()
         .map(|spec| {
             (
@@ -2129,16 +2138,18 @@ fn chain_plan(
 /// say. `chunked` switches the generate and reverse-validation steps to the
 /// article subset; everything else is identical between the two shapes, which
 /// is why they are no longer two prompts.
-fn step_body(spec: &capabilities::StepSpec, chunked: bool) -> String {
+fn step_body(spec: &capabilities::StepSpec, chunked: bool, recipe: Recipe) -> String {
     let scope_generate = if chunked {
         " — restricted to the article subset listed above"
     } else {
         ""
     };
-    let scope_reverse = if chunked {
-        " — only for the articles you edited in this session"
-    } else {
-        ""
+    // Under the verify recipe nothing was edited in this session before this
+    // step: the subset is what the run was asked to check.
+    let scope_reverse = match (chunked, recipe) {
+        (true, Recipe::Verify) => " — restricted to the article subset listed above",
+        (true, Recipe::Translate) => " — only for the articles you edited in this session",
+        (false, _) => "",
     };
     match spec.name {
         "MvT research" => format!(
@@ -2177,9 +2188,20 @@ fn build_prompt(
     chunk_articles: Option<&[String]>,
     _skip_mvt: bool,
     has_brief: bool,
+    recipe: Recipe,
 ) -> String {
-    let mut out =
-        String::from("You are interpreting a Dutch law to make it machine-executable.\n\n");
+    let mut out = String::from(match recipe {
+        Recipe::Translate => "You are interpreting a Dutch law to make it machine-executable.\n\n",
+        // The opening line sets what the agent thinks it is here for, and an
+        // agent that thinks it is here to translate rewrites what it was
+        // asked to check.
+        Recipe::Verify => {
+            "You are checking the machine-executable model of a Dutch law against the text of \
+             that law. The model exists. You are not here to write it again: correct what the \
+             text does not support, leave what it does support exactly as it is, and write no \
+             model for an article that has none.\n\n"
+        }
+    });
     let _ = writeln!(out, "The law YAML file is: {yaml_path}\n");
 
     if let Some(articles) = chunk_articles {
@@ -2217,7 +2239,7 @@ fn build_prompt(
         }
         number += 1;
         let _ = writeln!(out, "## Step {number}: {}", spec.name);
-        out.push_str(&step_body(spec, chunk_articles.is_some()));
+        out.push_str(&step_body(spec, chunk_articles.is_some(), recipe));
         out.push('\n');
         if let capabilities::StepPlan::Degraded { missing } = step_plan {
             let _ = writeln!(out, "\n{}", capabilities::degraded_note(missing));
@@ -2276,6 +2298,16 @@ fn build_prompt(
 
     out
 }
+
+/// Added to the translation prompt of a law on a schema before v0.7.0, see
+/// [`Vocabulary::Legacy`].
+const LEGACY_VOCABULARY_NOTE: &str = "## This law is on an older schema\n\
+     The skills describe `markings`. This file declares a schema from before that field \
+     existed, and its schema rejects it. Where a skill tells you to write a marking, use \
+     `untranslatables` with a reason when the engine's operations cannot express the \
+     construct, and `norm_gaps` when the norm is open and gets its content from a regulation \
+     or beleidsregel that is not in the corpus. Follow how the entries of this file that \
+     already have a model record such things. Do not change the `$schema` line.\n";
 
 /// The names a law file may use to record what its model does not do.
 ///
@@ -5326,12 +5358,12 @@ mod tests {
         let payload = serde_json::json!({
             "law_id": "wet_x",
             "yaml_path": "laws/wet_x/law.yaml",
-            "request": { "version": 2, "scope": { "kind": "chapter", "chapter": "2" } },
+            "request": { "version": 3, "scope": { "kind": "chapter", "chapter": "2" } },
         });
 
         let err = EnrichPayload::from_job_payload(payload).unwrap_err();
 
-        assert!(err.to_string().contains("version 2"), "{err}");
+        assert!(err.to_string().contains("version 3"), "{err}");
     }
 
     #[test]
@@ -5715,6 +5747,7 @@ articles:
             None,
             false,
             false,
+            Recipe::Translate,
         );
         assert!(prompt.contains("law-generate/SKILL.md"));
         assert!(prompt.contains("law-reverse-validate/SKILL.md"));
@@ -8727,7 +8760,15 @@ articles:
         // that asked for it is gone from the chain; what has to stay is the
         // rule, because the pull towards a remembered citation does not need an
         // instruction to invite it.
-        let prompt = build_prompt("law.yaml", "/tmp/p.json", &lane_plan(), None, false, false);
+        let prompt = build_prompt(
+            "law.yaml",
+            "/tmp/p.json",
+            &lane_plan(),
+            None,
+            false,
+            false,
+            Recipe::Translate,
+        );
         assert!(!prompt.contains("Memorie van Toelichting"));
         assert!(prompt.contains("Cite no source you have not read"));
     }
@@ -8737,7 +8778,15 @@ articles:
         // law-generate declares Bash for its validate loop; the step still
         // runs, and the prompt must say the loop is not available here and
         // what replaces it.
-        let prompt = build_prompt("law.yaml", "/tmp/p.json", &lane_plan(), None, false, false);
+        let prompt = build_prompt(
+            "law.yaml",
+            "/tmp/p.json",
+            &lane_plan(),
+            None,
+            false,
+            false,
+            Recipe::Translate,
+        );
         assert!(prompt.contains("law-generate/SKILL.md"));
         assert!(prompt.contains("Bash"));
         assert!(prompt.contains("do not simulate"));
@@ -8748,13 +8797,29 @@ articles:
     fn prompt_points_at_the_context_brief_when_there_is_one() {
         // Requirement 6 of RFC-026: the agent must be told what bears on the
         // article, not left to find it.
-        let with = build_prompt("law.yaml", "/tmp/p.json", &lane_plan(), None, false, true);
+        let with = build_prompt(
+            "law.yaml",
+            "/tmp/p.json",
+            &lane_plan(),
+            None,
+            false,
+            true,
+            Recipe::Translate,
+        );
         assert!(with.contains(context::CONTEXT_BRIEF));
         assert!(with.contains("modify it"));
         assert!(with.contains("not as it reads alone"));
 
         // And never point at a file that was not written.
-        let without = build_prompt("law.yaml", "/tmp/p.json", &lane_plan(), None, false, false);
+        let without = build_prompt(
+            "law.yaml",
+            "/tmp/p.json",
+            &lane_plan(),
+            None,
+            false,
+            false,
+            Recipe::Translate,
+        );
         assert!(!without.contains(context::CONTEXT_BRIEF));
     }
 
@@ -8762,7 +8827,15 @@ articles:
     fn steps_are_numbered_consecutively_after_an_omission() {
         // A gap in the numbering tells the agent something was withheld and
         // invites it to fill in the blank.
-        let prompt = build_prompt("law.yaml", "/tmp/p.json", &lane_plan(), None, false, false);
+        let prompt = build_prompt(
+            "law.yaml",
+            "/tmp/p.json",
+            &lane_plan(),
+            None,
+            false,
+            false,
+            Recipe::Translate,
+        );
         assert!(prompt.contains("## Step 1: Generate machine_readable"));
         assert!(prompt.contains("## Step 2: Reverse validation"));
         assert!(prompt.contains("## Step 3: Session report"));
@@ -8779,6 +8852,7 @@ articles:
             Some(&numbers),
             false,
             false,
+            Recipe::Translate,
         );
         assert!(prompt.contains("Process ONLY these articles"));
         assert!(prompt.contains("1, 2, 3a"));
@@ -8786,6 +8860,42 @@ articles:
         assert!(prompt.contains("only for the articles you edited"));
         assert!(prompt.contains("chunk_report"));
         assert!(prompt.contains("articles_skipped"));
+    }
+
+    #[test]
+    fn the_legacy_note_names_the_fields_an_older_schema_takes() {
+        assert!(LEGACY_VOCABULARY_NOTE.contains("`untranslatables`"));
+        assert!(LEGACY_VOCABULARY_NOTE.contains("`norm_gaps`"));
+        // The same two names the feedback rounds prescribe for such a law.
+        let checks = build_feedback_prompt("law.yaml", &feedback(Gate::Checks), Vocabulary::Legacy);
+        assert!(checks.contains("`untranslatables`") && checks.contains("`norm_gaps`"));
+    }
+
+    #[test]
+    fn the_verify_recipe_checks_what_is_there_and_does_not_translate() {
+        let numbers = vec!["3".to_string()];
+        let plan: Vec<_> = capabilities::chain(Recipe::Verify)
+            .iter()
+            .map(|spec| (spec, capabilities::StepPlan::Run))
+            .collect();
+        let prompt = build_prompt(
+            "law.yaml",
+            "/tmp/p.json",
+            &plan,
+            Some(&numbers),
+            false,
+            false,
+            Recipe::Verify,
+        );
+
+        assert!(prompt.contains("You are checking the machine-executable model"));
+        assert!(prompt.contains("law-reverse-validate/SKILL.md"));
+        assert!(!prompt.contains("law-generate/SKILL.md"), "{prompt}");
+        // The subset is the one the run was asked for, not "what you edited":
+        // nothing was edited before the check.
+        assert!(prompt.contains("restricted to the article subset listed above"));
+        assert!(!prompt.contains("you edited in this session"), "{prompt}");
+        assert!(prompt.contains("## Step 2: Session report"));
     }
 
     fn feedback(gate: Gate) -> Feedback {
@@ -10491,6 +10601,56 @@ articles:
         assert!(failed.contains("art. 1"), "{failed}");
     }
 
+    /// Records the prompts it gets and reports the article as reviewed
+    /// without changing the law: a check that found nothing to correct.
+    #[derive(Default)]
+    struct CheckingRunner {
+        prompts: std::sync::Mutex<Vec<String>>,
+    }
+
+    #[async_trait::async_trait]
+    impl LlmRunner for CheckingRunner {
+        async fn run(&self, call: &AgentCall<'_>, _config: &EnrichConfig) -> Result<AgentRun> {
+            self.prompts.lock().unwrap().push(call.prompt.to_string());
+            tokio::fs::write(
+                enrichment_result_path(call.yaml_abs),
+                "chunk_report:\n  articles_reviewed: [\"3\"]\n",
+            )
+            .await?;
+            Ok(AgentRun::default())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_verify_request_that_finds_nothing_to_correct_succeeds_and_changes_nothing() {
+        let (dir, config, yaml_path) = law_under_way_where_one_reads_three().await;
+        let before = tokio::fs::read_to_string(dir.path().join(&yaml_path))
+            .await
+            .unwrap();
+        let payload = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["3".into()]).with_recipe(Recipe::Verify),
+            ..chunk_test_payload(&yaml_path)
+        };
+        let runner = CheckingRunner::default();
+
+        execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
+            .await
+            .unwrap();
+
+        let prompt = runner.prompts.lock().unwrap()[0].clone();
+        assert!(
+            prompt.contains("You are checking the machine-executable model"),
+            "{prompt}"
+        );
+        assert!(!prompt.contains("law-generate/SKILL.md"));
+        assert_eq!(
+            tokio::fs::read_to_string(dir.path().join(&yaml_path))
+                .await
+                .unwrap(),
+            before
+        );
+    }
+
     /// A reader in another law, which the run cannot see, is answered for in
     /// the same gate: the requester said who reads the law, and the run that
     /// takes away what they read fails.
@@ -11065,7 +11225,7 @@ articles:
             "yaml_path": "laws/wet_x/law.yaml",
             "deliver": "task",
             "requested_by": requester,
-            "request": { "version": 2, "scope": { "kind": "chapter", "chapter": "2" } },
+            "request": { "version": 3, "scope": { "kind": "chapter", "chapter": "2" } },
         });
 
         let read = EnrichPayload::for_aftercare(payload).unwrap();

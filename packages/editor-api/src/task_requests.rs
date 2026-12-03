@@ -14,7 +14,9 @@ use tower_sessions::Session;
 use uuid::Uuid;
 
 use regelrecht_pipeline::enrich_v2::kept::{KEPT_FILE, KeptProposals};
-use regelrecht_pipeline::enrich_v2::request::{EnrichRequest as PipelineRequest, entries_of};
+use regelrecht_pipeline::enrich_v2::request::{
+    EnrichRequest as PipelineRequest, Recipe, entries_of,
+};
 use regelrecht_pipeline::enrich_v2::stelsel::{Consumer, STELSEL_FILE, StelselContext};
 use regelrecht_pipeline::job_queue::{self, CreateJobRequest};
 use regelrecht_pipeline::kept_proposals;
@@ -59,6 +61,10 @@ pub struct EnrichRequest {
     /// The articles to enrich, by number.
     #[serde(default)]
     pub articles: Option<Vec<String>>,
+    /// What the run does with them; without it the model is written and
+    /// checked. An unknown name is refused when the body is read.
+    #[serde(default)]
+    pub recipe: Option<Recipe>,
 }
 
 /// The most articles one request may name. A request is one agent session,
@@ -112,6 +118,43 @@ fn scoped_request(articles: Vec<String>, yaml: &str) -> Result<PipelineRequest, 
             "Artikel {missing} staat niet in dit regelwerk."
         )));
     }
+    Ok(request)
+}
+
+/// `request` with the recipe a user named.
+///
+/// The request type refuses what does not go together; this adds what only the
+/// editor knows: whether the articles have a model to check. A check of an
+/// article without one would run, find nothing and deliver nothing, and the
+/// user would wait for that.
+fn with_recipe(
+    request: PipelineRequest,
+    recipe: Recipe,
+    yaml: &str,
+) -> Result<PipelineRequest, HandlerError> {
+    let bad_request = |message: String| HandlerError::from((StatusCode::BAD_REQUEST, message));
+    let request = request.with_recipe(recipe);
+    if recipe == Recipe::Verify {
+        if request.scope.is_whole_law() {
+            return Err(bad_request(
+                "Controleren kan alleen voor artikelen, niet voor het hele regelwerk.".to_string(),
+            ));
+        }
+        let modelled = modelled_entry_numbers(yaml);
+        if let Some(bare) = request
+            .scope
+            .articles()
+            .iter()
+            .find(|article| entries_of(&modelled, article).is_empty())
+        {
+            return Err(bad_request(format!(
+                "Artikel {bare} heeft nog geen model om te controleren."
+            )));
+        }
+    }
+    request
+        .validate()
+        .map_err(|_| bad_request("De aanvraag is niet geldig.".to_string()))?;
     Ok(request)
 }
 
@@ -189,6 +232,24 @@ fn entry_numbers(yaml: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The number of every entry under `articles` that has a model.
+fn modelled_entry_numbers(yaml: &str) -> Vec<String> {
+    let Ok(doc) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(yaml) else {
+        return Vec::new();
+    };
+    doc.get("articles")
+        .and_then(serde_yaml_ng::Value::as_sequence)
+        .into_iter()
+        .flatten()
+        .filter(|article| article.get("machine_readable").is_some())
+        .filter_map(|article| match article.get("number")? {
+            serde_yaml_ng::Value::String(number) => Some(number.clone()),
+            serde_yaml_ng::Value::Number(number) => Some(number.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The provider for this request: the one asked for if the pipeline knows
 /// it, the deployment default if none was asked for. An unknown name is a
 /// 400 rather than a silent fallback, so a typo never runs on another model.
@@ -257,6 +318,7 @@ pub async fn request_enrich(
         None => PipelineRequest::default(),
         Some(articles) => scoped_request(articles, &yaml)?,
     };
+    let enrich_request = with_recipe(enrich_request, request.recipe.unwrap_or_default(), &yaml)?;
 
     // After everything that can refuse the request for what it says: the
     // first lookup in a traject builds its index, and nobody should wait for
@@ -585,6 +647,25 @@ mod tests {
             Ok(request) => panic!("expected a refusal, got {request:?}"),
             Err(error) => format!("{error:?}"),
         }
+    }
+
+    #[test]
+    fn a_check_is_asked_for_articles_that_have_a_model() {
+        let law = "articles:\n  - number: '1'\n  - number: '2.1'\n    machine_readable: {}\n";
+        let for_two = || PipelineRequest::for_articles(vec!["2".to_string()]);
+
+        let request = with_recipe(for_two(), Recipe::Verify, law).unwrap();
+        assert_eq!(request, for_two().with_recipe(Recipe::Verify));
+
+        let bare = PipelineRequest::for_articles(vec!["1".to_string()]);
+        assert!(refusal(with_recipe(bare, Recipe::Verify, law)).contains("nog geen model"));
+        let whole = PipelineRequest::default();
+        assert!(refusal(with_recipe(whole, Recipe::Verify, law)).contains("alleen voor artikelen"));
+        // Without a recipe nothing about the request changes.
+        assert_eq!(
+            with_recipe(PipelineRequest::default(), Recipe::Translate, law).unwrap(),
+            PipelineRequest::default()
+        );
     }
 
     #[test]
