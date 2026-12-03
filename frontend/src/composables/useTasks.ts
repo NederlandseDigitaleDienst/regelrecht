@@ -47,6 +47,8 @@ export interface RunningTaskJob extends RunningJob {
   max_attempts?: number;
   /** What the job is doing; empty for a job that reports no progress. */
   activity?: RunActivity | null;
+  /** When a member asked to stop the job; set while it winds down. */
+  cancel_requested_at?: string | null;
 }
 
 /** `GET /api/tasks` (TaskListResponse in tasks_api.rs). */
@@ -214,6 +216,24 @@ async function requestEnrich(
   return { alreadyRunning: res.status === 409, tooMany: res.status === 429 };
 }
 
+/** What a stop request did (StopOutcome in pipeline/src/traject_runs.rs). */
+export type StopState = 'cancelled' | 'stopping' | 'done';
+
+/**
+ * Stop an enrichment or a conversion of a traject: a queued one is cancelled at
+ * once, a running one is ended by its worker within one heartbeat (30 s).
+ * Refreshes the shared task list afterwards, so its row shows the new state.
+ */
+async function stopRun(trajectRef: string, jobId: string): Promise<StopState> {
+  const res = await apiFetch(
+    `/api/trajects/${encodeURIComponent(trajectRef)}/runs/${encodeURIComponent(jobId)}`,
+    { method: 'DELETE' },
+  );
+  const json = (await res.json()) as { state?: StopState } | null;
+  await refresh();
+  return json?.state ?? 'done';
+}
+
 export function useTasks() {
   // Increment/register-unmount are both gated on an active component
   // instance, and both need the SAME gate: a caller without one (e.g. a
@@ -253,6 +273,7 @@ export function useTasks() {
     fetchJobTasks,
     applyEnrichment,
     requestEnrich,
+    stopRun,
   };
 }
 
@@ -292,6 +313,7 @@ export function useTaskActions() {
     fetchJobTasks,
     applyEnrichment,
     requestEnrich,
+    stopRun,
     refresh,
     running,
     tasks,

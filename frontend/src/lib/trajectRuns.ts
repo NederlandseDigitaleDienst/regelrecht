@@ -8,7 +8,7 @@
  * carries only the raw law_id.
  */
 
-export type RunStatus = 'pending' | 'processing' | 'completed' | 'failed';
+export type RunStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
 export type RunJobType = 'enrich' | 'traject_harvest' | 'document_convert' | 'law_convert';
 
 /** The step an enrichment is in (RunStep in packages/pipeline/src/run_activity.rs). */
@@ -35,6 +35,8 @@ export interface RunState {
   attempts?: number;
   max_attempts?: number;
   activity?: RunActivity | null;
+  /** When a member asked to stop the run; set while it winds down. */
+  cancel_requested_at?: string | null;
 }
 
 /** One run (TrajectRun in packages/pipeline/src/traject_runs.rs). */
@@ -64,6 +66,8 @@ export interface TrajectRun {
   tasks_dismissed: number;
   /** The open review tasks assigned to the member asking: the ones they can pick up. */
   tasks_open_mine: number;
+  /** When a member asked to stop the run; set while it winds down and after. */
+  cancel_requested_at: string | null;
 }
 
 /** `GET /api/trajects/{ref}/runs` (TrajectRunList in editor-api). */
@@ -76,6 +80,19 @@ type LawName = (lawId: string) => string;
 /** Still going: waiting in the queue or being processed. */
 export function isActive(run: TrajectRun): boolean {
   return run.status === 'pending' || run.status === 'processing';
+}
+
+/** The kinds of run a member can stop (stop_traject_run in pipeline/src/traject_runs.rs). */
+const STOPPABLE: ReadonlySet<string> = new Set(['enrich', 'document_convert']);
+
+/**
+ * Whether a member can stop this run: an enrichment or a conversion that is
+ * still going and that nobody asked to stop yet.
+ */
+export function canStop(run: { job_type: string; status: string; cancel_requested_at?: string | null }): boolean {
+  return STOPPABLE.has(run.job_type)
+    && (run.status === 'pending' || run.status === 'processing')
+    && !run.cancel_requested_at;
 }
 
 function fileName(path: string | null | undefined, fallback: string): string {
@@ -124,6 +141,8 @@ export function runStepText(run: RunState): string | null {
 export function runStatusText(run: RunState): string {
   switch (run.status) {
     case 'processing':
+      // Asked to stop: the worker ends it at its next heartbeat.
+      if (run.cancel_requested_at) return 'Wordt gestopt';
       return runStepText(run) ?? 'Bezig';
     case 'pending':
       return run.attempts
@@ -133,6 +152,8 @@ export function runStatusText(run: RunState): string {
       return 'Klaar';
     case 'failed':
       return 'Mislukt';
+    case 'cancelled':
+      return 'Gestopt';
     default:
       return run.status;
   }
@@ -165,6 +186,7 @@ export function articlesText(run: TrajectRun): string | null {
  */
 export function runOutcome(run: TrajectRun): string | null {
   if (run.status === 'failed') return 'Mislukt';
+  if (run.status === 'cancelled') return 'Gestopt';
   if (run.status !== 'completed') return null;
   const review = reviewSummary(run);
   if (run.job_type === 'enrich' && run.articles_total != null && run.articles_with_machine_readable != null) {

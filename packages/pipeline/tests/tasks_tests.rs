@@ -1129,6 +1129,74 @@ async fn test_finish_document_convert_task_job_creates_task_and_result_blob() {
 }
 
 #[tokio::test]
+async fn test_finish_document_convert_task_job_discards_a_stopped_conversion() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id) = seed_account_and_traject(&db).await;
+    let payload = DocumentConvertPayload {
+        upload_id: uuid::Uuid::new_v4(),
+        traject_id,
+        traject_ref: "testtraject-abcd1234".to_string(),
+        target_path: "report.md".to_string(),
+        provider: None,
+        requested_by: Some(account_id),
+        deliver: Some("task".to_string()),
+        allow_llm: false,
+    };
+    job_queue::create_job(
+        &db.pool,
+        CreateJobRequest::new(
+            JobType::DocumentConvert,
+            "doc:testtraject-abcd1234/report.md",
+        )
+        .with_traject_ref("testtraject-abcd1234")
+        .with_payload(serde_json::to_value(&payload).unwrap())
+        .with_max_attempts(1),
+    )
+    .await
+    .unwrap();
+    let job = job_queue::claim_job(&db.pool, Some(JobType::DocumentConvert))
+        .await
+        .unwrap()
+        .unwrap();
+    // A member stopped it while the conversion was finishing.
+    sqlx::query("UPDATE jobs SET cancel_requested_at = now() WHERE id = $1")
+        .bind(job.id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+    finish_document_convert_task_job(
+        &db.pool,
+        &job,
+        &payload,
+        &ConvertedDocument {
+            markdown: "# Report\n".to_string(),
+            route: ConversionRoute::Pandoc,
+        },
+    )
+    .await
+    .unwrap();
+
+    let done = job_queue::get_job(&db.pool, job.id).await.unwrap();
+    assert_eq!(
+        done.status,
+        regelrecht_pipeline::models::JobStatus::Cancelled
+    );
+    assert!(
+        tasks::load_blobs(&db.pool, job.id, BlobKind::Result)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        tasks::list_open_tasks_for_account(&db.pool, account_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn test_open_document_task_target_paths_reserves_names_until_resolved() {
     let db = TestDb::new().await;
     let (account_id, traject_id) = seed_account_and_traject(&db).await;

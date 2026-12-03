@@ -4720,22 +4720,33 @@ pub async fn list_traject_document_convert_jobs(
 
 /// DELETE /api/trajects/{traject_ref}/corpus/documents/jobs/{job_id}
 ///
-/// Cancel a still-running document-convert job (e.g. one stuck for hours): the
-/// job and its source upload are removed. Idempotent — a job that is already
-/// gone or finished still yields `204`, so a double-click never errors.
+/// Stop a conversion (e.g. one stuck for hours). The same stop as
+/// `DELETE /api/trajects/{traject_ref}/runs/{job_id}`
+/// ([`crate::traject_runs::stop`]): a pending conversion is cancelled and its
+/// upload removed at once; a processing one is stopped by its worker within
+/// one heartbeat. Kept for the werkdocumenten view, at the reader tier it
+/// always had, so it reaches conversions only: stopping an enrichment needs
+/// the writer tier of the runs route. Idempotent: a job that already ended still yields `204`, so a
+/// double-click never errors.
+///
+/// # Errors
+///
+/// As [`crate::traject_runs::stop`]: 503 without a database, 400 or 404 for
+/// a malformed or unknown traject ref, 403 for a non-member, 500 when the
+/// queries fail.
 pub async fn cancel_traject_document_convert_job(
     State(state): State<AppState>,
-    session: Session,
+    Extension(account): Extension<AccountRecord>,
     Path((traject_ref, job_id)): Path<(String, uuid::Uuid)>,
 ) -> Result<StatusCode, HandlerError> {
-    let pool = state.pool.as_ref().ok_or_else(|| {
-        HandlerError::unavailable(ErrorCode::DatabaseUnavailable, "database not configured")
-    })?;
-    // Membership guard — any traject member may cancel its conversions.
-    require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
-    regelrecht_pipeline::document_convert::cancel_traject_document_job(pool, &traject_ref, job_id)
-        .await
-        .map_err(|e| upload_internal_error("cancel document job", e))?;
+    crate::traject_runs::stop_run(
+        &state,
+        account.id,
+        &traject_ref,
+        job_id,
+        regelrecht_pipeline::traject_runs::StopScope::Conversions,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

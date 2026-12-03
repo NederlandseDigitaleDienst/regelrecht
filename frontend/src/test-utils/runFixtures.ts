@@ -27,6 +27,7 @@ export function makeRun(overrides: Partial<TrajectRun> = {}): TrajectRun {
     tasks_rejected: 0,
     tasks_dismissed: 0,
     tasks_open_mine: 0,
+    cancel_requested_at: null,
     ...overrides,
   };
 }

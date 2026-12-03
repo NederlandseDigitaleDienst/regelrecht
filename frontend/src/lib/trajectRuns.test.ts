@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   articlesText,
+  canStop,
   runLawTitle,
   coverageText,
   durationText,
@@ -65,6 +66,18 @@ describe('runStatusText', () => {
     expect(runStatusText(makeRun({ status: 'processing' }))).toBe('Bezig');
     expect(runStatusText(makeRun({ status: 'completed' }))).toBe('Klaar');
     expect(runStatusText(makeRun({ status: 'failed' }))).toBe('Mislukt');
+    expect(runStatusText(makeRun({ status: 'cancelled' }))).toBe('Gestopt');
+  });
+
+  // Asked to stop, it still runs until its worker's next heartbeat.
+  it('says a processing run is being stopped, over its step', () => {
+    const run = makeRun({
+      status: 'processing',
+      cancel_requested_at: '2026-12-03T10:00:00Z',
+      activity: { step: 'checks', articles_total: 9, articles_with_machine_readable: 4 },
+    });
+    expect(runStatusText(run)).toBe('Wordt gestopt');
+    expect(runningStateText(run)).toBe('Wordt gestopt');
   });
 
   const activity = { step: 'checks', articles_total: 9, articles_with_machine_readable: 4 } as const;
@@ -115,6 +128,28 @@ describe('runOutcome', () => {
 
   it('says a failure failed, without the error', () => {
     expect(runOutcome(makeRun({ status: 'failed', error: 'a long technical message' }))).toBe('Mislukt');
+  });
+
+  it('says a stopped run was stopped', () => {
+    expect(runOutcome(makeRun({ status: 'cancelled' }))).toBe('Gestopt');
+  });
+});
+
+describe('canStop', () => {
+  it('allows stopping an enrichment or a conversion that is still going', () => {
+    for (const job_type of ['enrich', 'document_convert']) {
+      for (const status of ['pending', 'processing']) {
+        expect(canStop(makeRun({ job_type, status }))).toBe(true);
+      }
+    }
+  });
+
+  it('refuses a run that ended, is being stopped, or is of another kind', () => {
+    expect(canStop(makeRun({ status: 'completed' }))).toBe(false);
+    expect(canStop(makeRun({ status: 'cancelled' }))).toBe(false);
+    expect(canStop(makeRun({ status: 'processing', cancel_requested_at: '2026-12-03T10:00:00Z' }))).toBe(false);
+    expect(canStop(makeRun({ job_type: 'traject_harvest', status: 'processing' }))).toBe(false);
+    expect(canStop(makeRun({ job_type: 'law_convert', status: 'pending' }))).toBe(false);
   });
 });
 

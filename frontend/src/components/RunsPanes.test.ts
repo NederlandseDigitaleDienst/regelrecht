@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { installTestCorpus } from '../test-utils/corpusSetup';
@@ -13,12 +13,37 @@ vi.mock('../lib/apiFetch', async (importOriginal) => ({
   apiFetchJson: (...a: unknown[]) => apiFetchJson(...a),
 }));
 
+// The stop request goes through useTasks, which uses the shared apiFetch.
+const apiFetch = vi.fn();
+vi.mock('@regelrecht/frontend-shared', async (importOriginal) => ({
+  ...(await importOriginal()),
+  apiFetch: (...a: unknown[]) => apiFetch(...a),
+}));
+
+// The stop confirmation is an nldd-modal-dialog, driven imperatively.
+let confirmShown = false;
+beforeAll(() => {
+  if (typeof customElements !== 'undefined' && !customElements.get('nldd-modal-dialog')) {
+    class NddModalDialogTestStub extends HTMLElement {
+      show() { confirmShown = true; }
+      hide() { confirmShown = false; }
+    }
+    customElements.define('nldd-modal-dialog', NddModalDialogTestStub);
+  }
+});
+
 const RUNS = [
   makeRun({ job_id: 'running', status: 'processing', completed_at: null }),
   makeRun({ job_id: 'failed', status: 'failed', attempts: 3, error: 'geen geldige YAML na 3 pogingen' }),
   makeRun({ job_id: 'done', articles_total: 12, articles_with_machine_readable: 9, coverage_score: 0.75, tasks_open: 2, tasks_open_mine: 2, tasks_approved: 1 }),
   makeRun({ job_id: 'bobs', requested_by_name: 'Bob Voorbeeld', tasks_open: 3, tasks_open_mine: 0 }),
   makeRun({ job_id: 'retry', job_type: 'traject_harvest', law_id: 'BWBR0004044', status: 'pending', attempts: 1, completed_at: null, error: 'wetten.overheid.nl antwoordde niet' }),
+];
+
+// Runs a member stopped: one that ended, one still winding down.
+const STOPPED_RUNS = [
+  makeRun({ job_id: 'stopped', status: 'cancelled' }),
+  makeRun({ job_id: 'stopping', status: 'processing', completed_at: null, cancel_requested_at: '2026-12-03T10:00:00Z' }),
 ];
 
 describe('RunsListPane', () => {
@@ -69,6 +94,13 @@ describe('RunsListPane', () => {
     expect(rows[3]!.get('nldd-icon-cell').attributes('icon')).toBe('done');
   });
 
+  it('marks a stopped run with a stop icon', async () => {
+    apiFetchJson.mockResolvedValue({ runs: [STOPPED_RUNS[0]] });
+    const wrapper = await mountList();
+    expect(wrapper.get('nldd-icon-cell').attributes('icon')).toBe('stop');
+    expect(wrapper.get('nldd-text-cell').attributes('supporting-text')).toContain('Gestopt');
+  });
+
   it('emits the run clicked', async () => {
     const wrapper = await mountList();
     await wrapper.findAll('nldd-list-item')[3]!.trigger('click');
@@ -84,9 +116,11 @@ describe('RunsListPane', () => {
 
 describe('RunDetailPane', () => {
   beforeEach(() => {
+    apiFetch.mockReset();
+    confirmShown = false;
     setActivePinia(createPinia());
     const store = useTrajectRunsStore();
-    store.runs = RUNS;
+    store.runs = [...RUNS, ...STOPPED_RUNS];
     store.loaded = true;
   });
 
@@ -152,5 +186,47 @@ describe('RunDetailPane', () => {
   it('says so for a run that is not in the list', () => {
     const wrapper = mount(RunDetailPane, { props: { jobId: 'gone' } });
     expect(wrapper.get('nldd-inline-dialog').attributes('text')).toBe('Deze verwerking staat niet (meer) in de lijst');
+  });
+
+  it('says a stopped run was stopped, and when', () => {
+    const wrapper = mount(RunDetailPane, { props: { jobId: 'stopped', trajectRef: 't-abcd1234' } });
+    expect(rows(wrapper)).toMatchObject({ Status: 'Gestopt', Gestopt: expect.any(String) });
+    expect(wrapper.find('[data-testid="stop-run-btn"]').exists()).toBe(false);
+  });
+
+  it('offers no second stop on a run that is being stopped', () => {
+    const wrapper = mount(RunDetailPane, { props: { jobId: 'stopping', trajectRef: 't-abcd1234' } });
+    expect(rows(wrapper)).toMatchObject({ Status: 'Wordt gestopt' });
+    expect(wrapper.find('[data-testid="stop-run-btn"]').exists()).toBe(false);
+  });
+
+  it('offers no stop without the traject to stop it in', () => {
+    const wrapper = mount(RunDetailPane, { props: { jobId: 'running' } });
+    expect(wrapper.find('[data-testid="stop-run-btn"]').exists()).toBe(false);
+  });
+
+  it('stops a running enrichment after the confirmation, then reloads the runs', async () => {
+    const store = useTrajectRunsStore();
+    const refresh = vi.spyOn(store, 'refresh').mockResolvedValue();
+    const wrapper = mount(RunDetailPane, { props: { jobId: 'running', trajectRef: 't-abcd1234' }, attachTo: document.body });
+    await wrapper.get('[data-testid="stop-run-btn"]').trigger('click');
+    expect(confirmShown).toBe(true);
+    expect(apiFetch).not.toHaveBeenCalled();
+
+    apiFetch.mockResolvedValue({ status: 200, json: async () => ({ state: 'stopping' }) });
+    await wrapper.get('[data-testid="confirm-stop-run"]').trigger('click');
+    await flushPromises();
+    expect(apiFetch).toHaveBeenCalledWith('/api/trajects/t-abcd1234/runs/running', { method: 'DELETE' });
+    expect(refresh).toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('says so when stopping fails', async () => {
+    const wrapper = mount(RunDetailPane, { props: { jobId: 'running', trajectRef: 't-abcd1234' } });
+    await wrapper.get('[data-testid="stop-run-btn"]').trigger('click');
+    apiFetch.mockRejectedValue(new Error('403'));
+    await wrapper.get('[data-testid="confirm-stop-run"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('nldd-inline-dialog').attributes('text')).toBe('Stoppen is mislukt. Probeer het opnieuw.');
   });
 });
