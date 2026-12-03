@@ -78,8 +78,8 @@ pub async fn process_step_log_in(
 ///
 /// # Errors
 ///
-/// `500` when the claims hold no valid number there: a case whose register
-/// holds no valid number is a mistake in the case.
+/// `500` when the claims hold no valid number there, with the cause in the
+/// log: a case whose register holds no valid number is a mistake in the case.
 fn asserted_number(
     state: &AppState,
     sleutel: &str,
@@ -93,9 +93,9 @@ fn asserted_number(
     asserted
         .and_then(|n| state.identifier().parse(&n).ok())
         .ok_or_else(|| {
-            ApiError::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
+            ApiError::internal(
                 "the login step of the case asserts no valid number under its login key; the cause is in the case",
+                sleutel,
             )
         })
 }
