@@ -45,8 +45,12 @@ jobs:
           TOKEN: ${{ forgejo.token }}
           SERVER: ${{ forgejo.server_url }}
         run: |
-          git clone --depth 1 --branch "${{ forgejo.ref_name }}" \
-            "https://x:${TOKEN}@${SERVER#https://}/${{ forgejo.repository }}.git" .
+          # The commit this run is for, not the branch head: the image is
+          # tagged with forgejo.sha and must hold exactly that commit.
+          git init -q .
+          git fetch -q --depth 1 \
+            "https://x:${TOKEN}@${SERVER#https://}/${{ forgejo.repository }}.git" "${{ forgejo.sha }}"
+          git checkout -q FETCH_HEAD
 
       - name: Build and push
         env:

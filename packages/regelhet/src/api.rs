@@ -434,9 +434,15 @@ struct SystemValues {
 async fn system_values(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
-    Json(v): Json<SystemValues>,
+    Json(mut v): Json<SystemValues>,
 ) -> ApiResult {
     let citizen = principal.citizen(&state.subject_claim)?;
+    // As in a submission, the login field holds the citizen, never what the
+    // request says: a source that reads it would otherwise read someone else.
+    v.velden.insert(
+        state.service.login_field().to_string(),
+        Value::from(citizen.subject()),
+    );
     let values = state
         .service
         .system_preview(v.artikel, submitter(&state, &principal, &citizen), v.velden)

@@ -105,7 +105,7 @@ A refused or failing procedure shows `Failed` or `Pending` in `status.phase` and
 | `NameInUse` | Failed | A procedure and an organisatie with one name in one namespace would share a Helm release. |
 | `StableNeedsProductionCerts` | Failed | A Keycloak of its own (`stable` or `test-keycloak`) on an installation with `ACME` staging. |
 | `StableLoginStep` | Failed | Stable mode on a case with a simulated login step (`inloggen.inlogstap`). |
-| `TokenMissing` | Pending | A private repository whose token Secret is not in the namespace. Checked again every 15 seconds. |
+| `TokenMissing` | Pending; Failed with an earlier copy | A private repository whose token Secret is not in the namespace. Checked again every 15 seconds. With an earlier copy the release keeps running it, and the message names its commit. |
 | `SnapshotPending` | Pending | The copy of the case is being taken. |
 | `SnapshotFailed` | Failed | The Job failed or its result could not be stored. With an earlier copy the release keeps running it, and the message names its commit. The plugin tries again after 5 minutes, so a corrected token is picked up. |
 | `ChartNotInCommit` | Failed | `version` names a commit older than the chart. |

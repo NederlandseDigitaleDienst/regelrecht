@@ -510,43 +510,44 @@ async fn a_submission_on_the_citizens_instance_is_decided_on_the_back_office() {
     // policy that made them.
     const POLICY: &str = "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#9";
     let pool = sqlx::PgPool::connect(database.url()).await.unwrap();
-    let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT cell, recorded_by, recorded_via FROM wetsproces.grams ORDER BY recorded_at, cell, seq",
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
+    // Sorted on both sides: records of different steps can share a moment
+    // closely enough that the order of `recorded_at` is not theirs.
+    let mut rows: Vec<(String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT cell, recorded_by, recorded_via FROM wetsproces.grams")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    rows.sort();
     let admin_sub = "admin-1".to_string();
-    assert_eq!(
-        rows,
-        [
-            (
-                GEMEENTE.to_string(),
-                Some("anna".to_string()),
-                Some("testlogin".to_string())
-            ),
-            (
-                GEMEENTE.to_string(),
-                Some(POLICY.to_string()),
-                Some("beleid".to_string())
-            ),
-            (
-                GGD.to_string(),
-                Some(POLICY.to_string()),
-                Some("beleid".to_string())
-            ),
-            (
-                GEMEENTE.to_string(),
-                Some(admin_sub.clone()),
-                Some("beheerpaneel".to_string())
-            ),
-            (
-                GGD.to_string(),
-                Some(admin_sub),
-                Some("beheerpaneel".to_string())
-            ),
-        ]
-    );
+    let mut expected = vec![
+        (
+            GEMEENTE.to_string(),
+            Some("anna".to_string()),
+            Some("testlogin".to_string()),
+        ),
+        (
+            GEMEENTE.to_string(),
+            Some(POLICY.to_string()),
+            Some("beleid".to_string()),
+        ),
+        (
+            GGD.to_string(),
+            Some(POLICY.to_string()),
+            Some("beleid".to_string()),
+        ),
+        (
+            GEMEENTE.to_string(),
+            Some(admin_sub.clone()),
+            Some("beheerpaneel".to_string()),
+        ),
+        (
+            GGD.to_string(),
+            Some(admin_sub),
+            Some("beheerpaneel".to_string()),
+        ),
+    ];
+    expected.sort();
+    assert_eq!(rows, expected);
 
     set_clock("2026-10-20").await;
     let decider = employee(&backoffice, "gemeente-1", "regelhet-beslisser").await;
