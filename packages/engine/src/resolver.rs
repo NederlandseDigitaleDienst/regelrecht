@@ -2066,8 +2066,11 @@ pub(crate) fn hook_filter_admits(
 }
 
 /// Whether `reference` (`<regulation>#<article>`) is absent or names article
-/// `article_number` of `law_id`.
-pub(crate) fn names_or_absent(reference: Option<&str>, law_id: &str, article_number: &str) -> bool {
+/// `article_number` of `law_id`: how `applies_to.basis` and
+/// `applies_to.established_by` narrow a hook. Public so that a runtime that
+/// reads hook filters itself narrows them by the same rule.
+#[must_use]
+pub fn names_or_absent(reference: Option<&str>, law_id: &str, article_number: &str) -> bool {
     reference.is_none_or(|r| {
         r.split_once('#')
             .is_some_and(|(law, article)| law == law_id && article == article_number)

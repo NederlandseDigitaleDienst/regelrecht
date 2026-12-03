@@ -88,7 +88,7 @@ pub use projection::{
 pub use receipt::ExecutionReceipt;
 pub use resolver::{
     DeclarationKind, DeclarationNotInForce, DelegationRefusal, HookEntry, ImplementationLookup,
-    ProcedureMiss, RuleResolver,
+    ProcedureMiss, RuleResolver, names_or_absent,
 };
 pub use service::{
     DecisionTerm, ExecutionOutcome, LawExecutionService, LawInfo, ProcedureStage, ServiceProvider,

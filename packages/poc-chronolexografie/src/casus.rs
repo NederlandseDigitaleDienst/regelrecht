@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
 use regelrecht_cel::{Cell, Error, Files, identity};
-use regelrecht_engine::LawLoad;
+use regelrecht_engine::{LawLoad, names_or_absent};
 use regelrecht_law_model::{
     Article, ArticleBasedLaw, AuthorityType, CompetentAuthority, HookFilter, NamedAuthority,
     ProcedureDefinition, RegulatoryLayer,
@@ -1757,17 +1757,11 @@ fn past(filter: &HookFilter, id: &str, a: &Article) -> bool {
                     .decision_type
                     .as_deref()
                     .is_none_or(|t| p.decision_type() == Some(t))
-                && filter.basis.as_deref().is_none_or(|b| {
-                    b.split_once('#')
-                        .is_some_and(|(wet, nummer)| wet == id && nummer == a.number)
-                })
+                && names_or_absent(filter.basis.as_deref(), id, &a.number)
         });
         let indiening = filter.submission.as_deref().is_some_and(|k| {
             p.submission_kind() == Some(k)
-                && filter
-                    .established_by
-                    .as_deref()
-                    .is_none_or(|e| e == format!("{id}#{}", a.number))
+                && names_or_absent(filter.established_by.as_deref(), id, &a.number)
         });
         besluit || indiening
     })
