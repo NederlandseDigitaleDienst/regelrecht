@@ -3,19 +3,11 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import type { Casus, Gram } from '../gedeeld/types';
+import type { Gram } from '../gedeeld/types';
 import KroniekView from './KroniekView.vue';
+import { AANVRAAG, maakCasus } from '../testondersteuning/casus';
 
-const casus: Casus = {
-  id: 'voorbeeld',
-  cel: 'gemeente',
-  cel_naam: 'gemeente Voorbeeld',
-  artikel: 'wet#1',
-  besluit: 'wet#1',
-  andere_cellen: [],
-  indieningen: [{ artikel: 'wet#1', besluit: 'wet#1', cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', soort: 'AANVRAAG' }],
-  vandaag: '2026-10-13',
-};
+const casus = maakCasus({ indieningen: [AANVRAAG] });
 const g = (id: string, kind: string, refers_to?: string, extra: Partial<Gram> = {}): Gram => ({
   id,
   kind,

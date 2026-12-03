@@ -276,13 +276,7 @@ async fn credential_route(
     let family = request.family_name.as_deref().unwrap_or("Burger");
     let vc = demo
         .issue(key.jwk(), (&request.bsn, given, family), now_unix())
-        .map_err(|e| {
-            tracing::error!(error = %e, "the test Activatiedienst failed to sign");
-            ApiError::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "the server failed on this request; the cause is in its log",
-            )
-        })?;
+        .map_err(|e| ApiError::internal("the test Activatiedienst failed to sign", e))?;
     Ok(token_response(JWT_MEDIA_TYPE, vc))
 }
 

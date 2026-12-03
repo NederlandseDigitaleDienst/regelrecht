@@ -46,6 +46,25 @@ export function navigateToDetail(name, namespace) {
   );
 }
 
+// The items of `resource` in the namespaces the console passes for a project,
+// or, without them (an organization page), what the user may see on the
+// cluster.
+export async function listInProject(ctx, resource) {
+  const namespaces = Array.isArray(ctx.namespaces) && ctx.namespaces.length > 0 ? ctx.namespaces : [undefined];
+  const lists = await Promise.all(
+    namespaces.map((namespace) => fundament.k8s.list({ ...resource, namespace })),
+  );
+  return lists.flatMap((l) => l.items ?? []);
+}
+
+// Replaces `content` with a critical banner: `what` cannot be read, and why.
+export function showReadError(content, what, err) {
+  const banner = document.createElement('nldd-banner');
+  banner.setAttribute('variant', 'critical');
+  banner.setAttribute('text', `${what} niet te lezen: ${err?.message ?? err}`);
+  content.replaceChildren(banner);
+}
+
 // Opens the create route of this kind, from a list page.
 export function createRoute() {
   window.parent.postMessage({ type: 'plugin:create' }, window.fundament?.parentOrigin ?? '*');

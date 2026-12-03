@@ -40,6 +40,16 @@ impl ApiError {
         }
     }
 
+    /// A 500 that keeps its cause in the log: `context` and `e` go to the
+    /// log, and the client learns only that the server failed.
+    pub fn internal(context: &str, e: impl std::fmt::Display) -> Self {
+        tracing::error!(error = %e, "{context}");
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "the server failed on this request; the cause is in its log",
+        )
+    }
+
     /// The answer for a record the caller may not see, whether or not it
     /// exists.
     pub(super) fn not_yours(what: &str) -> Self {
@@ -80,11 +90,7 @@ impl From<ServiceError> for ApiError {
             | ServiceError::Handout(_) => {
                 // The full error, with what the database said, goes to the
                 // log only.
-                tracing::error!(error = %e, "request failed");
-                return Self::new(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "the server failed on this request; the cause is in its log",
-                );
+                return Self::internal("request failed", e);
             }
         };
         Self::new(status, e.to_string())

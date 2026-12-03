@@ -5,24 +5,19 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import type { Casus, Gram, Ik, Vormen } from '../gedeeld/types';
+import type { Gram, Ik, Vormen } from '../gedeeld/types';
 import type { Partijen } from './api';
 import { menuactie } from '../gedeeld/schil';
 import BeheerView from './BeheerView.vue';
+import { maakCasus, maakGram } from '../testondersteuning/casus';
 
-const casus: Casus = {
-  id: 'voorbeeld',
-  cel: 'gemeente',
-  cel_naam: 'gemeente Voorbeeld',
-  artikel: 'wet#1',
-  besluit: 'wet#1',
+const casus = maakCasus({
   andere_cellen: [
     { cel: 'adviseur', cel_naam: 'Adviseur Voorbeeld' },
     { cel: 'rechter', cel_naam: 'Rechtbank Voorbeeld' },
   ],
   indieningen: [{ artikel: 'awb#8:70', besluit: 'awb#8:70', cel: 'rechter', cel_naam: 'Rechtbank Voorbeeld', soort: 'BEROEP' }],
-  vandaag: '2026-10-13',
-};
+});
 const vormen: Vormen = {
   indieningen: {},
   besluiten: {},
@@ -36,7 +31,7 @@ const vormen: Vormen = {
     { cel: 'rechter', cel_naam: 'Rechtbank Voorbeeld', handelingen: [] },
   ],
 };
-const gram = (id: string, kind: string): Gram => ({ id, kind, basis: 'awb#8:70', recorded_on: '2026-10-13', recording_actor: 'rechter' });
+const gram = (id: string, kind: string): Gram => maakGram(id, kind, { basis: 'awb#8:70', recording_actor: 'rechter' });
 const ik: Ik = {
   sub: 'beheerder',
   naam: null,

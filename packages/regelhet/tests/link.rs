@@ -18,7 +18,6 @@ use regelrecht_regelhet::link::{KEY_PATH, MESSAGES_PATH, PARTIES_PATH};
 use regelrecht_regelhet::login::Login;
 use regelrecht_regelhet::surface::Surface;
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
 
 /// The two servers, each listening on an address of its own and linked to
 /// the other's.
@@ -26,12 +25,6 @@ struct Pair {
     gemeente: Router,
     ggd: Router,
     ggd_url: String,
-}
-
-async fn listener() -> (TcpListener, String) {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    (listener, url)
 }
 
 fn peer(cell: &str, url: &str) -> Vec<PeerSetting> {
@@ -46,8 +39,8 @@ fn peer(cell: &str, url: &str) -> Vec<PeerSetting> {
 
 async fn pair() -> Pair {
     regelrecht_auth::install_crypto_provider();
-    let (at_gemeente, gemeente_url) = listener().await;
-    let (at_ggd, ggd_url) = listener().await;
+    let (at_gemeente, gemeente_url) = loopback().await;
+    let (at_ggd, ggd_url) = loopback().await;
     let mut config = config_on(Mode::Test, Surface::All);
     config.link = LinkSettings {
         party: None,
@@ -399,7 +392,7 @@ async fn outway(
             (status, answer.bytes().await.unwrap())
         }
     });
-    let (at, url) = listener().await;
+    let (at, url) = loopback().await;
     tokio::spawn(async move { axum::serve(at, app).await.unwrap() });
     (url, passed)
 }
@@ -407,8 +400,8 @@ async fn outway(
 #[tokio::test]
 async fn with_a_grant_every_request_to_a_peer_goes_through_the_outway() {
     regelrecht_auth::install_crypto_provider();
-    let (at_gemeente, gemeente_url) = listener().await;
-    let (at_ggd, ggd_url) = listener().await;
+    let (at_gemeente, gemeente_url) = loopback().await;
+    let (at_ggd, ggd_url) = loopback().await;
     // Each server knows its peer only by its own outway and a grant.
     let (to_ggd, through_to_ggd) = outway("$1$4$naar-de-ggd", ggd_url).await;
     let (to_gemeente, through_to_gemeente) = outway("$1$4$naar-de-gemeente", gemeente_url).await;
@@ -476,7 +469,7 @@ async fn with_a_grant_every_request_to_a_peer_goes_through_the_outway() {
 #[tokio::test]
 async fn under_a_grant_the_outway_does_not_know_nothing_arrives_and_the_record_waits() {
     regelrecht_auth::install_crypto_provider();
-    let (at_ggd, ggd_url) = listener().await;
+    let (at_ggd, ggd_url) = loopback().await;
     let (to_ggd, through) = outway("$1$4$het-echte-grant", ggd_url.clone()).await;
     let mut config = config_on(Mode::Test, Surface::All);
     config.link = LinkSettings {

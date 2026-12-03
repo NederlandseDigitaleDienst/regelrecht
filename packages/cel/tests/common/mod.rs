@@ -16,6 +16,11 @@ use regelrecht_cel::identity::REDUCTIONS;
 use regelrecht_engine::{LawExecutionService, PathNode};
 use serde_json::{Map, Value};
 
+/// Assert that `e` is a refusal whose message contains `says`.
+pub fn assert_refused(e: &regelrecht_cel::Error, says: &str) {
+    assert!(e.refusal().is_some_and(|m| m.contains(says)), "{e}");
+}
+
 /// An empty directory for a cell, with only its identity (`cel.yaml`,
 /// RFC-046).
 pub fn cell_tempdir() -> tempfile::TempDir {

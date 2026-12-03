@@ -2,9 +2,10 @@
 # Het RegelHet van deze instantie: de individuele inkomenstoeslag van de
 # gemeente Groningen (artikel 36 van de Participatiewet), met de verordening
 # en de beleidsregels van Groningen en de Awb-keten van aanvraag, bezwaar en
-# beroep. De verordening en de beleidsregels staan in het corpus van fieldlab
-# (dossier iit-groningen); de Participatiewet is een uittreksel per
-# 2026-01-01 in deze map, het uitvoeringsbeleid en de cel zijn fictief.
+# beroep. De verordening en de beleidsregels staan in het corpus (dossier
+# iit-groningen), de Participatiewet als volledige versie in
+# corpus/regulation/nl/wet/participatiewet. Het uitvoeringsbeleid en de cel
+# zijn fictief.
 #
 # Draaien, naast de parkeerkaart:
 #   REGELHET_MANIFEST=packages/regelhet/iit-groningen/bron.yaml \
@@ -25,10 +26,8 @@ cel_naam: gemeente Groningen
 # De dag waarop de bestuurbare klok in test mode begint. De normen van het
 # fictieve beleid (artikel 2) lopen tot en met 2026.
 speeldatum: 2026-10-13
-voorbeeld: {}
 # De bestuursrechter, met een eigen kroniek (RFC-053), voor beroep tegen een
 # beslissing op bezwaar. Een simulatie; geen cel van Wilgendaal.
 andere_cellen:
   - cel: rechtbank_noord_nederland
     cel_naam: Rechtbank Noord-Nederland
-scenarios: []

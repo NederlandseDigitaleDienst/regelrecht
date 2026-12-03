@@ -22,11 +22,6 @@ const HANDOUT: &str =
     "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt";
 const GGD_REQUEST: &str = "geneeskundig_onderzoek_aangevraagd";
 
-/// A fact `feit` of the executor about the record `about`.
-fn act(feit: &str, about: &Value, fields: &Value) -> Value {
-    json!({ "cel": GEMEENTE, "feit": feit, "velden": fields, "verwijst_naar": about })
-}
-
 /// What a citizen fills in to report the card lost: the rest the system fills.
 fn report() -> Value {
     json!({
@@ -36,45 +31,17 @@ fn report() -> Value {
     })
 }
 
-async fn decider_records(app: &Router, body: Value) -> (StatusCode, Value) {
-    employee(app, "beslisser-1", "regelhet-beslisser")
-        .await
-        .post("/api/backoffice/vastleggingen", body)
-        .await
-}
-
-async fn decide(app: &Router, op: &Value, findings: Value) -> Value {
-    let (status, besluit) = employee(app, "gemeente-1", "regelhet-beslisser")
-        .await
-        .post(
-            "/api/backoffice/besluiten",
-            json!({ "op": op, "bevindingen": findings }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{besluit}");
-    besluit["besluit"].clone()
-}
-
-/// Anna is granted a card on 2026-10-20; the answer is the decision.
-async fn anna_is_granted(app: &Router) -> Value {
-    let aanvraag = anna_applies(app).await;
-    set_clock(app, "2026-10-16").await;
-    ggd_advises(app, ANNA).await;
-    set_clock(app, "2026-10-20").await;
-    decide(app, &aanvraag["id"], findings()).await
-}
-
 /// Anna's card is granted, received by the post room and handed out on
 /// 2026-11-04; the answer is the decision that granted it.
 async fn anna_holds_her_card(app: &Router) -> Value {
     let besluit = anna_is_granted(app).await;
     set_clock(app, "2026-11-02").await;
-    let (status, why) = decider_records(app, act(RECEIPT, &besluit["id"], &json!({}))).await;
+    let (status, why) = decider_records(app, fact(RECEIPT, &besluit["id"], &json!({}))).await;
     assert_eq!(status, StatusCode::OK, "{why}");
     set_clock(app, "2026-11-04").await;
     let (status, why) = decider_records(
         app,
-        act(
+        fact(
             HANDOUT,
             &besluit["id"],
             &json!({ "per_post_verzonden": false }),
@@ -95,16 +62,6 @@ async fn anna_reports(app: &Router, grant: &Value, fields: Value) -> (StatusCode
             json!({ "artikel": DUPLICATE, "op": grant, "velden": fields }),
         )
         .await
-}
-
-/// The grants and how far each is, as a reader sees them.
-async fn grants(app: &Router) -> Vec<Value> {
-    let (status, vervolg) = employee(app, "lezer-1", "regelhet-lezer")
-        .await
-        .get("/api/backoffice/vervolg")
-        .await;
-    assert_eq!(status, StatusCode::OK, "{vervolg}");
-    vervolg["vervolg"].as_array().unwrap().clone()
 }
 
 /// How many requests to the GGD the municipality's chronicle holds.
@@ -153,7 +110,7 @@ async fn a_lost_card_is_replaced_by_a_duplicate_that_goes_through_the_acts_again
     );
 
     set_clock(&app, "2026-11-16").await;
-    let duplicaat = decide(&app, &melding["id"], json!({})).await;
+    let duplicaat = decide(&app, json!({ "op": melding["id"], "bevindingen": {} })).await;
     assert_eq!(
         duplicaat["outputs"]["duplicaat_verstrekt"],
         json!(true),
@@ -171,9 +128,9 @@ async fn a_lost_card_is_replaced_by_a_duplicate_that_goes_through_the_acts_again
     assert_eq!(vervolg[0]["stappen"][1]["gedaan"], Value::Null);
     assert_eq!(vervolg[0]["kan"], json!([RECEIPT]));
     // Acts about the lost card are refused now; the duplicate's come in turn.
-    let (status, why) = decider_records(&app, act(RECEIPT, &besluit["id"], &json!({}))).await;
+    let (status, why) = decider_records(&app, fact(RECEIPT, &besluit["id"], &json!({}))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
-    let (status, why) = decider_records(&app, act(RECEIPT, &duplicaat["id"], &json!({}))).await;
+    let (status, why) = decider_records(&app, fact(RECEIPT, &duplicaat["id"], &json!({}))).await;
     assert_eq!(status, StatusCode::OK, "{why}");
 
     // Anna sees the report, the decision and the order in her dossier.
@@ -198,7 +155,7 @@ async fn no_duplicate_for_a_card_that_was_not_handed_out() {
     set_clock(&app, "2026-10-25").await;
     let (status, melding) = anna_reports(&app, &besluit["id"], report()).await;
     assert_eq!(status, StatusCode::OK, "{melding}");
-    let duplicaat = decide(&app, &melding["id"], json!({})).await;
+    let duplicaat = decide(&app, json!({ "op": melding["id"], "bevindingen": {} })).await;
     assert_eq!(
         duplicaat["outputs"]["duplicaat_verstrekt"],
         json!(false),
@@ -218,7 +175,7 @@ async fn a_report_without_the_declaration_is_refused() {
     fields["verklaring_naar_waarheid"] = json!(false);
     let (status, melding) = anna_reports(&app, &besluit["id"], fields).await;
     assert_eq!(status, StatusCode::OK, "{melding}");
-    let duplicaat = decide(&app, &melding["id"], json!({})).await;
+    let duplicaat = decide(&app, json!({ "op": melding["id"], "bevindingen": {} })).await;
     assert_eq!(duplicaat["outputs"]["duplicaat_verstrekt"], json!(false));
     assert_eq!(grants(&app).await[0]["toekenning"], besluit["id"]);
 }
@@ -231,11 +188,11 @@ async fn a_second_report_while_the_first_runs_gets_no_second_duplicate() {
     let (_, eerste) = anna_reports(&app, &besluit["id"], report()).await;
     let (status, tweede) = anna_reports(&app, &besluit["id"], report()).await;
     assert_eq!(status, StatusCode::OK, "{tweede}");
-    let duplicaat = decide(&app, &eerste["id"], json!({})).await;
+    let duplicaat = decide(&app, json!({ "op": eerste["id"], "bevindingen": {} })).await;
     assert_eq!(duplicaat["outputs"]["duplicaat_verstrekt"], json!(true));
     // The duplicate is not handed out yet, so the second report finds no
     // card to replace.
-    let nog_een = decide(&app, &tweede["id"], json!({})).await;
+    let nog_een = decide(&app, json!({ "op": tweede["id"], "bevindingen": {} })).await;
     assert_eq!(nog_een["outputs"]["duplicaat_verstrekt"], json!(false));
     assert_eq!(grants(&app).await[0]["toekenning"], duplicaat["id"]);
 }
@@ -290,18 +247,18 @@ async fn a_report_is_about_the_card_it_names_and_the_duplicate_keeps_its_last_da
     let (_, melding) = anna_reports(&app, &besluit["id"], report()).await;
     // The system records which card the report is about.
     assert_eq!(melding["fields"]["verloren_kaart"], besluit["id"]);
-    let duplicaat = decide(&app, &melding["id"], json!({})).await;
+    let duplicaat = decide(&app, json!({ "op": melding["id"], "bevindingen": {} })).await;
     assert_eq!(duplicaat["outputs"]["duplicaat_verstrekt"], json!(true));
 
     // The duplicate is received and handed out; then Anna reports the lost
     // card again. That card no longer counts, so no second duplicate comes
     // of it.
     set_clock(&app, "2026-11-20").await;
-    let (status, why) = decider_records(&app, act(RECEIPT, &duplicaat["id"], &json!({}))).await;
+    let (status, why) = decider_records(&app, fact(RECEIPT, &duplicaat["id"], &json!({}))).await;
     assert_eq!(status, StatusCode::OK, "{why}");
     let (status, why) = decider_records(
         &app,
-        act(
+        fact(
             HANDOUT,
             &duplicaat["id"],
             &json!({ "per_post_verzonden": true }),
@@ -311,7 +268,7 @@ async fn a_report_is_about_the_card_it_names_and_the_duplicate_keeps_its_last_da
     assert_eq!(status, StatusCode::OK, "{why}");
     let (status, weer) = anna_reports(&app, &besluit["id"], report()).await;
     assert_eq!(status, StatusCode::OK, "{weer}");
-    let nee = decide(&app, &weer["id"], json!({})).await;
+    let nee = decide(&app, json!({ "op": weer["id"], "bevindingen": {} })).await;
     assert_eq!(nee["outputs"]["duplicaat_verstrekt"], json!(false));
 
     // A report about the refusal or about nothing granted is refused too:
@@ -331,6 +288,10 @@ async fn a_report_is_about_the_card_it_names_and_the_duplicate_keeps_its_last_da
     // A report about the duplicate itself, once it is handed out, is possible.
     let (status, over_duplicaat) = anna_reports(&app, &duplicaat["id"], report()).await;
     assert_eq!(status, StatusCode::OK, "{over_duplicaat}");
-    let tweede = decide(&app, &over_duplicaat["id"], json!({})).await;
+    let tweede = decide(
+        &app,
+        json!({ "op": over_duplicaat["id"], "bevindingen": {} }),
+    )
+    .await;
     assert_eq!(tweede["outputs"]["duplicaat_verstrekt"], json!(true));
 }

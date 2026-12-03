@@ -1,4 +1,4 @@
-import { loadSdk, loadNlddDesignSystem, escapeHtml, navigateToDetail, createRoute } from './_shared.js';
+import { loadSdk, loadNlddDesignSystem, escapeHtml, navigateToDetail, createRoute, listInProject, showReadError } from './_shared.js';
 import { phaseBadge } from './regelhets-body.js';
 import { ORGANISATIE_RESOURCE, sortOrganisaties } from './organisaties-body.js';
 
@@ -10,11 +10,7 @@ document.getElementById('new-btn').addEventListener('click', () => createRoute()
 // As on the list of RegelHet instances: the union over the namespaces of the
 // project, or what the user may see on the cluster outside one.
 async function listAll() {
-  const namespaces = Array.isArray(ctx.namespaces) && ctx.namespaces.length > 0 ? ctx.namespaces : [undefined];
-  const lists = await Promise.all(
-    namespaces.map((namespace) => fundament.k8s.list({ ...ORGANISATIE_RESOURCE, namespace })),
-  );
-  return sortOrganisaties(lists.flatMap((l) => l.items ?? []));
+  return sortOrganisaties(await listInProject(ctx, ORGANISATIE_RESOURCE));
 }
 
 function rowHtml(item, displayNames) {
@@ -49,8 +45,5 @@ try {
     });
   }
 } catch (err) {
-  const banner = document.createElement('nldd-banner');
-  banner.setAttribute('variant', 'critical');
-  banner.setAttribute('text', `De organisaties zijn niet te lezen: ${err?.message ?? err}`);
-  content.replaceChildren(banner);
+  showReadError(content, 'De organisaties zijn', err);
 }

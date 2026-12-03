@@ -17,7 +17,7 @@
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::{StatusCode, header};
+use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
@@ -31,11 +31,7 @@ use crate::service::SourceData;
 const CACHE_CONTROL: &str = "public, max-age=300";
 
 fn internal(what: &str, e: impl std::fmt::Display) -> ApiError {
-    tracing::error!(error = %e, "FSC voor Burgers: {what}");
-    ApiError::new(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "the server failed on this request; the cause is in its log",
-    )
+    ApiError::internal(&format!("FSC voor Burgers: {what}"), e)
 }
 
 /// The claims of the signed source data `data` about `subject`, by the

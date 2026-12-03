@@ -256,6 +256,24 @@ impl Principal {
         self.level().is_some_and(|held| held >= level)
     }
 
+    /// Who is logged in as `GET /api/ik` shows it: the fields every server
+    /// gives, with the citizen identified by the claim `claim`, and then the
+    /// fields of `own`, an object of what this server adds. The name is only
+    /// shown; a login or a statement that does not give it leaves it out.
+    pub fn me(&self, claim: &str, own: Value) -> Value {
+        let mut me = serde_json::json!({
+            "sub": self.sub(),
+            "naam": self.name(),
+            "burger": self.is_citizen(),
+            "identiteit": self.citizen(claim).ok().map(|c| c.subject),
+            "niveau": self.level().map(Level::name),
+        });
+        if let (Some(fields), Value::Object(own)) = (me.as_object_mut(), own) {
+            fields.extend(own);
+        }
+        me
+    }
+
     /// The principal as a citizen identified by the claim `claim`.
     ///
     /// # Errors
@@ -380,13 +398,8 @@ fn statement_header(parts: &Parts) -> Option<&str> {
 
 /// The principal a browser session holds, or none when it holds no login.
 async fn of_session<S: Host>(session: &Session, state: &S) -> Result<Option<Principal>, ApiError> {
-    let read_error = |e: tower_sessions::session::Error| {
-        tracing::error!(error = %e, "reading the session");
-        ApiError::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "the server failed on this request; the cause is in its log",
-        )
-    };
+    let read_error =
+        |e: tower_sessions::session::Error| ApiError::internal("reading the session", e);
     let authenticated: Option<bool> = session
         .get(SESSION_KEY_AUTHENTICATED)
         .await

@@ -366,6 +366,7 @@ pub struct HookFiring<'s> {
 }
 
 /// A hook index entry linking a hook declaration to the law and article that defined it.
+#[derive(PartialEq)]
 pub struct HookEntry {
     pub(crate) law_id: String,
     pub(crate) article_number: String,
@@ -1773,17 +1774,14 @@ impl RuleResolver {
                 (None, Some(kind)) => HookTarget::Submission(kind.clone()),
                 (None, None) => continue,
             };
-            let entries = hooks_index.entry((decl.hook_point, target)).or_default();
-            let known = entries.iter().any(|e| {
-                e.law_id == law_id && e.article_number == article.number && e.filter == *f
-            });
-            if !known {
-                entries.push(HookEntry {
+            push_once(
+                hooks_index.entry((decl.hook_point, target)).or_default(),
+                HookEntry {
                     law_id: law_id.to_string(),
                     article_number: article.number.clone(),
                     filter: f.clone(),
-                });
-            }
+                },
+            );
         }
     }
 

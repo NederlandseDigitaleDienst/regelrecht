@@ -18,15 +18,15 @@ import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { hoofdletter } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from '../gedeeld/datum';
+import InfoKnop from '../gedeeld/InfoKnop.vue';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
-import { artikelNaam, omschrijving, waardeTekst } from '../gedeeld/keten';
-import { kaalSchermveld } from '../gedeeld/formulier';
+import { artikelNaam, omschrijving } from '../gedeeld/keten';
 import { useMenuactie } from '../gedeeld/schil';
 import type { Gram, Handeling } from '../gedeeld/types';
 import { beheerApi } from './api';
-import type { OpenVerzoek, Partijen } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
 import { vastlegNaam } from './feit';
+import { openVerzoeken, usePartijen, voorWie } from './partij';
 import FeitVastleggen from './FeitVastleggen.vue';
 import { isFeit, useVastlegKeuze } from './vastlegadres';
 import { useBackoffice } from './useBackoffice';
@@ -34,13 +34,7 @@ import { useBackoffice } from './useBackoffice';
 const props = defineProps<{ cel?: string; id?: string }>();
 const router = useRouter();
 const { casus, vormen, wie, kronieken, fout, laden, laad } = useBackoffice();
-const panel = ref<Partijen | null>(null);
-
-async function laadAlles() {
-  const [, p] = await Promise.all([laad(), beheerApi.partijen().catch((e: unknown) => foutTekst(e))]);
-  if (typeof p === 'string') fout.value = p;
-  else panel.value = p;
-}
+const { panel, laadAlles } = usePartijen(() => laad(), fout);
 onMounted(laadAlles);
 
 /**
@@ -58,10 +52,7 @@ const partijen = computed(() =>
       // An answer without a request: for an applicant with none open, such
       // as one the policy asked nothing for because they had a card before.
       zonderVerzoek: alle.filter((h) => opVerzoek.includes(h.feit)),
-      verzoeken: p.verzoeken.flatMap((v) => {
-        const handeling = alle.find((h) => h.feit === v.antwoordfeit);
-        return handeling ? [{ ...v, handeling, vast: vastUit(v, handeling) }] : [];
-      }),
+      verzoeken: openVerzoeken(p.verzoeken, alle),
     };
   }),
 );
@@ -71,17 +62,6 @@ const openVoorKeuze = computed(
   () => partijen.value.find((p) => p.cel === keuze.value?.cel)?.verzoeken.filter((v) => v.handeling.feit === keuze.value?.handeling.feit) ?? [],
 );
 
-/** The fields of the answer that the request holds, with the request's values. */
-function vastUit(v: OpenVerzoek, h: Handeling): Record<string, unknown> {
-  return Object.fromEntries(h.velden.filter((veld) => veld.naam in (v.verzoek.fields ?? {})).map((veld) => [veld.naam, v.verzoek.fields?.[veld.naam]]));
-}
-
-/** For whom a request is, in words: each field it fixes, by its label. */
-function voorWie(vast: Record<string, unknown>): string {
-  return Object.entries(vast)
-    .map(([naam, waarde]) => `${kaalSchermveld(naam, vormen.value?.teksten).label} ${waardeTekst(waarde)}`)
-    .join(', ');
-}
 const gekozen = computed(() => partijen.value.find((p) => p.cel === props.cel));
 
 // The parties with a server of their own (PartijView.vue there). The panel
@@ -164,7 +144,7 @@ function overPartij(p: { cel_naam: string; verzoeken: unknown[]; handelingen: un
     p.verzoeken.length ? 'Kies een open verzoek om het antwoord vast te leggen.' : '',
     p.handelingen.length ? `Wat ${p.cel_naam} verder doet, legt u vast via Vastleggen in de balk.` : '',
     p.zonderVerzoek.length
-      ? 'Via Vastleggen legt u een antwoord ook zonder verzoek vast, alleen voor een aanvrager voor wie geen verzoek openstaat, zoals iemand die eerder een kaart kreeg.'
+      ? 'Via Vastleggen legt u een antwoord ook zonder verzoek vast, alleen voor een aanvrager voor wie geen verzoek openstaat.'
       : '',
   ]
     .filter(Boolean)
@@ -210,15 +190,10 @@ async function toezenden(cel: string, besluit: Gram) {
         <nldd-simple-section width="full">
           <nldd-title id="beheer-titel" size="display-3">
             <h3>Beheerpaneel</h3>
-            <nldd-icon-button slot="end" appearance="neutral-base" size="sm" icon="info" tooltip-timing="never" text="Over het beheerpaneel">
-              <nldd-popover slot="popup" role="region" accessible-label="Over het beheerpaneel">
-                <nldd-container padding="16">
-                  <nldd-text>
-                    <p>Wat een externe partij in het proces doet, voert u hier namens haar in. De kroniek legt vast dat het via het beheerpaneel binnenkwam, en door welk account.</p>
-                  </nldd-text>
-                </nldd-container>
-              </nldd-popover>
-            </nldd-icon-button>
+            <InfoKnop
+              label="Over het beheerpaneel"
+              tekst="Wat een externe partij in het proces doet, voert u hier namens haar in. De kroniek legt vast dat het via het beheerpaneel binnenkwam, en door welk account."
+            />
           </nldd-title>
           <nldd-spacer size="16"></nldd-spacer>
           <nldd-activity-indicator v-if="laden || (!panel && !fout)" text="Het beheerpaneel laden" show-text></nldd-activity-indicator>
@@ -263,21 +238,7 @@ async function toezenden(cel: string, besluit: Gram) {
         <nldd-simple-section>
           <nldd-title id="partij-titel" size="display-3">
             <h3>{{ hoofdletter(partij.cel_naam) }}</h3>
-            <nldd-icon-button
-              v-if="hier && overPartij(hier)"
-              slot="end"
-              appearance="neutral-base"
-              size="sm"
-              icon="info"
-              tooltip-timing="never"
-              :text="`Over ${partij.cel_naam}`"
-            >
-              <nldd-popover slot="popup" role="region" :accessible-label="`Over ${partij.cel_naam}`">
-                <nldd-container padding="16">
-                  <nldd-text><p>{{ overPartij(hier) }}</p></nldd-text>
-                </nldd-container>
-              </nldd-popover>
-            </nldd-icon-button>
+            <InfoKnop v-if="hier && overPartij(hier)" :label="`Over ${partij.cel_naam}`" :tekst="overPartij(hier)" />
           </nldd-title>
           <nldd-spacer size="16"></nldd-spacer>
           <template v-if="gedaan && gedaan.cel === cel">
@@ -342,7 +303,7 @@ async function toezenden(cel: string, besluit: Gram) {
               >
                 <nldd-text-cell
                   :text="omschrijving(v.verzoek, casus, 'vastlegging')"
-                  :supporting-text="`Voor ${voorWie(v.vast)} · gevraagd op ${longDate(v.verzoek.recorded_on)}`"
+                  :supporting-text="`Voor ${voorWie(v.vast, vormen?.teksten)} · gevraagd op ${longDate(v.verzoek.recorded_on)}`"
                 ></nldd-text-cell>
                 <nldd-spacer-cell size="8"></nldd-spacer-cell>
                 <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>

@@ -3,23 +3,17 @@
 // spec, and a tag for what filled a term in.
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
-import type { Casus } from './types';
 import VolledigeKeten from './VolledigeKeten.vue';
+import { maakCasus } from '../testondersteuning/casus';
 
-const casus: Casus = {
-  id: 'voorbeeld',
-  cel: 'gemeente',
-  cel_naam: 'gemeente Voorbeeld',
+const casus = maakCasus({
   artikel: 'besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49',
   besluit: 'besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49',
-  andere_cellen: [],
-  indieningen: [],
   regelwerken: [
     { id: 'besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw', naam: null, map: 'regulation/nl/amvb/babw' },
     { id: 'beleid_voorbeeld', naam: 'Beleid Voorbeeld', map: 'regulation/nl/uitvoeringsbeleid/beleid_voorbeeld' },
   ],
-  vandaag: '2026-10-13',
-};
+});
 const keten = [
   {
     soort: 'artikel',

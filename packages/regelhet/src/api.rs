@@ -320,10 +320,6 @@ async fn me(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
 ) -> ApiResult {
-    // The name is only shown; a login or a statement that does not give it
-    // leaves it out.
-    let name = principal.name();
-    let citizen = principal.citizen(&state.subject_claim).ok();
     let service = &state.service;
     // On the server of an external party nobody reads or decides for the
     // executor: its staff enter what their own party does.
@@ -338,27 +334,25 @@ async fn me(
         })
         .into_iter()
         .collect();
-    Ok(Json(json!({
-        "sub": principal.sub(),
-        "naam": name,
-        "burger": principal.is_citizen(),
-        "identiteit": citizen.as_ref().map(access::Citizen::subject),
-        "niveau": principal.level().map(Level::name),
-        "cellen": cells,
-        "partijen_invoeren": match service.party() {
-            Some(_) => principal.has(Level::Decider),
-            None => principal.has(Level::Admin),
-        },
-        "partij": service.party().map(|cel| json!({
-            "cel": cel,
-            "cel_naam": service.cell_name(cel),
-        })),
-        "klok_zetten": principal.has(Level::Admin) && state.clock.is_some(),
-        // The route exists on the executor's server only.
-        "concepttoelichting": principal.has(Level::Decider)
-            && state.vlam.is_some()
-            && state.service.party().is_none(),
-    })))
+    Ok(Json(principal.me(
+        &state.subject_claim,
+        json!({
+            "cellen": cells,
+            "partijen_invoeren": match service.party() {
+                Some(_) => principal.has(Level::Decider),
+                None => principal.has(Level::Admin),
+            },
+            "partij": service.party().map(|cel| json!({
+                "cel": cel,
+                "cel_naam": service.cell_name(cel),
+            })),
+            "klok_zetten": principal.has(Level::Admin) && state.clock.is_some(),
+            // The route exists on the executor's server only.
+            "concepttoelichting": principal.has(Level::Decider)
+                && state.vlam.is_some()
+                && state.service.party().is_none(),
+        }),
+    )))
 }
 
 /// Why a decision of the citizen's own dossier came out so.
@@ -377,11 +371,7 @@ async fn dossier_outcomes(
     Extension(principal): Extension<Principal>,
     Path(id): Path<String>,
 ) -> ApiResult {
-    let citizen = principal.citizen(&state.subject_claim)?;
-    let dossier = state.service.dossier(citizen.subject()).await?;
-    if !dossier.holds(&id) {
-        return Err(ApiError::not_yours("submission in your dossier"));
-    }
+    citizen::own_dossier(&state, &principal, &id, "submission in your dossier").await?;
     Ok(Json(state.service.outcomes(&id).await?))
 }
 

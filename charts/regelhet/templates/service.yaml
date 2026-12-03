@@ -8,16 +8,10 @@ kind: Service
 metadata:
   name: {{ $inst.name }}
   labels:
-    {{- include "regelhet.labels" . | nindent 4 }}
-    {{- if $inst.suffix }}
-    app.kubernetes.io/component: {{ $inst.surface }}
-    {{- end }}
+    {{- include "regelhet.instanceLabels" (dict "ctx" . "inst" $inst) | nindent 4 }}
 spec:
   selector:
-    {{- include "regelhet.selectorLabels" . | nindent 4 }}
-    {{- if $inst.suffix }}
-    app.kubernetes.io/component: {{ $inst.surface }}
-    {{- end }}
+    {{- include "regelhet.instanceSelectorLabels" (dict "ctx" . "inst" $inst) | nindent 4 }}
   ports:
     - name: http
       port: 8000

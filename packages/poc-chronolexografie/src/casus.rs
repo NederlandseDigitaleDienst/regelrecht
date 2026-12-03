@@ -77,6 +77,9 @@ pub struct Casus {
     pub cel_naam: String,
     /// The first day of every scenario.
     pub speeldatum: NaiveDate,
+    /// The example the replay starts from; a case without replay, such as
+    /// one that RegelHet runs, leaves it out.
+    #[serde(default)]
     pub voorbeeld: Voorbeeld,
     /// What the cell knows before the first scenario, recorded at every
     /// start and reset as the cell records anything ([`Begin`]).
@@ -110,6 +113,8 @@ pub struct Casus {
     /// ([`crate::vervolg`]), where the case says so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub na_toekenning: Option<crate::vervolg::NaToekenning>,
+    /// The scenarios of the replay; none for a case without replay.
+    #[serde(default)]
     pub scenarios: Vec<Scenario>,
 }
 

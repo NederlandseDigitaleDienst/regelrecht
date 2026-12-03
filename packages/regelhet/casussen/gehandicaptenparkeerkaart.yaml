@@ -27,7 +27,6 @@ titel: Gehandicaptenparkeerkaart
 cel_naam: gemeente Wilgendaal
 # De dag waarop de bestuurbare klok in test mode begint.
 speeldatum: 2026-10-13
-voorbeeld: {}
 # De GGD die het geneeskundig onderzoek verricht en de bestuursrechter, elk
 # met een eigen kroniek (RFC-048, RFC-053).
 andere_cellen:
@@ -120,4 +119,3 @@ na_toekenning:
         Is uw kaart kwijt of gestolen? Meld het hier en vraag meteen een
         nieuwe kaart aan. U krijgt een duplicaat dat even lang geldig is als
         uw kaart. Uw oude kaart geldt dan niet meer.
-scenarios: []

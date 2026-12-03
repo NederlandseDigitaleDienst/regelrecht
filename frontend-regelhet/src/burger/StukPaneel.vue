@@ -39,6 +39,7 @@ import {
   omschrijving,
   rolVan,
   toegewezen,
+  uitkomstTag,
   waarover,
 } from '../gedeeld/keten';
 import type { Casus, Gram, Stand, Vervolgaanvraag, Vormen } from '../gedeeld/types';
@@ -122,11 +123,7 @@ const antwoord = computed(() => {
   // record such as the receipt of a judgment (`na`); after a withdrawal, none.
   return { geldend: null, vervallen, opnieuw: a.soort === 'vervallen' && !!a.na };
 });
-function uitkomst(g: Pick<Gram, 'outputs'>): string {
-  const t = toegewezen(g, props.casus);
-  if (t === undefined) return '';
-  return t ? 'Toegewezen' : 'Afgewezen';
-}
+const uitkomst = (g: Pick<Gram, 'outputs'>) => uitkomstTag(toegewezen(g, props.casus));
 const open = (g: Gram) => router.push({ name: 'stuk', params: { id: g.id } });
 </script>
 
@@ -203,7 +200,7 @@ const open = (g: Gram) => router.push({ name: 'stuk', params: { id: g.id } });
                 <nldd-badge text="Geldt" color="success" size="sm"></nldd-badge>
               </nldd-cell>
               <nldd-cell v-if="antwoord.geldend.uitkomst">
-                <nldd-tag :text="antwoord.geldend.uitkomst" :color="antwoord.geldend.uitkomst === 'Toegewezen' ? 'success' : 'critical'" size="sm"></nldd-tag>
+                <nldd-tag :text="antwoord.geldend.uitkomst.tekst" :color="antwoord.geldend.uitkomst.kleur" size="sm"></nldd-tag>
               </nldd-cell>
               <template v-if="antwoord.geldend.opent">
                 <nldd-spacer-cell size="8"></nldd-spacer-cell>

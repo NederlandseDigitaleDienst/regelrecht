@@ -7,6 +7,7 @@
 import {
   loadSdk,
   loadNlddDesignSystem,
+  listInProject,
   escapeHtml,
   navigateToDetail,
   renderKeyValueList,
@@ -101,12 +102,8 @@ const state = {
 // project. The plugin refuses one of another project, so the wizard offers
 // none. Not readable is no reason to stop the wizard: it offers none then.
 async function listOrganisaties() {
-  const namespaces = Array.isArray(ctx.namespaces) && ctx.namespaces.length > 0 ? ctx.namespaces : [undefined];
   try {
-    const lists = await Promise.all(
-      namespaces.map((namespace) => fundament.k8s.list({ ...ORGANISATIE_RESOURCE, namespace })),
-    );
-    return sortOrganisaties(lists.flatMap((l) => l.items ?? []));
+    return sortOrganisaties(await listInProject(ctx, ORGANISATIE_RESOURCE));
   } catch {
     return [];
   }
@@ -118,12 +115,8 @@ const organisaties = await listOrganisaties();
 // executor of another project, so the wizard offers none. Not readable
 // offers none either.
 async function listPartyChoices() {
-  const namespaces = Array.isArray(ctx.namespaces) && ctx.namespaces.length > 0 ? ctx.namespaces : [undefined];
   try {
-    const lists = await Promise.all(
-      namespaces.map((namespace) => fundament.k8s.list({ ...REGELHET_RESOURCE, namespace })),
-    );
-    return partyChoices(lists.flatMap((l) => l.items ?? []));
+    return partyChoices(await listInProject(ctx, REGELHET_RESOURCE));
   } catch {
     return [];
   }

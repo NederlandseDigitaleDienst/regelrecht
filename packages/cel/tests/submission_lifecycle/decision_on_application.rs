@@ -166,11 +166,7 @@ fn a_decision_needs_every_finding_the_engine_asks() {
     let mut wrong = judgement(true, true);
     wrong.insert(PROFESSION.into(), json!("ja"));
     let e = decide(&mut cell, &app.id, &wrong, "2026-10-20").unwrap_err();
-    assert!(
-        e.refusal()
-            .is_some_and(|m| m.contains("does not fit a Boolean")),
-        "{e}"
-    );
+    crate::common::assert_refused(&e, "does not fit a Boolean");
     assert_eq!(cell.grams().len(), 1);
 }
 
@@ -198,11 +194,7 @@ fn the_deciding_authority_does_not_supply_what_comes_from_elsewhere() {
     let mut supplied = judgement(true, true);
     supplied.insert("bestemming".into(), json!("Lissabon"));
     let e = decide(&mut cell, &app.id, &supplied, "2026-10-20").unwrap_err();
-    assert!(
-        e.refusal()
-            .is_some_and(|m| m.contains("does not ask 'bestemming'")),
-        "{e}"
-    );
+    crate::common::assert_refused(&e, "does not ask 'bestemming'");
     assert_eq!(cell.grams().len(), 1);
 }
 
@@ -273,11 +265,7 @@ fn an_application_that_lacks_what_the_decision_needs_is_not_decided_on() {
     let app = record(&mut cell, &supplied, "2026-10-13").unwrap();
     assert_eq!(app.missing, vec!["laatste_verlofdag"]);
     let e = decide(&mut cell, &app.id, &judgement(true, true), "2026-10-20").unwrap_err();
-    assert!(
-        e.refusal()
-            .is_some_and(|m| m.contains("lacks 'laatste_verlofdag'")),
-        "{e}"
-    );
+    crate::common::assert_refused(&e, "lacks 'laatste_verlofdag'");
     // Structured, with the article of the law that asks the field, and no
     // article the cell names of its own.
     let Error::Geweigerd(w) = &e else {

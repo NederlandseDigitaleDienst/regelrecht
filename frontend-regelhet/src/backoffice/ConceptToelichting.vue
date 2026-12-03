@@ -6,29 +6,25 @@
 // decision when `/api/ik` says the account may ask for it.
 import { ref } from 'vue';
 import { foutTekst } from '../gedeeld/http';
+import { useActie } from '../gedeeld/useActie';
 import { backofficeApi } from './api';
 
 const props = defineProps<{ besluit: string }>();
 
 const concept = ref<string | null>(null);
 const model = ref('');
-const bezig = ref(false);
-const fout = ref<string | null>(null);
+const { bezig, fout, voer } = useActie();
 const gekopieerd = ref(false);
 
 async function opstellen() {
-  bezig.value = true;
-  fout.value = null;
   gekopieerd.value = false;
-  try {
-    const a = await backofficeApi.concepttoelichting(props.besluit);
-    concept.value = a.concept;
-    model.value = a.model;
-  } catch (e) {
-    fout.value = foutTekst(e);
-  } finally {
-    bezig.value = false;
-  }
+  await voer(
+    () => backofficeApi.concepttoelichting(props.besluit),
+    (a) => {
+      concept.value = a.concept;
+      model.value = a.model;
+    },
+  );
 }
 
 async function kopieren() {

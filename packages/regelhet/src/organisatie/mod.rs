@@ -259,17 +259,10 @@ async fn me(
     State(state): State<FrontState>,
     Extension(principal): Extension<Principal>,
 ) -> Json<Value> {
-    let citizen = principal.citizen(&state.subject_claim).ok();
-    Json(json!({
-        "sub": principal.sub(),
-        "naam": principal.name(),
-        "burger": principal.is_citizen(),
-        "identiteit": citizen.as_ref().map(access::Citizen::subject),
-        "niveau": principal.level().map(Level::name),
-        "cellen": [],
-        "partijen_invoeren": false,
-        "klok_zetten": false,
-    }))
+    Json(principal.me(
+        &state.subject_claim,
+        json!({ "cellen": [], "partijen_invoeren": false, "klok_zetten": false }),
+    ))
 }
 
 /// The organisation and its processes, with the title of each process's

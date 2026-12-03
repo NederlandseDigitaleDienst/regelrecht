@@ -91,9 +91,7 @@ export function besluitStand(
 ): { tekst: string; kleur: 'warning' | 'success' | 'critical' } | null {
   const h = herroeping(g.id, stand, grammen);
   if (h) return { tekst: h.woord, kleur: 'warning' };
-  const t = toegewezen(nieuwBesluitVan(g.id, stand) ?? g, casus);
-  if (t === undefined) return null;
-  return t ? { tekst: 'Toegewezen', kleur: 'success' } : { tekst: 'Afgewezen', kleur: 'critical' };
+  return uitkomstTag(toegewezen(nieuwBesluitVan(g.id, stand) ?? g, casus));
 }
 
 /** A record with what refers to it, and so on down. */
@@ -198,6 +196,12 @@ export function toegewezen(g: Pick<Gram, 'outputs'>, casus: Casus): boolean | un
   const uitkomsten = [casus.uitkomst, ...(casus.na_toekenning?.aanvragen ?? []).map((a) => a.uitkomst)];
   const v = uitkomsten.map((u) => (u ? g.outputs?.[u] : undefined)).find((x) => typeof x === 'boolean');
   return typeof v === 'boolean' ? v : undefined;
+}
+
+/** The tag of an outcome from [`toegewezen`]: granted or refused; null when it is unknown. */
+export function uitkomstTag(t: boolean | undefined): { tekst: string; kleur: 'success' | 'critical' } | null {
+  if (t === undefined) return null;
+  return t ? { tekst: 'Toegewezen', kleur: 'success' } : { tekst: 'Afgewezen', kleur: 'critical' };
 }
 
 /** What a record is, in words, by its role (`rol`): its kind of submission, the fact it records, or a decision. */

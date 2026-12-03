@@ -9,6 +9,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { hoofdletter } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from '../gedeeld/datum';
+import InfoKnop from '../gedeeld/InfoKnop.vue';
 import { artikelNaam } from '../gedeeld/keten';
 import type { Gram } from '../gedeeld/types';
 import { doorHetSysteem } from '../gedeeld/vervolg';
@@ -55,13 +56,7 @@ function sluit() {
         <nldd-simple-section width="full">
           <nldd-title id="kroniek-titel" size="display-3">
             <h3>Kroniek</h3>
-            <nldd-icon-button slot="end" appearance="neutral-base" size="sm" icon="info" tooltip-timing="never" text="Over Kroniek">
-              <nldd-popover slot="popup" role="region" accessible-label="Over Kroniek">
-                <nldd-container padding="16">
-                  <nldd-text><p>Alles wat een cel vastlegde, in de volgorde waarin het gebeurde.</p></nldd-text>
-                </nldd-container>
-              </nldd-popover>
-            </nldd-icon-button>
+            <InfoKnop label="Over Kroniek" tekst="Alles wat een cel vastlegde, in de volgorde waarin het gebeurde." />
           </nldd-title>
           <nldd-spacer size="16"></nldd-spacer>
           <nldd-activity-indicator v-if="laden" text="De kronieken laden" show-text></nldd-activity-indicator>

@@ -8,32 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { sha256 } from '../gedeeld/sha256';
 import type { Berichtmodel } from '../gedeeld/bericht';
-import type { Casus, Gram, Stand, Vervolgstand } from '../gedeeld/types';
+import type { Gram, Stand, Vervolgstand } from '../gedeeld/types';
 import { burgerRoutes } from './routes';
+import { AANVRAAG, BEZWAAR, maakCasus, maakGram } from '../testondersteuning/casus';
 
-const casus: Casus = {
-  id: 'voorbeeld',
-  cel: 'gemeente',
-  cel_naam: 'gemeente Voorbeeld',
-  artikel: 'wet#1',
-  besluit: 'wet#1',
-  uitkomst: 'verleend',
-  andere_cellen: [],
-  indieningen: [
-    { artikel: 'wet#1', besluit: 'wet#1', cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', soort: 'AANVRAAG' },
-    { artikel: 'awb#7:11', besluit: 'awb#7:11', cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', soort: 'BEZWAAR' },
-  ],
-  vandaag: '2026-10-13',
-};
-const gram = (id: string, kind: string, basis: string, refers_to?: string, fields?: Record<string, unknown>): Gram => ({
-  id,
-  kind,
-  basis,
-  refers_to,
-  fields,
-  recorded_on: '2026-10-13',
-  recording_actor: 'gemeente',
-});
+const casus = maakCasus({ uitkomst: 'verleend', indieningen: [AANVRAAG, BEZWAAR] });
+const gram = (id: string, kind: string, basis: string, refers_to?: string, fields?: Record<string, unknown>): Gram =>
+  maakGram(id, kind, { basis, refers_to, fields });
 const aanvraag = gram('a', 'AANVRAAG', 'wet#1', undefined, { naam_aanvrager: 'Anna Voorbeeld' });
 const besluit = { ...gram('b', 'BESCHIKKING', 'wet#1', 'a'), outputs: { verleend: false } };
 const bezwaar = gram('c', 'BEZWAAR', 'awb#7:11', 'b', { gronden_bezwaar_of_beroep: 'Ik voldoe wel.' });

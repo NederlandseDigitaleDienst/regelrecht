@@ -245,6 +245,30 @@ pub struct Commit {
 }
 
 impl Commit {
+    /// Refuse the commit when the store was reset since its read
+    /// ([`StoreError::Reset`], before any head is compared), or else at the
+    /// first append in its order whose head moved ([`StoreError::Conflict`]).
+    /// `generation` is the store's now and `head_of` gives a cell's head now.
+    pub fn check(&self, generation: u64, head_of: impl Fn(&str) -> u64) -> Result<(), StoreError> {
+        if generation != self.generation {
+            return Err(StoreError::Reset {
+                expected: self.generation,
+                actual: generation,
+            });
+        }
+        for append in &self.appends {
+            let actual = head_of(&append.cell);
+            if actual != append.expected_head {
+                return Err(StoreError::Conflict {
+                    cell: append.cell.clone(),
+                    expected: append.expected_head,
+                    actual,
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// Who is kept beside `gram` when this commit appends it.
     pub fn actor_of(&self, gram: &Gram) -> Option<Actor> {
         if self.by_policy.contains(&gram.id) {

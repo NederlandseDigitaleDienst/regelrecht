@@ -157,13 +157,8 @@ pub async fn record_step_login(
     if principal.channel() != Channel::Keycloak || !state.has_login_step() {
         return Ok(());
     }
-    let failed = |e: tower_sessions::session::Error| {
-        tracing::error!(error = %e, "the session of a login step");
-        ApiError::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "the server failed on this request; the cause is in its log",
-        )
-    };
+    let failed =
+        |e: tower_sessions::session::Error| ApiError::internal("the session of a login step", e);
     // The marker names the account: a session another account logs in on
     // keeps its data (the OIDC callback only cycles its id).
     let done: Option<Value> = session.get(SESSION_KEY_STEP_LOGIN).await.map_err(failed)?;

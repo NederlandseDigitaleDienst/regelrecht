@@ -86,13 +86,7 @@ pub async fn authenticate(
         .store()
         .session(&TokenHash::of(token), now)
         .await
-        .map_err(|e| {
-            tracing::error!(error = %e, "FSC voor Burgers: reading a session");
-            ApiError::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "the server failed on this request; the cause is in its log",
-            )
-        })?
+        .map_err(|e| ApiError::internal("FSC voor Burgers: reading a session", e))?
         .ok_or_else(unauthenticated)?;
     // A body under another key than the session's: a token without its key,
     // or another session's request. Either way, nothing is opened.
@@ -127,14 +121,7 @@ fn encrypted(key: &AesKey, result: CitizenResult) -> Response {
     };
     match key.encrypt(body.to_string().as_bytes()) {
         Ok(jwe) => (status, token_response(JOSE_MEDIA_TYPE, jwe)).into_response(),
-        Err(e) => {
-            tracing::error!(error = %e, "FSC voor Burgers: encrypting an answer");
-            ApiError::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "the server failed on this request; the cause is in its log",
-            )
-            .into_response()
-        }
+        Err(e) => ApiError::internal("FSC voor Burgers: encrypting an answer", e).into_response(),
     }
 }
 
