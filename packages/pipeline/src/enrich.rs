@@ -5662,6 +5662,36 @@ related_legislation:
         assert_eq!(provider.model_str(), "opus");
     }
 
+    /// The plan has the steps of the recipe that was asked for, and the deny
+    /// list has what a skill of those steps asks for beyond the grant.
+    #[test]
+    fn the_chain_plan_follows_the_recipe_and_denies_what_its_skills_ask_on_top() {
+        let dir = tempfile::tempdir().unwrap();
+        for spec in capabilities::chain(Recipe::Verify) {
+            let skill = dir.path().join(spec.skill);
+            std::fs::create_dir_all(skill.parent().unwrap()).unwrap();
+            std::fs::write(skill, "---\nallowed-tools: Read, Bash\n---\n").unwrap();
+        }
+        let names = |plan: Vec<(&'static capabilities::StepSpec, capabilities::StepPlan)>| {
+            plan.into_iter()
+                .map(|(spec, _)| spec.name)
+                .collect::<Vec<_>>()
+        };
+        let of = |recipe| {
+            capabilities::chain(recipe)
+                .iter()
+                .map(|spec| spec.name)
+                .collect::<Vec<_>>()
+        };
+
+        let (verify, deny) = chain_plan(dir.path(), Recipe::Verify);
+        let (translate, _) = chain_plan(dir.path(), Recipe::Translate);
+
+        assert_eq!(names(verify), of(Recipe::Verify));
+        assert_eq!(deny, ["Bash"]);
+        assert_eq!(names(translate), of(Recipe::Translate));
+    }
+
     fn test_config(provider: LlmProvider) -> EnrichConfig {
         EnrichConfig::for_test(provider)
     }
