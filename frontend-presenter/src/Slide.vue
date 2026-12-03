@@ -44,7 +44,10 @@ const cards = computed(() => {
     cards: row.cards.map((c) => ({ ...c, n: ++n, kern: kern.has(n), zacht: zacht.has(n) })),
   }));
 });
-const numbered = computed(() => fm.value.nummers === true);
+// `nummers: true` counts from 1; `nummers: 0` (any whole number) starts there.
+// `kern` and `zacht` keep counting card positions from 1, whatever is shown.
+const numbered = computed(() => fm.value.nummers === true || Number.isInteger(fm.value.nummers));
+const firstNumber = computed(() => (Number.isInteger(fm.value.nummers) ? fm.value.nummers : 1));
 
 const today = new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 const dateLine = computed(() => fm.value.date ?? props.deckMeta.date ?? today);
@@ -119,7 +122,7 @@ function saveAffiliation(e) {
           </div>
           <div v-if="row.cards.length" class="kaarten-rij" :class="{ klein: r > 0 }">
             <div v-for="c in row.cards" :key="c.n" class="kaart" :class="{ kern: c.kern, zacht: c.zacht }">
-              <span v-if="numbered" class="kaart-nr" aria-hidden="true">{{ c.n }}</span>
+              <span v-if="numbered" class="kaart-nr" aria-hidden="true">{{ c.n - 1 + firstNumber }}</span>
               <span v-if="c.label" class="kaart-label">
                 <EditableBlock :block="c.label" :editing="editing" inline @commit="replace(c.label, $event)" />
               </span>
