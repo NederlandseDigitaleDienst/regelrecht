@@ -1086,6 +1086,116 @@ pub(crate) mod tests {
         assert_eq!(last.recorded_by.as_deref(), Some(GGD));
     }
 
+    /// The GGD's advice on the applicant of [`submission`], examined on
+    /// `datum_onderzoek`: an answer to `request`, or else a record that
+    /// names the applicant itself.
+    fn advice_on(datum_onderzoek: &str, request: Option<String>) -> Step {
+        let mut fields: Map<String, Value> = serde_json::from_value(json!({
+                "datum_onderzoek": datum_onderzoek,
+                "langdurige_loopbeperking": true,
+                "continu_afhankelijk_van_hulp_bestuurder": false,
+                "permanent_rolstoelgebonden": false,
+                "ernstige_beperkingen_andere_dan_loopbeperkingen": false,
+        }))
+        .unwrap();
+        if request.is_none() {
+            fields.insert("bsn_aanvrager".into(), Value::from("999990020"));
+        }
+        Step::Record(Record {
+            cell: GGD.into(),
+            fact: ADVICE.into(),
+            fields,
+            refers_to: None,
+            request,
+        })
+    }
+
+    #[tokio::test]
+    async fn a_table_of_a_fact_holds_what_reached_the_executor_and_not_what_did_not() {
+        let s = service_with(|corpus| {
+            corpus
+                .ui_spec
+                .tabellen
+                .push(regelrecht_poc_chronolexografie::ui_spec::Tabel {
+                    naam: "adviezen".into(),
+                    element: None,
+                    rol: None,
+                    rol_generiek: None,
+                    veld: None,
+                    uitkomst: None,
+                    feit: Some(ADVICE.into()),
+                    kolommen: Vec::new(),
+                    herkomst: Vec::new(),
+                    label: None,
+                    help: None,
+                });
+        })
+        .await;
+        let aanvraag = s.perform(None, submission(), &actor()).await.unwrap();
+        let aanvraag = aanvraag["id"].as_str().unwrap();
+        // Two advices of the GGD, of the same fact. The service takes the
+        // first only as the answer to the open request; that answer is not
+        // what makes it visible to the executor (see below).
+        let parties = s.external_parties().await.unwrap();
+        let request = parties.iter().find(|p| p.cell == GGD).unwrap().requests[0]
+            .received
+            .id
+            .clone();
+        let received = s
+            .perform(None, advice_on("2026-10-16", Some(request)), &actor())
+            .await
+            .unwrap();
+        let unsent = s
+            .perform(None, advice_on("2026-10-17", None), &actor())
+            .await
+            .unwrap();
+        // A record of another cell reaches the executor as `received` on a
+        // record of its own, which the service writes only for a copy of
+        // another cell's decision, at its receipt or in a decision on it
+        // (RFC-053). Both need a whole appeal, so the test writes
+        // such a record into the store by hand, naming the first advice: that
+        // makes it the one the executor received.
+        let own = s.store.load(GEMEENTE).await.unwrap();
+        let mut taken = own.grams[0].gram.clone();
+        taken.id = "neemt-het-advies".into();
+        taken.received = Some(regelrecht_cel::chronicle::Received {
+            from: GGD.into(),
+            id: received["id"].as_str().unwrap().into(),
+        });
+        s.store
+            .append(Commit {
+                appends: vec![CellAppend {
+                    cell: GEMEENTE.into(),
+                    expected_head: own.head(),
+                    grams: vec![taken],
+                }],
+                keyed: None,
+                recorded_by: None,
+                by_policy: BTreeSet::new(),
+                generation: own.generation,
+            })
+            .await
+            .unwrap();
+        let seen = s.seen_by_executor().await.unwrap();
+        assert!(seen.contains(received["id"].as_str().unwrap()), "{seen:?}");
+        assert!(!seen.contains(unsent["id"].as_str().unwrap()), "{seen:?}");
+
+        let tables = s.tables(aanvraag).await.unwrap();
+        let table = tables["tabellen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["tabel"]["naam"] == "adviezen")
+            .unwrap_or_else(|| panic!("no table 'adviezen' in {tables}"));
+        let records: Vec<&str> = table["rijen"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no rows in {table}"))
+            .iter()
+            .map(|r| r["herkomst"][0]["stuk"].as_str().unwrap())
+            .collect();
+        assert_eq!(records, [received["id"].as_str().unwrap()], "{table}");
+    }
+
     #[tokio::test]
     async fn a_record_taken_over_twice_is_recorded_once() {
         let gemeente = linked(None, GGD).await;

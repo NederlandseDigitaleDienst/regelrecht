@@ -319,14 +319,32 @@ fn two_stages_that_require_one_date_name_a_hook_gives_is_a_setup_error() {
     let general = announced("x", "x", "x");
     let service = service_of(&[&general, SPECIAL_LAW]);
     let e = decision::derive(&service, LAW, "1", day()).unwrap_err();
-    assert!(
-        matches!(&e, Error::Setup(m)
-            if m.contains("'x'")
-                && m.contains("beschikking stage BESLUIT")
-                && m.contains("beschikking stage BEKENDMAKING")
-                && m.contains("two different dates")),
-        "{e}"
+    let Error::Setup(message) = &e else {
+        panic!("not a setup error: {e}");
+    };
+    assert_eq!(
+        message,
+        "beschikking stage BEKENDMAKING and beschikking stage BESLUIT both require 'x', \
+         and a hook of beschikking stage BESLUIT or of a later stage gives it: those are \
+         two different dates, which the rulework must give two names"
     );
+}
+
+#[test]
+fn two_stages_that_require_one_date_name_no_hook_gives_take_it_from_the_cell() {
+    // The hook on BESLUIT gives another name: `x` is the day of the decision
+    // at both stages, one date under one name.
+    let general = announced("x", "x", "y");
+    let service = service_of(&[&general, SPECIAL_LAW]);
+    let shape = decision::derive(&service, LAW, "1", day()).unwrap();
+    let source = |name: &str| {
+        shape
+            .inputs
+            .iter()
+            .find(|i| i.field.name == name)
+            .map(|i| &i.source)
+    };
+    assert_eq!(source("x"), Some(&Source::Cell));
 }
 
 /// The application holds the parameters its item lists, and the hooks on

@@ -142,9 +142,16 @@ const SESSION_KEY_STEP_LOGIN: &str = "regelhet.inlogstap";
 ///
 /// The step is asked first what it asserts for that user, without recording
 /// anything, and the login is recorded only when the number matches the
-/// token's. A refusal, or another number, records nothing and is noted in
-/// the session, so it is not tried on every request: the application then
-/// lacks the authentication, as it would after a real refusal.
+/// token's. A refusal, or another number at the comparison, records nothing
+/// and is noted in the session, so it is not tried on every request: the
+/// application then lacks the authentication, as it would after a real
+/// refusal.
+///
+/// The comparison is a read and the login a separate commit. When the
+/// step's register changes between them, the login is still recorded for
+/// the number the step then asserts; the server logs the difference and
+/// notes it in the session (`vastgelegd_voor`). Issue #2138 proposes to
+/// record at the submission instead, which closes this gap.
 ///
 /// # Errors
 ///
