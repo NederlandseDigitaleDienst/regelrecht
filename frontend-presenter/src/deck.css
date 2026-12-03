@@ -822,3 +822,23 @@ body {
 .kaart:not(:has(.kaart-tekst > *)) {
   min-height: 0;
 }
+/* A row with a short line before it: a framed group, the line as its label. */
+.kaarten-groep {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1 * var(--slide-unit));
+  padding: calc(1.4 * var(--slide-unit)) calc(1.6 * var(--slide-unit)) calc(1.6 * var(--slide-unit));
+  border-radius: calc(1.4 * var(--slide-unit));
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.kaarten-groep-label {
+  font-size: calc(1.9 * var(--slide-unit));
+  font-weight: 600;
+  color: var(--ink-85);
+}
+.kaarten-groep-label p {
+  margin: 0;
+}
+.kaarten-los {
+  display: contents;
+}

@@ -120,8 +120,8 @@ function saveAffiliation(e) {
         </h1>
         <div class="kaarten" :class="{ stappen: kind === 'stappen', kader: !!fm.kader }">
           <span v-if="fm.kader" class="kader-label">{{ fm.kader }}</span>
-          <template v-for="(row, r) in cards" :key="r">
-          <div v-if="row.lead.length" class="md">
+          <div v-for="(row, r) in cards" :key="r" :class="row.lead.length && row.cards.length ? 'kaarten-groep' : 'kaarten-los'">
+          <div v-if="row.lead.length" :class="row.cards.length ? 'kaarten-groep-label' : 'md'">
             <EditableBlock v-for="(b, j) in row.lead" :key="j" :block="b" :editing="editing" @commit="replace(b, $event)" />
           </div>
           <div v-if="row.cards.length" class="kaarten-rij" :class="{ klein: r > 0 }">
@@ -138,7 +138,7 @@ function saveAffiliation(e) {
               </div>
             </div>
           </div>
-          </template>
+          </div>
         </div>
       </template>
 
