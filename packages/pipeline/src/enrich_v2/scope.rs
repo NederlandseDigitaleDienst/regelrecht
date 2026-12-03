@@ -133,6 +133,44 @@ fn entries(raw: &str) -> Option<Vec<(String, Value)>> {
         .collect()
 }
 
+/// The most a kept proposal may hold. A model is a few kilobytes; past this the
+/// text is something else, and it travels in a job result and a task payload.
+pub const MAX_PROPOSAL_BYTES: usize = 32 * 1024;
+
+/// The `machine_readable` each of `numbers` has in `after` and did not have in
+/// `base`, as YAML, by number.
+///
+/// This is what a run proposed for an entry before the entry was put back. An
+/// entry is left out when `after` cannot be read, when it has no
+/// `machine_readable` there, when the model is the one `base` already had (the
+/// run changed something else in the entry, and the model is not its work), or
+/// when the model is larger than [`MAX_PROPOSAL_BYTES`].
+#[must_use]
+pub fn models_of(
+    base: &str,
+    after: &str,
+    numbers: &[&str],
+) -> std::collections::BTreeMap<String, String> {
+    let was = entries(base).unwrap_or_default();
+    entries(after)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(number, _)| numbers.contains(&number.as_str()))
+        .filter_map(|(number, entry)| {
+            let model = entry.get("machine_readable")?;
+            let had = was
+                .iter()
+                .find(|(n, _)| n == &number)
+                .and_then(|(_, entry)| entry.get("machine_readable"));
+            if had == Some(model) {
+                return None;
+            }
+            let model = serde_yaml_ng::to_string(model).ok()?;
+            (model.len() <= MAX_PROPOSAL_BYTES).then_some((number, model))
+        })
+        .collect()
+}
+
 fn has_duplicates(entries: &[(String, Value)]) -> bool {
     let mut seen = std::collections::BTreeSet::new();
     entries.iter().any(|(number, _)| !seen.insert(number))
@@ -346,6 +384,34 @@ fn rebuild(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_models_of_the_named_entries_are_kept_as_yaml() {
+        let law = "articles:\n  - number: '1'\n    text: Een.\n    machine_readable:\n      execution:\n        output:\n          - name: premie\n            type: amount\n  - number: '2'\n    text: Twee.\n  - number: '3'\n    text: Drie.\n    machine_readable: {}\n";
+
+        let kept = models_of("", law, &["1", "2"]);
+
+        // Entry 2 has no model and entry 3 was not asked for.
+        assert_eq!(kept.keys().collect::<Vec<_>>(), ["1"]);
+        assert_eq!(
+            kept["1"],
+            "execution:\n  output:\n  - name: premie\n    type: amount\n"
+        );
+        assert!(models_of("", "\tnot: [yaml", &["1"]).is_empty());
+        // A model the entry already had is not something the run proposed.
+        let retexted = law.replace("text: Een.", "text: Een, gewijzigd.");
+        assert!(models_of(law, &retexted, &["1"]).is_empty());
+    }
+
+    #[test]
+    fn a_model_too_large_to_keep_is_left_out() {
+        let big = "x".repeat(MAX_PROPOSAL_BYTES);
+        let law = format!(
+            "articles:\n  - number: '1'\n    text: Een.\n    machine_readable:\n      note: {big}\n"
+        );
+
+        assert!(models_of("", &law, &["1"]).is_empty());
+    }
 
     /// Three entries with a comment between them, so a restore that rewrites
     /// the whole file shows.
