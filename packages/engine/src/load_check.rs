@@ -175,8 +175,8 @@ pub(crate) fn reject_basis_before_its_version(law: &ArticleBasedLaw) -> Result<(
             .hooks
             .iter()
             .flatten()
-            .find(|hook| hook.applies_to.basis.is_some());
-        if narrowed.is_some() {
+            .any(|hook| hook.applies_to.basis.is_some());
+        if narrowed {
             return Err(where_.refuse(
                 Place::Article,
                 format!(
