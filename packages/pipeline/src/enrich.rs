@@ -3770,24 +3770,6 @@ struct GateReading {
 /// They still have to be recorded — a binding onto a law nobody has harvested
 /// is work, just not this agent's — so they leave the loop and land in the run
 /// result instead.
-/// Whether a finding about `article` falls inside the window this run owns.
-///
-/// The prompt tells the agent to leave every article outside its list
-/// completely untouched, and the gate ran over the whole file, so a finding
-/// about article 3 in a window of 1 and 2 is an instruction to break the one
-/// rule the chunking rests on. Round 5 measured both halves of that: under the
-/// checks gate the agent declared four such findings out of scope and they came
-/// back unchanged twice, and under the marking gate's wording it modelled six
-/// out-of-window articles instead — correct work, done by the run that did not
-/// own it, on a file another run may be editing.
-///
-/// So the window filters the findings rather than the prompt explaining the
-/// contradiction away. Every article reaches a window eventually; the finding
-/// belongs to that run.
-///
-/// Matched in both directions because window and finding may be at different
-/// granularities: a window entry `3.2` is inside article `3`, and a finding
-/// about entry `3.2` is inside a window of `3`.
 /// The numbers of the entries that carry a model. Empty for a file that does
 /// not parse.
 ///
@@ -4208,6 +4190,24 @@ impl ScopeGuard {
     }
 }
 
+/// Whether a finding about `article` falls inside the window this run owns.
+///
+/// The prompt tells the agent to leave every article outside its list
+/// completely untouched, and the gate ran over the whole file, so a finding
+/// about article 3 in a window of 1 and 2 is an instruction to break the one
+/// rule the chunking rests on. Round 5 measured both halves of that: under the
+/// checks gate the agent declared four such findings out of scope and they came
+/// back unchanged twice, and under the marking gate's wording it modelled six
+/// out-of-window articles instead — correct work, done by the run that did not
+/// own it, on a file another run may be editing.
+///
+/// So the window filters the findings rather than the prompt explaining the
+/// contradiction away. Every article reaches a window eventually; the finding
+/// belongs to that run.
+///
+/// Matched in both directions because window and finding may be at different
+/// granularities: a window entry `3.2` is inside article `3`, and a finding
+/// about entry `3.2` is inside a window of `3`.
 fn in_window(window: Option<&[String]>, article: Option<&str>) -> bool {
     let (Some(window), Some(article)) = (window, article) else {
         return true;
