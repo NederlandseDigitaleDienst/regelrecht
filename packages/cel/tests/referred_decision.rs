@@ -1199,6 +1199,105 @@ fn a_decision_called_anew_has_the_stage_dates_of_the_day() {
     );
 }
 
+/// A regulation whose hook at stage BESLUIT gives the day of announcement,
+/// two days after the decision, which stage BEKENDMAKING requires (so the
+/// cell takes it from that stage, `Source::Stage`). From `voided_from` on,
+/// a second article says no such day arises: the hook still fires, but
+/// gives no date.
+fn bekendmaking_law(voided_from: &str) -> [String; 2] {
+    let version = |valid_from: &str, void: &str| {
+        format!(
+            r#"
+$id: wet_bekendmaking_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '{valid_from}'
+articles:
+  - number: '1'
+    text: Het besluit wordt twee dagen na het nemen ervan bekendgemaakt.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {{legal_character: BESCHIKKING, stage: BESLUIT, basis: 'wet_verlof_fictief#1'}}
+      execution:
+        parameters:
+          - {{name: besluit_datum, type: date}}
+        output:
+          - {{name: bekendmaking_datum, type: date}}
+        actions:
+          - output: bekendmaking_datum
+            value: {{operation: DATE_ADD, date: $besluit_datum, days: 2}}
+{void}"#
+        )
+    };
+    let void = "  - number: '2'
+    text: In afwijking van artikel 1 is er geen dag van bekendmaking.
+    machine_readable:
+      overrides:
+        - law: wet_bekendmaking_fictief
+          article: '1'
+          output: bekendmaking_datum
+          voids: true
+          legal_text_excerpt: is er geen dag van bekendmaking
+";
+    [version("2026-01-01", ""), version(voided_from, void)]
+}
+
+/// A date an earlier stage gives is that stage's to give anew when a
+/// decision is taken again from a decision value: the first decision's date
+/// is no field the new one starts from. Here the earlier stage gives no
+/// date when the decision is taken again, so the later stage, which
+/// requires it, does not run on the first decision's day of announcement.
+#[test]
+fn a_date_an_earlier_stage_gives_is_not_taken_over_when_a_decision_is_taken_again() {
+    // The leave article takes the day of the decision, so the hook on it
+    // has it in the call anew as well.
+    let dated = VERLOF.replace(
+        "          - {name: dagen, type: number}\n",
+        "          - {name: dagen, type: number}\n          - {name: besluit_datum, type: date}\n          - {name: bekendmaking_datum, type: date, required: false}\n",
+    );
+    assert_ne!(dated, VERLOF);
+    let [announced, unannounced] = bekendmaking_law("2026-03-08");
+    let service = service_of(&[PROCEDURE, &dated, HEROVERWEGING, &announced, &unannounced]);
+    let (mut cell, _dir) = cell();
+    let application = apply(&mut cell, &service, 2, "2026-03-02");
+    let granted = decide(
+        &mut cell,
+        &service,
+        VERLOF_LAW,
+        &application.id,
+        "2026-03-03",
+    )
+    .unwrap()
+    .remove(0);
+    // The hook at BESLUIT gave the day of announcement, and the period ran
+    // from it.
+    assert_eq!(granted.fields["bekendmaking_datum"], json!("2026-03-05"));
+    assert_eq!(granted.outputs["termijn_einde"], json!("2026-04-16"));
+
+    let bezwaar = object_to(
+        &mut cell,
+        &service,
+        &granted.id,
+        json!({"nieuwe_gegevens": {"dagen": 20}}),
+        "2026-03-10",
+    )
+    .unwrap();
+    // The decision value holds the first decision's day of announcement
+    // among its fields; the new decision does not start from it. Its own
+    // BESLUIT gives no date, so its BEKENDMAKING does not come about, and
+    // nothing is appended.
+    let before = cell.grams().len();
+    let e = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap_err();
+    assert!(e.to_string().contains("requires bekendmaking_datum"), "{e}");
+    assert_eq!(cell.grams().len(), before);
+
+    // As for a decision taken on an application that day.
+    let later = apply(&mut cell, &service, 2, "2026-03-11");
+    let e = decide(&mut cell, &service, VERLOF_LAW, &later.id, "2026-03-11").unwrap_err();
+    assert!(e.to_string().contains("requires bekendmaking_datum"), "{e}");
+}
+
 /// The head gives a finding for a call anew once the call happens: given
 /// while the decision does not call anew (the objection is late), no
 /// article asks it, and the decision is refused rather than the finding
