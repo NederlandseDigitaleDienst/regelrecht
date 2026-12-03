@@ -3549,6 +3549,7 @@ impl LawExecutionService {
                 lc,
                 decision.and_then(|d| d.decision_type()),
                 stage,
+                (&law.id, &article.number),
             ),
             None => Vec::new(),
         };
@@ -12593,6 +12594,184 @@ articles:
         assert_eq!(
             on("2026-06-01").outputs.get("vermeld"),
             Some(&Value::Bool(true))
+        );
+    }
+
+    /// A hook narrowed to the decision of one article (`applies_to.basis`,
+    /// schema v0.8.25) fires on that article's decision and not on another
+    /// of the same legal character.
+    #[test]
+    fn a_hook_with_a_basis_fires_on_the_decision_of_that_article_only() {
+        let deciding = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: hook_basis_deciding_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Eerste besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: een, type: boolean}]
+        actions: [{output: een, value: true}]
+  - number: '2'
+    text: Tweede besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: twee, type: boolean}]
+        actions: [{output: twee, value: true}]
+"#;
+        let hook = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: hook_basis_hook_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Bij het tweede besluit wordt iets vermeld.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {legal_character: BESCHIKKING, basis: 'hook_basis_deciding_law#2'}
+      execution:
+        output: [{name: vermeld, type: boolean}]
+        actions: [{output: vermeld, value: true}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        service.load_law(hook).unwrap();
+        let een = service
+            .evaluate_law(
+                "hook_basis_deciding_law",
+                &["een"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+            .unwrap();
+        assert!(!een.outputs.contains_key("vermeld"), "{:?}", een.outputs);
+        let twee = service
+            .evaluate_law(
+                "hook_basis_deciding_law",
+                &["twee"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+            .unwrap();
+        assert_eq!(
+            twee.outputs.get("vermeld"),
+            Some(&Value::Bool(true)),
+            "{:?}",
+            twee.outputs
+        );
+        // On a hook on a submission the loader refuses `basis`.
+        let on_submission = hook
+            .replace(
+                "legal_character: BESCHIKKING, basis",
+                "submission: AANVRAAG, basis",
+            )
+            .replace("hook_basis_hook_law", "hook_basis_on_submission");
+        let refused = LawExecutionService::new()
+            .load_law(&on_submission)
+            .unwrap_err();
+        assert!(
+            refused.to_string().contains("basis only narrows"),
+            "{refused}"
+        );
+        // Before v0.8.25 the loader refuses `basis`.
+        let early = hook
+            .replace("v0.8.25", "v0.8.24")
+            .replace("hook_basis_hook_law", "hook_basis_early");
+        let early = LawExecutionService::new()
+            .load_law(&early)
+            .unwrap_err()
+            .to_string();
+        assert!(early.contains("declare v0.8.25"), "{early}");
+    }
+
+    /// The hooks index spans the versions and keeps a hook per filter, so
+    /// two versions whose hook differs only in `applies_to.basis` are two
+    /// entries. On a date the hook fires as the version in force declares
+    /// it, and once: the other version's entry is not still declared.
+    #[test]
+    fn a_hook_whose_basis_differs_per_version_fires_once_as_its_version_declares() {
+        let deciding = r#"
+$id: hook_basis_versions_deciding_law
+regulatory_layer: WET
+publication_date: '2020-01-01'
+valid_from: '2020-01-01'
+articles:
+  - number: '1'
+    text: Eerste besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: een, type: boolean}]
+        actions: [{output: een, value: true}]
+  - number: '2'
+    text: Tweede besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: twee, type: boolean}]
+        actions: [{output: twee, value: true}]
+"#;
+        let version = |from: &str, applies_to: &str| {
+            format!(
+                r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: hook_basis_versions_hook_law
+regulatory_layer: WET
+publication_date: '{from}'
+valid_from: '{from}'
+articles:
+  - number: '1'
+    text: Bij het besluit wordt iets vermeld.
+    machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {applies_to}}}]
+      execution:
+        output: [{{name: vermeld, type: boolean}}]
+        actions: [{{output: vermeld, value: true}}]
+"#
+            )
+        };
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        service
+            .load_law(&version("2021-01-01", "{legal_character: BESCHIKKING}"))
+            .unwrap();
+        service
+            .load_law(&version(
+                "2026-01-01",
+                "{legal_character: BESCHIKKING, basis: 'hook_basis_versions_deciding_law#2'}",
+            ))
+            .unwrap();
+        let firing = |article: &str, date: &str| {
+            let ref_date = NaiveDate::parse_from_str(date, "%Y-%m-%d").ok();
+            let law = service
+                .resolver
+                .get_law_for_date("hook_basis_versions_deciding_law", ref_date)
+                .unwrap();
+            let article = law.find_article_by_number(article).unwrap();
+            service
+                .hooks_firing_on(
+                    HookPoint::PostActions,
+                    article,
+                    law,
+                    "BESLUIT",
+                    false,
+                    ref_date,
+                )
+                .len()
+        };
+        assert_eq!(firing("1", "2025-06-01"), 1);
+        assert_eq!(firing("2", "2025-06-01"), 1);
+        assert_eq!(firing("1", "2026-06-01"), 0);
+        assert_eq!(
+            firing("2", "2026-06-01"),
+            1,
+            "both versions' entries admit article 2; only the one in force fires"
         );
     }
 

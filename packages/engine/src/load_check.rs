@@ -161,6 +161,35 @@ pub(crate) fn reject_host_before_its_version(law: &ArticleBasedLaw) -> Result<()
     Ok(())
 }
 
+/// Refuse a hook narrowed to the decision of one article (`applies_to.basis`)
+/// in a document whose declared schema version does not know it yet: it
+/// arrived with v0.8.25. The schema refuses it there too; the loader repeats
+/// that for a document that reaches the engine without passing schema
+/// validation.
+pub(crate) fn reject_basis_before_its_version(law: &ArticleBasedLaw) -> Result<()> {
+    if from_version(law, (0, 8, 25)) {
+        return Ok(());
+    }
+    for (where_, section) in sections(law) {
+        let narrowed = section
+            .hooks
+            .iter()
+            .flatten()
+            .any(|hook| hook.applies_to.basis.is_some());
+        if narrowed {
+            return Err(where_.refuse(
+                Place::Article,
+                format!(
+                    "law '{}' {where_}: a hook with applies_to.basis, which schema v0.8.25 \
+                     introduced; declare v0.8.25 or later",
+                    law.id
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Refuse a FOREACH `combine` that the declared schema version does not
 /// know yet: `DISTINCT` arrived with v0.8.21. The schema refuses it there
 /// too, and the loader repeats that because a document can reach the engine
@@ -1805,6 +1834,7 @@ fn hook_applies_to(decl: &HookDeclaration, law: &ArticleBasedLaw, article: &Arti
                 && f.decision_type
                     .as_deref()
                     .is_none_or(|dt| d.decision_type() == Some(dt))
+                && crate::resolver::names_or_absent(f.basis.as_deref(), &law.id, &article.number)
         }),
         (None, Some(kind)) => {
             article
@@ -3998,6 +4028,41 @@ articles:
             "{}",
             warnings[0]
         );
+    }
+
+    /// A hook narrowed by `applies_to.basis` applies, for the coupling
+    /// check, to the decision of that article only.
+    #[test]
+    fn the_coupling_check_reads_a_hook_basis() {
+        let law = <ArticleBasedLaw as crate::article::LawLoad>::from_yaml_str(
+            r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: fictieve_basiswet
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Artikel 1.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {legal_character: BESCHIKKING, basis: 'fictieve_basiswet#3'}
+  - number: '2'
+    text: Artikel 2.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+  - number: '3'
+    text: Artikel 3.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+"#,
+        )
+        .unwrap();
+        let hook = &law.articles[0].get_hooks().unwrap()[0];
+        assert!(!hook_applies_to(hook, &law, &law.articles[1]));
+        assert!(hook_applies_to(hook, &law, &law.articles[2]));
     }
 
     /// The helpers of the coupling check: which submission a hook on a

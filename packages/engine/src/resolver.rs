@@ -754,6 +754,9 @@ impl RuleResolver {
                     (Some(_), None) if f.established_by.is_some() => {
                         Some("applies_to.established_by only narrows a hook on a submission")
                     }
+                    (None, Some(_)) if f.basis.is_some() => {
+                        Some("applies_to.basis only narrows a hook on a decision")
+                    }
                     (None, Some(_)) if f.stage.is_some() || f.decision_type.is_some() => Some(
                         "a hook on a submission takes no stage or decision_type; \
                          established_by narrows it",
@@ -1823,16 +1826,19 @@ impl RuleResolver {
         self.procedure_defaults.retain(|_, v| !v.is_empty());
     }
 
-    /// Find hooks that match a given lifecycle event.
+    /// Find hooks that match a given lifecycle event on the decision that
+    /// article `article_number` of `law_id` takes.
     ///
-    /// Returns matching (law_id, article_number, filter) entries.
-    /// Filters by stage: if the hook has a stage, it must match; if not, it defaults to "BESLUIT".
+    /// Returns matching (law_id, article_number, filter) entries, filtered by
+    /// [`hook_filter_admits`]: stage (absent means "BESLUIT"), decision type
+    /// and `basis`.
     pub(crate) fn find_hooks(
         &self,
         hook_point: HookPoint,
         legal_character: &str,
         decision_type: Option<&str>,
         stage: &str,
+        (law_id, article_number): (&str, &str),
     ) -> Vec<&HookEntry> {
         let key = (
             hook_point,
@@ -1844,7 +1850,9 @@ impl RuleResolver {
 
         entries
             .iter()
-            .filter(|entry| hook_filter_admits(&entry.filter, decision_type, stage))
+            .filter(|entry| {
+                hook_filter_admits(&entry.filter, decision_type, stage, law_id, article_number)
+            })
             .collect()
     }
 
@@ -2033,23 +2041,40 @@ impl RuleResolver {
     }
 }
 
-/// Whether a hook filter admits a decision at this stage, apart from its legal
-/// character (which the hooks index is keyed on).
+/// Whether a hook filter admits the decision that article `article_number`
+/// of `law_id` takes at this stage, apart from its legal character (which the
+/// hooks index is keyed on).
 ///
 /// An absent stage means BESLUIT (backward compatibility per RFC-008); an
-/// absent decision type admits every decision type.
+/// absent decision type admits every decision type; an absent `basis` admits
+/// the decision of every article.
 pub(crate) fn hook_filter_admits(
     filter: &HookFilter,
     decision_type: Option<&str>,
     stage: &str,
+    law_id: &str,
+    article_number: &str,
 ) -> bool {
     if filter.stage.as_deref().unwrap_or("BESLUIT") != stage {
         return false;
     }
-    match filter.decision_type.as_deref() {
+    let decision_type_admits = match filter.decision_type.as_deref() {
         Some(filter_dt) => decision_type == Some(filter_dt),
         None => true,
-    }
+    };
+    decision_type_admits && names_or_absent(filter.basis.as_deref(), law_id, article_number)
+}
+
+/// Whether `reference` (`<regulation>#<article>`) is absent or names article
+/// `article_number` of `law_id`: how `applies_to.basis` and
+/// `applies_to.established_by` narrow a hook. Public so that a runtime that
+/// reads hook filters itself narrows them by the same rule.
+#[must_use]
+pub fn names_or_absent(reference: Option<&str>, law_id: &str, article_number: &str) -> bool {
+    reference.is_none_or(|r| {
+        r.split_once('#')
+            .is_some_and(|(law, article)| law == law_id && article == article_number)
+    })
 }
 
 /// Whether a hook filter on a submission admits the submission that article
@@ -2061,10 +2086,7 @@ pub(crate) fn submission_filter_admits(
     law_id: &str,
     article_number: &str,
 ) -> bool {
-    filter.established_by.as_deref().is_none_or(|r| {
-        r.split_once('#')
-            .is_some_and(|(law, article)| law == law_id && article == article_number)
-    })
+    names_or_absent(filter.established_by.as_deref(), law_id, article_number)
 }
 
 /// Whether a `valid_from` is an internal reference rather than a date.
@@ -4514,7 +4536,13 @@ articles:
         assert_eq!(overrides.len(), 1);
         assert_eq!(overrides[0].law_id, "afwijkingswet");
 
-        let hooks = resolver.find_hooks(HookPoint::PostActions, "BESCHIKKING", None, "BESLUIT");
+        let hooks = resolver.find_hooks(
+            HookPoint::PostActions,
+            "BESCHIKKING",
+            None,
+            "BESLUIT",
+            ("x", "1"),
+        );
         assert_eq!(hooks.len(), 1);
         assert_eq!(hooks[0].law_id, "hookwet");
 
@@ -4575,7 +4603,13 @@ articles:
         assert_eq!(overrides[0].law_id, "afwijkingswet_b");
 
         // Hooks: only b survives, and it is really b.
-        let hooks = resolver.find_hooks(HookPoint::PostActions, "BESCHIKKING", None, "BESLUIT");
+        let hooks = resolver.find_hooks(
+            HookPoint::PostActions,
+            "BESCHIKKING",
+            None,
+            "BESLUIT",
+            ("x", "1"),
+        );
         assert_eq!(hooks.len(), 1);
         assert_eq!(hooks[0].law_id, "hookwet_b");
 
@@ -5094,7 +5128,13 @@ valid_from: '{valid_from}'
             );
             resolver.load_from_yaml(&law).unwrap();
         }
-        let found = resolver.find_hooks(HookPoint::PostActions, "BESCHIKKING", None, "BESLUIT");
+        let found = resolver.find_hooks(
+            HookPoint::PostActions,
+            "BESCHIKKING",
+            None,
+            "BESLUIT",
+            ("x", "1"),
+        );
         assert_eq!(found.len(), 1);
     }
 
@@ -5109,7 +5149,13 @@ valid_from: '{valid_from}'
 
         let find = |dt: Option<&str>| {
             resolver
-                .find_hooks(HookPoint::PostActions, "BESCHIKKING", dt, "BESLUIT")
+                .find_hooks(
+                    HookPoint::PostActions,
+                    "BESCHIKKING",
+                    dt,
+                    "BESLUIT",
+                    ("x", "1"),
+                )
                 .len()
         };
 
@@ -5129,7 +5175,13 @@ valid_from: '{valid_from}'
         for dt in [Some("TOEKENNING"), Some("AFWIJZING"), None] {
             assert_eq!(
                 resolver
-                    .find_hooks(HookPoint::PostActions, "BESCHIKKING", dt, "BESLUIT")
+                    .find_hooks(
+                        HookPoint::PostActions,
+                        "BESCHIKKING",
+                        dt,
+                        "BESLUIT",
+                        ("x", "1")
+                    )
                     .len(),
                 1,
                 "unfiltered hook should fire for decision_type {dt:?}"
@@ -5139,7 +5191,13 @@ valid_from: '{valid_from}'
         // Stage still filters.
         assert_eq!(
             resolver
-                .find_hooks(HookPoint::PostActions, "BESCHIKKING", None, "BEKENDMAKING")
+                .find_hooks(
+                    HookPoint::PostActions,
+                    "BESCHIKKING",
+                    None,
+                    "BEKENDMAKING",
+                    ("x", "1")
+                )
                 .len(),
             0
         );
@@ -5427,5 +5485,93 @@ articles:
             "voorbereidingswet_voorbeeld voorbereidingswet_voorbeeld:3".to_string(),
         ];
         assert_eq!(about, expected, "{whole:#?}");
+    }
+
+    fn filter(decision_type: Option<&str>, basis: Option<&str>) -> HookFilter {
+        HookFilter {
+            legal_character: Some("BESCHIKKING".to_string()),
+            decision_type: decision_type.map(str::to_string),
+            stage: None,
+            submission: None,
+            established_by: None,
+            basis: basis.map(str::to_string),
+        }
+    }
+
+    /// A hook with a `decision_type` fires only on a decision of that type;
+    /// one without fires on a decision of every type, and on one without.
+    #[test]
+    fn a_hook_filter_on_decision_type_admits_only_that_type() {
+        let on =
+            |f: &HookFilter, dt: Option<&str>| hook_filter_admits(f, dt, "BESLUIT", "wet", "1");
+        let toekenning = filter(Some("TOEKENNING"), None);
+        assert!(on(&toekenning, Some("TOEKENNING")));
+        assert!(!on(&toekenning, Some("AFWIJZING")));
+        assert!(
+            !on(&toekenning, None),
+            "a decision of no type is not a TOEKENNING"
+        );
+
+        let any = filter(None, None);
+        assert!(on(&any, Some("AFWIJZING")));
+        assert!(on(&any, None));
+    }
+
+    /// A hook with a `basis` fires only on the decision of that one article;
+    /// one without fires on the decision of every article.
+    #[test]
+    fn a_hook_filter_on_basis_admits_only_the_decision_of_that_article() {
+        let on = |f: &HookFilter, law: &str, article: &str| {
+            hook_filter_admits(f, None, "BESLUIT", law, article)
+        };
+        let on_7_11 = filter(None, Some("bezwaarwet#7:11"));
+        assert!(on(&on_7_11, "bezwaarwet", "7:11"));
+        assert!(
+            !on(&on_7_11, "bezwaarwet", "7:12"),
+            "another article of the same law"
+        );
+        assert!(
+            !on(&on_7_11, "andere_wet", "7:11"),
+            "the same number in another law"
+        );
+
+        let any = filter(None, None);
+        assert!(on(&any, "bezwaarwet", "7:12"));
+        assert!(on(&any, "andere_wet", "1"));
+    }
+
+    /// Both narrowings must hold, and the stage still decides first: a hook
+    /// without a stage fires at BESLUIT only.
+    #[test]
+    fn a_hook_filter_admits_when_type_basis_and_stage_all_hold() {
+        let both = filter(Some("TOEKENNING"), Some("wet#1"));
+        assert!(hook_filter_admits(
+            &both,
+            Some("TOEKENNING"),
+            "BESLUIT",
+            "wet",
+            "1"
+        ));
+        assert!(!hook_filter_admits(
+            &both,
+            Some("AFWIJZING"),
+            "BESLUIT",
+            "wet",
+            "1"
+        ));
+        assert!(!hook_filter_admits(
+            &both,
+            Some("TOEKENNING"),
+            "BESLUIT",
+            "wet",
+            "2"
+        ));
+        assert!(!hook_filter_admits(
+            &both,
+            Some("TOEKENNING"),
+            "BEKENDMAKING",
+            "wet",
+            "1"
+        ));
     }
 }
