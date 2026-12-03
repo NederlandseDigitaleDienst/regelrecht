@@ -2915,6 +2915,7 @@ async function handleActionSave() {
       :request="requestEnrich"
       :article-model="selectedArticle?.machine_readable"
       :load-readers="loadReaders"
+      :traject-provider="activeTraject?.enrich_provider"
       @requested="onEnrichRequested"
     />
     <SearchPopover

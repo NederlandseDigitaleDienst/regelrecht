@@ -70,6 +70,7 @@ export function pinia() {
     scope: '',
     status: 'bezig',
     role: 'owner',
+    enrich_provider: null,
     ref,
   }));
   return testingPinia({ initialState: { trajects: { trajects, loading: false, error: null } } });

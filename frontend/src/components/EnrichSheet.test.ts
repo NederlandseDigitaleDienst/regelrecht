@@ -51,6 +51,35 @@ const errorText = () =>
   inSheet('[data-testid="enrich-sheet-error"]')[0]?.getAttribute('supporting-text') ?? null;
 
 describe('EnrichSheet', () => {
+  const providerHelp = () => inSheet('[data-testid="enrich-sheet-provider-help"]')[0]?.textContent?.trim();
+
+  it('says the default is the environment model when the traject sets none', async () => {
+    await openSheet('3', vi.fn<Request>().mockResolvedValue(started));
+    expect(providerHelp()).toBe('Standaard is het model dat voor deze omgeving is ingesteld.');
+  });
+
+  it('names the traject model as the default when the traject sets one', async () => {
+    const w = mount(EnrichSheet, {
+      props: { articleNumber: '3', request: vi.fn<Request>().mockResolvedValue(started), trajectProvider: 'opencode' },
+      attachTo: document.body,
+    });
+    mounted = w;
+    (w.vm as unknown as { show: () => void }).show();
+    await flush(w);
+    expect(providerHelp()).toBe('Standaard is het model van dit traject: VLAM (DeepSeek).');
+  });
+
+  it('falls back to the environment sentence for a traject model the menu does not know', async () => {
+    const w = mount(EnrichSheet, {
+      props: { articleNumber: '3', request: vi.fn<Request>().mockResolvedValue(started), trajectProvider: 'retired' },
+      attachTo: document.body,
+    });
+    mounted = w;
+    (w.vm as unknown as { show: () => void }).show();
+    await flush(w);
+    expect(providerHelp()).toBe('Standaard is het model dat voor deze omgeving is ingesteld.');
+  });
+
   it('asks for the open article by default, with the default model', async () => {
     const request = vi.fn<Request>().mockResolvedValue(started);
     const w = await openSheet('3', request);

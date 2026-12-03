@@ -31,7 +31,7 @@ use crate::corpus_handlers::{
 use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
 use crate::traject_corpus::{ConsumersResult, TrajectCorpus};
-use crate::trajects::resolve_traject_ref;
+use crate::trajects::resolve_traject;
 
 /// Bovengrens op de gesnapshotte wet-YAML. Ruim boven elke echte wet, klein
 /// genoeg dat job_blobs geen blob-opslag wordt (zelfde motivatie als de
@@ -255,9 +255,35 @@ fn modelled_entry_numbers(yaml: &str) -> Vec<String> {
         .collect()
 }
 
+/// The provider a request in a traject runs on when it names none: the
+/// traject's own default, or the deployment's when the traject has none.
+///
+/// A traject default the pipeline no longer knows (a provider that was
+/// removed after the owner chose it) falls back to the deployment's with a
+/// warning: refusing would block every enrichment in the traject on a
+/// setting the requester may not be allowed to change.
+pub(crate) fn default_provider<'a>(
+    traject_default: Option<&'a str>,
+    deployment_default: &'a str,
+) -> &'a str {
+    match traject_default {
+        None => deployment_default,
+        Some(p) if regelrecht_pipeline::enrich::ENRICH_PROVIDERS.contains(&p) => p,
+        Some(p) => {
+            tracing::warn!(
+                provider = p,
+                fallback = deployment_default,
+                "traject default enrich provider is unknown; using the deployment default"
+            );
+            deployment_default
+        }
+    }
+}
+
 /// The provider for this request: the one asked for if the pipeline knows
-/// it, the deployment default if none was asked for. An unknown name is a
-/// 400 rather than a silent fallback, so a typo never runs on another model.
+/// it, the default (see [`default_provider`]) if none was asked for. An
+/// unknown name is a 400 rather than a silent fallback, so a typo never
+/// runs on another model.
 fn resolve_provider(requested: Option<&str>, default: &str) -> Result<String, HandlerError> {
     match requested.map(str::trim).filter(|p| !p.is_empty()) {
         None => Ok(default.to_string()),
@@ -299,11 +325,15 @@ pub async fn request_enrich(
     // Zelfde guard + resolutie als de document-upload: membership-check en
     // traject-id voor de payload/taak.
     let traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
-    let traject_id = resolve_traject_ref(pool, &traject_ref).await?;
+    let resolved = resolve_traject(pool, &traject_ref).await?;
+    let traject_id = resolved.id;
     let request = body.map(|Json(r)| r).unwrap_or_default();
     let provider = resolve_provider(
         request.provider.as_deref(),
-        &state.config.task_enrich_provider,
+        default_provider(
+            resolved.enrich_provider.as_deref(),
+            &state.config.task_enrich_provider,
+        ),
     )?;
 
     // Snapshot de wet zoals de gebruiker hem nu ziet (traject-scope),
@@ -497,14 +527,22 @@ pub async fn request_traject_harvest(
     // Zelfde guard + resolutie als de enrich-aanvraag: membership-check en
     // traject-id voor de payload/taak.
     let _traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
-    let traject_id = resolve_traject_ref(pool, &traject_ref).await?;
+    let resolved = resolve_traject(pool, &traject_ref).await?;
 
     let payload = regelrecht_pipeline::traject_harvest::TrajectHarvestPayload {
         bwb_id: bwb_id.clone(),
-        traject_id,
+        traject_id: resolved.id,
         traject_ref: traject_ref.clone(),
         law_name,
-        provider: Some(state.config.task_enrich_provider.clone()),
+        // The chained enrichment runs on the traject's model, as a request
+        // that names none would.
+        provider: Some(
+            default_provider(
+                resolved.enrich_provider.as_deref(),
+                &state.config.task_enrich_provider,
+            )
+            .to_string(),
+        ),
         requested_by: Some(account.id),
         deliver: Some("task".into()),
     };
@@ -813,6 +851,24 @@ mod tests {
             resolve_provider(Some("claude"), "opencode").unwrap(),
             "claude"
         );
+    }
+
+    #[test]
+    fn default_provider_prefers_the_traject_default_over_the_deployment() {
+        assert_eq!(default_provider(Some("opencode"), "claude"), "opencode");
+        assert_eq!(default_provider(None, "claude"), "claude");
+    }
+
+    #[test]
+    fn default_provider_ignores_a_traject_default_the_pipeline_no_longer_knows() {
+        assert_eq!(default_provider(Some("retired"), "claude"), "claude");
+    }
+
+    #[test]
+    fn a_requested_provider_wins_over_the_traject_default() {
+        let default = default_provider(Some("opencode"), "claude");
+        assert_eq!(resolve_provider(Some("claude"), default).unwrap(), "claude");
+        assert_eq!(resolve_provider(None, default).unwrap(), "opencode");
     }
 
     #[test]

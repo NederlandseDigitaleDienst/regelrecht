@@ -21,6 +21,9 @@ export interface TrajectSummary {
   scope: string;
   status: string;
   role: string;
+  /** The provider an enrichment runs on when the request names none; null
+   *  follows the environment default. */
+  enrich_provider: string | null;
   // `null` when the backend forgot `fill_ref()`; see the guard in activeTraject.
   ref: string | null;
 }
@@ -43,6 +46,8 @@ export interface UpdateTrajectRequest {
   scope?: string;
   status?: string;
   repo_path?: string;
+  /** A provider id, or '' to follow the environment default again. */
+  enrich_provider?: string;
 }
 
 // Pure predicate: the URL names a traject (`trajectRef`) but, for a user who
@@ -163,7 +168,8 @@ export const useTrajectsStore = defineStore('trajects', () => {
       body: JSON.stringify(patch),
       errorMessage: (status, body) => body || `Opslaan mislukt: ${status}`,
     });
-    // The traject list carries name and status, which this endpoint can change.
+    // The traject list carries name, status and the default enrichment
+    // provider, which this endpoint can change.
     await refreshTrajects();
   }
 

@@ -92,10 +92,10 @@ Reader + account for reads, Writer + account for changes. Membership is checked 
 
 | Method | Path | Notes |
 |--------|------|-------|
-| GET | `/api/trajects` | Trajects you are a member of |
+| GET | `/api/trajects` | Trajects you are a member of, each with its `enrich_provider` (see below) |
 | POST | `/api/trajects` | Creator becomes owner |
 | GET | `/api/trajects/{id}` | |
-| PATCH, DELETE | `/api/trajects/{id}` | Owner only |
+| PATCH, DELETE | `/api/trajects/{id}` | Owner only. A PATCH may set `enrich_provider`, the traject's default model for enrichment: one of the pipeline's providers (`opencode`, `claude`), or `""` to follow `TASK_ENRICH_PROVIDER` again. An unknown name returns 400; a PATCH without the field leaves it as it is |
 | POST | `/api/trajects/{id}/leave` | |
 | POST | `/api/trajects/{id}/members` | Owner only; adds a member or an invite |
 | PATCH, DELETE | `/api/trajects/{id}/members/{account_id}` | Owner only |
@@ -132,7 +132,7 @@ The traject-scoped view of the corpus: the global corpus with the traject's own 
 | GET, PUT, DELETE | `.../corpus/laws/{law_id}/scenarios/{filename}` | Reader / Writer (1 MiB) |
 | GET, PUT | `.../corpus/laws/{law_id}/annotations` | Reader / Writer (1 MiB) |
 | POST | `.../corpus/laws/{law_id}/promote` | Writer; copy a law from the central corpus into the traject repo |
-| POST | `.../corpus/laws/{law_id}/enrich` | Writer; request an enrichment task. An optional body `{"provider": "opencode"}` picks the provider; without it `TASK_ENRICH_PROVIDER` decides, and an unknown name returns 400. With `"articles": ["3"]` in the body only those articles are enriched; an article the regelwerk does not have, an empty list and more than 15 articles return 400. With `"recipe": "verify"` the run only checks the model of those articles against the text (see [Requests and scope](/components/pipeline#requests-and-scope)); it returns 400 without `articles` and for an article without a model, and 422 for an unknown recipe. A regelwerk has one enrichment at a time in a traject, whichever provider runs it: a second request returns 409. The request also hands the worker the articles elsewhere in the traject that read this regelwerk, when that lookup answers within five seconds (see [Readers in other laws](/components/pipeline#readers-in-other-laws)), and the proposals earlier runs wrote for entries of this regelwerk outside their request (see [Kept proposals](/components/pipeline#kept-proposals)) |
+| POST | `.../corpus/laws/{law_id}/enrich` | Writer; request an enrichment task. An optional body `{"provider": "opencode"}` picks the provider; without it the traject's `enrich_provider` decides, and without that `TASK_ENRICH_PROVIDER`. An unknown name in the body returns 400; a traject default the pipeline no longer knows is skipped with a warning in the log. With `"articles": ["3"]` in the body only those articles are enriched; an article the regelwerk does not have, an empty list and more than 15 articles return 400. With `"recipe": "verify"` the run only checks the model of those articles against the text (see [Requests and scope](/components/pipeline#requests-and-scope)); it returns 400 without `articles` and for an article without a model, and 422 for an unknown recipe. A regelwerk has one enrichment at a time in a traject, whichever provider runs it: a second request returns 409. The request also hands the worker the articles elsewhere in the traject that read this regelwerk, when that lookup answers within five seconds (see [Readers in other laws](/components/pipeline#readers-in-other-laws)), and the proposals earlier runs wrote for entries of this regelwerk outside their request (see [Kept proposals](/components/pipeline#kept-proposals)) |
 | POST | `/api/trajects/{traject_ref}/corpus/harvest` | Writer; harvest a law into the traject via a task |
 | GET | `/api/trajects/{traject_ref}/corpus/documents` | Reader |
 | POST | `.../corpus/documents/upload` | Writer; PDF or Word, converted to markdown asynchronously (25 MiB) |
@@ -219,7 +219,7 @@ From `main.rs`, `config.rs` and `packages/shared/src/telemetry.rs`.
 | `HOSTNAME` | set by the platform | Pod hostname. When it names a ZAD deployment, the proxy targets are derived from it and win over the two variables below. |
 | `PIPELINE_API_URL` | none | Pipeline-api base URL when `HOSTNAME` does not yield one (`http://<deployment>-pipelineapi:8000`) |
 | `HARVEST_ADMIN_URL` | none | Harvester-admin base URL when `HOSTNAME` does not yield one (`http://<deployment>-harvester-admin:8000`) |
-| `TASK_ENRICH_PROVIDER` | `claude` | Default LLM provider for enrichment tasks requested from a traject; a request may name another. Must be one of the pipeline's providers (`opencode`, `claude`); any other value stops startup. |
+| `TASK_ENRICH_PROVIDER` | `claude` | Default LLM provider for enrichment tasks requested from a traject; the traject's own `enrich_provider` and a request may name another, in that order of precedence. The enrichment that a harvest or a law upload in a traject chains follows the traject's default too. Must be one of the pipeline's providers (`opencode`, `claude`); any other value stops startup. |
 | `RUST_LOG` | `info` | Log filter |
 | `LOG_FORMAT` | text | `json` for one JSON object per log line |
 | `LOG_SPAN_EVENTS` | on for this service | Span-close timing lines; `none` turns them off |

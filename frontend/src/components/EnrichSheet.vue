@@ -17,7 +17,7 @@
  */
 import { computed, ref } from 'vue';
 import type { NLDDSheet } from '@nldd/design-system/sheet';
-import { ENRICH_PROVIDER_OPTIONS } from '../lib/enrichProviders';
+import { ENRICH_PROVIDER_OPTIONS, providerChoiceLabel, providerOption } from '../lib/enrichProviders';
 import { readerAction, readersOfArticle, type LawReader, type LawReaders } from '../lib/lawReaders';
 
 /** What the server said about a request that was not refused outright. */
@@ -49,8 +49,11 @@ const props = withDefaults(
     /** Looks up which articles in other laws read the regelwerk; null when
      *  that is not known. Without it the sheet says nothing about readers. */
     loadReaders?: () => Promise<LawReaders | null>;
+    /** The traject's own default provider; null when it follows the
+     *  environment. Only used to say what "Standaard" runs on. */
+    trajectProvider?: string | null;
   }>(),
-  { articleNumber: null, articleModel: undefined, loadReaders: undefined },
+  { articleNumber: null, articleModel: undefined, loadReaders: undefined, trajectProvider: null },
 );
 
 const emit = defineEmits<{
@@ -124,6 +127,14 @@ const recipeHelp = computed(() =>
     ? 'Het model dat er staat wordt naast de wettekst gelegd. Je krijgt alleen een voorstel als er iets niet klopt.'
     : 'Het model wordt opnieuw geschreven vanuit de wettekst en daarna gecontroleerd.',
 );
+/** What "Standaard" runs on. A traject default the menu does not know is
+ *  ignored by the server too, so it falls back to the environment here. */
+const defaultProviderHelp = computed(() => {
+  const option = providerOption(props.trajectProvider);
+  return option
+    ? `Standaard is het model van dit traject: ${providerChoiceLabel(option)}.`
+    : 'Standaard is het model dat voor deze omgeving is ingesteld.';
+});
 const reachHelp = computed(() =>
   reach.value === 'article'
     ? 'Alleen dit artikel krijgt een voorstel. De rest van het regelwerk blijft zoals het is.'
@@ -287,13 +298,11 @@ defineExpose({ show });
                     v-for="option in ENRICH_PROVIDER_OPTIONS"
                     :key="option.id"
                     :value="option.id"
-                    :label="option.model ? `${option.label} (${option.model})` : option.label"
+                    :label="providerChoiceLabel(option)"
                     :checked="provider === option.id || undefined"
                   ></nldd-radio-button-field>
                 </nldd-radio-button-group>
-                <nldd-form-field-help-text>
-                  Standaard is het model dat voor deze omgeving is ingesteld.
-                </nldd-form-field-help-text>
+                <nldd-form-field-help-text data-testid="enrich-sheet-provider-help">{{ defaultProviderHelp }}</nldd-form-field-help-text>
               </nldd-form-field>
 
               <nldd-inline-dialog
