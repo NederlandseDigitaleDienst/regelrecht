@@ -277,6 +277,58 @@ fn a_stage_of_the_application_that_requires_more_than_a_date_is_a_setup_error() 
     assert!(cell.grams().is_empty());
 }
 
+/// [`GENERAL_LAW`] with a stage BEKENDMAKING that requires `later`, the
+/// stage BESLUIT requiring `earlier` and a hook on BESLUIT that gives
+/// `given`.
+fn announced(earlier: &str, later: &str, given: &str) -> String {
+    GENERAL_LAW
+        .replace(
+            "requires: [{name: besluit_datum, type: date}]",
+            &format!("requires: [{{name: {earlier}, type: date}}]"),
+        )
+        .replace(
+            "      - name: BEKENDMAKING\n",
+            &format!("      - name: BEKENDMAKING\n        requires: [{{name: {later}, type: date}}]\n"),
+        )
+        .replace(
+            "          - {name: motivering_vereist, type: boolean}\n        actions:\n          - {output: motivering_vereist, value: true}",
+            &format!(
+                "          - {{name: {given}, type: date}}\n        actions:\n          - {{output: {given}, value: '2026-10-20'}}"
+            ),
+        )
+}
+
+#[test]
+fn a_later_stage_takes_a_date_an_earlier_stages_hook_gives() {
+    let general = announced("besluit_datum", "bekendmaking_datum", "bekendmaking_datum");
+    let service = service_of(&[&general, SPECIAL_LAW]);
+    let shape = decision::derive(&service, LAW, "1", day()).unwrap();
+    let source = |name: &str| {
+        shape
+            .inputs
+            .iter()
+            .find(|i| i.field.name == name)
+            .map(|i| &i.source)
+    };
+    assert_eq!(source("besluit_datum"), Some(&Source::Cell));
+    assert_eq!(source("bekendmaking_datum"), Some(&Source::Stage));
+}
+
+#[test]
+fn two_stages_that_require_one_date_name_a_hook_gives_is_a_setup_error() {
+    let general = announced("x", "x", "x");
+    let service = service_of(&[&general, SPECIAL_LAW]);
+    let e = decision::derive(&service, LAW, "1", day()).unwrap_err();
+    assert!(
+        matches!(&e, Error::Setup(m)
+            if m.contains("'x'")
+                && m.contains("beschikking stage BESLUIT")
+                && m.contains("beschikking stage BEKENDMAKING")
+                && m.contains("two different dates")),
+        "{e}"
+    );
+}
+
 /// The application holds the parameters its item lists, and the hooks on
 /// it; a parameter of the article it does not list is no field of it, and
 /// the decision asks it of the deciding authority (RFC-045 §5).
