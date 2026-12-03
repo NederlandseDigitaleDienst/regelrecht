@@ -90,9 +90,11 @@ pub(super) async fn backoffice_outcomes(
 
 /// The tables of the UI spec beside a submission of the executor
 /// ([`crate::table`]), for every employee: each row with the records it
-/// comes from, of the executor or of another cell. Of a record of another
-/// cell the table names the cell, the fact and the day, not what else the
-/// record holds.
+/// comes from, of the executor or of another cell that reached it. A record
+/// the executor has not seen is in no row and no source, as in the rest of
+/// the back office ([`crate::service::Service::seen_by_executor`]). Of a
+/// record of another cell the table names the cell, the fact and the day,
+/// not what else the record holds.
 pub(super) async fn backoffice_tables(
     State(state): State<AppState>,
     Path(id): Path<String>,

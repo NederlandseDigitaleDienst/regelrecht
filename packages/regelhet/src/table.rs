@@ -3,11 +3,11 @@
 //!
 //! The rows are records: an array of records the submission holds (a field,
 //! or an output), an array its article gives on the records as they are now,
-//! or every record of a fact in the chronicles. The columns are the keys the
-//! UI spec names. Per row the table says where it comes from: the record that
-//! holds it (the submission, or the executogram of the fact), and for each
-//! fact the UI spec names under `provenance` the last record of it, in any
-//! cell's chronicle, whose fields equal the row on the keys of `match`; with
+//! or every record of a fact the executor has seen. The columns are the keys
+//! the UI spec names. Per row the table says where it comes from: the record
+//! that holds it (the submission, or the executogram of the fact), and for
+//! each fact the UI spec names under `provenance` the last record of it that
+//! the executor has seen, whose fields equal the row on the keys of `match`; with
 //! no `match`, on every key the row and the record share whose value is no
 //! list or record. That is how a screen shows, beside a number the
 //! submission holds, the record of another cell it was taken from, and on
@@ -17,7 +17,16 @@
 //! Rows from a fact are the records of that fact that belong to the
 //! submission: those whose fields equal, on the keys they share, a row of a
 //! list of records the submission holds, or else a field of the submission
-//! itself. A fact that shares no key with the submission gives every record.
+//! itself. A fact that shares no key with the submission gives every record
+//! of it the executor has seen.
+//!
+//! What the executor has seen is the back office's one rule of visibility
+//! ([`crate::service::Service::seen_by_executor`]): the records of its own
+//! chronicle, and those of another cell that reached it. A record another
+//! cell made and never sent stays out of every row and every source, also
+//! when its fact is the table's.
+
+use std::collections::BTreeSet;
 
 use regelrecht_cel::chronicle::{EXECUTOGRAM, Gram};
 use regelrecht_poc_chronolexografie::ui_spec::Tabel;
@@ -172,19 +181,19 @@ fn belongs(gram: &Gram, submission: &Gram) -> Option<bool> {
 }
 
 /// Where `row` comes from besides the record that holds it: per fact of
-/// `provenance`, the last record in `chronicles` whose fields equal the row
-/// on the keys of `match`, or on the keys they share when it names none.
+/// `provenance`, the last record in `grams` whose fields equal the row on
+/// the keys of `match`, or on the keys they share when it names none.
 fn provenance(
     spec: &Tabel,
     row: &Map<String, Value>,
-    chronicles: &[Vec<Gram>],
+    grams: &[&Gram],
 ) -> (Vec<Source>, Vec<String>) {
     let mut found = Vec::new();
     let mut unmatched = Vec::new();
     for h in &spec.herkomst {
-        let last = chronicles
+        let last = grams
             .iter()
-            .flatten()
+            .copied()
             .filter(|g| fact_of(g).as_deref() == Some(h.fact.as_str()))
             .filter(|g| {
                 let keys = if h.on.is_empty() {
@@ -203,20 +212,33 @@ fn provenance(
     (found, unmatched)
 }
 
-/// The table `spec` beside the submission `submission`, on `chronicles` (every
-/// cell's records), with `outcomes` what its article gives on them (for rows
-/// from an `outcome`).
-pub fn table(spec: &Tabel, submission: &Gram, outcomes: &Value, chronicles: &[Vec<Gram>]) -> Table {
+/// The table `spec` beside the submission `submission`, on the records of
+/// `chronicles` (every cell's) whose id is in `seen`, what the executor has
+/// seen ([`crate::service::Service::seen_by_executor`]), with `outcomes`
+/// what its article gives on them (for rows from an `outcome`). Rows from a
+/// fact and the records of `provenance` come only from those.
+pub fn table(
+    spec: &Tabel,
+    submission: &Gram,
+    outcomes: &Value,
+    chronicles: &[Vec<Gram>],
+    seen: &BTreeSet<String>,
+) -> Table {
+    let grams: Vec<&Gram> = chronicles
+        .iter()
+        .flatten()
+        .filter(|g| seen.contains(&g.id))
+        .collect();
     let mut rows = Vec::new();
     let mut empty = None;
     if let Some(fact) = &spec.feit {
-        for g in chronicles.iter().flatten() {
+        for &g in &grams {
             if fact_of(g).as_deref() != Some(fact.as_str()) || belongs(g, submission) == Some(false)
             {
                 continue;
             }
             let fields: Map<String, Value> = g.fields.clone().into_iter().collect();
-            let (mut sources, unmatched) = provenance(spec, &fields, chronicles);
+            let (mut sources, unmatched) = provenance(spec, &fields, &grams);
             sources.insert(0, source(g, fact.clone()));
             rows.push(Row {
                 values: values(spec, &fields),
@@ -233,7 +255,7 @@ pub fn table(spec: &Tabel, submission: &Gram, outcomes: &Value, chronicles: &[Ve
         match array {
             Some(a) if a.is_array() => {
                 for row in records(a) {
-                    let (mut sources, unmatched) = provenance(spec, row, chronicles);
+                    let (mut sources, unmatched) = provenance(spec, row, &grams);
                     sources.insert(0, source(submission, held_by.clone()));
                     rows.push(Row {
                         values: values(spec, row),
@@ -273,9 +295,15 @@ pub fn table(spec: &Tabel, submission: &Gram, outcomes: &Value, chronicles: &[Ve
 mod tests {
     use super::*;
     use chrono::NaiveDate;
+    use regelrecht_cel::chronicle::Received;
     use regelrecht_poc_chronolexografie::ui_spec::{TableColumn, TableProvenance};
     use serde_json::json;
     use std::collections::BTreeMap;
+
+    /// Every record of `chronicles`, as if the executor had seen them all.
+    fn every(chronicles: &[Vec<Gram>]) -> BTreeSet<String> {
+        chronicles.iter().flatten().map(|g| g.id.clone()).collect()
+    }
 
     fn gram(
         id: &str,
@@ -361,7 +389,13 @@ mod tests {
                 telling("t2", "Noord", "2026-02-02"),
             ],
         ];
-        let t = table(&spec(), &aanvraag, &Value::Null, &chronicles);
+        let t = table(
+            &spec(),
+            &aanvraag,
+            &Value::Null,
+            &chronicles,
+            &every(&chronicles),
+        );
         assert_eq!(t.rows.len(), 2);
         assert_eq!(
             t.rows[0].values,
@@ -385,7 +419,7 @@ mod tests {
     }
 
     #[test]
-    fn rows_from_a_fact_are_its_records() {
+    fn rows_from_a_fact_leave_out_what_the_executor_has_not_seen() {
         let mut s = spec();
         s.veld = None;
         s.feit = Some("telling#3#telling_ontvangen".into());
@@ -408,10 +442,101 @@ mod tests {
             "2026-01-02",
             json!({"wijk": "Oost", "aantal": 4}),
         )]];
-        let t = table(&s, &aanvraag, &Value::Null, &chronicles);
-        assert_eq!(t.rows.len(), 1);
+        // The bureau recorded the count but never sent it: the executor has
+        // only its own submission.
+        let seen = BTreeSet::from(["a1".to_string()]);
+        let t = table(&s, &aanvraag, &Value::Null, &chronicles, &seen);
+        assert!(
+            t.rows.is_empty(),
+            "a record that never reached the executor"
+        );
+    }
+
+    #[test]
+    fn a_record_the_executor_received_is_a_row_and_one_it_did_not_is_not() {
+        let mut s = spec();
+        s.veld = None;
+        s.feit = Some("telling#3#telling_ontvangen".into());
+        let aanvraag = gram(
+            "a1",
+            "AANVRAAG",
+            "regeling#2",
+            None,
+            "gemeente",
+            "2026-03-06",
+            json!({}),
+        );
+        // What the executor recorded on receiving t1 from the bureau.
+        let mut ontvangst = gram(
+            "o1",
+            EXECUTOGRAM,
+            "regeling#4",
+            Some("telling_verwerkt"),
+            "gemeente",
+            "2026-01-03",
+            json!({}),
+        );
+        ontvangst.received = Some(Received {
+            from: "bureau".into(),
+            id: "t1".into(),
+        });
+        let telling = |id: &str, wijk: &str, on: &str| {
+            gram(
+                id,
+                EXECUTOGRAM,
+                "telling#3",
+                Some("telling_ontvangen"),
+                "bureau",
+                on,
+                json!({"wijk": wijk, "aantal": 4}),
+            )
+        };
+        let chronicles = vec![
+            vec![aanvraag.clone(), ontvangst],
+            vec![
+                telling("t1", "Oost", "2026-01-02"),
+                telling("t2", "Oost", "2026-01-05"),
+            ],
+        ];
+        // What `seen_by_executor` gives: its own records and the one it received.
+        let seen = BTreeSet::from(["a1".into(), "o1".into(), "t1".into()]);
+        let t = table(&s, &aanvraag, &Value::Null, &chronicles, &seen);
+        assert_eq!(t.rows.len(), 1, "only the received count");
+        assert_eq!(t.rows[0].sources[0].record, "t1");
         assert_eq!(t.rows[0].sources[0].cell, "bureau");
-        assert_eq!(t.rows[0].values["aantal"], json!(4));
+        // The provenance keeps to it too: the later, unreceived t2 for the
+        // same district is not the record the row is taken from.
+        assert_eq!(t.rows[0].sources[1].record, "t1");
+    }
+
+    #[test]
+    fn provenance_names_no_record_the_executor_has_not_seen() {
+        let aanvraag = gram(
+            "a1",
+            "AANVRAAG",
+            "regeling#2",
+            None,
+            "gemeente",
+            "2026-03-06",
+            json!({"plaatsen": [{"wijk": "Noord", "aantal": 3}]}),
+        );
+        let telling = gram(
+            "t1",
+            EXECUTOGRAM,
+            "telling#3",
+            Some("telling_ontvangen"),
+            "bureau",
+            "2026-01-02",
+            json!({"wijk": "Noord"}),
+        );
+        let chronicles = vec![vec![aanvraag.clone()], vec![telling]];
+        let seen = BTreeSet::from(["a1".to_string()]);
+        let t = table(&spec(), &aanvraag, &Value::Null, &chronicles, &seen);
+        assert_eq!(t.rows[0].sources.len(), 1, "only the submission");
+        assert_eq!(
+            t.rows[0].unmatched,
+            vec!["telling#3#telling_ontvangen".to_string()]
+        );
     }
 
     #[test]
@@ -440,7 +565,8 @@ mod tests {
             &s,
             &aanvraag,
             &Value::Null,
-            &[vec![aanvraag.clone()], vec![telling]],
+            &[vec![aanvraag.clone()], vec![telling.clone()]],
+            &every(&[vec![aanvraag.clone()], vec![telling]]),
         );
         assert_eq!(t.rows[0].sources.len(), 2);
         assert!(t.rows[0].unmatched.is_empty());
@@ -477,6 +603,7 @@ mod tests {
             &aanvraag,
             &Value::Null,
             &[vec![telling("t1", "Noord"), telling("t2", "Zuid")]],
+            &every(&[vec![telling("t1", "Noord"), telling("t2", "Zuid")]]),
         );
         assert_eq!(t.rows.len(), 1, "only Noord belongs to the submission");
         assert_eq!(t.rows[0].values["wijk"], json!("Noord"));
@@ -495,7 +622,8 @@ mod tests {
                 &s,
                 &los,
                 &Value::Null,
-                &[vec![telling("t1", "Noord"), telling("t2", "Zuid")]]
+                &[vec![telling("t1", "Noord"), telling("t2", "Zuid")]],
+                &every(&[vec![telling("t1", "Noord"), telling("t2", "Zuid")]]),
             )
             .rows
             .len(),
@@ -514,7 +642,7 @@ mod tests {
             "2026-03-06",
             json!({}),
         );
-        let t = table(&spec(), &aanvraag, &Value::Null, &[]);
+        let t = table(&spec(), &aanvraag, &Value::Null, &[], &BTreeSet::new());
         assert!(t.rows.is_empty());
         assert!(t.empty.is_some());
     }

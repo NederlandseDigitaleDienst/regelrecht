@@ -461,6 +461,15 @@ impl Service {
         &self.corpus.casus.cel
     }
 
+    /// Where the executor's chronicle stands in a read: its place among the
+    /// cells.
+    fn executor_position(&self) -> Result<usize, ServiceError> {
+        self.cells
+            .iter()
+            .position(|c| c == self.executor())
+            .ok_or_else(|| ServiceError::Internal("the executor is no cell of the case".into()))
+    }
+
     /// The name a screen shows for the executor.
     pub fn executor_name(&self) -> &str {
         self.corpus.cel_naam(self.executor())
