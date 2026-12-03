@@ -1757,10 +1757,10 @@ fn past(filter: &HookFilter, id: &str, a: &Article) -> bool {
                     .decision_type
                     .as_deref()
                     .is_none_or(|t| p.decision_type() == Some(t))
-                && filter
-                    .basis
-                    .as_deref()
-                    .is_none_or(|b| b == format!("{id}#{}", a.number))
+                && filter.basis.as_deref().is_none_or(|b| {
+                    b.split_once('#')
+                        .is_some_and(|(wet, nummer)| wet == id && nummer == a.number)
+                })
         });
         let indiening = filter.submission.as_deref().is_some_and(|k| {
             p.submission_kind() == Some(k)
