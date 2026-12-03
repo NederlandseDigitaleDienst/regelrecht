@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue';
-import { ENRICH_PROVIDER_OPTIONS } from '../lib/enrichProviders';
 
 // De lege staat van de Machine- en YAML-panes, op één plek.
 //
@@ -32,8 +31,6 @@ const props = withDefaults(defineProps<{
   /** Doel van die route; leeg laten zolang de gebruiker niet is ingelogd, dan
    *  gaat de klik door de login-popover in plaats van door de href. */
   createHref?: string;
-  /** Melding van de laatste mislukte verrijk-aanvraag. */
-  enrichError?: string;
   /** Wat er nog ontbreekt voordat verrijken hier kan: '' (niets, het gebeurt
    *  hier), 'login' of 'traject'. Stuurt de uitleg boven de knoppen en de vorm
    *  van het knoplabel. */
@@ -46,14 +43,13 @@ const props = withDefaults(defineProps<{
   canWriteHere: false,
   canCreate: false,
   createHref: undefined,
-  enrichError: '',
   needs: '',
 });
 
 const emit = defineEmits<{
-  /** `provider` is set only when the user picked one from the menu; without
-   *  it the deployment's default runs. */
-  enrich: [button: EventTarget | null, provider?: string];
+  /** Verrijken aanvragen. Payload is het knopelement, zodat de ouder de
+   *  login-popover eraan kan ankeren waar de klik eerst daarheen moet. */
+  enrich: [button: EventTarget | null];
   /** Machine-versie hier ter plekke aanmaken. */
   write: [];
   /** Naar de editor om hem daar aan te maken. Payload is het knopelement, zodat
@@ -70,17 +66,17 @@ const onLoginTriggerPointerdown = inject('onLoginTriggerPointerdown', () => {});
 // hij je ergens heen. Dat verschil zit in de tekst en in de vorm van het label:
 // gebiedende wijs waar het nu gebeurt, heel werkwoord waar je heen gaat.
 //
-// Het label noemt de wet en niet het artikel, want dat is wat de actie doet: de
-// aanvraag kent alleen een wet en levert een voorstel per gewijzigd artikel op.
-// Wie bij artikel 5 op deze knop drukte, kreeg taken terug voor artikel 3, 7 en
-// 12 zonder dat de knop dat ergens had gezegd.
+// Waar het hier gebeurt, opent de knop het venster waarin je kiest wat je
+// verrijkt: dit artikel of het hele regelwerk. Het label noemt daarom geen van
+// beide. Toen de knop zelf de aanvraag deed en "dit artikel" suggereerde, kreeg
+// wie bij artikel 5 klikte taken terug voor artikel 3, 7 en 12.
 const actsHere = computed(() => !props.needs);
-const enrichLabel = computed(() => (actsHere.value ? 'Verrijk dit regelwerk' : 'Dit regelwerk verrijken'));
+const enrichLabel = computed(() => (actsHere.value ? 'Verrijken' : 'Dit regelwerk verrijken'));
 const IN_EEN_TRAJECT = 'Een voorstel komt in een traject te staan, want daar leg je wijzigingen vast.';
 const emptyText = computed(() => {
   if (props.needs === 'login') return `${IN_EEN_TRAJECT} Log in en kies een traject om dit artikel daar te openen.`;
   if (props.needs === 'traject') return `${IN_EEN_TRAJECT} Kies een traject om dit artikel daar te openen.`;
-  return 'Genereren verrijkt alle artikelen van deze versie en levert een voorstel per artikel op in dit traject.';
+  return 'Laat een voorstel maken voor dit artikel of voor het hele regelwerk. Het voorstel komt in dit traject te staan.';
 });
 </script>
 
@@ -125,39 +121,13 @@ const emptyText = computed(() => {
     v-else
     data-testid="no-machine-readable"
     text="Geen machine-leesbare gegevens voor dit artikel"
-    :variant="enrichError ? 'alert' : undefined"
-    :supporting-text="enrichError || (canEnrich ? emptyText : undefined)"
+    :supporting-text="canEnrich ? emptyText : undefined"
   >
-    <!-- Where the enrichment runs here, the chevron offers a choice of model
-         as an advanced option; the button itself runs the default. Where it
-         routes to login or a traject first there is nothing to choose yet. -->
-    <!-- nldd-lint-disable-next-line action-goes-on-button -- the action is a split button, which carries the slot itself; there is no nldd-button to put it on -->
-    <nldd-split-button
-      v-if="canEnrich && actsHere"
-      slot="actions"
-      appearance="secondary"
-      size="md"
-      icon="ai"
-      width="full"
-      data-testid="enrich-btn"
-      :text="enrichLabel"
-      @action-click="emit('enrich', $event.currentTarget)"
-    >
-      <nldd-menu slot="popup">
-        <nldd-menu-group text="Verrijk met">
-          <nldd-menu-item
-            v-for="option in ENRICH_PROVIDER_OPTIONS"
-            :key="option.id"
-            :text="option.label"
-            :details="option.model"
-            :data-testid="`enrich-with-${option.id}`"
-            @select="emit('enrich', null, option.id)"
-          ></nldd-menu-item>
-        </nldd-menu-group>
-      </nldd-menu>
-    </nldd-split-button>
+    <!-- Where the enrichment runs here the button opens the sheet that asks
+         what to enrich and with which model; where it routes to login or a
+         traject first there is nothing to choose yet. -->
     <nldd-button
-      v-else-if="canEnrich"
+      v-if="canEnrich"
       slot="actions"
       appearance="secondary"
       size="md"

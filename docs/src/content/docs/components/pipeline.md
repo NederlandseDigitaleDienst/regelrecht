@@ -267,6 +267,36 @@ that did not finish the law as one window of a walk and queues the next one
 for the whole law, and it marks the law `enriched` when a run reports the walk
 finished. A request for articles is neither.
 
+A request for articles gets the binding gate as soon as it has written,
+wherever the walk over the law stands. The gate asks two things. Inside the
+requested articles a reference to nothing is a defect once the walk has
+finished and a possible forward reference before that, as it is for a window.
+Outside them the request changes nothing, but it can break what is there: it
+renames an output, and an article it never opened now reads a name that no
+longer exists. Such a reference is put to the agent with the instruction to
+repair it in the requested articles, and the job fails when it is still
+broken afterwards. A reference outside the request that was already dangling
+before the run is left alone. Someone who asks for article 3 gets a proposal
+for article 3, and the rest of the law still runs.
+
+The closing pass follows a request only on a law whose walk has finished, and
+then connects inside the requested articles alone. A request from the editor
+never meets that condition: the task flow keeps no cursor, so such a run does
+not know whether the law was walked. A new input of a requested article is
+therefore not connected to an output elsewhere in the law by the run itself.
+
+A request for an article that already has a model rewrites that model, and the
+rewrite counts as the output of the run. A window of the walk gets no such
+credit: there the run has to add a model, record a gap or report what it
+reviewed, because the cursor moves on the strength of it.
+
+In the editor a member of a traject chooses between the open article and the
+whole regelwerk when asking for an enrichment. The editor API checks that the
+regelwerk has each article and takes at most 15 in one request. Nothing in
+the editor API checks which version the workers run, so the rule above holds
+here too: the workers get the version that reads a request's scope before the
+editor API that sends one.
+
 A run with a window is held to it: a window of the walk, a request for
 articles, and each slice of a window that `ENRICH_WINDOW_CONCURRENCY` splits.
 After the translation pass and after every feedback round, the worker compares

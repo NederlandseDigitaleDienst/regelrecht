@@ -457,6 +457,22 @@ describe('TasksListPane', () => {
     expect(sheetShown).toBe(false);
   });
 
+  it('retries a failed request for an article as that request, not as the whole regelwerk', async () => {
+    const wrapper = await mountPane([
+      { ...FAILED_TASK, payload: { ...FAILED_TASK.payload, provider: 'opencode', articles: ['3'] } },
+    ]);
+    await mainSegment(wrapper).trigger('click');
+    await wrapper.vm.$nextTick();
+    const retry = found([...sheet().querySelectorAll('nldd-button')].find((b) => b.getAttribute('text') === 'Probeer opnieuw'));
+    retry.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/api/trajects/traject-abcd1234/corpus/laws/test_wet/enrich',
+      expect.objectContaining({ body: JSON.stringify({ provider: 'opencode', articles: ['3'] }) }),
+    );
+  });
+
   it('dismisses from the details sheet', async () => {
     const wrapper = await mountPane([FAILED_TASK]);
     await mainSegment(wrapper).trigger('click');

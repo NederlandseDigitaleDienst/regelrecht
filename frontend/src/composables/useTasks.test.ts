@@ -109,6 +109,15 @@ describe('useTasks', () => {
     expect(JSON.parse(init?.body as string)).toEqual({ provider: 'opencode' });
   });
 
+  it('requestEnrich sends the articles it is given, without a provider', async () => {
+    apiFetch.mockResolvedValueOnce({ status: 202 });
+    const { useTasks } = await import('./useTasks');
+    const { requestEnrich } = useTasks();
+    await requestEnrich('traject-abcd1234', 'test_wet', undefined, ['3']);
+    const init = apiFetch.mock.calls.find(([url]) => String(url).endsWith('/enrich'))?.[1];
+    expect(JSON.parse(init?.body as string)).toEqual({ articles: ['3'] });
+  });
+
   it('useTaskActions triggert geen fetch bij aanroep (geen poll voor niet-badge/sheet-callers)', async () => {
     const { useTaskActions } = await import('./useTasks');
     const actions = useTaskActions();

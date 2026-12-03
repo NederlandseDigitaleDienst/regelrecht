@@ -71,9 +71,6 @@ const props = withDefaults(defineProps<{
   /** An enrichment for this law is already pending or processing. The empty
    *  state then reports that instead of offering the buttons again. */
   enriching?: boolean;
-  /** Message from the most recent failed enrich request, shown in place of
-   *  the supporting text. */
-  enrichError?: string;
   /** Er staat een openstaande review-taak klaar voor deze wet. */
   reviewReady?: boolean;
   reviewArticle?: string;
@@ -101,7 +98,6 @@ const props = withDefaults(defineProps<{
   canEnrich: false,
   needs: '',
   enriching: false,
-  enrichError: '',
   reviewReady: false,
   reviewArticle: '',
   createHref: undefined,
@@ -132,7 +128,7 @@ const emit = defineEmits<{
   'open-edit': [payload: OpenEditPayload];
   'init-mr': [];
   /** Ask for a generated proposal instead of writing one by hand. */
-  'enrich': [trigger: EventTarget | null, provider?: string];
+  'enrich': [trigger: EventTarget | null];
   /** Open the task list filtered to this law, while a run is pending. */
   'view-tasks': [];
   /** Open review-modus voor de klaarstaande taak. */
@@ -404,8 +400,7 @@ function addOutput() {
     :can-write-here="editable"
     :can-create="canCreate"
     :create-href="createHref"
-    :enrich-error="enrichError"
-    @enrich="(trigger: EventTarget | null, provider?: string) => emit('enrich', trigger, provider)"
+    @enrich="emit('enrich', $event)"
     @write="emit('init-mr')"
     @create="emit('create-mr', $event)"
     @view-tasks="emit('view-tasks')"

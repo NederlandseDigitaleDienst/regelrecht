@@ -73,7 +73,7 @@ The editor is a side-by-side split view with one pane per view. Each pane has a 
 | *YAML* | The raw YAML in a code editor. A parse error shows under it; what happens when the engine refuses the YAML is under [Errors](#errors). |
 | *Notities* | All notes on the article, and the drafts that have not been saved yet. |
 
-A law without a `machine_readable` section shows an empty state in *Machine* and *YAML*, with the option to request enrichment or start writing by hand.
+A law without a `machine_readable` section shows an empty state in *Machine* and *YAML*, with the option to request enrichment or start writing by hand. *Verrijken* opens a sheet (`EnrichSheet.vue`) that asks what to enrich, the open article or the whole regelwerk, and with which language model; the menu of a pane that already has a model opens the same sheet under *Opnieuw verrijken*. The sheet sends the request and reports a refusal in place, such as an enrichment of the regelwerk that is already running. The library opens the same sheet from its *Machine* and *YAML* panes inside a traject. *Probeer opnieuw* on a failed enrichment in the task list asks for the same thing again: the failure task carries the provider and the articles of the request that failed.
 
 The rulework on screen and the unsaved edits to it live in `src/composables/useOpenLaw.ts`, which also loads and saves it. The panes edit the article in three forms: its text, its `machine_readable` as a structure, and the same section as YAML. The module keeps those in step and resets them from the saved article whenever the article, rulework or traject changes. The action sheet edits a copy of the action, which joins the article only when the sheet saves.
 
@@ -179,6 +179,7 @@ Besides the views in `src/` (`AppShell.vue`, `LibraryView.vue`, `EditorView.vue`
 |-----------|---------|
 | `ArticleText.vue` / `ArticleTextEditor.vue` | Render and edit article text |
 | `MachineReadable.vue` / `MachineEmptyState.vue` | Machine-readable view, and the empty state with enrichment |
+| `EnrichSheet.vue` | The sheet that asks what to enrich and with which model, and sends the request |
 | `EditSheet.vue` / `ActionSheet.vue` / `OperationSettings.vue` | Editing definitions, actions and operations |
 | `ScenarioScreen.vue` / `ScenarioForm.vue` / `ScenarioResult.vue` | A scenario tab: the scenario list, the form of one scenario, and its result |
 | `ScenarioStatusPane.vue` | The read-only *Scenario's* pane, also shown in the sheet behind the scenario status in the *Machine* toolbar |

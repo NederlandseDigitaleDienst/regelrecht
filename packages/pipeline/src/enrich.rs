@@ -3070,8 +3070,7 @@ async fn run_feedback_rounds(
     config: &EnrichConfig,
     runner: &dyn LlmRunner,
 ) -> Result<GateFeedback> {
-    let window = guard.map(ScopeGuard::window);
-    let reading = evaluate_gate(gate, yaml_abs, corpus_root, window).await?;
+    let reading = read_gate(gate, yaml_abs, corpus_root, guard).await?;
     let mut findings = reading.answerable;
     if !reading.outside_corpus.is_empty() {
         tracing::info!(
@@ -3135,7 +3134,7 @@ async fn run_feedback_rounds(
             guard.enforce(yaml_abs, gate.label()).await?;
         }
 
-        let reading = evaluate_gate(gate, yaml_abs, corpus_root, window).await?;
+        let reading = read_gate(gate, yaml_abs, corpus_root, guard).await?;
         findings = reading.answerable;
         progress.outside_corpus = reading.outside_corpus;
         let findings_after = findings.len();
@@ -3357,6 +3356,9 @@ async fn run_closing_reconcile(
     yaml_abs: &Path,
     corpus_root: &Path,
     payload: &EnrichPayload,
+    // The articles a request for articles named, with the law to hold the
+    // rest to. `None` after a walk, when the pass is about the whole law.
+    scope: Option<&ScopeGuard>,
     config: &EnrichConfig,
     runner: &dyn LlmRunner,
 ) -> Result<Vec<GateFeedback>> {
@@ -3365,7 +3367,11 @@ async fn run_closing_reconcile(
         tracing::warn!(law = %yaml_abs.display(), "closing pass skipped: the file is not YAML");
         return Ok(Vec::new());
     };
-    let plan = crate::enrich_v2::reconcile::plan(&doc);
+    let mut plan = crate::enrich_v2::reconcile::plan(&doc);
+    // A link is written into the entry that reads the value, so that entry
+    // decides whether the link is this run's to write.
+    plan.links
+        .retain(|link| scope.is_none_or(|guard| guard.scope.allows(&link.consumer)));
 
     if !plan.links.is_empty() {
         let (after_text, written) = crate::enrich_v2::reconcile::apply(&before_text, &plan.links);
@@ -3407,9 +3413,7 @@ async fn run_closing_reconcile(
         yaml_abs,
         corpus_root,
         payload,
-        // The closing pass runs once the last window has been walked, so it is
-        // about the whole law by construction.
-        None,
+        scope,
         config,
         runner,
     )
@@ -3627,6 +3631,103 @@ struct GateReading {
 ///
 /// `None` for an error about the document as a whole, which stays in every
 /// window: a missing `$schema` is nobody's article and everybody's problem.
+/// The numbers of the entries that carry a `machine_readable`. Empty for a
+/// file that does not parse.
+fn modelled_entries(raw: &str) -> HashSet<String> {
+    let Ok(doc) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(raw) else {
+        return HashSet::new();
+    };
+    doc.get("articles")
+        .and_then(serde_yaml_ng::Value::as_sequence)
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry.get("machine_readable").is_some())
+        .filter_map(|entry| entry.get("number")?.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// A finding of the binding check as the line the agent and the record get.
+fn binding_line(finding: &crate::enrich_v2::checks::Finding) -> String {
+    match &finding.article {
+        Some(number) => format!("[{}] art. {number}: {}", finding.check, finding.detail),
+        None => format!("[{}] {}", finding.check, finding.detail),
+    }
+}
+
+/// What the binding gate asks of a request for articles.
+///
+/// Two questions, and the second is the one a request can get wrong without
+/// noticing. Inside the requested articles a reference to nothing is a defect
+/// once the walk over the law has finished, and a possible forward reference
+/// before that, exactly as for a window. Outside them the request changes
+/// nothing, but it can break what is there: it renames or drops an output,
+/// and an article it never opened now reads a name that no longer exists.
+/// Such a finding is new against the law the run started from, whatever the
+/// walk had reached, and the run that caused it has to answer it in its own
+/// articles, because the entry the finding names is not its to edit.
+///
+/// What was already dangling outside the request stays out: it is not this
+/// run's doing and not this run's to repair.
+fn request_bindings(now: &str, guard: &ScopeGuard, walk: LawWalk) -> GateReading {
+    let mut reading = GateReading::default();
+    let doc = match serde_yaml_ng::from_str::<serde_yaml_ng::Value>(now) {
+        Ok(doc) => doc,
+        Err(e) => {
+            reading.answerable = vec![crate::enrich_v2::checks::parse_diagnosis(now, &e)];
+            return reading;
+        }
+    };
+    // A base that does not parse had no finding the run could have inherited.
+    let before: HashSet<String> = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(&guard.base)
+        .map(|base| {
+            crate::enrich_v2::checks::dangling_bindings(&base)
+                .iter()
+                .map(binding_line)
+                .collect()
+        })
+        .unwrap_or_default();
+    for finding in crate::enrich_v2::checks::dangling_bindings(&doc) {
+        let line = binding_line(&finding);
+        let requested = finding
+            .article
+            .as_deref()
+            .is_some_and(|number| guard.scope.allows(number));
+        if requested {
+            if walk == LawWalk::Finished {
+                reading.answerable.push(line);
+            }
+        } else if !before.contains(&line) {
+            reading.answerable.push(format!(
+                "{line} (this entry is outside the request and was sound before this run: \
+                 the run changed or removed what it reads, so repair it in the requested \
+                 articles and leave this entry as it is)"
+            ));
+        }
+    }
+    reading
+}
+
+/// What a gate says about the law, for a run that carries `guard`.
+///
+/// The window of the guard for every gate, except the binding gate of a
+/// request for articles, which also looks at what the request broke outside
+/// its articles ([`request_bindings`]).
+async fn read_gate(
+    gate: Gate,
+    yaml_abs: &Path,
+    corpus_root: &Path,
+    guard: Option<&ScopeGuard>,
+) -> Result<GateReading> {
+    if gate == Gate::Binding
+        && let Some(guard) = guard
+        && let Some(walk) = guard.request
+    {
+        let raw = tokio::fs::read_to_string(yaml_abs).await?;
+        return Ok(request_bindings(&raw, guard, walk));
+    }
+    evaluate_gate(gate, yaml_abs, corpus_root, guard.map(ScopeGuard::window)).await
+}
+
 fn schema_error_article(raw: &str, error: &str) -> Option<String> {
     let index: usize = error
         .strip_prefix("/articles/")?
@@ -3681,6 +3782,21 @@ pub(crate) struct ScopeGuard {
     reverted: Mutex<Vec<ScopeRevert>>,
     /// The passes after which the law could not be held.
     unchecked: Mutex<Vec<String>>,
+    /// Set for a request for articles: whether the walk over the law had
+    /// finished when it ran. `None` for a window of that walk. Decides what
+    /// the binding gate asks of the run, see [`request_bindings`].
+    request: Option<LawWalk>,
+}
+
+/// How far the walk over the whole law had come when a request for articles
+/// ran.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LawWalk {
+    /// Some entries have no model yet, so a reference may still be a forward
+    /// one.
+    UnderWay,
+    /// Every entry has been walked: a reference to nothing is a defect.
+    Finished,
 }
 
 impl ScopeGuard {
@@ -3690,7 +3806,14 @@ impl ScopeGuard {
             scope: WriteScope::new(entries),
             reverted: Mutex::new(Vec::new()),
             unchecked: Mutex::new(Vec::new()),
+            request: None,
         }
+    }
+
+    /// This guard, for a request for articles.
+    fn for_request(mut self, walk: LawWalk) -> Self {
+        self.request = Some(walk);
+        self
     }
 
     /// The entries in scope, which is also the window the gates judge.
@@ -3766,6 +3889,7 @@ impl ScopeGuard {
             scope: self.scope.widened(more),
             reverted: Mutex::new(self.reverted()),
             unchecked: Mutex::new(self.unchecked()),
+            request: self.request,
         }
     }
 
@@ -3810,8 +3934,10 @@ async fn evaluate_gate(
                 .filter(|error| in_window(window, schema_error_article(&raw, error).as_deref()))
                 .collect();
         }
-        // The closing gate reads the whole law and never the window: the
-        // whole point is that it looks at what every earlier window left.
+        // After a walk the closing gate reads the whole law and is handed no
+        // window: the whole point is that it looks at what every earlier
+        // window left. A request for articles hands it those articles, and it
+        // then keeps to them like every other gate of that run.
         //
         // Parsing comes first here too, and when it fails it comes alone. An
         // empty finding list is what this loop reads as a clean gate, so a
@@ -3824,6 +3950,9 @@ async fn evaluate_gate(
                 reading.answerable = crate::enrich_v2::reconcile::plan(&doc)
                     .leads
                     .iter()
+                    // The entry itself, not an entry above or below it: a
+                    // request for `69.1.a` may not write `69.1`.
+                    .filter(|lead| window.is_none_or(|w| w.contains(&lead.article)))
                     .map(crate::enrich_v2::reconcile::Lead::describe)
                     .collect();
             }
@@ -3832,17 +3961,13 @@ async fn evaluate_gate(
             }
         },
         // Whole-law for the same reason as the closing pass it follows: the
-        // reference and what it resolves to may sit in different windows.
+        // reference and what it resolves to may sit in different windows. A
+        // request for articles does not come here, see [`read_gate`].
         Gate::Binding => match serde_yaml_ng::from_str::<serde_yaml_ng::Value>(&raw) {
             Ok(doc) => {
                 reading.answerable = crate::enrich_v2::checks::dangling_bindings(&doc)
-                    .into_iter()
-                    .map(|finding| match &finding.article {
-                        Some(number) => {
-                            format!("[{}] art. {number}: {}", finding.check, finding.detail)
-                        }
-                        None => format!("[{}] {}", finding.check, finding.detail),
-                    })
+                    .iter()
+                    .map(binding_line)
                     .collect();
             }
             Err(e) => {
@@ -3911,24 +4036,7 @@ async fn file_digest(path: &Path) -> Option<String> {
 
 /// Execute the enrichment using the default process-based LLM runner.
 ///
-/// The entries of one article, in document order.
-///
-/// The harvest splits below article level, so article `69` of the
-/// Zorgverzekeringswet is `69.1` through `69.17` with sub-items under those,
-/// and `2.1.b` of the Awir is an item of article 2. An article is the unit a
-/// reader and a lawyer both recognise; an entry is a rendering choice of the
-/// harvester.
-///
-/// Matches the entry itself and anything the harvest hung under it, on the
-/// separator rather than on the prefix, so `69` does not take `690`.
-fn entries_of(entry_numbers: &[String], article: &str) -> Vec<String> {
-    let with_dot = format!("{article}.");
-    entry_numbers
-        .iter()
-        .filter(|n| n.as_str() == article || n.starts_with(&with_dot))
-        .cloned()
-        .collect()
-}
+use crate::enrich_v2::request::entries_of;
 
 /// Convenience wrapper around `execute_enrich_with_runner` using `ProcessLlmRunner`.
 pub async fn execute_enrich(
@@ -4041,6 +4149,8 @@ pub async fn execute_enrich_with_runner(
             }
             // Document order, so the window reads as the law reads.
             numbers.sort_by_key(|n| entry_numbers.iter().position(|e| e == n));
+            // `69` and `69.1` in one request name `69.1` twice.
+            numbers.dedup();
             let index = numbers
                 .first()
                 .and_then(|first| entry_numbers.iter().position(|n| n == first))
@@ -4153,10 +4263,15 @@ pub async fn execute_enrich_with_runner(
     // What this run may change, for every pass of the window: the translation
     // and the gates after it. A run over the whole law has no scope to hold.
     let guard = match &chunk_window {
-        Some((_, numbers)) if !numbers.is_empty() => Some(ScopeGuard::new(
-            tokio::fs::read_to_string(&yaml_abs).await?,
-            numbers.clone(),
-        )),
+        Some((_, numbers)) if !numbers.is_empty() => {
+            let guard =
+                ScopeGuard::new(tokio::fs::read_to_string(&yaml_abs).await?, numbers.clone());
+            Some(match (targeted, law_complete) {
+                (false, _) => guard,
+                (true, true) => guard.for_request(LawWalk::Finished),
+                (true, false) => guard.for_request(LawWalk::UnderWay),
+            })
+        }
         _ => None,
     };
     if empty_window {
@@ -4288,10 +4403,19 @@ pub async fn execute_enrich_with_runner(
     // Not conditional on this run having changed anything: what it looks for
     // was left by the windows before it, and a last window that added nothing
     // does not make those earlier bindings any less connectable.
+    //
+    // A request for articles is the exception to "the whole law". It asked
+    // for those articles and nothing else, so the closing pass connects
+    // inside them and leaves the rest of a finished law to the request that
+    // names it. The binding gate does look further, at one thing: a
+    // reference elsewhere in the law that this run broke ([`request_bindings`]).
+    let closing_scope = if targeted { guard.as_ref() } else { None };
     let digest_before_closing = file_digest(&yaml_abs).await;
     if (law_complete || !config.steps.window) && config.steps.reconcile {
-        feedback
-            .extend(run_closing_reconcile(&yaml_abs, repo_path, payload, config, runner).await?);
+        feedback.extend(
+            run_closing_reconcile(&yaml_abs, repo_path, payload, closing_scope, config, runner)
+                .await?,
+        );
     }
     let closing_pass_wrote = file_digest(&yaml_abs).await != digest_before_closing;
 
@@ -4331,14 +4455,19 @@ pub async fn execute_enrich_with_runner(
     };
     let mut binding_changed: Vec<String> = Vec::new();
     let mut binding_pass_wrote = false;
-    if walk_finished {
+    // A request for articles gets the gate wherever the walk stands, once it
+    // has written: what it can break in the rest of the law does not wait for
+    // the walk to end. That is every request the editor makes, because the
+    // task flow keeps no cursor and so never sees a finished walk.
+    let binding_gate_runs = walk_finished || (targeted && file_changed_this_run);
+    if binding_gate_runs {
         let before_binding = tokio::fs::read_to_string(&yaml_abs).await?;
         let mut binding = run_feedback_rounds(
             Gate::Binding,
             &yaml_abs,
             repo_path,
             payload,
-            None,
+            closing_scope,
             config,
             runner,
         )
@@ -4377,7 +4506,9 @@ pub async fn execute_enrich_with_runner(
     // the law as they left it, with the entries the binding repair changed
     // added to the window.
     let closing_guard = match &guard {
-        Some(guard) if closing_pass_wrote || binding_pass_wrote => {
+        // A request for articles keeps its first guard: its closing passes
+        // wrote inside the scope and were held to it.
+        Some(guard) if !targeted && (closing_pass_wrote || binding_pass_wrote) => {
             Some(guard.rebased(tokio::fs::read_to_string(&yaml_abs).await?, binding_changed))
         }
         _ => None,
@@ -4424,8 +4555,8 @@ pub async fn execute_enrich_with_runner(
     // binding gate just saw resolve. No agent round for that: the check is
     // deterministic and costs one read, and a law that fails it now fails
     // the job rather than landing.
-    if walk_finished {
-        let reading = evaluate_gate(Gate::Binding, &yaml_abs, repo_path, None).await?;
+    if binding_gate_runs {
+        let reading = read_gate(Gate::Binding, &yaml_abs, repo_path, closing_scope).await?;
         if !reading.answerable.is_empty() {
             return Err(PipelineError::Enrich(format!(
                 "enriched law still has {} reference(s) to nothing in this law after the \
@@ -4530,7 +4661,27 @@ pub async fn execute_enrich_with_runner(
                     .chain(report.articles_skipped.iter().map(|s| &s.number))
                     .any(|n| numbers.contains(n))
             });
-            if window_newly_enriched == 0 && !report_references_window && !window_new_gaps {
+            // A request for an article that already has a model adds none:
+            // it rewrites the one that is there, and that rewrite is the
+            // output to review. The entry has to end with a model: a run that
+            // took one away has delivered nothing. A window of the walk gets
+            // no such credit, because its cursor moves on the strength of
+            // this check.
+            let request_rewrote = match &guard {
+                Some(guard) if targeted => {
+                    let now = tokio::fs::read_to_string(&yaml_abs).await?;
+                    let modelled = modelled_entries(&now);
+                    changed_entries(&guard.base, &now)
+                        .iter()
+                        .any(|entry| numbers.contains(entry) && modelled.contains(entry))
+                }
+                _ => false,
+            };
+            if window_newly_enriched == 0
+                && !report_references_window
+                && !window_new_gaps
+                && !request_rewrote
+            {
                 return Err(PipelineError::Enrich(format!(
                     "{CHUNK_NO_OUTPUT_MARKER}: no new machine_readable additions in the window, \
                      no chunk_report referencing this window, no new markings or untranslatables \
@@ -5828,7 +5979,7 @@ articles:
         });
         let payload = corpus_wide_payload();
         let runner = NoopLlmRunner;
-        let progress = run_closing_reconcile(&path, dir.path(), &payload, &config, &runner)
+        let progress = run_closing_reconcile(&path, dir.path(), &payload, None, &config, &runner)
             .await
             .unwrap();
 
@@ -5866,11 +6017,11 @@ articles:
         });
         let payload = corpus_wide_payload();
         let runner = NoopLlmRunner;
-        run_closing_reconcile(&path, dir.path(), &payload, &config, &runner)
+        run_closing_reconcile(&path, dir.path(), &payload, None, &config, &runner)
             .await
             .unwrap();
         let once = tokio::fs::read_to_string(&path).await.unwrap();
-        run_closing_reconcile(&path, dir.path(), &payload, &config, &runner)
+        run_closing_reconcile(&path, dir.path(), &payload, None, &config, &runner)
             .await
             .unwrap();
         let twice = tokio::fs::read_to_string(&path).await.unwrap();
@@ -5907,12 +6058,92 @@ articles:
         });
         let payload = corpus_wide_payload();
         let runner = NoopLlmRunner;
-        let progress = run_closing_reconcile(&path, dir.path(), &payload, &config, &runner)
+        let progress = run_closing_reconcile(&path, dir.path(), &payload, None, &config, &runner)
             .await
             .unwrap();
         let after = tokio::fs::read_to_string(&path).await.unwrap();
         assert_eq!(after, law, "bij twijfel blijft het bestand zoals het stond");
         assert_eq!(progress[0].findings_initial, 1, "de agent krijgt de vraag");
+    }
+
+    /// For a request for articles the pass writes a link only into an entry
+    /// the request named: the entry that reads the value, not the one that
+    /// produces it.
+    #[tokio::test]
+    async fn the_closing_pass_of_a_request_binds_only_in_the_requested_entry() {
+        let config = test_config(LlmProvider::Claude {
+            path: "claude".into(),
+            model: None,
+        });
+        let payload = corpus_wide_payload();
+        for (requested, bound) in [("2", false), ("1", true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let law_dir = dir.path().join("regulation/nl/wet/test_law");
+            tokio::fs::create_dir_all(&law_dir).await.unwrap();
+            let path = law_dir.join("2025-01-01.yaml");
+            tokio::fs::write(&path, TOO_EARLY_LAW).await.unwrap();
+            let guard = ScopeGuard::new(TOO_EARLY_LAW.to_string(), vec![requested.to_string()])
+                .for_request(LawWalk::Finished);
+
+            let progress = run_closing_reconcile(
+                &path,
+                dir.path(),
+                &payload,
+                Some(&guard),
+                &config,
+                &NoopLlmRunner,
+            )
+            .await
+            .unwrap();
+
+            let after = tokio::fs::read_to_string(&path).await.unwrap();
+            assert_eq!(
+                after != TOO_EARLY_LAW,
+                bound,
+                "request for entry {requested}"
+            );
+            assert_eq!(progress[0].findings_initial, 0, "entry {requested}");
+        }
+    }
+
+    /// A question about entry 1 (which of two producers it reads) is not put
+    /// to a request for another entry, and is put to a request for entry 1.
+    #[tokio::test]
+    async fn the_closing_pass_of_a_request_asks_only_about_the_requested_entry() {
+        let second = TOO_EARLY_LAW
+            .split("  - number: '2'\n")
+            .nth(1)
+            .unwrap()
+            .replace("article: '2'", "article: '3'")
+            .replace("#Artikel2", "#Artikel3");
+        let law = format!("{TOO_EARLY_LAW}  - number: '3'\n{second}");
+        let config = test_config(LlmProvider::Claude {
+            path: "claude".into(),
+            model: None,
+        });
+        let payload = corpus_wide_payload();
+        for (requested, asked) in [("3", 0), ("1", 1)] {
+            let dir = tempfile::tempdir().unwrap();
+            let law_dir = dir.path().join("regulation/nl/wet/test_law");
+            tokio::fs::create_dir_all(&law_dir).await.unwrap();
+            let path = law_dir.join("2025-01-01.yaml");
+            tokio::fs::write(&path, &law).await.unwrap();
+            let guard = ScopeGuard::new(law.clone(), vec![requested.to_string()])
+                .for_request(LawWalk::Finished);
+
+            let progress = run_closing_reconcile(
+                &path,
+                dir.path(),
+                &payload,
+                Some(&guard),
+                &config,
+                &NoopLlmRunner,
+            )
+            .await
+            .unwrap();
+
+            assert_eq!(progress[0].findings_initial, asked, "entry {requested}");
+        }
     }
 
     /// The threshold of the deterministic half, on the branch the planner
@@ -6048,9 +6279,16 @@ articles:
             model: None,
         });
         let payload = corpus_wide_payload();
-        run_closing_reconcile(&path, dir.path(), &payload, &config, &SchemaBreakingRunner)
-            .await
-            .unwrap();
+        run_closing_reconcile(
+            &path,
+            dir.path(),
+            &payload,
+            None,
+            &config,
+            &SchemaBreakingRunner,
+        )
+        .await
+        .unwrap();
 
         let after = tokio::fs::read_to_string(&path).await.unwrap();
         assert_eq!(
@@ -6104,7 +6342,7 @@ articles:
             model: None,
         });
         let payload = corpus_wide_payload();
-        run_closing_reconcile(&path, dir.path(), &payload, &config, &HarmlessRunner)
+        run_closing_reconcile(&path, dir.path(), &payload, None, &config, &HarmlessRunner)
             .await
             .unwrap();
 
@@ -9890,6 +10128,301 @@ articles:
             four_article_law().replace("#Artikel4\n", "#Artikel4\n    machine_readable: {}\n"),
             "only the requested article differs, and the rest of the file is as it was"
         );
+    }
+
+    /// [`four_article_law`] after its walk: entry 1 reads a name nothing
+    /// defines, which is what an older run left behind, entry 3 produces the
+    /// premium, and `open` has no model yet.
+    async fn finished_law_with_a_dangling_entry_one(
+        open: &str,
+    ) -> (tempfile::TempDir, EnrichConfig, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let law_dir = dir.path().join("regulation/nl/wet/test_law");
+        tokio::fs::create_dir_all(&law_dir).await.unwrap();
+        let yaml_path = "regulation/nl/wet/test_law/2025-01-01.yaml";
+        let dangling = READS_OWN_OUTPUT.replace("value: $premie", "value: $onbekend");
+        let mut law = four_article_law().to_string();
+        for number in ["1", "2", "3", "4"] {
+            if number == open {
+                continue;
+            }
+            let model = match number {
+                "1" => dangling.clone(),
+                "3" => PRODUCES_PREMIUM.to_string(),
+                _ => "    machine_readable: {}\n".to_string(),
+            };
+            let anchor = format!("#Artikel{number}\n");
+            law = law.replacen(&anchor, &format!("{anchor}{model}"), 1);
+        }
+        tokio::fs::write(dir.path().join(yaml_path), law)
+            .await
+            .unwrap();
+        tokio::fs::write(
+            law_dir.join(".enrichment.yaml"),
+            format!(
+                "enrich_cursor: 4\nenrich_cursor_path: {yaml_path}\nenrich_cursor_mode: document\n"
+            ),
+        )
+        .await
+        .unwrap();
+        let mut config = test_config(LlmProvider::OpenCode {
+            path: "fake".into(),
+            model: None,
+        });
+        config.max_articles_per_run = 2;
+        (dir, config, yaml_path.to_string())
+    }
+
+    /// A request for an article of a finished law gets the closing gates, and
+    /// they keep to that article: what is wrong elsewhere in the law is not
+    /// asked of this run and not written by it.
+    #[tokio::test]
+    async fn the_closing_gates_of_a_request_for_an_article_keep_to_that_article() {
+        let (dir, config, yaml_path) = finished_law_with_a_dangling_entry_one("3").await;
+        let before = tokio::fs::read_to_string(dir.path().join(&yaml_path))
+            .await
+            .unwrap();
+        let payload = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["3".into()]),
+            ..chunk_test_payload(&yaml_path)
+        };
+        let mut runner = ScriptedRunner::new(vec![("3", PRODUCES_PREMIUM.to_string())]);
+        // What the binding gate would write if it were asked about entry 1.
+        runner.binding_fix = Some(("value: $onbekend", "value: $premie"));
+
+        let (result, _) = execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
+            .await
+            .expect("the dangling reference in entry 1 is not this request's");
+
+        let binding = result
+            .feedback
+            .iter()
+            .find(|g| g.gate == "binding-final")
+            .expect("the law is finished, so the gate runs");
+        assert_eq!(binding.findings_initial, 0);
+        assert!(
+            result.scope_reverted.is_empty(),
+            "{:?}",
+            result.scope_reverted
+        );
+        let after = tokio::fs::read_to_string(dir.path().join(&yaml_path))
+            .await
+            .unwrap();
+        let anchor = "#Artikel3\n";
+        assert_eq!(
+            after,
+            before.replacen(anchor, &format!("{anchor}{PRODUCES_PREMIUM}"), 1),
+            "only article 3 differs"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_closing_gates_of_a_request_still_answer_for_the_requested_article() {
+        let (dir, config, yaml_path) = finished_law_with_a_dangling_entry_one("1").await;
+        let payload = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["1".into()]),
+            ..chunk_test_payload(&yaml_path)
+        };
+        let dangling = READS_OWN_OUTPUT.replace("value: $premie", "value: $onbekend");
+        let mut runner = ScriptedRunner::new(vec![("1", dangling)]);
+        runner.binding_fix = Some(("value: $onbekend", "value: $premie"));
+
+        let (result, _) = execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
+            .await
+            .unwrap();
+
+        let binding = result
+            .feedback
+            .iter()
+            .find(|g| g.gate == "binding-final")
+            .unwrap();
+        assert_eq!(binding.findings_initial, 1);
+        assert_eq!(binding.findings_final, 0);
+    }
+
+    /// Renames the output of article 3 in the translation, which leaves the
+    /// article 1 that reads it pointing at nothing, and puts the name back
+    /// when the binding gate asks, if `repairs`.
+    struct RenamingRunner {
+        repairs: bool,
+        binding_findings: std::sync::Mutex<Vec<String>>,
+    }
+
+    #[async_trait::async_trait]
+    impl LlmRunner for RenamingRunner {
+        async fn run(&self, call: &AgentCall<'_>, _config: &EnrichConfig) -> Result<AgentRun> {
+            let text = tokio::fs::read_to_string(call.yaml_abs).await?;
+            // The new amount is what the request was for; the new name is
+            // what breaks article 1.
+            let wanted = PRODUCES_PREMIUM.replace("value: 1000", "value: 1200");
+            let renamed = wanted.replace("standaardpremie", "basispremie");
+            let text = match &call.payload.pass {
+                Pass::Translate => text.replace(PRODUCES_PREMIUM, &renamed),
+                Pass::Feedback(f) if f.gate == Gate::Binding => {
+                    self.binding_findings
+                        .lock()
+                        .unwrap()
+                        .extend(f.findings.clone());
+                    if self.repairs {
+                        text.replace(&renamed, &wanted)
+                    } else {
+                        text
+                    }
+                }
+                Pass::Feedback(_) => text,
+            };
+            tokio::fs::write(call.yaml_abs, text).await?;
+            Ok(AgentRun::default())
+        }
+    }
+
+    /// [`four_article_law`] part-way through its walk: article 1 reads the
+    /// premium article 3 produces, and the cursor stands before article 4.
+    async fn law_under_way_where_one_reads_three() -> (tempfile::TempDir, EnrichConfig, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let law_dir = dir.path().join("regulation/nl/wet/test_law");
+        tokio::fs::create_dir_all(&law_dir).await.unwrap();
+        let yaml_path = "regulation/nl/wet/test_law/2025-01-01.yaml";
+        let law = four_article_law()
+            .replacen("#Artikel1\n", &format!("#Artikel1\n{READS_OWN_OUTPUT}"), 1)
+            .replacen("#Artikel3\n", &format!("#Artikel3\n{PRODUCES_PREMIUM}"), 1);
+        tokio::fs::write(dir.path().join(yaml_path), law)
+            .await
+            .unwrap();
+        let config = test_config(LlmProvider::OpenCode {
+            path: "fake".into(),
+            model: None,
+        });
+        (dir, config, yaml_path.to_string())
+    }
+
+    /// The request the editor makes: no cursor, so the walk is never
+    /// "finished". What the request breaks in an article it did not name is
+    /// still put to it, and repaired where it may write.
+    #[tokio::test]
+    async fn a_request_that_breaks_a_reference_elsewhere_is_asked_to_repair_it() {
+        let (dir, config, yaml_path) = law_under_way_where_one_reads_three().await;
+        let before = tokio::fs::read_to_string(dir.path().join(&yaml_path))
+            .await
+            .unwrap();
+        let payload = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["3".into()]),
+            ..chunk_test_payload(&yaml_path)
+        };
+        let runner = RenamingRunner {
+            repairs: true,
+            binding_findings: std::sync::Mutex::new(Vec::new()),
+        };
+
+        let (result, _) = execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
+            .await
+            .unwrap();
+
+        let binding = result
+            .feedback
+            .iter()
+            .find(|g| g.gate == "binding-final")
+            .expect("a request that wrote gets the gate wherever the walk stands");
+        assert_eq!(binding.findings_initial, 1);
+        assert_eq!(binding.findings_final, 0);
+        let asked = runner.binding_findings.lock().unwrap().clone();
+        assert!(asked[0].contains("art. 1"), "{asked:?}");
+        assert!(asked[0].contains("outside the request"), "{asked:?}");
+        let after = tokio::fs::read_to_string(dir.path().join(&yaml_path))
+            .await
+            .unwrap();
+        assert_eq!(
+            after,
+            before.replace("value: 1000", "value: 1200"),
+            "the repair put the name back in article 3 and kept the rest of the request"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_request_that_leaves_a_reference_elsewhere_broken_fails() {
+        let (dir, config, yaml_path) = law_under_way_where_one_reads_three().await;
+        let payload = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["3".into()]),
+            ..chunk_test_payload(&yaml_path)
+        };
+        let runner = RenamingRunner {
+            repairs: false,
+            binding_findings: std::sync::Mutex::new(Vec::new()),
+        };
+
+        let failed = execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
+            .await
+            .unwrap_err()
+            .to_string();
+
+        assert!(failed.contains("reference(s) to nothing"), "{failed}");
+        assert!(failed.contains("art. 1"), "{failed}");
+    }
+
+    /// Removes the model of article 4.
+    struct DeletingRunner;
+
+    #[async_trait::async_trait]
+    impl LlmRunner for DeletingRunner {
+        async fn run(&self, call: &AgentCall<'_>, _config: &EnrichConfig) -> Result<AgentRun> {
+            if matches!(call.payload.pass, Pass::Translate) {
+                let text = tokio::fs::read_to_string(call.yaml_abs).await?;
+                let without = text.replace("#Artikel4\n    machine_readable: {}\n", "#Artikel4\n");
+                tokio::fs::write(call.yaml_abs, without).await?;
+            }
+            Ok(AgentRun::default())
+        }
+    }
+
+    /// Changing a requested article counts as output, taking its model away
+    /// does not.
+    #[tokio::test]
+    async fn a_request_that_only_removes_the_model_delivers_nothing() {
+        let (dir, config, yaml_path) = law_under_way_where_one_reads_three().await;
+        let path = dir.path().join(&yaml_path);
+        let law = tokio::fs::read_to_string(&path).await.unwrap();
+        let modelled = law.replacen("#Artikel4\n", "#Artikel4\n    machine_readable: {}\n", 1);
+        assert_ne!(modelled, law);
+        tokio::fs::write(&path, modelled).await.unwrap();
+        let payload = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["4".into()]),
+            ..chunk_test_payload(&yaml_path)
+        };
+
+        let failed = execute_enrich_with_runner(&payload, dir.path(), &config, "", &DeletingRunner)
+            .await
+            .unwrap_err()
+            .to_string();
+
+        assert!(failed.contains(CHUNK_NO_OUTPUT_MARKER), "{failed}");
+    }
+
+    /// Under way, a reference to nothing inside the requested article may be
+    /// a forward one, as it is for a window.
+    #[tokio::test]
+    async fn a_request_on_a_law_under_way_may_read_what_is_not_there_yet() {
+        let (dir, config, yaml_path) = law_under_way_where_one_reads_three().await;
+        let payload = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["4".into()]),
+            ..chunk_test_payload(&yaml_path)
+        };
+        let dangling = READS_OWN_OUTPUT
+            .replace("output: standaardpremie", "output: later")
+            .replace("endpoint: hoogte", "endpoint: toeslag")
+            .replace("name: hoogte", "name: toeslag")
+            .replace("output: hoogte", "output: toeslag");
+        let runner = ScriptedRunner::new(vec![("4", dangling)]);
+
+        let (result, _) = execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
+            .await
+            .unwrap();
+
+        let binding = result
+            .feedback
+            .iter()
+            .find(|g| g.gate == "binding-final")
+            .unwrap();
+        assert_eq!(binding.findings_initial, 0);
     }
 
     #[tokio::test]

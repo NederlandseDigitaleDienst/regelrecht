@@ -2307,6 +2307,14 @@ async fn finalize_failed_task_job_tx(
     } else {
         format!("Verrijking mislukt: {}", payload.law_id)
     };
+    let mut task_payload = serde_json::json!({
+        "law_id": payload.law_id,
+        "traject_ref": payload.traject_ref,
+        "error": error,
+    });
+    if let Some(raw) = &job.payload {
+        crate::tasks::add_enrich_retry_fields(&mut task_payload, raw);
+    }
     crate::tasks::create_task(
         &mut **tx,
         crate::tasks::NewTask {
@@ -2315,11 +2323,7 @@ async fn finalize_failed_task_job_tx(
             traject_id: payload.traject_id,
             job_id: Some(job.id),
             title,
-            payload: Some(serde_json::json!({
-                "law_id": payload.law_id,
-                "traject_ref": payload.traject_ref,
-                "error": error,
-            })),
+            payload: Some(task_payload),
         },
     )
     .await?;

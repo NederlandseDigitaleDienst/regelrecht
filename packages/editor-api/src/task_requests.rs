@@ -11,6 +11,7 @@ use axum::{Extension, Json};
 use tower_sessions::Session;
 use uuid::Uuid;
 
+use regelrecht_pipeline::enrich_v2::request::{EnrichRequest as PipelineRequest, entries_of};
 use regelrecht_pipeline::job_queue::{self, CreateJobRequest};
 use regelrecht_pipeline::models::{JobType, Priority};
 use regelrecht_pipeline::tasks::{self, BlobKind};
@@ -42,11 +43,92 @@ pub struct EnrichRequestResponse {
 }
 
 /// Optional body of the enrich request. Without it, or without `provider`,
-/// the deployment's `TASK_ENRICH_PROVIDER` decides.
+/// the deployment's `TASK_ENRICH_PROVIDER` decides; without `articles` the
+/// whole regelwerk is enriched.
 #[derive(serde::Deserialize, Default)]
 pub struct EnrichRequest {
     #[serde(default)]
     pub provider: Option<String>,
+    /// The articles to enrich, by number.
+    #[serde(default)]
+    pub articles: Option<Vec<String>>,
+}
+
+/// The most articles one request may name. A request is one agent session,
+/// and the walk over the whole regelwerk exists for anything larger.
+const MAX_REQUEST_ARTICLES: usize = 15;
+
+/// The longest article number a request may name. Real ones stay far below
+/// it (`2.1.b`, `69.17`, `4a`).
+const MAX_ARTICLE_CHARS: usize = 40;
+
+/// The pipeline's request for the articles a user named.
+///
+/// The request type itself says what a well-formed request is; this adds what
+/// only the editor knows: whether the regelwerk as the user sees it has the
+/// articles. The worker refuses an unknown article too, but only after the job
+/// has waited its turn.
+fn scoped_request(articles: Vec<String>, yaml: &str) -> Result<PipelineRequest, HandlerError> {
+    let bad_request = |message: String| HandlerError::from((StatusCode::BAD_REQUEST, message));
+    // Longer than any article number, and the refusal below would repeat it.
+    if articles
+        .iter()
+        .any(|a| a.chars().count() > MAX_ARTICLE_CHARS)
+    {
+        return Err(bad_request(
+            "De aanvraag noemt geen geldig artikel.".to_string(),
+        ));
+    }
+    // An article named twice is asked for once.
+    let mut seen = std::collections::HashSet::new();
+    let articles: Vec<String> = articles
+        .into_iter()
+        .filter(|article| seen.insert(article.clone()))
+        .collect();
+    if articles.len() > MAX_REQUEST_ARTICLES {
+        return Err(bad_request(format!(
+            "Een aanvraag noemt hoogstens {MAX_REQUEST_ARTICLES} artikelen."
+        )));
+    }
+    let request = PipelineRequest::for_articles(articles);
+    request
+        .validate()
+        .map_err(|_| bad_request("De aanvraag noemt geen geldig artikel.".to_string()))?;
+    let entries = entry_numbers(yaml);
+    if let Some(missing) = request
+        .scope
+        .articles()
+        .iter()
+        .find(|article| entries_of(&entries, article).is_empty())
+    {
+        return Err(bad_request(format!(
+            "Artikel {missing} staat niet in dit regelwerk."
+        )));
+    }
+    Ok(request)
+}
+
+/// The number of every entry under `articles`, in document order. Empty for a
+/// file that is not a regelwerk, and every article is then reported missing.
+fn entry_numbers(yaml: &str) -> Vec<String> {
+    let Ok(doc) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(yaml) else {
+        return Vec::new();
+    };
+    doc.get("articles")
+        .and_then(serde_yaml_ng::Value::as_sequence)
+        .map(|articles| {
+            articles
+                .iter()
+                .filter_map(|article| match article.get("number")? {
+                    serde_yaml_ng::Value::String(number) => Some(number.clone()),
+                    // An unquoted `number: 3` is a number in YAML and still
+                    // article 3 to whoever asks for it.
+                    serde_yaml_ng::Value::Number(number) => Some(number.to_string()),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The provider for this request: the one asked for if the pipeline knows
@@ -71,7 +153,8 @@ fn resolve_provider(requested: Option<&str>, default: &str) -> Result<String, Ha
 ///
 /// # Errors
 ///
-/// 503 without a database, 400 for an unknown provider, 413 when the law is
+/// 503 without a database, 400 for an unknown provider or for articles that
+/// are not in the law, 413 when the law is
 /// too large, 409 when an enrichment of it is already running, and whatever
 /// resolving the traject, reading the law or storing the request answers.
 pub async fn request_enrich(
@@ -112,13 +195,17 @@ pub async fn request_enrich(
             .into());
     }
     let source_etag = document_etag(&yaml);
+    let enrich_request = match request.articles {
+        None => PipelineRequest::default(),
+        Some(articles) => scoped_request(articles, &yaml)?,
+    };
 
     // Synthetisch repo-relatief pad: de parent-directorynaam fungeert als
     // slug voor de feature-file-detectie in execute_enrich.
     let yaml_path = format!("laws/{law_id}/law.yaml");
 
     let payload = regelrecht_pipeline::enrich::EnrichPayload {
-        request: Default::default(),
+        request: enrich_request,
         pass: Default::default(),
         law_id: law_id.clone(),
         yaml_path: yaml_path.clone(),
@@ -151,16 +238,24 @@ pub async fn request_enrich(
         .with_priority(Priority::new(TASK_ENRICH_PRIORITY))
         .with_payload(payload_json)
         .with_max_attempts(3);
-    let job = job_queue::create_enrich_job_if_not_exists(&mut *tx, req)
-        .await
-        .map_err(internal("enqueue enrich"))?;
-    let Some(job) = job else {
-        return Err((
+    // One enrichment per regelwerk in a traject, whatever the model: the
+    // index below only refuses a second job for the same provider.
+    let already_running = || {
+        HandlerError::from((
             StatusCode::CONFLICT,
             "Er loopt al een verrijking voor dit regelwerk.".to_string(),
-        )
-            .into());
+        ))
     };
+    if job_queue::traject_enrich_active(&mut tx, &law_id, &traject_ref)
+        .await
+        .map_err(internal("lopende verrijking opzoeken"))?
+    {
+        return Err(already_running());
+    }
+    let job = job_queue::create_enrich_job_if_not_exists(&mut *tx, req)
+        .await
+        .map_err(internal("enqueue enrich"))?
+        .ok_or_else(already_running)?;
     tasks::insert_blob(&mut *tx, job.id, BlobKind::Input, &yaml_path, &yaml)
         .await
         .map_err(internal("input-blob opslaan"))?;
@@ -382,6 +477,94 @@ mod tests {
             normalize_bwb_id("BWBV0001000").as_deref(),
             Some("BWBV0001000")
         );
+    }
+
+    const TWO_ARTICLES: &str = "articles:\n  - number: '1'\n  - number: '2.1'\n  - number: '2.2'\n";
+
+    fn refusal(result: Result<PipelineRequest, HandlerError>) -> String {
+        match result {
+            Ok(request) => panic!("expected a refusal, got {request:?}"),
+            Err(error) => format!("{error:?}"),
+        }
+    }
+
+    #[test]
+    fn a_request_for_an_article_names_the_article_and_not_its_entries() {
+        let request = scoped_request(vec!["2".to_string()], TWO_ARTICLES).unwrap();
+
+        assert_eq!(
+            request,
+            PipelineRequest::for_articles(vec!["2".to_string()])
+        );
+    }
+
+    #[test]
+    fn an_article_the_law_does_not_have_is_refused_by_name() {
+        let refused = refusal(scoped_request(
+            vec!["1".to_string(), "20".to_string()],
+            TWO_ARTICLES,
+        ));
+
+        assert!(refused.contains("Artikel 20 staat niet"), "{refused}");
+    }
+
+    #[test]
+    fn an_empty_list_of_articles_is_refused_and_not_read_as_the_whole_law() {
+        let refused = refusal(scoped_request(Vec::new(), TWO_ARTICLES));
+
+        assert!(refused.contains("geen geldig artikel"), "{refused}");
+    }
+
+    /// A regelwerk with articles `1` through `count`.
+    fn law_with(count: usize) -> String {
+        let entries: String = (1..=count)
+            .map(|n| format!("  - number: '{n}'\n"))
+            .collect();
+        format!("articles:\n{entries}")
+    }
+
+    fn numbers(count: usize) -> Vec<String> {
+        (1..=count).map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn as_many_articles_as_one_request_takes_are_accepted() {
+        let law = law_with(MAX_REQUEST_ARTICLES + 1);
+
+        let request = scoped_request(numbers(MAX_REQUEST_ARTICLES), &law).unwrap();
+
+        assert_eq!(request.scope.articles().len(), MAX_REQUEST_ARTICLES);
+    }
+
+    #[test]
+    fn more_articles_than_one_request_takes_are_refused() {
+        let law = law_with(MAX_REQUEST_ARTICLES + 1);
+
+        let refused = refusal(scoped_request(numbers(MAX_REQUEST_ARTICLES + 1), &law));
+
+        assert!(refused.contains("hoogstens"), "{refused}");
+    }
+
+    #[test]
+    fn an_article_named_twice_is_asked_for_once() {
+        let twice = vec!["2".to_string(), "1".to_string(), "2".to_string()];
+
+        let request = scoped_request(twice, TWO_ARTICLES).unwrap();
+
+        assert_eq!(
+            request,
+            PipelineRequest::for_articles(vec!["2".to_string(), "1".to_string()])
+        );
+    }
+
+    #[test]
+    fn an_overlong_article_is_refused_without_being_repeated() {
+        let long = "9".repeat(MAX_ARTICLE_CHARS + 1);
+
+        let refused = refusal(scoped_request(vec![long.clone()], TWO_ARTICLES));
+
+        assert!(refused.contains("geen geldig artikel"), "{refused}");
+        assert!(!refused.contains(&long), "{refused}");
     }
 
     #[test]

@@ -1232,7 +1232,9 @@ async fn test_fail_enrich_task_job_creates_failed_task_and_cleans_input() {
             "yaml_path": "laws/test_wet/law.yaml",
             "requested_by": account_id,
             "deliver": "task",
-            "traject_id": traject_id
+            "traject_id": traject_id,
+            "provider": "opencode",
+            "request": { "version": 1, "scope": { "kind": "articles", "articles": ["3", "4a"] } }
         })),
     )
     .await
@@ -1271,6 +1273,51 @@ async fn test_fail_enrich_task_job_creates_failed_task_and_cleans_input() {
         .unwrap();
     assert_eq!(open.len(), 1);
     assert_eq!(open[0].task_type, "job_failed");
+    // What "try again" needs to ask for the same thing.
+    let payload = open[0].payload.as_ref().unwrap();
+    assert_eq!(payload["provider"], "opencode");
+    assert_eq!(payload["articles"], json!(["3", "4a"]));
+}
+
+/// The lookup behind "one enrichment of a law at a time in a traject". It
+/// does not ask which provider runs the job, which is the point: the unique
+/// index alone lets a second provider through.
+#[tokio::test]
+async fn test_traject_enrich_active_sees_a_job_for_that_law_in_that_traject_only() {
+    let db = TestDb::new().await;
+    let mut conn = db.pool.acquire().await.unwrap();
+    assert!(
+        !job_queue::traject_enrich_active(&mut conn, "test_wet", "testtraject-abcd1234")
+            .await
+            .unwrap()
+    );
+    let req = CreateJobRequest::new(JobType::Enrich, "test_wet")
+        .with_traject_ref("testtraject-abcd1234")
+        .with_payload(json!({
+            "law_id": "test_wet", "yaml_path": "x.yaml", "provider": "claude",
+            "deliver": "task"
+        }));
+    job_queue::create_enrich_job_if_not_exists(&db.pool, req)
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert!(
+        job_queue::traject_enrich_active(&mut conn, "test_wet", "testtraject-abcd1234")
+            .await
+            .unwrap()
+    );
+    // Another traject and another law are not in the way.
+    assert!(
+        !job_queue::traject_enrich_active(&mut conn, "test_wet", "andertraject-00000000")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !job_queue::traject_enrich_active(&mut conn, "andere_wet", "testtraject-abcd1234")
+            .await
+            .unwrap()
+    );
 }
 
 #[tokio::test]
@@ -1727,6 +1774,8 @@ async fn test_notify_reaped_new_law_enrich_gets_law_create_title() {
                 "traject_id": traject_id,
                 "traject_ref": "testtraject-abcd1234",
                 "new_law": true,
+                "provider": "opencode",
+                "request": { "version": 1, "scope": { "kind": "articles", "articles": ["2"] } },
             })),
     )
     .await
@@ -1752,4 +1801,8 @@ async fn test_notify_reaped_new_law_enrich_gets_law_create_title() {
         open[0].title,
         "Regelwerk aanmaken mislukt: werkinstructie_toetsing"
     );
+    // A job the reaper ended is asked again as it was asked, too.
+    let payload = open[0].payload.as_ref().unwrap();
+    assert_eq!(payload["provider"], "opencode");
+    assert_eq!(payload["articles"], json!(["2"]));
 }

@@ -110,6 +110,26 @@ impl EnrichRequest {
     }
 }
 
+/// The entries of one article, in document order.
+///
+/// The harvest splits below article level, so article `69` of the
+/// Zorgverzekeringswet is `69.1` through `69.17` with sub-items under those,
+/// and `2.1.b` of the Awir is an item of article 2. An article is the unit a
+/// reader and a lawyer both recognise; an entry is a rendering choice of the
+/// harvester.
+///
+/// Matches the entry itself and anything the harvest hung under it, on the
+/// separator and not on the prefix, so `69` does not take `690`.
+#[must_use]
+pub fn entries_of(entry_numbers: &[String], article: &str) -> Vec<String> {
+    let with_dot = format!("{article}.");
+    entry_numbers
+        .iter()
+        .filter(|n| n.as_str() == article || n.starts_with(&with_dot))
+        .cloned()
+        .collect()
+}
+
 /// Which part of the law a run is about.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -125,8 +145,9 @@ pub enum Scope {
     /// `69`, `69.1`, `69.1.a`. The translation and the gates over it change
     /// nothing else, and the run does not move the cursor of the walk over the
     /// whole law. When that walk had already reached the end of the law, the
-    /// closing pass and the binding gate follow as they do after the last
-    /// window, and those work across the whole law.
+    /// closing pass follows as it does after the last window and keeps to
+    /// these articles. The binding gate follows every request that wrote, and
+    /// also answers for a reference elsewhere in the law that the run broke.
     Articles { articles: Vec<String> },
 }
 
