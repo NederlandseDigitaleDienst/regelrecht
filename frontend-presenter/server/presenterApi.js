@@ -189,19 +189,21 @@ function createListedSlide(decksRoot, deck, dir, files, volgorde, after) {
   while (files.includes(`nieuw-${n}.md`)) n++;
   const file = `nieuw-${n}.md`;
   const metaFile = path.join(dir, 'deck.yaml');
-  const raw = fs.readFileSync(metaFile, 'utf8');
-  const lines = raw.split(/\r?\n/);
-  const start = lines.findIndex((l) => /^volgorde:\s*$/.test(l));
+  const lines = fs.readFileSync(metaFile, 'utf8').split(/\r?\n/);
+  const start = lines.findIndex((l) => /^volgorde:\s*(#.*)?$/.test(l));
   if (start < 0) throw new ApiError(409, 'Zet volgorde in deck.yaml als lijst onder elkaar (één "- naam" per regel)');
-  let end = start + 1;
-  while (end < lines.length && /^\s+-\s/.test(lines[end])) end++;
-  const indent = (lines[start + 1]?.match(/^(\s+)-\s/) ?? [null, '  '])[1];
-  const prev = after ? after.replace(/\.md$/, '') : null;
-  let at = end;
-  if (prev) {
-    const i = lines.slice(start + 1, end).findIndex((l) => l.trim().replace(/^-\s+/, '').replace(/\.md$/, '') === prev);
-    if (i >= 0) at = start + 2 + i;
+  // The list runs on over items, blank lines and comments; it ends at the
+  // first other line. Insert after the item of `after`, else after the last item.
+  const items = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^\s*-\s/.test(lines[i])) items.push(i);
+    else if (!/^\s*(#.*)?$/.test(lines[i])) break;
   }
+  const entry = (l) => l.trim().replace(/^-\s+/, '').replace(/\s+#.*$/, '').replace(/^(['"])(.*)\1$/, '$2').replace(/\.md$/, '');
+  const indent = items.length ? lines[items[0]].match(/^(\s*)-/)[1] : '  ';
+  const prev = after ? after.replace(/\.md$/, '') : null;
+  const hit = prev ? items.find((i) => entry(lines[i]) === prev) : undefined;
+  const at = (hit ?? items[items.length - 1] ?? start) + 1;
   lines.splice(at, 0, `${indent}- ${file.replace(/\.md$/, '')}`);
   const written = writeDeckFile(decksRoot, deck, file, NEW_SLIDE, null);
   fs.writeFileSync(metaFile, lines.join('\n'), 'utf8');

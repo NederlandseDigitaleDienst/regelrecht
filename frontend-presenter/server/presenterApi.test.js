@@ -104,6 +104,23 @@ describe('volgorde in deck.yaml', () => {
   });
 });
 
+describe('volgorde list edits', () => {
+  const yamlAfter = (yaml, after) => {
+    fs.writeFileSync(path.join(decks, 'demo', 'deck.yaml'), yaml);
+    createSlide(decks, 'demo', after);
+    return fs.readFileSync(path.join(decks, 'demo', 'deck.yaml'), 'utf8');
+  };
+  it('accepts a comment after the key and an unindented list', () => {
+    expect(yamlAfter('volgorde: # lijst\n- 01-titel\n- 02-verder\n', '01-titel.md')).toBe('volgorde: # lijst\n- 01-titel\n- nieuw-1\n- 02-verder\n');
+  });
+  it('looks past comments and blank lines, and reads quoted entries', () => {
+    expect(yamlAfter('volgorde:\n  - "01-titel"\n  # tussen\n\n  - 02-verder # slot\ntitle: X\n', '02-verder.md')).toBe('volgorde:\n  - "01-titel"\n  # tussen\n\n  - 02-verder # slot\n  - nieuw-1\ntitle: X\n');
+  });
+  it('appends after the last item when there is no current slide', () => {
+    expect(yamlAfter('volgorde:\n  - 01-titel\n  # einde\n  - 02-verder\n', null)).toBe('volgorde:\n  - 01-titel\n  # einde\n  - 02-verder\n  - nieuw-1\n');
+  });
+});
+
 describe('corpus lookup', () => {
   beforeEach(() => {
     const dir = path.join(tmp, 'corpus', 'nl', 'wet', 'voorbeeldwet');
