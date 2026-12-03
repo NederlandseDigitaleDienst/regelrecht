@@ -842,3 +842,15 @@ body {
 .kaarten-los {
   display: contents;
 }
+/* `zwart: N`: a black box, the card that cannot be seen into. */
+.kaart.zwart {
+  background: var(--primitives-color-coolgray-1000);
+  border-color: var(--primitives-color-coolgray-1000);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
+}
+.kaart.zwart .kaart-kop {
+  color: var(--ink);
+}
+.kaart.zwart .kaart-tekst {
+  color: var(--ink-55);
+}
