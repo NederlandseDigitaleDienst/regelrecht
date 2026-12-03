@@ -73,23 +73,46 @@ function readDeckMeta(deckDir) {
   }
 }
 
-/** A deck: its deck.yaml (raw and parsed) and every slide file, sorted by name. */
+/**
+ * The order of a deck's slide files. With a `volgorde` list in deck.yaml the
+ * listed files come first, in that order (with or without `.md`); files the list
+ * does not name follow, sorted by name, so no slide disappears. `missing` holds
+ * list entries without a file.
+ */
+export function orderSlides(files, volgorde) {
+  const sorted = [...files].sort(compareSlides);
+  if (!Array.isArray(volgorde)) return { order: sorted, missing: [] };
+  const order = [];
+  const missing = [];
+  for (const entry of volgorde) {
+    const name = String(entry).trim();
+    const file = name.endsWith('.md') ? name : `${name}.md`;
+    if (!files.includes(file)) missing.push(name);
+    else if (!order.includes(file)) order.push(file);
+  }
+  return { order: [...order, ...sorted.filter((f) => !order.includes(f))], missing };
+}
+
+/** A deck: its deck.yaml (raw and parsed) and every slide file, in deck order. */
 export function readDeck(decksRoot, deck) {
   const dir = resolveDeckDir(decksRoot, deck);
   if (!fs.existsSync(dir)) throw new ApiError(404, `Deck niet gevonden: ${deck}`);
   const metaFile = path.join(dir, 'deck.yaml');
   const hasMeta = fs.existsSync(metaFile);
-  const slides = fs
-    .readdirSync(dir)
-    .filter((f) => SLIDE_RE.test(f))
-    .sort(compareSlides)
+  const meta = hasMeta ? readDeckMeta(dir) : {};
+  const { order, missing } = orderSlides(
+    fs.readdirSync(dir).filter((f) => SLIDE_RE.test(f)),
+    meta.volgorde,
+  );
+  const slides = order
     .map((file) => {
       const full = path.join(dir, file);
       return { file, content: fs.readFileSync(full, 'utf8'), mtime: fs.statSync(full).mtimeMs };
     });
   return {
     name: deck,
-    meta: hasMeta ? readDeckMeta(dir) : {},
+    meta,
+    missing,
     metaRaw: hasMeta ? fs.readFileSync(metaFile, 'utf8') : '',
     metaMtime: hasMeta ? fs.statSync(metaFile).mtimeMs : null,
     slides,
@@ -131,7 +154,10 @@ const NAME_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz';
  */
 export function createSlide(decksRoot, deck, after) {
   const dir = resolveDeckDir(decksRoot, deck);
-  const slides = fs.readdirSync(dir).filter((f) => SLIDE_RE.test(f)).sort(compareSlides);
+  const files = fs.readdirSync(dir).filter((f) => SLIDE_RE.test(f));
+  const meta = readDeckMeta(dir);
+  if (Array.isArray(meta.volgorde)) return createListedSlide(decksRoot, deck, dir, files, meta.volgorde, after);
+  const slides = files.sort(compareSlides);
   if (after != null && (!SLIDE_RE.test(after) || !slides.includes(after))) throw new ApiError(400, `Geen dia in dit deck: ${after}`);
   const prev = after ?? slides[slides.length - 1] ?? null;
   const next = prev ? slides[slides.indexOf(prev) + 1] ?? null : null;
@@ -148,6 +174,40 @@ export function createSlide(decksRoot, deck, after) {
     .sort(compareSlides);
   if (!fits.length) throw new ApiError(409, 'Geen vrije bestandsnaam tussen deze dia en de volgende; hernoem de bestanden');
   return writeDeckFile(decksRoot, deck, fits[Math.floor(fits.length / 2)], NEW_SLIDE, null);
+}
+
+/**
+ * A new slide in a deck with a `volgorde` list: a free name `nieuw-<n>.md`,
+ * written to the list in deck.yaml right after `after` (or at the end). The
+ * list must be a block list (one `- naam` per line), so the rest of the file,
+ * comments included, stays as the author wrote it.
+ */
+function createListedSlide(decksRoot, deck, dir, files, volgorde, after) {
+  const { order } = orderSlides(files, volgorde);
+  if (after != null && !order.includes(after)) throw new ApiError(400, `Geen dia in dit deck: ${after}`);
+  let n = 1;
+  while (files.includes(`nieuw-${n}.md`)) n++;
+  const file = `nieuw-${n}.md`;
+  const metaFile = path.join(dir, 'deck.yaml');
+  const lines = fs.readFileSync(metaFile, 'utf8').split(/\r?\n/);
+  const start = lines.findIndex((l) => /^volgorde:\s*(#.*)?$/.test(l));
+  if (start < 0) throw new ApiError(409, 'Zet volgorde in deck.yaml als lijst onder elkaar (één "- naam" per regel)');
+  // The list runs on over items, blank lines and comments; it ends at the
+  // first other line. Insert after the item of `after`, else after the last item.
+  const items = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^\s*-\s/.test(lines[i])) items.push(i);
+    else if (!/^\s*(#.*)?$/.test(lines[i])) break;
+  }
+  const entry = (l) => l.trim().replace(/^-\s+/, '').replace(/\s+#.*$/, '').replace(/^(['"])(.*)\1$/, '$2').replace(/\.md$/, '');
+  const indent = items.length ? lines[items[0]].match(/^(\s*)-/)[1] : '  ';
+  const prev = after ? after.replace(/\.md$/, '') : null;
+  const hit = prev ? items.find((i) => entry(lines[i]) === prev) : undefined;
+  const at = (hit ?? items[items.length - 1] ?? start) + 1;
+  lines.splice(at, 0, `${indent}- ${file.replace(/\.md$/, '')}`);
+  const written = writeDeckFile(decksRoot, deck, file, NEW_SLIDE, null);
+  fs.writeFileSync(metaFile, lines.join('\n'), 'utf8');
+  return written;
 }
 
 /**

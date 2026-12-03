@@ -170,8 +170,17 @@ body {
   border: 0;
   border-bottom: 1px solid var(--ink-35);
   padding: 0.1rem 0;
-  width: min(24ch, 100%);
+  width: min(48ch, 100%);
   outline: none;
+}
+.presenter.affiliation {
+  font-weight: 400;
+  color: var(--ink-85);
+  border-bottom-color: transparent;
+}
+.presenter.affiliation:hover,
+.presenter.affiliation:focus {
+  border-bottom-color: var(--ink-35);
 }
 .presenter::placeholder {
   color: color-mix(in srgb, var(--ink) 50%, transparent);
@@ -365,6 +374,8 @@ body {
 }
 .wet th {
   font-weight: 600;
+  /* .md th makes header cells light for the blue surface; on the white card they must not be. */
+  color: var(--primitives-color-coolgray-900);
 }
 .wet .type {
   color: var(--primitives-color-coolgray-600);
@@ -633,4 +644,239 @@ body {
 /* A statement line stays a line of its own, also as an inline edit target. */
 .statement .statement-line {
   display: block;
+}
+
+/* ── Diagrams and tables straight on the blue surface ─────────────────────── */
+/* Mermaid bakes its colours into an id-scoped <style> inside each SVG, so only
+   !important wins here. The class `kern` highlights one node in yellow. */
+.card.mermaid { background: transparent; box-shadow: none; padding: 0; color: var(--ink); }
+.mermaid-svg svg { max-width: 100% !important; max-height: 62vh; }
+.mermaid-svg svg .node rect, .mermaid-svg svg .node polygon, .mermaid-svg svg .node circle, .mermaid-svg svg .node ellipse, .mermaid-svg svg .node path {
+  fill: color-mix(in srgb, var(--ink) 8%, transparent) !important; stroke: var(--ink-72) !important; stroke-width: 1.5px !important;
+}
+.mermaid-svg svg .nodeLabel, .mermaid-svg svg .nodeLabel p, .mermaid-svg svg .label span { color: var(--ink) !important; }
+.mermaid-svg svg text, .mermaid-svg svg tspan { fill: var(--ink-85) !important; }
+.mermaid-svg svg .flowchart-link, .mermaid-svg svg .edgePaths .path { stroke: var(--ink-55) !important; stroke-width: 1.5px !important; }
+.mermaid-svg svg .marker, .mermaid-svg svg .marker path, .mermaid-svg svg .arrowMarkerPath { fill: var(--ink-55) !important; stroke: var(--ink-55) !important; }
+.mermaid-svg svg .edgeLabel, .mermaid-svg svg .edgeLabel p, .mermaid-svg svg .labelBkg { background-color: var(--primitives-color-lintblauw-750) !important; }
+.mermaid-svg svg .edgeLabel rect, .mermaid-svg svg .edgeLabels rect.background { fill: transparent !important; opacity: 0 !important; }
+.mermaid-svg svg .edgeLabel span, .mermaid-svg svg .edgeLabel p { color: var(--ink-85) !important; }
+.mermaid-svg svg .edgeLabel text, .mermaid-svg svg .edgeLabel tspan {
+  paint-order: stroke; stroke: var(--primitives-color-lintblauw-750) !important; stroke-width: 8px !important; stroke-linejoin: round;
+}
+.mermaid-svg svg .cluster rect { fill: transparent !important; stroke: var(--ink-35) !important; stroke-dasharray: 4 4; }
+.mermaid-svg svg .cluster-label span, .mermaid-svg svg .cluster-label p, .mermaid-svg svg .cluster text, .mermaid-svg svg .cluster tspan { color: var(--ink-72) !important; fill: var(--ink-72) !important; }
+.mermaid-svg svg .node.kern rect, .mermaid-svg svg .node.kern polygon, .mermaid-svg svg .node.kern ellipse, .mermaid-svg svg .node.kern path {
+  fill: var(--primitives-color-donkergeel-200) !important; stroke: var(--primitives-color-donkergeel-200) !important;
+}
+.mermaid-svg svg .node.kern .nodeLabel, .mermaid-svg svg .node.kern .nodeLabel p { color: var(--primitives-color-lintblauw-750) !important; }
+.md .block-html table { font-size: 1em; }
+.md .block-html th, .md .block-html td { padding: 0.55em 2em 0.55em 0; }
+.md .block-html thead th { border-bottom: 2px solid var(--primitives-color-donkergeel-200); }
+.md .block-html td:first-child { font-weight: 600; }
+
+/* ── Cards (kind: kaarten / stappen) ──────────────────────────────────────── */
+/* Card colours follow the deck: white lines on blue, one yellow `kern`. */
+.kaarten {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1.6 * var(--slide-unit));
+  margin-top: calc(0.8 * var(--slide-unit));
+}
+.kaarten-rij {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: calc(1.6 * var(--slide-unit));
+}
+.stappen .kaarten-rij {
+  gap: calc(4.4 * var(--slide-unit));
+}
+.kaart {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.8 * var(--slide-unit));
+  padding: calc(2.2 * var(--slide-unit));
+  border: 2px solid var(--ink-35);
+  border-radius: calc(1.2 * var(--slide-unit));
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  min-height: calc(14 * var(--slide-unit));
+}
+.stappen .kaart + .kaart::before {
+  content: '\2192';
+  position: absolute;
+  left: calc(-3.4 * var(--slide-unit));
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: calc(3.4 * var(--slide-unit));
+  line-height: 1;
+  color: var(--ink-72);
+}
+.kaart-nr {
+  font-family: 'RijksoverheidSerif', Georgia, serif;
+  font-weight: 700;
+  font-size: calc(5.5 * var(--slide-unit));
+  line-height: 1;
+  color: var(--ink-55);
+}
+.kaart-label {
+  font-size: calc(1.6 * var(--slide-unit));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-72);
+}
+.kaart-kop {
+  margin: 0;
+  font-family: 'RijksoverheidSerif', Georgia, serif;
+  font-weight: 700;
+  font-size: calc(3 * var(--slide-unit));
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.kaart-tekst {
+  font-size: calc(2.1 * var(--slide-unit));
+  line-height: 1.3;
+  color: var(--ink-85);
+}
+.kaart-tekst p {
+  margin: 0;
+}
+.kaart.kern {
+  background: var(--primitives-color-donkergeel-200);
+  border-color: var(--primitives-color-donkergeel-200);
+}
+.kaart.kern,
+.kaart.kern .kaart-nr,
+.kaart.kern .kaart-label,
+.kaart.kern .kaart-tekst {
+  color: var(--primitives-color-lintblauw-750);
+}
+.kaart.zacht:not(.kern) {
+  background: none;
+  border-style: dashed;
+  border-color: var(--ink-35);
+}
+.kaart.zacht:not(.kern) .kaart-kop {
+  color: var(--ink-85);
+}
+.kaart.zacht:not(.kern) .kaart-tekst {
+  color: var(--ink-72);
+}
+.kaarten-rij.klein .kaart {
+  background: none;
+  border-width: 1px;
+  min-height: 0;
+  padding: calc(1.6 * var(--slide-unit));
+}
+.kaarten-rij.klein .kaart-kop {
+  font-size: calc(2.2 * var(--slide-unit));
+}
+.kaarten-rij.klein .kaart-tekst {
+  font-size: calc(1.7 * var(--slide-unit));
+}
+.kaarten-rij:not(.klein):has(> .kaart:nth-child(4)) .kaart-kop {
+  font-size: calc(2.4 * var(--slide-unit));
+}
+
+/* `kader: <label>` puts all cards inside one large frame, the scope. */
+.kaarten.kader {
+  position: relative;
+  padding: calc(3.6 * var(--slide-unit)) calc(2.2 * var(--slide-unit)) calc(2.2 * var(--slide-unit));
+  border: 2px solid var(--ink-55);
+  border-radius: calc(1.6 * var(--slide-unit));
+}
+.kader-label {
+  position: absolute;
+  top: calc(1 * var(--slide-unit));
+  left: calc(2.2 * var(--slide-unit));
+  font-size: calc(1.6 * var(--slide-unit));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-72);
+}
+
+/* ── Timeline (kind: tijdlijn) ────────────────────────────────────────────── */
+.tijdlijn {
+  display: grid;
+  grid-template-columns: repeat(var(--kolommen), minmax(0, 1fr));
+  gap: calc(1.4 * var(--slide-unit)) calc(2 * var(--slide-unit));
+  margin-top: calc(0.8 * var(--slide-unit));
+}
+.tijdlijn-kop {
+  font-family: 'RijksoverheidSerif', Georgia, serif;
+  font-weight: 700;
+  font-size: calc(2.6 * var(--slide-unit));
+  padding-bottom: calc(0.6 * var(--slide-unit));
+  border-bottom: 3px solid var(--primitives-color-donkergeel-200);
+}
+.tijdlijn-breed {
+  grid-column: 1 / -1;
+}
+.tijdlijn .kaart {
+  min-height: 0;
+  padding: calc(1.6 * var(--slide-unit)) calc(2 * var(--slide-unit));
+}
+.tijdlijn .kaart-kop {
+  font-size: calc(2.4 * var(--slide-unit));
+}
+/* A card with only a heading needs no reserved height. */
+.kaart:not(:has(.kaart-tekst > *)) {
+  min-height: 0;
+}
+/* A row with a short line before it: a framed group, the line as its label. */
+.kaarten-groep {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1 * var(--slide-unit));
+  padding: calc(1.4 * var(--slide-unit)) calc(1.6 * var(--slide-unit)) calc(1.6 * var(--slide-unit));
+  border-radius: calc(1.4 * var(--slide-unit));
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.kaarten-groep-label {
+  font-size: calc(1.9 * var(--slide-unit));
+  font-weight: 600;
+  color: var(--ink-85);
+}
+.kaarten-groep-label p {
+  margin: 0;
+}
+.kaarten-los {
+  display: contents;
+}
+/* `zwart: N`: a black box, the card that cannot be seen into. */
+.kaart.zwart {
+  background: var(--primitives-color-coolgray-1000);
+  border-color: var(--primitives-color-coolgray-1000);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
+}
+.kaart.zwart .kaart-kop {
+  color: var(--ink);
+}
+.kaart.zwart .kaart-tekst {
+  color: var(--ink-55);
+}
+/* Inside a group the cards are a step smaller, so three rows still fit. */
+.kaarten-groep {
+  padding: calc(1 * var(--slide-unit)) calc(1.4 * var(--slide-unit)) calc(1.2 * var(--slide-unit));
+  gap: calc(0.7 * var(--slide-unit));
+}
+.kaarten-groep .kaart {
+  padding: calc(1.1 * var(--slide-unit)) calc(1.4 * var(--slide-unit));
+}
+.kaart-tekst ul {
+  margin: 0;
+  padding-left: 1.1em;
+  font-size: 0.9em;
+}
+.kaart-tekst li {
+  margin: 0.15em 0;
+}
+.kaart:not(:has(.kaart-tekst > *)) {
+  padding-top: calc(1.6 * var(--slide-unit));
+  padding-bottom: calc(1.6 * var(--slide-unit));
+}
+/* A yellow card keeps its fill in a smaller second row. */
+.kaarten-rij.klein .kaart.kern {
+  background: var(--primitives-color-donkergeel-200);
 }
