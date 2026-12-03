@@ -24,7 +24,7 @@ use crate::article::{Action, ActionOperation, Article, ArticleBasedLaw};
 use crate::context::{LazyInputs, RuleContext};
 use crate::error::{EngineError, Result};
 use crate::operations::{evaluate_value, execute_operation};
-use crate::resolver::{DeclarationNotInForce, DeclarationsFromOtherVersion, DelegationRefusal};
+use crate::resolver::{DeclarationNotInForce, DelegationRefusal};
 use crate::trace::{LegalAnchor, PathNode, TraceBuilder};
 use crate::types::{PathNodeType, Value};
 use std::cell::RefCell;
@@ -177,10 +177,6 @@ pub struct ArticleResult {
     /// declaring article does not delegate to. Populated by the service layer,
     /// independently of tracing, so a refusal reaches the receipt.
     pub delegation_refusals: Vec<DelegationRefusal>,
-    /// Laws whose hooks, overrides and procedures were read from a version
-    /// other than the one in force on the reference date. An empty list is a
-    /// statement: every such answer came from the right version.
-    pub declaration_version_notes: Vec<DeclarationsFromOtherVersion>,
     /// Hooks, overrides and implementations the indexes offered but that had no
     /// version in force on the reference date, so they did not run. Populated
     /// by the service layer, independently of tracing, so the skip reaches the
@@ -421,7 +417,6 @@ impl<'a> ArticleEngine<'a> {
             regulation_hash: self.law.content_hash.clone(),
             regulation_valid_from: self.law.valid_from.clone(),
             delegation_refusals: Vec::new(),
-            declaration_version_notes: Vec::new(),
             declarations_not_in_force: Vec::new(),
             open_terms: Vec::new(),
             regulations_read: Vec::new(),

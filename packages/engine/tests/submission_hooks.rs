@@ -427,8 +427,9 @@ fn hooks_on_the_decision_and_the_application_of_other_articles_all_fire() {
 }
 
 /// After a renumbering the hook on the application exists on this date under
-/// another number. It does not fire (the undated index misses it), but the
-/// reason names the article that carries it: a hook on this kind of
+/// another number. The hooks index spans the versions, so it fires; the
+/// article of the newest version is reported as not in force. Before, the
+/// reason named the article that carries it: a hook on this kind of
 /// submission that admits this establishing article. A hook on another kind
 /// of submission, or one narrowed to another article's application, is not
 /// the renumbered hook.
@@ -454,6 +455,9 @@ fn a_renumbered_hook_on_an_application_is_named_in_the_reason() {
         .evaluate_law_output("wet_verlof", "verlof_aangevraagd", naam(), "2026-06-01")
         .unwrap();
     assert!(!r.outputs.contains_key("naam_4"), "{:?}", r.outputs);
+    // The hooks index spans the versions: the hook under its old number
+    // fires on a date its version is in force on.
+    assert!(r.outputs.contains_key("naam_12"), "{:?}", r.outputs);
     assert_eq!(
         r.declarations_not_in_force
             .iter()
@@ -463,8 +467,7 @@ fn a_renumbered_hook_on_an_application_is_named_in_the_reason() {
             "4",
             "hook point pre_actions on submission AANVRAAG",
             "the version of wet_awb in force on this date (valid_from 2026-01-01) has no \
-             article 4; article 12 of that version declares a hook that fires at the same \
-             point on this submission"
+             article 4"
         )]
     );
 }
