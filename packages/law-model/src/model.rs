@@ -1425,6 +1425,16 @@ pub struct HookFilter {
         deserialize_with = "optional_article_reference"
     )]
     pub established_by: Option<String>,
+    /// With `legal_character`: only the decision that this article takes
+    /// (`<regulation>#<article>`, without a paragraph), such as the decision
+    /// on an objection, since schema v0.8.25. A hook without it applies to
+    /// every decision of the legal character.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_article_reference"
+    )]
+    pub basis: Option<String>,
 }
 
 /// Whether `s` is an article reference of the schema (`articleReference`):
