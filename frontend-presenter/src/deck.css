@@ -374,6 +374,8 @@ body {
 }
 .wet th {
   font-weight: 600;
+  /* .md th makes header cells light for the blue surface; on the white card they must not be. */
+  color: var(--primitives-color-coolgray-900);
 }
 .wet .type {
   color: var(--primitives-color-coolgray-600);
