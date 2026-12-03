@@ -325,6 +325,42 @@ purpose, also when they follow a request for articles on a law whose walk had
 already finished. Where either wrote, the final schema gate starts from the law
 as they left it, and the entries the binding repair changed join its window.
 
+### Readers in other laws
+
+The worker in the task flow has one regelwerk and no corpus, so it cannot see
+which articles in other laws read an output it is about to rename. Whoever
+requests the enrichment can. The editor API looks the readers up in the
+traject (see the [implements-index](/components/corpus#the-implements-index))
+and hands them over as `.enrichment-stelsel.json`, an input file beside the
+regelwerk. Per reader it holds the law, the article, what it reaches here (an
+output, an article or an open term) and how: `source_output`,
+`source_article`, `source_projection`, `implements` or `overrides`. The file says whether the list
+is complete, and holds at most 400 readers; a list that was cut counts as
+incomplete. The names in it come from other regelwerken and end up in a prompt, so the
+worker drops a reader whose law, article or name holds anything but letters,
+digits, spaces and `_ - . :`, or runs past 120 characters, and counts the list
+as incomplete then too.
+
+The worker uses the file twice. The context brief gains a section with the
+readers of the articles of this run, so the agent sees them before it writes.
+And the binding gate of a request for articles compares the result against
+them: a reader whose reference held before the run and no longer holds is put
+to the agent with the instruction to keep or restore the name, and the job
+fails when it is still broken afterwards. A reference that already reached
+nothing before the run is left alone. The brief says the same thing the gate
+enforces: where the law's text seems to require a change that breaks a reader,
+the agent keeps the name and reports it, because changing two laws together
+is a person's decision.
+
+Without the file the worker does what it did before. No file means nobody
+computed the readers, which is different from a file that lists none. The
+editor API waits five seconds for the lookup, because the first one in a
+traject builds the index; after that the job is queued without the file and
+the lookup finishes in the background for the next request. In a walk over
+the whole regelwerk the file travels along to each next window, and there the
+readers appear in the brief only: the gate that checks them runs for requests
+for articles.
+
 ### Progress and stalls
 
 The claude provider runs with `--output-format stream-json`, so the worker

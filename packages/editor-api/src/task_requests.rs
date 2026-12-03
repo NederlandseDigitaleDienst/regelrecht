@@ -5,6 +5,8 @@
 //! De worker raakt GitHub nooit aan; het resultaat komt terug als review-taak
 //! van de aanvrager, en de goedkeuring loopt via het gewone law-save-pad.
 
+use std::sync::Arc;
+
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -12,6 +14,7 @@ use tower_sessions::Session;
 use uuid::Uuid;
 
 use regelrecht_pipeline::enrich_v2::request::{EnrichRequest as PipelineRequest, entries_of};
+use regelrecht_pipeline::enrich_v2::stelsel::{Consumer, STELSEL_FILE, StelselContext};
 use regelrecht_pipeline::job_queue::{self, CreateJobRequest};
 use regelrecht_pipeline::models::{JobType, Priority};
 use regelrecht_pipeline::tasks::{self, BlobKind};
@@ -19,9 +22,11 @@ use regelrecht_pipeline::tasks::{self, BlobKind};
 use crate::accounts::AccountRecord;
 use crate::corpus_handlers::{
     ReadScope, document_etag, read_law_yaml, require_traject_corpus_from_ref,
+    require_traject_corpus_with_scan_token,
 };
 use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
+use crate::traject_corpus::{ConsumersResult, TrajectCorpus};
 use crate::trajects::resolve_traject_ref;
 
 /// Bovengrens op de gesnapshotte wet-YAML. Ruim boven elke echte wet, klein
@@ -106,6 +111,57 @@ fn scoped_request(articles: Vec<String>, yaml: &str) -> Result<PipelineRequest, 
         )));
     }
     Ok(request)
+}
+
+/// How long a request waits for the readers of the regelwerk. The lookup
+/// builds the traject's index on first use, which on a large corpus takes
+/// longer than someone should wait for a button.
+const STELSEL_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Who reads this regelwerk from elsewhere in the traject, for the worker to
+/// put before the agent and to check the result against.
+///
+/// `None` when the answer does not come within [`STELSEL_BUDGET`]. The job
+/// then runs without the context, as every job did before it existed. The
+/// lookup itself runs on, detached, so the index is there for the next
+/// request; cancelling it with the request would start the build over every
+/// time.
+async fn stelsel_context(traject: Arc<TrajectCorpus>, law_id: &str) -> Option<StelselContext> {
+    let lookup = {
+        let law_id = law_id.to_string();
+        tokio::spawn(async move { traject.consumers_of(&law_id).await })
+    };
+    match tokio::time::timeout(STELSEL_BUDGET, lookup).await {
+        Ok(Ok(found)) => Some(stelsel_from(law_id, found)),
+        Ok(Err(error)) => {
+            tracing::warn!(%law_id, %error, "stelselcontext lookup failed; enriching without it");
+            None
+        }
+        Err(_) => {
+            tracing::info!(%law_id, "stelselcontext not ready in time; enriching without it");
+            None
+        }
+    }
+}
+
+/// The traject's answer in the form the worker reads.
+fn stelsel_from(law_id: &str, found: ConsumersResult) -> StelselContext {
+    let total = found.consumers.len();
+    // Through the wire names, so a kind the corpus crate gains before the
+    // pipeline knows it is left out, and the context then says it is not
+    // complete, in place of a build that no longer compiles or a reader that
+    // is filed under the wrong kind.
+    let consumers: Vec<Consumer> = found
+        .consumers
+        .into_iter()
+        .filter_map(|consumer| {
+            serde_json::to_value(consumer)
+                .ok()
+                .and_then(|wire| serde_json::from_value(wire).ok())
+        })
+        .collect();
+    let complete = found.complete && consumers.len() == total;
+    StelselContext::new(law_id, consumers, complete)
 }
 
 /// The number of every entry under `articles`, in document order. Empty for a
@@ -200,6 +256,26 @@ pub async fn request_enrich(
         Some(articles) => scoped_request(articles, &yaml)?,
     };
 
+    // After everything that can refuse the request for what it says: the
+    // first lookup in a traject builds its index, and nobody should wait for
+    // that to hear that an article does not exist.
+    // With the member's own token as a candidate, as the consumers route
+    // takes it: the index of a traject whose repository needs one is
+    // otherwise built without that repository. A failure here costs the
+    // context, not the request.
+    let stelsel = match require_traject_corpus_with_scan_token(
+        &state,
+        &session,
+        &account,
+        &headers,
+        &traject_ref,
+    )
+    .await
+    {
+        Ok(traject) => stelsel_context(traject, &law_id).await,
+        Err(_) => None,
+    };
+
     // Synthetisch repo-relatief pad: de parent-directorynaam fungeert als
     // slug voor de feature-file-detectie in execute_enrich.
     let yaml_path = format!("laws/{law_id}/law.yaml");
@@ -259,6 +335,13 @@ pub async fn request_enrich(
     tasks::insert_blob(&mut *tx, job.id, BlobKind::Input, &yaml_path, &yaml)
         .await
         .map_err(internal("input-blob opslaan"))?;
+    if let Some(stelsel) = &stelsel {
+        // Beside the law, where the worker looks for it.
+        let path = format!("laws/{law_id}/{STELSEL_FILE}");
+        tasks::insert_blob(&mut *tx, job.id, BlobKind::Input, &path, &stelsel.to_json())
+            .await
+            .map_err(internal("stelselcontext opslaan"))?;
+    }
     tx.commit().await.map_err(internal("commit"))?;
 
     Ok((
@@ -565,6 +648,49 @@ mod tests {
 
         assert!(refused.contains("geen geldig artikel"), "{refused}");
         assert!(!refused.contains(&long), "{refused}");
+    }
+
+    #[test]
+    fn the_readers_of_a_law_reach_the_worker_in_its_own_form() {
+        use crate::traject_corpus::LawConsumer;
+        use regelrecht_corpus::source_map::LawBindingKind;
+        use regelrecht_pipeline::enrich_v2::stelsel::ConsumerKind;
+        let found = ConsumersResult {
+            consumers: vec![LawConsumer {
+                law_id: "andere_wet".to_string(),
+                article: "7".to_string(),
+                target: "premie".to_string(),
+                target_article: Some("2".to_string()),
+                kind: LawBindingKind::Overrides,
+            }],
+            complete: true,
+            skipped_count: 0,
+        };
+
+        let stelsel = stelsel_from("testwet", found);
+
+        assert!(stelsel.complete);
+        assert_eq!(
+            stelsel.consumers,
+            vec![Consumer {
+                law_id: "andere_wet".to_string(),
+                article: "7".to_string(),
+                target: "premie".to_string(),
+                target_article: Some("2".to_string()),
+                kind: ConsumerKind::Overrides,
+            }]
+        );
+    }
+
+    #[test]
+    fn an_incomplete_answer_stays_incomplete_on_its_way_to_the_worker() {
+        let found = ConsumersResult {
+            consumers: Vec::new(),
+            complete: false,
+            skipped_count: 0,
+        };
+
+        assert!(!stelsel_from("testwet", found).complete);
     }
 
     #[test]

@@ -838,8 +838,15 @@ pub(crate) async fn call_agent(
     } else {
         context::write_brief(yaml_abs, payload.chunk_articles.as_deref(), repo_path)
     };
-    if brief.is_none() {
-        tracing::warn!(law = %payload.yaml_path, "no context brief written");
+    match &brief {
+        // What the window cites is in the brief; this adds who reads the
+        // window from other laws, when whoever asked for the run said so.
+        Some(brief) => crate::enrich_v2::stelsel::append_to_brief(
+            brief,
+            yaml_abs,
+            payload.chunk_articles.as_deref(),
+        ),
+        None => tracing::warn!(law = %payload.yaml_path, "no context brief written"),
     }
     // Chunked runs get the explicit-article-subset prompt; whole-law runs
     // keep the original prompt byte-identical.
@@ -3209,7 +3216,7 @@ fn settle_gate(gate: Gate, findings: &[String], progress: GateFeedback) -> Resul
     // The hard gates fail the job, and a failed job commits nothing: the
     // worker only pushes on `Ok`.
     let what = match gate {
-        Gate::Binding => "reference(s) to nothing in this law",
+        Gate::Binding => "reference(s) to nothing",
         _ => "schema error(s)",
     };
     Err(PipelineError::Enrich(format!(
@@ -3678,14 +3685,29 @@ fn request_bindings(now: &str, guard: &ScopeGuard, walk: LawWalk) -> GateReading
         }
     };
     // A base that does not parse had no finding the run could have inherited.
-    let before: HashSet<String> = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(&guard.base)
+    let base = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(&guard.base).ok();
+    let before: HashSet<String> = base
+        .as_ref()
         .map(|base| {
-            crate::enrich_v2::checks::dangling_bindings(&base)
+            crate::enrich_v2::checks::dangling_bindings(base)
                 .iter()
                 .map(binding_line)
                 .collect()
         })
         .unwrap_or_default();
+    // The same question one step further out: an article in another law that
+    // read something here and no longer can. The run cannot see that law, so
+    // the repair is to keep what it reads.
+    if let (Some(stelsel), Some(base)) = (&guard.stelsel, &base) {
+        reading
+            .answerable
+            .extend(stelsel.broken(base, &doc).into_iter().map(|line| {
+                format!(
+                    "{line} (the other law is not part of this run: keep the name it reads, \
+                     or restore it, in the requested articles)"
+                )
+            }));
+    }
     for finding in crate::enrich_v2::checks::dangling_bindings(&doc) {
         let line = binding_line(&finding);
         let requested = finding
@@ -3786,6 +3808,9 @@ pub(crate) struct ScopeGuard {
     /// finished when it ran. `None` for a window of that walk. Decides what
     /// the binding gate asks of the run, see [`request_bindings`].
     request: Option<LawWalk>,
+    /// Who reads this law from elsewhere, when the requester said so
+    /// ([`crate::enrich_v2::stelsel`]).
+    stelsel: Option<StelselContext>,
 }
 
 /// How far the walk over the whole law had come when a request for articles
@@ -3807,7 +3832,14 @@ impl ScopeGuard {
             reverted: Mutex::new(Vec::new()),
             unchecked: Mutex::new(Vec::new()),
             request: None,
+            stelsel: None,
         }
+    }
+
+    /// This guard, knowing who reads the law from elsewhere.
+    fn with_stelsel(mut self, stelsel: Option<StelselContext>) -> Self {
+        self.stelsel = stelsel;
+        self
     }
 
     /// This guard, for a request for articles.
@@ -3890,6 +3922,7 @@ impl ScopeGuard {
             reverted: Mutex::new(self.reverted()),
             unchecked: Mutex::new(self.unchecked()),
             request: self.request,
+            stelsel: self.stelsel.clone(),
         }
     }
 
@@ -4037,6 +4070,7 @@ async fn file_digest(path: &Path) -> Option<String> {
 /// Execute the enrichment using the default process-based LLM runner.
 ///
 use crate::enrich_v2::request::entries_of;
+use crate::enrich_v2::stelsel::StelselContext;
 
 /// Convenience wrapper around `execute_enrich_with_runner` using `ProcessLlmRunner`.
 pub async fn execute_enrich(
@@ -4265,7 +4299,8 @@ pub async fn execute_enrich_with_runner(
     let guard = match &chunk_window {
         Some((_, numbers)) if !numbers.is_empty() => {
             let guard =
-                ScopeGuard::new(tokio::fs::read_to_string(&yaml_abs).await?, numbers.clone());
+                ScopeGuard::new(tokio::fs::read_to_string(&yaml_abs).await?, numbers.clone())
+                    .with_stelsel(StelselContext::read_beside(&yaml_abs));
             Some(match (targeted, law_complete) {
                 (false, _) => guard,
                 (true, true) => guard.for_request(LawWalk::Finished),
@@ -4559,7 +4594,7 @@ pub async fn execute_enrich_with_runner(
         let reading = read_gate(Gate::Binding, &yaml_abs, repo_path, closing_scope).await?;
         if !reading.answerable.is_empty() {
             return Err(PipelineError::Enrich(format!(
-                "enriched law still has {} reference(s) to nothing in this law after the \
+                "enriched law still has {} reference(s) to nothing after the \
                  final schema repair: {}",
                 reading.answerable.len(),
                 reading.answerable.join("; ")
@@ -4726,6 +4761,19 @@ pub async fn execute_enrich_with_runner(
 
     // Collect written files for corpus staging
     let mut written_files = vec![yaml_abs.clone(), metadata_path];
+
+    // The stelselcontext rides along to the next window of a task-flow walk,
+    // which gets its input from what this run delivers. Only there: in a
+    // corpus checkout nobody writes the file, and one that turned up would
+    // not belong in a commit.
+    if payload.deliver_as_task()
+        && let Some(stelsel_path) = yaml_abs
+            .parent()
+            .map(|dir| dir.join(crate::enrich_v2::stelsel::STELSEL_FILE))
+        && stelsel_path.exists()
+    {
+        written_files.push(stelsel_path);
+    }
 
     // Stage the result envelope as provenance when the agent wrote one.
     let envelope_path = enrichment_result_path(&yaml_abs);
@@ -9276,7 +9324,7 @@ articles:
             .expect_err("a law that cannot run must not be committed");
         let message = err.to_string();
         assert!(
-            message.contains("reference(s) to nothing in this law after 1 feedback round(s)")
+            message.contains("reference(s) to nothing after 1 feedback round(s)")
                 && message.contains("$onbekend"),
             "{message}"
         );
@@ -10357,6 +10405,89 @@ articles:
 
         assert!(failed.contains("reference(s) to nothing"), "{failed}");
         assert!(failed.contains("art. 1"), "{failed}");
+    }
+
+    /// A reader in another law, which the run cannot see, is answered for in
+    /// the same gate: the requester said who reads the law, and the run that
+    /// takes away what they read fails.
+    #[tokio::test]
+    async fn a_request_that_breaks_a_reader_in_another_law_fails() {
+        use crate::enrich_v2::stelsel::{Consumer, ConsumerKind, STELSEL_FILE, StelselContext};
+        let (dir, config, yaml_path) = law_under_way_where_one_reads_three().await;
+        let path = dir.path().join(&yaml_path);
+        // Nothing in this law reads the premium any more, so the only one
+        // left to notice the rename is the other law.
+        let law = tokio::fs::read_to_string(&path).await.unwrap();
+        tokio::fs::write(
+            &path,
+            law.replace(READS_OWN_OUTPUT, "    machine_readable: {}\n"),
+        )
+        .await
+        .unwrap();
+        let stelsel = StelselContext::new(
+            "test_law",
+            vec![Consumer {
+                law_id: "andere_wet".to_string(),
+                article: "7".to_string(),
+                target: "standaardpremie".to_string(),
+                target_article: None,
+                kind: ConsumerKind::SourceOutput,
+            }],
+            true,
+        );
+        tokio::fs::write(path.with_file_name(STELSEL_FILE), stelsel.to_json())
+            .await
+            .unwrap();
+        let payload = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["3".into()]),
+            ..chunk_test_payload(&yaml_path)
+        };
+        let runner = RenamingRunner {
+            repairs: false,
+            binding_findings: std::sync::Mutex::new(Vec::new()),
+        };
+
+        let failed = execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
+            .await
+            .unwrap_err()
+            .to_string();
+
+        assert!(
+            failed.contains("[consumer] art. 7 of andere_wet"),
+            "{failed}"
+        );
+        let asked = runner.binding_findings.lock().unwrap().clone();
+        assert!(asked[0].contains("not part of this run"), "{asked:?}");
+    }
+
+    /// The next window of a walk in the task flow gets its input from what
+    /// this run delivers, so the context is delivered along; a run on a
+    /// corpus checkout stages no such file.
+    #[tokio::test]
+    async fn the_stelselcontext_is_delivered_along_in_the_task_flow_only() {
+        use crate::enrich_v2::stelsel::{STELSEL_FILE, StelselContext};
+        for (deliver, delivered) in [(Some("task".to_string()), true), (None, false)] {
+            let (dir, config, yaml_path) = law_under_way_where_one_reads_three().await;
+            let path = dir.path().join(&yaml_path);
+            let stelsel_path = path.with_file_name(STELSEL_FILE);
+            let stelsel = StelselContext::new("test_law", Vec::new(), true);
+            tokio::fs::write(&stelsel_path, stelsel.to_json())
+                .await
+                .unwrap();
+            let payload = EnrichPayload {
+                request: EnrichRequest::for_articles(vec!["4".into()]),
+                deliver: deliver.clone(),
+                ..chunk_test_payload(&yaml_path)
+            };
+            let runner = ScriptedRunner::new(Vec::new());
+
+            let (_, written) =
+                execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
+                    .await
+                    .unwrap();
+
+            assert_eq!(written.contains(&stelsel_path), delivered, "{deliver:?}");
+        }
     }
 
     /// Removes the model of article 4.
