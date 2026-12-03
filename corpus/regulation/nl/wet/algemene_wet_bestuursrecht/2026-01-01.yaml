@@ -5508,12 +5508,11 @@ articles:
         hoofdstuk: '3'
         afdeling: '3.4'
     machine_readable:
-      # Beperking: van de uitzonderingen is alleen onderdeel a gemodelleerd,
-      # en daarvan alleen het besluit in bezwaar; b tot en met g ontbreken.
-      # Ook het voorbehoud van de aanhef ("Degene aan wie het recht is
-      # toegekend beroep bij een bestuursrechter in te stellen", artikel 8:1
-      # met 8:4 en 8:5) is niet gemodelleerd: de `output` zegt dat bezwaar
-      # voorgaat zonder te toetsen of beroep openstaat.
+      # Beperking: het voorbehoud van de aanhef ("Degene aan wie het recht
+      # is toegekend beroep bij een bestuursrechter in te stellen", artikel
+      # 8:1 met 8:4 en 8:5) is niet gemodelleerd: de `output` zegt dat
+      # bezwaar voorgaat zonder te toetsen of beroep openstaat. Van de
+      # uitzonderingen is alleen onderdeel a gemodelleerd (zie hieronder).
       #
       # Lid 1: wie beroep kan instellen, maakt eerst bezwaar, tenzij een van
       # de gevallen onder a tot en met g geldt. Dat leest het artikel aan het

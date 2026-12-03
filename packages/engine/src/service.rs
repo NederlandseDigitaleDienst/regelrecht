@@ -4269,8 +4269,8 @@ impl LawExecutionService {
                 };
                 if output_sources.contains_key(&name) && hook_outputs.get(&name) == Some(&value) {
                     // Two hooks that give the same value under one name agree,
-                    // as Awb 3:45 and 6:23 both name the appeal against a
-                    // decision on an objection: no priority needed.
+                    // as Awb 3:45 and 6:23 both give the remedy and the last
+                    // day of a decision on an objection: no priority needed.
                     continue;
                 }
                 if let Some(existing_law) = output_sources.get(&name) {
