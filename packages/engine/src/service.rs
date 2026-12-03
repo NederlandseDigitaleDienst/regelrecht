@@ -4084,18 +4084,25 @@ impl LawExecutionService {
             parameters: parameters.clone(),
         });
 
+        // Fire the hooks highest priority first (lex superior, then lex
+        // posterior), so the first value a name gets is the winner's, and the
+        // trace and provenance name the law that wins. Every hook still runs:
+        // its other outputs, a voided output and an error stay visible.
+        let mut firing = Vec::with_capacity(hooks.len());
         for hook in hooks {
+            match hook {
+                Ok(hook) => firing.push(hook),
+                Err(not_in_force) => res_ctx.note_not_in_force(not_in_force),
+            }
+        }
+        firing.sort_by_key(|hook| priority::priority_key(hook.law));
+
+        for hook in firing {
             let FireableHook {
                 entry: hook_entry,
                 law: hook_law,
                 article: hook_article,
-            } = match hook {
-                Ok(hook) => hook,
-                Err(not_in_force) => {
-                    res_ctx.note_not_in_force(not_in_force);
-                    continue;
-                }
-            };
+            } = hook;
             let hook_law_id = &hook_entry.law_id;
             let hook_article_number = &hook_entry.article_number;
             let hook_key = hook_key(&hook_entry.law_id, &hook_entry.article_number);
@@ -4188,24 +4195,16 @@ impl LawExecutionService {
                         hook_point: hook_point_str.to_string(),
                     },
                 };
-                if output_sources.contains_key(&name) && hook_outputs.get(&name) == Some(&value) {
-                    // Two hooks that give the same value under one name agree,
-                    // as Awb 3:45 and 6:23 both give the remedy and the last
-                    // day of a decision on an objection: no priority needed.
-                    continue;
-                }
                 if let Some(existing_law) = output_sources.get(&name) {
-                    // Conflict: two hooks produce same output.
-                    // Resolve via lex superior / lex posterior.
-                    match priority::compare_law_priority(hook_law, existing_law)? {
-                        std::cmp::Ordering::Greater => {
-                            hook_outputs.insert(name.clone(), value);
-                            hook_provenance.insert(name.clone(), prov);
-                            output_sources.insert(name, hook_law);
-                        }
-                        std::cmp::Ordering::Less | std::cmp::Ordering::Equal => {
-                            // existing wins or unreachable (Equal → Err above)
-                        }
+                    // The hooks fire highest priority first, so the value
+                    // already there is the winner's. Two hooks that give the
+                    // same value under one name agree, as Awb 3:45 and 6:23
+                    // both name the appeal against a decision on an objection
+                    // (RFC-059). A different value from a hook of equal
+                    // priority has no winner: `compare_law_priority` reports
+                    // that tie as an error.
+                    if hook_outputs.get(&name) != Some(&value) {
+                        priority::compare_law_priority(existing_law, hook_law)?;
                     }
                 } else {
                     output_sources.insert(name.clone(), hook_law);
@@ -13160,6 +13159,68 @@ articles:
         );
         let conflict = run("BEZWAAR").unwrap_err().to_string();
         assert!(conflict.contains("Ambiguous priority"), "{conflict}");
+    }
+
+    /// Two hooks of different ruleworks that give one output the same value
+    /// agree, and the value is the one of the higher rulework: its provenance
+    /// names it, whichever hook the index offers first.
+    #[test]
+    fn two_hooks_agreeing_on_an_output_credit_the_higher_rulework() {
+        let deciding = r#"
+$id: hook_rank_deciding_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let hook_law = |id: &str, layer: &str| {
+            format!(
+                r#"
+$id: {id}
+regulatory_layer: {layer}
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Een eis.
+    machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {{legal_character: BESCHIKKING}}}}]
+      execution:
+        output: [{{name: vermelden, type: string}}]
+        actions: [{{output: vermelden, value: BEROEP}}]
+"#
+            )
+        };
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        // The lower rulework is loaded, and so offered, first.
+        service
+            .load_law(&hook_law("hook_rank_amvb", "AMVB"))
+            .unwrap();
+        service.load_law(&hook_law("hook_rank_wet", "WET")).unwrap();
+        let result = service
+            .evaluate_law(
+                "hook_rank_deciding_law",
+                &["toegekend"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+            .unwrap();
+        assert_eq!(
+            result.outputs.get("vermelden"),
+            Some(&Value::String("BEROEP".into()))
+        );
+        match result.output_provenance.get("vermelden") {
+            Some(OutputProvenance::Reactive { law_id, .. }) => assert_eq!(law_id, "hook_rank_wet"),
+            other => panic!("expected the provenance of the higher rulework, got {other:?}"),
+        }
     }
 
     /// A hook narrowed to the decision of one article (`applies_to.basis`,
