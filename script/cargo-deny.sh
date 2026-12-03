@@ -48,7 +48,8 @@ elif [ ! -x "$binary" ]; then
     tarball="cargo-deny-${version}-x86_64-unknown-linux-musl"
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
-    curl -sSL "https://github.com/EmbarkStudios/cargo-deny/releases/download/${version}/${tarball}.tar.gz" \
+    curl -fsSL --retry 5 --retry-all-errors --connect-timeout 10 \
+        "https://github.com/EmbarkStudios/cargo-deny/releases/download/${version}/${tarball}.tar.gz" \
         -o "$tmp/cargo-deny.tar.gz"
     echo "${sha}  $tmp/cargo-deny.tar.gz" | sha256sum -c -
     tar -xz --strip-components=1 -C "$tmp" -f "$tmp/cargo-deny.tar.gz" "${tarball}/cargo-deny"
