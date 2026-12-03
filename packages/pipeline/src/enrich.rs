@@ -3718,8 +3718,12 @@ struct GateReading {
 ///
 /// `None` for an error about the document as a whole, which stays in every
 /// window: a missing `$schema` is nobody's article and everybody's problem.
-/// The numbers of the entries that carry a `machine_readable`. Empty for a
-/// file that does not parse.
+/// The numbers of the entries that carry a model. Empty for a file that does
+/// not parse.
+///
+/// The same reading as the editor's check on a verify request: a
+/// `machine_readable` that is null is no model, and a number the YAML did not
+/// quote names its entry as well.
 fn modelled_entries(raw: &str) -> HashSet<String> {
     let Ok(doc) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(raw) else {
         return HashSet::new();
@@ -3728,8 +3732,16 @@ fn modelled_entries(raw: &str) -> HashSet<String> {
         .and_then(serde_yaml_ng::Value::as_sequence)
         .into_iter()
         .flatten()
-        .filter(|entry| entry.get("machine_readable").is_some())
-        .filter_map(|entry| entry.get("number")?.as_str().map(str::to_owned))
+        .filter(|entry| {
+            entry
+                .get("machine_readable")
+                .is_some_and(|model| !model.is_null())
+        })
+        .filter_map(|entry| match entry.get("number")? {
+            serde_yaml_ng::Value::String(number) => Some(number.clone()),
+            serde_yaml_ng::Value::Number(number) => Some(number.to_string()),
+            _ => None,
+        })
         .collect()
 }
 
@@ -5660,6 +5672,15 @@ related_legislation:
         };
         assert_eq!(provider.name(), "claude");
         assert_eq!(provider.model_str(), "opus");
+    }
+
+    #[test]
+    fn an_entry_has_a_model_when_it_carries_one_whatever_the_form_of_its_number() {
+        let law = "articles:\n  - number: 1\n    machine_readable: {}\n  - number: '2'\n    machine_readable: ~\n  - number: '3'\n  - number: '4'\n    machine_readable:\n      execution: {}\n";
+
+        let modelled = modelled_entries(law);
+
+        assert_eq!(modelled, HashSet::from(["1".to_string(), "4".to_string()]));
     }
 
     /// The plan has the steps of the recipe that was asked for, and the deny
