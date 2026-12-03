@@ -14841,7 +14841,11 @@ articles:
     /// A hook on a submission (RFC-045) renumbered from article 5 to 3, with
     /// the application taken in a procedure. On a date of the version with
     /// article 5, that article fires at AANVRAAG, and article 3, which that
-    /// version lacks, does not exist yet: no note, at either stage.
+    /// version lacks, does not exist yet: no note, at either stage. A hook of
+    /// a law with no version on the date is recorded. Staged at BESLUIT, the
+    /// application's own hooks wait, but another article that establishes an
+    /// AANVRAAG is not the staged one, even with the same number: its hooks
+    /// are tried on every run, so the record is there too.
     #[test]
     fn a_renumbered_hook_on_a_staged_submission_leaves_no_note() {
         let aanvraag = r#"
@@ -14932,11 +14936,17 @@ articles:
         service.load_law(register).unwrap();
         service.load_law(&vereisten("2024-01-01", "5")).unwrap();
         service.load_law(&vereisten("2027-01-01", "3")).unwrap();
+        service
+            .load_law(
+                &vereisten("2027-01-01", "1")
+                    .replace("wet_aanvraagvereisten", "wet_latere_vereisten"),
+            )
+            .unwrap();
         let recorded = |result: &ArticleResult| {
             result
                 .declarations_not_in_force
                 .iter()
-                .map(|n| (n.article.clone(), n.subject.clone(), n.reason.clone()))
+                .map(|n| format!("{}#{}", n.law_id, n.article))
                 .collect::<Vec<_>>()
         };
 
@@ -14950,7 +14960,7 @@ articles:
                 "2025-06-01",
             )
             .unwrap();
-        assert_eq!(recorded(&at_aanvraag), []);
+        assert_eq!(recorded(&at_aanvraag), ["wet_latere_vereisten#1"]);
         assert_eq!(
             at_aanvraag.outputs.get("ondertekend_5"),
             Some(&Value::Bool(true))
@@ -14967,7 +14977,7 @@ articles:
             )
             .unwrap();
         assert_eq!(at_besluit.outputs.get("bedrag"), Some(&Value::Int(100)));
-        assert_eq!(recorded(&at_besluit), []);
+        assert_eq!(recorded(&at_besluit), ["wet_latere_vereisten#1"]);
     }
 
     /// The regeling fills the open term in both versions, but the newest one
