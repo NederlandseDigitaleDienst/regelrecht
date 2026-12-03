@@ -12527,6 +12527,75 @@ articles:
         assert!(!on("2026-06-01"));
     }
 
+    /// The mirror case: a hook that a later version of its regelwerk adds
+    /// does not fire before that version is in force, and leaves no note
+    /// there either, because the regelwerk does have a version on the date.
+    /// From the version that adds it, it fires.
+    #[test]
+    fn a_hook_added_by_a_later_version_fires_only_from_that_version() {
+        let deciding = r#"
+$id: hook_added_deciding_law
+regulatory_layer: WET
+publication_date: '2020-01-01'
+valid_from: '2020-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let version = |from: &str, hook: &str| {
+            format!(
+                r#"
+$id: hook_added_hook_law
+regulatory_layer: WET
+publication_date: '{from}'
+valid_from: '{from}'
+articles:
+  - number: '1'
+    text: Een eis.
+    machine_readable:
+{hook}      execution:
+        output: [{{name: vermeld, type: boolean}}]
+        actions: [{{output: vermeld, value: true}}]
+"#
+            )
+        };
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        service.load_law(&version("2021-01-01", "")).unwrap();
+        service
+            .load_law(&version(
+                "2026-01-01",
+                "      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]\n",
+            ))
+            .unwrap();
+        let on = |date: &str| {
+            service
+                .evaluate_law(
+                    "hook_added_deciding_law",
+                    &["toegekend"],
+                    BTreeMap::new(),
+                    date,
+                )
+                .unwrap()
+        };
+        let before = on("2025-06-01");
+        assert!(!before.outputs.contains_key("vermeld"));
+        assert!(
+            before.declarations_not_in_force.is_empty(),
+            "{:?}",
+            before.declarations_not_in_force
+        );
+        assert_eq!(
+            on("2026-06-01").outputs.get("vermeld"),
+            Some(&Value::Bool(true))
+        );
+    }
+
     /// A hook's voided co-product keeps its ground on the way out.
     ///
     /// A hook fires inside another law's evaluation and its outputs are merged
