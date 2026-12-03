@@ -854,3 +854,23 @@ body {
 .kaart.zwart .kaart-tekst {
   color: var(--ink-55);
 }
+/* Inside a group the cards are a step smaller, so three rows still fit. */
+.kaarten-groep {
+  padding: calc(1 * var(--slide-unit)) calc(1.4 * var(--slide-unit)) calc(1.2 * var(--slide-unit));
+  gap: calc(0.7 * var(--slide-unit));
+}
+.kaarten-groep .kaart {
+  padding: calc(1.1 * var(--slide-unit)) calc(1.4 * var(--slide-unit));
+}
+.kaart-tekst ul {
+  margin: 0;
+  padding-left: 1.1em;
+  font-size: 0.9em;
+}
+.kaart-tekst li {
+  margin: 0.15em 0;
+}
+.kaart:not(:has(.kaart-tekst > *)) {
+  padding-top: calc(1.6 * var(--slide-unit));
+  padding-bottom: calc(1.6 * var(--slide-unit));
+}
