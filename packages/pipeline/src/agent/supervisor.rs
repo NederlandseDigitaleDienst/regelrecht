@@ -598,22 +598,32 @@ async fn terminate(child: &mut tokio::process::Child, pid: Option<u32>) {
 /// and everything it forked. A failure (e.g. `ESRCH`) just means the group has
 /// already exited and is ignored.
 fn kill_process_group(pid: Option<u32>) {
-    if let Some(pid) = pid {
-        // Guard against pid 0: `kill(-0, …)` collapses to `kill(0, …)`, which
-        // POSIX routes to the *caller's own* process group — it would SIGKILL
-        // the worker itself. `child.id()` never yields 0 in practice, but the
-        // consequence is catastrophic enough to refuse it defensively.
-        if pid == 0 {
-            return;
-        }
+    if let Some(pid) = pid
+        && may_lead_a_group(pid)
+    {
         // SAFETY: `kill(2)` with a negative pid targets a process group and has
         // no memory-safety implications; the return value is intentionally
-        // ignored (the group may already be gone). Linux PIDs are capped well
-        // below `i32::MAX` (`pid_max` <= 2^22), so `pid as i32` cannot overflow.
+        // ignored (the group may already be gone). `may_lead_a_group` keeps
+        // the pid within `i32`, so the cast cannot overflow.
         unsafe {
             libc::kill(-(pid as i32), libc::SIGKILL);
         }
     }
+}
+
+/// Whether `pid` can be the leader of a process group this worker may kill.
+///
+/// Two pids are refused because of what their negation means to `kill(2)`.
+/// `kill(-0, …)` is `kill(0, …)`, which goes to the caller's own process group
+/// and would kill the worker itself. `kill(-1, …)` goes to every process the
+/// caller may signal. `child.id()` yields neither in practice; the consequence
+/// is catastrophic enough to refuse them anyway. A pid past `i32::MAX` is not
+/// a pid (Linux caps them at 2^22).
+///
+/// A yes or no on purpose, and not the value to pass to `kill`: nothing but
+/// the pid of the child itself should ever reach that call.
+fn may_lead_a_group(pid: u32) -> bool {
+    pid > 1 && i32::try_from(pid).is_ok()
 }
 
 /// Memory watchdog: resolve with the observed RSS (in MB) once the subprocess
@@ -1063,6 +1073,15 @@ mod process_tests {
             child.wait().unwrap();
         }
         assert_eq!(ended, Some(libc::SIGKILL));
+    }
+
+    #[test]
+    fn a_group_kill_never_targets_the_callers_group_or_every_process() {
+        assert!(!may_lead_a_group(0));
+        assert!(!may_lead_a_group(1));
+        assert!(may_lead_a_group(2));
+        assert!(may_lead_a_group(4_194_304));
+        assert!(!may_lead_a_group(u32::MAX));
     }
 
     #[test]
