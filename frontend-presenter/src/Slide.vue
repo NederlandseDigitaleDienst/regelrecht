@@ -12,6 +12,8 @@ import { cardSet, groupCards } from './lib/cards.js';
 //   closing    same as section
 //   kaarten    # Titel + a row of cards, one per ## heading (see lib/cards.js)
 //   stappen    the same, with arrows between the cards
+//   tijdlijn   columns from `kolommen:`; each --- row has a card per column, a row
+//              with one card spans all columns, a card `## -` is an empty cell
 //   content    # Titel + any markdown (the default)
 
 const props = defineProps({
@@ -46,6 +48,8 @@ const cards = computed(() => {
 });
 // `nummers: true` counts from 1; `nummers: 0` (any whole number) starts there.
 // `kern` and `zacht` keep counting card positions from 1, whatever is shown.
+const kolommen = computed(() => (Array.isArray(fm.value.kolommen) ? fm.value.kolommen.map(String) : []));
+const isLeeg = (c) => c.heading.token.text.trim() === '-';
 const numbered = computed(() => fm.value.nummers === true || Number.isInteger(fm.value.nummers));
 const firstNumber = computed(() => (Number.isInteger(fm.value.nummers) ? fm.value.nummers : 1));
 
@@ -134,6 +138,36 @@ function saveAffiliation(e) {
               </div>
             </div>
           </div>
+          </template>
+        </div>
+      </template>
+
+      <!-- Timeline: column headers, then rows of cards; one card spans all columns -->
+      <template v-else-if="kind === 'tijdlijn'">
+        <span v-if="fm.overline" class="overline">{{ fm.overline }}</span>
+        <h1 v-if="titleBlock" class="title">
+          <EditableBlock :block="titleBlock" :editing="editing" inline @commit="replace(titleBlock, $event)" />
+        </h1>
+        <div class="tijdlijn" :style="{ '--kolommen': Math.max(kolommen.length, 1) }">
+          <span v-for="(k, i) in kolommen" :key="`k${i}`" class="tijdlijn-kop">{{ k }}</span>
+          <template v-for="(row, r) in cards" :key="r">
+            <div v-for="b in row.lead" :key="`l${r}`" class="tijdlijn-breed md">
+              <EditableBlock :block="b" :editing="editing" @commit="replace(b, $event)" />
+            </div>
+            <template v-for="c in row.cards" :key="c.n">
+              <div v-if="isLeeg(c)" class="tijdlijn-leeg" :class="{ 'tijdlijn-breed': row.cards.length === 1 }" aria-hidden="true"></div>
+              <div v-else class="kaart" :class="{ kern: c.kern, zacht: c.zacht, 'tijdlijn-breed': row.cards.length === 1 }">
+                <span v-if="c.label" class="kaart-label">
+                  <EditableBlock :block="c.label" :editing="editing" inline @commit="replace(c.label, $event)" />
+                </span>
+                <h2 class="kaart-kop">
+                  <EditableBlock :block="c.heading" :editing="editing" inline @commit="replace(c.heading, $event)" />
+                </h2>
+                <div class="kaart-tekst">
+                  <EditableBlock v-for="(b, j) in c.body" :key="j" :block="b" :editing="editing" @commit="replace(b, $event)" />
+                </div>
+              </div>
+            </template>
           </template>
         </div>
       </template>

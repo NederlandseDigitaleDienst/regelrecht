@@ -793,3 +793,28 @@ body {
   letter-spacing: 0.02em;
   color: var(--ink-72);
 }
+
+/* ── Timeline (kind: tijdlijn) ────────────────────────────────────────────── */
+.tijdlijn {
+  display: grid;
+  grid-template-columns: repeat(var(--kolommen), minmax(0, 1fr));
+  gap: calc(1.4 * var(--slide-unit)) calc(2 * var(--slide-unit));
+  margin-top: calc(0.8 * var(--slide-unit));
+}
+.tijdlijn-kop {
+  font-family: 'RijksoverheidSerif', Georgia, serif;
+  font-weight: 700;
+  font-size: calc(2.6 * var(--slide-unit));
+  padding-bottom: calc(0.6 * var(--slide-unit));
+  border-bottom: 3px solid var(--primitives-color-donkergeel-200);
+}
+.tijdlijn-breed {
+  grid-column: 1 / -1;
+}
+.tijdlijn .kaart {
+  min-height: 0;
+  padding: calc(1.6 * var(--slide-unit)) calc(2 * var(--slide-unit));
+}
+.tijdlijn .kaart-kop {
+  font-size: calc(2.4 * var(--slide-unit));
+}
