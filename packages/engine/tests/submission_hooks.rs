@@ -456,7 +456,7 @@ fn a_renumbered_hook_on_an_application_is_named_in_the_reason() {
         .unwrap();
     assert!(!r.outputs.contains_key("naam_4"), "{:?}", r.outputs);
     // The hooks index spans the versions: the hook under its old number
-    // fires on a date its version is in force on (RFC-059).
+    // fires on a date its version is in force on.
     assert!(r.outputs.contains_key("naam_12"), "{:?}", r.outputs);
     assert_eq!(
         r.declarations_not_in_force

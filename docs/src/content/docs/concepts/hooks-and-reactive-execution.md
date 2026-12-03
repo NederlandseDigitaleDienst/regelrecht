@@ -51,15 +51,15 @@ execution:
 
 The engine builds a hook index at load time. When it encounters an article with a `produces` annotation, it checks the index for matching hooks and fires them.
 
-A hook on a decision can be narrowed to the decision of one article with `applies_to.basis` (`<regulation>#<article>`, schema v0.8.27, [RFC-059](/rfcs/rfc-059)), as `established_by` narrows a hook on a submission. A hook with `basis: algemene_wet_bestuursrecht#7:11` fires only on the decision on an objection.
+A hook on a decision can be narrowed to the decision of one article with `applies_to.basis` (`<regulation>#<article>`, schema v0.8.27), as `established_by` narrows a hook on a submission. A hook with `basis: algemene_wet_bestuursrecht#7:11` fires only on the decision on an objection.
 
-A hook on a decision can read the decision it fires on. A parameter of type `decision` that the host does not hand the hook by name gets that decision as a decision value: the deciding article as `basis`, the article of the submission it is taken on as `taken_on`, and the host's parameters as `fields` ([RFC-059](/rfcs/rfc-059)). The engine knows the article; `taken_on` comes from the caller (`Call::taken_on`), which the cell sets when it records the decision. Without it the parameter stays empty. The hook of Awb 3:45 reads it this way and asks Awb 7:1 whether objection comes first.
+A hook on a decision can read the decision it fires on. A parameter of type `decision` that the host does not hand the hook by name gets that decision as a decision value: the deciding article as `basis`, the article of the submission it is taken on as `taken_on`, and the host's parameters as `fields`. The engine knows the article; `taken_on` comes from the caller (`Call::taken_on`), which the cell sets when it records the decision. Without it the parameter stays empty. The hook of Awb 3:45 reads it this way and asks Awb 7:1 whether objection comes first.
 
 A hook can also apply to an application instead of a decision: `applies_to.submission: AANVRAAG` fires on every article whose `produces` says it establishes one ([RFC-045](/rfcs/rfc-045)). Awb 4:2 and 4:13 work this way. When that article also decides on the application, `produces` lists the two, and a hook matches the item whose `type` it names. A staged run then fires the hooks on the application at the stage named after the kind, AANVRAAG, and the hooks on the decision at their own stages ([RFC-045](/rfcs/rfc-045)).
 
 ## The objection-deadline chain
 
-Awb hooks compose into a chain. This is the chain in the versions of 2002 and 2021 of the Awb in `corpus/regulation`. In the version of 2026, 6:8 is no hook: the hooks of 3:45 and 6:23 fetch the end of the period from it with `source` ([RFC-059](/rfcs/rfc-059), [What the announcement states](/concepts/administrative-procedures#what-the-announcement-states)).
+Awb hooks compose into a chain. This is the chain in the versions of 2002 and 2021 of the Awb in `corpus/regulation`. In the version of 2026, 6:8 is no hook: the hooks of 3:45 and 6:23 fetch the end of the period from it with `source` ([What the announcement states](/concepts/administrative-procedures#what-the-announcement-states)).
 
 1. **Awb 3:46** (pre_actions hook, stage: BESLUIT) - sets `motivering_vereist: true`
 2. The target law's article runs and produces the decision

@@ -3291,7 +3291,7 @@
                   },
                   "basis": {
                     "$ref": "#/definitions/articleReference",
-                    "description": "Since v0.8.27, with legal_character: only the decision that this article (`<regulation>#<article>`) takes, such as the decision on an objection. Without it the hook applies to every decision of the legal character (RFC-059)."
+                    "description": "Since v0.8.27, with legal_character: only the decision that this article (`<regulation>#<article>`) takes, such as the decision on an objection. Without it the hook applies to every decision of the legal character."
                   }
                 },
                 "additionalProperties": false,

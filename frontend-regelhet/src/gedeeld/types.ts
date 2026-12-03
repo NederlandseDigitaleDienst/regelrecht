@@ -267,7 +267,8 @@ export type Templatetekst = string | Record<string, string>;
  * the design system, the heading and the words. `uit: keten` shows the chain of the decision as its content.
  */
 export interface Templatedeel {
-  toont: string | string[];
+  /** The output or outputs the part shows; absent for a part that shows only the chain (`uit: keten`). */
+  toont?: string | string[];
   nldd: string;
   kop?: string;
   tekst?: Templatetekst;
@@ -277,7 +278,7 @@ export interface Templatedeel {
 /**
  * A template (`berichten::Template`): bound to the decision of an article (`besluit`), the submission it
  * establishes (`indiening`, with the output that says the message goes: `volgt_uit`) or a fact (`feit`). Its parts
- * give the outputs of the law a place and words; it computes nothing (RFC-059).
+ * give the outputs of the law a place and words; it computes nothing.
  */
 export interface Template {
   id: string;
@@ -290,7 +291,7 @@ export interface Template {
   onderwerp?: { toont: string; tekst: Record<string, string> };
   geadresseerde?: string[];
   ondertekenaar?: string;
-  /** The output that names the way the message goes, such as `wijze_van_toezending`. */
+  /** The output that names the way the message goes, such as `wijze_van_toezending`, which the policy gives. */
   kanaal?: string;
   aanhef?: string;
   slot?: string;

@@ -1,7 +1,7 @@
 //! The templates of a source (`berichten.yaml` at the root of the source,
 //! the file its manifest names under `berichten`), with the house style of
 //! the authority (`berichtteksten.yaml`, under `berichtteksten`): how a
-//! message to the citizen looks (RFC-059).
+//! message to the citizen looks.
 //!
 //! What a message says follows from executing the law. A message that makes
 //! a decision known holds the outputs of the decision (`produces.outputs`)
@@ -12,6 +12,11 @@
 //! words around it (`kop`, `tekst`), and per value of the output a phrase
 //! when the value reads better in words. It computes nothing and holds no
 //! legal knowledge.
+//!
+//! The statement of reasons is no output. Awb 3:47, first paragraph, and for
+//! the decision on an objection 7:12, first paragraph, require that it is
+//! stated at the announcement: a duty, not a value. Its content is the chain
+//! of the decision, which a part shows with `uit: keten` and no output.
 //!
 //! A template is bound to one record: the decision of an article
 //! (`besluit`), the submission an article establishes (`indiening`), or a
@@ -48,7 +53,8 @@ pub const NLDD: [&str; 5] = [
 
 /// What a part may show besides the value of its output: the chain of the
 /// decision, from the trace of the engine (`keten`), as the content of the
-/// statement of reasons (Awb 3:47, first paragraph).
+/// statement of reasons (Awb 3:47, first paragraph, and 7:12, first
+/// paragraph). A part with `uit` needs no output.
 pub const UIT: [&str; 1] = ["keten"];
 
 /// The stage of the procedure at which a decision is made known: every
@@ -174,7 +180,8 @@ struct Template {
     /// The role of the sender who signs (`afzender.rollen` of the house style).
     ondertekenaar: Option<String>,
     /// The output that names the way the message goes, such as
-    /// `wijze_van_toezending` (Awb 3:41, filled by the policy).
+    /// `wijze_van_toezending`, which the policy gives: Awb 3:41, first
+    /// paragraph, says only "door toezending of uitreiking".
     kanaal: Option<String>,
     #[allow(dead_code)]
     aanhef: Option<String>,
@@ -192,11 +199,12 @@ struct Keuze {
 }
 
 /// One part of a template: the output or outputs it shows, its element, its
-/// heading and its words.
+/// heading and its words. A part that shows the chain (`uit`) may show no
+/// output.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Deel {
-    toont: Toont,
+    toont: Option<Toont>,
     nldd: String,
     #[allow(dead_code)]
     kop: Option<String>,
@@ -218,6 +226,13 @@ impl Toont {
             Self::Een(n) => std::slice::from_ref(n),
             Self::Meer(n) => n,
         }
+    }
+}
+
+impl Deel {
+    /// The outputs the part shows; none for a part that shows only the chain.
+    fn namen(&self) -> &[String] {
+        self.toont.as_ref().map_or(&[], Toont::namen)
     }
 }
 
@@ -247,8 +262,7 @@ impl Template {
             .iter()
             .flat_map(|d| {
                 let teksten = d.tekst.iter().flat_map(Tekst::teksten);
-                d.toont
-                    .namen()
+                d.namen()
                     .iter()
                     .cloned()
                     .chain(teksten.flat_map(sleutels_in))
@@ -394,10 +408,15 @@ fn vorm(t: &Template) -> Result<(), String> {
                 UIT.join(", ")
             ));
         }
-        if d.toont.namen().is_empty() {
-            return Err(format!("{waar}: a part shows no output"));
+        if d.namen().is_empty() && d.uit.is_none() {
+            return Err(format!("{waar}: a part shows no output and no chain"));
         }
-        if matches!(d.toont, Toont::Meer(_)) && (d.tekst.is_some() || d.uit.is_some()) {
+        if d.namen().is_empty() && matches!(d.tekst, Some(Tekst::PerWaarde(_))) {
+            return Err(format!(
+                "{waar}: a part without an output has no words per value"
+            ));
+        }
+        if matches!(d.toont, Some(Toont::Meer(_))) && (d.tekst.is_some() || d.uit.is_some()) {
             return Err(format!(
                 "{waar}: a part with several outputs lists them; words or a chain belong to a part with one"
             ));
@@ -467,7 +486,7 @@ pub struct Bekendmakingen {
 /// Every decision in the law of `service` on `on` whose procedure has the
 /// stage [`BEKENDMAKING`], with what its message must show: the outputs of
 /// the decision and every output of every hook whose `applies_to` fits its
-/// legal character, decision type and article on that stage (RFC-059).
+/// legal character, decision type and article on that stage.
 ///
 /// Beside them, why a decision could not be placed: its procedure is not
 /// established on `on`.
@@ -848,6 +867,31 @@ templates:
         )
         .unwrap_err();
         assert!(e.contains("several outputs"), "{e}");
+    }
+
+    /// The statement of reasons is a duty, not an output (Awb 3:47, first
+    /// paragraph): a part shows the chain without naming an output, and
+    /// places nothing. A part with neither an output nor the chain shows
+    /// nothing, and words per value need an output to choose by.
+    #[test]
+    fn a_part_shows_the_chain_without_an_output() {
+        let keten = TEMPLATE.replace(
+            "      - {toont: rechtsmiddel,",
+            "      - {uit: keten, nldd: nldd-rich-text, kop: Waarom}\n      - {toont: rechtsmiddel,",
+        );
+        let s = lees(Some(&keten), Some(HUISSTIJL)).unwrap();
+        assert_eq!(
+            s.gelezen[0].geplaatst(),
+            lees(Some(TEMPLATE), None).unwrap().gelezen[0].geplaatst()
+        );
+        assert_eq!(fouten(&keten), Vec::<String>::new());
+
+        let leeg = keten.replace("{uit: keten, nldd:", "{nldd:");
+        let e = lees(Some(&leeg), None).unwrap_err();
+        assert!(e.contains("no output and no chain"), "{e}");
+        let per_waarde = keten.replace("{uit: keten,", "{uit: keten, tekst: {'true': Ja},");
+        let e = lees(Some(&per_waarde), None).unwrap_err();
+        assert!(e.contains("no words per value"), "{e}");
     }
 
     #[test]

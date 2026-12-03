@@ -87,6 +87,8 @@ fn bronnen_aanwezig(template: &Value, record: &Value, extra: &[&Value]) {
         let mut namen: Vec<String> = match &deel["toont"] {
             Value::String(n) => vec![n.clone()],
             Value::Array(a) => a.iter().map(|n| n.as_str().unwrap().to_string()).collect(),
+            // A part that shows only the chain names no output.
+            Value::Null if deel["uit"] == "keten" => Vec::new(),
             other => panic!("toont {other}"),
         };
         match &deel["tekst"] {
@@ -274,7 +276,10 @@ async fn each_record_a_message_follows_from_has_one_kind_and_what_its_keys_read(
     let s = soort(&spec, &beslissing, "besluit");
     assert_eq!(s.len(), 1);
     assert_eq!(s[0]["id"], "beslissing_op_bezwaar");
-    assert_eq!(beslissing["outputs"]["rechtsmiddel"], json!("BEROEP"));
+    // Awb 6:23 asks a statement of appeal only "indien" appeal lies, which
+    // 8:1 with 8:4 and 8:5 decide; those are not modelled, so it states none.
+    assert_eq!(beslissing["outputs"]["rechtsmiddel"], json!(null));
+    assert!(beslissing["outputs"]["termijn_einddatum"].is_string());
     bronnen_aanwezig(s[0], &beslissing, &[&bezwaar]);
     assert_eq!(
         beslissing["outputs"]["bestreden_besluit_herroepen"],

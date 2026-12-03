@@ -9,8 +9,8 @@
 // signature and the footer. Printed, it is a sheet of 210 by 297 mm with
 // "Blad x van y" at the foot of each page.
 //
-// Built of NLDD components, each part with the element its template names
-// (RFC-059): running text, a box, a list of outputs and their values, a table
+// Built of NLDD components, each part with the element its template names:
+// running text, a box, a list of outputs and their values, a table
 // for an output that is a list of rows (BerichtTabel.vue), the status and the
 // channel as tags. A message not yet laid down (`concept`) carries a stamp.
 //

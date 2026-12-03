@@ -912,7 +912,7 @@ fn required_parameter_for_nobody(
 }
 
 /// The decision `article` of `law` takes in this execution, as a decision
-/// value for a hook that reads the decision it fires on (RFC-059): its
+/// value for a hook that reads the decision it fires on: its
 /// article (`basis`), the article of the submission it is taken on
 /// (`taken_on`, from the caller, [`Call::taken_on`]), and the values of the
 /// parameters the article declares as its `fields`. `findings` and `outputs`
@@ -3724,7 +3724,7 @@ impl LawExecutionService {
         }
         // The hooks index spans the versions, so the version in force on
         // this date may no longer declare a hook, as Awb 6:8 does not since
-        // 2026 (RFC-059): then it does not fire. A law or article with no
+        // 2026: then it does not fire. A law or article with no
         // version on the date stays, so the caller can say why it does not.
         hooks.retain(|h| self.still_declared(h, hook_point, ref_date));
         hooks
@@ -4182,7 +4182,7 @@ impl LawExecutionService {
             // Filter parameters: only pass parameters declared by the hook article (least privilege)
             let mut hook_params = Self::filter_parameters_for_article(hook_article, parameters);
             // A parameter of type `decision` that the host does not hand the
-            // hook by name is the decision the hook fires on (RFC-059), or
+            // hook by name is the decision the hook fires on, or
             // null when the caller did not say on which submission it is
             // taken: no decision, rather than one not passed.
             let on_decision = hook_article
@@ -4270,7 +4270,7 @@ impl LawExecutionService {
                 if output_sources.contains_key(&name) && hook_outputs.get(&name) == Some(&value) {
                     // Two hooks that give the same value under one name agree,
                     // as Awb 3:45 and 6:23 both name the appeal against a
-                    // decision on an objection (RFC-059): no priority needed.
+                    // decision on an objection: no priority needed.
                     continue;
                 }
                 if let Some(existing_law) = output_sources.get(&name) {
@@ -12901,7 +12901,7 @@ articles:
     /// not cover this. AWB 1:3 treats the beschikking as indivisible, which is
     /// why the co-product has to be accounted for rather than quietly missing.
     /// A hook with a parameter of type `decision` that the host does not
-    /// hand it gets the decision it fires on (RFC-059): the deciding article
+    /// hand it gets the decision it fires on: the deciding article
     /// as `basis`, the article of the submission the caller says it is taken
     /// on as `taken_on`, and the host's parameters as `fields`. Without
     /// `taken_on` from the caller it gets none.
@@ -15944,7 +15944,7 @@ articles:
         service.load_law(&vereisten("2024-01-01", "5")).unwrap();
         service.load_law(&vereisten("2027-01-01", "3")).unwrap();
         // The hooks index spans the versions, so article 5 of the version
-        // in force fires itself and is no hint here (RFC-059).
+        // in force fires itself and is no hint here.
         let reason = "the version of wet_aanvraagvereisten in force on this date \
                       (valid_from 2024-01-01) has no article 3";
         let recorded = |result: &ArticleResult| {

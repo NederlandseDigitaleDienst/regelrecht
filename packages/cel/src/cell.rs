@@ -2269,7 +2269,7 @@ struct Answerers<'r> {
     sphere: Vec<&'r dyn OpenTermAnswerer>,
     decides_for: Option<&'r Authority>,
     /// The article of the submission the decision is taken on, for a hook
-    /// that reads the decision it fires on (RFC-059).
+    /// that reads the decision it fires on, as Awb 3:45 does.
     taken_on: Option<String>,
 }
 

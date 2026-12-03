@@ -1,5 +1,5 @@
 /**
- * A record as a message to the citizen, by the template of the source (`berichten.rs` on the server, RFC-059). What
+ * A record as a message to the citizen, by the template of the source (`berichten.rs` on the server). What
  * a message says follows from executing the law: a decision shows its outputs and every output of every hook on its
  * stage BEKENDMAKING, which the server checks have a place in the template. The template gives each output a place,
  * an element of the design system, a heading and words, and per value of an output a phrase; this module fills
@@ -35,7 +35,7 @@ export interface Berichttabel {
 
 /** One part of the message as a screen shows it. */
 export interface Berichtonderdeel {
-  /** The output it shows, or the first of several. */
+  /** The output it shows, or the first of several; `keten` for a part that shows only the chain. */
   id: string;
   titel?: string;
   /** The element of the design system that shows it. */
@@ -257,9 +257,27 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
     return { kolommen: kolommen.map((k) => hoofdletter(label(k))), rijen: rijen.map((r) => kolommen.map((k) => (zegtIets(r[k]) ? inWoorden(k, r[k]) : ''))) };
   };
 
+  /** The chain of the decision as the content of `deel`, such as the statement of reasons. */
+  const metKeten = (deel: Berichtonderdeel, kop: string): Berichtonderdeel => {
+    // Without the chain the part would go out empty. A chain that could not be fetched is a violation, never an
+    // empty part.
+    if (!b.waarom?.keten) {
+      meld({ soort: 'geen_keten', tekst: `De onderbouwing van het besluit ontbreekt, dus '${kop}' blijft leeg; zo gaat het bericht niet uit.` });
+    }
+    deel.regels = ketenregels(b.waarom?.keten, inWoorden, label);
+    return deel;
+  };
+
   const onderdeel = (d: Templatedeel): Berichtonderdeel | null => {
-    const namen = typeof d.toont === 'string' ? [d.toont] : d.toont;
-    const eerste = namen[0] ?? '';
+    const namen = d.toont === undefined ? [] : typeof d.toont === 'string' ? [d.toont] : d.toont;
+    const eerste = namen[0];
+    if (eerste === undefined) {
+      // A part that shows only the chain: the statement of reasons is a duty, not an output (Awb 3:47, first
+      // paragraph). The server refuses a part with neither.
+      const deel: Berichtonderdeel = { id: d.uit ?? '', titel: d.kop, nldd: d.nldd, alineas: [], regels: [], tabel: null };
+      if (typeof d.tekst === 'string') deel.alineas.push(vul(d.tekst));
+      return d.uit === 'keten' ? metKeten(deel, d.kop ?? 'keten') : deel;
+    }
     const deel: Berichtonderdeel = { id: eerste, titel: d.kop, nldd: d.nldd, alineas: [], regels: [], tabel: null };
     for (const n of namen) {
       if (isUnknown(waarde(n))) meld({ soort: 'onbepaald', tekst: `De wet gaf geen waarde voor '${n}'; zo gaat het bericht niet uit.` });
@@ -284,14 +302,7 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
       if (zin === '') return null;
       deel.alineas.push(vul(zin));
     }
-    if (d.uit === 'keten') {
-      // The chain is the content of this part, such as the statement of reasons: without it the part would go out
-      // empty. A chain that could not be fetched is a violation, never an empty part.
-      if (!b.waarom?.keten) {
-        meld({ soort: 'geen_keten', tekst: `De onderbouwing van het besluit ontbreekt, dus '${d.kop ?? eerste}' blijft leeg; zo gaat het bericht niet uit.` });
-      }
-      deel.regels = ketenregels(b.waarom?.keten, inWoorden, label);
-    }
+    if (d.uit === 'keten') metKeten(deel, d.kop ?? eerste);
     else if (!d.tekst) {
       if (Array.isArray(v)) deel.tabel = tabelVan(v);
       else deel.regels = regelsVan(eerste, v);

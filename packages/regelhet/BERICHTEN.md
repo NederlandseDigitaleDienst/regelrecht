@@ -1,6 +1,6 @@
 # Berichten: het template
 
-Een bericht aan de burger volgt uit het uitvoeren van de wet ([RFC-059](../../docs/src/content/rfcs/rfc-059.md)). Een bericht dat een besluit bekendmaakt, bevat de outputs van het besluit (`produces.outputs`) en elke output van elke hook die op stage `BEKENDMAKING` van dat besluit vuurt, uit de wet of uit het beleid. Wat er moet staan, zegt dus het regelwerk. Het template zegt alleen hoe het eruitziet.
+Een bericht aan de burger volgt uit het uitvoeren van de wet. Een bericht dat een besluit bekendmaakt, bevat de outputs van het besluit (`produces.outputs`) en elke output van elke hook die op stage `BEKENDMAKING` van dat besluit vuurt, uit de wet of uit het beleid. Wat er moet staan, zegt dus het regelwerk. Het template zegt alleen hoe het eruitziet.
 
 Drie bestanden naast het regelwerk, elk met één taak:
 
@@ -25,7 +25,7 @@ templates:
       tekst: {'true': U krijgt een gehandicaptenparkeerkaart, 'false': U krijgt geen gehandicaptenparkeerkaart}
     geadresseerde: [naam_aanvrager, adres_aanvrager]
     ondertekenaar: beslisser            # een rol uit de huisstijl
-    kanaal: wijze_van_toezending        # de output die de weg noemt (Awb 3:41, gevuld door het beleid)
+    kanaal: wijze_van_toezending        # de output die de weg noemt (gegeven door het beleid)
     aanhef: Geachte heer of mevrouw,
     delen:
       - toont: gehandicaptenparkeerkaart_verstrekt
@@ -34,7 +34,7 @@ templates:
         tekst:
           'true': Wij verstrekken u een gehandicaptenparkeerkaart. De kaart is geldig tot en met {kaart_geldig_tot}.
           'false': Wij wijzen uw aanvraag om een gehandicaptenparkeerkaart af.
-      - {toont: motivering_vermelden, uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
+      - {uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
       - {toont: wettelijk_voorschrift, nldd: nldd-list, kop: Grondslag}
       - {toont: namens_bestuursorgaan, nldd: nldd-text, tekst: 'Namens {namens_bestuursorgaan}'}
       - toont: rechtsmiddel
@@ -47,10 +47,10 @@ templates:
 ```
 
 - **De binding.** Een template hoort bij precies één vastlegging: het besluit van een artikel (`besluit`), de indiening die een artikel vestigt (`indiening`) of een feit dat een artikel eist (`feit`). Een vastlegging zonder template krijgt geen bericht; er is geen standaardbericht om op terug te vallen.
-- **De delen** staan in de volgorde van de brief. Een deel toont een output (`toont`), of een paar als lijst, met een NLDD-element: `nldd-rich-text`, `nldd-box`, `nldd-list`, `nldd-table` of `nldd-text`. Het element bepaalt het kader en de lopende tekst; of een waarde als lijst of als tabel verschijnt, volgt uit haar vorm: een lijst van rijen wordt een tabel.
+- **De delen** staan in de volgorde van de brief. Een deel toont een output (`toont`), of een paar als lijst, of de keten van het besluit (`uit: keten`), met een NLDD-element: `nldd-rich-text`, `nldd-box`, `nldd-list`, `nldd-table` of `nldd-text`. Het element bepaalt het kader en de lopende tekst; of een waarde als lijst of als tabel verschijnt, volgt uit haar vorm: een lijst van rijen wordt een tabel.
 - **De woorden.** `tekst` is één zin, of een zin per waarde van de output. Tussen accolades staat een output of een veld van de vastlegging; het scherm schrijft een datum, een bedrag of een artikel uit. Het template rekent niet en kent geen artikel. "Binnen zes weken" staat er niet in: de dag komt uit artikel 3:45.
 - **Een output die `null` is**, laat zijn deel weg: zonder mandaatbesluit geeft artikel 10:10 `null`, en staat er geen "Namens". Een lege zin bij een waarde laat het deel ook weg.
-- **De motivering.** `uit: keten` toont de keten van het besluit uit de trace van de engine: per ingevuld begrip de waarde, en wie het invulde (het beleid met zijn artikel, of het bestuursorgaan zelf). Een concept van een taalmodel (`src/vlam.rs`) stelt de medewerker alleen iets voor; het vult nooit een deel.
+- **De motivering.** Artikel 3:47, eerste lid, eist dat de motivering bij de bekendmaking wordt vermeld, en 7:12, eerste lid, eist dat bij de beslissing op bezwaar. Dat is een plicht en geen output, dus het deel noemt geen output. `uit: keten` toont de keten van het besluit uit de trace van de engine: per ingevuld begrip de waarde, en wie het invulde (het beleid met zijn artikel, of het bestuursorgaan zelf). Een concept van een taalmodel (`src/vlam.rs`) stelt de medewerker alleen iets voor; het vult nooit een deel.
 
 ## Een bericht dat niet bij een besluit hoort
 
@@ -69,7 +69,7 @@ De server controleert de templates bij het laden van een bron tegen de wet van d
 - twee templates op hetzelfde besluit, dezelfde indiening of hetzelfde feit;
 - een besluit waarvan de procedure op de speeldatum niet geldt, omdat het regelwerk dat haar geeft dan geen versie heeft.
 
-Geen outputnaam is voor de controle bijzonder. Het rechtsmiddel staat in het bericht omdat de hook van artikel 3:45 van de Awb (in `corpus/regulation`) het op stage `BEKENDMAKING` geeft, net als elke andere mededeling. Welke indieningen tegen een besluit openstaan, leest de server niet uit die output: hij voert het artikel dat op de indiening beslist hypothetisch uit, met het besluit als het bestreden besluit en al het andere onbekend (`src/rechtsmiddel.rs` van de poc-crate, [RFC-059](../../docs/src/content/rfcs/rfc-059.md)).
+Geen outputnaam is voor de controle bijzonder. Het rechtsmiddel staat in het bericht omdat de hook van artikel 3:45 van de Awb (in `corpus/regulation`) het op stage `BEKENDMAKING` geeft, net als elke andere mededeling. Welke indieningen tegen een besluit openstaan, leest de server niet uit die output: hij voert het artikel dat op de indiening beslist hypothetisch uit, met het besluit als het bestreden besluit en al het andere onbekend (`src/rechtsmiddel.rs` van de poc-crate).
 
 Een sleutel of veld dat niets in de wet noemt, weigert zij ook. Een geweigerde bron houdt haar casussen, maar geen vastlegging toont een bericht. De server geeft de redenen mee onder `berichten.weigering`, en het scherm van de medewerker toont ze waar anders "Bericht verzenden" zou staan. CI draait de controle over de manifesten die `just regelhet-check-all` noemt.
 
