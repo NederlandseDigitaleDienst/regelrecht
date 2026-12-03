@@ -40,8 +40,7 @@ articles:
   - number: '2'
     url: https://example.com/test_override_bijzonder/2
     text: >-
-      FICTIEF. In afwijking van artikel 1 van de Testwet algemene regel bedraagt
-      het bedrag 250.
+      FICTIEF. Het bedrag bedraagt 250.
     machine_readable:
       execution:
         output:

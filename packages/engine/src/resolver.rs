@@ -93,9 +93,10 @@ impl SelectionReason {
 
 /// What kind of declaration an index offered.
 ///
-/// The three share a shape: the indexes hold what the versions of each law
-/// declare (the implements index, the newest version), while execution
-/// selects the version in force on the reference date. What the index offers
+/// The three share a shape: the hooks and overrides indexes hold what every
+/// version of a law declares, the implements index what the newest version
+/// declares, while execution selects the version in force on the reference
+/// date. What the index offers
 /// can therefore be a law that has no version to select for this date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -4962,7 +4963,7 @@ valid_from: '{valid_from}'
             match stages_on(&resolver, asked, date(2025, 6, 1)) {
                 Err(ProcedureMiss::NotInForce { law_id, reason }) => {
                     assert_eq!(law_id, "procedurewet");
-                    assert!(!reason.is_empty());
+                    assert_eq!(reason, SelectionReason::NotYetInForce.describe());
                 }
                 other => panic!("expected NotInForce for {asked:?}, got {other:?}"),
             }

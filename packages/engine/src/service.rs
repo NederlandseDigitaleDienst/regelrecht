@@ -3053,8 +3053,8 @@ impl LawExecutionService {
             Err(ProcedureMiss::NoneForCharacter) => Ok(None),
             Err(ProcedureMiss::NamedNotFound(id)) => Err(EngineError::ResolutionError(format!(
                 "{law_id} article {} asks for procedure '{id}' for legal character \
-                 '{lc}', which no loaded law defines. Executing without it would drop \
-                 the stages that procedure imposes.",
+                 '{lc}', which no law in force on this date defines. Executing without it \
+                 would drop the stages that procedure imposes.",
                 article.number
             ))),
             Err(ProcedureMiss::NotInForce {
@@ -3573,8 +3573,8 @@ impl LawExecutionService {
         }
         // The hooks index spans the versions, so the version in force on
         // this date may no longer declare a hook: then it does not fire. A
-        // law or article with no
-        // version on the date stays, so the caller can say why it does not.
+        // hook whose law has no version on the date stays, so the caller can
+        // record why it does not.
         hooks.retain(|h| self.still_declared(h, hook_point, ref_date));
         hooks
     }
@@ -13706,6 +13706,15 @@ articles:
         overrides_bedrag: bool,
         overrides_toeslag: bool,
     ) -> String {
+        // The text says "in afwijking" only where the version declares the
+        // override, so the model carries what its own text says.
+        let text_of = |rule: &str, declared: bool| {
+            if declared {
+                format!("In afwijking van de algemene regel is {rule}")
+            } else {
+                format!("Volgens deze regeling is {rule}")
+            }
+        };
         let override_of = |output: &str, declared: bool| {
             if declared {
                 format!(
@@ -13749,7 +13758,7 @@ articles:
           - output: uitkomst_toeslag
             value: $algemene_toeslag
   - number: '2'
-    text: In afwijking van de algemene regel is het bedrag 250
+    text: {bedrag_text}
     machine_readable:
 {bedrag}      execution:
         output:
@@ -13759,7 +13768,7 @@ articles:
           - output: bedrag
             value: 250
   - number: '3'
-    text: In afwijking van de algemene regel is de toeslag 20
+    text: {toeslag_text}
     machine_readable:
 {toeslag}      execution:
         output:
@@ -13771,6 +13780,8 @@ articles:
 "#,
             bedrag = override_of("bedrag", overrides_bedrag),
             toeslag = override_of("toeslag", overrides_toeslag),
+            bedrag_text = text_of("het bedrag is 250", overrides_bedrag),
+            toeslag_text = text_of("de toeslag is 20", overrides_toeslag),
         )
     }
 
@@ -14798,6 +14809,28 @@ articles:
         service.load_law(HOOK_RULE_DECIDING_LAW).unwrap();
         service
             .load_law(&hook_rule_version("2024-01-01", &["6"]))
+            .unwrap();
+        assert_eq!(
+            hooks_on(&service, "2023-06-01"),
+            (vec![], vec!["hook_rule_law#6".to_string()])
+        );
+    }
+
+    /// An article that changes the filter of its hook between versions is
+    /// filed once per filter, and is still recorded once when its law has
+    /// no version on the date: the result keeps one copy of equal notes.
+    #[test]
+    fn a_hook_with_two_filters_is_recorded_once() {
+        let mut service = LawExecutionService::new();
+        service.load_law(HOOK_RULE_DECIDING_LAW).unwrap();
+        service
+            .load_law(&hook_rule_version("2024-01-01", &["6"]))
+            .unwrap();
+        service
+            .load_law(&hook_rule_version("2026-01-01", &["6"]).replace(
+                "applies_to: {legal_character: BESCHIKKING}",
+                "applies_to: {legal_character: BESCHIKKING, stage: BESLUIT}",
+            ))
             .unwrap();
         assert_eq!(
             hooks_on(&service, "2023-06-01"),

@@ -57,8 +57,7 @@ articles:
   - number: '3'
     url: https://example.com/test_override_bijzonder/3
     text: >-
-      FICTIEF. In afwijking van artikel 1 van de Testwet algemene regel bedraagt
-      de toeslag 20.
+      FICTIEF. De toeslag bedraagt 20.
     machine_readable:
       execution:
         output:
