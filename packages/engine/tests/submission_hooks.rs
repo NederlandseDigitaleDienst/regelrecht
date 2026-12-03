@@ -427,14 +427,11 @@ fn hooks_on_the_decision_and_the_application_of_other_articles_all_fire() {
 }
 
 /// After a renumbering the hook on the application exists on this date under
-/// another number. The hooks index spans the versions, so it fires; the
-/// article of the newest version is reported as not in force. Before, the
-/// reason named the article that carries it: a hook on this kind of
-/// submission that admits this establishing article. A hook on another kind
-/// of submission, or one narrowed to another article's application, is not
-/// the renumbered hook.
+/// another number. The hooks index spans the versions, so it fires under the
+/// number of the version in force, and the number of the newest version, an
+/// article that does not exist on this date, leaves no note.
 #[test]
-fn a_renumbered_hook_on_an_application_is_named_in_the_reason() {
+fn a_renumbered_hook_on_an_application_fires_under_its_number() {
     let oud = law_header("wet_awb", "2026-01-01")
         + &hook_article("12", "pre_actions", "submission: AANVRAAG", "naam_12")
         + &hook_article("13", "pre_actions", "submission: BEZWAAR", "naam_13")
@@ -458,16 +455,9 @@ fn a_renumbered_hook_on_an_application_is_named_in_the_reason() {
     // The hooks index spans the versions: the hook under its old number
     // fires on a date its version is in force on.
     assert!(r.outputs.contains_key("naam_12"), "{:?}", r.outputs);
-    assert_eq!(
+    assert!(
+        r.declarations_not_in_force.is_empty(),
+        "{:?}",
         r.declarations_not_in_force
-            .iter()
-            .map(|n| (n.article.as_str(), n.subject.as_str(), n.reason.as_str()))
-            .collect::<Vec<_>>(),
-        vec![(
-            "4",
-            "hook point pre_actions on submission AANVRAAG",
-            "the version of wet_awb in force on this date (valid_from 2026-01-01) has no \
-             article 4"
-        )]
     );
 }

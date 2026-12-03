@@ -44,9 +44,11 @@ Scenario: An override that a later version drops applies to an earlier date
   Then output "uitkomst_bedrag" equals 250
 ```
 
-The scenarios are in `bdd/conformance/override_versions.feature`. A renumbered hook or override fires under the number its own version gives it.
+The scenarios are in `bdd/conformance/override_versions.feature`.
 
-When the rulework of a hook or an override has no version in force on the date, or its version in force lacks the article, the engine skips it and records why on the [Execution Receipt](./execution-provenance). A procedure is stricter. When a loaded rulework defines the procedure of a decision, but no rulework that defines it has a version in force on the date, the engine refuses to take the decision: whether the hearing or the objection period applies is then not established. A version in force that defines no procedure for the legal character is an ordinary answer, and the decision is taken in one go.
+A hook or override whose article the version in force lacks does not exist on that date. The article may have lapsed, been renumbered or not been inserted yet: the engine does not tell these apart, and it records nothing. A renumbered hook or override fires under the number its own version gives it. When the rulework of a hook or an override has no version in force on the date at all, whether the declaration applies is not established. The engine then skips it and records why on the [Execution Receipt](./execution-provenance).
+
+A procedure is stricter. When a loaded rulework defines the procedure of a decision, but no rulework that defines it has a version in force on the date, the engine refuses to take the decision: whether the hearing or the objection period applies is then not established. A version in force that defines no procedure for the legal character is an ordinary answer, and the decision is taken in one go.
 
 The implements index is the exception. It is built from the newest version of each rulework, and a filling is read from the version in force under the article number the newest version gives it.
 

@@ -122,12 +122,13 @@ impl DeclarationKind {
 
 /// A hook, override or implementation the indexes offered, that did not apply
 /// on the reference date: its law has no version the engine could select for
-/// that date, or the version it selected does not carry the indexed article.
-/// The hooks and overrides indexes span the versions, so an article another
-/// version has leaves the reference pointing at nothing on this date, which
-/// is the calendar at work. The implements index is built from the newest
-/// version, so a renumbering does the same there, and that one is a
-/// limitation of the undated index rather than a regulation out of force: the
+/// that date, or, for an implementation, the version it selected does not
+/// carry the indexed article. The hooks and overrides indexes span the
+/// versions, so a hook or override whose article the version in force lacks
+/// (lapsed, renumbered, or inserted later) does not exist on that date and
+/// is not recorded. The implements index is built from the newest version, so
+/// there a missing article may be a renumbering the undated index misses: a
+/// limitation of that index rather than a regulation out of force, and the
 /// reason then names the article that carries the declaration instead.
 ///
 /// Where the regulation is not in force, skipping it is right: it does not
@@ -177,11 +178,10 @@ impl DeclarationNotInForce {
 /// The reason for a [`DeclarationNotInForce`] whose law *is* in force, but
 /// whose version for the reference date has no article with the indexed number.
 ///
-/// The indexes span versions other than the one in force, so this is what an
-/// article inserted by a later version looks like on an earlier date: the
-/// calendar at work. In the implements index, built from the newest version,
-/// a renumbering looks the same, and that one is a limitation of that undated
-/// index rather than a regulation out of force. The reason then names
+/// Only the implements index, built from the newest version, records this:
+/// there an article inserted by a later version and a renumbering look the
+/// same, and the renumbering is a limitation of that undated index rather
+/// than a regulation out of force. The reason then names
 /// the article of this version that carries an equivalent declaration
 /// (`redeclares`), so the skip cannot pass for a rule that does not exist yet.
 /// `what` names that declaration ("an override of the same output"). A caller
@@ -194,7 +194,7 @@ impl DeclarationNotInForce {
 /// Worded as a data fact in the register of [`SelectionReason::describe`],
 /// naming the law and its version so a reader can look it up: the subject of
 /// the note is another law, so "it" would be ambiguous.
-pub(crate) fn missing_article_reason(
+fn missing_article_reason(
     law: &ArticleBasedLaw,
     article_number: &str,
     what: &str,
@@ -1605,11 +1605,6 @@ impl RuleResolver {
     /// Check if a law is loaded (any version).
     pub fn has_law(&self, law_id: &str) -> bool {
         self.law_versions.contains_key(law_id)
-    }
-
-    /// Every loaded version of `law_id`, newest first; empty when none is.
-    pub(crate) fn versions_of(&self, law_id: &str) -> &[ArticleBasedLaw] {
-        self.law_versions.get(law_id).map_or(&[], Vec::as_slice)
     }
 
     /// Iterate over all loaded law versions (all IDs, all versions).
