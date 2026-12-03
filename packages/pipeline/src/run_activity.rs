@@ -21,6 +21,8 @@ pub enum RunStep {
     Draft,
     /// Repairing what the schema rejects.
     Schema,
+    /// Repairing what the engine's type check rejects.
+    Types,
     /// Answering the findings of the checks.
     Checks,
     /// Going over what the model marks as not worked out.
@@ -38,6 +40,7 @@ impl RunStep {
         match label {
             "translate" => Some(Self::Draft),
             "schema" => Some(Self::Schema),
+            "types" => Some(Self::Types),
             "checks" => Some(Self::Checks),
             "marking" => Some(Self::Markings),
             "reconcile" | "binding" => Some(Self::References),

@@ -12,7 +12,7 @@ export type RunStatus = 'pending' | 'processing' | 'completed' | 'failed';
 export type RunJobType = 'enrich' | 'traject_harvest' | 'document_convert' | 'law_convert';
 
 /** The step an enrichment is in (RunStep in packages/pipeline/src/run_activity.rs). */
-export type RunStep = 'draft' | 'schema' | 'checks' | 'markings' | 'references';
+export type RunStep = 'draft' | 'schema' | 'types' | 'checks' | 'markings' | 'references';
 
 /** What a run is doing, the same for every provider (RunActivity, same file). */
 export interface RunActivity {
@@ -24,6 +24,7 @@ export interface RunActivity {
 const STEP_TEXT: Record<RunStep, string> = {
   draft: 'Artikelen worden uitvoerbaar gemaakt',
   schema: 'Schemafouten worden hersteld',
+  types: 'Uitvoerbaarheid wordt gecontroleerd',
   checks: 'Bevindingen worden verwerkt',
   markings: 'Markeringen worden nagelopen',
   references: 'Verwijzingen worden gecontroleerd',

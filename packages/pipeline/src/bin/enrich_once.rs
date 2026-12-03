@@ -530,8 +530,15 @@ fn print_feedback(feedback: &[regelrecht_pipeline::enrich::GateFeedback]) {
     }
     println!("\n=== feedback rounds (findings | markings)");
     for gate in feedback {
+        if let Some(why) = &gate.unmeasured {
+            println!("  {:<8} not measured: {why}", gate.gate);
+            continue;
+        }
         if gate.rounds.is_empty() {
-            println!("  {:<8} no findings, no round run", gate.gate);
+            match gate.findings_final {
+                0 => println!("  {:<8} no findings, no round run", gate.gate),
+                n => println!("  {:<8} {n} finding(s), no round allowed", gate.gate),
+            }
             continue;
         }
         println!(
