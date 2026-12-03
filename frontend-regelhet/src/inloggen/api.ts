@@ -45,41 +45,32 @@ export interface Simulatie {
   } | null;
 }
 
+/** A login through the test login (`POST /auth/testlogin`); `body` says which of its kinds. */
+const testlogin = (body: Record<string, unknown>) =>
+  apiFetch('/auth/testlogin', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  }).catch(onbereikbaar);
+
 export const inloggenApi = {
   /** Asked anew every time: a test login changes it without a page load. */
   status: () => apiFetchJson<AuthStatus>('/auth/status', { credentials: 'same-origin' }).catch(onbereikbaar),
   testpersonen: () => apiFetchJson<Persona[]>('/auth/testpersonen', { credentials: 'same-origin' }).catch(onbereikbaar),
   simulatie: () => apiFetchJson<Simulatie>('/auth/simulatie', { credentials: 'same-origin' }).catch(onbereikbaar),
-  testlogin: (p: Persona, naam: string) =>
-    apiFetch('/auth/testlogin', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sub: p.sub, rollen: p.rollen, claims: p.claims ?? {}, naam }),
-    }).catch(onbereikbaar),
+  testlogin: (p: Persona, naam: string) => testlogin({ sub: p.sub, rollen: p.rollen, claims: p.claims ?? {}, naam }),
   /**
    * An applicant of the simulated DigiD or eHerkenning, by number and name.
    * The server checks the number (a BSN of the test range, or eight digits
    * for a KvK number) and gives the account the citizen's role and no other.
    */
-  digid: (nummer: string, naam: string) =>
-    apiFetch('/auth/testlogin', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ nummer, naam }),
-    }).catch(onbereikbaar),
+  digid: (nummer: string, naam: string) => testlogin({ nummer, naam }),
   /**
    * Through the login step of the case: the cell of the step checks the user
    * name and the password and records the authentication.
    */
-  inlogstap: (gebruikersnaam: string, wachtwoord: string) =>
-    apiFetch('/auth/testlogin', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ gebruikersnaam, wachtwoord }),
-    }).catch(onbereikbaar),
+  inlogstap: (gebruikersnaam: string, wachtwoord: string) => testlogin({ gebruikersnaam, wachtwoord }),
   /** Through Keycloak: the browser leaves the app and comes back to `terug`. */
   oidc: (terug: string) => useAuth().login(terug),
   /**

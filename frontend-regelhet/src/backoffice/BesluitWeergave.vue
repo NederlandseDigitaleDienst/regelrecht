@@ -24,7 +24,7 @@ import { templateVoor } from '../gedeeld/bericht';
 import { verzendingenVan } from '../gedeeld/verzending';
 import { heeftGronden } from '../gedeeld/waarom';
 import Gegevens from '../gedeeld/Gegevens.vue';
-import { artikelNaam } from '../gedeeld/keten';
+import { artikelNaam, uitkomstTag } from '../gedeeld/keten';
 import type { Casus, Gram, Vormen, Waarom } from '../gedeeld/types';
 import VolledigeKeten from '../gedeeld/VolledigeKeten.vue';
 import WaaromLijst from '../gedeeld/WaaromLijst.vue';
@@ -53,6 +53,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ verzonden: []; waarom: [] }>();
 /** The decision as a whole record, once taken: then its message can be sent. */
+const uitkomst = computed(() => uitkomstTag(props.toegewezen));
 const gram = computed(() => (!props.voorlopig && 'id' in props.besluit ? (props.besluit as Gram) : null));
 /** The last fact of sending of this decision: then the message is the one that went, frozen. */
 const verzonden = computed(() => (gram.value ? (verzendingenVan(gram.value.id, props.grammen ?? [], props.vormen?.berichten).at(-1) ?? null) : null));
@@ -70,10 +71,10 @@ const brief = ref(false);
   <nldd-container>
     <nldd-title :heading-level="niveau" size="display-5" :text="voorlopig ? 'Voorvertoning van het besluit' : 'Het besluit'">
       <nldd-tag
-        v-if="toegewezen !== undefined"
+        v-if="uitkomst"
         slot="end"
-        :text="toegewezen ? 'Toegewezen' : 'Afgewezen'"
-        :color="toegewezen ? 'success' : 'critical'"
+        :text="uitkomst.tekst"
+        :color="uitkomst.kleur"
       ></nldd-tag>
     </nldd-title>
     <nldd-spacer size="8"></nldd-spacer>

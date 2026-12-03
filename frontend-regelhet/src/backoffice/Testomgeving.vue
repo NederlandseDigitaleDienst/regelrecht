@@ -13,6 +13,7 @@ import { longDate } from '../gedeeld/datum';
 import { foutTekst } from '../gedeeld/http';
 import { huidigeKlok } from '../gedeeld/klok';
 import type { Klok } from '../gedeeld/types';
+import { useActie } from '../gedeeld/useActie';
 import { backofficeApi } from './api';
 import { KLOK, LEGEN } from './routes';
 
@@ -63,24 +64,17 @@ async function zet() {
   }
 }
 
-const bezig = ref(false);
-const legenFout = ref('');
+const { bezig, fout: legenFout, voer } = useActie();
 
 watch(legenOpen, (o) => {
   if (o) legenFout.value = '';
 });
 
 async function leegmaken() {
-  legenFout.value = '';
-  bezig.value = true;
-  try {
-    huidigeKlok.value = await backofficeApi.leegmaken();
-  } catch (e) {
-    legenFout.value = foutTekst(e);
-    return;
-  } finally {
-    bezig.value = false;
-  }
+  const gelukt = await voer(() => backofficeApi.leegmaken(), (k) => {
+    huidigeKlok.value = k;
+  });
+  if (!gelukt) return;
   // Every screen still shows what was there: start over at the work queue.
   await router.push('/backoffice');
   router.go(0);

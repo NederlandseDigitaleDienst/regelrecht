@@ -7,6 +7,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Casus, Gram, Stand } from '../gedeeld/types';
+import { AANVRAAG, maakCasus, maakGram } from '../testondersteuning/casus';
 import type { Proces } from './api';
 import { mijnAanvragen } from './mijnAanvragen';
 import MijnAanvragenView from './MijnAanvragenView.vue';
@@ -21,27 +22,17 @@ const BEDRIJF: Proces = { id: 'tnt-b/bedrijfsparkeren', naam: 'bedrijfsparkeren'
 const VERGUNNING: Proces = { id: 'tnt-v/vergunning', naam: 'vergunning', titel: 'Parkeervergunning', bereikbaar: true };
 const IIT: Proces = { id: 'tnt-i/iit', naam: 'iit', titel: 'Individuele inkomenstoeslag', bereikbaar: false };
 
-const casus = (titel: string): Casus => ({
-  id: titel,
-  titel,
-  cel: 'gemeente',
-  cel_naam: 'gemeente Wilgendaal',
-  artikel: 'wet#1',
-  besluit: 'wet#1',
-  uitkomst: 'verleend',
-  andere_cellen: [],
-  indieningen: [{ artikel: 'wet#1', besluit: 'wet#1', cel: 'gemeente', cel_naam: 'gemeente Wilgendaal', soort: 'AANVRAAG' }],
-  vandaag: '2026-11-24',
-});
-const gram = (id: string, kind: string, dag: string, refers_to?: string, outputs?: Record<string, unknown>): Gram => ({
-  id,
-  kind,
-  basis: 'wet#1',
-  refers_to,
-  outputs,
-  recorded_on: dag,
-  recording_actor: 'gemeente',
-});
+const casus = (titel: string): Casus =>
+  maakCasus({
+    id: titel,
+    titel,
+    cel_naam: 'gemeente Wilgendaal',
+    uitkomst: 'verleend',
+    indieningen: [{ ...AANVRAAG, cel_naam: 'gemeente Wilgendaal' }],
+    vandaag: '2026-11-24',
+  });
+const gram = (id: string, kind: string, dag: string, refers_to?: string, outputs?: Record<string, unknown>): Gram =>
+  maakGram(id, kind, { refers_to, outputs, recorded_on: dag });
 
 /** A dossier as the server sends it, with `besluiten` the decision answering each application. */
 function dossier(grammen: Gram[], besluiten: Record<string, string> = {}): { grammen: Gram[]; stand: Stand } {

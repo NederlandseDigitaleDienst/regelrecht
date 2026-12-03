@@ -21,6 +21,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { foutTekst } from '../gedeeld/http';
+import InfoKnop from '../gedeeld/InfoKnop.vue';
 import { useMenuactie } from '../gedeeld/schil';
 import type { Handeling } from '../gedeeld/types';
 import { backofficeApi } from './api';
@@ -273,13 +274,7 @@ async function klaar(naam: string) {
         <template v-if="zichtbaar.length">
           <nldd-title id="lijst-titel" size="display-3">
             <h3>{{ huidigeLijst.tekst }}</h3>
-            <nldd-icon-button slot="end" appearance="neutral-base" size="sm" icon="info" tooltip-timing="never" :text="`Over ${huidigeLijst.tekst}`">
-              <nldd-popover slot="popup" role="region" :accessible-label="`Over ${huidigeLijst.tekst}`">
-                <nldd-container padding="16">
-                  <nldd-text><p>{{ huidigeLijst.uitleg }}</p></nldd-text>
-                </nldd-container>
-              </nldd-popover>
-            </nldd-icon-button>
+            <InfoKnop :label="`Over ${huidigeLijst.tekst}`" :tekst="huidigeLijst.uitleg" />
           </nldd-title>
           <nldd-spacer size="16"></nldd-spacer>
         </template>

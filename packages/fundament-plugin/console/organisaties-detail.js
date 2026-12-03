@@ -7,6 +7,7 @@ import {
   conditionPairs,
   deleteSectionHtml,
   wireDelete,
+  showReadError,
 } from './_shared.js';
 import { phaseBadge } from './regelhets-body.js';
 import { ORGANISATIE_RESOURCE } from './organisaties-body.js';
@@ -82,8 +83,5 @@ function show(item) {
 try {
   show(await fundament.k8s.get({ ...ORGANISATIE_RESOURCE, name, namespace }));
 } catch (err) {
-  const banner = document.createElement('nldd-banner');
-  banner.setAttribute('variant', 'critical');
-  banner.setAttribute('text', `Deze organisatie is niet te lezen: ${err?.message ?? err}`);
-  content.replaceChildren(banner);
+  showReadError(content, 'Deze organisatie is', err);
 }

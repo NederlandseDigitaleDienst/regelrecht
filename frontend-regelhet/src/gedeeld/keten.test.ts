@@ -1,32 +1,20 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { besluitNaam, HERROEPEN_ZONDER_WOORD, herroeping, herroepingTekst, isBesluit, ketens, onderVerzoeken, plat, rechtsmiddelenTegen, termijn, waardeTekst, waarover } from './keten';
-import type { Casus, Gram, Stand } from './types';
+import type { Gram, Stand } from './types';
+import { AANVRAAG, BEZWAAR, maakCasus, maakGram } from '../testondersteuning/casus';
 
-const casus: Casus = {
-  id: 'voorbeeld',
-  cel: 'gemeente',
-  cel_naam: 'gemeente Voorbeeld',
-  artikel: 'wet#1',
-  besluit: 'wet#1',
+const casus = maakCasus({
   uitkomst: 'verleend',
   andere_cellen: [{ cel: 'rechtbank', cel_naam: 'Rechtbank Voorbeeld' }],
   indieningen: [
-    { artikel: 'wet#1', besluit: 'wet#1', cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', soort: 'AANVRAAG' },
-    { artikel: 'awb#7:11', besluit: 'awb#7:11', cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', soort: 'BEZWAAR' },
+    AANVRAAG,
+    BEZWAAR,
     { artikel: 'awb#8:70', besluit: 'awb#8:70', cel: 'rechtbank', cel_naam: 'Rechtbank Voorbeeld', soort: 'BEROEP' },
   ],
-  vandaag: '2026-10-13',
-};
-
-const gram = (id: string, kind: string, basis: string, refers_to?: string): Gram => ({
-  id,
-  kind,
-  basis,
-  refers_to,
-  recorded_on: '2026-10-13',
-  recording_actor: 'gemeente',
 });
+
+const gram = (id: string, kind: string, basis: string, refers_to?: string): Gram => maakGram(id, kind, { basis, refers_to });
 
 const aanvraag = gram('a', 'AANVRAAG', 'wet#1');
 const besluit = { ...gram('b', 'BESCHIKKING', 'wet#1', 'a'), outputs: { verleend: false } };

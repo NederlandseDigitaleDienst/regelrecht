@@ -319,14 +319,8 @@ impl ChronicleStore for PostgresStore {
         // After the heads, so a reset under way has finished; shared, so
         // the next one waits for this commit. Before the heads are compared,
         // as the store in memory does: after a reset the answer is a reset.
-        let actual = read_generation(&mut tx).await?;
-        if actual != commit.generation {
-            return Err(StoreError::Reset {
-                expected: commit.generation,
-                actual,
-            });
-        }
-        check_heads(&heads, &commit.appends)?;
+        let generation = read_generation(&mut tx).await?;
+        commit.check(generation, |cell| heads.get(cell).copied().unwrap_or(0))?;
         write_appends(&mut tx, heads, &commit.appends, |gram| {
             commit.actor_of(gram)
         })
@@ -541,22 +535,6 @@ async fn lock_heads(
     rows.iter()
         .map(|row| Ok((column(row, "cell")?, from_db(column(row, "head")?)?)))
         .collect()
-}
-
-/// Refuse the commit when a head moved since it was read, at the first
-/// append in the commit's order whose head did, as the store in memory does.
-fn check_heads(heads: &BTreeMap<String, u64>, appends: &[CellAppend]) -> Result<(), StoreError> {
-    for append in appends {
-        let actual = heads.get(&append.cell).copied().unwrap_or(0);
-        if actual != append.expected_head {
-            return Err(StoreError::Conflict {
-                cell: append.cell.clone(),
-                expected: append.expected_head,
-                actual,
-            });
-        }
-    }
-    Ok(())
 }
 
 /// Append every record of `appends` after its cell's head, with who made

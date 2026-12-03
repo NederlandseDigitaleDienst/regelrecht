@@ -13,12 +13,12 @@
 // the decision, and no violation in it. When the server refused the
 // templates against the law of the case, or the decision has none, the
 // screen says so instead.
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { maakBericht, templateVoor } from '../gedeeld/bericht';
 import { verzendingenVan, verzendvelden } from '../gedeeld/verzending';
 import { gedeeldApi } from '../gedeeld/api';
-import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import type { Gram, Vormen, Waarom } from '../gedeeld/types';
+import { useActie } from '../gedeeld/useActie';
 import { backofficeApi } from './api';
 
 const props = defineProps<{
@@ -59,47 +59,36 @@ const model = computed(() => {
     s,
   );
 });
-const bezig = ref(false);
-const fout = ref<string | null>(null);
-let sleutel = nieuweSleutel();
+const { bezig, fout, voer } = useActie();
 
 async function verzenden() {
   const s = spec.value;
   const m = model.value;
   // A message with a violation does not go out (RFC-059): the law left a value undetermined or the template has no words for it.
   if (!s?.verzending || !m || m.schendingen.length) return;
-  bezig.value = true;
-  fout.value = null;
-  try {
-    const { datum } = await gedeeldApi.klok();
-    const velden = verzendvelden(m, props.gram, props.grammen, s, datum, laatste.value?.id ?? null);
-    await backofficeApi.vastleggen({ cel: props.gram.recording_actor, feit: s.verzending.feit, velden }, sleutel);
-    sleutel = nieuweSleutel();
-    emit('verzonden');
-  } catch (e) {
-    fout.value = foutTekst(e);
-  } finally {
-    bezig.value = false;
-  }
+  const feit = s.verzending.feit;
+  await voer(
+    async (sleutel) => {
+      const { datum } = await gedeeldApi.klok();
+      const velden = verzendvelden(m, props.gram, props.grammen, s, datum, laatste.value?.id ?? null);
+      await backofficeApi.vastleggen({ cel: props.gram.recording_actor, feit, velden }, sleutel);
+    },
+    () => emit('verzonden'),
+  );
 }
 
 async function doorsturen() {
   const v = spec.value?.verzending?.doorsturen;
   const l = laatste.value;
   if (!v || !l) return;
-  bezig.value = true;
-  fout.value = null;
-  try {
-    const extra = Object.fromEntries(Object.keys(spec.value?.verzending?.velden ?? {}).map((k) => [k, l.fields?.[k] ?? null]));
-    const velden = { ...extra, bericht: l.id, berichtsoort: l.fields?.berichtsoort, inhoud: l.fields?.inhoud, hash: l.fields?.hash };
-    await backofficeApi.vastleggen({ cel: props.gram.recording_actor, feit: v, velden }, sleutel);
-    sleutel = nieuweSleutel();
-    emit('verzonden');
-  } catch (e) {
-    fout.value = foutTekst(e);
-  } finally {
-    bezig.value = false;
-  }
+  await voer(
+    (sleutel) => {
+      const extra = Object.fromEntries(Object.keys(spec.value?.verzending?.velden ?? {}).map((k) => [k, l.fields?.[k] ?? null]));
+      const velden = { ...extra, bericht: l.id, berichtsoort: l.fields?.berichtsoort, inhoud: l.fields?.inhoud, hash: l.fields?.hash };
+      return backofficeApi.vastleggen({ cel: props.gram.recording_actor, feit: v, velden }, sleutel);
+    },
+    () => emit('verzonden'),
+  );
 }
 </script>
 

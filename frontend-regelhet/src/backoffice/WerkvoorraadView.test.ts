@@ -7,17 +7,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { EigenVerzoek, Kroniek } from './api';
 import { menuactie } from '../gedeeld/schil';
-import type { Casus, Gram, Ik, Vervolgstand, Vormen } from '../gedeeld/types';
+import type { Gram, Ik, Vervolgstand, Vormen } from '../gedeeld/types';
 import WerkvoorraadView from './WerkvoorraadView.vue';
+import { AANVRAAG, maakCasus } from '../testondersteuning/casus';
 
-const casus: Casus = {
-  id: 'voorbeeld',
-  cel: 'gemeente',
-  cel_naam: 'gemeente Voorbeeld',
-  artikel: 'wet#1',
-  besluit: 'wet#1',
+const casus = maakCasus({
   andere_cellen: [{ cel: 'adviseur', cel_naam: 'Adviseur Voorbeeld' }],
-  indieningen: [{ artikel: 'wet#1', besluit: 'wet#1', cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', soort: 'AANVRAAG' }],
+  indieningen: [AANVRAAG],
   titel: 'Vergunning',
   // What follows a grant: two acts, each with the button that records it.
   na_toekenning: {
@@ -27,8 +23,7 @@ const casus: Casus = {
       { feit: 'beleid#5#vergunning_verzonden', knop: 'Vergunning verzenden', stand: 'Verzonden op {datum}.' },
     ],
   },
-  vandaag: '2026-10-13',
-};
+});
 const vormen: Vormen = {
   indieningen: {},
   besluiten: {},

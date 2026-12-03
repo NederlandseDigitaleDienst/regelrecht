@@ -47,6 +47,27 @@ app.kubernetes.io/name: wetsproces
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
+{{/*
+The labels and the selector labels of one instance (`inst`, from
+regelhet.instances) of the release (`ctx`): with a suffix, the instance's
+surface as its component, so the instances of a split stay apart.
+*/}}
+{{- define "regelhet.instanceLabels" -}}
+{{ include "regelhet.labels" .ctx }}
+{{- include "regelhet.instanceComponent" .inst }}
+{{- end -}}
+
+{{- define "regelhet.instanceSelectorLabels" -}}
+{{ include "regelhet.selectorLabels" .ctx }}
+{{- include "regelhet.instanceComponent" .inst }}
+{{- end -}}
+
+{{- define "regelhet.instanceComponent" -}}
+{{- if .suffix }}
+app.kubernetes.io/component: {{ .surface }}
+{{- end }}
+{{- end -}}
+
 {{/* The name of the CNPG Cluster; CNPG names its app secret <cluster>-app. */}}
 {{- define "regelhet.dbCluster" -}}
 {{- printf "%s-db" .Release.Name -}}
@@ -373,4 +394,16 @@ its objects instead of leaving the old ones behind.
 {{- else -}}
 {{- printf "%s-secrets" .Release.Name -}}
 {{- end -}}
+{{- end -}}
+
+{{/*
+The securityContext of a container of this chart that writes nothing to its
+own filesystem: no escalation, a read-only root and no capabilities.
+Keycloak writes its build at start and keeps a context of its own.
+*/}}
+{{- define "regelhet.containerSecurityContext" -}}
+allowPrivilegeEscalation: false
+readOnlyRootFilesystem: true
+capabilities:
+  drop: ["ALL"]
 {{- end -}}

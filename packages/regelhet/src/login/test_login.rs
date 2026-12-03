@@ -248,13 +248,10 @@ pub(super) async fn simulation<S: Host>(State(state): State<S>) -> Result<Json<V
 /// browser reads as a host and cannot open; the test login has no `BASE_URL`
 /// and no Keycloak to send anyone to.
 pub(super) async fn test_logout(session: Session) -> Result<Redirect, ApiError> {
-    session.flush().await.map_err(|e| {
-        tracing::error!(error = %e, "ending the session of a test login");
-        ApiError::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "the server failed on this request; the cause is in its log",
-        )
-    })?;
+    session
+        .flush()
+        .await
+        .map_err(|e| ApiError::internal("ending the session of a test login", e))?;
     Ok(Redirect::to("/"))
 }
 

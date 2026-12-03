@@ -185,7 +185,7 @@ func validateOrganisatie(o *v1alpha1.Organisatie, domain string) error {
 			return err
 		}
 	}
-	if o.Spec.Auth.Mode != "" && o.Spec.Auth.Mode != v1alpha1.AuthTest {
+	if authMode(o.Spec.Auth.Mode) != v1alpha1.AuthTest {
 		return fmt.Errorf("auth.mode %q: an organisatie runs in test mode only, for now", o.Spec.Auth.Mode)
 	}
 	return validateHosts(o.Spec.Hostname, organisatieHosts(o, domain))
@@ -197,22 +197,12 @@ func organisatieHosts(o *v1alpha1.Organisatie, domain string) hosts {
 	return hostsFor(o.Spec.Hostname, false, domain)
 }
 
-// organisatieMode is the auth mode of o, test when empty.
-func organisatieMode(o *v1alpha1.Organisatie) string {
-	if o.Spec.Auth.Mode == "" {
+// authMode is the auth mode in a spec.auth.mode, test when empty.
+func authMode(mode string) string {
+	if mode == "" {
 		return v1alpha1.AuthTest
 	}
-	return o.Spec.Auth.Mode
-}
-
-// regelhetMode is the auth mode of w, test when empty. A RegelHet in
-// test-keycloak mode therefore stands behind no front in test mode: the
-// front would let anyone in as anyone past its Keycloak.
-func regelhetMode(w *v1alpha1.RegelHet) string {
-	if w.Spec.Auth.Mode == "" {
-		return v1alpha1.AuthTest
-	}
-	return w.Spec.Auth.Mode
+	return mode
 }
 
 // objectID is <namespace>/<name>, the id of a front or a process in the values
@@ -285,7 +275,10 @@ func resolveOrganisatie(ctx context.Context, c client.Reader, namespaces client.
 		return membership{condition: cond(metav1.ConditionFalse, reasonOrganisatieRefused,
 			fmt.Sprintf("the plugin refuses Organisatie %s (%s: %s); the regelhet runs on its own", key, refused, why))}, nil
 	}
-	if mine, theirs := regelhetMode(w), organisatieMode(&o); mine != theirs {
+	// Empty is test mode, so a RegelHet in test-keycloak mode stands behind no
+	// front in test mode: the front would let anyone in as anyone past its
+	// Keycloak.
+	if mine, theirs := authMode(w.Spec.Auth.Mode), authMode(o.Spec.Auth.Mode); mine != theirs {
 		return membership{refused: true, condition: cond(metav1.ConditionFalse, reasonOrganisatieModeMismatch,
 			fmt.Sprintf("the regelhet runs in %s mode and Organisatie %s in %s mode; a front in test mode lets anyone in as anyone, so a regelhet with a Keycloak of its own cannot stand behind it", mine, key, theirs))}, nil
 	}

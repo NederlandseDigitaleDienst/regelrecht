@@ -5,15 +5,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::path::PathBuf;
-use std::sync::Arc;
+mod common;
 
-use regelrecht_auth::OidcConfig;
+use common::{ANNA, BRAM, application, loopback, offline_login};
 use regelrecht_regelhet::app::{self, StartupError};
-use regelrecht_regelhet::config::{
-    Config, DEFAULT_MANIFEST, DEFAULT_PORT, DEFAULT_SUBJECT_CLAIM, Fsc4bChoice, Fsc4bOrigins,
-    LoginChoice, Mode, StoreChoice,
-};
+use regelrecht_regelhet::config::{Config, Fsc4bChoice, Fsc4bOrigins, Mode, StoreChoice};
 use regelrecht_regelhet::fsc4b::client::{self, App, Directory, Session};
 use regelrecht_regelhet::fsc4b::demo::{
     CREDENTIAL, DEMO_ORGANIZATION_OIN, STELSELBEHEERDER, STELSELDOCUMENT,
@@ -23,16 +19,11 @@ use regelrecht_regelhet::fsc4b::testing::{
     OWN_OIN, TestApp, TestStelsel, decide_as_municipality, flip_ciphertext_bit, test_login,
 };
 use regelrecht_regelhet::fsc4b::{self, ROUTES, now_unix};
-use regelrecht_regelhet::login::{Login, OidcLogin};
-use regelrecht_regelhet::surface::Surface;
+use regelrecht_regelhet::login::Login;
 use regelrecht_shared::postgres::test_utils::TestDatabase;
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
-
-/// Made-up citizen numbers of the BSN test range.
-const ANNA: &str = "999990032";
-const BRAM: &str = "999990020";
 
 /// A server listening on a port of its own, until the test ends.
 struct Server {
@@ -42,35 +33,10 @@ struct Server {
 
 fn config(mode: Mode, store: StoreChoice, fsc4b: Fsc4bChoice) -> Config {
     Config {
-        mode,
-        // Stable mode serves one side; the channel belongs to the citizens'.
-        surface: match mode {
-            Mode::Stable => Surface::Citizen,
-            Mode::Test => Surface::All,
-        },
         store,
-        manifest: PathBuf::from(DEFAULT_MANIFEST),
-        case: None,
-        frontend: PathBuf::from("/nonexistent/frontend"),
-        port: DEFAULT_PORT,
-        login: LoginChoice::TestLogin,
-        subject_claim: None,
         fsc4b,
-        fsc4b_origins: Default::default(),
-        accent: None,
-        vlam: None,
-        title: None,
-        link: Default::default(),
-        https: false,
-        heavy: Default::default(),
-        role: regelrecht_regelhet::config::Role::Process(None),
+        ..common::config(mode)
     }
-}
-
-async fn listener() -> (TcpListener, String) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    (listener, base)
 }
 
 async fn serve(listener: TcpListener, config: &Config, login: Login) -> reqwest::Client {
@@ -87,7 +53,7 @@ async fn demo_server(store: StoreChoice) -> Server {
 /// A server in test mode on the demo Stelsel, with `store`, answering the
 /// browser apps of `origins`.
 async fn demo_server_for(store: StoreChoice, origins: Fsc4bOrigins) -> Server {
-    let (listener, base) = listener().await;
+    let (listener, base) = loopback().await;
     let fsc4b = Fsc4bChoice::Demo {
         public_url: base.clone(),
     };
@@ -99,7 +65,7 @@ async fn demo_server_for(store: StoreChoice, origins: Fsc4bOrigins) -> Server {
 
 /// A server in test mode on a Stelsel the test holds the keys of.
 async fn held_server() -> (Server, TestStelsel, tempfile::TempDir) {
-    let (listener, base) = listener().await;
+    let (listener, base) = loopback().await;
     let stelsel = TestStelsel::at(&base);
     let dir = tempfile::tempdir().unwrap();
     let fsc4b = Fsc4bChoice::On(stelsel.settings(dir.path(), &base));
@@ -157,17 +123,6 @@ impl Server {
         };
         request.send().await.unwrap().status()
     }
-}
-
-/// An application as a citizen sends it: only what the citizen fills in;
-/// the server fills the citizen number from the credential and the rest of
-/// what the UI spec has the system fill.
-fn application() -> Value {
-    json!({ "velden": {
-        "kaart_als_bestuurder": true,
-        "kaart_als_passagier": false,
-        "adres_aanvrager": "Voorbeeldlaan 2",
-    }})
 }
 
 /// The ids of the submissions and decisions in a dossier.
@@ -449,8 +404,8 @@ async fn a_nonce_answered_twice_on_two_instances_is_refused_the_second_time() {
     // Two servers on one database, as two instances behind one address.
     let database = TestDatabase::create().await;
     let store = StoreChoice::postgres(database.url().to_string());
-    let (one_listener, base) = listener().await;
-    let (two_listener, two_base) = listener().await;
+    let (one_listener, base) = loopback().await;
+    let (two_listener, two_base) = loopback().await;
     let stelsel = TestStelsel::at(&base);
     let dir = tempfile::tempdir().unwrap();
     let c = config(
@@ -551,7 +506,7 @@ async fn an_expired_credential_gives_no_session() {
 
 #[tokio::test]
 async fn without_configuration_no_route_of_the_channel_exists() {
-    let (listener, base) = listener().await;
+    let (listener, base) = loopback().await;
     let c = config(Mode::Test, StoreChoice::Memory, Fsc4bChoice::Off);
     let http = serve(listener, &c, Login::TestLogin).await;
     let server = Server { base, http };
@@ -585,24 +540,6 @@ async fn on_a_real_stelsel_the_demo_routes_do_not_exist() {
     assert_eq!(server.status("get", fsc4b::DISCOVERY).await, StatusCode::OK);
 }
 
-/// A login through Keycloak whose client was made without discovery; the
-/// hosts are made up.
-fn offline_login() -> Login {
-    let issuer = "https://login.example.org/realms/voorbeeld";
-    Login::Oidc(Arc::new(OidcLogin {
-        config: OidcConfig {
-            client_id: "regelhet".into(),
-            client_secret: "secret".into(),
-            issuer_url: issuer.into(),
-            required_role: "regelhet-toegang".into(),
-            extra_claims: vec![DEFAULT_SUBJECT_CLAIM.into()],
-        },
-        base_url: Some("https://regelhet.example.org".into()),
-        client: Arc::new(regelrecht_auth::test_utils::offline_client(issuer)),
-        end_session_url: None,
-    }))
-}
-
 #[tokio::test]
 async fn stable_mode_refuses_the_demo_stelsel_and_registers_no_demo_route() {
     let database = TestDatabase::create().await;
@@ -618,7 +555,7 @@ async fn stable_mode_refuses_the_demo_stelsel_and_registers_no_demo_route() {
         "{e}"
     );
     // On a real Stelsel stable mode starts, without the demo's routes.
-    let (listener, base) = listener().await;
+    let (listener, base) = loopback().await;
     let stelsel = TestStelsel::at(&base);
     let dir = tempfile::tempdir().unwrap();
     let c = config(
@@ -791,7 +728,7 @@ async fn with_the_frontend_built_an_unknown_fsc4b_path_still_answers_404() {
     // The build of the surface the test runs on, both sides in test mode.
     std::fs::create_dir(dir.path().join("all")).unwrap();
     std::fs::write(dir.path().join("all/index.html"), "<!doctype html>").unwrap();
-    let (listener, base) = listener().await;
+    let (listener, base) = loopback().await;
     let mut c = config(Mode::Test, StoreChoice::Memory, Fsc4bChoice::Off);
     c.frontend = dir.path().to_path_buf();
     let http = serve(listener, &c, Login::TestLogin).await;

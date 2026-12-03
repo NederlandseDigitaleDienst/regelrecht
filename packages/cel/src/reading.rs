@@ -1298,13 +1298,7 @@ articles:
             trace.contains("Answered by answer 'al_verleend' of obs_de_klimop"),
             "{trace}"
         );
-        fn find<'n>(node: &'n PathNode, name: &str) -> Option<&'n PathNode> {
-            if node.name == name && node.answer.is_some() {
-                return Some(node);
-            }
-            node.children.iter().find_map(|c| find(c, name))
-        }
-        let answer = find(&root, "al_verleend").expect("the node of the answer");
+        let answer = answer_node(&root, "al_verleend").expect("the node of the answer");
         assert!(answer.render_box_drawing().contains("FOREACH"), "{trace}");
         let asked = reader.asked();
         assert_eq!(asked.len(), 1);

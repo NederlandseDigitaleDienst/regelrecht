@@ -71,23 +71,8 @@ fn next(t: &Value) -> Vec<String> {
         .collect()
 }
 
-async fn decide(app: &Router, body: Value) -> Value {
-    let (status, besluit) = employee(app, "gemeente-1", "regelhet-beslisser")
-        .await
-        .post("/api/backoffice/besluiten", body)
-        .await;
-    assert_eq!(status, StatusCode::OK, "{besluit}");
-    besluit["besluit"].clone()
-}
-
 async fn record(app: &Router, feit: &str, about: &Value, fields: Value) {
-    let (status, why) = employee(app, "beslisser-1", "regelhet-beslisser")
-        .await
-        .post(
-            "/api/backoffice/vastleggingen",
-            json!({ "cel": GEMEENTE, "feit": feit, "velden": fields, "verwijst_naar": about }),
-        )
-        .await;
+    let (status, why) = decider_records(app, fact(feit, about, &fields)).await;
     assert_eq!(status, StatusCode::OK, "{why}");
 }
 

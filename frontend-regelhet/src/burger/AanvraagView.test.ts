@@ -3,20 +3,11 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import type { Casus, Gram, Indieningsvorm } from '../gedeeld/types';
+import type { Gram, Indieningsvorm } from '../gedeeld/types';
 import { burgerRoutes } from './routes';
+import { AANVRAAG, maakCasus } from '../testondersteuning/casus';
 
-const casus: Casus = {
-  id: 'voorbeeld',
-  cel: 'gemeente',
-  cel_naam: 'gemeente Voorbeeld',
-  artikel: 'wet#1',
-  besluit: 'wet#1',
-  uitkomst: 'verleend',
-  andere_cellen: [],
-  indieningen: [{ artikel: 'wet#1', besluit: 'wet#1', cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', soort: 'AANVRAAG' }],
-  vandaag: '2026-10-13',
-};
+const casus = maakCasus({ uitkomst: 'verleend', indieningen: [AANVRAAG] });
 const vorm: Indieningsvorm = {
   soort: 'AANVRAAG',
   basis: 'wet#1',

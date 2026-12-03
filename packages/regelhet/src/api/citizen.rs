@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::access::{self, Citizen, Level, Principal};
 use crate::login::Host;
-use crate::service::{ServiceError, Step, Submit};
+use crate::service::{Dossier, ServiceError, Step, Submit};
 use crate::store::Channel;
 use crate::visibility;
 
@@ -293,6 +293,23 @@ pub(super) async fn door_het_systeem(
         .collect())
 }
 
+/// The dossier of the citizen `principal`, when it holds the record `id`;
+/// otherwise the answer for a `what` the caller may not see.
+pub(super) async fn own_dossier(
+    state: &AppState,
+    principal: &Principal,
+    id: &str,
+    what: &str,
+) -> Result<Dossier, ApiError> {
+    let citizen = principal.citizen(&state.subject_claim)?;
+    let dossier = state.service.dossier(citizen.subject()).await?;
+    if dossier.holds(id) {
+        Ok(dossier)
+    } else {
+        Err(ApiError::not_yours(what))
+    }
+}
+
 /// Why the decision `id` of the dossier of the citizen `principal` came out
 /// so.
 pub(crate) async fn explain_for(
@@ -300,11 +317,7 @@ pub(crate) async fn explain_for(
     principal: &Principal,
     id: &str,
 ) -> CitizenResult {
-    let citizen = principal.citizen(&state.subject_claim)?;
-    let dossier = state.service.dossier(citizen.subject()).await?;
-    if !dossier.holds(id) {
-        return Err(ApiError::not_yours("decision in your dossier"));
-    }
+    let dossier = own_dossier(state, principal, id, "decision in your dossier").await?;
     // A citizen works for no cell: no cell's reading of its chronicle, and
     // no record outside their dossier.
     let visible = dossier.grams.into_iter().map(|g| g.id).collect();
@@ -321,11 +334,7 @@ pub(crate) async fn timeline_for(
     principal: &Principal,
     id: &str,
 ) -> CitizenResult {
-    let citizen = principal.citizen(&state.subject_claim)?;
-    let dossier = state.service.dossier(citizen.subject()).await?;
-    if !dossier.holds(id) {
-        return Err(ApiError::not_yours("record in your dossier"));
-    }
+    let dossier = own_dossier(state, principal, id, "record in your dossier").await?;
     let timeline = state
         .service
         .timeline(id)

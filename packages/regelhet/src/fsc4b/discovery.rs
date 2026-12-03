@@ -72,13 +72,8 @@ pub(crate) async fn discovery_route(State(state): State<AppState>) -> Result<Res
 
 pub(crate) async fn openapi_route(State(state): State<AppState>) -> Result<Response, ApiError> {
     let fsc = channel(&state)?;
-    let spec = openapi(fsc).map_err(|e| {
-        tracing::error!(error = %e, "the OpenAPI specification does not parse");
-        ApiError::new(
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            "the server failed on this request; the cause is in its log",
-        )
-    })?;
+    let spec = openapi(fsc)
+        .map_err(|e| ApiError::internal("the OpenAPI specification does not parse", e))?;
     Ok(([(header::CACHE_CONTROL, CACHE_CONTROL)], Json(spec)).into_response())
 }
 

@@ -78,13 +78,10 @@ impl SessionError {
                     "too many sessions are being started; try again in a minute",
                 )
             }
-            Self::Store(_) | Self::Crypto(_) => {
-                tracing::error!(error = ?self, "FSC voor Burgers: CreateSession failed");
-                ApiError::new(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "the server failed on this request; the cause is in its log",
-                )
-            }
+            Self::Store(_) | Self::Crypto(_) => ApiError::internal(
+                "FSC voor Burgers: CreateSession failed",
+                format_args!("{self:?}"),
+            ),
             _ => {
                 // Debug, not Display: a refusal may quote what the app sent,
                 // and Debug escapes it for the log.

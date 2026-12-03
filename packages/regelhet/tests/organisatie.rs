@@ -360,19 +360,11 @@ fn parking_card_at(intern: &str) -> String {
     )
 }
 
-/// `app` served on a free port of the loopback, for the front to call.
-async fn serve(app: Router) -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(listener, app).await });
-    format!("http://{address}")
-}
-
 #[tokio::test]
 async fn a_tile_opens_the_process_without_a_second_login() {
     let (key, _) = organisation_key();
     let process_app = process(&key, Surface::All).await;
-    let intern = serve(process_app.clone()).await;
+    let intern = serve_on_loopback(process_app.clone()).await;
     let (front, _dir) = front(&key, &parking_card_at(&intern)).await;
     let bea = login(&front, "beslisser-1", &["regelhet-beslisser"], json!({})).await;
 
@@ -424,7 +416,7 @@ async fn a_tile_opens_the_process_without_a_second_login() {
 async fn the_realms_own_roles_stay_at_the_front() {
     let (key, _) = organisation_key();
     let process_app = process(&key, Surface::All).await;
-    let intern = serve(process_app).await;
+    let intern = serve_on_loopback(process_app).await;
     let (front, _dir) = front(&key, &parking_card_at(&intern)).await;
     // A session as Keycloak fills it: the realm's own roles beside ours.
     let bea = login(
@@ -469,7 +461,7 @@ async fn the_identifier_in_the_statement_picks_the_dossier_a_citizen_gets_throug
     let (key, _) = organisation_key();
     let process_app = process(&key, Surface::All).await;
     let aanvraag = anna_applies(&process_app).await;
-    let intern = serve(process_app).await;
+    let intern = serve_on_loopback(process_app).await;
     let (front, _dir) = front(&key, &parking_card_at(&intern)).await;
     let id = url::form_urlencoded::byte_serialize(PROCESS.as_bytes()).collect::<String>();
     let path = format!("/api/processen/{id}/api/dossier");
@@ -505,7 +497,7 @@ async fn the_identifier_in_the_statement_picks_the_dossier_a_citizen_gets_throug
 async fn the_front_offers_its_key_and_the_accounts_of_its_processes() {
     let (key, _) = organisation_key();
     let process_app = process(&key, Surface::All).await;
-    let intern = serve(process_app).await;
+    let intern = serve_on_loopback(process_app).await;
     let (front, _dir) = front(&key, &parking_card_at(&intern)).await;
     let (status, _, jwk) = get(&front, "/organisatie/v1/sleutel", &[]).await;
     assert_eq!(status, StatusCode::OK);
