@@ -135,7 +135,7 @@ fn entries(raw: &str) -> Option<Vec<(String, Value)>> {
 
 /// The most a kept proposal may hold. A model is a few kilobytes; past this the
 /// text is something else, and it travels in a job result and a task payload.
-pub const MAX_PROPOSAL_BYTES: usize = 32 * 1024;
+pub const MAX_PROPOSAL_BYTES: usize = 32_768;
 
 /// The `machine_readable` each of `numbers` has in `after` and did not have in
 /// `base`, as YAML, by number.
