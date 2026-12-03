@@ -21,6 +21,8 @@ import { useAuth } from './useAuth';
 import { useTaskActions, usePollWhile } from './useTasks';
 import { reviewTarget, sameTraject } from '../lib/taskReview';
 import type { Task } from '../lib/taskCategories';
+import type { LawReaders } from '../lib/lawReaders';
+import { apiFetch } from '@regelrecht/frontend-shared';
 
 export interface EnrichStateSources {
   trajectRef: MaybeRefOrGetter<string | null | undefined>;
@@ -164,7 +166,30 @@ export function useEnrichState({ trajectRef, lawId, articleNumber, reviewActive 
     return result;
   }
 
+  /**
+   * Which articles in other laws of the traject read this regelwerk. Null
+   * outside a traject and when the lookup fails: the enrich sheet shows the
+   * readers as extra information, and a failure there must not stand in the
+   * way of asking for an enrichment.
+   */
+  async function loadReaders(): Promise<LawReaders | null> {
+    const traject = toValue(trajectRef);
+    const law = toValue(lawId);
+    if (!traject || !law) return null;
+    try {
+      const res = await apiFetch(
+        `/api/trajects/${encodeURIComponent(traject)}/corpus/laws/${encodeURIComponent(law)}/consumers`,
+      );
+      const json = (await res.json()) as Partial<LawReaders> | null;
+      if (!json || !Array.isArray(json.consumers)) return null;
+      return { consumers: json.consumers, complete: json.complete === true };
+    } catch {
+      return null;
+    }
+  }
+
   return {
+    loadReaders,
     isEnriching,
     pendingReviewTask,
     reviewReady,

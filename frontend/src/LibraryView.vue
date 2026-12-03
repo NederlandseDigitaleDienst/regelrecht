@@ -1106,6 +1106,7 @@ const {
   openReviewForLaw,
   openTasksForLaw,
   requestEnrich,
+  loadReaders,
   refreshTasks,
 } = useEnrichState({
   trajectRef: activeTrajectRef,
@@ -3432,6 +3433,8 @@ watch(activeTrajectRef, () => {
       ref="enrichSheetRef"
       :article-number="isLawPage ? null : selectedArticleNumber"
       :request="requestEnrich"
+      :article-model="isLawPage ? undefined : selectedArticle?.machine_readable"
+      :load-readers="loadReaders"
     />
     <TrajectStructureSheet
       :traject-ref="activeTrajectRef"

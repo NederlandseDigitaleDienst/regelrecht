@@ -147,6 +147,85 @@ describe('EnrichSheet', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  describe('readers in other laws', () => {
+    const premie = { execution: { output: [{ name: 'premie' }] } };
+    const found = {
+      consumers: [
+        { law_id: 'andere_wet', article: '7', target: 'premie', kind: 'source_output' },
+        { law_id: 'derde_wet', article: '1', target: 'elders', kind: 'source_output' },
+      ],
+      complete: true,
+    };
+    async function openWith(loadReaders: () => Promise<typeof found | null>) {
+      const w = mount(EnrichSheet, {
+        props: { articleNumber: '2', articleModel: premie, request: vi.fn<Request>(), loadReaders },
+        attachTo: document.body,
+      });
+      mounted = w;
+      (w.vm as unknown as { show: () => void }).show();
+      await flush(w);
+      return w;
+    }
+    const rows = () => inSheet('[data-testid="enrich-sheet-readers"] nldd-text-cell').map((c) => c.getAttribute('text'));
+
+    it('lists the readers of the article, and of the regelwerk when that is chosen', async () => {
+      const w = await openWith(async () => found);
+      expect(rows()).toEqual(['andere_wet, artikel 7']);
+
+      pick('law');
+      await flush(w);
+      expect(rows()).toEqual(['andere_wet, artikel 7', 'derde_wet, artikel 1']);
+    });
+
+    it('says nothing when the lookup has no answer', async () => {
+      await openWith(async () => null);
+      expect(inSheet('[data-testid="enrich-sheet-readers-section"]')).toHaveLength(0);
+    });
+
+    it('says nothing when a complete answer has no readers', async () => {
+      await openWith(async () => ({ consumers: [], complete: true }));
+      expect(inSheet('[data-testid="enrich-sheet-readers-section"]')).toHaveLength(0);
+    });
+
+    it('says that the list may miss readers when the answer is not complete', async () => {
+      await openWith(async () => ({ consumers: [], complete: false }));
+      const section = inSheet('[data-testid="enrich-sheet-readers-section"]')[0];
+      expect(section?.getAttribute('supporting-text')).toContain('mogelijk niet volledig');
+    });
+
+    it('counts the readers it does not list', async () => {
+      const many = Array.from({ length: 7 }, (_, n) => ({
+        law_id: 'andere_wet', article: String(n + 1), target: 'premie', kind: 'source_output',
+      }));
+      await openWith(async () => ({ consumers: many, complete: true }));
+      expect(rows()).toHaveLength(6);
+      expect(rows()[5]).toBe('En 2 andere');
+    });
+
+    it('drops the answer of an earlier opening that arrives late', async () => {
+      const answers: Array<(answer: typeof found | null) => void> = [];
+      const w = await openWith(() => new Promise((resolve) => { answers.push(resolve); }));
+      (w.vm as unknown as { show: () => void }).show();
+      await flush(w);
+
+      answers[1]!({ consumers: [], complete: true });
+      await flush(w);
+      answers[0]!(found);
+      await flush(w);
+
+      expect(inSheet('[data-testid="enrich-sheet-readers-section"]')).toHaveLength(0);
+    });
+
+    it('still asks for the enrichment when the lookup fails', async () => {
+      const w = await openWith(() => Promise.reject(new Error('500')));
+      expect(inSheet('[data-testid="enrich-sheet-readers-section"]')).toHaveLength(0);
+      const request = vi.fn<Request>().mockResolvedValue(started);
+      await w.setProps({ request });
+      await submit(w);
+      expect(request).toHaveBeenCalledWith(undefined, ['2']);
+    });
+  });
+
   it('stays busy when it is opened again while a request is under way', async () => {
     let finish: (outcome: typeof started) => void = () => {};
     const request = vi.fn<Request>().mockImplementation(

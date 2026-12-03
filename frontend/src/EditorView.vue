@@ -1850,6 +1850,7 @@ const {
   openReviewForLaw,
   openTasksForLaw,
   requestEnrich,
+  loadReaders,
 } = useEnrichState({
   trajectRef: activeTrajectRef,
   lawId,
@@ -2912,6 +2913,8 @@ async function handleActionSave() {
       ref="enrichSheetRef"
       :article-number="selectedArticleNumber == null ? null : String(selectedArticleNumber)"
       :request="requestEnrich"
+      :article-model="selectedArticle?.machine_readable"
+      :load-readers="loadReaders"
       @requested="onEnrichRequested"
     />
     <SearchPopover

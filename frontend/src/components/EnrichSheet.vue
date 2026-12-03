@@ -18,6 +18,7 @@
 import { computed, ref } from 'vue';
 import type { NLDDSheet } from '@nldd/design-system/sheet';
 import { ENRICH_PROVIDER_OPTIONS } from '../lib/enrichProviders';
+import { readerAction, readersOfArticle, type LawReader, type LawReaders } from '../lib/lawReaders';
 
 /** What the server said about a request that was not refused outright. */
 interface EnrichOutcome {
@@ -38,8 +39,14 @@ const props = withDefaults(
     /** Sends the request: the provider (undefined for the default) and the
      *  articles (undefined for the whole regelwerk). */
     request: (provider?: string, articles?: string[]) => Promise<EnrichOutcome>;
+    /** The `machine_readable` of the open article, to tell which readers of
+     *  the regelwerk read this article. */
+    articleModel?: unknown;
+    /** Looks up which articles in other laws read the regelwerk; null when
+     *  that is not known. Without it the sheet says nothing about readers. */
+    loadReaders?: () => Promise<LawReaders | null>;
   }>(),
-  { articleNumber: null },
+  { articleNumber: null, articleModel: undefined, loadReaders: undefined },
 );
 
 const emit = defineEmits<{
@@ -61,6 +68,47 @@ const error = ref('');
 const article = ref<string | null>(null);
 
 const hasArticle = computed(() => article.value !== null);
+
+/** The readers of the regelwerk, as looked up when the sheet opened. */
+const readers = ref<LawReaders | null>(null);
+/** The model of the article the sheet was opened for, held like `article`. */
+const model = ref<unknown>(undefined);
+/** The most readers listed; the rest is counted. */
+const MAX_READERS_SHOWN = 5;
+
+const readersInReach = computed<LawReader[]>(() => {
+  if (!readers.value) return [];
+  return reach.value === 'article' && article.value
+    ? readersOfArticle(readers.value.consumers, article.value, model.value)
+    : readers.value.consumers;
+});
+const readersShown = computed(() => readersInReach.value.slice(0, MAX_READERS_SHOWN));
+const readersHidden = computed(() => readersInReach.value.length - readersShown.value.length);
+const readersTitle = computed(() =>
+  reach.value === 'article' ? 'Artikelen elders die dit artikel lezen' : 'Artikelen elders die dit regelwerk lezen',
+);
+const readersNote = computed(() => {
+  const partial = readers.value && !readers.value.complete
+    ? ' Een deel van het traject kon niet worden gelezen, dus de lijst is mogelijk niet volledig.'
+    : '';
+  if (readersInReach.value.length === 0) {
+    return partial
+      ? `Er zijn geen lezers gevonden.${partial}`
+      : '';
+  }
+  return `Deze artikelen rekenen op de namen die hier staan.${partial}`;
+});
+
+/** Looks the readers up for this opening; a slow answer for an earlier
+ *  opening is dropped. */
+let readersLookup = 0;
+async function lookUpReaders(): Promise<void> {
+  readers.value = null;
+  if (!props.loadReaders) return;
+  const lookup = ++readersLookup;
+  const found = await props.loadReaders().catch(() => null);
+  if (lookup === readersLookup) readers.value = found;
+}
 const reachHelp = computed(() =>
   reach.value === 'article'
     ? 'Alleen dit artikel krijgt een voorstel. De rest van het regelwerk blijft zoals het is.'
@@ -72,6 +120,8 @@ function show(): void {
   // here would enable the button for a second request.
   if (!busy.value) {
     article.value = props.articleNumber || null;
+    model.value = props.articleModel;
+    void lookUpReaders();
     // The smaller request is the default where there is one to make: it is
     // quicker, and a whole regelwerk is one choice away.
     reach.value = article.value ? 'article' : 'law';
@@ -162,6 +212,29 @@ defineExpose({ show });
                 </nldd-radio-button-group>
                 <nldd-form-field-help-text>{{ reachHelp }}</nldd-form-field-help-text>
               </nldd-form-field>
+
+              <nldd-form-section
+                v-if="readers && (readersInReach.length > 0 || readersNote)"
+                data-testid="enrich-sheet-readers-section"
+                :text="readersTitle"
+                :supporting-text="readersNote || undefined"
+              >
+                <nldd-list v-if="readersShown.length > 0" appearance="box-tinted" data-testid="enrich-sheet-readers">
+                  <nldd-list-item
+                    v-for="reader in readersShown"
+                    :key="`${reader.law_id}/${reader.article}/${reader.kind}/${reader.target}`"
+                    size="md"
+                  >
+                    <nldd-text-cell
+                      :text="`${reader.law_id}, artikel ${reader.article}`"
+                      :supporting-text="readerAction(reader)"
+                    ></nldd-text-cell>
+                  </nldd-list-item>
+                  <nldd-list-item v-if="readersHidden > 0" size="md">
+                    <nldd-text-cell :text="`En ${readersHidden} andere`"></nldd-text-cell>
+                  </nldd-list-item>
+                </nldd-list>
+              </nldd-form-section>
 
               <nldd-form-field label="Taalmodel">
                 <nldd-radio-button-group name="provider" @change="onProviderChange">
