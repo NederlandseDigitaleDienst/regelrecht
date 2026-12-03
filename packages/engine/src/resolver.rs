@@ -1684,7 +1684,7 @@ impl RuleResolver {
     /// File the hooks, overrides, fillings of open terms (`implements`) and
     /// procedures every version of `law_id` declares. Unlike the output index
     /// these span the versions: a declaration that a later version no longer
-    /// makes, as Awb 6:8 since 2026 (RFC-059), still applies on a date its own
+    /// makes, as Awb 6:8 since 2026, still applies on a date its own
     /// version is in force on, and one a later version adds does not apply
     /// before it. Whether the version in force on the date makes the
     /// declaration is checked where it is used: `fireable_hooks` and
@@ -2078,7 +2078,7 @@ impl RuleResolver {
 ///
 /// An absent stage means BESLUIT (backward compatibility per RFC-008); an
 /// absent decision type admits every decision type; an absent `basis` admits
-/// the decision of every article (RFC-059).
+/// the decision of every article.
 pub fn hook_filter_admits(
     filter: &HookFilter,
     decision_type: Option<&str>,

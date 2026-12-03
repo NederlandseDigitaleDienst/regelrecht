@@ -48,7 +48,7 @@ pub enum CheckError {
     #[error(transparent)]
     Startup(#[from] StartupError),
     /// The templates of the messages do not hold against the law of the
-    /// case (RFC-059): the server starts, and no record shows as a message.
+    /// case: the server starts, and no record shows as a message.
     #[error("the templates of the messages:\n  {}", .0.join("\n  "))]
     Templates(Vec<String>),
 }

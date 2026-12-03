@@ -21,7 +21,8 @@ briefhoofd:
     - Telefoon 14 0000
 
 # Hoe het bericht de weg noemt die een output van het beleid geeft, zoals
-# `wijze_van_toezending` (Awb 3:41).
+# `wijze_van_toezending`. Awb 3:41, eerste lid, zegt alleen "door toezending
+# of uitreiking"; papier of portaal kiest het beleid.
 kanalen:
   portaal: In het portaal, met een kennisgeving
   papier: Op papier

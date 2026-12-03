@@ -1,8 +1,7 @@
 ---
-# FICTIEF. Fills the open terms of article 3:41 of the mini general
+# FICTIEF. Fills the open term of article 3:41 of the mini general
 # administrative act for the decisions of the articles below: the day of
-# announcement is the day of the decision, and it is sent on paper. None of it
-# is published policy.
+# announcement is the day of the decision. None of it is published policy.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.24/schema/v0.8.24/schema.json
 $id: beleid_bekendmaking_gemeente_wilgendaal
 regulatory_layer: UITVOERINGSBELEID
@@ -15,7 +14,7 @@ legal_basis:
     article: '3:41'
 articles:
   - number: '1'
-    text: FICTIEF. Een besluit wordt bekendgemaakt op de dag dat het wordt genomen, op papier.
+    text: FICTIEF. Een besluit wordt bekendgemaakt op de dag dat het wordt genomen.
     url: https://example.com/test_general_administrative_act/3:41
     machine_readable:
       implements:
@@ -31,18 +30,6 @@ articles:
           host:
             law: test_general_administrative_act
             article: '7:11'
-        - law: test_general_administrative_act
-          article: '3:41'
-          open_term: wijze_van_toezending
-          host:
-            law: test_traffic_decree
-            article: '49'
-        - law: test_general_administrative_act
-          article: '3:41'
-          open_term: wijze_van_toezending
-          host:
-            law: test_general_administrative_act
-            article: '7:11'
       execution:
         parameters:
           # The date the stage BESLUIT asks; the cell passes it with the
@@ -51,12 +38,8 @@ articles:
             type: date
             required: false
         output:
-          - name: wijze_van_toezending
-            type: string
           - name: dag_van_bekendmaking
             type: date
         actions:
-          - output: wijze_van_toezending
-            value: papier
           - output: dag_van_bekendmaking
             value: $besluit_datum

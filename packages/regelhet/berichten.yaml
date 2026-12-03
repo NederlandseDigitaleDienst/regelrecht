@@ -1,6 +1,6 @@
 ---
 # De templates van de berichten van dit RegelHet aan de burger, bij de
-# fictieve gemeente Wilgendaal (RFC-059, BERICHTEN.md). Wat een bericht
+# fictieve gemeente Wilgendaal (BERICHTEN.md). Wat een bericht
 # zegt, volgt uit het uitvoeren van de wet: een besluit toont de outputs van
 # het besluit en elke output van elke hook die op zijn stage BEKENDMAKING
 # vuurt. Een template geeft elke output alleen een plek: het NLDD-element, de
@@ -22,8 +22,11 @@
 #   (`toont`, een of meer), met welk NLDD-element (`nldd`), onder welke kop
 #   (`kop`), met welke woorden (`tekst`, een zin of een zin per waarde, met
 #   outputs tussen accolades) en, voor de motivering, de keten van het
-#   besluit (`uit: keten`). Een output die `null` is, laat zijn deel weg; een
-#   lege zin bij een waarde ook.
+#   besluit (`uit: keten`). Dat deel noemt geen output: de motivering
+#   "wordt vermeld bij de bekendmaking" (Awb 3:47, eerste lid; bij de
+#   beslissing op bezwaar 7:12, eerste lid), en dat is een plicht, geen
+#   waarde. Een output die `null` is, laat zijn deel weg; een lege zin bij
+#   een waarde ook.
 #
 # `verzending` zegt hoe een bericht de deur uitgaat: als een feit in de
 # kroniek van het college, met het bericht bevroren zoals het ging (de inhoud
@@ -68,7 +71,7 @@ templates:
         tekst:
           'true': De kaart is voor u als passagier.
           'false': ''
-      - {toont: motivering_vermelden, uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
+      - {uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
       - {toont: wettelijk_voorschrift, nldd: nldd-list, kop: Grondslag}
       - {toont: namens_bestuursorgaan, nldd: nldd-text, tekst: 'Namens {namens_bestuursorgaan}'}
       - toont: rechtsmiddel
@@ -99,7 +102,7 @@ templates:
         tekst:
           'true': Wij verstrekken u een duplicaat van uw gehandicaptenparkeerkaart.
           'false': Wij wijzen uw aanvraag om een duplicaat af.
-      - {toont: motivering_vermelden, uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
+      - {uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
       - {toont: wettelijk_voorschrift, nldd: nldd-list, kop: Grondslag}
       - {toont: namens_bestuursorgaan, nldd: nldd-text, tekst: 'Namens {namens_bestuursorgaan}'}
       - toont: rechtsmiddel
@@ -131,7 +134,7 @@ templates:
         tekst:
           'true': Wij verlenen u een bedrijfsparkeervergunning, geldig tot en met {vergunning_geldig_tot}.
           'false': Wij wijzen uw aanvraag om een bedrijfsparkeervergunning af.
-      - {toont: motivering_vermelden, uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
+      - {uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
       - {toont: wettelijk_voorschrift, nldd: nldd-list, kop: Grondslag}
       - {toont: namens_bestuursorgaan, nldd: nldd-text, tekst: 'Namens {namens_bestuursorgaan}'}
       - toont: rechtsmiddel
@@ -179,7 +182,7 @@ templates:
           'true': Wij herroepen ons besluit.
           'false': Ons besluit blijft zoals het was.
       - {toont: nieuw_besluit, nldd: nldd-list, kop: Ons nieuwe besluit}
-      - {toont: motivering_vermelden, uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo beslissen}
+      - {uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo beslissen}
       - toont: grond_afzien_van_horen_vermelden
         nldd: nldd-text
         kop: Waarom wij u niet hebben gehoord

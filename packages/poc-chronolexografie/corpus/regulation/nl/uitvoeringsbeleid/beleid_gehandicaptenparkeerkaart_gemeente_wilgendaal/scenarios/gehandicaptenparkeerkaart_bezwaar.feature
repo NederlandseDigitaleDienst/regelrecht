@@ -15,7 +15,7 @@ Feature: Het bezwaar tegen een besluit op een gehandicaptenparkeerkaart
   (`bezwaar_ontvankelijk` false, niets herroepen), ongegrond (ontvankelijk,
   de heroverweging geeft geen aanleiding, niets herroepen) en gegrond (de
   heroverweging geeft aanleiding, het besluit wordt herroepen). Dat toetste
-  eerder een invariant in de berichtenspec (RFC-059).
+  eerder een invariant in de berichtenspec.
 
   Background:
     Given the calculation date is "2026-11-20"

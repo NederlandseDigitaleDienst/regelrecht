@@ -1150,8 +1150,8 @@ regelhet-check manifest="packages/regelhet/bron.yaml" case="":
     cargo run --quiet --manifest-path packages/Cargo.toml --package regelrecht-regelhet -- check "{{manifest}}" {{case}}
 
 # Every manifest of RegelHet in this repository checked as the server loads
-# it, with the templates of its messages against the law of its case
-# (RFC-059): a decision made known without a template, an output its message
+# it, with the templates of its messages against the law of its case: a
+# decision made known without a template, an output its message
 # must show without a place, or a place for an output the law does not have
 # fails. CI runs this in the unit leg of the Rust tests.
 regelhet-check-all:

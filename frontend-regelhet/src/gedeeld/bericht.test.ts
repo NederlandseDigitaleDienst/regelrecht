@@ -39,7 +39,6 @@ const uitkomsten = (extra: Record<string, unknown> = {}) => ({
   termijn_einddatum: '2026-12-01',
   wettelijk_voorschrift: 'voorbeeldwet#4',
   namens_bestuursorgaan: null,
-  motivering_vermelden: true,
   wijze_van_toezending: 'portaal',
   ...extra,
 });
@@ -93,7 +92,7 @@ const template: Template = {
   aanhef: 'Geachte heer of mevrouw,',
   delen: [
     { toont: 'toegekend', nldd: 'nldd-box', kop: 'Ons besluit', tekst: { true: 'Wij kennen u {bedrag} toe.', false: 'Wij wijzen uw aanvraag af.' } },
-    { toont: 'motivering_vermelden', uit: 'keten', nldd: 'nldd-rich-text', kop: 'Waarom wij zo besluiten' },
+    { uit: 'keten', nldd: 'nldd-rich-text', kop: 'Waarom wij zo besluiten' },
     { toont: 'wettelijk_voorschrift', nldd: 'nldd-list', kop: 'Grondslag' },
     { toont: 'namens_bestuursorgaan', nldd: 'nldd-text', tekst: 'Namens {namens_bestuursorgaan}' },
     {
@@ -151,7 +150,7 @@ describe('a record as a message, by its template', () => {
   });
 
   it('shows the chain as the statement of reasons: each term, its value, and who filled it', () => {
-    const regels = maak(besluit(uitkomsten())).onderdelen.find((o) => o.id === 'motivering_vermelden')?.regels ?? [];
+    const regels = maak(besluit(uitkomsten())).onderdelen.find((o) => o.id === 'keten')?.regels ?? [];
     expect(regels.map((r) => r.naam)).toEqual(['woont_in_gemeente', 'inkomen_laag']);
     expect(regels[1]?.toelichting).toBe('Zo hebben wij het vastgesteld');
     expect(regels[0]?.toelichting).toMatch(/^Volgens /);

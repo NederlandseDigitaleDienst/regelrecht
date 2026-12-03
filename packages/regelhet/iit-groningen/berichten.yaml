@@ -1,7 +1,7 @@
 ---
 # De templates van de berichten van de gemeente Groningen aan de burger voor
 # deze casus (fictief), in de vorm van packages/regelhet/berichten.yaml
-# (RFC-059, packages/regelhet/BERICHTEN.md). Een besluit toont de outputs van
+# (packages/regelhet/BERICHTEN.md). Een besluit toont de outputs van
 # het besluit en elke output van elke hook op zijn stage BEKENDMAKING; het
 # template geeft ze een plek en woorden, en rekent niet.
 templates:
@@ -27,7 +27,7 @@ templates:
         tekst:
           'true': Wij verlenen u een individuele inkomenstoeslag van {hoogte_individuele_inkomenstoeslag}.
           'false': Wij wijzen uw aanvraag om een individuele inkomenstoeslag af.
-      - {toont: motivering_vermelden, uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
+      - {uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
       - {toont: wettelijk_voorschrift, nldd: nldd-list, kop: Grondslag}
       - {toont: namens_bestuursorgaan, nldd: nldd-text, tekst: 'Namens {namens_bestuursorgaan}'}
       - toont: rechtsmiddel
@@ -75,7 +75,7 @@ templates:
           'true': Wij herroepen ons besluit.
           'false': Ons besluit blijft zoals het was.
       - {toont: nieuw_besluit, nldd: nldd-list, kop: Ons nieuwe besluit}
-      - {toont: motivering_vermelden, uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo beslissen}
+      - {uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo beslissen}
       - toont: grond_afzien_van_horen_vermelden
         nldd: nldd-text
         kop: Waarom wij u niet hebben gehoord

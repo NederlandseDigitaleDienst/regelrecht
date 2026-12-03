@@ -163,7 +163,7 @@ pub(crate) fn reject_host_before_its_version(law: &ArticleBasedLaw) -> Result<()
 
 /// Refuse a hook narrowed to the decision of one article (`applies_to.basis`)
 /// in a document whose declared schema version does not know it yet: it
-/// arrived with v0.8.27 (RFC-059). The schema refuses it there too; the
+/// arrived with v0.8.27. The schema refuses it there too; the
 /// loader repeats that for a document that reaches the engine without
 /// passing schema validation.
 pub(crate) fn reject_basis_before_its_version(law: &ArticleBasedLaw) -> Result<()> {

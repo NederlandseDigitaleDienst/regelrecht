@@ -310,7 +310,7 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                 let mut fouten = Vec::new();
                 if let Ok(service) = c.service() {
                     // Templates that do not hold against the law of the
-                    // case on its day are refused (RFC-059): the case plays,
+                    // case on its day are refused: the case plays,
                     // and no record of it shows as a message. A source
                     // without a file of templates makes no message and is no
                     // case of this check; one with an empty file is.
@@ -1493,8 +1493,9 @@ articles:
         );
     }
 
-    /// The policy that fills the open term for the manner of sending of Awb
-    /// 3:41 may read what the submission holds: here a field in which the
+    /// The policy that chooses the way a decision is sent, which Awb 3:41
+    /// leaves to the authority, may read what the submission holds through
+    /// its hook on the decision: here a field in which the
     /// applicant expressly makes known that they can be reached
     /// electronically, which Awb 2:8 asks before an authority sends that way.
     /// With it the decision goes through the portal, without it on paper;
@@ -1503,7 +1504,7 @@ articles:
     /// code knows the field: the regulation and the policy of the test source
     /// say it all.
     #[test]
-    fn the_open_term_for_the_manner_of_sending_reads_the_submission_through_the_policy() {
+    fn the_policy_that_chooses_the_manner_of_sending_reads_the_submission() {
         let veld = "elektronisch_bereikbaar_kenbaar_gemaakt";
         let wet = voorbeeld().bestanden[VOORBEELD_WET].replace(
             "              - subsidiejaar\n",
@@ -1519,16 +1520,11 @@ articles:
         let beleid = |bron: &Bron| {
             bron.bestanden[BEKENDMAKING_BELEID]
                 .replace(
-                    "        parameters:\n          - name: besluit_datum\n",
+                    "      execution:\n        output:\n          - name: wijze_van_toezending",
                     &format!(
-                        "        parameters:\n          - name: {veld}\n            type: boolean\n            \
-                         required: false\n            nullable: true\n          - name: besluit_datum\n"
-                    ),
-                )
-                .replace(
-                    "        output:\n          - name: wijze_van_toezending",
-                    &format!(
-                        "        input:\n          - name: elektronisch_toegestaan\n            type: boolean\n            \
+                        "      execution:\n        parameters:\n          - name: {veld}\n            type: boolean\n            \
+                         required: false\n            nullable: true\n        \
+                         input:\n          - name: elektronisch_toegestaan\n            type: boolean\n            \
                          source:\n              regulation: algemene_wet_bestuursrecht\n              \
                          output: elektronisch_verzenden_toegestaan\n              parameters:\n                \
                          {veld}: ${veld}\n        output:\n          - name: wijze_van_toezending"

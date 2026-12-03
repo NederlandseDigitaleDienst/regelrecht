@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.24/schema/v0.8.24/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
 $id: beleid_bekendmaking_gemeente_groningen
 regulatory_layer: UITVOERINGSBELEID
 name: Beleid bekendmaking besluiten individuele inkomenstoeslag gemeente Groningen
@@ -11,8 +11,8 @@ url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:41
 # bekendmaking; de url wijst naar het artikel dat dit beleid uitwerkt.
 #
 # Artikel 3:41 van de Awb zegt hoe een besluit wordt bekendgemaakt, niet op
-# welke dag. Dit beleid legt die dag vast: de dag waarop het college het
-# besluit neemt.
+# welke dag of langs welke weg. Dit beleid legt die dag vast: de dag waarop
+# het college het besluit neemt. Artikel 2 kiest papier als weg.
 legal_basis:
   - law_id: algemene_wet_bestuursrecht
     article: '3:41'
@@ -49,18 +49,6 @@ articles:
           host:
             law: algemene_wet_bestuursrecht
             article: '7:11'
-        - law: algemene_wet_bestuursrecht
-          article: '3:41'
-          open_term: wijze_van_toezending
-          host:
-            law: participatiewet
-            article: '36'
-        - law: algemene_wet_bestuursrecht
-          article: '3:41'
-          open_term: wijze_van_toezending
-          host:
-            law: algemene_wet_bestuursrecht
-            article: '7:11'
       execution:
         parameters:
           # De datum die de stage `BESLUIT` van de procedure vraagt; de cel
@@ -71,18 +59,43 @@ articles:
             required: false
             description: De dag waarop het bestuursorgaan het besluit neemt.
         output:
-          - name: wijze_van_toezending
-            type: string
-            description: >-
-              Langs welke weg het besluit wordt toegezonden.
           - name: dag_van_bekendmaking
             type: date
             description: De dag waarop het besluit wordt toegezonden.
         actions:
-          # Op papier. Elektronisch verzenden mag alleen aan wie uitdrukkelijk
-          # kenbaar maakte zo bereikbaar te zijn (artikel 2:8), en dat feit
-          # legt de aanvraag niet vast.
-          - output: wijze_van_toezending
-            value: papier
           - output: dag_van_bekendmaking
             value: $besluit_datum
+
+  - number: '2'
+    text: >-
+      FICTIEF. Het college zendt een besluit als bedoeld in artikel 1 op
+      papier toe.
+    url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:41
+    machine_readable:
+      # Langs welke weg het college een besluit toezendt, kiest dit
+      # beleid zelf. Artikel 3:41, eerste lid, van de Awb zegt alleen dat de bekendmaking
+      # geschiedt "door toezending of uitreiking"; papier of een portaal
+      # noemt het niet. Op papier: elektronisch verzenden mag alleen aan wie
+      # uitdrukkelijk kenbaar maakte zo bereikbaar te zijn (artikel 2:8), en
+      # dat feit legt de aanvraag niet vast. De hook vuurt na elk besluit
+      # dat artikel 1 noemt, zoals de hook van 3:41; het template van het
+      # bericht leest de weg uit `wijze_van_toezending` (`kanaal`).
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: participatiewet#36
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: algemene_wet_bestuursrecht#7:11
+      execution:
+        output:
+          - name: wijze_van_toezending
+            type: string
+            description: Langs welke weg het besluit wordt toegezonden.
+        actions:
+          - output: wijze_van_toezending
+            value: papier

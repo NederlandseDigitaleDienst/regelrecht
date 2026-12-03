@@ -64,7 +64,7 @@ const { bezig, fout, voer } = useActie();
 async function verzenden() {
   const s = spec.value;
   const m = model.value;
-  // A message with a violation does not go out (RFC-059): the law left a value undetermined or the template has no words for it.
+  // A message with a violation does not go out: the law left a value undetermined or the template has no words for it.
   if (!s?.verzending || !m || m.schendingen.length) return;
   const feit = s.verzending.feit;
   await voer(

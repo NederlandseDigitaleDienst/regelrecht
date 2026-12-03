@@ -74,25 +74,14 @@ articles:
           required: true
           description: De dag waarop het bestuursorgaan het besluit toezendt of uitreikt aan de belanghebbenden
             (lid 1), zoals zijn uitvoeringsbeleid die voor het besluit vastlegt.
-        - id: wijze_van_toezending
-          type: string
-          required: false
-          description: 'Langs welke weg het bestuursorgaan het besluit toezendt (lid 1), zoals zijn uitvoeringsbeleid
-            die voor het besluit vastlegt: `portaal` of `papier`.'
       execution:
         output:
           - name: bekendmaking_datum
             type: date
             description: De dag waarop het besluit is bekendgemaakt (lid 1).
-          - name: wijze_van_toezending
-            type: string
-            nullable: true
-            description: Langs welke weg het besluit wordt toegezonden (lid 1).
         actions:
           - output: bekendmaking_datum
             value: $dag_van_bekendmaking
-          - output: wijze_van_toezending
-            value: $wijze_van_toezending
   - number: '3:45'
     text: FICTIEF, naar artikel 3:45 van de Algemene wet bestuursrecht.
     url: https://example.com/test_general_administrative_act/3:45

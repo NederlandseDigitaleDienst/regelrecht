@@ -247,7 +247,7 @@ pub struct Call<'a> {
     /// The article of the submission the decision of this execution is taken
     /// on (`<law>#<article>`), as the runtime that records the decision knows
     /// it. A hook that reads the decision it fires on gets it as the
-    /// `taken_on` of that decision value (RFC-059). `None` when the caller
+    /// `taken_on` of that decision value. `None` when the caller
     /// does not say; such a hook then gets no decision.
     pub taken_on: Option<String>,
     /// Evaluate what the law decides from what is known, for a question

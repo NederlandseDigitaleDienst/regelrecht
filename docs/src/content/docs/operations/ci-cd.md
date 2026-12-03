@@ -31,7 +31,7 @@ leg without anyone having to add it to a list.
 
 After its tests, the `unit` leg runs `just regelhet-check-all`: each RegelHet
 manifest the recipe lists (Wilgendaal and Groningen; a new case is added there) loads as the server loads it, and the templates of
-its messages are checked against the law of its case (RFC-059). A decision that
+its messages are checked against the law of its case. A decision that
 is made known without a template, an output its message must show without a
 place in the template, or a place for an output the law does not have fails the
 leg. `just regelhet-check <manifest>` runs the same check on one manifest.

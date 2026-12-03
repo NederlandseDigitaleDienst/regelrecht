@@ -5,7 +5,8 @@
 //! Vlam only proposes text: the employee edits, copies or discards it, and
 //! nothing it writes is recorded or decides anything. It never fills a part
 //! of a message: what a message must say comes from executing the law, and
-//! the statement of reasons is the chain of the decision (RFC-059). The server calls Vlam
+//! the statement of reasons is the chain of the decision (Awb 3:47, first
+//! paragraph). The server calls Vlam
 //! itself, so the key never reaches a browser. The feature is off unless
 //! `REGELHET_VLAM=true` switches it on, in test mode only
 //! ([`crate::config`]); off, the route does not exist.
