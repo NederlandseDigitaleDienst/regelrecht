@@ -1157,7 +1157,10 @@ regelhet-check manifest="packages/regelhet/bron.yaml" case="":
 regelhet-check-all:
     #!/usr/bin/env bash
     set -euo pipefail
-    for manifest in packages/regelhet/bron.yaml packages/regelhet/iit-groningen/bron.yaml; do
+    # Every manifest under packages/regelhet, except the fixtures of the tests.
+    manifests=$(find packages/regelhet -name bron.yaml -not -path '*/tests/*' | sort)
+    [ -n "$manifests" ] || { echo "no bron.yaml found under packages/regelhet" >&2; exit 1; }
+    for manifest in $manifests; do
         cargo run --quiet --manifest-path packages/Cargo.toml --package regelrecht-regelhet -- check "$manifest"
     done
 

@@ -164,7 +164,7 @@ function overPartij(p: { cel_naam: string; verzoeken: unknown[]; handelingen: un
     p.verzoeken.length ? 'Kies een open verzoek om het antwoord vast te leggen.' : '',
     p.handelingen.length ? `Wat ${p.cel_naam} verder doet, legt u vast via Vastleggen in de balk.` : '',
     p.zonderVerzoek.length
-      ? 'Via Vastleggen legt u een antwoord ook zonder verzoek vast, alleen voor een aanvrager voor wie geen verzoek openstaat, zoals iemand die eerder een kaart kreeg.'
+      ? 'Via Vastleggen legt u een antwoord ook zonder verzoek vast, alleen voor een aanvrager voor wie geen verzoek openstaat.'
       : '',
   ]
     .filter(Boolean)

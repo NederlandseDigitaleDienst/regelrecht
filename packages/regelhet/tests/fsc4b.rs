@@ -672,9 +672,23 @@ async fn a_body_that_is_no_json_object_is_refused_under_the_session_key() {
     assert!(answer["fout"].is_string(), "{answer}");
 }
 
+/// The findings of the college on an application for a
+/// gehandicaptenparkeerkaart that grant it: a long-term walking impairment.
+fn granting_findings() -> Value {
+    json!({
+        "langdurige_loopbeperking_volgens_college": true,
+        "continu_afhankelijk_van_hulp_bestuurder_volgens_college": false,
+        "permanent_rolstoelgebonden_volgens_college": false,
+        "ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_college": false,
+        "geneeskundig_onderzoek_achterwege_gelaten": false,
+        "bekend_dat_aanvrager_nog_steeds_voldoet": false,
+        "keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet": false,
+    })
+}
+
 /// A decider of the municipality decides on `op`; the id of the decision.
 async fn decide(server: &Server, op: &str) -> String {
-    decide_as_municipality(&server.http, &server.base, op).await
+    decide_as_municipality(&server.http, &server.base, op, &granting_findings()).await
 }
 
 #[tokio::test]
@@ -944,7 +958,7 @@ async fn after_a_grant_the_source_data_hold_it_and_the_records_it_rests_on() {
         "{data:#}"
     );
     ggd_advises(&server.http, &server.base, ANNA).await;
-    let besluit = decide_as_municipality(&server.http, &server.base, &aanvraag).await;
+    let besluit = decide(&server, &aanvraag).await;
     let data = source_data(&server, &anna, &json!({})).await;
     assert_eq!(data["peildatum"], json!("2026-10-20"));
     let eerder = &data["antwoorden"]["aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt"];

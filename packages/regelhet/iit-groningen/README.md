@@ -7,8 +7,8 @@ beoordeelt de aanvraag en neemt het besluit. Bezwaar en beroep lopen via de Awb,
 kaart.
 
 Dit is geen geldend recht en geen advies. De verordening en de beleidsregels van Groningen zijn
-echt (dossier `dossiers/iit-groningen`). De rest is een eigen keuze in de modellering:
-- de Participatiewet is een uittreksel per 2026-01-01;
+echt (dossier `dossiers/iit-groningen`). De Participatiewet is de volledige versie per 2026-01-01 uit
+het corpus. De rest is een eigen keuze in de modellering:
 - het uitvoeringsbeleid en de cel zijn fictief;
 - de testprofielen zijn verzonnen.
 
@@ -101,10 +101,8 @@ packages/regelhet/iit-groningen/leg-testprofiel-vast.sh 999990044
 | [bron.yaml](bron.yaml) | het manifest: welke regelwerken en cellen meedraaien |
 | [casussen/individuele_inkomenstoeslag.yaml](casussen/individuele_inkomenstoeslag.yaml) | de casus: cel, beslissend artikel, uitkomst, testklok |
 | [ui_spec.yaml](ui_spec.yaml) | hoe de schermen de velden tonen |
-| `corpus/regulation/nl/wet/participatiewet/` | uittreksel artikel 8, 21, 34 en 36 per 2026-01-01, met artikel 36 als aanvraag en besluit |
 | `corpus/regulation/nl/uitvoeringsbeleid/beleid_iit_gemeente_groningen/` | fictief: welke gegevens de behandelaar vastlegt (art. 1), de 48 maanden en de normen per half jaar (art. 2), en hoe het college de verordening en de beleidsregels toepast (art. 3) |
 | `corpus/cells/gemeente_groningen/` | de cel, met twee reducties: de vastgelegde gegevens, en de besluiten voor de twaalf maanden van lid 3 |
-| `corpus/regulation/nl/{gemeentelijke_verordening,beleidsregel}/groningen/` | symbolische links naar de versies in het corpus. Het manifest kent alleen mappen, en de mappen in het corpus bevatten ook `.enrichment-result.yaml`, dat de lader als regelwerk probeert te lezen. |
 
 ## Bekende beperkingen
 
@@ -118,7 +116,5 @@ packages/regelhet/iit-groningen/leg-testprofiel-vast.sh 999990044
   zelf. Een herroeping op bezwaar of een vernietiging door de rechter telt nog niet.
 - **Normen tot 2026.** Het beleid kent de normen van juli 2022 tot en met juli 2026. Na 2026
   rekent het met die van juli 2026.
-- **Teksten over de kaart.** Twee teksten in de schermen gaan nog over de kaart:
-  `frontend-regelhet/src/burger/routes.ts` ("Hier vraagt u de kaart aan") en het beheerpaneel.
 - **Leefvorm als tekst.** De behandelaar typt de leefvorm. Een tikfout geeft de norm en grens van
   een alleenstaande.
