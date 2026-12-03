@@ -874,3 +874,7 @@ body {
   padding-top: calc(1.6 * var(--slide-unit));
   padding-bottom: calc(1.6 * var(--slide-unit));
 }
+/* A yellow card keeps its fill in a smaller second row. */
+.kaarten-rij.klein .kaart.kern {
+  background: var(--primitives-color-donkergeel-200);
+}
