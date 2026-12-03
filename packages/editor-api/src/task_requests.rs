@@ -241,7 +241,12 @@ fn modelled_entry_numbers(yaml: &str) -> Vec<String> {
         .and_then(serde_yaml_ng::Value::as_sequence)
         .into_iter()
         .flatten()
-        .filter(|article| article.get("machine_readable").is_some())
+        // `machine_readable: ~` is a key without a model.
+        .filter(|article| {
+            article
+                .get("machine_readable")
+                .is_some_and(|model| !model.is_null())
+        })
         .filter_map(|article| match article.get("number")? {
             serde_yaml_ng::Value::String(number) => Some(number.clone()),
             serde_yaml_ng::Value::Number(number) => Some(number.to_string()),
@@ -659,6 +664,8 @@ mod tests {
 
         let bare = PipelineRequest::for_articles(vec!["1".to_string()]);
         assert!(refusal(with_recipe(bare, Recipe::Verify, law)).contains("nog geen model"));
+        let null = law.replace("machine_readable: {}", "machine_readable: ~");
+        assert!(refusal(with_recipe(for_two(), Recipe::Verify, &null)).contains("nog geen model"));
         let whole = PipelineRequest::default();
         assert!(refusal(with_recipe(whole, Recipe::Verify, law)).contains("alleen voor artikelen"));
         // Without a recipe nothing about the request changes.

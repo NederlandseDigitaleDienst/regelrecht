@@ -296,7 +296,7 @@ list of denied tools read that list, so a new recipe needs no change there.
 | `recipe` | What the run does |
 |---|---|
 | `translate` | Writes the model from the text (`law-generate`) and checks it against the text (`law-reverse-validate`). A request without a `recipe` means this. |
-| `verify` | Checks the model that is there against the text and corrects what the text does not support (`law-reverse-validate` alone). Only for a request for articles, because the walk over a whole law keeps its cursor for the translation. A check that finds nothing to correct succeeds and delivers no review task. |
+| `verify` | Checks the model that is there against the text and corrects what the text does not support (`law-reverse-validate` alone). Only for a request for articles, because the walk over a whole law keeps its cursor for the translation. The run may only change the entries that had a model: one it writes for an entry without a model is put back and kept like any other change outside the scope. A check that finds nothing to correct succeeds and delivers no review task. |
 
 The gates and the scope are the same for every recipe. A request carries the
 lowest version that can express it: version 2 when it names a recipe other

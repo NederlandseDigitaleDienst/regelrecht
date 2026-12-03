@@ -54,15 +54,6 @@ impl Recipe {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
-
-    /// The name the recipe has in a payload.
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Translate => "translate",
-            Self::Verify => "verify",
-        }
-    }
 }
 
 /// What one enrichment is asked to do.

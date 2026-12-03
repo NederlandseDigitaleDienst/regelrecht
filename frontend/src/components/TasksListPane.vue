@@ -543,10 +543,8 @@ function openJob(job: RunningTaskJob): void {
           </nldd-list>
           <template v-if="detailPutBack">
             <nldd-spacer size="24"></nldd-spacer>
-            <nldd-inline-dialog
+            <nldd-banner
               data-testid="task-put-back"
-              icon="info"
-              horizontal-alignment="left"
               :text="detailPutBack.text"
               :supporting-text="detailPutBack.supportingText"
             >
@@ -554,12 +552,11 @@ function openJob(job: RunningTaskJob): void {
                 v-if="detailTogether"
                 slot="actions"
                 appearance="secondary"
-                size="md"
                 :text="togetherBusy ? 'Bezig…' : togetherLabel(detailTogether)"
                 :disabled="togetherBusy || undefined"
                 @click="enrichTogether(detailTask)"
               ></nldd-button>
-            </nldd-inline-dialog>
+            </nldd-banner>
           </template>
           <template v-if="detailTask.payload?.error">
             <nldd-spacer size="24"></nldd-spacer>

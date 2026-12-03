@@ -871,10 +871,7 @@ pub(crate) async fn call_agent(
     // The skills teach the field names of the current schema. A law on an
     // older one is told which names its own schema takes before it writes,
     // and not by the schema gate afterwards, at the cost of a round.
-    let prompt = match vocabulary_of(yaml_abs).await {
-        Vocabulary::Markings => prompt,
-        Vocabulary::Legacy => format!("{prompt}\n{LEGACY_VOCABULARY_NOTE}"),
-    };
+    let prompt = with_vocabulary_note(prompt, vocabulary_of(yaml_abs).await);
     let call = AgentCall {
         payload,
         prompt: &prompt,
@@ -2299,8 +2296,9 @@ fn build_prompt(
     out
 }
 
-/// Added to the translation prompt of a law on a schema before v0.7.0, see
-/// [`Vocabulary::Legacy`].
+/// Added to the first prompt of a run, under either recipe, for a law on a
+/// schema before v0.7.0, see [`Vocabulary::Legacy`]. A feedback round has its
+/// own wording per vocabulary.
 const LEGACY_VOCABULARY_NOTE: &str = "## This law is on an older schema\n\
      The skills describe `markings`. This file declares a schema from before that field \
      existed, and its schema rejects it. Where a skill tells you to write a marking, use \
@@ -2308,6 +2306,14 @@ const LEGACY_VOCABULARY_NOTE: &str = "## This law is on an older schema\n\
      construct, and `norm_gaps` when the norm is open and gets its content from a regulation \
      or beleidsregel that is not in the corpus. Follow how the entries of this file that \
      already have a model record such things. Do not change the `$schema` line.\n";
+
+/// `prompt` with [`LEGACY_VOCABULARY_NOTE`] when the law needs it.
+fn with_vocabulary_note(prompt: String, vocabulary: Vocabulary) -> String {
+    match vocabulary {
+        Vocabulary::Markings => prompt,
+        Vocabulary::Legacy => format!("{prompt}\n{LEGACY_VOCABULARY_NOTE}"),
+    }
+}
 
 /// The names a law file may use to record what its model does not do.
 ///
@@ -4406,9 +4412,25 @@ pub async fn execute_enrich_with_runner(
     // and the gates after it. A run over the whole law has no scope to hold.
     let guard = match &chunk_window {
         Some((_, numbers)) if !numbers.is_empty() => {
-            let guard =
-                ScopeGuard::new(tokio::fs::read_to_string(&yaml_abs).await?, numbers.clone())
-                    .with_stelsel(StelselContext::read_beside(&yaml_abs));
+            let base = tokio::fs::read_to_string(&yaml_abs).await?;
+            // A check may only change what it checks: the entries of the
+            // window that have a model. An entry without one is outside the
+            // scope, so a model written there is put back like any other
+            // change the run was not asked for. The prompt says the same, and
+            // being told is not the same as complying.
+            let may_change = match payload.request.recipe {
+                Recipe::Translate => numbers.clone(),
+                Recipe::Verify => {
+                    let modelled = modelled_entries(&base);
+                    numbers
+                        .iter()
+                        .filter(|number| modelled.contains(*number))
+                        .cloned()
+                        .collect()
+                }
+            };
+            let guard = ScopeGuard::new(base, may_change)
+                .with_stelsel(StelselContext::read_beside(&yaml_abs));
             Some(match (targeted, law_complete) {
                 (false, _) => guard,
                 (true, true) => guard.for_request(LawWalk::Finished),
@@ -8864,8 +8886,13 @@ articles:
 
     #[test]
     fn the_legacy_note_names_the_fields_an_older_schema_takes() {
-        assert!(LEGACY_VOCABULARY_NOTE.contains("`untranslatables`"));
-        assert!(LEGACY_VOCABULARY_NOTE.contains("`norm_gaps`"));
+        let legacy = with_vocabulary_note("the prompt".to_string(), Vocabulary::Legacy);
+        assert!(legacy.starts_with("the prompt"));
+        assert!(legacy.contains("`untranslatables`") && legacy.contains("`norm_gaps`"));
+        assert_eq!(
+            with_vocabulary_note("the prompt".to_string(), Vocabulary::Markings),
+            "the prompt"
+        );
         // The same two names the feedback rounds prescribe for such a law.
         let checks = build_feedback_prompt("law.yaml", &feedback(Gate::Checks), Vocabulary::Legacy);
         assert!(checks.contains("`untranslatables`") && checks.contains("`norm_gaps`"));
@@ -10619,6 +10646,60 @@ articles:
             .await?;
             Ok(AgentRun::default())
         }
+    }
+
+    /// Writes a model for article 4 on the first pass and reports the window
+    /// as reviewed.
+    struct ModellingRunner;
+
+    #[async_trait::async_trait]
+    impl LlmRunner for ModellingRunner {
+        async fn run(&self, call: &AgentCall<'_>, _config: &EnrichConfig) -> Result<AgentRun> {
+            if matches!(call.payload.pass, Pass::Translate) {
+                let law = tokio::fs::read_to_string(call.yaml_abs).await?;
+                let modelled = law.replace("#Artikel4\n", "#Artikel4\n    machine_readable: {}\n");
+                tokio::fs::write(call.yaml_abs, modelled).await?;
+                tokio::fs::write(
+                    enrichment_result_path(call.yaml_abs),
+                    "chunk_report:\n  articles_reviewed: [\"3\", \"4\"]\n",
+                )
+                .await?;
+            }
+            Ok(AgentRun::default())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_verify_request_does_not_deliver_a_model_for_an_entry_that_had_none() {
+        // Article 4 has no model. Asked together with article 3, which has
+        // one, the runner models article 4 and that is put back.
+        let (dir, config, yaml_path) = law_under_way_where_one_reads_three().await;
+        let before = tokio::fs::read_to_string(dir.path().join(&yaml_path))
+            .await
+            .unwrap();
+        let payload = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["3".into(), "4".into()])
+                .with_recipe(Recipe::Verify),
+            ..chunk_test_payload(&yaml_path)
+        };
+
+        let (result, _) =
+            execute_enrich_with_runner(&payload, dir.path(), &config, "", &ModellingRunner)
+                .await
+                .unwrap();
+
+        assert!(
+            result
+                .scope_reverted
+                .iter()
+                .any(|revert| revert.entry == "4" && revert.proposed.is_some()),
+            "{:?}",
+            result.scope_reverted
+        );
+        let after = tokio::fs::read_to_string(dir.path().join(&yaml_path))
+            .await
+            .unwrap();
+        assert_eq!(after, before);
     }
 
     #[tokio::test]
