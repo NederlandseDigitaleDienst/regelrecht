@@ -4169,15 +4169,15 @@ impl LawExecutionService {
             // says the output does not arise, and nothing downstream can say
             // why.
             //
-            // Before the loop over the values, which overwrites this entry with
-            // `Reactive` (or the `Override` a lex specialis left) for every name
-            // that does arrive with one. That order
-            // is what keeps a produced output's provenance correct, so asking
-            // here whether the name is absent would decide nothing — and a
-            // condition that cannot change an outcome reads as a guard while
-            // being none.
+            // A name a higher hook already gave a value keeps that hook's
+            // provenance: the hooks fire highest priority first, and a void of
+            // a lower one must not mark the winner's value as voided. A void
+            // takes no part in priority otherwise: a lower hook that gives
+            // the name a value later replaces this entry in the loop below.
             for (name, prov) in &result.output_provenance {
-                if matches!(prov, OutputProvenance::Voided { .. }) {
+                if matches!(prov, OutputProvenance::Voided { .. })
+                    && !output_sources.contains_key(name)
+                {
                     hook_provenance.insert(name.clone(), prov.clone());
                 }
             }
@@ -4204,7 +4204,12 @@ impl LawExecutionService {
                     // priority has no winner: `compare_law_priority` reports
                     // that tie as an error.
                     if hook_outputs.get(&name) != Some(&value) {
-                        priority::compare_law_priority(existing_law, hook_law)?;
+                        let order = priority::compare_law_priority(existing_law, hook_law)?;
+                        debug_assert_ne!(
+                            order,
+                            std::cmp::Ordering::Less,
+                            "priority_key and compare_law_priority disagree"
+                        );
                     }
                 } else {
                     output_sources.insert(name.clone(), hook_law);
@@ -13221,6 +13226,108 @@ articles:
             Some(OutputProvenance::Reactive { law_id, .. }) => assert_eq!(law_id, "hook_rank_wet"),
             other => panic!("expected the provenance of the higher rulework, got {other:?}"),
         }
+    }
+
+    /// A rulework with a hook on a BESCHIKKING that gives `vermelden` the
+    /// value `value`, and when `voided` an article that voids it again.
+    fn ranked_hook_law(id: &str, layer: &str, value: &str, voided: bool) -> String {
+        let mut law = format!(
+            r#"
+$id: {id}
+regulatory_layer: {layer}
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Een eis.
+    machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {{legal_character: BESCHIKKING}}}}]
+      execution:
+        output: [{{name: vermelden, type: string}}]
+        actions: [{{output: vermelden, value: {value}}}]
+"#
+        );
+        if voided {
+            law.push_str(&format!(
+                r#"  - number: '2'
+    text: In afwijking van artikel 1 wordt niets vermeld.
+    machine_readable:
+      overrides:
+        - law: {id}
+          article: '1'
+          output: vermelden
+          voids: true
+          legal_text_excerpt: wordt niets vermeld
+"#
+            ));
+        }
+        law
+    }
+
+    /// The value and provenance of `vermelden` when the decision of
+    /// `hook_rank_deciding_law` is taken with `laws` loaded in this order.
+    fn ranked_hooks(laws: &[String]) -> (Option<Value>, Option<OutputProvenance>) {
+        let deciding = r#"
+$id: hook_rank_deciding_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        for law in laws {
+            service.load_law(law).unwrap();
+        }
+        let result = service
+            .evaluate_law(
+                "hook_rank_deciding_law",
+                &["toegekend"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+            .unwrap();
+        (
+            result.outputs.get("vermelden").cloned(),
+            result.output_provenance.get("vermelden").cloned(),
+        )
+    }
+
+    /// With different values the higher rulework wins, also when the index
+    /// offers the lower one first.
+    #[test]
+    fn the_higher_rulework_wins_a_hook_output_whichever_fires_first_in_the_index() {
+        let (value, prov) = ranked_hooks(&[
+            ranked_hook_law("hook_rank_amvb", "AMVB", "BEZWAAR", false),
+            ranked_hook_law("hook_rank_wet", "WET", "BEROEP", false),
+        ]);
+        assert_eq!(value, Some(Value::String("BEROEP".into())));
+        assert!(
+            matches!(&prov, Some(OutputProvenance::Reactive { law_id, .. }) if law_id == "hook_rank_wet"),
+            "{prov:?}"
+        );
+    }
+
+    /// A lower rulework that voids the output does not mark the value of the
+    /// higher one as voided.
+    #[test]
+    fn a_lower_hook_voiding_an_output_leaves_the_winners_provenance() {
+        let (value, prov) = ranked_hooks(&[
+            ranked_hook_law("hook_rank_amvb", "AMVB", "BEZWAAR", true),
+            ranked_hook_law("hook_rank_wet", "WET", "BEROEP", false),
+        ]);
+        assert_eq!(value, Some(Value::String("BEROEP".into())));
+        assert!(
+            matches!(&prov, Some(OutputProvenance::Reactive { law_id, .. }) if law_id == "hook_rank_wet"),
+            "{prov:?}"
+        );
     }
 
     /// A hook narrowed to the decision of one article (`applies_to.basis`,
