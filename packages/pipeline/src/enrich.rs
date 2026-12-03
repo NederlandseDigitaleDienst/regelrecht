@@ -3788,15 +3788,6 @@ struct GateReading {
 /// Matched in both directions because window and finding may be at different
 /// granularities: a window entry `3.2` is inside article `3`, and a finding
 /// about entry `3.2` is inside a window of `3`.
-/// The article number a schema error is about, when it is about one.
-///
-/// Validation errors are formatted `"{instance_path}: {message}"`, and the
-/// path of anything inside an article starts `/articles/{index}`. The index is
-/// a position in the sequence, so it has to be resolved against the file to
-/// become the number an agent knows the article by.
-///
-/// `None` for an error about the document as a whole, which stays in every
-/// window: a missing `$schema` is nobody's article and everybody's problem.
 /// The numbers of the entries that carry a model. Empty for a file that does
 /// not parse.
 ///
@@ -3983,6 +3974,15 @@ fn type_findings(raw: &str, window: Option<&[String]>) -> std::result::Result<Ve
         .collect())
 }
 
+/// The article number a schema error is about, when it is about one.
+///
+/// Validation errors are formatted `"{instance_path}: {message}"`, and the
+/// path of anything inside an article starts `/articles/{index}`. The index is
+/// a position in the sequence, so it has to be resolved against the file to
+/// become the number an agent knows the article by.
+///
+/// `None` for an error about the document as a whole, which stays in every
+/// window: a missing `$schema` is nobody's article and everybody's problem.
 fn schema_error_article(raw: &str, error: &str) -> Option<String> {
     let index: usize = error
         .strip_prefix("/articles/")?
