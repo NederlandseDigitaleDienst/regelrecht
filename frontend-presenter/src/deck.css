@@ -818,3 +818,7 @@ body {
 .tijdlijn .kaart-kop {
   font-size: calc(2.4 * var(--slide-unit));
 }
+/* A card with only a heading needs no reserved height. */
+.kaart:not(:has(.kaart-tekst > *)) {
+  min-height: 0;
+}
