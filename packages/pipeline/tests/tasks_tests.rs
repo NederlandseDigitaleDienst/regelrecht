@@ -1289,6 +1289,54 @@ async fn test_open_document_task_target_paths_reserves_names_until_resolved() {
     );
 }
 
+/// The work directory of a task run is its input, written out. Without input
+/// there is nothing a retry would find, so the job fails for good.
+#[tokio::test]
+async fn test_a_task_run_gets_a_work_directory_of_its_input_and_fails_for_good_without_one() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id) = seed_account_and_traject(&db).await;
+    job_queue::create_job(
+        &db.pool,
+        CreateJobRequest::new(JobType::Enrich, "test_wet").with_payload(json!({
+            "law_id": "test_wet",
+            "yaml_path": "laws/test_wet/law.yaml",
+            "requested_by": account_id,
+            "deliver": "task",
+            "traject_id": traject_id,
+        })),
+    )
+    .await
+    .unwrap();
+    let job = job_queue::claim_job(&db.pool, Some(JobType::Enrich))
+        .await
+        .unwrap()
+        .unwrap();
+    let path = "laws/test_wet/law.yaml";
+    tasks::insert_blob(&db.pool, job.id, BlobKind::Input, path, "x")
+        .await
+        .unwrap();
+
+    let workdir = regelrecht_pipeline::worker::prepare_task_workdir(&db.pool, &job)
+        .await
+        .unwrap()
+        .expect("a job with input gets a work directory");
+    assert_eq!(
+        std::fs::read_to_string(workdir.path().join(path)).unwrap(),
+        "x"
+    );
+
+    tasks::delete_blobs_for_job(&db.pool, job.id).await.unwrap();
+    let none = regelrecht_pipeline::worker::prepare_task_workdir(&db.pool, &job)
+        .await
+        .unwrap();
+    assert!(none.is_none());
+    let failed = job_queue::get_job(&db.pool, job.id).await.unwrap();
+    assert_eq!(
+        failed.status,
+        regelrecht_pipeline::models::JobStatus::Failed
+    );
+}
+
 #[tokio::test]
 async fn test_fail_enrich_task_job_creates_failed_task_and_cleans_input() {
     let db = TestDb::new().await;

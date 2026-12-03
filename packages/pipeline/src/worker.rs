@@ -2682,7 +2682,9 @@ fn task_walk_complete(
 /// # Errors
 ///
 /// Returns an error when failing the job fails.
-async fn prepare_task_workdir(
+///
+/// Public for the integration tests, like the other task-job helpers.
+pub async fn prepare_task_workdir(
     pool: &PgPool,
     job: &crate::models::Job,
 ) -> Result<Option<tempfile::TempDir>> {
