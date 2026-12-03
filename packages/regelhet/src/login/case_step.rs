@@ -13,6 +13,10 @@ use crate::store::{Channel, IdempotencyKey};
 
 use super::Host;
 
+/// What the applicant reads when the step authorizes the user for no
+/// access to the service.
+const NOT_AUTHORIZED: &str = "De erkende dienst geeft deze gebruiker geen toegang tot deze dienst.";
+
 /// A login through the login step of the process's case: the step's cell
 /// checks the user name and the password and records the authentication
 /// in a commit; its claims give the number under the case's login key
@@ -49,24 +53,10 @@ pub async fn process_step_log_in(
             )));
         }
         LoginOutcome::NotAuthorized => {
-            return Err(bad(
-                "De erkende dienst geeft deze gebruiker geen toegang tot deze dienst.",
-            ));
+            return Err(bad(NOT_AUTHORIZED));
         }
     };
-    // The number the step asserts is checked as a typed one would be: a
-    // case whose register holds no valid number is a mistake in the case.
-    let asserted = match claims.get(login.sleutel.as_str()) {
-        Some(Value::String(s)) => Some(s.clone()),
-        Some(Value::Number(n)) => Some(n.to_string()),
-        _ => None,
-    };
-    let Some(number) = asserted.and_then(|n| state.identifier().parse(&n).ok()) else {
-        return Err(ApiError::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "the login step of the case asserts no valid number under its login key; the cause is in the case",
-        ));
-    };
+    let number = asserted_number(state, &login.sleutel, &claims)?;
     let name = login
         .naam
         .as_deref()
@@ -83,6 +73,62 @@ pub async fn process_step_log_in(
     Ok((number, name))
 }
 
+/// The number `claims` of the login step assert under the case's login key
+/// `sleutel`, checked as a typed one would be.
+///
+/// # Errors
+///
+/// `500` when the claims hold no valid number there: a case whose register
+/// holds no valid number is a mistake in the case.
+fn asserted_number(
+    state: &AppState,
+    sleutel: &str,
+    claims: &serde_json::Map<String, Value>,
+) -> Result<String, ApiError> {
+    let asserted = match claims.get(sleutel) {
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(Value::Number(n)) => Some(n.to_string()),
+        _ => None,
+    };
+    asserted
+        .and_then(|n| state.identifier().parse(&n).ok())
+        .ok_or_else(|| {
+            ApiError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "the login step of the case asserts no valid number under its login key; the cause is in the case",
+            )
+        })
+}
+
+/// What the step asserts for `user`, without recording: `Ok(None)` when it
+/// asserts `number`, so the login may be recorded; otherwise the outcome
+/// the session notes, a refusal or the number the step asserts instead.
+async fn compare_step_number(
+    state: &AppState,
+    user: &str,
+    number: &str,
+) -> Result<Option<Value>, ApiError> {
+    let service = state.service();
+    let Some(login) = service.login() else {
+        return Ok(Some(json!({ "geweigerd": "geen inlogstap" })));
+    };
+    let Some(claims) = service.step_claims(user).await.map_err(ApiError::from)? else {
+        tracing::warn!(user, "the login step refused the account of Keycloak");
+        return Ok(Some(json!({ "geweigerd": NOT_AUTHORIZED })));
+    };
+    let asserted = asserted_number(state, &login.sleutel, &claims)?;
+    if asserted == number {
+        return Ok(None);
+    }
+    tracing::error!(
+        user,
+        number,
+        asserted,
+        "the login step asserts another number than the token: a mistake in the realm"
+    );
+    Ok(Some(json!({ "afwijkend": asserted, "token": number })))
+}
+
 /// The key in a session that says the case's login step logged the
 /// citizen of a login through Keycloak in, with the number it asserted.
 const SESSION_KEY_STEP_LOGIN: &str = "regelhet.inlogstap";
@@ -94,11 +140,11 @@ const SESSION_KEY_STEP_LOGIN: &str = "regelhet.inlogstap";
 /// requires. The Keycloak user name (`preferred_username`) is the user name
 /// at the step; the step must assert the number the token carries.
 ///
-/// A refusal records nothing and is noted in the session, so it is not tried
-/// on every request: the application then lacks the authentication, as it
-/// would after a real refusal. A number other than the token's is noted the
-/// same way, but only after the step has recorded the login of its own user:
-/// the step's number is known only once it has answered.
+/// The step is asked first what it asserts for that user, without recording
+/// anything, and the login is recorded only when the number matches the
+/// token's. A refusal, or another number, records nothing and is noted in
+/// the session, so it is not tried on every request: the application then
+/// lacks the authentication, as it would after a real refusal.
 ///
 /// # Errors
 ///
@@ -148,8 +194,9 @@ pub async fn record_step_login(
         .and_then(Value::as_str);
     let number = principal.claims().get(claim).and_then(Value::as_str);
     let outcome = match (user, number) {
-        (Some(user), Some(number)) => {
-            match process_step_log_in(
+        (Some(user), Some(number)) => match compare_step_number(state, user, number).await? {
+            Some(noted) => noted,
+            None => match process_step_log_in(
                 state,
                 user,
                 regelrecht_poc_chronolexografie::inlogstap::WACHTWOORD,
@@ -169,8 +216,9 @@ pub async fn record_step_login(
                     json!({ "vastgelegd": number })
                 }
                 Ok((asserted, _)) => {
-                    // The step recorded its own user's login; the realm gave
-                    // that user another number.
+                    // The register changed between the comparison and the
+                    // login: the step recorded its own user's login, and the
+                    // realm gave that user another number.
                     tracing::error!(
                         user,
                         number,
@@ -185,8 +233,8 @@ pub async fn record_step_login(
                     json!({ "geweigerd": reason })
                 }
                 Err(e) => return Err(e),
-            }
-        }
+            },
+        },
         _ => {
             tracing::warn!(sub = %principal.sub(), claim, "a login through Keycloak without a user name or number for the login step");
             json!({ "geweigerd": "geen gebruikersnaam of nummer" })
@@ -272,13 +320,13 @@ mod tests {
             .unwrap();
         assert_eq!(
             head().await,
-            before + 2,
-            "the step records before the number is compared"
+            before + 1,
+            "another number than the token's records nothing"
         );
         let noted: Option<Value> = other.get(SESSION_KEY_STEP_LOGIN).await.unwrap();
         assert_eq!(
             noted,
-            Some(json!({ "vastgelegd_voor": "99970011", "token": "99970033", "sub": "kc-bakker" }))
+            Some(json!({ "afwijkend": "99970011", "token": "99970033", "sub": "kc-bakker" }))
         );
 
         // Another account on a session that holds a marker is logged in at
@@ -286,7 +334,7 @@ mod tests {
         record_step_login(&state, &bakker, &account("bloemist", "99970033"))
             .await
             .unwrap();
-        assert_eq!(head().await, before + 3);
+        assert_eq!(head().await, before + 2);
     }
 
     /// Requests of one stored session that arrive before the marker is

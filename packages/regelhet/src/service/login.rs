@@ -153,6 +153,35 @@ impl Service {
         .await
     }
 
+    /// The claims the case's login step asserts today for `gebruikersnaam`
+    /// (`inlogstap::raadplegen`), without recording the login: `None` when
+    /// the step grants that user no access.
+    ///
+    /// # Errors
+    ///
+    /// When the store fails, the case has no login step, or its cell
+    /// refuses to answer.
+    pub async fn step_claims(
+        &self,
+        gebruikersnaam: &str,
+    ) -> Result<Option<Map<String, Value>>, ServiceError> {
+        let read = self.read().await?;
+        let corpus = Arc::clone(&self.corpus);
+        let today = self.today().await?;
+        let gebruikersnaam = gebruikersnaam.to_owned();
+        blocking(move || {
+            let cellen = restore(&corpus, read)?;
+            Ok(inlogstap::raadplegen(
+                &corpus,
+                &cellen,
+                &gebruikersnaam,
+                None,
+                today,
+            )?)
+        })
+        .await
+    }
+
     /// The login step of the case (`inloggen.inlogstap`), if it has one.
     pub fn login_step(&self) -> Option<&regelrecht_poc_chronolexografie::casus::Inlogstap> {
         self.corpus.casus.inloggen.as_ref()?.inlogstap.as_ref()

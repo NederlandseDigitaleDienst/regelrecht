@@ -155,7 +155,7 @@ pub fn inloggen(
         return Ok(geweigerd(Weigering::Wachtwoord));
     }
     let dienst = dienst.unwrap_or(&stap.dienst);
-    let Some(claims) = claims(corpus, cellen, stap, gebruikersnaam, dienst, on)? else {
+    let Some(claims) = raadplegen(corpus, cellen, gebruikersnaam, Some(dienst), on)? else {
         return Ok(geweigerd(Weigering::GeenMachtiging));
     };
     let service = corpus.service()?;
@@ -177,6 +177,33 @@ pub fn inloggen(
         claims,
         vastgelegd: gram.id,
     }))
+}
+
+/// What the cell of the case's login step would assert for
+/// `gebruikersnaam` and `dienst`, or else the step's service, on `on`,
+/// without recording anything: the claims [`inloggen`] records, or `None`
+/// when the step grants no access. A caller that must compare a claim
+/// before the login is recorded asks this first.
+///
+/// # Errors
+///
+/// Refused when the case has no login step, and what [`claims`] refuses.
+pub fn raadplegen(
+    corpus: &Corpus,
+    cellen: &Cellen,
+    gebruikersnaam: &str,
+    dienst: Option<&str>,
+    on: NaiveDate,
+) -> Result<Option<Map<String, Value>>> {
+    let (_, stap) = van(corpus)?;
+    claims(
+        corpus,
+        cellen,
+        stap,
+        gebruikersnaam,
+        dienst.unwrap_or(&stap.dienst),
+        on,
+    )
 }
 
 /// The claims the cell of `stap` asserts for `gebruikersnaam` and `dienst`
