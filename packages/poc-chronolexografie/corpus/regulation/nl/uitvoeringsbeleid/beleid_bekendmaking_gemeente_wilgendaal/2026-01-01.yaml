@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
 $id: beleid_bekendmaking_gemeente_wilgendaal
 regulatory_layer: UITVOERINGSBELEID
 name: Beleid bekendmaking besluiten gemeente Wilgendaal

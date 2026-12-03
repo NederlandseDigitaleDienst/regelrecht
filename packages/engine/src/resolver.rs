@@ -122,11 +122,14 @@ impl DeclarationKind {
 
 /// A hook, override or implementation the indexes offered, that did not apply
 /// on the reference date: its law has no version the engine could select for
-/// that date, or the version it selected does not carry the indexed article.
-/// The hooks and overrides indexes span the versions, so an article another
-/// version has leaves the reference pointing at nothing on this date, which
-/// is the calendar at work. The implements index spans the versions as well,
-/// so a renumbered filling leaves its other number pointing at nothing.
+/// that date, or, for an implementation, the version it selected does not
+/// carry the indexed article. The hooks and overrides indexes span the
+/// versions, so a hook or override whose article the version in force lacks
+/// (lapsed, renumbered, or inserted later) does not exist on that date and
+/// is not recorded. The implements index spans the versions as well, but a
+/// filling whose article the version in force lacks is recorded, so a term
+/// that falls through to its default shows why; a renumbered filling leaves
+/// its other number pointing at nothing.
 ///
 /// Where the regulation is not in force, skipping it is right: it does not
 /// apply. But the skip is invisible in the outcome — the general rule computes a value,
@@ -175,9 +178,9 @@ impl DeclarationNotInForce {
 /// The reason for a [`DeclarationNotInForce`] whose law *is* in force, but
 /// whose version for the reference date has no article with the indexed number.
 ///
-/// The indexes span versions other than the one in force, so this is what an
-/// article inserted by a later version looks like on an earlier date: the
-/// calendar at work. The reason names the article of this version that
+/// Only the implements index records this. It spans versions other than the
+/// one in force, so this is what an article inserted by a later version looks
+/// like on an earlier date: the calendar at work. The reason names the article of this version that
 /// carries an equivalent declaration the index does not offer
 /// (`redeclares`), so the skip cannot pass for a rule that does not exist
 /// yet.
@@ -191,7 +194,7 @@ impl DeclarationNotInForce {
 /// Worded as a data fact in the register of [`SelectionReason::describe`],
 /// naming the law and its version so a reader can look it up: the subject of
 /// the note is another law, so "it" would be ambiguous.
-pub(crate) fn missing_article_reason(
+fn missing_article_reason(
     law: &ArticleBasedLaw,
     article_number: &str,
     what: &str,
@@ -1821,10 +1824,12 @@ impl RuleResolver {
         self.procedure_defaults.retain(|_, v| !v.is_empty());
     }
 
-    /// Find hooks that match a given lifecycle event.
+    /// Find hooks that match a given lifecycle event on the decision that
+    /// article `article_number` of `law_id` takes.
     ///
-    /// Returns matching (law_id, article_number, filter) entries.
-    /// Filters by stage: if the hook has a stage, it must match; if not, it defaults to "BESLUIT".
+    /// Returns matching (law_id, article_number, filter) entries, filtered by
+    /// [`hook_filter_admits`]: stage (absent means "BESLUIT"), decision type
+    /// and `basis`.
     pub(crate) fn find_hooks(
         &self,
         hook_point: HookPoint,
@@ -2097,8 +2102,11 @@ pub fn hook_filter_admits(
 }
 
 /// Whether `reference` (`<regulation>#<article>`) is absent or names article
-/// `article_number` of `law_id`.
-fn names_or_absent(reference: Option<&str>, law_id: &str, article_number: &str) -> bool {
+/// `article_number` of `law_id`: how `applies_to.basis` and
+/// `applies_to.established_by` narrow a hook. Public so that a runtime that
+/// reads hook filters itself narrows them by the same rule.
+#[must_use]
+pub fn names_or_absent(reference: Option<&str>, law_id: &str, article_number: &str) -> bool {
     reference.is_none_or(|r| {
         r.split_once('#')
             .is_some_and(|(law, article)| law == law_id && article == article_number)
@@ -5068,7 +5076,7 @@ valid_from: '{valid_from}'
             match stages_on(&resolver, asked, date(2025, 6, 1)) {
                 Err(ProcedureMiss::NotInForce { law_id, reason }) => {
                     assert_eq!(law_id, "procedurewet");
-                    assert!(!reason.is_empty());
+                    assert_eq!(reason, SelectionReason::NotYetInForce.describe());
                 }
                 other => panic!("expected NotInForce for {asked:?}, got {other:?}"),
             }
@@ -5818,6 +5826,7 @@ articles:
         ];
         assert_eq!(about, expected, "{whole:#?}");
     }
+
     fn filter(decision_type: Option<&str>, basis: Option<&str>) -> HookFilter {
         HookFilter {
             legal_character: Some("BESCHIKKING".to_string()),
@@ -5855,10 +5864,10 @@ articles:
         let on = |f: &HookFilter, law: &str, article: &str| {
             hook_filter_admits(f, None, "BESLUIT", law, article)
         };
-        let on_7_11 = filter(None, Some("awb#7:11"));
-        assert!(on(&on_7_11, "awb", "7:11"));
+        let on_7_11 = filter(None, Some("bezwaarwet#7:11"));
+        assert!(on(&on_7_11, "bezwaarwet", "7:11"));
         assert!(
-            !on(&on_7_11, "awb", "7:12"),
+            !on(&on_7_11, "bezwaarwet", "7:12"),
             "another article of the same law"
         );
         assert!(
@@ -5867,7 +5876,7 @@ articles:
         );
 
         let any = filter(None, None);
-        assert!(on(&any, "awb", "7:12"));
+        assert!(on(&any, "bezwaarwet", "7:12"));
         assert!(on(&any, "andere_wet", "1"));
     }
 

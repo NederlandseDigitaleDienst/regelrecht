@@ -1,16 +1,15 @@
 ---
-# `basis` in a hook's applies_to came with schema v0.8.27. Under v0.8.24 both
-# the schema and the loader refuse it.
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.24/schema/v0.8.24/schema.json
-$id: test_conformance_basis_before_v0_8_27
+# A hook on the decision of one article (`applies_to.basis`, schema v0.8.25).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: test_conformance_v0_8_25_hook_basis
 regulatory_layer: WET
-bwb_id: BWBR9999944
+bwb_id: BWBR9999943
 publication_date: '2026-12-01'
 valid_from: '2026-12-01'
-url: https://example.invalid/basis-before
+url: https://example.invalid/hook-basis
 articles:
   - number: '1'
-    url: https://example.invalid/basis-before/1
+    url: https://example.invalid/hook-basis/1
     text: De beslissing op het bezwaar vermeldt de grond.
     machine_readable:
       hooks:

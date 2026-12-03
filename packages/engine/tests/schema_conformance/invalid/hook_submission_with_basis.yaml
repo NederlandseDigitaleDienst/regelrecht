@@ -1,0 +1,28 @@
+---
+# `applies_to.basis` narrows a hook on a decision (schema v0.8.25). On a hook
+# on a submission `established_by` does that work, and the schema refuses
+# `basis` there; the engine refuses the law when it loads it.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: test_conformance_hook_submission_with_basis
+regulatory_layer: WET
+bwb_id: BWBR9999947
+publication_date: '2026-12-01'
+valid_from: '2026-12-01'
+url: https://example.invalid/hook-submission-basis
+articles:
+  - number: '1'
+    url: https://example.invalid/hook-submission-basis/1
+    text: Bij de aanvraag wordt iets vermeld.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to:
+            submission: AANVRAAG
+            basis: algemene_wet_voorbeeld#4:1
+      execution:
+        output:
+          - name: vermeld
+            type: boolean
+        actions:
+          - output: vermeld
+            value: true

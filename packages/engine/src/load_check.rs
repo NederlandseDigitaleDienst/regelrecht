@@ -163,11 +163,11 @@ pub(crate) fn reject_host_before_its_version(law: &ArticleBasedLaw) -> Result<()
 
 /// Refuse a hook narrowed to the decision of one article (`applies_to.basis`)
 /// in a document whose declared schema version does not know it yet: it
-/// arrived with v0.8.27. The schema refuses it there too; the
-/// loader repeats that for a document that reaches the engine without
-/// passing schema validation.
+/// arrived with v0.8.25. The schema refuses it there too; the loader repeats
+/// that for a document that reaches the engine without passing schema
+/// validation.
 pub(crate) fn reject_basis_before_its_version(law: &ArticleBasedLaw) -> Result<()> {
-    if from_version(law, (0, 8, 27)) {
+    if from_version(law, (0, 8, 25)) {
         return Ok(());
     }
     for (where_, section) in sections(law) {
@@ -175,13 +175,13 @@ pub(crate) fn reject_basis_before_its_version(law: &ArticleBasedLaw) -> Result<(
             .hooks
             .iter()
             .flatten()
-            .find(|hook| hook.applies_to.basis.is_some());
-        if narrowed.is_some() {
+            .any(|hook| hook.applies_to.basis.is_some());
+        if narrowed {
             return Err(where_.refuse(
                 Place::Article,
                 format!(
-                    "law '{}' {where_}: a hook with applies_to.basis, which schema v0.8.27 \
-                     introduced; declare v0.8.27 or later",
+                    "law '{}' {where_}: a hook with applies_to.basis, which schema v0.8.25 \
+                     introduced; declare v0.8.25 or later",
                     law.id
                 ),
             ));
@@ -1834,9 +1834,7 @@ fn hook_applies_to(decl: &HookDeclaration, law: &ArticleBasedLaw, article: &Arti
                 && f.decision_type
                     .as_deref()
                     .is_none_or(|dt| d.decision_type() == Some(dt))
-                && f.basis
-                    .as_deref()
-                    .is_none_or(|b| b == format!("{}#{}", law.id, article.number))
+                && crate::resolver::names_or_absent(f.basis.as_deref(), &law.id, &article.number)
         }),
         (None, Some(kind)) => {
             article
@@ -4038,7 +4036,7 @@ articles:
     fn the_coupling_check_reads_a_hook_basis() {
         let law = <ArticleBasedLaw as crate::article::LawLoad>::from_yaml_str(
             r#"
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
 $id: fictieve_basiswet
 regulatory_layer: WET
 publication_date: '2025-01-01'

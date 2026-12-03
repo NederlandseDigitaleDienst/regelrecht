@@ -51,7 +51,7 @@ execution:
 
 The engine builds a hook index at load time. When it encounters an article with a `produces` annotation, it checks the index for matching hooks and fires them.
 
-A hook on a decision can be narrowed to the decision of one article with `applies_to.basis` (`<regulation>#<article>`, schema v0.8.27), as `established_by` narrows a hook on a submission. A hook with `basis: algemene_wet_bestuursrecht#7:11` fires only on the decision on an objection.
+A hook on a decision can be narrowed. `applies_to.decision_type` limits it to one outcome, such as TOEKENNING. `applies_to.basis` (schema v0.8.25) names an article as `<regulation>#<article>` and limits the hook to the decision that article takes. A hook with `basis: algemene_wet_bestuursrecht#7:11` fires on the decision on an objection and leaves the primary decision alone, although both are a BESCHIKKING. Because the filter sits in `applies_to`, the coupling check at load time sees which decision a hook fires on. It does not check that the article `basis` names exists or takes such a decision.
 
 A hook on a decision can read the decision it fires on. A parameter of type `decision` that the host does not hand the hook by name gets that decision as a decision value: the deciding article as `basis`, the article of the submission it is taken on as `taken_on`, and the host's parameters as `fields`. The engine knows the article; `taken_on` comes from the caller (`Call::taken_on`), which the cell sets when it records the decision. Without it the parameter stays empty. The hook of Awb 3:45 reads it this way and asks Awb 7:1 whether objection comes first.
 

@@ -1427,8 +1427,8 @@ pub struct HookFilter {
     pub established_by: Option<String>,
     /// With `legal_character`: only the decision that this article takes
     /// (`<regulation>#<article>`, without a paragraph), such as the decision
-    /// on an objection (Awb 7:11) for Awb 7:12, since schema v0.8.27. A hook
-    /// without it applies to every decision of the legal character.
+    /// on an objection, since schema v0.8.25. A hook without it applies to
+    /// every decision of the legal character.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

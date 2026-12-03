@@ -2,7 +2,7 @@
 # The harvested text keeps the titles of amending acts whole inside links,
 # in literal blocks where a line break would change the text.
 # yamllint disable rule:line-length
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
 $id: participatiewet
 regulatory_layer: WET
 publication_date: '2025-12-18'

@@ -1,5 +1,5 @@
 {
-  "schema_version": "v0.8.27",
+  "schema_version": "v0.8.25",
   "levels": {
     "core": {
       "test_files": [
