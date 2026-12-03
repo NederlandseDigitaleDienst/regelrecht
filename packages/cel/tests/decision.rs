@@ -330,6 +330,23 @@ fn two_stages_that_require_one_date_name_a_hook_gives_is_a_setup_error() {
     );
 }
 
+#[test]
+fn two_stages_that_require_one_date_name_no_hook_gives_take_it_from_the_cell() {
+    // The hook on BESLUIT gives another name: `x` is the day of the decision
+    // at both stages, one date under one name.
+    let general = announced("x", "x", "y");
+    let service = service_of(&[&general, SPECIAL_LAW]);
+    let shape = decision::derive(&service, LAW, "1", day()).unwrap();
+    let source = |name: &str| {
+        shape
+            .inputs
+            .iter()
+            .find(|i| i.field.name == name)
+            .map(|i| &i.source)
+    };
+    assert_eq!(source("x"), Some(&Source::Cell));
+}
+
 /// The application holds the parameters its item lists, and the hooks on
 /// it; a parameter of the article it does not list is no field of it, and
 /// the decision asks it of the deciding authority (RFC-045 §5).
