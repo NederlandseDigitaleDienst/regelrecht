@@ -319,13 +319,14 @@ fn two_stages_that_require_one_date_name_a_hook_gives_is_a_setup_error() {
     let general = announced("x", "x", "x");
     let service = service_of(&[&general, SPECIAL_LAW]);
     let e = decision::derive(&service, LAW, "1", day()).unwrap_err();
-    assert!(
-        matches!(&e, Error::Setup(m)
-            if m.contains("'x'")
-                && m.contains("beschikking stage BESLUIT")
-                && m.contains("beschikking stage BEKENDMAKING")
-                && m.contains("two different dates")),
-        "{e}"
+    let Error::Setup(message) = &e else {
+        panic!("not a setup error: {e}");
+    };
+    assert_eq!(
+        message,
+        "beschikking stage BEKENDMAKING and beschikking stage BESLUIT both require 'x', \
+         and a hook of beschikking stage BESLUIT or of a later stage gives it: those are \
+         two different dates, which the rulework must give two names"
     );
 }
 

@@ -345,7 +345,9 @@ fn derive_shape(
                     .any(|(name, by)| *name == req.name && by >= first)
             {
                 return Err(setup(format!(
-                    "{required_by} and {first_by} both require '{}', and a hook of a stage                      in between gives it: those are two different dates, which the rulework                      must give two names",
+                    "{required_by} and {first_by} both require '{}', and a hook of \
+                     {first_by} or of a later stage gives it: those are two different \
+                     dates, which the rulework must give two names",
                     req.name
                 )));
             }

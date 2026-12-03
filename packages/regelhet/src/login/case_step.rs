@@ -146,6 +146,12 @@ const SESSION_KEY_STEP_LOGIN: &str = "regelhet.inlogstap";
 /// the session, so it is not tried on every request: the application then
 /// lacks the authentication, as it would after a real refusal.
 ///
+/// The comparison and the login are two reads, not one commit. When the
+/// step's register changes between them, the login is still recorded for
+/// the number the step then asserts; the server logs the difference and
+/// notes it in the session (`vastgelegd_voor`). This is no guarantee that
+/// another number is never recorded (issue #2138).
+///
 /// # Errors
 ///
 /// When the session does not read or write, or the service fails.
