@@ -35,11 +35,18 @@ const stuk = computed(() => {
 const uitkomsten = ref<Record<string, unknown> | null>(null);
 watch(
   () => (stuk.value && isIndiening(stuk.value, props.stand) ? stuk.value.id : undefined),
-  async (id) => {
+  async (id, _vorige, onCleanup) => {
     uitkomsten.value = null;
     if (!id || !props.uitkomsten) return;
+    // A switch to another stuk makes this answer stale: it would show the
+    // outcomes of the previous one.
+    let verouderd = false;
+    onCleanup(() => {
+      verouderd = true;
+    });
     try {
-      uitkomsten.value = await props.uitkomsten(id);
+      const antwoord = await props.uitkomsten(id);
+      if (!verouderd) uitkomsten.value = antwoord;
     } catch {
       // Without them the letter shows what the submission holds.
     }

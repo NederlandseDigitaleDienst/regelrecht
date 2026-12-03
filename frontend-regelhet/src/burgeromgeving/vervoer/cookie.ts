@@ -18,7 +18,8 @@ export const vervoer: Vervoer = {
       });
     return {
       haal: (pad) => bewaakt(cookieSessie.haal(pad)),
-      stuur: (methode, pad, body, sleutel) => bewaakt(cookieSessie.stuur(methode, pad, body, sleutel)),
+      stuur: (methode, pad, body, sleutel, signaal) =>
+        bewaakt(cookieSessie.stuur(methode, pad, body, sleutel, signaal)),
     };
   },
   async toegang() {

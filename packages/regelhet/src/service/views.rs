@@ -98,11 +98,7 @@ impl Service {
     /// When the store fails, or the kern cannot read a record's article.
     pub async fn work_queue(&self) -> Result<WorkQueue, ServiceError> {
         let (chronicles, stands) = self.stands().await?;
-        let position = self
-            .cells
-            .iter()
-            .position(|c| c == self.executor())
-            .ok_or_else(|| ServiceError::Internal("the executor is no cell of the case".into()))?;
+        let position = self.executor_position()?;
         let (Some(grams), Some(stand)) = (chronicles.get(position), stands.get(position)) else {
             return Err(ServiceError::Internal(
                 "the store gave no chronicle for the executor".into(),
@@ -202,8 +198,10 @@ impl Service {
 
     /// The tables of the UI spec beside the submission `id`
     /// ([`crate::table`]): per table its rows, each with the records it comes
-    /// from, and per cell that recorded one of those its name. Nothing is
-    /// recorded.
+    /// from, and per cell that recorded one of those its name. Rows and
+    /// sources come only from what the executor has seen
+    /// ([`Service::seen_by_executor`]), taken from the same read as the
+    /// records. Nothing is recorded.
     ///
     /// # Errors
     ///
@@ -212,6 +210,7 @@ impl Service {
     /// run the submission's article.
     pub async fn tables(&self, id: &str) -> Result<Value, ServiceError> {
         let turn = self.heavy.take().await?;
+        let position = self.executor_position()?;
         let read = self.read().await?;
         let corpus = Arc::clone(&self.corpus);
         let id = id.to_string();
@@ -222,6 +221,7 @@ impl Service {
                 .into_iter()
                 .map(StoredChronicle::into_grams)
                 .collect();
+            let seen = super::person::seen(chronicles.get(position).into_iter().flatten());
             let Some(submission) = chronicles.iter().flatten().find(|g| g.id == id).cloned() else {
                 return Err(ServiceError::Refused(format!(
                     "no cell holds the record '{id}'"
@@ -237,7 +237,7 @@ impl Service {
                 .ui_spec
                 .tabellen
                 .iter()
-                .map(|t| crate::table::table(t, &submission, &outcomes, &chronicles))
+                .map(|t| crate::table::table(t, &submission, &outcomes, &chronicles, &seen))
                 .collect();
             let names: Map<String, Value> = tables
                 .iter()

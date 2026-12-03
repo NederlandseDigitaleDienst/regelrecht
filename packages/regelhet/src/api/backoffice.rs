@@ -90,9 +90,11 @@ pub(super) async fn backoffice_outcomes(
 
 /// The tables of the UI spec beside a submission of the executor
 /// ([`crate::table`]), for every employee: each row with the records it
-/// comes from, of the executor or of another cell. Of a record of another
-/// cell the table names the cell, the fact and the day, not what else the
-/// record holds.
+/// comes from, of the executor or of another cell that reached it. A record
+/// the executor has not seen is in no row and no source, as in the rest of
+/// the back office ([`crate::service::Service::seen_by_executor`]). Of a
+/// record of another cell the table names the cell, the fact and the day,
+/// not what else the record holds.
 pub(super) async fn backoffice_tables(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -131,7 +133,10 @@ pub(super) async fn draft_explanation(
         .as_array()
         .and_then(|g| g.iter().find(|g| g["id"] == d.besluit.as_str()))
         .ok_or_else(|| ApiError::not_yours("decision"))?;
-    let input = vlam::draft_input(state.service.executor_name(), gram, waarom);
+    // The case's own identifying fields go too: a KvK number of a sole
+    // proprietorship is personal data, but no word in its key says so.
+    let identity = state.service.identity_fields();
+    let input = vlam::draft_input(state.service.executor_name(), gram, waarom, &identity);
     let concept = vlam::draft_explanation(&config, &input)
         .await
         .map_err(|e| {
@@ -170,8 +175,8 @@ pub(super) async fn preview(
     Query(q): Query<PreviewQuery>,
     Json(d): Json<Decide>,
 ) -> ApiResult {
-    executor_decision(&state, &d).await?;
     principal.require(Level::Decider)?;
+    executor_decision(&state, &d).await?;
     let preview = state.service.preview(d, q.uitleg()).await?;
     Ok(Json(for_executor(&state, preview).await?))
 }
@@ -238,8 +243,8 @@ pub(super) async fn decide(
     headers: HeaderMap,
     Json(d): Json<Decide>,
 ) -> ApiResult {
-    executor_decision(&state, &d).await?;
     principal.require(Level::Decider)?;
+    executor_decision(&state, &d).await?;
     let taken = perform(&state, &headers, Step::Decide(d), &principal.actor()).await?;
     Ok(Json(for_executor(&state, taken).await?))
 }
@@ -277,8 +282,8 @@ pub(super) async fn send_copy(
     headers: HeaderMap,
     Json(s): Json<SendCopy>,
 ) -> ApiResult {
-    executor_record(&state, &s.decision, "decision").await?;
     principal.require(Level::Decider)?;
+    executor_record(&state, &s.decision, "decision").await?;
     perform(&state, &headers, Step::SendCopy(s), &principal.actor())
         .await
         .map(Json)

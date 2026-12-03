@@ -95,8 +95,19 @@ pub(super) async fn test_login<S: Host>(
     Json(request): Json<TestLoginRequest>,
 ) -> Result<Json<Value>, ApiError> {
     let login = match request {
-        TestLoginRequest::Account(login) => checked_account(&state.identifier(), login)
-            .map_err(|m| ApiError::new(StatusCode::BAD_REQUEST, &m))?,
+        TestLoginRequest::Account(login) => {
+            // With a login step only that step logs an applicant in: an
+            // account form would make a citizen without the authentication
+            // the case requires.
+            if state.has_login_step() && login.rollen.contains(CITIZEN) {
+                return Err(ApiError::new(
+                    StatusCode::BAD_REQUEST,
+                    "In deze casus logt een aanvrager in via de inlogstap.",
+                ));
+            }
+            checked_account(&state.identifier(), login)
+                .map_err(|m| ApiError::new(StatusCode::BAD_REQUEST, &m))?
+        }
         TestLoginRequest::Simulated(simulated) => simulated_citizen(&state, &simulated)?,
         TestLoginRequest::Step(step) => {
             serves_citizens(&state)?;

@@ -121,6 +121,23 @@ async fn a_case_with_a_login_step_takes_no_typed_number() {
 }
 
 #[tokio::test]
+async fn a_case_with_a_login_step_takes_no_citizen_account() {
+    let app = server().await;
+    let (status, body) = anonymous(&app)
+        .post(
+            "/auth/testlogin",
+            json!({
+                "sub": "x",
+                "rollen": ["regelhet-burger"],
+                "claims": { "kvk_nummer": "99970011" },
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body.to_string().contains("inlogstap"), "{body}");
+}
+
+#[tokio::test]
 async fn a_case_on_bsn_keeps_the_simulated_digid() {
     let app = common::server().await;
     let (_, simulation) = anonymous(&app).get("/auth/simulatie").await;

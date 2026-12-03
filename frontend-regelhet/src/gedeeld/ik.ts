@@ -17,7 +17,7 @@ let geladen: Promise<Ik | null> | null = null;
 /** Ask the server who is logged in; `opnieuw` asks again after a login. */
 export function laadIk(opnieuw = false): Promise<Ik | null> {
   if (geladen && !opnieuw) return geladen;
-  geladen = gedeeldApi
+  const vraag: Promise<Ik | null> = gedeeldApi
     .ik()
     .then((wie) => {
       ik.value = wie;
@@ -29,10 +29,17 @@ export function laadIk(opnieuw = false): Promise<Ik | null> {
       if (nietIngelogd(e)) geenToegang.value = null;
       else if (e instanceof ApiError && e.status === 403) {
         geenToegang.value = { soort: 'rol', kop: 'Geen toegang', reden: 'Dit account heeft geen rol in deze proefopstelling.' };
-      } else geenToegang.value = { soort: 'storing', kop: 'De server is niet bereikbaar', reden: foutTekst(e) };
+      } else {
+        geenToegang.value = { soort: 'storing', kop: 'De server is niet bereikbaar', reden: foutTekst(e) };
+        // A failure is no answer: the next screen asks again rather than
+        // taking this one for "nobody logged in" until a reload. Only this
+        // question is forgotten, not a newer one asked meanwhile.
+        if (geladen === vraag) geladen = null;
+      }
       return null;
     });
-  return geladen;
+  geladen = vraag;
+  return vraag;
 }
 
 /**

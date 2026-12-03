@@ -2150,7 +2150,9 @@ fn version_windows(
             (a, b) => a.or(b),
         };
         windows.push((law, from, until));
-        next_start = from;
+        // A start that does not parse ends nothing: the older version keeps
+        // the end the newest parsed start gave it.
+        next_start = from.or(next_start);
     }
     windows
 }
@@ -5902,5 +5904,24 @@ articles:
             "wet",
             "1"
         ));
+    }
+
+    #[test]
+    fn a_start_that_does_not_parse_ends_no_older_version() {
+        let law = |valid_from: &str| {
+            ArticleBasedLaw::from_yaml_str(&make_test_law_with_valid_from(valid_from, 1)).unwrap()
+        };
+        // Newest first, as the windows are built.
+        let versions = vec![law("2025-01-01"), law("geen datum"), law("2023-01-01")];
+        let windows = version_windows(&versions);
+        let oldest = windows.last().map(|(_, from, until)| (*from, *until));
+        assert_eq!(
+            oldest,
+            Some((
+                NaiveDate::from_ymd_opt(2023, 1, 1),
+                NaiveDate::from_ymd_opt(2024, 12, 31)
+            )),
+            "the oldest version ends before the newest parsed start"
+        );
     }
 }

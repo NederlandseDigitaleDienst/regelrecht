@@ -142,7 +142,9 @@ pub async fn build(config: &Config) -> Result<Router, StartupError> {
 /// does not start.
 pub async fn build_with(config: &Config, login: Login) -> Result<Router, StartupError> {
     let membership = match &config.role {
-        Role::Organisation(settings) => return build_front(config, settings, login),
+        Role::Organisation(settings) => {
+            return build_front(config, settings, login).map(with_security_headers);
+        }
         Role::Process(membership) => membership.as_ref(),
     };
     check_startup(config, &login)?;
@@ -404,10 +406,23 @@ async fn serve(
         None => with_sessions(app, MemoryStore::default(), surface, secure),
         Some(pool) => with_sessions(app, postgres_sessions(pool).await?, surface, secure),
     };
-    Ok(match cors {
+    Ok(with_security_headers(match cors {
         Some(layer) => app.layer(layer),
         None => app,
-    })
+    }))
+}
+
+/// `app` with the security headers the other services of the workspace set
+/// ([`regelrecht_auth::security_headers`]), as its outermost layer so the
+/// frontend's fallback is covered too. The policy is the editor's: an SPA
+/// with the NLDD components, a WebAssembly engine and calls to its own
+/// origin only.
+fn with_security_headers(app: Router) -> Router {
+    app.layer(middleware::from_fn(
+        regelrecht_auth::security_headers::security_headers(
+            regelrecht_auth::security_headers::EDITOR_CSP,
+        ),
+    ))
 }
 
 /// The router of the front of an organisation `settings` describe: its

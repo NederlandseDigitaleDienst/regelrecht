@@ -461,6 +461,15 @@ impl Service {
         &self.corpus.casus.cel
     }
 
+    /// Where the executor's chronicle stands in a read: its place among the
+    /// cells.
+    fn executor_position(&self) -> Result<usize, ServiceError> {
+        self.cells
+            .iter()
+            .position(|c| c == self.executor())
+            .ok_or_else(|| ServiceError::Internal("the executor is no cell of the case".into()))
+    }
+
     /// The name a screen shows for the executor.
     pub fn executor_name(&self) -> &str {
         self.corpus.cel_naam(self.executor())
@@ -1255,13 +1264,22 @@ pub(crate) mod tests {
         let head = || async { s.chronicle(cell).await.unwrap()["kop"].as_u64().unwrap() };
         let before = head().await;
 
-        let refused = s.log_in("kapper", "welkom", None).await.unwrap();
+        let refused = s
+            .log_in("kapper", "welkom", None, &Service::step_actor("kapper"))
+            .await
+            .unwrap();
         assert_eq!(refused, LoginOutcome::NotAuthorized);
-        let wrong = s.log_in("bakker", "verkeerd", None).await.unwrap();
+        let wrong = s
+            .log_in("bakker", "verkeerd", None, &Service::step_actor("bakker"))
+            .await
+            .unwrap();
         assert_eq!(wrong, LoginOutcome::WrongPassword);
         assert_eq!(head().await, before, "a refused login records nothing");
 
-        let LoginOutcome::LoggedIn(claims) = s.log_in("bakker", "welkom", None).await.unwrap()
+        let LoginOutcome::LoggedIn(claims) = s
+            .log_in("bakker", "welkom", None, &Service::step_actor("bakker"))
+            .await
+            .unwrap()
         else {
             panic!("bakker may log in");
         };
@@ -1273,6 +1291,40 @@ pub(crate) mod tests {
         });
         assert!(!serde_json::to_string(&step).unwrap().contains("welkom"));
         assert!(!format!("{step:?}").contains("welkom"));
+    }
+
+    #[tokio::test]
+    async fn a_login_through_the_step_keeps_the_account_and_channel_that_asked() {
+        let s = login_step_service().await;
+        let cell = "voorbeeld_erkende_dienst";
+        let keycloak = Actor {
+            account: "kc-sub-1".into(),
+            channel: Channel::Keycloak,
+        };
+        let outcome = s.log_in("bakker", "welkom", None, &keycloak).await.unwrap();
+        assert!(matches!(outcome, LoginOutcome::LoggedIn(_)));
+        let stored = s.store.load(cell).await.unwrap();
+        let last = stored.grams.last().unwrap();
+        assert_eq!(last.recorded_by.as_deref(), Some("kc-sub-1"));
+        assert_eq!(last.recorded_via, Some(Channel::Keycloak));
+    }
+
+    #[tokio::test]
+    async fn the_identity_fields_hold_the_login_field_and_every_field_filled_from_the_login() {
+        let s = service_with(|_| {}).await;
+        let fields = s.identity_fields();
+        assert!(fields.contains(&s.login_field()), "{fields:?}");
+        if let Some(name) = s.name_field() {
+            assert!(fields.contains(&name), "{fields:?}");
+        }
+        for (field, fill) in &s.corpus.ui_spec.systeem {
+            if matches!(
+                fill,
+                Systeemvulling::Inloggen | Systeemvulling::Inlogclaim(_)
+            ) {
+                assert!(fields.contains(&field.as_str()), "{field} missing");
+            }
+        }
     }
 
     #[tokio::test]

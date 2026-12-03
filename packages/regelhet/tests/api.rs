@@ -22,6 +22,24 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 #[tokio::test]
+async fn every_answer_carries_the_security_headers() {
+    let app = server().await;
+    for path in ["/health", "/api/casus", "/api/bestaat-niet"] {
+        let request = Request::get(path).body(Body::empty()).unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let headers = response.headers();
+        for name in [
+            header::CONTENT_SECURITY_POLICY,
+            header::X_FRAME_OPTIONS,
+            header::X_CONTENT_TYPE_OPTIONS,
+            header::STRICT_TRANSPORT_SECURITY,
+        ] {
+            assert!(headers.contains_key(&name), "{path} lacks {name}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn health_is_open_and_the_rest_needs_a_login() {
     let app = server().await;
     let nobody = anonymous(&app);

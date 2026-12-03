@@ -105,6 +105,19 @@ fn is_personal(key: &str) -> bool {
     !NOT_PERSONAL.contains(&key.as_str()) && PERSONAL.iter().any(|p| key.contains(p))
 }
 
+/// The keys left out: those [`is_personal`] recognises, and the fields the
+/// case itself names as identifying the applicant (`identity`), such as a
+/// KvK number, which no list of words catches.
+struct Personal<'a> {
+    identity: &'a [&'a str],
+}
+
+impl Personal<'_> {
+    fn is(&self, key: &str) -> bool {
+        is_personal(key) || self.identity.contains(&key)
+    }
+}
+
 /// The kinds of step in the engine's chain (`waarom.keten`), whose `naam`
 /// is the name of a term.
 const CHAIN_STEPS: [&str; 4] = ["artikel", "hook", "uitkomst", "begrip"];
@@ -122,11 +135,16 @@ enum Within {
 /// names such a field by its value (`"term": "bsn"`) is left out whole. A
 /// genuine `null` stays: it says a value was not determined.
 pub fn without_personal_data(value: &Value) -> Value {
-    strip(value, Within::Other).unwrap_or(Value::Null)
+    without_personal_data_and(value, &[])
+}
+
+/// [`without_personal_data`], also without the fields `identity`.
+pub fn without_personal_data_and(value: &Value, identity: &[&str]) -> Value {
+    strip(value, Within::Other, &Personal { identity }).unwrap_or(Value::Null)
 }
 
 /// [`without_personal_data`] at `within`; `None` for what it leaves out.
-fn strip(value: &Value, within: Within) -> Option<Value> {
+fn strip(value: &Value, within: Within, personal: &Personal<'_>) -> Option<Value> {
     match value {
         Value::Object(map) => {
             let step = within == Within::Chain
@@ -139,26 +157,29 @@ fn strip(value: &Value, within: Within) -> Option<Value> {
             };
             if map
                 .iter()
-                .any(|(k, v)| names_term(k) && v.as_str().is_some_and(is_personal))
+                .any(|(k, v)| names_term(k) && v.as_str().is_some_and(|n| personal.is(n)))
             {
                 return None;
             }
             let kept: Map<String, Value> = map
                 .iter()
-                .filter(|(k, _)| (step && k.as_str() == "naam") || !is_personal(k))
+                .filter(|(k, _)| (step && k.as_str() == "naam") || !personal.is(k))
                 .filter_map(|(k, v)| {
                     let inner = if k == "keten" || (step && k == "stappen") {
                         Within::Chain
                     } else {
                         Within::Other
                     };
-                    Some((k.clone(), strip(v, inner)?))
+                    Some((k.clone(), strip(v, inner, personal)?))
                 })
                 .collect();
             Some(Value::Object(kept))
         }
         Value::Array(items) => Some(Value::Array(
-            items.iter().filter_map(|v| strip(v, within)).collect(),
+            items
+                .iter()
+                .filter_map(|v| strip(v, within, personal))
+                .collect(),
         )),
         Value::String(s) if crate::visibility::is_record_id(s) => None,
         other => Some(other.clone()),
@@ -168,8 +189,9 @@ fn strip(value: &Value, within: Within) -> Option<Value> {
 /// What Vlam gets for the decision `gram` of the executor `executor`, with
 /// `waarom` its explanation as the executor's employees see it: the article,
 /// the date, the outcome and the reasons, the findings with their values from
-/// the record, all through [`without_personal_data`].
-pub fn draft_input(executor: &str, gram: &Value, mut waarom: Value) -> Value {
+/// the record, all through [`without_personal_data`], and without the fields
+/// `identity` that identify the applicant in this case.
+pub fn draft_input(executor: &str, gram: &Value, mut waarom: Value, identity: &[&str]) -> Value {
     // The explanation names the findings; their values are in the record.
     if let Some(names) = waarom["bevindingen"].as_array() {
         let findings: Map<String, Value> = names
@@ -179,7 +201,8 @@ pub fn draft_input(executor: &str, gram: &Value, mut waarom: Value) -> Value {
             .collect();
         waarom["bevindingen"] = Value::Object(findings);
     }
-    without_personal_data(&json!({
+    without_personal_data_and(
+        &json!({
         "uitvoerder": executor,
         "besluit": {
             "artikel": gram["basis"],
@@ -187,7 +210,9 @@ pub fn draft_input(executor: &str, gram: &Value, mut waarom: Value) -> Value {
             "uitkomst": gram["outputs"],
         },
         "waarom": waarom,
-    }))
+        }),
+        identity,
+    )
 }
 
 /// Ask Vlam for a draft explanation of `decision`, which holds what came out
@@ -329,7 +354,7 @@ mod tests {
                         "stappen": [{ "soort": "begrip", "naam": "bsn_aanvrager", "waarde": "999990032" }] }],
             "antwoorden": [{ "begrip": "x", "antwoord": "y", "tot_en_met": "01a20dd7-2b58-7003-a8b5-23e70e1333dd" }],
         });
-        let input = draft_input("gemeente Wilgendaal", &gram, waarom);
+        let input = draft_input("gemeente Wilgendaal", &gram, waarom, &[]);
         assert_eq!(
             input["waarom"]["bevindingen"],
             json!({ "langdurige_loopbeperking": true })
@@ -353,5 +378,22 @@ mod tests {
             model: DEFAULT_MODEL.into(),
         };
         assert!(!format!("{c:?}").contains("geheim-123"));
+    }
+
+    #[test]
+    fn the_case_identity_fields_are_left_out_though_no_word_names_them() {
+        let gram = json!({
+            "basis": "wet#1",
+            "recorded_on": "2025-03-01",
+            "outputs": { "toegekend": true },
+            "fields": { "kvk_nummer": "99970011", "omzet": 1000 },
+        });
+        let waarom = json!({
+            "bevindingen": ["kvk_nummer", "omzet"],
+            "antwoorden": [{ "begrip": "kvk_nummer", "antwoord": "99970011" }],
+        });
+        let input = draft_input("gemeente Wilgendaal", &gram, waarom, &["kvk_nummer"]);
+        assert_eq!(input["waarom"]["bevindingen"], json!({ "omzet": 1000 }));
+        assert!(!input.to_string().contains("99970011"), "{input}");
     }
 }

@@ -42,7 +42,20 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env(|k| std::env::var(k).ok())?;
-    let router = app::build(&config).await?.layer(TraceLayer::new_for_http());
+    // The span names the path, not the whole URI: the query of
+    // `/auth/organisatie` carries a statement (`?token=`) that has no place
+    // in a log.
+    let router = app::build(&config)
+        .await?
+        .layer(TraceLayer::new_for_http().make_span_with(
+            |request: &axum::http::Request<axum::body::Body>| {
+                tracing::debug_span!(
+                    "request",
+                    method = %request.method(),
+                    path = %request.uri().path(),
+                )
+            },
+        ));
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", config.port)).await?;
     tracing::info!(
         mode = %config.mode,

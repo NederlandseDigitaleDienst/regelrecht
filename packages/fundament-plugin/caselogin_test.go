@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -212,4 +214,29 @@ begin:
 		{Number: "01234567", Name: "Bakker Zn. Wilgendaal x", Username: "kvk-01234567"},
 		{Number: "99990022", Username: "kvk-99990022"},
 	}, login.Applicants)
+}
+
+func TestASnapshotThatUnpacksBeyondTheCapIsRefused(t *testing.T) {
+	// Repetitive text packs to a fraction of its size: the packed cap alone
+	// would let it through.
+	big := strings.Repeat("a: b\n", snapshotMaxUnpacked/5+1)
+	data := tarGz(t, map[string]string{"casussen/groot.yaml": big})
+	if len(data) > snapshotMaxBytes {
+		t.Fatalf("the test snapshot packs to %d bytes, beyond the packed cap", len(data))
+	}
+	if _, err := yamlFiles(data); err == nil || !strings.Contains(err.Error(), "unpacked") {
+		t.Fatalf("want a refusal for the unpacked size, got %v", err)
+	}
+}
+
+func TestManyEmptyYamlFilesCountTowardsTheCap(t *testing.T) {
+	// Empty files add no content, but each adds a name to the map.
+	name := strings.Repeat("n", 990)
+	files := map[string]string{}
+	for i := 0; i*1000 <= snapshotMaxUnpacked; i++ {
+		files[fmt.Sprintf("casussen/%s%08d.yaml", name, i)] = ""
+	}
+	if _, err := yamlFiles(tarGz(t, files)); err == nil || !strings.Contains(err.Error(), "unpacked") {
+		t.Fatalf("want a refusal for the unpacked size, got %v", err)
+	}
 }

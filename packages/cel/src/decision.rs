@@ -51,7 +51,10 @@ use crate::shape::{self, Field, add_field, article_on};
 /// announcement from the executor's policy (Awb 3:41). Only where no
 /// earlier stage gives it, the cell takes the day of the decision: an
 /// assumption of the cell, not of the law, that a rulework without such a
-/// hook leaves to it.
+/// hook leaves to it. A later stage that requires a date by a name an
+/// earlier stage requires too, while a hook from that earlier stage on gives
+/// it, is a setup error: those are two dates, which the rulework must give
+/// two names.
 pub const STAGES: [[&str; 2]; 2] = [["BESLUIT", "BEKENDMAKING"], ["UITSPRAAK", "TOEZENDING"]];
 
 /// The names of the outputs the hooks of `stage` give, in the law in force
@@ -277,10 +280,13 @@ fn derive_shape(
 
     let mut fields: Vec<Field> = Vec::new();
     let mut sources: HashMap<String, Source> = HashMap::new();
-    // What the hooks of the stages run so far give: a later stage takes a
-    // date it requires from these when one of them has that name.
-    let mut given_before: Vec<String> = Vec::new();
-    for stage in &stages {
+    // What the hooks of the stages run so far give, with the stage that
+    // gave it: a later stage takes a date it requires from these when one of
+    // them has that name.
+    let mut given_before: Vec<(String, usize)> = Vec::new();
+    // Per date a stage required, the first stage that required it.
+    let mut required_at: HashMap<String, (usize, String)> = HashMap::new();
+    for (at, stage) in stages.iter().enumerate() {
         for part in &stage.articles {
             let declared_by = format!("{}#{}", part.law_id, part.article_number);
             let found = article_on(service, &part.law_id, &part.article_number, day)
@@ -330,17 +336,37 @@ fn derive_shape(
                 columns: None,
             };
             add_field(&mut fields, field, &reference)?;
+            // A date an earlier stage required and a hook from that stage on
+            // gives is two dates under one name: the hook's would silently
+            // replace the earlier stage's.
+            if let Some((first, first_by)) = required_at.get(&req.name)
+                && given_before
+                    .iter()
+                    .any(|(name, by)| *name == req.name && by >= first)
+            {
+                return Err(setup(format!(
+                    "{required_by} and {first_by} both require '{}', and a hook of a stage                      in between gives it: those are two different dates, which the rulework                      must give two names",
+                    req.name
+                )));
+            }
+            required_at
+                .entry(req.name.clone())
+                .or_insert_with(|| (at, required_by.clone()));
             // A date the stage requires is what an earlier stage gave by
             // that name, else the day of the decision, also where a hook
             // asks it as a parameter (Awb 6:8).
-            let source = if given_before.contains(&req.name) {
+            let source = if given_before.iter().any(|(name, _)| *name == req.name) {
                 Source::Stage
             } else {
                 Source::Cell
             };
             sources.insert(req.name.clone(), source);
         }
-        given_before.extend(hook_outputs(service, stage, day));
+        given_before.extend(
+            hook_outputs(service, stage, day)
+                .into_iter()
+                .map(|name| (name, at)),
+        );
     }
     // For no instance in particular: the cell does not pass its identity to
     // the law, so a policy scoped by `gemeente_code` is not found (an open

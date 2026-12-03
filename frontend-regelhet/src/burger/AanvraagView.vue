@@ -104,16 +104,23 @@ const vorm = computed(() => {
 // A source of what the system fills may read what the applicant fills in, such
 // as the year an amount depends on: ask again once the form settles.
 let systeemVraag: ReturnType<typeof setTimeout> | undefined;
+// Only the answer to the latest question counts: an earlier one that arrives
+// late would show what the system fills for a form the applicant has left.
+let systeemVolg = 0;
 watch(
   () => JSON.stringify(waarden.value),
   () => {
     clearTimeout(systeemVraag);
+    // Whatever was asked before is stale now, also when nothing is asked anew.
+    systeemVolg++;
     const a = artikel.value;
     const v = artikel.value && vormen.value ? vormen.value.indieningen[artikel.value] : undefined;
     if (!a || !v?.systeem || !Object.values(v.systeem).some((h) => h.bron)) return;
     systeemVraag = setTimeout(async () => {
+      const volg = ++systeemVolg;
       try {
-        systeemNu.value = await burgerApi.systeemwaarden(a, aanvraagVelden(v, waarden.value, vormen.value?.delen));
+        const nu = await burgerApi.systeemwaarden(a, aanvraagVelden(v, waarden.value, vormen.value?.delen));
+        if (volg === systeemVolg) systeemNu.value = nu;
       } catch {
         // The form keeps what the server gave when it opened; the submission fills anew.
       }

@@ -1,5 +1,5 @@
 //! Where the channel keeps its challenges and sessions: in memory beside
-//! the chronicles in memory, and in the schema `regelhet` beside the
+//! the chronicles in memory, and in the schema `wetsproces` beside the
 //! chronicles in Postgres (migration 0004), so every instance of the server
 //! sees the same ones.
 //!
