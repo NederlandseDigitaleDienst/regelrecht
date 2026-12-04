@@ -49,10 +49,18 @@ A procedure has stages ([RFC-008](/rfcs/rfc-008)). When the engine runs an artic
 |---|---|
 | AANVRAAG, BEZWAAR, BEROEP | The hooks on that kind of submission: Awb 4:2 and 4:13 on an application, 6:5 and 6:9 on an objection and an appeal, and 7:10 on an objection. The decision computes no output yet |
 | BESLUIT | The decision, with Awb 3:46 and 6:7 |
-| BEKENDMAKING | Awb 6:8: the decision is made known and the objection period starts |
+| BEKENDMAKING | The decision is made known and the objection period starts: 3:45, 3:47 and 10:10 say what the announcement states, and on a decision on an objection 6:23 and 7:12 too |
 | UITSPRAAK, TOEZENDING | In the procedure `beroep`: the judgment on an appeal, and sending a copy of it to the parties (Awb 8:79) |
 
 Without a procedure, as in a scenario or the editor, every hook fires at once.
+
+### What the announcement states
+
+Every output of a hook at stage `BEKENDMAKING` is something the announcement of a *beschikking* states. Awb 3:45 gives the remedy that is open (`rechtsmiddel`), by whom (`rechtsmiddel_door`), with which body (`rechtsmiddel_bij`), and the last day of the period (`termijn_einddatum`). It fetches that day from 6:8 with `source`, so 6:8 is no hook. The hook reads the decision it fires on and asks Awb 7:1 whether objection comes first. If it does not, the remedy, by whom and with which body are `null`: whether appeal is open follows from 8:1 with the exceptions of 8:4 and 8:5, and those are not modeled. 3:47 gives the article the decision was taken on (`wettelijk_voorschrift`). 10:10 gives on whose behalf a decision under mandate is taken (`namens_bestuursorgaan`), an open term a mandate decision fills.
+
+On a decision on an objection (`basis: algemene_wet_bestuursrecht#7:11`), 7:12 adds the ground for not hearing the objector (7:3), and 6:23 gives the last day of the period for appeal under the same names as 3:45. Like 3:45 on that decision, 6:23 states no appeal. The two hooks give the same values, so they agree.
+
+The decision a hook reads comes with the article of the submission it was taken on only when the caller passes it (`Call::taken_on`, see [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution)). A cell does not pass it yet, so in a cell `rechtsmiddel` and `wettelijk_voorschrift` stay `null`.
 
 ## What the decision needs
 
@@ -159,5 +167,5 @@ A question is listed only when a choice is still to be made, when it needs inves
 | The court can decide the case itself and grant a parking card. The municipality's reduction then counts that card as an earlier card. But the reduction is silent on whether the card is still valid, so the college judges that. The row of the decision the court set in place holds `kaart_geldig_tot` as null, because only the college derives that date when it decides. Should the court's decision value carry the derived data too? | Choice |
 | An appeal against the judgment (*hoger beroep*, Awb 8:104 and 8:105) is recorded as text only. How the judgment of a higher court would reach the cells of the lower court and the administrative body is not designed yet. | Investigation |
 | Which article 7:11 calls is known only at run time. So the dependency graph, the editor and the type checker do not see that link. | Large refactor |
-| Of the motivation requirements in Awb 3:46 to 3:50, only 3:46 is modeled, as a flag that the decision needs a motivation. These are not modeled: 3:47 (state the motivation and its statutory basis when the decision is made known), 3:48 (when the motivation may be omitted), 3:49 and 3:50 (referring to an advice and departing from one), and 3:45 (the notice of legal remedies). The engine already knows much of a motivation: the legal basis, who filled each open term, and the trace. Should that go into the decision record? The answer bears on the Awb 4:84 question in [Open Questions in Chronolexography](/concepts/chronolexography/open-questions), because a departure from policy must be motivated. | Choice |
+| Of the motivation requirements in Awb 3:46 to 3:50, 3:46 is modeled as a flag that the decision needs a motivation, and 3:47 as a hook that gives the statutory basis when the decision is made known ([What the announcement states](#what-the-announcement-states)). That the motivation itself is stated is a duty without an output. These are not modeled: 3:48 (when the motivation may be omitted), 3:49 and 3:50 (referring to an advice and departing from one). The engine already knows much of a motivation: the legal basis, who filled each open term, and the trace. Should that go into the decision record? The answer bears on the Awb 4:84 question in [Open Questions in Chronolexography](/concepts/chronolexography/open-questions), because a departure from policy must be motivated. | Choice |
 | Each substantive article establishes its own application (`produces: AANVRAAG`). Awb 4:1 says that an application for a *beschikking* goes to the competent body. So 4:1 could establish every such application once, and the substantive article would only say what is decided. The Awb would then say in one place what an application is. Awb 4:5 (not processing an incomplete application) would hook onto that one article. | Choice; breaking schema change |
