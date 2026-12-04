@@ -57,7 +57,7 @@ except ImportError:
 class _Loader(yaml.SafeLoader):
     """YAML as the engine reads it (1.2): `3:41` is the string of an article
     number, not the sexagesimal integer 221 that YAML 1.1 makes of it. The
-    harvester writes such numbers unquoted."""
+    harvester on main writes such numbers unquoted."""
 
 
 def _without_sexagesimal(tag, regexp):
