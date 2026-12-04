@@ -626,14 +626,18 @@ fn an_article_that_fills_for_the_host_and_in_general_falls_back_to_the_general_f
     assert_eq!(last_day(&granted), Some(&date("2026-01-26")), "3 weeks");
 }
 
-/// The group of a filling is read from the version in force on the date when
-/// that version declares the filling, not from the newest version the index
-/// is built from. The newest version here names the grant as its host.
+/// The group of a filling is read from the version in force on the date,
+/// not from another version in the index, which spans the versions. The
+/// newest version here names the grant as its host.
 /// - An older version that fills without a host fills the term for a permit.
-/// - An older version that declares nothing stays a candidate through the
-///   index, in the group of the newest version: it fills the grant only.
+/// - An older version that declares nothing fills nothing on its dates: the
+///   filling of the newest version does not reach back, so the grant and the
+///   permit both get the default, as a hook a version drops does not fire.
 /// - An older version that fills only for another host (the settlement) is
-///   no candidate for the grant, and the receipt says why.
+///   no candidate for the grant.
+///
+/// Neither of the last two leaves a note on the receipt: the filling for the
+/// grant does not exist on those dates, as a hook a version drops leaves none.
 #[test]
 fn the_host_is_read_from_the_version_in_force() {
     let header = |year: &str| {
@@ -667,17 +671,20 @@ fn the_host_is_read_from_the_version_in_force() {
     assert!(!silent.contains("implements"));
     let index = with_older(&silent);
     assert_eq!(last_day(&permit(&index)), Some(&date("2026-03-02")));
-    assert_eq!(last_day(&grant(&index, 2026)), Some(&date("2026-08-03")));
+    let result = grant(&index, 2026);
+    assert_eq!(last_day(&result), Some(&date("2026-03-02")));
+    assert!(
+        result.declarations_not_in_force.is_empty(),
+        "{:?}",
+        result.declarations_not_in_force
+    );
 
     let other_host = with_older(&older(&[Some(("subsidiewet_voorbeeld", "3"))]));
     let result = grant(&other_host, 2026);
     assert_eq!(last_day(&result), Some(&date("2026-03-02")), "the default");
     assert!(
-        result.declarations_not_in_force.iter().any(|note| {
-            note.law_id == "termijnregeling_voorbeeld"
-                && note.reason.contains("only for another host")
-        }),
-        "the receipt says why, got {:?}",
+        result.declarations_not_in_force.is_empty(),
+        "{:?}",
         result.declarations_not_in_force
     );
 }

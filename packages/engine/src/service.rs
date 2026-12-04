@@ -15797,14 +15797,12 @@ articles:
     }
 
     /// The regeling fills the open term in both versions, but the newest one
-    /// renumbered the article. The implements index is built from the newest
-    /// version, so on an earlier date it points at an article that version does
-    /// not have and the term falls through to its default. That outcome is
-    /// unchanged (applying the renumbered article is a separate question); the
-    /// skip used to be a log line, and now stands in the record naming the
-    /// article that carries the filling on this date.
+    /// renumbered the article. The implements index spans the versions, so on
+    /// each date the filling of the version in force applies under its own
+    /// number. The number only the other version carries does not exist on
+    /// that date and leaves no note, as a renumbered hook leaves none.
     #[test]
-    fn test_an_implementation_whose_article_is_missing_on_the_date_is_recorded() {
+    fn a_renumbered_filling_applies_under_its_number_and_leaves_no_note() {
         let wet = r#"
 $id: wet_met_open_term
 regulatory_layer: WET
@@ -15835,34 +15833,7 @@ articles:
                   then: $afwijkende_afstand
               default: 200
 "#;
-        // Only an article that fills exactly this open term of exactly this
-        // article counts as the renumbered filling; the others are decoys.
-        let decoys = r#"
-  - number: '5'
-    text: Andere wet
-    machine_readable:
-      implements:
-        - law: andere_wet
-          article: '2'
-          open_term: afwijkende_afstand
-  - number: '6'
-    text: Ander artikel
-    machine_readable:
-      implements:
-        - law: wet_met_open_term
-          article: '3'
-          open_term: afwijkende_afstand
-  - number: '7'
-    text: Andere open term
-    machine_readable:
-      implements:
-        - law: wet_met_open_term
-          article: '2'
-          open_term: andere_term
-  - number: '8'
-    text: Geen machine_readable
-"#;
-        let regeling = |valid_from: &str, number: &str, extra: &str| {
+        let regeling = |valid_from: &str, number: &str, value: i64| {
             format!(
                 r#"
 $id: regeling_afstand
@@ -15871,7 +15842,7 @@ publication_date: '{valid_from}'
 valid_from: '{valid_from}'
 articles:
   - number: '{number}'
-    text: De afwijkende afstand bedraagt 50
+    text: De afwijkende afstand bedraagt {value}
     machine_readable:
       implements:
         - law: wet_met_open_term
@@ -15883,123 +15854,30 @@ articles:
             type: number
         actions:
           - output: afwijkende_afstand
-            value: 50
-{extra}"#
+            value: {value}
+"#
             )
         };
         let mut service = LawExecutionService::new();
         service.load_law(wet).unwrap();
-        service
-            .load_law(&regeling("2025-01-01", "4", decoys))
-            .unwrap();
-        service.load_law(&regeling("2027-01-01", "1", "")).unwrap();
-        // Another regeling, scoped to a gemeente this execution is not about,
-        // fills the same term under the renumbered article's number. It is
-        // offered by the index but is another law, so it does not hide
-        // article 4 of regeling_afstand from the reason.
-        service
-            .load_law(
-                r#"
-$id: regeling_elders
-regulatory_layer: MINISTERIELE_REGELING
-publication_date: '2025-01-01'
-valid_from: '2025-01-01'
-gemeente_code: GM0363
-articles:
-  - number: '4'
-    text: De afwijkende afstand bedraagt 75
-    machine_readable:
-      implements:
-        - law: wet_met_open_term
-          article: '2'
-          open_term: afwijkende_afstand
-      execution:
-        output:
-          - name: afwijkende_afstand
-            type: number
-        actions:
-          - output: afwijkende_afstand
-            value: 75
-"#,
-            )
-            .unwrap();
+        service.load_law(&regeling("2025-01-01", "4", 50)).unwrap();
+        service.load_law(&regeling("2027-01-01", "1", 60)).unwrap();
 
-        let before = service
-            .evaluate_law_output(
-                "wet_met_open_term",
-                "afstand",
-                BTreeMap::new(),
-                "2025-06-01",
-            )
-            .unwrap();
-        assert_eq!(
-            before.outputs.get("afstand"),
-            Some(&Value::Int(200)),
-            "the outcome is unchanged: the indexed article is not in this version"
-        );
-        assert_eq!(
-            before.declarations_not_in_force,
-            vec![DeclarationNotInForce {
-                kind: DeclarationKind::Implementation,
-                law_id: "regeling_afstand".to_string(),
-                article: "1".to_string(),
-                subject: "open term 'afwijkende_afstand' of wet_met_open_term article 2"
-                    .to_string(),
-                reason:
-                    "the version of regeling_afstand in force on this date (valid_from 2025-01-01) \
-                         has no article 1; article 4 of that version declares an \
-                         implementation of the same open term"
-                        .to_string(),
-            }],
-            "the skipped filling must be recorded, naming the renumbered article"
-        );
-
-        let receipt =
-            service.build_receipt_with_outputs(&before, &BTreeMap::new(), "2025-06-01", &[]);
-        assert_eq!(
-            receipt.results.declarations_not_in_force,
-            before.declarations_not_in_force
-        );
-
-        let traced = service
-            .evaluate_law_output_with_trace(
-                "wet_met_open_term",
-                "afstand",
-                BTreeMap::new(),
-                "2025-06-01",
-            )
-            .unwrap();
-        let root = traced.trace.as_ref().expect("a traced run has a trace");
-        fn find_named<'a>(
-            node: &'a crate::trace::PathNode,
-            name: &str,
-        ) -> Option<&'a crate::trace::PathNode> {
-            if node.node_type == PathNodeType::OpenTermResolution && node.name == name {
-                return Some(node);
-            }
-            node.children.iter().find_map(|c| find_named(c, name))
+        for (date, expected) in [("2025-06-01", 50), ("2027-06-01", 60)] {
+            let result = service
+                .evaluate_law_output("wet_met_open_term", "afstand", BTreeMap::new(), date)
+                .unwrap();
+            assert_eq!(
+                result.outputs.get("afstand"),
+                Some(&Value::Int(expected)),
+                "{date}: the filling of the version in force applies under its own number"
+            );
+            assert_eq!(
+                result.declarations_not_in_force,
+                Vec::<DeclarationNotInForce>::new(),
+                "{date}: the number of the other version leaves no note"
+            );
         }
-        let node = find_named(root, "regeling_afstand:1").unwrap_or_else(|| {
-            panic!(
-                "the trace must carry the skipped filling:\n{}",
-                root.render_box_drawing()
-            )
-        });
-        assert_eq!(
-            node.message.as_deref(),
-            Some(before.declarations_not_in_force[0].message().as_str())
-        );
-
-        let after = service
-            .evaluate_law_output(
-                "wet_met_open_term",
-                "afstand",
-                BTreeMap::new(),
-                "2027-06-01",
-            )
-            .unwrap();
-        assert_eq!(after.outputs.get("afstand"), Some(&Value::Int(50)));
-        assert!(after.declarations_not_in_force.is_empty());
     }
 
     /// A default whose actions never produce the term itself yielded null under

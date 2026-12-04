@@ -12,6 +12,10 @@ articles:
       FICTIEF, eigen keuze in de modellering.
     url: https://example.com/test_school_leave_act/13a
     machine_readable:
+      implements:
+        - law: test_school_leave_act
+          article: 13a
+          open_term: eerste_lesdag_schooljaar
       execution:
         actions:
           - output: eerste_lesdag_schooljaar
