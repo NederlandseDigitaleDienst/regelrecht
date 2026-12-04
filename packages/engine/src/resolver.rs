@@ -1584,12 +1584,11 @@ impl RuleResolver {
     /// File the hooks, overrides, fillings of open terms (`implements`) and
     /// procedures every version of `law_id` declares. Unlike the output index
     /// these span the versions: a declaration that a later version no longer
-    /// makes, as Awb 6:8 since 2026, still applies on a date its own
-    /// version is in force on, and one a later version adds does not apply
-    /// before it. Whether the version in force on the date makes the
-    /// declaration is checked where it is used: `fireable_hooks` and
-    /// `select_override` in the service, [`Self::find_procedure_reported`] and
-    /// `offered_candidate` here.
+    /// makes still applies on a date its own version is in force on, and one
+    /// a later version adds does not apply before it. Whether the version in
+    /// force on the date makes the declaration is checked where it is used:
+    /// `fireable_hooks` and `select_override` in the service,
+    /// [`Self::find_procedure_reported`] and `offered_candidate` here.
     fn index_declarations_of_every_version(&mut self, law_id: &str) {
         let Some(versions) = self.law_versions.get(law_id) else {
             return;
@@ -1896,7 +1895,9 @@ impl RuleResolver {
     /// Validate that all override targets exist in loaded laws.
     ///
     /// Returns a list of validation errors for overrides that reference
-    /// non-existent laws, articles, or outputs. Like the indexes, this follows
+    /// non-existent laws, articles, or outputs. Nothing calls this during
+    /// loading or execution; it is a check a caller runs on a loaded set.
+    /// Like the indexes, this follows
     /// the versions: each version of the overriding law that declares an
     /// override is checked against every version of the target law that is in
     /// force while it is, so a target article that only an older or a newer
@@ -1939,26 +1940,26 @@ impl RuleResolver {
                         .filter(|target| target.overlaps(&window))
                         .map(|target| target.version)
                         .collect();
-                    let since = version.valid_from.as_deref().unwrap_or("its start");
+                    let since = version_label(version);
                     if in_force.is_empty() {
                         errors.push(format!(
-                            "Override {}:{} (version of {since}) targets '{target_law}', \
+                            "Override {}:{} ({since}) targets '{target_law}', \
                              of which no version is in force while it is",
                             ovr.law_id, ovr.article_number
                         ));
                     }
                     for target in in_force {
-                        let of = target.valid_from.as_deref().unwrap_or("its start");
+                        let of = version_label(target);
                         match target.find_article_by_number(target_article) {
                             None => errors.push(format!(
                                 "Override {}:{} targets non-existent article '{target_article}' \
-                                 in '{target_law}' (version of {of})",
+                                 in '{target_law}' ({of})",
                                 ovr.law_id, ovr.article_number
                             )),
                             Some(article) if !article.has_output(target_output) => {
                                 errors.push(format!(
                                     "Override {}:{} targets non-existent output '{target_output}' \
-                                     on '{target_law}:{target_article}' (version of {of})",
+                                     on '{target_law}:{target_article}' ({of})",
                                     ovr.law_id, ovr.article_number
                                 ));
                             }
@@ -2031,6 +2032,14 @@ pub(crate) fn submission_filter_admits(
 /// `^([0-9]{4}-[0-9]{2}-[0-9]{2}|#.+)$`.
 fn is_internal_reference(valid_from: &str) -> bool {
     valid_from.starts_with('#') && valid_from.len() > 1
+}
+
+/// How an error names a version: by its `valid_from`, or as having none.
+fn version_label(version: &ArticleBasedLaw) -> String {
+    match version.valid_from.as_deref() {
+        Some(valid_from) => format!("version of {valid_from}"),
+        None => "version without valid_from".to_string(),
+    }
 }
 
 /// A version of a law with the dates it is in force from and until, both
@@ -5482,6 +5491,9 @@ articles:
         )
     }
 
+    /// A `(law, article)` pair as the filling tests compare them.
+    type ArticleRef = (String, String);
+
     /// The lookup for the open term of `wet_met_open_term` article 2 on `date`.
     fn filling_lookup<'r>(resolver: &'r RuleResolver, date: &str) -> ImplementationLookup<'r> {
         let wet = resolver.get_law("wet_met_open_term").unwrap();
@@ -5501,11 +5513,7 @@ articles:
     /// The candidates for the open term of `wet_met_open_term` article 2 on
     /// `date`, as `(law, article)`, and the `(law, article)` of every filling
     /// recorded as not in force.
-    #[allow(clippy::type_complexity)]
-    fn fillings_on(
-        resolver: &RuleResolver,
-        date: &str,
-    ) -> (Vec<(String, String)>, Vec<(String, String)>) {
+    fn fillings_on(resolver: &RuleResolver, date: &str) -> (Vec<ArticleRef>, Vec<ArticleRef>) {
         let lookup = filling_lookup(resolver, date);
         let filled = lookup
             .implementations
