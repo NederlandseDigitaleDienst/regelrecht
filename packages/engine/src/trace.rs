@@ -33,6 +33,7 @@ use crate::answer::AnswerProvenance;
 use crate::types::{PathNodeType, ResolveType, TypeSpec, Value};
 use regelrecht_law_model::{Article, ArticleBasedLaw, ProvisionReference};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use std::time::Instant;
 
 /// The version of the trace document format this engine emits (RFC-039).
@@ -130,8 +131,11 @@ pub struct PathNode {
     ///
     /// Comes from the law model, so it is present whenever the engine knows
     /// the article, independent of what the corpus happens to cite.
+    ///
+    /// Shared: every step the engine takes in one article carries the same
+    /// anchor, so the steps hold one copy between them. The JSON is the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anchor: Option<LegalAnchor>,
+    pub anchor: Option<Arc<LegalAnchor>>,
 
     /// The citation the authored YAML element carries, as written (RFC-039).
     ///
@@ -402,8 +406,8 @@ impl PathNode {
     }
 
     /// Set where the engine was when it took this step (RFC-039).
-    pub fn with_anchor(mut self, anchor: LegalAnchor) -> Self {
-        self.anchor = Some(anchor);
+    pub fn with_anchor(mut self, anchor: impl Into<Arc<LegalAnchor>>) -> Self {
+        self.anchor = Some(anchor.into());
         self
     }
 
@@ -1179,7 +1183,8 @@ impl TraceBuilder {
     ///
     /// An anchor that says nothing is dropped rather than recorded as an
     /// empty object.
-    pub fn set_anchor(&mut self, anchor: LegalAnchor) {
+    pub fn set_anchor(&mut self, anchor: impl Into<Arc<LegalAnchor>>) {
+        let anchor = anchor.into();
         if !self.enabled || anchor.is_empty() {
             return;
         }
@@ -1892,6 +1897,30 @@ articles:
         let json = serde_json::to_string(&node).unwrap();
         assert!(json.contains("\"name\":\"test\""));
         assert!(json.contains("\"result\":42"));
+    }
+
+    /// Steps in one article share their anchor, and each step still writes
+    /// it out in full: the JSON does not change for the sharing.
+    #[test]
+    fn a_shared_anchor_is_written_out_in_every_step() {
+        let anchor = Arc::new(LegalAnchor {
+            law_id: Some("voorbeeldwet".to_string()),
+            article: Some("2".to_string()),
+            ..LegalAnchor::default()
+        });
+        let mut builder = TraceBuilder::new_untimed();
+        builder.push("artikel_2", PathNodeType::Article);
+        builder.set_anchor(Arc::clone(&anchor));
+        builder.push("bedrag", PathNodeType::Action);
+        builder.set_anchor(Arc::clone(&anchor));
+        builder.pop();
+        let root = builder.build().unwrap();
+        let json = serde_json::to_value(&root).unwrap();
+        let expected = serde_json::json!({"law_id": "voorbeeldwet", "article": "2"});
+        assert_eq!(json["anchor"], expected);
+        assert_eq!(json["children"][0]["anchor"], expected);
+        let parsed: PathNode = serde_json::from_value(json).unwrap();
+        assert_eq!(parsed.anchor.as_deref(), Some(&*anchor));
     }
 
     #[test]
