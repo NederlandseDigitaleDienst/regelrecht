@@ -9,9 +9,13 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
+      - id: check-added-large-files
+        exclude: ^corpus/regulation/
       # A complete harvested law, such as the Awb (about 740 KB), is larger
       # than the default of 500 KB.
       - id: check-added-large-files
+        name: check for added large files (corpus)
+        files: ^corpus/regulation/
         args: [--maxkb=1024]
       - id: check-merge-conflict
       - id: check-case-conflict

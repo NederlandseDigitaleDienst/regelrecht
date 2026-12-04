@@ -25,6 +25,10 @@ name: Algemene wet bestuursrecht
 # verschilt op wat de versie van 2021 modelleert (de beslistermijn op
 # bezwaar telt hier vanaf de ontvangst van het bezwaarschrift, de
 # rechtbank doet uitspraak, en de leden van 8:72 zijn anders ingedeeld).
+#
+# De procedure is die van de versie van 2021, met de beschrijvingen van de
+# fasen BEROEP, UITSPRAAK en TOEZENDING naar de tekst van 2002: de rechtbank
+# in plaats van de bestuursrechter, en de griffier die een afschrift zendt.
 
 procedure:
   - id: beschikking
@@ -68,7 +72,7 @@ procedure:
       legal_character: UITSPRAAK
     stages:
       - name: BEROEP
-        description: Belanghebbende stelt beroep in bij de rechtbank (AWB 8:1)
+        description: Belanghebbende stelt beroep in bij de rechtbank (AWB 6:4 lid 3, 8:1)
 
       - name: UITSPRAAK
         description: De rechtbank doet uitspraak (AWB 8:66, 8:70)

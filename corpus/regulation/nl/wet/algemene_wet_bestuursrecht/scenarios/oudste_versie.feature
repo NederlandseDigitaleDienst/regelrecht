@@ -1,9 +1,9 @@
 Feature: The earliest version of the Awb in the corpus
   The corpus holds the Awb from 1 April 2002, the earliest state the
   Basiswettenbestand has of it. The act has been in force since 1 January
-  1994; for the days before 1 April 2002 the corpus has no version, so the
-  Awb is not in force there and a decision whose procedure it defines is
-  refused instead of executed on a text that did not hold.
+  1994; for the days before 1 April 2002 the corpus has no version, so
+  evaluating the Awb on such a day fails with "not yet in force" instead of
+  computing on a text that did not hold.
 
   Scenario: Before the earliest version the Awb has no version in force
     Given the calculation date is "2002-03-31"
