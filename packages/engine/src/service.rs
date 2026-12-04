@@ -12787,6 +12787,69 @@ articles:
         );
     }
 
+    /// A decision the host hands the hook by name is the one the hook reads,
+    /// not the decision it fires on: a decision on an objection that passes
+    /// the contested decision as `besluit` gives the hook that one.
+    #[test]
+    fn a_hook_reads_a_decision_the_host_passes_by_name() {
+        let law = r#"
+$id: hook_named_decision_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit op het bezwaar.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        parameters: [{name: besluit, type: decision}]
+        output: [{name: herroepen, type: boolean}]
+        actions: [{output: herroepen, value: true}]
+  - number: '2'
+    text: Bij een besluit wordt vermeld waarop het berust.
+    machine_readable:
+      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]
+      execution:
+        parameters: [{name: besluit, type: decision, required: false, nullable: true}]
+        output: [{name: grondslag, type: string, nullable: true}]
+        actions: [{output: grondslag, value: $besluit.basis}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(law).unwrap();
+        let contested = Value::Object(BTreeMap::from([
+            (
+                "basis".to_string(),
+                Value::String("hook_named_decision_law#7".into()),
+            ),
+            (
+                "taken_on".to_string(),
+                Value::String("hook_named_decision_law#6".into()),
+            ),
+            ("fields".to_string(), Value::Object(BTreeMap::new())),
+            ("findings".to_string(), Value::Object(BTreeMap::new())),
+            ("outputs".to_string(), Value::Object(BTreeMap::new())),
+        ]));
+        let call = Call {
+            taken_on: Some("hook_named_decision_law#5".into()),
+            ..Call::default()
+        };
+        let result = service
+            .evaluate_law_with_trace_in(
+                "hook_named_decision_law",
+                &["herroepen"],
+                BTreeMap::from([("besluit".to_string(), contested)]),
+                call,
+                "2025-06-01",
+            )
+            .unwrap();
+        assert_eq!(
+            result.outputs.get("grondslag"),
+            Some(&Value::String("hook_named_decision_law#7".into())),
+            "{:?}",
+            result.outputs
+        );
+    }
+
     /// Without `taken_on` a parameter of type `decision` that is not
     /// nullable is not handed a null its type rules out: it stays not
     /// passed, and what the hook reads of it is unknown.
