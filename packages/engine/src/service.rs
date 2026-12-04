@@ -60,6 +60,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
+use std::sync::Arc;
 
 // =============================================================================
 // Resolution Context
@@ -121,7 +122,7 @@ struct ResolutionContext<'a> {
     /// `anchor`, so a step can name its article without each push site having
     /// to know one. Independent of `legal_basis`, which is what the law
     /// document cites rather than where the engine was.
-    anchor: Option<LegalAnchor>,
+    anchor: Option<Arc<LegalAnchor>>,
     /// Implementations refused by the delegation gate during this execution.
     /// Collected independently of tracing so the refusal reaches the receipt
     /// even when no trace was requested.
@@ -476,7 +477,7 @@ impl<'a> ResolutionContext<'a> {
     /// Enter a provision, returning the previous one so the caller can restore
     /// it. Cross-law evaluation nests, so this is a stack discipline rather
     /// than an assignment (RFC-039).
-    fn enter_anchor(&mut self, anchor: Option<LegalAnchor>) -> Option<LegalAnchor> {
+    fn enter_anchor(&mut self, anchor: Option<Arc<LegalAnchor>>) -> Option<Arc<LegalAnchor>> {
         std::mem::replace(&mut self.anchor, anchor)
     }
 
@@ -491,7 +492,7 @@ impl<'a> ResolutionContext<'a> {
             let mut tb = tb.borrow_mut();
             tb.push(name, node_type);
             if let Some(ref anchor) = self.anchor {
-                tb.set_anchor(anchor.clone());
+                tb.set_anchor(Arc::clone(anchor));
             }
         }
     }
@@ -4540,7 +4541,8 @@ impl LawExecutionService {
         if !res_ctx.regulations_read.contains(&read) {
             res_ctx.regulations_read.push(read);
         }
-        let outer_anchor = res_ctx.enter_anchor(Some(LegalAnchor::from_article(law, article)));
+        let outer_anchor =
+            res_ctx.enter_anchor(Some(Arc::new(LegalAnchor::from_article(law, article))));
         let result =
             self.evaluate_article_body(article, law, parameters, requested_outputs, stage, res_ctx);
         // Restored before the `?`: an error must not leave the caller anchored

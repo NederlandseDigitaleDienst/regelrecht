@@ -19,7 +19,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 regelrecht-law-model = { path = "../law-model" }
 rust_decimal.workspace = true
-serde.workspace = true
+serde = { workspace = true, features = ["rc"] }
 serde_yaml_ng.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
