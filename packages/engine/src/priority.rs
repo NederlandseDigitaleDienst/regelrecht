@@ -404,4 +404,20 @@ mod tests {
             err
         );
     }
+
+    /// Within a layer a dated law sorts before one without a `valid_from`
+    /// and before one whose `valid_from` is an unresolved `#` reference; a
+    /// higher layer sorts first whatever its date.
+    #[test]
+    fn priority_key_puts_undated_laws_last_in_their_layer() {
+        let dated = law("dated", REGELING, Some("2020-01-01"));
+        let undated = law("undated", REGELING, None);
+        let reference = law("reference", REGELING, Some("#ingangsdatum"));
+        let wet = law("wet", "WET", None);
+        let mut laws = [&reference, &undated, &dated, &wet];
+        laws.sort_by_key(|law| priority_key(law));
+        assert_eq!(laws[0].id, "wet");
+        assert_eq!(laws[1].id, "dated");
+        assert_eq!(priority_key(&undated), priority_key(&reference));
+    }
 }
