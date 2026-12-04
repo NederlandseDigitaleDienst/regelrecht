@@ -824,6 +824,7 @@ fn evaluate_with_cell(
         decides_for: None,
         chronicle: Some(&reader),
         sphere: Vec::new(),
+        taken_on: None,
     };
     let outcome = world.service.evaluate_law_with_trace_in(
         law,
