@@ -23,9 +23,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-// One version of the main corpus with the machine_readable the demo copies;
-// 6:8 is a hook there, as in the demo.
-const HOOFD = path.join(root, 'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2021-07-01.yaml');
+// The version of the main corpus; 6:8 is a hook there, as in the demo.
+const HOOFD = path.join(root, 'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml');
 const DEMO = path.join(
   root,
   'corpus/demo/regulation/nl/algemene_wet_bestuursrecht/artikel_1_1_bestuursorgaan/AWB-1994-01-01.yaml',
