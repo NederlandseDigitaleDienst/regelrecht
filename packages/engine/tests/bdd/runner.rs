@@ -57,42 +57,60 @@ pub async fn run(features: Vec<PathBuf>) {
     // counts a step without a matching definition as *skipped*, and
     // `execution_has_failed()` only looks at failed steps. Without it a reworded
     // `Then` passes green while asserting nothing.
-    RegelrechtWorld::cucumber::<&Path>()
-        .with_parser::<ExplicitPaths, Vec<PathBuf>>(ExplicitPaths)
-        // The console output of the default writer, and beside it the JUnit
-        // report, which goes nowhere without `BDD_JUNIT`.
-        .with_writer(
+    //
+    // The same run with one of two writers, which have different types.
+    macro_rules! run_with {
+        ($writer:expr) => {
+            RegelrechtWorld::cucumber::<&Path>()
+                .with_parser::<ExplicitPaths, Vec<PathBuf>>(ExplicitPaths)
+                .with_writer($writer)
+                .max_concurrent_scenarios(1) // Run scenarios sequentially for predictable state
+                .fail_on_skipped()
+                // The world starts empty: which regelwerken a scenario loads
+                // depends on the feature it belongs to (`crate::extension::load`).
+                .before(|feature, _rule, _scenario, world| {
+                    Box::pin(async move { world.load_regelwerken(feature.path.as_deref()) })
+                })
+                .with_default_cli()
+                .filter_run_and_exit(features, |feature, _rule, scenario| {
+                    let is_wip = |tags: &[String]| tags.iter().any(|t| t == "wip");
+                    !is_wip(&feature.tags) && !is_wip(&scenario.tags)
+                })
+                .await
+        };
+    }
+
+    // The console output of the default writer, and beside it the JUnit report
+    // only when `BDD_JUNIT` asks for one. The JUnit writer measures each
+    // scenario on the wall clock and panics when that clock steps back during
+    // a scenario, which a virtual machine that resyncs its clock does every few
+    // seconds. Cucumber silences panics while it runs, so the run then stopped
+    // with exit code 101 and no summary, also when the report went nowhere.
+    match junit_output() {
+        Some(out) => run_with!(
             writer::Basic::raw(io::stdout(), writer::Coloring::Auto, 0)
                 .summarized()
-                .tee::<RegelrechtWorld, _>(writer::JUnit::for_tee(junit_output(), 0))
-                .normalized(),
-        )
-        .max_concurrent_scenarios(1) // Run scenarios sequentially for predictable state
-        .fail_on_skipped()
-        // The world starts empty: which regelwerken a scenario loads depends
-        // on the feature it belongs to (`crate::extension::load`).
-        .before(|feature, _rule, _scenario, world| {
-            Box::pin(async move { world.load_regelwerken(feature.path.as_deref()) })
-        })
-        .with_default_cli()
-        .filter_run_and_exit(features, |feature, _rule, scenario| {
-            let is_wip = |tags: &[String]| tags.iter().any(|t| t == "wip");
-            !is_wip(&feature.tags) && !is_wip(&scenario.tags)
-        })
-        .await;
+                .tee::<RegelrechtWorld, _>(writer::JUnit::for_tee(out, 0))
+                .normalized()
+        ),
+        None => run_with!(
+            writer::Basic::raw(io::stdout(), writer::Coloring::Auto, 0)
+                .summarized()
+                .normalized()
+        ),
+    }
 }
 
 /// Where the JUnit report goes: the file `BDD_JUNIT` names, created or
-/// truncated, or nowhere when it is unset or blank. A path that cannot be
+/// truncated, or `None` when it is unset or blank. A path that cannot be
 /// written fails the run before the first scenario, rather than after the
 /// last one with no report.
-fn junit_output() -> Box<dyn io::Write> {
+fn junit_output() -> Option<File> {
     match std::env::var_os("BDD_JUNIT") {
-        Some(path) if !path.is_empty() => {
-            let file = File::create(&path)
-                .unwrap_or_else(|e| panic!("BDD_JUNIT={}: {e}", Path::new(&path).display()));
-            Box::new(file)
-        }
-        _ => Box::new(io::sink()),
+        Some(path) if !path.is_empty() => Some(
+            File::create(&path)
+                .unwrap_or_else(|e| panic!("BDD_JUNIT={}: {e}", Path::new(&path).display())),
+        ),
+        _ => None,
     }
 }

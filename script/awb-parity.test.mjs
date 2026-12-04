@@ -23,7 +23,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const HOOFD = path.join(root, 'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/1994-01-01.yaml');
+// The version of the main corpus; 6:8 is a hook there, as in the demo.
+const HOOFD = path.join(root, 'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml');
 const DEMO = path.join(
   root,
   'corpus/demo/regulation/nl/algemene_wet_bestuursrecht/artikel_1_1_bestuursorgaan/AWB-1994-01-01.yaml',
@@ -44,12 +45,21 @@ function procedureBlock(text) {
   return text.slice(from, next !== -1 && next < to ? next : to).trimEnd();
 }
 
-/** Eén artikel uit de wet, van zijn nummer tot het volgende artikel of het eind. */
+/**
+ * De machine_readable van één artikel, tot het volgende artikel of het eind.
+ * Alleen die: het hoofdcorpus draagt de volledige geoogste tekst, de demo een
+ * eigen weergave ervan. Het nummer staat in de ene met en in de andere zonder
+ * aanhalingstekens.
+ */
 function article(text, number) {
-  const start = text.indexOf(`  - number: '${number}'`);
+  let start = text.indexOf(`  - number: '${number}'\n`);
+  if (start === -1) start = text.indexOf(`  - number: ${number}\n`);
   assert.ok(start !== -1, `artikel ${number} niet gevonden`);
   const next = text.indexOf('\n  - number:', start + 1);
-  return text.slice(start, next === -1 ? undefined : next).trimEnd();
+  const body = text.slice(start, next === -1 ? undefined : next);
+  const from = body.indexOf('    machine_readable:');
+  assert.ok(from !== -1, `artikel ${number} heeft geen machine_readable`);
+  return body.slice(from).trimEnd();
 }
 
 const hoofd = fs.readFileSync(HOOFD, 'utf8');
