@@ -32,7 +32,7 @@ The same applies across a cross-law reference: a law that reads an ended law rep
 
 ## Declarations follow the version in force
 
-A rulework also declares things that act on other ruleworks: a hook that fires on a decision, an override of another article's output, a procedure with stages. These follow the same calendar as the articles. On a calculation date the engine applies what the version in force on that date declares, in every rulework the calculation passes through. A decision of 2025 under the Awb sees the Awb as it read in 2025.
+A rulework also declares things that act on other ruleworks: a hook that fires on a decision, an override of another article's output, a filling of another article's open term (`implements`), a procedure with stages. These follow the same calendar as the articles. On a calculation date the engine applies what the version in force on that date declares, in every rulework the calculation passes through. A decision of 2025 under the Awb sees the Awb as it read in 2025.
 
 The engine indexes these declarations for every loaded version and checks the version in force when it uses one (`index_declarations_of_every_version` in `packages/engine/src/resolver.rs`). So a declaration that a later version drops still applies on the dates before it, and one that a later version adds does not apply to them:
 
@@ -48,11 +48,9 @@ The scenarios are in `bdd/conformance/override_versions.feature`.
 
 The corpus holds the Awb from 1 January 2026 on, in one version. The act has applied since 1 January 1994, and the Basiswettenbestand has its text from 1 April 2002, but the corpus has no version from before 2026 yet. A calculation dated before 1 January 2026 therefore finds no Awb in force: its hooks are skipped, and a decision whose procedure the Awb defines is refused, as below.
 
-A hook or override whose article the version in force lacks does not exist on that date. The article may have lapsed, been renumbered or not been inserted yet: the engine does not tell these apart, and it records nothing. A renumbered hook or override fires under the number its own version gives it. When the rulework of a hook or an override has no version in force on the date at all, whether the declaration applies is not established. The engine then skips it and records why on the [Execution Receipt](./execution-provenance).
+A hook, override or filling that the version in force does not declare does not exist on that date. Its article may have lapsed, been renumbered or not been inserted yet. The article may also exist but not declare it in that version. The engine does not tell these cases apart and records nothing. A renumbered hook, override or filling applies under the number its own version gives it. When the rulework of a hook, an override or a filling has no version in force on the date at all, whether the declaration applies is not established. The engine then skips it and records why on the [Execution Receipt](./execution-provenance).
 
 A procedure is stricter. When a loaded rulework defines the procedure of a decision, but no rulework that defines it has a version in force on the date, the engine refuses to take the decision: whether the hearing or the objection period applies is then not established. A version in force that defines no default procedure for the legal character is an ordinary answer, and the decision is taken in one go. An article that names a procedure that no version in force defines is refused.
-
-The implements index is the exception. It is built from the newest version of each rulework, and a filling is read from the version in force under the article number the newest version gives it.
 
 ## Comparing and subtracting dates
 
