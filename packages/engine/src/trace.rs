@@ -132,8 +132,9 @@ pub struct PathNode {
     /// Comes from the law model, so it is present whenever the engine knows
     /// the article, independent of what the corpus happens to cite.
     ///
-    /// Shared: every step the engine takes in one article carries the same
-    /// anchor, so the steps hold one copy between them. The JSON is the same.
+    /// Shared: the steps pushed from one evaluation context hold one copy
+    /// of its anchor. The JSON is the same; a trace read back from JSON holds
+    /// a copy per step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<Arc<LegalAnchor>>,
 
@@ -1899,8 +1900,8 @@ articles:
         assert!(json.contains("\"result\":42"));
     }
 
-    /// Steps in one article share their anchor, and each step still writes
-    /// it out in full: the JSON does not change for the sharing.
+    /// Steps given the same anchor hold one copy of it, and each step still
+    /// writes it out in full: the JSON does not change for the sharing.
     #[test]
     fn a_shared_anchor_is_written_out_in_every_step() {
         let anchor = Arc::new(LegalAnchor {
@@ -1915,6 +1916,8 @@ articles:
         builder.set_anchor(Arc::clone(&anchor));
         builder.pop();
         let root = builder.build().unwrap();
+        let shared = |node: &PathNode| Arc::clone(node.anchor.as_ref().unwrap());
+        assert!(Arc::ptr_eq(&shared(&root), &shared(&root.children[0])));
         let json = serde_json::to_value(&root).unwrap();
         let expected = serde_json::json!({"law_id": "voorbeeldwet", "article": "2"});
         assert_eq!(json["anchor"], expected);

@@ -300,8 +300,8 @@ impl<'l> RuleContext<'l> {
     }
 
     /// The provision whose rules this context executes (RFC-039).
-    pub fn set_anchor(&mut self, anchor: LegalAnchor) {
-        self.anchor = Some(Arc::new(anchor));
+    pub fn set_anchor(&mut self, anchor: impl Into<Arc<LegalAnchor>>) {
+        self.anchor = Some(anchor.into());
     }
 
     /// Push a new node onto the trace stack. No-op if trace is None.
