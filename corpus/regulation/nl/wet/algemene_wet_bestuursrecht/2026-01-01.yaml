@@ -1501,6 +1501,8 @@ articles:
       #
       # Eigen keuze: de hook vuurt op de beschikking, zoals artikel 3:46. Het
       # artikel gaat over elk besluit; een ander besluit is niet gemodelleerd.
+      # De vermelding bij de mededeling van het besluit (lid 1) is ook niet
+      # gemodelleerd: de hook vuurt alleen bij de bekendmaking.
       # De hook vuurt bij de bekendmaking (stage `BEKENDMAKING`), want daar
       # spreekt het artikel van.
       hooks:
@@ -5792,9 +5794,9 @@ articles:
           # tegen een besluit dat in bezwaar is genomen: daartegen staat
           # beroep open (artikel 7:1, eerste lid, onder a, de input
           # `bezwaar_gaat_voor`). Dat is de beslissing op het bezwaar,
-          # inclusief het nieuwe besluit dat zij in de plaats van een herroepen besluit nam:
-          # dat hoort bij de beslissing en is geen eigen besluit in de
-          # kroniek. Een besluitwaarde uit de kroniek noemt in taken_on het
+          # inclusief het nieuwe besluit dat zij in de plaats van een
+          # herroepen besluit nam: dat hoort bij de beslissing en is geen
+          # eigen besluit in de kroniek. Een besluitwaarde uit de kroniek noemt in taken_on het
           # artikel van de indiening waarop het besluit is genomen (RFC-045
           # §7). De overige vereisten (artikelen 1:2, 6:5 met 6:6) en artikel
           # 6:11 nog niet.

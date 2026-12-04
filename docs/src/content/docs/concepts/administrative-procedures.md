@@ -49,18 +49,20 @@ A procedure has stages ([RFC-008](/rfcs/rfc-008)). When the engine runs an artic
 |---|---|
 | AANVRAAG, BEZWAAR, BEROEP | The hooks on that kind of submission: Awb 4:2 and 4:13 on an application, 6:5 and 6:9 on an objection and an appeal, and 7:10 on an objection. The decision computes no output yet |
 | BESLUIT | The decision, with Awb 3:46 and 6:7 |
-| BEKENDMAKING | The decision is made known and the objection period starts: 3:45, 3:47 and 10:10 say what the announcement states, and on a decision on an objection 6:23 and 7:12 too |
+| BEKENDMAKING | The decision is made known and the period for objection or appeal starts: 3:45, 3:47 and 10:10 say what the announcement states, and on a decision on an objection 6:23 and 7:12 too |
 | UITSPRAAK, TOEZENDING | In the procedure `beroep`: the judgment on an appeal, and sending a copy of it to the parties (Awb 8:79) |
 
 Without a procedure, as in a scenario or the editor, every hook fires at once.
 
 ### What the announcement states
 
-Every output of a hook at stage `BEKENDMAKING` is something the announcement of a *beschikking* states. Awb 3:45 gives the remedy that is open (`rechtsmiddel`), by whom (`rechtsmiddel_door`), with which body (`rechtsmiddel_bij`), and the last day of the period (`termijn_einddatum`). It fetches that day from 6:8 with `source`, so 6:8 is no hook. The hook reads the decision it fires on and asks Awb 7:1 whether objection comes first. If it does not, the remedy, by whom and with which body are `null`: whether appeal is open follows from 8:1 with the exceptions of 8:4 and 8:5, and those are not modeled. 3:47 gives the article the decision was taken on (`wettelijk_voorschrift`). 10:10 gives on whose behalf a decision under mandate is taken (`namens_bestuursorgaan`), an open term a mandate decision fills.
+Every output of a hook at stage `BEKENDMAKING` is something the announcement of a *beschikking* states. Awb 3:45 gives the remedy that is open (`rechtsmiddel`), by whom (`rechtsmiddel_door`), with which body (`rechtsmiddel_bij`), and the last day of the period (`termijn_einddatum`), which it takes from 6:8 with `source`. The hook reads the decision it fires on and asks Awb 7:1 whether objection comes first. If it does not, the remedy, by whom and with which body are `null`. Whether appeal is open follows from 8:1 with the exceptions in 8:4 and 8:5, which are not modeled.
 
-On a decision on an objection (`basis: algemene_wet_bestuursrecht#7:11`), 7:12 adds the ground for not hearing the objector (7:3), and 6:23 gives the last day of the period for appeal under the same names as 3:45. Like 3:45 on that decision, 6:23 states no appeal. The two hooks give the same values, so they agree.
+3:47 gives the article the decision was taken on (`wettelijk_voorschrift`). 10:10 gives on whose behalf a decision under mandate is taken (`namens_bestuursorgaan`), an open term a mandate decision fills.
 
-The decision a hook reads comes with the article of the submission it was taken on only when the caller passes it (`Call::taken_on`, see [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution)). A cell does not pass it yet, so in a cell `rechtsmiddel` and `wettelijk_voorschrift` stay `null`.
+On a decision on an objection (`basis: algemene_wet_bestuursrecht#7:11`), 7:12 adds the ground for not hearing the objector (7:3), and 6:23 gives the last day of the period for appeal under the same names as 3:45. Like 3:45 on that decision, 6:23 states no appeal. Both hooks give the same values under the same names; if they ever differed, the run would fail, because neither has priority.
+
+A hook gets the decision it fires on only when the caller says which submission it was taken on (`Call::taken_on`, see [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution)). A cell does not say so yet, so in a cell the hook reads no decision and `rechtsmiddel` and `wettelijk_voorschrift` stay `null`.
 
 ## What the decision needs
 
