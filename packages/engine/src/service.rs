@@ -176,6 +176,9 @@ struct ResolutionContext<'a> {
     /// The chronicle a reduction in this execution is applied to: that of
     /// the cell that runs it (RFC-048).
     chronicle: Option<&'a dyn Chronicle>,
+    /// [`Call::taken_on`]: the article of the submission the decision of this
+    /// execution is taken on.
+    taken_on: Option<String>,
     /// The answers each binding took, in the order the engine asked them
     /// ([`Bound`]): how an open term the binding fills came to its value
     /// ([`FilledBy::Answer`]).
@@ -325,6 +328,7 @@ impl<'a> ResolutionContext<'a> {
             decides_for: None,
             sphere: Vec::new(),
             chronicle: None,
+            taken_on: None,
             bound: Vec::new(),
             hook_host: None,
         })
@@ -337,6 +341,7 @@ impl<'a> ResolutionContext<'a> {
         self.decides_for = call.decides_for;
         self.sphere = call.sphere;
         self.chronicle = call.chronicle;
+        self.taken_on = call.taken_on;
     }
 
     /// The caller's findings (RFC-045 §5) that apply to `article` of `law`: one
@@ -862,6 +867,49 @@ fn required_parameter_for_nobody(
             }
             _ => None,
         })
+}
+
+/// The decision `article` of `law` takes in this execution, as a decision
+/// value for a hook that reads the decision it fires on: its
+/// article (`basis`), the article of the submission it is taken on
+/// (`taken_on`, from the caller, [`Call::taken_on`]), and the values of the
+/// parameters the article declares as its `fields`. `findings` and `outputs`
+/// are empty: a hook fires within the execution that settles them, and reads
+/// an output through the article that gives it. `None` when the caller did
+/// not say on which submission the decision is taken: a decision value
+/// without `taken_on` is none. `None` too for an article run below the top
+/// (a cross-law call, or a decision value read through its article): the
+/// caller's `taken_on` belongs to the decision of the call, and paired with
+/// another article it would name a decision nobody took.
+fn host_decision_value(
+    law: &ArticleBasedLaw,
+    article: &Article,
+    parameters: &BTreeMap<String, Value>,
+    res_ctx: &ResolutionContext<'_>,
+) -> Option<Value> {
+    if res_ctx.depth != 0 {
+        return None;
+    }
+    let taken_on = res_ctx.taken_on.as_ref()?;
+    Some(Value::Object(BTreeMap::from([
+        (
+            "basis".to_string(),
+            Value::String(format!("{}#{}", law.id, article.number)),
+        ),
+        ("taken_on".to_string(), Value::String(taken_on.clone())),
+        (
+            "fields".to_string(),
+            Value::Object(
+                article
+                    .get_parameters()
+                    .iter()
+                    .filter_map(|p| Some((p.name.clone(), parameters.get(&p.name)?.clone())))
+                    .collect(),
+            ),
+        ),
+        ("findings".to_string(), Value::Object(BTreeMap::new())),
+        ("outputs".to_string(), Value::Object(BTreeMap::new())),
+    ])))
 }
 
 /// The keys of a decision value (schema v0.8.4, RFC-045 §6).
@@ -3879,8 +3927,10 @@ impl LawExecutionService {
     /// Fire hooks that match the given article's `produces` annotation.
     ///
     /// For each matching hook, executes the hook article and merges its outputs.
-    /// When multiple hooks produce the same output, conflicts are resolved via
-    /// `compare_law_priority` (lex superior / lex posterior).
+    /// The hooks fire highest priority first (lex superior, then lex
+    /// posterior), so the first value an output gets is the winner's. Another
+    /// hook that gives the same value agrees; a different value from a hook
+    /// of equal priority is an error from `compare_law_priority`.
     ///
     /// # Arguments
     /// * `hook_point` - Whether to fire pre_actions or post_actions hooks
@@ -3943,24 +3993,52 @@ impl LawExecutionService {
             parameters: parameters.clone(),
         });
 
+        // Fire the hooks highest priority first (lex superior, then lex
+        // posterior), so the first value a name gets is the winner's, and the
+        // trace and provenance name the law that wins. Every hook still runs:
+        // its other outputs, a voided output and an error stay visible.
+        let mut firing = Vec::with_capacity(hooks.len());
         for hook in hooks {
+            match hook {
+                Ok(hook) => firing.push(hook),
+                Err(not_in_force) => res_ctx.note_not_in_force(not_in_force),
+            }
+        }
+        firing.sort_by_key(|hook| priority::priority_key(hook.law));
+        // The decision the hooks on a decision read, built when the first
+        // one asks for it.
+        let mut host_decision = None;
+
+        for hook in firing {
             let FireableHook {
                 entry: hook_entry,
                 law: hook_law,
                 article: hook_article,
-            } = match hook {
-                Ok(hook) => hook,
-                Err(not_in_force) => {
-                    res_ctx.note_not_in_force(not_in_force);
-                    continue;
-                }
-            };
+            } = hook;
             let hook_law_id = &hook_entry.law_id;
             let hook_article_number = &hook_entry.article_number;
             let hook_key = hook_key(&hook_entry.law_id, &hook_entry.article_number);
 
             // Filter parameters: only pass parameters declared by the hook article (least privilege)
-            let hook_params = Self::filter_parameters_for_article(hook_article, parameters);
+            let mut hook_params = Self::filter_parameters_for_article(hook_article, parameters);
+            // A parameter of type `decision` that the host does not hand the
+            // hook by name is the decision the hook fires on, or null when
+            // the caller did not say on which submission it is taken: no
+            // decision, rather than one not passed. Only a hook filed under
+            // a decision gets it; one on a submission fires on no decision.
+            if hook_entry.filter().legal_character.is_some() {
+                for p in hook_article.get_parameters() {
+                    if p.param_type == crate::types::ParameterType::Decision
+                        && !parameters.contains_key(&p.name)
+                    {
+                        let decision = host_decision.get_or_insert_with(|| {
+                            host_decision_value(law, article, parameters, res_ctx)
+                                .unwrap_or(Value::Null)
+                        });
+                        hook_params.insert(p.name.clone(), decision.clone());
+                    }
+                }
+            }
 
             // Trace the hook execution (guard auto-pops on all exit paths)
             let _guard = res_ctx.trace_guard(
@@ -4002,15 +4080,15 @@ impl LawExecutionService {
             // says the output does not arise, and nothing downstream can say
             // why.
             //
-            // Before the loop over the values, which overwrites this entry with
-            // `Reactive` (or the `Override` a lex specialis left) for every name
-            // that does arrive with one. That order
-            // is what keeps a produced output's provenance correct, so asking
-            // here whether the name is absent would decide nothing — and a
-            // condition that cannot change an outcome reads as a guard while
-            // being none.
+            // A name a higher hook already gave a value keeps that hook's
+            // provenance: the hooks fire highest priority first, and a void of
+            // a lower one must not mark the winner's value as voided. A void
+            // takes no part in priority otherwise: a lower hook that gives
+            // the name a value later replaces this entry in the loop below.
             for (name, prov) in &result.output_provenance {
-                if matches!(prov, OutputProvenance::Voided { .. }) {
+                if matches!(prov, OutputProvenance::Voided { .. })
+                    && !output_sources.contains_key(name)
+                {
                     hook_provenance.insert(name.clone(), prov.clone());
                 }
             }
@@ -4029,17 +4107,20 @@ impl LawExecutionService {
                     },
                 };
                 if let Some(existing_law) = output_sources.get(&name) {
-                    // Conflict: two hooks produce same output.
-                    // Resolve via lex superior / lex posterior.
-                    match priority::compare_law_priority(hook_law, existing_law)? {
-                        std::cmp::Ordering::Greater => {
-                            hook_outputs.insert(name.clone(), value);
-                            hook_provenance.insert(name.clone(), prov);
-                            output_sources.insert(name, hook_law);
-                        }
-                        std::cmp::Ordering::Less | std::cmp::Ordering::Equal => {
-                            // existing wins or unreachable (Equal → Err above)
-                        }
+                    // The hooks fire highest priority first, so the value
+                    // already there is the winner's. Two hooks that give the
+                    // same value under one name agree, whatever their
+                    // priority: two provisions that both require one notice
+                    // on a decision need no winner. A different value from a
+                    // hook of equal priority has no winner:
+                    // `compare_law_priority` reports that tie as an error.
+                    if hook_outputs.get(&name) != Some(&value) {
+                        let order = priority::compare_law_priority(existing_law, hook_law)?;
+                        debug_assert_ne!(
+                            order,
+                            std::cmp::Ordering::Less,
+                            "priority_key and compare_law_priority disagree"
+                        );
                     }
                 } else {
                     output_sources.insert(name.clone(), hook_law);
@@ -12462,6 +12543,105 @@ articles:
         }
     }
 
+    /// A hook with a parameter of type `decision` that the host does not
+    /// hand it gets the decision it fires on: the deciding article
+    /// as `basis`, the article of the submission the caller says it is taken
+    /// on as `taken_on`, and the host's parameters as `fields`. Without
+    /// `taken_on` from the caller it gets none.
+    #[test]
+    fn a_hook_reads_the_decision_it_fires_on() {
+        let deciding = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: hook_decision_deciding_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        parameters: [{name: aantal, type: number}]
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let hook = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: hook_decision_hook_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Bij een besluit op een herziening wordt dat vermeld.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {legal_character: BESCHIKKING}
+      execution:
+        parameters:
+          - {name: besluit, type: decision, required: false, nullable: true}
+        output:
+          - {name: op_herziening, type: boolean, nullable: true}
+          - {name: grondslag, type: string, nullable: true}
+          - {name: aantal_in_besluit, type: number, nullable: true}
+        actions:
+          - output: op_herziening
+            value: {operation: EQUALS, subject: $besluit.taken_on, value: 'hook_decision_deciding_law#9'}
+          - {output: grondslag, value: $besluit.basis}
+          - {output: aantal_in_besluit, value: $besluit.fields.aantal}
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        service.load_law(hook).unwrap();
+        let params = BTreeMap::from([("aantal".to_string(), Value::Int(3))]);
+        let call = Call {
+            taken_on: Some("hook_decision_deciding_law#9".into()),
+            ..Call::default()
+        };
+        let with = service
+            .evaluate_law_with_trace_in(
+                "hook_decision_deciding_law",
+                &["toegekend"],
+                params.clone(),
+                call,
+                "2025-06-01",
+            )
+            .unwrap();
+        assert_eq!(
+            with.outputs.get("op_herziening"),
+            Some(&Value::Bool(true)),
+            "{:?}",
+            with.outputs
+        );
+        assert_eq!(
+            with.outputs.get("grondslag"),
+            Some(&Value::String("hook_decision_deciding_law#1".into()))
+        );
+        assert_eq!(with.outputs.get("aantal_in_besluit"), Some(&Value::Int(3)));
+        let without = service
+            .evaluate_law(
+                "hook_decision_deciding_law",
+                &["toegekend"],
+                params,
+                "2025-06-01",
+            )
+            .unwrap();
+        // Without `taken_on` the hook fires with no decision: what it reads
+        // of it is null, and a comparison with it does not hold.
+        for name in ["grondslag", "aantal_in_besluit"] {
+            assert_eq!(
+                without.outputs.get(name),
+                Some(&Value::Null),
+                "{name}: {:?}",
+                without.outputs
+            );
+        }
+        assert_eq!(
+            without.outputs.get("op_herziening"),
+            Some(&Value::Bool(false))
+        );
+    }
+
     /// A hook that a later version of its regelwerk no longer declares, or
     /// declares on something else, still fires on a date its own version is
     /// in force on, and not after.
@@ -12594,6 +12774,313 @@ articles:
         assert_eq!(
             on("2026-06-01").outputs.get("vermeld"),
             Some(&Value::Bool(true))
+        );
+    }
+
+    /// The caller's `taken_on` belongs to the decision of the call: an
+    /// article run below the top, such as one a cross-law call reaches, gets
+    /// no decision value from it.
+    #[test]
+    fn a_decision_below_the_top_is_not_paired_with_the_callers_submission() {
+        let deciding = r#"
+$id: nested_decision_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        parameters: [{name: aantal, type: number}]
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        let law = service.resolver().get_law("nested_decision_law").unwrap();
+        let article = law.find_article_by_number("1").unwrap();
+        let params = BTreeMap::from([("aantal".to_string(), Value::Int(3))]);
+        let mut ctx = ResolutionContext::new("2025-06-01").unwrap();
+        ctx.taken_on = Some("nested_decision_law#9".into());
+        assert!(host_decision_value(law, article, &params, &ctx).is_some());
+        ctx.enter("outer".into());
+        assert_eq!(host_decision_value(law, article, &params, &ctx), None);
+    }
+
+    /// A hook on a submission does not get the decision of the article: only
+    /// a hook on a decision reads the decision it fires on, also when the
+    /// hook article declares a hook on a decision as well. Its parameter of
+    /// type `decision` stays a value not passed, which a nullable output
+    /// leaves unknown rather than null.
+    #[test]
+    fn a_hook_on_a_submission_gets_no_decision() {
+        let law = r#"
+$id: hook_submission_decision_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: De aanvraag.
+    machine_readable:
+      execution:
+        produces:
+          submission: {kind: AANVRAAG}
+        output: [{name: ontvangen, type: boolean}]
+        actions: [{output: ontvangen, value: true}]
+  - number: '2'
+    text: Een eis bij de aanvraag.
+    machine_readable:
+      hooks:
+        - {hook_point: post_actions, applies_to: {submission: AANVRAAG}}
+        - {hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}
+      execution:
+        parameters: [{name: besluit, type: decision, required: false}]
+        output: [{name: grondslag, type: string, nullable: true}]
+        actions: [{output: grondslag, value: $besluit.basis}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(law).unwrap();
+        let call = Call {
+            taken_on: Some("hook_submission_decision_law#1".into()),
+            ..Call::default()
+        };
+        let result = service
+            .evaluate_law_with_trace_in(
+                "hook_submission_decision_law",
+                &["ontvangen"],
+                BTreeMap::new(),
+                call,
+                "2025-06-01",
+            )
+            .unwrap();
+        // The hook fired, and what it read of the decision is unknown: the
+        // hook on the decision this article also declares does not make
+        // the submission a decision.
+        assert!(
+            matches!(result.outputs.get("grondslag"), Some(Value::Unknown(_))),
+            "{:?}",
+            result.outputs
+        );
+    }
+
+    /// Two hooks of one regelwerk that give the same output agree when the
+    /// values are equal; with different values the priority rule still has
+    /// no winner and the execution fails.
+    #[test]
+    fn two_hooks_giving_one_output_agree_on_an_equal_value() {
+        let law = |second: &str| {
+            format!(
+                r#"
+$id: hook_same_output_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {{legal_character: BESCHIKKING}}
+        output: [{{name: toegekend, type: boolean}}]
+        actions: [{{output: toegekend, value: true}}]
+  - number: '2'
+    text: Eerste eis.
+    machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {{legal_character: BESCHIKKING}}}}]
+      execution:
+        output: [{{name: vermelden, type: string}}]
+        actions: [{{output: vermelden, value: BEROEP}}]
+  - number: '3'
+    text: Tweede eis.
+    machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {{legal_character: BESCHIKKING}}}}]
+      execution:
+        output: [{{name: vermelden, type: string}}]
+        actions: [{{output: vermelden, value: {second}}}]
+"#
+            )
+        };
+        let run = |second: &str| {
+            let mut service = LawExecutionService::new();
+            service.load_law(&law(second)).unwrap();
+            service.evaluate_law(
+                "hook_same_output_law",
+                &["toegekend"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+        };
+        let agreed = run("BEROEP").unwrap();
+        assert_eq!(
+            agreed.outputs.get("vermelden"),
+            Some(&Value::String("BEROEP".into()))
+        );
+        let conflict = run("BEZWAAR").unwrap_err().to_string();
+        assert!(conflict.contains("Ambiguous priority"), "{conflict}");
+    }
+
+    /// Two hooks of different ruleworks that give one output the same value
+    /// agree, and the value is the one of the higher rulework: its provenance
+    /// names it, whichever hook the index offers first.
+    #[test]
+    fn two_hooks_agreeing_on_an_output_credit_the_higher_rulework() {
+        let deciding = r#"
+$id: hook_rank_deciding_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let hook_law = |id: &str, layer: &str| {
+            format!(
+                r#"
+$id: {id}
+regulatory_layer: {layer}
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Een eis.
+    machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {{legal_character: BESCHIKKING}}}}]
+      execution:
+        output: [{{name: vermelden, type: string}}]
+        actions: [{{output: vermelden, value: BEROEP}}]
+"#
+            )
+        };
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        // The lower rulework is loaded, and so offered, first.
+        service
+            .load_law(&hook_law("hook_rank_amvb", "AMVB"))
+            .unwrap();
+        service.load_law(&hook_law("hook_rank_wet", "WET")).unwrap();
+        let result = service
+            .evaluate_law(
+                "hook_rank_deciding_law",
+                &["toegekend"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+            .unwrap();
+        assert_eq!(
+            result.outputs.get("vermelden"),
+            Some(&Value::String("BEROEP".into()))
+        );
+        match result.output_provenance.get("vermelden") {
+            Some(OutputProvenance::Reactive { law_id, .. }) => assert_eq!(law_id, "hook_rank_wet"),
+            other => panic!("expected the provenance of the higher rulework, got {other:?}"),
+        }
+    }
+
+    /// A rulework with a hook on a BESCHIKKING that gives `vermelden` the
+    /// value `value`, and when `voided` an article that voids it again.
+    fn ranked_hook_law(id: &str, layer: &str, value: &str, voided: bool) -> String {
+        let mut law = format!(
+            r#"
+$id: {id}
+regulatory_layer: {layer}
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Een eis.
+    machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {{legal_character: BESCHIKKING}}}}]
+      execution:
+        output: [{{name: vermelden, type: string}}]
+        actions: [{{output: vermelden, value: {value}}}]
+"#
+        );
+        if voided {
+            law.push_str(&format!(
+                r#"  - number: '2'
+    text: In afwijking van artikel 1 wordt niets vermeld.
+    machine_readable:
+      overrides:
+        - law: {id}
+          article: '1'
+          output: vermelden
+          voids: true
+          legal_text_excerpt: wordt niets vermeld
+"#
+            ));
+        }
+        law
+    }
+
+    /// The value and provenance of `vermelden` when the decision of
+    /// `hook_rank_deciding_law` is taken with `laws` loaded in this order.
+    fn ranked_hooks(laws: &[String]) -> (Option<Value>, Option<OutputProvenance>) {
+        let deciding = r#"
+$id: hook_rank_deciding_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        for law in laws {
+            service.load_law(law).unwrap();
+        }
+        let result = service
+            .evaluate_law(
+                "hook_rank_deciding_law",
+                &["toegekend"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+            .unwrap();
+        (
+            result.outputs.get("vermelden").cloned(),
+            result.output_provenance.get("vermelden").cloned(),
+        )
+    }
+
+    /// With different values the higher rulework wins, also when the index
+    /// offers the lower one first.
+    #[test]
+    fn the_higher_rulework_wins_a_hook_output_whichever_fires_first_in_the_index() {
+        let (value, prov) = ranked_hooks(&[
+            ranked_hook_law("hook_rank_amvb", "AMVB", "BEZWAAR", false),
+            ranked_hook_law("hook_rank_wet", "WET", "BEROEP", false),
+        ]);
+        assert_eq!(value, Some(Value::String("BEROEP".into())));
+        assert!(
+            matches!(&prov, Some(OutputProvenance::Reactive { law_id, .. }) if law_id == "hook_rank_wet"),
+            "{prov:?}"
+        );
+    }
+
+    /// A lower rulework that voids the output does not mark the value of the
+    /// higher one as voided.
+    #[test]
+    fn a_lower_hook_voiding_an_output_leaves_the_winners_provenance() {
+        let (value, prov) = ranked_hooks(&[
+            ranked_hook_law("hook_rank_amvb", "AMVB", "BEZWAAR", true),
+            ranked_hook_law("hook_rank_wet", "WET", "BEROEP", false),
+        ]);
+        assert_eq!(value, Some(Value::String("BEROEP".into())));
+        assert!(
+            matches!(&prov, Some(OutputProvenance::Reactive { law_id, .. }) if law_id == "hook_rank_wet"),
+            "{prov:?}"
         );
     }
 

@@ -528,6 +528,7 @@ impl<'c> Reader<'c> {
         // The reduction reads the cell's chronicle, and so does every
         // reduction it calls ([`ChronicleSource`]).
         let call = Call {
+            taken_on: None,
             findings: BTreeMap::new(),
             answerer: Some(self),
             decides_for: None,
@@ -1111,6 +1112,7 @@ articles:
         reader: &Reader<'_>,
     ) -> regelrecht_engine::Result<ArticleResult> {
         let call = regelrecht_engine::Call {
+            taken_on: None,
             findings: BTreeMap::new(),
             answerer: Some(reader),
             decides_for: None,
@@ -1309,6 +1311,7 @@ articles:
         );
         // Also when the execution that asks does not trace.
         let call = regelrecht_engine::Call {
+            taken_on: None,
             findings: BTreeMap::new(),
             answerer: Some(&reader),
             decides_for: None,
@@ -1428,6 +1431,7 @@ articles:
         let reader = Reader::new(ACTOR, authority(), &none, reductions(), decisions(), None);
         let findings = [("al_verleend_volgens_hoofd".to_string(), Value::Bool(false))].into();
         let call = regelrecht_engine::Call {
+            taken_on: None,
             findings,
             answerer: Some(&reader),
             decides_for: None,
