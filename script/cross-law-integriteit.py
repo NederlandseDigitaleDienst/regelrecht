@@ -45,13 +45,31 @@ Usage:  python3 cross-law-integriteit.py [corpus_root ...] [--peildatum YYYY-MM-
         such as the regulation and the cells (the reductions) of the corpus
         of the chronolexografie PoC.
 """
-import sys, glob, datetime
+import sys, glob, datetime, re
 
 try:
     import yaml
 except ImportError:
     sys.stderr.write("cross-law-integriteit.py requires pyyaml (pip install pyyaml)\n")
     sys.exit(2)
+
+
+class _Loader(yaml.SafeLoader):
+    """YAML as the engine reads it (1.2): `3:41` is the string of an article
+    number, not the sexagesimal integer 221 that YAML 1.1 makes of it. The
+    harvester writes such numbers unquoted."""
+
+
+def _without_sexagesimal(tag, regexp):
+    if tag in ('tag:yaml.org,2002:int', 'tag:yaml.org,2002:float'):
+        return tag, re.compile('(?!.*:)' + regexp.pattern, regexp.flags)
+    return tag, regexp
+
+
+_Loader.yaml_implicit_resolvers = {
+    first: [_without_sexagesimal(tag, regexp) for tag, regexp in resolvers]
+    for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
 
 args = [a for a in sys.argv[1:]]
 peildatum = datetime.date.today().isoformat()
@@ -72,7 +90,7 @@ def _valid_from(doc):
 toestanden = {}
 for path in (p for root in roots for p in glob.glob(f'{root}/**/*.yaml', recursive=True)):
     try:
-        doc = yaml.safe_load(open(path))
+        doc = yaml.load(open(path), Loader=_Loader)
     except Exception:
         continue
     if isinstance(doc, dict) and '$id' in doc:
