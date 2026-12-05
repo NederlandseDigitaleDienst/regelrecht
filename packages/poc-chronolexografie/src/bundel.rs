@@ -175,8 +175,7 @@ pub struct BronStand {
 /// a source with the id of a case before it is set aside, with a message.
 ///
 /// An empty bundle holds no cases of its own: a page that plays only the
-/// cases of its sources, such as the citizen's app with the source of a
-/// RegelHet (`frontend-regelhet`), gives `{}`.
+/// cases of its sources gives `{}`.
 ///
 /// # Errors
 ///
@@ -223,8 +222,7 @@ pub fn met_bronnen(
 }
 
 /// The cases of `bron`, each on the source under `bron/<name>` alone. A case
-/// that does not load is in `stand.fouten`. The RegelHet component loads
-/// its one case with this too (`packages/regelhet/src/case.rs`).
+/// that does not load is in `stand.fouten`.
 ///
 /// # Errors
 ///

@@ -2556,8 +2556,7 @@ pub(crate) fn leg_vast(
 /// case for one cell takes over what the server of another cell sends it
 /// over a link, and what the fact sends a cell arrives as for any fact
 /// ([`afleveren`]). Unlike [`vastleggen`] this does not ask whether a form
-/// offers the cell the fact, nor whether the state of a grant allows it: the
-/// cell's own system decided that, and this chronicle follows it. The fact
+/// offers the cell the fact,: the cell's own system decided that, and this chronicle follows it. The fact
 /// and its receipts land together or not at all.
 ///
 /// # Errors

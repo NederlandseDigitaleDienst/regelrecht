@@ -212,10 +212,9 @@
 //! the decider adds, and the outcomes on which the decider must add something
 //! (`required_on`), such as a refusal ([`Motivering`]).
 //!
-//! A message to the citizen is no element of the UI spec: the message spec
-//! beside it says which message follows from which record
-//! ([`crate::berichten`]). An element with `letter`, the form of before, is
-//! refused, so a letter element does not stand unread.
+//! A message to the citizen is no element of the UI spec. An element with
+//! `letter`, the form of before, is refused, so a letter element does not
+//! stand unread.
 //!
 //! An element may also show a table: `table: {rows: {field: <name>}}` (an
 //! array of records the submission holds), `{outcome: <name>}` (an array its
@@ -304,7 +303,7 @@ pub struct Wetlink {
 }
 
 /// A side of the process that shows a link of [`Wetlink`], as the server
-/// names its surfaces (`REGELHET_SURFACE`).
+/// names its surfaces: the back office or the citizen's side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Oppervlak {
@@ -328,8 +327,7 @@ struct Element {
     fields: Vec<Field>,
     /// The key of the older form; present here, it is a mix-up.
     prefill: Option<IgnoredAny>,
-    /// The letter element of before ([`crate::berichten`] took its place);
-    /// present here, it is refused.
+    /// The letter element of before; present here, it is refused.
     letter: Option<IgnoredAny>,
     /// Set on an element that shows a table of records ([`Tabel`]).
     table: Option<TableOf>,
@@ -1669,8 +1667,8 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         .find(|(_, e)| e.letter.is_some())
     {
         return Err(format!(
-            "the UI spec: {} shows a record as a letter; a message is a kind of message \
-             in the message spec beside the UI spec (`berichten`), not an element",
+            "the UI spec: {} shows a record as a letter; a message to the citizen is no \
+             element of the UI spec",
             element_name(e.id.as_ref(), i)
         ));
     }
@@ -2422,7 +2420,7 @@ fn koppelingen(naam: &str, kolommen: &[TableColumn], uit_feit: bool) -> Result<(
 /// array the submission holds there) with those facts as the provenance of a
 /// row, matched on the keys a row and a record share; and per fact the
 /// element names itself, a table of the records of that fact that belong to
-/// the submission (see `table.rs` of RegelHet).
+/// the submission.
 fn afgeleid(element: &Element, i: usize) -> Vec<Tabel> {
     let id = element_name(element.id.as_ref(), i);
     let basis = |naam: String, part: Option<&str>| Tabel {
@@ -5295,7 +5293,7 @@ elements:
         let e =
             lees("elements: [{id: B, letter: {of: decision}, parts: [{id: x, place: dictum}]}]")
                 .unwrap_err();
-        assert!(e.contains("in the message spec"), "{e}");
+        assert!(e.contains("no element of the UI spec"), "{e}");
     }
 
     #[test]

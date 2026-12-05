@@ -5,8 +5,8 @@
 //! records carry themselves, and nothing else: the record a record refers to
 //! (`refers_to`), the record it was taken after (`after`), the decision of
 //! another cell it received (`received`), and for a recorded fact a field
-//! whose value is the id of a record, such as the application a request to
-//! another party was made for. A field of a submission or a decision is no
+//! whose value is the id of a record, such as the application a fact
+//! was recorded for. A field of a submission or a decision is no
 //! link: a citizen types its value, and could type any id. A record that
 //! names the record it hangs under by nothing in itself, the caller pairs
 //! with that record and passes as `onder`. No kind, fact or article of a

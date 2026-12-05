@@ -131,7 +131,7 @@ fn zelfde(a: Option<&Value>, b: Option<&Value>) -> bool {
 /// (`single_open`) and `artikel` is the case's own: the first record under
 /// that article, in any cell, that holds the same applicant in `aanvrager`
 /// (the field that identifies who applies) and the same values in the
-/// fields of `per`, and that waits for a decision ([`stand::Antwoord::wacht`]: not
+/// fields of `per`, and that waits for a decision ([`crate::stand::Antwoord::wacht`]: not
 /// decided on yet, or decided on by a decision that was revoked with a new
 /// one to follow). One that is decided on stands in the way only where the
 /// UI spec says so (`after_decision: refuse`). `None` when nothing does.

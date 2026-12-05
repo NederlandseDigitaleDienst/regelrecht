@@ -1,7 +1,7 @@
 //! What a chronicle says about the process, read from its records and the
 //! law alone: which record is a submission, a decision or a recorded fact
 //! ([`Rol`]), which records a later one revoked, and per submission what
-//! answers it now ([`Antwoord`]). The RegelHet and its screens take
+//! answers it now ([`Antwoord`]). The screens of the poc take
 //! this from here rather than guess it from the kind of a record.
 //!
 //! A record is revoked as the law says it is: a decision or a fact whose
@@ -117,13 +117,8 @@ pub struct Stand {
     /// Per revoked record, by id: the condition under which the effect that
     /// revoked it held (its `when`, such as `bestreden_besluit_herroepen` or
     /// `rechtsgevolgen_vernietigd`), where the law gives one. A screen names
-    /// the revocation by it, in the words of its text layer.
+    /// the revocation by it.
     pub herroepen_wegens: BTreeMap<String, String>,
-    /// Per revoked record, by id: the word the text layer of the source
-    /// gives its condition (`herroeping` in `berichtteksten.yaml`), such as
-    /// "Vernietigd" ([`Stand::met_woorden`]). Empty without a text layer.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub herroepen_woord: BTreeMap<String, String>,
     /// Per submission, by id: what answers it now.
     pub antwoorden: BTreeMap<String, Antwoord>,
 }
@@ -162,13 +157,6 @@ impl Stand {
                     zichtbaar(id) && self.herroepen.get(id).is_some_and(|door| zichtbaar(door))
                 })
                 .collect(),
-            herroepen_woord: self
-                .herroepen_woord
-                .into_iter()
-                .filter(|(id, _)| {
-                    zichtbaar(id) && self.herroepen.get(id).is_some_and(|door| zichtbaar(door))
-                })
-                .collect(),
             herroepen: self
                 .herroepen
                 .into_iter()
@@ -188,20 +176,7 @@ impl Stand {
         self.rollen.extend(ander.rollen);
         self.herroepen.extend(ander.herroepen);
         self.herroepen_wegens.extend(ander.herroepen_wegens);
-        self.herroepen_woord.extend(ander.herroepen_woord);
         self.antwoorden.extend(ander.antwoorden);
-    }
-
-    /// This standing with per revoked record the word `woorden` gives the
-    /// condition it was revoked under ([`Stand::herroepen_woord`]).
-    #[must_use]
-    pub fn met_woorden(mut self, woorden: &BTreeMap<String, String>) -> Self {
-        self.herroepen_woord = self
-            .herroepen_wegens
-            .iter()
-            .filter_map(|(id, when)| Some((id.clone(), woorden.get(when)?.clone())))
-            .collect();
-        self
     }
 
     /// Whether the record `id` is of the role `rol`.
@@ -342,6 +317,10 @@ fn revokes<'g>(
 /// place of the annulled decision (Awb 8:72, third paragraph, under b). The
 /// name of the output or field, and the value with the day `door` was
 /// recorded on.
+///
+/// That the first such output or field is the decision put in the place is
+/// knowledge of the procedure held here, not in the regelwerk; issue #2143
+/// moves it to `effects.revokes`.
 fn in_plaats_van(
     service: &LawExecutionService,
     door: &Gram,
@@ -451,7 +430,6 @@ pub fn stand(service: &LawExecutionService, grams: &[Gram]) -> Result<Stand> {
         rollen,
         herroepen,
         herroepen_wegens,
-        herroepen_woord: BTreeMap::new(),
         antwoorden,
     })
 }
@@ -464,6 +442,10 @@ pub fn stand(service: &LawExecutionService, grams: &[Gram]) -> Result<Stand> {
 /// withdrawal, is itself the answer: nothing waits. Only decisions refer to
 /// a submission (`kern::verwezen` refuses a fact that does), so the last
 /// decision here is the last record the cell finds on it.
+///
+/// That a revoking fact reopens the submission and a revoking decision does
+/// not is knowledge of the procedure held here, not in the regelwerk; issue
+/// #2143 moves it to `effects.revokes`.
 fn na_herroeping(
     service: &LawExecutionService,
     besluit: &Gram,
@@ -500,7 +482,6 @@ mod tests {
             ]),
             herroepen: BTreeMap::from([("b".into(), "x".into())]),
             herroepen_wegens: BTreeMap::from([("b".into(), "vernietigd".into())]),
-            herroepen_woord: BTreeMap::from([("b".into(), "Vernietigd".into())]),
             antwoorden: BTreeMap::from([
                 (
                     "a".into(),
@@ -518,7 +499,6 @@ mod tests {
         assert_eq!(gezien.rollen.keys().collect::<Vec<_>>(), ["a", "b"]);
         assert!(gezien.herroepen.is_empty());
         assert!(gezien.herroepen_wegens.is_empty());
-        assert!(gezien.herroepen_woord.is_empty());
         assert!(gezien.antwoorden.is_empty());
     }
 }
