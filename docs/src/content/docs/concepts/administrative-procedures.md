@@ -48,11 +48,17 @@ A procedure has stages ([RFC-008](/rfcs/rfc-008)). When the engine runs an artic
 | Stage | What runs |
 |---|---|
 | AANVRAAG, BEZWAAR, BEROEP | The hooks on that kind of submission: Awb 4:2 and 4:13 on an application, 6:5 and 6:9 on an objection and an appeal, and 7:10 on an objection. The decision computes no output yet |
-| BESLUIT | The decision, with Awb 3:46 and 6:7 |
-| BEKENDMAKING | The decision is made known and the period for objection or appeal starts: 3:45, 3:47 and 10:10 say what the announcement states, and on a decision on an objection 6:23 and 7:12 too |
+| BESLUIT | The decision, with Awb 3:46 and 6:7, and Awb 3:41, which gives the day the decision is made known |
+| BEKENDMAKING | The decision is made known on that day and the period for objection or appeal starts: 3:45, 3:47 and 10:10 say what the announcement states, and on a decision on an objection 6:23 and 7:12 too |
 | UITSPRAAK, TOEZENDING | In the procedure `beroep`: the judgment on an appeal, and sending a copy of it to the parties (Awb 8:79) |
 
 Without a procedure, as in a scenario or the editor, every hook fires at once.
+
+### The day a decision is made known
+
+Awb 3:41 says how a decision is made known (by sending or handing it to those concerned), not on which day. The day is an open term of 3:41, `dag_van_bekendmaking`, which a policy of the executor fills for the decisions of its own articles, each named as the `host` of the filling ([RFC-058](/rfcs/rfc-058)). The hook on 3:41 fires at stage `BESLUIT` and gives the term as `bekendmaking_datum`, the date stage `BEKENDMAKING` requires. A staged run takes the date from that output.
+
+Without a filling the term is `null`, and a null is no date. Stage `BEKENDMAKING` then still asks for `bekendmaking_datum`, and a cell does not take the decision. Which way the authority sends the decision is no term of 3:41: the first paragraph settles the manner itself and names no channel, so a policy that chooses one gives it as an output of its own. Electronic sending is allowed only within Awb 2:8.
 
 ### What the announcement states
 
@@ -62,7 +68,7 @@ Every output of a hook at stage `BEKENDMAKING` is something the announcement of 
 
 On a decision on an objection (`basis: algemene_wet_bestuursrecht#7:11`), 7:12 adds the ground for not hearing the objector (7:3), and 6:23 gives the last day of the period for appeal under the same names as 3:45. Like 3:45 on that decision, 6:23 states no appeal. Both hooks give the same values under the same names; if they ever differed, the run would fail, because neither has priority.
 
-A hook gets the decision it fires on only when the caller says which submission it was taken on (`Call::taken_on`, see [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution)). A cell does not say so yet, so in a cell the hook reads no decision and `rechtsmiddel` and `wettelijk_voorschrift` stay `null`.
+A hook gets the decision it fires on only when the caller says which submission it was taken on (`Call::taken_on`, see [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution)). The cell says so for every decision it records, so in a cell the hooks of 3:45 and 3:47 read the decision.
 
 ## What the decision needs
 
@@ -110,7 +116,7 @@ The authority judges two questions of admissibility case by case, as open terms 
 
 Only `outputs` count. A `derived` end date that shifts because the day is later does not make the objection founded.
 
-In the Awb of the chronolexography PoC, 7:11 declares the effect `revokes: bestreden_besluit` when `bestreden_besluit_herroepen` is true. A reduction that plays the chronicle then no longer counts the contested decision ([Which records count](/concepts/chronolexography#which-records-count)).
+In the Awb in `corpus/regulation`, 7:11 declares the effect `revokes: bestreden_besluit` when `bestreden_besluit_herroepen` is true. A reduction that plays the chronicle then no longer counts the contested decision ([Which records count](/concepts/chronolexography#which-records-count)).
 
 ## Appeal
 
@@ -151,11 +157,11 @@ produces:
 | A rule breached, legal effects kept | Well founded: the decision is annulled, and no new decision is needed |
 | A rule breached, and the court decides the case itself | Well founded: the decision is annulled, and the judgment holds the decision in its place. There is no order |
 
-A party records the receipt of the copy of the judgment (8:79) as a fact (`Cell::record_receipt`). In the Awb of the PoC that fact revokes the decision it refers to when the court annulled it with its legal effects (`rechtsgevolgen_vernietigd`). A judgment that keeps the legal effects revokes nothing. When the court decides the case itself, the copy holds the decision in its place (`uitspraak_in_de_plaats`) as an `object`, not a `decision`: the receiving cell reads it and does not take it anew.
+A party records the receipt of the copy of the judgment (8:79) as a fact (`Cell::record_receipt`). In the Awb in `corpus/regulation` that fact revokes the decision it refers to when the court annulled it with its legal effects (`rechtsgevolgen_vernietigd`). A judgment that keeps the legal effects revokes nothing. When the court decides the case itself, the copy holds the decision in its place (`uitspraak_in_de_plaats`) as an `object`, not a `decision`: the receiving cell reads it and does not take it anew. When the decision in place is a decision on an objection, the decision on the application is the new decision it took (7:11 lid 2): 8:72 gives that one as `in_de_plaats_gesteld_primair_besluit`, and the copy holds it as `primair_besluit_in_de_plaats`.
 
-A provisional measure of the voorzieningenrechter lapses as soon as the objection, or the appeal against the decision on it, is withdrawn (8:85 lid 2 onder b). The PoC records the withdrawal as a fact of 6:21 that refers to the objection or to the decision on it, so a reduction finds it beside the decision. Under a, where the period for appeal passes unused, the measure does not lapse yet in the PoC ([open questions](/concepts/chronolexography/open-questions)).
+A provisional measure of the voorzieningenrechter lapses as soon as the objection, or the appeal against the decision on it, is withdrawn (8:85 lid 2 onder b). Awb 6:21 describes the withdrawal as a fact that refers to the objection or to the decision on it, so a reduction finds it beside the decision. The reduction that lets the measure lapse is the PoC's; `corpus/regulation` has none. Under a, where the period for appeal passes unused, the measure does not lapse yet in the PoC ([open questions](/concepts/chronolexography/open-questions)).
 
-[RFC-053](/rfcs/rfc-053) gives the design. `packages/poc-chronolexografie/corpus/regulation/nl/wet/algemene_wet_bestuursrecht/scenarios/beroep.feature` plays these cases.
+[RFC-053](/rfcs/rfc-053) gives the design. `scenarios/beroep.feature` next to the Awb in `corpus/regulation` plays the admissibility of an appeal. `packages/poc-chronolexografie/corpus/regulation/nl/wet/algemene_wet_bestuursrecht/scenarios/beroep.feature` plays the rest of these cases on the PoC's own Awb.
 
 ## Open questions
 

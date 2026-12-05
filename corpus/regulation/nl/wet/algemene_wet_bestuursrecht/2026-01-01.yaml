@@ -18,7 +18,8 @@ name: Algemene wet bestuursrecht
 #
 # Bij de bekendmaking van een beschikking zeggen hooks wat zij vermeldt (de
 # artikelen 3:45, 3:47 en 10:10, en bij de beslissing op bezwaar 6:23 en
-# 7:12). Artikel 6:8 is geen hook: 3:45 en 6:23 halen het einde van de
+# 7:12). Artikel 3:41 geeft na het besluit de dag van bekendmaking, als
+# open begrip. Artikel 6:8 is geen hook: 3:45 en 6:23 halen het einde van de
 # termijn er met `source` op.
 
 procedure:
@@ -1370,6 +1371,57 @@ articles:
       2 Indien de bekendmaking van het besluit niet kan geschieden op de wijze als voorzien in het eerste lid, geschiedt
       zij op een andere geschikte wijze.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel341
+    machine_readable:
+      # Lid 1: de bekendmaking geschiedt door toezending of uitreiking aan de
+      # belanghebbenden. Op welke dag het bestuursorgaan het besluit toezendt
+      # of uitreikt, zegt het artikel niet: dat doet het bestuursorgaan, en
+      # het legt in zijn uitvoeringsbeleid vast wanneer. Eigen keuze: die dag
+      # is een open begrip van dit artikel (`dag_van_bekendmaking`), dat het
+      # uitvoeringsbeleid van de uitvoerder vult voor de besluiten van zijn
+      # artikelen (`implements` met `host`, RFC-058). Het is geen delegatie
+      # door de wetgever; daarom geen `delegation_type`. Zonder zo'n beleid
+      # heeft het begrip geen waarde en neemt de cel het besluit niet: de cel
+      # kiest de dag van bekendmaking niet zelf.
+      #
+      # De hook vuurt na het besluit (stage `BESLUIT`, `post_actions`), zodat
+      # de `output` `bekendmaking_datum` er is voordat de cel de stage
+      # `BEKENDMAKING` draait; die stage vraagt dezelfde datum (de procedure
+      # hierboven), en de cel neemt haar uit deze `output`. De termijn van
+      # artikel 6:8 vangt aan met ingang van de dag daarna. Lid 2 (een andere geschikte wijze) is niet
+      # gemodelleerd.
+      #
+      # Lid 1 kiest zelf de wijze: "door toezending of uitreiking". Of het
+      # bestuursorgaan op papier of via een portaal toezendt, zegt het artikel
+      # niet; daarom staat dat hier niet. Een uitvoeringsbeleid dat die weg
+      # kiest, geeft haar als eigen `output`. Elektronisch mag alleen binnen
+      # artikel 2:8.
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+      open_terms:
+        # Niet `required`: zonder beleid is de dag onbekend (`null`). Een
+        # uitvoering zonder stages, zoals een scenario van een wet die op
+        # deze hook steunt, loopt dan door. Een null is geen datum: de stage
+        # BEKENDMAKING vraagt de dag dan nog, en de cel neemt het besluit
+        # niet.
+        - id: dag_van_bekendmaking
+          type: date
+          required: false
+          description: >-
+            De dag waarop het bestuursorgaan het besluit toezendt of uitreikt
+            aan de belanghebbenden (lid 1), zoals zijn uitvoeringsbeleid die
+            voor het besluit vastlegt.
+      execution:
+        output:
+          - name: bekendmaking_datum
+            type: date
+            nullable: true
+            description: De dag waarop het besluit is bekendgemaakt (lid 1).
+        actions:
+          - output: bekendmaking_datum
+            value: $dag_van_bekendmaking
   - number: '3:42'
     text: |-
       De bekendmaking van besluiten die niet tot een of meer belanghebbenden zijn gericht, geschiedt op de in de
@@ -5093,9 +5145,9 @@ articles:
       # Lid 1: of het bezwaar- of beroepschrift op tijd is, hangt af van de
       # ontvangst. Dat is het moment dat voor het bezwaar of beroep rechtens
       # telt. Lid 2 (verzending per post) is niet gemodelleerd. Een te laat
-      # bezwaar- of beroepschrift blijft een bezwaar- of beroepschrift;
-      # artikel 6:11 (verschoonbare termijnoverschrijding) is niet
-      # gemodelleerd.
+      # bezwaar- of beroepschrift blijft een bezwaar- of beroepschrift; of
+      # het daarom niet-ontvankelijk is, beslissen de artikelen 7:11 en 8:70,
+      # met artikel 6:11.
       hooks:
         - hook_point: post_actions
           applies_to:
@@ -5289,6 +5341,35 @@ articles:
 
       2 Tijdens het horen kan de intrekking ook mondeling geschieden.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel621
+    machine_readable:
+      # Lid 1 en 2: dat het bezwaar of beroep is ingetrokken, is een feit dat
+      # dit artikel omschrijft, zoals bij artikel 8:79. Het telt voor artikel
+      # 8:85, tweede lid, onder b: de voorlopige voorziening vervalt zodra het
+      # bezwaar of het beroep is ingetrokken. Wie de intrekking vastlegt,
+      # zegt de wet niet. Eigen keuze: het bestuursorgaan legt haar vast in
+      # zijn eigen kroniek, en zij verwijst naar wat daar staat (refers_to,
+      # RFC-053): het bezwaar, of bij een beroep de beslissing op bezwaar
+      # waartegen het is ingesteld. Een bezwaar trekt de indiener in bij het
+      # bestuursorgaan; een beroep trekt hij in bij de bestuursrechter, en hoe
+      # het bestuursorgaan daarvan hoort, is niet gemodelleerd. Het feit
+      # noemt niet welk bezwaar of beroep een voorlopige voorziening draagt;
+      # maken twee indieners bezwaar en trekt een van hen in, dan ziet een
+      # reductie die op dit feit let ook een voorziening op het bezwaar van
+      # de ander vervallen.
+      # Een intrekking trekt geen besluit in, dus het feit heeft geen effect
+      # op een besluit (`effects`). Of zij schriftelijk of mondeling
+      # geschiedde, legt het feit niet vast.
+      requires:
+        - fact: intrekking_van_het_bezwaar_of_beroep
+          description: >-
+            De intrekking van het bezwaar of het beroep door de indiener.
+          parameters:
+            - ingetrokken_op
+      execution:
+        parameters:
+          - name: ingetrokken_op
+            type: date
+            description: De dag waarop het bezwaar of beroep is ingetrokken.
   - number: '6:22'
     text: >-
       Een besluit waartegen bezwaar is gemaakt of beroep is ingesteld, kan, ondanks schending van een geschreven of
@@ -5443,6 +5524,8 @@ articles:
       # tot en met g zijn niet gemodelleerd; elk komt erbij als een conditie
       # onder de OR. Artikel 7:11 (geen bezwaar tegen een besluit op bezwaar),
       # 8:70 (beroep na bezwaar) en de hook van 3:45 lezen deze `output`.
+      # Lid 1, aanhef, met artikel 8:1: bezwaar maakt een belanghebbende; dat
+      # toetst artikel 7:11 met een open begrip, zoals 8:70 bij het beroep.
       execution:
         parameters:
           - name: besluit
@@ -5705,11 +5788,44 @@ articles:
       # geeft dat een andere uitkomst, dan herroept het bestuursorgaan het
       # besluit en neemt het in zijn plaats het besluit dat de heroverweging
       # gaf (RFC-045 §7).
+      #
+      # Het bezwaarschrift wordt ingediend bij het bestuursorgaan dat het
+      # besluit nam (artikel 6:4, eerste lid), en dat orgaan heroverweegt het. Het artikel noemt geen bestuursorgaan, dus
+      # hier staat geen competent_authority: het bestuursorgaan van de cel
+      # beantwoordt de open begrippen hieronder. Ze heten anders dan de
+      # begrippen van artikel 8:70, omdat de bestuursrechter die bij een
+      # uitspraak die in de plaats treedt (artikel 8:72, derde lid, onder b)
+      # allebei kan geven, en het bezwaar en het beroep elk een eigen
+      # indiener en een eigen termijn hebben.
+      open_terms:
+        # Artikel 7:1, eerste lid: bezwaar maakt "degene aan wie het recht is
+        # toegekend beroep bij een bestuursrechter in te stellen", en dat is
+        # volgens artikel 8:1 "een belanghebbende" (artikel 1:2, eerste lid).
+        - id: indiener_bezwaarschrift_is_belanghebbende
+          type: boolean
+          required: true
+          decided_per_case_by: het bestuursorgaan dat op het bezwaar beslist (artikelen 1:2, 7:1 en 8:1)
+          description: >-
+            Of de indiener van het bezwaarschrift belanghebbende is: degene
+            wiens belang rechtstreeks bij het bestreden besluit is betrokken
+            (artikelen 1:2, eerste lid, 7:1, eerste lid, en 8:1).
+        # Artikel 6:11: bij een te laat ingediend bezwaarschrift blijft de
+        # niet-ontvankelijkverklaring achterwege "indien redelijkerwijs niet
+        # kan worden geoordeeld dat de indiener in verzuim is geweest". Alleen
+        # gevraagd als het bezwaarschrift te laat is.
+        - id: indiener_bezwaarschrift_niet_in_verzuim
+          type: boolean
+          required: true
+          decided_per_case_by: het bestuursorgaan dat op het bezwaar beslist (artikel 6:11)
+          description: >-
+            Of redelijkerwijs niet kan worden geoordeeld dat de indiener van het
+            na afloop van de termijn ingediende bezwaarschrift in verzuim is
+            geweest (artikel 6:11).
       execution:
         # Lid 1: de heroverweging vindt plaats "op grondslag van" het bezwaar.
         # Dit artikel brengt twee dingen voort, zoals artikel 13a van de
         # Leerplichtwet 1969 de aanvraag en het besluit erop (RFC-045 §1
-        # en §7). Het bezwaar, waar de Awb op haakt (6:5, 6:9, 7:10), met
+        # en §7). Het bezwaar, waarop de Awb hooks heeft (6:5, 6:9, 7:10), met
         # het bestreden besluit. En de beslissing op het bezwaar, een besluit
         # dat de procedure van de Awb volgt, met de uitvoer die daarbij hoort.
         # Eigen keuze: de beslissing op bezwaar tegen een beschikking is zelf
@@ -5726,6 +5842,14 @@ articles:
               - heroverweging_geeft_aanleiding
               - bestreden_besluit_herroepen
               - nieuw_besluit
+            # Lid 2: herroept het bestuursorgaan het bestreden besluit, dan
+            # telt dat besluit vanaf het begin niet. "Voor zover" is niet
+            # gemodelleerd: het effect herroept het besluit altijd geheel. Wie de kroniek afspeelt, laat het
+            # dan weg (schema v0.8.14); de beslissing zelf noemt het besluit
+            # bij zijn id, zoals de cel een besluit in de kroniek bewaart.
+            effects:
+              - revokes: bestreden_besluit
+                when: bestreden_besluit_herroepen
         parameters:
           # Lid 1 en 2: "het bestreden besluit"; het bezwaarschrift omschrijft
           # het (artikel 6:5, eerste lid, onder c). De indiener levert het
@@ -5764,11 +5888,13 @@ articles:
             type: boolean
             description: >-
               Of het bezwaar ontvankelijk is (lid 1). Getoetst zijn de termijn
-              (artikel 6:9) en dat het bestreden besluit niet op bezwaar onder
-              dit artikel is genomen (artikel 7:1, eerste lid, onder a): niet
-              de beslissing op bezwaar, en dus ook niet het nieuwe besluit dat
-              zij in de plaats van een herroepen besluit nam en zelf houdt. De
-              overige vereisten en artikel 6:11 nog niet.
+              (artikel 6:9, met artikel 6:11 bij een te laat bezwaarschrift),
+              dat het bestreden besluit niet in bezwaar onder dit artikel is
+              genomen (artikel 7:1, eerste lid, onder a): niet de beslissing op
+              bezwaar, en dus ook niet het nieuwe besluit dat zij in de plaats
+              van een herroepen besluit nam en zelf houdt; en dat de indiener
+              belanghebbende is (artikelen 1:2, 7:1 en 8:1). De overige
+              vereisten nog niet.
           - name: heroverweging_geeft_aanleiding
             type: boolean
             nullable: true
@@ -5790,22 +5916,35 @@ articles:
               vervalt het nieuwe besluit met haar.
         actions:
           # Eigen keuze: lid 1 zegt niet wanneer een bezwaar ontvankelijk is.
-          # Hier de termijn (artikel 6:9), en dat er geen bezwaar openstaat
-          # tegen een besluit dat in bezwaar is genomen: daartegen staat
-          # beroep open (artikel 7:1, eerste lid, onder a, de input
-          # `bezwaar_gaat_voor`). Dat is de beslissing op het bezwaar,
-          # inclusief het nieuwe besluit dat zij in de plaats van een
-          # herroepen besluit nam: dat hoort bij de beslissing en is geen
-          # eigen besluit in de kroniek. Een besluitwaarde uit de kroniek noemt in taken_on het
-          # artikel van de indiening waarop het besluit is genomen (RFC-045
-          # §7). De overige vereisten (artikelen 1:2, 6:5 met 6:6) en artikel
-          # 6:11 nog niet.
+          # Hier drie vereisten, in deze volgorde; AND stopt bij de eerste
+          # die niet geldt, dus een begrip na een vereiste dat faalt, wordt
+          # niet gevraagd.
+          # 1. De termijn (artikel 6:9). Is het bezwaarschrift te laat, dan
+          #    blijft niet-ontvankelijkverklaring achterwege als redelijkerwijs
+          #    niet kan worden geoordeeld dat de indiener in verzuim is geweest
+          #    (artikel 6:11). Dat oordeel wordt alleen bij een te laat
+          #    bezwaarschrift gevraagd.
+          # 2. Er staat geen bezwaar open tegen een besluit dat in bezwaar is
+          #    genomen: daartegen staat beroep open (artikel 7:1, eerste lid,
+          #    onder a). Dat is de beslissing op het bezwaar, inclusief het
+          #    nieuwe besluit dat zij in de plaats van een herroepen besluit
+          #    nam: dat hoort bij de beslissing en is geen eigen besluit in de
+          #    kroniek. Een besluitwaarde uit de kroniek noemt in taken_on het
+          #    artikel van de indiening waarop het besluit is genomen (RFC-045
+          #    §7).
+          # 3. De indiener is belanghebbende (artikelen 1:2, 7:1, eerste lid,
+          #    en 8:1), zoals bij het beroep in artikel 8:70.
+          # De overige vereisten (artikel 6:5 met 6:6) nog niet.
           - output: bezwaar_ontvankelijk
             value:
               operation: AND
               conditions:
-                - $bezwaar_of_beroepschrift_tijdig_ingediend
+                - operation: OR
+                  conditions:
+                    - $bezwaar_of_beroepschrift_tijdig_ingediend
+                    - $indiener_bezwaarschrift_niet_in_verzuim
                 - $bezwaar_gaat_voor
+                - $indiener_bezwaarschrift_is_belanghebbende
           # Lid 2: "voor zover de heroverweging daartoe aanleiding geeft".
           # Eigen keuze: aanleiding is er als de heroverweging een andere
           # uitkomst geeft dan het bestreden besluit. Alleen wat het
@@ -8589,6 +8728,18 @@ articles:
             Of de indiener van het beroepschrift belanghebbende is: degene
             wiens belang rechtstreeks bij het bestreden besluit is betrokken
             (artikelen 1:2, eerste lid, en 8:1).
+        # Artikel 6:11: bij een te laat ingediend beroepschrift blijft de
+        # niet-ontvankelijkverklaring achterwege "indien redelijkerwijs niet
+        # kan worden geoordeeld dat de indiener in verzuim is geweest". Alleen
+        # gevraagd als het beroepschrift te laat is.
+        - id: indiener_beroepschrift_niet_in_verzuim
+          type: boolean
+          required: true
+          decided_per_case_by: de bestuursrechter (artikel 6:11)
+          description: >-
+            Of redelijkerwijs niet kan worden geoordeeld dat de indiener van het
+            na afloop van de termijn ingediende beroepschrift in verzuim is
+            geweest (artikel 6:11).
         # Artikel 8:77, tweede lid: bij een gegrondverklaring vermeldt de
         # uitspraak "welke geschreven of ongeschreven rechtsregel of welk
         # algemeen rechtsbeginsel geschonden wordt geoordeeld". Dat oordeel
@@ -8634,6 +8785,7 @@ articles:
               - opdracht_nieuw_besluit
               - termijn_nieuw_besluit_einddatum
               - uitspraak_in_de_plaats
+              - primair_besluit_in_de_plaats
         parameters:
           # Artikel 8:1: beroep "tegen een besluit"; het beroepschrift
           # omschrijft het (artikel 6:5, eerste lid, onder c). Het is een
@@ -8699,14 +8851,23 @@ articles:
               output: in_de_plaats_gesteld_besluit
               parameters:
                 bestreden_besluit: $bestreden_besluit
+          - name: primair_besluit_van_de_bestuursrechter
+            type: decision
+            nullable: true
+            source:
+              regulation: algemene_wet_bestuursrecht
+              output: in_de_plaats_gesteld_primair_besluit
+              parameters:
+                bestreden_besluit: $bestreden_besluit
         output:
           - name: beroep_ontvankelijk
             type: boolean
             description: >-
               Of het beroep ontvankelijk is. Getoetst zijn de termijn (artikel
-              6:9), dat het bestreden besluit op bezwaar is genomen (artikel
-              7:1, eerste lid) en dat de indiener belanghebbende is (artikel
-              8:1). De overige vereisten en artikel 6:11 nog niet.
+              6:9, met artikel 6:11 bij een te laat beroepschrift), dat het
+              bestreden besluit in bezwaar is genomen (artikel 7:1, eerste
+              lid) en dat de indiener belanghebbende is (artikel 8:1). De
+              overige vereisten nog niet.
           - name: beroep_gegrond
             type: boolean
             nullable: true
@@ -8748,23 +8909,34 @@ articles:
             description: >-
               Het besluit dat de uitspraak in de plaats van het vernietigde
               stelt (artikel 8:72, derde lid, onder b).
+          - name: primair_besluit_in_de_plaats
+            type: decision
+            nullable: true
+            description: >-
+              Het besluit op de aanvraag dat de uitspraak in de plaats stelt
+              (artikel 8:72, derde lid, onder b, met artikel 7:11, tweede lid).
         actions:
           # Eigen keuze: dit artikel zegt niet wanneer een beroep ontvankelijk
-          # is. Hier de termijn (artikel 6:9); dat het bestreden besluit op
-          # bezwaar is genomen, want wie beroep instelt dient eerst bezwaar te
-          # maken (artikel 7:1, eerste lid, onder a; het besluit in
+          # is. Hier de termijn (artikel 6:9), met artikel 6:11: bij een te
+          # laat beroepschrift oordeelt de bestuursrechter of de indiener
+          # redelijkerwijs niet in verzuim is geweest; dat het bestreden
+          # besluit in bezwaar is genomen, want wie beroep instelt dient eerst
+          # bezwaar te maken (artikel 7:1, eerste lid, onder a; het besluit in
           # administratief beroep en de uitzonderingen onder b tot en met g
-          # zijn niet gemodelleerd); en dat de indiener
-          # belanghebbende is (artikel 8:1). Een besluitwaarde uit de kroniek
-          # noemt in taken_on het artikel van de indiening waarop het besluit
-          # is genomen (RFC-045 §7): de beslissing op bezwaar en het nieuwe
-          # besluit dat zij in de plaats van een herroepen besluit nam,
-          # hebben allebei 7:11. Artikel 6:6 en 6:11 nog niet.
+          # zijn niet gemodelleerd); en dat de indiener belanghebbende is
+          # (artikel 8:1). Een besluitwaarde uit de kroniek noemt in taken_on
+          # het artikel van de indiening waarop het besluit is genomen
+          # (RFC-045 §7): de beslissing op bezwaar en het nieuwe besluit dat
+          # zij in de plaats van een herroepen besluit nam, hebben allebei
+          # 7:11. Artikel 6:6 nog niet.
           - output: beroep_ontvankelijk
             value:
               operation: AND
               conditions:
-                - $bezwaar_of_beroepschrift_tijdig_ingediend
+                - operation: OR
+                  conditions:
+                    - $bezwaar_of_beroepschrift_tijdig_ingediend
+                    - $indiener_beroepschrift_niet_in_verzuim
                 - operation: NOT
                   value: $bezwaar_gaat_voor
                 - $indiener_is_belanghebbende
@@ -8839,6 +9011,13 @@ articles:
               cases:
                 - when: $rechtsgevolgen_vernietigd
                   then: $besluit_in_de_plaats
+              default: null
+          - output: primair_besluit_in_de_plaats
+            value:
+              operation: IF
+              cases:
+                - when: $rechtsgevolgen_vernietigd
+                  then: $primair_besluit_van_de_bestuursrechter
               default: null
   - number: 8:71
     text: >-
@@ -8964,6 +9143,15 @@ articles:
             description: >-
               Het besluit dat de uitspraak in de plaats van het vernietigde
               stelt (lid 3, onder b).
+          - name: in_de_plaats_gesteld_primair_besluit
+            type: decision
+            nullable: true
+            description: >-
+              Het besluit op de aanvraag dat de uitspraak in de plaats stelt
+              (lid 3, onder b): het in de plaats gestelde besluit zelf, of,
+              als dat een beslissing op bezwaar is, het nieuwe besluit dat zij
+              in de plaats van het herroepen besluit neemt (artikel 7:11,
+              tweede lid).
           - name: gestelde_termijn_nieuw_besluit
             type: date
             nullable: true
@@ -8992,6 +9180,30 @@ articles:
                       - $uitspraak_treedt_in_de_plaats
                   then: $besluit_van_de_bestuursrechter
               default: null
+          # Lid 3, onder b, met artikel 7:11, tweede lid: welk besluit op de
+          # aanvraag de uitspraak in de plaats stelt. Stelt zij een beslissing
+          # op bezwaar in de plaats, dan is dat het nieuwe besluit dat die
+          # beslissing neemt. Herroept die beslissing niets, dan stelt de
+          # uitspraak geen besluit op de aanvraag in de plaats: het
+          # oorspronkelijke besluit op de aanvraag geldt dan weer, omdat de
+          # ontvangst van de uitspraak de beslissing op bezwaar herroept.
+          # Anders is het het in de plaats gestelde besluit zelf, zoals bij
+          # beroep tegen een nieuw besluit dat op bezwaar is genomen.
+          - output: in_de_plaats_gesteld_primair_besluit
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $in_de_plaats_gesteld_besluit
+                    value: null
+                  then: null
+                - when:
+                    operation: EQUALS
+                    subject: $in_de_plaats_gesteld_besluit.basis
+                    value: algemene_wet_bestuursrecht#7:11
+                  then: $in_de_plaats_gesteld_besluit.outputs.nieuw_besluit
+              default: $in_de_plaats_gesteld_besluit
           # Lid 4: "indien toepassing van het derde lid niet mogelijk is".
           # Eigen keuze: de bestuursrechter draagt een nieuw besluit op zodra
           # hij het besluit vernietigt en het derde lid niet toepast: de
@@ -9233,6 +9445,18 @@ articles:
             - termijn_nieuw_besluit_einddatum
             - geschonden_geoordeelde_rechtsregel
             - uitspraak_in_de_plaats
+            - primair_besluit_in_de_plaats
+            - uitspraak_datum
+          # Artikel 8:72, eerste en tweede lid: de vernietiging van een
+          # besluit brengt die van zijn rechtsgevolgen mee, tenzij de
+          # bestuursrechter ze in stand laat (derde lid, onder a). Dan telt
+          # het besluit vanaf het begin niet voor het bestuursorgaan dat het afschrift
+          # ontving (schema v0.8.15). Welk besluit dat is, zegt de ontvangst
+          # zelf: zij verwijst naar het besluit waarover het afschrift gaat
+          # (refers_to, RFC-053).
+          effects:
+            - revokes: refers_to
+              when: rechtsgevolgen_vernietigd
       execution:
         parameters:
           - name: uitspraak_strekt_tot
@@ -9261,13 +9485,38 @@ articles:
             nullable: true
             required: false
             description: De rechtsregel die de uitspraak geschonden oordeelde (artikel 8:77, tweede lid).
+          # Eigen keuze, anders dan RFC-053 (zie de noot daar): de twee
+          # besluiten hieronder zijn elk een object, geen besluitwaarde, terwijl
+          # de uitspraak (artikel 8:70) ze als besluitwaarde geeft. Een
+          # besluitwaarde is iets wat de engine opnieuw kan nemen; daarvoor
+          # draagt zij het artikel waarop het besluit genomen is (taken_on).
+          # Het afschrift draagt het besluit zoals de bestuursrechter het
+          # gaf, zonder dat artikel, en de partij die het ontvangt neemt het
+          # niet opnieuw: zij leest er alleen de uitvoer en gegevens uit.
           - name: uitspraak_in_de_plaats
-            type: decision
+            type: object
             nullable: true
             required: false
             description: >-
               Het besluit dat de uitspraak in de plaats van het vernietigde
-              stelt (artikel 8:72, derde lid, onder b).
+              stelt (artikel 8:72, derde lid, onder b), zoals het afschrift
+              het vermeldt.
+          - name: primair_besluit_in_de_plaats
+            type: object
+            nullable: true
+            required: false
+            description: >-
+              Het besluit op de aanvraag dat de uitspraak in de plaats stelt
+              (artikel 8:72, derde lid, onder b, met artikel 7:11, tweede
+              lid), zoals het afschrift het vermeldt.
+          # Artikel 8:77, eerste lid, onder e: de uitspraak vermeldt de dag
+          # waarop zij is uitgesproken. De fase UITSPRAAK van de procedure
+          # beroep legt die dag vast; het afschrift neemt haar over. Een
+          # voorlopige voorziening vervalt op die dag (artikel 8:85, tweede
+          # lid, onder c).
+          - name: uitspraak_datum
+            type: date
+            description: De dag waarop de bestuursrechter uitspraak deed (artikel 8:77, eerste lid, onder e).
   - number: 8:80
     text: |-
       1 Indien de bestuursrechter een besluit dat niet tot een of meer belanghebbenden is gericht, geheel of gedeeltelijk
@@ -9644,6 +9893,54 @@ articles:
         artikel: 8:80
         hoofdstuk: '8'
         afdeling: 8.2.6
+    machine_readable:
+      # Lid 4: de griffier zendt het afschrift aan partijen, ook aan het
+      # bestuursorgaan dat het besluit nam. Dat is de grondslag waarop de
+      # uitspraak van de voorzieningenrechter het bestuursorgaan bereikt.
+      # Artikel 8:79, eerste lid, geldt hier niet: lid 5 verklaart alleen het
+      # tweede en derde lid van dat artikel van overeenkomstige toepassing.
+      # Dat het bestuursorgaan het afschrift heeft, is een feit dat dit
+      # artikel omschrijft, zoals bij artikel 8:79. Wie het vastlegt, zegt de
+      # wet niet; de partij die het ontvangt, legt het vast (eigen keuze).
+      # Welk besluit het betreft, zegt de ontvangst zelf: zij verwijst naar
+      # het besluit waarop de voorziening ziet (refers_to, RFC-053), zoals bij
+      # artikel 8:79. Wat het afschrift bevat: de voorziening. Eigen keuze:
+      # een voorziening is hier de schorsing van dat besluit, vanaf een dag,
+      # tot de dag waarop zij vervalt als de voorzieningenrechter die bepaalt
+      # (artikel 8:85, eerste lid). Een uitspraak die niet tot toewijzing
+      # strekt (lid 2, onder a tot en met c), schorst niets. De schorsing
+      # trekt het besluit niet in: zij geldt van een dag af en eindigt, dus
+      # het afschrift heeft geen effect op het besluit (`effects`). Wat zij
+      # betekent, zegt de regeling die het besluit leest. Lid 1, 3 en 5 zijn
+      # niet gemodelleerd.
+      requires:
+        - fact: afschrift_van_de_uitspraak_van_de_voorzieningenrechter
+          description: >-
+            Het afschrift van de uitspraak van de voorzieningenrechter dat de
+            griffier aan partijen zendt.
+          parameters:
+            - uitspraak_strekt_tot
+            - besluit_geschorst_vanaf
+            - voorziening_vervalt_op
+      execution:
+        parameters:
+          - name: uitspraak_strekt_tot
+            type: string
+            description: Waartoe de uitspraak strekt (lid 2).
+          - name: besluit_geschorst_vanaf
+            type: date
+            nullable: true
+            description: >-
+              De dag vanaf welke de voorziening het besluit schorst; leeg als
+              de uitspraak niet tot toewijzing strekt.
+          - name: voorziening_vervalt_op
+            type: date
+            nullable: true
+            required: false
+            description: >-
+              De dag waarop de voorziening vervalt, als de
+              voorzieningenrechter die in zijn uitspraak bepaalt (artikel
+              8:85, eerste lid).
   - number: 8:85
     text: >-
       1 De voorzieningenrechter kan in zijn uitspraak bepalen wanneer de voorlopige voorziening vervalt.
@@ -9721,6 +10018,32 @@ articles:
         bwb_id: BWBR0005537
         artikel: 8:82
         hoofdstuk: '8'
+    machine_readable:
+      # Lid 1, opheffen. Lid 2 verklaart artikel 8:84 van overeenkomstige
+      # toepassing, dus ook het vierde lid daarvan: de griffier zendt het
+      # afschrift van de uitspraak aan partijen. Dat het bestuursorgaan het
+      # heeft, is een feit dat dit artikel omschrijft, zoals bij artikel
+      # 8:84; de ontvangst verwijst naar het afschrift van de uitspraak die
+      # de voorziening trof en die zij opheft (eigen keuze), zodat een
+      # reductie de opheffing bij die voorziening vindt. Een voorziening
+      # die de bestuursrechter bij zijn uitspraak in de hoofdzaak treft
+      # (artikel 8:72, vijfde lid) heeft geen afschrift onder 8:84; daar
+      # verwijst dit feit nog niet naar. Eigen keuze: de opheffing werkt van
+      # de dag af die het afschrift noemt, niet terug, dus het feit trekt
+      # niets in. Wijzigen is niet gemodelleerd, en lid 3 (het griffierecht)
+      # ook niet.
+      requires:
+        - fact: afschrift_van_de_uitspraak_tot_opheffing
+          description: >-
+            Het afschrift van de uitspraak waarin de voorzieningenrechter de
+            voorlopige voorziening opheft.
+          parameters:
+            - voorziening_opgeheven_op
+      execution:
+        parameters:
+          - name: voorziening_opgeheven_op
+            type: date
+            description: De dag vanaf welke de voorziening is opgeheven.
   - number: 8:88
     text: |-
       1 De bestuursrechter is bevoegd op verzoek van een belanghebbende een bestuursorgaan te veroordelen tot vergoeding
