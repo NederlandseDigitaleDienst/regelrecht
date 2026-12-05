@@ -34,8 +34,12 @@
 //!
 //! A column with `lookup` ([`TableLookup`]) takes its value from another
 //! record: the last record of the fact it names, in any cell's chronicle,
-//! that equals the row on the fields of `match`; with `each`, an item of that
-//! list of the record does, and a field the item lacks is the record's own.
+//! that equals the row on the fields of `match`. That is the one exception
+//! to the rule of visibility: whoever has a ground to need data has a right
+//! to it, and the server starts only with a lookup of a fact an article of
+//! the executor requires (`kern::opzoekingen_zonder_veld`). With `each`, an
+//! item of that list of the record does, and a field the item lacks is the
+//! record's own.
 //! Per such cell the row says which record gave the value (`opgezocht`): the
 //! cell, the fact, the record and the day. A row nothing matches leaves the
 //! cell empty and names no record. Values are compared as they are recorded:
@@ -212,8 +216,24 @@ fn last_hit<'a>(
         })
 }
 
+/// The ids the executor has seen in `own`, its chronicle: each record's own,
+/// and of a record of another cell it received, that record's. This is the
+/// back office's one rule of visibility; a record another cell made and
+/// never sent is not among them. A lookup is the one exception (see the
+/// module documentation).
+pub fn seen<'a>(own: impl IntoIterator<Item = &'a Gram>) -> BTreeSet<String> {
+    own.into_iter()
+        .flat_map(|g| {
+            std::iter::once(g.id.clone()).chain(g.received.as_ref().map(|r| r.id.clone()))
+        })
+        .collect()
+}
+
 /// What `lookup` finds for `row` in `chronicles` (every cell's records): the
-/// value of the last record that matches, and that record.
+/// value of the last record that matches, and that record. Every cell's,
+/// not only what the executor has seen ([`seen`]): the server only starts
+/// with a lookup of a fact an article of the executor requires, so the
+/// executor has a ground to need it.
 pub fn look_up(
     lookup: &TableLookup,
     row: &Map<String, Value>,

@@ -1692,7 +1692,10 @@ pub fn tabellen_zonder_lijst(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Strin
 
 /// The lookups of the UI spec (`lookup` on a column of a table, `derived`
 /// under `edit`; [`crate::ui_spec::TableLookup`]) that can find nothing in
-/// the law in force on `on`, each with why: a fact no article requires, an
+/// the law in force on `on`, or that the executor has no ground to read,
+/// each with why: a fact no article requires, a fact the executor does not
+/// decide under the article that requires it (whoever has a ground to need
+/// data has a right to it, and a lookup reads every cell's chronicle), an
 /// `each` that is no list of it, a field of `match` or a `value` that is no
 /// field of the fact (nor, with `each`, a column of its list), or a field of
 /// `match` the row does not hold. A server refuses to start on one, since the
@@ -1709,6 +1712,8 @@ pub fn opzoekingen_zonder_veld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Str
     use std::collections::BTreeSet;
 
     let service = corpus.service()?;
+    let cellen = corpus.cell()?;
+    let uitvoerder = cellen.eigen.authority();
     let velden = |feit: &str| shape::fact_fields(service, feit, on, None);
     // The names of the fields of a fact, and of the columns of its list
     // `elk`; no columns when the list declares none.
@@ -1732,6 +1737,15 @@ pub fn opzoekingen_zonder_veld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Str
             Ok(v) => namen(&v, lookup.each.as_deref()),
             Err(e) => return Some(e.to_string()),
         };
+        match shape::required_by_article_of(service, feit, on, uitvoerder) {
+            Ok(true) => {}
+            Ok(false) => {
+                return Some(format!(
+                    "{feit} is required by an article the executor does not decide under,                      so it has no ground to read it"
+                ));
+            }
+            Err(e) => return Some(e.to_string()),
+        }
         // `None`: no `each`; `Some(None)`: a list that declares no columns.
         let kolommen = match lijst {
             None => None,

@@ -194,15 +194,6 @@ impl Service {
     }
 }
 
-/// The ids an employee may see in `grams`, the executor's chronicle: each
-/// record's own, and of a record of another cell it received, that record's.
-pub(super) fn seen<'a>(
-    grams: impl IntoIterator<Item = &'a Gram>,
-) -> std::collections::BTreeSet<String> {
-    grams
-        .into_iter()
-        .flat_map(|g| {
-            std::iter::once(g.id.clone()).chain(g.received.as_ref().map(|r| r.id.clone()))
-        })
-        .collect()
-}
+/// The ids an employee may see in `grams`, the executor's chronicle
+/// ([`crate::table::seen`]).
+pub(super) use crate::table::seen;

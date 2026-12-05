@@ -474,6 +474,15 @@ async fn a_lookup_the_law_does_not_hold_stops_the_server() {
             ),
             "bestaat_niet",
         ),
+        // A fact the law holds, but under an article another cell decides
+        // under: the executor has no ground to read it, and a lookup reads
+        // every cell's chronicle.
+        (
+            column(
+                "fact: 'algemene_wet_bestuursrecht#8:79#afschrift_van_de_uitspraak', match: {uitspraak_datum: aanvraag}, value: uitspraak_strekt_tot",
+            ),
+            "no ground",
+        ),
         // A field of the record, a value and a field of the row that are none.
         (
             column(&format!(
