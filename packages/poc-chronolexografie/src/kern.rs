@@ -1906,7 +1906,7 @@ pub fn wat_volgt(corpus: &Corpus, cellen: &Cellen, id: &str) -> Result<Value> {
 /// `sfeer`: the case's cell, or another cell of the case such as the court.
 fn waarom_in(corpus: &Corpus, cell: &Cell, sfeer: &[&Cell], id: &str) -> Result<Waarom> {
     let service = corpus.service()?;
-    let result = cell.explain(&service, sfeer, id)?;
+    let (result, bevindingen) = cell.explain_with_findings(&service, sfeer, id)?;
     let mut antwoorden = Vec::new();
     if let Some(root) = &result.trace {
         let gevraagd = beantwoord(root);
@@ -1934,7 +1934,7 @@ fn waarom_in(corpus: &Corpus, cell: &Cell, sfeer: &[&Cell], id: &str) -> Result<
         keten: keten(&result, cell.recording_actor())?,
         ingevuld: result.open_terms,
         antwoorden,
-        bevindingen: cell.findings(&service, sfeer, id)?,
+        bevindingen,
     })
 }
 

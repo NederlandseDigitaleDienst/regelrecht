@@ -405,10 +405,6 @@ impl Cell {
                 (referred, filled, referred.id.as_str())
             }
         };
-        // What the decision took and gave, in the law it was taken under.
-        // The terms this cell answers count only for a decision of its own:
-        // for a copy they are the other cell's, which this cell does not
-        // hold.
         // Only a submission that holds the decision it refers to as a field
         // of type `decision`, such as an objection that contests it, takes
         // over what that decision holds. Another submission that refers to a
@@ -418,6 +414,10 @@ impl Cell {
         if decisions.is_empty() {
             return Ok((filled, Vec::new()));
         }
+        // What the decision took and gave, in the law it was taken under.
+        // The terms this cell answers count only for a decision of its own:
+        // for a copy they are the other cell's, which this cell does not
+        // hold.
         let taken_on = referred.recorded_on;
         let referred_shape = decision_shape_of(service, referred, taken_on)?;
         let gives = gives(service, &referred_shape, taken_on);
@@ -1182,21 +1182,26 @@ impl Cell {
         let grams = self.grams_but(except.as_deref());
         let reader = self.reader(grams, None);
         let others = known_on(sphere, on);
-        // Only a decision that may take one in the place of the contested
-        // one is taken for another authority.
-        let ex_officio = format!("{law_id}#{article}");
+        // What the decision is taken on, as its decision value says it
+        // later ([`Cell::taken_on`]): the article of the record it refers
+        // to, which ex officio is the record it affects, if any.
+        let taken_on = match &applied {
+            Some(applied) => Some(applied.basis.clone()),
+            None => refers_to
+                .as_deref()
+                .and_then(|id| self.grams().iter().find(|g| g.id == id))
+                .map(|g| g.basis.clone()),
+        };
         let answerers = Answerers::new(&reader, &others)
+            // Only a decision that may take one in the place of the
+            // contested one is taken for another authority.
             .deciding_for(
                 applied
                     .as_ref()
                     .filter(|_| !replaces.is_empty())
                     .and_then(|a| decides_for(a, sphere)),
             )
-            .taking_on(Some(
-                applied
-                    .as_ref()
-                    .map_or(ex_officio.as_str(), |a| a.basis.as_str()),
-            ));
+            .taking_on(taken_on.as_deref());
         if let Some(name) = supplied
             .keys()
             .find(|name| is_finding(&shape, name, &self.authority))
@@ -2009,9 +2014,10 @@ impl Cell {
     /// with it (Awb 8:72, second paragraph).
     ///
     /// The cell runs the stages of that article again with the value's
-    /// `fields` and `findings`, and fills a date a stage requires with `on`, so a hook at
-    /// a later stage gives the new decision its own outcome (such as its own
-    /// period from its own announcement). The outputs of its decision item must be
+    /// `fields` and `findings`, and fills a date a stage requires with `on`,
+    /// or with what an earlier stage gives anew ([`Source::Stage`]), so a hook
+    /// at a later stage gives the new decision its own outcome (such as its
+    /// own period from its own announcement). The outputs of its decision item must be
     /// those of the value, as a chronicle stores them; otherwise the value
     /// is not this article's decision on these fields. A value that holds
     /// `taken_on` must name the article of `submission`: the new decision
@@ -2285,7 +2291,7 @@ impl<'r> Answerers<'r> {
 
     /// These answerers, for a decision taken on a submission under
     /// `taken_on` (`<law>#<article>`); an ex officio decision is taken on
-    /// its own article.
+    /// the record it refers to, or on nothing.
     fn taking_on(self, taken_on: Option<&str>) -> Self {
         Self {
             taken_on: taken_on.map(str::to_string),
@@ -2535,15 +2541,16 @@ fn run_stages(
     law_versions: &mut Vec<RegulationRead>,
 ) -> Result<BTreeMap<String, serde_json::Value>> {
     let date = on.to_string();
-    let mut outputs = BTreeMap::new();
+    let mut outputs: BTreeMap<String, serde_json::Value> = BTreeMap::new();
     let mut parameters = parameters;
     for stage in &shape.stages {
         // A date this stage requires that an earlier stage gave, such as the
         // day of announcement (Awb 3:41): the stage runs with that value,
-        // and the record keeps it among its fields.
+        // and the record keeps it among its fields. A null is no date: the
+        // stage then lacks it, and the decision is not taken.
         for input in shape.inputs.iter().filter(|i| i.source == Source::Stage) {
             let name = &input.field.name;
-            if let Some(value) = outputs.get(name) {
+            if let Some(value) = outputs.get(name).filter(|v| !v.is_null()) {
                 parameters.insert(name.clone(), stored::from_stored(value)?);
                 fields.insert(name.clone(), value.clone());
             }

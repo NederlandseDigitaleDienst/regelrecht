@@ -48,10 +48,11 @@ use crate::shape::{self, Field, add_field, article_on};
 /// A date the first stage requires is the day of the decision. A date a
 /// later stage requires is what an earlier stage gave under that name
 /// ([`Source::Stage`]), where one of its hooks gives it, such as the day of
-/// announcement from the executor's policy (Awb 3:41). Only where no
-/// earlier stage gives it, the cell takes the day of the decision: an
-/// assumption of the cell, not of the law, that a rulework without such a
-/// hook leaves to it. A later stage that requires a date by a name an
+/// announcement from the executor's policy (Awb 3:41). Where such a hook
+/// gives no value, the later stage lacks the date and the decision is not
+/// taken. Only where no hook of an earlier stage declares it, the cell takes
+/// the day of the decision: an assumption of the cell, not of the law, that
+/// a rulework without such a hook leaves to it. A later stage that requires a date by a name an
 /// earlier stage requires too, while a hook from that earlier stage on gives
 /// it, is a setup error: those are two dates, which the rulework must give
 /// two names.
@@ -450,7 +451,7 @@ articles:
 "#;
         let mut service = regelrecht_engine::LawExecutionService::new();
         service.load_law(law).unwrap_or_else(|e| panic!("{e}"));
-        let day = chrono::NaiveDate::from_ymd_opt(2025, 6, 1).unwrap_or_default();
+        let day = chrono::NaiveDate::from_ymd_opt(2025, 6, 1).unwrap();
         let shape = super::derive_ex_officio(&service, "hook_fields_law", "1", day)
             .unwrap_or_else(|e| panic!("{e}"));
         let names: Vec<&str> = shape.inputs.iter().map(|i| i.field.name.as_str()).collect();
