@@ -198,8 +198,17 @@ rr-language-comparison {
   padding-block: var(--primitives-space-16, 16px);
 }
 
-/* ECharts needs a box with a height to draw into. */
-.rr-compute__chart {
+/*
+ * The layered comparison: a cell is the new file, what changed outside it, and
+ * the runtime's answer. Three shared tracks, so the changes of a step start on
+ * one line and so do the answers.
+ */
+rr-layer-comparison {
+  display: block;
   inline-size: 100%;
-  block-size: 380px;
+}
+
+.rr-layers__cell {
+  grid-row: span 3;
+  row-gap: var(--primitives-space-16, 16px);
 }

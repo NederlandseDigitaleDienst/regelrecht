@@ -1,0 +1,33 @@
+---
+# Regeling standaardpremie 2025: the minister's regulation that article 4 of the
+# Wet op de zorgtoeslag asks for. It says itself which article it rests on; the
+# act's regelwerk is not touched.
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+$id: regeling_standaardpremie
+regulatory_layer: MINISTERIELE_REGELING
+publication_date: '2024-11-19'
+valid_from: '2025-01-01'
+bwb_id: BWBR0050536
+url: https://wetten.overheid.nl/BWBR0050536/2025-01-01
+name: Regeling vaststelling standaardpremie 2025
+articles:
+  - number: '1'
+    text: >-
+      De standaardpremie, bedoeld in artikel 4 van de Wet op de zorgtoeslag, bedraagt voor het berekeningsjaar 2025: €
+      2.112,–.
+    url: https://wetten.overheid.nl/BWBR0050536/2025-01-01#Artikel1
+    machine_readable:
+      implements:
+        - law: wet_op_de_zorgtoeslag
+          article: '4'
+          open_term: standaardpremie
+          gelet_op: Gelet op artikel 4 van de Wet op de zorgtoeslag
+      execution:
+        output:
+          - name: standaardpremie
+            type: amount
+            type_spec:
+              unit: eurocent
+        actions:
+          - output: standaardpremie
+            value: 211200

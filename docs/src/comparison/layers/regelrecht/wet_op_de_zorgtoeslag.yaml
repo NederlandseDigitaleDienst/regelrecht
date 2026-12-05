@@ -1,0 +1,118 @@
+---
+# Wet op de zorgtoeslag, articles 2 and 4, for a single person.
+#
+# One of four regelwerken for the layered comparison on
+# /concepts/other-languages. Unlike zorgtoeslag/zorgtoeslag.yaml next door, this
+# one does not hold the standaardpremie: article 4 leaves it to the minister, so
+# the regelwerk declares an open term and stops there. It names neither the
+# regulation that fills the term nor the Algemene wet bestuursrecht.
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+$id: wet_op_de_zorgtoeslag
+regulatory_layer: WET
+publication_date: '2024-12-20'
+valid_from: '2025-01-01'
+bwb_id: BWBR0018451
+url: https://wetten.overheid.nl/BWBR0018451/2025-01-01
+name: Wet op de zorgtoeslag, artikel 2 en 4, voor een alleenstaande
+articles:
+  - number: '2'
+    text: >-
+      1. Indien de normpremie voor een verzekerde in het berekeningsjaar minder bedraagt dan de standaardpremie in dat
+      jaar, heeft de verzekerde aanspraak op een zorgtoeslag ter grootte van dat verschil. […]
+
+      2. De normpremie bedraagt een percentage van het drempelinkomen in het berekeningsjaar, vermeerderd met een
+      percentage van het toetsingsinkomen van de verzekerde in dat jaar voorzover dat toetsingsinkomen het
+      drempelinkomen te boven gaat. […]
+
+      3. De percentages worden […] voor een verzekerde zonder partner op 1,896% van het drempelinkomen, vermeerderd met
+      13,700% van het toetsingsinkomen voor zover dat boven het drempelinkomen uitgaat. […]
+    url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel2
+    machine_readable:
+      definitions:
+        drempelinkomen:
+          value: 2820096
+          type: amount
+          type_spec:
+            unit: eurocent
+        percentage_drempelinkomen:
+          value: 0.01896
+          type: number
+          type_spec:
+            unit: ratio
+        percentage_toetsingsinkomen:
+          value: 0.137
+          type: number
+          type_spec:
+            unit: ratio
+      execution:
+        # The decision this article leads to is a beschikking. That is all the
+        # regelwerk says about what applies to the decision from elsewhere.
+        produces:
+          legal_character: BESCHIKKING
+          decision_type: TOEKENNING
+        parameters:
+          - name: toetsingsinkomen
+            type: amount
+            type_spec:
+              unit: eurocent
+        input:
+          - name: standaardpremie
+            type: amount
+            source:
+              output: standaardpremie
+            type_spec:
+              unit: eurocent
+        output:
+          - name: hoogte_zorgtoeslag
+            type: amount
+            type_spec:
+              unit: eurocent
+        actions:
+          - output: hoogte_zorgtoeslag
+            operation: ROUND
+            precision: 0
+            value:
+              operation: MAX
+              values:
+                - 0
+                - operation: SUBTRACT
+                  values:
+                    - $standaardpremie
+                    - operation: ADD
+                      values:
+                        - operation: MULTIPLY
+                          values:
+                            - $percentage_drempelinkomen
+                            - $drempelinkomen
+                        - operation: MULTIPLY
+                          values:
+                            - $percentage_toetsingsinkomen
+                            - operation: MAX
+                              values:
+                                - 0
+                                - operation: SUBTRACT
+                                  values:
+                                    - $toetsingsinkomen
+                                    - $drempelinkomen
+  - number: '4'
+    text: >-
+      Onze Minister stelt uiterlijk 22 dagen voorafgaande aan het berekeningsjaar bij regeling de standaardpremie voor
+      het berekeningsjaar vast […].
+    url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel4
+    machine_readable:
+      open_terms:
+        - id: standaardpremie
+          type: amount
+          required: true
+          delegated_to: minister
+          delegation_type: MINISTERIELE_REGELING
+          legal_basis: artikel 4 Wet op de zorgtoeslag
+      execution:
+        output:
+          - name: standaardpremie
+            type: amount
+            type_spec:
+              unit: eurocent
+        actions:
+          - output: standaardpremie
+            value: $standaardpremie

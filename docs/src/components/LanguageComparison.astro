@@ -10,15 +10,13 @@
  *     what each runtime answers for the income on the slider.
  *   - Change: the sources are editable. Change the law in one language and that
  *     language's answer leaves the other two, at the step where it goes wrong.
- *   - The whole range: the same computation at 181 incomes, as one line while
- *     the runtimes agree.
  *   - The differences that matter (~/comparison/differences) and what each
  *     language needs on top of the law.
  *
  * Nothing heavy loads with the page. The engine, Catala's web interpreter
  * (public/comparison/catala, built from Catala's own source; see
  * src/comparison/README.md), Pyodide with OpenFisca (public/comparison/pyodide,
- * put in place by scripts/comparison-assets.mjs) and ECharts are fetched when
+ * put in place by scripts/comparison-assets.mjs) are fetched when
  * the reader presses Run.
  *
  * Without JavaScript the page is the statute and the code, step by step, and
@@ -231,16 +229,6 @@ const steps = STEPS.map((step) => {
           <nldd-text size="sm" color="secondary" text="A program that fails shows its error in the step above where its answer would be." />
         </nldd-container>
 
-        {/* ------------------------------------------------------------- Range */}
-        <nldd-title><h3 id="range">Every income, not only this one</h3></nldd-title>
-        <nldd-rich-text>
-          <p>
-            Each run computes the allowance for 181 incomes, from € 0 to € 45.000 in steps of € 250. While
-            the runtimes agree there is one line to draw. A runtime that leaves the others gets a line
-            of its own, and a second panel shows by how much.
-          </p>
-        </nldd-rich-text>
-        <div class="rr-compute__chart" data-chart role="img" aria-label="Zorgtoeslag per year against toetsingsinkomen: one line while the runtimes agree, and a line per runtime that differs"></div>
       </nldd-container>
     </div>
 

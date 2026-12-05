@@ -1,0 +1,122 @@
+---
+/*
+ * A decision is never one law: one decision built up from four regulations, in
+ * RegelRecht's law format, Catala, OpenFisca and LegalRuleML.
+ *
+ * Each step adds a regulation. Per language the step shows the file that
+ * regulation becomes, what had to change outside that file, and what the
+ * runtime answers once the regulation is in. The files, the changes and the
+ * counts come from ~/comparison/layers, which reads the same files the page
+ * runs.
+ *
+ * Nothing heavy loads with the page: the three runtimes are fetched when the
+ * reader presses Run (~/scripts/layer-comparison). Without JavaScript the page
+ * is the statute, the code and the changes; the answers stay hidden.
+ */
+import { LANGUAGES } from '~/comparison/rosetta';
+import { LAYER_STEPS, LAYER_TALLY, LAYER_RUN } from '~/comparison/layers';
+import '~/styles/language-comparison.css';
+
+const name = (key: string) => LANGUAGES.find((l) => l.key === key)?.name ?? key;
+/** A non-breaking space: the second line keeps its height until the runtime fills it. */
+const NO_TEXT = '\u00a0';
+const RESULT_LABEL = ['With only the act', 'With the regulation', 'With the Awb', 'With the Vreemdelingenwet'];
+---
+
+<rr-layer-comparison data-rich-text-width="full">
+  <nldd-container gap="24">
+    <noscript>
+      <nldd-rich-text><p>Computing needs JavaScript: the three runtimes execute in this browser, not on a server.</p></nldd-rich-text>
+    </noscript>
+    <div data-compute hidden>
+      <nldd-container layout="wrap" gap="16" vertical-alignment="center">
+        <nldd-button appearance="primary" start-icon="play" text="Run the four steps" data-run />
+        <nldd-text size="sm" color="secondary" aria-live="polite" data-status text="Three runtimes compute every step in this browser. The first run loads Python, about 20 MB." />
+      </nldd-container>
+    </div>
+
+    <div class="rr-rosetta">
+      {
+        LAYER_STEPS.map((step, n) => (
+          <section class="rr-rosetta__row" aria-labelledby={`layer-${step.key}`}>
+            <div class="rr-rosetta__law">
+              <nldd-container gap="8">
+                <nldd-title overline={`Step ${n + 1} of ${LAYER_STEPS.length} · ${step.cite}`}><h3 id={`layer-${step.key}`}>{step.title}</h3></nldd-title>
+                <nldd-text text={step.intro} />
+                <nldd-blockquote lang="nl" cite={step.url}><p>{step.law}</p></nldd-blockquote>
+              </nldd-container>
+            </div>
+            {step.cells.map((cell) => (
+              <div class="rr-rosetta__cell rr-layers__cell">
+                <nldd-container gap="4">
+                  <nldd-text weight="bold" text={name(cell.lang)} />
+                  <nldd-text size="sm" color="secondary" text={`New file: ${cell.file}${cell.excerpt ? ', the lines that matter here' : ''}`} />
+                  <nldd-code-viewer appearance="box-tinted" language={cell.grammar} max-height="480px" wrap no-copy>{cell.code}</nldd-code-viewer>
+                </nldd-container>
+                <nldd-container gap="4">
+                  <div><nldd-tag size="sm" color={cell.outside.kind === 'none' ? 'neutral' : 'accent'} text={cell.outside.tag} /></div>
+                  <nldd-text size="sm" text={cell.outside.says} />
+                  {cell.outside.code && (
+                    <nldd-code-viewer appearance="box-tinted" language={cell.outside.grammar ?? ''} wrap no-copy>{cell.outside.code}</nldd-code-viewer>
+                  )}
+                </nldd-container>
+                <div class="rr-walk__answer" data-compute hidden>
+                  <nldd-text size="sm" color="secondary" text={`${RESULT_LABEL[n]}, ${name(cell.lang)}`} />
+                  {cell.lang === 'legalruleml' ? (
+                    <nldd-text size="sm" color="secondary" text="Not executed: there is no interpreter." />
+                  ) : (
+                    <>
+                      <nldd-text weight="bold" text="–" data-res={`${cell.lang}:${n}:0`} />
+                      <nldd-text size="sm" text={NO_TEXT} data-res={`${cell.lang}:${n}:1`} />
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </section>
+        ))
+      }
+
+      <section class="rr-rosetta__row" aria-labelledby="layer-tally">
+        <div class="rr-rosetta__law">
+          <nldd-container gap="8">
+            <nldd-title><h3 id="layer-tally">What the four steps asked of each language</h3></nldd-title>
+            <nldd-text>
+              <p>
+                Four regulations, four new files in every language. The count below is what had to
+                change besides: lines in a file written for an earlier step, and changes in the code
+                that calls the runtime. Putting a file next to the others is not counted for anyone.
+              </p>
+            </nldd-text>
+          </nldd-container>
+        </div>
+        {
+          LANGUAGES.map((l) => (
+            <div class="rr-rosetta__cell">
+              <nldd-container gap="8">
+                <nldd-text weight="bold" text={l.name} />
+                <div><nldd-tag size="sm" color={LAYER_TALLY[l.key].clean ? 'neutral' : 'accent'} text={LAYER_TALLY[l.key].tag} /></div>
+                <nldd-text size="sm" text={LAYER_TALLY[l.key].says} />
+              </nldd-container>
+            </div>
+          ))
+        }
+      </section>
+    </div>
+
+    <nldd-rich-text>
+      <p>
+        The Catala, OpenFisca and LegalRuleML versions are ours, written by people who know the law
+        format better than those three. If one of them can be done with fewer changes, or more in
+        the spirit of its language, <a href="https://github.com/NederlandseDigitaleDienst/regelrecht/issues">tell us</a> and
+        we will change the page.
+      </p>
+    </nldd-rich-text>
+
+    <script type="application/json" data-layers set:html={JSON.stringify(LAYER_RUN).replace(/</g, '\\u003c')} />
+  </nldd-container>
+</rr-layer-comparison>
+
+<script>
+  import '~/scripts/layer-comparison';
+</script>

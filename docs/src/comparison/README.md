@@ -51,3 +51,25 @@ also pulls in `catala-proof`, which builds z3 and takes an hour.
 
 The page loads the file as a script only when the reader presses Compute. It
 exposes `interpret({ files, scope, language })` on the global object.
+
+## The layered comparison
+
+`layers/` holds one decision built from four regulations (the Wet op de
+zorgtoeslag, the Regeling standaardpremie, article 6:7 of the Algemene wet
+bestuursrecht and article 69 of the Vreemdelingenwet 2000), once per language.
+`layers.ts` reads those files for the page: which file each step adds, what has
+to change outside it, and what the runtimes are given to run.
+
+- `regelrecht/`: four regelwerken. Validate them with `script/validate.sh`.
+- `catala/`: a file per regulation. Where a later regulation needs an earlier
+  file to change, the changed file stands next to it as `<name>.with_<what>`;
+  the page computes the added lines from the pair, and the later version may
+  only add lines.
+- `openfisca/`: a module per regulation, and `stelsel.py`, which builds a
+  system from the modules of a step and computes one decision. `stelsel.py` is
+  the caller, not a regulation.
+- `legalruleml/`: fragments, not validated against the OASIS schema and not
+  executed.
+
+Placing a file next to the others, or naming it in the list to load, is not
+counted as a change for any language.

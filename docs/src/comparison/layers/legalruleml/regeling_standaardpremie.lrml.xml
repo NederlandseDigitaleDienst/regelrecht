@@ -1,0 +1,11 @@
+<!-- Regeling standaardpremie 2025, article 1. Our attempt, not validated against the OASIS schema. -->
+<lrml:Statements key="regeling-standaardpremie-2025">
+
+  <lrml:FactualStatement key="standaardpremie-2025">
+    <ruleml:Atom>
+      <ruleml:Rel iri="#standaardpremie"/>
+      <ruleml:Data xsi:type="xsd:decimal">2112.00</ruleml:Data>
+    </ruleml:Atom>
+  </lrml:FactualStatement>
+
+</lrml:Statements>
