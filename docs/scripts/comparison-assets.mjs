@@ -42,13 +42,28 @@ if (installed !== list.pyodide) {
 }
 for (const f of CORE) copyFileSync(join(pkg, f), join(out, f));
 
+/** One download, retried twice: a CDN that stumbles once should not fail the docs image. */
+async function download(url) {
+  let last;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+      if (res.ok) return Buffer.from(await res.arrayBuffer());
+      last = new Error(`${res.status}`);
+      if (res.status < 500 && res.status !== 429) break;
+    } catch (err) {
+      last = err;
+    }
+    await new Promise((r) => setTimeout(r, attempt * 2000));
+  }
+  throw new Error(`comparison-assets: ${url}: ${last?.message ?? last}`);
+}
+
 let fetched = 0;
 for (const { file, url, sha256: want } of list.files) {
   const target = join(out, file);
   if (existsSync(target) && sha256(readFileSync(target)) === want) continue;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`comparison-assets: ${url}: ${res.status}`);
-  const buf = Buffer.from(await res.arrayBuffer());
+  const buf = await download(url);
   const got = sha256(buf);
   if (got !== want) throw new Error(`comparison-assets: ${file}: sha256 ${got}, expected ${want}`);
   writeFileSync(target, buf);

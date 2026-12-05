@@ -200,11 +200,17 @@ SPDX-FileCopyrightText = "Staat der Nederlanden (Logius)"
 SPDX-License-Identifier = "LicenseRef-Trademark"
 
 # Catala's eigen web-interpreter, ongewijzigd gebouwd uit de broncode van
-# Catala 1.3.2 (zie docs/src/comparison/README.md). Catala staat onder
-# Apache-2.0; de bundel bevat ook de runtime van OCaml en js_of_ocaml, elk onder
-# een eigen licentie die gebundelde distributie toestaat.
+# Catala 1.3.2 (zie docs/src/comparison/README.md). js_of_ocaml bundelt alles
+# wat de interpreter linkt in dit ene bestand. De licenties hieronder zijn die
+# van die bibliotheken volgens hun opam-pakket: Catala en dates_calc
+# (Apache-2.0); de OCaml-stdlib, de js_of_ocaml-runtime en re (LGPL-2.1+ met
+# linking exception); menhirLib en zarith (LGPL-2.0 met linking exception);
+# ocamlgraph (LGPL-2.1); bindlib (LGPL-3.0); ubase (LGPL-3.0+); sedlex, ocolor,
+# stringext, json-data-encoding en zarith_stubs_js (MIT); cmdliner, uutf, uucp,
+# uri, fmt, astring, cstruct, hex en alcotest (ISC); gen (BSD-2-Clause);
+# yojson, angstrom en bigstringaf (BSD-3-Clause).
 [[annotations]]
 path = "docs/public/comparison/catala/catala_web_interpreter.js"
 precedence = "override"
-SPDX-FileCopyrightText = "Inria and the Catala contributors"
-SPDX-License-Identifier = "Apache-2.0"
+SPDX-FileCopyrightText = "Inria and the Catala contributors, and the authors of the OCaml libraries listed above"
+SPDX-License-Identifier = "Apache-2.0 AND LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception AND LGPL-2.0-only WITH OCaml-LGPL-linking-exception AND LGPL-2.1-only AND LGPL-3.0-only AND LGPL-3.0-or-later AND MIT AND ISC AND BSD-2-Clause AND BSD-3-Clause"
