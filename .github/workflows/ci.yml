@@ -1769,11 +1769,9 @@ jobs:
             --set keycloak.realmImport.secretName=regelhet-realm \
             --set keycloak.testUsers=true \
             --show-only templates/keycloak-realm.yaml > realm.yaml
-          # The employees' ladder is lezer, beslisser, admin: no behandelaar.
+          # The employees' ladder is lezer, behandelaar, beslisser, admin.
+          grep -q 'name: regelhet-behandelaar' realm.yaml
           grep -q 'name: regelhet-beslisser' realm.yaml
-          if grep -q behandelaar realm.yaml; then
-            echo "the realm still has a behandelaar"; exit 1
-          fi
           # A case that logs in on a KvK number, as the Fundament plugin sets
           # it: the claim from the user attribute, and the case's applicants as
           # test accounts instead of the two citizens.
