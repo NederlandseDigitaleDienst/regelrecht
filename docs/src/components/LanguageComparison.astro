@@ -50,6 +50,33 @@ function action(text: string, output: string): string {
 }
 
 const yaml = action(lawText, 'hoogte_zorgtoeslag');
+
+/*
+ * Catala is literate: Markdown prose with the program in ```catala blocks.
+ * The design system has no Catala grammar, and in markdown mode the blocks
+ * show as bare text between fences, so the file is shown the way Catala
+ * presents it itself: the prose as text, each block in a code viewer of its
+ * own. Headings in the prose become bold lines, so the page's heading order
+ * stays that of the page.
+ */
+type CatalaPart = { kind: 'code'; text: string } | { kind: 'heading' | 'text'; text: string };
+function literate(source: string): CatalaPart[] {
+  const parts: CatalaPart[] = [];
+  source.split(/^```catala\n([\s\S]*?)^```\n?/m).forEach((chunk, i) => {
+    if (i % 2 === 1) {
+      parts.push({ kind: 'code', text: chunk.trimEnd() });
+      return;
+    }
+    for (const block of chunk.split(/\n\s*\n/)) {
+      const text = block.trim();
+      if (!text) continue;
+      const heading = text.match(/^#+\s+(.*)$/);
+      parts.push(heading ? { kind: 'heading', text: heading[1] } : { kind: 'text', text: text.replace(/\s*\n\s*/g, ' ') });
+    }
+  });
+  return parts;
+}
+const catalaParts = literate(catala);
 const lawUrl = `https://github.com/NederlandseDigitaleDienst/regelrecht/blob/main/${LAW}`;
 
 const INCOME = 32000;
@@ -106,7 +133,7 @@ const rows = [
       </nldd-rich-text>
     </noscript>
 
-    <nldd-title size="display-6"><h3 id="law-format">RegelRecht law format</h3></nldd-title>
+    <nldd-title><h3 id="law-format">RegelRecht law format</h3></nldd-title>
     <nldd-rich-text>
       <p>
         The action that computes the amount, cut out of
@@ -117,13 +144,23 @@ const rows = [
     </nldd-rich-text>
     <nldd-code-viewer language="yaml" appearance="box-tinted" max-height="480px">{yaml}</nldd-code-viewer>
 
-    <nldd-title size="display-6"><h3 id="catala">Catala</h3></nldd-title>
-    <nldd-code-viewer language="markdown" appearance="box-tinted" max-height="480px">{catala}</nldd-code-viewer>
+    <nldd-title><h3 id="catala">Catala</h3></nldd-title>
+    {
+      catalaParts.map((part) =>
+        part.kind === 'code' ? (
+          <nldd-code-viewer appearance="box-tinted" max-height="480px">{part.text}</nldd-code-viewer>
+        ) : (
+          <nldd-rich-text>
+            <p>{part.kind === 'heading' ? <strong>{part.text}</strong> : part.text}</p>
+          </nldd-rich-text>
+        ),
+      )
+    }
 
-    <nldd-title size="display-6"><h3 id="openfisca">OpenFisca</h3></nldd-title>
+    <nldd-title><h3 id="openfisca">OpenFisca</h3></nldd-title>
     <nldd-code-viewer language="python" appearance="box-tinted" max-height="480px">{openfisca}</nldd-code-viewer>
 
-    <nldd-title size="display-6"><h3 id="legalruleml">LegalRuleML</h3></nldd-title>
+    <nldd-title><h3 id="legalruleml">LegalRuleML</h3></nldd-title>
     <nldd-code-viewer language="xml" appearance="box-tinted" max-height="480px">{legalruleml}</nldd-code-viewer>
   </nldd-container>
 </rr-language-comparison>
