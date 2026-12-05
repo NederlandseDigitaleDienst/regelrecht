@@ -519,7 +519,7 @@ class LanguageComparison extends HTMLElement {
 
     const buttons = [...this.querySelectorAll<HTMLElement>('[data-run]')];
     const status = this.querySelector<HTMLElement>('[data-status]');
-    const compute = async () => {
+    const computeAll = async () => {
       buttons.forEach((b) => b.setAttribute('loading', ''));
       status?.setAttribute('text', 'Loading the runtimes and computing…');
       try {
@@ -553,7 +553,7 @@ class LanguageComparison extends HTMLElement {
     // with the sources as they are then.
     let queue: Promise<void> = Promise.resolve();
     const run = () => {
-      queue = queue.then(compute);
+      queue = queue.then(computeAll);
       return queue;
     };
     buttons.forEach((b) => b.addEventListener('click', () => void run()));
