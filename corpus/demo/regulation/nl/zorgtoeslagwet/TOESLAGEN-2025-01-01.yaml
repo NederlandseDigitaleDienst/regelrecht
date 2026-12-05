@@ -48,17 +48,15 @@ articles:
         minimum_leeftijd: 18
         percentage_drempelinkomen_met_partner: 0.04273
         percentage_drempelinkomen_alleenstaand: 0.01896
-        afbouwpercentage_minimum: 0.137
         afbouwpercentage_boven_drempel: 0.137
-        # Art. 1 onderdeel f: de wet kent één drempelinkomen; alleen de percentages
-        # van lid 3 verschillen per huishouden. Hier stonden eerder 39.719 en 55.875
+        # Art. 1 onderdeel f: de wet kent één drempelinkomen, ook voor wie een partner
+        # heeft; alleen de percentages van lid 3 verschillen per huishouden. Hier stonden eerder 39.719 en 55.875
         # euro: dat zijn inkomensgrenzen, geen drempelinkomens (issue #1429). De waarde
         # is die van het hoofdcorpus (corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/
         # 2025-01-01.yaml), met de uitleg daar: ze reproduceert de inkomensgrens die
         # Dienst Toeslagen publiceert, en wijkt 205 euro af van wat art. 1 onderdeel f
         # letterlijk oplevert.
-        drempelinkomen_alleenstaande: 2820096
-        drempelinkomen_toeslagpartner: 2820096
+        drempelinkomen: 2820096
         vermogensgrens_alleenstaande: 14189600
         vermogensgrens_toeslagpartner: 17942900
       execution:
@@ -309,7 +307,7 @@ articles:
                                                 - operation: MULTIPLY
                                                   values:
                                                     - $percentage_drempelinkomen_met_partner
-                                                    - $drempelinkomen_alleenstaande
+                                                    - $drempelinkomen
                                                 - operation: MULTIPLY
                                                   values:
                                                     - $afbouwpercentage_boven_drempel
@@ -322,7 +320,7 @@ articles:
                                                               values:
                                                                 - $inkomen
                                                                 - $partner_inkomen
-                                                            - $drempelinkomen_alleenstaande
+                                                            - $drempelinkomen
                             default:
                               operation: MAX
                               values:
@@ -338,7 +336,7 @@ articles:
                                         - operation: MULTIPLY
                                           values:
                                             - $percentage_drempelinkomen_met_partner
-                                            - $drempelinkomen_alleenstaande
+                                            - $drempelinkomen
                                         - operation: MULTIPLY
                                           values:
                                             - $afbouwpercentage_boven_drempel
@@ -351,7 +349,7 @@ articles:
                                                       values:
                                                         - $inkomen
                                                         - $partner_inkomen
-                                                    - $drempelinkomen_alleenstaande
+                                                    - $drempelinkomen
                       default:
                         operation: MAX
                         values:
@@ -364,7 +362,7 @@ articles:
                                   - operation: MULTIPLY
                                     values:
                                       - $percentage_drempelinkomen_alleenstaand
-                                      - $drempelinkomen_alleenstaande
+                                      - $drempelinkomen
                                   - operation: MULTIPLY
                                     values:
                                       - $afbouwpercentage_boven_drempel
@@ -374,7 +372,7 @@ articles:
                                           - operation: SUBTRACT
                                             values:
                                               - $inkomen
-                                              - $drempelinkomen_alleenstaande
+                                              - $drempelinkomen
             legal_basis:
               law: Zorgtoeslagwet
               bwb_id: BWBR0018451
