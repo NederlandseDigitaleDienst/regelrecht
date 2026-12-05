@@ -194,6 +194,9 @@ vertaald en door geen Friestalige gelezen. Wat het eerst aandacht vraagt:
 - **`vgl.why.line.2`** "Oant dy tiid is it gat markearre, net benadere": of
   `benadere` als voltooid deelwoord zo gebruikt wordt, is niet zeker.
 
+- **`vgl.joints.line.1`** "It hat deselde opbou as de wet": het Nederlands zegt
+  `geledingen` (Engels `joints`). Een Fries woord daarvoor is niet gevonden;
+  `opbou` is vlakker dan het origineel.
 - **`vgl.method.*`**: `poarte` voor de poort na elke stap, `weromliede` voor
   terugleiden naar het artikel (`wurdt weromlaat`), `befining` voor bevinding.
   Geen van drie is nagekeken.

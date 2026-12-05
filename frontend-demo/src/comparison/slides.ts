@@ -14,7 +14,7 @@
  * and no prose: every sentence is a dictionary key under `vgl.`.
  */
 import type { SlideConfig } from '../data/loadCorpus';
-import { LAYER_ORDER, type LayerKey } from '../../../docs/src/comparison/layer-sources';
+import { LAYER_ORDER, type LayerKey, type RunnableKey } from '../../../docs/src/comparison/layer-sources';
 
 export type ComparisonContent =
   /** How a rulework is made: the stages a language model works through, each with its gate. */
@@ -27,8 +27,12 @@ export type ComparisonContent =
   | { type: 'case' }
   /** What the statute says in this step. */
   | { type: 'law'; step: LayerKey }
-  /** The step in three languages, what changed outside its file, and what the runtimes answer. */
-  | { type: 'code'; step: LayerKey }
+  /**
+   * The step in three languages, what changed outside its file, and what the
+   * runtimes answer. With `only`: one language on its own, large enough to
+   * read along, without the run.
+   */
+  | { type: 'code'; step: LayerKey; only?: RunnableKey }
   /** What the three steps came to, per language. */
   | { type: 'tally' }
   /** Where to read on and correct us. */
@@ -43,6 +47,16 @@ type Translate = (key: string, vars?: Record<string, unknown>) => string;
  * that does not get re-recorded.
  */
 export const FILM = '/film/gaswolk.mp4';
+
+/**
+ * The languages in the order they came into the world: OpenFisca (2011),
+ * Catala (2019), RegelRecht. The columns, the tally and the slides that take
+ * one language at a time all follow it.
+ */
+export const LANGUAGES: RunnableKey[] = ['openfisca', 'catala', 'regelrecht'];
+
+/** The step whose code is first shown one language per slide, so the audience learns to read each before they stand side by side. */
+const INTRODUCED: LayerKey = 'open';
 
 /** The page on the docs site the slides follow; the last slide points there. */
 export const COMPARISON_PAGE = 'https://docs.regelrecht.rijks.app/concepts/other-languages';
@@ -148,14 +162,34 @@ const comparison = (t: Translate, key: string, content: ComparisonContent, overl
 /** The slides, in the language `t` speaks. */
 export function comparisonSlides(t: Translate): SlideConfig[] {
   const steps = LAYER_ORDER.flatMap((step, n) => {
-    const vars = { n: n + 1, total: LAYER_ORDER.length };
+    const vars = { n: n + 1, total: LAYER_ORDER.length, concept: t(`vgl.concept.${step}`) };
+    const singles =
+      step === INTRODUCED
+        ? LANGUAGES.map(
+            (only): SlideConfig => ({
+              kind: 'comparison',
+              overline: t('vgl.step.code', vars),
+              title: t(`vgl.code.${step}.only.${only}`),
+              lead: t(`vgl.code.${step}.${only}`),
+              comparison: { type: 'code', step, only },
+            }),
+          )
+        : [];
     return [
       comparison(t, `law.${step}`, { type: 'law', step }, t('vgl.step.law', vars)),
+      ...singles,
       // No lead: the three columns say it, and the slide needs the height for code.
       comparison(t, `code.${step}`, { type: 'code', step }, t('vgl.step.code', vars), false),
     ];
   });
   return [
+    // What this part does, in order, and that it ends in a discussion.
+    {
+      kind: 'section',
+      overline: t('vgl.plan.overline'),
+      title: t('vgl.plan.title'),
+      lines: [t('vgl.plan.line.0'), t('vgl.plan.line.1'), t('vgl.plan.line.2'), t('vgl.plan.line.3')],
+    },
     {
       kind: 'statement',
       overline: t('vgl.why.overline'),
@@ -167,11 +201,23 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
     {
       kind: 'statement',
       overline: t('vgl.question.overline'),
-      lines: [t('vgl.question.line.0'), t('vgl.question.line.1'), t('vgl.question.line.2')],
+      lines: [t('vgl.question.line.0'), t('vgl.question.line.1')],
+    },
+    // The answer to "a rulework is a model too": it is, with the law's own joints.
+    {
+      kind: 'statement',
+      overline: t('vgl.joints.overline'),
+      lines: [t('vgl.joints.line.0'), t('vgl.joints.line.1'), t('vgl.joints.line.2')],
     },
     comparison(t, 'case', { type: 'case' }),
     ...steps,
     comparison(t, 'tally', { type: 'tally' }),
+    // The question once more, now that the audience has seen the three steps: the opening for the discussion.
+    {
+      kind: 'statement',
+      overline: t('vgl.again.overline'),
+      lines: [t('vgl.again.line.0'), t('vgl.again.line.1')],
+    },
     // What "all of the law" looks like: the corpus as a graph, every article a dot.
     { kind: 'film', title: t('vgl.film.title'), film: { src: FILM } },
     {

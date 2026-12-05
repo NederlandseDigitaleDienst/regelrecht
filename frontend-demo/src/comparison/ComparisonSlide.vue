@@ -5,7 +5,7 @@ import { intlLocale } from '../data/format';
 import { DEFAULT_LOCALE, useI18n } from '../i18n/index.js';
 import { LAYER_CODE, LAYER_ORDER, LAYER_RUNS, LAYER_TOTALS, type RunnableKey } from '../../../docs/src/comparison/layer-sources';
 import type { Step } from '../../../docs/src/comparison/layer-runners';
-import { ADDED, COMPARISON_PAGE, GROWTH, OPEN, REGULATIONS, STAGES, STATUTE, type ComparisonContent } from './slides';
+import { ADDED, COMPARISON_PAGE, GROWTH, LANGUAGES, OPEN, REGULATIONS, STAGES, STATUTE, type ComparisonContent } from './slides';
 import { useComparisonRun } from './useComparisonRun';
 
 // The body of a comparison slide. The deck renders the overline, the title and
@@ -17,7 +17,7 @@ const props = defineProps<{ content: ComparisonContent }>();
 const { t, locale } = useI18n();
 const { outcomes, revealed, reveal } = useComparisonRun();
 
-const LANGS: RunnableKey[] = ['regelrecht', 'catala', 'openfisca'];
+const LANGS = LANGUAGES;
 // Names of languages, not words: the same in every dictionary.
 const NAMES: Record<RunnableKey, string> = { regelrecht: 'RegelRecht', catala: 'Catala', openfisca: 'OpenFisca' };
 
@@ -29,6 +29,9 @@ const step = computed(() => (props.content.type === 'law' || props.content.type 
 const code = computed(() => (step.value ? LAYER_CODE[step.value] : null));
 /** A step in which no language changed anything outside its file shows two files per column, and has no room for a sentence under each. */
 const tight = computed(() => !!code.value && LANGS.every((l) => code.value![l].outside.kind === 'none'));
+/** One language on its own (`only`): its code, large, without the tags and the run. */
+const only = computed(() => (props.content.type === 'code' ? props.content.only : undefined));
+const columns = computed(() => (only.value ? [only.value] : LANGS));
 const shown = computed(() => !!step.value && revealed.has(step.value));
 
 // A new formatter per call: one made at module level would keep the language it was made in.
@@ -77,7 +80,7 @@ const agree = computed(() => {
 });
 
 function onKey(e: KeyboardEvent) {
-  if (props.content.type !== 'code' || !step.value) return;
+  if (props.content.type !== 'code' || !step.value || only.value) return;
   if (e.key !== 'r' && e.key !== 'R') return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) return;
@@ -149,16 +152,19 @@ function total(lang: RunnableKey): string {
   </div>
 
   <!-- How a rulework is made: a language model per stage, a gate after each -->
-  <ol v-else-if="content.type === 'method'" class="cmp-case">
-    <li v-for="stage in STAGES" :key="stage">
-      <strong>{{ t(`vgl.method.${stage}.name`) }}</strong>
-      <span>{{ t(`vgl.method.${stage}.does`) }}</span>
-      <span class="cmp-gate">
-        <span class="cmp-gate-label">{{ t('vgl.method.gate') }}</span>
-        {{ t(`vgl.method.${stage}.gate`) }}
-      </span>
-    </li>
-  </ol>
+  <div v-else-if="content.type === 'method'" class="cmp-method">
+    <ol class="cmp-case">
+      <li v-for="stage in STAGES" :key="stage">
+        <strong>{{ t(`vgl.method.${stage}.name`) }}</strong>
+        <span>{{ t(`vgl.method.${stage}.does`) }}</span>
+        <span class="cmp-gate">
+          <span class="cmp-gate-label">{{ t('vgl.method.gate') }}</span>
+          {{ t(`vgl.method.${stage}.gate`) }}
+        </span>
+      </li>
+    </ol>
+    <p class="cmp-note">{{ t('vgl.method.parallel') }}</p>
+  </div>
 
   <!-- The four regulations of the decision -->
   <ol v-else-if="content.type === 'case'" class="cmp-case">
@@ -184,9 +190,9 @@ function total(lang: RunnableKey): string {
 
   <!-- The step in three languages, and what the runtimes answer -->
   <div v-else-if="content.type === 'code' && step && code" class="cmp-step">
-    <div class="cmp-columns cmp-columns--three">
-      <section v-for="lang in LANGS" :key="lang" class="cmp-column">
-        <h2 class="cmp-heading">{{ NAMES[lang] }}</h2>
+    <div class="cmp-columns" :class="only ? 'cmp-columns--one' : 'cmp-columns--three'">
+      <section v-for="lang in columns" :key="lang" class="cmp-column">
+        <h2 v-if="!only" class="cmp-heading">{{ NAMES[lang] }}</h2>
         <div class="cmp-files">
           <div v-for="f in code[lang].files" :key="f.file" class="cmp-file">
             <span class="cmp-filename">{{ f.file }}</span>
@@ -194,13 +200,13 @@ function total(lang: RunnableKey): string {
             <nldd-code-viewer class="cmp-code" appearance="box-tinted" :language="f.grammar" wrap no-copy>{{ f.brief ?? f.code }}</nldd-code-viewer>
           </div>
         </div>
-        <div class="cmp-outside" :class="`cmp-outside--${code[lang].outside.kind}`">
+        <div v-if="!only" class="cmp-outside" :class="`cmp-outside--${code[lang].outside.kind}`">
           <span class="cmp-tag">{{ outsideTag(lang) }}</span>
           <!-- Where nothing changed the tag says it all, and the slide needs the height for code. -->
           <span v-if="code[lang].outside.kind !== 'none' || !tight" class="cmp-says">{{ t(`vgl.code.${step}.${lang}`) }}</span>
           <nldd-code-viewer v-if="code[lang].outside.code && code[lang].outside.kind !== 'none'" class="cmp-code" appearance="box-tinted" :language="code[lang].outside.grammar ?? ''" wrap no-copy>{{ code[lang].outside.code }}</nldd-code-viewer>
         </div>
-        <div v-if="answers" class="cmp-answer" :class="{ 'cmp-answer--waiting': !shown }" aria-live="polite">
+        <div v-if="answers && !only" class="cmp-answer" :class="{ 'cmp-answer--waiting': !shown }" aria-live="polite">
           <template v-if="!shown"></template>
           <span v-else-if="answers[lang].state === 'computing'">{{ t('vgl.run.computing') }}</span>
           <span v-else-if="answers[lang].state === 'failed'">{{ t('vgl.run.failed', { error: answers[lang].error }) }}</span>
@@ -214,7 +220,7 @@ function total(lang: RunnableKey): string {
         </div>
       </section>
     </div>
-    <div class="cmp-run">
+    <div v-if="!only" class="cmp-run">
       <nldd-button v-if="!shown" appearance="content-tinted" start-icon="play" :text="t('vgl.run.button')" @click="reveal(step)"></nldd-button>
       <span v-if="shown && agree" class="cmp-agree">{{ t('vgl.run.agree') }}</span>
       <span v-else-if="shown" class="cmp-run-hint">{{ t('vgl.run.live') }}</span>
@@ -337,7 +343,20 @@ function total(lang: RunnableKey): string {
   --primitives-space-16: calc(0.6 * var(--slide-unit));
   min-width: 0;
 }
+/* One language on its own: its files side by side, over the whole slide. */
+.cmp-columns--one .cmp-files {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(1.6 * var(--slide-unit));
+  align-items: start;
+}
+.cmp-method {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1.2 * var(--slide-unit));
+}
 /* Two columns leave room for code a back row can read. */
+.cmp-columns--one .cmp-code,
 .cmp-columns--two .cmp-code {
   --primitives-font-monospace-sm-regular-snug: var(--primitives-font-weight-body-regular) max(0.7rem, calc(1.3 * var(--slide-unit))) / 1.35
     var(--primitives-font-family-monospace);
@@ -389,7 +408,7 @@ function total(lang: RunnableKey): string {
 /* Before Run: the row is there, so pressing it moves nothing, but it shows nothing. */
 .cmp-answer--waiting {
   visibility: hidden;
-  min-height: 2.7em;
+  min-height: 1.9em;
 }
 .cmp-answer p {
   margin: 0;
