@@ -204,11 +204,8 @@ function total(lang: RunnableKey): string {
     </div>
     <div class="cmp-run">
       <nldd-button v-if="!shown" appearance="content-tinted" start-icon="play" :text="t('vgl.run.button')" @click="reveal(step)"></nldd-button>
-      <span v-if="!shown" class="cmp-run-hint">
-        <nldd-keyboard-shortcut size="sm" color="content" keys="R" always-visible></nldd-keyboard-shortcut>
-      </span>
-      <span v-else-if="agree" class="cmp-agree">{{ t('vgl.run.agree') }}</span>
-      <span v-else class="cmp-run-hint">{{ t('vgl.run.live') }}</span>
+      <span v-if="shown && agree" class="cmp-agree">{{ t('vgl.run.agree') }}</span>
+      <span v-else-if="shown" class="cmp-run-hint">{{ t('vgl.run.live') }}</span>
     </div>
   </div>
 
