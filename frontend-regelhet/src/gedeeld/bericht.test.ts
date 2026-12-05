@@ -311,6 +311,12 @@ describe('the options of a template', () => {
     const zelfdeDag = (f: Gram) =>
       t(maakBericht(s.templates[0]!, { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, feit('f1'), g, f], waarom: keten, afzender: 'gemeente' }, s)!.onderdelen[0]?.alineas[0]);
     expect(zelfdeDag(feit('f4', { recorded_on: g.recorded_on }))).toContain('gevraagd in f1');
+    // A part that shows such a key falls away without the fact, as a part with a null output does.
+    const eigenDeel = met({ sleutels: s.templates[0]!.sleutels }, [{ toont: 'gevraagd', nldd: 'nldd-text', tekst: 'Eerder: {gevraagd}.' }]);
+    const zonder = maakBericht(eigenDeel.templates[0]!, { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, g], waarom: keten, afzender: 'gemeente' }, eigenDeel)!;
+    expect([zonder.onderdelen, zonder.schendingen]).toEqual([[], []]);
+    const met1 = maakBericht(eigenDeel.templates[0]!, { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, feit('f1'), g], waarom: keten, afzender: 'gemeente' }, eigenDeel)!;
+    expect(met1.onderdelen[0]?.alineas).toEqual(['Eerder: gevraagd in f1.']);
     // A fact about the decision itself is about the same submission too.
     expect(lees(feit('f1', { refers_to: g.id, recorded_on: '2026-10-20' }, { aanvraag: undefined })).tekst).toContain('gevraagd in f1');
   });

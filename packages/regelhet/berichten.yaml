@@ -54,6 +54,13 @@ templates:
     ondertekenaar: beslisser
     kanaal: wijze_van_toezending
     aanhef: Geachte heer of mevrouw,
+    # Een sleutel met een eigen bron: de dag uit een eerder verzoek om de
+    # aanvraag aan te vullen, dat de gemeente over deze aanvraag vastlegde.
+    # Zonder zo'n verzoek valt het deel dat hem toont weg.
+    sleutels:
+      aanvuldag:
+        feit: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#12#verzoek_tot_aanvulling_verzonden
+        veld: aanvullen_uiterlijk
     delen:
       - toont: gehandicaptenparkeerkaart_verstrekt
         nldd: nldd-box
@@ -61,6 +68,9 @@ templates:
         tekst:
           'true': Wij verstrekken u een gehandicaptenparkeerkaart. De kaart is geldig tot en met {kaart_geldig_tot}.
           'false': Wij wijzen uw aanvraag om een gehandicaptenparkeerkaart af.
+      - toont: aanvuldag
+        nldd: nldd-text
+        tekst: Wij vroegen u eerder om uw aanvraag aan te vullen, uiterlijk op {aanvuldag}.
       - toont: kaart_vermeldt_bestuurder
         nldd: nldd-text
         tekst:

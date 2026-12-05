@@ -376,6 +376,8 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
       return deel.regels.length ? deel : null;
     }
     const v = waarde(eerste);
+    // A key that reads another record has nothing to say when there is no such record, as a null output has not.
+    if (v === undefined && template.sleutels?.[eerste]?.feit) return null;
     // An output the record does not hold at all is a gap, not "nothing to say": a hook that did not fire.
     if (v === undefined) {
       meld({ soort: 'sleutel_zonder_waarde', tekst: `De vastlegging heeft geen output '${eerste}'.` });
