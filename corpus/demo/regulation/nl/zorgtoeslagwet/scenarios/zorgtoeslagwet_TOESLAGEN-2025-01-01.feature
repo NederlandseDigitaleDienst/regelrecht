@@ -78,9 +78,6 @@ Feature: Berekening Zorgtoeslag 2025
   Scenario: Alleenstaande boven het drempelinkomen krijgt een afgebouwde zorgtoeslag
     # Art. 2 lid 2 en 3: 2.112 - (1,896% x 28.200,96 + 13,7% x (36.000 - 28.200,96))
     # = 2.112 - 534,69 - 1.068,47 = 508,84
-    # corrected: lid 2 makes the normpremie a percentage of the drempelinkomen, a fixed
-    # amount (1,896% of 28.200,96 = 534,69), not of the income up to it; the expected
-    # value encoded the old reading and the old drempelinkomen (issue #1429)
     Given the following "DJI" data with key "bsn" for law "penitentiaire_beginselenwet":
       | bsn       | status | inrichting_type |
       | 999993653 | null   | null            |
@@ -103,9 +100,6 @@ Feature: Berekening Zorgtoeslag 2025
   Scenario: Alleenstaande ver boven het drempelinkomen heeft een zorgtoeslag van nul
     # Art. 2 lid 1: de normpremie (534,69 + 13,7% x 11.799,04 = 2.151,16) is hoger dan
     # de standaardpremie, dus geen verschil om uit te keren
-    # corrected: lid 2 makes the normpremie a percentage of the drempelinkomen, a fixed
-    # amount (1,896% of 28.200,96 = 534,69), not of the income up to it; the expected
-    # value encoded the old reading and the old drempelinkomen (issue #1429)
     Given the following "DJI" data with key "bsn" for law "penitentiaire_beginselenwet":
       | bsn       | status | inrichting_type |
       | 999993653 | null   | null            |
