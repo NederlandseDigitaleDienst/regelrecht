@@ -73,6 +73,8 @@ path = [
   "docs/src/assets/portaal-en-screenshot.png",
   "docs/src/assets/portaal-screenshot.png",
   "docs/src/assets/simulatie-screenshot.png",
+  # Schermopname van de corpusgraaf (PR #1132), een eigen applicatie.
+  "frontend-demo/public/film/gaswolk.mp4",
 ]
 SPDX-FileCopyrightText = "Staat der Nederlanden (Ministerie van Binnenlandse Zaken en Koninkrijksrelaties)"
 SPDX-License-Identifier = "EUPL-1.2"

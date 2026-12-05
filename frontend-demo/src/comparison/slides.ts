@@ -36,6 +36,14 @@ export type ComparisonContent =
 
 type Translate = (key: string, vars?: Record<string, unknown>) => string;
 
+/**
+ * The corpus as a 3D graph, at article level: a screen recording of the
+ * experiment in pull request #1132 (corpusgraaf), cropped to the graph. It is
+ * committed under public/film/ and not fetched, because it is one small file
+ * that does not get re-recorded.
+ */
+export const FILM = '/film/gaswolk.mp4';
+
 /** The page on the docs site the slides follow; the last slide points there. */
 export const COMPARISON_PAGE = 'https://docs.regelrecht.rijks.app/concepts/other-languages';
 
@@ -164,6 +172,8 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
     comparison(t, 'case', { type: 'case' }),
     ...steps,
     comparison(t, 'tally', { type: 'tally' }),
+    // What "all of the law" looks like: the corpus as a graph, every article a dot.
+    { kind: 'film', title: t('vgl.film.title'), film: { src: FILM } },
     {
       kind: 'statement',
       overline: t('vgl.bet.overline'),

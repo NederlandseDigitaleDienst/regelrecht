@@ -1137,6 +1137,7 @@ export default {
   'vgl.tally.gives.openfisca': 'Geen bestand gewijzigd: gedateerde parameters en reforms zijn waar OpenFisca voor gemaakt is. Het rekent variabelen, geen besluiten; wat bij elkaar hoort weet de aanroeper.',
   'vgl.tally.legalruleml': 'LegalRuleML drukt alle drie de stappen uit zonder een eerder document te wijzigen. Het is een uitwisselformaat; er rekent niets.',
   'vgl.bet.overline': 'Onze inzet',
+  'vgl.film.title': 'Het corpus als graaf: elk artikel een punt, elke verwijzing een lijn',
   'vgl.bet.line.0': 'Een wijziging in de wet hoort **dezelfde wijziging** in de code te zijn',
   'vgl.bet.line.1': 'Modelleren moet **een methode** zijn, geen ambacht',
   'vgl.bet.line.2': 'Met minder houd je volgens ons niet **al het recht** uitvoerbaar en actueel',

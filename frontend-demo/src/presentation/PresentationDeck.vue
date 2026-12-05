@@ -102,6 +102,9 @@ function saveName(e: Event) {
             <a v-if="p.current.value.link" class="slide-link" :href="p.current.value.link.href" target="_blank" rel="noopener noreferrer">{{ p.current.value.link.label }}</a>
           </template>
 
+          <!-- A film slide has no text: the film below covers the deck. -->
+          <template v-else-if="p.current.value.kind === 'film'"></template>
+
           <!-- A slide of the language comparison (comparison/slides.ts): the
                deck sets the heading, the component what is particular to it. -->
           <template v-else-if="p.current.value.kind === 'comparison' && p.current.value.comparison">
@@ -123,6 +126,21 @@ function saveName(e: Event) {
         </div>
       </div>
       </div>
+
+      <!-- A film slide: the film is the slide, over the whole deck, footer
+           included. Muted and looping, so it plays under what the presenter
+           says; the keys still turn the slide. -->
+      <video
+        v-if="p.current.value.kind === 'film' && p.current.value.film"
+        :key="p.current.value.film.src"
+        class="film"
+        :src="p.current.value.film.src"
+        :aria-label="p.current.value.title"
+        autoplay
+        muted
+        loop
+        playsinline
+      ></video>
 
       <!-- Slots for the recorded walkthrough (walkthrough/Replay*.vue): under
            the slide its bubble and questions, in place of the footer its
@@ -264,6 +282,19 @@ function saveName(e: Event) {
   font-family: 'RijksSans', system-ui, sans-serif;
   transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1), padding 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
+/* A film slide. The design system has no video component. The film covers the
+   deck, footer and controls included, and keeps its own proportions: its
+   background is black, so the bars beside it are part of the picture. */
+.film {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
 /* Een dia op het hele scherm is geen vlak met marges eromheen maar een
    gecentreerde tekstkolom met een begrensde regellengte. Zonder die grens
    bepaalde het vensterformaat de regel: op 2000px bleef er na de marges 1680px

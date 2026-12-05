@@ -689,6 +689,7 @@ export default {
   "vgl.features.open.types": "c48a",
   "vgl.features.overline": "916a",
   "vgl.features.title": "2da5",
+  "vgl.film.title": "c81d",
   "vgl.growth.after": "9441",
   "vgl.growth.after.note": "c949",
   "vgl.growth.before": "8ed2",

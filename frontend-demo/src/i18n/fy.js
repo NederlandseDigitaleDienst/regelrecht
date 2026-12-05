@@ -1007,6 +1007,7 @@ export default {
   "vgl.tally.gives.openfisca": "Gjin bestân wizige: datearre parameters en reforms binne dêr't OpenFisca foar makke is. It rekkenet fariabelen, gjin besluten; wat byinoar heart wit de oanropper.",
   "vgl.tally.legalruleml": "LegalRuleML drukt alle trije stappen út sûnder in earder dokumint te wizigjen. It is in útwikselformaat; der rekkenet neat.",
   "vgl.bet.overline": "Us ynset",
+  "vgl.film.title": "It korpus as graaf: elk artikel in punt, elke ferwizing in line",
   "vgl.bet.line.0": "In wiziging yn de wet heart **deselde wiziging** yn de koade te wêzen",
   "vgl.bet.line.1": "Modellearjen moat **in metoade** wêze, gjin ambacht",
   "vgl.bet.line.2": "Mei minder hâldst neffens ús net **al it rjocht** útfierber en aktueel",

@@ -234,6 +234,8 @@ export interface SlideConfig {
    * language comparison). The button only shows while that feature is on.
    */
   detour?: string;
+  /** A slide that is a film and nothing else (kind `film`): a file under `public/`, played muted and looping. `title` is its accessible name. */
+  film?: { src: string };
   /** A slide of the language comparison (kind `comparison`); built in comparison/slides.ts, not written in the config. */
   comparison?: import('../comparison/slides').ComparisonContent;
 }

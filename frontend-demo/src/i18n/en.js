@@ -1113,6 +1113,7 @@ export default {
   'vgl.tally.gives.openfisca': 'No file edited: dated parameters and reforms are what OpenFisca is made for. It computes variables, not decisions; the caller knows what belongs together.',
   'vgl.tally.legalruleml': 'LegalRuleML expresses all three steps without touching an earlier document. It is an interchange format; nothing runs.',
   'vgl.bet.overline': 'Our bet',
+  'vgl.film.title': 'The corpus as a graph: every article a dot, every reference a line',
   'vgl.bet.line.0': 'A change in the law should be **the same change** in the code',
   'vgl.bet.line.1': 'Modeling has to be **a method**, not a craft',
   'vgl.bet.line.2': 'We think nothing less keeps **all of the law** executable and current',
