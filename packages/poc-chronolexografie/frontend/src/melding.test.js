@@ -3,7 +3,9 @@ import { melding } from './melding.js';
 import { state } from './state.js';
 
 // De meldingen zoals de cel ze geeft (packages/cel: cell.rs, chronicle.rs),
-// met verzonnen ids. Elk patroon in melding.js heeft hier een geval.
+// met verzonnen ids. Elk patroon in melding.js heeft hier een geval. Een
+// weigering die een formulier kan veroorzaken, komt gestructureerd op een
+// eigen regel onder de melding (wasm.rs); de zin komt uit die structuur.
 const ids = {
   besluit: '019a0000-0000-7000-8000-00000000aaaa',
   vervanger: '019a0000-0000-7000-8000-00000000bbbb',
@@ -11,6 +13,9 @@ const ids = {
 };
 
 const algemeen = 'Wat er misging, staat onder Details, in het Engels.';
+
+/** A refusal as the cell in the browser throws it: the message, and the structure on a line of its own. */
+const metWeigering = (bericht, w) => `${bericht}\nweigering: ${JSON.stringify({ ...w, bericht })}`;
 
 describe('melding', () => {
   it('zegt dat een besluit maar één keer wordt vervangen, en door welk', () => {
@@ -50,7 +55,8 @@ describe('melding', () => {
       "engine: Resolution error: Required open term 'verlof_valt_buiten_schoolvakanties' on leerplichtwet_1969#13a " +
       'is decided per case by het hoofd (artikel 13a, eerste lid), and no judgement was given for this case';
     state.casus = { cel_naam: 'OBS De Klimop', rol: 'het hoofd' };
-    expect(melding(engine)).toBe(
+    const fout = metWeigering(engine, { soort: 'niet_beoordeeld', veld: 'verlof_valt_buiten_schoolvakanties', artikel: 'leerplichtwet_1969#13a' });
+    expect(melding(fout)).toBe(
       'Het hoofd heeft "verlof valt buiten schoolvakanties" nog niet beoordeeld, en het besluit heeft die bevinding nodig.',
     );
     state.casus = null;
@@ -64,11 +70,17 @@ describe('melding', () => {
       'beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#6 is decided per case by het college ' +
       'van burgemeester en wethouders van de gemeente Wilgendaal, and no judgement was given for this case';
     state.casus = { cel_naam: 'gemeente Wilgendaal', rol: 'het college van burgemeester en wethouders' };
-    expect(
-      melding(
-        `the policy leaves 'langdurige_loopbeperking_volgens_college' to the authority for this case: ${engine}`,
-      ),
-    ).toBe(
+    // The preview gives the refusal beside its message (kern::Voorvertoning).
+    const voorvertoning = {
+      geweigerd: `the policy leaves 'langdurige_loopbeperking_volgens_college' to the authority for this case: ${engine}`,
+      weigering: {
+        soort: 'beleid_laat_over',
+        veld: 'langdurige_loopbeperking_volgens_college',
+        artikel: 'beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#6',
+        bericht: engine,
+      },
+    };
+    expect(melding(voorvertoning)).toBe(
       'De regels laten "langdurige loopbeperking volgens college" voor deze aanvraag aan het college van burgemeester en wethouders over. Geef die bevinding.',
     );
     state.casus = null;
@@ -96,27 +108,48 @@ describe('melding', () => {
   });
 
   it('noemt het veld dat de aanvraag mist', () => {
-    const fout = `refused: the application '${ids.besluit}' lacks 'laatste_verlofdag', which the decision of leerplichtwet_1969#13a needs (Awb 4:5)`;
+    const fout = metWeigering(
+      `refused: the application '${ids.besluit}' lacks 'laatste_verlofdag', which the decision of leerplichtwet_1969#13a needs`,
+      { soort: 'ontbreekt_in_aanvraag', veld: 'laatste_verlofdag', artikel: 'leerplichtwet_1969#13a' },
+    );
     expect(melding(fout)).toContain('"laatste verlofdag"');
+    // The article in words, never as a reference.
+    expect(melding(fout)).toContain('13a');
+    expect(melding(fout)).not.toContain('leerplichtwet_1969#');
   });
 
   it('noemt de bevinding die het bestuursorgaan nog moet geven', () => {
-    const fout =
-      "refused: the decision of leerplichtwet_1969#13a asks 'specifieke_aard_beroep_ouder' of the deciding authority (leerplichtwet_1969#11)";
+    const fout = metWeigering(
+      "refused: the decision of leerplichtwet_1969#13a asks 'specifieke_aard_beroep_ouder' of the deciding authority (leerplichtwet_1969#11)",
+      { soort: 'bevinding_ontbreekt', veld: 'specifieke_aard_beroep_ouder', artikel: 'leerplichtwet_1969#13a' },
+    );
     expect(melding(fout)).toContain('"specifieke aard beroep ouder" nog niet gegeven');
   });
 
   it('noemt een waarde die niet past, met en zonder non-nullable', () => {
     for (const soort of ['non-nullable Date', 'Boolean']) {
-      const fout = `refused: 'eerste_verlofdag' is "morgen", which does not fit a ${soort} (leerplichtwet_1969#13a)`;
+      const fout = metWeigering(`refused: 'eerste_verlofdag' is "morgen", which does not fit a ${soort} (leerplichtwet_1969#13a)`, {
+        soort: 'past_niet',
+        veld: 'eerste_verlofdag',
+        artikel: 'leerplichtwet_1969#13a',
+      });
       expect(melding(fout)).toContain('"eerste verlofdag" past niet');
     }
   });
 
   it('noemt een veld dat de wet niet vraagt', () => {
+    const fout = metWeigering("refused: the law does not ask 'bestemming' in the AANVRAAG of leerplichtwet_1969#13a", {
+      soort: 'niet_gevraagd',
+      veld: 'bestemming',
+      artikel: 'leerplichtwet_1969#13a',
+      indiening: 'AANVRAAG',
+    });
+    expect(melding(fout)).toBe('De wet vraagt niet om "bestemming" bij deze indiening.');
+  });
+
+  it('leest geen Engelse melding: zonder structuur geen zin over een veld', () => {
     const fout = "refused: the law does not ask 'bestemming' in the AANVRAAG of leerplichtwet_1969#13a";
-    expect(melding(fout)).toBe('De wet vraagt niet om "bestemming" bij de aanvraag.');
-    expect(melding(fout.replace('AANVRAAG', 'BEZWAAR'))).toContain('bij het bezwaar');
+    expect(melding(fout)).toBe(algemeen);
   });
 
   it('zegt dat er eerst een casus gekozen moet worden', () => {

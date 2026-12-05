@@ -7,13 +7,25 @@ corpus:
   - regulation/nl/uitvoeringsbeleid/voorbeeld_bekendmaking_subsidie
   - regulation/nl/wet/algemene_wet_bestuursrecht
 uitkomst: subsidie_verleend
+# Welke uitvoer van de beslissing op bezwaar zegt of het bezwaar ontvankelijk
+# en gegrond was (Awb 7:11): de wet merkt ze niet aan, net als `uitkomst`.
+oordelen:
+  algemene_wet_bestuursrecht#7:11:
+    ontvankelijk: bezwaar_ontvankelijk
+    gegrond: bestreden_besluit_herroepen
+# De dagtekening van een bezwaar- of beroepschrift (Awb 6:5, eerste lid,
+# onder b): het formulier vult haar met de dag waarop het wordt ingediend.
+dag_van_indienen:
+  - dagtekening_bezwaar_of_beroepschrift
 titel: Voorbeeldsubsidie
 cel_naam: Voorbeeldautoriteit
 speeldatum: 2026-10-21
 voorbeeld:
-  aanvraag:
-    naam_partij: Voorbeeldvereniging
-    subsidiejaar: 2027
-  bevindingen:
-    partij_geregistreerd: true
+  indieningen:
+    voorbeeld_bron_subsidie#1:
+      naam_partij: Voorbeeldvereniging
+      subsidiejaar: 2027
+  besluiten:
+    voorbeeld_bron_subsidie#1:
+      partij_geregistreerd: true
 scenarios: []

@@ -6,22 +6,16 @@
  * daarna komt. Het spel noemt geen van die stappen; welke indieningen er zijn
  * en wie erop beslist, leidt het af uit de wet (`casus.indieningen`).
  *
- * Dit bestand is de enige plek in de app die een indiening op haar soort
- * (`BEZWAAR`, `BEROEP`) aan een Awb-stap koppelt, en die uitvoer van de Awb
- * bij naam leest (`bezwaar_ontvankelijk`, `nieuw_besluit`). De rest van de
+ * Dit bestand en awbStap.js zijn de enige plekken in de app die een
+ * indiening op haar soort (`BEZWAAR`, `BEROEP`) aan een Awb-stap koppelen;
+ * dit bestand is de enige dat uitvoer van de Awb bij naam leest
+ * (`bezwaar_ontvankelijk`, `nieuw_besluit`). De rest van de
  * app volgt de Awb nog als vaste keten (state.js, beroep.js); dat is het
  * werk dat hierna komt.
  */
 import { api } from './api.js';
+import { indiening } from './awbStap.js';
 import { state } from './state.js';
-
-/**
- * De indiening van soort `soort` die de casus kent, of null. Vestigen twee
- * artikelen een indiening van dezelfde soort, dan neemt de app de eerste:
- * de pagina heeft per Awb-stap één formulier. Het spel weigert dat niet,
- * want de wet mag het.
- */
-const indiening = (casus, soort) => casus?.indieningen?.find((i) => i.soort === soort) ?? null;
 
 /**
  * De casus zoals `api.casus` haar geeft, met de namen waaronder de app de

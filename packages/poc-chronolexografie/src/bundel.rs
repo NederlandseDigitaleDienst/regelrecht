@@ -173,11 +173,23 @@ pub struct BronStand {
 /// regelrecht bundle fails as before; a broken source does not: what went
 /// wrong is in its [`BronStand`], and the other cases play on. A case from
 /// a source with the id of a case before it is set aside, with a message.
+///
+/// An empty bundle holds no cases of its own: a page that plays only the
+/// cases of its sources, such as the citizen's app with the source of a
+/// RegelHet (`frontend-regelhet`), gives `{}`.
+///
+/// # Errors
+///
+/// When a bundle that is not empty makes no cases ([`casussen`]).
 pub fn met_bronnen(
     files: BTreeMap<String, String>,
     bronnen: Vec<Bron>,
 ) -> Result<(Vec<Corpus>, Vec<BronStand>)> {
-    let mut alle = casussen(files.clone())?;
+    let mut alle = if files.is_empty() {
+        Vec::new()
+    } else {
+        casussen(files)?
+    };
     let mut standen = Vec::new();
     for bron in bronnen {
         let mut stand = BronStand {
@@ -211,8 +223,14 @@ pub fn met_bronnen(
 }
 
 /// The cases of `bron`, each on the source under `bron/<name>` alone. A case
-/// that does not load is in `stand.fouten`.
-fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
+/// that does not load is in `stand.fouten`. The RegelHet component loads
+/// its one case with this too (`packages/regelhet/src/case.rs`).
+///
+/// # Errors
+///
+/// When the name of the source is no name, its files make no bundle, or its
+/// regelwerken or case files do not read.
+pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
     let wortel = Path::new(BRONNEN).join(&bron.naam);
     // A name is one path component of a-z, 0-9 and '-', so it stays under
     // `bron/`.
@@ -533,17 +551,32 @@ mod tests {
         let dag = casus["speeldatum"].as_str().unwrap().parse().unwrap();
         let artikel = casus["artikel"].as_str().unwrap();
         let gram = spel
-            .indienen(artikel, None, &map(&casus["voorbeeld"]["aanvraag"]), dag)
+            .indienen(
+                artikel,
+                None,
+                &map(&casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]),
+                dag,
+            )
             .unwrap();
         let besluit = spel
             .beslissen(
                 gram["id"].as_str().unwrap(),
                 None,
-                &map(&casus["voorbeeld"]["bevindingen"]),
+                &map(&casus["voorbeeld"]["besluiten"][casus["besluit"].as_str().unwrap()]),
                 dag,
             )
             .unwrap();
         besluit["besluit"]["outputs"].clone()
+    }
+
+    #[test]
+    fn an_empty_bundle_plays_only_the_cases_of_its_sources() {
+        let (alle, standen) = met_bronnen(BTreeMap::new(), vec![voorbeeld()]).unwrap();
+        assert!(standen[0].fout.is_none(), "{:?}", standen[0]);
+        let ids: Vec<&str> = alle.iter().map(|c| c.casus.id.as_str()).collect();
+        assert_eq!(ids, ["voorbeeld_subsidie"]);
+        let (alle, standen) = met_bronnen(BTreeMap::new(), Vec::new()).unwrap();
+        assert!(alle.is_empty() && standen.is_empty());
     }
 
     #[test]
@@ -609,7 +642,10 @@ mod tests {
         assert!(nummer.get("kolommen").is_none(), "{nummer}");
 
         let bronnen = vormen["prefill"].as_object().unwrap().clone();
-        let invoer = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+        let invoer = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .unwrap()
+            .clone();
         let ingevuld = spel.voorinvullen(&bronnen, &invoer, dag).unwrap();
         assert_eq!(
             ingevuld["bestuur"]["waarde"],
@@ -638,6 +674,87 @@ mod tests {
         );
     }
 
+    /// A lookup reads the chronicle of every cell, but only a fact that an
+    /// article the executor decides under requires: that article is its
+    /// ground to need the data. A fact of the register, which only the
+    /// register's own articles require, is named.
+    #[test]
+    fn a_lookup_reads_only_a_fact_an_article_of_the_executor_requires() {
+        let mut bron = voorinvullen_bron();
+        let wet = "regulation/nl/uitvoeringsbeleid/voorbeeld_inschrijving/2026-01-01.yaml";
+        // Article 4, under the executor's authority, requires a fact of its own.
+        let tekst = bron.bestanden[wet].replace(
+            "    url: https://example.invalid/voorbeeld_inschrijving#4\n    machine_readable:\n",
+            "    url: https://example.invalid/voorbeeld_inschrijving#4\n    machine_readable:\n      \
+             requires:\n        - fact: brief_verzonden\n          description: De brief.\n          \
+             parameters: [kenmerk]\n",
+        );
+        assert_ne!(tekst, bron.bestanden[wet]);
+        bron.bestanden.insert(wet.into(), tekst);
+        bron.bestanden.insert(
+            "ui_spec.yaml".into(),
+            "elements:
+  - {id: T1, table: {rows: {fact: 'voorbeeld_inschrijving#4#brief_verzonden'}, columns: [{name: k,
+      lookup: {fact: 'voorbeeld_inschrijving#4#brief_verzonden', match: {kenmerk: kenmerk}, value: kenmerk}}]}}
+  - {id: T2, table: {rows: {fact: 'voorbeeld_inschrijving#4#brief_verzonden'}, columns: [{name: n,
+      lookup: {fact: 'voorbeeld_register#1#vereniging_ingeschreven', match: {nummer: kenmerk}, value: naam}}]}}
+"
+            .into(),
+        );
+        let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+        assert!(standen[0].fout.is_none(), "{:?}", standen[0]);
+        let c = alle
+            .iter()
+            .find(|c| c.casus.id == "voorbeeld_inschrijving")
+            .unwrap();
+        let fout = crate::kern::opzoekingen_zonder_veld(c, c.casus.speeldatum).unwrap();
+        assert_eq!(fout.len(), 1, "{fout:?}");
+        assert!(
+            fout[0].contains("'T2'")
+                && fout[0].contains("voorbeeld_register#1#vereniging_ingeschreven")
+                && fout[0].contains("no ground to read it"),
+            "{fout:?}"
+        );
+    }
+
+    /// A table that makes a row per item (`each`) names a list of its fact;
+    /// any other field, or a fact its article does not require, is named.
+    #[test]
+    fn a_table_with_each_names_a_list_of_its_fact() {
+        let mut bron = voorinvullen_bron();
+        bron.bestanden.insert(
+            "ui_spec.yaml".into(),
+            "elements:
+  - {id: T1, table: {rows: {fact: 'voorbeeld_register#2#bestuur_vastgesteld', each: bestuur}}}
+  - {id: T2, table: {rows: {fact: 'voorbeeld_register#2#bestuur_vastgesteld', each: nummer}}}
+  - {id: T3, table: {rows: {fact: 'voorbeeld_register#2#bestuur_vastgesteld', each: onbekend}}}
+  - {id: T4, table: {rows: {fact: 'voorbeeld_register#2#geen_feit', each: bestuur}}}
+  - {id: T5, table: {rows: {fact: 'voorbeeld_register#2#bestuur_vastgesteld'}}}
+"
+            .into(),
+        );
+        let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+        assert!(standen[0].fout.is_none(), "{:?}", standen[0]);
+        let c = alle
+            .iter()
+            .find(|c| c.casus.id == "voorbeeld_inschrijving")
+            .unwrap();
+        let fout = crate::kern::tabellen_zonder_lijst(c, c.casus.speeldatum).unwrap();
+        assert_eq!(fout.len(), 3, "{fout:?}");
+        assert!(
+            fout[0].contains("'T2'") && fout[0].contains("no list"),
+            "{fout:?}"
+        );
+        assert!(
+            fout[1].contains("'T3'") && fout[1].contains("holds no field"),
+            "{fout:?}"
+        );
+        assert!(
+            fout[2].contains("'T4'") && fout[2].contains("no fact"),
+            "{fout:?}"
+        );
+    }
+
     #[test]
     fn the_form_of_a_case_from_a_source_names_what_its_ui_spec_prefills() {
         let (mut spel, casus, dag) = voorinvullen_spel(voorinvullen_bron());
@@ -653,7 +770,10 @@ mod tests {
         );
         // What the form then asks: the name from the register cell.
         let bronnen = vormen["prefill"].as_object().unwrap().clone();
-        let velden = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+        let velden = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .unwrap()
+            .clone();
         let ingevuld = spel.voorinvullen(&bronnen, &velden, dag).unwrap();
         assert_eq!(ingevuld["naam_opgegeven"]["waarde"], "Vereniging Voorbeeld");
         assert_eq!(
@@ -695,9 +815,12 @@ mod tests {
         assert_eq!(
             vormen["systeem"],
             serde_json::json!({
-                "aanhef": { "bron": "voorbeeld_inschrijving#4#aanhef" },
-                "kenmerk": { "waarde": "K-1" },
-                "referentie": { "waarde": "voorbeeld_inschrijving#1" },
+                "aanhef": { "soort": "bron", "bron": "voorbeeld_inschrijving#4#aanhef" },
+                "kenmerk": { "soort": "waarde", "waarde": "K-1" },
+                "referentie": {
+                    "soort": "gevraagd_besluit",
+                    "waarde": "voorbeeld_inschrijving#1"
+                },
             })
         );
         assert_eq!(
@@ -709,7 +832,10 @@ mod tests {
             "aanhef".to_string(),
             serde_json::json!("voorbeeld_inschrijving#4#aanhef"),
         )]);
-        let velden = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+        let velden = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .unwrap()
+            .clone();
         let ingevuld = spel.voorinvullen(&bronnen, &velden, dag).unwrap();
         assert_eq!(ingevuld["aanhef"]["waarde"], "Geacht bestuur");
         // The hidden field the system fills is in what the cell records.
@@ -729,7 +855,10 @@ mod tests {
         let (mut spel, casus, dag) = voorinvullen_spel(voorinvullen_bron());
         let vormen = aanvraagvorm(&mut spel, dag);
         let bronnen = vormen["prefill"].as_object().unwrap().clone();
-        let invoer = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+        let invoer = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .unwrap()
+            .clone();
         assert!(!invoer.contains_key("afkorting"), "{invoer:?}");
         let ingevuld = spel.voorinvullen(&bronnen, &invoer, dag).unwrap();
         assert_eq!(ingevuld["aanhef"]["waarde"], "Geacht bestuur");
@@ -800,7 +929,10 @@ mod tests {
     #[test]
     fn an_application_holds_an_empty_field_the_law_lets_be_null_as_null() {
         let (mut spel, casus, dag) = voorinvullen_spel(voorinvullen_bron());
-        let invoer = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+        let invoer = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .unwrap()
+            .clone();
         let artikel = casus["artikel"].as_str().unwrap().to_string();
         let gram =
             serde_json::to_value(spel.indienen(&artikel, None, &invoer, dag).unwrap()).unwrap();
@@ -1013,7 +1145,10 @@ mod tests {
                 )
                 .unwrap();
             }
-            let aanvraag = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+            let aanvraag = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+                .as_object()
+                .unwrap()
+                .clone();
             let artikel = casus["artikel"].as_str().unwrap();
             let gram = spel.indienen(artikel, None, &aanvraag, dag).unwrap();
             let besluit = spel
@@ -1049,7 +1184,10 @@ mod tests {
         let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
         let casus = spel.kiezen("bedrijfsparkeervergunning").unwrap();
         let dag = casus["speeldatum"].as_str().unwrap().parse().unwrap();
-        let mut aanvraag = casus["voorbeeld"]["aanvraag"].as_object().unwrap().clone();
+        let mut aanvraag = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .unwrap()
+            .clone();
         aanvraag.insert("kvk_nummer".into(), "99990077".into());
         let artikel = casus["artikel"].as_str().unwrap();
         let gram = spel.indienen(artikel, None, &aanvraag, dag).unwrap();
@@ -1212,6 +1350,19 @@ mod tests {
     }
 
     #[test]
+    fn a_dot_prefixed_sidecar_beside_a_regelwerk_is_no_version_of_it() {
+        let mut bron = voorbeeld();
+        let pad = "regulation/nl/uitvoeringsbeleid/voorbeeld_bron_subsidie/.enrichment-result.yaml";
+        bron.bestanden.insert(pad.into(), "status: klaar\n".into());
+        let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+        assert_eq!(standen[0].fout, None);
+        assert!(
+            alle.iter()
+                .any(|c| c.casus.bron.as_deref() == Some("voorbeeld"))
+        );
+    }
+
+    #[test]
     fn a_case_that_does_not_load_is_named_and_the_source_plays_on() {
         let mut bron = voorbeeld();
         bron.bestanden.insert(
@@ -1322,13 +1473,22 @@ articles:
         "regulation/nl/uitvoeringsbeleid/voorbeeld_bron_subsidie/2026-01-01.yaml";
 
     /// The source `voorbeeld` with its test regulation replaced by `wet`.
-    /// Where `wet` decides on the application in article 2, the policy on
-    /// the day of announcement names that article as its host (Awb 3:41,
-    /// RFC-058).
+    /// Where `wet` decides on the application in article 2, the case's
+    /// example findings move there: the case keys them by the article that
+    /// takes the decision (`voorbeeld.besluiten`).
     fn voorbeeld_met(wet: &str) -> Bron {
         let mut bron = voorbeeld();
         bron.bestanden.insert(VOORBEELD_WET.into(), wet.into());
         if wet.contains("requests: voorbeeld_bron_subsidie#2") {
+            let casus = "casussen/voorbeeld_subsidie.yaml";
+            let tekst = bron.bestanden[casus].replace(
+                "  besluiten:\n    voorbeeld_bron_subsidie#1:",
+                "  besluiten:\n    voorbeeld_bron_subsidie#2:",
+            );
+            assert_ne!(tekst, bron.bestanden[casus]);
+            bron.bestanden.insert(casus.into(), tekst);
+            // The policy on the day of announcement names the article that
+            // decides as its host (Awb 3:41, RFC-058).
             let beleid = BEKENDMAKING_BELEID;
             let tekst = bron.bestanden[beleid].replace(
                 "            law: voorbeeld_bron_subsidie\n            article: '1'",
@@ -1343,6 +1503,32 @@ articles:
     /// Where the test source holds its policy on the day of announcement.
     const BEKENDMAKING_BELEID: &str =
         "regulation/nl/uitvoeringsbeleid/voorbeeld_bekendmaking_subsidie/2026-01-01.yaml";
+
+    /// The day of announcement is what the executor's policy says (Awb 3:41),
+    /// not the day of the decision: the period to object runs from the day
+    /// after it (Awb 6:8).
+    #[test]
+    fn the_period_runs_from_the_day_of_announcement_the_policy_sets() {
+        let mut bron = voorbeeld();
+        let tekst = bron.bestanden[BEKENDMAKING_BELEID].replace(
+            "            value: $besluit_datum",
+            "            value:\n              operation: DATE_ADD\n              date: $besluit_datum\n              days: 3",
+        );
+        assert_ne!(tekst, bron.bestanden[BEKENDMAKING_BELEID]);
+        bron.bestanden.insert(BEKENDMAKING_BELEID.into(), tekst);
+        let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+        let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
+        let outputs = speel(&mut spel, "voorbeeld_subsidie");
+        // The case decides on 21 October 2026; the policy announces three days later.
+        assert_eq!(
+            outputs["bekendmaking_datum"],
+            serde_json::json!("2026-10-24")
+        );
+        assert_eq!(
+            outputs["termijn_einddatum"],
+            serde_json::json!("2026-12-05")
+        );
+    }
 
     #[test]
     fn a_case_decides_on_the_article_its_application_asks_for() {
@@ -1386,7 +1572,10 @@ articles:
                 .map(|v| v["naam"].as_str().unwrap())
                 .collect();
         assert_eq!(gevraagd, ["partij_geregistreerd", "motivering"]);
-        let aanvraag = casus["voorbeeld"]["aanvraag"].as_object().cloned().unwrap();
+        let aanvraag = casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]
+            .as_object()
+            .cloned()
+            .unwrap();
         let artikel = casus["artikel"].as_str().unwrap();
         let gram = spel.indienen(artikel, None, &aanvraag, dag).unwrap();
         let gegeven =
@@ -1456,6 +1645,43 @@ articles:
         let fout = fouten_met(AANVRAAG_EN_BESLUIT_APART, "artikel: niet_in_het_corpus#1");
         assert!(
             fout.contains("needs regelwerk 'niet_in_het_corpus', which is not in the corpus"),
+            "{fout}"
+        );
+    }
+
+    /// The errors of the source `voorbeeld` with `van` in its case file
+    /// replaced by `naar`.
+    fn fouten_met_casus(van: &str, naar: &str) -> String {
+        let mut bron = voorbeeld();
+        let casus = "casussen/voorbeeld_subsidie.yaml";
+        let tekst = bron.bestanden[casus].replace(van, naar);
+        assert_ne!(tekst, bron.bestanden[casus]);
+        bron.bestanden.insert(casus.into(), tekst);
+        let (_, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+        standen[0].fouten.join("\n")
+    }
+
+    #[test]
+    fn an_example_under_an_article_that_takes_no_part_in_the_case_is_refused() {
+        let fout = fouten_met_casus(
+            "  besluiten:\n    voorbeeld_bron_subsidie#1:",
+            "  besluiten:\n    voorbeeld_bron_subsidie#9:",
+        );
+        assert!(
+            fout.contains(
+                "voorbeeld.besluiten names 'voorbeeld_bron_subsidie#9', which takes no decision"
+            ),
+            "{fout}"
+        );
+        let fout = fouten_met_casus(
+            "  indieningen:\n    voorbeeld_bron_subsidie#1:",
+            "  indieningen:\n    algemene_wet_bestuursrecht#6:5:",
+        );
+        assert!(
+            fout.contains(
+                "voorbeeld.indieningen names 'algemene_wet_bestuursrecht#6:5', which establishes \
+                 no submission"
+            ),
             "{fout}"
         );
     }
@@ -1689,6 +1915,311 @@ articles:
             e.contains("of the cell 'kamer_van_koophandel'")
                 && e.contains("only those of its own cell"),
             "{e}"
+        );
+    }
+    /// The test source with a second article that the deciding article
+    /// reads: it hooks on every application and leaves a term with a default
+    /// to the authority, whether it saw the applicant's proof of identity,
+    /// which counts only for an application on paper. The application says
+    /// by which channel it came in. With `ui_spec` as its UI spec.
+    fn papier_bron(ui_spec: &str) -> Bron {
+        let mut bron = voorbeeld();
+        let pad = "regulation/nl/uitvoeringsbeleid/voorbeeld_bron_subsidie/2026-01-01.yaml";
+        let wet = bron.bestanden[pad]
+            .replace(
+                "              - subsidiejaar\n",
+                "              - subsidiejaar\n              - kanaal\n",
+            )
+            .replace(
+                "        output:\n",
+                "          - name: kanaal\n            type: string\n            required: false\n        \
+                 input:\n          - name: identiteit_vastgesteld\n            type: boolean\n            \
+                 source:\n              regulation: voorbeeld_bron_subsidie\n              \
+                 output: identiteit_vastgesteld\n              parameters:\n                \
+                 kanaal: $kanaal\n        output:\n",
+            )
+            .replace(
+                "            value: $partij_geregistreerd\n",
+                "            value:\n              operation: AND\n              conditions:\n                \
+                 - $partij_geregistreerd\n                - $identiteit_vastgesteld\n",
+            )
+            + r"  - number: '2'
+    text: >-
+      FICTIEF. Bij een aanvraag op papier ziet de autoriteit het
+      identiteitsbewijs van de aanvrager in.
+    url: https://example.invalid/voorbeeld_bron_subsidie#2
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            submission: AANVRAAG
+      open_terms:
+        - id: identiteit_gezien
+          type: boolean
+          required: false
+          decided_per_case_by: de Voorbeeldautoriteit (artikel 2)
+          description: Of de autoriteit het identiteitsbewijs heeft ingezien.
+          default:
+            actions:
+              - {output: identiteit_gezien, value: false}
+      execution:
+        parameters:
+          - name: kanaal
+            type: string
+            required: false
+        output:
+          - name: identiteit_vastgesteld
+            type: boolean
+            description: Of de identiteit van de aanvrager vaststaat.
+        actions:
+          - output: identiteit_vastgesteld
+            value:
+              operation: OR
+              conditions:
+                - operation: NOT
+                  value: {operation: EQUALS, subject: $kanaal, value: papier}
+                - operation: EQUALS
+                  subject: $identiteit_gezien
+                  value: true
+";
+        assert!(wet.contains("- kanaal") && wet.contains("- $identiteit_vastgesteld"));
+        bron.bestanden.insert(pad.into(), wet);
+        bron.bestanden.insert("ui_spec.yaml".into(), ui_spec.into());
+        bron
+    }
+
+    /// A UI spec that asks `veld` on the decision while `kanaal` is `papier`.
+    fn vraag_op_papier(veld: &str, kanaal: &str) -> String {
+        format!(
+            "elements:\n  - id: UI1\n    fields:\n      - {{name: {veld}, ask_when: {{field: {kanaal}, equals: papier}}}}\n"
+        )
+    }
+
+    #[test]
+    fn a_decision_asks_a_finding_on_a_condition_and_takes_it() {
+        let bron = papier_bron(&vraag_op_papier("identiteit_gezien", "kanaal"));
+        let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+        assert!(standen[0].fout.is_none(), "{:?}", standen[0]);
+        let c = alle
+            .iter()
+            .find(|c| c.casus.id == "voorbeeld_subsidie")
+            .unwrap();
+        let grond =
+            crate::kern::vragen_zonder_grond(c, &c.cell().unwrap(), c.casus.speeldatum).unwrap();
+        assert!(grond.is_empty(), "{grond:?}");
+
+        let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
+        let casus = spel.kiezen("voorbeeld_subsidie").unwrap();
+        let dag: chrono::NaiveDate = casus["speeldatum"].as_str().unwrap().parse().unwrap();
+        let map = |v: serde_json::Value| v.as_object().cloned().unwrap();
+        // The form of the decision asks the deciding article's own finding
+        // as before, and names the other with its condition.
+        let vormen = spel.vormen(dag).unwrap();
+        assert_eq!(
+            vormen["vraag_als"],
+            serde_json::json!({ "identiteit_gezien": { "field": "kanaal", "equals": "papier" } })
+        );
+        let vorm = &vormen["besluiten"]["voorbeeld_bron_subsidie#1"];
+        assert_eq!(vorm["bevindingen"].as_array().unwrap().len(), 1, "{vorm}");
+        assert_eq!(
+            vorm["op_voorwaarde"],
+            serde_json::json!([{
+                "naam": "identiteit_gezien",
+                "type": "boolean",
+                "mag_leeg": false,
+                "basis": "voorbeeld_bron_subsidie#2",
+                "als": { "field": "kanaal", "equals": "papier" },
+            }])
+        );
+        // The decision on the objection does not reach the term: its form
+        // does not ask it.
+        for (artikel, ander) in vormen["besluiten"].as_object().unwrap() {
+            if artikel != "voorbeeld_bron_subsidie#1" {
+                assert_eq!(ander["op_voorwaarde"], serde_json::json!([]), "{artikel}");
+            }
+        }
+
+        let aanvraag = map(serde_json::json!({
+            "naam_partij": "Voorbeeldvereniging",
+            "subsidiejaar": 2027,
+            "kanaal": "papier",
+        }));
+        let gram = spel
+            .indienen("voorbeeld_bron_subsidie#1", None, &aanvraag, dag)
+            .unwrap();
+        let id = gram["id"].as_str().unwrap();
+        // Without the finding the term keeps its default: the engine misses
+        // nothing, so the preview asks nothing more (`stil`).
+        let zonder = map(serde_json::json!({ "partij_geregistreerd": true }));
+        let voor = spel.voorvertoning(id, None, &zonder, dag).unwrap();
+        assert_eq!(voor["stil"], serde_json::json!([]));
+        assert_eq!(
+            voor["voorlopig"]["besluit"]["outputs"]["subsidie_verleend"],
+            serde_json::json!(false)
+        );
+        // The preview and the decision take the finding as given.
+        let met = map(serde_json::json!({
+            "partij_geregistreerd": true,
+            "identiteit_gezien": true,
+        }));
+        let voor = spel.voorvertoning(id, None, &met, dag).unwrap();
+        assert_eq!(
+            voor["voorlopig"]["besluit"]["outputs"]["subsidie_verleend"],
+            serde_json::json!(true),
+            "{voor}"
+        );
+        let besluit = spel.beslissen(id, None, &met, dag).unwrap();
+        assert_eq!(
+            besluit["besluit"]["outputs"]["subsidie_verleend"],
+            serde_json::json!(true)
+        );
+        assert_eq!(
+            besluit["besluit"]["fields"]["identiteit_gezien"],
+            serde_json::json!(true)
+        );
+    }
+
+    #[test]
+    fn a_finding_asked_on_a_condition_the_law_gives_no_ground_for_is_named() {
+        let zonder_grond = |veld: &str, kanaal: &str| {
+            let bron = papier_bron(&vraag_op_papier(veld, kanaal));
+            let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+            assert!(standen[0].fout.is_none(), "{:?}", standen[0]);
+            let c = alle
+                .iter()
+                .find(|c| c.casus.id == "voorbeeld_subsidie")
+                .unwrap();
+            crate::kern::vragen_zonder_grond(c, &c.cell().unwrap(), c.casus.speeldatum).unwrap()
+        };
+        // A field no submission holds.
+        let fout = zonder_grond("identiteit_gezien", "kanal");
+        assert_eq!(fout.len(), 1, "{fout:?}");
+        assert!(
+            fout[0].contains("'identiteit_gezien'") && fout[0].contains("holds a field 'kanal'"),
+            "{fout:?}"
+        );
+        // No finding of a decision on such a submission.
+        let fout = zonder_grond("identiteit_bekeken", "kanaal");
+        assert!(
+            fout.len() == 1 && fout[0].contains("takes it as a finding"),
+            "{fout:?}"
+        );
+        // A finding the form asks whatever the submission holds.
+        let fout = zonder_grond("partij_geregistreerd", "kanaal");
+        assert!(
+            fout.len() == 1 && fout[0].contains("asks it already"),
+            "{fout:?}"
+        );
+    }
+    /// As [`papier_bron`], but the deciding article does not read the second
+    /// article itself: it leaves a term open that a third article fills,
+    /// which has no open term of its own and reads the second.
+    fn papier_bron_via_invulling(ui_spec: &str) -> Bron {
+        let mut bron = papier_bron(ui_spec);
+        let pad = "regulation/nl/uitvoeringsbeleid/voorbeeld_bron_subsidie/2026-01-01.yaml";
+        let wet = bron.bestanden[pad]
+            .replace(
+                "        input:\n          - name: identiteit_vastgesteld\n            type: boolean\n            \
+                 source:\n              regulation: voorbeeld_bron_subsidie\n              \
+                 output: identiteit_vastgesteld\n              parameters:\n                \
+                 kanaal: $kanaal\n",
+                "",
+            )
+            .replace(
+                "      execution:\n        produces:\n",
+                "        - id: identiteit_in_orde\n          type: boolean\n          required: true\n          \
+                 description: Of de identiteit van de aanvrager in orde is.\n      \
+                 execution:\n        produces:\n",
+            )
+            .replace("- $identiteit_vastgesteld\n", "- $identiteit_in_orde\n")
+            + r"  - number: '3'
+    text: FICTIEF. De identiteit is in orde als zij vaststaat.
+    url: https://example.invalid/voorbeeld_bron_subsidie#3
+    machine_readable:
+      implements:
+        - law: voorbeeld_bron_subsidie
+          article: '1'
+          open_term: identiteit_in_orde
+      execution:
+        parameters:
+          - name: kanaal
+            type: string
+            required: false
+        input:
+          - name: identiteit_vastgesteld
+            type: boolean
+            source:
+              output: identiteit_vastgesteld
+              parameters:
+                kanaal: $kanaal
+        output:
+          - name: identiteit_in_orde
+            type: boolean
+        actions:
+          - output: identiteit_in_orde
+            value: $identiteit_vastgesteld
+";
+        assert!(wet.contains("- id: identiteit_in_orde") && !wet.contains("regulation: voorbeeld"));
+        bron.bestanden.insert(pad.into(), wet);
+        bron
+    }
+
+    #[test]
+    fn a_finding_is_asked_on_an_article_read_by_one_that_fills_a_term_of_the_decision() {
+        let bron = papier_bron_via_invulling(&vraag_op_papier("identiteit_gezien", "kanaal"));
+        let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+        assert!(standen[0].fout.is_none(), "{:?}", standen[0]);
+        let c = alle
+            .iter()
+            .find(|c| c.casus.id == "voorbeeld_subsidie")
+            .unwrap();
+        let grond =
+            crate::kern::vragen_zonder_grond(c, &c.cell().unwrap(), c.casus.speeldatum).unwrap();
+        assert!(grond.is_empty(), "{grond:?}");
+
+        let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
+        let casus = spel.kiezen("voorbeeld_subsidie").unwrap();
+        let dag: chrono::NaiveDate = casus["speeldatum"].as_str().unwrap().parse().unwrap();
+        let map = |v: serde_json::Value| v.as_object().cloned().unwrap();
+        let vormen = spel.vormen(dag).unwrap();
+        let vorm = &vormen["besluiten"]["voorbeeld_bron_subsidie#1"];
+        assert_eq!(
+            vorm["op_voorwaarde"][0]["naam"], "identiteit_gezien",
+            "{vorm}"
+        );
+        assert_eq!(
+            vorm["op_voorwaarde"][0]["basis"],
+            "voorbeeld_bron_subsidie#2"
+        );
+
+        // The decision takes it, and comes out otherwise with it.
+        let aanvraag = map(serde_json::json!({
+            "naam_partij": "Voorbeeldvereniging",
+            "subsidiejaar": 2027,
+            "kanaal": "papier",
+        }));
+        let gram = spel
+            .indienen("voorbeeld_bron_subsidie#1", None, &aanvraag, dag)
+            .unwrap();
+        let id = gram["id"].as_str().unwrap();
+        let verleend = |spel: &mut crate::spel::Spel, gezien: Option<bool>| {
+            let mut b = map(serde_json::json!({ "partij_geregistreerd": true }));
+            if let Some(gezien) = gezien {
+                b.insert("identiteit_gezien".into(), gezien.into());
+            }
+            let voor = spel.voorvertoning(id, None, &b, dag).unwrap();
+            voor["voorlopig"]["besluit"]["outputs"]["subsidie_verleend"].clone()
+        };
+        assert_eq!(verleend(&mut spel, None), serde_json::json!(false));
+        assert_eq!(verleend(&mut spel, Some(true)), serde_json::json!(true));
+        let met = map(serde_json::json!({
+            "partij_geregistreerd": true,
+            "identiteit_gezien": true,
+        }));
+        let besluit = spel.beslissen(id, None, &met, dag).unwrap();
+        assert_eq!(
+            besluit["besluit"]["outputs"]["subsidie_verleend"],
+            serde_json::json!(true)
         );
     }
 }

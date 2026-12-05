@@ -75,7 +75,7 @@ describe('weigeringTelt', () => {
     expect(weigeringTelt({ stap: 'inloggen', uitkomst: 'geweigerd' })).toBe(true);
     // A mistyped name at a login that should get in.
     expect(weigeringTelt({ stap: 'inloggen' })).toBe(false);
-    expect(weigeringTelt({ stap: 'aanvraag', uitkomst: 'geweigerd' })).toBe(false);
+    expect(weigeringTelt({ stap: 'indienen', uitkomst: 'geweigerd' })).toBe(false);
     expect(weigeringTelt(undefined)).toBe(false);
   });
 });
