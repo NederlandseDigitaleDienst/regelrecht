@@ -194,6 +194,10 @@ vertaald en door geen Friestalige gelezen. Wat het eerst aandacht vraagt:
 - **`vgl.why.line.2`** "Oant dy tiid is it gat markearre, net benadere": of
   `benadere` als voltooid deelwoord zo gebruikt wordt, is niet zeker.
 
+- **`vgl.method.*`**: `poarte` voor de poort na elke stap, `weromliede` voor
+  terugleiden naar het artikel (`wurdt weromlaat`), `befining` voor bevinding.
+  Geen van drie is nagekeken.
+
 ## Hoe je een correctie doorvoert
 
 De schermteksten staan in `frontend-demo/src/i18n/fy.js`, één sleutel per regel.

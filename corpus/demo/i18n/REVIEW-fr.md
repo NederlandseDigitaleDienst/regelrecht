@@ -271,9 +271,12 @@ vertaald en door geen Franstalige gelezen. Wat het eerst aandacht vraagt:
 - **`vgl.run.agree`** noemt de runtimes `les trois moteurs`; elders op de
   dia's heet de engine van RegelRecht ook `moteur`. Of dat verwarring geeft,
   moet iemand lezen die de dia's in het Frans ziet.
-- **`vgl.outside.caller`** `L'appelant change`: `appelant` is ook de term voor
-  wie in hoger beroep gaat, wat op een dia over bezwaartermijnen ongelukkig
-  kan vallen. `Le code appelant change` is het alternatief.
+- **`vgl.outside.caller`** is `Le code appelant change`, en niet `L'appelant`:
+  dat is ook wie in hoger beroep gaat, wat op een dia over bezwaartermijnen
+  ongelukkig valt.
+- **`vgl.method.*`**: `contrôle` staat voor de poort na elke stap, `skill`
+  is onvertaald gelaten, `signalement` voor een markering volgt
+  `vgl.why.line.2`.
 
 ## Hoe je een correctie doorvoert
 

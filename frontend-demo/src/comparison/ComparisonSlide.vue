@@ -5,7 +5,7 @@ import { intlLocale } from '../data/format';
 import { DEFAULT_LOCALE, useI18n } from '../i18n/index.js';
 import { LAYER_CODE, LAYER_ORDER, LAYER_RUNS, LAYER_TOTALS, type RunnableKey } from '../../../docs/src/comparison/layer-sources';
 import type { Step } from '../../../docs/src/comparison/layer-runners';
-import { ADDED, COMPARISON_PAGE, GROWTH, OPEN, REGULATIONS, STATUTE, type ComparisonContent } from './slides';
+import { ADDED, COMPARISON_PAGE, GROWTH, OPEN, REGULATIONS, STAGES, STATUTE, type ComparisonContent } from './slides';
 import { useComparisonRun } from './useComparisonRun';
 
 // The body of a comparison slide. The deck renders the overline, the title and
@@ -147,6 +147,18 @@ function total(lang: RunnableKey): string {
       </ul>
     </section>
   </div>
+
+  <!-- How a rulework is made: a language model per stage, a gate after each -->
+  <ol v-else-if="content.type === 'method'" class="cmp-case">
+    <li v-for="stage in STAGES" :key="stage">
+      <strong>{{ t(`vgl.method.${stage}.name`) }}</strong>
+      <span>{{ t(`vgl.method.${stage}.does`) }}</span>
+      <span class="cmp-gate">
+        <span class="cmp-gate-label">{{ t('vgl.method.gate') }}</span>
+        {{ t(`vgl.method.${stage}.gate`) }}
+      </span>
+    </li>
+  </ol>
 
   <!-- The four regulations of the decision -->
   <ol v-else-if="content.type === 'case'" class="cmp-case">
@@ -486,6 +498,23 @@ function total(lang: RunnableKey): string {
 .cmp-case strong {
   color: var(--ink);
   font-size: 1.1em;
+}
+/* What a stage has to pass, set apart from what it does. */
+.cmp-gate {
+  margin-top: calc(0.4 * var(--slide-unit));
+  padding-top: calc(0.6 * var(--slide-unit));
+  border-top: 1px solid var(--ink-35);
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  color: var(--ink);
+}
+.cmp-gate-label {
+  font-size: 0.72em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--primitives-color-donkergeel-200);
 }
 
 .cmp-law {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADDED, OPEN, REGULATIONS, STATUTE, comparisonSlides } from './slides';
+import { ADDED, OPEN, REGULATIONS, STAGES, STATUTE, comparisonSlides } from './slides';
 import { LAYER_ORDER } from '../../../docs/src/comparison/layer-sources';
 import { DEFAULT_LOCALE, adoptLocale, t } from '../i18n/index.js';
 
@@ -26,6 +26,7 @@ function keysTheSlidesAsk(): string[] {
   for (const lang of LANGS) keys.push(`vgl.tally.gives.${lang}`);
   for (const step of LAYER_ORDER) keys.push(`vgl.tally.adds.${step}`);
   for (const n of [1, 2, 3]) keys.push(`vgl.invite.line.${n}`);
+  for (const stage of STAGES) for (const part of ['name', 'does', 'gate']) keys.push(`vgl.method.${stage}.${part}`);
   return keys;
 }
 
@@ -43,7 +44,7 @@ describe('the comparison slides', () => {
 
   it('walk each step as the law first and the code after it', () => {
     const kinds = comparisonSlides((key: string) => key).map((s) => (s.comparison ? `${s.comparison.type}${'step' in s.comparison ? `:${s.comparison.step}` : ''}` : s.kind));
-    expect(kinds).toEqual(['statement', 'growth', 'features', 'statement', 'case', 'law:open', 'code:open', 'law:awb', 'code:awb', 'law:vw', 'code:vw', 'tally', 'invite']);
+    expect(kinds).toEqual(['statement', 'method', 'growth', 'features', 'statement', 'case', 'law:open', 'code:open', 'law:awb', 'code:awb', 'law:vw', 'code:vw', 'tally', 'statement', 'invite']);
   });
 
   it('quote the statute in Dutch: the Dutch gloss is the statute itself', () => {

@@ -17,6 +17,8 @@ import type { SlideConfig } from '../data/loadCorpus';
 import { LAYER_ORDER, type LayerKey } from '../../../docs/src/comparison/layer-sources';
 
 export type ComparisonContent =
+  /** How a rulework is made: the stages a language model works through, each with its gate. */
+  | { type: 'method' }
   /** A gap the language marked, and the construct that closed it. */
   | { type: 'growth' }
   /** Constructs that came in because a law needed them, and the ones still open. */
@@ -97,6 +99,15 @@ body:
 combine: ADD`,
 };
 
+/**
+ * The stages in which a rulework is made, as the docs page on the method has
+ * them (docs/src/content/docs/concepts/methodology.md): the skills
+ * law-mvt-research, law-generate and law-reverse-validate, and the
+ * classification of what they find. The dictionary says what each does and
+ * which gate it ends at (`vgl.method.<stage>.*`).
+ */
+export const STAGES = ['research', 'generate', 'trace', 'classify'] as const;
+
 /** Constructs a law made us add, each with the RFC that records it; the dictionary says which law. */
 export const ADDED: { key: string; construct: string; rfc: string }[] = [
   { key: 'open_terms', construct: 'open_terms · implements', rfc: 'RFC-003' },
@@ -142,6 +153,7 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
       overline: t('vgl.why.overline'),
       lines: [t('vgl.why.line.0'), t('vgl.why.line.1'), t('vgl.why.line.2')],
     },
+    comparison(t, 'method', { type: 'method' }),
     comparison(t, 'growth', { type: 'growth' }),
     comparison(t, 'features', { type: 'features' }),
     {
@@ -152,6 +164,11 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
     comparison(t, 'case', { type: 'case' }),
     ...steps,
     comparison(t, 'tally', { type: 'tally' }),
+    {
+      kind: 'statement',
+      overline: t('vgl.bet.overline'),
+      lines: [t('vgl.bet.line.0'), t('vgl.bet.line.1'), t('vgl.bet.line.2')],
+    },
     comparison(t, 'invite', { type: 'invite' }, undefined, false),
   ];
 }
