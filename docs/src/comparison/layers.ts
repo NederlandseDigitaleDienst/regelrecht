@@ -67,7 +67,7 @@ export const LAYER_STEPS: LayerStep[] = [
     title: 'The act leaves an amount open, and the minister fills it in',
     adds: 'A ministerial regulation',
     intro:
-      'The act computes the allowance from the standaardpremie, the standard premium, and tells the minister to set that amount each year. A separate regulation does. Without it there is nothing to compute with, and none of the three runtimes guesses. All three take the regulation as a new file and leave the act alone.',
+      'The act computes with the standaardpremie (standard premium) and has the minister set it each year, in a separate regulation. Without it none of the three runtimes guesses. All three take the regulation as a new file and leave the act alone.',
     quotes: [
       {
         cite: 'Wet op de zorgtoeslag (Healthcare Allowance Act), article 4',
@@ -106,7 +106,7 @@ export const LAYER_STEPS: LayerStep[] = [
     title: 'A general act applies to every decision',
     adds: 'A general act',
     intro:
-      'The decision on the allowance is a beschikking, an administrative decision addressed to one person, and the Algemene wet bestuursrecht (General Administrative Law Act, Awb) gives everyone six weeks to object to one. The Wet op de zorgtoeslag does not mention this, and neither does any of the hundreds of other acts the Awb applies to. Here the three go different ways.',
+      'The allowance decision is a beschikking, a decision addressed to one person. The Algemene wet bestuursrecht (General Administrative Law Act, Awb) gives six weeks to object to any beschikking. The Wet op de zorgtoeslag never mentions it, and neither do the hundreds of other acts the Awb applies to. Here the three go different ways.',
     quotes: [
       {
         cite: 'Algemene wet bestuursrecht, article 6:7',
@@ -117,7 +117,7 @@ export const LAYER_STEPS: LayerStep[] = [
     ],
     cells: [
       cell('awb', 'regelrecht', {
-        says: 'The Awb article hooks onto every beschikking. The act said from the start what it produces, and that is all it has to say:',
+        says: 'The Awb article hooks onto every beschikking. The act only says that it produces one:',
       }),
       cell('awb', 'catala', {
         tag: `${LAYER_CODE.awb.catala.outside.lines} lines added to the act`,
@@ -125,7 +125,7 @@ export const LAYER_STEPS: LayerStep[] = [
       }),
       cell('awb', 'openfisca', {
         tag: 'The caller asks for one more variable',
-        says: 'OpenFisca computes variables for a person and has no notion of a decision. Whoever calls it has to know that the period belongs with the allowance:',
+        says: 'OpenFisca computes variables for a person; it has no decision. The caller must know the period belongs with the allowance:',
       }),
     ],
     legalruleml: {
@@ -139,7 +139,7 @@ export const LAYER_STEPS: LayerStep[] = [
     title: 'A special act deviates from the general one',
     adds: 'A special act',
     intro:
-      'For decisions under the Vreemdelingenwet 2000 (Aliens Act) the period is four weeks. The decision on the allowance keeps its six. Each runtime now answers for two decisions: the allowance, and a residence permit.',
+      'Under the Vreemdelingenwet 2000 (Aliens Act) the period is four weeks. The allowance keeps its six. Each runtime now answers for two decisions: the allowance and a residence permit.',
     quotes: [
       {
         cite: 'Vreemdelingenwet 2000, article 69',
@@ -178,17 +178,17 @@ export const LAYER_TALLY: Record<RunnableKey, { tag: string; clean: boolean; say
     regelrecht: {
       tag: `${lines('regelrecht')} lines changed`,
       clean: true,
-      says: 'Each regulation says in its own file what it relates to. The price: the act alone no longer shows what applies to its decision. You ask the engine, which records every regulation it pulled in.',
+      says: 'Each regulation says in its own file what it relates to. The price: the act alone no longer shows what applies. You ask the engine, which records every regulation it pulled in.',
     },
     catala: {
       tag: `${lines('catala')} lines in ${count('catala', 'edit')} earlier files`,
       clean: false,
-      says: 'A scope runs only what it names, so earlier files change. In return the exception reads like the statute, and the whole composition is type-checked before anything runs.',
+      says: 'A scope runs only what it names, so earlier files change. In return: the exception reads like the statute, and everything is type-checked first.',
     },
     openfisca: {
       tag: `${lines('openfisca')} lines, ${count('openfisca', 'caller')} changes for the caller`,
       clean: false,
-      says: 'No file was edited: dated parameters and reforms are what OpenFisca is made for. It computes variables for a population, not decisions, so what belongs to a decision is for the caller to know.',
+      says: 'No file edited: dated parameters and reforms are what OpenFisca is made for. It computes variables, not decisions; the caller knows what belongs together.',
     },
   };
 })();
