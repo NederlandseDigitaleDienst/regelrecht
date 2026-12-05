@@ -121,6 +121,18 @@ const PARTS: Part[] = [
   },
 ];
 
+/*
+ * Lines that only start a computation: Catala's one-case scope and OpenFisca's
+ * curve function. They are part of each file but not of the law or of what the
+ * language needs to state it, and the RegelRecht equivalent lives in the
+ * page's JavaScript, so none of them is counted. A line in here that a part of
+ * the law claims (Catala's standaardpremie) still counts for that part.
+ */
+const HARNESS: Partial<Record<LanguageKey, Range[]>> = {
+  catala: [{ from: 'declaration scope Case:', to: '}).hoogte_zorgtoeslag' }],
+  openfisca: [{ from: 'def curve(', to: '}', past: 'calculate("hoogte_zorgtoeslag"' }],
+};
+
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 /** The text of one article in the corpus regelwerk, with its line breaks folded away. */
@@ -216,7 +228,7 @@ function codeLines(lang: LanguageKey, source: string): boolean[] {
 
 export type RosettaCell = { lang: LanguageKey; snippet: string | null; absent?: string; lines: number };
 export type RosettaRow = { key: string; title: string; cite: string; law: string[]; cells: RosettaCell[] };
-export type LanguageCount = { lang: LanguageKey; name: string; code: number; law: number; own: string };
+export type LanguageCount = { lang: LanguageKey; name: string; code: number; law: number; harness: number; own: string };
 
 export function rosetta(): { rows: RosettaRow[]; counts: LanguageCount[]; lawUrl: string } {
   const claimed = new Map<LanguageKey, Set<number>>(LANGUAGES.map((l) => [l.key, new Set<number>()]));
@@ -248,15 +260,21 @@ export function rosetta(): { rows: RosettaRow[]; counts: LanguageCount[]; lawUrl
     }),
   }));
 
-  const counts = LANGUAGES.map(({ key, name, source }) => {
+  const counts = LANGUAGES.map(({ key, name, source, file }) => {
     const isCode = codeLines(key, source);
     const all = source.split('\n');
     const mine = claimed.get(key) ?? new Set<number>();
-    // Consecutive unclaimed lines stay together; a gap becomes one "…".
+    const harness = new Set<number>();
+    for (const r of HARNESS[key] ?? []) {
+      const [a, b] = lines(source, r, file);
+      for (let i = a; i <= b; i += 1) if (isCode[i] && !mine.has(i)) harness.add(i);
+    }
+    // Consecutive unclaimed lines stay together; a gap becomes one "…". They
+    // keep their indentation, so nesting still reads.
     const groups: string[][] = [];
     let last = -2;
     all.forEach((l, i) => {
-      if (!isCode[i] || mine.has(i)) return;
+      if (!isCode[i] || mine.has(i) || harness.has(i)) return;
       if (i !== last + 1 || !groups.length) groups.push([]);
       groups[groups.length - 1].push(l);
       last = i;
@@ -264,11 +282,14 @@ export function rosetta(): { rows: RosettaRow[]; counts: LanguageCount[]; lawUrl
     return {
       lang: key,
       name,
-      code: isCode.filter(Boolean).length,
+      code: isCode.filter(Boolean).length - harness.size,
       law: mine.size,
-      own: groups.map((g) => dedent(g)).join('\n…\n'),
+      harness: harness.size,
+      own: groups.map((g) => g.join('\n')).join('\n…\n'),
     };
   });
 
-  return { rows, counts, lawUrl: `https://wetten.overheid.nl/BWBR0018451/2025-01-01` };
+  const lawUrl = read(LAW_FILE).match(/^url: (\S+)/m)?.[1];
+  if (!lawUrl) throw new Error(`${LAW_FILE}: no url`);
+  return { rows, counts, lawUrl };
 }

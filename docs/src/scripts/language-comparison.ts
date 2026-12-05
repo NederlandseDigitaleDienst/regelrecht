@@ -72,17 +72,22 @@ async function runEngine(yaml: string): Promise<Curve> {
   if (!id) throw new Error('the regelwerk has no $id');
   // A fresh engine per run, so an edited regelwerk never meets the last one.
   const engine = new wasm.WasmEngine();
-  const t0 = performance.now();
-  engine.loadLaw(yaml);
-  const normpremie: number[] = [];
-  const hoogte: number[] = [];
-  for (const income of INCOMES) {
-    const out = engine.execute(id, 'hoogte_zorgtoeslag', { toetsingsinkomen: income * 100 }, DATE)?.outputs;
-    if (typeof out?.hoogte_zorgtoeslag !== 'number') throw new Error('the engine returned no hoogte_zorgtoeslag');
-    hoogte.push(out.hoogte_zorgtoeslag / 100);
-    normpremie.push(typeof out.normpremie === 'number' ? out.normpremie / 100 : NaN);
+  try {
+    const t0 = performance.now();
+    engine.loadLaw(yaml);
+    const normpremie: number[] = [];
+    const hoogte: number[] = [];
+    for (const income of INCOMES) {
+      const out = engine.execute(id, 'hoogte_zorgtoeslag', { toetsingsinkomen: income * 100 }, DATE)?.outputs;
+      if (typeof out?.hoogte_zorgtoeslag !== 'number') throw new Error('the engine returned no hoogte_zorgtoeslag');
+      hoogte.push(out.hoogte_zorgtoeslag / 100);
+      if (typeof out.normpremie !== 'number') throw new Error('the engine returned no normpremie');
+      normpremie.push(out.normpremie / 100);
+    }
+    return { normpremie, hoogte_zorgtoeslag: hoogte, ms: performance.now() - t0 };
+  } finally {
+    engine.free?.();
   }
-  return { normpremie, hoogte_zorgtoeslag: hoogte, ms: performance.now() - t0 };
 }
 
 // ------------------------------------------------------------------ Catala
@@ -229,13 +234,25 @@ ${MODULE}.curve([float(i) for i in INKOMENS.to_py()], "${YEAR}")
   const out = proxy.toJs({ dict_converter: Object.fromEntries }) as Record<string, number[]>;
   proxy.destroy();
   if (!Array.isArray(out.hoogte_zorgtoeslag)) throw new Error('curve() returned no hoogte_zorgtoeslag');
-  return { normpremie: out.normpremie ?? [], hoogte_zorgtoeslag: out.hoogte_zorgtoeslag, ms };
+  if (!Array.isArray(out.normpremie)) throw new Error('curve() returned no normpremie');
+  return { normpremie: out.normpremie, hoogte_zorgtoeslag: out.hoogte_zorgtoeslag, ms };
+}
+
+/** A curve is one finite number per income, or the page would count a missing value as agreement. */
+function checked(curve: Curve): Curve {
+  for (const output of ['normpremie', 'hoogte_zorgtoeslag'] as const) {
+    const values = curve[output];
+    if (values.length !== INCOMES.length)
+      throw new Error(`${output}: ${values.length} values for ${INCOMES.length} incomes`);
+    if (!values.every(Number.isFinite)) throw new Error(`${output}: not every value is a number`);
+  }
+  return curve;
 }
 
 const RUNNERS: Record<Key, (source: string) => Promise<Curve>> = {
-  regelrecht: runEngine,
-  catala: runCatala,
-  openfisca: runOpenFisca,
+  regelrecht: async (s) => checked(await runEngine(s)),
+  catala: async (s) => checked(await runCatala(s)),
+  openfisca: async (s) => checked(await runOpenFisca(s)),
 };
 
 // ------------------------------------------------------------------- chart
@@ -511,6 +528,7 @@ class LanguageComparison extends HTMLElement {
       this.shown = key;
       editor.language = this.originals.get(key)?.grammar ?? '';
       editor.value = this.sources.get(key) ?? '';
+      editor.setAttribute('accessible-label', `${NAMES[key]} source`);
       this.querySelectorAll<HTMLElement & { current: boolean }>('[data-tab]').forEach((t) => {
         t.current = t.dataset.tab === key;
       });
@@ -528,7 +546,10 @@ class LanguageComparison extends HTMLElement {
           this.chart = null;
           throw err;
         });
-        for (const key of KEYS) this.cell(key, 'hoogte_zorgtoeslag', 'computing…');
+        // Compare only this run's curves with each other, never with the last run's.
+        this.results = {};
+        await this.draw();
+        for (const key of KEYS) for (const output of ['normpremie', 'hoogte_zorgtoeslag']) this.cell(key, output, 'computing…');
         const texts = Object.fromEntries(KEYS.map((k) => [k, source(k)])) as Record<Key, string>;
         await Promise.all(
           KEYS.map(async (key) => {

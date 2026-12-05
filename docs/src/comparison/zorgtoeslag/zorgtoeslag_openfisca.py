@@ -77,13 +77,6 @@ def build_system() -> TaxBenefitSystem:
     return system
 
 
-def run(inkomen: float, year: str = "2025") -> float:
-    """One case: the allowance for a single person with this income."""
-    situation = {"personen": {"p": {"toetsingsinkomen": {year: inkomen}}}}
-    simulation = SimulationBuilder().build_from_entities(build_system(), situation)
-    return round(float(simulation.calculate("hoogte_zorgtoeslag", year)[0]), 2)
-
-
 def curve(inkomens: list[float], year: str = "2025") -> dict[str, list[float]]:
     """Many cases in one simulation: OpenFisca computes every variable as a
     vector over all persons at once."""
