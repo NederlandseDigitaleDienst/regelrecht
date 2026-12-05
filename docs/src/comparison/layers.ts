@@ -45,7 +45,7 @@ function cut(source: string, from: string, to: string): string {
   const lines = source.split('\n');
   const a = lines.findIndex((l) => l.includes(from));
   const b = a < 0 ? -1 : lines.findIndex((l, i) => i >= a && l.includes(to));
-  if (a < 0 || b < 0) throw new Error(`layers: no passage from "${from}" to "${to}"`);
+  if (a < 0 || b < 0) throw new Error(`layers: no passage that starts at "${from}" and ends at "${to}"`);
   const passage = lines.slice(a, b + 1);
   const indent = Math.min(...passage.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length));
   return passage.map((l) => l.slice(indent)).join('\n');
