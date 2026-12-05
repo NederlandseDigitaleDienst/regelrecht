@@ -15,6 +15,11 @@ name: Algemene wet bestuursrecht
 # verkeer (Stb. 2023, 183, uitgegeven op 7 juni 2023) in werking. Die wet
 # voegde de artikelen 2:8 en 2:10 toe (die op 1 juli 2021 waren vervallen) en
 # schreef afdeling 2.3 opnieuw.
+#
+# Bij de bekendmaking van een beschikking zeggen hooks wat zij vermeldt (de
+# artikelen 3:45, 3:47 en 10:10, en bij de beslissing op bezwaar 6:23 en
+# 7:12). Artikel 6:8 is geen hook: 3:45 en 6:23 halen het einde van de
+# termijn er met `source` op.
 
 procedure:
   - id: beschikking
@@ -379,6 +384,30 @@ articles:
       Een bestuursorgaan kan een bericht dat tot een of meer geadresseerden is gericht, slechts elektronisch verzenden
       voor zover de geadresseerde uitdrukkelijk kenbaar heeft gemaakt dat hij langs deze weg voldoende bereikbaar is.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel28
+    machine_readable:
+      # Elektronisch verzenden mag alleen aan wie uitdrukkelijk kenbaar maakte
+      # langs die weg bereikbaar te zijn. Dat kenbaar maken is een feit over de
+      # geadresseerde ("slechts ... voor zover"): is het niet zo (`false` of
+      # `null`), dan mag het bestuursorgaan niet elektronisch verzenden. Wie
+      # het feit niet meegeeft, krijgt een onbekende uitkomst.
+      execution:
+        parameters:
+          - name: elektronisch_bereikbaar_kenbaar_gemaakt
+            type: boolean
+            required: false
+            nullable: true
+            description: >-
+              Of de geadresseerde uitdrukkelijk kenbaar heeft gemaakt dat hij
+              langs elektronische weg voldoende bereikbaar is.
+        output:
+          - name: elektronisch_verzenden_toegestaan
+            type: boolean
+        actions:
+          - output: elektronisch_verzenden_toegestaan
+            value:
+              operation: EQUALS
+              subject: $elektronisch_bereikbaar_kenbaar_gemaakt
+              value: true
   - number: '2:9'
     text: >-
       Indien een bestuursorgaan een bericht elektronisch verzendt, geschiedt dit op een voldoende betrouwbare en
@@ -1451,6 +1480,121 @@ articles:
       2 Hierbij wordt vermeld door wie, binnen welke termijn en bij welk orgaan bezwaar kan worden gemaakt of beroep kan
       worden ingesteld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel345
+    machine_readable:
+      # Lid 1 eist de vermelding "indien" bezwaar of beroep openstaat. De
+      # hook leest het besluit waarop hij vuurt (`besluit`, een parameter van
+      # het type `decision` die het besluit zelf niet heeft) en vraagt
+      # artikel 7:1 of bezwaar voorgaat: dan staat bezwaar open. Lid 2: door
+      # wie (een belanghebbende: 7:1, eerste lid, aanhef, met 8:1), bij welk
+      # orgaan (6:4, eerste lid) en tot welke dag (6:8, met 6:7, opgehaald
+      # met `source`).
+      #
+      # Of beroep openstaat, volgt uit artikel 8:1 met de uitzonderingen van
+      # 8:4 en 8:5, en die zijn niet gemodelleerd. Gaat bezwaar niet voor, dan
+      # vermeldt de hook daarom geen beroep: het rechtsmiddel, door wie en bij
+      # welk orgaan zijn dan `null`, net als zonder besluit (een run buiten de
+      # cel). Een vermelding van beroep zou bij welk orgaan "de
+      # bestuursrechter" noemen; dat is generiek, en de bevoegde rechtbank
+      # (8:6, 8:7) is niet gemodelleerd. Ook een besluit waartegen geen beroep
+      # en dus geen bezwaar openstaat (8:4, 8:5), is niet gemodelleerd: de
+      # hook vermeldt dan bezwaar zodra 7:1 zegt dat het voorgaat.
+      #
+      # Eigen keuze: de hook vuurt op de beschikking, zoals artikel 3:46. Het
+      # artikel gaat over elk besluit; een ander besluit is niet gemodelleerd.
+      # De vermelding bij de mededeling van het besluit (lid 1) is ook niet
+      # gemodelleerd: de hook vuurt alleen bij de bekendmaking.
+      # De hook vuurt bij de bekendmaking (stage `BEKENDMAKING`), want daar
+      # spreekt het artikel van.
+      hooks:
+        - hook_point: pre_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BEKENDMAKING
+      execution:
+        parameters:
+          - name: besluit
+            type: decision
+            required: false
+            nullable: true
+            description: Het besluit waarop de hook vuurt.
+          - name: bekendmaking_datum
+            type: date
+            description: De dag waarop het besluit is bekendgemaakt (artikel 3:41).
+        input:
+          - name: bezwaar_gaat_voor
+            type: boolean
+            nullable: true
+            source:
+              regulation: algemene_wet_bestuursrecht
+              output: bezwaar_gaat_voor
+              parameters:
+                besluit: $besluit
+          # Het einde van de termijn (artikelen 6:7 en 6:8), vanaf de dag van
+          # bekendmaking.
+          - name: einde_termijn
+            type: date
+            nullable: true
+            source:
+              regulation: algemene_wet_bestuursrecht
+              output: laatste_dag_termijn
+              parameters:
+                bekendmaking_datum: $bekendmaking_datum
+        output:
+          - name: rechtsmiddel
+            type: string
+            nullable: true
+            description: >-
+              Wat er tegen het besluit openstaat: BEZWAAR als dat voorgaat
+              (artikel 7:1), anders `null`.
+          - name: rechtsmiddel_door
+            type: string
+            nullable: true
+            description: >-
+              Door wie (artikel 7:1, eerste lid, aanhef, met artikel 8:1);
+              `null` zonder rechtsmiddel.
+          - name: rechtsmiddel_bij
+            type: string
+            nullable: true
+            description: >-
+              Bij welk orgaan (artikel 6:4, eerste lid); `null` zonder
+              rechtsmiddel.
+          - name: termijn_einddatum
+            type: date
+            nullable: true
+            description: De laatste dag van de termijn (artikelen 6:7 en 6:8).
+        actions:
+          - output: rechtsmiddel
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $bezwaar_gaat_voor
+                    value: true
+                  then: BEZWAAR
+              default: null
+          - output: rechtsmiddel_door
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $bezwaar_gaat_voor
+                    value: true
+                  then: een belanghebbende
+              default: null
+          - output: rechtsmiddel_bij
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $bezwaar_gaat_voor
+                    value: true
+                  then: het bestuursorgaan dat het besluit heeft genomen
+              default: null
+          - output: termijn_einddatum
+            value: $einde_termijn
   - number: '3:46'
     text: Een besluit dient te berusten op een deugdelijke motivering.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel346
@@ -1487,6 +1631,38 @@ articles:
         artikel: '3:41'
         hoofdstuk: '3'
         afdeling: '3.6'
+    machine_readable:
+      # Lid 1: "De motivering wordt vermeld bij de bekendmaking van het
+      # besluit." Dat is een plicht, geen waarde, en daarom geen `output`.
+      # De inhoud van de motivering is de keten van het besluit, de
+      # uitvoering die tot zijn uitkomst leidde.
+      # Lid 2: het wettelijk voorschrift waarop het besluit berust, het
+      # artikel van het besluit. Vereenvoudiging: "zo mogelijk" is niet
+      # gemodelleerd; de hook vuurt op een besluit en geeft dus altijd het
+      # artikel ervan. Lid 3 en 4 (spoed: de motivering binnen een week na
+      # de bekendmaking) zijn niet gemodelleerd.
+      # Eigen keuze, als bij 3:45: de hook vuurt op de beschikking, bij de
+      # bekendmaking.
+      hooks:
+        - hook_point: pre_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BEKENDMAKING
+      execution:
+        parameters:
+          - name: besluit
+            type: decision
+            required: false
+            nullable: true
+            description: Het besluit waarop de hook vuurt.
+        output:
+          # Lid 2: het artikel waarop het besluit is genomen.
+          - name: wettelijk_voorschrift
+            type: string
+            nullable: true
+        actions:
+          - output: wettelijk_voorschrift
+            value: $besluit.basis
   - number: '3:48'
     text: >-
       1 De vermelding van de motivering kan achterwege blijven indien redelijkerwijs kan worden aangenomen dat daaraan
@@ -4866,11 +5042,9 @@ articles:
         hoofdstuk: '3'
         afdeling: '3.6'
     machine_readable:
-      hooks:
-        - hook_point: post_actions
-          applies_to:
-            legal_character: BESCHIKKING
-            stage: BEKENDMAKING
+      # Geen hook: de artikelen die het einde van de termijn bij de
+      # bekendmaking vermelden (3:45, tweede lid, en 6:23, tweede lid), halen
+      # het hier op.
       execution:
         parameters:
           - name: bekendmaking_datum
@@ -4886,7 +5060,9 @@ articles:
         output:
           - name: termijn_startdatum
             type: date
-          - name: termijn_einddatum
+          # De laatste dag van de termijn. De hooks van 3:45 en 6:23 geven
+          # haar bij de bekendmaking als `termijn_einddatum`.
+          - name: laatste_dag_termijn
             type: date
         actions:
           # "met ingang van de dag na die waarop het besluit is bekendgemaakt"
@@ -4900,7 +5076,7 @@ articles:
           # De startdatum is dag 1 van de termijn (inclusief), dus 6 weken
           # = 42 dagen gerekend vanaf startdatum = dag 42 = bekendmaking + 42.
           # startdatum + 6 weken zou dag 43 geven — één dag te veel.
-          - output: termijn_einddatum
+          - output: laatste_dag_termijn
             value:
               operation: DATE_ADD
               date: $bekendmaking_datum
@@ -5127,6 +5303,72 @@ articles:
 
       2 Hierbij wordt vermeld door wie, binnen welke termijn en bij welk orgaan beroep kan worden ingesteld.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel623
+    machine_readable:
+      # Lid 1 eist bij de bekendmaking van de beslissing op het bezwaar
+      # (`basis` 7:11) een vermelding "indien" daartegen beroep kan worden
+      # ingesteld; lid 2 zegt dan door wie, binnen welke termijn en bij welk
+      # orgaan. Of beroep openstaat, volgt uit artikel 8:1 met de
+      # uitzonderingen van 8:4 en 8:5 (via 7:1, tweede lid), en die zijn niet
+      # gemodelleerd. De hook vermeldt daarom geen beroep: het rechtsmiddel,
+      # door wie en bij welk orgaan zijn `null`. Een vermelding van beroep zou
+      # bij welk orgaan "de bestuursrechter" noemen; dat is generiek, en de
+      # bevoegde rechtbank (8:6, 8:7) is niet gemodelleerd. De laatste dag
+      # van de termijn geeft de hook wel.
+      #
+      # De hook geeft dat onder dezelfde namen als artikel 3:45, dat ook op
+      # deze beslissing vuurt; beide geven dezelfde waarde, dus de beslissing
+      # draagt het één keer. De beslissing op administratief beroep is niet
+      # gemodelleerd.
+      hooks:
+        - hook_point: pre_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BEKENDMAKING
+            basis: algemene_wet_bestuursrecht#7:11
+      execution:
+        parameters:
+          - name: bekendmaking_datum
+            type: date
+            description: De dag waarop het besluit is bekendgemaakt (artikel 3:41).
+        input:
+          # Het einde van de termijn (artikelen 6:7 en 6:8), vanaf de dag van
+          # bekendmaking.
+          - name: einde_termijn
+            type: date
+            nullable: true
+            source:
+              regulation: algemene_wet_bestuursrecht
+              output: laatste_dag_termijn
+              parameters:
+                bekendmaking_datum: $bekendmaking_datum
+        output:
+          - name: rechtsmiddel
+            type: string
+            nullable: true
+            description: >-
+              Wat er tegen de beslissing openstaat; `null` zolang artikel 8:1
+              met 8:4 en 8:5 niet is gemodelleerd.
+          - name: rechtsmiddel_door
+            type: string
+            nullable: true
+            description: Door wie (lid 2); `null` zonder rechtsmiddel.
+          - name: rechtsmiddel_bij
+            type: string
+            nullable: true
+            description: Bij welk orgaan (lid 2); `null` zonder rechtsmiddel.
+          - name: termijn_einddatum
+            type: date
+            nullable: true
+            description: De laatste dag van de termijn (artikelen 6:7 en 6:8).
+        actions:
+          - output: rechtsmiddel
+            value: null
+          - output: rechtsmiddel_door
+            value: null
+          - output: rechtsmiddel_bij
+            value: null
+          - output: termijn_einddatum
+            value: $einde_termijn
   - number: '6:24'
     text: |-
       Deze afdeling is met uitzondering van [artikel 6:12][ref1] van overeenkomstige toepassing indien hoger beroep,
@@ -5185,6 +5427,43 @@ articles:
         bwb_id: BWBR0005537
         hoofdstuk: '3'
         afdeling: '3.4'
+    machine_readable:
+      # Beperking: het voorbehoud van de aanhef ("Degene aan wie het recht
+      # is toegekend beroep bij een bestuursrechter in te stellen", artikel
+      # 8:1 met 8:4 en 8:5) is niet gemodelleerd: de `output` zegt dat
+      # bezwaar voorgaat zonder te toetsen of beroep openstaat. Van de
+      # uitzonderingen is alleen onderdeel a gemodelleerd (zie hieronder).
+      #
+      # Lid 1: wie beroep kan instellen, maakt eerst bezwaar, tenzij een van
+      # de gevallen onder a tot en met g geldt. Dat leest het artikel aan het
+      # besluit (`besluit`), dat in `taken_on` het artikel noemt van de
+      # indiening waarop het is genomen (RFC-045 §7). Onder a: een besluit dat
+      # in bezwaar is genomen, de beslissing op bezwaar van artikel 7:11. Het
+      # besluit in administratief beroep (ook onder a) en de gevallen onder b
+      # tot en met g zijn niet gemodelleerd; elk komt erbij als een conditie
+      # onder de OR. Artikel 7:11 (geen bezwaar tegen een besluit op bezwaar),
+      # 8:70 (beroep na bezwaar) en de hook van 3:45 lezen deze `output`.
+      execution:
+        parameters:
+          - name: besluit
+            type: decision
+            description: Het besluit waartegen beroep kan worden ingesteld.
+        output:
+          - name: bezwaar_gaat_voor
+            type: boolean
+            description: >-
+              Of wie beroep kan instellen eerst bezwaar dient te maken (lid 1):
+              niet als het besluit in bezwaar is genomen (onder a).
+        actions:
+          - output: bezwaar_gaat_voor
+            value:
+              operation: NOT
+              value:
+                operation: OR
+                conditions:
+                  - operation: EQUALS
+                    subject: $besluit.taken_on
+                    value: algemene_wet_bestuursrecht#7:11
   - number: 7:1a
     text: |-
       1 In het bezwaarschrift kan de indiener het bestuursorgaan verzoeken in te stemmen met rechtstreeks beroep bij de
@@ -5461,6 +5740,15 @@ articles:
             type: boolean
             description: Of het bezwaarschrift tijdig is ingediend (artikel 6:9).
         input:
+          # Artikel 7:1, eerste lid, onder a: tegen een besluit dat in bezwaar
+          # is genomen, gaat geen bezwaar voor.
+          - name: bezwaar_gaat_voor
+            type: boolean
+            source:
+              regulation: algemene_wet_bestuursrecht
+              output: bezwaar_gaat_voor
+              parameters:
+                besluit: $bestreden_besluit
           # Lid 1: de heroverweging. Het bestreden besluit opnieuw genomen,
           # op de dag van de beslissing op het bezwaar (ex nunc), met zijn
           # eigen gegevens en bevindingen; wat het bestuursorgaan opnieuw
@@ -5503,12 +5791,12 @@ articles:
         actions:
           # Eigen keuze: lid 1 zegt niet wanneer een bezwaar ontvankelijk is.
           # Hier de termijn (artikel 6:9), en dat er geen bezwaar openstaat
-          # tegen een besluit dat op bezwaar is genomen: daartegen staat
-          # beroep open (artikel 7:1, eerste lid, onder a, dat niet is
-          # opgenomen). Dat is de beslissing op het bezwaar, inclusief het
-          # nieuwe besluit dat zij in de plaats van een herroepen besluit nam:
-          # dat hoort bij de beslissing en is geen eigen besluit in de
-          # kroniek. Een besluitwaarde uit de kroniek noemt in taken_on het
+          # tegen een besluit dat in bezwaar is genomen: daartegen staat
+          # beroep open (artikel 7:1, eerste lid, onder a, de input
+          # `bezwaar_gaat_voor`). Dat is de beslissing op het bezwaar,
+          # inclusief het nieuwe besluit dat zij in de plaats van een
+          # herroepen besluit nam: dat hoort bij de beslissing en is geen
+          # eigen besluit in de kroniek. Een besluitwaarde uit de kroniek noemt in taken_on het
           # artikel van de indiening waarop het besluit is genomen (RFC-045
           # §7). De overige vereisten (artikelen 1:2, 6:5 met 6:6) en artikel
           # 6:11 nog niet.
@@ -5517,11 +5805,7 @@ articles:
               operation: AND
               conditions:
                 - $bezwaar_of_beroepschrift_tijdig_ingediend
-                - operation: NOT
-                  value:
-                    operation: EQUALS
-                    subject: $bestreden_besluit.taken_on
-                    value: algemene_wet_bestuursrecht#7:11
+                - $bezwaar_gaat_voor
           # Lid 2: "voor zover de heroverweging daartoe aanleiding geeft".
           # Eigen keuze: aanleiding is er als de heroverweging een andere
           # uitkomst geeft dan het bestreden besluit. Alleen wat het
@@ -5592,6 +5876,36 @@ articles:
         artikel: '6:23'
         hoofdstuk: '6'
         afdeling: '6.2'
+    machine_readable:
+      # Lid 1, bij de bekendmaking van de beslissing op het bezwaar (`basis`
+      # 7:11): de motivering "wordt vermeld". Dat is een plicht, geen
+      # waarde, en daarom geen `output`, als bij artikel 3:47. Wel een
+      # `output` is de grond voor het afzien van horen (artikel 7:3), als
+      # daarvan is afgezien. Die grond stelt het bestuursorgaan vast; zonder
+      # is de `output` `null`. Lid 2 tot en met 4 (bekendmaking en mededeling)
+      # zijn niet gemodelleerd.
+      hooks:
+        - hook_point: pre_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BEKENDMAKING
+            basis: algemene_wet_bestuursrecht#7:11
+      execution:
+        parameters:
+          - name: grond_afzien_van_horen
+            type: string
+            required: false
+            nullable: true
+            description: >-
+              De grond waarop van het horen is afgezien (artikel 7:3), als
+              daarvan is afgezien.
+        output:
+          - name: grond_afzien_van_horen_vermelden
+            type: string
+            nullable: true
+        actions:
+          - output: grond_afzien_van_horen_vermelden
+            value: $grond_afzien_van_horen
   - number: '7:13'
     text: |-
       1 Dit artikel is van toepassing indien ten behoeve van de beslissing op het bezwaar een adviescommissie is
@@ -8333,9 +8647,18 @@ articles:
             type: boolean
             description: Of het beroepschrift tijdig is ingediend (artikel 6:9).
         input:
+          # Artikel 7:1, eerste lid: wie beroep instelt, maakt eerst bezwaar,
+          # tenzij het besluit in bezwaar is genomen (onder a).
+          - name: bezwaar_gaat_voor
+            type: boolean
+            source:
+              regulation: algemene_wet_bestuursrecht
+              output: bezwaar_gaat_voor
+              parameters:
+                besluit: $bestreden_besluit
           # Wat artikel 8:72 aan een gegrondverklaring verbindt. Eigen keuze:
           # de uitspraak neemt het over, zodat het deel is van de uitspraak
-          # en niet van een haak, die buiten de uitkomst van het besluit
+          # en niet van een hook, die buiten de uitkomst van het besluit
           # valt (RFC-045 §1). Alleen gelezen bij een gegrond beroep: dat is
           # waar artikel 8:72 van toepassing is ("indien de bestuursrechter
           # het beroep gegrond verklaart").
@@ -8442,9 +8765,8 @@ articles:
               operation: AND
               conditions:
                 - $bezwaar_of_beroepschrift_tijdig_ingediend
-                - operation: EQUALS
-                  subject: $bestreden_besluit.taken_on
-                  value: algemene_wet_bestuursrecht#7:11
+                - operation: NOT
+                  value: $bezwaar_gaat_voor
                 - $indiener_is_belanghebbende
           # Eigen keuze, uit artikel 8:77, tweede lid: gegrond is het beroep
           # als de bestuursrechter oordeelt dat het besluit een rechtsregel
@@ -10941,6 +11263,35 @@ articles:
   - number: '10:10'
     text: Een krachtens mandaat genomen besluit vermeldt namens welk bestuursorgaan het besluit is genomen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1010
+    machine_readable:
+      # Het artikel eist alleen bij een besluit in mandaat dat het vermeldt
+      # namens welk bestuursorgaan het is genomen. Een ondertekening eist het
+      # niet. Of in mandaat besloten wordt, zegt een mandaatbesluit van het
+      # bestuursorgaan; dat vult het open begrip `mandaatgever`.
+      # Zonder mandaatbesluit is de `output` `namens_bestuursorgaan` `null`.
+      # Eigen keuze, als bij 3:45: de hook vuurt op de beschikking, bij de
+      # bekendmaking.
+      hooks:
+        - hook_point: pre_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BEKENDMAKING
+      open_terms:
+        - id: mandaatgever
+          type: string
+          required: false
+          description: >-
+            Het bestuursorgaan namens wie het besluit krachtens mandaat wordt
+            genomen, zoals een mandaatbesluit dat vastlegt.
+      execution:
+        output:
+          - name: namens_bestuursorgaan
+            type: string
+            nullable: true
+            description: Namens welk bestuursorgaan het besluit is genomen.
+        actions:
+          - output: namens_bestuursorgaan
+            value: $mandaatgever
   - number: '10:11'
     text: >-
       1 Een bestuursorgaan kan bepalen dat door hem genomen besluiten namens hem kunnen worden ondertekend, tenzij bij
