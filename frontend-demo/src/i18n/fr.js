@@ -1068,7 +1068,7 @@ export default {
   'vgl.case.4.does': 'Y déroge : quatre semaines (article 69)',
   'vgl.step.law': 'Étape {n} sur {total} · ce que dit la loi',
   'vgl.step.code': 'Étape {n} sur {total} · en trois langages',
-  'vgl.law.original': 'Notre traduction. La loi dit :',
+  'vgl.law.original': 'En néerlandais :',
   'vgl.law.open.title': 'La loi laisse un montant ouvert, et le ministre le fixe',
   'vgl.law.open.lead': 'La loi calcule avec la standaardpremie (prime standard) et charge le ministre de la fixer chaque année.',
   'vgl.law.open.0.gloss': 'Au plus tard 22 jours avant l\'année de calcul, Notre Ministre fixe par arrêté la standaardpremie pour cette année […].',

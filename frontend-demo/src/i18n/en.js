@@ -1055,7 +1055,7 @@ export default {
   'vgl.case.4.does': 'Deviates from that: four weeks (article 69)',
   'vgl.step.law': 'Step {n} of {total} · what the law says',
   'vgl.step.code': 'Step {n} of {total} · in three languages',
-  'vgl.law.original': 'Our translation. The law says:',
+  'vgl.law.original': 'Dutch:',
   'vgl.law.open.title': 'The act leaves an amount open, and the minister fills it in',
   'vgl.law.open.lead': 'The act computes with the standaardpremie (standard premium) and has the minister set it each year.',
   'vgl.law.open.0.gloss': 'No later than 22 days before the calculation year, Our Minister sets the standaardpremie for that year by regulation […].',

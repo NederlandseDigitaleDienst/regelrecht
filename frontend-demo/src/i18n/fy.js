@@ -950,7 +950,7 @@ export default {
   "vgl.case.4.does": "Wykt dêrfan ôf: fjouwer wiken (artikel 69)",
   "vgl.step.law": "Stap {n} fan {total} · wat de wet seit",
   "vgl.step.code": "Stap {n} fan {total} · yn trije talen",
-  "vgl.law.original": "Us oersetting. De wet seit:",
+  "vgl.law.original": "Nederlânsk:",
   "vgl.law.open.title": "De wet lit in bedrach iepen, en de minister follet it yn",
   "vgl.law.open.lead": "De wet rekkenet mei de standertpreemje en lit de minister dat bedrach elk jier fêststelle.",
   "vgl.law.open.0.gloss": "Us Minister stelt uterlik 22 dagen foarôfgeand oan it berekkeningsjier by regeling de standertpreemje foar it berekkeningsjier fêst […].",
