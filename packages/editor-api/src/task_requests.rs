@@ -13,9 +13,11 @@ use axum::{Extension, Json};
 use tower_sessions::Session;
 use uuid::Uuid;
 
+use regelrecht_pipeline::enrich_v2::kept::{KEPT_FILE, KeptProposals};
 use regelrecht_pipeline::enrich_v2::request::{EnrichRequest as PipelineRequest, entries_of};
 use regelrecht_pipeline::enrich_v2::stelsel::{Consumer, STELSEL_FILE, StelselContext};
 use regelrecht_pipeline::job_queue::{self, CreateJobRequest};
+use regelrecht_pipeline::kept_proposals;
 use regelrecht_pipeline::models::{JobType, Priority};
 use regelrecht_pipeline::tasks::{self, BlobKind};
 
@@ -341,6 +343,20 @@ pub async fn request_enrich(
         tasks::insert_blob(&mut *tx, job.id, BlobKind::Input, &path, &stelsel.to_json())
             .await
             .map_err(internal("stelselcontext opslaan"))?;
+    }
+    // What earlier runs wrote for entries of this regelwerk while asked for
+    // others, as far as it is still about the text the regelwerk has now.
+    let kept = KeptProposals::current(
+        kept_proposals::load(&mut *tx, traject_id, &law_id)
+            .await
+            .map_err(internal("bewaarde voorstellen opzoeken"))?,
+        &yaml,
+    );
+    if !kept.is_empty() {
+        let path = format!("laws/{law_id}/{KEPT_FILE}");
+        tasks::insert_blob(&mut *tx, job.id, BlobKind::Input, &path, &kept.to_json())
+            .await
+            .map_err(internal("bewaarde voorstellen opslaan"))?;
     }
     tx.commit().await.map_err(internal("commit"))?;
 

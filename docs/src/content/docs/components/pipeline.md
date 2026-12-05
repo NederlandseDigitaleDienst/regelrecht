@@ -314,8 +314,12 @@ last resort it writes the parsed law out again, which loses the comments. The
 order of the entries and the keys beside `articles` are not held.
 
 What was put back is in the job result as `scope_reverted`: the entry, what the
-run had done to it (`changed`, `added` or `removed`), and the pass after which
-it was restored. A law that cannot be compared, because a pass left it
+run had done to it (`changed`, `added` or `removed`), the pass after which it
+was restored, and in `proposed` the `machine_readable` the run had written for
+it, when it wrote one of at most 32 KiB. A window that
+`ENRICH_WINDOW_CONCURRENCY` split reports its entries without `proposed`. A
+feedback round that follows is told which entries were put back, so that it
+fits its own entries to them and does not make the same change again. A law that cannot be compared, because a pass left it
 unreadable or two entries carry the same number, is left as it is. The pass is
 then listed in `scope_unchecked`, and the next pass is compared with the same
 law from before the run.
@@ -324,6 +328,32 @@ The closing reconcile pass and the binding gate write across the whole law on
 purpose, also when they follow a request for articles on a law whose walk had
 already finished. Where either wrote, the final schema gate starts from the law
 as they left it, and the entries the binding repair changed join its window.
+
+### Kept proposals
+
+A model a run wrote for an entry outside its window is not delivered, and it is
+not thrown away either. In the task flow the worker keeps it when the run
+finishes, in the table `enrich_kept_proposals`: one per entry of a regelwerk in
+a traject, with a digest of the entry's `text` and the articles the run was
+asked for. A newer proposal for the same entry replaces the older one. Every
+review task of the run carries the numbers of the entries in `put_back`, and in
+`put_back_kept` those a proposal was kept for. Left out of both are an entry
+the run added and an entry the run delivered itself, which a split window can
+put back when one agent writes in another's slice. Nothing is kept for an entry
+the run left without a model of its own.
+
+Whoever requests an enrichment hands what is kept to the worker as
+`.enrichment-kept.json`, an input file beside the law, and a walk passes the
+file on from window to window, so a model the first window wrote for an entry
+further on reaches the window that owns that entry. The worker adds the
+proposals for the entries of its window to the context brief as an earlier
+draft that nobody reviewed, to be checked against the text of the law. It never
+applies one. A proposal written against another text than the entry has now is
+left out, and so is one that is not a YAML mapping or that carries a code
+fence, because the brief is a prompt. A run that delivers a proposal for the
+entry removes what was kept for it.
+
+A corpus-wide run keeps nothing: it has no traject to keep it under.
 
 ### Readers in other laws
 

@@ -841,11 +841,20 @@ pub(crate) async fn call_agent(
     match &brief {
         // What the window cites is in the brief; this adds who reads the
         // window from other laws, when whoever asked for the run said so.
-        Some(brief) => crate::enrich_v2::stelsel::append_to_brief(
-            brief,
-            yaml_abs,
-            payload.chunk_articles.as_deref(),
-        ),
+        Some(brief) => {
+            crate::enrich_v2::stelsel::append_to_brief(
+                brief,
+                yaml_abs,
+                payload.chunk_articles.as_deref(),
+            );
+            // And what an earlier run wrote for these entries while it was
+            // asked for others.
+            crate::enrich_v2::kept::append_to_brief(
+                brief,
+                yaml_abs,
+                payload.chunk_articles.as_deref(),
+            );
+        }
         None => tracing::warn!(law = %payload.yaml_path, "no context brief written"),
     }
     // Chunked runs get the explicit-article-subset prompt; whole-law runs
@@ -934,6 +943,10 @@ pub struct Feedback {
     /// says where the problem sits, and the agent cannot run the check
     /// itself to look again.
     pub findings: Vec<String>,
+    /// The entries this run changed outside its scope and that were put back.
+    /// The agent is told, because a repair that leans on a change it made
+    /// there leans on something that is no longer in the file.
+    pub put_back: Vec<String>,
 }
 
 /// The gate that produced the findings. Its kind decides what an acceptable
@@ -2542,6 +2555,8 @@ fn build_feedback_prompt(yaml_path: &str, feedback: &Feedback, vocabulary: Vocab
         }
     };
 
+    let put_back_note = put_back_note(&feedback.put_back);
+
     format!(
         r#"The law YAML you just wrote {what_happened}.
 
@@ -2550,12 +2565,38 @@ The file is: {yaml_path}
 {what_to_do}
 
 **Do not touch any `text` field.** Those hold the statutory text and are not
-yours to edit.{marking_note}
+yours to edit.{marking_note}{put_back_note}
 
 The findings, verbatim:
 {list}
 
 Write the result back to the same file. Do not ask questions."#
+    )
+}
+
+/// What a feedback round is told about entries that were put back. Empty when
+/// there are none.
+///
+/// Without it the agent answers a finding by repeating the change that was
+/// undone: it renamed an output in a neighbour, the neighbour was restored, the
+/// gate reports the name that no longer resolves, and the obvious repair is to
+/// rename the neighbour again.
+fn put_back_note(put_back: &[String]) -> String {
+    if put_back.is_empty() {
+        return String::new();
+    }
+    let entries = put_back
+        .iter()
+        .map(|entry| format!("`{entry}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "\n\n**Entries that were put back.** You changed these entries although they are \
+         outside what this run may change: {entries}. They have been restored to what they were, \
+         and what you wrote there has been kept for whoever enriches them later. Read them as \
+         they are now. Do not change them again: fit your own entries to them. Where your entry \
+         cannot be right unless one of them changes, say so in your entry (a marking with the \
+         reason) and leave the other entry alone."
     )
 }
 
@@ -3124,6 +3165,7 @@ async fn run_feedback_rounds(
             pass: Pass::Feedback(Feedback {
                 gate,
                 findings: std::mem::take(&mut findings),
+                put_back: guard.map(ScopeGuard::put_back).unwrap_or_default(),
             }),
             ..payload.clone()
         };
@@ -3788,6 +3830,13 @@ pub struct ScopeRevert {
     pub change: EntryChange,
     /// The pass after which it was put back: `translate`, or a gate's label.
     pub after: String,
+    /// The `machine_readable` the run had written for the entry, as YAML.
+    /// Kept because the work is paid for and may be right: whoever enriches
+    /// this entry later can start from it. Absent when the run removed the
+    /// entry or left it without a model, and when the model was too large to
+    /// keep ([`scope::MAX_PROPOSAL_BYTES`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposed: Option<String>,
 }
 
 /// The entries a run may change, the law to restore the others from, and what
@@ -3885,6 +3934,12 @@ impl ScopeGuard {
         if held.reverted.is_empty() {
             return Ok(());
         }
+        let numbers: Vec<&str> = held
+            .reverted
+            .iter()
+            .map(|found| found.entry.as_str())
+            .collect();
+        let proposed = scope::models_of(&self.base, &text, &numbers);
         tokio::fs::write(yaml_abs, &held.text).await?;
         tracing::warn!(
             law = %yaml_abs.display(),
@@ -3897,19 +3952,40 @@ impl ScopeGuard {
                 .join(", "),
             "entries outside the run's scope were changed and have been put back"
         );
-        self.record(held.reverted, after);
+        self.record(held.reverted, proposed, after);
         Ok(())
     }
 
-    fn record(&self, found: Vec<EntryDiff>, after: &str) {
+    fn record(
+        &self,
+        found: Vec<EntryDiff>,
+        mut proposed: std::collections::BTreeMap<String, String>,
+        after: &str,
+    ) {
         self.reverted
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .extend(found.into_iter().map(|found| ScopeRevert {
+                proposed: proposed.remove(&found.entry),
                 entry: found.entry,
                 change: found.change,
                 after: after.to_string(),
             }));
+    }
+
+    /// The entries outside the scope that were put back so far, each once, in
+    /// the order they were first put back.
+    fn put_back(&self) -> Vec<String> {
+        let mut entries: Vec<String> = Vec::new();
+        for revert in self.reverted() {
+            // Outside the scope only: a window split over several agents also
+            // records what one agent wrote in another's slice, and those
+            // entries are this run's own.
+            if !self.scope.allows(&revert.entry) && !entries.contains(&revert.entry) {
+                entries.push(revert.entry);
+            }
+        }
+        entries
     }
 
     /// A guard for a pass that follows a writer with a wider reach: the law as
@@ -4358,7 +4434,9 @@ pub async fn execute_enrich_with_runner(
             )
             .await?;
             if let Some(guard) = &guard {
-                guard.record(reverted, "translate");
+                // Without the proposals: each agent wrote in its own copy of
+                // the law, and the copies are gone once they are merged.
+                guard.record(reverted, std::collections::BTreeMap::new(), "translate");
             }
         } else {
             call_agent(runner, &normalized_payload, &yaml_abs, repo_path, config).await?;
@@ -5075,6 +5153,7 @@ mod tests {
             let pass = Pass::Feedback(Feedback {
                 gate,
                 findings: Vec::new(),
+                put_back: Vec::new(),
             });
             let label = pass_label(&pass);
             assert!(RunStep::from_call(label).is_some(), "{label}");
@@ -6929,6 +7008,7 @@ articles:
         Pass::Feedback(Feedback {
             gate,
             findings: vec!["[schema] art. 1: iets".to_string()],
+            put_back: Vec::new(),
         })
     }
 
@@ -8712,6 +8792,7 @@ articles:
         Feedback {
             gate,
             findings: vec!["[accounted] art. 1: the article carries no outcome".to_string()],
+            put_back: Vec::new(),
         }
     }
 
@@ -10167,6 +10248,7 @@ articles:
                 entry: "1".to_string(),
                 change: EntryChange::Changed,
                 after: "translate".to_string(),
+                proposed: Some("{}\n".to_string()),
             }]
         );
         assert_eq!(result.articles_with_machine_readable, 1);
@@ -10768,6 +10850,73 @@ articles:
         }
     }
 
+    /// Records what each feedback round was told about entries put back.
+    #[derive(Default)]
+    struct ToldRunner {
+        told: std::sync::Mutex<Vec<Vec<String>>>,
+    }
+
+    #[async_trait::async_trait]
+    impl LlmRunner for ToldRunner {
+        async fn run(&self, call: &AgentCall<'_>, _config: &EnrichConfig) -> Result<AgentRun> {
+            if let Pass::Feedback(feedback) = &call.payload.pass {
+                self.told.lock().unwrap().push(feedback.put_back.clone());
+            }
+            Ok(AgentRun::default())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_feedback_round_is_told_which_entries_were_put_back() {
+        let (dir, path) = silent_law_on_disk(3).await;
+        let config = rounds_config(FeedbackRounds::uniform(1));
+        let payload = chunk_test_payload("regulation/nl/wet/test_law/2025-01-01.yaml");
+        let base = tokio::fs::read_to_string(&path).await.unwrap();
+        let guard = ScopeGuard::new(base, vec!["2".to_string()]);
+        // Entry 3 was put back twice, after two passes: it is named once.
+        for after in ["translate", "schema"] {
+            let found = vec![EntryDiff {
+                entry: "3".to_string(),
+                change: EntryChange::Changed,
+            }];
+            guard.record(found, std::collections::BTreeMap::new(), after);
+        }
+        // An entry of the run's own, put back because another agent of a
+        // split window wrote it: not something to keep away from.
+        let own = vec![EntryDiff {
+            entry: "2".to_string(),
+            change: EntryChange::Changed,
+        }];
+        guard.record(own, std::collections::BTreeMap::new(), "translate");
+        let runner = ToldRunner::default();
+
+        run_feedback_rounds(
+            Gate::Marking,
+            &path,
+            dir.path(),
+            &payload,
+            Some(&guard),
+            &config,
+            &runner,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(*runner.told.lock().unwrap(), vec![vec!["3".to_string()]]);
+    }
+
+    #[test]
+    fn the_feedback_prompt_names_the_entries_that_were_put_back() {
+        let mut told = feedback(Gate::Binding);
+        let silent = build_feedback_prompt("law.yaml", &told, Vocabulary::Markings);
+        assert!(!silent.contains("put back"), "{silent}");
+
+        told.put_back = vec!["3".to_string(), "5.2".to_string()];
+        let prompt = build_feedback_prompt("law.yaml", &told, Vocabulary::Markings);
+        assert!(prompt.contains("`3`, `5.2`"), "{prompt}");
+        assert!(prompt.contains("Do not change them again"), "{prompt}");
+    }
+
     #[tokio::test]
     async fn what_a_feedback_round_wrote_out_of_scope_is_put_back_before_the_gate_reads() {
         // The added entry is silent like the others, so a gate that read the
@@ -10796,6 +10945,7 @@ articles:
                 entry: "2.1".to_string(),
                 change: EntryChange::Added,
                 after: "marking".to_string(),
+                proposed: None,
             }]
         );
         assert_eq!(tokio::fs::read_to_string(&path).await.unwrap(), base);
@@ -11366,6 +11516,7 @@ mod subprocess_tests {
         payload.pass = Pass::Feedback(Feedback {
             gate: Gate::Schema,
             findings: vec!["/articles: example finding".into()],
+            put_back: Vec::new(),
         });
         payload.session = Some(std::sync::Arc::clone(&session));
         let config = EnrichConfig::for_test(provider);

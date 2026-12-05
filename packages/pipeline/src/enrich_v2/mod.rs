@@ -22,6 +22,7 @@ pub mod capabilities;
 pub mod checks;
 pub mod closure;
 pub mod context;
+pub mod kept;
 pub mod reconcile;
 pub mod refgraph;
 pub mod request;

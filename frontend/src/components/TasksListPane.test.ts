@@ -457,6 +457,60 @@ describe('TasksListPane', () => {
     expect(sheetShown).toBe(false);
   });
 
+  const PUT_BACK_TASK = {
+    id: 't7',
+    task_type: 'job_review',
+    title: 'Verrijking beoordelen: test_wet artikel 4',
+    payload: {
+      law_id: 'test_wet',
+      traject_ref: 'traject-abcd1234',
+      article: '4',
+      provider: 'opencode',
+      put_back: ['3'],
+    },
+  };
+
+  it('says on a review that the run also changed an entry outside its request', async () => {
+    const wrapper = await mountPane([PUT_BACK_TASK]);
+    await mainSegment(wrapper).trigger('click');
+    await wrapper.vm.$nextTick();
+
+    const notice = found([...sheet().querySelectorAll('[data-testid="task-put-back"]')][0]);
+    expect(notice.getAttribute('text')).toBe('De verrijking wilde ook artikel 3 wijzigen');
+    expect(sheetButton('Verrijk artikelen 4 en 3 samen')).toBeTruthy();
+  });
+
+  it('asks for the articles together, with the model of the run, and closes the sheet', async () => {
+    const wrapper = await mountPane([PUT_BACK_TASK]);
+    await mainSegment(wrapper).trigger('click');
+    await wrapper.vm.$nextTick();
+    sheetButton('Verrijk artikelen 4 en 3 samen').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/api/trajects/traject-abcd1234/corpus/laws/test_wet/enrich',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ provider: 'opencode', articles: ['4', '3'] }),
+      }),
+    );
+    expect(sheetShown).toBe(false);
+  });
+
+  it('keeps the sheet open and says why when the request together is refused', async () => {
+    const wrapper = await mountPane([PUT_BACK_TASK]);
+    await mainSegment(wrapper).trigger('click');
+    await wrapper.vm.$nextTick();
+    apiFetch.mockResolvedValueOnce({ status: 409, ok: false, json: async () => ({}) });
+    sheetButton('Verrijk artikelen 4 en 3 samen').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+
+    expect(sheetShown).toBe(true);
+    expect(sheet().querySelector('nldd-inline-dialog[variant="alert"]')?.getAttribute('text')).toContain(
+      'Er loopt al een verrijking',
+    );
+  });
+
   it('retries a failed request for an article as that request, not as the whole regelwerk', async () => {
     const wrapper = await mountPane([
       { ...FAILED_TASK, payload: { ...FAILED_TASK.payload, provider: 'opencode', articles: ['3'] } },
