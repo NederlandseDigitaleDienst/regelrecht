@@ -59,6 +59,126 @@ procedure:
           - name: toezending_datum
             type: date
 articles:
+  - number: '3:41'
+    text: FICTIEF, naar artikel 3:41 van de Algemene wet bestuursrecht.
+    url: https://example.com/test_general_administrative_act/3:41
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+      open_terms:
+        - id: dag_van_bekendmaking
+          type: date
+          required: true
+          description: De dag waarop het bestuursorgaan het besluit toezendt of uitreikt aan de belanghebbenden
+            (lid 1), zoals zijn uitvoeringsbeleid die voor het besluit vastlegt.
+      execution:
+        output:
+          - name: bekendmaking_datum
+            type: date
+            description: De dag waarop het besluit is bekendgemaakt (lid 1).
+        actions:
+          - output: bekendmaking_datum
+            value: $dag_van_bekendmaking
+  - number: '3:45'
+    text: FICTIEF, naar artikel 3:45 van de Algemene wet bestuursrecht.
+    url: https://example.com/test_general_administrative_act/3:45
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BEKENDMAKING
+      execution:
+        parameters:
+          - name: besluit
+            type: decision
+            required: false
+            nullable: true
+            description: Het besluit waarop de hook vuurt.
+          - name: bekendmaking_datum
+            type: date
+            description: De dag waarop het besluit is bekendgemaakt (artikel 3:41).
+        input:
+          - name: bezwaar_gaat_voor
+            type: boolean
+            nullable: true
+            source:
+              regulation: test_general_administrative_act
+              output: bezwaar_gaat_voor
+              parameters:
+                besluit: $besluit
+          - name: einde_termijn
+            type: date
+            nullable: true
+            source:
+              regulation: test_general_administrative_act
+              output: laatste_dag_termijn
+              parameters:
+                bekendmaking_datum: $bekendmaking_datum
+        output:
+          - name: rechtsmiddel
+            type: string
+            nullable: true
+            description: 'Wat er tegen het besluit openstaat: BEZWAAR als dat voorgaat (artikel 7:1),
+              anders BEROEP (artikel 8:1).'
+          - name: rechtsmiddel_door
+            type: string
+            nullable: true
+            description: Door wie (artikel 7:1, eerste lid, aanhef, en 8:1).
+          - name: rechtsmiddel_bij
+            type: string
+            nullable: true
+            description: Bij welk orgaan (artikel 6:4, eerste en derde lid).
+          - name: termijn_einddatum
+            type: date
+            nullable: true
+            description: De laatste dag van de termijn (artikelen 6:7 en 6:8).
+        actions:
+          - output: rechtsmiddel
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $bezwaar_gaat_voor
+                    value: true
+                  then: BEZWAAR
+                - when:
+                    operation: EQUALS
+                    subject: $bezwaar_gaat_voor
+                    value: false
+                  then: BEROEP
+              default: null
+          - output: rechtsmiddel_door
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $bezwaar_gaat_voor
+                    value: null
+                  then: null
+              default: een belanghebbende
+          - output: rechtsmiddel_bij
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $bezwaar_gaat_voor
+                    value: true
+                  then: het bestuursorgaan dat het besluit heeft genomen
+                - when:
+                    operation: EQUALS
+                    subject: $bezwaar_gaat_voor
+                    value: false
+                  then: de bestuursrechter
+              default: null
+          - output: termijn_einddatum
+            value: $einde_termijn
   - number: '3:46'
     text: FICTIEF, naar artikel 3:46 van de Algemene wet bestuursrecht.
     url: https://example.com/test_general_administrative_act/3:46
@@ -279,11 +399,6 @@ articles:
     text: FICTIEF, naar artikel 6:8 van de Algemene wet bestuursrecht.
     url: https://example.com/test_general_administrative_act/6:8
     machine_readable:
-      hooks:
-        - hook_point: post_actions
-          applies_to:
-            legal_character: BESCHIKKING
-            stage: BEKENDMAKING
       execution:
         parameters:
           - name: bekendmaking_datum
@@ -299,7 +414,7 @@ articles:
         output:
           - name: termijn_startdatum
             type: date
-          - name: termijn_einddatum
+          - name: laatste_dag_termijn
             type: date
         actions:
           - output: termijn_startdatum
@@ -307,7 +422,7 @@ articles:
               operation: DATE_ADD
               date: $bekendmaking_datum
               days: 1
-          - output: termijn_einddatum
+          - output: laatste_dag_termijn
             value:
               operation: DATE_ADD
               date: $bekendmaking_datum
@@ -360,6 +475,30 @@ articles:
                 to: $termijn_einddatum
                 in: days
               value: 0
+  - number: '7:1'
+    text: FICTIEF, naar artikel 7:1 van de Algemene wet bestuursrecht.
+    url: https://example.com/test_general_administrative_act/7:1
+    machine_readable:
+      execution:
+        parameters:
+          - name: besluit
+            type: decision
+            description: Het besluit waartegen beroep kan worden ingesteld.
+        output:
+          - name: bezwaar_gaat_voor
+            type: boolean
+            description: 'Of wie beroep kan instellen eerst bezwaar dient te maken (lid 1): niet als het
+              besluit in bezwaar is genomen (onder a).'
+        actions:
+          - output: bezwaar_gaat_voor
+            value:
+              operation: NOT
+              value:
+                operation: OR
+                conditions:
+                  - operation: EQUALS
+                    subject: $besluit.taken_on
+                    value: test_general_administrative_act#7:11
   - number: '7:10'
     text: FICTIEF, naar artikel 7:10 van de Algemene wet bestuursrecht.
     url: https://example.com/test_general_administrative_act/7:10
@@ -425,6 +564,13 @@ articles:
             type: boolean
             description: Of het bezwaarschrift tijdig is ingediend (artikel 6:9).
         input:
+          - name: bezwaar_gaat_voor
+            type: boolean
+            source:
+              regulation: test_general_administrative_act
+              output: bezwaar_gaat_voor
+              parameters:
+                besluit: $bestreden_besluit
           - name: heroverweging
             type: decision
             nullable: true
@@ -463,11 +609,7 @@ articles:
                   conditions:
                     - $bezwaar_of_beroepschrift_tijdig_ingediend
                     - $indiener_bezwaarschrift_niet_in_verzuim
-                - operation: NOT
-                  value:
-                    operation: EQUALS
-                    subject: $bestreden_besluit.taken_on
-                    value: test_general_administrative_act#7:11
+                - $bezwaar_gaat_voor
                 - $indiener_bezwaarschrift_is_belanghebbende
           - output: heroverweging_geeft_aanleiding
             value:
@@ -551,6 +693,13 @@ articles:
             type: boolean
             description: Of het beroepschrift tijdig is ingediend (artikel 6:9).
         input:
+          - name: bezwaar_gaat_voor
+            type: boolean
+            source:
+              regulation: test_general_administrative_act
+              output: bezwaar_gaat_voor
+              parameters:
+                besluit: $bestreden_besluit
           - name: vernietiging_bestreden_besluit
             type: boolean
             source:
@@ -652,9 +801,8 @@ articles:
                   conditions:
                     - $bezwaar_of_beroepschrift_tijdig_ingediend
                     - $indiener_beroepschrift_niet_in_verzuim
-                - operation: EQUALS
-                  subject: $bestreden_besluit.taken_on
-                  value: test_general_administrative_act#7:11
+                - operation: NOT
+                  value: $bezwaar_gaat_voor
                 - $indiener_is_belanghebbende
           - output: beroep_gegrond
             value:

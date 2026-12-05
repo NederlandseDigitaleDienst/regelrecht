@@ -119,10 +119,14 @@ fn a_field_the_law_does_not_ask_is_refused() {
     let mut supplied = application();
     supplied.insert("bestemming".into(), json!("Lissabon"));
     let e = record(&mut cell, &supplied, "2026-10-13").unwrap_err();
-    assert!(
-        matches!(&e, Error::Refused(m) if m.contains("does not ask 'bestemming'")),
-        "{e}"
-    );
+    crate::common::assert_refused(&e, "does not ask 'bestemming'");
+    // Structured, with the kind of submission it was given in.
+    let Error::Geweigerd(w) = &e else {
+        panic!("{e}");
+    };
+    assert_eq!(w.soort, regelrecht_cel::Weigeringsoort::NietGevraagd);
+    assert_eq!(w.veld, "bestemming");
+    assert_eq!(w.indiening.as_deref(), Some("AANVRAAG"));
     assert!(cell.grams().is_empty());
 }
 
@@ -146,10 +150,7 @@ fn a_value_of_the_wrong_type_is_refused() {
     let mut supplied = application();
     supplied.insert("eerste_verlofdag".into(), json!("volgende week"));
     let e = record(&mut cell, &supplied, "2026-10-13").unwrap_err();
-    assert!(
-        matches!(&e, Error::Refused(m) if m.contains("does not fit a non-nullable Date")),
-        "{e}"
-    );
+    crate::common::assert_refused(&e, "does not fit a non-nullable Date");
 }
 
 #[test]
@@ -158,10 +159,7 @@ fn null_is_refused_for_a_field_that_cannot_be_absent() {
     let mut supplied = application();
     supplied.insert("bsn_jongere".into(), Value::Null);
     let e = record(&mut cell, &supplied, "2026-10-13").unwrap_err();
-    assert!(
-        matches!(&e, Error::Refused(m) if m.contains("'bsn_jongere' is null")),
-        "{e}"
-    );
+    crate::common::assert_refused(&e, "'bsn_jongere' is null");
     assert!(cell.grams().is_empty());
 }
 
@@ -170,7 +168,7 @@ fn an_article_that_establishes_no_submission_is_refused() {
     let mut cell = cell();
     let e = cell
         .record_submission(
-            &mut service(),
+            &service(),
             &[],
             LAW,
             "2",

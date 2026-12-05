@@ -168,7 +168,7 @@ fn numbers(teller: i64, noemer: i64) -> Map<String, serde_json::Value> {
 /// Decide on `teller / noemer` in a chronicle file, open the file again
 /// and return the decision as a decision value `{basis, fields,
 /// findings, outputs}`, read back the way the engine reads it.
-fn stored_decision(service: &mut LawExecutionService, teller: i64, noemer: i64) -> Value {
+fn stored_decision(service: &LawExecutionService, teller: i64, noemer: i64) -> Value {
     let dir = cell_tempdir();
     let path = dir.path().join("kroniek.jsonl");
     let mut cell = Cell::open(ACTOR, &path, dir.path()).unwrap();
@@ -203,7 +203,7 @@ fn stored_decision(service: &mut LawExecutionService, teller: i64, noemer: i64) 
 
 /// The outputs of the decision on `teller / noemer`, stored in a chronicle
 /// file and read back.
-fn stored(service: &mut LawExecutionService, teller: i64, noemer: i64) -> BTreeMap<String, Value> {
+fn stored(service: &LawExecutionService, teller: i64, noemer: i64) -> BTreeMap<String, Value> {
     match stored_decision(service, teller, noemer) {
         Value::Object(mut value) => match value.remove("outputs") {
             Some(Value::Object(outputs)) => outputs,
@@ -262,8 +262,8 @@ fn decimal(value: &Value) -> String {
 
 #[test]
 fn a_whole_decimal_comes_back_as_a_decimal() {
-    let mut service = service();
-    let stored = stored(&mut service, 10, 2);
+    let service = service();
+    let stored = stored(&service, 10, 2);
     assert_eq!(
         decimal(&stored["aandeel"]),
         decimal(&fresh(&service, 10, 2)["aandeel"])
@@ -281,8 +281,8 @@ fn a_whole_decimal_comes_back_as_a_decimal() {
 
 #[test]
 fn a_fraction_keeps_all_its_digits() {
-    let mut service = service();
-    let stored = stored(&mut service, 1, 3);
+    let service = service();
+    let stored = stored(&service, 1, 3);
     assert_eq!(
         decimal(&stored["aandeel"]),
         "0.3333333333333333333333333333"
@@ -300,8 +300,8 @@ fn a_fraction_keeps_all_its_digits() {
 
 #[test]
 fn an_integer_comes_back_as_an_integer() {
-    let mut service = service();
-    let stored = stored(&mut service, 10, 2);
+    let service = service();
+    let stored = stored(&service, 10, 2);
     assert!(
         matches!(stored["aantal"], Value::Int(12)),
         "{:?}",
@@ -324,8 +324,8 @@ fn an_integer_against_a_decimal_is_an_error() {
     // way round, so the engine's EQUALS on records still sees the
     // difference: an integer 5 against a decimal 5.0 is an error, not an
     // answer either way.
-    let mut service = service();
-    let stored = stored(&mut service, 10, 2);
+    let service = service();
+    let stored = stored(&service, 10, 2);
     let aandeel = &fresh(&service, 10, 2)["aandeel"];
     refuses(&service, "n", &Value::Int(5), aandeel);
     refuses(&service, "n", &Value::Int(5), &stored["aandeel"]);
@@ -343,8 +343,8 @@ fn a_stored_decision_called_anew_gives_no_false_difference() {
     // fields of its application, and compares the outcomes as records: a
     // whole decimal, a fraction with all its digits, and an integer.
     for (teller, noemer) in [(10, 2), (1, 3)] {
-        let mut service = service();
-        let besluit = stored_decision(&mut service, teller, noemer);
+        let service = service();
+        let besluit = stored_decision(&service, teller, noemer);
         let parameters = [("besluit".to_string(), besluit)].into();
         let result = service
             .evaluate_law(ID, &["anders"], parameters, ON)
@@ -357,9 +357,9 @@ fn a_stored_decision_called_anew_gives_no_false_difference() {
     }
     // As plain JSON numbers, which the chronicle wrote before, the same
     // decisions differ falsely: 1/3 lost digits, and 5.0 came back as 5.
-    let mut service = service();
+    let service = service();
     for (teller, noemer) in [(10, 2), (1, 3)] {
-        let Value::Object(mut besluit) = stored_decision(&mut service, teller, noemer) else {
+        let Value::Object(mut besluit) = stored_decision(&service, teller, noemer) else {
             panic!("not a decision value")
         };
         let plain = serde_json::Value::from(&besluit["outputs"]);
@@ -390,11 +390,11 @@ fn a_decision_the_cell_reads_back_and_calls_anew_gives_no_false_difference() {
     for (teller, noemer) in [(10, 2), (1, 3)] {
         let dir = cell_tempdir();
         let path = dir.path().join("kroniek.jsonl");
-        let mut service = service();
+        let service = service();
         let mut cell = Cell::open(ACTOR, &path, dir.path()).unwrap();
         let app = cell
             .record_submission(
-                &mut service,
+                &service,
                 &[],
                 ID,
                 "1",
@@ -405,7 +405,7 @@ fn a_decision_the_cell_reads_back_and_calls_anew_gives_no_false_difference() {
             .unwrap();
         let decided = cell
             .decide(
-                &mut service,
+                &service,
                 &[],
                 ID,
                 "1",
@@ -420,7 +420,7 @@ fn a_decision_the_cell_reads_back_and_calls_anew_gives_no_false_difference() {
         let mut cell = Cell::open(ACTOR, &path, dir.path()).unwrap();
         let verzoek = cell
             .record_submission(
-                &mut service,
+                &service,
                 &[],
                 ID,
                 "5",
@@ -431,7 +431,7 @@ fn a_decision_the_cell_reads_back_and_calls_anew_gives_no_false_difference() {
             .unwrap();
         let [anew] = &cell
             .decide(
-                &mut service,
+                &service,
                 &[],
                 ID,
                 "5",
@@ -452,13 +452,13 @@ fn a_decision_the_cell_reads_back_and_calls_anew_gives_no_false_difference() {
 fn the_file_holds_the_digits() {
     let dir = cell_tempdir();
     let path = dir.path().join("kroniek.jsonl");
-    let mut service = service();
+    let service = service();
     let mut cell = Cell::open(ACTOR, &path, dir.path()).unwrap();
     let app = cell
-        .record_submission(&mut service, &[], ID, "1", None, &numbers(1, 3), day())
+        .record_submission(&service, &[], ID, "1", None, &numbers(1, 3), day())
         .unwrap();
     cell.decide(
-        &mut service,
+        &service,
         &[],
         ID,
         "1",
@@ -480,24 +480,16 @@ fn the_file_holds_the_digits() {
 fn a_supplied_value_may_not_hold_the_decimal_key() {
     // An object field takes any object, so only the cell's own refusal
     // stands between this value and a decimal nobody supplied.
-    let mut service = service();
+    let service = service();
     let dir = cell_tempdir();
     let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
     let ok = json!({"bijlage": {"x": 1}});
-    cell.record_submission(
-        &mut service,
-        &[],
-        ID,
-        "3",
-        None,
-        ok.as_object().unwrap(),
-        day(),
-    )
-    .unwrap();
+    cell.record_submission(&service, &[], ID, "3", None, ok.as_object().unwrap(), day())
+        .unwrap();
     let supplied = json!({"bijlage": {"x": {"__decimal": "1.5"}}});
     let err = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             ID,
             "3",
@@ -517,13 +509,13 @@ fn a_supplied_value_may_not_hold_the_decimal_key() {
 fn a_damaged_decimal_in_the_file_is_refused() {
     let dir = cell_tempdir();
     let path = dir.path().join("kroniek.jsonl");
-    let mut service = service();
+    let service = service();
     let mut cell = Cell::open(ACTOR, &path, dir.path()).unwrap();
     let app = cell
-        .record_submission(&mut service, &[], ID, "1", None, &numbers(1, 3), day())
+        .record_submission(&service, &[], ID, "1", None, &numbers(1, 3), day())
         .unwrap();
     cell.decide(
-        &mut service,
+        &service,
         &[],
         ID,
         "1",

@@ -20,7 +20,7 @@ fn the_decision_takes_the_application_and_the_cell_and_the_policy_says_what_the_
             ("eerste_verlofdag", &Source::Application),
             ("laatste_verlofdag", &Source::Application),
             ("besluit_datum", &Source::Cell),
-            ("bekendmaking_datum", &Source::Cell),
+            ("bekendmaking_datum", &Source::Stage),
         ]
     );
     // The school's policy fills the first school day, and binds two
@@ -105,12 +105,15 @@ fn the_hooks_on_the_decision_land_in_its_gram_and_not_in_the_application() {
     for (output, value, article) in [
         ("motivering_vereist", json!(true), "3:46"),
         ("termijn_weken", json!(6), "6:7"),
-        // Made known on the day of the decision (assumption of the cell).
-        ("termijn_startdatum", json!("2026-10-21"), "6:8"),
-        ("termijn_einddatum", json!("2026-12-01"), "6:8"),
+        // Made known on the day the policy sets; the hook of 3:45 gives the
+        // end of the period (3:45, second paragraph), which it reads at 6:8.
+        ("termijn_einddatum", json!("2026-12-01"), "3:45"),
+        // The hook reads the decision with the article of the application it
+        // is taken on, which the cell passes (`taken_on`), and asks 7:1.
+        ("rechtsmiddel", json!("BEZWAAR"), "3:45"),
     ] {
         assert_eq!(gram.outputs[output], value, "{output}");
-        let stage = usize::from(article == "6:8");
+        let stage = usize::from(article == "3:45");
         assert!(taking_part(stage).contains(&awb(article)), "{output}");
         assert!(!app.outputs.contains_key(output), "{output}");
     }
@@ -163,10 +166,7 @@ fn a_decision_needs_every_finding_the_engine_asks() {
     let mut wrong = judgement(true, true);
     wrong.insert(PROFESSION.into(), json!("ja"));
     let e = decide(&mut cell, &app.id, &wrong, "2026-10-20").unwrap_err();
-    assert!(
-        matches!(&e, Error::Refused(m) if m.contains("does not fit a Boolean")),
-        "{e}"
-    );
+    crate::common::assert_refused(&e, "does not fit a Boolean");
     assert_eq!(cell.grams().len(), 1);
 }
 
@@ -194,10 +194,7 @@ fn the_deciding_authority_does_not_supply_what_comes_from_elsewhere() {
     let mut supplied = judgement(true, true);
     supplied.insert("bestemming".into(), json!("Lissabon"));
     let e = decide(&mut cell, &app.id, &supplied, "2026-10-20").unwrap_err();
-    assert!(
-        matches!(&e, Error::Refused(m) if m.contains("does not ask 'bestemming'")),
-        "{e}"
-    );
+    crate::common::assert_refused(&e, "does not ask 'bestemming'");
     assert_eq!(cell.grams().len(), 1);
 }
 
@@ -268,9 +265,15 @@ fn an_application_that_lacks_what_the_decision_needs_is_not_decided_on() {
     let app = record(&mut cell, &supplied, "2026-10-13").unwrap();
     assert_eq!(app.missing, vec!["laatste_verlofdag"]);
     let e = decide(&mut cell, &app.id, &judgement(true, true), "2026-10-20").unwrap_err();
-    assert!(
-        matches!(&e, Error::Refused(m) if m.contains("lacks 'laatste_verlofdag'")),
-        "{e}"
-    );
+    crate::common::assert_refused(&e, "lacks 'laatste_verlofdag'");
+    // Structured, with the article of the law that asks the field, and no
+    // article the cell names of its own.
+    let Error::Geweigerd(w) = &e else {
+        panic!("{e}");
+    };
+    assert_eq!(w.soort, regelrecht_cel::Weigeringsoort::OntbreektInAanvraag);
+    assert_eq!(w.veld, "laatste_verlofdag");
+    assert_eq!(w.artikel, format!("{LAW}#{ARTICLE}"));
+    assert!(!w.bericht.contains("Awb"), "{}", w.bericht);
     assert_eq!(cell.grams().len(), 1);
 }

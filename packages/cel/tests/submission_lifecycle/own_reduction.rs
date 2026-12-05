@@ -122,11 +122,11 @@ fn a_finding_on_the_term_the_policy_binds_to_the_cell_is_refused() {
 
 #[test]
 fn the_decisions_the_reduction_reads_are_bound_for_the_decision_only() {
-    let mut service = service();
+    let service = service();
     let mut cell = cell();
     let app = applied(&mut cell, "2027-02-01", "2027-02-05", "2026-10-13");
     cell.decide(
-        &mut service,
+        &service,
         &[],
         LAW,
         ARTICLE,
@@ -159,7 +159,7 @@ fn a_source_for_the_decisions_does_not_reach_the_cells_reduction() {
     let app = applied(&mut cell, "2027-02-01", "2027-02-05", "2026-10-13");
     let decided = cell
         .decide(
-            &mut service,
+            &service,
             &[],
             LAW,
             ARTICLE,
@@ -213,7 +213,7 @@ fn a_decision_from_before_the_reduction_takes_the_finding_and_replays() {
     supplied.insert(ONCE_HEAD.into(), json!(false));
     let gram = cell
         .decide(
-            &mut service_with_reduction_from("2027-08-01"),
+            &service_with_reduction_from("2027-08-01"),
             &[],
             LAW,
             ARTICLE,
@@ -225,9 +225,9 @@ fn a_decision_from_before_the_reduction_takes_the_finding_and_replays() {
         .unwrap()
         .remove(0);
     assert_eq!(gram.fields[ONCE], json!(false));
-    let mut later = service_with_reduction_from("2027-08-01");
-    cell.explain(&mut later, &[], &gram.id).unwrap();
-    let found = cell.findings(&mut later, &[], &gram.id).unwrap();
+    let later = service_with_reduction_from("2027-08-01");
+    cell.explain(&later, &[], &gram.id).unwrap();
+    let found = cell.findings(&later, &[], &gram.id).unwrap();
     assert!(found.contains(&ONCE_HEAD.to_string()), "{found:?}");
 }
 
@@ -240,7 +240,7 @@ fn an_answer_whose_reduction_the_service_does_not_hold_is_refused() {
     supplied.insert(ONCE_HEAD.into(), json!(false));
     let e = cell
         .decide(
-            &mut service_without(&[REDUCTION]),
+            &service_without(&[REDUCTION]),
             &[],
             LAW,
             ARTICLE,

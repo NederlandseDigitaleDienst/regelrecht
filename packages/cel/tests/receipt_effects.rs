@@ -291,15 +291,20 @@ fn a_fact_with_effects_may_refer_to_an_earlier_record() {
 #[test]
 fn a_decision_ex_officio_refers_to_the_record_it_is_about() {
     let mut cell = restored(grants(&["x", "y"]));
-    // The Awb gives a decision its stages (procedure).
+    // The mini general act of the BDD fixtures gives a decision its stages
+    // (procedure), and has no 3:41 whose open terms a policy must fill.
     let mut service = service();
-    common::load(
-        &mut service,
-        ["regulation/nl/wet/test_general_administrative_act"],
-    );
-    let mut withdraw = |cell: &mut Cell, about: &str, withdrawn: &str| {
+    service
+        .load_law(
+            &std::fs::read_to_string(
+                fixtures().join("regulation/test_general_administrative_act/1994-01-01.yaml"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let withdraw = |cell: &mut Cell, about: &str, withdrawn: &str| {
         cell.decide_ex_officio(
-            &mut service,
+            &service,
             &[],
             "test_chronicle_effects",
             "4",
@@ -337,7 +342,7 @@ fn a_decision_ex_officio_refers_to_the_record_it_is_about() {
     restored(cell.grams().to_vec());
     // It is taken on no submission, so the cell does not replay it.
     let err = cell
-        .explain(&mut service, &[], &intrekking.id)
+        .explain(&service, &[], &intrekking.id)
         .expect_err("not replayed");
     assert!(
         err.to_string()
@@ -348,7 +353,7 @@ fn a_decision_ex_officio_refers_to_the_record_it_is_about() {
     // article is not one.
     let err = cell
         .decide(
-            &mut service,
+            &service,
             &[],
             "test_chronicle_effects",
             "1",

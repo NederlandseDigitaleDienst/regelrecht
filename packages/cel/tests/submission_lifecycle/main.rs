@@ -68,8 +68,7 @@ fn service() -> LawExecutionService {
 /// What the article of the submission `gram` gives on it, with the hooks on
 /// it: not in its chronolexogram, but computed again by the cell.
 fn given(cell: &Cell, gram: &Gram) -> std::collections::BTreeMap<String, Value> {
-    cell.submission_outputs(&mut service(), &[], &gram.id)
-        .unwrap()
+    cell.submission_outputs(&service(), &[], &gram.id).unwrap()
 }
 
 /// As [`service`], without the regelwerken under `without`.
@@ -78,6 +77,8 @@ fn service_without(without: &[&str]) -> LawExecutionService {
     let laws = [
         format!("regulation/nl/wet/{LAW}"),
         "regulation/nl/wet/test_general_administrative_act".to_string(),
+        // The day of announcement comes from the school's policy (Awb 3:41).
+        "regulation/nl/uitvoeringsbeleid/fictief_beleid_bekendmaking_obs_de_klimop".to_string(),
         format!("regulation/nl/uitvoeringsbeleid/{POLICY}"),
         format!("regulation/nl/uitvoeringsbeleid/{SCHOOL_YEAR}"),
         format!("regulation/nl/uitvoeringsbeleid/{LEAVE_POLICY}"),
@@ -153,7 +154,7 @@ fn record(
     supplied: &Map<String, Value>,
     on: &str,
 ) -> Result<regelrecht_cel::Gram, Error> {
-    cell.record_submission(&mut service(), &[], LAW, ARTICLE, None, supplied, day(on))
+    cell.record_submission(&service(), &[], LAW, ARTICLE, None, supplied, day(on))
 }
 
 fn uuid_version(id: &str) -> usize {
@@ -209,7 +210,7 @@ fn decide(
             .contains(&name.as_str())
         });
     cell.decide(
-        &mut service(),
+        &service(),
         &[],
         LAW,
         ARTICLE,
@@ -295,7 +296,7 @@ fn object(
     on: &str,
 ) -> Result<Gram, Error> {
     cell.record_submission(
-        &mut service(),
+        &service(),
         &[],
         AWB,
         OBJECTION,
@@ -319,7 +320,7 @@ fn reconsider(
     on: &str,
 ) -> Result<Vec<Gram>, Error> {
     cell.decide(
-        &mut service(),
+        &service(),
         &[],
         AWB,
         OBJECTION,

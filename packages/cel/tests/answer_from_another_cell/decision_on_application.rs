@@ -96,7 +96,7 @@ fn the_decision_takes_the_application_and_the_cell_and_the_policy_says_what_the_
             // The date of the application (Awb 4:2): an examination counts
             // for it from that day (art. 2 of the Regeling, own choice).
             ("dagtekening", &Source::Application),
-            ("bekendmaking_datum", &Source::Cell),
+            ("bekendmaking_datum", &Source::Stage),
         ]
     );
     // The four criteria and the college's power: the municipality's policy
@@ -231,7 +231,7 @@ fn a_finding_on_a_term_the_policy_binds_to_a_cell_is_asked_by_none() {
         gram.outputs["gehandicaptenparkeerkaart_verstrekt"],
         json!(true)
     );
-    let found = cell.findings(&mut service(), &[&ggd()], &gram.id).unwrap();
+    let found = cell.findings(&service(), &[&ggd()], &gram.id).unwrap();
     assert!(!found.contains(&VALID_C.to_string()), "{found:?}");
     assert!(found.contains(&WALKING_C.to_string()), "{found:?}");
 }

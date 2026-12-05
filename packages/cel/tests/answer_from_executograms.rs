@@ -55,6 +55,8 @@ fn service_with(extra: &[String]) -> LawExecutionService {
     let laws = [
         format!("regulation/nl/wet/{LAW}"),
         "regulation/nl/wet/test_general_administrative_act".to_string(),
+        // The day of announcement comes from the school's policy (Awb 3:41).
+        "regulation/nl/uitvoeringsbeleid/fictief_beleid_bekendmaking_obs_de_klimop".to_string(),
         format!("regulation/nl/ministeriele_regeling/{REGELING}"),
         "regulation/nl/uitvoeringsbeleid/fictief_beleid_schooljaar_obs_de_klimop".to_string(),
         "regulation/nl/uitvoeringsbeleid/fictief_beleid_schooljaargrenzen_obs_de_klimop"
@@ -148,7 +150,7 @@ fn applied(cell: &mut Cell, first: &str, last: &str, on: &str) -> Gram {
         "dagtekening": on,
         "gevraagde_beschikking": "vakantieverlof",
     }));
-    cell.record_submission(&mut service(), &[], LAW, ARTICLE, None, &supplied, day(on))
+    cell.record_submission(&service(), &[], LAW, ARTICLE, None, &supplied, day(on))
         .unwrap()
 }
 
@@ -158,7 +160,7 @@ fn applied(cell: &mut Cell, first: &str, last: &str, on: &str) -> Gram {
 fn decide(cell: &mut Cell, application: &str, on: &str) -> Result<Gram, Error> {
     let findings = object_map(json!({ PROFESSION: true }));
     cell.decide(
-        &mut service(),
+        &service(),
         &[],
         LAW,
         ARTICLE,
@@ -195,13 +197,13 @@ fn an_answer_from_executograms_fills_the_term_without_a_finding() {
     assert!(!granted(&gram));
     // What the engine used: the cell's answer, not a finding of the head.
     assert_eq!(gram.fields[OUTSIDE_HOLIDAYS], json!(false));
-    let found = cell.findings(&mut service(), &[], &gram.id).unwrap();
+    let found = cell.findings(&service(), &[], &gram.id).unwrap();
     assert_eq!(found, vec![PROFESSION.to_string()]);
 
     // In the trace of the decision, the answer is one node, given by the
     // school: its cell, with the reduction and its version; the head's
     // policy filled the term with it.
-    let explained = cell.explain(&mut service(), &[], &gram.id).unwrap();
+    let explained = cell.explain(&service(), &[], &gram.id).unwrap();
     let trace = explained.trace.as_ref().unwrap();
     let nodes = answered(trace);
     let node = nodes
@@ -221,7 +223,7 @@ fn an_answer_from_executograms_fills_the_term_without_a_finding() {
     // Why: the cell's own account runs its reduction, which read the
     // kerstvakantie from the regeling.
     let why = cell
-        .explain_answer(&mut service(), &[], &gram.id, OUTSIDE_HOLIDAYS)
+        .explain_answer(&service(), &[], &gram.id, OUTSIDE_HOLIDAYS)
         .unwrap();
     assert_eq!(why.len(), 1);
     assert_eq!(why[0].outputs[OUTSIDE_HOLIDAYS].to_string(), "false");
@@ -291,7 +293,7 @@ fn an_executogram_counts_on_the_days_the_answer_is_about() {
     // The cell explains where the school was: the reduction for its
     // vestiging, asked inside the one for the holidays, read the move.
     let why = cell
-        .explain_answer(&mut service(), &[], &gram.id, "gemeente_van_vestiging")
+        .explain_answer(&service(), &[], &gram.id, "gemeente_van_vestiging")
         .unwrap();
     assert_eq!(
         why[0].outputs["gemeente_van_vestiging"].to_string(),
@@ -306,7 +308,7 @@ fn an_executogram_counts_on_the_days_the_answer_is_about() {
     let early = applied(&mut cell, "2027-04-19", "2027-04-23", "2027-04-15");
     let gram = decide(&mut cell, &early.id, "2027-04-15").unwrap();
     let why = cell
-        .explain_answer(&mut service(), &[], &gram.id, "gemeente_van_vestiging")
+        .explain_answer(&service(), &[], &gram.id, "gemeente_van_vestiging")
         .unwrap();
     assert_eq!(
         why[0].outputs["gemeente_van_vestiging"].to_string(),
@@ -347,7 +349,7 @@ fn a_period_the_policy_does_not_cover_leaves_it_to_the_finding() {
     let findings = object_map(json!({ PROFESSION: true, OUTSIDE_HOLIDAYS_HEAD: false }));
     let gram = cell
         .decide(
-            &mut service(),
+            &service(),
             &[],
             LAW,
             ARTICLE,
@@ -359,7 +361,7 @@ fn a_period_the_policy_does_not_cover_leaves_it_to_the_finding() {
         .unwrap()
         .remove(0);
     assert!(!granted(&gram));
-    let found = cell.findings(&mut service(), &[], &gram.id).unwrap();
+    let found = cell.findings(&service(), &[], &gram.id).unwrap();
     assert!(
         found.contains(&OUTSIDE_HOLIDAYS_HEAD.to_string()),
         "{found:?}"
@@ -414,7 +416,7 @@ fn a_period_of_the_previous_year_runs_into_the_next() {
         let findings = object_map(json!({ PROFESSION: true }));
         let gram = cell
             .decide(
-                &mut service_with(&next),
+                &service_with(&next),
                 &[],
                 LAW,
                 ARTICLE,
@@ -441,7 +443,7 @@ fn the_policy_version_in_force_gives_the_periods_of_its_year() {
     let findings = object_map(json!({ PROFESSION: true }));
     let gram = cell
         .decide(
-            &mut service_with(&next),
+            &service_with(&next),
             &[],
             LAW,
             ARTICLE,
