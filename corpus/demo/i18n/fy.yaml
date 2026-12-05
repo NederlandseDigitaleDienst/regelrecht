@@ -102,11 +102,17 @@ slides.14.bullets.0: 'Deselde engine, oare wetten: APV, Alcoholwet, Warenwet, ak
 slides.14.bullets.1: >-
   De terrasfergunning freget om lokaasje en oerflak; is dy ferliend, dan rekkenet de prekariobelesting der mei.
 slides.14.bullets.2: Gemeente, NVWA en RVO yn ien oersjoch, sûnder dat sy inoar wat freegje hoege.
-slides.18.overline: Demo RegelRecht
-slides.18.title: Fan wet nei digitale wurking
-slides.18.lines.0: Folslein ferhaal, **gjin einprodukt**
-slides.18.lines.1: Wy meitsje belied **troch te dwaan**
-slides.18.link.label: regelrecht.rijks.app
+slides.18.overline: Útstapke
+slides.18.title: Itselde artikel, fjouwer talen
+slides.18.lines.0: Soarchtoeslach yn ús regelwurk, **Catala**, **OpenFisca** en **LegalRuleML**
+slides.18.lines.1: Trije dêrfan rekkenje hjir yn de browser, op itselde ynkommen
+slides.18.link.label: docs.regelrecht.rijks.app/concepts/other-languages
+
+slides.19.overline: Demo RegelRecht
+slides.19.title: Fan wet nei digitale wurking
+slides.19.lines.0: Folslein ferhaal, **gjin einprodukt**
+slides.19.lines.1: Wy meitsje belied **troch te dwaan**
+slides.19.link.label: regelrecht.rijks.app
 slides.7.overline: Gearhing
 slides.7.title: Wetten hingje gear
 slides.7.lead: >-
