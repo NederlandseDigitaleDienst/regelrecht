@@ -44,6 +44,7 @@ const RESULT_LABEL = ['With only the act', 'With the regulation', 'With the Awb'
                 <nldd-title overline={`Step ${n + 1} of ${LAYER_STEPS.length} · ${step.cite}`}><h3 id={`layer-${step.key}`}>{step.title}</h3></nldd-title>
                 <nldd-text text={step.intro} />
                 <nldd-blockquote lang="nl" cite={step.url}><p>{step.law}</p></nldd-blockquote>
+                <nldd-text size="sm" color="secondary" text={`In English, our translation: ${step.english}`} />
               </nldd-container>
             </div>
             {step.cells.map((cell) => (
