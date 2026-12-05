@@ -44,7 +44,7 @@ describe('the comparison slides', () => {
 
   it('walk each step as the law first and the code after it', () => {
     const kinds = comparisonSlides((key: string) => key).map((s) => (s.comparison ? `${s.comparison.type}${'step' in s.comparison ? `:${s.comparison.step}` : ''}` : s.kind));
-    expect(kinds).toEqual(['section', 'statement', 'method', 'growth', 'features', 'statement', 'statement', 'case', 'law:open', 'code:open', 'code:open', 'code:open', 'code:open', 'law:awb', 'code:awb', 'law:vw', 'code:vw', 'tally', 'statement', 'film', 'statement', 'invite']);
+    expect(kinds).toEqual(['section', 'statement', 'statement', 'statement', 'method', 'growth', 'features', 'case', 'law:open', 'code:open', 'code:open', 'code:open', 'code:open', 'law:awb', 'code:awb', 'law:vw', 'code:vw', 'tally', 'invite', 'film', 'statement', 'statement']);
   });
 
   it('quote the statute in Dutch: the Dutch gloss is the statute itself', () => {

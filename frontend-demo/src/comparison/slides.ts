@@ -58,7 +58,7 @@ export const LANGUAGES: RunnableKey[] = ['openfisca', 'catala', 'regelrecht'];
 /** The step whose code is first shown one language per slide, so the audience learns to read each before they stand side by side. */
 const INTRODUCED: LayerKey = 'open';
 
-/** The page on the docs site the slides follow; the last slide points there. */
+/** The page on the docs site the slides follow; the slide after the tally points there. */
 export const COMPARISON_PAGE = 'https://docs.regelrecht.rijks.app/concepts/other-languages';
 
 /**
@@ -183,13 +183,29 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
     ];
   });
   return [
-    // What this part does, in order, and that it ends in a discussion.
+    // The deck is one argument, in this order.
+    // 1. What this part does, and that it ends in a discussion.
     {
       kind: 'section',
       overline: t('vgl.plan.overline'),
       title: t('vgl.plan.title'),
       lines: [t('vgl.plan.line.0'), t('vgl.plan.line.1'), t('vgl.plan.line.2'), t('vgl.plan.line.3')],
     },
+    // 2. The claim: the code follows the law the way the law is built. A
+    //    rulework is a model too, with the law's own joints.
+    {
+      kind: 'statement',
+      overline: t('vgl.question.overline'),
+      lines: [t('vgl.question.line.0'), t('vgl.question.line.1')],
+    },
+    {
+      kind: 'statement',
+      overline: t('vgl.joints.overline'),
+      lines: [t('vgl.joints.line.0'), t('vgl.joints.line.1'), t('vgl.joints.line.2')],
+    },
+    // 3. What that asks of a language: it takes its constructs from the law,
+    //    a method notices what is missing, and the gap is closed. The last of
+    //    these slides lists the constructs the three steps below use.
     {
       kind: 'statement',
       overline: t('vgl.why.overline'),
@@ -198,33 +214,26 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
     comparison(t, 'method', { type: 'method' }),
     comparison(t, 'growth', { type: 'growth' }),
     comparison(t, 'features', { type: 'features' }),
-    {
-      kind: 'statement',
-      overline: t('vgl.question.overline'),
-      lines: [t('vgl.question.line.0'), t('vgl.question.line.1')],
-    },
-    // The answer to "a rulework is a model too": it is, with the law's own joints.
-    {
-      kind: 'statement',
-      overline: t('vgl.joints.overline'),
-      lines: [t('vgl.joints.line.0'), t('vgl.joints.line.1'), t('vgl.joints.line.2')],
-    },
+    // 4. The test: one decision from four regulations, in three languages.
     comparison(t, 'case', { type: 'case' }),
     ...steps,
     comparison(t, 'tally', { type: 'tally' }),
-    // The question once more, now that the audience has seen the three steps: the opening for the discussion.
-    {
-      kind: 'statement',
-      overline: t('vgl.again.overline'),
-      lines: [t('vgl.again.line.0'), t('vgl.again.line.1')],
-    },
-    // What "all of the law" looks like: the corpus as a graph, every article a dot.
+    // 5. The caveat that belongs with the evidence: we wrote the other
+    //    languages' versions ourselves, and here is where to correct us.
+    comparison(t, 'invite', { type: 'invite' }, undefined, false),
+    // 6. From four regulations to all of them (the corpus as a graph, every
+    //    article a dot), and what we stake on that.
     { kind: 'film', title: t('vgl.film.title'), film: { src: FILM } },
     {
       kind: 'statement',
       overline: t('vgl.bet.overline'),
       lines: [t('vgl.bet.line.0'), t('vgl.bet.line.1'), t('vgl.bet.line.2')],
     },
-    comparison(t, 'invite', { type: 'invite' }, undefined, false),
+    // 7. The question once more, now for the audience: it stays up during the discussion.
+    {
+      kind: 'statement',
+      overline: t('vgl.again.overline'),
+      lines: [t('vgl.again.line.0'), t('vgl.again.line.1')],
+    },
   ];
 }
