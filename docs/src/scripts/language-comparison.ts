@@ -1,5 +1,5 @@
 /*
- * The computing parts of /concepts/other-languages: three runtimes compute the
+ * The computing parts of /concepts/other-languages-line-by-line: three runtimes compute the
  * zorgtoeslag for 181 incomes in the visitor's browser. The page shows each
  * runtime's answer for the income on the slider under the step of the article
  * that produces it and says whether the three agree.

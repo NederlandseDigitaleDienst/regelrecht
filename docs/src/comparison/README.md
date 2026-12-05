@@ -1,7 +1,9 @@
 # Language comparison sources
 
-The programs and runtimes behind `/concepts/other-languages`, which runs one
-article of the Wet op de zorgtoeslag in three languages in the reader's browser.
+The programs and runtimes behind `/concepts/other-languages` (one decision
+built from four regulations, see "The layered comparison" below) and
+`/concepts/other-languages-line-by-line`, which runs one article of the Wet op
+de zorgtoeslag in three languages in the reader's browser.
 
 - `zorgtoeslag/zorgtoeslag.yaml`: the RegelRecht version, a regelwerk with the
   same scope as the other two (a single person, 2025). It is not in the corpus:

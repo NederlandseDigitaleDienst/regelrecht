@@ -55,7 +55,8 @@ export const sidebar: Record<string, SidebarGroup[]> = {
         { text: 'Collections', link: '/concepts/collections' },
         { text: 'Temporal Validity and Dates', link: '/concepts/temporal-and-dates' },
         { text: 'Markings', link: '/concepts/markings' },
-        { text: 'The Same Rule in Other Languages', link: '/concepts/other-languages' },
+        { text: 'The Same Law in Other Languages', link: '/concepts/other-languages' },
+        { text: 'One Article, Line by Line', link: '/concepts/other-languages-line-by-line' },
       ],
     },
     {

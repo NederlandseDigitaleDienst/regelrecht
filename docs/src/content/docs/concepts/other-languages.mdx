@@ -1,53 +1,27 @@
 ---
-title: "The Same Rule in Other Languages"
-description: "One decision under four Dutch regulations, built up step by step in the law format, Catala, OpenFisca and LegalRuleML. Three of them compute every step in your browser."
+title: "The Same Law in Other Languages"
+description: "One decision under four Dutch regulations, built up step by step in the law format, Catala and OpenFisca, with LegalRuleML beside them. Three runtimes check every step in your browser."
 wide: true
 ---
 
-import LanguageComparison from '~/components/LanguageComparison.astro';
 import LayerComparison from '~/components/LayerComparison.astro';
 
-RegelRecht did not adopt an existing rules language. The [law format](/concepts/law-format) started with almost nothing in it and grew one construct at a time: whoever enriches a regulation and meets something the format cannot say records it as a [marking](/concepts/markings), and when enough of those point the same way, the format gets an extension.
+RegelRecht did not adopt an existing rules language, so its [law format](/concepts/law-format) has to be judged next to the ones that exist. This page puts it next to Catala, OpenFisca and LegalRuleML.
 
-A format grown that way has to be judged next to the languages that were designed up front. This page puts it next to Catala, OpenFisca and LegalRuleML, on the same Dutch law. Three of the four execute in your browser, on their own runtimes, and nothing runs on a server.
-
-The notation is not what the comparison is about. Whether a rule is written as YAML, as a functional program or as Python makes no difference to what it computes: further down, three runtimes give the same allowance to the cent. What does make a difference is harder to see in a code sample:
-
-- **Can the code follow the law the way the law is built?** Legislation delegates, applies general acts to specific decisions, and deviates from them. A language either has a construct for that or leaves it to whoever writes the program.
-- **Does it move with the law?** When a regulation is added or replaced, the question is how much of what was already written has to be opened again.
-- **Can you see which logic carries out which paragraph of an article?** Someone who doubts an outcome has to get from the number back to the sentence in the statute.
-- **Does reading the code tell you what the legislation says?** A jurist who reads a passage should recognize the article in it.
-
-The first two are the subject of the next section, the last two of the one after it.
+The notation is not what the comparison is about. Whether a rule is written as YAML, as a functional program or as Python makes no difference to what it computes. Two things do make a difference. Legislation delegates, applies general acts to specific decisions, and deviates from them: can the code follow that the way the law is built? And when a regulation is added, how much of what was already written has to be opened again?
 
 ## A decision is never one law
 
-Someone who gets a zorgtoeslag, the Dutch healthcare allowance, gets a decision that four regulations had a say in. The Wet op de zorgtoeslag (Healthcare Allowance Act) grants the allowance and leaves one amount to the minister. A ministerial regulation sets that amount. The Algemene wet bestuursrecht (General Administrative Law Act, Awb) gives six weeks to object, as it does for every decision of this kind. And the Vreemdelingenwet (Aliens Act) shows what happens when a special act deviates from the Awb: four weeks, for its own decisions only.
+Someone who gets a zorgtoeslag, the Dutch healthcare allowance, gets a decision that four regulations had a say in. The act grants the allowance and leaves one amount to the minister. A ministerial regulation sets that amount. A general act gives six weeks to object, as it does for every decision of this kind. And a special act shows what happens when the law deviates from the general one: four weeks, for its own decisions only.
 
-The statutes are quoted in our English translation, each with the Dutch original under it, which is the only text that is law. Dutch terms that have a defined legal meaning (standaardpremie, beschikking) stay as they are and are explained where they first appear.
-
-The four steps below add those regulations one at a time. For each language the question is the same: where does the new regulation go, and what that was written earlier has to change to let it in? In the law format the answers are an [open term](/concepts/inversion-of-control) that another regulation fills in, a [hook](/concepts/hooks-and-reactive-execution) with which a general act attaches itself to every decision, and an override for lex specialis.
+The three steps below add those regulations one at a time. For each language the question is the same: where does the new regulation go, and what that was written earlier has to change to let it in?
 
 <LayerComparison />
 
-## One article, line by line
+## About this comparison
 
-The steps above are about how regulations fit together. This part looks inside a single article, with the statute's words next to the lines that carry them out, so you can judge for each language how far the code is from the sentence it implements. Catala was designed for this: its programs are the statute's text with the code in between.
+In the law format the three steps are an [open term](/concepts/inversion-of-control) that another regulation fills in, a [hook](/concepts/hooks-and-reactive-execution) with which a general act attaches itself to every decision, and an override for lex specialis. They were added to the format because Dutch regulations kept needing them, so it is no surprise that the format does well on a comparison built around them. What the comparison shows is what the other languages offer in their place.
 
-Article 2 grants an insured person the difference between the standaardpremie (the standard premium, what an average insurance costs) and the normpremie (what the person is expected to pay themselves), if that difference is positive. The normpremie is 1.896% of the drempelinkomen (a threshold income), plus 13.7% of the toetsingsinkomen (the assessed income) above it (paragraphs 2 and 3). Every version below covers a person without a partner, for 2025, and here the standaardpremie of € 2.112 is a number in the program.
+The statutes are quoted in our English translation, with the Dutch text, the only one that is law, under each. The Catala, OpenFisca and LegalRuleML versions are ours, written by people who know the law format better than those three. If one of them can be done with fewer changes, or more in the spirit of its language, [tell us](https://github.com/NederlandseDigitaleDienst/regelrecht/issues) and we will change the page.
 
-The RegelRecht version is a regelwerk written for this page with exactly that scope, `docs/src/comparison/zorgtoeslag/zorgtoeslag.yaml`. The [regelwerk in the corpus](https://github.com/NederlandseDigitaleDienst/regelrecht/blob/main/corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml) models the whole article, partners and the vermogenstoets included, and putting that next to a single-person Catala program would make the format look longer for reasons that have nothing to do with the format.
-
-<LanguageComparison />
-
-## What each version had to decide
-
-**The drempelinkomen.** Article 1(f) defines it as 108% of twelve times the January minimum wage, which gives € 28.405,73 for 2025. All four versions use € 28.200,96 instead, the value that reproduces the income limit Dienst Toeslagen publishes. Where the difference of € 205 comes from is an open question, recorded in [issue #1429](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/1429) and in a comment next to the constant in the regelwerk. A version that took the letter would pay € 3,88 a year less to everyone below € 28.200,96 and € 24,17 more to most people above € 28.405,73 (less close to the income limit, where the toeslag runs out). In the € 205 between the two values the effect moves from one to the other. The button "Drempelinkomen by the letter" above makes that change in one language, so you can see its answer leave the other two.
-
-**Catala** runs on its own web interpreter: the Catala 1.3.2 compiler, compiled to JavaScript with js_of_ocaml from Catala's published source. For the curve the page adds one scope to the program in the editor, which maps the scope `Zorgtoeslag` over the 181 incomes; everything else it interprets as written. How the interpreter was built is in `docs/src/comparison/README.md`.
-
-**OpenFisca** runs as OpenFisca Core 46.1.1 inside Pyodide, the Python interpreter compiled to WebAssembly. It computes the curve the way OpenFisca computes a population: one simulation of 181 persons, every variable a vector. OpenFisca Core imports two C extensions that Pyodide does not ship, `psutil` and `numexpr`, and this page replaces both with stubs that raise an error when called. Neither is reached here: `psutil` only decides whether to spill arrays to disk, which is off unless a memory configuration is given, and `numexpr` only evaluates inputs written as strings.
-
-**LegalRuleML** has no interpreter. It is an OASIS interchange format for exchanging and annotating legal rules, so the version here is read and not run. We wrote it ourselves and have not yet validated it against the schema; corrections are welcome.
-
-At this size the four are close to interchangeable. Each says the same thing in a few dozen lines, and the differences are mostly notation and the scaffolding each language needs around the law, which the line counts above make visible. One difference is not notation: each rounds differently. Catala rounds every product of money and a rate to the cent, OpenFisca computes in 32-bit floating point, and the regelwerk rounds once, at the end. Where that leaves them a cent apart, the sentence under the steps says so.
+Looking inside a single article instead, with the statute next to the lines that carry it out in each language, is on [One Article, Line by Line](/concepts/other-languages-line-by-line).

@@ -1,0 +1,27 @@
+---
+title: "One Article, Line by Line"
+description: "Article 2 of the Wet op de zorgtoeslag in the law format, Catala, OpenFisca and LegalRuleML, read line by line against the statute. Three of them compute in your browser, and you can change any of them."
+wide: true
+---
+
+import LanguageComparison from '~/components/LanguageComparison.astro';
+
+[The Same Law in Other Languages](/concepts/other-languages) compares how four languages let regulations work together. This page looks inside a single article, with the statute's words next to the lines that carry them out, so you can judge for each language how far the code is from the sentence it implements, and whether a reader would recognize the article in it. Catala was designed for this: its programs are the statute's text with the code in between.
+
+Article 2 grants an insured person the difference between the standaardpremie (the standard premium, what an average insurance costs) and the normpremie (what the person is expected to pay themselves), if that difference is positive. The normpremie is 1.896% of the drempelinkomen (a threshold income), plus 13.7% of the toetsingsinkomen (the assessed income) above it (paragraphs 2 and 3). Every version below covers a person without a partner, for 2025, and here the standaardpremie of € 2.112 is a number in the program.
+
+The RegelRecht version is a regelwerk written for this page with exactly that scope, `docs/src/comparison/zorgtoeslag/zorgtoeslag.yaml`. The [regelwerk in the corpus](https://github.com/NederlandseDigitaleDienst/regelrecht/blob/main/corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml) models the whole article, partners and the vermogenstoets included, and putting that next to a single-person Catala program would make the format look longer for reasons that have nothing to do with the format.
+
+<LanguageComparison />
+
+## What each version had to decide
+
+**The drempelinkomen.** Article 1(f) defines it as 108% of twelve times the January minimum wage, which gives € 28.405,73 for 2025. All four versions use € 28.200,96 instead, the value that reproduces the income limit Dienst Toeslagen publishes. Where the difference of € 205 comes from is an open question, recorded in [issue #1429](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/1429) and in a comment next to the constant in the regelwerk. A version that took the letter would pay € 3,88 a year less to everyone below € 28.200,96 and € 24,17 more to most people above € 28.405,73 (less close to the income limit, where the toeslag runs out). In the € 205 between the two values the effect moves from one to the other. The button "Drempelinkomen by the letter" above makes that change in one language, so you can see its answer leave the other two.
+
+**Catala** runs on its own web interpreter: the Catala 1.3.2 compiler, compiled to JavaScript with js_of_ocaml from Catala's published source. For the curve the page adds one scope to the program in the editor, which maps the scope `Zorgtoeslag` over the 181 incomes; everything else it interprets as written. How the interpreter was built is in `docs/src/comparison/README.md`.
+
+**OpenFisca** runs as OpenFisca Core 46.1.1 inside Pyodide, the Python interpreter compiled to WebAssembly. It computes the curve the way OpenFisca computes a population: one simulation of 181 persons, every variable a vector. OpenFisca Core imports two C extensions that Pyodide does not ship, `psutil` and `numexpr`, and this page replaces both with stubs that raise an error when called. Neither is reached here: `psutil` only decides whether to spill arrays to disk, which is off unless a memory configuration is given, and `numexpr` only evaluates inputs written as strings.
+
+**LegalRuleML** has no interpreter. It is an OASIS interchange format for exchanging and annotating legal rules, so the version here is read and not run. We wrote it ourselves and have not yet validated it against the schema; corrections are welcome.
+
+At this size the four are close to interchangeable. Each says the same thing in a few dozen lines, and the differences are mostly notation and the scaffolding each language needs around the law, which the line counts above make visible. One difference is not notation: each rounds differently. Catala rounds every product of money and a rate to the cent, OpenFisca computes in 32-bit floating point, and the regelwerk rounds once, at the end. Where that leaves them a cent apart, the sentence under the steps says so.

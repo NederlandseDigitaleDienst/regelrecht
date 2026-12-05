@@ -1,6 +1,6 @@
 /*
  * The differences that matter between the four versions of article 2 on
- * /concepts/other-languages, one row per question a reader would ask.
+ * /concepts/other-languages-line-by-line, one row per question a reader would ask.
  *
  * Every cell says what the language does and, where a line shows it, quotes
  * that line from the source the page runs. The quote is looked up, not copied:

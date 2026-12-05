@@ -199,16 +199,42 @@ rr-language-comparison {
 }
 
 /*
- * The layered comparison: a cell is the new file, what changed outside it, and
- * the runtime's answer. Three shared tracks, so the changes of a step start on
- * one line and so do the answers.
+ * The layered comparison: per step three languages side by side. A cell is the
+ * lines the regulation becomes and, under them, what changed outside its file;
+ * the two share their tracks across the step (subgrid), so the three changes
+ * start on one line however long each language's code is. Below 900px the
+ * languages stack.
  */
 rr-layer-comparison {
   display: block;
   inline-size: 100%;
 }
 
+.rr-layers__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--primitives-space-16, 16px) var(--primitives-space-24, 24px);
+  align-items: start;
+}
+
+.rr-layers__wide {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
 .rr-layers__cell {
-  grid-row: span 3;
-  row-gap: var(--primitives-space-16, 16px);
+  display: grid;
+  gap: var(--primitives-space-16, 16px);
+  min-inline-size: 0;
+}
+
+@media (min-width: 900px) {
+  .rr-layers__row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .rr-layers__cell {
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+  }
 }

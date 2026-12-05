@@ -8,6 +8,8 @@
 // here on purpose: such a name has to exist, not to be imported.
 //
 // Regenerate: npm run nldd:imports
+import '@nldd/design-system/accordion';
+import '@nldd/design-system/accordion-item';
 import '@nldd/design-system/badge';
 import '@nldd/design-system/banner';
 import '@nldd/design-system/blockquote';

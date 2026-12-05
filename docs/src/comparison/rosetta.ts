@@ -1,5 +1,5 @@
 /*
- * The Rosetta table on /concepts/other-languages: per part of the law, the
+ * The Rosetta table on /concepts/other-languages-line-by-line: per part of the law, the
  * sentence from the statute and the lines in each language that carry it out.
  *
  * Nothing here is a copy. The law's words are cut out of the regelwerk in the
