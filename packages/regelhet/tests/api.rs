@@ -627,7 +627,7 @@ async fn me_says_what_the_account_may_do_and_nothing_of_other_cells() {
     assert_eq!(
         ik["cellen"],
         json!([{ "cel": GEMEENTE, "cel_naam": "gemeente Wilgendaal", "lezen": true,
-                 "beslissen": true }])
+                 "behandelen": true, "beslissen": true, "gegevens_beheren": false }])
     );
     assert_eq!(ik["partijen_invoeren"], json!(false));
 
@@ -638,10 +638,73 @@ async fn me_says_what_the_account_may_do_and_nothing_of_other_cells() {
     // A role of the old cell model alone is no role of this server.
     let cell_only = login(&app, "x", &["regelhet-cel-ggd_wilgendaal"], json!({})).await;
     assert_eq!(cell_only.get("/api/ik").await.0, StatusCode::FORBIDDEN);
-    // Nor is the former handler's role: a token that still carries it
-    // counts only for the other roles it holds.
-    let former = login(&app, "y", &["regelhet-behandelaar"], json!({})).await;
-    assert_eq!(former.get("/api/ik").await.0, StatusCode::FORBIDDEN);
+    // The handler's role is a step of the ladder again: a token that
+    // carries it alone, as one from before the role went, is a handler,
+    // who handles and does not decide.
+    let (status, ik) = login(&app, "y", &["regelhet-behandelaar"], json!({}))
+        .await
+        .get("/api/ik")
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ik}");
+    assert_eq!(ik["niveau"], json!("behandelaar"));
+    assert_eq!(ik["cellen"][0]["behandelen"], json!(true));
+    assert_eq!(ik["cellen"][0]["beslissen"], json!(false));
+    assert_eq!(ik["concepttoelichting"], json!(false));
+    // A reader neither handles nor decides.
+    let (_, ik) = employee(&app, "lezer-1", "regelhet-lezer")
+        .await
+        .get("/api/ik")
+        .await;
+    assert_eq!(ik["cellen"][0]["behandelen"], json!(false));
+    assert_eq!(ik["cellen"][0]["beslissen"], json!(false));
+}
+
+#[tokio::test]
+async fn a_handler_handles_an_application_and_only_a_decider_decides() {
+    let app = server().await;
+    let aanvraag = anna_applies(&app).await;
+    let op = aanvraag["id"].as_str().unwrap();
+    let decision = json!({ "op": op, "bevindingen": findings() });
+    let behandelaar = employee(&app, "behandelaar-1", "regelhet-behandelaar").await;
+
+    // A handler reads the application and sees what a decision would come
+    // to, and why.
+    let (status, _) = behandelaar
+        .get(&format!("/api/backoffice/cellen/{GEMEENTE}/kroniek"))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, preview) = behandelaar
+        .post(
+            "/api/backoffice/voorvertoning?waarom=true",
+            decision.clone(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert!(
+        preview["voorlopig"]["waarom"]["keten"].is_array(),
+        "{preview}"
+    );
+
+    // But does not decide: the decision is refused and nothing is recorded.
+    let before = head(&app).await;
+    let (status, _) = behandelaar
+        .post("/api/backoffice/besluiten", decision.clone())
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(head(&app).await, before);
+
+    // Nor records for another party: the executor's records only.
+    let (status, _) = behandelaar
+        .post("/api/backoffice/vastleggingen", advice(ANNA))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // A decider takes the decision the handler prepared.
+    let (status, besluit) = employee(&app, "beslisser-1", "regelhet-beslisser")
+        .await
+        .post("/api/backoffice/besluiten", decision)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{besluit}");
 }
 
 #[tokio::test]
@@ -653,14 +716,17 @@ async fn the_test_personas_follow_from_the_case() {
     let citizens: Vec<&Value> = personas.iter().filter(|p| p["soort"] == "burger").collect();
     assert_eq!(citizens.len(), 2);
     assert_eq!(citizens[0]["claims"], json!({ "bsn": ANNA }));
-    // A decider of the executor and one admin; each holds a step of the
-    // ladder and nothing else.
+    // A handler and a decider of the executor and one admin; each holds a
+    // step of the ladder and nothing else.
     let staff: Vec<&Value> = personas
         .iter()
         .filter(|p| p["soort"] == "medewerker")
         .collect();
-    assert_eq!(staff.len(), 1);
+    assert_eq!(staff.len(), 2);
     assert!(staff.iter().all(|p| p["cel"] == GEMEENTE), "{staff:?}");
+    let handler = staff.iter().find(|p| p["niveau"] == "behandelaar").unwrap();
+    assert_eq!(handler["rollen"], json!(["regelhet-behandelaar"]));
+    assert_eq!(handler["naam"], json!("Bas Bedacht"));
     let decider = staff.iter().find(|p| p["niveau"] == "beslisser").unwrap();
     assert_eq!(decider["rollen"], json!(["regelhet-beslisser"]));
     let admin = personas.iter().find(|p| p["soort"] == "beheerder").unwrap();

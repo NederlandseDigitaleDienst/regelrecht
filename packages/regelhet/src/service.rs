@@ -26,6 +26,7 @@ use std::sync::Arc;
 
 use chrono::NaiveDate;
 use regelrecht_cel::Gram;
+use regelrecht_poc_chronolexografie::aanvraagregels;
 use regelrecht_poc_chronolexografie::brongegevens;
 use regelrecht_poc_chronolexografie::kern::{self, Cellen, Corpus, Indiener};
 use regelrecht_poc_chronolexografie::stand::Stand;
@@ -40,13 +41,16 @@ use crate::store::{
     StoreError, StoredChronicle,
 };
 
+mod data;
 mod heavy;
 mod link;
 mod login;
+mod notes;
 mod person;
 mod step;
 mod views;
 
+use data::managed_fields;
 use heavy::Turns;
 pub use heavy::{DEFAULT_HEAVY_LIMIT, DEFAULT_HEAVY_WAIT, HeavyWork};
 use link::LinkRole;
@@ -125,6 +129,59 @@ pub enum ServiceError {
         .0.join("; ")
     )]
     Handout(Vec<String>),
+    /// The UI spec checks a field with a rule the law in force does not
+    /// hold (`check`, [`kern::controles_zonder_regel`]), so the form would
+    /// never show its messages.
+    #[error(
+        "the UI spec checks a field with a rule the law does not hold: {}",
+        .0.join("; ")
+    )]
+    Check(Vec<String>),
+    /// The UI spec makes a row per item of a list (`each` of a table) on a
+    /// field that is no list of its fact ([`kern::tabellen_zonder_lijst`]).
+    #[error(
+        "the UI spec makes a table row per item of a field that is no list of its fact: {}",
+        .0.join("; ")
+    )]
+    Table(Vec<String>),
+    /// The UI spec looks a value up (`lookup` on a column, `derived` under
+    /// `edit`) in a fact or on a field the law in force does not hold
+    /// ([`kern::opzoekingen_zonder_veld`]).
+    #[error(
+        "the UI spec looks a value up where the law holds none: {}",
+        .0.join("; ")
+    )]
+    Lookup(Vec<String>),
+    /// The UI spec asks a finding on a condition the law gives no ground
+    /// for (`ask_when`, [`kern::vragen_zonder_grond`]): the submission lacks
+    /// the field, or no decision on it takes the finding.
+    #[error(
+        "the UI spec asks a finding on a condition the law gives no ground for: {}",
+        .0.join("; ")
+    )]
+    AskWhen(Vec<String>),
+    /// The UI spec holds an applicant to one application per a field the
+    /// application does not hold (`per` of `single_open`,
+    /// [`aanvraagregels::perioden_zonder_veld`]), or gives a shape to a field
+    /// no submission asks as a text (`format`,
+    /// [`aanvraagregels::vormen_zonder_tekstveld`]).
+    #[error(
+        "the UI spec names a field the law does not ask so: {}",
+        .0.join("; ")
+    )]
+    ApplicationRule(Vec<String>),
+    /// The UI spec lets an employee type over, from an application on
+    /// paper, the field the login fills with who applies (`typed` of
+    /// `paper_intake`); the employee gives that apart.
+    #[error(
+        "the UI spec lets an employee type '{0}' over from paper (`typed` of `paper_intake`), \
+         the field the login fills; the employee gives who applies above the form"
+    )]
+    PaperTyped(String),
+    /// The UI spec keeps a fact of the executor's data (`edit`) that the
+    /// executor does not record, or by a key that is no field of it.
+    #[error("the UI spec keeps the executor's data by `edit`, but {0}")]
+    ManagedData(String),
 }
 
 /// The claims of a login that a field of the UI spec can take with
@@ -258,6 +315,41 @@ impl Service {
         if !unknown.is_empty() {
             return Err(ServiceError::LoginClaim(unknown));
         }
+        if !corpus.ui_spec.controles.is_empty() {
+            let today = clock.today().await?;
+            let missing = kern::controles_zonder_regel(&corpus, today)?;
+            if !missing.is_empty() {
+                return Err(ServiceError::Check(missing));
+            }
+        }
+        if corpus.ui_spec.tabellen.iter().any(|t| t.elk.is_some()) {
+            let today = clock.today().await?;
+            let wrong = kern::tabellen_zonder_lijst(&corpus, today)?;
+            if !wrong.is_empty() {
+                return Err(ServiceError::Table(wrong));
+            }
+        }
+        if corpus.ui_spec.een_lopend.is_some() || !corpus.ui_spec.veldvorm.is_empty() {
+            let today = clock.today().await?;
+            let mut unknown = aanvraagregels::perioden_zonder_veld(&corpus, today)?;
+            unknown.extend(aanvraagregels::vormen_zonder_tekstveld(&corpus, today)?);
+            if !unknown.is_empty() {
+                return Err(ServiceError::ApplicationRule(unknown));
+            }
+        }
+        if !corpus.ui_spec.vraag_als.is_empty() {
+            let today = clock.today().await?;
+            let cellen = corpus.cell()?;
+            let groundless = kern::vragen_zonder_grond(&corpus, &cellen, today)?;
+            if !groundless.is_empty() {
+                return Err(ServiceError::AskWhen(groundless));
+            }
+        }
+        if let Some(paper) = &corpus.ui_spec.papieren_invoer
+            && paper.overtypt.contains(&login_field)
+        {
+            return Err(ServiceError::PaperTyped(login_field));
+        }
         if !corpus.casus.uitgeven.is_empty() {
             let today = clock.today().await?;
             let cellen = corpus.cell()?;
@@ -265,6 +357,26 @@ impl Service {
             let refused = brongegevens::ongeschikt(&corpus, service, &cellen, &login_field, today)?;
             if !refused.is_empty() {
                 return Err(ServiceError::Handout(refused));
+            }
+        }
+        if !corpus.ui_spec.gegevensbeheer.is_empty() {
+            let today = clock.today().await?;
+            managed_fields(&corpus, today)?;
+        }
+        let looks_up = corpus.ui_spec.tabellen.iter().any(|t| {
+            t.kolommen
+                .iter()
+                .any(|k| k.lookup.is_some() || k.link.to().is_some())
+        }) || corpus
+            .ui_spec
+            .gegevensbeheer
+            .iter()
+            .any(|b| !b.afgeleid.is_empty());
+        if looks_up {
+            let today = clock.today().await?;
+            let wrong = kern::opzoekingen_zonder_veld(&corpus, today)?;
+            if !wrong.is_empty() {
+                return Err(ServiceError::Lookup(wrong));
             }
         }
         let service = Self {
@@ -374,6 +486,62 @@ impl Service {
             Ok(kern::systeemvelden(
                 &corpus, &cellen, &article, None, &submitter, &fields, today,
             )?)
+        })
+        .await
+    }
+
+    /// What the form of a submission under `article` shows of `submitter`
+    /// today on what it holds now (`fields`), before it is submitted: what
+    /// the system would fill ([`Service::system_preview`]), as `systeem`,
+    /// and per field a rule checks what that rule says (`check`,
+    /// [`kern::controles`]), as `controles`. A check reads the form as the
+    /// system fills it, the login field included. When the system cannot
+    /// fill, `systeem_fout` says why and the checks read the form alone, so
+    /// a message under a field does not wait for an unrelated source.
+    /// Nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// When the store fails, or `article` establishes no submission today;
+    /// without a check, also when the system cannot fill, as
+    /// [`Service::system_preview`].
+    pub async fn form_preview(
+        &self,
+        article: String,
+        submitter: Indiener,
+        fields: Map<String, Value>,
+    ) -> Result<Value, ServiceError> {
+        let read = self.read().await?;
+        let corpus = Arc::clone(&self.corpus);
+        let today = self.today().await?;
+        let login_field = self.login_field.clone();
+        blocking(move || {
+            let cellen = restore(&corpus, read)?;
+            let systeem =
+                kern::systeemvelden(&corpus, &cellen, &article, None, &submitter, &fields, today);
+            let mut invoer = fields;
+            if let Some(subject) = submitter.inlog.get(&login_field) {
+                invoer.insert(login_field, subject.clone());
+            }
+            if let Ok(gevuld) = &systeem {
+                invoer.extend(gevuld.clone());
+            }
+            let controles = kern::controles(&corpus, &cellen, &article, &invoer, today)?;
+            let mut uit = Map::new();
+            match systeem {
+                Ok(gevuld) => {
+                    uit.insert("systeem".into(), Value::Object(gevuld));
+                }
+                // Without a check the preview is what the system fills alone,
+                // and fails as that does.
+                Err(e) if corpus.ui_spec.controles.is_empty() => return Err(e.into()),
+                Err(e) => {
+                    uit.insert("systeem".into(), Value::Object(Map::new()));
+                    uit.insert("systeem_fout".into(), Value::from(e.to_string()));
+                }
+            }
+            uit.insert("controles".into(), Value::Object(controles));
+            Ok(Value::Object(uit))
         })
         .await
     }
@@ -580,6 +748,17 @@ impl Service {
         let corpus = Arc::clone(&self.corpus);
         let cells = self.cells.clone();
         let today = self.today().await?;
+        // An application on paper counts from the day it was received, which
+        // lies on or before today by the clock of the case.
+        let on = match step.received_on() {
+            Some(day) if day > today => {
+                return Err(ServiceError::Refused(format!(
+                    "the day of receipt ({day}) lies after today ({today})"
+                )));
+            }
+            Some(day) => day,
+            None => today,
+        };
         blocking(move || {
             let _turn = turn;
             let before: Vec<Vec<String>> = read
@@ -588,7 +767,7 @@ impl Service {
                 .map(|c| c.grams.iter().map(|g| g.gram.id.clone()).collect())
                 .collect();
             let mut cellen = restore(&corpus, read)?;
-            let applied = step.apply(&corpus, &mut cellen, today)?;
+            let applied = step.apply(&corpus, &mut cellen, on)?;
             let appends = appended(cells, before, cellen.kronieken())?;
             Ok(Ran {
                 response: applied.response,
@@ -743,6 +922,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::clock::ControllableClock;
     use crate::store::memory::InMemoryStore;
+    use regelrecht_poc_chronolexografie::ui_spec::{PapierenInvoer, Tabel};
 
     /// The store in memory, refusing the first `conflicts` commits as if
     /// another request got in first. With `reset_first` the next commit
@@ -780,6 +960,15 @@ pub(crate) mod tests {
         }
         async fn mark_delivered(&self, gram: &str, to: &str) -> Result<(), StoreError> {
             self.inner.mark_delivered(gram, to).await
+        }
+        async fn notes(&self, cell: &str) -> Result<Vec<crate::store::StoredNote>, StoreError> {
+            self.inner.notes(cell).await
+        }
+        async fn add_note(
+            &self,
+            note: crate::store::Note,
+        ) -> Result<crate::store::StoredNote, StoreError> {
+            self.inner.add_note(note).await
         }
         async fn reset(&self, begin: Vec<CellAppend>) -> Result<(), StoreError> {
             let cell = begin
@@ -1056,6 +1245,7 @@ pub(crate) mod tests {
             .unwrap(),
             refers_to: None,
             request: Some(received.id),
+            confirms: None,
         });
         ggd.store
             .set_test_day("2026-10-16".parse().unwrap())
@@ -1107,6 +1297,7 @@ pub(crate) mod tests {
             fields,
             refers_to: None,
             request,
+            confirms: None,
         })
     }
 
@@ -1125,7 +1316,10 @@ pub(crate) mod tests {
                     uitkomst: None,
                     feit: Some(ADVICE.into()),
                     kolommen: Vec::new(),
+                    elk: None,
                     herkomst: Vec::new(),
+                    bij_indiening: BTreeMap::new(),
+                    groep: None,
                     label: None,
                     help: None,
                 });
@@ -1337,6 +1531,7 @@ pub(crate) mod tests {
             }))
             .unwrap(),
             submitter: Some(submitter("DigiD")),
+            received_on: None,
         })
     }
 
@@ -1365,6 +1560,72 @@ pub(crate) mod tests {
             corpus.casus.speeldatum,
         ));
         Service::start(corpus, store, clock).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_application_on_paper_counts_from_the_day_it_was_received_and_says_so() {
+        use regelrecht_poc_chronolexografie::ui_spec::Kanaalveld;
+        let s = service_with(|c| {
+            c.ui_spec.papieren_invoer = Some(PapierenInvoer {
+                kanaal: Some(Kanaalveld {
+                    veld: "aanvraag_ondertekend".into(),
+                    waarde: json!(true),
+                }),
+                overtypt: Vec::new(),
+            });
+        })
+        .await;
+        let on_paper = |day: &str| {
+            let mut step = submission();
+            if let Step::Submit(submit) = &mut step {
+                // What the employee gives: the number, no means of login.
+                submit.submitter = Some(Indiener {
+                    inlog: serde_json::from_value(json!({ "bsn_aanvrager": "999990020" })).unwrap(),
+                    inlogmiddel: None,
+                });
+                submit.received_on = Some(day.parse().unwrap());
+            }
+            step
+        };
+        let employee = Actor {
+            account: "medewerker-1".into(),
+            channel: crate::store::Channel::AdminPanel,
+        };
+        // Today is the case's day to play, 2026-10-13: the day after is
+        // refused, and nothing is recorded.
+        let e = s
+            .perform(None, on_paper("2026-10-14"), &employee)
+            .await
+            .unwrap_err();
+        assert!(matches!(e, ServiceError::Refused(_)), "{e}");
+        assert_eq!(s.store.load("gemeente_wilgendaal").await.unwrap().head(), 0);
+
+        let gram = s
+            .perform(None, on_paper("2026-10-09"), &employee)
+            .await
+            .unwrap();
+        assert_eq!(gram["recorded_on"], json!("2026-10-09"), "{gram}");
+        assert_eq!(gram["fields"]["dagtekening"], json!("2026-10-09"), "{gram}");
+        assert_eq!(gram["fields"]["bsn_aanvrager"], json!("999990020"));
+        // The field the UI spec names holds its value for paper, over what
+        // the system fills in it otherwise.
+        assert_eq!(gram["fields"]["aanvraag_ondertekend"], json!(true));
+        let stored = s.store.load("gemeente_wilgendaal").await.unwrap();
+        assert_eq!(stored.grams[0].recorded_by.as_deref(), Some("medewerker-1"));
+        assert_eq!(
+            stored.grams[0].recorded_via,
+            Some(crate::store::Channel::AdminPanel)
+        );
+        // A step from the screen runs on today, as before.
+        let today = s.perform(None, submission(), &actor()).await.unwrap();
+        assert_eq!(today["recorded_on"], json!("2026-10-13"));
+        // The chronicle does not go back in time: a day of receipt before
+        // its last record is refused.
+        let e = s
+            .perform(None, on_paper("2026-10-10"), &employee)
+            .await
+            .unwrap_err();
+        assert!(matches!(e, ServiceError::Refused(_)), "{e}");
     }
 
     #[tokio::test]
@@ -1492,6 +1753,166 @@ pub(crate) mod tests {
         );
     }
 
+    /// A check of a field (`check`) with the rule `from` and one message.
+    fn check(from: &str) -> regelrecht_poc_chronolexografie::ui_spec::Controle {
+        use regelrecht_poc_chronolexografie::ui_spec::{Controle, Controlemelding, Toon};
+        Controle {
+            from: from.into(),
+            messages: BTreeMap::from([(
+                "false".to_string(),
+                Controlemelding {
+                    tone: Toon::Warning,
+                    text: "Niet compleet.".into(),
+                },
+            )]),
+            pending: None,
+        }
+    }
+
+    /// The rule of the Awb that a check of the tests asks: whether an
+    /// application holds what it must, which reads both what the applicant
+    /// fills and what the system fills.
+    const COMPLEET: &str = "algemene_wet_bestuursrecht#4:2#aanvraag_bevat_wat_artikel_4_2_eist";
+
+    /// The preview of a form computes each check on what the form holds now,
+    /// as the system fills it, beside what the system fills; it records
+    /// nothing.
+    #[tokio::test]
+    async fn a_check_says_what_its_rule_gives_on_the_form_as_it_is_now() {
+        let s = service_with(|c| {
+            c.ui_spec
+                .controles
+                .insert("adres_aanvrager".into(), check(COMPLEET));
+        })
+        .await;
+        let article = s.application_article().to_string();
+        let preview = |fields: Value| {
+            s.form_preview(
+                article.clone(),
+                submitter("DigiD"),
+                serde_json::from_value(fields).unwrap(),
+            )
+        };
+        let met = preview(json!({ "adres_aanvrager": "Voorbeeldlaan 2" }))
+            .await
+            .unwrap();
+        assert_eq!(
+            met["controles"]["adres_aanvrager"],
+            json!({ "bron": COMPLEET, "waarde": true }),
+            "{met}"
+        );
+        // What the system fills stands beside it, as before.
+        assert_eq!(met["systeem"]["aanvraag_ondertekend"], json!(true), "{met}");
+        assert!(met.get("systeem_fout").is_none(), "{met}");
+        let zonder = preview(json!({})).await.unwrap();
+        assert_eq!(
+            zonder["controles"]["adres_aanvrager"]["waarde"],
+            json!(false),
+            "{zonder}"
+        );
+        // Nothing was recorded.
+        assert!(s.work_queue().await.unwrap().open.is_empty());
+        // The forms carry the check, so the form knows what to show.
+        let forms = s.forms().await.unwrap();
+        assert_eq!(
+            forms["controles"]["adres_aanvrager"]["from"],
+            json!(COMPLEET)
+        );
+        assert_eq!(
+            forms["controles"]["adres_aanvrager"]["messages"]["false"]["tone"],
+            json!("warning")
+        );
+    }
+
+    /// A check whose rule the law does not hold would never show a message:
+    /// the server does not start.
+    #[tokio::test]
+    async fn a_check_with_a_rule_the_law_does_not_hold_stops_the_server() {
+        let start = |from: &'static str| async move {
+            let (mut corpus, _) =
+                crate::case::load(std::path::Path::new(crate::config::DEFAULT_MANIFEST)).unwrap();
+            corpus
+                .ui_spec
+                .controles
+                .insert("adres_aanvrager".into(), check(from));
+            let store = Arc::new(InMemoryStore::new());
+            let clock = Arc::new(ControllableClock::new(
+                Arc::clone(&store) as _,
+                corpus.casus.speeldatum,
+            ));
+            Service::start(corpus, store, clock).await
+        };
+        let e = start("algemene_wet_bestuursrecht#4:2#geen_uitvoer")
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&e, ServiceError::Check(why) if why.len() == 1 && why[0].contains("no output 'geen_uitvoer'")),
+            "{e}"
+        );
+        let e = start("algemene_wet_bestuursrecht#99:99#x")
+            .await
+            .unwrap_err();
+        assert!(matches!(&e, ServiceError::Check(_)), "{e}");
+        assert!(start(COMPLEET).await.is_ok());
+    }
+
+    /// A table that makes a row per item of a field that is no list of its
+    /// fact would show no item: the server does not start.
+    #[tokio::test]
+    async fn a_table_with_each_on_no_list_stops_the_server() {
+        let (mut corpus, _) =
+            crate::case::load(std::path::Path::new(crate::config::DEFAULT_MANIFEST)).unwrap();
+        corpus.ui_spec.tabellen.push(Tabel {
+            naam: "T9".into(),
+            element: None,
+            rol: None,
+            rol_generiek: None,
+            veld: None,
+            uitkomst: None,
+            feit: Some("regeling_x#1#niet_vastgelegd".into()),
+            kolommen: Vec::new(),
+            elk: Some("lijst".into()),
+            herkomst: Vec::new(),
+            bij_indiening: BTreeMap::new(),
+            groep: None,
+            label: None,
+            help: None,
+        });
+        let store = Arc::new(InMemoryStore::new());
+        let clock = Arc::new(ControllableClock::new(
+            Arc::clone(&store) as _,
+            corpus.casus.speeldatum,
+        ));
+        let e = Service::start(corpus, store, clock).await.unwrap_err();
+        assert!(
+            matches!(&e, ServiceError::Table(why) if why.len() == 1 && why[0].contains("'T9'")),
+            "{e}"
+        );
+    }
+
+    /// The employee gives who applies above the paper form: the UI spec may
+    /// not have the login field typed over (`typed` of `paper_intake`), also
+    /// where only the case says which field that is.
+    #[tokio::test]
+    async fn typing_the_login_field_over_on_paper_stops_the_server() {
+        let (mut corpus, _) =
+            crate::case::load(std::path::Path::new(crate::config::DEFAULT_MANIFEST)).unwrap();
+        corpus.ui_spec.papieren_invoer = Some(PapierenInvoer {
+            kanaal: None,
+            overtypt: vec!["bsn_aanvrager".into()],
+        });
+        let store = Arc::new(InMemoryStore::new());
+        let clock = Arc::new(ControllableClock::new(
+            Arc::clone(&store) as _,
+            corpus.casus.speeldatum,
+        ));
+        let e = Service::start(corpus, store, clock).await.unwrap_err();
+        assert!(
+            matches!(&e, ServiceError::PaperTyped(field) if field == "bsn_aanvrager"),
+            "{e}"
+        );
+    }
+
     #[tokio::test]
     async fn a_ui_spec_that_prefills_a_field_starts_the_server() {
         let (mut corpus, _) =
@@ -1514,6 +1935,30 @@ pub(crate) mod tests {
                 .prefill
                 .contains_key("adres_aanvrager")
         );
+    }
+
+    /// The field the UI spec marks as the applicant's name (`display_name`)
+    /// names the applicant on a list; without it, the one the login fills
+    /// with the name does.
+    #[tokio::test]
+    async fn the_field_marked_as_display_name_names_the_applicant() {
+        let (mut corpus, _) =
+            crate::case::load(std::path::Path::new(crate::config::DEFAULT_MANIFEST)).unwrap();
+        let start = |corpus: Corpus| async move {
+            let store = Arc::new(InMemoryStore::new());
+            let clock = Arc::new(ControllableClock::new(
+                Arc::clone(&store) as _,
+                corpus.casus.speeldatum,
+            ));
+            Service::start(corpus, store, clock).await.unwrap()
+        };
+        assert_eq!(corpus.ui_spec.weergavenaam, None);
+        assert_eq!(
+            start(corpus.clone()).await.name_field(),
+            Some("naam_aanvrager")
+        );
+        corpus.ui_spec.weergavenaam = Some("adres_aanvrager".into());
+        assert_eq!(start(corpus).await.name_field(), Some("adres_aanvrager"));
     }
 
     /// A field the UI spec fills from a claim no login of this server keeps

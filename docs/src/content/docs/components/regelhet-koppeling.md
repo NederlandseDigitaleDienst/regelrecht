@@ -147,6 +147,6 @@ Each server of a test setup has a clock of its own. When a message taken over is
 - **A case of the party's own.** The party's server loads the executor's case and shows the part that concerns the party. It has no application of its own and no citizens' side, so a citizen sees the GGD's part of their dossier at the municipality only.
 - **Decisions and copies.** Only facts cross the link. A party that decides on a submission and sends a copy of its decision, as the court does, still goes through the admin panel.
 - **Encryption of the message.** The body is signed and travels over TLS. It is not encrypted to the receiver.
-- **Roles on a party's server.** Its staff work from `regelhet-beslisser` upward. A reader of the party has nothing to open and lands on the login screen without a reason given.
+- **Roles on a party's server.** Its staff work from `regelhet-beslisser` upward. A reader or a handler of the party has nothing to open and lands on the login screen without a reason given.
 - **A fact of a third cell.** Only records of the server's own cell go out. A fact an admin enters for a party without a server, which a linked party should receive, does not reach it.
 - **A message that can never be recorded.** One the receiver keeps refusing holds up everything after it for that cell. The log of both servers names it; nothing sets it aside.

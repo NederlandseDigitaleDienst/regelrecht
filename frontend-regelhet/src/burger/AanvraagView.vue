@@ -7,8 +7,26 @@
 // headings they stand, how they are named, and where each value comes from.
 // What the system fills (the login, the clock, a fixed value, a rule) shows
 // read-only, with the value the server will record and its origin; the
-// server fills it itself, so the form does not send it. What the UI spec
-// hides stays off the form. Once submitted, the sheet says so and offers to
+// server fills it itself, so the form does not send it. A prefill the UI spec
+// has the applicant confirm (`confirm_prefill`) is a checkbox with the value in
+// its text, unchecked unless the UI spec says `checked`: checked, the form
+// sends the prefill; unchecked, the applicant gives the field anew, in inputs
+// that start empty, or with the prefill where the checkbox started checked.
+// Under a field a rule checks (`check`), the form shows what that rule says of
+// what it holds now, asked with what the system fills; such a message warns,
+// but never stops the submission. What is already known stands in a list per
+// group, above the questions where the UI spec says `known_first`; a set the
+// UI spec has changed together (`edit_with`) opens with one button. What the
+// UI spec hides stays off the form. A field the UI spec gives a shape
+// (`format`, gedeeld/vorm.ts), such as an IBAN, is judged on submit: while its
+// value has another shape the form says so under it and does not submit.
+// Where the UI spec holds an applicant to one application at a time
+// (`single_open`, gedeeld/eenLopend.ts) and one in the dossier stands in the
+// way, the sheet shows no form but a message with the way to that
+// application; where the applicant chooses the period on the form, the
+// message stands above the form once the period is one applied for, and the
+// form has no button to submit.
+// Once submitted, the sheet says so and offers to
 // open the application in the dossier or to start another. Where the
 // transport offers a prediction (`VOORSPELLING`), its panel stands above the
 // button and works on what the form holds, on this device.
@@ -16,10 +34,13 @@ import { hoofdletter, kleineLetter, leesbaar } from '@regelrecht/frontend-shared
 import { computed, inject, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { longDate } from '../gedeeld/datum';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, herkomsten, schermveld, voorgevuldeWaarden } from '../gedeeld/formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, controlemeldingen, herkomsten, ingevuld, schermveld, voorgevuldeWaarden, zichtbaar } from '../gedeeld/formulier';
+import type { Gecontroleerd } from '../gedeeld/formulier';
+import { inDeWeg, lopendMelding, wachtOpBesluit } from '../gedeeld/eenLopend';
 import { useActie } from '../gedeeld/useActie';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import type { Gram } from '../gedeeld/types';
+import { inVorm, vormfouten } from '../gedeeld/vorm';
 import { burgerApi } from './api';
 import { AANVRAAG, AANVRAAG_WETTEN } from './routes';
 import { useBurger } from './useBurger';
@@ -37,7 +58,7 @@ const overToekenning = computed(() => {
 });
 const op = computed(() => (typeof route.query.op === 'string' ? route.query.op : undefined));
 const artikel = computed(() => overToekenning.value?.artikel ?? casus.value?.artikel);
-const { casus, vormen, wie, fout, laden, laad } = useBurger();
+const { casus, vormen, dossier, stand, wie, fout, laden, laad } = useBurger();
 const voorspelling = inject(VOORSPELLING, null);
 const waarden = ref<Record<string, unknown>>({});
 /** The prefilled fields the applicant chose to change: those are inputs, holding the prefill to start with. */
@@ -85,11 +106,19 @@ const herkomstPerArtikel = computed(() => {
 
 // The rest of the introduction names the values the law asks, and links them
 // to the page that says where each comes from.
+// The UI spec may give the sentence itself (`intro`), with the values of the
+// form in it, such as the year applied for; without one, or while a value it
+// names is still unknown, the sentence below.
 const aanhef = computed(() => {
   const c = casus.value;
   if (!c?.titel || overToekenning.value) return '';
+  const bekend = {
+    ...Object.fromEntries(Object.entries(vorm.value?.systeem ?? {}).flatMap(([naam, hoe]) => ('waarde' in hoe ? [[naam, hoe.waarde]] : []))),
+    ...waarden.value,
+  };
+  const eigen = ingevuld(vormen.value?.aanhef, bekend);
   // With the space before the next sentence: a template trims its own.
-  return `U vraagt een ${c.titel.toLowerCase()} aan bij ${c.cel_naam}. `;
+  return `${eigen ?? `U vraagt een ${c.titel.toLowerCase()} aan bij ${c.cel_naam}.`} `;
 });
 /** What the system fills, asked again on what the form holds now (`POST /api/formulier/systeem`), per field. */
 const systeemNu = ref<Record<string, unknown>>({});
@@ -101,8 +130,11 @@ const vorm = computed(() => {
   );
   return { ...v, systeem };
 });
+/** What the rules of the checks gave (`check`), and on which fields, from the last answer of the server. */
+const gecontroleerd = ref<Gecontroleerd | undefined>();
 // A source of what the system fills may read what the applicant fills in, such
-// as the year an amount depends on: ask again once the form settles.
+// as the year an amount depends on, and so may the rule of a check: ask again
+// once the form settles. Only the answer to the last question counts.
 let systeemVraag: ReturnType<typeof setTimeout> | undefined;
 // Only the answer to the latest question counts: an earlier one that arrives
 // late would show what the system fills for a form the applicant has left.
@@ -115,18 +147,36 @@ watch(
     systeemVolg++;
     const a = artikel.value;
     const v = artikel.value && vormen.value ? vormen.value.indieningen[artikel.value] : undefined;
-    if (!a || !v?.systeem || !Object.values(v.systeem).some((h) => h.bron)) return;
+    const rekent = Object.values(v?.systeem ?? {}).some((h) => h.bron);
+    const controleert = Object.keys(vormen.value?.controles ?? {}).some((naam) => v?.velden.some((f) => f.naam === naam));
+    if (!a || !v || !(rekent || controleert)) return;
     systeemVraag = setTimeout(async () => {
+      const velden = aanvraagVelden(v, waarden.value, vormen.value?.delen, vormen.value?.voorwaarden, vormen.value?.bevestig_voorinvulling);
       const volg = ++systeemVolg;
       try {
-        const nu = await burgerApi.systeemwaarden(a, aanvraagVelden(v, waarden.value, vormen.value?.delen));
-        if (volg === systeemVolg) systeemNu.value = nu;
+        const antwoord = await burgerApi.systeemwaarden(a, velden);
+        if (volg !== systeemVolg) return;
+        // Where the system cannot say what it fills, the form keeps what it showed.
+        if (!antwoord.systeem_fout) systeemNu.value = antwoord.systeem ?? {};
+        gecontroleerd.value = { velden, uitkomsten: antwoord.controles ?? {} };
       } catch {
         // The form keeps what the server gave when it opened; the submission fills anew.
       }
     }, 300);
   },
 );
+/**
+ * Per field a rule checks, the message under it now ([`controlemeldingen`]):
+ * on the fields as the form would send them, with what the system fills for
+ * the values a text names.
+ */
+const meldingen = computed(() => {
+  const v = vorm.value;
+  if (!v || !vormen.value?.controles) return {};
+  const nu = aanvraagVelden(v, waarden.value, vormen.value.delen, vormen.value.voorwaarden, vormen.value.bevestig_voorinvulling);
+  const systeem = Object.fromEntries(Object.entries(v.systeem ?? {}).flatMap(([naam, hoe]) => ('waarde' in hoe ? [[naam, hoe.waarde]] : [])));
+  return controlemeldingen(vormen.value.controles, nu, gecontroleerd.value, { ...systeem, ...nu });
+});
 const formulier = computed(() =>
   vorm.value
     ? aanvraagformulier(
@@ -137,21 +187,68 @@ const formulier = computed(() =>
         vormen.value?.delen,
         vormen.value?.verplicht,
         bewerkt.value,
+        // A prefill the applicant confirms: the checkbox, and the inputs while it is unchecked.
+        { spec: vormen.value?.bevestig_voorinvulling, waarden: waarden.value },
       )
     : null,
 );
 
-/** The fields of the form in their groups. What the system fills shows as a list, which asks nothing. */
-const velden = computed(() => (formulier.value?.groepen ?? []).flatMap((g) => g.velden));
+/**
+ * The fields of the form in their groups. What the system fills shows as a
+ * list, which asks nothing. A field the UI spec shows on a condition
+ * (`visible_when`) stands only while it holds: off the form it is required
+ * of nobody, and it is not sent.
+ */
+const velden = computed(() =>
+  (formulier.value?.groepen ?? [])
+    .flatMap((g) => g.velden)
+    .filter((v) => zichtbaar(v.deel?.veld ?? v.veld.naam, vormen.value?.voorwaarden, waarden.value)),
+);
+
+/** The fields of the application as the form would send them now. */
+const teVersturen = () =>
+  vorm.value ? aanvraagVelden(vorm.value, waarden.value, vormen.value?.delen, vormen.value?.voorwaarden, vormen.value?.bevestig_voorinvulling) : {};
+
+/** Whether the applicant tried to submit; from then on a field says what is wrong with its shape. */
+const beoordeeld = ref(false);
+/** Per field with a shape (`format`), what is wrong with what it holds, once the form was judged. */
+const vormFouten = computed(() => (beoordeeld.value ? vormfouten(vormen.value?.veldvorm, teVersturen()) : {}));
+
+/** How the UI spec holds an applicant to one application at a time (`single_open`); only for the case's own application. */
+const eenLopend = computed(() => (overToekenning.value ? null : vormen.value?.een_lopend));
+/**
+ * The application in the dossier that stands in the way of a new one
+ * (`single_open`), on what the form holds now and what the system fills: with
+ * `per`, only one for the same period.
+ */
+const lopend = computed(() => {
+  const c = casus.value;
+  const v = vorm.value;
+  if (!c || !v || !eenLopend.value || ingediend.value) return undefined;
+  const systeem = Object.fromEntries(Object.entries(v.systeem ?? {}).flatMap(([naam, hoe]) => ('waarde' in hoe ? [[naam, hoe.waarde]] : [])));
+  return inDeWeg(eenLopend.value, c, dossier.value, stand.value, { ...systeem, ...teVersturen() });
+});
+/**
+ * Whether the applicant chooses the period on the form: a field of `per` the
+ * system does not fill. The form then stays, so another period can be chosen.
+ */
+const kiestPeriode = computed(() => (eenLopend.value?.per ?? []).some((p) => !(p in (vorm.value?.systeem ?? {})) && vorm.value?.velden.some((f) => f.naam === p)));
+/** What the sheet says of the application that stands in the way. */
+const lopendTekst = computed(() => (lopend.value ? lopendMelding(eenLopend.value, lopend.value, stand.value) : ''));
+const lopendKop = computed(() => (lopend.value && wachtOpBesluit(lopend.value, stand.value) ? 'U hebt al een lopende aanvraag' : 'U hebt deze aanvraag al gedaan'));
+/** Whether another application can follow the one just submitted: not where every application of the applicant counts. */
+const nogEenMag = computed(() => !eenLopend.value || !!eenLopend.value.per?.length);
 
 /** An empty form, with a key of its own. */
 async function begin() {
   ingediend.value = null;
   melding.value = '';
   nieuweActie();
+  beoordeeld.value = false;
+  gecontroleerd.value = undefined;
   await laad();
   bewerkt.value = new Set();
-  waarden.value = formulier.value ? { ...beginwaarden(formulier.value.invullen), ...voorgevuldeWaarden(vorm.value) } : {};
+  waarden.value = formulier.value ? { ...beginwaarden(formulier.value.invullen), ...voorgevuldeWaarden(vorm.value, vormen.value?.teksten, vormen.value?.bevestig_voorinvulling) } : {};
 }
 
 // The sheet stays in the DOM so it animates; it loads the form when it opens,
@@ -183,11 +280,26 @@ async function indienen() {
     melding.value = 'Begin bij het besluit in uw dossier: deze aanvraag gaat over een besluit.';
     return;
   }
-  const v = vorm.value;
+  if (lopend.value) return;
+  melding.value = '';
+  // A value of another shape than the UI spec asks stops the form; its field
+  // says what is wrong, and a field without an input of its own, such as a
+  // prefill, says so above the button.
+  beoordeeld.value = true;
+  const fouten = vormfouten(vormen.value?.veldvorm, teVersturen());
+  if (Object.keys(fouten).length) {
+    const invoer = new Set(velden.value.filter((v) => !v.systeem).map((v) => v.veld.naam));
+    const label = (naam: string) => (formulier.value?.groepen ?? []).flatMap((g) => g.velden).find((v) => v.veld.naam === naam)?.label ?? naam;
+    melding.value = Object.entries(fouten)
+      .filter(([naam]) => !invoer.has(naam))
+      .map(([naam, wat]) => `${label(naam)}: ${wat}.`)
+      .join(' ');
+    return;
+  }
   await voer(
     (sleutel) =>
       burgerApi.indienen(
-        { artikel: artikel.value, ...(overToekenning.value && op.value ? { op: op.value } : {}), velden: aanvraagVelden(v, waarden.value, vormen.value?.delen) },
+        { artikel: artikel.value, ...(overToekenning.value && op.value ? { op: op.value } : {}), velden: inVorm(vormen.value?.veldvorm, teVersturen()) },
         sleutel,
       ),
     (g) => {
@@ -220,7 +332,7 @@ async function indienen() {
             :supporting-text="bevestiging(ingediend)"
           >
             <nldd-button slot="actions" appearance="primary" :text="`Bekijk ${soortIngediend.toLowerCase()}`" @click="bekijk(ingediend)"></nldd-button>
-            <nldd-button slot="actions" appearance="secondary" :text="`Doe nog een ${soortIngediend.toLowerCase()}`" @click="nogEen"></nldd-button>
+            <nldd-button v-if="nogEenMag" slot="actions" appearance="secondary" :text="`Doe nog een ${soortIngediend.toLowerCase()}`" @click="nogEen"></nldd-button>
           </nldd-inline-dialog>
         </nldd-simple-section>
         <nldd-simple-section v-else-if="pagina === 'herkomst'">
@@ -245,7 +357,7 @@ async function indienen() {
         <nldd-simple-section v-else>
           <nldd-container>
             <nldd-title id="aanvraag-titel" size="display-2"><h2>Nieuwe aanvraag</h2></nldd-title>
-            <template v-if="formulier">
+            <template v-if="formulier && !(lopend && !kiestPeriode)">
               <nldd-spacer size="8"></nldd-spacer>
               <nldd-text>
                 <p>
@@ -258,7 +370,24 @@ async function indienen() {
             <nldd-spacer size="24"></nldd-spacer>
             <nldd-activity-indicator v-if="laden"></nldd-activity-indicator>
             <nldd-inline-dialog v-else-if="fout" icon="warning" icon-color="critical" text="Het formulier laadt niet" :supporting-text="fout"></nldd-inline-dialog>
+            <!-- One application at a time (`single_open`): no empty form, but the way to the one that stands in the way. -->
+            <nldd-inline-dialog
+              v-else-if="formulier && lopend && !kiestPeriode"
+              data-lopend
+              icon="info"
+              heading-level="3"
+              :text="lopendKop"
+              :supporting-text="lopendTekst"
+            >
+              <nldd-button slot="actions" appearance="primary" text="Bekijk deze aanvraag" @click="bekijk(lopend)"></nldd-button>
+            </nldd-inline-dialog>
             <template v-else-if="formulier">
+              <template v-if="lopend">
+                <nldd-inline-dialog data-lopend heading-level="3" icon="warning" :text="lopendKop" :supporting-text="lopendTekst">
+                  <nldd-button slot="actions" appearance="secondary" text="Bekijk deze aanvraag" @click="bekijk(lopend)"></nldd-button>
+                </nldd-inline-dialog>
+                <nldd-spacer size="16"></nldd-spacer>
+              </template>
               <template v-if="overToekenning">
                 <nldd-text><p>{{ overToekenning.uitleg }}</p></nldd-text>
                 <nldd-spacer size="16"></nldd-spacer>
@@ -291,17 +420,21 @@ async function indienen() {
                     :artikelen="false"
                     bekend-kop="We gebruiken de volgende gegevens voor uw aanvraag. Deze zijn al bij ons bekend."
                     :tabellen="vormen?.tabellen"
+                    :meldingen="meldingen"
+                    :fouten="vormFouten"
+                    :bekend-eerst="vormen?.bekend_eerst"
+                    :samen="vormen?.samen_aanpassen"
                     @bewerk="(n) => (bewerkt = new Set([...bewerkt, n]))"
                     @zet="(n, v) => (waarden[n] = v)" />
                   <template v-if="open && voorspelling && vorm && artikel && !overToekenning">
                     <nldd-spacer size="24"></nldd-spacer>
-                    <component :is="voorspelling" :artikel="artikel" :vorm="vorm" :velden="aanvraagVelden(vorm, waarden, vormen?.delen)" :naam="wie?.naam ?? null" />
+                    <component :is="voorspelling" :artikel="artikel" :vorm="vorm" :velden="aanvraagVelden(vorm, waarden, vormen?.delen, vormen?.voorwaarden, vormen?.bevestig_voorinvulling)" :naam="wie?.naam ?? null" />
                   </template>
                   <template v-if="melding">
                     <nldd-spacer size="16"></nldd-spacer>
                     <nldd-inline-dialog icon="warning" icon-color="critical" text="De aanvraag is niet ingediend" :supporting-text="melding"></nldd-inline-dialog>
                   </template>
-                  <nldd-form-actions>
+                  <nldd-form-actions v-if="!lopend">
                     <nldd-button-group orientation="vertical">
                       <nldd-button appearance="primary" type="submit" text="Dien aanvraag in" :loading="bezig || undefined"></nldd-button>
                     </nldd-button-group>

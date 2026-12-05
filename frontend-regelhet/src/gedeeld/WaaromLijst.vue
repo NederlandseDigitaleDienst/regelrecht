@@ -5,6 +5,7 @@
 // its finding, whether it is a municipality or a court.
 import { kaalSchermveld } from './formulier';
 import { artikelNaam } from './keten';
+import TekstCel from './TekstCel.vue';
 import type { Vormen, Waarom } from './types';
 import { antwoordTekst, heeftGronden, ingevuldDoor } from './waarom';
 
@@ -24,10 +25,10 @@ const naam = (term: string) => kaalSchermveld(term, props.teksten).label;
     accessible-label="Waarop het besluit rust"
   >
     <nldd-list-item v-for="f in waarom.ingevuld" :key="`${f.law_id}#${f.article}#${f.term}`">
-      <nldd-text-cell
+      <TekstCel
         :text="naam(f.term)"
         :supporting-text="`${artikelNaam(`${f.law_id}#${f.article}`)} · ${ingevuldDoor(f.filled_by, celNaam, beslisser)}`"
-      ></nldd-text-cell>
+      />
     </nldd-list-item>
     <nldd-list-item v-for="(a, i) in waarom.antwoorden" :key="i">
       <nldd-text-cell

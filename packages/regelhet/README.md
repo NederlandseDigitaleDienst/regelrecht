@@ -132,7 +132,7 @@ Over de kaart:
 
 Over het proces:
 
-- De postkamer heeft geen eigen rol in Keycloak. Wie een ontvangst vastlegt, heeft de rol `regelhet-beslisser` en kan dus ook besluiten nemen.
+- De postkamer heeft geen eigen rol in Keycloak. Wie een ontvangst vastlegt, heeft de rol `regelhet-behandelaar`; elke behandelaar kan dat, niet alleen de postkamer.
 - Afschriften aan een andere cel gaan met de hand.
 - De grens op het aantal rondes automatische stappen is alleen met unit-tests gedekt.
 

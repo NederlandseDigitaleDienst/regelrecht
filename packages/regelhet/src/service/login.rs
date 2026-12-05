@@ -120,15 +120,17 @@ impl Service {
     }
 
     /// The field of the case's application that holds the applicant's name:
-    /// the one the UI spec fills from the login's name ([`NAME_CLAIM`]).
-    /// `None` when the spec names none.
+    /// the one the UI spec marks as such (`display_name`), else the one it
+    /// fills from the login's name ([`NAME_CLAIM`]). `None` when the spec
+    /// names neither.
     pub fn name_field(&self) -> Option<&str> {
-        self.corpus
-            .ui_spec
-            .systeem
-            .iter()
-            .find(|(_, fill)| matches!(fill, Systeemvulling::Inlogclaim(c) if c == NAME_CLAIM))
-            .map(|(field, _)| field.as_str())
+        let spec = &self.corpus.ui_spec;
+        spec.weergavenaam.as_deref().or_else(|| {
+            spec.systeem
+                .iter()
+                .find(|(_, fill)| matches!(fill, Systeemvulling::Inlogclaim(c) if c == NAME_CLAIM))
+                .map(|(field, _)| field.as_str())
+        })
     }
 
     /// What the login screen of the case's login step shows today: the cell

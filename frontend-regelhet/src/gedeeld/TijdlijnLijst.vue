@@ -20,6 +20,7 @@
 import { computed, ref } from 'vue';
 import { metVerzoeken, regels, stap } from './tijdlijn';
 import type { Kant, Regel, Verzoekregel } from './tijdlijn';
+import TekstCel from './TekstCel.vue';
 import type { Casus, Gram, Tijdlijn, Veldtekst, VerzoekInDossier } from './types';
 import VerzoekSheet from './VerzoekSheet.vue';
 
@@ -113,7 +114,7 @@ const verzoek = ref<Verzoekregel | null>(null);
             :icon="r.gedaan && r.level === 'major' ? 'check-mark' : undefined"
           ></nldd-step-cell>
           <nldd-spacer-cell size="12"></nldd-spacer-cell>
-          <nldd-text-cell :overline="r.gedaan ? undefined : 'Volgende stap'" :text="r.tekst" :supporting-text="r.regel"></nldd-text-cell>
+          <TekstCel :overline="r.gedaan ? undefined : 'Volgende stap'" :text="r.tekst" :supporting-text="r.regel" />
           <nldd-cell v-if="r.stand">
             <nldd-tag :text="r.stand.tekst" :color="r.stand.kleur" size="sm"></nldd-tag>
           </nldd-cell>

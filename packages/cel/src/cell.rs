@@ -747,12 +747,7 @@ impl Cell {
         if let Some(referred) = refers_to {
             // Up to schema v0.8.16 only a fact with effects refers to a
             // record: the record they revoke.
-            let (_, required) = shape::required_fact(service, fact, on)?;
-            let (basis, _) = shape::split_fact(fact)?;
-            let law = basis
-                .split_once('#')
-                .and_then(|(law_id, _)| service.resolver().get_law_for_date(law_id, Some(on)));
-            if required.effects().is_empty() && !law.is_none_or(|l| from_version(l, (0, 8, 17))) {
+            if !fact_may_refer(service, fact, on)? {
                 return Err(refused(format!(
                     "the fact {fact} refers to '{referred}', but declares no effects; up to \
                      schema v0.8.16 only a fact with effects refers to the record they revoke"
@@ -2992,6 +2987,23 @@ pub(crate) fn refuse_decimal_key(name: &str, value: &serde_json::Value) -> Resul
         )));
     }
     Ok(())
+}
+
+/// Whether a record of `fact` (`<regelwerk>#<article>#<fact>`) may refer to
+/// another record of its chronicle on `on` (`refers_to`): any fact of a law
+/// on schema v0.8.17 or later, and before that only a fact that declares
+/// effects, which refers to the record they revoke.
+///
+/// # Errors
+///
+/// When the law requires no such fact on `on`.
+pub fn fact_may_refer(service: &LawExecutionService, fact: &str, on: NaiveDate) -> Result<bool> {
+    let (_, required) = shape::required_fact(service, fact, on)?;
+    let (basis, _) = shape::split_fact(fact)?;
+    let law = basis
+        .split_once('#')
+        .and_then(|(law_id, _)| service.resolver().get_law_for_date(law_id, Some(on)));
+    Ok(!required.effects().is_empty() || law.is_none_or(|l| from_version(l, (0, 8, 17))))
 }
 
 /// Whether `law` declares schema `version` or later, or names no version

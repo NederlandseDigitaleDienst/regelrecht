@@ -14,7 +14,7 @@ export interface Tab {
   /** Other route names the tab is current on, such as a screen under it. */
   ook?: string[];
   /** A right the account needs to see the tab. */
-  recht?: 'klok_zetten' | 'partijen_invoeren' | 'uitvoerder' | 'partij';
+  recht?: 'klok_zetten' | 'partijen_invoeren' | 'uitvoerder' | 'partij' | 'gegevens_beheren';
 }
 
 /** The primary action of a side, as a button in the shell's bar beside the account. */

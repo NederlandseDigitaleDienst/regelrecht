@@ -17,7 +17,8 @@ import { houdtBevrorenBericht, lijstvelden, verzondenBericht } from '../gedeeld/
 import { longDate } from '../gedeeld/datum';
 import Gegevens from '../gedeeld/Gegevens.vue';
 import { foutTekst } from '../gedeeld/http';
-import { artikelNaam, isBesluit } from '../gedeeld/keten';
+import { isBesluit } from '../gedeeld/keten';
+import { grondRij } from '../gedeeld/stuktekst';
 import type { Casus, Gram, Vormen, Waarom } from '../gedeeld/types';
 import VolledigeKeten from '../gedeeld/VolledigeKeten.vue';
 import { backofficeApi } from './api';
@@ -44,7 +45,7 @@ const bij = computed(() => {
   const g = props.stuk;
   if (!g) return [];
   return [
-    { naam: 'grondslag', label: 'Op grond van', waarde: artikelNaam(g.basis) },
+    grondRij(g.basis, props.vormen, g.fields),
     ...(g.refers_to ? [{ naam: 'verwijzing', label: 'Verwijst naar', waarde: hoofdletter(noem(g.refers_to)) }] : []),
   ];
 });
@@ -97,6 +98,7 @@ function naarWerkvoorraad(g: Gram) {
               :volgorde="vormen?.volgorde"
               :noem="noem"
               :bij="bij"
+              :formulier="stuk.basis"
               :kopniveau="3"
               label="Gegevens van het stuk"
             />
@@ -104,7 +106,7 @@ function naarWerkvoorraad(g: Gram) {
               <nldd-spacer size="24"></nldd-spacer>
               <nldd-title heading-level="3" size="display-5" text="Uitkomst"></nldd-title>
               <nldd-spacer size="8"></nldd-spacer>
-              <Gegevens :waarden="stuk.outputs" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" label="Uitkomst van het besluit" />
+              <Gegevens :waarden="stuk.outputs" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" :tabellen="vormen?.tabellen" label="Uitkomst van het besluit" />
             </template>
             <template v-if="brief">
               <nldd-spacer size="24"></nldd-spacer>

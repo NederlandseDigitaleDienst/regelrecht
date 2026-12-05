@@ -4,7 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::Router;
@@ -430,4 +430,73 @@ pub fn notice_of(grounds: &str) -> Value {
         "omschrijving_bestreden_besluit": "het besluit op de aanvraag",
         "gronden_bezwaar_of_beroep": grounds,
     })
+}
+
+/// The root of the repository, where the crate's manifest points.
+pub fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+pub fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// A copy of the crate's case under `root`, with the manifest at the top as
+/// in a manifest repository: the manifest's own text, with its directories
+/// copied beside it. Returns the path of the manifest.
+pub fn copy_case(root: &Path) -> PathBuf {
+    let text = std::fs::read_to_string(DEFAULT_MANIFEST).unwrap();
+    let manifest: serde_yaml_ng::Value = serde_yaml_ng::from_str(&text).unwrap();
+    // Every file the manifest names at its top (the UI spec, the message
+    // spec and whatever it names later), and each of its directories.
+    let mut paths: Vec<String> = manifest
+        .as_mapping()
+        .unwrap()
+        .iter()
+        .filter(|(key, _)| key.as_str() != Some("repo_root"))
+        .filter_map(|(_, value)| value.as_str().map(str::to_string))
+        .collect();
+    for (_, to) in manifest["directories"].as_mapping().unwrap() {
+        paths.push(to.as_str().unwrap().to_string());
+    }
+    for path in &paths {
+        let from = repo_root().join(path);
+        if from.is_dir() {
+            copy_dir(&from, &root.join(path));
+        } else {
+            std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+            std::fs::copy(&from, root.join(path)).unwrap();
+        }
+    }
+    let target = root.join("bron.yaml");
+    std::fs::write(&target, text.replace("repo_root: ../..", "repo_root: .")).unwrap();
+    target
+}
+
+/// The crate's case copied under `root`, with `element` (the YAML of one
+/// element, without its dash) added to the end of the elements of its UI
+/// spec. Returns the path of the manifest.
+pub fn case_with_element(root: &Path, element: &str) -> PathBuf {
+    let manifest = copy_case(root);
+    let ui_spec = root.join("packages/regelhet/ui_spec.yaml");
+    let mut text = std::fs::read_to_string(&ui_spec).unwrap();
+    text.push_str(&format!("  - {element}\n"));
+    std::fs::write(&ui_spec, text).unwrap();
+    manifest
+}
+
+/// A server in test mode on the case of `manifest`.
+pub async fn server_on(manifest: &Path) -> Router {
+    let mut config = config(Mode::Test);
+    config.manifest = manifest.to_path_buf();
+    app::build_with(&config, Login::TestLogin).await.unwrap()
 }

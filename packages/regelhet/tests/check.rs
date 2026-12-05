@@ -4,8 +4,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::path::{Path, PathBuf};
+mod common;
+
+use std::path::Path;
 use std::process::Command;
+
+use common::copy_case;
 
 use regelrecht_regelhet::app::StartupError;
 use regelrecht_regelhet::case::CaseError;
@@ -13,56 +17,6 @@ use regelrecht_regelhet::check::{CheckError, check};
 use regelrecht_regelhet::config::DEFAULT_MANIFEST;
 
 const BINARY: &str = env!("CARGO_BIN_EXE_regelrecht-regelhet");
-
-/// The root of the repository, where the crate's manifest points.
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let target = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_dir(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), target).unwrap();
-        }
-    }
-}
-
-/// A copy of the crate's case under `root`, with the manifest at the top as
-/// in a manifest repository: the manifest's own text, with its directories
-/// copied beside it. Returns the path of the manifest.
-fn copy_case(root: &Path) -> PathBuf {
-    let text = std::fs::read_to_string(DEFAULT_MANIFEST).unwrap();
-    let manifest: serde_yaml_ng::Value = serde_yaml_ng::from_str(&text).unwrap();
-    // Every file the manifest names at its top (the UI spec, the message
-    // spec and whatever it names later), and each of its directories.
-    let mut paths: Vec<String> = manifest
-        .as_mapping()
-        .unwrap()
-        .iter()
-        .filter(|(key, _)| key.as_str() != Some("repo_root"))
-        .filter_map(|(_, value)| value.as_str().map(str::to_string))
-        .collect();
-    for (_, to) in manifest["directories"].as_mapping().unwrap() {
-        paths.push(to.as_str().unwrap().to_string());
-    }
-    for path in &paths {
-        let from = repo_root().join(path);
-        if from.is_dir() {
-            copy_dir(&from, &root.join(path));
-        } else {
-            std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
-            std::fs::copy(&from, root.join(path)).unwrap();
-        }
-    }
-    let target = root.join("bron.yaml");
-    std::fs::write(&target, text.replace("repo_root: ../..", "repo_root: .")).unwrap();
-    target
-}
 
 #[tokio::test]
 async fn the_parking_card_starts_and_says_what_it_is() {

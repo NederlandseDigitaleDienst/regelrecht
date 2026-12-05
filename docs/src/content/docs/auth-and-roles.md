@@ -349,8 +349,10 @@ in the RegelHet server. The role names live in one place in the code,
 | `regelhet-toegang` | Logging in at all. The server's `OIDC_REQUIRED_ROLE`; it grants nothing else. |
 | `regelhet-burger` | A citizen: submit for themself, and read their own dossier. |
 | `regelhet-lezer` | An employee: read the executor's chronicle. |
-| `regelhet-beslisser` | Also record facts, send copies of decisions and take decisions for the executor. |
+| `regelhet-behandelaar` | Also handle an application for the executor: record facts that are no decision, send copies of decisions, and preview a decision with why it comes out so. |
+| `regelhet-beslisser` | Also take decisions for the executor, and ask Vlam for a draft explanation of one. |
 | `regelhet-admin` | Also set the clock in test mode, and enter in the admin panel what an external party did. |
+| `regelhet-gegevensbeheerder` | Beside the ladder: read as a reader does, and keep the executor's own data that the UI spec gives the role `gegevensbeheerder` (`edit`), in the panel Gegevens. Handles no application and decides nothing. |
 
 The ladder applies to the executor, the one organization the server runs the
 process for ([the executor and the external parties](/components/regelhet#the-executor-and-the-external-parties)),
@@ -359,13 +361,50 @@ the ladder as ordered, so a `regelhet-beslisser` may read even when
 Keycloak does not hand it `regelhet-lezer`. Nobody holds a role for the
 GGD or the court: an admin enters their acts on their behalf.
 
-The ladder used to have a step between reader and decider,
-`regelhet-behandelaar`, for recording facts and sending copies. A decider
-does both now. The server no longer knows that role, so a session or token
-that still carries it gets only what its other roles grant; with no other
-ladder role it gets `403` on the back office. A realm that still has the role
-can remove it, and give `regelhet-beslisser` to anyone who held it and
-still records facts.
+Handling and deciding are apart, as in an organization where one employee
+prepares a case and another signs the decision. A handler gets `403` on
+`POST /api/backoffice/besluiten` and on the draft explanation, and the back
+office shows a handler no button to decide, only the line that a decider
+takes the decision. For a while a decider did everything a handler does and
+the server did not know `regelhet-behandelaar`. A token that kept the role
+from then is a handler again.
+
+A realm that already exists does not get the role by itself. Keycloak reads
+the chart's realm only when it creates it: the bundled Keycloak imports it at
+its first start, and a `KeycloakRealmImport` skips a realm that is there.
+In a realm from before the role came back, do this by hand in the Keycloak
+admin console:
+
+1. Under *Realm roles*, create `regelhet-behandelaar` and add
+   `regelhet-lezer` to it as an associated role.
+2. Open `regelhet-beslisser`, add `regelhet-behandelaar` as an associated
+   role, and remove `regelhet-lezer` there, which `regelhet-behandelaar`
+   now brings.
+3. Give `regelhet-behandelaar` to each user who handles applications and
+   should not decide. A user who holds `regelhet-beslisser` keeps deciding.
+4. With test accounts: create the user `behandelaar` (e-mail
+   `behandelaar@example.org`, verified), give it `regelhet-behandelaar`,
+   and set the test password from the Secret `<release>-keycloak` as a
+   password that is not temporary.
+
+Deleting the realm and letting Keycloak import it again does the same, but it
+also removes every user and session in it.
+
+A data manager (`regelhet-gegevensbeheerder`) stands beside the ladder, not
+on it. It reads as a reader does, also without `regelhet-lezer`, and records
+only the facts of the executor's data that the UI spec gives the role
+`gegevensbeheerder` to keep (`edit`, see
+[the executor's data](/components/regelhet#the-executors-data)). A handler
+and a decider do not record those facts; an admin may. Without such an
+element in the UI spec the role reads and no more. A realm from before the
+role does not get it by itself either; in the Keycloak admin console:
+
+1. Under *Realm roles*, create `regelhet-gegevensbeheerder` and add
+   `regelhet-lezer` to it as an associated role.
+2. Give it to each user who keeps that data.
+3. With test accounts: create the user `gegevensbeheerder` (e-mail
+   `gegevensbeheerder@example.org`, verified), give it
+   `regelhet-gegevensbeheerder`, and set the test password as above.
 
 Which instance an account logs in at limits what its roles do there. On the
 instance for citizens a session keeps `regelhet-burger` and drops every
@@ -401,13 +440,15 @@ is kept with the channel `organisatie`.
 
 The realm is configured by hand; nothing in the repository changes it.
 
-1. **Create the roles**: `regelhet-toegang`, `regelhet-burger` and the
-   three ladder roles.
+1. **Create the roles**: `regelhet-toegang`, `regelhet-burger`, the
+   four ladder roles and `regelhet-gegevensbeheerder`.
 2. **Configure composite roles**:
    - `regelhet-burger` and `regelhet-lezer` each contain
      `regelhet-toegang`;
-   - `regelhet-beslisser` contains `regelhet-lezer`, and
-     `regelhet-admin` contains `regelhet-beslisser`.
+   - `regelhet-behandelaar` contains `regelhet-lezer`,
+     `regelhet-beslisser` contains `regelhet-behandelaar`, and
+     `regelhet-admin` contains `regelhet-beslisser`;
+   - `regelhet-gegevensbeheerder` contains `regelhet-lezer`.
 3. **Create two clients**, one per instance: `regelhet` for citizens on
    `regelhet.regelrecht.rijks.app`, and `regelhet-backoffice` for
    employees on `regelhet-backoffice.regelrecht.rijks.app`. Each is

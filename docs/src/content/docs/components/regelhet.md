@@ -181,7 +181,7 @@ With Keycloak the same case logs in on the token's claim of that key, and the st
 
 `GET /auth/logout` beside the test login ends the session and sends the browser to `/`, where the screen to get in waits again.
 
-`REGELHET_LOGIN` overrides that choice. `testlogin` gives the test login in test mode even when the OIDC variables are set, and reads none of them. A ZAD preview needs this: its `keycloak` service sets those variables in the container, while the realm may not have the RegelHet roles yet. Stable mode refuses `testlogin`. `oidc` refuses to start without the OIDC variables, and any other value stops the server too. The line `listening on 0.0.0.0:<port>` at startup names the login, the mode, the surface, the store and its pool size (`db_max_connections`), so the log shows what runs. So does `GET /auth/testpersonen`, which lists the accounts the login screen offers, derived from the case: on `burger` the citizens, on `backoffice` a decider of the executor and the admin.
+`REGELHET_LOGIN` overrides that choice. `testlogin` gives the test login in test mode even when the OIDC variables are set, and reads none of them. A ZAD preview needs this: its `keycloak` service sets those variables in the container, while the realm may not have the RegelHet roles yet. Stable mode refuses `testlogin`. `oidc` refuses to start without the OIDC variables, and any other value stops the server too. The line `listening on 0.0.0.0:<port>` at startup names the login, the mode, the surface, the store and its pool size (`db_max_connections`), so the log shows what runs. So does `GET /auth/testpersonen`, which lists the accounts the login screen offers, derived from the case: on `burger` the citizens, on `backoffice` a handler and a decider of the executor and the admin.
 
 An app can use the citizen routes through [FSC voor Burgers](/components/regelhet-fsc4b) instead of a session cookie, when that channel is configured. [The citizen's app in the browser](/components/regelhet-burgerapp) does so with the citizen's screens.
 
@@ -195,7 +195,8 @@ The keys in requests and answers are those of the kern, as the PoC uses them (`v
 |---|---|---|
 | `GET /health` | anyone | `ok` once the server runs |
 | `GET /api/casus` | citizen or employee | The case and today's date |
-| `GET /api/formulier` | citizen or employee | The forms of the process today, with what the UI spec says of each field |
+| `GET /api/formulier` | citizen or employee | The forms of the process today, with what the UI spec says of each field; `besluit_direct` says whether a decision is prepared and taken on one screen (`decision_flow: direct` on an element, see [the screens](/components/regelhet-frontend)) |
+| `POST /api/formulier/systeem` | citizen | A form before it is submitted, on what it holds now (`artikel`, `velden`): what the system would fill (`systeem`, or why not under `systeem_fout`) and what the rule of each [check](#a-check-under-a-field) says (`controles`). Records nothing |
 | `GET /api/klok` | citizen or employee | Today's date, and whether it can be set |
 | `GET /api/ik` | citizen or employee | Who is logged in, what the account may do for the executor (`cellen`), and whether it may use the admin panel (`partijen_invoeren`) |
 | `GET /api/dossier` | citizen | The records about the citizen, from every cell, with their standing (`stand`, [below](#what-answers-a-submission)), under `vervolg` how far the acts after each of their grants are, and under `verzoeken` per request of the policy the ids of its records in the dossier (the request, its receipt, the answer and the receipt of that), so a screen can hang the answer under its request |
@@ -208,12 +209,15 @@ The keys in requests and answers are those of the kern, as the PoC uses them (`v
 | `GET /api/backoffice/waarom/{id}` | reader | Why a decision of the executor came out as it did, with its chain of steps (`keten`); nothing of another cell's own chronicle but what reached the executor |
 | `GET /api/backoffice/tijdlijn/{id}` | reader | The [timeline](#the-timeline-of-an-application) of the application a record of the executor belongs to: the executor's own records, and of another cell no more than the id of what reached the executor |
 | `GET /api/backoffice/uitkomsten/{id}` | reader | What a submission of the executor gives under its own article, as for the citizen |
-| `POST /api/backoffice/voorvertoning` | decider | What a decision (`op`, `na`, `bevindingen`) on a submission of the executor would come to; with `?waarom=true` also why and its chain, read as for `waarom` (without it the preview costs a fraction of the memory and time, as why takes the decision again with the engine's whole trace); under `automatisch` what the system would then do itself; under `stil` the findings a policy leaves to the authority for this case, and under `mogelijk` every finding such a policy may leave, reached or not; records nothing |
+| `POST /api/backoffice/voorvertoning` | handler | What a decision (`op`, `na`, `bevindingen`) on a submission of the executor would come to; with `?waarom=true` also why and its chain, read as for `waarom` (without it the preview costs a fraction of the memory and time, as why takes the decision again with the engine's whole trace); under `automatisch` what the system would then do itself; under `stil` the findings a policy leaves to the authority for this case, and under `mogelijk` every finding such a policy may leave, reached or not; records nothing |
 | `GET /api/backoffice/verzoeken` | reader | The requests the executor's policy made, each with the party, whether it is open, and the executor's receipt of the answer |
-| `POST /api/backoffice/vastleggingen` | decider | A fact the executor records: `cel`, `feit`, `velden`, `verwijst_naar` |
+| `POST /api/backoffice/vastleggingen` | handler | A fact the executor records: `cel`, `feit`, `velden`, `verwijst_naar`. A fact of [the executor's data](#the-executors-data) a data manager or an admin records instead, about no other record; with `bevestigt` and without `velden` it confirms that proposal ([Rows that start as a proposal](#rows-that-start-as-a-proposal)) |
+| `GET /api/backoffice/gegevens` | data manager or admin | [The executor's data](#the-executors-data) as it stands now: per table with `edit` in the UI spec what keeping it says (`beheer`: `feit`, `sleutels`, `toevoegen`, `grondslag`, and where given `alleen_lezen` and `afgeleid`), the table element (`tabel`) and the rows (`rijen`: `waarden`, `velden`, `stuk`, `op`, `eerder`, per looked-up column its record under `opgezocht`, and in a table of proposals `bevestigd` and `te_bevestigen`); `cel_namen` names the cells of those records. Without `edit` in the UI spec the route does not exist |
+| `POST /api/backoffice/gegevens/afgeleid` | data manager or admin | What the server would look up for the derived fields of a row: `{tabel, velden}` gives `afgeleid` and `cel_namen` ([Values from other records](#values-from-other-records)). Records nothing. Without `edit` in the UI spec the route does not exist |
 | `GET /api/backoffice/vervolg` | reader | Every grant and how far the acts after it are (see [After a grant](#after-a-grant)), and whom it is for: the login field (`aanvrager`) and, where the UI spec fills a field from the name of the login, that name as the application recorded it (`naam`, else null) |
-| `POST /api/backoffice/toezendingen` | decider | A copy of the executor's decision `besluit` to the cell it concerns |
+| `POST /api/backoffice/toezendingen` | handler | A copy of the executor's decision `besluit` to the cell it concerns |
 | `POST /api/backoffice/besluiten` | decider | A decision on a submission of the executor: `op`, `na`, `bevindingen` |
+| `POST /api/backoffice/indieningen` | handler | An application received on paper, entered on behalf of the applicant: `aanvrager`, `naam`, `ontvangen`, `velden` (see [An application on paper](#an-application-on-paper)). Without `paper_intake` in the UI spec the route does not exist |
 | `PUT /api/backoffice/klok` | admin | In test mode, set the date with `{ "datum": "YYYY-MM-DD" }` |
 | `POST /api/backoffice/concepttoelichting` | decider | A draft explanation of the executor's decision `besluit` in plain language, by Vlam (see [A draft explanation by Vlam](#a-draft-explanation-by-vlam)): `{ "concept", "model" }`. Records nothing. Without Vlam switched on, in test mode only, the route does not exist |
 | `POST /api/backoffice/testomgeving/leegmaken` | admin | In test mode, empty the test setup (see [Modes](#modes)); in stable mode the route does not exist |
@@ -270,14 +274,14 @@ Each layer has `elements`. An element has:
 |---|---|
 | `id`, `element` | names it; a letter and a table are called after it |
 | `builds_on` | the id of an element of another layer this one fills in. The server merges the two before anything else reads them: the fields and the outcomes by name (the keys of a field here go over the generic ones, a field of its own follows them), every other key this element does not give itself from the generic one (the pattern, the parts, the step). The generic element then drops out; one that nobody fills in stays as it is |
-| `role` | who sees it: a role that names whoever applies or objects (`aanvrager`, `belanghebbende`, `burger`, `indiener`) is the citizen's side, and so is the role of an element that fills in an element of such a role (`rol_generiek`), whatever the executor calls it; `beslisser` and `bestuursorgaan` are the decider's; any other role, such as one that examines an application, is for every employee, the reader included (`gedeeld/rollen.ts`) |
+| `role` | who sees it: a role that names whoever applies or objects (`aanvrager`, `belanghebbende`, `burger`, `indiener`) is the citizen's side, and so is the role of an element that fills in an element of such a role (`rol_generiek`), whatever the executor calls it; `beslisser` and `bestuursorgaan` are the decider's; `behandelaar` is for a handler and up; `gegevensbeheerder` keeps [the executor's data](#the-executors-data) with `edit`; any other role, such as one that advises on an application, is for every employee, the reader included (`gedeeld/rollen.ts`) |
 | `basis` | left to the register: the provisions the element rests on |
 | `fields` | the fields it shows, asks or fills, each by `name` (below) |
 | `adds` | parts it adds to the generic element, each with `part`, `place`, `fields` and `facts`. A part that names fields and facts is a table per field: its rows the list of records the submission holds there, each row with the records of those facts it comes from (below) |
 | `facts` | facts whose records the element shows: a table per fact, of the records that belong to the submission |
 | `outcomes` | left to the register: what follows from what the element records |
 | `letter`, `parts` | a letter ([messages to the citizen](#messages-to-the-citizen)) |
-| `table` | a table given in full: `rows` (`field`, `outcome` or `fact`), `columns` (each a `name` and a `label`), `provenance` (each a `fact` and the keys to `match` on), `label` and `help` |
+| `table` | a table given in full (a column may add `lookup`, see [Values from other records](#values-from-other-records)): `rows` (`field`, `outcome` or `fact`; beside `fact`, `submission: {<key of a row>: <field of the submission>}` keeps to the records whose key equals that field of the submission, such as those about the applicant, where record and submission name the value apart; a submission without the field shows none), `columns` (each a `name` and a `label`, and `link: true` where a web address in the column is a link; without it the address stays text, as a value may come from what an applicant typed. Set `link: true` only on a column none of whose sources is a submission, nor a fact a policy records with fields of one), `provenance` (each a `fact` and the keys to `match` on), `label` and `help` |
 
 A field has `name` and:
 
@@ -294,7 +298,144 @@ Every other key of an element or a field is left to the register, so a register 
 
 ## A table from the chronicle
 
-`GET /api/backoffice/tabellen/{id}` gives, beside a submission of the executor, every table of the UI spec: per row its values and where it comes from (`herkomst`): the record that holds it, and per fact of the table the last record of it that matches the row. A row matches a record on the keys of `match`, or without `match` on every key the row and the record share whose value is no list or record. A row that no record of a fact matches says so (`zonder_herkomst`). Of a record of another cell the table gives the cell, the fact, the record's id and the day, not what else the record holds. A table of a fact holds the records of that fact that belong to the submission: those that match a row of a list of records the submission holds on the keys they share, or else the submission itself; a fact that shares no key with the submission gives every record. The table keeps to the back office's one rule of visibility: rows and sources come only from records the executor has seen, those of its own chronicle and those of another cell that reached it. A record another cell made and never sent is in no table. `gedeeld/TabelUitKroniek.vue` shows a table with `nldd-table`, a column per key and a tag per record a row comes from; the application form shows a list of records the system filled as such a table, read-only and without sources. The tables come from `packages/regelhet/src/table.rs`.
+`GET /api/backoffice/tabellen/{id}` gives, beside a submission of the executor, every table of the UI spec but those of [the executor's data](#the-executors-data) (`edit`), which are about no one submission and stand in the panel Gegevens alone (`beheertabellen` of `GET /api/formulier` names them): per row its values and where it comes from (`herkomst`): the record that holds it, and per fact of the table the last record of it that matches the row. A row matches a record on the keys of `match`, or without `match` on every key the row and the record share whose value is no list or record. A row that no record of a fact matches says so (`zonder_herkomst`). Of a record of another cell the table gives the cell, the fact, the record's id and the day, not what else the record holds. A table of a fact holds the records of that fact that belong to the submission: those that match a row of a list of records the submission holds on the keys they share, or else the submission itself; a fact that shares no key with the submission gives every record. The table keeps to the back office's one rule of visibility: rows and sources come only from records the executor has seen, those of its own chronicle and those of another cell that reached it. A record another cell made and never sent is in no table. `gedeeld/TabelUitKroniek.vue` shows a table with `nldd-table`, a column per key and a tag per record a row comes from; the application form shows a list of records the system filled as such a table, read-only and without sources. The tables come from `packages/regelhet/src/table.rs`. On a screen no column of such a table gets narrower than its longest word: each track of the table has `min-content` as its minimum (`gedeeld/tabel.ts`, `kolomspoor`), and the table scrolls within itself. A `fit-content()` track would not do: its minimum is `auto`, which follows the `min-width: 0` of a cell of the design system, so in a table narrower than its columns every word broke letter by letter.
+
+A field of a record may hold a list of records itself, such as the lists of a result, each with a name and a count. With `each` under `rows` of a table of a fact, each item of that list is a row of its own: the item's keys are columns beside the record's, named in `columns` like any other, and the record's own values and where it comes from stand in the first row of its items only (`vervolg` on the rows after it; `nldd-table` has no row span). A record with an empty list is one row. The server refuses to start when `each` names a field that is no list of the fact in the law in force (`kern::tabellen_zonder_lijst`). Without `each` a cell lists the items one under the other, each key with the label the column gives it under its own `columns`, and a key without one by its value alone; never by its name in the law. A table never gets wider than its place: it scrolls within itself, a column is at least as wide as its longest word and at most 20rem wide unless it is the only one that spreads, and the column of where a row comes from keeps room for its cell, fact and day.
+
+```yaml
+- id: T1
+  table:
+    rows: {fact: 'register_x#3#uitslag_vastgesteld', each: lijsten}
+    columns:
+      - {name: orgaan, label: Orgaan}
+      - {name: aanduiding, label: Lijst}
+      - {name: aantal, label: Stemmen}
+- id: T2   # the same lists in one cell, an item per line
+  table:
+    rows: {fact: 'register_x#3#uitslag_vastgesteld'}
+    columns:
+      - {name: orgaan, label: Orgaan}
+      - {name: lijsten, label: Lijsten, columns: [{name: aanduiding, label: Lijst}, {name: aantal, label: Stemmen}]}
+```
+
+## The executor's data
+
+Some data the executor keeps itself, such as a register, a figure its policy works with, or the day something opens. An element of the role `gegevensbeheerder` with a `table` of the records of a fact may add `edit`, and the role `regelhet-gegevensbeheerder` then keeps that table in the panel Gegevens of the back office:
+
+```yaml
+- id: LEDEN
+  element: ledenregister
+  role: gegevensbeheerder
+  basis: {policy: [{article: '3'}]}
+  table:
+    rows: {fact: 'regeling_x#3#lid_ingeschreven'}
+    columns: [{name: lidnummer, label: Lidnummer}, {name: naam}]
+  edit: {latest_per: [lidnummer], add: true}
+```
+
+A row is the last record of the fact per value of the keys of `latest_per`, in the place where its keys first came in (`packages/regelhet/src/managed.rs`). To change a row the role records the fact anew with the same keys, and to add one (`add: true`) with keys of its own, through `POST /api/backoffice/vastleggingen` as any fact: with an idempotency key, `recorded_by`, and the checks of the fields. The record before stays in the executor's chronicle, which is only ever added to, so it holds the history of every row. `edit.fact` may be left out; given, it is the fact of the rows. `basis` says what the element rests on: an article of a regelwerk (`regulation`) under `law` or `policy`; one under `policy` without a regulation is of the regelwerk of the fact. The PoC refuses `edit` on an element of another role or without `table`, a table whose rows are no fact or another fact than `edit.fact`, `edit` without a key, and an unknown key in it (`ui_spec/gegevensbeheer.rs`). The server does not start when the executor does not record the fact, or a key is no field of it. A data manager records only such facts, and about no other record; a handler and a decider no longer do, so the work queue does not offer them. An admin may. The element stays a table as before. Without `edit` there is no panel, and the role reads and no more.
+
+### Values from other records
+
+A row of such a table is often a link between two things that other records say more about, such as a person a register names. Three keys bring that in without the role typing it:
+
+```yaml
+- id: KOPPELINGEN
+  role: gegevensbeheerder
+  table:
+    rows: {fact: 'regeling_x#4#koppeling_vastgelegd'}
+    columns:
+      - {name: lijst, label: Lijst}
+      - {name: lid, label: Lidnummer}
+      - {name: naam_register, label: Naam, lookup: {fact: 'register_x#2#lid_ingeschreven', match: {lidnummer: lid}, value: naam}}
+      - {name: stemmen, label: Stemmen, lookup: {fact: 'register_y#3#uitslag_vastgesteld', each: lijsten, match: {aanduiding: lijst, gebied: gebied}, value: aantal}}
+  edit:
+    latest_per: [lijst, gebied]
+    add: true
+    readonly: [lid]
+    derived:
+      naam: {fact: 'register_x#2#lid_ingeschreven', match: {lidnummer: lid}, value: naam}
+```
+
+| key | what it does |
+|---|---|
+| `lookup` on a column | The column is no field of the row: its value is `value` of the last record of `fact`, in the chronicle of the executor or of any other cell, that equals the row on `match` (`{<field of that record>: <field of the row>}`). With `each` the lookup goes through the items of that list of the record; a key of `match` or `value` the item lacks is the record's own. The last record is the one recorded on the latest day, and of one day the later one. Values are compared as recorded, so the number `1` is not the text `"1"`. Without a match the cell is empty. The column works in every table of the records of a fact (`rows.fact`), also beside a submission ([A table from the chronicle](#a-table-from-the-chronicle)), and is never an input |
+| `edit.readonly` | Fields a change of a row keeps. The form shows them read-only with the row's value; a new row gives them. The server refuses a record that differs on one from the row as it stands (`422`) |
+| `edit.derived` | Fields nobody types, each a lookup as above on the fields of the row. The server fills the value when it records the row, refuses a value sent along that differs, and refuses the row when no record matches or the record found holds no value (`422`, naming the fact and the fields it looked on) |
+
+Each looked-up cell names the record its value comes from, so a value stays traceable to the cell that recorded it: a row carries per such column `opgezocht.<column>` with `cel`, `wat` (the fact), `stuk` (the record's id) and `op` (the day it was recorded), in `GET /api/backoffice/gegevens` and in `GET /api/backoffice/tabellen/{id}`, both with the names of those cells under `cel_namen` (the second only for a table without `edit`). The screens put it under the value ("Uit <cel>, <feit>, <datum>", `gedeeld/OpgezochtCel.vue`) and link it to the record in the chronicle for an account that reads that chronicle; a record of an external party is named without a link. A lookup shows a value of another cell's record to every employee who sees the table, so name only what they may see. `POST /api/backoffice/gegevens/afgeleid` with `{tabel, velden}` gives a data manager, per derived field, the value and record the server would take now (`afgeleid.<field>`: `waarde`, `herkomst`; `null` without a match); the form asks it again whenever a field it is looked up on changes, and shows the result read-only.
+
+The PoC refuses a lookup without `fact`, `match` or `value`, an unknown key in it, a `lookup` in a table whose rows are no records of a fact or on a key of an item, and a `derived` that is also `readonly` or matched on a derived field (`ui_spec/opzoeken.rs`, `ui_spec/gegevensbeheer.rs`). The server does not start (`kern::opzoekingen_zonder_veld`) when the fact is one no article requires, `each` is no list of it, a key of `match` or `value` is no field of it (nor a declared column of its list), a field of `match` is no field of the row, or a field under `readonly` or `derived` is no field of the fact kept. The panel shows a search field above a table of eight rows or more, on the text of a row; the table scrolls within itself as a table from the chronicle does.
+
+### A value that links to its document
+
+A column may show its value as a link to the web address another field of the row holds, such as a name that leads to the document it comes from, without a column for the address:
+
+```yaml
+columns:
+  - {name: lijst, label: Lijst, link: {url: bron_url, title: bron_omschrijving}}
+```
+
+`url` and `title` are fields of the fact of the rows (`rows.fact`; with `confirm_from` the proposal) and need not be columns; `title` is optional and becomes the tooltip of the link. A row carries per such column `links.<column>` with `url` and `title`, in `GET /api/backoffice/gegevens` and in `GET /api/backoffice/tabellen/{id}`, and only for an `http(s)` address: without one the value is plain text. The screens open the link in a new tab (`rel="noopener noreferrer"`), in the grouped table also for a column of the group, and for a looked-up column too. A confirmed row keeps the address of the proposal it came from; a row kept without a proposal has none. `link: true` works as before: a web address the column itself holds is a link. The PoC refuses a `link` with an unknown key, without `url` or with an empty field, in a table whose rows are no records of a fact, or on a key of an item; the server does not start when `url` or `title` is no field of the fact of the rows.
+
+### Rows that start as a proposal
+
+A tool of the executor may record a proposal, such as a link it found between a number and a name with the document that shows it. `confirm_from` under `edit` makes the table show those proposals and gives the data manager one button per row that records the fact kept:
+
+```yaml
+- id: KOPPELINGEN
+  role: gegevensbeheerder
+  table:
+    rows: {fact: 'regeling_x#4#koppeling_voorgesteld'}   # the proposals
+    columns: [{name: lijst}, {name: gebied}, {name: lid}, {name: bron_omschrijving, label: Bron}]
+  edit:
+    confirm_from:
+      records: 'regeling_x#4#koppeling_vastgelegd'       # the fact kept
+      fields: {lid: lid, lijst: lijst, gebied: gebied, grond: bron_omschrijving}
+      document: {url: bron_url, label: bron_omschrijving}
+      label: Match
+      latest_per: [lijst, gebied]
+```
+
+| key | what it does |
+|---|---|
+| `records` | The fact the button records: the fact the element keeps (`beheer.feit`). `edit.fact` may repeat it. The table's `rows.fact` is the fact of the proposals |
+| `fields` | `{<field of the fact kept>: <field of the proposal>}`: the values the record takes from the proposal. A field the proposal does not hold stays out |
+| `document` | The fields of the proposal that hold the web address (`url`) and the description (`label`) of the document it rests on. The panel shows it as a link before the role confirms, and only an `http(s)` address is a link. To keep the address in the fact kept as well, name it under `fields` |
+| `label` | What the button says; "Bevestigen" without it |
+| `latest_per` | The key of the fact kept, as without `confirm_from` (it may stand under `edit` instead). A proposal is confirmed once a record of the fact kept holds its values on these keys; every key must be among `fields` |
+
+`POST /api/backoffice/vastleggingen` with `{cel, feit, bevestigt: <id of the proposal>}` confirms, for a data manager or an admin as for any fact kept. The request gives no `velden` and no `verwijst_naar` (`422`): the server takes the values from the proposal, fills the fields under `derived`, and records the fact about the proposal (`refers_to`), so the chronicle shows where the row comes from. It refuses (`422`) an id that is no proposal in the executor's chronicle, a proposal a later one with the same key replaced, one that gives no value for a key, and one that is confirmed already.
+
+A row of `GET /api/backoffice/gegevens` is then the last proposal per key (`stuk`, `op`), with `bevestigd: {stuk, op, door}` (the record that confirmed it, its day and the account that asked) or `null`, and while it is `null` `te_bevestigen: {velden, document: {url, label}}`: what confirming would record. A confirmed row shows what the fact kept holds now, under the columns of the proposal, and carries its fields under `velden`.
+
+Beside confirming, `add: true` adds a row without a proposal and `change: true` changes a confirmed row, both with the form as before, with `readonly` and `derived`; such a row comes after the proposals. Without them the server refuses a row given by hand (`422`). In a table without `confirm_from`, `change: false` takes "Wijzigen" off the rows. `lookup` on a column reads the fields a row shows.
+
+The PoC refuses a `confirm_from` whose `records` is no fact or the fact of the rows, that names another fact or key than `edit`, without `fields`, with a key that is not among `fields`, with a field that is also `derived`, with an empty name, or with an unknown key. The server does not start when the executor records neither fact, a name under `fields` or `document` is no field of its fact, or a record of the fact kept may not refer to another record: a fact without effects does so only in a regelwerk on schema v0.8.17 or later.
+
+### Rows per group
+
+Rows often belong together, such as the lists of one member. `group` under `table` of an element with `edit` shows them per group: the columns of the group once, on the left, and the rows of the group beside them.
+
+```yaml
+table:
+  rows: {fact: 'regeling_x#4#koppeling_voorgesteld'}
+  columns:
+    - {name: lid, label: Lidnummer}
+    - {name: naam_register, label: Naam, lookup: {fact: 'register_x#2#lid_ingeschreven', match: {lidnummer: lid}, value: naam}}
+    - {name: lijst, label: Lijst}
+    - {name: gebied, label: Gebied}
+  group: {by: [lid], columns: [lid, naam_register], first: {lid: 'L-1'}, page: 50}
+```
+
+| key | what it does |
+|---|---|
+| `by` | The fields of a row that make its group: rows equal on all of them stand together |
+| `columns` | The columns shown once per group; those of `by` without it. Each is a column of the table, and at least one column stays for the rows. A looked-up column takes its value from the first row of the group |
+| `first` | The group that comes first, as `{<field of by>: <value>}` |
+| `page` | How many groups show before "Toon meer"; 50 without it |
+
+The order is fixed: the `first` group, then the groups that hold a proposal to confirm, then the rest, each in the order the rows first came into the chronicle; within a group the proposals to confirm, then the rows kept. The server gives the rows as before (`tabel.groep` carries the keys); the panel groups them. The PoC refuses `group` on a table without `edit`, without `by`, with a name empty or twice, with a group column that is no column, with every column in the group, with a `first` on another field than `by`, with `page: 0`, or with an unknown key.
 
 ## What the server fills in an application
 
@@ -314,9 +455,68 @@ These fields are input fields of the application: Awb 4:2 asks that an applicati
 
 This holds for every submission a citizen makes, not only the case's own application: the server fills, per submission, the fields its form asks that the UI spec has the system fill. `GET /api/formulier` gives a citizen, per field the system fills, the value the server would record now (`waarde`), so the form shows what will be recorded for the fields it does not hide. For a hidden field the forms still say how the system fills it, so a screen that shows a recorded application can name the origin. When a rule cannot run, the form says why under `systeem_fout`, and the submission refuses with the reason.
 
+### A check under a field
+
+`check` on a field the citizen fills has a rule look at what the form holds while it is filled in, and puts what the rule says under the field, such as whether a number matches the name it belongs to. It warns; it never stops a submission, since the rule may be wrong and the decision is the authority's. `POST /api/formulier/systeem` runs the rule on the form as the system would fill it, the login field included, and gives per field its output under `controles` (`kern::controles`); a rule that cannot say yet gives `null`. The server refuses to start when a rule is not in the law in force (`ServiceError::Check`). The screens show the messages ([RegelHet Screens](/components/regelhet-frontend)).
+
+```yaml
+- name: lidnummer
+  check:
+    from: 'regeling_x#4#lidnummer_bekend'   # <regelwerk>#<article>#<output>
+    messages:                               # per value of the output; another value shows nothing
+      true: {tone: success, text: 'Lidnummer {lidnummer} is bekend.'}
+      false: {tone: warning, text: 'Dit lidnummer kennen we niet. U kunt de aanvraag toch indienen.'}
+    pending: 'We gaan het lidnummer na.'    # optional: while the output has no value
+```
+
+### The shape of a field
+
+`format` on a field the applicant types names the shape its value has: `email` or `iban`. The step that records a submission checks it, so the screen's route (`POST /api/indieningen`) and the route for paper (`POST /api/backoffice/indieningen`) both answer 422 for a value of another shape, with what is wrong. An IBAN has a country code the server knows, the length of that country, and check digits that fit the number (ISO 7064, mod 97); spaces and small letters are allowed, and the record holds the number without spaces, in capitals. An e-mail address is read strictly: one `@`, a name before it, and after it a domain of at least two labels that ends in letters. An empty field has no shape to check; whether it may stay empty is `required`'s to say.
+
+```yaml
+- {name: rekeningnummer, format: iban, required: true}
+- {name: contactadres, format: email}
+```
+
+The UI spec is refused with a `format` it does not know, or with one on a field the applicant does not type as one text: a field the system fills, a hidden one, a checkbox, or one asked in `parts`. The server does not start when no submission of the case asks the field as a text. A shape is a row in `ui_spec/vorm.rs` with the function that reads it, and in `gedeeld/vorm.ts` for the screens, so a new one such as a postcode is added in those two places.
+
+### One application at a time
+
+`single_open` on an element holds an applicant to one application under the case's own article at a time. While an earlier application of the same applicant waits for a decision, the server refuses a new one with 422 and names the one that stands in the way, by either route. An application waits when no decision was taken on it, or when its decision was revoked and a new one is to follow ([What answers a submission](#what-answers-a-submission)). RegelHet has no step by which an applicant withdraws an application, so nothing else ends the wait.
+
+```yaml
+- id: AANVRAAG
+  single_open:
+    per: [tijdvak]          # the same applicant and the same value in each of these fields
+    after_decision: refuse       # allow (the default): a decided application stands in nobody's way
+    message: 'U hebt voor {tijdvak} al een aanvraag gedaan.'
+```
+
+`per` names the fields of the application that tell one period from another; a number and the same number as text are the same value. Without `per`, or with `single_open: true`, every application of the applicant counts. With `after_decision: refuse` an application that is decided on keeps standing in the way, whatever the decision was. `message` is what the portal says in the place of the form, with `{field}` for a value of the application that stands in the way. The check runs in the step that records the application, on the chronicles that step runs on and after the system has filled its fields, so a period the system fills counts, and two requests at once do not both get through.
+
+The UI spec is refused with an unknown key under `single_open`, an empty `per`, or two elements that say it differently. The server does not start when `per` names a field the application does not hold.
+
+## An application on paper
+
+An application that comes in on paper reaches the process through an employee. With `paper_intake` on an element of the UI spec, a handler (`regelhet-behandelaar` or up) enters it on behalf of the applicant with `POST /api/backoffice/indieningen`: `aanvrager`, the number the login identifies an applicant by (the subject claim, such as a BSN, or the KvK number for a business), checked as the test login checks it; `naam`, the name where the form fills one from the login; `ontvangen`, the day the application was received; and `velden`, what the applicant filled in, the same fields as on the screen. The server takes it as it takes the citizen's own application, with the same refusals of a field the system fills and the same system values, and runs the step on the day of receipt instead of today, so the date of the application is that day: a letter counts on the day it was received. That day may not lie after today by the clock of the case, and since a chronicle does not go back in time, it may not lie before the executor's last record either. No means of login is known, so a field filled with `login_method` stays empty. With `paper_intake: {field: <field>, value: <value>}` that field of the application holds the value, such as `{field: kanaal, value: papier}`, instead of what the system fills in it otherwise, and a request that sends it is refused. With `typed: [<field>, ...]` beside those two, such as `{field: kanaal, value: papier, typed: [zetel, jaar_oprichting]}`, the employee may type those fields over from the paper form: fields the system fills otherwise, such as one it derives from a register (`fill: {by: system, from: ...}`), which a paper form holds as the applicant wrote it. Only those may stand among `velden` beside what the applicant fills; what the employee gives for one goes in the application instead of the system's value, and the sources of the other fields read it so. One left out or empty the system fills as on the screen. The UI spec is refused when `typed` names a field the system does not fill, the channel's field, or the field the login fills with who applies. The store keeps the employee's account in `recorded_by` and `beheerpaneel` in `recorded_via`, as for what an admin enters for an external party, so the chronicle says who entered it. Without the key the route does not exist.
+
 ## What the system fills in a decision
 
 A decision asks the authority its findings. Some of them do not differ per application: the provision a decision is taken under, on whose behalf a mandated employee signs, the way it is made known. The UI spec may have the system fill such a finding, with a fixed value or the day (`fill: {by: system, value: ...}` or `{by: system, submission: date}`), as it fills a field of an application. The forms give them per decision under `systeem`, with the value the server would record today, and those the UI spec hides under `verborgen`; the back office does not ask them and lists the shown ones under the form. The server fills them in the step of the decision and of its preview (`kern::besluit_systeemvelden`), and refuses a request that names one. A finding that depends on the application stays the decider's. Only the executor's own decisions get them: what an external party decides, it decides itself.
+
+### A finding asked on a condition
+
+The form of a decision asks the findings of the deciding article itself, and the preview adds a finding the engine misses on a term a policy leaves to the authority. A finding the decision can do without is asked by neither: an open term with a default on an article the decision reads, such as whether a proof of identity was seen, which counts only for an application on paper. The engine misses nothing, so the term would stay on its default. `ask_when` on a field of the UI spec has the form ask it while a field of the submission decided on holds a value:
+
+```yaml
+- name: identiteit_gezien
+  label: Identiteitsbewijs ingezien
+  ask_when: {field: kanaal, equals: papier}   # a field of the application decided on
+```
+
+The forms give the condition per finding under `vraag_als`, and the form of each decision that can take the finding gives its field under `op_voorwaarde`, with the condition as `als`. The decision can take it when the term is judged per case, nothing fills it, the executor answers it, and it stands on an article the decision reaches: the deciding article, a hook at its stages, an article one of them reads an output of, or a policy that fills a term of one of them. The server takes it in `bevindingen` of the preview and of the decision as any finding; the preview counts it as asked by the form, so it reaches a term of a policy as given too. While the condition does not hold, the screen neither asks nor sends it.
+
+It is a key of its own beside `visible_when`. That one narrows a question of a form on what the same form holds, and is refused on a field the system fills; this one adds a question to a decision on what another record holds, the submission, whose channel the system often fills. One field carrying both is refused, as is `ask_when` on a finding the system fills or the UI spec hides, and a condition on a finding asked on a condition itself. Whether the submission has the field and the decision takes the finding, only the law says, so the server refuses to start, and `check` fails, on a condition on a field that no submission the executor decides on holds, on a finding no decision on such a submission takes, and on one the form asks already.
 
 A field of an application that the system fills from a source (`from`) reads the application as the system fills it, the outcomes of the other sources included: a source that needs another's outcome, such as an amount over a designation the system took from a register, runs once that one has run. A field the applicant leaves empty and the law lets be absent reaches the sources as `null`.
 
@@ -416,8 +616,8 @@ Which steps of the parking card are a person's and which the system's:
 | Making a decision known to the citizen | no step | the decision is in the dossier as soon as it is recorded |
 | Ordering the card | the system (article 7) | nothing to judge or observe |
 | Receipt of the printed card | a person of the post room | an observation |
-| Handing out the card | a decider | done by hand |
-| Copy of an own decision to another cell (`toezendingen`) | a decider | kept by hand: which decision goes where is not settled in the case |
+| Handing out the card | a handler | done by hand |
+| Copy of an own decision to another cell (`toezendingen`) | a handler | kept by hand: which decision goes where is not settled in the case |
 
 ## A draft explanation by Vlam
 
@@ -472,7 +672,7 @@ The case file offers the report beside a card whose state allows no act any more
 
 ## The post room
 
-To record the receipt, an employee of the post room needs `regelhet-beslisser`, the role that also takes decisions: no step of the ladder records facts without deciding. The record says the post room established it, and `recorded_by` names the account. A role per department in Keycloak, so that only the post room records a receipt and decides nothing, is an open point.
+To record the receipt, an employee of the post room needs `regelhet-behandelaar`, which records facts and decides nothing. The record says the post room established it, and `recorded_by` names the account. A role per department in Keycloak, so that only the post room records a receipt, is an open point: any handler can record it.
 
 ## Running it locally
 

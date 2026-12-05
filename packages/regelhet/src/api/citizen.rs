@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::access::{self, Citizen, Level, Principal};
 use crate::login::Host;
-use crate::service::{Dossier, ServiceError, Step, Submit};
+use crate::service::{Dossier, Service, ServiceError, Step, Submit};
 use crate::store::Channel;
 use crate::visibility;
 
@@ -32,6 +32,7 @@ pub(crate) async fn forms_for(state: &AppState, principal: &Principal) -> Citize
     with_login_field_by_system(&mut forms, state.service.login_field());
     let visible = visible_records(state, principal).await?;
     only_visible_records(&mut forms, &visible);
+    with_managed_facts(&mut forms, &state.service);
     if let Ok(citizen) = principal.citizen(&state.subject_claim) {
         // What the form of the case's application starts with, per field the
         // UI spec prefills: the applicant may change it (`voorgevuld`). The
@@ -188,6 +189,28 @@ fn without_login_offer(forms: &mut Value) {
 /// [`without_login_offer`] drops; without this, a screen would ask the
 /// applicant for the number the login already carries, and the submission
 /// would refuse it.
+/// Mark each fact the executor records (`eigen.handelingen` of `forms`) that
+/// is of the executor's data the role `gegevensbeheerder` keeps
+/// (`gegevensbeheer: true`): the panel Gegevens records it, and no handler
+/// ([`super::backoffice::may_record`]).
+fn with_managed_facts(forms: &mut Value, service: &Service) {
+    let Some(acts) = forms
+        .get_mut("eigen")
+        .and_then(|e| e.get_mut("handelingen"))
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    for act in acts {
+        let managed = act["feit"]
+            .as_str()
+            .is_some_and(|f| service.is_managed_fact(f));
+        if let (true, Some(act)) = (managed, act.as_object_mut()) {
+            act.insert("gegevensbeheer".into(), Value::Bool(true));
+        }
+    }
+}
+
 fn with_login_field_by_system(forms: &mut Value, field: &str) {
     let Some(submissions) = forms.get_mut("indieningen").and_then(Value::as_object_mut) else {
         return;
@@ -371,16 +394,7 @@ pub(crate) async fn submit_for(
         .as_deref()
         .is_none_or(|a| a == state.service.application_article());
     // A field the system fills is the system's in every kind of submission.
-    if let Some(system) = state
-        .service
-        .system_fields()
-        .find(|f| s.fields.contains_key(*f))
-    {
-        return Err(ApiError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            format!("'{system}' is filled by the system, not from the request"),
-        ));
-    }
+    no_system_fields(state, &s.fields)?;
     if let Some(id) = &s.refers_to
         && !state.service.dossier(citizen.subject()).await?.holds(id)
     {
@@ -401,6 +415,25 @@ pub(crate) async fn submit_for(
     // where its form asks it, comes from who submits.
     s.submitter = Some(submitter(state, principal, &citizen));
     perform(state, headers, Step::Submit(s), &principal.actor()).await
+}
+
+/// Refuse `fields` of a submission that name a field the system fills: the
+/// login field, and what the UI spec has the system fill.
+pub(super) fn no_system_fields(
+    state: &AppState,
+    fields: &Map<String, Value>,
+) -> Result<(), ApiError> {
+    match state
+        .service
+        .system_fields()
+        .find(|f| fields.contains_key(*f))
+    {
+        Some(system) => Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("'{system}' is filled by the system, not from the request"),
+        )),
+        None => Ok(()),
+    }
 }
 
 /// What the server knows of the citizen `principal` who submits an

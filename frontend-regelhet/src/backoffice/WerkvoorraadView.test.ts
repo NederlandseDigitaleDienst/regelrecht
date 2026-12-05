@@ -7,7 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { EigenVerzoek, Kroniek } from './api';
 import { menuactie } from '../gedeeld/schil';
-import type { Gram, Ik, Vervolgstand, Vormen } from '../gedeeld/types';
+import type { Casus, Gram, Ik, Notitie, Vervolgstand, Vormen } from '../gedeeld/types';
+import PapierenAanvraag from './PapierenAanvraag.vue';
 import WerkvoorraadView from './WerkvoorraadView.vue';
 import { AANVRAAG, maakCasus } from '../testondersteuning/casus';
 
@@ -34,6 +35,8 @@ const vormen: Vormen = {
       { feit: 'wet#9#betaling_ontvangen', velden: [{ naam: 'bedrag', type: 'amount' }] },
       { feit: 'beleid#5#vergunning_gedrukt', velden: [{ naam: 'datum_druk', type: 'date' }], systeem: { datum_druk: { soort: 'datum', waarde: '2026-10-13' } } },
       { feit: 'beleid#5#vergunning_verzonden', velden: [{ naam: 'datum_verzending', type: 'date' }] },
+      // The executor's data, which the panel Gegevens keeps.
+      { feit: 'register#2#lid_ingeschreven', velden: [{ naam: 'lidnummer', type: 'string' }], gegevensbeheer: true },
     ],
   },
   andere_cellen: [
@@ -83,6 +86,7 @@ vi.mock('./api', () => ({
     verzoeken: async () => ({ verzoeken: verzoeken.value }),
     kroniek: async (cel: string) => ({ cel, cel_naam: cel, kop: 1, grammen: cel === 'gemeente' ? kroniek.value : [], stand }),
     werkvoorraad: async () => ({ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', open: werk.value }),
+    notities: async () => notities.value,
   },
 }));
 
@@ -97,15 +101,17 @@ const kroniek: { value: Gram[] } = { value: [aanvraag] };
 const werk: { value: { stuk: Gram; na?: string }[] } = { value: [{ stuk: aanvraag }] };
 /** The requests the executor's policy made. */
 const verzoeken: { value: EigenVerzoek[] } = { value: [] };
+/** The notes beside the executor's records. */
+const notities: { value: Notitie[] } = { value: [] };
 
-async function toon(cellen: Ik['cellen'], lijst?: string, open?: string) {
+async function toon(cellen: Ik['cellen'], lijst?: string, open?: string, query: Record<string, string> = {}) {
   ik.value = { ...ik.value, cellen };
   const router = createRouter({ history: createMemoryHistory(), routes: [
       { path: '/backoffice/behandelen/:cel/:id', name: 'behandelen', component: { render: () => null } },
       { path: '/:p(.*)*', component: { render: () => null } },
     ],
   });
-  await router.push({ path: open ? `/backoffice/behandelen/gemeente/${open}` : '/backoffice', query: lijst ? { lijst } : {} });
+  await router.push({ path: open ? `/backoffice/behandelen/gemeente/${open}` : '/backoffice', query: { ...(lijst ? { lijst } : {}), ...query } });
   const w = mount(WerkvoorraadView, {
     props: open ? { cel: 'gemeente', id: open } : {},
     global: { plugins: [router], stubs: { teleport: true, BehandelenPaneel: true } },
@@ -142,7 +148,7 @@ describe('the work queue', () => {
     ];
     kroniek.value = [...besloten('t', '2026-10-01'), ...besloten('w', '2026-10-05'), aanvraag];
     try {
-      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }], 'alle');
+      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }], 'alle');
       expect(lijsten(w)).toContain('Alle aanvragen 3');
       // Te doen holds only what waits: decided submissions are found here.
       expect(lijsten(w)).toContain('Te doen 2');
@@ -165,11 +171,147 @@ describe('the work queue', () => {
     vormen.indieningen['wet#1'] = { soort: 'AANVRAAG', basis: 'wet#1', besluit: 'wet#1', cel: 'gemeente', velden: [], systeem: { naam_aanvrager: { soort: 'inloggen', inlog: 'naam' } } };
     werk.value = [{ stuk: { ...aanvraag, fields: { naam_aanvrager: 'P. Voorbeeld' } } }];
     try {
-      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }]);
+      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }]);
       expect(rijenVan(w).map((r) => r.find('nldd-text-cell').attributes('text'))).toContain('Vergunning · P. Voorbeeld');
     } finally {
       delete vormen.indieningen['wet#1'];
       werk.value = [{ stuk: aanvraag }];
+    }
+  });
+
+  it('offers a search and a filter on the applicant and the status where the UI spec asks, kept in the address', async () => {
+    const recht = [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }];
+    vormen.indieningen['wet#1'] = { soort: 'AANVRAAG', basis: 'wet#1', besluit: 'wet#1', cel: 'gemeente', velden: [], systeem: { naam_aanvrager: { soort: 'inloggen', inlog: 'naam' } } };
+    const noord = { ...aanvraag, id: 'n', fields: { naam_aanvrager: 'Vereniging Noord' } };
+    const zuid = { ...aanvraag, id: 'z', recorded_on: '2026-10-14', fields: { naam_aanvrager: 'Stichting Zuid' } };
+    werk.value = [{ stuk: noord }, { stuk: zuid }];
+    kroniek.value = [noord, zuid];
+    const teksten = (w: Scherm, lijst = 'Te doen') => rijenVan(w, lijst).map((r) => r.find('nldd-text-cell').attributes('text'));
+    try {
+      // Without the key the list has no search, and the address filters nothing.
+      const zonder = await toon(recht, 'te-doen', undefined, { zoek: 'zuid' });
+      expect(zonder.find('nldd-search-field').exists()).toBe(false);
+      expect(teksten(zonder)).toHaveLength(3);
+      vormen.werkvoorraad_zoeken = true;
+      const w = await toon(recht, 'te-doen', undefined, { zoek: 'zuid' });
+      expect(w.find('nldd-search-field').attributes('value')).toBe('zuid');
+      expect(teksten(w)).toEqual(['Vergunning · Stichting Zuid']);
+      expect(w.text()).toContain('1 van 3');
+      // The sidebar still counts the whole list.
+      expect(lijsten(w)).toContain('Te doen 3');
+      // The applicants and the statuses of the list are the options.
+      const opties = (label: string) => w.findAll(`nldd-dropdown[accessible-label="${label}"] option`).map((o) => o.text());
+      expect(opties('Aanvrager')).toEqual(['Alle aanvragers', 'A. de Vries', 'Stichting Zuid', 'Vereniging Noord']);
+      expect(opties('Status')).toEqual(['Elke status', 'Wacht op besluit', 'Na toekenning']);
+      // The filters sit behind one button beside the title, which counts those that are on.
+      expect(w.find('#lijst-titel nldd-button[slot="end"] nldd-popover[slot="popup"] nldd-dropdown[accessible-label="Status"]').exists()).toBe(true);
+      expect(w.find('#lijst-titel nldd-button[slot="end"]').attributes('text')).toBe('Filter');
+      const metAanvrager = await toon(recht, 'te-doen', undefined, { aanvrager: 'Stichting Zuid' });
+      expect(metAanvrager.find('#lijst-titel nldd-button[slot="end"]').attributes('text')).toBe('Filter (1)');
+      expect(metAanvrager.findAll('nldd-tag').map((t) => t.attributes('text'))).toContain('Stichting Zuid');
+      // Typing changes the address in place.
+      w.find('nldd-search-field').element.dispatchEvent(new CustomEvent('input', { detail: { value: 'noord' } }));
+      await flushPromises();
+      expect(w.router.currentRoute.value.query).toEqual({ lijst: 'te-doen', zoek: 'noord' });
+      expect(teksten(w)).toEqual(['Vergunning · Vereniging Noord']);
+      // Opening a row keeps the filter, and so does the way back to the list.
+      await rijenVan(w)[0]?.trigger('click');
+      await flushPromises();
+      expect(w.router.currentRoute.value.path).toBe('/backoffice/behandelen/gemeente/n');
+      expect(w.router.currentRoute.value.query).toEqual({ lijst: 'te-doen', zoek: 'noord' });
+      // A status filter that nothing passes says so, with a way out.
+      const leeg = await toon(recht, 'alle', undefined, { status: 'besloten' });
+      expect(teksten(leeg, 'Alle aanvragen')).toEqual([]);
+      expect(leeg.findAll('nldd-inline-dialog').map((d) => d.attributes('text'))).toContain('Geen aanvraag gevonden');
+      await leeg.find('nldd-button[text="Filter wissen"]').trigger('click');
+      await flushPromises();
+      expect(leeg.router.currentRoute.value.query).toEqual({ lijst: 'alle' });
+      expect(teksten(leeg, 'Alle aanvragen')).toHaveLength(2);
+    } finally {
+      delete vormen.werkvoorraad_zoeken;
+      delete vormen.indieningen['wet#1'];
+      werk.value = [{ stuk: aanvraag }];
+      kroniek.value = [aanvraag];
+    }
+  });
+
+  it('gives a decider a list Te beslissen of what was put before them, marking the sample there alone', async () => {
+    const recht = { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true };
+    const b = { ...aanvraag, id: 'b2', recorded_on: '2026-10-14' };
+    const c = { ...aanvraag, id: 'c2', recorded_on: '2026-10-15' };
+    werk.value = [{ stuk: aanvraag }, { stuk: b }, { stuk: c }];
+    kroniek.value = [aanvraag, b, c];
+    const notitie = (nummer: number, over: string, soort: string, tekst = ''): Notitie => ({
+      nummer, over, soort, tekst, auteur: 'A. Behandelaar', eigen: false, geschreven: '2026-10-16T09:00:00Z', dag: '2026-10-16',
+    });
+    notities.value = [notitie(1, 'b2', 'voorgelegd'), notitie(2, 'c2', 'voorgelegd'), notitie(3, 'c2', 'teruggestuurd', 'Motivering ontbreekt.')];
+    const teksten = (w: Scherm, lijst: string) => rijenVan(w, lijst).map((r) => r.find('nldd-text-cell').attributes('supporting-text'));
+    try {
+      // Without the key there is no such list, and every submission is to do.
+      const zonder = await toon([{ ...recht, beslissen: true }]);
+      expect(lijsten(zonder)).toEqual(['Te doen 4', 'Na toekenning 1', 'Alle aanvragen 3']);
+      vormen.beslislijst = { steekproef: 100 };
+      const w = await toon([{ ...recht, beslissen: true }], 'te-beslissen');
+      expect(lijsten(w)).toEqual(['Te doen 3', 'Te beslissen 1', 'Na toekenning 1', 'Alle aanvragen 3']);
+      expect(teksten(w, 'Te beslissen')).toEqual(['Ontvangen 14 oktober 2026 · Voorgelegd 16 oktober 2026']);
+      expect(rijenVan(w, 'Te beslissen')[0]?.find('nldd-badge').attributes('text')).toBe('In steekproef');
+      // A row of Te beslissen opens the submission; where the decision is one screen (`decision_flow: direct`), that screen at once.
+      await rijenVan(w, 'Te beslissen')[0]!.trigger('click');
+      await flushPromises();
+      expect(w.router.currentRoute.value.hash).toBe('');
+      (vormen as { besluit_direct?: boolean }).besluit_direct = true;
+      const direct = await toon([{ ...recht, beslissen: true }], 'te-beslissen');
+      await rijenVan(direct, 'Te beslissen')[0]!.trigger('click');
+      await flushPromises();
+      expect(direct.router.currentRoute.value.params.id).toBe('b2');
+      expect(direct.router.currentRoute.value.hash).toBe('#besluiten');
+      delete (vormen as { besluit_direct?: boolean }).besluit_direct;
+      // What was sent back is to do again, with the reason.
+      const doen = await toon([{ ...recht, beslissen: true }], 'te-doen');
+      const terug = rijenVan(doen, 'Te doen').find((r) => r.find('nldd-badge').exists());
+      expect(terug?.find('nldd-badge').attributes('text')).toBe('Terug van de beslisser');
+      expect(terug?.find('nldd-text-cell').attributes('supporting-text')).toContain('Teruggestuurd 16 oktober 2026: Motivering ontbreekt.');
+      // Nobody sees the sample outside Te beslissen.
+      const alle = await toon([{ ...recht, beslissen: true }], 'alle');
+      expect(rijenVan(alle, 'Alle aanvragen').map((r) => r.find('nldd-badge').exists())).toEqual([false, false, false]);
+      // A reader has no list Te beslissen, not even by its address.
+      const lezer = await toon([{ ...recht, behandelen: false, beslissen: false }], 'te-beslissen');
+      expect(lijsten(lezer)).toEqual(['Te doen 3', 'Na toekenning 1', 'Alle aanvragen 3']);
+      expect(lezer.find('nldd-list[accessible-label="Te beslissen"]').exists()).toBe(false);
+    } finally {
+      delete vormen.beslislijst;
+      notities.value = [];
+      werk.value = [{ stuk: aanvraag }];
+      kroniek.value = [aanvraag];
+    }
+  });
+
+  it('lets a handler enter an application on paper where the UI spec has it, and opens it in Te doen', async () => {
+    const recht = { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: false };
+    const KNOP = 'Aanvraag op papier invoeren';
+    try {
+      // Without the key there is no such button.
+      expect(knoppen(await toon([recht]))).not.toContain(KNOP);
+      vormen.papieren_invoer = { kanaal: { veld: 'kanaal', waarde: 'papier' } };
+      // A reader enters nothing.
+      expect(knoppen(await toon([{ ...recht, behandelen: false }]))).not.toContain(KNOP);
+      const w = await toon([recht]);
+      const sheet = w.findComponent(PapierenAanvraag);
+      expect(sheet.props('open')).toBe(false);
+      await w.find(`nldd-button[text="${KNOP}"]`).trigger('click');
+      expect(sheet.props('open')).toBe(true);
+      const nieuw: Gram = { ...aanvraag, id: 'p', recorded_on: '2026-10-12' };
+      kroniek.value = [aanvraag, nieuw];
+      werk.value = [{ stuk: aanvraag }, { stuk: nieuw }];
+      sheet.vm.$emit('ingevoerd', nieuw);
+      await flushPromises();
+      expect(sheet.props('open')).toBe(false);
+      expect(w.router.currentRoute.value.params).toEqual({ cel: 'gemeente', id: 'p' });
+      expect(w.router.currentRoute.value.query).toEqual({ lijst: 'te-doen' });
+    } finally {
+      delete vormen.papieren_invoer;
+      werk.value = [{ stuk: aanvraag }];
+      kroniek.value = [aanvraag];
     }
   });
 
@@ -186,7 +328,7 @@ describe('the work queue', () => {
     kroniek.value = [aanvraag, ontvangst];
     werk.value = [{ stuk: aanvraag, na: 'r' }];
     try {
-      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }]);
+      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }]);
       const rij = w.find('nldd-list[accessible-label="Te doen"] nldd-list-item:has(nldd-badge)');
       expect(rij.find('nldd-badge').attributes('text')).toBe('Opnieuw beslissen');
       expect(rij.find('nldd-text-cell').attributes('supporting-text')).toContain('Opnieuw beslissen na afschrift van de uitspraak');
@@ -198,13 +340,13 @@ describe('the work queue', () => {
   });
 
   it('lets a decider of the cell open a submission to decide on it', async () => {
-    const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }]);
+    const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }]);
     expect(teOpenen(w)).toBe(1);
     expect(vastleggen(w)).not.toContain('Uitgebracht advies');
   });
 
   it('opens nothing for an address that names no submission of the cell, and asks for a choice', async () => {
-    const recht = [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }];
+    const recht = [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }];
     const open = await toon(recht, 'alle', 'a');
     expect(open.findComponent({ name: 'BehandelenPaneel' }).props('id')).toBe('a');
     // Such as an address from before the test store was emptied.
@@ -215,17 +357,33 @@ describe('the work queue', () => {
   });
 
   it('lets a reader open a submission to read it, and says a decider decides', async () => {
-    const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: false }]);
+    const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: false, beslissen: false }]);
     expect(teOpenen(w)).toBe(1);
     expect(w.text()).toContain('Een beslisser neemt het besluit');
   });
 
+  it('lets a handler handle the submissions and says a decider decides', async () => {
+    const recht = { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: false };
+    const w = await toon([recht]);
+    expect(teOpenen(w)).toBe(1);
+    expect(w.text()).toContain('Een beslisser neemt het besluit; u behandelt de aanvragen.');
+    // A handler records the facts the executor records on their own.
+    expect(vastleggen(w)).toEqual(['Ontvangen betaling']);
+    w.unmount();
+    // And opens the next act after a grant from its row.
+    const naToekenning = await toon([recht], 'na-toekenning');
+    const rij = naToekenning.find('nldd-list[accessible-label="Na toekenning"] nldd-list-item');
+    expect(rij.attributes('button')).toBeDefined();
+    expect(rij.find('nldd-text-cell').attributes('supporting-text')).toContain('Volgende stap: Vergunning verzenden');
+  });
+
   it('offers a decider the facts the executor records, a reader nothing, and nobody an external party\'s', async () => {
     const recht = { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true };
-    const w = await toon([{ ...recht, beslissen: true }]);
+    const w = await toon([{ ...recht, behandelen: true, beslissen: true }]);
     expect(menuactie.value?.tekst).toBe('Vastleggen');
     expect(vastleggen(w)).toEqual(['Ontvangen betaling']);
-    // The advisor's advice goes through the admin panel, not the work queue.
+    // The advisor's advice goes through the admin panel, not the work queue,
+    // and the executor's data through the panel Gegevens.
     expect(vastleggen(w)).not.toContain('Uitgebracht advies');
     // Choosing it opens the sheet of that fact.
     menuactie.value?.opties[0]?.kies();
@@ -233,7 +391,7 @@ describe('the work queue', () => {
     expect(w.findComponent({ name: 'FeitVastleggen' }).props('keuze')?.handeling.feit).toBe('wet#9#betaling_ontvangen');
     // The sheet has an address on the screen it opened over, so a link to it opens it there.
     expect(w.router.currentRoute.value.hash).toBe('#vastleggen/gemeente/betaling_ontvangen');
-    const opAanvraag = await toon([{ ...recht, beslissen: true }], 'te-doen', 'a');
+    const opAanvraag = await toon([{ ...recht, behandelen: true, beslissen: true }], 'te-doen', 'a');
     await opAanvraag.router.push({ path: '/backoffice/behandelen/gemeente/a', hash: '#vastleggen/gemeente/betaling_ontvangen' });
     await flushPromises();
     expect(opAanvraag.findComponent({ name: 'FeitVastleggen' }).props('keuze')?.handeling.feit).toBe('wet#9#betaling_ontvangen');
@@ -242,7 +400,7 @@ describe('the work queue', () => {
     await flushPromises();
     expect(opAanvraag.findComponent({ name: 'FeitVastleggen' }).props('keuze')).toBeNull();
     opAanvraag.unmount();
-    const lezer = await toon([{ ...recht, beslissen: false }]);
+    const lezer = await toon([{ ...recht, behandelen: false, beslissen: false }]);
     expect(menuactie.value).toBeNull();
     expect(knoppen(lezer)).toEqual([]);
     lezer.unmount();
@@ -251,10 +409,10 @@ describe('the work queue', () => {
 
   it('shows each grant that still waits and how far it is, and lets a decider open its next act', async () => {
     const recht = { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true };
-    const decider = await toon([{ ...recht, beslissen: true }]);
+    const decider = await toon([{ ...recht, behandelen: true, beslissen: true }]);
     const rijen = rijenVan(decider, 'Na toekenning');
     expect(rijen).toHaveLength(0);
-    const naToekenning = await toon([{ ...recht, beslissen: true }], 'na-toekenning');
+    const naToekenning = await toon([{ ...recht, behandelen: true, beslissen: true }], 'na-toekenning');
     expect(rijenVan(naToekenning, 'Na toekenning')).toHaveLength(1);
     rijen.push(...rijenVan(naToekenning, 'Na toekenning'));
     // The row opens the sheet of the next act.
@@ -267,7 +425,7 @@ describe('the work queue', () => {
     expect(vastleggen(decider)).not.toContain('Gedrukt vergunning');
     expect(vastleggen(decider)).not.toContain('Verzonden vergunning');
     // A reader sees how far it is, without the button.
-    const lezer = await toon([{ ...recht, beslissen: false }], 'na-toekenning');
+    const lezer = await toon([{ ...recht, behandelen: false, beslissen: false }], 'na-toekenning');
     const rij = lezer.find('nldd-list[accessible-label="Na toekenning"] nldd-list-item');
     expect(rij.find('nldd-text-cell').attributes('supporting-text')).toBe('Vergunning gedrukt op 14 oktober 2026');
     expect(rij.attributes('button')).toBeUndefined();
@@ -290,7 +448,7 @@ describe('the work queue', () => {
       naam: 'B. Jansen',
     });
     try {
-      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }], 'na-toekenning');
+      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }], 'na-toekenning');
       const rijen = rijenVan(w, 'Na toekenning');
       expect(rijen.map((r) => r.find('nldd-text-cell').attributes('supporting-text'))).toEqual([
         'Toegekend op 13 oktober 2026 · Volgende stap: Vergunning drukken',
@@ -307,7 +465,7 @@ describe('the work queue', () => {
   });
 
   it('puts what waits on a step here in Te doen, what waited longest first', async () => {
-    const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }]);
+    const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }]);
     // What the list holds is behind the button beside its title.
     const uitleg = w.find('#lijst-titel nldd-icon-button[slot="end"] nldd-popover[slot="popup"]');
     expect(uitleg.text()).toBe('Alles waarvan de volgende stap hier ligt, wat het langst wacht bovenaan.');
@@ -323,15 +481,15 @@ describe('the work queue', () => {
   it('moves a submission that waits on the answer to a request out of Te doen', async () => {
     verzoeken.value = [verzoek];
     try {
-      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }]);
+      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }]);
       expect(lijsten(w)).toEqual(['Te doen 1', 'Na toekenning 1', 'Wacht op anderen 1', 'Alle aanvragen 1']);
-      const wacht = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }], 'wacht');
+      const wacht = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }], 'wacht');
       const rij = rijenVan(wacht, 'Wacht op anderen');
       expect(rij).toHaveLength(1);
       expect(rij[0]?.find('nldd-text-cell').attributes('supporting-text')).toContain('Wacht op Adviseur Voorbeeld');
       // Once the answer is in, it is to do again.
       verzoeken.value = [{ ...verzoek, open: false }];
-      expect(lijsten(await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }]))).toEqual([
+      expect(lijsten(await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }]))).toEqual([
         'Te doen 2',
         'Na toekenning 1',
         'Alle aanvragen 1',
@@ -344,7 +502,7 @@ describe('the work queue', () => {
   it('opens the list of the open submission when the address names none', async () => {
     verzoeken.value = [verzoek];
     try {
-      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }], undefined, 'a');
+      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }], undefined, 'a');
       expect(rijenVan(w, 'Wacht op anderen')).toHaveLength(1);
     } finally {
       verzoeken.value = [];
@@ -352,7 +510,7 @@ describe('the work queue', () => {
   });
 
   it('closes the open submission when another list is chosen, and keeps it in its own', async () => {
-    const recht = [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }];
+    const recht = [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }];
     const kies = async (w: Scherm, lijst: string) => {
       const rij = w.findAll('nldd-list[accessible-label="Lijsten"] nldd-list-item').find((r) => r.find('nldd-text-cell').attributes('text') === lijst);
       expect(rij).toBeDefined();
@@ -372,7 +530,7 @@ describe('the work queue', () => {
     const bewaard = vervolg.splice(0);
     verzoeken.value = [verzoek];
     try {
-      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }]);
+      const w = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }]);
       const dialoog = w.find('nldd-inline-dialog');
       expect(dialoog.attributes('text')).toBe('U bent helemaal klaar');
       expect(dialoog.attributes('supporting-text')).toContain('Eén aanvraag wacht op een andere partij');
@@ -387,7 +545,7 @@ describe('the work queue', () => {
       expect(w.findAll('nldd-inline-dialog').map((d) => d.attributes('text'))).not.toContain('Kies een aanvraag');
       // Stacked, the lists show until one is opened.
       expect(w.find('[slot="main"]').attributes('empty')).toBe('true');
-      const open = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, beslissen: true }], 'te-doen');
+      const open = await toon([{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }], 'te-doen');
       expect(open.find('[slot="main"]').attributes('empty')).toBeUndefined();
       expect(w.findAll('nldd-text').map((t) => t.text())).not.toContain('Alles waarvan de volgende stap hier ligt, wat het langst wacht bovenaan.');
     } finally {

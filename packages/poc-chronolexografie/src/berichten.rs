@@ -150,6 +150,14 @@ struct Verzending {
     #[serde(default)]
     #[allow(dead_code)]
     velden: BTreeMap<String, serde_yaml_ng::Value>,
+    /// Whether the screen that takes a decision sends its message right
+    /// after it (`na_besluit: true`): only a message that is complete and
+    /// goes through the portal, on the name of the decider. Without it
+    /// sending is an act of its own, as before. The screen reads it; the
+    /// server builds no message and sends none.
+    #[serde(default)]
+    #[allow(dead_code)]
+    na_besluit: bool,
 }
 
 /// One template, bound to one record.

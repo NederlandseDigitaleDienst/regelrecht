@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tower_sessions::Session;
 
-use crate::access::{CITIZEN, Level};
+use crate::access::{CITIZEN, DATA_MANAGER, Level, ROLE_PREFIX};
 use crate::api::{ApiError, AppState};
 use crate::identity::{Identifier, Kind};
 
@@ -67,10 +67,14 @@ const TEST_CITIZEN_NAMES: [&str; 2] = ["Anna Voorbeeld", "Bram Proef"];
 // A citizen without a name would drop out of the list in silence.
 const _: () = assert!(TEST_CITIZEN_NAMES.len() == TEST_CITIZENS.len());
 
-/// The made-up names of the employees of the test login: the decider and the admin.
+/// The made-up names of the employees of the test login: the handler, the
+/// decider and the admin.
+const TEST_HANDLER_NAME: &str = "Bas Bedacht";
 const TEST_DECIDER_NAME: &str = "Carla Fictief";
-
 const TEST_ADMIN_NAME: &str = "Daan Verzonnen";
+/// The made-up name of the data manager of the test login, where the UI spec
+/// has data to keep.
+const TEST_DATA_MANAGER_NAME: &str = "Eva Gedicht";
 
 /// A test login: the account, its realm roles and its claims.
 #[derive(Debug, Deserialize)]
@@ -348,40 +352,67 @@ fn applicant_personas(state: &AppState) -> Vec<Value> {
     }
 }
 
-/// The employees of the test login, each with a made-up name: a decider of
-/// the executor, with that step of the ladder and nothing else, and an admin.
+/// The employees of the test login, each with a made-up name: a handler and
+/// a decider of the executor, each with their step of the ladder and nothing
+/// else, and an admin. Where the UI spec gives the role `gegevensbeheerder`
+/// data to keep (`edit`), also a data manager, with that role alone.
 ///
 /// On the server of an external party they are that party's own: its staff
 /// log in there, not the executor's, and `partij` says so, so the login
-/// screen words them as the party's.
+/// screen words them as the party's. There is no handler: the party's staff
+/// enter what it does from the decider up ([`crate::api`]), so a handler
+/// would have nothing to open.
 fn employee_personas(state: &AppState) -> Vec<Value> {
     let service = state.service();
     let party = service.party();
     let cell = service.own_cell();
     let cell_name = service.cell_name(cell);
-    let decider = Level::Decider;
-    vec![
-        json!({
+    let staff: &[(Level, &str)] = if party.is_some() {
+        &[(Level::Decider, TEST_DECIDER_NAME)]
+    } else {
+        &[
+            (Level::Handler, TEST_HANDLER_NAME),
+            (Level::Decider, TEST_DECIDER_NAME),
+        ]
+    };
+    let mut personas: Vec<Value> = staff
+        .iter()
+        .map(|&(level, name)| {
+            json!({
+                "soort": "medewerker",
+                "sub": format!("{}-{cell}", level.name()),
+                "rollen": [level.role()],
+                "niveau": level.name(),
+                "naam": name,
+                "cel": cell,
+                "cel_naam": cell_name,
+                "partij": party.is_some(),
+            })
+        })
+        .collect();
+    if party.is_none() && !service.managed_data().is_empty() {
+        personas.push(json!({
             "soort": "medewerker",
-            "sub": format!("{}-{cell}", decider.name()),
-            "rollen": [decider.role()],
-            "niveau": decider.name(),
-            "naam": TEST_DECIDER_NAME,
+            "sub": format!("gegevensbeheerder-{cell}"),
+            "rollen": [DATA_MANAGER],
+            "niveau": DATA_MANAGER.strip_prefix(ROLE_PREFIX).unwrap_or(DATA_MANAGER),
+            "naam": TEST_DATA_MANAGER_NAME,
             "cel": cell,
             "cel_naam": cell_name,
-            "partij": party.is_some(),
-        }),
-        json!({
-            "soort": "beheerder",
-            "sub": "beheerder",
-            "rollen": [Level::Admin.role()],
-            "niveau": Level::Admin.name(),
-            "naam": TEST_ADMIN_NAME,
-            "cel": party,
-            "cel_naam": party.map(|p| service.cell_name(p)),
-            "partij": party.is_some(),
-        }),
-    ]
+            "partij": false,
+        }));
+    }
+    personas.push(json!({
+        "soort": "beheerder",
+        "sub": "beheerder",
+        "rollen": [Level::Admin.role()],
+        "niveau": Level::Admin.name(),
+        "naam": TEST_ADMIN_NAME,
+        "cel": party,
+        "cel_naam": party.map(|p| service.cell_name(p)),
+        "partij": party.is_some(),
+    }));
+    personas
 }
 
 #[cfg(test)]

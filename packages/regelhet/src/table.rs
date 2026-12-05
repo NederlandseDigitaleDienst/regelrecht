@@ -25,11 +25,26 @@
 //! chronicle, and those of another cell that reached it. A record another
 //! cell made and never sent stays out of every row and every source, also
 //! when its fact is the table's.
+//!
+//! A table of a fact with `each` makes a row per item of the list of records
+//! that field of a record holds: the item's keys are columns beside those of
+//! the record, and the record's own values, with where it comes from, stand
+//! in the first row of its items only; the rows after it continue it
+//! (`vervolg`). A record whose list is empty is one row.
+//!
+//! A column with `lookup` ([`TableLookup`]) takes its value from another
+//! record: the last record of the fact it names, in any cell's chronicle,
+//! that equals the row on the fields of `match`; with `each`, an item of that
+//! list of the record does, and a field the item lacks is the record's own.
+//! Per such cell the row says which record gave the value (`opgezocht`): the
+//! cell, the fact, the record and the day. A row nothing matches leaves the
+//! cell empty and names no record. Values are compared as they are recorded:
+//! the number `1` is not the text `"1"`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use regelrecht_cel::chronicle::{EXECUTOGRAM, Gram};
-use regelrecht_poc_chronolexografie::ui_spec::Tabel;
+use regelrecht_poc_chronolexografie::ui_spec::{Tabel, TableLookup};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -51,6 +66,37 @@ pub struct Source {
     pub on: String,
 }
 
+/// Where the value of a column links to (`link: {url, title}` on the
+/// column): the web address a field of the row holds, and what it leads to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Link {
+    pub url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+/// Per column of `table` whose value links to an address in another field
+/// (`link.url`), that address as the row with `fields` holds it, with what
+/// `link.title` says of it. Only an `http(s)` address: anything else a
+/// field holds is no link on a screen, so the column stays text there.
+pub fn links(table: &Tabel, fields: &Map<String, Value>) -> BTreeMap<String, Link> {
+    let text = |field: &str| match fields.get(field) {
+        Some(Value::String(s)) if !s.trim().is_empty() => Some(s.trim().to_string()),
+        _ => None,
+    };
+    table
+        .kolommen
+        .iter()
+        .filter_map(|k| {
+            let to = k.link.to()?;
+            let url =
+                text(&to.url).filter(|u| u.starts_with("https://") || u.starts_with("http://"))?;
+            let title = to.title.as_deref().and_then(text);
+            Some((k.name.clone(), Link { url, title }))
+        })
+        .collect()
+}
+
 /// One row of a table, with where it comes from.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Row {
@@ -63,6 +109,18 @@ pub struct Row {
     /// The facts of `provenance` no record of which matched the row.
     #[serde(rename = "zonder_herkomst", skip_serializing_if = "Vec::is_empty")]
     pub unmatched: Vec<String>,
+    /// Per column with `lookup` that found a record: the record its value
+    /// comes from.
+    #[serde(rename = "opgezocht", skip_serializing_if = "BTreeMap::is_empty")]
+    pub looked_up: BTreeMap<String, Source>,
+    /// Per column whose value links to an address in another field of the
+    /// row (`link.url`): that address and what it leads to ([`links`]).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub links: BTreeMap<String, Link>,
+    /// Set on a row that continues the record of the row above it: a
+    /// further item of its list (`each`), without the record's own values.
+    #[serde(rename = "vervolg", skip_serializing_if = "std::ops::Not::not")]
+    pub continues: bool,
 }
 
 /// A table as a screen shows it beside one submission.
@@ -93,6 +151,127 @@ fn source(gram: &Gram, what: String) -> Source {
         what,
         record: gram.id.clone(),
         on: gram.recorded_on.to_string(),
+    }
+}
+
+/// What a lookup found: the value, and the record that holds it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Found {
+    #[serde(rename = "waarde")]
+    pub value: Value,
+    #[serde(rename = "herkomst")]
+    pub source: Source,
+}
+
+/// What `gram`, a record of the fact of `lookup`, gives for `row`: the value
+/// when it (or with `each` an item of its list, the last that does) equals
+/// the row on every field of `match`. A field of `match` the row does not
+/// hold matches nothing.
+fn hit(lookup: &TableLookup, row: &Map<String, Value>, gram: &Gram) -> Option<Value> {
+    let wanted: Vec<(&String, &Value)> = lookup
+        .on
+        .iter()
+        .map(|(theirs, ours)| Some((theirs, row.get(ours).filter(|v| !v.is_null())?)))
+        .collect::<Option<_>>()?;
+    let own = |k: &String| gram.fields.get(k);
+    let Some(each) = &lookup.each else {
+        return wanted
+            .iter()
+            .all(|(k, v)| own(k) == Some(*v))
+            .then(|| own(&lookup.value).cloned().unwrap_or(Value::Null));
+    };
+    records(own(each)?)
+        .into_iter()
+        .rev()
+        .find(|item| {
+            wanted
+                .iter()
+                .all(|(k, v)| item.get(*k).or_else(|| own(k)) == Some(*v))
+        })
+        .map(|item| {
+            item.get(&lookup.value)
+                .or_else(|| own(&lookup.value))
+                .cloned()
+                .unwrap_or(Value::Null)
+        })
+}
+
+/// The last of `grams` (by the day it was recorded, then by its place) that
+/// gives a value for `row`.
+fn last_hit<'a>(
+    lookup: &TableLookup,
+    row: &Map<String, Value>,
+    grams: impl Iterator<Item = &'a Gram>,
+) -> Option<Found> {
+    grams
+        .filter_map(|g| Some((g, hit(lookup, row, g)?)))
+        .max_by(|(a, _), (b, _)| a.recorded_on.cmp(&b.recorded_on))
+        .map(|(g, value)| Found {
+            value,
+            source: source(g, lookup.fact.clone()),
+        })
+}
+
+/// What `lookup` finds for `row` in `chronicles` (every cell's records): the
+/// value of the last record that matches, and that record.
+pub fn look_up(
+    lookup: &TableLookup,
+    row: &Map<String, Value>,
+    chronicles: &[Vec<Gram>],
+) -> Option<Found> {
+    let of_fact = chronicles
+        .iter()
+        .flatten()
+        .filter(|g| fact_of(g).as_deref() == Some(lookup.fact.as_str()));
+    last_hit(lookup, row, of_fact)
+}
+
+/// The columns of a table that look their value up, each with the records
+/// of its fact, read once for every row.
+pub struct Lookups<'a> {
+    columns: Vec<(&'a str, &'a TableLookup, Vec<&'a Gram>)>,
+}
+
+impl<'a> Lookups<'a> {
+    /// The lookups of `spec` on `chronicles` (every cell's records).
+    pub fn of(spec: &'a Tabel, chronicles: &'a [Vec<Gram>]) -> Self {
+        let columns = spec
+            .kolommen
+            .iter()
+            .filter_map(|k| Some((k.name.as_str(), k.lookup.as_ref()?)))
+            .map(|(name, lookup)| {
+                let grams = chronicles
+                    .iter()
+                    .flatten()
+                    .filter(|g| fact_of(g).as_deref() == Some(lookup.fact.as_str()))
+                    .collect();
+                (name, lookup, grams)
+            })
+            .collect();
+        Self { columns }
+    }
+
+    /// Put in `values` what each lookup finds for `row`, and say per column
+    /// that found a record which one. A column that found none is `null`,
+    /// also when the row holds a field of that name.
+    pub fn fill(
+        &self,
+        row: &Map<String, Value>,
+        values: &mut Map<String, Value>,
+    ) -> BTreeMap<String, Source> {
+        let mut sources = BTreeMap::new();
+        for (name, lookup, grams) in &self.columns {
+            let found = last_hit(lookup, row, grams.iter().copied());
+            let (value, source) = match found {
+                Some(f) => (f.value, Some(f.source)),
+                None => (Value::Null, None),
+            };
+            values.insert((*name).to_string(), value);
+            if let Some(source) = source {
+                sources.insert((*name).to_string(), source);
+            }
+        }
+        sources
     }
 }
 
@@ -142,6 +321,23 @@ fn equal_on(row: &Map<String, Value>, gram: &Gram, keys: &[String]) -> bool {
         && keys
             .iter()
             .all(|k| row.get(k).is_some_and(|v| gram.fields.get(k) == Some(v)))
+}
+
+/// Whether the record `gram` is a row of the table `spec` beside
+/// `submission`. With `bij_indiening` (`rows.submission` of the UI spec):
+/// each key of the record equals the field of the submission it names, and a
+/// field the submission does not hold lets nothing through. Without it: the
+/// record does not differ from the submission ([`belongs`]).
+fn of_submission(spec: &Tabel, gram: &Gram, submission: &Gram) -> bool {
+    if spec.bij_indiening.is_empty() {
+        return belongs(gram, submission) != Some(false);
+    }
+    spec.bij_indiening.iter().all(|(key, field)| {
+        match (gram.fields.get(key), submission.fields.get(field)) {
+            (Some(a), Some(b)) => !b.is_null() && a == b,
+            _ => false,
+        }
+    })
 }
 
 /// Whether the record `gram` belongs to `submission`: it equals a row of a
@@ -231,20 +427,64 @@ pub fn table(
         .collect();
     let mut rows = Vec::new();
     let mut empty = None;
+    let lookups = Lookups::of(spec, chronicles);
     if let Some(fact) = &spec.feit {
         for &g in &grams {
-            if fact_of(g).as_deref() != Some(fact.as_str()) || belongs(g, submission) == Some(false)
-            {
+            if fact_of(g).as_deref() != Some(fact.as_str()) || !of_submission(spec, g, submission) {
                 continue;
             }
             let fields: Map<String, Value> = g.fields.clone().into_iter().collect();
             let (mut sources, unmatched) = provenance(spec, &fields, &grams);
             sources.insert(0, source(g, fact.clone()));
-            rows.push(Row {
-                values: values(spec, &fields),
-                sources,
-                unmatched,
-            });
+            // A row of the table: what it shows of `shown`, with what its
+            // lookups find for `whole`, every field it holds.
+            let row = |shown: &Map<String, Value>, whole: &Map<String, Value>, first: bool| {
+                let mut values = values(spec, shown);
+                let looked_up = lookups.fill(whole, &mut values);
+                Row {
+                    links: links(spec, whole),
+                    values,
+                    sources: if first { sources.clone() } else { Vec::new() },
+                    unmatched: if first { unmatched.clone() } else { Vec::new() },
+                    looked_up,
+                    continues: !first,
+                }
+            };
+            let Some(each) = &spec.elk else {
+                rows.push(row(&fields, &fields, true));
+                continue;
+            };
+            let items = fields.get(each).map(records).unwrap_or_default();
+            let mut own = fields.clone();
+            own.remove(each);
+            if items.is_empty() {
+                rows.push(row(&own, &own, true));
+                continue;
+            }
+            for (i, item) in items.into_iter().enumerate() {
+                // A key of the record goes before one of the item; the record's
+                // values stand in its first row only.
+                let mut whole = own.clone();
+                for (k, v) in item {
+                    whole.entry(k.clone()).or_insert_with(|| v.clone());
+                }
+                let shown: Map<String, Value> = if i == 0 {
+                    whole.clone()
+                } else {
+                    whole
+                        .iter()
+                        .map(|(k, v)| {
+                            let v = if own.contains_key(k) {
+                                Value::Null
+                            } else {
+                                v.clone()
+                            };
+                            (k.clone(), v)
+                        })
+                        .collect()
+                };
+                rows.push(row(&shown, &whole, i == 0));
+            }
         }
     } else {
         let (array, held_by) = match (&spec.veld, &spec.uitkomst) {
@@ -261,6 +501,9 @@ pub fn table(
                         values: values(spec, row),
                         sources,
                         unmatched,
+                        looked_up: BTreeMap::new(),
+                        links: BTreeMap::new(),
+                        continues: false,
                     });
                 }
             }
@@ -298,7 +541,6 @@ mod tests {
     use regelrecht_cel::chronicle::Received;
     use regelrecht_poc_chronolexografie::ui_spec::{TableColumn, TableProvenance};
     use serde_json::json;
-    use std::collections::BTreeMap;
 
     /// Every record of `chronicles`, as if the executor had seen them all.
     fn every(chronicles: &[Vec<Gram>]) -> BTreeSet<String> {
@@ -345,16 +587,25 @@ mod tests {
                 TableColumn {
                     name: "wijk".into(),
                     label: Some("Wijk".into()),
+                    link: Default::default(),
+                    columns: Vec::new(),
+                    lookup: None,
                 },
                 TableColumn {
                     name: "aantal".into(),
                     label: Some("Aantal".into()),
+                    link: Default::default(),
+                    columns: Vec::new(),
+                    lookup: None,
                 },
             ],
+            elk: None,
             herkomst: vec![TableProvenance {
                 fact: "telling#3#telling_ontvangen".into(),
                 on: vec!["wijk".into()],
             }],
+            bij_indiening: BTreeMap::new(),
+            groep: None,
             label: None,
             help: None,
         }
@@ -540,6 +791,75 @@ mod tests {
     }
 
     #[test]
+    fn a_table_with_each_makes_a_row_per_item_of_the_list_of_a_record() {
+        let mut s = spec();
+        s.veld = None;
+        s.feit = Some("telling#3#uitslag_vastgesteld".into());
+        s.elk = Some("lijsten".into());
+        s.herkomst.clear();
+        s.kolommen = ["orgaan", "aanduiding", "aantal"]
+            .into_iter()
+            .map(|n| TableColumn {
+                name: n.into(),
+                label: None,
+                link: Default::default(),
+                columns: Vec::new(),
+                lookup: None,
+            })
+            .collect();
+        let aanvraag = gram(
+            "a1",
+            "AANVRAAG",
+            "regeling#2",
+            None,
+            "gemeente",
+            "2026-03-06",
+            json!({}),
+        );
+        let uitslag = |id: &str, orgaan: &str, lijsten: Value| {
+            gram(
+                id,
+                EXECUTOGRAM,
+                "telling#3",
+                Some("uitslag_vastgesteld"),
+                "bureau",
+                "2026-01-02",
+                json!({"orgaan": orgaan, "lijsten": lijsten}),
+            )
+        };
+        let chronicles = vec![vec![
+            uitslag(
+                "u1",
+                "Raad",
+                json!([{"aanduiding": "Noord", "aantal": 2}, {"aanduiding": "Zuid", "aantal": 3}]),
+            ),
+            uitslag("u2", "Bestuur", json!([])),
+        ]];
+        let t = table(
+            &s,
+            &aanvraag,
+            &Value::Null,
+            &chronicles,
+            &every(&chronicles),
+        );
+        let waarden: Vec<Value> = t.rows.iter().map(|r| json!(r.values)).collect();
+        assert_eq!(
+            waarden,
+            [
+                json!({"orgaan": "Raad", "aanduiding": "Noord", "aantal": 2}),
+                json!({"orgaan": null, "aanduiding": "Zuid", "aantal": 3}),
+                json!({"orgaan": "Bestuur", "aanduiding": null, "aantal": null}),
+            ]
+        );
+        // Where it comes from stands with the record's first row.
+        assert_eq!(t.rows[0].sources[0].record, "u1");
+        assert!(t.rows[1].sources.is_empty() && t.rows[1].continues);
+        assert!(!t.rows[2].continues);
+        assert_eq!(json!(t.rows[1])["vervolg"], json!(true));
+        assert!(json!(t.rows[0]).get("vervolg").is_none());
+    }
+
+    #[test]
     fn without_match_a_row_and_a_record_match_on_the_keys_they_share() {
         let mut s = spec();
         s.herkomst[0].on.clear();
@@ -629,6 +949,328 @@ mod tests {
             .len(),
             2
         );
+    }
+
+    #[test]
+    fn rows_from_a_fact_matched_on_a_field_of_the_submission_keep_to_its_records() {
+        let mut s = spec();
+        s.veld = None;
+        s.feit = Some("register#5#gekoppeld".into());
+        s.herkomst.clear();
+        s.kolommen.clear();
+        s.bij_indiening = BTreeMap::from([(
+            "nummer_vereniging".to_string(),
+            "nummer_opgegeven".to_string(),
+        )]);
+        let koppeling = |id: &str, nummer: &str| {
+            gram(
+                id,
+                EXECUTOGRAM,
+                "register#5",
+                Some("gekoppeld"),
+                "autoriteit",
+                "2026-01-02",
+                json!({"nummer_vereniging": nummer, "aanduiding": id}),
+            )
+        };
+        let register = vec![
+            koppeling("k1", "111"),
+            koppeling("k2", "222"),
+            koppeling("k3", "111"),
+        ];
+        let aanvraag = |fields: Value| {
+            gram(
+                "a1",
+                "AANVRAAG",
+                "regeling#2",
+                None,
+                "gemeente",
+                "2026-03-06",
+                fields,
+            )
+        };
+        // The record and the submission share no key, so without the match every record would show.
+        let t = table(
+            &s,
+            &aanvraag(json!({"nummer_opgegeven": "111"})),
+            &Value::Null,
+            std::slice::from_ref(&register),
+            &every(std::slice::from_ref(&register)),
+        );
+        let rijen: Vec<&Value> = t.rows.iter().map(|r| &r.values["aanduiding"]).collect();
+        assert_eq!(
+            rijen,
+            [&json!("k1"), &json!("k3")],
+            "only the records of the applicant"
+        );
+        // A submission without the field, or with it empty, shows none.
+        for leeg in [json!({}), json!({"nummer_opgegeven": null})] {
+            assert!(
+                table(
+                    &s,
+                    &aanvraag(leeg),
+                    &Value::Null,
+                    std::slice::from_ref(&register),
+                    &every(std::slice::from_ref(&register)),
+                )
+                .rows
+                .is_empty()
+            );
+        }
+    }
+
+    fn lookup(fact: &str, each: Option<&str>, on: &[(&str, &str)], value: &str) -> TableLookup {
+        TableLookup {
+            fact: fact.into(),
+            each: each.map(str::to_string),
+            on: on
+                .iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect(),
+            value: value.into(),
+        }
+    }
+
+    fn column(name: &str, lookup: Option<TableLookup>) -> TableColumn {
+        TableColumn {
+            name: name.into(),
+            label: None,
+            link: Default::default(),
+            columns: Vec::new(),
+            lookup,
+        }
+    }
+
+    /// A table of links between a member and a list, with the member's name
+    /// from the register of another cell and the list's votes from an item
+    /// of the result of a third.
+    fn links() -> Tabel {
+        let mut s = spec();
+        s.veld = None;
+        s.feit = Some("regeling#4#koppeling_vastgelegd".into());
+        s.herkomst.clear();
+        s.kolommen = vec![
+            column("lid", None),
+            column(
+                "naam",
+                Some(lookup(
+                    "register#2#lid_ingeschreven",
+                    None,
+                    &[("lidnummer", "lid")],
+                    "naam",
+                )),
+            ),
+            column(
+                "stemmen",
+                Some(lookup(
+                    "telling#3#uitslag_vastgesteld",
+                    Some("lijsten"),
+                    &[("aanduiding", "lijst"), ("gebied", "gebied")],
+                    "aantal",
+                )),
+            ),
+        ];
+        s
+    }
+
+    fn link(id: &str, lid: &str, lijst: &str) -> Gram {
+        gram(
+            id,
+            EXECUTOGRAM,
+            "regeling#4",
+            Some("koppeling_vastgelegd"),
+            "gemeente",
+            "2026-03-01",
+            json!({"lid": lid, "lijst": lijst, "gebied": "Noord"}),
+        )
+    }
+
+    fn member(id: &str, nummer: &str, naam: &str, on: &str) -> Gram {
+        gram(
+            id,
+            EXECUTOGRAM,
+            "register#2",
+            Some("lid_ingeschreven"),
+            "vereniging",
+            on,
+            json!({"lidnummer": nummer, "naam": naam}),
+        )
+    }
+
+    fn result(id: &str, gebied: &str, on: &str, lijsten: Value) -> Gram {
+        gram(
+            id,
+            EXECUTOGRAM,
+            "telling#3",
+            Some("uitslag_vastgesteld"),
+            "bureau",
+            on,
+            json!({"gebied": gebied, "lijsten": lijsten}),
+        )
+    }
+
+    #[test]
+    fn a_column_looks_its_value_up_in_the_last_matching_record_of_any_cell() {
+        let aanvraag = gram(
+            "a1",
+            "AANVRAAG",
+            "regeling#2",
+            None,
+            "gemeente",
+            "2026-03-06",
+            json!({}),
+        );
+        let chronicles = vec![
+            vec![
+                aanvraag.clone(),
+                link("k1", "L-1", "Rood"),
+                link("k2", "L-9", "Blauw"),
+            ],
+            vec![
+                // The later day counts, not the later place in the chronicle.
+                member("m2", "L-1", "Anna Voorbeeld-Jansen", "2026-02-01"),
+                member("m1", "L-1", "Anna Voorbeeld", "2026-01-01"),
+                member("m3", "L-2", "Bram Voorbeeld", "2026-02-02"),
+            ],
+            vec![
+                result(
+                    "u1",
+                    "Noord",
+                    "2026-01-05",
+                    json!([{"aanduiding": "Rood", "aantal": 12}, {"aanduiding": "Blauw", "aantal": 7}]),
+                ),
+                // Another area: its lists do not match, whatever they are called.
+                result(
+                    "u2",
+                    "Zuid",
+                    "2026-01-06",
+                    json!([{"aanduiding": "Rood", "aantal": 99}]),
+                ),
+            ],
+        ];
+        let t = table(
+            &links(),
+            &aanvraag,
+            &Value::Null,
+            &chronicles,
+            &every(&chronicles),
+        );
+        assert_eq!(t.rows.len(), 2);
+        let first = &t.rows[0];
+        assert_eq!(
+            json!(first.values),
+            json!({"lid": "L-1", "naam": "Anna Voorbeeld-Jansen", "stemmen": 12})
+        );
+        // Each looked-up cell names its own record: cell, fact, record, day.
+        assert_eq!(
+            json!(first.looked_up),
+            json!({
+                "naam": {"cel": "vereniging", "wat": "register#2#lid_ingeschreven", "stuk": "m2", "op": "2026-02-01"},
+                "stemmen": {"cel": "bureau", "wat": "telling#3#uitslag_vastgesteld", "stuk": "u1", "op": "2026-01-05"},
+            })
+        );
+        assert_eq!(json!(first)["opgezocht"]["naam"]["stuk"], json!("m2"));
+        // The row itself still comes from its own record.
+        assert_eq!(first.sources[0].record, "k1");
+        // No member L-9: the cell stays empty and names no record.
+        let second = &t.rows[1];
+        assert_eq!(second.values["naam"], Value::Null);
+        assert_eq!(second.values["stemmen"], json!(7));
+        assert!(!second.looked_up.contains_key("naam"));
+        assert!(json!(t.rows[1])["opgezocht"].get("naam").is_none());
+    }
+
+    #[test]
+    fn a_lookup_matches_as_recorded_and_not_on_a_field_the_row_lacks() {
+        let l = lookup(
+            "register#2#lid_ingeschreven",
+            None,
+            &[("lidnummer", "lid")],
+            "naam",
+        );
+        let chronicles = vec![vec![
+            member("m1", "7", "Anna Voorbeeld", "2026-01-01"),
+            gram(
+                "m2",
+                EXECUTOGRAM,
+                "register#2",
+                Some("lid_ingeschreven"),
+                "vereniging",
+                "2026-01-02",
+                json!({"naam": "Zonder Nummer"}),
+            ),
+        ]];
+        let row = |v: Value| v.as_object().unwrap().clone();
+        let found = look_up(&l, &row(json!({"lid": "7"})), &chronicles).unwrap();
+        assert_eq!(found.value, json!("Anna Voorbeeld"));
+        assert_eq!(found.source.record, "m1");
+        // The number 7 is not the text "7"; an absent or empty field matches nothing,
+        // also not a record that lacks the field too.
+        for other in [json!({"lid": 7}), json!({}), json!({"lid": null})] {
+            assert_eq!(look_up(&l, &row(other), &chronicles), None);
+        }
+        // A record that matches but holds no value is found, with nothing in it.
+        let l = lookup(
+            "register#2#lid_ingeschreven",
+            None,
+            &[("lidnummer", "lid")],
+            "plaats",
+        );
+        let found = look_up(&l, &row(json!({"lid": "7"})), &chronicles).unwrap();
+        assert_eq!(found.value, Value::Null);
+    }
+
+    #[test]
+    fn a_lookup_in_a_table_with_each_reads_the_whole_row_of_every_item() {
+        let mut s = spec();
+        s.veld = None;
+        s.feit = Some("telling#3#uitslag_vastgesteld".into());
+        s.elk = Some("lijsten".into());
+        s.herkomst.clear();
+        s.kolommen = vec![
+            column("gebied", None),
+            column("aanduiding", None),
+            column(
+                "lid",
+                Some(lookup(
+                    "regeling#4#koppeling_vastgelegd",
+                    None,
+                    &[("lijst", "aanduiding"), ("gebied", "gebied")],
+                    "lid",
+                )),
+            ),
+        ];
+        let aanvraag = gram(
+            "a1",
+            "AANVRAAG",
+            "regeling#2",
+            None,
+            "gemeente",
+            "2026-03-06",
+            json!({}),
+        );
+        let chronicles = vec![
+            vec![link("k1", "L-1", "Rood"), link("k2", "L-2", "Blauw")],
+            vec![result(
+                "u1",
+                "Noord",
+                "2026-01-05",
+                json!([{"aanduiding": "Rood"}, {"aanduiding": "Blauw"}, {"aanduiding": "Geel"}]),
+            )],
+        ];
+        let t = table(
+            &s,
+            &aanvraag,
+            &Value::Null,
+            &chronicles,
+            &every(&chronicles),
+        );
+        let leden: Vec<&Value> = t.rows.iter().map(|r| &r.values["lid"]).collect();
+        // The second item matches on the area of its record, which its own row leaves empty.
+        assert_eq!(leden, [&json!("L-1"), &json!("L-2"), &Value::Null]);
+        assert_eq!(t.rows[1].values["gebied"], Value::Null);
+        assert!(t.rows[1].continues);
+        assert_eq!(t.rows[1].looked_up["lid"].record, "k2");
     }
 
     #[test]

@@ -32,6 +32,8 @@
 //! - [`dossier`]: which records are about one person;
 //! - [`external`]: what the admin panel shows of an external party;
 //! - [`timeline`]: what happened about one application, and what comes next;
+//! - [`managed`]: the executor's own data that the role
+//!   `gegevensbeheerder` keeps, as it stands now;
 //! - [`organisatie`]: the front of an organisation before several
 //!   processes (`REGELHET_ROL=organisatie`), and the statements it signs
 //!   for them;
@@ -55,6 +57,7 @@ pub mod fsc4b;
 pub mod identity;
 pub mod link;
 pub mod login;
+pub mod managed;
 pub mod organisatie;
 pub mod service;
 pub mod sessions;

@@ -22,6 +22,7 @@ import {
   artikelNaam,
   besluitNaam,
   celNaam,
+  heeftVerwijzing,
   herroeping as herroepingVan,
   herroepingTekst,
   isBesluit,
@@ -35,6 +36,7 @@ import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import { useSchermtitel } from '../gedeeld/schil';
 import type { Casus, Gram, Rechtsmiddel, Stand, Vormen, Waarom } from '../gedeeld/types';
 import { useActie } from '../gedeeld/useActie';
+import Verwezen from '../gedeeld/Verwezen.vue';
 import WaaromLijst from '../gedeeld/WaaromLijst.vue';
 import { burgerApi } from './api';
 
@@ -69,6 +71,10 @@ const titel = computed(() =>
 );
 useSchermtitel(() => titel.value);
 const naamVanCel = (cel: string) => celNaam(cel, props.casus);
+/** The line under the title: who decided, and under which article. */
+const onder = computed(() =>
+  besluit.value ? `${naamVanCel(besluit.value.recording_actor)} · onder ${artikelNaam(besluit.value.basis)}` : '',
+);
 const uitkomst = computed(() => uitkomstTag(besluit.value ? toegewezen(besluit.value, props.casus) : undefined));
 /** What revoked this decision, if anything did, in a sentence. */
 const herroeping = computed(() => {
@@ -137,9 +143,10 @@ async function indienen() {
         id="besluit-titel"
         slot="header"
         size="display-2"
-        :supporting-text="`${naamVanCel(besluit.recording_actor)} · onder ${artikelNaam(besluit.basis)}`"
+        :supporting-text="heeftVerwijzing(onder) ? undefined : onder"
       >
         <h3>{{ titel }}</h3>
+        <span v-if="heeftVerwijzing(onder)" slot="supporting-text"><Verwezen :tekst="onder" /></span>
         <nldd-tag
           v-if="uitkomst"
           slot="end"
@@ -165,7 +172,7 @@ async function indienen() {
             :text="nieuwUitkomst.tekst"
             :color="nieuwUitkomst.kleur"
           ></nldd-tag>
-          <Gegevens :waarden="nieuw.outputs" :teksten="vormen?.teksten" label="Uitkomst van het nieuwe besluit" />
+          <Gegevens :waarden="nieuw.outputs" :teksten="vormen?.teksten" :tabellen="vormen?.tabellen" label="Uitkomst van het nieuwe besluit" />
           <nldd-spacer size="24"></nldd-spacer>
         </template>
 
@@ -191,7 +198,7 @@ async function indienen() {
 
         <nldd-title size="display-5"><h4>Wat eruit kwam</h4></nldd-title>
         <nldd-spacer size="8"></nldd-spacer>
-        <Gegevens :waarden="besluit.outputs" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" label="Uitkomst van het besluit" />
+        <Gegevens :waarden="besluit.outputs" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" :tabellen="vormen?.tabellen" label="Uitkomst van het besluit" />
         <nldd-spacer size="24"></nldd-spacer>
 
         <nldd-title size="display-5"><h4>Waarop het besluit rust</h4></nldd-title>

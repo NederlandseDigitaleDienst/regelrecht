@@ -14,22 +14,27 @@
 // templates against the law of the case, or the decision has none, the
 // screen says so instead.
 import { computed } from 'vue';
-import { maakBericht, templateVoor } from '../gedeeld/bericht';
-import { verzendingenVan, verzendvelden } from '../gedeeld/verzending';
-import { gedeeldApi } from '../gedeeld/api';
+import { templateVoor } from '../gedeeld/bericht';
+import { verzendingenVan } from '../gedeeld/verzending';
 import type { Gram, Vormen, Waarom } from '../gedeeld/types';
 import { useActie } from '../gedeeld/useActie';
 import { backofficeApi } from './api';
+import { berichtVan, verzend } from './verzenden';
 
-const props = defineProps<{
-  gram: Gram;
-  grammen: Gram[];
-  vormen: Vormen | null;
-  waarom?: Waarom | null;
-  /** Whether why the decision came out so is still being fetched: the message waits for its statement of reasons. */
-  waaromLaadt?: boolean;
-  celNaam: (cel: string) => string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    gram: Gram;
+    grammen: Gram[];
+    vormen: Vormen | null;
+    waarom?: Waarom | null;
+    /** Whether why the decision came out so is still being fetched: the message waits for its statement of reasons. */
+    waaromLaadt?: boolean;
+    celNaam: (cel: string) => string;
+    /** Whether the account may send and forward: a handler or more. Off unless the caller says so. */
+    mag?: boolean;
+  }>(),
+  { waarom: undefined, waaromLaadt: false, mag: false },
+);
 const emit = defineEmits<{ verzonden: [] }>();
 
 const spec = computed(() => props.vormen?.berichten ?? null);
@@ -49,16 +54,7 @@ const doorgestuurd = computed(() => {
 const template = computed(() => (spec.value ? templateVoor(props.gram, 'besluit', spec.value) : undefined));
 /** Why the server refused the templates against the law of the case (`berichten::controleer`). */
 const weigering = computed(() => spec.value?.weigering ?? []);
-const model = computed(() => {
-  const s = spec.value;
-  const template = s ? templateVoor(props.gram, 'besluit', s) : undefined;
-  if (!s || !template) return null;
-  return maakBericht(
-    template,
-    { gram: props.gram, rol: 'besluit', vormen: props.vormen, grammen: props.grammen, waarom: props.waarom, afzender: props.celNaam(props.gram.recording_actor) },
-    s,
-  );
-});
+const model = computed(() => berichtVan({ gram: props.gram, grammen: props.grammen, vormen: props.vormen, waarom: props.waarom, celNaam: props.celNaam }));
 const { bezig, fout, voer } = useActie();
 
 async function verzenden() {
@@ -66,12 +62,9 @@ async function verzenden() {
   const m = model.value;
   // A message with a violation does not go out: the law left a value undetermined or the template has no words for it.
   if (!s?.verzending || !m || m.schendingen.length) return;
-  const feit = s.verzending.feit;
   await voer(
     async (sleutel) => {
-      const { datum } = await gedeeldApi.klok();
-      const velden = verzendvelden(m, props.gram, props.grammen, s, datum, laatste.value?.id ?? null);
-      await backofficeApi.vastleggen({ cel: props.gram.recording_actor, feit, velden }, sleutel);
+      await verzend(m, props.gram, props.grammen, s, sleutel, laatste.value?.id ?? null);
     },
     () => emit('verzonden'),
   );
@@ -127,7 +120,7 @@ async function doorsturen() {
     ></nldd-banner>
     <nldd-spacer size="8"></nldd-spacer>
   </template>
-  <nldd-container v-if="spec?.verzending" gap="8" layout="row">
+  <nldd-container v-if="spec?.verzending && mag" gap="8" layout="row">
     <nldd-button
       v-if="!laatste && model"
       appearance="primary"

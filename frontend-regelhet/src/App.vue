@@ -64,6 +64,7 @@ const rechten = computed<Tab['recht'][]>(() => [
   ...(ik.value?.partijen_invoeren && !ik.value.partij ? (['partijen_invoeren'] as const) : []),
   ...(ik.value?.partijen_invoeren && ik.value.partij ? (['partij'] as const) : []),
   ...(ik.value && !ik.value.partij ? (['uitvoerder'] as const) : []),
+  ...(ik.value?.cellen.some((c) => c.gegevens_beheren) ? (['gegevens_beheren'] as const) : []),
 ]);
 </script>
 

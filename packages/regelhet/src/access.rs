@@ -6,11 +6,16 @@
 //!
 //! - [`CITIZEN`]: a citizen, who submits for themself and reads their own
 //!   dossier, identified by a claim of their account ([`Citizen`]);
-//! - a ladder for employees ([`Level`]): reader < decider < admin.
-//!   Holding a step holds the steps under it, whether or not Keycloak gives
-//!   the lower roles too. A role that is not on the ladder gives no step,
-//!   so a token that still carries the former `regelhet-behandelaar`
-//!   counts only for the other roles it holds.
+//! - a ladder for employees ([`Level`]): reader < handler < decider <
+//!   admin. Holding a step holds the steps under it, whether or not
+//!   Keycloak gives the lower roles too. A role that is not on the ladder
+//!   gives no step. Handling and deciding are apart: a handler prepares an
+//!   application and records what is not a decision, and only a decider
+//!   decides;
+//! - [`DATA_MANAGER`], beside the ladder: an employee who reads as a reader
+//!   does, and records the executor's own data that the UI spec gives the
+//!   role `gegevensbeheerder` to keep (`edit`), and no other fact
+//!   ([`Principal::manages_data`]). An admin may do so too.
 //!
 //! An employee works for the executor of the case, the one cell the server
 //! runs the process for ([`crate::service::Service::executor`]), so a step
@@ -68,14 +73,24 @@ pub const ROLE_PREFIX: &str = "regelhet-";
 /// A citizen: submits for themself and reads their own dossier.
 pub const CITIZEN: &str = "regelhet-burger";
 
+/// An employee who keeps the executor's own data (`edit` in the UI spec),
+/// such as a register: beside the ladder of [`Level`], with the reading of a
+/// reader and no other step. Holding it alone, an account reads as a reader
+/// and records only that data; it handles no application and decides
+/// nothing.
+pub const DATA_MANAGER: &str = "regelhet-gegevensbeheerder";
+
 /// A step on the ladder of employees, lowest first: each may do what the
 /// steps under it may.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
     /// Reads the executor's chronicle.
     Reader,
-    /// Records facts, sends copies of decisions and takes decisions for the
-    /// executor.
+    /// Handles an application for the executor: records facts that are no
+    /// decision, sends copies of decisions, and sees what a decision would
+    /// come to and why. Takes no decision.
+    Handler,
+    /// Takes decisions for the executor, besides what a handler does.
     Decider,
     /// Sets the clock in test mode, and enters in the admin panel what an
     /// external party of the case did.
@@ -84,7 +99,7 @@ pub enum Level {
 
 impl Level {
     /// Every level, lowest first.
-    pub const ALL: [Self; 3] = [Self::Reader, Self::Decider, Self::Admin];
+    pub const ALL: [Self; 4] = [Self::Reader, Self::Handler, Self::Decider, Self::Admin];
 
     /// The name of this level: its role without [`ROLE_PREFIX`].
     pub fn name(self) -> &'static str {
@@ -96,6 +111,7 @@ impl Level {
     pub fn role(self) -> &'static str {
         match self {
             Self::Reader => "regelhet-lezer",
+            Self::Handler => "regelhet-behandelaar",
             Self::Decider => "regelhet-beslisser",
             Self::Admin => "regelhet-admin",
         }
@@ -243,12 +259,22 @@ impl Principal {
         self.roles.contains(CITIZEN)
     }
 
-    /// The highest step of the ladder the principal holds, if any.
+    /// The highest step of the ladder the principal holds, if any. A data
+    /// manager without a step of the ladder reads as a reader
+    /// ([`DATA_MANAGER`]).
     pub fn level(&self) -> Option<Level> {
         Level::ALL
             .into_iter()
             .rev()
             .find(|l| self.roles.contains(l.role()))
+            .or_else(|| self.roles.contains(DATA_MANAGER).then_some(Level::Reader))
+    }
+
+    /// Whether the principal keeps the executor's own data that the UI spec
+    /// gives the role `gegevensbeheerder` (`edit`): a data manager, or an
+    /// admin. Which facts that is, the API asks the service.
+    pub fn manages_data(&self) -> bool {
+        self.roles.contains(DATA_MANAGER) || self.has(Level::Admin)
     }
 
     /// Whether the principal holds at least `level`.
@@ -461,7 +487,11 @@ mod tests {
 
     #[test]
     fn every_role_has_the_prefix() {
-        for role in Level::ALL.map(Level::role).into_iter().chain([CITIZEN]) {
+        for role in Level::ALL
+            .map(Level::role)
+            .into_iter()
+            .chain([CITIZEN, DATA_MANAGER])
+        {
             assert!(role.starts_with(ROLE_PREFIX), "{role}");
         }
     }
@@ -471,6 +501,7 @@ mod tests {
         let p = principal(&["regelhet-beslisser"]);
         assert_eq!(p.level(), Some(Level::Decider));
         assert!(p.has(Level::Reader));
+        assert!(p.has(Level::Handler));
         assert!(p.has(Level::Decider));
         assert!(!p.has(Level::Admin));
         assert!(p.require(Level::Decider).is_ok());
@@ -482,11 +513,57 @@ mod tests {
         let p = principal(&["regelhet-cel-gemeente_wilgendaal"]);
         assert_eq!(p.level(), None);
         assert!(!p.is_user());
-        // Nor does the former handler's role, beside the roles it came with.
-        assert_eq!(principal(&["regelhet-behandelaar"]).level(), None);
-        let p = principal(&["regelhet-behandelaar", "regelhet-lezer"]);
-        assert_eq!(p.level(), Some(Level::Reader));
+    }
+
+    #[test]
+    fn a_handler_reads_and_handles_but_does_not_decide() {
+        // A token with only the handler's role, as one from before the
+        // role went and came back: the step of a handler, nothing more.
+        let p = principal(&["regelhet-behandelaar"]);
+        assert_eq!(p.level(), Some(Level::Handler));
+        assert!(p.is_user());
+        assert!(p.has(Level::Reader));
+        assert!(p.has(Level::Handler));
         assert!(!p.has(Level::Decider));
+        assert_eq!(
+            p.require(Level::Decider).unwrap_err().status(),
+            StatusCode::FORBIDDEN
+        );
+        // Beside the reader's role it is still the handler's step.
+        let p = principal(&["regelhet-behandelaar", "regelhet-lezer"]);
+        assert_eq!(p.level(), Some(Level::Handler));
+        // A reader does not handle.
+        assert!(!principal(&["regelhet-lezer"]).has(Level::Handler));
+    }
+
+    #[test]
+    fn a_data_manager_reads_and_manages_data_but_handles_nothing() {
+        let p = principal(&[DATA_MANAGER]);
+        assert!(p.is_user());
+        assert_eq!(p.level(), Some(Level::Reader));
+        assert!(p.has(Level::Reader));
+        assert!(!p.has(Level::Handler));
+        assert!(p.manages_data());
+        // Beside a step of the ladder, that step counts.
+        let p = principal(&[DATA_MANAGER, "regelhet-behandelaar"]);
+        assert_eq!(p.level(), Some(Level::Handler));
+        assert!(p.manages_data());
+        // An admin may too; nobody else on the ladder.
+        assert!(principal(&["regelhet-admin"]).manages_data());
+        for role in [
+            "regelhet-lezer",
+            "regelhet-behandelaar",
+            "regelhet-beslisser",
+        ] {
+            assert!(!principal(&[role]).manages_data(), "{role}");
+        }
+        assert!(!principal(&[CITIZEN]).manages_data());
+    }
+
+    #[test]
+    fn the_ladder_is_ordered_lowest_first() {
+        assert!(Level::ALL.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(Level::Handler.name(), "behandelaar");
     }
 
     #[test]

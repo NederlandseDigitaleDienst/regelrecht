@@ -1,14 +1,18 @@
 <script setup lang="ts">
 // What a record holds, field by field: what was submitted, what the
-// authority found, what came out. Empty fields stay out. A row names the
+// authority found, what came out. Empty fields stay out, and so does a field
+// the UI spec leaves off a recorded submission (`record.hidden`). A row names the
 // field and has the value on its right, as the form shows what is already
 // known (SpecFormulier.vue); a row from `bij`, such as the article, whose value
-// can run long, turns that round: its name is as wide as its words. Where the field has an origin or help, a small
+// can run long, turns that round: its name is as wide as its words. The name
+// of an article in a value or an origin links to where an editor shows it,
+// where the UI spec says so (`law_links`, Verwezen.vue). Where the field has an origin or help, a small
 // info button after its name shows them in a popover, so the value stays the
 // first thing the reader sees. A yes-or-no value has a check mark or a cross
-// before its words. A list of rows in a field the UI spec gives a table
-// (`tabellen`) shows as that table under the list, as the form shows it
-// (TabelUitKroniek.vue); without `tabellen` every value is a row. The fields stand
+// before its words. A list of rows shows as a table under the list, as the
+// form shows it (TabelUitKroniek.vue): the table the UI spec gives the field
+// (`tabellen`), with its columns and their headings, or else a column per key,
+// never as JSON in a row. The fields stand
 // in the order of the UI spec (`volgorde`) and under the headings of its
 // groups, with its label and help, as on the forms (formulier.ts). `noem`
 // names a record a field refers to, such as the contested decision of an
@@ -25,13 +29,22 @@
 // record is about, such as the day it is dated. A screen that puts other
 // sections between what the record is about and the rest shows the two
 // apart (`deel`); rows of its own, such as how a submission stands, go in
-// front of the leading group (slot `voor`). It renders no wrapper of its own, so where it stands in a
+// front of the leading group (slot `voor`). Where the UI spec gives the value
+// of a field a text of its own on a record (`record.text`, per form
+// `record.on_form`; stuktekst.ts), that text stands in the place of the
+// value, with its articles as links; `formulier` names the form, the article
+// of the record shown. A row of `bij` may bring such a text itself
+// (`stukken`), as the row of the article does (`record_ground`). It renders no wrapper of its own, so where it stands in a
 // container with a gap the caller gives it a container without one.
 import { computed, useId, useSlots } from 'vue';
 import { kleineLetter } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { geordend, kaalSchermveld, stukWaarde } from './formulier';
+import type { Tekststuk } from './keten';
+import { platteTekst, stukTekst, veldSjabloon } from './stuktekst';
 import { alsRijen } from './tabel';
 import TabelUitKroniek from './TabelUitKroniek.vue';
+import TekstCel from './TekstCel.vue';
+import Verwezen from './Verwezen.vue';
 import type { Tabel, Vormen } from './types';
 
 const props = defineProps<{
@@ -41,7 +54,9 @@ const props = defineProps<{
   label: string;
   noem?: (id: string) => string | undefined;
   herkomst?: Record<string, string>;
-  bij?: { naam: string; label: string; waarde: string }[];
+  bij?: { naam: string; label: string; waarde: string; stukken?: Tekststuk[] }[];
+  /** The form of the record shown, its article (`<regelwerk>#<article>`): a text the UI spec gives a value on that form goes first. */
+  formulier?: string;
   /** Heading level for the group titles, where they head a part of the page; without it they are a line of text. */
   kopniveau?: number;
   /** Only the leading group, what the record is about (`over`), or only the groups after it (`rest`). */
@@ -56,26 +71,32 @@ const id = useId();
 const groepen = computed(() => {
   const waarden = props.waarden ?? {};
   const velden = Object.keys(waarden)
-    .filter((naam) => waarden[naam] !== null && waarden[naam] !== undefined)
+    .filter((naam) => waarden[naam] !== null && waarden[naam] !== undefined && !props.teksten?.[naam]?.record?.hidden)
     .map((naam) => kaalSchermveld(naam, props.teksten));
+  // A list of records is a table: the one the UI spec gives the field, or else one with a column per key.
   const tabelVan = (naam: string) => {
-    const tabel = props.tabellen?.find((t) => t.veld === naam);
-    const rijen = tabel && alsRijen(waarden[naam]);
-    return tabel && rijen ? { tabel, rijen } : undefined;
+    const rijen = alsRijen(waarden[naam]);
+    if (!rijen) return undefined;
+    const tabel: Tabel = props.tabellen?.find((t) => t.veld === naam) ?? { naam, kolommen: [] };
+    return { tabel, rijen };
   };
   const groepen = geordend(velden, props.volgorde).map((g) => ({
     titel: g.titel,
     samenvatting: g.velden.some((s) => props.teksten?.[s.veld.naam]?.record?.summary),
-    rijen: g.velden.map((s) => ({
+    rijen: g.velden.map((s) => {
+      const stukken = stukTekst(veldSjabloon(s.veld.naam, props.teksten, props.formulier), waarden, props.noem);
+      return {
       naam: s.veld.naam,
       label: s.label,
-      waarde: stukWaarde(s.veld.naam, waarden[s.veld.naam], props.teksten, props.noem),
+      waarde: stukken ? platteTekst(stukken) : stukWaarde(s.veld.naam, waarden[s.veld.naam], props.teksten, props.noem),
+      stukken,
       uitleg: [props.herkomst?.[s.veld.naam], s.help].filter((t): t is string => !!t),
       icoon: waarden[s.veld.naam] === true ? 'checked' : waarden[s.veld.naam] === false ? 'dismiss' : undefined,
       tabel: tabelVan(s.veld.naam),
       bij: false,
       samenvatting: !!props.teksten?.[s.veld.naam]?.record?.summary,
-    })),
+      };
+    }),
   }));
   // The group that says what the record is about leads, without a heading: the screen is about that record.
   // Without such a group, what is no field of the record leads as a group of its own.
@@ -123,11 +144,20 @@ const groepen = computed(() => {
           </nldd-text-cell>
           <nldd-text-cell v-else :text="r.label" :width="r.bij ? 'fit-content' : undefined"></nldd-text-cell>
           <nldd-spacer-cell size="16"></nldd-spacer-cell>
-          <template v-if="r.icoon">
+          <template v-if="r.icoon && !r.stukken">
             <nldd-icon-cell size="20" :icon="r.icoon"></nldd-icon-cell>
             <nldd-spacer-cell size="4"></nldd-spacer-cell>
           </template>
-          <nldd-text-cell :text="r.waarde" :width="r.bij ? undefined : 'fit-content'" horizontal-alignment="right"></nldd-text-cell>
+          <!-- A text of the UI spec in the place of the value, its articles as links. -->
+          <nldd-text-cell v-if="r.stukken" data-stuktekst :width="r.bij ? undefined : 'fit-content'" horizontal-alignment="right">
+            <p>
+              <template v-for="(s, k) in r.stukken" :key="k">
+                <template v-if="typeof s === 'string'">{{ s }}</template>
+                <nldd-link v-else><a :href="s.link" target="_blank" rel="noopener" @click.stop>{{ s.naam }}</a></nldd-link>
+              </template>
+            </p>
+          </nldd-text-cell>
+          <TekstCel v-else :text="r.waarde" :width="r.bij ? undefined : 'fit-content'" horizontal-alignment="right" />
         </nldd-list-item>
       </nldd-list>
       <template v-for="r in g.rijen.filter((x) => x.tabel)" :key="r.naam">
@@ -135,7 +165,7 @@ const groepen = computed(() => {
         <TabelUitKroniek
           v-if="r.tabel"
           vullend
-          :tabel="{ ...r.tabel.tabel, label: r.label, help: r.uitleg.join(' ') }"
+          :tabel="{ ...r.tabel.tabel, label: r.label, help: r.uitleg.join(' ') || r.tabel.tabel.help }"
           :rijen="r.tabel.rijen"
         />
       </template>
@@ -150,7 +180,7 @@ const groepen = computed(() => {
           <nldd-container padding="16">
             <template v-for="(u, j) in r.uitleg" :key="j">
               <nldd-spacer v-if="j > 0" size="8"></nldd-spacer>
-              <nldd-text><p>{{ u }}</p></nldd-text>
+              <nldd-text><p><Verwezen :tekst="u" webadressen /></p></nldd-text>
             </template>
           </nldd-container>
         </nldd-popover>

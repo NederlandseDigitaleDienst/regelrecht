@@ -19,6 +19,12 @@ export interface Veld {
   beleid?: boolean;
 }
 
+/** A condition of the UI spec on a field: it holds while the field `field` holds `equals` (`visible_when`, `ask_when`). */
+export interface Voorwaarde {
+  field: string;
+  equals: unknown;
+}
+
 /** How a screen names a field, where the UI spec says so (`label`, `help`, `group`). */
 export interface Veldtekst {
   label?: string;
@@ -29,9 +35,31 @@ export interface Veldtekst {
   when_true?: string;
   when_false?: string;
   /** The texts on a screen that shows a recorded submission, where they differ from the form's. */
-  record?: { label?: string; help?: string; group?: string; summary?: boolean; when_true?: string; when_false?: string };
+  record?: {
+    label?: string;
+    help?: string;
+    group?: string;
+    summary?: boolean;
+    when_true?: string;
+    when_false?: string;
+    /** Leave the field off a screen that shows the record (`record.hidden`); the record keeps it. */
+    hidden?: boolean;
+    /** The text in the place of the field's value on a record (`record.text`, stuktekst.ts). */
+    text?: string;
+    /** Per form, the article of the record shown, the text that goes over `text` there (`record.on_form`). */
+    on_form?: Record<string, string>;
+  };
   /** The lines a text field shows, for an answer of a few sentences; without it, one. */
   lines?: number;
+  /** Set where the value is an article (`<regelwerk>#<article>`), such as the decision an application asks for: a screen names it. */
+  names_article?: boolean;
+  /**
+   * Per form (`<regelwerk>#<article>`) or kind of form (`application`,
+   * `decision`), the texts that go over the field's own there (`on_form`).
+   */
+  on_form?: Record<string, { label?: string; help?: string; when_true?: string; when_false?: string }>;
+  /** The input the form of a party draws (`widget`): `checkbox` makes a yes-or-no one checkbox, unchecked to start. */
+  widget?: string;
 }
 
 /** How the system fills a field of the application (`fill: {by: system}`): shared with the poc. */
@@ -81,6 +109,12 @@ export interface Besluitvorm {
   cel: string;
   ambtshalve: boolean;
   bevindingen: Veld[];
+  /**
+   * The findings the UI spec has the form ask only while a field of the
+   * submission decided on holds a value (`ask_when`): each as a field, with
+   * that condition (`als`). The form does not ask them otherwise.
+   */
+  op_voorwaarde?: (Veld & { als: Voorwaarde })[];
   uitvoer: string[];
   /** Per output of the deciding article, what the law says of it. */
   uitleg?: Record<string, Uitvoeruitleg>;
@@ -99,6 +133,8 @@ export interface Handeling {
    * day by the clock, or `waarde`, a fixed value) and the value it records.
    */
   systeem?: Record<string, { soort: 'datum' | 'waarde'; waarde: unknown }>;
+  /** Set on a fact of the executor's data that the role `gegevensbeheerder` keeps (`edit`): the panel Gegevens records it, no handler. */
+  gegevensbeheer?: boolean;
 }
 
 /** One act after a grant, as the case names it (`na_toekenning`). */
@@ -195,8 +231,137 @@ export interface Vormen {
   berichten?: Berichtenspec;
   /** The tables a screen shows beside a submission, from the UI spec (`table`). */
   tabellen?: Tabel[];
+  /** The tables among `tabellen` that hold the executor's data (`edit`), by name: the panel Gegevens shows those, no screen of a submission. */
+  beheertabellen?: string[];
   /** Every element of the UI spec, its layers merged: who sees it, its fields and its parts. */
   elementen?: Uielement[];
+  /** The field whose value names the applicant on a list, where the UI spec marks one (`display_name`). */
+  weergavenaam?: string | null;
+  /** The opening sentence of the case's application form, with `{field}` for a value (`intro`). */
+  aanhef?: string | null;
+  /**
+   * The confirmation a decision asks before it is recorded (`confirm`), with
+   * the words the UI spec gives it; absent, a decision is recorded in one click.
+   */
+  bevestiging?: { title?: string; text?: string; confirm?: string; cancel?: string } | null;
+  /** Whether a decision is prepared and taken on one screen (`decision_flow: direct`): no pages, no dialog, one button per role. */
+  besluit_direct?: boolean;
+  /** Per field the form shows only on a condition: while the field `field` holds `equals` (`visible_when`). */
+  voorwaarden?: Record<string, Voorwaarde>;
+  /** Per finding the screen of a decision asks only on a condition on the submission decided on (`ask_when`). */
+  vraag_als?: Record<string, Voorwaarde>;
+  /**
+   * The standard motivation of a decision per outcome (`motivation`): the
+   * finding that holds it, a text per outcome, the outcomes on which the
+   * decider must add one, and the field's name while a text applies.
+   */
+  motivering?: { field: string; templates?: Record<string, string>; required_on?: string[]; label?: string } | null;
+  /** The outcome that holds the last day to decide on a submission (`deadline`): the decision sheet names it and today in its heading. */
+  uiterste_datum?: string | null;
+  /** Whether the work queue offers a search field and a filter on the applicant and the status (`queue_search`). */
+  werkvoorraad_zoeken?: boolean;
+  /** Whether the chronicle offers a search field and a filter on the kind and the article of a record (`chronicle_filter`). */
+  kroniek_filter?: boolean;
+  /** Whether employees keep notes beside a submission (`notes`): soft notes no decision rests on. */
+  notities?: boolean;
+  /**
+   * The list Te beslissen for whoever decides (`decide_list`), and the share
+   * in percent it marks as in the sample (`sample`); absent, there is no such list.
+   */
+  beslislijst?: { steekproef?: number | null } | null;
+  /**
+   * Whether an employee enters an application received on paper on behalf of
+   * the applicant (`paper_intake`), and the field that then says it came in on
+   * paper, with its value (`kanaal`); absent, there is no such route. The
+   * fields the system fills otherwise that the employee may type over from
+   * the paper form (`typed`, here `overtypt`).
+   */
+  papieren_invoer?: { kanaal?: { veld: string; waarde: unknown }; overtypt?: string[] } | null;
+  /**
+   * Per prefilled field whose prefill the applicant confirms with a checkbox
+   * (`confirm_prefill`): its text (`label`, with `{field}`), the line under
+   * it, the fields confirmed with it, the field of the law the confirmation
+   * goes in (`as`), and whether it starts checked (`checked`; unchecked
+   * otherwise).
+   */
+  bevestig_voorinvulling?: Record<string, { label: string; help?: string; with?: string[]; as?: string; checked?: boolean }>;
+  /**
+   * Per field a rule checks (`check`): the rule's output, the message per
+   * value of it, and the text while it has none. The form computes it as the
+   * applicant types and shows the message under the field; it never stops a
+   * submission.
+   */
+  controles?: Record<string, Controle>;
+  /** Whether the application form shows what is already known above its questions (`known_first`). */
+  bekend_eerst?: boolean;
+  /** Per prefilled field, the others the applicant changes together with it, with one button (`edit_with`). */
+  samen_aanpassen?: Record<string, string[]>;
+  /** Per regelwerk where a screen links an article of it, and on which sides (`law_links`, wetlinks.ts). */
+  wetlinks?: Wetlink[];
+  /**
+   * Whether an applicant has one application at a time (`single_open`,
+   * eenLopend.ts): per which fields of the application (`per`; without them,
+   * every application counts), whether one that is decided on still stands in
+   * the way (`after_decision`), and what the portal says then (`message`,
+   * with `{field}` for a value of the application that stands in the way).
+   */
+  een_lopend?: { per?: string[]; na_besluit: 'allow' | 'refuse'; melding?: string } | null;
+  /** Per form, the article of a record, the text of the row that names what it rests on (`record_ground`, stuktekst.ts). */
+  grondslag?: Record<string, string>;
+  /** Per field the shape its value has (`format`), such as `iban` or `email` (vorm.ts). */
+  veldvorm?: Record<string, string>;
+}
+
+/** How a message of a check sounds; none of them stops a submission. */
+export type Toon = 'success' | 'info' | 'warning' | 'error';
+
+/**
+ * A check of a field (`check` in the UI spec): the output `from`
+ * (`<regelwerk>#<article>#<output>`), per value of it as text (`true`, `3`,
+ * `onbekend`) a message with `{field}` for a value of the form, and the text
+ * while the output has no value (`pending`).
+ */
+export interface Controle {
+  from: string;
+  messages: Record<string, { tone: Toon; text: string }>;
+  pending?: string;
+}
+
+/** What the rule of a check gave on the form as it was sent (`POST /api/formulier/systeem`). */
+export interface Controleuitkomst {
+  bron: string;
+  waarde: unknown;
+  /** Why the rule gave nothing, if the cell refused it. */
+  fout?: string;
+}
+
+/**
+ * Where a screen links an article of the regelwerk `law` (`law_links` of the
+ * UI spec): `url` with `{law}` and `{article}`, on the sides `surfaces`
+ * (without it the back office alone).
+ */
+export interface Wetlink {
+  law: string;
+  url: string;
+  surfaces?: ('backoffice' | 'burger')[];
+}
+
+/**
+ * A note an employee kept beside a record of the executor
+ * (`GET /api/backoffice/notities`): no record of the chronicle, seen only by
+ * employees. `eigen` when the account reading it wrote it.
+ */
+export interface Notitie {
+  nummer: number;
+  over: string;
+  soort: string;
+  tekst: string;
+  auteur: string | null;
+  eigen: boolean;
+  /** When it was written, by the wall clock (RFC 3339). */
+  geschreven: string;
+  /** The day of the case's clock it was written on. */
+  dag: string;
 }
 
 /** An element of the UI spec as a screen lists it per role (`ui_spec::Overzicht`). */
@@ -211,9 +376,42 @@ export interface Uielement {
 }
 
 /** A column of a table of the UI spec: the key in a row and its heading. */
+/**
+ * Where a value is looked up (`lookup` on a column, `derived` under `edit`;
+ * `ui_spec::TableLookup`): the last record of `fact` that equals the row on
+ * `match` (field of that record, or of an item of its list `each`, to field
+ * of the row) gives `value`.
+ */
+export interface Opzoeking {
+  fact: string;
+  each?: string;
+  match: Record<string, string>;
+  value: string;
+}
+
 export interface Tabelkolom {
   name: string;
   label?: string;
+  /** Whether a web address in this column is a link (`link: true` of the UI spec); without, it stays text. */
+  link?: boolean | Kolomlink;
+  /** For a column that holds a list of records: the keys of an item with their labels, as a cell lists the items. */
+  columns?: Tabelkolom[];
+  /** Set on a column whose value the server looks up in another record; read-only, with the record it comes from per row (`opgezocht`). */
+  lookup?: Opzoeking;
+}
+
+/** A column whose value links to the address another field of the row holds (`link: {url, title}` on the column). */
+export interface Kolomlink {
+  /** The field of the row that holds the web address. */
+  url: string;
+  /** The field of the row that says what the address leads to. */
+  title?: string;
+}
+
+/** Where the value of such a column leads for one row, as the server read it from the row: only an `http(s)` address. */
+export interface Rijlink {
+  url: string;
+  title?: string;
 }
 
 /**
@@ -231,9 +429,25 @@ export interface Tabel {
   uitkomst?: string;
   feit?: string;
   kolommen: Tabelkolom[];
+  /** With `feit`: the field of the fact whose list makes a row per item (`rows.each`). */
+  elk?: string;
   herkomst?: { fact: string; match: string[] }[];
+  /** A table of the executor's data shown per group of rows (`group`): the rows equal on `by` stand together, `columns` once per group. */
+  groep?: Tabelgroep;
   label?: string;
   help?: string;
+}
+
+/** How a table of the executor's data groups its rows (`group` under `table`, `ui_spec::TableGroup`). */
+export interface Tabelgroep {
+  /** The fields of a row that make its group. */
+  by: string[];
+  /** The columns shown once per group, on the left; those of `by` without it. */
+  columns?: string[];
+  /** The group that comes first: per field of `by` its value. */
+  first?: Record<string, string | number | boolean>;
+  /** How many groups show before "Toon meer"; 50 without it. */
+  page?: number;
 }
 
 /** One record a row of a table comes from: which cell, what it records, which record, on which day. */
@@ -250,6 +464,98 @@ export interface Tabelrij {
   herkomst: Tabelbron[];
   /** The facts of `herkomst` that no record matched. */
   zonder_herkomst?: string[];
+  /** Set on a further item of the list of the record above (`each`): it holds the item's values only. */
+  vervolg?: boolean;
+  /** Per column with `lookup` that found a record: the record its value comes from. */
+  opgezocht?: Record<string, Tabelbron>;
+  /** Per column whose value links to an address in another field of the row (`link.url`): that address. */
+  links?: Record<string, Rijlink>;
+}
+
+/** What the UI spec says of keeping a table of the executor's data (`edit`, `ui_spec::Beheertabel`). */
+export interface Beheertabel {
+  /** The table element, by name. */
+  tabel: string;
+  /** The fact its rows are records of, `<regelwerk>#<artikel>#<feit>`. */
+  feit: string;
+  /** The keys of a row (`latest_per`): a change keeps them. */
+  sleutels: string[];
+  /** Whether a row may be added (`add`). */
+  toevoegen: boolean;
+  /** The articles the element rests on (`basis`), each `<regelwerk>#<artikel>`. */
+  grondslag: string[];
+  /** The fields a change of a row keeps as they are (`readonly`); a new row gives them. */
+  alleen_lezen?: string[];
+  /** The fields nobody types (`derived`): per field where the server looks it up when it records the row. */
+  afgeleid?: Record<string, Opzoeking>;
+  /** Whether a row is changed (`change`); absent means it is, as without `confirm_from`. */
+  wijzigen?: boolean;
+  /** The rows start as proposals the role confirms (`confirm_from`). */
+  bevestigen?: {
+    /** The fact of the proposals: the rows of the table. */
+    voorstel: string;
+    /** Field of the fact kept to the field of the proposal that gives it. */
+    velden: Record<string, string>;
+    /** The fields of a proposal that hold the address and the description of the document it rests on. */
+    document?: { url: string; label?: string };
+    /** What the button that confirms a proposal says. */
+    knop: string;
+  };
+}
+
+/** The record of the fact kept that confirmed a proposal. */
+export interface Bevestigd {
+  stuk: string;
+  op: string;
+  /** The account whose request recorded it, where the server kept it. */
+  door: string | null;
+}
+
+/** What confirming a proposal records, as the server would take it from the proposal. */
+export interface TeBevestigen {
+  velden: Record<string, unknown>;
+  /** The document the proposal rests on: `url` only for a web address. */
+  document?: { url: string | null; label: string | null };
+}
+
+/** What a lookup found: the value, and the record that holds it. */
+export interface Opgezocht {
+  waarde: unknown;
+  herkomst: Tabelbron;
+}
+
+/** `POST /api/backoffice/gegevens/afgeleid`: per derived field of a row what the server would look up, or null where no record matches. */
+export interface Afgeleid {
+  afgeleid: Record<string, Opgezocht | null>;
+  cel_namen: Record<string, string>;
+}
+
+/** A row of the executor's data: the last record of its keys. */
+export interface Gegevensrij {
+  /** Per column its value. */
+  waarden: Record<string, unknown>;
+  /** Every field of the record, which a change starts from. */
+  velden: Record<string, unknown>;
+  /** The record, by id, and the day it was recorded. */
+  stuk: string;
+  op: string;
+  /** How many records of these keys came before it. */
+  eerder: number;
+  /** Per column with `lookup` that found a record: the record its value comes from. */
+  opgezocht?: Record<string, Tabelbron>;
+  /** Per column whose value links to an address in another field of the row (`link.url`): that address. */
+  links?: Record<string, Rijlink>;
+  /** In a table of proposals (`confirm_from`): the record that confirmed the row, or null while nobody did. */
+  bevestigd?: Bevestigd | null;
+  /** On a proposal nobody confirmed: what confirming it records. */
+  te_bevestigen?: TeBevestigen;
+}
+
+/** A table of the executor's data as the panel Gegevens shows it. */
+export interface Gegevenstabel {
+  beheer: Beheertabel;
+  tabel: Tabel;
+  rijen: Gegevensrij[];
 }
 
 /** `GET /api/backoffice/tabellen/{id}`: the tables beside one submission. */
@@ -321,6 +627,8 @@ export interface Verzending {
   feit: string;
   doorsturen?: string;
   velden?: Record<string, { veld?: string }>;
+  /** The screen that takes a decision sends its message right after it, where the message is complete and goes through the portal (`na_besluit`). */
+  na_besluit?: boolean;
 }
 
 /** The templates with the house style, as the forms carry them (`berichten::Berichtenspec`). */
@@ -467,8 +775,12 @@ export interface CelRecht {
   cel: string;
   cel_naam: string;
   lezen: boolean;
-  /** Records facts, sends copies of decisions and takes decisions. */
+  /** Handles: records facts that are no decision, sends copies of decisions and previews a decision. */
+  behandelen: boolean;
+  /** Takes decisions, besides handling. */
   beslissen: boolean;
+  /** Keeps the executor's data the UI spec gives the role `gegevensbeheerder` (`edit`), in the panel Gegevens. */
+  gegevens_beheren?: boolean;
 }
 
 /** `GET /api/ik`: who is logged in and what they may do. */

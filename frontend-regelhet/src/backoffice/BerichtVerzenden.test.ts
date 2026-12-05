@@ -41,7 +41,7 @@ const keten = {
 function toon(berichten: Berichtenspec, extra: { waarom?: Waarom | null; waaromLaadt?: boolean } = {}) {
   const vormen = { teksten: {}, indieningen: {}, besluiten: {}, berichten } as unknown as Vormen;
   return mount(BerichtVerzenden, {
-    props: { gram: besluit, grammen: [besluit], vormen, celNaam: () => 'gemeente Voorbeeld', waarom: null, ...extra },
+    props: { gram: besluit, grammen: [besluit], vormen, celNaam: () => 'gemeente Voorbeeld', waarom: null, mag: true, ...extra },
   });
 }
 const knop = (w: ReturnType<typeof toon>) => w.find('nldd-button[text="Bericht verzenden"]');

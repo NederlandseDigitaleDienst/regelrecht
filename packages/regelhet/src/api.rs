@@ -27,19 +27,24 @@
 //! | `GET /api/dossier/tijdlijn/{id}` | citizen; a record of their dossier | the timeline of its application, within the dossier ([`crate::timeline`]) |
 //! | `GET /api/dossier/uitkomsten/{id}` | citizen; a submission of their dossier | what it gives under its own article, such as the last day to decide: what its acknowledgement says |
 //! | `POST /api/indieningen` | citizen | a submission ([`Submit`]) for themself |
-//! | `POST /api/formulier/systeem` | citizen | what the system would fill in a submission on what the form holds now; records nothing |
+//! | `POST /api/formulier/systeem` | citizen | what the system would fill in a submission on what the form holds now, and what the rules of the UI spec's checks say of it; records nothing |
 //! | `GET /api/backoffice/cellen/{cel}/kroniek` | reader; the executor only | the executor's chronicle, with what the kern says of it (`stand`) |
 //! | `GET /api/backoffice/werkvoorraad` | reader | the executor's submissions that wait for a decision ([`crate::service::WorkQueue`]) |
 //! | `GET /api/backoffice/waarom/{id}` | reader; a decision of the executor | why it came out so |
 //! | `GET /api/backoffice/tijdlijn/{id}` | reader; a record the executor sees | the timeline of its application: the executor's records ([`crate::timeline`]) |
 //! | `GET /api/backoffice/uitkomsten/{id}` | reader; a submission of the executor | what it gives under its own article ([`backoffice_outcomes`]) |
 //! | `GET /api/backoffice/tabellen/{id}` | reader; a submission of the executor | the tables of the UI spec beside it, each row with the records it comes from ([`crate::table`]) |
-//! | `POST /api/backoffice/voorvertoning` | decider; a submission of the executor | what a decision ([`Decide`](crate::service::Decide)) would come to, without why unless `?waarom=true` ([`PreviewQuery`](backoffice::PreviewQuery)); records nothing |
+//! | `POST /api/backoffice/voorvertoning` | handler; a submission of the executor | what a decision ([`Decide`](crate::service::Decide)) would come to, without why unless `?waarom=true` ([`PreviewQuery`](backoffice::PreviewQuery)); records nothing |
 //! | `GET /api/backoffice/verzoeken` | reader | the requests the executor's policy made, and whether an answer came back ([`requests`]) |
-//! | `POST /api/backoffice/vastleggingen` | decider; for the executor | a fact the executor records ([`Record`](crate::service::Record)) |
+//! | `POST /api/backoffice/vastleggingen` | handler; for the executor; a fact of the executor's data: a data manager or admin instead | a fact the executor records ([`Record`](crate::service::Record)); with `bevestigt`, one of the executor's data that confirms a proposal ([`crate::managed::confirm`]) |
+//! | `GET /api/backoffice/gegevens` | data manager or admin; only with `edit` in the UI spec, absent otherwise | the executor's data as it stands now, per table with `edit` ([`crate::managed`]) |
+//! | `POST /api/backoffice/gegevens/afgeleid` | data manager or admin; only with `edit` in the UI spec, absent otherwise | what the server would look up for the fields under `derived` of a row; records nothing |
+//! | `GET /api/backoffice/notities` | reader; only with `notes` or `decide_list` in the UI spec, absent otherwise | the notes beside the executor's records |
+//! | `POST /api/backoffice/notities` | employee; sending back: decider; only with `notes` or `decide_list` in the UI spec | a note beside a record of the executor; with `decide_list`, one that puts it before the decider or sends it back |
 //! | `GET /api/backoffice/vervolg` | reader | every grant and how far the acts after it are ([`grants`]) |
-//! | `POST /api/backoffice/toezendingen` | decider; a decision of the executor | a copy of a decision ([`SendCopy`](crate::service::SendCopy)) |
+//! | `POST /api/backoffice/toezendingen` | handler; a decision of the executor | a copy of a decision ([`SendCopy`](crate::service::SendCopy)) |
 //! | `POST /api/backoffice/besluiten` | decider; a submission of the executor | a decision ([`Decide`](crate::service::Decide)) |
+//! | `POST /api/backoffice/indieningen` | handler; only with `paper_intake` in the UI spec, absent otherwise | an application received on paper, entered on behalf of the applicant ([`PaperSubmit`](backoffice::PaperSubmit)) |
 //! | `PUT /api/backoffice/klok` | admin | set the clock, test mode only: `{ "datum": "YYYY-MM-DD" }` |
 //! | `POST /api/backoffice/testomgeving/leegmaken` | admin; only in test mode, absent otherwise | empty every chronicle, the kept answers and the test clock ([`reset_test_environment`]) |
 //! | `GET /api/backoffice/beheer/partijen` | admin | per external party what waits for it ([`crate::service::ExternalParty`]) |
@@ -47,6 +52,19 @@
 //! | `POST /api/backoffice/beheer/voorvertoning` | admin; a submission of an external party | what its decision would come to, as above; records nothing |
 //! | `POST /api/backoffice/beheer/besluiten` | admin; a submission of an external party | its decision |
 //! | `POST /api/backoffice/beheer/toezendingen` | admin; a decision of an external party | a copy of it to the cell it concerns |
+//!
+//! Handling and deciding are apart ([`Level`]): a handler prepares an
+//! application (records what is no decision, sends copies, previews a
+//! decision and why), and only a decider decides on it or drafts its
+//! explanation.
+//!
+//! A data manager ([`access::DATA_MANAGER`]) stands beside the ladder: it
+//! reads as a reader, and records only the facts of the executor's data
+//! that the UI spec gives the role `gegevensbeheerder` to keep (`edit`),
+//! through the same route, with the same checks, as a handler records a
+//! fact. Those facts are the data manager's (and an admin's): a handler
+//! does not record them. Each change is a record of its own; the chronicle keeps the ones
+//! before. Without `edit` in the UI spec the role reads and no more.
 //!
 //! A citizen acts only for themself. The login field of their application
 //! comes from the claim of their account, never from the request, and a
@@ -99,7 +117,8 @@ use admin_panel::{
 };
 use backoffice::{
     backoffice_explain, backoffice_outcomes, backoffice_tables, backoffice_timeline, chronicle,
-    decide, draft_explanation, grants, preview, record, requests, send_copy, work_queue,
+    decide, derived_values, draft_explanation, grants, managed_data, notes, preview, record,
+    requests, send_copy, submit_on_paper, work_queue, write_note,
 };
 pub(crate) use citizen::{
     CitizenResult, case_of, dossier_of, explain_for, forms_for, submit_for, timeline_for,
@@ -152,6 +171,24 @@ pub fn router(state: AppState) -> Router {
             "/api/backoffice/testomgeving/leegmaken",
             post(reset_test_environment),
         );
+    }
+    // Notes beside a submission exist only where the UI spec asks for them:
+    // plain notes, or those that put a submission before the decider and
+    // send it back.
+    if state.service.keeps_notes() || state.service.has_decide_list() {
+        backoffice = backoffice.route("/api/backoffice/notities", get(notes).post(write_note));
+    }
+    // The executor's data is kept only where the UI spec gives the role
+    // `gegevensbeheerder` a table to keep (`edit`).
+    if !state.service.managed_data().is_empty() {
+        backoffice = backoffice
+            .route("/api/backoffice/gegevens", get(managed_data))
+            .route("/api/backoffice/gegevens/afgeleid", post(derived_values));
+    }
+    // An application received on paper is entered only where the UI spec
+    // asks for it.
+    if state.service.paper_intake().is_some() {
+        backoffice = backoffice.route("/api/backoffice/indieningen", post(submit_on_paper));
     }
     // Without Vlam the route is not there, and the screens offer no draft.
     if state.vlam.is_some() {
@@ -329,7 +366,10 @@ async fn me(
                 "cel": service.executor(),
                 "cel_naam": service.executor_name(),
                 "lezen": true,
+                "behandelen": principal.has(Level::Handler),
                 "beslissen": principal.has(Level::Decider),
+                "gegevens_beheren": principal.manages_data()
+                    && !service.managed_data().is_empty(),
             })
         })
         .into_iter()
@@ -420,9 +460,11 @@ async fn perform(
 }
 
 /// What the system would fill in a submission under `artikel` of this
-/// citizen today, on what the form holds now (`velden`): the form asks it
-/// again when the applicant fills a field a source reads, such as the year
-/// an amount or a table depends on. Nothing is recorded.
+/// citizen today, on what the form holds now (`velden`), and what the rule
+/// of each check of the UI spec says of it ([`Service::form_preview`]): the
+/// form asks it again when the applicant fills a field a source or a rule
+/// reads, such as the year an amount or a table depends on. Nothing is
+/// recorded.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SystemValues {
@@ -443,11 +485,11 @@ async fn system_values(
         state.service.login_field().to_string(),
         Value::from(citizen.subject()),
     );
-    let values = state
+    let preview = state
         .service
-        .system_preview(v.artikel, submitter(&state, &principal, &citizen), v.velden)
+        .form_preview(v.artikel, submitter(&state, &principal, &citizen), v.velden)
         .await?;
-    Ok(Json(Value::Object(values)))
+    Ok(Json(preview))
 }
 
 async fn submit(

@@ -3,7 +3,7 @@
 // client only names the routes.
 import { gedeeldApi } from '../gedeeld/api';
 import { haal, stuur } from '../gedeeld/http';
-import type { EigenVerzoek, Gram, Klok, Kroniek, Tabellen, Tijdlijn, Vervolgstand, Voorvertoning, Wachtend, Waarom, Werkvoorraad } from '../gedeeld/types';
+import type { Afgeleid, EigenVerzoek, Gegevenstabel, Gram, Klok, Kroniek, Notitie, Tabellen, Tijdlijn, Vervolgstand, Voorvertoning, Wachtend, Waarom, Werkvoorraad } from '../gedeeld/types';
 
 // The chronicle and the work queue are read by the organisation's front too
 // (src/organisatie/), so their shapes live in gedeeld/types.ts.
@@ -67,8 +67,11 @@ export interface Partijen {
 export interface Vastlegging {
   cel: string;
   feit: string;
-  velden: Record<string, unknown>;
+  /** None on a fact that confirms a proposal: the server takes them from the proposal. */
+  velden?: Record<string, unknown>;
   verwijst_naar?: string;
+  /** The proposal this fact confirms (`confirm_from` of the UI spec), by id. */
+  bevestigt?: string;
   /** The receipt of the request this fact answers; the fields it shares with the request come from it. */
   verzoek?: string;
 }
@@ -85,6 +88,19 @@ const beslisRoutes = (prefix: string) => ({
   vastleggen: (v: Vastlegging, sleutel: string) => stuur<Gram>('POST', `${prefix}/vastleggingen`, v, sleutel),
 });
 
+/**
+ * An application that came in on paper, as an employee enters it: the number
+ * that identifies the applicant (what the login gives otherwise), their name
+ * if the form names it, the day it was received, and what the applicant
+ * filled in.
+ */
+export interface PapierenAanvraag {
+  aanvrager: string;
+  naam?: string;
+  ontvangen: string;
+  velden: Record<string, unknown>;
+}
+
 export const backofficeApi = {
   ...gedeeldApi,
   werkvoorraad: () => haal<Werkvoorraad>('/api/backoffice/werkvoorraad'),
@@ -96,6 +112,10 @@ export const backofficeApi = {
   tijdlijn: (id: string) => haal<Tijdlijn>(`/api/backoffice/tijdlijn/${encodeURIComponent(id)}`),
   uitkomsten: (id: string) => haal<Record<string, unknown>>(`/api/backoffice/uitkomsten/${encodeURIComponent(id)}`),
   ...beslisRoutes('/api/backoffice'),
+  /** The executor's data the role `gegevensbeheerder` keeps (`edit`): per table the last record per key. */
+  gegevens: () => haal<{ gegevens: Gegevenstabel[]; cel_namen?: Record<string, string> }>('/api/backoffice/gegevens'),
+  /** What the server would look up for the derived fields of a row of the table `tabel` that holds `velden`; records nothing. */
+  afgeleid: (tabel: string, velden: Record<string, unknown>) => stuur<Afgeleid>('POST', '/api/backoffice/gegevens/afgeleid', { tabel, velden }),
   /** The requests the executor's policy made, and whether the answer came back. */
   verzoeken: () => haal<{ verzoeken: EigenVerzoek[] }>('/api/backoffice/verzoeken'),
   /** Every grant of the executor and how far the acts that follow it are. */
@@ -104,6 +124,13 @@ export const backofficeApi = {
   /** Empty the test setup, test mode only: every chronicle, the kept answers, the clock back on the start. */
   leegmaken: () => stuur<Klok>('POST', '/api/backoffice/testomgeving/leegmaken', {}),
   /** A draft explanation of the decision `besluit` in plain language, by Vlam; nothing is recorded. */
+  /** The notes beside the executor's records, where the UI spec keeps them (`notes`). */
+  notities: () => haal<{ notities: Notitie[] }>('/api/backoffice/notities').then((n) => n.notities),
+  /** Keep a note beside the record `over`; nothing is recorded in the chronicle. */
+  notitieSchrijven: (over: string, tekst: string, soort?: string) =>
+    stuur<Notitie>('POST', '/api/backoffice/notities', soort ? { over, tekst, soort } : { over, tekst }),
+  /** Enter an application received on paper on behalf of the applicant (`paper_intake`); it counts from the day it was received. */
+  papierenAanvraag: (a: PapierenAanvraag, sleutel: string) => stuur<Gram>('POST', '/api/backoffice/indieningen', a, sleutel),
   concepttoelichting: (besluit: string) =>
     stuur<{ concept: string; model: string }>('POST', '/api/backoffice/concepttoelichting', { besluit }),
 };

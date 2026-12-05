@@ -14,11 +14,16 @@
 // the field goes by its name in the regelwerk. `help` is a line under it.
 // A field the screen requires (`verplicht`) loses its "Optioneel" badge where
 // the law lets it be empty, and the form refuses to submit it empty; the
-// validation list under it then says so, as the browser judges it.
+// validation list under it then says so, as the browser judges it. A
+// checkbox it requires has to be checked.
 // `regels` makes a text field a multi-line one with that many lines, for an
 // answer of a few sentences (`lines` in the UI spec).
+// `fout` is what is wrong with what a text field holds, once the form judged
+// it, such as an IBAN whose check digits do not fit: the field turns invalid
+// and the validation list under it says so, as it does for a required field
+// left empty.
 // Shared by the chronolexografie poc and RegelHet.
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 import { leesbaar } from '../../chronolex/waarden';
 import type { Kolom } from '../../chronolex/tabel';
 import TabelInvoer from './TabelInvoer.vue';
@@ -54,6 +59,8 @@ const props = withDefaults(
     verplicht?: boolean;
     /** The lines a text field shows; from two up it takes more than one line. */
     regels?: number;
+    /** What is wrong with the value of a text field, once the form judged it. */
+    fout?: string;
   }>(),
   {
     modelValue: undefined,
@@ -68,11 +75,14 @@ const props = withDefaults(
     artikel: true,
     verplicht: false,
     regels: 0,
+    fout: '',
   },
 );
 const emit = defineEmits<{ 'update:modelValue': [waarde: unknown] }>();
 
 const naam = computed(() => props.label || leesbaar(props.veld.naam));
+/** The id of the line that says what is wrong, which the field names as unmet. */
+const foutId = `${useId()}-vorm`;
 /** The article the field rests on, as a sentence. */
 const volgens = computed(() => (props.artikel && props.veld.basis ? `Volgens ${props.veld.basis}.` : ''));
 const onder = computed(() => (props.kaal ? '' : [props.help, volgens.value, props.herkomst].filter(Boolean).join(' ')));
@@ -102,14 +112,16 @@ const aan = (e: Event): boolean => Boolean((e as CustomEvent<{ checked?: unknown
     :label="label"
     @update:model-value="emit('update:modelValue', $event)"
   />
-  <nldd-form-field v-else-if="veld.type === 'boolean' && onder">
+  <nldd-form-field v-else-if="veld.type === 'boolean' && (onder || verplicht)">
     <nldd-checkbox-field
       :label="naam"
       :checked="modelValue === true"
+      :required="verplicht || undefined"
       :disabled="alleenLezen || undefined"
       @change="zet(aan($event))"
     ></nldd-checkbox-field>
-    <nldd-form-field-help-text>{{ onder }}</nldd-form-field-help-text>
+    <nldd-validation-list v-if="verplicht"></nldd-validation-list>
+    <nldd-form-field-help-text v-if="onder">{{ onder }}</nldd-form-field-help-text>
   </nldd-form-field>
   <nldd-checkbox-field
     v-else-if="veld.type === 'boolean'"
@@ -141,6 +153,8 @@ const aan = (e: Event): boolean => Boolean((e as CustomEvent<{ checked?: unknown
       :width="width || undefined"
       :required="verplicht || undefined"
       :readonly="alleenLezen || undefined"
+      :invalid="!!fout || undefined"
+      :unmet="fout ? foutId : undefined"
       @input="zet(uit($event))"
     ></nldd-multi-line-text-field>
     <nldd-text-field
@@ -151,9 +165,13 @@ const aan = (e: Event): boolean => Boolean((e as CustomEvent<{ checked?: unknown
       :width="width || undefined"
       :required="verplicht || undefined"
       :readonly="alleenLezen || undefined"
+      :invalid="!!fout || undefined"
+      :unmet="fout ? foutId : undefined"
       @input="zet(uit($event))"
     ></nldd-text-field>
-    <nldd-validation-list v-if="verplicht"></nldd-validation-list>
+    <nldd-validation-list v-if="verplicht || fout">
+      <nldd-validation-item v-if="fout" :id="foutId">{{ fout }}</nldd-validation-item>
+    </nldd-validation-list>
     <nldd-form-field-help-text v-if="onder">{{ onder }}</nldd-form-field-help-text>
   </nldd-form-field>
 </template>

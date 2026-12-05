@@ -24,7 +24,8 @@ import { templateVoor } from '../gedeeld/bericht';
 import { verzendingenVan } from '../gedeeld/verzending';
 import { heeftGronden } from '../gedeeld/waarom';
 import Gegevens from '../gedeeld/Gegevens.vue';
-import { artikelNaam, uitkomstTag } from '../gedeeld/keten';
+import { uitkomstTag } from '../gedeeld/keten';
+import { grondRij } from '../gedeeld/stuktekst';
 import type { Casus, Gram, Vormen, Waarom } from '../gedeeld/types';
 import VolledigeKeten from '../gedeeld/VolledigeKeten.vue';
 import WaaromLijst from '../gedeeld/WaaromLijst.vue';
@@ -49,7 +50,15 @@ const props = withDefaults(defineProps<{
   waaromLaadt?: boolean;
   /** Why computing or fetching why failed, in words for the screen; for a decision taken its message cannot go without it. */
   waaromFout?: string;
-}>(), { niveau: 4, toegewezen: undefined, waaromFout: '' });
+  /** Whether the account may send the message of the decision: a handler or more. */
+  verzenden?: boolean;
+  /**
+   * The view stands in a sheet that opens no second one (`decision_flow:
+   * direct`): why and the full chain fold open in place, under "Waarom", and
+   * a preview computes why when that is opened.
+   */
+  inklapbaar?: boolean;
+}>(), { niveau: 4, toegewezen: undefined, waaromFout: '', verzenden: false, inklapbaar: false });
 
 const emit = defineEmits<{ verzonden: []; waarom: [] }>();
 /** The decision as a whole record, once taken: then its message can be sent. */
@@ -63,6 +72,13 @@ const heeftBrief = computed(() => !!gram.value && (!!verzonden.value || !!templa
 const rust = ref(false);
 /** Whether the decision rests on any open term or answer: else the list says so in a sentence, with nothing to fold. */
 const gegrond = computed(() => !!props.waarom && heeftGronden(props.waarom));
+/** Whether "Waarom" is folded open, where it folds in place (`inklapbaar`). */
+const waaromOpen = ref(false);
+/** Opening "Waarom" on a preview without why asks its pane to compute it. */
+function waaromGewisseld(e: Event) {
+  waaromOpen.value = (e.target as HTMLDetailsElement).open;
+  if (waaromOpen.value && !props.waarom && props.waaromTeVragen && !props.waaromLaadt) emit('waarom');
+}
 /** Whether the sheet with the message is open. */
 const brief = ref(false);
 </script>
@@ -82,10 +98,36 @@ const brief = ref(false);
       :waarden="besluit.outputs"
       :teksten="vormen?.teksten"
       :volgorde="vormen?.volgorde"
-      :bij="[{ naam: 'grondslag', label: 'Op grond van', waarde: artikelNaam(besluit.basis) }]"
+      :bij="[grondRij(besluit.basis, vormen, besluit.outputs)]"
+      :formulier="besluit.basis"
       :label="voorlopig ? 'Uitkomst van de voorvertoning' : 'Uitkomst van het besluit'"
     />
-    <template v-if="waarom">
+    <template v-if="inklapbaar">
+      <template v-if="waarom || (voorlopig && (waaromTeVragen || waaromLaadt || waaromFout))">
+        <nldd-spacer size="16"></nldd-spacer>
+        <details data-waarom :open="waaromOpen" @toggle="waaromGewisseld">
+          <summary><nldd-text><span>Waarom</span></nldd-text></summary>
+          <nldd-spacer size="8"></nldd-spacer>
+          <template v-if="waarom">
+            <WaaromLijst :waarom="waarom" :teksten="vormen?.teksten" :cel-naam="celNaam" :beslisser="celNaam(besluit.recording_actor)" />
+            <template v-if="waarom.keten">
+              <nldd-spacer size="16"></nldd-spacer>
+              <VolledigeKeten :keten="waarom.keten" :casus="casus" :teksten="vormen?.teksten" inklapbaar />
+            </template>
+          </template>
+          <nldd-activity-indicator v-else-if="waaromLaadt" text="De onderbouwing wordt berekend" show-text></nldd-activity-indicator>
+          <nldd-banner v-else-if="waaromFout" variant="warning" text="De onderbouwing lukt niet" :supporting-text="waaromFout"></nldd-banner>
+          <nldd-text v-else-if="waaromTeVragen">
+            <p>
+              <nldd-link><a href="#waarop-het-besluit-rust" @click.prevent="emit('waarom')">Bereken de onderbouwing</a></nldd-link>
+              bij de uitkomst zoals die nu is.
+            </p>
+          </nldd-text>
+          <nldd-text v-else color="secondary"><p>De uitkomst wordt bijgewerkt.</p></nldd-text>
+        </details>
+      </template>
+    </template>
+    <template v-else-if="waarom">
       <nldd-spacer size="24"></nldd-spacer>
       <nldd-title :heading-level="niveau" size="display-5" text="Waarop het besluit rust"></nldd-title>
       <nldd-spacer size="8"></nldd-spacer>
@@ -139,6 +181,7 @@ const brief = ref(false);
         :waarom="waarom"
         :waarom-laadt="waaromLaadt"
         :cel-naam="celNaam"
+        :mag="verzenden"
         @verzonden="emit('verzonden')"
       />
       <template v-if="heeftBrief">

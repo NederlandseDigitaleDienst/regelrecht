@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, gevraagd, herkomst, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, tegenBesluitVelden } from './formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, bekendeLijsten, controlemeldingen, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, stukWaarde, tegenBesluitVelden, voorgevuldeWaarden } from './formulier';
+import type { Formulierveld } from './formulier';
 import type { Casus, Gram, Indieningsvorm, Vormen } from './types';
 
 // A made-up application, not of any case: the form follows from what the
@@ -141,6 +142,55 @@ describe('herkomstenOpStuk', () => {
   });
 });
 
+describe('schermveld on a form (on_form)', () => {
+  const teksten = {
+    bereikbaar: {
+      label: 'Ik ben bereikbaar',
+      help: 'Hulp',
+      when_false: 'Nee',
+      on_form: { decision: { label: 'Bereikbaar verklaard', when_false: 'Niet verklaard' }, 'awb#7:11': { label: 'Bereikbaar bij bezwaar' } },
+      record: { label: 'Bereikbaar (stuk)' },
+    },
+  };
+  const veld = { naam: 'bereikbaar', type: 'boolean', basis: 'wet#1' };
+
+  it('takes the texts of the kind of form, then of the form itself, over the field own', () => {
+    expect(schermveld(veld, teksten).label).toBe('Ik ben bereikbaar');
+    const opBesluit = schermveld(veld, teksten, false, ['decision', 'wet#107']);
+    expect([opBesluit.label, opBesluit.help, opBesluit.nee]).toEqual(['Bereikbaar verklaard', 'Hulp', 'Niet verklaard']);
+    expect(schermveld(veld, teksten, false, ['decision', 'awb#7:11']).label).toBe('Bereikbaar bij bezwaar');
+    expect(schermveld(veld, teksten, false, ['application', 'wet#1']).label).toBe('Ik ben bereikbaar');
+    // A recorded submission keeps its own texts.
+    expect(schermveld(veld, teksten, true, ['decision', 'awb#7:11']).label).toBe('Bereikbaar (stuk)');
+  });
+
+  it('names a field of the application by the texts the UI spec gives it on that form', () => {
+    const f = aanvraagformulier(
+      { ...vorm, velden: [{ naam: 'bereikbaar', type: 'boolean', mag_leeg: false, basis: 'voorbeeldwet#3' }], systeem: {} },
+      { bereikbaar: { label: 'Algemeen', on_form: { application: { label: 'Op elke aanvraag' }, 'voorbeeldwet#3': { label: 'Op deze aanvraag' } } } },
+    );
+    expect(f.invullen[0]!.label).toBe('Op deze aanvraag');
+  });
+});
+
+describe('stukWaarde', () => {
+  it('names an article as a screen does where the server marks the field (names_article), and leaves other text alone', () => {
+    const teksten = { besluit: { names_article: true }, code: {} };
+    expect(stukWaarde('besluit', 'algemene_wet_bestuursrecht#4:2', teksten)).toBe('Awb artikel 4:2');
+    expect(stukWaarde('code', 'a#b', teksten)).toBe('A#b');
+    expect(stukWaarde('besluit', 'zonder hekje', teksten)).toBe('Zonder hekje');
+  });
+
+  it('names the requested decision on the form by its article too', () => {
+    const f = aanvraagformulier({
+      ...vorm,
+      velden: [{ naam: 'gevraagd', type: 'string', mag_leeg: true, basis: 'voorbeeldwet#3' }],
+      systeem: { gevraagd: { soort: 'gevraagd_besluit', waarde: 'algemene_wet_bestuursrecht#4:2' } },
+    });
+    expect(f.groepen[0]!.velden[0]!.systeem?.waarde).toBe('Awb artikel 4:2');
+  });
+});
+
 describe('herkomst', () => {
   it('says for each kind of fill where the value comes from', () => {
     expect(herkomst({ soort: 'inloggen' })).toBe('Uit de inlog van de aanvrager.');
@@ -218,6 +268,31 @@ describe('een veld dat het scherm in delen vraagt', () => {
   });
 });
 
+describe('a checkbox the UI spec chooses (widget)', () => {
+  const metBron: Indieningsvorm = {
+    ...vorm,
+    velden: [{ naam: 'bereikbaar', type: 'boolean', mag_leeg: true, basis: 'voorbeeldwet#3' }],
+    systeem: {},
+    voorgevuld: { bereikbaar: { waarde: true, bron: 'beleid#5#bereikbaar' } },
+  };
+  const teksten = { bereikbaar: { widget: 'checkbox' } };
+
+  it('starts unchecked, also where the law lets it be empty and a source prefills it yes', () => {
+    const f = aanvraagformulier(metBron, teksten);
+    // A question, not something already known: a statement is made by checking it.
+    expect(f.invullen.map((v) => [v.veld.naam, v.vinkje, v.systeem])).toEqual([['bereikbaar', true, undefined]]);
+    expect(beginwaarden(f.invullen)).toEqual({ bereikbaar: false });
+    expect(voorgevuldeWaarden(metBron, teksten)).toEqual({});
+    // Without the key the prefill stands, as before.
+    expect(voorgevuldeWaarden(metBron)).toEqual({ bereikbaar: true });
+    expect(aanvraagformulier(metBron).invullen).toEqual([]);
+  });
+
+  it('sends no when left unchecked', () => {
+    expect(aanvraagVelden(metBron, { bereikbaar: false })).toEqual({ bereikbaar: false });
+  });
+});
+
 describe('beginwaarden', () => {
   it('starts a yes-or-no the law requires at no, and leaves the rest empty', () => {
     const velden = vorm.velden.map((v) => schermveld(v));
@@ -283,6 +358,20 @@ describe('indieningTitel', () => {
     expect(naamVeld(vorm)).toBeUndefined();
   });
 
+  it('takes the field the UI spec marks as the name over the login, where the form has it', () => {
+    // A name the authority fills from a register, hidden on the form, not from the login.
+    const uitRegister: Indieningsvorm = { ...vorm, velden: [...vorm.velden, { naam: 'statutaire_naam', type: 'string', mag_leeg: true }] };
+    expect(naamVeld(uitRegister, 'statutaire_naam')).toBe('statutaire_naam');
+    // A form without that field keeps to the login's name, or to none.
+    expect(naamVeld(metNaam, 'statutaire_naam')).toBe('naam_aanvrager');
+    expect(naamVeld(vorm, 'statutaire_naam')).toBeUndefined();
+    const gemarkeerd = { indieningen: { 'voorbeeldwet#3': uitRegister }, weergavenaam: 'statutaire_naam' } as unknown as Vormen;
+    expect(indieningTitel(stuk({ fields: { statutaire_naam: 'Vereniging Voorbeeld' } }), casus, gemarkeerd)).toBe('Voorbeeldvergunning · Vereniging Voorbeeld');
+    // Without the mark the row keeps the title alone, as before.
+    const ongemarkeerd = { indieningen: { 'voorbeeldwet#3': uitRegister } } as unknown as Vormen;
+    expect(indieningTitel(stuk({ fields: { statutaire_naam: 'Vereniging Voorbeeld' } }), casus, ongemarkeerd)).toBe('Voorbeeldvergunning');
+  });
+
   it('names an application by what it asks for and the applicant', () => {
     expect(indieningTitel(stuk({ fields: { naam_aanvrager: 'P. Voorbeeld' } }), casus, vormen)).toBe('Voorbeeldvergunning · P. Voorbeeld');
   });
@@ -309,5 +398,184 @@ describe('indieningTitel', () => {
     const a = stuk({ id: 'a', kind: 'BEZWAAR', basis: 'voorbeeldwet#9', refers_to: 'b' });
     const b = stuk({ id: 'b', kind: 'BEZWAAR', basis: 'voorbeeldwet#9', refers_to: 'a' });
     expect(indieningTitel(a, casus, vormen, [a, b])).toBe('Bezwaar voorbeeldvergunning');
+  });
+});
+
+describe('ingevuld', () => {
+  it('fills a text of the UI spec with the values of the form', () => {
+    expect(ingevuld('U vraagt een vergunning aan voor {jaar} bij {orgaan}.', { jaar: 2028, orgaan: 'het bestuursorgaan' })).toBe(
+      'U vraagt een vergunning aan voor 2028 bij het bestuursorgaan.',
+    );
+    expect(ingevuld('Ingediend op {dag}.', { dag: '2026-10-13' })).toBe('Ingediend op 13 oktober 2026.');
+    expect(ingevuld('Zonder iets in te vullen.', {})).toBe('Zonder iets in te vullen.');
+  });
+
+  it('gives nothing while a value it names is unknown, so the screen keeps its own sentence', () => {
+    expect(ingevuld('Voor {jaar}.', {})).toBeUndefined();
+    expect(ingevuld('Voor {jaar}.', { jaar: ' ' })).toBeUndefined();
+    expect(ingevuld(undefined, { jaar: 2028 })).toBeUndefined();
+    expect(ingevuld('', { jaar: 2028 })).toBeUndefined();
+  });
+});
+
+describe('zichtbaar', () => {
+  const voorwaarden = {
+    tenaamstelling: { field: 'eigen_rekening', equals: false },
+    toelichting: { field: 'tenaamstelling', equals: 'anders' },
+  };
+
+  it('shows a field while the field its condition names holds the value it names', () => {
+    expect(zichtbaar('tenaamstelling', voorwaarden, { eigen_rekening: false })).toBe(true);
+    expect(zichtbaar('tenaamstelling', voorwaarden, { eigen_rekening: true })).toBe(false);
+    // Not yet answered is no answer of `false`.
+    expect(zichtbaar('tenaamstelling', voorwaarden, {})).toBe(false);
+    // A field without a condition, or a UI spec without any, shows always.
+    expect(zichtbaar('iban', voorwaarden, {})).toBe(true);
+    expect(zichtbaar('tenaamstelling', undefined, {})).toBe(true);
+  });
+
+  it('shows a field only while the field its condition names shows itself', () => {
+    expect(zichtbaar('toelichting', voorwaarden, { eigen_rekening: false, tenaamstelling: 'anders' })).toBe(true);
+    expect(zichtbaar('toelichting', voorwaarden, { eigen_rekening: true, tenaamstelling: 'anders' })).toBe(false);
+    expect(zichtbaar('a', { a: { field: 'b', equals: 1 }, b: { field: 'a', equals: 1 } }, { a: 1, b: 1 })).toBe(false);
+  });
+
+  it('does not send a field the form does not show now, whatever it held', () => {
+    const v: Indieningsvorm = { ...vorm, velden: [...vorm.velden, { naam: 'eigen_rekening', type: 'boolean' }, { naam: 'tenaamstelling', type: 'string' }] };
+    const waarden = { wil_een_vergunning: true, eigen_rekening: true, tenaamstelling: 'P. Voorbeeld' };
+    expect(aanvraagVelden(v, waarden, {}, voorwaarden)).toEqual({ wil_een_vergunning: true, eigen_rekening: true });
+    expect(aanvraagVelden(v, { ...waarden, eigen_rekening: false }, {}, voorwaarden)).toEqual({ ...waarden, eigen_rekening: false });
+    // Without conditions, as before.
+    expect(aanvraagVelden(v, waarden)).toEqual(waarden);
+  });
+});
+
+describe('controlemeldingen', () => {
+  // A made-up check: a rule says whether a member number is known.
+  const controles: Vormen['controles'] = {
+    lidnummer: {
+      from: 'regeling_x#4#lidnummer_bekend',
+      messages: {
+        true: { tone: 'success', text: 'Lidnummer {lidnummer} is bekend bij {vereniging}.' },
+        false: { tone: 'warning', text: 'Dit lidnummer kennen we niet.' },
+        '3': { tone: 'error', text: 'Drie.' },
+      },
+      pending: 'We gaan {lidnummer} na.',
+    },
+  };
+  const gerekend = (lidnummer: unknown, waarde: unknown) => ({
+    velden: { lidnummer },
+    uitkomsten: { lidnummer: { bron: 'regeling_x#4#lidnummer_bekend', waarde } },
+  });
+
+  it('gives the message of the value the rule gave, with the values of the form in it', () => {
+    const nu = { lidnummer: 'L-1' };
+    expect(controlemeldingen(controles, nu, gerekend('L-1', true), { ...nu, vereniging: 'Club Y' })).toEqual({
+      lidnummer: { toon: 'success', tekst: 'Lidnummer L-1 is bekend bij Club Y.' },
+    });
+    expect(controlemeldingen(controles, nu, gerekend('L-1', false))).toEqual({
+      lidnummer: { toon: 'warning', tekst: 'Dit lidnummer kennen we niet.' },
+    });
+    // A number is its text; a field the text names without a value drops out.
+    expect(controlemeldingen(controles, nu, gerekend('L-1', 3)).lidnummer?.toon).toBe('error');
+    expect(controlemeldingen(controles, nu, gerekend('L-1', true)).lidnummer?.tekst).toBe('Lidnummer L-1 is bekend bij.');
+  });
+
+  it('shows nothing for an empty field or a value without a message', () => {
+    expect(controlemeldingen(controles, {}, gerekend('L-1', true))).toEqual({});
+    expect(controlemeldingen(controles, { lidnummer: '  ' }, gerekend('  ', true))).toEqual({});
+    expect(controlemeldingen(controles, { lidnummer: 'L-1' }, gerekend('L-1', 'anders'))).toEqual({});
+    expect(controlemeldingen(controles, { lidnummer: 'L-1' }, gerekend('L-1', { rij: 1 }))).toEqual({});
+    expect(controlemeldingen(undefined, { lidnummer: 'L-1' }, gerekend('L-1', true))).toEqual({});
+  });
+
+  it('says it is pending while the rule gives nothing, or has not seen the value the field holds now', () => {
+    const wacht = { lidnummer: { toon: 'info', tekst: 'We gaan L-2 na.' } };
+    expect(controlemeldingen(controles, { lidnummer: 'L-2' })).toEqual(wacht);
+    expect(controlemeldingen(controles, { lidnummer: 'L-2' }, gerekend('L-2', null))).toEqual(wacht);
+    // Computed on the value before: not about this one.
+    expect(controlemeldingen(controles, { lidnummer: 'L-2' }, gerekend('L-1', true))).toEqual(wacht);
+    // Without `pending`, nothing until the rule says something.
+    const zonder = { lidnummer: { ...controles.lidnummer!, pending: undefined } };
+    expect(controlemeldingen(zonder, { lidnummer: 'L-2' }, gerekend('L-1', true))).toEqual({});
+  });
+});
+
+describe('a prefill confirmed with a checkbox that starts checked (confirm_prefill.checked)', () => {
+  // A made-up member number and the club it belongs to, both prefilled from a register.
+  const metLid: Indieningsvorm = {
+    ...vorm,
+    velden: [
+      { naam: 'lidnummer', type: 'string', mag_leeg: true, basis: 'voorbeeldwet#3' },
+      { naam: 'vereniging', type: 'string', mag_leeg: true, basis: 'voorbeeldwet#3' },
+      { naam: 'lid_bevestigd', type: 'boolean', mag_leeg: true, basis: 'voorbeeldwet#3' },
+    ],
+    systeem: {},
+    verborgen: ['lid_bevestigd'],
+    voorgevuld: { lidnummer: { waarde: 'L-1', bron: 'register#2#lidnummer' }, vereniging: { waarde: 'Club Y' } },
+  };
+  const spec = { lidnummer: { label: 'Klopt: {lidnummer}', with: ['vereniging'], as: 'lid_bevestigd', checked: true } };
+
+  it('starts checked, with the prefill in the fields it confirms', () => {
+    expect(voorgevuldeWaarden(metLid, {}, spec)).toEqual({ lidnummer: 'L-1', vereniging: 'Club Y', lid_bevestigd: true });
+    // Without `checked` it starts unchecked and the inputs empty, as before.
+    const { checked: _, ...uit } = spec.lidnummer;
+    expect(voorgevuldeWaarden(metLid, {}, { lidnummer: uit })).toEqual({});
+    // Without a prefill there is nothing to confirm: no checkbox, an empty field.
+    expect(voorgevuldeWaarden({ ...metLid, voorgevuld: {} }, {}, spec)).toEqual({});
+  });
+
+  it('shows the checkbox alone while checked, and unchecked the inputs holding the prefill, the field required', () => {
+    const waarden = voorgevuldeWaarden(metLid, {}, spec);
+    const velden = (w: Record<string, unknown>) =>
+      aanvraagformulier(metLid, {}, null, [], {}, [], new Set(), { spec, waarden: w }).invullen.map((v) => [v.veld.naam, !!v.verplicht, w[v.veld.naam] ?? null]);
+    expect(velden(waarden)).toEqual([['lid_bevestigd', false, true]]);
+    expect(aanvraagVelden(metLid, waarden, {}, {}, spec)).toEqual({ lidnummer: 'L-1', vereniging: 'Club Y', lid_bevestigd: true });
+    const uit = { ...waarden, lid_bevestigd: false };
+    expect(velden(uit)).toEqual([
+      ['lid_bevestigd', false, false],
+      ['lidnummer', true, 'L-1'],
+      ['vereniging', false, 'Club Y'],
+    ]);
+    // What the applicant changes is what goes in, with the confirmation as no.
+    expect(aanvraagVelden(metLid, { ...uit, lidnummer: 'L-2' }, {}, {}, spec)).toEqual({ lidnummer: 'L-2', vereniging: 'Club Y', lid_bevestigd: false });
+  });
+});
+
+describe('bekendeLijsten', () => {
+  // Made-up prefills of a register and what the system fills, in the order of the UI spec.
+  const veld = (naam: string, groep: string, aanpasbaar: boolean): Formulierveld => ({
+    veld: { naam, type: 'string', basis: 'voorbeeldwet#3' },
+    label: naam,
+    help: '',
+    groep,
+    systeem: { waarde: 'x', herkomst: '', ...(aanpasbaar ? { aanpasbaar: true } : {}) },
+  });
+  const velden = [
+    veld('nummer', '', false),
+    veld('lidnummer', 'Lid', true),
+    veld('adres', '', true),
+    veld('plaats', 'Woonplaats', true),
+    veld('vereniging', 'Lid', true),
+    veld('datum', '', false),
+  ];
+  const vorm = (l: ReturnType<typeof bekendeLijsten>) =>
+    l.map((g) => [g.titel, g.velden.map((r) => `${r.veld.veld.naam}${r.aanpassen ? `[${r.aanpassen.join(',')}]` : ''}`)]);
+
+  it('makes a list per group in the order of the fields, the fields without a group in one, each prefill with its own button', () => {
+    expect(vorm(bekendeLijsten(velden))).toEqual([
+      ['', ['nummer', 'adres[adres]', 'datum']],
+      ['Lid', ['lidnummer[lidnummer]', 'vereniging[vereniging]']],
+      ['Woonplaats', ['plaats[plaats]']],
+    ]);
+  });
+
+  it('puts a set changed together where its first field stands, with one button for all of it', () => {
+    expect(vorm(bekendeLijsten(velden, { plaats: ['lidnummer', 'adres'] }))).toEqual([
+      ['', ['nummer', 'datum']],
+      ['Lid', ['lidnummer[lidnummer,adres,plaats]', 'adres', 'plaats', 'vereniging[vereniging]']],
+    ]);
+    // A field the form does not show as a prefill to change is no part of a set.
+    expect(vorm(bekendeLijsten(velden, { lidnummer: ['nummer'] }))[1]).toEqual(['Lid', ['lidnummer[lidnummer]', 'vereniging[vereniging]']]);
   });
 });
