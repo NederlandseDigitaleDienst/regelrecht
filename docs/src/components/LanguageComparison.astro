@@ -1,167 +1,237 @@
 ---
 /*
- * One rule, four ways: the zorgtoeslag for a single person in the law format,
- * Catala, OpenFisca and LegalRuleML, with a runner that executes the first
- * three in the visitor's browser on the same income.
+ * One law, four languages: article 2 of the Wet op de zorgtoeslag for a single
+ * person in RegelRecht's law format, Catala, OpenFisca and LegalRuleML.
  *
- * Each program is read from a file at build time and shown as it is run, so
- * what the page shows and what it executes cannot drift apart. The law-format
- * version is not a copy written for this page: it is the action from the
- * corpus that CI tests, cut out of the file.
+ * Three parts, each a different way of comparing:
+ *   - Read: per part of the law, the statute's sentence and the lines each
+ *     language needs for it, cut out of the real sources (~/comparison/rosetta),
+ *     plus what each language needs that the law does not say.
+ *   - Compute: the first three compute the whole income curve in the reader's
+ *     browser, each in its own runtime, and the curves are drawn on one chart.
+ *   - Change: the sources are editable. Change the law in one language and that
+ *     language's curve leaves the other two.
  *
- * Nothing heavy loads with the page. The engine, the Catala interpreter
+ * Nothing heavy loads with the page. The engine, Catala's web interpreter
  * (public/comparison/catala, built from Catala's own source; see
- * src/comparison/README.md) and Pyodide with OpenFisca
- * (public/comparison/pyodide, put in place by scripts/comparison-assets.mjs)
- * are fetched when the reader presses Run, and each runs on its own, so a slow
- * Python start does not hold up the other two.
+ * src/comparison/README.md), Pyodide with OpenFisca (public/comparison/pyodide,
+ * put in place by scripts/comparison-assets.mjs) and ECharts are fetched when
+ * the reader presses Compute.
  *
- * Without JavaScript the button stays hidden and the page is the four programs.
- * The table holds no amount until something has computed it: a figure written
- * into the page by hand would stay put when the regelwerk changes.
+ * Without JavaScript the page is the Read part, which is complete on its own.
  */
-import { read } from '~/lib/corpus';
+import { rosetta, LANGUAGES } from '~/comparison/rosetta';
 import '~/styles/language-comparison.css';
-import catala from '~/comparison/zorgtoeslag/zorgtoeslag.catala_en?raw';
-import openfisca from '~/comparison/zorgtoeslag/zorgtoeslag_openfisca.py?raw';
-import legalruleml from '~/comparison/zorgtoeslag/zorgtoeslag.lrml.xml?raw';
 
-const LAW = 'corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml';
-const lawText = read(LAW);
-
-/** The action for `hoogte_zorgtoeslag`, from its line to the next action. */
-function action(text: string, output: string): string {
-  const lines = text.split('\n');
-  const start = lines.findIndex((l) => l.trim() === `- output: ${output}`);
-  if (start < 0) throw new Error(`${LAW}: no action for ${output}`);
-  const indent = lines[start].indexOf('-');
-  let end = start + 1;
-  while (end < lines.length) {
-    const l = lines[end];
-    const ind = l.length - l.trimStart().length;
-    if (l.trim() && ind <= indent) break;
-    end += 1;
-  }
-  return lines
-    .slice(start, end)
-    .map((l) => l.slice(indent))
-    .join('\n')
-    .trimEnd();
-}
-
-const yaml = action(lawText, 'hoogte_zorgtoeslag');
-
-/*
- * Catala is literate: Markdown prose with the program in ```catala blocks.
- * The design system has no Catala grammar, and in markdown mode the blocks
- * show as bare text between fences, so the file is shown the way Catala
- * presents it itself: the prose as text, each block in a code viewer of its
- * own. Headings in the prose become bold lines, so the page's heading order
- * stays that of the page.
- */
-type CatalaPart = { kind: 'code'; text: string } | { kind: 'heading' | 'text'; text: string };
-function literate(source: string): CatalaPart[] {
-  const parts: CatalaPart[] = [];
-  source.split(/^```catala\n([\s\S]*?)^```\n?/m).forEach((chunk, i) => {
-    if (i % 2 === 1) {
-      parts.push({ kind: 'code', text: chunk.trimEnd() });
-      return;
-    }
-    for (const block of chunk.split(/\n\s*\n/)) {
-      const text = block.trim();
-      if (!text) continue;
-      const heading = text.match(/^#+\s+(.*)$/);
-      parts.push(heading ? { kind: 'heading', text: heading[1] } : { kind: 'text', text: text.replace(/\s*\n\s*/g, ' ') });
-    }
-  });
-  return parts;
-}
-const catalaParts = literate(catala);
-const lawUrl = `https://github.com/NederlandseDigitaleDienst/regelrecht/blob/main/${LAW}`;
-
-const INCOME = 32000;
-
-const rows = [
-  { key: 'engine', name: 'RegelRecht law format', runs: 'RegelRecht engine, compiled to WebAssembly' },
-  { key: 'catala', name: 'Catala', runs: 'Catala 1.3.2 web interpreter (js_of_ocaml)' },
-  { key: 'openfisca', name: 'OpenFisca', runs: 'OpenFisca Core 46.1.1 in Pyodide 0.29.5' },
-  { key: 'legalruleml', name: 'LegalRuleML', runs: 'Not executable: an interchange format' },
-];
+const { rows, counts, lawUrl } = rosetta();
+const runnable = LANGUAGES.filter((l) => l.key !== 'legalruleml');
+const name = (key: string) => LANGUAGES.find((l) => l.key === key)?.name ?? key;
+const lineWord = (n: number) => (n === 1 ? 'line' : 'lines');
 ---
 
-<rr-language-comparison data-income={INCOME}>
-  <nldd-container gap="16">
-    <nldd-container layout="wrap" gap="16" vertical-alignment="bottom">
-      <nldd-form-field label="Toetsingsinkomen, euro per year">
-        <nldd-number-field value={INCOME} min="0" max="1000000" step="1000" data-income></nldd-number-field>
-      </nldd-form-field>
-      {/* Hidden until the script claims it: a button that runs nothing is
-          worse than no button. */}
-      <nldd-button appearance="primary" start-icon="play" text="Run in all three" data-run hidden />
-    </nldd-container>
+<rr-language-comparison>
+  <nldd-container gap="24">
+    {/* ---------------------------------------------------------------- Read */}
+    <nldd-title><h3 id="read">Read: the same law, line by line</h3></nldd-title>
+    <nldd-rich-text>
+      <p>
+        Each row is one part of the law: the words of the statute, then the lines that carry them
+        out in each language. The lines are cut out of the four programs this page runs, so what you
+        read here is what executes below.
+      </p>
+    </nldd-rich-text>
 
     <nldd-table
-      accessible-label="Zorgtoeslag per year for a single person, computed by each implementation"
+      accessible-label="Lines of code per language, and how many of them carry out a part of the law"
       background="tinted"
-      columns="minmax(140px, 0.8fr) minmax(200px, 1.4fr) minmax(120px, 0.7fr)"
-      sm-columns="minmax(120px, 1fr) minmax(120px, 1fr)"
+      columns="minmax(120px, 1fr) minmax(90px, 0.7fr) minmax(120px, 1fr) minmax(120px, 1fr)"
+      sm-columns="minmax(100px, 1fr) minmax(80px, 0.7fr) minmax(100px, 1fr)"
     >
       <nldd-table-row slot="header">
         <nldd-cell width="full"><nldd-text size="sm" weight="bold" text="Language" /></nldd-cell>
-        <nldd-cell width="full" hide-below="md"><nldd-text size="sm" weight="bold" text="Runs on" /></nldd-cell>
-        <nldd-cell width="full"><nldd-text size="sm" weight="bold" text="Zorgtoeslag" /></nldd-cell>
+        <nldd-cell width="full"><nldd-text size="sm" weight="bold" text="Lines of code" /></nldd-cell>
+        <nldd-cell width="full"><nldd-text size="sm" weight="bold" text="Carry out the law" /></nldd-cell>
+        <nldd-cell width="full" hide-below="md"><nldd-text size="sm" weight="bold" text="The language's own" /></nldd-cell>
       </nldd-table-row>
       {
-        rows.map((r) => (
+        counts.map((c) => (
           <nldd-table-row>
-            <nldd-cell width="full"><nldd-text size="sm" text={r.name} /></nldd-cell>
-            <nldd-cell width="full" hide-below="md"><nldd-text size="sm" color="secondary" text={r.runs} /></nldd-cell>
-            <nldd-cell width="full" aria-live="polite">
-              <nldd-text size="sm" data-result={r.key} text={r.key === 'legalruleml' ? 'not run' : 'not run yet'} />
-            </nldd-cell>
+            <nldd-cell width="full"><nldd-text size="sm" text={c.name} /></nldd-cell>
+            <nldd-cell width="full"><nldd-text size="sm" text={String(c.code)} /></nldd-cell>
+            <nldd-cell width="full"><nldd-text size="sm" text={`${c.law} (${Math.round((100 * c.law) / c.code)}%)`} /></nldd-cell>
+            <nldd-cell width="full" hide-below="md"><nldd-text size="sm" text={String(c.code - c.law)} /></nldd-cell>
           </nldd-table-row>
         ))
       }
     </nldd-table>
-
-    <noscript>
-      <nldd-rich-text>
-        <p>
-          Running the three needs JavaScript: they execute in this browser, not on a server. Without
-          it, this page shows the programs only.
-        </p>
-      </nldd-rich-text>
-    </noscript>
-
-    <nldd-title><h3 id="law-format">RegelRecht law format</h3></nldd-title>
-    <nldd-rich-text>
+    <nldd-text size="sm" color="secondary">
       <p>
-        The action that computes the amount, cut out of
-        <a href={lawUrl} rel="noreferrer"><code>{LAW}</code></a> when this page was built. The
-        inputs it reads (income, partner, the standaardpremie) are declared above it in the same
-        article, each with the law it comes from.
+        A line of code is a line that is not blank, not a comment and not prose. Catala's prose is
+        part of its design, so it counts in its favour that it is not counted.
       </p>
-    </nldd-rich-text>
-    <nldd-code-viewer language="yaml" appearance="box-tinted" max-height="480px">{yaml}</nldd-code-viewer>
+    </nldd-text>
 
-    <nldd-title><h3 id="catala">Catala</h3></nldd-title>
     {
-      catalaParts.map((part) =>
-        part.kind === 'code' ? (
-          <nldd-code-viewer appearance="box-tinted" max-height="480px">{part.text}</nldd-code-viewer>
-        ) : (
-          <nldd-rich-text>
-            <p>{part.kind === 'heading' ? <strong>{part.text}</strong> : part.text}</p>
-          </nldd-rich-text>
-        ),
-      )
+      rows.map((row) => (
+        <section aria-labelledby={`part-${row.key}`}>
+          <nldd-container gap="12">
+          <nldd-title overline={row.cite}><h4 id={`part-${row.key}`}>{row.title}</h4></nldd-title>
+          <nldd-blockquote lang="nl" cite={lawUrl}>
+            {row.law.map((q) => <p>{q}</p>)}
+          </nldd-blockquote>
+          <div class="rr-rosetta__grid">
+            {row.cells.map((cell) => (
+              <nldd-container gap="8" class="rr-rosetta__cell" data-lang={cell.lang}>
+                <nldd-container layout="wrap" gap="8" vertical-alignment="center">
+                  <nldd-text size="sm" weight="bold" text={name(cell.lang)} />
+                  <nldd-text size="sm" color="secondary" text={cell.snippet ? `${cell.lines} ${lineWord(cell.lines)}` : 'no lines'} />
+                </nldd-container>
+                {cell.snippet ? (
+                  <nldd-code-viewer
+                    appearance="box-tinted"
+                    language={LANGUAGES.find((l) => l.key === cell.lang)?.grammar ?? ''}
+                    max-height="360px"
+                    wrap
+                    no-copy
+                  >{cell.snippet}</nldd-code-viewer>
+                ) : (
+                  <nldd-text size="sm" color="secondary" text={cell.absent ?? 'Not in this version.'} />
+                )}
+              </nldd-container>
+            ))}
+          </div>
+          </nldd-container>
+        </section>
+      ))
     }
 
-    <nldd-title><h3 id="openfisca">OpenFisca</h3></nldd-title>
-    <nldd-code-viewer language="python" appearance="box-tinted" max-height="480px">{openfisca}</nldd-code-viewer>
+    <section aria-labelledby="part-own">
+      <nldd-container gap="12">
+      <nldd-title overline="Not in the statute"><h4 id="part-own">What each language adds</h4></nldd-title>
+      <nldd-rich-text>
+        <p>
+          Every line of code that no part of the law claims: declarations, entities, types, document
+          structure. Not wrong, and not optional either. It is the price of the language.
+        </p>
+      </nldd-rich-text>
+      <div class="rr-rosetta__grid">
+        {
+          counts.map((c) => (
+            <nldd-container gap="8" class="rr-rosetta__cell" data-lang={c.lang}>
+              <nldd-container layout="wrap" gap="8" vertical-alignment="center">
+                <nldd-text size="sm" weight="bold" text={c.name} />
+                <nldd-text size="sm" color="secondary" text={`${c.code - c.law} ${lineWord(c.code - c.law)}`} />
+              </nldd-container>
+              <nldd-code-viewer
+                appearance="box-tinted"
+                language={LANGUAGES.find((l) => l.key === c.lang)?.grammar ?? ''}
+                max-height="360px"
+                no-copy
+              >{c.own}</nldd-code-viewer>
+            </nldd-container>
+          ))
+        }
+      </div>
+      </nldd-container>
+    </section>
 
-    <nldd-title><h3 id="legalruleml">LegalRuleML</h3></nldd-title>
-    <nldd-code-viewer language="xml" appearance="box-tinted" max-height="480px">{legalruleml}</nldd-code-viewer>
+    {/* ------------------------------------------------------------- Compute */}
+    <nldd-title><h3 id="compute">Compute: three engines, one line</h3></nldd-title>
+    <nldd-rich-text>
+      <p>
+        The zorgtoeslag for every income from € 0 to € 45.000, in steps of € 250, computed in
+        this browser by each runtime on its own: the RegelRecht engine compiled to WebAssembly,
+        Catala's own interpreter, and OpenFisca in Python. If the three programs say the same thing,
+        the three lines lie on top of each other. The panel under
+        the chart shows how far each one is from the other two, so that a difference of a few euros
+        is visible too.
+      </p>
+    </nldd-rich-text>
+
+    <noscript>
+      <nldd-rich-text><p>Computing needs JavaScript: the three runtimes execute in this browser, not on a server.</p></nldd-rich-text>
+    </noscript>
+
+    <div class="rr-compute" data-compute hidden>
+      <nldd-container gap="16">
+        <nldd-container layout="wrap" gap="16" vertical-alignment="center">
+          <nldd-button appearance="primary" start-icon="play" text="Compute in all three" data-run />
+          <nldd-text size="sm" color="secondary" data-status text="The first run loads Python, about 20 MB. After that a run takes a fraction of a second." />
+        </nldd-container>
+
+        <div class="rr-compute__chart" data-chart role="img" aria-label="Zorgtoeslag per year against toetsingsinkomen, one line per runtime, and under it the difference of each runtime from the other two"></div>
+
+        <nldd-form-field label="Toetsingsinkomen, euro per year">
+          <nldd-slider min="0" max="45000" step="250" value="32000" data-income></nldd-slider>
+        </nldd-form-field>
+
+        <nldd-table
+          accessible-label="Values at the chosen income, per runtime"
+          background="tinted"
+          columns="minmax(130px, 1fr) repeat(3, minmax(90px, 1fr))"
+        >
+          <nldd-table-row slot="header">
+            <nldd-cell width="full"><nldd-text size="sm" weight="bold" text="At € 32.000" data-at /></nldd-cell>
+            {runnable.map((l) => <nldd-cell width="full"><nldd-text size="sm" weight="bold" text={l.name} /></nldd-cell>)}
+          </nldd-table-row>
+          {
+            [
+              { key: 'normpremie', label: 'Normpremie' },
+              { key: 'hoogte_zorgtoeslag', label: 'Zorgtoeslag' },
+            ].map((v) => (
+              <nldd-table-row>
+                <nldd-cell width="full"><nldd-text size="sm" text={v.label} /></nldd-cell>
+                {runnable.map((l) => (
+                  <nldd-cell width="full"><nldd-text size="sm" text="not computed" data-cell={`${l.key}:${v.key}`} /></nldd-cell>
+                ))}
+              </nldd-table-row>
+            ))
+          }
+        </nldd-table>
+        <nldd-text size="sm"><p data-agree></p></nldd-text>
+
+        {/* ---------------------------------------------------------- Change */}
+        <nldd-title><h3 id="change">Change the law in one language</h3></nldd-title>
+        <nldd-rich-text>
+          <p>
+            The three programs are editable. Change one, compute again, and see which line moves. The two
+            buttons make a change in the program whose tab is open: take the drempelinkomen from the letter of article
+            1(f), € 28.405,73 instead of the € 28.200,96 the practice reproduces; or raise the 13,7% of
+            article 2(3) to 15%.
+          </p>
+        </nldd-rich-text>
+
+        <nldd-tab-bar accessible-label="Source to edit" data-tabs>
+          {runnable.map((l, i) => <nldd-tab-bar-item id={`tab-${l.key}`} text={l.name} controls="source-editor" current={i === 0} data-tab={l.key} />)}
+        </nldd-tab-bar>
+        <nldd-button-group>
+          <nldd-button appearance="secondary" text="Drempelinkomen by the letter" data-preset="letter" />
+          <nldd-button appearance="secondary" text="13,7% becomes 15%" data-preset="rate" />
+          <nldd-button appearance="neutral-transparent" start-icon="undo" text="Undo all changes" data-reset />
+        </nldd-button-group>
+        <div id="source-editor" role="tabpanel" aria-labelledby={`tab-${runnable[0].key}`} data-editor-panel>
+          <nldd-code-editor
+            language={runnable[0].grammar}
+            value={runnable[0].source}
+            rows="18"
+            resize="vertical"
+            line-numbers
+            accessible-label="Source"
+            data-editor
+          />
+        </div>
+        {/* The three sources and their grammars, for the script to put in the editor when a tab is chosen. */}
+        <script
+          type="application/json"
+          data-sources
+          set:html={JSON.stringify(Object.fromEntries(runnable.map((l) => [l.key, { grammar: l.grammar, source: l.source }]))).replace(/</g, '\\u003c')}
+        />
+        <nldd-container layout="wrap" gap="16" vertical-alignment="center">
+          <nldd-button appearance="primary" start-icon="play" text="Compute again" data-run />
+          <nldd-text size="sm" color="secondary" text="Catala and OpenFisca stop at the first error and show it in the table above." />
+        </nldd-container>
+      </nldd-container>
+    </div>
   </nldd-container>
 </rr-language-comparison>
 
