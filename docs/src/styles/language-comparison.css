@@ -94,8 +94,8 @@ rr-language-comparison {
 }
 
 /*
- * Line by line: per part of the article the statute's words across the full
- * width, and under them the four languages side by side, so that a row reads
+ * The walk: per step of the article the statute's words across the full
+ * width, and under them the four languages side by side, so that a step reads
  * across. The design system has no grid of fixed columns that keeps rows
  * aligned across a whole section; nldd-table sizes its rows and would squeeze
  * code, and nldd-container's wrap layout gives each cell its content's width.
@@ -103,7 +103,7 @@ rr-language-comparison {
  */
 .rr-rosetta {
   display: grid;
-  gap: var(--primitives-space-32, 32px);
+  gap: var(--primitives-space-48, 48px);
 }
 
 .rr-rosetta__row {
@@ -113,43 +113,93 @@ rr-language-comparison {
   align-items: start;
 }
 
-.rr-rosetta__row > [role='rowheader'] {
-  grid-column: 1 / -1;
-}
-
 @media (min-width: 1100px) {
   .rr-rosetta__row {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
-/* The language names stay in view while the reader scrolls down the rows. */
-.rr-rosetta__head {
+.rr-rosetta__law {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+/*
+ * A cell is the code and, on a step that computes, the runtime's answer. The
+ * two share their tracks across the step (subgrid), so the four answers stand
+ * on one line however long each language's code is.
+ */
+.rr-rosetta__cell {
+  grid-row: span 2;
+  display: grid;
+  grid-template-rows: subgrid;
+  min-inline-size: 0;
+}
+
+.rr-walk {
+  display: grid;
+  gap: var(--primitives-space-24, 24px);
+}
+
+/* The slider and the language names stay in view while the reader scrolls down the steps. */
+.rr-walk__bar {
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
-  padding-block: var(--primitives-space-8, 8px);
+  display: grid;
+  gap: var(--primitives-space-12, 12px);
+  padding-block: var(--primitives-space-12, 12px);
   background: var(--semantics-surfaces-base-background-color, Canvas);
   border-block-end: 1px solid var(--primitives-color-coolgray-200);
 }
 
-.rr-rosetta__head > [role='columnheader'] {
+.rr-walk__controls {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--primitives-space-24, 24px);
 }
 
-/* The head has no statute column: the statute sits above each row. */
-.rr-rosetta__head > [role='columnheader']:first-child {
+.rr-walk__value[hidden],
+.rr-walk__controls[hidden],
+.rr-walk__answer[hidden],
+.rr-walk__verdict[hidden] {
   display: none;
 }
 
-.rr-rosetta [role='cell'],
-.rr-rosetta [role='rowheader'] {
+.rr-walk__slider {
+  flex: 1 1 320px;
+}
+
+.rr-walk__language {
+  display: flex;
+  flex-direction: column;
   min-inline-size: 0;
+}
+
+.rr-walk__answer {
+  display: grid;
+  gap: var(--primitives-space-4, 4px);
+  align-content: start;
+  padding-block-start: var(--primitives-space-8, 8px);
+  border-block-start: 2px solid var(--semantics-content-color, currentColor);
+}
+
+.rr-walk__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--primitives-space-8, 8px);
+}
+
+.rr-walk__verdict {
+  display: grid;
+  gap: var(--primitives-space-8, 8px);
+  padding-block: var(--primitives-space-16, 16px);
 }
 
 /* ECharts needs a box with a height to draw into. */
 .rr-compute__chart {
   inline-size: 100%;
-  block-size: 520px;
+  block-size: 380px;
 }
