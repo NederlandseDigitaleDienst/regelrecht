@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "npm run prebuild && astro dev",
-    "prebuild": "node scripts/landing-assets.mjs",
+    "prebuild": "node scripts/landing-assets.mjs && node scripts/comparison-assets.mjs",
     "build": "astro build",
     "preview": "astro preview",
     "check:rfc-coverage": "node scripts/check-rfc-coverage.mjs",
@@ -48,6 +48,7 @@
     "@types/hast": "^3.0.4",
     "pa11y-ci": "^5.0.0",
     "playwright": "^1.65",
+    "pyodide": "0.29.5",
     "start-server-and-test": "^3",
     "typescript": "^7.0",
     "vfile": "^6.0.3"
