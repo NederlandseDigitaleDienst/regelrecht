@@ -354,7 +354,12 @@ function chartOption(results: Partial<Record<Key, Result>>, income: number, font
             markLine: {
               silent: true,
               symbol: 'none',
-              label: { show: false },
+              // The income chosen with the slider under the chart; the table under
+              // the slider has the three values at it. Named on the upper panel only.
+              label:
+                axis === 0
+                  ? { show: true, position: 'end', color: muted, fontSize: 13, formatter: `Chosen income ${wholeEuro.format(income)}` }
+                  : { show: false },
               lineStyle: { color: muted, type: 'solid', width: 1 },
               data: [{ xAxis: income }],
             },

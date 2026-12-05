@@ -20,6 +20,10 @@ const docs = defineCollection({
     // the accessibility statement) sets `lang: nl` so its <html lang> — and
     // thus screen-reader pronunciation — matches the content.
     lang: z.enum(['en', 'nl']).optional(),
+    // A page whose content needs the width of the screen (a comparison of four
+    // programs side by side) drops the outline sidebar and gives its
+    // components the full width; its prose keeps the reading column.
+    wide: z.boolean().optional(),
   }),
 });
 
