@@ -21,7 +21,8 @@ const LANGS: RunnableKey[] = ['regelrecht', 'catala', 'openfisca'];
 // Names of languages, not words: the same in every dictionary.
 const NAMES: Record<RunnableKey, string> = { regelrecht: 'RegelRecht', catala: 'Catala', openfisca: 'OpenFisca' };
 
-/** The statute is Dutch in every language; elsewhere the reader's own words come first. */
+// i18n-ok: no text is chosen here. The statute is Dutch in every language; in
+// Dutch it stands alone, elsewhere the reader's own words come first.
 const dutch = computed(() => locale.value === DEFAULT_LOCALE);
 
 const step = computed(() => (props.content.type === 'law' || props.content.type === 'code' ? props.content.step : null));

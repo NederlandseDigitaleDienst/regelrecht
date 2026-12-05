@@ -530,6 +530,34 @@ describe('a detour', () => {
     expect(press(' ')).toBe(false);
   });
 
+  it('leaves a closed main deck at the slide it was closed on', async () => {
+    const p = usePresentation();
+    p.setMode('zaal');
+    p.init({ router: fakeRouter(), demo: quiet, slides: SLIDES });
+    await p.start(2);
+    p.stop();
+    p.startDetour([...DETOUR, ...DETOUR, ...DETOUR], 5);
+    p.stop();
+    expect(p.index.value).toBe(2);
+  });
+
+  it('leaves the persona on screen alone', async () => {
+    const p = usePresentation();
+    p.setMode('zaal');
+    const demo: PresentationDemo = { profileKey: { value: 'merijn' }, profile: { value: null }, corpus: { value: null }, setProfile(k) { this.profileKey.value = k; } };
+    const slides: SlideConfig[] = [{ kind: 'title', title: 'Opening' }, { kind: 'demo', title: 'Claudia', route: '/simulatie', profile: 'claudia' }];
+    p.init({ router: fakeRouter(), demo, slides });
+    await p.start(0);
+    await p.goTo(1);
+    expect(demo.profileKey.value).toBe('claudia');
+    p.startDetour(DETOUR);
+    expect(demo.profileKey.value).toBe('claudia');
+    p.stop();
+    expect(demo.profileKey.value).toBe('claudia');
+    p.stop();
+    p.init({ demo: quiet });
+  });
+
   it('keeps its slides when the main deck is reloaded underneath, and swaps them on a restart', async () => {
     const p = usePresentation();
     p.setMode('zaal');
