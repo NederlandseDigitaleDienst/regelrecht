@@ -31,6 +31,9 @@ Feature: Berekening Zorgtoeslag 2025
     And output "hoogte_toeslag" is absent
 
   Scenario: Persoon boven 18 heeft recht op zorgtoeslag
+    # corrected: lid 2 makes the normpremie a percentage of the drempelinkomen, a fixed
+    # amount (1,896% of 28.200,96 = 534,69), not of the income up to it; the expected
+    # value encoded the old reading and the old drempelinkomen (issue #1429)
     Given the following "DJI" data with key "bsn" for law "penitentiaire_beginselenwet":
       | bsn       | status | inrichting_type |
       | 999993653 | null   | null            |
@@ -47,9 +50,12 @@ Feature: Berekening Zorgtoeslag 2025
       | bsn       | polis_status | registratie |
       | 999993653 | ACTIEF       | null        |
     When I evaluate outputs "hoogte_toeslag" of "zorgtoeslagwet"
-    Then output "hoogte_toeslag" equals 209692
+    Then output "hoogte_toeslag" equals 157731
 
   Scenario: Alleenstaande met laag inkomen heeft recht op zorgtoeslag
+    # corrected: lid 2 makes the normpremie a percentage of the drempelinkomen, a fixed
+    # amount (1,896% of 28.200,96 = 534,69), not of the income up to it; the expected
+    # value encoded the old reading and the old drempelinkomen (issue #1429)
     Given the following "DJI" data with key "bsn" for law "penitentiaire_beginselenwet":
       | bsn       | status | inrichting_type |
       | 999993653 | null   | null            |
@@ -67,12 +73,14 @@ Feature: Berekening Zorgtoeslag 2025
       | 999993653 | ACTIEF       | null        |
     When I evaluate outputs "is_verzekerde_zorgtoeslag, hoogte_toeslag" of "zorgtoeslagwet"
     Then output "is_verzekerde_zorgtoeslag" is true
-    And output "hoogte_toeslag" equals 210821
+    And output "hoogte_toeslag" equals 157731
 
   # Art. 2 lid 4: partner die geen verzekerde is geeft vijftig procent van het lid-1-bedrag.
   # Partner 999200003 heeft polis_status null (geen actieve zorgverzekering, geen
   # verdragsverzekering), dus zvw.is_verzekerde is false voor die bsn.
   Scenario: Partner die geen verzekerde is geeft de helft van de zorgtoeslag
+    # corrected: (2 x 2.112 - 4,273% of 28.200,96) x 0,5 = 1.509,485, rounded 150949;
+    # the expected value encoded the old reading of lid 2 (issue #1429)
     Given the following "DJI" data with key "bsn" for law "penitentiaire_beginselenwet":
       | bsn       | status | inrichting_type |
       | 999993653 | null   | null            |
@@ -92,9 +100,12 @@ Feature: Berekening Zorgtoeslag 2025
       | 999993653 | ACTIEF       | null        |
       | 999200003 | null         | null        |
     When I evaluate outputs "hoogte_toeslag" of "zorgtoeslagwet"
-    Then output "hoogte_toeslag" equals 210773
+    Then output "hoogte_toeslag" equals 150949
 
   Scenario: Persoon met studiefinanciering heeft recht op zorgtoeslag
+    # corrected: lid 2 makes the normpremie a percentage of the drempelinkomen, a fixed
+    # amount (1,896% of 28.200,96 = 534,69), not of the income up to it; the expected
+    # value encoded the old reading and the old drempelinkomen (issue #1429)
     Given the following "DJI" data with key "bsn" for law "penitentiaire_beginselenwet":
       | bsn       | status | inrichting_type |
       | 999993653 | null   | null            |
@@ -112,4 +123,4 @@ Feature: Berekening Zorgtoeslag 2025
       | 999993653 | ACTIEF       | null        |
     When I evaluate outputs "is_verzekerde_zorgtoeslag, hoogte_toeslag" of "zorgtoeslagwet"
     Then output "is_verzekerde_zorgtoeslag" is true
-    And output "hoogte_toeslag" equals 210916
+    And output "hoogte_toeslag" equals 157731
