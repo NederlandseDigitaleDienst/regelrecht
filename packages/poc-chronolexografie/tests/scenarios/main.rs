@@ -676,11 +676,6 @@ fn every_scenario_of_bedrijfsparkeervergunning_plays_with_its_own_values() {
     alle("bedrijfsparkeervergunning");
 }
 
-#[test]
-fn every_scenario_of_zorgtoeslag_plays_with_its_own_values() {
-    alle("zorgtoeslag");
-}
-
 /// The harness plays a procedure it has no name for, from its YAML alone:
 /// the law establishes two applications and no objection, and a decision
 /// the cell takes ex officio. Nothing in the harness asks for an objection

@@ -1,10 +1,12 @@
 Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
   Artikel 2, eerste lid: een gehandicaptenparkeerkaart wordt niet afgegeven
-  alvorens een geneeskundig onderzoek heeft plaatsgehad. Dat stelt de
-  verstrekkende instantie vast op het rapport van de GGD of de aangewezen
-  deskundige (artikel 3, eerste lid); in de cel van de gemeente haalt haar
-  reductie het uit de ontvangen adviezen, en het beleid van het college
-  koppelt het begrip aan dat antwoord (RFC-048). Of eerder een kaart is
+  alvorens een geneeskundig onderzoek heeft plaatsgehad. Of dat zo is,
+  beantwoordt wie het onderzoek verricht: de GGD of de aangewezen deskundige
+  (artikel 3, eerste lid). In de cel van de GGD haalt haar reductie het uit
+  haar eigen kroniek, en het fictieve beleid van het college koppelt het
+  begrip aan dat antwoord (artikel 4, RFC-048). Zwijgt de GGD, dan stelt het
+  college het vast op het rapport; doet het dat niet, dan was er volgens dat
+  beleid geen onderzoek. Of eerder een kaart is
   verstrekt, zegt de verstrekkende instantie (lid 2, onder a en b). Het tweede lid laat het
   onderzoek achterwege bij wie eerder een kaart kreeg, als de verstrekkende
   instantie weet dat hij nog steeds voldoet (onder a) of de keurende
@@ -30,8 +32,9 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
     Then output "gehandicaptenparkeerkaart_mag_worden_afgegeven" is true
 
   Scenario: Zonder vaststelling over het onderzoek mag de kaart niet worden afgegeven
-    # Eigen keuze: zonder antwoord en zonder vaststelling was er geen
-    # onderzoek. Artikel 49 van het BABW weigert de kaart dan.
+    # FICTIEF, eigen keuze van Wilgendaal (artikel 4 van het beleid): zonder
+    # antwoord en zonder vaststelling was er geen onderzoek. Artikel 49 van
+    # het BABW weigert de kaart dan.
     Given the following parameters:
       | bsn_aanvrager                                                | 999990020  |
       | dagtekening_aanvraag                                         | 2026-10-12 |

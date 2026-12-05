@@ -5064,6 +5064,7 @@ mod tests {
             [
                 "algemene_wet_bestuursrecht",
                 "beleid_bedrijfsparkeervergunning_gemeente_wilgendaal",
+                "beleid_bekendmaking_gemeente_wilgendaal",
                 "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal",
                 "beleid_geneeskundig_advies_gemeente_wilgendaal",
                 "beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal",
@@ -5073,6 +5074,7 @@ mod tests {
                 "reductie_bedrijfsparkeervergunning",
                 "reductie_geldige_gehandicaptenparkeerkaart",
                 "reductie_geneeskundig_advies",
+                "reductie_geneeskundig_onderzoek",
                 "regeling_gehandicaptenparkeerkaart",
                 "uitvoeringsbesluit_parkeren_gemeente_wilgendaal",
             ]
@@ -5098,6 +5100,7 @@ mod tests {
             [
                 "algemene_wet_bestuursrecht",
                 "beleid_bedrijfsparkeervergunning_gemeente_wilgendaal",
+                "beleid_bekendmaking_gemeente_wilgendaal",
                 "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal",
                 "beleid_geneeskundig_advies_gemeente_wilgendaal",
                 "beleid_handelsregister_kamer_van_koophandel",
@@ -5115,163 +5118,6 @@ mod tests {
                 "wet_digitale_overheid",
             ]
         );
-    }
-
-    #[test]
-    fn zorgtoeslag_the_application_asks_for_the_advance_and_the_policy_its_amount() {
-        // Awir art. 15 establishes the application and asks for the
-        // decision of art. 16, the advance, which the Dienst Toeslagen takes
-        // as the article names it. Its open term, the amount the allowance
-        // is expected to come to, is filled by the Dienst's policy, which
-        // reads the Wet op de zorgtoeslag; that law reads the standard
-        // premium from its regeling, and the Awir, the Zvw and the Wet IB
-        // 2001 are read by the articles of these laws.
-        let zorg = casus("zorgtoeslag");
-        let a = &zorg.afleiding;
-        assert_eq!(
-            (a.decision_law.as_str(), a.decision.as_str()),
-            ("algemene_wet_inkomensafhankelijke_regelingen", "16")
-        );
-        assert!(a.indiening("algemene_wet_bestuursrecht#7:11").is_some());
-        // No court among the cells of this case, so no appeal it plays.
-        assert!(a.indiening("algemene_wet_bestuursrecht#8:70").is_none());
-        assert_eq!(a.rol, "Dienst Toeslagen");
-        let mut ids = a.regelwerken.clone();
-        ids.sort();
-        assert_eq!(
-            ids,
-            [
-                "algemene_wet_bestuursrecht",
-                "algemene_wet_inkomensafhankelijke_regelingen",
-                "algemene_wet_inzake_rijksbelastingen",
-                "beleid_zorgtoeslag_dienst_toeslagen",
-                "fictief_beleid_uitbetaling_voorschot_dienst_toeslagen",
-                "reductie_uitbetaling_voorschot",
-                "regeling_standaardpremie",
-                "wet_inkomstenbelasting_2001",
-                "wet_op_de_zorgtoeslag",
-                "zorgverzekeringswet",
-            ]
-        );
-    }
-
-    #[test]
-    fn zorgtoeslag_the_preview_asks_each_estimate_of_the_dienst() {
-        // The deciding article asks no finding of its own: its open term is
-        // filled by the policy, which leaves each estimate to the Dienst.
-        // The preview asks them one at a time, as the case reaches them.
-        let corpus = casus("zorgtoeslag");
-        let mut cell = corpus.cell().unwrap();
-        let op = day("2025-01-06");
-        let vormen = vormen(&corpus, &cell, op).unwrap();
-        assert_eq!(vormen["besluit"]["bevindingen"], json!([]));
-        let velden = map(json!({
-            "bsn": "999993653",
-            "berekeningsjaar": 2025,
-            "aanvraag_ondertekend": true,
-            "naam_aanvrager": "S. de Vries",
-            "adres_aanvrager": "Voorbeeldlaan 7",
-            "dagtekening": "2025-01-03",
-            "gevraagde_beschikking": "zorgtoeslag over 2025",
-        }));
-        let app = aanvragen(&corpus, &mut cell, &velden, op).unwrap();
-
-        let leeg = voorvertoning_besluit(&corpus, &cell, &app.id, &Map::new(), op).unwrap();
-        let eerste = namen(&leeg.stil);
-        assert_eq!(eerste.len(), 1);
-        assert!(eerste[0].starts_with("vermoedelijk_"), "{eerste:?}");
-        assert_eq!(
-            leeg.stil[0]["basis"],
-            json!("beleid_zorgtoeslag_dienst_toeslagen#1")
-        );
-        assert!(leeg.voorlopig.is_none());
-
-        let oordelen = map(json!({
-            "vermoedelijk_toetsingsinkomen": 2500000,
-            "vermoedelijk_heeft_toeslagpartner": false,
-            "vermoedelijk_toetsingsinkomen_toeslagpartner": 0,
-            "vermoedelijk_verzekerd": true,
-            "vermoedelijk_vermogen_onder_grens": true,
-        }));
-        let alle = voorvertoning_besluit(&corpus, &cell, &app.id, &oordelen, op).unwrap();
-        assert_eq!(alle.stil.len(), 5);
-        let besluit = alle.voorlopig.unwrap().besluit;
-        assert_eq!(besluit.outputs["voorschot_verleend"], json!(true));
-        assert_eq!(besluit.outputs["voorschotbedrag"], json!(157700));
-        assert!(cell.kronieken()[0].iter().all(|g| g.kind != "BESCHIKKING"));
-    }
-
-    /// The advance on an application for 2025 received on `ontvangen`,
-    /// with the Dienst's estimates over the defaults: a single person,
-    /// insured, with assets under the limit and an income of € 25.000.
-    fn voorschot(ontvangen: &str, verwachting: Value) -> std::collections::BTreeMap<String, Value> {
-        let corpus = casus("zorgtoeslag");
-        let mut cell = corpus.cell().unwrap();
-        let op = day(ontvangen);
-        let velden = map(json!({
-            "bsn": "999993653",
-            "berekeningsjaar": 2025,
-            "aanvraag_ondertekend": true,
-            "naam_aanvrager": "S. de Vries",
-            "adres_aanvrager": "Voorbeeldlaan 7",
-            "dagtekening": ontvangen,
-            "gevraagde_beschikking": "zorgtoeslag over 2025",
-        }));
-        let app = aanvragen(&corpus, &mut cell, &velden, op).unwrap();
-        let mut oordelen = map(json!({
-            "vermoedelijk_toetsingsinkomen": 2500000,
-            "vermoedelijk_heeft_toeslagpartner": false,
-            "vermoedelijk_toetsingsinkomen_toeslagpartner": 0,
-            "vermoedelijk_verzekerd": true,
-            "vermoedelijk_vermogen_onder_grens": true,
-        }));
-        oordelen.extend(map(verwachting));
-        besluiten(&corpus, &mut cell, &app.id, &oordelen, op)
-            .unwrap()
-            .besluit
-            .outputs
-    }
-
-    #[test]
-    fn zorgtoeslag_each_condition_of_the_advance_decides_it() {
-        let bedrag = |o: &std::collections::BTreeMap<String, Value>| o["voorschotbedrag"].clone();
-        let verleend =
-            |o: &std::collections::BTreeMap<String, Value>| o["voorschot_verleend"].clone();
-
-        // A partner: twice the standard premium, the partner percentage of
-        // the threshold, and 13,7% of the joint income above it.
-        let partner = voorschot(
-            "2025-01-06",
-            json!({
-                "vermoedelijk_heeft_toeslagpartner": true,
-                "vermoedelijk_toetsingsinkomen_toeslagpartner": 1000000,
-            }),
-        );
-        assert_eq!(bedrag(&partner), json!(208800));
-
-        // Assets above the limit: no entitlement, so no advance.
-        let vermogen = voorschot(
-            "2025-01-06",
-            json!({ "vermoedelijk_vermogen_onder_grens": false }),
-        );
-        assert_eq!(
-            (bedrag(&vermogen), verleend(&vermogen)),
-            (json!(0), json!(false))
-        );
-
-        // Awir 14 lid 5: an allowance of € 20 is under € 24.
-        let klein = voorschot(
-            "2025-01-06",
-            json!({ "vermoedelijk_toetsingsinkomen": 3956800 }),
-        );
-        assert_eq!((bedrag(&klein), verleend(&klein)), (json!(0), json!(false)));
-
-        // Awir 16 lid 1: an application from 1 April of the next year on
-        // gets no advance; the day before it does.
-        let laat = voorschot("2026-04-01", json!({}));
-        assert_eq!((bedrag(&laat), verleend(&laat)), (json!(0), json!(false)));
-        let tijdig = voorschot("2026-03-31", json!({}));
-        assert_eq!(bedrag(&tijdig), json!(157700));
     }
 
     #[test]
@@ -5954,18 +5800,20 @@ mod tests {
     }
 
     #[test]
-    fn parkeerkaart_answers_of_the_municipality_make_one_decision() {
+    fn parkeerkaart_answers_of_two_cells_make_one_decision() {
         // The decision takes the answers to different questions and makes
-        // one outcome of them. Both come from the municipality's own cell:
-        // the advice it received, and its own earlier decisions.
+        // one outcome of them. They come from two cells: the GGD answers
+        // that the examination took place, the municipality's own cell what
+        // the advice it received says and that it issued no card before.
         let (corpus, mut cell) = kaart_onderzocht();
         // The GGD and the court (RFC-053).
         assert_eq!(cell.andere.len(), 2);
         let voorbeeld = &corpus.casus.voorbeeld;
 
-        // The example applicant: the municipality answers from the advice
-        // it received that he was examined and what it says, and from its
-        // own decisions that he holds no valid card; the card follows.
+        // The example applicant: the GGD answers from its chronicle that he
+        // was examined, the municipality from the advice it received what it
+        // says, and from its own decisions that he holds no valid card; the
+        // card follows.
         let kaart = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
         assert_eq!(
             kaart.besluit.outputs["gehandicaptenparkeerkaart_verstrekt"],
@@ -5980,10 +5828,11 @@ mod tests {
                 .cloned()
                 .unwrap_or_else(|| panic!("{begrip}: {:#?}", kaart.waarom.antwoorden))
         };
-        // The municipality answers from the advice it received.
+        // Whether he was examined, the GGD answers from its own chronicle:
+        // the Regeling gives that question to whoever examines (art. 3).
         assert_eq!(
             antwoord("geneeskundig_onderzoek_heeft_plaatsgehad")["door"],
-            json!("gemeente_wilgendaal")
+            json!("ggd_wilgendaal")
         );
         assert_eq!(
             antwoord("aanvrager_heeft_geldige_gehandicaptenparkeerkaart")["door"],
@@ -6099,17 +5948,31 @@ mod tests {
 
     #[test]
     fn parkeerkaart_without_a_report_no_card_and_lid_2_without_a_new_one() {
-        // An applicant the GGD did not examine: no advice and the examination
-        // not left out means no examination, so the preview and the decision
-        // are a plain refusal and ask the college nothing (Regeling art. 2
-        // lid 1). The advices about the others do not count for him.
+        // An applicant the GGD did not examine: the GGD gives no answer, and
+        // the municipality's fictitious policy (art. 4) makes that no
+        // examination, so the decision is a refusal (Regeling art. 2 lid 1).
+        // The advices about the others do not count for him.
+        // The corpus BABW asks art. 2 of the Regeling only after the
+        // criteria (art. 49, letter-faithful: a missing examination stops a
+        // grant, it is no ground to refuse). Without an advice the policy
+        // leaves the criteria to the college (art. 6 lid 2), so the preview
+        // now asks the college a criterion; it still asks nothing about the
+        // examination. Before, the PoC's copy of art. 49 asked art. 2 first
+        // and the preview asked nothing at all.
         let (corpus, mut cell) = kaart_onderzocht();
         let mut aanvraag = corpus.casus.voorbeeld.aanvraag.clone();
         aanvraag.insert("bsn_aanvrager".into(), json!("999990032"));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2026-10-13")).unwrap();
         let voorlopig =
             voorvertoning_besluit(&corpus, &cell, &app.id, &Map::new(), day("2026-10-20")).unwrap();
-        assert!(voorlopig.stil.is_empty(), "{:?}", voorlopig.stil);
+        assert!(!voorlopig.stil.is_empty());
+        for veld in &voorlopig.stil {
+            assert_eq!(
+                veld["basis"],
+                json!("beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#6"),
+                "{veld}"
+            );
+        }
         let besluit = besluiten(
             &corpus,
             &mut cell,
