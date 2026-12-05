@@ -39,8 +39,26 @@ fn fout(e: impl std::fmt::Display) -> JsError {
     JsError::new(&e.to_string())
 }
 
+/// What follows the message of a refusal a form can cause, on a line of its
+/// own: the refusal structured as JSON ([`regelrecht_cel::Weigering`]). A
+/// `JsError` carries a message only, so the page reads the structure from
+/// that line (`weigeringUit` in frontend-shared) and never matches the
+/// English message.
+const WEIGERING: &str = "\nweigering: ";
+
 fn antwoord(a: Antwoord) -> Result<String, JsError> {
-    let value = a.map_err(fout)?;
+    let value = a.map_err(|e| {
+        let structuur = match &e {
+            crate::spel::Fout::Cel(cel) => {
+                crate::kern::weigering(cel).and_then(|w| serde_json::to_string(&w).ok())
+            }
+            _ => None,
+        };
+        match structuur {
+            Some(s) => JsError::new(&format!("{e}{WEIGERING}{s}")),
+            None => fout(e),
+        }
+    })?;
     serde_json::to_string(&value).map_err(fout)
 }
 
@@ -237,6 +255,18 @@ impl Poc {
             self.spel
                 .antwoord(cel.as_deref(), bron, &kaart("invoer", invoer)?, dag(datum)?),
         )
+    }
+
+    /// What the case's cell hands out on `datum` about the applicant whose
+    /// login field `inlogveld` holds `waarde`: `{ antwoorden, regelwerken,
+    /// bij_aanvraag }`, as an executor signs it. Nothing is recorded.
+    pub fn brongegevens(
+        &mut self,
+        inlogveld: &str,
+        waarde: &str,
+        datum: &str,
+    ) -> Result<String, JsError> {
+        antwoord(self.spel.brongegevens(inlogveld, waarde, dag(datum)?))
     }
 
     /// Log in through the case's login step as `gebruikersnaam`; `dienst`:

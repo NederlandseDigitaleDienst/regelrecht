@@ -1,0 +1,34 @@
+---
+# De huisstijl van de gemeente Wilgendaal (fictief) voor haar berichten aan
+# de burger: wie tekent, het briefhoofd, hoe een bericht de weg noemt
+# waarlangs het gaat, en hoe een scherm een herroepen besluit noemt. Hier
+# staat geen zin die de wet navertelt; de woorden van een bericht staan in
+# zijn template (berichten.yaml, BERICHTEN.md).
+afzender:
+  organisatie: Het college van burgemeester en wethouders van de gemeente Wilgendaal
+  rollen:
+    behandelaar: het team Parkeren
+    beslisser: het college van burgemeester en wethouders
+
+# Het briefhoofd: de tekst in het lint (geen logo), het retouradres boven het
+# adresblok en de regels van de voettekst. Fictief, als de gemeente zelf.
+briefhoofd:
+  lint: Gemeente Wilgendaal
+  retouradres: Retouradres Postbus 100, 9999 ZZ Wilgendaal
+  voettekst:
+    - Gemeente Wilgendaal (fictief)
+    - Postbus 100, 9999 ZZ Wilgendaal
+    - Telefoon 14 0000
+
+# Hoe het bericht de weg noemt die een output van het beleid geeft, zoals
+# `wijze_van_toezending`. Awb 3:41, eerste lid, zegt alleen "door toezending
+# of uitreiking"; papier of portaal kiest het beleid.
+kanalen:
+  portaal: In het portaal, met een kennisgeving
+  papier: Op papier
+
+# Hoe een bericht en een scherm een herroepen besluit noemen, per voorwaarde
+# waaronder de wet het herroept (de `when` van het effect in het regelwerk).
+herroeping:
+  bestreden_besluit_herroepen: Herroepen
+  rechtsgevolgen_vernietigd: Vernietigd

@@ -418,3 +418,70 @@ fn a_nullable_table_may_be_absent() {
     assert!(shape::fits(&field, &json!(null)));
     assert!(!shape::fits(&field, &json!("Lid Een")));
 }
+
+/// A fictional regulation whose article 1 names its own competent authority
+/// and article 2 falls back on the one of the regulation; each requires a
+/// fact.
+const GROUND: &str = r#"
+$id: grondslag_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+competent_authority:
+  name: college
+articles:
+  - number: '1'
+    text: De inspectie heeft het rapport nodig.
+    machine_readable:
+      competent_authority:
+        name: inspectie
+      requires:
+        - fact: rapport
+          description: Het rapport.
+          parameters: [onderwerp]
+      execution:
+        parameters:
+          - name: onderwerp
+            type: string
+  - number: '2'
+    text: Het college heeft de melding nodig.
+    machine_readable:
+      requires:
+        - fact: melding
+          description: De melding.
+          parameters: [onderwerp]
+      execution:
+        parameters:
+          - name: onderwerp
+            type: string
+"#;
+
+#[test]
+fn the_article_that_requires_a_fact_is_the_ground_of_its_competent_authority() {
+    let mut service = LawExecutionService::new();
+    service.load_law(GROUND).unwrap();
+    let day = NaiveDate::from_ymd_opt(2026, 6, 1).unwrap();
+    let wie = |name: &str| regelrecht_engine::Authority {
+        name: name.into(),
+        category: None,
+    };
+    let grond = |fact: &str, name: &str| {
+        shape::required_by_article_of(&service, fact, day, &wie(name)).unwrap()
+    };
+    // The article names its own authority.
+    assert!(grond("grondslag_fictief#1#rapport", "inspectie"));
+    assert!(!grond("grondslag_fictief#1#rapport", "college"));
+    // Without one, the authority of the regulation.
+    assert!(grond("grondslag_fictief#2#melding", "college"));
+    assert!(!grond("grondslag_fictief#2#melding", "inspectie"));
+    // A fact the article does not require is refused, not answered.
+    assert!(
+        shape::required_by_article_of(
+            &service,
+            "grondslag_fictief#2#rapport",
+            day,
+            &wie("college")
+        )
+        .is_err()
+    );
+}

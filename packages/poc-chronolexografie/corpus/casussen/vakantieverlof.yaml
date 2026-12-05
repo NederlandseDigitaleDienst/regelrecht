@@ -8,15 +8,29 @@
 cel: obs_de_klimop
 artikel: leerplichtwet_1969#13a
 # Het corpus van deze casus: alleen deze regelwerken gelden. Hieronder de
-# gedeelde, elk een map onder het corpus van de poc; de eigen regelwerken
-# van de casus, in casussen/vakantieverlof/regulation/nl, gelden zonder dat ze hier
-# staan. De reducties van de cellen van de casus komen met die cellen mee.
+# gedeelde, elk een map onder het corpus van de poc of, voor de wetten en
+# regelingen van het Rijk, onder het regelrecht-corpus (UIT_REGELRECHT in
+# src/bundel.rs); de eigen regelwerken van de casus, in
+# casussen/vakantieverlof/regulation/nl, gelden zonder dat ze hier staan.
+# De reducties van de cellen van de casus komen met die cellen mee.
 corpus:
   - regulation/nl/wet/algemene_wet_bestuursrecht
+  - regulation/nl/wet/leerplichtwet_1969
+  - regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030
 # De uitvoer die zegt of het besluit het gevraagde toewijst. De wet merkt die
 # niet aan: decision_type TOEKENNING zegt wat voor besluit het is, niet welke
 # van zijn uitvoer de toewijzing is.
 uitkomst: verlof_verleend
+# Welke uitvoer van de beslissing op bezwaar zegt of het bezwaar ontvankelijk
+# en gegrond was (Awb 7:11): de wet merkt ze niet aan, net als `uitkomst`.
+oordelen:
+  algemene_wet_bestuursrecht#7:11:
+    ontvankelijk: bezwaar_ontvankelijk
+    gegrond: bestreden_besluit_herroepen
+# De dagtekening van een bezwaar- of beroepschrift (Awb 6:5, eerste lid,
+# onder b): het formulier vult haar met de dag waarop het wordt ingediend.
+dag_van_indienen:
+  - dagtekening_bezwaar_of_beroepschrift
 
 # Wat de bezoeker leest.
 titel: Vakantieverlof
@@ -28,47 +42,49 @@ speeldatum: 2026-10-14
 # Een BSN uit de testreeks; vijf schooldagen, dus het oordeel van het hoofd
 # over het beroep van de ouder beslist.
 voorbeeld:
-  aanvraag:
-    bsn_jongere: '999990019'
-    eerste_verlofdag: '2027-02-01'
-    laatste_verlofdag: '2027-02-05'
-    aanvraag_ondertekend: true
-    naam_aanvrager: J. Jansen
-    adres_aanvrager: Voorbeeldstraat 1
-    dagtekening: '2026-10-12'
-    gevraagde_beschikking: vakantieverlof
-  bevindingen:
-    specifieke_aard_beroep_ouder: true
-  bezwaar:
-    bezwaar_of_beroepschrift_ondertekend: true
-    naam_indiener: J. Jansen
-    adres_indiener: Voorbeeldstraat 1
-    omschrijving_bestreden_besluit: weigering vakantieverlof
-    gronden_bezwaar_of_beroep: 'verklaring van de werkgever: geen verlof in de schoolvakanties'
-  # Wat het bestuursorgaan oordeelt over de ontvankelijkheid van het
-  # bezwaar (Awb 7:11): de indiener is belanghebbende (1:2, 7:1 en 8:1),
-  # en was bij een te laat bezwaarschrift in verzuim (6:11).
-  beslissing_op_bezwaar:
-    indiener_bezwaarschrift_is_belanghebbende: true
-    indiener_bezwaarschrift_niet_in_verzuim: false
-  # Het beroepschrift (Awb 6:5): dezelfde velden als het bezwaarschrift.
-  beroep:
-    bezwaar_of_beroepschrift_ondertekend: true
-    naam_indiener: J. Jansen
-    adres_indiener: Voorbeeldstraat 1
-    omschrijving_bestreden_besluit: beslissing op bezwaar tegen de weigering van vakantieverlof
-    gronden_bezwaar_of_beroep: de beslissing is niet deugdelijk gemotiveerd
-  # Wat de rechter vindt (Awb 8:70 en 8:72): het beroep is gegrond, de
-  # rechtsgevolgen blijven niet in stand, de rechter voorziet niet zelf in
-  # de zaak en de school krijgt twee weken.
-  uitspraak:
-    indiener_is_belanghebbende: true
-    indiener_beroepschrift_niet_in_verzuim: false
-    rechtsregel_geschonden: true
-    geschonden_rechtsregel: artikel 7:12, eerste lid, van de Algemene wet bestuursrecht
-    rechtsgevolgen_in_stand: false
-    uitspraak_treedt_in_de_plaats: false
-    termijn_nieuw_besluit: '2027-01-25'
+  indieningen:
+    leerplichtwet_1969#13a:
+      bsn_jongere: '999990019'
+      eerste_verlofdag: '2027-02-01'
+      laatste_verlofdag: '2027-02-05'
+      aanvraag_ondertekend: true
+      naam_aanvrager: J. Jansen
+      adres_aanvrager: Voorbeeldstraat 1
+      dagtekening: '2026-10-12'
+      gevraagde_beschikking: vakantieverlof
+    algemene_wet_bestuursrecht#7:11:
+      bezwaar_of_beroepschrift_ondertekend: true
+      naam_indiener: J. Jansen
+      adres_indiener: Voorbeeldstraat 1
+      omschrijving_bestreden_besluit: weigering vakantieverlof
+      gronden_bezwaar_of_beroep: 'verklaring van de werkgever: geen verlof in de schoolvakanties'
+    # Het beroepschrift (Awb 6:5): dezelfde velden als het bezwaarschrift.
+    algemene_wet_bestuursrecht#8:70:
+      bezwaar_of_beroepschrift_ondertekend: true
+      naam_indiener: J. Jansen
+      adres_indiener: Voorbeeldstraat 1
+      omschrijving_bestreden_besluit: beslissing op bezwaar tegen de weigering van vakantieverlof
+      gronden_bezwaar_of_beroep: de beslissing is niet deugdelijk gemotiveerd
+  besluiten:
+    leerplichtwet_1969#13a:
+      specifieke_aard_beroep_ouder: true
+    # Wat het bestuursorgaan oordeelt over de ontvankelijkheid van het
+    # bezwaar (Awb 7:11): de indiener is belanghebbende (1:2, 7:1 en 8:1),
+    # en was bij een te laat bezwaarschrift in verzuim (6:11).
+    algemene_wet_bestuursrecht#7:11:
+      indiener_bezwaarschrift_is_belanghebbende: true
+      indiener_bezwaarschrift_niet_in_verzuim: false
+    # Wat de rechter vindt (Awb 8:70 en 8:72): het beroep is gegrond, de
+    # rechtsgevolgen blijven niet in stand, de rechter voorziet niet zelf in
+    # de zaak en de school krijgt twee weken.
+    algemene_wet_bestuursrecht#8:70:
+      indiener_is_belanghebbende: true
+      indiener_beroepschrift_niet_in_verzuim: false
+      rechtsregel_geschonden: true
+      geschonden_rechtsregel: artikel 7:12, eerste lid, van de Algemene wet bestuursrecht
+      rechtsgevolgen_in_stand: false
+      uitspraak_treedt_in_de_plaats: false
+      termijn_nieuw_besluit: '2027-01-25'
 
 # Wat de school vastlegde vóór het eerste scenario (RFC-051), bij elke start
 # en reset opnieuw, via de cel zoals elke stap. De regeling vaststelling
@@ -110,10 +126,13 @@ scenarios:
     samenvatting: >-
       Een ouder vraagt verlof in februari, en het hoofd verleent het.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: leerplichtwet_1969#13a
+        kenmerk: aanvraag
         verhaal: >-
           Een ouder vraagt verlof voor de eerste week van februari 2027.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het hoofd vindt het beroep van de ouder bijzonder genoeg.
         uitkomst: toegewezen
@@ -127,10 +146,14 @@ scenarios:
       Het hoofd weigert het verlof, maar na het bezwaar van de ouder krijgt de
       jongere bij heroverweging alsnog verlof.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: leerplichtwet_1969#13a
+        kenmerk: aanvraag
         verhaal: >-
           Een ouder vraagt verlof voor de eerste week van februari 2027.
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
         verhaal: >-
           Het hoofd vindt het beroep van de ouder niet bijzonder genoeg.
         invoer:
@@ -138,11 +161,15 @@ scenarios:
         uitkomst: afgewezen
         gezien: >-
           Bij Aanvrager staat de aanvraag op Afgewezen.
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: >-
           De ouder maakt bezwaar, met een verklaring van de werkgever.
         datum: 2026-11-01
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         verhaal: >-
           Het hoofd beoordeelt het beroep bij de heroverweging anders.
         datum: 2026-11-15
@@ -159,22 +186,29 @@ scenarios:
       Een tweede verlof in hetzelfde schooljaar wordt geweigerd, en het
       bezwaar daartegen houdt geen stand.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: leerplichtwet_1969#13a
+        kenmerk: aanvraag
         verhaal: >-
           Een ouder vraagt verlof voor februari 2027.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het hoofd beslist op de aanvraag.
         uitkomst: toegewezen
         gezien: >-
           Toegewezen: het verlof is verleend.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: leerplichtwet_1969#13a
+        kenmerk: aanvraag_2
         verhaal: >-
           De ouder vraagt in hetzelfde schooljaar nog verlof, in mei 2027.
         invoer:
           eerste_verlofdag: '2027-05-10'
           laatste_verlofdag: '2027-05-14'
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag_2
         verhaal: >-
           Het hoofd beslist op de tweede aanvraag.
         uitkomst: afgewezen
@@ -182,15 +216,18 @@ scenarios:
           Klik bij de tweede aanvraag op Besluit nemen.
         gezien: >-
           Afgewezen: de jongere kreeg dit schooljaar al verlof.
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: >-
           De ouder maakt bezwaar tegen de weigering.
         datum: 2026-11-01
-        op: 2
         tekst: >-
           Klik bij het besluit over de tweede aanvraag op Bezwaar maken en dan
           op Bezwaar indienen.
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         verhaal: >-
           Het hoofd heroverweegt de weigering.
         datum: 2026-11-15
@@ -205,20 +242,28 @@ scenarios:
       De ouder maakt pas na de bezwaartermijn bezwaar, en dat wordt niet
       heroverwogen.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: leerplichtwet_1969#13a
+        kenmerk: aanvraag
         verhaal: >-
           Een ouder vraagt verlof voor februari 2027.
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
         verhaal: >-
           Het hoofd vindt het beroep van de ouder niet bijzonder genoeg.
         invoer:
           specifieke_aard_beroep_ouder: false
         uitkomst: afgewezen
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: >-
           De ouder maakt bezwaar, maar pas na de termijn van zes weken.
         datum: 2026-12-01
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         verhaal: >-
           Het hoofd beslist op het bezwaar.
         uitkomst: niet_ontvankelijk
@@ -233,35 +278,44 @@ scenarios:
       De ouder maakt twee keer bezwaar tegen hetzelfde besluit, en de cel
       vervangt een besluit maar één keer.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: leerplichtwet_1969#13a
+        kenmerk: aanvraag
         verhaal: >-
           Een ouder vraagt verlof voor februari 2027.
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
         verhaal: >-
           Het hoofd beslist op de aanvraag.
         uitkomst: toegewezen
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: >-
           De ouder maakt bezwaar tegen het besluit.
         datum: 2026-11-01
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar_2
+        verwijst_naar: besluit
         verhaal: >-
           Een dag later maakt de ouder nog een keer bezwaar tegen hetzelfde
           besluit.
         datum: 2026-11-02
-        op: 1
         tekst: >-
           Klik nog een keer bij hetzelfde besluit op Bezwaar maken en dan op
           Bezwaar indienen.
         gezien: >-
           Er staan twee bezwaren tegen hetzelfde besluit open, onder
           Bestuursorgaan.
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         verhaal: >-
           Het hoofd beslist op het eerste bezwaar.
         titel: Beslissen op het eerste bezwaar
         datum: 2026-11-15
-        op: 1
         invoer:
           specifieke_aard_beroep_ouder: false
         uitkomst: gegrond
@@ -271,12 +325,12 @@ scenarios:
         gezien: >-
           Gegrond: een weigering komt in de plaats van het besluit, en het
           tweede bezwaar staat nog open.
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar_2
         verhaal: >-
           Het hoofd beslist ook op het tweede bezwaar.
         titel: Beslissen op het tweede bezwaar
         datum: 2026-11-16
-        op: 2
         invoer:
           specifieke_aard_beroep_ouder: false
         uitkomst: geweigerd
@@ -290,35 +344,46 @@ scenarios:
       Wordt het eerste verlof herroepen, dan telt het niet meer bij het
       tweede.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: leerplichtwet_1969#13a
+        kenmerk: aanvraag
         verhaal: >-
           Een ouder vraagt verlof A, voor februari 2027.
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
         verhaal: >-
           Het hoofd beslist op verlof A.
         uitkomst: toegewezen
-      - stap: aanvraag
+      - stap: indienen
+        artikel: leerplichtwet_1969#13a
+        kenmerk: aanvraag_2
         verhaal: >-
           De ouder vraagt verlof B, voor mei 2027.
         invoer:
           eerste_verlofdag: '2027-05-10'
           laatste_verlofdag: '2027-05-14'
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit_2
+        verwijst_naar: aanvraag_2
         verhaal: >-
           Het hoofd beslist op verlof B.
         uitkomst: afgewezen
         gezien: >-
           Afgewezen: de jongere kreeg dit schooljaar al verlof met de eerste
           aanvraag.
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: >-
           De ouder maakt bezwaar tegen het besluit over A.
         datum: 2026-11-01
-        op: 1
         tekst: >-
           Klik bij het besluit over de eerste aanvraag (A) op Bezwaar maken en
           dan op Bezwaar indienen.
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         verhaal: >-
           Het hoofd heroverweegt het besluit over A.
         datum: 2026-11-15
@@ -330,16 +395,19 @@ scenarios:
           Beslissen op bezwaar.
         gezien: >-
           Gegrond: A is herroepen, en een weigering komt in de plaats.
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar_2
+        verwijst_naar: besluit_2
         verhaal: >-
           De ouder maakt bezwaar tegen de weigering van B.
         titel: Bezwaar maken tegen B
         datum: 2026-11-20
-        op: 2
         tekst: >-
           Klik bij het besluit over de tweede aanvraag (B) op Bezwaar maken en
           dan op Bezwaar indienen.
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar_2
         verhaal: >-
           Het hoofd heroverweegt de weigering van B.
         titel: Beslissen op het bezwaar tegen B
@@ -355,13 +423,16 @@ scenarios:
       Verlof in de kerstvakantie wordt geweigerd, omdat het vakantierooster
       van de school laat zien dat die dagen in een schoolvakantie vallen.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: leerplichtwet_1969#13a
+        kenmerk: aanvraag
         verhaal: >-
           Een ouder vraagt verlof voor drie dagen in de kerstvakantie.
         invoer:
           eerste_verlofdag: '2026-12-21'
           laatste_verlofdag: '2026-12-23'
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het hoofd beslist op de aanvraag.
         uitkomst: afgewezen
@@ -375,14 +446,17 @@ scenarios:
       Staat het schooljaar nog niet in het vakantierooster, dan vraagt het
       formulier het hoofd of het verlof buiten de schoolvakanties valt.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: leerplichtwet_1969#13a
+        kenmerk: aanvraag
         verhaal: >-
           Een ouder vraagt verlof in december 2027, een schooljaar dat de
           school nog niet kent.
         invoer:
           eerste_verlofdag: '2027-12-20'
           laatste_verlofdag: '2027-12-22'
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het hoofd oordeelt dat het verlof in de schoolvakantie valt.
         invoer:
@@ -396,20 +470,29 @@ scenarios:
       Na een ongegrond bezwaar gaat de ouder in beroep; de rechter vernietigt
       en het hoofd beslist opnieuw.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: leerplichtwet_1969#13a
+        kenmerk: aanvraag
         verhaal: >-
           Een ouder vraagt verlof voor februari 2027.
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
         verhaal: >-
           Het hoofd vindt het beroep van de ouder niet bijzonder genoeg.
         invoer:
           specifieke_aard_beroep_ouder: false
         uitkomst: afgewezen
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: >-
           De ouder maakt bezwaar tegen de weigering.
         datum: 2026-11-01
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        kenmerk: beslissing_op_bezwaar
+        verwijst_naar: bezwaar
         verhaal: >-
           Het hoofd heroverweegt de weigering.
         datum: 2026-11-15
@@ -420,16 +503,23 @@ scenarios:
         gezien: >-
           Ongegrond: de weigering blijft, en bij Aanvrager kun je nu in beroep
           gaan.
-      - stap: beroep
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#8:70
+        kenmerk: beroep
+        verwijst_naar: beslissing_op_bezwaar
         verhaal: >-
           De ouder gaat in beroep bij de rechtbank.
         datum: 2026-12-01
-      - stap: uitspraak
+      - stap: beslissen
+        kenmerk: uitspraak
+        verwijst_naar: beroep
         verhaal: >-
           De rechter vindt de motivering niet deugdelijk en vernietigt de
           beslissing.
         datum: 2027-01-11
-      - stap: toezenden
+      - stap: afschrift
+        kenmerk: afschrift
+        verwijst_naar: uitspraak
         verhaal: >-
           De rechtbank stuurt de uitspraak naar de school.
         tekst: >-
@@ -437,7 +527,9 @@ scenarios:
         gezien: >-
           De school legt de ontvangst vast (Awb 8:79), en onder Bestuursorgaan
           staat nu Na een uitspraak.
-      - stap: opnieuw_beslissen
+      - stap: beslissen
+        verwijst_naar: bezwaar
+        na: afschrift
         verhaal: >-
           Het hoofd beslist opnieuw en vindt het beroep nu wel bijzonder.
         datum: 2027-01-18

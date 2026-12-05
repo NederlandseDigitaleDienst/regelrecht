@@ -1,0 +1,165 @@
+---
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: beleid_bekendmaking_gemeente_wilgendaal
+regulatory_layer: UITVOERINGSBELEID
+name: Beleid bekendmaking besluiten gemeente Wilgendaal
+publication_date: '2025-12-01'
+valid_from: '2026-01-01'
+url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:41
+# FICTIEF. De gemeente Wilgendaal bestaat niet en dit is geen bekendgemaakt
+# beleid, maar een eigen keuze in de modellering. Er is geen bekendmaking; de
+# url wijst daarom naar het artikel dat dit beleid uitwerkt.
+#
+# Wanneer het college een besluit bekendmaakt, zegt de Awb niet: artikel 3:41
+# zegt hoe (door toezending of uitreiking), niet op welke dag. Dit beleid legt
+# die dag vast: de dag waarop het college het besluit neemt. De cel leidt de
+# bekendmaking daaruit af en kiest die dag niet zelf. Langs welke weg het
+# college toezendt, zegt 3:41 evenmin; artikel 3 kiest papier.
+legal_basis:
+  - law_id: algemene_wet_bestuursrecht
+    article: '3:41'
+    description: >-
+      De bekendmaking van een besluit aan de belanghebbenden geschiedt door
+      toezending of uitreiking (eerste lid). Dit beleid zegt op welke dag
+      het college dat doet.
+  - law_id: algemene_wet_bestuursrecht
+    article: '2:17'
+    description: >-
+      Een bevestiging van de ontvangst van een elektronisch bericht is niet
+      nodig als de verzender in hetzelfde systeem ziet dat het er is (eerste
+      lid, onder a). Artikel 2 van dit beleid kiest haar toch.
+
+articles:
+  - number: '1'
+    text: >-
+      FICTIEF. Een besluit op een aanvraag om een gehandicaptenparkeerkaart
+      of een duplicaat daarvan, op een aanvraag om een
+      bedrijfsparkeervergunning en op een bezwaar daartegen maakt het
+      college bekend op de dag dat het het
+      besluit neemt, door het die dag aan de belanghebbenden toe te zenden.
+    url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:41
+    machine_readable:
+      # Vult het open begrip `dag_van_bekendmaking` van Awb 3:41 voor de
+      # besluiten van de artikelen hieronder, elk als `host` (RFC-058): de
+      # vulling geldt alleen als de hook van 3:41 op dat artikel vuurt, en
+      # leest de dag van het besluit (`besluit_datum`, die de stage
+      # `BESLUIT` vraagt) uit de scope van dat artikel. Voor een besluit van
+      # een ander artikel zegt dit beleid niets; dan neemt de cel het niet.
+      implements:
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: dag_van_bekendmaking
+          host:
+            law: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
+            article: '49'
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: dag_van_bekendmaking
+          host:
+            law: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
+            article: '52'
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: dag_van_bekendmaking
+          host:
+            law: parkeerverordening_gemeente_wilgendaal
+            article: '2'
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: dag_van_bekendmaking
+          host:
+            law: algemene_wet_bestuursrecht
+            article: '7:11'
+      execution:
+        parameters:
+          # De datum die de stage `BESLUIT` van de procedure vraagt; de cel
+          # geeft haar mee bij het besluit. De controle bij het laden telt
+          # zo'n datum niet als scope van de `host`, vandaar `required: false`.
+          - name: besluit_datum
+            type: date
+            required: false
+            description: De dag waarop het bestuursorgaan het besluit neemt.
+        output:
+          - name: dag_van_bekendmaking
+            type: date
+            description: De dag waarop het besluit wordt toegezonden.
+        actions:
+          - output: dag_van_bekendmaking
+            value: $besluit_datum
+
+  - number: '2'
+    text: >-
+      FICTIEF. Het college bevestigt de ontvangst van een aanvraag om een
+      gehandicaptenparkeerkaart in het portaal waarin de aanvrager haar
+      indiende.
+    url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel2:17
+    machine_readable:
+      # Artikel 2:17, eerste lid, onder a, eist geen ontvangstbevestiging
+      # van een bericht dat de verzender in hetzelfde systeem ziet staan,
+      # zoals een aanvraag in het portaal. Een bevestiging is dan een keuze
+      # van het college, en die staat hier. De hook vuurt op de
+      # aanvraag van artikel 49 van het BABW; het template daarvan leest
+      # `ontvangst_bevestigen` (`volgt_uit`) en de weg uit
+      # `wijze_van_bevestiging`.
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            submission: AANVRAAG
+            established_by: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+      execution:
+        output:
+          - name: ontvangst_bevestigen
+            type: boolean
+            description: Of het college de ontvangst van de aanvraag bevestigt.
+          - name: wijze_van_bevestiging
+            type: string
+            description: Langs welke weg het college de ontvangst bevestigt.
+        actions:
+          - output: ontvangst_bevestigen
+            value: true
+          - output: wijze_van_bevestiging
+            value: portaal
+
+  - number: '3'
+    text: >-
+      FICTIEF. Het college zendt een besluit als bedoeld in artikel 1 op
+      papier toe.
+    url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:41
+    machine_readable:
+      # Langs welke weg het college een besluit toezendt, kiest dit
+      # beleid zelf. Artikel 3:41, eerste lid, van de Awb zegt alleen dat de bekendmaking
+      # geschiedt "door toezending of uitreiking"; papier of een portaal
+      # noemt het niet. Op papier: elektronisch verzenden mag alleen aan wie
+      # uitdrukkelijk kenbaar maakte zo bereikbaar te zijn (artikel 2:8), en
+      # dat feit legt de aanvraag niet vast. De hook vuurt na elk besluit
+      # dat artikel 1 noemt, zoals de hook van 3:41; het template van het
+      # bericht leest de weg uit `wijze_van_toezending` (`kanaal`).
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#52
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: parkeerverordening_gemeente_wilgendaal#2
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: algemene_wet_bestuursrecht#7:11
+      execution:
+        output:
+          - name: wijze_van_toezending
+            type: string
+            description: Langs welke weg het besluit wordt toegezonden.
+        actions:
+          - output: wijze_van_toezending
+            value: papier

@@ -1,0 +1,187 @@
+---
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.19/schema/v0.8.19/schema.json
+$id: reductie_geneeskundig_onderzoek
+regulatory_layer: REDUCTIE
+publication_date: '2025-12-01'
+valid_from: '2026-01-01'
+# Geen regelgeving: een reductie van de (fictieve) GGD Wilgendaal over haar
+# eigen kroniek (RFC-022 §4.1, RFC-048, RFC-051). Wie het geneeskundig
+# onderzoek verricht, beantwoordt of het voor een aanvraag plaatsvond
+# (competent_authority op het open begrip
+# geneeskundig_onderzoek_heeft_plaatsgehad van artikel 3 van de Regeling
+# gehandicaptenparkeerkaart); de cel van de GGD geeft dat antwoord uit deze
+# reductie (cel.yaml, answers), en artikel 4 van het fictieve beleid
+# beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal koppelt het aan dat
+# begrip.
+# Twee aggregaten, elk per feit dat de GGD in haar kroniek vastlegt: het
+# onderzoek zelf (geneeskundig_onderzoek_verricht, artikel 3 van de
+# regeling) en het advies dat zij daarover uitbracht
+# (geneeskundig_advies_uitgebracht, artikel 5 van het fictieve beleid).
+# FICTIEF, eigen keuze van Wilgendaal (artikel 4 van het beleid): een
+# uitgebracht advies noemt de aanvrager en de dag van het onderzoek, en
+# geldt daarmee ook als bewijs dat het onderzoek plaatsvond. Zo hoeft wie
+# het advies vastlegt het onderzoek niet apart vast te leggen.
+# Er is geen bekendmaking; de url wijst naar artikel 3 van de regeling, dat
+# zegt wie onderzoekt.
+url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
+name: Geneeskundig onderzoek bij de GGD Wilgendaal (reductie)
+articles:
+  - number: onderzoek
+    text: >-
+      Geen regelgeving. Het systeem van de GGD houdt door middel van een
+      chronolexografische reductie op haar eigen kroniek per verricht
+      geneeskundig onderzoek bij over wie het ging en op welke dag het
+      plaatsvond.
+    url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
+    machine_readable:
+      projection:
+        per: regeling_gehandicaptenparkeerkaart#3#geneeskundig_onderzoek_verricht
+        state:
+          - name: bsn_aanvrager
+            type: string
+          - name: datum_onderzoek
+            type: date
+        steps:
+          - record: regeling_gehandicaptenparkeerkaart#3#geneeskundig_onderzoek_verricht
+            actions:
+              - output: bsn_aanvrager
+                value: $record.bsn_aanvrager
+              - output: datum_onderzoek
+                value: $record.datum_onderzoek
+  - number: advies
+    text: >-
+      Geen regelgeving. Het systeem van de GGD houdt door middel van een
+      chronolexografische reductie op haar eigen kroniek per uitgebracht
+      geneeskundig advies bij over wie het ging en op welke dag het onderzoek
+      plaatsvond waarop het berust.
+    url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
+    machine_readable:
+      projection:
+        per: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht
+        state:
+          - name: bsn_aanvrager
+            type: string
+          - name: datum_onderzoek
+            type: date
+        steps:
+          - record: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht
+            actions:
+              - output: bsn_aanvrager
+                value: $record.bsn_aanvrager
+              - output: datum_onderzoek
+                value: $record.datum_onderzoek
+  - number: geneeskundig_onderzoek_heeft_plaatsgehad
+    text: >-
+      Geen regelgeving. Het systeem van de GGD kijkt door middel van een
+      chronolexografische reductie op haar eigen kroniek of zij voor deze
+      aanvraag een geneeskundig onderzoek verrichtte: een onderzoek van
+      dezelfde aanvrager, op of na de dagtekening van de aanvraag en uiterlijk
+      op de dag van afgifte, dat zij vastlegde of waarover zij een advies
+      uitbracht. Vindt het systeem er geen, dan zwijgt het, en zegt artikel 4
+      van het beleid van het college wat geldt.
+    url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
+    machine_readable:
+      execution:
+        # Wat het antwoord vraagt; het beleid dat het koppelt, geeft ze op
+        # naam mee.
+        parameters:
+          - name: bsn_aanvrager
+            type: string
+            description: Burgerservicenummer van de aanvrager.
+          - name: dagtekening_aanvraag
+            type: date
+            nullable: true
+            description: De dagtekening van de aanvraag.
+          - name: datum_afgifte
+            type: date
+            description: De dag waarop de kaart zou worden afgegeven.
+        input:
+          # De onderzoeken en de adviezen over de aanvrager, één rij per
+          # aggregaat; hier telt datum_onderzoek.
+          - name: onderzoeken
+            type: array
+            source:
+              projections: reductie_geneeskundig_onderzoek#onderzoek
+              where:
+                bsn_aanvrager: $bsn_aanvrager
+          - name: adviezen
+            type: array
+            source:
+              projections: reductie_geneeskundig_onderzoek#advies
+              where:
+                bsn_aanvrager: $bsn_aanvrager
+        output:
+          - name: geneeskundig_onderzoek_heeft_plaatsgehad
+            type: boolean
+            nullable: true
+            description: >-
+              Waar, als de GGD voor deze aanvraag een onderzoek verrichtte;
+              anders afwezig.
+        actions:
+          # Zonder dagtekening valt niet te zeggen of een onderzoek bij deze
+          # aanvraag hoort: dan telt er geen. De voorwaarde staat eerst: AND
+          # stopt bij de eerste onwaar, en DATE_DIFF faalt op een afwezige
+          # dag. Een onderzoek en een advies tellen op dezelfde manier.
+          - output: geneeskundig_onderzoek_heeft_plaatsgehad
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: OR
+                    conditions:
+                      - operation: FOREACH
+                        collection: $onderzoeken
+                        as: onderzoek
+                        filter:
+                          operation: AND
+                          conditions:
+                            - operation: NOT
+                              value:
+                                operation: EQUALS
+                                subject: $dagtekening_aanvraag
+                                value: null
+                            - operation: GREATER_THAN_OR_EQUAL
+                              subject:
+                                operation: DATE_DIFF
+                                from: $dagtekening_aanvraag
+                                to: $onderzoek.datum_onderzoek
+                                in: days
+                              value: 0
+                            - operation: GREATER_THAN_OR_EQUAL
+                              subject:
+                                operation: DATE_DIFF
+                                from: $onderzoek.datum_onderzoek
+                                to: $datum_afgifte
+                                in: days
+                              value: 0
+                        body: true
+                        combine: OR
+                      - operation: FOREACH
+                        collection: $adviezen
+                        as: advies
+                        filter:
+                          operation: AND
+                          conditions:
+                            - operation: NOT
+                              value:
+                                operation: EQUALS
+                                subject: $dagtekening_aanvraag
+                                value: null
+                            - operation: GREATER_THAN_OR_EQUAL
+                              subject:
+                                operation: DATE_DIFF
+                                from: $dagtekening_aanvraag
+                                to: $advies.datum_onderzoek
+                                in: days
+                              value: 0
+                            - operation: GREATER_THAN_OR_EQUAL
+                              subject:
+                                operation: DATE_DIFF
+                                from: $advies.datum_onderzoek
+                                to: $datum_afgifte
+                                in: days
+                              value: 0
+                        body: true
+                        combine: OR
+                  then: true
+              default: null

@@ -130,7 +130,10 @@ export const COMPONENTS = {
   // chronolexografie draait als WASM in de browser: het image bouwt de crate
   // (met de cel) en bundelt het eigen corpus van de poc, met de casussen, de
   // regelwerken en de cellen. Dat corpus en de app staan in de map van de
-  // crate, dus de graaf vindt ze; hieronder staat er niets voor.
+  // crate, dus de graaf vindt ze. De wetten en regelingen van het Rijk komen
+  // uit het regelrecht-corpus (UIT_REGELRECHT in src/bundel.rs) en staan
+  // hieronder met de hand; deploy-filters.test.mjs houdt ze gelijk aan het
+  // register.
   poc: {
     crate: ['regelrecht-poc-portal', 'regelrecht-engine', 'regelrecht-poc-chronolexografie'],
     paths: [
@@ -143,6 +146,38 @@ export const COMPONENTS = {
       'packages/frontend-shared/',
       'packages/poc-assistent/',
       'packages/poc-portal/Dockerfile',
+      'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/',
+      'corpus/regulation/nl/wet/algemene_wet_inkomensafhankelijke_regelingen/',
+      'corpus/regulation/nl/wet/algemene_wet_inzake_rijksbelastingen/',
+      'corpus/regulation/nl/wet/leerplichtwet_1969/',
+      'corpus/regulation/nl/wet/wet_inkomstenbelasting_2001/',
+      'corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/',
+      'corpus/regulation/nl/wet/zorgverzekeringswet/',
+      'corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw/',
+      'corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart/',
+      'corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie/',
+      'corpus/regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030/',
+    ],
+  },
+  // Het RegelHet (packages/regelhet). De crate-kant volgt uit de
+  // graaf: de crate hangt aan poc-chronolexografie, dus een wijziging in de
+  // kern of in het corpus van die poc (waar het manifest naar wijst) raakt
+  // dit image ook. Het casusbestand en het manifest staan in de map van de
+  // crate zelf; de Dockerfile staat hieronder met de hand, want een
+  // Dockerfile in een cratemap telt niet via de graaf (zie isDockerfile).
+  // Het image bouwt en serveert ook de schermen (frontend-regelhet), met
+  // het gedeelde frontend-pakket waar de formuliervelden uit komen.
+  regelhet: {
+    crate: 'regelrecht-regelhet',
+    paths: [
+      'packages/regelhet/Dockerfile',
+      'frontend-regelhet/',
+      'packages/frontend-shared/',
+      // The laws the manifest names from the regelrecht corpus;
+      // deploy-filters.test.mjs holds them equal to packages/regelhet/bron.yaml.
+      'corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw/',
+      'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/',
+      'corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart/',
     ],
   },
 };

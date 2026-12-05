@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { load } from 'js-yaml';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { indieningenUitWet } from '../src/awbStap.js';
 import { guideFor } from '../src/scenarioGuides.js';
 import { counts, progress } from '../src/scenarioProgress.js';
 import { state, stap } from '../src/state.js';
@@ -20,11 +21,16 @@ vi.mock('../src/api.js', () => ({
 const id = (tail) => `019a0000-0000-7000-8000-0000${tail}`;
 const casus = {
   id: 'vakantieverlof',
+  artikel: 'leerplichtwet_1969#13a',
   besluit: 'wet#13a',
   beslissing_op_bezwaar: 'awb#7:11',
   ontvangst: 'awb#8:79#afschrift_van_de_uitspraak',
   uitkomst: 'verlof_verleend',
   rechter: { cel: 'rechtbank', cel_naam: 'Rechtbank' },
+  // The submissions the Awb establishes, as the game derives them from the law.
+  indieningen: indieningenUitWet([
+    load(readFileSync(new URL('../../../../corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml', import.meta.url), 'utf8')),
+  ]),
   // The scenarios of the case YAML, with their steps.
   scenarios: load(readFileSync(new URL('../../corpus/casussen/vakantieverlof.yaml', import.meta.url), 'utf8'))
     .scenarios,

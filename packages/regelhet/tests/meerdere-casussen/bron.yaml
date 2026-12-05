@@ -1,0 +1,23 @@
+---
+# Een manifest met meer dan één casus, voor de tests van de casuskeuze
+# (REGELHET_CASUS, src/case.rs): het hele corpus van de chronolexografie-poc,
+# met al zijn casussen. Een server op dit manifest start alleen met een
+# gekozen casus.
+repo_root: ../../../..
+directories:
+  casussen: packages/poc-chronolexografie/corpus/casussen
+  regulation: packages/poc-chronolexografie/corpus/regulation
+  # The laws and regulations of the State the cases run, from the
+  # regelrecht corpus (UIT_REGELRECHT in packages/poc-chronolexografie/src/bundel.rs).
+  regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw: corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
+  regulation/nl/wet/algemene_wet_bestuursrecht: corpus/regulation/nl/wet/algemene_wet_bestuursrecht
+  regulation/nl/wet/algemene_wet_inkomensafhankelijke_regelingen: corpus/regulation/nl/wet/algemene_wet_inkomensafhankelijke_regelingen
+  regulation/nl/wet/algemene_wet_inzake_rijksbelastingen: corpus/regulation/nl/wet/algemene_wet_inzake_rijksbelastingen
+  regulation/nl/wet/leerplichtwet_1969: corpus/regulation/nl/wet/leerplichtwet_1969
+  regulation/nl/wet/wet_inkomstenbelasting_2001: corpus/regulation/nl/wet/wet_inkomstenbelasting_2001
+  regulation/nl/wet/wet_op_de_zorgtoeslag: corpus/regulation/nl/wet/wet_op_de_zorgtoeslag
+  regulation/nl/wet/zorgverzekeringswet: corpus/regulation/nl/wet/zorgverzekeringswet
+  regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart: corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart
+  regulation/nl/ministeriele_regeling/regeling_standaardpremie: corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie
+  regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030: corpus/regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030
+  cells: packages/poc-chronolexografie/corpus/cells

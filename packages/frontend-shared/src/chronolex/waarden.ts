@@ -1,17 +1,28 @@
 /**
  * Values of the chronolexografie kern in words, for the apps that run its
  * steps: the poc (packages/poc-chronolexografie/frontend) and the
- * wetsprocessysteem (frontend-wetsproces). A name from the law, a yes or no,
+ * RegelHet (frontend-regelhet). A name from the law, a yes or no,
  * a decimal as a chronolexogram holds it, an unknown value (RFC-036), and a
  * decision held as a value.
  */
 import { isUnknown, missingFacts } from '../values';
 
-/** A name from the law readable: `laatste_verlofdag` → `laatste verlofdag`. */
-export const leesbaar = (naam: unknown): string => String(naam).replaceAll('_', ' ');
+/**
+ * A name from the law readable: `laatste_verlofdag` → `laatste verlofdag`. An
+ * article number in it reads as one: `besluit_gemotiveerd_volgens_artikel_3_46`
+ * → `besluit gemotiveerd volgens artikel 3:46`, `bedrag_art107` → `bedrag art. 107`.
+ */
+export const leesbaar = (naam: unknown): string =>
+  String(naam)
+    .replaceAll('_', ' ')
+    .replace(/\bartikel (\d{1,2}) (\d+[a-z]?)\b/g, 'artikel $1:$2')
+    .replace(/\bart(\d+[a-z]?)\b/g, 'art. $1');
 
 /** `verlof verleend` → `Verlof verleend`. */
 export const hoofdletter = (tekst: string): string => tekst.charAt(0).toUpperCase() + tekst.slice(1);
+
+/** `Verlof verleend` → `verlof verleend`, to go on within a sentence; an abbreviation such as `BSN` keeps its capitals. */
+export const kleineLetter = (tekst: string): string => (/^[A-Z][a-z]/.test(tekst) ? tekst.charAt(0).toLowerCase() + tekst.slice(1) : tekst);
 
 /** Regelwerken that go by their abbreviation everywhere. */
 const AFKORTINGEN: Record<string, string> = {

@@ -1,0 +1,38 @@
+{{- if include "regelhet.database" . }}
+{{- if not (.Capabilities.APIVersions.Has "postgresql.cnpg.io/v1/Cluster") }}
+{{- fail "database.enabled needs the CloudNativePG operator on the cluster (postgresql.cnpg.io/v1 Cluster); set database.enabled=false and surfaces.split=false for the setup in memory" }}
+{{- end }}
+# One PostgreSQL for the release, run by the CloudNativePG operator. CNPG makes
+# the database `app`, owned by the user `app`, and writes its connection string
+# to the secret <cluster>-app; the server makes its schema `regelhet` there.
+{{ include "regelhet.cnpgCluster" (dict "root" . "name" (include "regelhet.dbCluster" .) "db" .Values.database "component" "database") }}
+{{- with .Values.database.backup.schedule }}
+{{- if not $.Values.database.backup.spec }}
+{{- fail "database.backup.schedule needs database.backup.spec, where the backups go" }}
+{{- end }}
+---
+# A backup of the chronicles on database.backup.schedule, to where
+# database.backup.spec says.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ include "regelhet.dbCluster" $ }}
+  labels:
+    {{- include "regelhet.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: database
+spec:
+  schedule: {{ . | quote }}
+  # The Backup records live as long as the kept Cluster.
+  backupOwnerReference: cluster
+  cluster:
+    name: {{ include "regelhet.dbCluster" $ }}
+{{- end }}
+{{- end }}
+{{- if .Values.keycloak.enabled }}
+{{- if not (.Capabilities.APIVersions.Has "postgresql.cnpg.io/v1/Cluster") }}
+{{- fail "keycloak.enabled needs the CloudNativePG operator on the cluster (postgresql.cnpg.io/v1 Cluster) for the database of Keycloak" }}
+{{- end }}
+---
+# The database of the Keycloak of this release, apart from the chronicles.
+{{ include "regelhet.cnpgCluster" (dict "root" . "name" (printf "%s-db" (include "regelhet.keycloakName" .)) "db" .Values.keycloak.database "component" "keycloak-database") }}
+{{- end }}

@@ -11,16 +11,19 @@ vi.mock('../src/api.js', () => ({ api: {} }));
 // derives from the law.
 const casus = {
   id: 'bedrijfsparkeervergunning',
-  besluit: 'verordening#2',
+  besluit: 'parkeerverordening_gemeente_wilgendaal#2',
   beslissing_op_bezwaar: 'awb#7:11',
+  indieningen: [
+    { artikel: 'algemene_wet_bestuursrecht#7:11', soort: 'BEZWAAR', besluit: 'algemene_wet_bestuursrecht#7:11' },
+  ],
   uitkomst: 'bedrijfsparkeervergunning_verleend',
   ...load(
     readFileSync(new URL('../../corpus/casussen/bedrijfsparkeervergunning.yaml', import.meta.url), 'utf8'),
   ),
 };
 const GROEI = 'Een koeriersbedrijf groeit, en de hardheidsclausule na bezwaar';
-const aanvraag = { id: 'a1', kind: 'AANVRAAG', basis: 'verordening#2' };
-const besluit = { id: 'b1', kind: 'BESCHIKKING', basis: 'verordening#2', refers_to: 'a1', outputs: { bedrijfsparkeervergunning_verleend: true } };
+const aanvraag = { id: 'a1', kind: 'AANVRAAG', basis: 'parkeerverordening_gemeente_wilgendaal#2' };
+const besluit = { id: 'b1', kind: 'BESCHIKKING', basis: 'parkeerverordening_gemeente_wilgendaal#2', refers_to: 'a1', outputs: { bedrijfsparkeervergunning_verleend: true } };
 
 beforeEach(() => {
   Object.assign(state, { casus, scenario: null, grammen: [], andere: [], rechter: [], refusals: [] });
@@ -70,7 +73,7 @@ describe('the record forms of the other cells', () => {
   });
 
   it('stay open at a step on another tab', () => {
-    metStappen([{ stap: 'aanvraag' }, ...stappen(FEIT)]);
+    metStappen([{ stap: 'indienen', artikel: casus.artikel }, ...stappen(FEIT)]);
     expect(ingeklapt(cellen, 'kamer_van_koophandel', FEIT)).toBe(false);
     expect(ingeklapt(cellen, 'x', 'wet#1#ander_feit')).toBe(false);
   });
@@ -109,13 +112,16 @@ describe('the forms while following a scenario', () => {
 
   it('fill the application with the example values and the values of the step', () => {
     const vorm = formulier(() => scenarioWaarden('aanvraag'));
-    expect(vorm.waarden('aanvraag')).toEqual({ ...casus.voorbeeld.aanvraag, ...stappen()[1].invoer });
+    expect(vorm.waarden('aanvraag')).toEqual({
+      ...casus.voorbeeld.indieningen[casus.artikel],
+      ...stappen()[1].invoer,
+    });
   });
 
   it('fill only the form of the step the scenario is at', () => {
     state.grammen = [aanvraag];
     expect(scenarioWaarden('aanvraag')).toBeNull();
-    expect(scenarioWaarden('besluit', { aanvraag: 'a1' })).toEqual(casus.voorbeeld.bevindingen);
+    expect(scenarioWaarden('besluit', { aanvraag: 'a1' })).toEqual(casus.voorbeeld.besluiten[casus.besluit]);
     expect(scenarioWaarden('besluit', { aanvraag: 'een andere' })).toBeNull();
   });
 
@@ -156,8 +162,8 @@ describe('the forms while following a scenario', () => {
 describe("a record of the case's own cell", () => {
   const FEIT = 'wet#4#leges_betaald';
   const stappen = [
-    { stap: 'aanvraag' },
-    { stap: 'besluit', kenmerk: 'vergunning' },
+    { stap: 'indienen', artikel: casus.artikel, kenmerk: 'aanvraag' },
+    { stap: 'beslissen', verwijst_naar: 'aanvraag', kenmerk: 'vergunning' },
     { stap: 'vastleggen', feit: FEIT, verwijst_naar: 'vergunning', kenmerk: 'betaling', invoer: { bedrag: 5000 } },
     { stap: 'vastleggen', feit: 'wet#4#leges_terugbetaald', verwijst_naar: 'betaling' },
   ];

@@ -15,9 +15,12 @@ function yamlFiles(dir) {
     e.isDirectory() ? yamlFiles(join(dir, e.name)) : e.name.endsWith('.yaml') ? [join(dir, e.name)] : [],
   );
 }
-// The shared regulation, the own regulation of each case, and the cells.
+// The shared regulation, the Awb, the own regulation of each case, and the
+// cells.
 const corpus = [
   join(corpusDir, 'regulation'),
+  // The Awb the cases run, from the regelrecht corpus.
+  fileURLToPath(new URL('../../../../corpus/regulation/nl/wet/algemene_wet_bestuursrecht', import.meta.url)),
   join(corpusDir, 'cells'),
   ...readdirSync(join(corpusDir, 'casussen'), { withFileTypes: true })
     .filter((e) => e.isDirectory())

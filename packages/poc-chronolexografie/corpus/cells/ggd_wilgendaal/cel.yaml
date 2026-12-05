@@ -1,9 +1,18 @@
 ---
 # Wie deze cel is (RFC-046). Fictief: de GGD die voor de gemeente Wilgendaal
 # het geneeskundig onderzoek verricht (Regeling gehandicaptenparkeerkaart,
-# artikel 3, eerste lid). Zij legt haar adviezen vast in haar eigen kroniek
-# (artikel 5 van het fictieve beleid van Wilgendaal). Elk advies gaat als
-# bericht naar de gemeente, die het in haar eigen kroniek vastlegt en eruit
-# antwoordt; de GGD antwoordt zelf niets.
+# artikel 3, eerste lid). Zij legt het onderzoek (artikel 3 van de regeling)
+# en haar adviezen (artikel 5 van het fictieve beleid van Wilgendaal) vast in
+# haar eigen kroniek. Elk advies gaat als bericht naar de gemeente, die het in
+# haar eigen kroniek vastlegt en de oordelen eruit beantwoordt. Andersom komt
+# een verzoek van de gemeente om een onderzoek als bericht bij de GGD binnen,
+# die de ontvangst in haar eigen kroniek vastlegt (artikel 9).
 name: GGD Wilgendaal
 category: Gemeentelijke Gezondheidsdienst
+# Welke antwoorden de cel geeft, en uit welke eigen reductie (reductions/,
+# RFC-048). Of het onderzoek voor een aanvraag plaatsvond, beantwoordt wie
+# het verricht (competent_authority op het open begrip van artikel 3 van de
+# regeling); artikel 4 van het fictieve beleid van Wilgendaal koppelt dat
+# begrip aan dit antwoord.
+answers:
+  geneeskundig_onderzoek_heeft_plaatsgehad: reductie_geneeskundig_onderzoek

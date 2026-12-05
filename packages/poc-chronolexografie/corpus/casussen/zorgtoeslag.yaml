@@ -8,22 +8,36 @@
 cel: dienst_toeslagen
 artikel: algemene_wet_inkomensafhankelijke_regelingen#15
 # Het corpus van deze casus: alleen deze regelwerken gelden. Hieronder de
-# gedeelde, elk een map onder het corpus van de poc; de eigen regelwerken van
-# de casus, in casussen/zorgtoeslag/regulation/nl, gelden zonder dat ze hier
-# staan: de Wet op de zorgtoeslag, de regeling standaardpremie en het
-# uitvoeringsbeleid van de Dienst Toeslagen. De Zorgverzekeringswet, de
-# Algemene wet inzake rijksbelastingen en de Wet inkomstenbelasting 2001
-# staan erbij omdat de Wet op de zorgtoeslag en de Awir eruit lezen.
+# gedeelde, elk een map onder het corpus van de poc of, voor de wetten en
+# regelingen van het Rijk, onder het regelrecht-corpus (UIT_REGELRECHT in
+# src/bundel.rs); de eigen regelwerken van de casus, in
+# casussen/zorgtoeslag/regulation/nl, gelden zonder dat ze hier staan: het
+# uitvoeringsbeleid van de Dienst Toeslagen.
+# De Zorgverzekeringswet, de Algemene wet inzake rijksbelastingen, de Wet
+# inkomstenbelasting 2001 en de regeling standaardpremie staan erbij omdat de
+# Wet op de zorgtoeslag en de Awir eruit lezen.
 corpus:
   - regulation/nl/wet/algemene_wet_bestuursrecht
   - regulation/nl/wet/algemene_wet_inkomensafhankelijke_regelingen
   - regulation/nl/wet/algemene_wet_inzake_rijksbelastingen
   - regulation/nl/wet/wet_inkomstenbelasting_2001
   - regulation/nl/wet/zorgverzekeringswet
+  - regulation/nl/ministeriele_regeling/regeling_standaardpremie
+  - regulation/nl/wet/wet_op_de_zorgtoeslag
 # De uitvoer die zegt of het besluit het gevraagde toewijst. De wet merkt die
 # niet aan: decision_type TOEKENNING zegt wat voor besluit het is, niet welke
 # van zijn uitvoer de toewijzing is.
 uitkomst: voorschot_verleend
+# Welke uitvoer van de beslissing op bezwaar zegt of het bezwaar ontvankelijk
+# en gegrond was (Awb 7:11): de wet merkt ze niet aan, net als `uitkomst`.
+oordelen:
+  algemene_wet_bestuursrecht#7:11:
+    ontvankelijk: bezwaar_ontvankelijk
+    gegrond: bestreden_besluit_herroepen
+# De dagtekening van een bezwaar- of beroepschrift (Awb 6:5, eerste lid,
+# onder b): het formulier vult haar met de dag waarop het wordt ingediend.
+dag_van_indienen:
+  - dagtekening_bezwaar_of_beroepschrift
 
 # Een verzekerde vraagt zorgtoeslag aan over 2025 (Awir artikel 15). De
 # Dienst Toeslagen verleent op die aanvraag een voorschot tot het bedrag
@@ -47,34 +61,36 @@ speeldatum: 2025-01-06
 # hele verschil tussen de standaardpremie en de normpremie bij het
 # drempelinkomen.
 voorbeeld:
-  aanvraag:
-    bsn: '999993653'
-    berekeningsjaar: 2025
-    aanvraag_ondertekend: true
-    naam_aanvrager: S. de Vries
-    adres_aanvrager: Voorbeeldlaan 7, 1234 AB Wilgendaal
-    dagtekening: '2025-01-03'
-    gevraagde_beschikking: zorgtoeslag over 2025
-  bevindingen:
-    vermoedelijk_toetsingsinkomen: 2500000
-    vermoedelijk_heeft_toeslagpartner: false
-    vermoedelijk_toetsingsinkomen_toeslagpartner: 0
-    vermoedelijk_verzekerd: true
-    vermoedelijk_vermogen_onder_grens: true
-  bezwaar:
-    bezwaar_of_beroepschrift_ondertekend: true
-    naam_indiener: S. de Vries
-    adres_indiener: Voorbeeldlaan 7, 1234 AB Wilgendaal
-    omschrijving_bestreden_besluit: voorschot zorgtoeslag over 2025
-    gronden_bezwaar_of_beroep: >-
-      mijn inkomen daalt in 2025: ik werk vanaf februari vier dagen in plaats
-      van vijf
-  # Wat het bestuursorgaan oordeelt over de ontvankelijkheid van het
-  # bezwaar (Awb 7:11): de indiener is belanghebbende (1:2, 7:1 en 8:1),
-  # en was bij een te laat bezwaarschrift in verzuim (6:11).
-  beslissing_op_bezwaar:
-    indiener_bezwaarschrift_is_belanghebbende: true
-    indiener_bezwaarschrift_niet_in_verzuim: false
+  indieningen:
+    algemene_wet_inkomensafhankelijke_regelingen#15:
+      bsn: '999993653'
+      berekeningsjaar: 2025
+      aanvraag_ondertekend: true
+      naam_aanvrager: S. de Vries
+      adres_aanvrager: Voorbeeldlaan 7, 1234 AB Wilgendaal
+      dagtekening: '2025-01-03'
+      gevraagde_beschikking: zorgtoeslag over 2025
+    algemene_wet_bestuursrecht#7:11:
+      bezwaar_of_beroepschrift_ondertekend: true
+      naam_indiener: S. de Vries
+      adres_indiener: Voorbeeldlaan 7, 1234 AB Wilgendaal
+      omschrijving_bestreden_besluit: voorschot zorgtoeslag over 2025
+      gronden_bezwaar_of_beroep: >-
+        mijn inkomen daalt in 2025: ik werk vanaf februari vier dagen in plaats
+        van vijf
+  besluiten:
+    algemene_wet_inkomensafhankelijke_regelingen#16:
+      vermoedelijk_toetsingsinkomen: 2500000
+      vermoedelijk_heeft_toeslagpartner: false
+      vermoedelijk_toetsingsinkomen_toeslagpartner: 0
+      vermoedelijk_verzekerd: true
+      vermoedelijk_vermogen_onder_grens: true
+    # Wat het bestuursorgaan oordeelt over de ontvankelijkheid van het
+    # bezwaar (Awb 7:11): de indiener is belanghebbende (1:2, 7:1 en 8:1),
+    # en was bij een te laat bezwaarschrift in verzuim (6:11).
+    algemene_wet_bestuursrecht#7:11:
+      indiener_bezwaarschrift_is_belanghebbende: true
+      indiener_bezwaarschrift_niet_in_verzuim: false
 
 scenarios:
   - naam: Voorschot wordt verleend
@@ -82,9 +98,12 @@ scenarios:
       Een alleenstaande vraagt zorgtoeslag aan, en de Dienst Toeslagen
       verleent een voorschot.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: algemene_wet_inkomensafhankelijke_regelingen#15
+        kenmerk: aanvraag
         verhaal: Een alleenstaande vraagt zorgtoeslag aan voor 2025.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           De Dienst verwacht een inkomen van € 25.000 en vindt een
           zorgverzekering.
@@ -97,9 +116,12 @@ scenarios:
       De Dienst verwacht dat de aanvrager geen zorgverzekering heeft, en
       verleent geen voorschot.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: algemene_wet_inkomensafhankelijke_regelingen#15
+        kenmerk: aanvraag
         verhaal: Een alleenstaande vraagt zorgtoeslag aan voor 2025.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: De Dienst vindt geen zorgverzekering voor 2025.
         invoer:
           vermoedelijk_verzekerd: false
@@ -112,9 +134,13 @@ scenarios:
       Bij het verwachte inkomen is er geen voorschot, maar na het bezwaar
       verwacht de Dienst minder en verleent hij er alsnog een.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: algemene_wet_inkomensafhankelijke_regelingen#15
+        kenmerk: aanvraag
         verhaal: Een alleenstaande vraagt zorgtoeslag aan voor 2025.
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
         verhaal: De Dienst verwacht een inkomen van € 45.000.
         invoer:
           vermoedelijk_toetsingsinkomen: 4500000
@@ -122,10 +148,14 @@ scenarios:
         uitvoer:
           voorschotbedrag: 0
         gezien: 'Afgewezen: bij dit inkomen is de zorgtoeslag nihil.'
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: De aanvrager maakt bezwaar, omdat het inkomen in 2025 daalt.
         datum: 2025-01-20
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         verhaal: De Dienst verwacht nu een inkomen van € 30.000.
         datum: 2025-02-03
         invoer:
@@ -142,18 +172,26 @@ scenarios:
       De aanvrager maakt bezwaar tegen een verleend voorschot, maar de Dienst
       verwacht hetzelfde en het voorschot blijft.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: algemene_wet_inkomensafhankelijke_regelingen#15
+        kenmerk: aanvraag
         verhaal: Een alleenstaande vraagt zorgtoeslag aan voor 2025.
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
         verhaal: De Dienst beslist op de aanvraag.
         uitkomst: toegewezen
         gezien: 'Toegewezen: het voorschot is € 1.577.'
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: De aanvrager vindt het voorschot te laag en maakt bezwaar.
         datum: 2025-01-20
         invoer:
           gronden_bezwaar_of_beroep: het voorschot is te laag
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         verhaal: De Dienst verwacht bij de heroverweging hetzelfde.
         datum: 2025-02-03
         uitkomst: ongegrond
@@ -167,9 +205,12 @@ scenarios:
       De Dienst Toeslagen verleent een voorschot, betaalt de eerste termijn en
       legt die betaling vast bij het voorschot.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: algemene_wet_inkomensafhankelijke_regelingen#15
+        kenmerk: aanvraag
         verhaal: Een alleenstaande vraagt zorgtoeslag aan voor 2025.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         kenmerk: voorschot
         verhaal: De Dienst verleent een voorschot.
         uitkomst: toegewezen

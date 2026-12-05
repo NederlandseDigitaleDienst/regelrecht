@@ -556,6 +556,7 @@ impl<'c> Reader<'c> {
         // reduction it calls ([`ChronicleSource`]).
         let call = Call {
             taken_on: None,
+            hypothetical: false,
             findings: BTreeMap::new(),
             answerer: Some(self),
             decides_for: None,
@@ -1125,6 +1126,7 @@ articles:
     ) -> regelrecht_engine::Result<ArticleResult> {
         let call = regelrecht_engine::Call {
             taken_on: None,
+            hypothetical: false,
             findings: BTreeMap::new(),
             answerer: Some(reader),
             decides_for: None,
@@ -1438,6 +1440,7 @@ articles:
         // Also when the execution that asks does not trace.
         let call = regelrecht_engine::Call {
             taken_on: None,
+            hypothetical: false,
             findings: BTreeMap::new(),
             answerer: Some(&reader),
             decides_for: None,
@@ -1558,6 +1561,7 @@ articles:
         let findings = [("al_verleend_volgens_hoofd".to_string(), Value::Bool(false))].into();
         let call = regelrecht_engine::Call {
             taken_on: None,
+            hypothetical: false,
             findings,
             answerer: Some(&reader),
             decides_for: None,

@@ -155,12 +155,12 @@ pub fn inloggen(
         return Ok(geweigerd(Weigering::Wachtwoord));
     }
     let dienst = dienst.unwrap_or(&stap.dienst);
-    let Some(claims) = claims(corpus, cellen, stap, gebruikersnaam, dienst, on)? else {
+    let Some(claims) = raadplegen(corpus, cellen, gebruikersnaam, Some(dienst), on)? else {
         return Ok(geweigerd(Weigering::GeenMachtiging));
     };
     let service = corpus.service()?;
     let mut velden = Map::new();
-    for veld in shape::fact_fields(&service, &login.feit, on, None)? {
+    for veld in shape::fact_fields(service, &login.feit, on, None)? {
         let waarde = claims.get(&veld.name).ok_or_else(|| {
             Error::Refused(format!(
                 "the login step of the case asserts no '{}', a field of the fact {}",
@@ -177,6 +177,33 @@ pub fn inloggen(
         claims,
         vastgelegd: gram.id,
     }))
+}
+
+/// What the cell of the case's login step would assert for
+/// `gebruikersnaam` and `dienst`, or else the step's service, on `on`,
+/// without recording anything: the claims [`inloggen`] records, or `None`
+/// when the step grants no access. A caller that must compare a claim
+/// before the login is recorded asks this first.
+///
+/// # Errors
+///
+/// Refused when the case has no login step, and what [`claims`] refuses.
+pub fn raadplegen(
+    corpus: &Corpus,
+    cellen: &Cellen,
+    gebruikersnaam: &str,
+    dienst: Option<&str>,
+    on: NaiveDate,
+) -> Result<Option<Map<String, Value>>> {
+    let (_, stap) = van(corpus)?;
+    claims(
+        corpus,
+        cellen,
+        stap,
+        gebruikersnaam,
+        dienst.unwrap_or(&stap.dienst),
+        on,
+    )
 }
 
 /// The claims the cell of `stap` asserts for `gebruikersnaam` and `dienst`
@@ -196,7 +223,7 @@ fn claims(
         (GEBRUIKERSNAAM.to_string(), json!(gebruikersnaam)),
         (DIENST.to_string(), json!(dienst)),
     ]);
-    let result = cell.consult(&service, &sfeer, &stap.toegang, &given, on)?;
+    let result = cell.consult(service, &sfeer, &stap.toegang, &given, on)?;
     let (basis, toegang) = stap
         .toegang
         .rsplit_once('#')
@@ -230,7 +257,7 @@ fn claims(
             uitvoer(&result, &naam)?
         } else {
             let bron = format!("{basis}#{naam}");
-            uitvoer(&cell.consult(&service, &sfeer, &bron, &given, on)?, &naam)?
+            uitvoer(&cell.consult(service, &sfeer, &bron, &given, on)?, &naam)?
         };
         claims.insert(naam, waarde);
     }

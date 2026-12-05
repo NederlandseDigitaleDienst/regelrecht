@@ -15,6 +15,7 @@
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('./deploy-filters.mjs', import.meta.url));
@@ -204,8 +205,8 @@ test('chronolexografie volgt zijn eigen corpus en zijn frontend', () => {
   const corpus = 'packages/poc-chronolexografie/corpus';
   for (const pad of [
     `${corpus}/casussen/bedrijfsparkeervergunning.yaml`,
-    `${corpus}/casussen/vakantieverlof/regulation/nl/wet/leerplichtwet_1969/2026-08-01.yaml`,
-    `${corpus}/regulation/nl/wet/algemene_wet_bestuursrecht/2021-07-01.yaml`,
+    'corpus/regulation/nl/wet/leerplichtwet_1969/2026-08-01.yaml',
+    'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2021-07-01.yaml',
     `${corpus}/cells/obs_de_klimop/cel.yaml`,
     `${corpus}/cells/reductions/reductie_algemene_wet_bestuursrecht/2026-01-01.yaml`,
     'packages/poc-chronolexografie/frontend/src/App.vue',
@@ -219,10 +220,38 @@ test('chronolexografie volgt zijn eigen corpus en zijn frontend', () => {
   assert.equal(namesOf(['packages/poc-chronolexografie/src/kern.rs']).poc, true);
   assert.equal(namesOf(['packages/cel/src/cell.rs']).poc, true);
 
-  // Het regelrecht-corpus raakt het niet, ook niet de wetten waarvan de poc
-  // een kopie heeft.
-  assert.equal(namesOf(['corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml']).poc, false);
-  assert.equal(namesOf(['corpus/regulation/nl/wet/algemene_wet_bestuursrecht/1994-01-01.yaml']).poc, false);
+  // De rest van het regelrecht-corpus raakt het niet: alleen de wetten die
+  // het register noemt.
+  assert.equal(namesOf(['corpus/regulation/nl/wet/vreemdelingenwet_2000/2000-11-23.yaml']).poc, false);
+});
+
+// The directories of the regelrecht corpus a file takes along: the list items
+// (`- corpus/...`) of the register and the values (`: corpus/...`) of a
+// manifest. Read by line, because this test runs without node_modules; a
+// layout this misses finds nothing, and the test below then fails.
+function regelrechtDirs(path) {
+  const text = readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
+  return [...text.matchAll(/^\s*(?:-|[\w/]+:)\s+(corpus\/regulation\/\S+?)\/?\s*$/gm)].map(
+    (m) => m[1],
+  );
+}
+
+test('elke map uit het regelrecht-corpus die een image meeneemt, laat dat image bouwen', () => {
+  for (const [component, bestand] of [
+    ['poc', 'pocs/registry.yaml'],
+    ['regelhet', 'packages/regelhet/bron.yaml'],
+  ]) {
+    const mappen = regelrechtDirs(bestand);
+    assert.ok(mappen.length > 0, `${bestand} noemt geen map uit het regelrecht-corpus`);
+    for (const map of mappen) {
+      assert.equal(namesOf([`${map}/2025-01-01.yaml`])[component], true, `${bestand}: ${map}`);
+    }
+    // And the other way: no stale corpus directory in the filter.
+    const inFilter = COMPONENTS[component].paths
+      .filter((p) => p.startsWith('corpus/regulation/'))
+      .map((p) => p.replace(/\/$/, ''));
+    assert.deepEqual(inFilter.sort(), [...mappen].sort(), bestand);
+  }
 });
 
 test('een engine-wijziging bouwt het poc-image, want dat bakt de engine als WASM', () => {
@@ -362,4 +391,36 @@ test('een Dockerfile raakt alleen de images die hem gebruiken', () => {
   const source = namesOf(['packages/pipeline/src/worker.rs']);
   assert.equal(source.editor, true);
   assert.equal(source.admin, true);
+});
+
+test('regelhet volgt zijn eigen map, de kern van de poc en het corpus dat zijn manifest noemt', () => {
+  for (const pad of [
+    'packages/regelhet/src/service.rs',
+    'packages/regelhet/bron.yaml',
+    'packages/regelhet/casussen/gehandicaptenparkeerkaart.yaml',
+    'packages/regelhet/Dockerfile',
+    'packages/poc-chronolexografie/src/kern.rs',
+    'packages/poc-chronolexografie/corpus/cells/gemeente_wilgendaal/cel.yaml',
+    'packages/cel/src/cell.rs',
+    'packages/corpus/src/source_manifest.rs',
+    'frontend-regelhet/src/App.vue',
+    'packages/frontend-shared/src/chronolex/voorinvulling.ts',
+  ]) {
+    assert.equal(namesOf([pad]).regelhet, true, pad);
+  }
+
+  // De frontend van de poc zit niet in het image, maar ligt in de map van de
+  // crate; een te ruime build is hier de goedkope kant.
+  assert.equal(namesOf(['packages/poc-chronolexografie/frontend/src/App.vue']).regelhet, true);
+
+  // Het portaal, de demo en het regelrecht-corpus raken het niet.
+  assert.equal(namesOf(['packages/poc-portal/src/app.rs']).regelhet, false);
+  assert.equal(namesOf(['frontend-demo/src/App.vue']).regelhet, false);
+  assert.equal(namesOf(['corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml']).regelhet, false);
+
+  // Een wijziging in alleen RegelHet raakt geen ander image.
+  const alleen = namesOf(['packages/regelhet/src/api.rs']);
+  for (const naam of allComponents.filter((n) => n !== 'regelhet')) {
+    assert.equal(alleen[naam], false, naam);
+  }
 });
