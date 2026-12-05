@@ -100,8 +100,13 @@ const runCatala: Runner = async (income) => {
   await loadCatala();
   // The source on the page runs one case at € 32.000; the reader's income
   // replaces that literal and nothing else.
+  const INCOME_LITERAL = /toetsingsinkomen: \$[\d,.]+/;
+  // Without the literal Catala would run the € 32.000 case under the reader's
+  // income; fail instead.
+  if (!INCOME_LITERAL.test(catalaSource))
+    throw new Error("the Catala source has no income literal to replace");
   const code = catalaSource.replace(
-    /toetsingsinkomen: \$[\d,.]+/,
+    INCOME_LITERAL,
     `toetsingsinkomen: ${catalaMoney(income)}`,
   );
   // js_of_ocaml exports the interpreter's methods on the global object.
