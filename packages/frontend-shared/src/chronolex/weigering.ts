@@ -1,7 +1,7 @@
 /**
  * A refusal of the cell in Dutch, for what a form can cause: a finding or a
  * value the decision needs and did not get, or one the law does not ask. The
- * cell gives such a refusal structured (`regelrecht_cel::Weigering`): its
+ * cell is to give such a refusal structured (a `Weigering`): its
  * kind, the field, and the article of the case's law that declares or asks
  * that field. This module says it in words from that structure and never
  * reads the English message, so no wording of the cell or the engine is
@@ -66,7 +66,7 @@ export function ontbrekendeBevinding(w: Weigering | null | undefined): string | 
   return w && (w.soort === 'beleid_laat_over' || w.soort === 'niet_beoordeeld') ? w.veld : null;
 }
 
-/** What follows the message of a refusal thrown by the cell in the browser, on a line of its own (`WEIGERING` in wasm.rs). */
+/** What follows the message of a refusal the cell throws in the browser, on a line of its own, once the cell gives it structured. */
 const REGEL = '\nweigering: ';
 
 /**
@@ -91,7 +91,8 @@ export function weigeringUit(fout: unknown): Weigering | null {
   const i = tekst.lastIndexOf(REGEL);
   if (i < 0) return null;
   try {
-    return JSON.parse(tekst.slice(i + REGEL.length)) as Weigering;
+    const w = JSON.parse(tekst.slice(i + REGEL.length)) as unknown;
+    return w && typeof w === 'object' && 'soort' in w ? (w as Weigering) : null;
   } catch {
     return null;
   }

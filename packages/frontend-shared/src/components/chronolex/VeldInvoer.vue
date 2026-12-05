@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // One field as the law asks it: its type picks the input, and the article it
 // rests on stands in the line under it ("Volgens Awb artikel 4:2."), where a
-// reader meets it as a sentence rather than as a second label. An amount (`amount`) is a number in the unit the law counts it in,
-// such as eurocent. An empty text or date field is `undefined`: the submission
-// then leaves it out, and the cell names it in `missing` (Awb 4:5).
+// reader meets it as a sentence rather than as a second label. An amount
+// (`amount`) is a number in the unit the law counts it in, such as eurocent.
+// An empty text or date field is `undefined`: the submission then leaves it
+// out, and the cell names it in `missing` (Awb 4:5).
 // `herkomst` is the line under a prefilled field: which cell it comes from, or
 // that the applicant changed it (voorinvulling.ts). A checkbox (yes or no)
 // carries its own label; with a line under it, it stands in an
@@ -19,7 +20,7 @@
 // answer of a few sentences (`lines` in the UI spec).
 // Shared by the chronolexografie poc and RegelHet.
 import { computed } from 'vue';
-import { leesbaar } from '../../chronolex/waarden';
+import { basisNaam, leesbaar } from '../../chronolex/waarden';
 import type { Kolom } from '../../chronolex/tabel';
 import TabelInvoer from './TabelInvoer.vue';
 
@@ -40,7 +41,7 @@ const props = withDefaults(
     alleenLezen?: boolean;
     label?: string;
     help?: string;
-    /** Draw the control bare: a group around it carries the line under it. */
+    /** Leave out the line under the field: a group around it carries that line. */
     kaal?: boolean;
     /** The browser's autofill hint, for an input that answers part of a field. */
     autocomplete?: string;
@@ -74,7 +75,7 @@ const emit = defineEmits<{ 'update:modelValue': [waarde: unknown] }>();
 
 const naam = computed(() => props.label || leesbaar(props.veld.naam));
 /** The article the field rests on, as a sentence. */
-const volgens = computed(() => (props.artikel && props.veld.basis ? `Volgens ${props.veld.basis}.` : ''));
+const volgens = computed(() => (props.artikel && props.veld.basis ? `Volgens ${basisNaam(props.veld.basis)}.` : ''));
 const onder = computed(() => (props.kaal ? '' : [props.help, volgens.value, props.herkomst].filter(Boolean).join(' ')));
 const tekst = computed(() => (props.modelValue === undefined || props.modelValue === null ? '' : String(props.modelValue)));
 

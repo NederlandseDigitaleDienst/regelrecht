@@ -7,7 +7,7 @@
 // `nee` may name the answers where a bare yes or no says too little. Three
 // choices stand under each other as radio buttons, not in a dropdown.
 import { computed, useId } from 'vue';
-import { leesbaar } from '../../chronolex/waarden';
+import { basisNaam, leesbaar } from '../../chronolex/waarden';
 
 const props = withDefaults(
   defineProps<{
@@ -42,7 +42,7 @@ const kies = (e: Event) => {
 </script>
 
 <template>
-  <nldd-form-field :label="naam" :supporting-label="toelichting || (artikel ? veld.basis : '')">
+  <nldd-form-field :label="naam" :supporting-label="toelichting || (artikel && veld.basis ? basisNaam(veld.basis) : '')">
     <nldd-radio-button-group :name="id" :invalid="!!fout || undefined" :unmet="fout ? ontbreekt : undefined" @change="kies">
       <nldd-radio-button-field value="leeg" :label="leeg" :checked="waarde === 'leeg' || undefined"></nldd-radio-button-field>
       <nldd-radio-button-field value="ja" :label="ja" :checked="waarde === 'ja' || undefined"></nldd-radio-button-field>

@@ -34,3 +34,10 @@ describe('weigering', () => {
     expect(ontbrekendeBevinding(null)).toBeNull();
   });
 });
+
+describe('weigeringUit on a line that is no refusal', () => {
+  it('reads nothing from JSON without a kind', () => {
+    expect(weigeringUit(new Error('refused\nweigering: {}'))).toBeNull();
+    expect(weigeringUit(new Error('refused\nweigering: 5'))).toBeNull();
+  });
+});

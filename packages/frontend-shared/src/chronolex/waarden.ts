@@ -1,7 +1,7 @@
 /**
  * Values of the chronolexografie kern in words, for the apps that run its
  * steps: the poc (packages/poc-chronolexografie/frontend) and the
- * RegelHet (frontend-regelhet). A name from the law, a yes or no,
+ * RegelHet. A name from the law, a yes or no,
  * a decimal as a chronolexogram holds it, an unknown value (RFC-036), and a
  * decision held as a value.
  */
@@ -13,14 +13,22 @@ export const leesbaar = (naam: unknown): string => String(naam).replaceAll('_', 
 /** `verlof verleend` → `Verlof verleend`. */
 export const hoofdletter = (tekst: string): string => tekst.charAt(0).toUpperCase() + tekst.slice(1);
 
-/** `Verlof verleend` → `verlof verleend`, to go on within a sentence; an abbreviation such as `BSN` keeps its capitals. */
-export const kleineLetter = (tekst: string): string => (/^[A-Z][a-z]/.test(tekst) ? tekst.charAt(0).toLowerCase() + tekst.slice(1) : tekst);
-
 /** Regelwerken that go by their abbreviation everywhere. */
 const AFKORTINGEN: Record<string, string> = {
   algemene_wet_bestuursrecht: 'Awb',
   besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw: 'BABW',
 };
+
+/**
+ * `Verlof verleend` → `verlof verleend`, to go on within a sentence. An
+ * abbreviation keeps its capitals: one in capitals (`BSN`), and one from
+ * `AFKORTINGEN` (`Awb`).
+ */
+export function kleineLetter(tekst: string): string {
+  const woord = tekst.split(/\s/, 1)[0] ?? '';
+  if (Object.values(AFKORTINGEN).includes(woord) || !/^\p{Lu}\p{Ll}/u.test(tekst)) return tekst;
+  return tekst.charAt(0).toLowerCase() + tekst.slice(1);
+}
 
 /**
  * The name of a regelwerk: its abbreviation, the name it carries itself
@@ -38,6 +46,16 @@ export function wetNaam(wet: string, naamVan?: (wet: string) => string | null | 
 /** `leerplichtwet_1969`, `13a` → `Leerplichtwet 1969 artikel 13a`. */
 export const artikelNaam = (wet: string, artikel: string, naamVan?: (wet: string) => string | null | undefined): string =>
   `${wetNaam(wet, naamVan)} artikel ${artikel}`;
+
+/**
+ * The article a field rests on (`basis`, `<regelwerk>#<article>`) in words:
+ * `algemene_wet_bestuursrecht#4:2` → `Awb artikel 4:2`. A basis without `#`
+ * is already words and stays as it is.
+ */
+export function basisNaam(basis: string, naamVan?: (wet: string) => string | null | undefined): string {
+  const i = basis.indexOf('#');
+  return i < 0 ? basis : artikelNaam(basis.slice(0, i), basis.slice(i + 1), naamVan);
+}
 
 /** An outcome readable: `true` → `ja`, `false` → `nee`. */
 export const jaNee = (v: unknown): string => (v === true ? 'ja' : v === false ? 'nee' : String(v));
