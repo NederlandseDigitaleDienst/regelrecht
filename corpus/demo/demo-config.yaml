@@ -751,6 +751,17 @@ slides:
     route: /portaal
     highlight: nldd-card[accessible-label^="Verordening Precariobelasting"]
     decks: [claudia]
+  # Een uitstapje voor wie de taal wil vergelijken: dezelfde regel in Catala,
+  # OpenFisca en LegalRuleML, draaiend in de browser op de docs-site.
+  - kind: section
+    overline: Uitstapje
+    title: Hetzelfde artikel, vier talen
+    lines:
+      - Zorgtoeslag in ons regelwerk, **Catala**, **OpenFisca** en **LegalRuleML**
+      - Drie ervan rekenen hier in de browser, op hetzelfde inkomen
+    link:
+      href: https://docs.regelrecht.rijks.app/concepts/other-languages
+      label: docs.regelrecht.rijks.app/concepts/other-languages
   - kind: closing
     overline: Demo RegelRecht
     title: Van wet naar digitale werking
