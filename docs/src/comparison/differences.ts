@@ -44,7 +44,7 @@ const ROWS: Row[] = [
     key: 'money',
     question: 'How money is counted',
     matters:
-      'Three different arithmetics. On this article they still agree to the cent for every income the chart below computes, but nothing in the languages guarantees that for the next article.',
+      'Three different arithmetics. On this article they still agree to the cent for every income this page computes, but nothing in the languages guarantees that for the next article.',
     cells: {
       regelrecht: { says: 'Whole eurocents, typed as an amount; rounded once, where the regelwerk says.', line: 'unit: eurocent' },
       catala: { says: 'A money type: every product of money and a rate is rounded to the cent.', line: 'input toetsingsinkomen content money' },

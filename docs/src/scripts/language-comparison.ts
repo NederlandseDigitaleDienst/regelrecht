@@ -1,17 +1,18 @@
 /*
- * The Compute and Change parts of /concepts/other-languages: three runtimes
- * compute the zorgtoeslag for 181 incomes in the visitor's browser, and the
- * three curves are drawn on one chart.
+ * The computing parts of /concepts/other-languages: three runtimes compute the
+ * zorgtoeslag for 181 incomes in the visitor's browser. The page shows each
+ * runtime's answer for the income on the slider under the step of the article
+ * that produces it, says whether the three agree, and draws the whole range.
  *
- * Each runtime loads the first time Compute is pressed and stays loaded:
+ * Each runtime loads the first time Run is pressed and stays loaded:
  *   - the RegelRecht engine, the same WASM module the other run panels on this
  *     site use, with only the comparison regelwerk loaded into it;
  *   - Catala's own web interpreter, a js_of_ocaml build of the Catala compiler,
  *     added as a script tag;
  *   - Pyodide with OpenFisca Core, installed from wheels served by this site.
  *
- * Every run reads the sources from the editors on the page, so a reader who
- * changes one program sees that program's line move away from the other two.
+ * Every run reads the sources from the editor on the page, so a reader who
+ * changes one program sees that program's answer leave the other two.
  * Nothing in this file knows what the law says: the rates, the threshold and
  * the formula are only in the three sources.
  */
@@ -276,13 +277,13 @@ function color(expr: string): string {
 /*
  * One hue per runtime, checked with the dataviz palette validator in light and
  * dark mode (dark blue next to sky blue, the site's other charts' second
- * colour, fails it), and a line style per runtime as well: where the three agree the lines lie on top of each
- * other, and the dashes are what still shows there are three.
+ * colour, fails it). A runtime only gets a line of its own when it differs
+ * from the others; what they agree on is drawn once, in the text colour.
  */
-const STYLE: Record<Key, { token: string; type: 'solid' | number[]; width: number }> = {
-  regelrecht: { token: 'var(--primitives-color-donkerblauw-600)', type: 'solid', width: 6 },
-  catala: { token: 'var(--primitives-color-violet-600)', type: [8, 6], width: 2 },
-  openfisca: { token: 'var(--primitives-color-oranje-600)', type: [1, 6], width: 3 },
+const STYLE: Record<Key, { token: string }> = {
+  regelrecht: { token: 'var(--primitives-color-donkerblauw-600)' },
+  catala: { token: 'var(--primitives-color-violet-600)' },
+  openfisca: { token: 'var(--primitives-color-oranje-600)' },
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -300,7 +301,6 @@ async function makeChart(el: HTMLElement): Promise<Chart> {
     components.GridComponent,
     components.TooltipComponent,
     components.LegendComponent,
-    components.MarkLineComponent,
     renderers.CanvasRenderer,
   ]);
   const chart = core.init(el, null, { renderer: 'canvas' });
@@ -308,97 +308,125 @@ async function makeChart(el: HTMLElement): Promise<Chart> {
   return chart;
 }
 
+type Output = 'normpremie' | 'hoogte_zorgtoeslag';
+
+/** The middle of the values; with two, their mean. */
+function middle(values: number[]): number {
+  const sorted = [...values].sort((x, y) => x - y);
+  return sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[0] + sorted[sorted.length - 1]) / 2;
+}
+
 /*
- * Per runtime, at each income, its allowance minus the middle of the three.
- * When the three agree every line is flat at zero; when one language is
- * changed, its line is the only one that moves. The difference between the
- * letter and the practice is € 3,88 below the drempelinkomen, two pixels on the
- * upper panel's scale and plain to see on this one.
+ * Per runtime, at each income, its value minus the middle of the runtimes that
+ * answered. While they agree every difference is zero; when one language is
+ * changed, it is the only one that moves.
  */
-function deviations(results: Partial<Record<Key, Result>>): Partial<Record<Key, number[]>> {
+function deviations(results: Partial<Record<Key, Result>>, output: Output): Partial<Record<Key, number[]>> {
   const done = KEYS.filter((k) => results[k]?.ok);
-  const curve = (k: Key) => (results[k] as { ok: true; curve: Curve }).curve.hoogte_zorgtoeslag;
+  const curve = (k: Key) => (results[k] as { ok: true; curve: Curve }).curve[output];
   const out: Partial<Record<Key, number[]>> = {};
   for (const key of done) {
-    out[key] = INCOMES.map((_, i) => {
-      const values = done.map((k) => curve(k)[i]).sort((x, y) => x - y);
-      // With two runtimes there is no middle; the deviation is from their mean.
-      const mid = values.length % 2 ? values[(values.length - 1) / 2] : (values[0] + values[values.length - 1]) / 2;
-      return Math.round((curve(key)[i] - mid) * 100) / 100;
-    });
+    out[key] = INCOMES.map((_, i) => Math.round((curve(key)[i] - middle(done.map((k) => curve(k)[i]))) * 100) / 100);
   }
   return out;
 }
 
+const list = (keys: Key[]) => keys.map((k) => NAMES[k]).join(', ').replace(/, (?=[^,]*$)/, ' and ');
+
+/*
+ * One line for what the runtimes agree on and a line per runtime that differs
+ * anywhere. With a runtime that differs, a second panel shows by how much: the
+ * difference between the letter and the practice is a few euros, two pixels on
+ * the upper panel's scale and plain to see on its own.
+ */
 function chartOption(results: Partial<Record<Key, Result>>, income: number, font: string) {
   const text = color('var(--semantics-content-color)');
   const muted = color('var(--semantics-content-secondary-color)');
   const grid = color('var(--primitives-color-coolgray-200)');
-  const dev = deviations(results);
-  const line = (key: Key, data: number[][], axis: number) => {
-    const c = color(STYLE[key].token);
-    return {
-      name: NAMES[key],
-      type: 'line',
-      xAxisIndex: axis,
-      yAxisIndex: axis,
-      symbol: 'none',
-      animation: false,
-      color: c,
-      z: key === 'regelrecht' ? 1 : 2,
-      lineStyle: { color: c, width: STYLE[key].width, type: STYLE[key].type, cap: 'round' },
-      emphasis: { disabled: true },
-      data,
-      ...(key === 'regelrecht'
-        ? {
-            markLine: {
-              silent: true,
-              symbol: 'none',
-              // The income chosen with the slider under the chart; the table under
-              // the slider has the three values at it. Named on the upper panel only.
-              label:
-                axis === 0
-                  ? { show: true, position: 'end', color: muted, fontSize: 13, formatter: `Chosen income ${wholeEuro.format(income)}` }
-                  : { show: false },
-              lineStyle: { color: muted, type: 'solid', width: 1 },
-              data: [{ xAxis: income }],
-            },
-          }
-        : {}),
-    };
-  };
-  const series = KEYS.flatMap((key) => {
-    const r = results[key];
-    const d = dev[key];
-    return [
-      line(key, r?.ok ? INCOMES.map((x, i) => [x, r.curve.hoogte_zorgtoeslag[i]]) : [], 0),
-      line(key, d ? INCOMES.map((x, i) => [x, d[i]]) : [], 1),
-    ];
+  const dev = deviations(results, 'hoogte_zorgtoeslag');
+  const done = KEYS.filter((k) => dev[k]);
+  const differs = done.filter((k) => (dev[k] ?? []).some((d) => Math.abs(d) >= 0.005));
+  const agreeing = done.filter((k) => !differs.includes(k));
+  const curve = (k: Key) => (results[k] as { ok: true; curve: Curve }).curve.hoogte_zorgtoeslag;
+  const index = Math.round(income / STEP);
+
+  const line = (name: string, c: string, width: number, data: number[][], axis: number) => ({
+    name,
+    type: 'line',
+    xAxisIndex: axis,
+    yAxisIndex: axis,
+    symbol: 'none',
+    animation: false,
+    color: c,
+    lineStyle: { color: c, width, cap: 'round' },
+    emphasis: { disabled: true },
+    data,
   });
+  /** The chosen income on a line: a dot with a ring in the surface colour. */
+  const dot = (name: string, c: string, value: number) => ({
+    name,
+    type: 'line',
+    xAxisIndex: 0,
+    yAxisIndex: 0,
+    symbol: 'circle',
+    symbolSize: 14,
+    animation: false,
+    color: c,
+    itemStyle: { color: c, borderColor: color('var(--semantics-surfaces-base-background-color)'), borderWidth: 2 },
+    tooltip: { show: false },
+    emphasis: { disabled: true },
+    z: 5,
+    data: [[income, value]],
+  });
+
+  const series: unknown[] = [];
+  if (agreeing.length) {
+    const name = done.length === 1 ? NAMES[agreeing[0]] : agreeing.length === done.length ? `${list(agreeing)}: the same line` : list(agreeing);
+    const values = curve(agreeing[0]);
+    series.push(line(name, text, 3, INCOMES.map((x, i) => [x, values[i]]), 0), dot(name, text, values[index]));
+  }
+  for (const key of differs) {
+    const c = color(STYLE[key].token);
+    series.push(line(NAMES[key], c, 3, INCOMES.map((x, i) => [x, curve(key)[i]]), 0), dot(NAMES[key], c, curve(key)[index]));
+    series.push(line(NAMES[key], c, 2, INCOMES.map((x, i) => [x, (dev[key] as number[])[i]]), 1));
+  }
+
+  const two = differs.length > 0;
   // Never a scale finer than a euro either way, so a cent of rounding stays a cent.
-  const spread = Math.ceil(Math.max(1, ...Object.values(dev).flatMap((d) => (d ?? []).map(Math.abs))));
-  const xAxis = (index: number) => ({
+  const spread = Math.ceil(Math.max(1, ...differs.flatMap((k) => (dev[k] ?? []).map(Math.abs))));
+  const xAxis = (gridIndex: number, labelled: boolean) => ({
     type: 'value',
-    gridIndex: index,
+    gridIndex,
     min: 0,
     max: MAX,
     interval: 5000,
-    ...(index === 1
+    ...(labelled
       ? { name: 'Toetsingsinkomen per year', nameLocation: 'middle', nameGap: 28, nameTextStyle: { color: muted } }
       : {}),
-    axisLabel: { show: index === 1, color: muted, fontSize: 13, formatter: (v: number) => wholeEuro.format(v) },
-    axisTick: { show: index === 1 },
+    axisLabel: { show: labelled, color: muted, fontSize: 13, formatter: (v: number) => wholeEuro.format(v) },
+    axisTick: { show: labelled },
     axisLine: { lineStyle: { color: grid } },
     splitLine: { show: false },
   });
   const yName = { color: muted, align: 'left' as const };
+  const yAxis = (gridIndex: number, name: string, extra: object) => ({
+    type: 'value',
+    gridIndex,
+    name,
+    nameTextStyle: yName,
+    axisLabel: { color: muted, fontSize: 13, formatter: (v: number) => wholeEuro.format(v) },
+    splitLine: { lineStyle: { color: grid } },
+    ...extra,
+  });
   return {
     textStyle: { fontFamily: font, color: text, fontSize: 14 },
-    grid: [
-      // Fixed margins, not containLabel: the two panels share their x axis and must line up.
-      { left: 72, right: 24, top: 72, height: '50%' },
-      { left: 72, right: 24, bottom: 48, height: '18%' },
-    ],
+    // Fixed margins, not containLabel: the two panels share their x axis and must line up.
+    grid: two
+      ? [
+          { left: 72, right: 24, top: 72, height: '38%' },
+          { left: 72, right: 24, bottom: 48, height: '20%' },
+        ]
+      : [{ left: 72, right: 24, top: 72, bottom: 48 }],
     legend: { top: 0, left: 0, itemWidth: 32, textStyle: { color: text, fontSize: 14 } },
     tooltip: {
       trigger: 'axis',
@@ -406,28 +434,10 @@ function chartOption(results: Partial<Record<Key, Result>>, income: number, font
       valueFormatter: (v: number) => euro.format(v),
     },
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
-    xAxis: [xAxis(0), xAxis(1)],
+    xAxis: two ? [xAxis(0, false), xAxis(1, true)] : [xAxis(0, true)],
     yAxis: [
-      {
-        type: 'value',
-        gridIndex: 0,
-        min: 0,
-        name: 'Zorgtoeslag per year',
-        nameTextStyle: yName,
-        axisLabel: { color: muted, fontSize: 13, formatter: (v: number) => wholeEuro.format(v) },
-        splitLine: { lineStyle: { color: grid } },
-      },
-      {
-        type: 'value',
-        gridIndex: 1,
-        min: -spread,
-        max: spread,
-        interval: spread,
-        name: 'Difference from the other two',
-        nameTextStyle: yName,
-        axisLabel: { color: muted, fontSize: 13, formatter: (v: number) => wholeEuro.format(v) },
-        splitLine: { lineStyle: { color: grid } },
-      },
+      yAxis(0, 'Zorgtoeslag per year', { min: 0 }),
+      ...(two ? [yAxis(1, 'Difference from the others', { min: -spread, max: spread, interval: spread })] : []),
     ],
     series,
   };
@@ -456,7 +466,6 @@ function agreement(results: Partial<Record<Key, Result>>): string {
   if (done.length < 2) return '';
   const curve = (k: Key) => (results[k] as { ok: true; curve: Curve }).curve.hoogte_zorgtoeslag;
   const n = INCOMES.length;
-  const list = (keys: Key[]) => keys.map((k) => NAMES[k]).join(', ').replace(/, (?=[^,]*$)/, ' and ');
   const describe = (a: Key, b: Key, d: ReturnType<typeof difference>) =>
     d.max < 0.015
       ? `${NAMES[a]} and ${NAMES[b]} are one cent apart at ${d.count} of ${n} incomes: each rounds at another step.`
@@ -484,6 +493,27 @@ function agreement(results: Partial<Record<Key, Result>>): string {
     }`;
   }
   return pairs.filter((p) => p.d.count > 0).map((p) => describe(p.b, p.a, p.d)).join(' ');
+}
+
+/** What the runtimes answer for the allowance at one income, in a sentence. */
+function verdict(results: Partial<Record<Key, Result>>, i: number): string {
+  const failed = KEYS.filter((k) => results[k] && !results[k]?.ok);
+  const done = KEYS.filter((k) => results[k]?.ok);
+  if (done.length + failed.length < KEYS.length) return done.length + failed.length ? 'Computing…' : '';
+  if (!done.length) return 'None of the three runtimes computed an answer.';
+  const value = (k: Key) => (results[k] as { ok: true; curve: Curve }).curve.hoogte_zorgtoeslag[i];
+  const mid = middle(done.map(value));
+  const same = done.filter((k) => Math.abs(value(k) - mid) < 0.005);
+  const count = ['No', 'One', 'Two', 'Three'][same.length];
+  const head =
+    same.length === done.length
+      ? `${count} runtime${same.length === 1 ? '' : 's'}, one answer: ${euro.format(mid)} a year.`
+      : `${list(same)} ${same.length === 1 ? 'says' : 'say'} ${euro.format(mid)} a year.`;
+  const others = done
+    .filter((k) => !same.includes(k))
+    .map((k) => `${NAMES[k]} says ${euro.format(value(k))}: ${euro.format(Math.abs(value(k) - mid))} ${value(k) > mid ? 'more' : 'less'}.`);
+  const broken = failed.length ? [`${list(failed)} failed.`] : [];
+  return [head, ...others, ...broken].join(' ');
 }
 
 /** The two changes the page suggests, as text replacements per source. */
@@ -515,11 +545,11 @@ class LanguageComparison extends HTMLElement {
   private shown: Key = 'regelrecht';
 
   connectedCallback() {
-    const compute = this.querySelector<HTMLElement>('[data-compute]');
+    const compute = [...this.querySelectorAll<HTMLElement>('[data-compute]')];
     const editor = this.querySelector<Editor>('[data-editor]');
     const data = this.querySelector('[data-sources]')?.textContent;
-    if (!compute || !editor || !data) return;
-    compute.hidden = false;
+    if (!compute.length || !editor || !data) return;
+    for (const el of compute) el.hidden = false;
 
     const shipped = JSON.parse(data) as Record<Key, { grammar: string; source: string }>;
     for (const key of KEYS) {
@@ -554,7 +584,7 @@ class LanguageComparison extends HTMLElement {
         // Compare only this run's curves with each other, never with the last run's.
         this.results = {};
         await this.draw();
-        for (const key of KEYS) for (const output of ['normpremie', 'hoogte_zorgtoeslag']) this.cell(key, output, 'computing…');
+        for (const key of KEYS) for (const output of ['normpremie', 'hoogte_zorgtoeslag']) this.cell(key, output, '…');
         const texts = Object.fromEntries(KEYS.map((k) => [k, source(k)])) as Record<Key, string>;
         await Promise.all(
           KEYS.map(async (key) => {
@@ -625,23 +655,33 @@ class LanguageComparison extends HTMLElement {
   }
 
   private cell(key: Key, output: string, text: string) {
-    this.querySelector(`[data-cell="${key}:${output}"]`)?.setAttribute('text', text);
+    // An answer can stand in more than one place: under its step and in the bar that stays in view.
+    this.querySelectorAll(`[data-cell="${key}:${output}"]`).forEach((el) => el.setAttribute('text', text));
   }
 
   private async draw() {
     const i = Math.round(this.income / STEP);
-    this.querySelector('[data-at]')?.setAttribute('text', `At ${wholeEuro.format(INCOMES[i])}`);
-    for (const key of KEYS) {
-      const r = this.results[key];
-      if (!r) continue;
-      for (const output of ['normpremie', 'hoogte_zorgtoeslag'] as const) {
-        if (!r.ok) this.cell(key, output, output === 'hoogte_zorgtoeslag' ? `failed: ${r.error}` : '–');
+    this.querySelector('[data-at]')?.setAttribute('label', `Toetsingsinkomen of this person: ${wholeEuro.format(INCOMES[i])} a year`);
+    for (const output of ['normpremie', 'hoogte_zorgtoeslag'] as const) {
+      const dev = deviations(this.results, output);
+      for (const key of KEYS) {
+        const r = this.results[key];
+        const d = dev[key]?.[i] ?? 0;
+        // Named on the answer that differs, with how far it is from the others.
+        this.querySelectorAll<HTMLElement>(`[data-dev="${key}:${output}"]`).forEach((tag) => {
+          tag.hidden = Math.abs(d) < 0.005;
+          tag.querySelector('nldd-tag')?.setAttribute('text', `${euro.format(Math.abs(d))} ${d > 0 ? 'more' : 'less'}`);
+        });
+        if (!r) continue;
+        if (!r.ok) this.cell(key, output, output === 'hoogte_zorgtoeslag' ? `Failed: ${r.error}` : '–');
         else {
           const v = r.curve[output][i];
           this.cell(key, output, Number.isFinite(v) ? euro.format(v) : 'not an output');
         }
       }
     }
+    const said = verdict(this.results, i);
+    if (said) this.querySelector('[data-verdict]')?.setAttribute('text', said);
     const agree = this.querySelector('[data-agree]');
     if (agree) agree.textContent = agreement(this.results);
     if (!this.chart) return;

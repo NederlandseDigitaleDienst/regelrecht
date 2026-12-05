@@ -3,24 +3,28 @@
  * One law, four languages: article 2 of the Wet op de zorgtoeslag for a single
  * person in RegelRecht's law format, Catala, OpenFisca and LegalRuleML.
  *
- * Three parts, each a different way of comparing:
- *   - Read: per part of the law, the statute's sentence and the lines each
- *     language needs for it, cut out of the real sources (~/comparison/rosetta),
- *     plus what each language needs that the law does not say.
- *   - Compute: the first three compute the whole income curve in the reader's
- *     browser, each in its own runtime, and the curves are drawn on one chart.
+ * The page follows one person through the article:
+ *   - The walk: four steps in the order of the computation. Each step has the
+ *     statute's words, the lines each language needs for them (cut out of the
+ *     real sources, ~/comparison/rosetta) and, for the two steps that compute,
+ *     what each runtime answers for the income on the slider.
  *   - Change: the sources are editable. Change the law in one language and that
- *     language's curve leaves the other two.
+ *     language's answer leaves the other two, at the step where it goes wrong.
+ *   - The whole range: the same computation at 181 incomes, as one line while
+ *     the runtimes agree.
+ *   - The differences that matter (~/comparison/differences) and what each
+ *     language needs on top of the law.
  *
  * Nothing heavy loads with the page. The engine, Catala's web interpreter
  * (public/comparison/catala, built from Catala's own source; see
  * src/comparison/README.md), Pyodide with OpenFisca (public/comparison/pyodide,
  * put in place by scripts/comparison-assets.mjs) and ECharts are fetched when
- * the reader presses Compute.
+ * the reader presses Run.
  *
- * Without JavaScript the page is the Read part, which is complete on its own.
+ * Without JavaScript the page is the statute and the code, step by step, and
+ * the two tables; everything marked data-compute stays hidden.
  */
-import { rosetta, LANGUAGES } from '~/comparison/rosetta';
+import { rosetta, LANGUAGES, type LanguageKey } from '~/comparison/rosetta';
 import { differences } from '~/comparison/differences';
 import '~/styles/language-comparison.css';
 
@@ -29,10 +33,217 @@ const diffs = differences();
 const runnable = LANGUAGES.filter((l) => l.key !== 'legalruleml');
 const name = (key: string) => LANGUAGES.find((l) => l.key === key)?.name ?? key;
 const lineWord = (n: number) => (n === 1 ? 'line' : 'lines');
+
+/** What executes each language on this page. */
+const RUNTIME: Record<LanguageKey, string> = {
+  regelrecht: 'The RegelRecht engine: Rust, compiled to WebAssembly',
+  catala: "Catala's own interpreter: OCaml, compiled to JavaScript",
+  openfisca: 'OpenFisca Core: Python, in Pyodide',
+  legalruleml: 'Nothing: it is made to exchange rules, not to run them',
+};
+
+/*
+ * The steps in the order of the computation, not of the statute: two amounts
+ * the article is given, then the two it computes. `output` is the value the
+ * runtimes report for that step.
+ */
+const STEPS: { key: string; intro: string; output?: { key: string; label: string } }[] = [
+  { key: 'drempelinkomen', intro: 'A fixed amount for the year. Income below it does not raise what a person pays themselves.' },
+  { key: 'standaardpremie', intro: 'What an average health insurance costs in a year. The minister sets it.' },
+  {
+    key: 'normpremie',
+    intro: 'What this person is expected to pay themselves: a share of the drempelinkomen, plus a larger share of the income above it.',
+    output: { key: 'normpremie', label: 'Normpremie for this person' },
+  },
+  {
+    key: 'aanspraak',
+    intro: 'The allowance is what is left: the standaardpremie minus the normpremie.',
+    output: { key: 'hoogte_zorgtoeslag', label: 'Zorgtoeslag for this person' },
+  },
+];
+const steps = STEPS.map((step) => {
+  const row = rows.find((r) => r.key === step.key);
+  if (!row) throw new Error(`LanguageComparison: no part "${step.key}" in the rosetta table`);
+  return { ...step, row };
+});
 ---
 
 <rr-language-comparison data-rich-text-width="full">
   <nldd-container gap="24">
+    {/* ---------------------------------------------------------------- Walk */}
+    <nldd-title><h3 id="walk">Follow one person through the article</h3></nldd-title>
+    <nldd-rich-text>
+      <p>
+        A single person with one income. The article takes four steps to get from that income to an
+        allowance, and each step below has the statute's words, the lines that carry them out in each
+        language, and what each runtime answers. Press Run and move the slider: three programs in
+        three languages, executed by three different runtimes in this browser, compute the answer again.
+      </p>
+    </nldd-rich-text>
+
+    <noscript>
+      <nldd-rich-text><p>Computing needs JavaScript: the three runtimes execute in this browser, not on a server.</p></nldd-rich-text>
+    </noscript>
+
+    <div class="rr-walk">
+      <div class="rr-walk__bar">
+        <div class="rr-walk__controls" data-compute hidden>
+          <nldd-button appearance="primary" start-icon="play" text="Run the three runtimes" data-run />
+          <div class="rr-walk__slider">
+            <nldd-form-field label="Toetsingsinkomen of this person: € 32.000 a year" data-at>
+              <nldd-slider min="0" max="45000" step="250" value="32000" data-income></nldd-slider>
+            </nldd-form-field>
+          </div>
+        </div>
+        {/* Each runtime's answer for this person, in view at every step. The names and the answers
+            are repeated in the steps below, so this row is for the eye only. */}
+        <div class="rr-rosetta__row" aria-hidden="true">
+          {
+            LANGUAGES.map((l) => (
+              <div class="rr-walk__language">
+                <nldd-text weight="bold" text={l.name} />
+                <div class="rr-walk__value" data-compute hidden>
+                  {l.key === 'legalruleml' ? (
+                    <nldd-text size="display-5" color="secondary" text="does not run" />
+                  ) : (
+                    <>
+                      <nldd-text size="display-5" text="–" data-cell={`${l.key}:hoogte_zorgtoeslag`} />
+                      <span data-dev={`${l.key}:hoogte_zorgtoeslag`} hidden><nldd-tag size="sm" color="warning" text="" /></span>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+      <div class="rr-rosetta__row">
+        {
+          LANGUAGES.map((l) => (
+            <div class="rr-walk__language">
+              <nldd-text size="sm" color="secondary" text={`${l.name} runs on`} />
+              <nldd-text size="sm" text={RUNTIME[l.key]} />
+            </div>
+          ))
+        }
+      </div>
+      <div data-compute hidden>
+        <nldd-text size="sm" color="secondary" aria-live="polite" data-status text="The first run loads Python, about 20 MB. After that a run takes a fraction of a second." />
+      </div>
+
+      <div class="rr-rosetta">
+        {
+          steps.map(({ row, intro, output }, n) => (
+            <section class="rr-rosetta__row" aria-labelledby={`part-${row.key}`}>
+              <div class="rr-rosetta__law">
+                <nldd-container gap="8">
+                  <nldd-title overline={`Step ${n + 1} of ${steps.length} · ${row.cite}`}><h4 id={`part-${row.key}`}>{row.title}</h4></nldd-title>
+                  <nldd-text text={intro} />
+                  <nldd-blockquote lang="nl" cite={lawUrl}>
+                    {row.law.map((q) => <p>{q}</p>)}
+                  </nldd-blockquote>
+                </nldd-container>
+              </div>
+              {row.cells.map((cell) => (
+                <div class="rr-rosetta__cell">
+                  <nldd-container gap="4">
+                    <nldd-text size="sm" color="secondary" text={`${name(cell.lang)}: ${cell.snippet ? `${cell.lines} ${lineWord(cell.lines)}` : 'no lines'}`} />
+                    {cell.snippet ? (
+                      <nldd-code-viewer
+                        appearance="box-tinted"
+                        language={LANGUAGES.find((l) => l.key === cell.lang)?.grammar ?? ''}
+                        max-height="420px"
+                        wrap
+                        no-copy
+                      >{cell.snippet}</nldd-code-viewer>
+                    ) : (
+                      <nldd-text size="sm" color="secondary" text={cell.absent ?? 'Not in this version.'} />
+                    )}
+                  </nldd-container>
+                  {output && (
+                    <div class="rr-walk__answer" data-compute hidden>
+                      <nldd-text size="sm" color="secondary" text={`${output.label}, ${name(cell.lang)}`} />
+                      {cell.lang === 'legalruleml' ? (
+                        <nldd-text size="sm" color="secondary" text="Does not run." />
+                      ) : (
+                        <div class="rr-walk__value">
+                          <nldd-text size="display-5" text="–" data-cell={`${cell.lang}:${output.key}`} />
+                          <span data-dev={`${cell.lang}:${output.key}`} hidden><nldd-tag size="sm" color="warning" text="" /></span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </section>
+          ))
+        }
+      </div>
+
+      <div class="rr-walk__verdict" data-compute hidden>
+        <nldd-text size="display-4" aria-live="polite" data-verdict text="Run the three runtimes to see their answers." />
+        <nldd-text aria-live="polite"><p data-agree></p></nldd-text>
+      </div>
+    </div>
+
+    {/* -------------------------------------------------------------- Change */}
+    <div data-compute hidden>
+      <nldd-container gap="16">
+        <nldd-title><h3 id="change">Now change the law in one language</h3></nldd-title>
+        <nldd-rich-text>
+          <p>
+            The three programs are editable. Change one and compute again: its answer leaves the other
+            two, in the step above where it goes wrong and in every step after it. The two buttons make
+            a change in the program whose tab is open: take the drempelinkomen from the letter of
+            article 1(f), € 28.405,73 instead of the € 28.200,96 the practice reproduces; or raise the
+            13,7% of article 2(3) to 15%.
+          </p>
+        </nldd-rich-text>
+
+        <nldd-tab-bar accessible-label="Source to edit" data-tabs>
+          {runnable.map((l, i) => <nldd-tab-bar-item id={`tab-${l.key}`} text={l.name} controls="source-editor" {...(i === 0 ? { current: true } : {})} data-tab={l.key} />)}
+        </nldd-tab-bar>
+        <nldd-button-group>
+          <nldd-button appearance="secondary" text="Drempelinkomen by the letter" data-preset="letter" />
+          <nldd-button appearance="secondary" text="13,7% becomes 15%" data-preset="rate" />
+          <nldd-button appearance="neutral-transparent" start-icon="undo" text="Undo all changes" data-reset />
+        </nldd-button-group>
+        <div id="source-editor" role="tabpanel" aria-labelledby={`tab-${runnable[0].key}`} data-editor-panel>
+          <nldd-code-editor
+            language={runnable[0].grammar}
+            value={runnable[0].source}
+            rows="18"
+            resize="vertical"
+            line-numbers
+            wrap
+            accessible-label={`${runnable[0].name} source`}
+            data-editor
+          />
+        </div>
+        {/* The three sources and their grammars, for the script to put in the editor when a tab is chosen. */}
+        <script
+          type="application/json"
+          data-sources
+          set:html={JSON.stringify(Object.fromEntries(runnable.map((l) => [l.key, { grammar: l.grammar, source: l.source }]))).replace(/</g, '\\u003c')}
+        />
+        <nldd-container layout="wrap" gap="16" vertical-alignment="center">
+          <nldd-button appearance="primary" start-icon="play" text="Compute again" data-run />
+          <nldd-text size="sm" color="secondary" text="A program that fails shows its error in the step above where its answer would be." />
+        </nldd-container>
+
+        {/* ------------------------------------------------------------- Range */}
+        <nldd-title><h3 id="range">Every income, not only this one</h3></nldd-title>
+        <nldd-rich-text>
+          <p>
+            Each run computes the allowance for 181 incomes, from € 0 to € 45.000 in steps of € 250. While
+            the runtimes agree there is one line to draw. A runtime that leaves the others gets a line
+            of its own, and a second panel shows by how much.
+          </p>
+        </nldd-rich-text>
+        <div class="rr-compute__chart" data-chart role="img" aria-label="Zorgtoeslag per year against toetsingsinkomen: one line while the runtimes agree, and a line per runtime that differs"></div>
+      </nldd-container>
+    </div>
+
     {/* --------------------------------------------------------- Differences */}
     <nldd-title><h3 id="differences">The differences that matter</h3></nldd-title>
     <nldd-rich-text>
@@ -76,165 +287,15 @@ const lineWord = (n: number) => (n === 1 ? 'line' : 'lines');
       }
     </div>
 
-    {/* ------------------------------------------------------------- Compute */}
-    <nldd-title><h3 id="compute">Compute: three engines, one line</h3></nldd-title>
-    <nldd-rich-text>
-      <p>
-        The zorgtoeslag for every income from € 0 to € 45.000, in steps of € 250, computed in
-        this browser by each runtime on its own: the RegelRecht engine compiled to WebAssembly,
-        Catala's own interpreter, and OpenFisca in Python. If the three programs say the same thing,
-        the three lines lie on top of each other. The panel under
-        the chart shows how far each one is from the other two, so that a difference of a few euros
-        is visible too.
-      </p>
-    </nldd-rich-text>
-
-    <noscript>
-      <nldd-rich-text><p>Computing needs JavaScript: the three runtimes execute in this browser, not on a server.</p></nldd-rich-text>
-    </noscript>
-
-    <div class="rr-compute" data-compute hidden>
-      <nldd-container gap="16">
-        <nldd-container layout="wrap" gap="16" vertical-alignment="center">
-          <nldd-button appearance="primary" start-icon="play" text="Compute in all three" data-run />
-          <nldd-text size="sm" color="secondary" aria-live="polite" data-status text="The first run loads Python, about 20 MB. After that a run takes a fraction of a second." />
-        </nldd-container>
-
-        <div class="rr-compute__chart" data-chart role="img" aria-label="Zorgtoeslag per year against toetsingsinkomen, one line per runtime, and under it the difference of each runtime from the other two"></div>
-
-        <nldd-form-field label="Toetsingsinkomen, euro per year">
-          <nldd-slider min="0" max="45000" step="250" value="32000" data-income></nldd-slider>
-        </nldd-form-field>
-
-        <nldd-table
-          accessible-label="Values at the chosen income, per runtime"
-          background="tinted"
-          columns="minmax(130px, 1fr) repeat(3, minmax(90px, 1fr))"
-        >
-          <nldd-table-row slot="header">
-            <nldd-cell width="full"><nldd-text size="sm" weight="bold" text="At € 32.000" data-at /></nldd-cell>
-            {runnable.map((l) => <nldd-cell width="full"><nldd-text size="sm" weight="bold" text={l.name} /></nldd-cell>)}
-          </nldd-table-row>
-          {
-            [
-              { key: 'normpremie', label: 'Normpremie' },
-              { key: 'hoogte_zorgtoeslag', label: 'Zorgtoeslag' },
-            ].map((v) => (
-              <nldd-table-row>
-                <nldd-cell width="full"><nldd-text size="sm" text={v.label} /></nldd-cell>
-                {runnable.map((l) => (
-                  <nldd-cell width="full"><nldd-text size="sm" text="not computed" data-cell={`${l.key}:${v.key}`} /></nldd-cell>
-                ))}
-              </nldd-table-row>
-            ))
-          }
-        </nldd-table>
-        <nldd-text size="sm" aria-live="polite"><p data-agree></p></nldd-text>
-
-        {/* ---------------------------------------------------------- Change */}
-        <nldd-title><h3 id="change">Change the law in one language</h3></nldd-title>
-        <nldd-rich-text>
-          <p>
-            The three programs are editable. Change one, compute again, and see which line moves. The two
-            buttons make a change in the program whose tab is open: take the drempelinkomen from the letter of article
-            1(f), € 28.405,73 instead of the € 28.200,96 the practice reproduces; or raise the 13,7% of
-            article 2(3) to 15%.
-          </p>
-        </nldd-rich-text>
-
-        <nldd-tab-bar accessible-label="Source to edit" data-tabs>
-          {runnable.map((l, i) => <nldd-tab-bar-item id={`tab-${l.key}`} text={l.name} controls="source-editor" {...(i === 0 ? { current: true } : {})} data-tab={l.key} />)}
-        </nldd-tab-bar>
-        <nldd-button-group>
-          <nldd-button appearance="secondary" text="Drempelinkomen by the letter" data-preset="letter" />
-          <nldd-button appearance="secondary" text="13,7% becomes 15%" data-preset="rate" />
-          <nldd-button appearance="neutral-transparent" start-icon="undo" text="Undo all changes" data-reset />
-        </nldd-button-group>
-        <div id="source-editor" role="tabpanel" aria-labelledby={`tab-${runnable[0].key}`} data-editor-panel>
-          <nldd-code-editor
-            language={runnable[0].grammar}
-            value={runnable[0].source}
-            rows="18"
-            resize="vertical"
-            line-numbers
-            wrap
-            accessible-label={`${runnable[0].name} source`}
-            data-editor
-          />
-        </div>
-        {/* The three sources and their grammars, for the script to put in the editor when a tab is chosen. */}
-        <script
-          type="application/json"
-          data-sources
-          set:html={JSON.stringify(Object.fromEntries(runnable.map((l) => [l.key, { grammar: l.grammar, source: l.source }]))).replace(/</g, '\\u003c')}
-        />
-        <nldd-container layout="wrap" gap="16" vertical-alignment="center">
-          <nldd-button appearance="primary" start-icon="play" text="Compute again" data-run />
-          <nldd-text size="sm" color="secondary" text="A program that fails shows its error in the table of values above." />
-        </nldd-container>
-      </nldd-container>
-    </div>
-    {/* ---------------------------------------------------------------- Read */}
-    <nldd-title><h3 id="read">Line by line</h3></nldd-title>
-    <nldd-rich-text>
-      <p>
-        Each row is one part of the article: the words of the statute on the left, then the lines that
-        carry them out in each language. The lines are cut out of the four programs on this page, and
-        the three that can run execute above exactly as written here.
-      </p>
-    </nldd-rich-text>
-
-    <div class="rr-rosetta" role="table" aria-label="The article, part by part, in four languages">
-      <div class="rr-rosetta__row rr-rosetta__head" role="row">
-        <div role="columnheader" aria-hidden="true"></div>
-        {
-          counts.map((c) => (
-            <div role="columnheader">
-              <nldd-text size="sm" weight="bold" text={c.name} />
-              <nldd-text size="sm" color="secondary" text={`${c.code} lines of code, ${c.law} of them the law`} />
-            </div>
-          ))
-        }
-      </div>
-      {
-        rows.map((row) => (
-          <div class="rr-rosetta__row" role="row">
-            <div role="rowheader">
-              <nldd-container gap="8">
-                <nldd-title overline={row.cite}><h4 id={`part-${row.key}`}>{row.title}</h4></nldd-title>
-                <nldd-blockquote lang="nl" cite={lawUrl}>
-                  {row.law.map((q) => <p>{q}</p>)}
-                </nldd-blockquote>
-              </nldd-container>
-            </div>
-            {row.cells.map((cell) => (
-              <div role="cell">
-                <nldd-container gap="4">
-                  <nldd-text size="sm" color="secondary" text={`${name(cell.lang)}: ${cell.snippet ? `${cell.lines} ${lineWord(cell.lines)}` : 'no lines'}`} />
-                  {cell.snippet ? (
-                    <nldd-code-viewer
-                      appearance="box-tinted"
-                      language={LANGUAGES.find((l) => l.key === cell.lang)?.grammar ?? ''}
-                      max-height="420px"
-                      wrap
-                      no-copy
-                    >{cell.snippet}</nldd-code-viewer>
-                  ) : (
-                    <nldd-text size="sm" color="secondary" text={cell.absent ?? 'Not in this version.'} />
-                  )}
-                </nldd-container>
-              </div>
-            ))}
-          </div>
-        ))
-      }
-      <div class="rr-rosetta__row" role="row">
-        <div role="rowheader">
+    {/* ----------------------------------------------------------------- Own */}
+    <div class="rr-rosetta">
+      <div class="rr-rosetta__row">
+        <div class="rr-rosetta__law">
           <nldd-container gap="8">
-            <nldd-title overline="Not in the statute"><h4 id="part-own">What each language adds</h4></nldd-title>
-            <nldd-text size="sm" color="secondary">
+            <nldd-title><h3 id="own">What each language needs on top of the law</h3></nldd-title>
+            <nldd-text color="secondary">
               <p>
-                Every line of code that no part of the law claims: declarations, entities, types,
+                Every line of code that no step above claims: declarations, entities, types,
                 document structure. A line of code is not blank, not a comment and not prose; the
                 statute's text in the regelwerk and Catala's prose are not counted, nor are the lines
                 that only start a computation.
@@ -244,9 +305,10 @@ const lineWord = (n: number) => (n === 1 ? 'line' : 'lines');
         </div>
         {
           counts.map((c) => (
-            <div role="cell">
+            <div class="rr-rosetta__cell">
               <nldd-container gap="4">
-                <nldd-text size="sm" color="secondary" text={`${c.name}: ${c.code - c.law} ${lineWord(c.code - c.law)}`} />
+                <nldd-text size="sm" weight="bold" text={c.name} />
+                <nldd-text size="sm" color="secondary" text={`${c.code} lines of code: ${c.law} carry out the law, ${c.code - c.law} are the language's own`} />
                 <nldd-code-viewer
                   appearance="box-tinted"
                   language={LANGUAGES.find((l) => l.key === c.lang)?.grammar ?? ''}
