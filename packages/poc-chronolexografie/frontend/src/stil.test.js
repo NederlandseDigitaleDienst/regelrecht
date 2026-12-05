@@ -33,13 +33,13 @@ describe('stilBegrippen', () => {
 describe('nietGeweten', () => {
   it('zegt dat de cel het niet weet en wie oordeelt', () => {
     expect(nietGeweten(veld)).toBe(
-      'leerplichtwet_1969#13a · OBS De Klimop weet dit niet voor deze aanvraag; het hoofd oordeelt.',
+      'Leerplichtwet 1969 artikel 13a · OBS De Klimop weet dit niet voor deze aanvraag; het hoofd oordeelt.',
     );
   });
 
   it('zegt dat het beleid het oordeel voor deze aanvraag aan het bestuursorgaan laat', () => {
     expect(nietGeweten({ ...veld, beleid: true })).toBe(
-      'leerplichtwet_1969#13a · Dit artikel laat het oordeel voor deze aanvraag aan het hoofd over.',
+      'Leerplichtwet 1969 artikel 13a · Dit artikel laat het oordeel voor deze aanvraag aan het hoofd over.',
     );
   });
 });
