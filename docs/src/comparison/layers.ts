@@ -2,9 +2,10 @@
  * The layered comparison on /concepts/other-languages: one decision, built up
  * from four regulations, in four languages.
  *
- * Each step adds one regulation. Per language the page shows the file that
- * regulation becomes, what had to change outside that file (an earlier file,
- * or the code that calls the runtime), and what the runtime then answers.
+ * Each step adds one regulation. Per language the page shows the lines that
+ * regulation becomes, what had to change outside its file (an earlier file, or
+ * the code that calls the runtime), and what the runtimes then answer. The
+ * page runs four times: the act alone, and once more after each regulation.
  *
  * Nothing here is a copy. The code is read from the files under layers/, the
  * same files the page runs, and the changes to an earlier file are computed
@@ -69,168 +70,156 @@ function added(before: string, after: string): string[] {
 
 const plus = (lines: string[]) => lines.map((l) => `+ ${l.trim()}`).join('\n');
 
-/** What a step asks outside the file of the regulation it adds. */
+/** What a step asks outside the files of the regulation it adds. */
 export type Outside = {
   /** Nothing, an edit to a file written in an earlier step, or a change in the code that calls the runtime. */
   kind: 'none' | 'edit' | 'caller';
-  /** The tag on the cell. */
+  /** The tag on the cell, and the same words in the summary table. */
   tag: string;
   says: string;
-  /** The lines that changed, or for `none` the lines written earlier that make it unnecessary. */
+  /** The lines that changed, or for `none` the lines written earlier that make a change unnecessary. */
   code?: string;
   grammar?: string;
   /** Lines of law code added to earlier files. */
   lines: number;
 };
 
-export type LayerCell = { lang: LanguageKey; file: string; grammar: string; code: string; excerpt: boolean; outside: Outside };
+/** A passage of a file: the lines that carry the relation the step is about. */
+export type LayerFile = { file: string; grammar: string; code: string };
+
+export type RunnableKey = Exclude<LanguageKey, 'legalruleml'>;
+
+export type LayerCell = { lang: RunnableKey; files: LayerFile[]; outside: Outside };
 
 export type LayerStep = {
   key: string;
   title: string;
-  cite: string;
-  url: string;
+  /** In the summary table: the regulation the step adds. */
+  adds: string;
   intro: string;
-  law: string;
-  /** The same sentence in English. Our translation: only the Dutch text is law. */
-  english: string;
+  /** The statute's words, in our English translation; only the Dutch text is law. */
+  quotes: { cite: string; url: string; law: string; english: string }[];
   cells: LayerCell[];
+  /** LegalRuleML is not executed, so it stands under the step and not in a column. */
+  legalruleml: { says: string; files: LayerFile[] };
+  /** Which of the page's four runs belong to this step, with the words that tell two runs apart. */
+  runs: { index: number; label?: string }[];
 };
 
 const none = (says: string, code?: string, grammar?: string): Outside => ({
   kind: 'none',
-  tag: 'No earlier file changes',
+  tag: 'Nothing else changes',
   says,
   code,
   grammar,
   lines: 0,
 });
 
+const yaml = (file: string, code: string): LayerFile => ({ file, grammar: 'yaml', code });
+const catala = (file: string, code: string): LayerFile => ({ file, grammar: '', code });
+const python = (file: string, code: string): LayerFile => ({ file, grammar: 'python', code });
+const xml = (file: string, code: string): LayerFile => ({ file, grammar: 'xml', code });
+
 const catalaWetEdit = added(caWet, caWetAwb);
 const catalaAwbEdit = added(caAwb, caAwbVw);
 
 export const LAYER_STEPS: LayerStep[] = [
   {
-    key: 'wet',
-    title: 'The act leaves an amount open',
-    cite: 'Wet op de zorgtoeslag (Healthcare Allowance Act), article 4',
-    url: 'https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel4',
+    key: 'open',
+    title: 'The act leaves an amount open, and the minister fills it in',
+    adds: 'A ministerial regulation',
     intro:
-      'Article 2 computes the allowance from the standaardpremie, the standard premium, and article 4 tells the minister to set that amount each year. With only the act there is nothing to compute with. All three runtimes refuse, each in its own words, and none of them guesses.',
-    law: 'Onze Minister stelt uiterlijk 22 dagen voorafgaande aan het berekeningsjaar bij regeling de standaardpremie voor het berekeningsjaar vast […].',
-    english:
-      'No later than 22 days before the calculation year, Our Minister sets the standaardpremie (standard premium) for that year by regulation […].',
-    cells: [
+      'The act computes the allowance from the standaardpremie, the standard premium, and tells the minister to set that amount each year. A separate regulation does. Without it there is nothing to compute with, and none of the three runtimes guesses. All three take the regulation as a new file and leave the act alone.',
+    quotes: [
       {
-        lang: 'regelrecht',
-        file: 'wet_op_de_zorgtoeslag.yaml',
-        grammar: 'yaml',
-        code: cut(rrWet, 'open_terms:', 'legal_basis:'),
-        excerpt: true,
-        outside: none('Article 4 is an open term: required, delegated to the minister, without a default.'),
+        cite: 'Wet op de zorgtoeslag (Healthcare Allowance Act), article 4',
+        url: 'https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel4',
+        law: 'Onze Minister stelt uiterlijk 22 dagen voorafgaande aan het berekeningsjaar bij regeling de standaardpremie voor het berekeningsjaar vast […].',
+        english:
+          'No later than 22 days before the calculation year, Our Minister sets the standaardpremie for that year by regulation […].',
       },
       {
-        lang: 'catala',
-        file: 'wet_op_de_zorgtoeslag.catala_en',
-        grammar: '',
-        code: cut(caWet, 'declaration scope Zorgtoeslag', 'output hoogte_zorgtoeslag'),
-        excerpt: true,
-        outside: none('The scope declares standaardpremie and gives it no definition.'),
-      },
-      {
-        lang: 'openfisca',
-        file: 'wet_op_de_zorgtoeslag.py',
-        grammar: 'python',
-        code: cut(ofWet, 'class hoogte_zorgtoeslag', 'p.standaardpremie'),
-        excerpt: true,
-        outside: none('The formula reads a parameter that this module does not hold.'),
-      },
-      {
-        lang: 'legalruleml',
-        file: 'wet_op_de_zorgtoeslag.lrml.xml',
-        grammar: 'xml',
-        code: cut(lrWet, '<lrml:ConstitutiveStatement key="wzt-art2">', '</lrml:ConstitutiveStatement>'),
-        excerpt: true,
-        outside: none('The rule uses a relation that no statement gives a value for. Nothing checks that.'),
+        cite: 'Regeling vaststelling standaardpremie 2025, article 1',
+        url: 'https://wetten.overheid.nl/BWBR0050536/2025-01-01#Artikel1',
+        law: 'De standaardpremie, bedoeld in artikel 4 van de Wet op de zorgtoeslag, bedraagt voor het berekeningsjaar 2025: € 2.112,–.',
+        english:
+          'The standaardpremie referred to in article 4 of the Wet op de zorgtoeslag is, for the calculation year 2025: € 2,112.',
       },
     ],
-  },
-  {
-    key: 'regeling',
-    title: 'The minister fills it in',
-    cite: 'Regeling vaststelling standaardpremie 2025 (ministerial regulation), article 1',
-    url: 'https://wetten.overheid.nl/BWBR0050536/2025-01-01#Artikel1',
-    intro:
-      'A ministerial regulation sets the amount for 2025. All four languages take it as a new file and leave the act alone. They differ in who knows about whom: the regulation names the article it rests on, as its own text does.',
-    law: 'De standaardpremie, bedoeld in artikel 4 van de Wet op de zorgtoeslag, bedraagt voor het berekeningsjaar 2025: € 2.112,–.',
-    english:
-      'The standaardpremie referred to in article 4 of the Wet op de zorgtoeslag is, for the calculation year 2025: € 2,112.',
     cells: [
       {
         lang: 'regelrecht',
-        file: 'regeling_standaardpremie.yaml',
-        grammar: 'yaml',
-        code: cut(rrRegeling, 'implements:', 'value: 211200'),
-        excerpt: true,
-        outside: none('The regulation says which open term it implements. The engine finds it when the act asks.'),
+        files: [
+          yaml('wet_op_de_zorgtoeslag.yaml', cut(rrWet, 'open_terms:', 'legal_basis:')),
+          yaml('regeling_standaardpremie.yaml', cut(rrRegeling, 'implements:', 'value: 211200')),
+        ],
+        outside: none(
+          'The act declares an open term. The regulation says which term of which article it implements, as its own text does, and the engine finds it when the act asks.',
+        ),
       },
       {
         lang: 'catala',
-        file: 'regeling_standaardpremie.catala_en',
-        grammar: '',
-        code: caRegeling.trimEnd(),
-        excerpt: false,
-        outside: none('A scope can get definitions from another file. This one adds the missing definition to the scope of the act.'),
+        files: [
+          catala('wet_op_de_zorgtoeslag.catala_en', cut(caWet, 'declaration scope Zorgtoeslag', 'output hoogte_zorgtoeslag')),
+          catala('regeling_standaardpremie.catala_en', cut(caRegeling, 'scope Zorgtoeslag:', 'equals $2,112')),
+        ],
+        outside: none(
+          'The scope declares the amount and gives it no definition. A scope can get definitions from another file, and the regulation adds the missing one.',
+        ),
       },
       {
         lang: 'openfisca',
-        file: 'regeling_standaardpremie.py',
-        grammar: 'python',
-        code: ofRegeling.slice(ofRegeling.indexOf('PARAMETERS')).trimEnd(),
-        excerpt: true,
-        outside: none('Parameters live apart from formulas and carry their own dates. This is what OpenFisca is built around.'),
+        files: [
+          python('wet_op_de_zorgtoeslag.py', cut(ofWet, 'return (p.standaardpremie', 'return (p.standaardpremie')),
+          python('regeling_standaardpremie.py', ofRegeling.slice(ofRegeling.indexOf('PARAMETERS')).trimEnd()),
+        ],
+        outside: none(
+          'The formula reads a parameter the module of the act does not hold. Parameters live apart from formulas and carry their own dates, which is what OpenFisca is built around.',
+        ),
       },
-      {
-        lang: 'legalruleml',
-        file: 'regeling_standaardpremie.lrml.xml',
-        grammar: 'xml',
-        code: cut(lrRegeling, '<lrml:FactualStatement', '</lrml:FactualStatement>'),
-        excerpt: true,
-        outside: none('A statement in another document gives the relation its value.'),
-      },
+    ],
+    legalruleml: {
+      says: 'A rule may use a relation that no statement gives a value for, and a statement in another document can supply it. Nothing checks whether one does.',
+      files: [
+        xml('wet_op_de_zorgtoeslag.lrml.xml', cut(lrWet, '<lrml:ConstitutiveStatement key="wzt-art2">', '</lrml:ConstitutiveStatement>')),
+        xml('regeling_standaardpremie.lrml.xml', cut(lrRegeling, '<lrml:FactualStatement', '</lrml:FactualStatement>')),
+      ],
+    },
+    runs: [
+      { index: 0, label: 'Without the regulation' },
+      { index: 1, label: 'With it' },
     ],
   },
   {
     key: 'awb',
     title: 'A general act applies to every decision',
-    cite: 'Algemene wet bestuursrecht (General Administrative Law Act, Awb), article 6:7',
-    url: 'https://wetten.overheid.nl/BWBR0005537/2025-01-01',
+    adds: 'A general act',
     intro:
-      'The decision on the allowance is a beschikking, an administrative decision addressed to one person, and the Awb gives everyone six weeks to object to one. The Wet op de zorgtoeslag does not mention this, and neither does any of the hundreds of other acts it applies to. Here the four go different ways.',
-    law: 'De termijn voor het indienen van een bezwaar- of beroepschrift bedraagt zes weken.',
-    english: 'The period for lodging an objection or an appeal is six weeks.',
+      'The decision on the allowance is a beschikking, an administrative decision addressed to one person, and the Algemene wet bestuursrecht (General Administrative Law Act, Awb) gives everyone six weeks to object to one. The Wet op de zorgtoeslag does not mention this, and neither does any of the hundreds of other acts the Awb applies to. Here the three go different ways.',
+    quotes: [
+      {
+        cite: 'Algemene wet bestuursrecht, article 6:7',
+        url: 'https://wetten.overheid.nl/BWBR0005537/2025-01-01',
+        law: 'De termijn voor het indienen van een bezwaar- of beroepschrift bedraagt zes weken.',
+        english: 'The period for lodging an objection or an appeal is six weeks.',
+      },
+    ],
     cells: [
       {
         lang: 'regelrecht',
-        file: 'algemene_wet_bestuursrecht.yaml',
-        grammar: 'yaml',
-        code: cut(rrAwb, 'hooks:', 'value: 6'),
-        excerpt: true,
+        files: [yaml('algemene_wet_bestuursrecht.yaml', cut(rrAwb, 'hooks:', 'value: 6'))],
         outside: none(
-          'The Awb article hooks onto every beschikking. The act said from the start what it produces, and that is all it needs to say:',
+          'The Awb article hooks onto every beschikking. The act said from the start what it produces, and that is all it has to say:',
           cut(rrWet, 'produces:', 'decision_type'),
           'yaml',
         ),
       },
       {
         lang: 'catala',
-        file: 'algemene_wet_bestuursrecht.catala_en',
-        grammar: '',
-        code: cut(caAwb, 'declaration enumeration', 'equals 6'),
-        excerpt: true,
+        files: [catala('algemene_wet_bestuursrecht.catala_en', cut(caAwb, 'declaration enumeration', 'equals 6'))],
         outside: {
           kind: 'edit',
-          tag: `Edit the act: ${catalaWetEdit.length} lines`,
+          tag: `${catalaWetEdit.length} lines added to the act`,
           says: 'A scope runs what it names. The scope of the act has to call the Awb scope and pass on its answer:',
           code: plus(catalaWetEdit),
           grammar: '',
@@ -239,61 +228,55 @@ export const LAYER_STEPS: LayerStep[] = [
       },
       {
         lang: 'openfisca',
-        file: 'algemene_wet_bestuursrecht.py',
-        grammar: 'python',
-        code: cut(ofAwb, 'class bezwaartermijn_weken', 'return full'),
-        excerpt: true,
+        files: [python('algemene_wet_bestuursrecht.py', cut(ofAwb, 'class bezwaartermijn_weken', 'return full'))],
         outside: {
           kind: 'caller',
           tag: 'The caller asks for one more variable',
-          says: 'OpenFisca computes variables for a person and has no notion of a decision. Whoever calls it has to know the period belongs with the allowance:',
+          says: 'OpenFisca computes variables for a person and has no notion of a decision. Whoever calls it has to know that the period belongs with the allowance:',
           code: '- ask = ["hoogte_zorgtoeslag"]\n+ ask = ["hoogte_zorgtoeslag", "bezwaartermijn_weken"]',
           grammar: 'python',
           lines: 0,
         },
       },
-      {
-        lang: 'legalruleml',
-        file: 'algemene_wet_bestuursrecht.lrml.xml',
-        grammar: 'xml',
-        code: cut(lrAwb, '<lrml:ConstitutiveStatement', '</lrml:ConstitutiveStatement>'),
-        excerpt: true,
-        outside: none(
-          'Rules are global: one about every beschikking reaches the allowance because the act calls its decision one.',
-          cut(lrWet, '<lrml:ConstitutiveStatement key="wzt-besluit">', '</lrml:ConstitutiveStatement>'),
-          'xml',
-        ),
-      },
     ],
+    legalruleml: {
+      says: 'Rules are global. One about every beschikking reaches the allowance because the act calls its decision a beschikking, and no earlier document changes.',
+      files: [
+        xml('algemene_wet_bestuursrecht.lrml.xml', cut(lrAwb, '<lrml:ConstitutiveStatement', '</lrml:ConstitutiveStatement>')),
+        xml('wet_op_de_zorgtoeslag.lrml.xml', cut(lrWet, '<lrml:ConstitutiveStatement key="wzt-besluit">', '</lrml:ConstitutiveStatement>')),
+      ],
+    },
+    runs: [{ index: 2 }],
   },
   {
     key: 'vw',
     title: 'A special act deviates from the general one',
-    cite: 'Vreemdelingenwet 2000 (Aliens Act), article 69',
-    url: 'https://wetten.overheid.nl/BWBR0011823/2025-01-01#Artikel69',
+    adds: 'A special act',
     intro:
-      'For decisions under the Vreemdelingenwet the period is four weeks. The decision on the allowance keeps its six. Each runtime now answers for two decisions: the allowance, and a residence permit.',
-    law: 'In afwijking van artikel 6:7 van de Algemene wet bestuursrecht bedraagt de termijn voor het indienen van een bezwaar- of beroepschrift vier weken.',
-    english:
-      'In deviation from article 6:7 of the Algemene wet bestuursrecht, the period for lodging an objection or an appeal is four weeks.',
+      'For decisions under the Vreemdelingenwet 2000 (Aliens Act) the period is four weeks. The decision on the allowance keeps its six. Each runtime now answers for two decisions: the allowance, and a residence permit.',
+    quotes: [
+      {
+        cite: 'Vreemdelingenwet 2000, article 69',
+        url: 'https://wetten.overheid.nl/BWBR0011823/2025-01-01#Artikel69',
+        law: 'In afwijking van artikel 6:7 van de Algemene wet bestuursrecht bedraagt de termijn voor het indienen van een bezwaar- of beroepschrift vier weken.',
+        english:
+          'In deviation from article 6:7 of the Algemene wet bestuursrecht, the period for lodging an objection or an appeal is four weeks.',
+      },
+    ],
     cells: [
       {
         lang: 'regelrecht',
-        file: 'vreemdelingenwet_2000.yaml',
-        grammar: 'yaml',
-        code: cut(rrVw, 'overrides:', 'value: 4'),
-        excerpt: true,
-        outside: none('Article 69 names the article and the output it overrides. The Awb regelwerk does not know the Vreemdelingenwet exists.'),
+        files: [yaml('vreemdelingenwet_2000.yaml', cut(rrVw, 'overrides:', 'value: 4'))],
+        outside: none(
+          'Article 69 names the article and the output it overrides. The Awb regelwerk does not know the Vreemdelingenwet exists.',
+        ),
       },
       {
         lang: 'catala',
-        file: 'vreemdelingenwet_2000.catala_en',
-        grammar: '',
-        code: cut(caVw, 'scope Bezwaartermijn:', 'consequence equals 4'),
-        excerpt: true,
+        files: [catala('vreemdelingenwet_2000.catala_en', cut(caVw, 'scope Bezwaartermijn:', 'consequence equals 4'))],
         outside: {
           kind: 'edit',
-          tag: `Edit the Awb: ${catalaAwbEdit.length} line`,
+          tag: `${catalaAwbEdit.length} line added to the Awb`,
           says: 'The exception names the rule it deviates from, as the statute does. Its condition needs the Awb to tell the acts apart, so the Awb file gains a case:',
           code: plus(catalaAwbEdit),
           grammar: '',
@@ -302,10 +285,7 @@ export const LAYER_STEPS: LayerStep[] = [
       },
       {
         lang: 'openfisca',
-        file: 'vreemdelingenwet_2000.py',
-        grammar: 'python',
-        code: cut(ofVw, 'class bezwaartermijn_weken', 'self.update_variable'),
-        excerpt: true,
+        files: [python('vreemdelingenwet_2000.py', cut(ofVw, 'class bezwaartermijn_weken', 'self.update_variable'))],
         outside: {
           kind: 'caller',
           tag: 'The caller sets one more input',
@@ -315,44 +295,36 @@ export const LAYER_STEPS: LayerStep[] = [
           lines: 0,
         },
       },
-      {
-        lang: 'legalruleml',
-        file: 'vreemdelingenwet_2000.lrml.xml',
-        grammar: 'xml',
-        code: cut(lrVw, '<lrml:ConstitutiveStatement key="vw-69">', '</lrml:OverrideStatement>'),
-        excerpt: true,
-        outside: none('Defeasibility is part of the standard: an Override statement says which of two rules wins.'),
-      },
     ],
+    legalruleml: {
+      says: 'Defeasibility is part of the standard: an Override statement says which of two rules wins, and the Awb document is not touched.',
+      files: [xml('vreemdelingenwet_2000.lrml.xml', cut(lrVw, '<lrml:ConstitutiveStatement key="vw-69">', '</lrml:OverrideStatement>'))],
+    },
+    runs: [{ index: 3 }],
   },
 ];
 
-/** Per language: what the four steps asked outside the new files, and what the language is good at here. */
-export const LAYER_TALLY: Record<LanguageKey, { tag: string; clean: boolean; says: string }> = (() => {
-  const lines = (lang: LanguageKey) =>
-    LAYER_STEPS.reduce((n, s) => n + (s.cells.find((c) => c.lang === lang)?.outside.lines ?? 0), 0);
-  const count = (lang: LanguageKey, kind: Outside['kind']) =>
-    LAYER_STEPS.filter((s) => s.cells.find((c) => c.lang === lang)?.outside.kind === kind).length;
+/** Per language, what the steps come to and what the language gives in return. */
+export const LAYER_TALLY: Record<RunnableKey, { tag: string; clean: boolean; says: string }> = (() => {
+  const cell = (s: LayerStep, lang: RunnableKey) => s.cells.find((c) => c.lang === lang);
+  const lines = (lang: RunnableKey) => LAYER_STEPS.reduce((n, s) => n + (cell(s, lang)?.outside.lines ?? 0), 0);
+  const count = (lang: RunnableKey, kind: Outside['kind']) =>
+    LAYER_STEPS.filter((s) => cell(s, lang)?.outside.kind === kind).length;
   return {
     regelrecht: {
-      tag: `${lines('regelrecht')} lines changed in earlier files`,
+      tag: `${lines('regelrecht')} lines changed`,
       clean: true,
-      says: 'Each regulation says in its own file what it relates to: it implements an open term, hooks onto every beschikking, or overrides an article. The price is that the act alone no longer shows what applies to its decision. You have to ask the engine, which records every regulation it pulled in.',
+      says: 'Each regulation says in its own file what it relates to. The price: the act alone no longer shows what applies to its decision. You ask the engine, which records every regulation it pulled in.',
     },
     catala: {
-      tag: `${lines('catala')} lines changed in ${count('catala', 'edit')} earlier files`,
+      tag: `${lines('catala')} lines in ${count('catala', 'edit')} earlier files`,
       clean: false,
-      says: 'The open amount and the exception are native, and the exception reads like the statute: it names the rule it deviates from. A scope only runs what it names, so the act calls the Awb and the Awb lists the acts it tells apart. In return the whole composition is type-checked before anything runs.',
+      says: 'A scope runs only what it names, so earlier files change. In return the exception reads like the statute, and the whole composition is type-checked before anything runs.',
     },
     openfisca: {
-      tag: `${lines('openfisca')} lines changed, ${count('openfisca', 'caller')} changes for the caller`,
+      tag: `${lines('openfisca')} lines, ${count('openfisca', 'caller')} changes for the caller`,
       clean: false,
-      says: 'Dated parameters and reforms are what OpenFisca is made for, and no file was edited. It computes variables for a population, not decisions, so the knowledge that an objection period comes with an allowance, and under which act a decision falls, sits with whoever calls it.',
-    },
-    legalruleml: {
-      tag: `${lines('legalruleml')} lines changed, and nothing runs`,
-      clean: true,
-      says: 'Global rules and an Override statement express all three relations without touching another document, in a vocabulary made for exactly this. It is an interchange format: no interpreter executes it, and the arithmetic of article 2 is ours to invent.',
+      says: 'No file was edited: dated parameters and reforms are what OpenFisca is made for. It computes variables for a population, not decisions, so what belongs to a decision is for the caller to know.',
     },
   };
 })();
@@ -387,6 +359,8 @@ export type Decision = 'zorgtoeslag' | 'verblijfsvergunning';
 export const LAYER_RUN = {
   /** Toetsingsinkomen of the person, in euro. */
   income: 32_000,
+  /** Per step on the page, which of the four runs it shows. */
+  display: LAYER_STEPS.map((s) => s.runs),
   regelrecht: {
     files: { [W]: rrWet, [R]: rrRegeling, [A]: rrAwb, [V]: rrVw },
     steps: [[W], [W, R], [W, R, A], [W, R, A, V]],
