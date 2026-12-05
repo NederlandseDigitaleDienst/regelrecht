@@ -132,6 +132,15 @@ const slidesRef = ref<SlideConfig[]>([]);
  */
 const mode = ref<PresentationMode>('zaal');
 
+/**
+ * A detour: a second list of slides the deck plays in between (the language
+ * comparison, behind its feature flag). The main deck's place is kept here and
+ * comes back when the detour ends, whether by its last slide or by Escape. A
+ * presenter who was not presenting gets the app back instead.
+ */
+let detour: { index: number; wasActive: boolean } | null = null;
+const inDetour = ref(false);
+
 let router: PresentationRouter | null = null;
 let demo: PresentationDemo | null = null;
 let listening = false;
@@ -200,6 +209,8 @@ function init({ router: r, demo: d, slides }: PresentationInit): void {
   if (slides) allSlides = slides;
   // Loopt de presentatie, dan blijft het dek van die persona, maar in de nieuwe
   // dia's: een taalwissel levert dezelfde dia's vertaald.
+  // A detour is playing its own slides; the main deck comes back when it ends.
+  if (detour) return;
   slidesRef.value = deckFor(allSlides, active.value ? deckKey : demo?.profileKey?.value);
 }
 
@@ -363,6 +374,12 @@ function onKey(e: KeyboardEvent): void {
  * recorded walkthrough drives the deck itself and has its own keys.
  */
 function start(i = 0, { keys = true }: StartOptions = {}): void {
+  // Starting the main deck ends a detour: whoever asks for the presentation gets the presentation.
+  if (detour) {
+    detour = null;
+    inDetour.value = false;
+    slidesRef.value = deckFor(allSlides, deckKey);
+  }
   // Het dek ligt vast zodra de presentatie loopt: een dia die van persona
   // wisselt (Merijns dek eindigt bij Claudia) gooit het niet halverwege om.
   if (!active.value) {
@@ -379,7 +396,39 @@ function start(i = 0, { keys = true }: StartOptions = {}): void {
   goTo(i);
 }
 
+/**
+ * Play `slides` in place of the main deck, from slide `i`. Called again while
+ * the detour runs (a language switch rebuilds its slides), it swaps the list
+ * and keeps the place the main deck was left at.
+ */
+function startDetour(slides: SlideConfig[], i = 0): void {
+  if (!slides.length) return;
+  if (!detour) detour = { index: index.value, wasActive: active.value };
+  inDetour.value = true;
+  slidesRef.value = slides;
+  if (!active.value) {
+    deckKey = demo?.profileKey?.value;
+    active.value = true;
+    document.documentElement.classList.add('rr-presenting');
+  }
+  if (!listening) {
+    window.addEventListener('keydown', onKey);
+    listening = true;
+  }
+  goTo(i);
+}
+
 function stop(): void {
+  if (detour) {
+    const back = detour;
+    detour = null;
+    inDetour.value = false;
+    slidesRef.value = deckFor(allSlides, deckKey);
+    if (back.wasActive && total.value) {
+      goTo(back.index);
+      return;
+    }
+  }
   active.value = false;
   document.documentElement.classList.remove('rr-presenting', 'rr-presenting-full', 'rr-deck-hidden');
   if (listening) {
@@ -392,7 +441,7 @@ export function usePresentation() {
   // `mode` zelf gaat er niet uit: de bron daarvan is `state.presentationMode`
   // in de store, en twee plekken om dezelfde waarde te lezen lopen uiteen.
   // Wie wil weten wat het dek doet, leest `visible`.
-  return { active, index, current, total, isFull, visible, isOnStage, setMode, slides: slidesRef, init, start, stop, next, prev, goTo };
+  return { active, index, current, total, isFull, visible, isOnStage, setMode, slides: slidesRef, init, start, stop, next, prev, goTo, inDetour, startDetour };
 }
 
 /** What `usePresentation()` returns: the deck's shared state and its controls. */

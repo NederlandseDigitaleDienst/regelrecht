@@ -126,6 +126,11 @@ const tabs = computed(() => [
     to: pathFor('portaal'),
   },
   { name: 'zaaksysteem', text: t('app.tabs.zaaksysteem'), icon: 'inbox', to: pathFor('zaaksysteem') },
+  // Alleen met de feature aan: dit tabblad is voor een publiek dat de taal
+  // naast andere regeltalen wil zien, niet voor elke demo.
+  ...(features.value.LANGUAGE_COMPARISON
+    ? [{ name: 'vergelijking', text: t('app.tabs.vergelijking'), icon: 'rectangle-split-3x1', to: pathFor('vergelijking') }]
+    : []),
 ]);
 
 function isActive(tab: { name: string }) {

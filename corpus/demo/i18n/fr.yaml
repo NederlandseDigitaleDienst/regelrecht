@@ -246,8 +246,8 @@ slides.14.bullets.2: >-
   seule vue, sans avoir à se consulter.
 
 slides.18.overline: Détour
-slides.18.title: Le même article, quatre langages
-slides.18.lines.0: L'allocation de soins de santé dans notre réglementation, **Catala**, **OpenFisca** et **LegalRuleML**
+slides.18.title: La même décision, quatre langages
+slides.18.lines.0: Une décision née de quatre textes, dans notre réglementation, **Catala**, **OpenFisca** et **LegalRuleML**
 slides.18.lines.1: Trois d'entre eux calculent ici, dans le navigateur, sur le même revenu
 slides.18.link.label: docs.regelrecht.rijks.app/concepts/other-languages
 

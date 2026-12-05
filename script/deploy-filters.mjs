@@ -80,11 +80,20 @@ export const COMPONENTS = {
   },
   // De demo bouwt de engine als WASM (zie frontend-demo/Dockerfile), dus hij
   // hangt aan de engine-crate; daarnaast aan zijn eigen map, het gedeelde
-  // frontend-pakket en het demo-corpus dat hij bundelt. `build-demo` in
-  // deploy.yml leest deze uitkomst.
+  // frontend-pakket en het demo-corpus dat hij bundelt. De vergelijkingsdia's
+  // lezen de vergelijkingsmodule van de docs-site en halen de runtimes met het
+  // script van die site op. `build-demo` in deploy.yml leest deze uitkomst.
   demo: {
     crate: 'regelrecht-engine',
-    paths: ['frontend-demo/', 'packages/frontend-shared/', 'corpus/demo/', NGINX_SHARED],
+    paths: [
+      'frontend-demo/',
+      'packages/frontend-shared/',
+      'corpus/demo/',
+      'docs/src/comparison/',
+      'docs/scripts/comparison-assets.mjs',
+      'docs/public/comparison/catala/',
+      NGINX_SHARED,
+    ],
   },
   // napp draait als eigen, niet-gepubliceerd component; het portaal proxyt
   // ernaartoe. Eigen image, dus eigen filter.

@@ -4,14 +4,14 @@
  * runtime's answer for the income on the slider under the step of the article
  * that produces it and says whether the three agree.
  *
- * The runtimes load the first time Run is pressed (./comparison-runtimes).
+ * The runtimes load the first time Run is pressed (~/comparison/runtimes).
  *
  * Every run reads the sources from the editor on the page, so a reader who
  * changes one program sees that program's answer leave the other two.
  * Nothing in this file knows what the law says: the rates, the threshold and
  * the formula are only in the three sources.
  */
-import { loadCatala, loadPyodide, loadWasm, message } from './comparison-runtimes';
+import { loadCatala, loadPyodide, loadWasm, message } from '~/comparison/runtimes';
 
 const DATE = '2025-06-01';
 const YEAR = '2025';

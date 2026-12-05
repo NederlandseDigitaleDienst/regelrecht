@@ -256,6 +256,25 @@ glossary (punt 2).
 De wettekst zelf blijft ook Nederlands, in elke taal. Dat is een uitgelegde
 keuze en geen omissie; zie de banner onder punt 3.
 
+## 8. De dia's van de taalvergelijking (`vgl.*`)
+
+Het tabblad Vergelijking (`/fr/comparaison`) is in één keer door een taalmodel
+vertaald en door geen Franstalige gelezen. Wat het eerst aandacht vraagt:
+
+- **De wetscitaten** (`vgl.law.*.gloss`) zijn een Franse weergave van
+  wettekst, met de Nederlandse tekst eronder. Drie keuzes: `par arrêté` voor
+  "bij regeling" (een ministeriële regeling), `réclamation ou recours` voor
+  "bezwaar- of beroepschrift", `Notre Ministre` voor "Onze Minister". Een
+  Franse jurist kiest voor het eerste misschien `par règlement ministériel`
+  en voor het tweede `recours administratif`; dat is niet nagekeken.
+  `standaardpremie` blijft Nederlands, zoals in de rest van de Franse demo.
+- **`vgl.run.agree`** noemt de runtimes `les trois moteurs`; elders op de
+  dia's heet de engine van RegelRecht ook `moteur`. Of dat verwarring geeft,
+  moet iemand lezen die de dia's in het Frans ziet.
+- **`vgl.outside.caller`** `L'appelant change`: `appelant` is ook de term voor
+  wie in hoger beroep gaat, wat op een dia over bezwaartermijnen ongelukkig
+  kan vallen. `Le code appelant change` is het alternatief.
+
 ## Hoe je een correctie doorvoert
 
 | Wat | Bestand |
