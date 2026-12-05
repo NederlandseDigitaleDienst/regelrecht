@@ -63,6 +63,7 @@ jobs:
               # De vergelijkingsdia's in de demo lezen deze module van de docs-site.
               - docs/src/comparison/**
               - docs/scripts/comparison-assets.mjs
+              - docs/public/comparison/catala/**
               - frontend-poc-portal/**
               - frontend-poc-terugbetaalregimes/**
               - frontend-poc-nieuwkomersbekostiging/**

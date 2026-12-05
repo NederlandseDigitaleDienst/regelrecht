@@ -138,7 +138,7 @@ const mode = ref<PresentationMode>('zaal');
  * comes back when the detour ends, whether by its last slide or by Escape. A
  * presenter who was not presenting gets the app back instead.
  */
-let detour: { index: number; wasActive: boolean } | null = null;
+let detour: { index: number; wasActive: boolean; wasListening: boolean } | null = null;
 const inDetour = ref(false);
 
 let router: PresentationRouter | null = null;
@@ -255,7 +255,9 @@ async function runSlide(i: number): Promise<void> {
   // at or before this slide, so prev/next/goto agree. Before the first such
   // slide it is the persona the deck was started for: wie in Merijns dek
   // terugbladert van de Claudia-dia, hoort weer bij de zorgtoeslag uit te komen.
-  if (demo) {
+  // A detour's slides are about no persona: the one on screen stays, and with
+  // it what the presenter set up for them (acting for a business, say).
+  if (demo && !detour) {
     let persona = deckKey;
     for (let j = i; j >= 0; j -= 1) {
       const p = slidesRef.value[j]?.profile;
@@ -403,7 +405,7 @@ function start(i = 0, { keys = true }: StartOptions = {}): void {
  */
 function startDetour(slides: SlideConfig[], i = 0): void {
   if (!slides.length) return;
-  if (!detour) detour = { index: index.value, wasActive: active.value };
+  if (!detour) detour = { index: index.value, wasActive: active.value, wasListening: listening };
   inDetour.value = true;
   slidesRef.value = slides;
   if (!active.value) {
@@ -425,9 +427,16 @@ function stop(): void {
     inDetour.value = false;
     slidesRef.value = deckFor(allSlides, deckKey);
     if (back.wasActive && total.value) {
+      // A deck that ran without the keyboard (the recorded walkthrough) gets it back that way.
+      if (!back.wasListening && listening) {
+        window.removeEventListener('keydown', onKey);
+        listening = false;
+      }
       goTo(back.index);
       return;
     }
+    // The main deck was closed: it keeps the place it was closed at.
+    index.value = back.index;
   }
   active.value = false;
   document.documentElement.classList.remove('rr-presenting', 'rr-presenting-full', 'rr-deck-hidden');
