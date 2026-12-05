@@ -1,11 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Three runtimes under test control: each call returns a promise the test settles.
-const calls: Record<string, { resolve: (v: unknown) => void; reject: (e: unknown) => void }[]> = { regelrecht: [], catala: [], openfisca: [] };
-const runner = (key: string) => () =>
+type Key = 'regelrecht' | 'catala' | 'openfisca';
+type Call = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
+const calls: Record<Key, Call[]> = { regelrecht: [], catala: [], openfisca: [] };
+const runner = (key: Key) => () =>
   new Promise((resolve, reject) => {
     calls[key].push({ resolve, reject });
   });
+// The nth call to a runtime; a missing one fails the test with a readable message.
+function call(key: Key, n: number): Call {
+  const found = calls[key][n];
+  if (!found) throw new Error(`${key} was not started ${n + 1} time(s)`);
+  return found;
+}
 
 vi.mock('../../../docs/src/comparison/layer-runners', () => ({
   KEYS: ['regelrecht', 'catala', 'openfisca'],
@@ -19,7 +27,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 describe('the run behind the comparison slides', () => {
   beforeEach(() => {
     vi.resetModules();
-    for (const key of Object.keys(calls)) calls[key] = [];
+    for (const key of Object.keys(calls) as Key[]) calls[key] = [];
   });
 
   it('starts each runtime once, however often the slides ask', async () => {
@@ -37,8 +45,8 @@ describe('the run behind the comparison slides', () => {
     const { useComparisonRun } = await import('./useComparisonRun');
     const run = useComparisonRun();
     run.load();
-    calls.regelrecht[0].resolve([{ zorgtoeslag: { amount: 1 } }]);
-    calls.catala[0].reject('no interpreter');
+    call('regelrecht', 0).resolve([{ zorgtoeslag: { amount: 1 } }]);
+    call('catala', 0).reject('no interpreter');
     // openfisca is still loading
     await flush();
     expect(run.outcomes.catala).toEqual({ failed: 'no interpreter' });
@@ -49,7 +57,7 @@ describe('the run behind the comparison slides', () => {
     expect(calls.regelrecht).toHaveLength(1);
     expect(run.outcomes.regelrecht).toEqual({ steps: [{ zorgtoeslag: { amount: 1 } }] });
 
-    calls.catala[1].resolve([]);
+    call('catala', 1).resolve([]);
     await flush();
     expect(run.outcomes.catala).toEqual({ steps: [] });
   });
