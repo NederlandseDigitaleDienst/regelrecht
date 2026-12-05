@@ -21,121 +21,60 @@
  * Without JavaScript the page is the Read part, which is complete on its own.
  */
 import { rosetta, LANGUAGES } from '~/comparison/rosetta';
+import { differences } from '~/comparison/differences';
 import '~/styles/language-comparison.css';
 
 const { rows, counts, lawUrl } = rosetta();
+const diffs = differences();
 const runnable = LANGUAGES.filter((l) => l.key !== 'legalruleml');
 const name = (key: string) => LANGUAGES.find((l) => l.key === key)?.name ?? key;
 const lineWord = (n: number) => (n === 1 ? 'line' : 'lines');
 ---
 
-<rr-language-comparison>
+<rr-language-comparison data-rich-text-width="full">
   <nldd-container gap="24">
-    {/* ---------------------------------------------------------------- Read */}
-    <nldd-title><h3 id="read">Read: the same law, line by line</h3></nldd-title>
+    {/* --------------------------------------------------------- Differences */}
+    <nldd-title><h3 id="differences">The differences that matter</h3></nldd-title>
     <nldd-rich-text>
       <p>
-        Each row is one part of the law: the words of the statute, then the lines that carry them
-        out in each language. The lines are cut out of the four programs on this page, and the three
-        that can run execute below exactly as written here.
+        Read across a row to see how the four answer one question about the article. Each cell quotes
+        the line of the program that shows it; the page is built from those programs, so a quote
+        cannot outlive the code. A tag marks the languages that stand apart on that row.
       </p>
     </nldd-rich-text>
-
-    <nldd-table
-      accessible-label="Lines of code per language, and how many of them carry out a part of the law"
-      background="tinted"
-      columns="minmax(120px, 1fr) minmax(90px, 0.7fr) minmax(120px, 1fr) minmax(120px, 1fr)"
-      sm-columns="minmax(100px, 1fr) minmax(80px, 0.7fr) minmax(100px, 1fr)"
-    >
-      <nldd-table-row slot="header">
-        <nldd-cell width="full"><nldd-text size="sm" weight="bold" text="Language" /></nldd-cell>
-        <nldd-cell width="full"><nldd-text size="sm" weight="bold" text="Lines of code" /></nldd-cell>
-        <nldd-cell width="full"><nldd-text size="sm" weight="bold" text="Carry out the law" /></nldd-cell>
-        <nldd-cell width="full" hide-below="md"><nldd-text size="sm" weight="bold" text="The language's own" /></nldd-cell>
-      </nldd-table-row>
+    <div class="rr-diff" role="table" aria-label="The differences between the four versions, one question per row">
+      <div class="rr-diff__row rr-diff__head" role="row">
+        <div role="columnheader"><nldd-text size="sm" weight="bold" text="Question" /></div>
+        {LANGUAGES.map((l) => <div role="columnheader"><nldd-text size="sm" weight="bold" text={l.name} /></div>)}
+      </div>
       {
-        counts.map((c) => (
-          <nldd-table-row>
-            <nldd-cell width="full"><nldd-text size="sm" text={c.name} /></nldd-cell>
-            <nldd-cell width="full"><nldd-text size="sm" text={String(c.code)} /></nldd-cell>
-            <nldd-cell width="full"><nldd-text size="sm" text={`${c.law} (${Math.round((100 * c.law) / c.code)}%)`} /></nldd-cell>
-            <nldd-cell width="full" hide-below="md"><nldd-text size="sm" text={String(c.code - c.law)} /></nldd-cell>
-          </nldd-table-row>
-        ))
-      }
-    </nldd-table>
-    <nldd-text size="sm" color="secondary">
-      <p>
-        A line of code is a line that is not blank, not a comment and not prose. Catala's prose is
-        part of its design, and the statute's text in the regelwerk is the law itself, so neither is
-        counted. Nor are the lines that only start a computation (Catala's one-case scope,
-        OpenFisca's curve function): RegelRecht's equivalent is in this page's JavaScript.
-      </p>
-    </nldd-text>
-
-    {
-      rows.map((row) => (
-        <section aria-labelledby={`part-${row.key}`}>
-          <nldd-container gap="12">
-          <nldd-title overline={row.cite}><h4 id={`part-${row.key}`}>{row.title}</h4></nldd-title>
-          <nldd-blockquote lang="nl" cite={lawUrl}>
-            {row.law.map((q) => <p>{q}</p>)}
-          </nldd-blockquote>
-          <div class="rr-rosetta__grid">
-            {row.cells.map((cell) => (
-              <nldd-container gap="8" class="rr-rosetta__cell" data-lang={cell.lang}>
-                <nldd-container layout="wrap" gap="8" vertical-alignment="center">
-                  <nldd-text size="sm" weight="bold" text={name(cell.lang)} />
-                  <nldd-text size="sm" color="secondary" text={cell.snippet ? `${cell.lines} ${lineWord(cell.lines)}` : 'no lines'} />
-                </nldd-container>
-                {cell.snippet ? (
-                  <nldd-code-viewer
-                    appearance="box-tinted"
-                    language={LANGUAGES.find((l) => l.key === cell.lang)?.grammar ?? ''}
-                    max-height="360px"
-                    wrap
-                    no-copy
-                  >{cell.snippet}</nldd-code-viewer>
-                ) : (
-                  <nldd-text size="sm" color="secondary" text={cell.absent ?? 'Not in this version.'} />
-                )}
+        diffs.map((row) => (
+          <div class="rr-diff__row" role="row">
+            <div class="rr-diff__question" role="rowheader">
+              <nldd-container gap="8">
+                <nldd-text weight="bold" text={row.question} />
+                <nldd-text size="sm" color="secondary" text={row.matters} />
               </nldd-container>
+            </div>
+            {row.cells.map((cell) => (
+              <div class="rr-diff__cell" role="cell">
+                {/* Three tracks shared across the row: tag, what the language does, the quoted line. */}
+                <div class="rr-diff__tag">
+                  <nldd-text class="rr-diff__lang" size="sm" weight="bold" text={cell.name} />
+                  {cell.apart && <nldd-tag size="sm" color="accent" text="Stands apart" />}
+                </div>
+                <nldd-text size="sm" text={cell.says} />
+                <div>
+                  {cell.quote && (
+                    <nldd-code-viewer appearance="box-tinted" language={cell.grammar} wrap no-copy>{cell.quote}</nldd-code-viewer>
+                  )}
+                </div>
+              </div>
             ))}
           </div>
-          </nldd-container>
-        </section>
-      ))
-    }
-
-    <section aria-labelledby="part-own">
-      <nldd-container gap="12">
-      <nldd-title overline="Not in the statute"><h4 id="part-own">What each language adds</h4></nldd-title>
-      <nldd-rich-text>
-        <p>
-          Every line of code that no part of the law claims: declarations, entities, types, document
-          structure. Not wrong, and not optional either. It is the price of the language.
-        </p>
-      </nldd-rich-text>
-      <div class="rr-rosetta__grid">
-        {
-          counts.map((c) => (
-            <nldd-container gap="8" class="rr-rosetta__cell" data-lang={c.lang}>
-              <nldd-container layout="wrap" gap="8" vertical-alignment="center">
-                <nldd-text size="sm" weight="bold" text={c.name} />
-                <nldd-text size="sm" color="secondary" text={`${c.code - c.law} ${lineWord(c.code - c.law)}`} />
-              </nldd-container>
-              <nldd-code-viewer
-                appearance="box-tinted"
-                language={LANGUAGES.find((l) => l.key === c.lang)?.grammar ?? ''}
-                max-height="360px"
-                no-copy
-              >{c.own}</nldd-code-viewer>
-            </nldd-container>
-          ))
-        }
-      </div>
-      </nldd-container>
-    </section>
+        ))
+      }
+    </div>
 
     {/* ------------------------------------------------------------- Compute */}
     <nldd-title><h3 id="compute">Compute: three engines, one line</h3></nldd-title>
@@ -204,7 +143,7 @@ const lineWord = (n: number) => (n === 1 ? 'line' : 'lines');
         </nldd-rich-text>
 
         <nldd-tab-bar accessible-label="Source to edit" data-tabs>
-          {runnable.map((l, i) => <nldd-tab-bar-item id={`tab-${l.key}`} text={l.name} controls="source-editor" current={i === 0} data-tab={l.key} />)}
+          {runnable.map((l, i) => <nldd-tab-bar-item id={`tab-${l.key}`} text={l.name} controls="source-editor" {...(i === 0 ? { current: true } : {})} data-tab={l.key} />)}
         </nldd-tab-bar>
         <nldd-button-group>
           <nldd-button appearance="secondary" text="Drempelinkomen by the letter" data-preset="letter" />
@@ -218,6 +157,7 @@ const lineWord = (n: number) => (n === 1 ? 'line' : 'lines');
             rows="18"
             resize="vertical"
             line-numbers
+            wrap
             accessible-label={`${runnable[0].name} source`}
             data-editor
           />
@@ -230,9 +170,95 @@ const lineWord = (n: number) => (n === 1 ? 'line' : 'lines');
         />
         <nldd-container layout="wrap" gap="16" vertical-alignment="center">
           <nldd-button appearance="primary" start-icon="play" text="Compute again" data-run />
-          <nldd-text size="sm" color="secondary" text="Catala and OpenFisca stop at the first error and show it in the table above." />
+          <nldd-text size="sm" color="secondary" text="A program that fails shows its error in the table of values above." />
         </nldd-container>
       </nldd-container>
+    </div>
+    {/* ---------------------------------------------------------------- Read */}
+    <nldd-title><h3 id="read">Line by line</h3></nldd-title>
+    <nldd-rich-text>
+      <p>
+        Each row is one part of the article: the words of the statute on the left, then the lines that
+        carry them out in each language. The lines are cut out of the four programs on this page, and
+        the three that can run execute above exactly as written here.
+      </p>
+    </nldd-rich-text>
+
+    <div class="rr-rosetta" role="table" aria-label="The article, part by part, in four languages">
+      <div class="rr-rosetta__row rr-rosetta__head" role="row">
+        <div role="columnheader" aria-hidden="true"></div>
+        {
+          counts.map((c) => (
+            <div role="columnheader">
+              <nldd-text size="sm" weight="bold" text={c.name} />
+              <nldd-text size="sm" color="secondary" text={`${c.code} lines of code, ${c.law} of them the law`} />
+            </div>
+          ))
+        }
+      </div>
+      {
+        rows.map((row) => (
+          <div class="rr-rosetta__row" role="row">
+            <div role="rowheader">
+              <nldd-container gap="8">
+                <nldd-title overline={row.cite}><h4 id={`part-${row.key}`}>{row.title}</h4></nldd-title>
+                <nldd-blockquote lang="nl" cite={lawUrl}>
+                  {row.law.map((q) => <p>{q}</p>)}
+                </nldd-blockquote>
+              </nldd-container>
+            </div>
+            {row.cells.map((cell) => (
+              <div role="cell">
+                <nldd-container gap="4">
+                  <nldd-text size="sm" color="secondary" text={`${name(cell.lang)}: ${cell.snippet ? `${cell.lines} ${lineWord(cell.lines)}` : 'no lines'}`} />
+                  {cell.snippet ? (
+                    <nldd-code-viewer
+                      appearance="box-tinted"
+                      language={LANGUAGES.find((l) => l.key === cell.lang)?.grammar ?? ''}
+                      max-height="420px"
+                      wrap
+                      no-copy
+                    >{cell.snippet}</nldd-code-viewer>
+                  ) : (
+                    <nldd-text size="sm" color="secondary" text={cell.absent ?? 'Not in this version.'} />
+                  )}
+                </nldd-container>
+              </div>
+            ))}
+          </div>
+        ))
+      }
+      <div class="rr-rosetta__row" role="row">
+        <div role="rowheader">
+          <nldd-container gap="8">
+            <nldd-title overline="Not in the statute"><h4 id="part-own">What each language adds</h4></nldd-title>
+            <nldd-text size="sm" color="secondary">
+              <p>
+                Every line of code that no part of the law claims: declarations, entities, types,
+                document structure. A line of code is not blank, not a comment and not prose; the
+                statute's text in the regelwerk and Catala's prose are not counted, nor are the lines
+                that only start a computation.
+              </p>
+            </nldd-text>
+          </nldd-container>
+        </div>
+        {
+          counts.map((c) => (
+            <div role="cell">
+              <nldd-container gap="4">
+                <nldd-text size="sm" color="secondary" text={`${c.name}: ${c.code - c.law} ${lineWord(c.code - c.law)}`} />
+                <nldd-code-viewer
+                  appearance="box-tinted"
+                  language={LANGUAGES.find((l) => l.key === c.lang)?.grammar ?? ''}
+                  max-height="420px"
+                  wrap
+                  no-copy
+                >{c.own}</nldd-code-viewer>
+              </nldd-container>
+            </div>
+          ))
+        }
+      </div>
     </div>
   </nldd-container>
 </rr-language-comparison>

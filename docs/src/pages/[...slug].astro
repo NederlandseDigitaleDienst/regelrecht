@@ -69,27 +69,43 @@ const description = shy(entry.data.description);
   title={title}
   description={description}
 >
-  <nldd-sidebar-section
-    no-collapse
-    sm-padding-bottom="32"
-    md-padding-bottom="64"
-    lg-padding-bottom="96"
-  >
-    <nldd-title slot="header" size="display-1">
-      <h1>{pageTitle}</h1>
-      {description && <p slot="supporting-text">{description}</p>}
-    </nldd-title>
-    <nldd-container slot="sidebar" padding="16" padding-top="8">
-      <DocsOutline headings={headings} />
-      <nldd-spacer size="16" />
-      <EditLink filePath={entry.filePath} />
-    </nldd-container>
-    {/* The markdown body stays light-DOM (SSR/no-JS safe) inside nldd-rich-text
-        for NLDD prose typography. */}
-    <div>
-      <nldd-rich-text data-edit-base={editBase} centered>
-        <Content />
-      </nldd-rich-text>
-    </div>
-  </nldd-sidebar-section>
+  {
+    entry.data.wide ? (
+      <nldd-simple-section sm-padding-bottom="32" md-padding-bottom="64" lg-padding-bottom="96">
+        <nldd-title slot="header" size="display-1">
+          <h1>{pageTitle}</h1>
+          {description && <p slot="supporting-text">{description}</p>}
+        </nldd-title>
+        <nldd-rich-text data-edit-base={editBase} centered>
+          <Content />
+        </nldd-rich-text>
+        <nldd-spacer size="24" />
+        <EditLink filePath={entry.filePath} />
+      </nldd-simple-section>
+    ) : (
+      <nldd-sidebar-section
+        no-collapse
+        sm-padding-bottom="32"
+        md-padding-bottom="64"
+        lg-padding-bottom="96"
+      >
+        <nldd-title slot="header" size="display-1">
+          <h1>{pageTitle}</h1>
+          {description && <p slot="supporting-text">{description}</p>}
+        </nldd-title>
+        <nldd-container slot="sidebar" padding="16" padding-top="8">
+          <DocsOutline headings={headings} />
+          <nldd-spacer size="16" />
+          <EditLink filePath={entry.filePath} />
+        </nldd-container>
+        {/* The markdown body stays light-DOM (SSR/no-JS safe) inside nldd-rich-text
+            for NLDD prose typography. */}
+        <div>
+          <nldd-rich-text data-edit-base={editBase} centered>
+            <Content />
+          </nldd-rich-text>
+        </div>
+      </nldd-sidebar-section>
+    )
+  }
 </Base>
