@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leesbaar } from './waarden';
+import { basisNaam, hoofdletter, kleineLetter, leesbaar } from './waarden';
 
 describe('leesbaar', () => {
   it('reads a name from the law as words', () => {
@@ -14,5 +14,30 @@ describe('leesbaar', () => {
     // A word that only starts with "art" stays as it is.
     expect(leesbaar('artikel_nummer')).toBe('artikel nummer');
     expect(leesbaar('aantal_artikelen_3')).toBe('aantal artikelen 3');
+  });
+});
+
+describe('kleineLetter', () => {
+  it('lowers the first letter of a word, to go on within a sentence', () => {
+    expect(kleineLetter('Verlof verleend')).toBe('verlof verleend');
+    expect(kleineLetter(hoofdletter('verlof verleend'))).toBe('verlof verleend');
+    expect(kleineLetter('Één aanvraag')).toBe('één aanvraag');
+  });
+
+  it('leaves an abbreviation and an empty text as they are', () => {
+    expect(kleineLetter('BSN van de aanvrager')).toBe('BSN van de aanvrager');
+    expect(kleineLetter('Awb artikel 4:2')).toBe('Awb artikel 4:2');
+    expect(kleineLetter('')).toBe('');
+  });
+});
+
+describe('basisNaam', () => {
+  it('names the article a field rests on in words', () => {
+    expect(basisNaam('algemene_wet_bestuursrecht#4:2')).toBe('Awb artikel 4:2');
+    expect(basisNaam('voorbeeldwet#2')).toBe('Voorbeeldwet artikel 2');
+  });
+
+  it('leaves a basis that is already words as it is', () => {
+    expect(basisNaam('Awb artikel 4:2')).toBe('Awb artikel 4:2');
   });
 });

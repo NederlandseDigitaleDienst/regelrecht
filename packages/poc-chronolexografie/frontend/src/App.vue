@@ -27,10 +27,11 @@
 //
 // The address names the case and the scenario (navigation.js), so a link
 // opens a scenario and the browser's back and forward walk the choices.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { BASIS_NAAM } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { api } from './api.js';
 import { getoond } from './herkomst.js';
-import { artikelNaam } from './logboek.js';
+import { artikelNaam, basisNaam } from './logboek.js';
 import { melding, meldingDetails } from './melding.js';
 import { current, followAddress, navigate, toChoice, unknown } from './navigation.js';
 import { parseRoute } from './route.js';
@@ -162,6 +163,9 @@ async function opnieuw() {
 }
 
 // The guide of the scenario that began, if it has one.
+// The form fields name the article they rest on by the names of this case.
+provide(BASIS_NAAM, basisNaam);
+
 const guide = computed(() => guideFor(state.casus, state.scenario));
 const scenario = computed(() => state.casus?.scenarios.find((s) => s.naam === state.scenario));
 const showGuide = ref(true);

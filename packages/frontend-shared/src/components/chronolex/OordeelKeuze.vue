@@ -6,8 +6,8 @@
 // RegelHet; `label` names the field as a UI spec may say it, and `ja` and
 // `nee` may name the answers where a bare yes or no says too little. Three
 // choices stand under each other as radio buttons, not in a dropdown.
-import { computed, useId } from 'vue';
-import { leesbaar } from '../../chronolex/waarden';
+import { computed, inject, useId } from 'vue';
+import { BASIS_NAAM, basisNaam, leesbaar } from '../../chronolex/waarden';
 
 const props = withDefaults(
   defineProps<{
@@ -29,6 +29,7 @@ const props = withDefaults(
   }>(),
   { modelValue: undefined, toelichting: '', label: '', ja: 'Ja', nee: 'Nee', artikel: true, fout: '' },
 );
+const naamVanBasis = inject(BASIS_NAAM, (basis: string) => basisNaam(basis));
 const emit = defineEmits<{ 'update:modelValue': [waarde: boolean | undefined] }>();
 
 const id = useId();
@@ -42,7 +43,7 @@ const kies = (e: Event) => {
 </script>
 
 <template>
-  <nldd-form-field :label="naam" :supporting-label="toelichting || (artikel ? veld.basis : '')">
+  <nldd-form-field :label="naam" :supporting-label="toelichting || (artikel && veld.basis ? naamVanBasis(veld.basis) : '')">
     <nldd-radio-button-group :name="id" :invalid="!!fout || undefined" :unmet="fout ? ontbreekt : undefined" @change="kies">
       <nldd-radio-button-field value="leeg" :label="leeg" :checked="waarde === 'leeg' || undefined"></nldd-radio-button-field>
       <nldd-radio-button-field value="ja" :label="ja" :checked="waarde === 'ja' || undefined"></nldd-radio-button-field>

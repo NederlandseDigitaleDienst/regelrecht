@@ -12,6 +12,7 @@
 import { genummerd, stapTekst as gedeeldeStapTekst } from '@regelrecht/frontend-shared/chronolex/keten';
 import {
   artikelNaam as gedeeldArtikelNaam,
+  basisNaam as gedeeldeBasisNaam,
   toon,
   wetNaam as gedeeldeWetNaam,
 } from '@regelrecht/frontend-shared/chronolex/waarden';
@@ -28,6 +29,9 @@ export const wetNaam = (wet) => gedeeldeWetNaam(wet, naamInCasus);
 
 /** `leerplichtwet_1969`, `13a` → `Leerplichtwet 1969 artikel 13a`. */
 export const artikelNaam = (wet, artikel) => gedeeldArtikelNaam(wet, artikel, naamInCasus);
+
+/** The article a field rests on (`<regelwerk>#<article>`), with the names of this case. */
+export const basisNaam = (basis) => gedeeldeBasisNaam(basis, naamInCasus);
 
 /** Het chronolexogram `id` als `bezwaar 0000aaaa`, als het in `grammen` staat. */
 export function gramNaam(id, grammen) {

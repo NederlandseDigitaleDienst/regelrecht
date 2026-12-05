@@ -264,6 +264,33 @@ fn outputs_at_stage<'a>(article: &'a Article, stage: &str) -> Option<Vec<&'a str
     Some(outputs)
 }
 
+/// The inputs `stage` requires that neither the caller nor an earlier stage
+/// gave: not in this call's `parameters`, not in those the run started with,
+/// and not as an output of an earlier stage. A null output is no value: a
+/// stage that requires the name still waits for it, as a cell does not take
+/// a decision on a null date either.
+fn missing_stage_inputs(
+    stage: &Stage,
+    state: &StageState,
+    parameters: &BTreeMap<String, Value>,
+) -> Vec<String> {
+    stage
+        .requires
+        .iter()
+        .flatten()
+        .map(|req| &req.name)
+        .filter(|name| {
+            !parameters.contains_key(*name)
+                && !state.parameters.contains_key(*name)
+                && state
+                    .accumulated_outputs
+                    .get(*name)
+                    .is_none_or(|v| matches!(v, Value::Null))
+        })
+        .cloned()
+        .collect()
+}
+
 /// Parse the calculation date, rejecting malformed input: an unparseable date
 /// must not silently bypass `valid_from`/`valid_to` version selection (RFC-019).
 fn parse_calculation_date(calculation_date: &str) -> Result<NaiveDate> {
@@ -3302,15 +3329,8 @@ impl LawExecutionService {
         let stage = &procedure.stages[stage_idx];
 
         // Check if required inputs for this stage are present
-        if let Some(requires) = &stage.requires {
-            let mut missing = Vec::new();
-            for req in requires {
-                if !parameters.contains_key(&req.name)
-                    && !stage_state.accumulated_outputs.contains_key(&req.name)
-                {
-                    missing.push(req.name.clone());
-                }
-            }
+        {
+            let missing = missing_stage_inputs(stage, &stage_state, &parameters);
             if !missing.is_empty() {
                 let outputs = stage_state.accumulated_outputs.clone();
                 return Ok(ExecutionOutcome::Yielded {
@@ -3322,6 +3342,20 @@ impl LawExecutionService {
         }
 
         // Merge accumulated outputs + new parameters for this stage's execution
+        // A null an earlier stage gave under a name this stage requires
+        // yields to what the caller passed under that name, also in the
+        // outputs the run reports.
+        for req in stage.requires.iter().flatten() {
+            let given = parameters
+                .get(&req.name)
+                .or_else(|| stage_state.parameters.get(&req.name));
+            if let (Some(v), Some(slot)) =
+                (given, stage_state.accumulated_outputs.get_mut(&req.name))
+                && matches!(slot, Value::Null)
+            {
+                *slot = v.clone();
+            }
+        }
         let mut stage_params = stage_state.parameters.clone();
         for (k, v) in &stage_state.accumulated_outputs {
             stage_params.insert(k.clone(), v.clone());
@@ -3366,17 +3400,8 @@ impl LawExecutionService {
             stage_state.current_stage = next_stage.name.clone();
 
             // Check if next stage needs external inputs
-            if let Some(requires) = &next_stage.requires {
-                let mut missing = Vec::new();
-                for req in requires {
-                    if !stage_state.accumulated_outputs.contains_key(&req.name)
-                        && !stage_state.parameters.contains_key(&req.name)
-                        && !parameters.contains_key(&req.name)
-                    {
-                        missing.push(req.name.clone());
-                    }
-                }
-
+            {
+                let missing = missing_stage_inputs(next_stage, &stage_state, &parameters);
                 if !missing.is_empty() {
                     return Ok(ExecutionOutcome::Yielded {
                         outputs: stage_state.accumulated_outputs.clone(),

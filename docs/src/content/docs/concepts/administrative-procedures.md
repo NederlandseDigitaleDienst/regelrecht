@@ -50,32 +50,19 @@ A procedure has stages ([RFC-008](/rfcs/rfc-008)). When the engine runs an artic
 | Stage | What runs |
 |---|---|
 | AANVRAAG, BEZWAAR, BEROEP | The hooks on that kind of submission: Awb 4:2 and 4:13 on an application, 6:5 and 6:9 on an objection and an appeal, and 7:10 on an objection. The decision computes no output yet |
-| BESLUIT | The decision, with Awb 3:46 and 6:7, and Awb 3:41, which gives the day the decision is made known |
-| BEKENDMAKING | The decision is made known on that day and the period for objection or appeal starts: 3:45, 3:47 and 10:10 say what the announcement states, and on a decision on an objection 6:23 and 7:12 too. 3:45 and 6:23 fetch the end of the period from 6:8 |
+| BESLUIT | The decision, with Awb 3:46 and 6:7. Awb 3:41 gives the day the decision is made known |
+| BEKENDMAKING | The decision is made known on that day and the period for objection or appeal starts: 3:45, 3:47 and 10:10 say what the announcement states, and on a decision on an objection 6:23 and 7:12 too |
 | UITSPRAAK, TOEZENDING | In the procedure `beroep`: the judgment on an appeal, and sending a copy of it to the parties (Awb 8:79) |
 
 Without a procedure, as in a scenario or the editor, every hook fires at once.
 
 ### The day a decision is made known
 
-Awb 3:41 says how a decision is made known (by sending or handing it to those concerned), not on which day. The day is the executor's: an open term of 3:41 (`dag_van_bekendmaking`), which the executor's policy fills for the decisions of its own articles, each named as the `host` of the filling ([RFC-058](/rfcs/rfc-058)). The Wilgendaal policy says a decision is made known on the day it is taken:
+Awb 3:41 says how a decision is made known (by sending or handing it to those concerned), not on which day. The day is an open term of 3:41, `dag_van_bekendmaking`. The executor fills it in a policy for the decisions of its own articles, and names each article as the `host` of the filling ([RFC-058](/rfcs/rfc-058)). The hook on 3:41 fires at stage `BESLUIT` and gives the term as `bekendmaking_datum`, the date stage `BEKENDMAKING` requires. A staged run takes the date from that output.
 
-```yaml
-# beleid_bekendmaking_gemeente_wilgendaal, article 1
-implements:
-  - law: algemene_wet_bestuursrecht
-    article: '3:41'
-    open_term: dag_van_bekendmaking
-    host: {law: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article: '49'}
-execution:
-  parameters: [{name: besluit_datum, type: date, required: false}]
-  output: [{name: dag_van_bekendmaking, type: date}]
-  actions: [{output: dag_van_bekendmaking, value: $besluit_datum}]
-```
+Without a filling the term is `null`, and a null is not a date. Stage `BEKENDMAKING` then still asks for `bekendmaking_datum`, and a cell does not take the decision.
 
-The hook on 3:41 fires at stage `BESLUIT` and gives `bekendmaking_datum`. The cell runs stage `BEKENDMAKING` with that date: a date a later stage requires comes from what an earlier stage gave by that name. Without such a policy the term has no value and the cell refuses the decision; it does not pick the day itself. A version without the hook, such as the Awb of 2002 or of 2021 in `corpus/regulation`, still leaves the day to the cell.
-
-Which way the authority sends the decision is no term of 3:41. The first paragraph settles the manner itself ("door toezending of uitreiking") and names no channel, so paper or a portal is a choice of the policy. The same policies give it as an output of their own, `wijze_van_toezending`, from a hook that fires after the decisions they cover. They send on paper: Awb 2:8 allows electronic sending only to someone who made known explicitly that they can be reached that way, and the application does not record that fact. Article 2:8 is executable and has its own scenarios.
+3:41 has no open term for the channel. Its first paragraph fixes the manner (sending or handing over) and names no channel. A policy that chooses one gives it as its own output. Electronic sending is allowed only within Awb 2:8.
 
 ### What the announcement states
 
@@ -87,9 +74,7 @@ On a decision on an objection (`basis: algemene_wet_bestuursrecht#7:11`), 7:12 a
 
 The statement of reasons that 3:47 and 7:12 require is a duty, not an output: the template of every decision shows the chain of the decision in its place.
 
-A hook gets the decision it fires on only when the caller says which submission it was taken on (`Call::taken_on`, see [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution)). The cell says so for every decision it records, so the hooks of 3:45 and 3:47 read the decision.
-
-Awb 6:8 is no hook in the Awb of 2026. The hooks index spans the versions of a regelwerk, so on a date the Awb of 2021 is in force, its 6:8 still fires as a hook.
+A hook gets the decision it fires on only when the caller says which submission it was taken on (`Call::taken_on`, see [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution)). The cell says so for every decision it records, so in a cell the hooks of 3:45 and 3:47 read the decision.
 
 ## What the decision needs
 
@@ -178,11 +163,11 @@ produces:
 | A rule breached, legal effects kept | Well founded: the decision is annulled, and no new decision is needed |
 | A rule breached, and the court decides the case itself | Well founded: the decision is annulled, and the judgment holds the decision in its place. There is no order |
 
-A party records the receipt of the copy of the judgment (8:79) as a fact (`Cell::record_receipt`). In the Awb of 2021 and of 2026 in `corpus/regulation` that fact revokes the decision it refers to when the court annulled it with its legal effects (`rechtsgevolgen_vernietigd`). A judgment that keeps the legal effects revokes nothing. When the court decides the case itself, the copy holds the decision in its place (`uitspraak_in_de_plaats`) as an `object`, not a `decision`: the receiving cell reads it and does not take it anew.
+A party records the receipt of the copy of the judgment (8:79) as a fact (`Cell::record_receipt`). In the Awb in `corpus/regulation` that fact revokes the decision it refers to when the court annulled it with its legal effects (`rechtsgevolgen_vernietigd`). A judgment that keeps the legal effects revokes nothing. When the court decides the case itself, the copy holds the decision in its place (`uitspraak_in_de_plaats`) as an `object`, not a `decision`: the receiving cell reads it and does not take it anew. When the decision in place is a decision on an objection, 8:72 gives the new decision it took on the application (7:11 lid 2) as `in_de_plaats_gesteld_primair_besluit`, and the copy holds it as `primair_besluit_in_de_plaats`. If that decision on the objection revokes nothing, both are `null` and the original decision on the application stands.
 
-A provisional measure of the voorzieningenrechter lapses as soon as the objection, or the appeal against the decision on it, is withdrawn (8:85 lid 2 onder b). The PoC records the withdrawal as a fact of 6:21 that refers to the objection or to the decision on it, so a reduction finds it beside the decision. Under a, where the period for appeal passes unused, the measure does not lapse yet in the PoC ([open questions](/concepts/chronolexography/open-questions)).
+A provisional measure of the voorzieningenrechter lapses as soon as the objection, or the appeal against the decision on it, is withdrawn (8:85 lid 2 onder b). The Awb in `corpus/regulation` records the withdrawal as a fact of 6:21 that refers to the objection or to the decision on it, so a reduction finds it beside the decision. The reduction that lets the measure lapse is the PoC's; `corpus/regulation` has none. Under a, where the period for appeal passes unused, the measure does not lapse yet in the PoC ([open questions](/concepts/chronolexography/open-questions)).
 
-[RFC-053](/rfcs/rfc-053) gives the design. The PoC plays these cases on the Awb in `corpus/regulation`, in `packages/poc-chronolexografie/corpus/regulation/nl/wet/algemene_wet_bestuursrecht/scenarios/beroep.feature`.
+[RFC-053](/rfcs/rfc-053) gives the design. `scenarios/beroep.feature` next to the Awb in `corpus/regulation` plays the admissibility of an appeal. `packages/poc-chronolexografie/corpus/regulation/nl/wet/algemene_wet_bestuursrecht/scenarios/beroep.feature` plays the rest of these cases on the PoC's own Awb.
 
 ## Open questions
 
