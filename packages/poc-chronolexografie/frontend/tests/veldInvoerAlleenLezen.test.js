@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInvoer.vue';
+import { BASIS_NAAM } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { BESTUUR, RIJEN } from './fixtureTabel.js';
 
 let app = null;
@@ -34,9 +35,9 @@ describe('VeldInvoer alleen-lezen', () => {
     expect(el.querySelector('nldd-date-field').hasAttribute('readonly')).toBe(true);
   });
 
-  it('disables a switch the system fills', async () => {
+  it('disables a checkbox the system fills', async () => {
     await mount({ naam: 'elektronisch', type: 'boolean' }, true, true);
-    expect(el.querySelector('nldd-switch-field').hasAttribute('disabled')).toBe(true);
+    expect(el.querySelector('nldd-checkbox-field').hasAttribute('disabled')).toBe(true);
   });
 
   it('shows a table the system fills without its buttons', async () => {
@@ -49,5 +50,24 @@ describe('VeldInvoer alleen-lezen', () => {
   it('leaves a field the applicant fills editable', async () => {
     await mount({ naam: 'naam', type: 'string' }, 'x', false);
     expect(el.querySelector('nldd-text-field').hasAttribute('readonly')).toBe(false);
+  });
+});
+
+describe('VeldInvoer, the article under a field', () => {
+  const regel = () => el.querySelector('nldd-form-field-help-text')?.textContent.trim();
+
+  it('names the article in words', async () => {
+    await mount({ naam: 'naam', type: 'string', basis: 'algemene_wet_bestuursrecht#4:2' }, undefined, false);
+    expect(regel()).toBe('Volgens Awb artikel 4:2.');
+  });
+
+  it('names it as the app provides, such as by the name a case gives a regelwerk', async () => {
+    el = document.createElement('div');
+    document.body.append(el);
+    app = createApp({ render: () => h(VeldInvoer, { veld: { naam: 'naam', type: 'string', basis: 'beleid_x#5' } }) });
+    app.provide(BASIS_NAAM, (b) => `Beleid X (fictief) artikel ${b.split('#')[1]}`);
+    app.mount(el);
+    await nextTick();
+    expect(regel()).toBe('Volgens Beleid X (fictief) artikel 5.');
   });
 });

@@ -1,10 +1,11 @@
 /**
  * Values of the chronolexografie kern in words, for the apps that run its
  * steps: the poc (packages/poc-chronolexografie/frontend) and the
- * wetsprocessysteem (frontend-wetsproces). A name from the law, a yes or no,
+ * RegelHet. A name from the law, a yes or no,
  * a decimal as a chronolexogram holds it, an unknown value (RFC-036), and a
  * decision held as a value.
  */
+import type { InjectionKey } from 'vue';
 import { isUnknown, missingFacts } from '../values';
 
 /** A name from the law readable: `laatste_verlofdag` → `laatste verlofdag`. */
@@ -18,6 +19,17 @@ const AFKORTINGEN: Record<string, string> = {
   algemene_wet_bestuursrecht: 'Awb',
   besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw: 'BABW',
 };
+
+/**
+ * `Verlof verleend` → `verlof verleend`, to go on within a sentence. An
+ * abbreviation keeps its capitals: one in capitals (`BSN`), and one from
+ * `AFKORTINGEN` (`Awb`).
+ */
+export function kleineLetter(tekst: string): string {
+  const woord = tekst.split(/\s/, 1)[0] ?? '';
+  if (Object.values(AFKORTINGEN).includes(woord) || !/^\p{Lu}\p{Ll}/u.test(tekst)) return tekst;
+  return tekst.charAt(0).toLowerCase() + tekst.slice(1);
+}
 
 /**
  * The name of a regelwerk: its abbreviation, the name it carries itself
@@ -35,6 +47,23 @@ export function wetNaam(wet: string, naamVan?: (wet: string) => string | null | 
 /** `leerplichtwet_1969`, `13a` → `Leerplichtwet 1969 artikel 13a`. */
 export const artikelNaam = (wet: string, artikel: string, naamVan?: (wet: string) => string | null | undefined): string =>
   `${wetNaam(wet, naamVan)} artikel ${artikel}`;
+
+/**
+ * The article a field rests on (`basis`, `<regelwerk>#<article>`) in words:
+ * `algemene_wet_bestuursrecht#4:2` → `Awb artikel 4:2`. A basis without `#`
+ * is already words and stays as it is.
+ */
+export function basisNaam(basis: string, naamVan?: (wet: string) => string | null | undefined): string {
+  const i = basis.indexOf('#');
+  return i < 0 ? basis : artikelNaam(basis.slice(0, i), basis.slice(i + 1), naamVan);
+}
+
+/**
+ * How the form fields name the article they rest on (`VeldInvoer`,
+ * `OordeelKeuze`). An app that names a regelwerk its own way, such as by the
+ * name a case gives it, provides its own; without it they use `basisNaam`.
+ */
+export const BASIS_NAAM: InjectionKey<(basis: string) => string> = Symbol('basisNaam');
 
 /** An outcome readable: `true` → `ja`, `false` → `nee`. */
 export const jaNee = (v: unknown): string => (v === true ? 'ja' : v === false ? 'nee' : String(v));
