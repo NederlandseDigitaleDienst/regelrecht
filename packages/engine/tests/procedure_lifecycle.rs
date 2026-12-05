@@ -479,3 +479,120 @@ fn an_open_term_filled_for_its_host_applies_only_to_that_application() {
         "eight weeks: the subsidy law does not fill the term of this application"
     );
 }
+
+/// An article after Awb 3:41: a hook at the decision gives the day it is made
+/// known from an open term that nothing fills here, so the day is null.
+const ANNOUNCEMENT_DAY: &str = r#"
+  - number: '3:41'
+    text: FICTIEF. De bekendmaking geschiedt door toezending of uitreiking.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {legal_character: BESCHIKKING, stage: BESLUIT}
+      open_terms:
+        - {id: dag_van_bekendmaking, type: date, required: false}
+      execution:
+        output:
+          - {name: bekendmaking_datum, type: date, nullable: true}
+        actions:
+          - {output: bekendmaking_datum, value: $dag_van_bekendmaking}
+"#;
+
+/// A null an earlier stage gives is no date. The stage that requires the day
+/// it is made known waits for it instead of running on null, and the term
+/// counts from the day the caller then supplies.
+#[test]
+fn a_null_from_an_earlier_stage_does_not_stand_in_for_a_required_date() {
+    let general_act =
+        GENERAL_ACT.replacen("articles:\n", &format!("articles:{ANNOUNCEMENT_DAY}"), 1);
+    let mut service = LawExecutionService::new();
+    service.load_law(&general_act).unwrap();
+    service.load_law(DECISION_ACT).unwrap();
+
+    let without_day: BTreeMap<String, Value> = every_stage()
+        .into_iter()
+        .filter(|(name, _)| name != "bekendmaking_datum")
+        .collect();
+    let (_outputs, state, pending) = run_lifecycle(
+        &service,
+        "test_decision_act",
+        "toegekend",
+        &without_day,
+        "2026-03-12",
+    );
+    assert_eq!(pending, vec!["bekendmaking_datum".to_string()]);
+    assert_eq!(state.expect("waiting").current_stage, "BEKENDMAKING");
+
+    let (outputs, _state, pending) = run_lifecycle(
+        &service,
+        "test_decision_act",
+        "toegekend",
+        &every_stage(),
+        "2026-03-12",
+    );
+    assert!(
+        pending.is_empty(),
+        "the procedure kept waiting for {pending:?}"
+    );
+    assert_eq!(
+        outputs.get("termijn_einddatum"),
+        Some(&date("2026-04-23")),
+        "outputs: {outputs:?}"
+    );
+}
+
+/// A date the caller gives when the run starts stays given. The hook of an
+/// earlier stage that gives null under that name neither makes the later
+/// stage ask for it again nor replaces it: the term counts from the
+/// caller's date.
+#[test]
+fn a_date_given_at_the_start_outlasts_a_null_from_an_earlier_stage() {
+    let general_act =
+        GENERAL_ACT.replacen("articles:\n", &format!("articles:{ANNOUNCEMENT_DAY}"), 1);
+    let mut service = LawExecutionService::new();
+    service.load_law(&general_act).unwrap();
+    service.load_law(DECISION_ACT).unwrap();
+
+    let supply = every_stage();
+    let mut state: Option<StageState> = None;
+    let mut given = BTreeMap::from([("bekendmaking_datum".to_string(), date("2026-03-12"))]);
+    for _ in 0..16 {
+        match service
+            .execute_stage(
+                "test_decision_act",
+                "toegekend",
+                state.clone(),
+                given,
+                "2026-03-12",
+            )
+            .unwrap()
+        {
+            ExecutionOutcome::Complete(result) => {
+                assert_eq!(
+                    result.outputs.get("termijn_einddatum"),
+                    Some(&date("2026-04-23")),
+                    "outputs: {:?}",
+                    result.outputs
+                );
+                return;
+            }
+            ExecutionOutcome::Yielded {
+                state: next,
+                pending_inputs,
+                ..
+            } => {
+                assert!(
+                    !pending_inputs.contains(&"bekendmaking_datum".to_string()),
+                    "asked again for a date given at the start"
+                );
+                // Resume with only what the procedure asks for now.
+                given = pending_inputs
+                    .iter()
+                    .map(|name| (name.clone(), supply[name].clone()))
+                    .collect();
+                state = Some(next);
+            }
+        }
+    }
+    panic!("the procedure did not come to an end");
+}
