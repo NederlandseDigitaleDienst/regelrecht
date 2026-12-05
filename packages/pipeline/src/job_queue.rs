@@ -742,6 +742,50 @@ where
     Ok(job)
 }
 
+/// Whether an enrichment of this law is pending or running in this traject,
+/// with any provider.
+///
+/// The unique index behind [`create_enrich_job_if_not_exists`] keys on the
+/// provider too, which is right for the corpus-wide lane, where two providers
+/// write to separate places. In a traject they write the same file: a request
+/// for the whole law with one model and a request for an article with another
+/// would both run and each deliver a proposal the other does not know about.
+///
+/// Takes a transaction-scoped advisory lock on the law in the traject first,
+/// so two requests arriving together cannot both read "nothing running". Call
+/// it inside the transaction that inserts the job.
+///
+/// # Errors
+///
+/// Returns an error when the lock or the lookup fails in the database.
+pub async fn traject_enrich_active(
+    conn: &mut sqlx::PgConnection,
+    law_id: &str,
+    traject_ref: &str,
+) -> Result<bool> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('traject_enrich:' || $1 || ':' || $2, 0))",
+    )
+    .bind(traject_ref)
+    .bind(law_id)
+    .execute(&mut *conn)
+    .await?;
+    let active = sqlx::query_scalar::<_, bool>(
+        r#"
+        SELECT EXISTS (
+            SELECT 1 FROM jobs
+            WHERE job_type = 'enrich' AND law_id = $1 AND traject_ref = $2
+              AND status IN ('pending', 'processing')
+        )
+        "#,
+    )
+    .bind(law_id)
+    .bind(traject_ref)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(active)
+}
+
 /// List jobs with optional status filter.
 pub async fn list_jobs<'e, E>(executor: E, status: Option<JobStatus>) -> Result<Vec<Job>>
 where

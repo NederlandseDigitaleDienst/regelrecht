@@ -28,6 +28,12 @@ pub struct LoadedLaw {
     /// Precomputed so a traject's implements index doesn't re-parse the
     /// laws that are already loaded.
     pub implements: Vec<String>,
+    /// Per-article references from this law into other laws (see
+    /// [`LawBinding`]), computed at load time next to
+    /// [`implements`](Self::implements). `None` when they are not known:
+    /// for metadata-only entries, and for a body whose binding-carrying
+    /// parts cannot be read.
+    pub bindings: Option<Vec<LawBinding>>,
     /// Whether any article carries a `machine_readable` section, computed once
     /// at load time. `false` for metadata-only entries, whose body is unknown.
     pub has_machine_readable: bool,
@@ -263,7 +269,7 @@ impl SourceMap {
             };
 
             let name = extract_law_name(&content);
-            let (display_name, implements, has_machine_readable) = derive_loaded_fields(&content);
+            let fields = derive_loaded_fields(&content);
 
             // Compute the path relative to the source root so that writes
             // can address the file via the backend without re-deriving the
@@ -276,9 +282,10 @@ impl SourceMap {
             let loaded = LoadedLaw {
                 law_id: law_id.clone(),
                 name,
-                display_name,
-                implements,
-                has_machine_readable,
+                display_name: fields.display_name,
+                implements: fields.links.implements,
+                bindings: fields.links.bindings,
+                has_machine_readable: fields.has_machine_readable,
                 yaml_content: content,
                 file_path: path.display().to_string(),
                 relative_path,
@@ -480,7 +487,7 @@ impl SourceMap {
         };
 
         let name = extract_law_name(content);
-        let (display_name, implements, has_machine_readable) = derive_loaded_fields(content);
+        let fields = derive_loaded_fields(content);
 
         // Strip the source's in-repo subpath so the stored relative path is
         // relative to the source root, matching the on-disk layout the
@@ -499,9 +506,10 @@ impl SourceMap {
         let loaded = LoadedLaw {
             law_id: law_id.clone(),
             name,
-            display_name,
-            implements,
-            has_machine_readable,
+            display_name: fields.display_name,
+            implements: fields.links.implements,
+            bindings: fields.links.bindings,
+            has_machine_readable: fields.has_machine_readable,
             yaml_content: content.to_string(),
             file_path: file_path.to_string(),
             relative_path,
@@ -553,6 +561,7 @@ impl SourceMap {
             name: None,
             display_name: None,
             implements: Vec::new(),
+            bindings: None,
             has_machine_readable: false,
             yaml_content: String::new(),
             file_path: file_path.to_string(),
@@ -603,37 +612,32 @@ impl SourceMap {
     /// present and updated, `false` otherwise.
     ///
     /// Only `yaml_content` (and the content-derived fields `name`,
-    /// `display_name` and `implements`) is updated — `$id`, `file_path`,
-    /// source provenance, and priority are stable across an edit and are
-    /// left untouched. If the caller writes a new file under a different
-    /// `$id` that's a different operation (unsupported via this hook).
+    /// `display_name`, `implements` and `bindings`) is updated — `$id`,
+    /// `file_path`, source provenance, and priority are stable across an
+    /// edit and are left untouched. If the caller writes a new file under a
+    /// different `$id` that's a different operation (unsupported via this
+    /// hook).
     pub fn update_yaml_content(&mut self, law_id: &str, new_content: String) -> bool {
         // Parse only once the law is known to be present — an unknown id is a
         // no-op, so don't pay for header parsing on that path. The borrow on
         // `laws` is released at the end of the block so the `versions` entry
         // (which reuses the derived fields) can be updated next.
-        let (file_path, name, display_name, implements, has_machine_readable) = {
+        let (file_path, name, fields) = {
             let Some(law) = self.laws.get_mut(law_id) else {
                 return false;
             };
             let name = extract_law_name(&new_content);
-            let (display_name, implements, has_machine_readable) =
-                derive_loaded_fields(&new_content);
+            let fields = derive_loaded_fields(&new_content);
             law.name = name.clone();
-            law.display_name = display_name.clone();
-            law.implements = implements.clone();
-            law.has_machine_readable = has_machine_readable;
+            law.display_name = fields.display_name.clone();
+            law.implements = fields.links.implements.clone();
+            law.bindings = fields.links.bindings.clone();
+            law.has_machine_readable = fields.has_machine_readable;
             law.yaml_content = new_content.clone();
             // The in-memory content no longer matches the blob the source
             // enumeration reported — drop the stale content identity.
             law.content_sha = None;
-            (
-                law.file_path.clone(),
-                name,
-                display_name,
-                implements,
-                has_machine_readable,
-            )
+            (law.file_path.clone(), name, fields)
         };
 
         // Keep the matching version entry coherent with the edited body so the
@@ -642,9 +646,10 @@ impl SourceMap {
             && let Some(v) = entries.iter_mut().find(|v| v.file_path == file_path)
         {
             v.name = name;
-            v.display_name = display_name;
-            v.implements = implements;
-            v.has_machine_readable = has_machine_readable;
+            v.display_name = fields.display_name;
+            v.implements = fields.links.implements;
+            v.bindings = fields.links.bindings;
+            v.has_machine_readable = fields.has_machine_readable;
             v.yaml_content = new_content;
             v.content_sha = None;
         }
@@ -874,18 +879,42 @@ fn resolve_name_reference(doc: &LawDoc, reference: &str) -> Option<String> {
     None
 }
 
+/// The content-derived [`LoadedLaw`] fields, from one parse of the body.
+struct LoadedFields {
+    display_name: Option<String>,
+    links: LawLinks,
+    has_machine_readable: bool,
+}
+
 /// Compute the content-derived [`LoadedLaw`] fields (`display_name`,
-/// `implements`, `has_machine_readable`) with a single YAML parse. Called once
+/// `implements`, `bindings`, `has_machine_readable`): one typed parse for
+/// all but the bindings, which take a second, tolerant pass. Called once
 /// per law at load / update time so the read paths never have to re-parse
-/// bodies per request. Returns `(name, vec![], false)` for unparseable content,
-/// the same degraded result the per-request resolvers used to produce.
-fn derive_loaded_fields(yaml: &str) -> (Option<String>, Vec<String>, bool) {
-    // `implements` always needs the parsed doc; the display name only
-    // does for `name: '#ref'` laws, but sharing one parse keeps this a
-    // single pass either way.
+/// bodies per request. Content the typed parse rejects yields the literal
+/// name, no implements and no `machine_readable`, the same degraded result
+/// the per-request resolvers used to produce.
+fn derive_loaded_fields(yaml: &str) -> LoadedFields {
+    // The bindings come from their own tolerant pass (see
+    // `try_collect_law_bindings`), so the implements parse below stays the
+    // one it always was and fails on exactly the bodies it failed on.
+    let bindings = try_collect_law_bindings(yaml).ok();
+    let law_id = extract_law_id(yaml);
+    // `implements` always needs the parsed doc; the display name only does
+    // for `name: '#ref'` laws, but sharing one parse keeps this a single
+    // pass either way.
     let doc: LawDoc = match serde_yaml_ng::from_str(yaml) {
         Ok(d) => d,
-        Err(_) => return (extract_law_name(yaml), Vec::new(), false),
+        Err(_) => {
+            return LoadedFields {
+                display_name: extract_law_name(yaml),
+                links: LawLinks {
+                    law_id,
+                    implements: Vec::new(),
+                    bindings,
+                },
+                has_machine_readable: false,
+            };
+        }
     };
     // Resolve the display name from the already-parsed `name` field rather
     // than re-scanning the raw string: a literal name is used as-is, a
@@ -899,11 +928,15 @@ fn derive_loaded_fields(yaml: &str) -> (Option<String>, Vec<String>, bool) {
         }
     });
     let has_machine_readable = doc.articles.iter().any(|a| a.machine_readable.is_some());
-    (
+    LoadedFields {
         display_name,
-        collect_implements_from_doc(&doc),
+        links: LawLinks {
+            law_id,
+            implements: collect_implements_from_doc(&doc),
+            bindings,
+        },
         has_machine_readable,
-    )
+    }
 }
 
 /// A collected output with the parameters required by its article's execution block.
@@ -1013,6 +1046,51 @@ fn collect_implements_from_doc(doc: &LawDoc) -> Vec<String> {
         }
     }
     out
+}
+
+pub use crate::law_bindings::{
+    BindingsError, LawBinding, LawBindingKind, try_collect_law_bindings,
+};
+
+/// Everything a law body links to.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LawLinks {
+    /// The body's own `$id`, as the tolerant header parser reads it.
+    pub law_id: Option<String>,
+    /// Exactly what [`collect_law_implements`] returns for the body.
+    pub implements: Vec<String>,
+    /// Every cross-law [`LawBinding`], sorted and without duplicates, or
+    /// `None` when the parts of the body that carry bindings cannot be read
+    /// (see [`try_collect_law_bindings`]). `None` is "not known", never
+    /// "binds nothing".
+    pub bindings: Option<Vec<LawBinding>>,
+}
+
+/// [`LawLinks`] of a body. `Err` exactly when [`try_collect_law_implements`]
+/// fails; the bindings come from a second, tolerant pass (see
+/// [`try_collect_law_bindings`]) and are `None` when that pass cannot read
+/// them, so a body that yielded its implements before still does.
+///
+/// # Errors
+///
+/// When the body does not parse as a law, as [`try_collect_law_implements`].
+pub fn try_collect_law_links(yaml: &str) -> std::result::Result<LawLinks, serde_yaml_ng::Error> {
+    Ok(LawLinks {
+        law_id: extract_law_id(yaml),
+        implements: try_collect_law_implements(yaml)?,
+        bindings: try_collect_law_bindings(yaml).ok(),
+    })
+}
+
+/// Tolerant variant of [`try_collect_law_links`]: an unparseable body
+/// yields no implements, as [`collect_law_implements`] does, and bindings
+/// that are not known. For read paths that degrade per request.
+pub fn collect_law_links(yaml: &str) -> LawLinks {
+    LawLinks {
+        law_id: extract_law_id(yaml),
+        implements: collect_law_implements(yaml),
+        bindings: try_collect_law_bindings(yaml).ok(),
+    }
 }
 
 /// How one law points at another.
@@ -2034,5 +2112,138 @@ articles:
         assert_eq!(collect_law_references(yaml).len(), 1);
         assert!(collect_law_references("not: [valid").is_empty());
         assert!(collect_law_references("$id: wet_a\narticles: []\n").is_empty());
+    }
+
+    // ---- per-article bindings ----
+
+    /// A fictional law that binds to another law.
+    const BINDING_LAW: &str = "\
+$id: regeling_proef
+articles:
+  - number: '3'
+    machine_readable:
+      implements:
+        - law: wet_hoger
+          article: '4'
+          open_term: drempel
+      execution:
+        input:
+          - name: inkomen
+            source:
+              regulation: wet_bron
+              output: jaarinkomen
+";
+
+    #[test]
+    fn law_links_carry_the_unchanged_implements_list_and_the_bindings() {
+        let links = try_collect_law_links(BINDING_LAW).unwrap();
+        assert_eq!(links.law_id.as_deref(), Some("regeling_proef"));
+        assert_eq!(links.implements, collect_law_implements(BINDING_LAW));
+        assert_eq!(links.implements, vec!["wet_hoger".to_string()]);
+        assert_eq!(links.bindings.unwrap().len(), 2);
+    }
+
+    #[test]
+    fn law_links_of_an_unparseable_body_are_an_error_or_unknown() {
+        assert!(try_collect_law_links("not: [valid").is_err());
+        let links = collect_law_links("not: [valid");
+        assert!(links.implements.is_empty());
+        assert_eq!(links.bindings, None, "not known, never empty");
+    }
+
+    #[test]
+    fn a_duplicated_key_under_an_input_keeps_the_implements() {
+        // A draft with `type:` twice under an input field: the typed parse
+        // ignores it, so the implements were always found. Bindings read
+        // past it too, as the duplicate is not a key they read.
+        let yaml = "\
+$id: regeling_proef
+articles:
+  - number: '1'
+    machine_readable:
+      implements:
+        - law: wet_hoger
+          open_term: drempel
+      execution:
+        input:
+          - name: x
+            type: number
+            type: number
+";
+        assert_eq!(
+            try_collect_law_implements(yaml).unwrap(),
+            vec!["wet_hoger".to_string()]
+        );
+        let links = try_collect_law_links(yaml).unwrap();
+        assert_eq!(links.implements, vec!["wet_hoger".to_string()]);
+        assert_eq!(links.bindings.unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_duplicated_ignored_top_level_key_keeps_the_implements() {
+        let yaml = "\
+$id: regeling_proef
+toelichting: een
+toelichting: twee
+articles:
+  - number: '1'
+    machine_readable:
+      implements:
+        - law: wet_hoger
+          open_term: drempel
+";
+        assert_eq!(
+            try_collect_law_implements(yaml).unwrap(),
+            vec!["wet_hoger".to_string()]
+        );
+        assert_eq!(
+            collect_law_links(yaml).implements,
+            vec!["wet_hoger".to_string()]
+        );
+    }
+
+    #[test]
+    fn a_duplicated_binding_key_keeps_the_implements_and_leaves_bindings_unknown() {
+        let yaml = "\
+$id: regeling_proef
+articles:
+  - number: '1'
+    machine_readable:
+      implements:
+        - law: wet_hoger
+          open_term: drempel
+      execution:
+        input:
+          - name: x
+            source:
+              regulation: wet_a
+              regulation: wet_b
+";
+        let links = try_collect_law_links(yaml).unwrap();
+        assert_eq!(links.implements, vec!["wet_hoger".to_string()]);
+        assert_eq!(links.bindings, None);
+    }
+
+    #[test]
+    fn loaded_law_carries_bindings_and_an_update_replaces_them() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("regeling/regeling_proef/2025-01-01.yaml");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, BINDING_LAW).unwrap();
+        let mut map = SourceMap::new("2026-06-01");
+        map.load_source(&make_source("local", "Local", dir.path(), 1))
+            .unwrap();
+
+        let law = map.get_law("regeling_proef").unwrap();
+        assert_eq!(law.bindings, try_collect_law_bindings(BINDING_LAW).ok());
+
+        assert!(map.update_yaml_content(
+            "regeling_proef",
+            "$id: regeling_proef\narticles: []\n".to_string()
+        ));
+        assert_eq!(
+            map.get_law("regeling_proef").unwrap().bindings,
+            Some(Vec::new())
+        );
     }
 }

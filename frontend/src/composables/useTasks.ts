@@ -196,12 +196,15 @@ async function requestEnrich(
   trajectRef: string,
   lawId: string,
   provider?: string,
+  // The articles to enrich; without them the whole regelwerk.
+  articles?: string[],
 ): Promise<{ alreadyRunning: boolean; tooMany: boolean }> {
-  // Without a provider there is no body, and the deployment's default runs.
-  const init = provider
+  // Without a provider or articles there is no body: the deployment's default
+  // runs, on the whole regelwerk.
+  const init = provider || articles
     ? {
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider }),
+        body: JSON.stringify({ provider, articles }),
       }
     : {};
   const res = await apiFetch(

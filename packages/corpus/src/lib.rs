@@ -13,6 +13,7 @@ pub mod github;
 pub mod github_api_backend;
 pub mod github_settings;
 pub mod implements_index;
+pub mod law_bindings;
 pub mod models;
 pub mod registry;
 pub mod source_manifest;

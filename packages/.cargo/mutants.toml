@@ -257,6 +257,14 @@ exclude_re = [
     # a_timeout_kills_everything_the_agent_started; this only picks the log.
     'agent/supervisor\.rs.*replace != with == in terminate',
 
+    # --- pipeline/src/enrich_v2/scope.rs ------------------------------------
+
+    # The sentence for each reason a law could not be held to its scope. Its
+    # one reader is the warning ScopeGuard::enforce logs; what the run does
+    # with a law it could not check is decided on the variant and is killed in
+    # the scope tests. An assertion here would pin the wording of a log line.
+    'enrich_v2/scope\.rs.*impl std::fmt::Display for Unenforceable',
+
     # The chain plan is logged when it reports a step left out or degraded.
     # A blocked required step is an error and is killed in call_agent; this
     # only decides whether an empty report gets a log line.

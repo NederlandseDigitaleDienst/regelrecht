@@ -126,11 +126,12 @@ The traject-scoped view of the corpus: the global corpus with the traject's own 
 | GET | `.../corpus/laws/{law_id}/versions` | Reader |
 | GET | `.../corpus/laws/{law_id}/outputs` | Reader |
 | GET | `.../corpus/laws/{law_id}/implementors` | Reader |
+| GET | `.../corpus/laws/{law_id}/consumers` | Reader; the articles of other laws that bind to this one (`source`, `implements`, `overrides`), from the same index as the implementors, as `{consumers, complete}` |
 | GET | `.../corpus/laws/{law_id}/scenarios` | Reader |
 | GET, PUT, DELETE | `.../corpus/laws/{law_id}/scenarios/{filename}` | Reader / Writer (1 MiB) |
 | GET, PUT | `.../corpus/laws/{law_id}/annotations` | Reader / Writer (1 MiB) |
 | POST | `.../corpus/laws/{law_id}/promote` | Writer; copy a law from the central corpus into the traject repo |
-| POST | `.../corpus/laws/{law_id}/enrich` | Writer; request an enrichment task. An optional body `{"provider": "opencode"}` picks the provider; without it `TASK_ENRICH_PROVIDER` decides, and an unknown name returns 400 |
+| POST | `.../corpus/laws/{law_id}/enrich` | Writer; request an enrichment task. An optional body `{"provider": "opencode"}` picks the provider; without it `TASK_ENRICH_PROVIDER` decides, and an unknown name returns 400. With `"articles": ["3"]` in the body only those articles are enriched; an article the regelwerk does not have, an empty list and more than 15 articles return 400. A regelwerk has one enrichment at a time in a traject, whichever provider runs it: a second request returns 409. The request also hands the worker the articles elsewhere in the traject that read this regelwerk, when that lookup answers within five seconds (see [Readers in other laws](/components/pipeline#readers-in-other-laws)) |
 | POST | `/api/trajects/{traject_ref}/corpus/harvest` | Writer; harvest a law into the traject via a task |
 | GET | `/api/trajects/{traject_ref}/corpus/documents` | Reader |
 | POST | `.../corpus/documents/upload` | Writer; PDF or Word, converted to markdown asynchronously (25 MiB) |
