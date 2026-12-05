@@ -519,32 +519,42 @@ class LanguageComparison extends HTMLElement {
 
     const buttons = [...this.querySelectorAll<HTMLElement>('[data-run]')];
     const status = this.querySelector<HTMLElement>('[data-status]');
-    let running: Promise<void> | null = null;
-    const run = async () => {
-      if (running) await running;
+    const compute = async () => {
       buttons.forEach((b) => b.setAttribute('loading', ''));
       status?.setAttribute('text', 'Loading the runtimes and computing…');
-      this.chart ??= makeChart(this.querySelector<HTMLElement>('[data-chart]') as HTMLElement);
-      for (const key of KEYS) this.cell(key, 'hoogte_zorgtoeslag', 'computing…');
-      const texts = Object.fromEntries(KEYS.map((k) => [k, source(k)])) as Record<Key, string>;
-      running = Promise.all(
-        KEYS.map(async (key) => {
-          try {
-            this.results[key] = { ok: true, curve: await RUNNERS[key](texts[key]) };
-          } catch (err) {
-            this.results[key] = { ok: false, error: message(err) };
-          }
-          await this.draw();
-        }),
-      ).then(() => undefined);
-      await running;
-      running = null;
-      const times = KEYS.map((k) => {
-        const r = this.results[k];
-        return r?.ok ? `${NAMES[k]} ${Math.max(1, Math.round(r.curve.ms))} ms` : null;
-      }).filter(Boolean);
-      status?.setAttribute('text', `${INCOMES.length} incomes each. ${times.join(', ')}.`);
-      buttons.forEach((b) => b.removeAttribute('loading'));
+      try {
+        this.chart ??= makeChart(this.querySelector<HTMLElement>('[data-chart]') as HTMLElement).catch((err) => {
+          // Let the next run try again; the table and the text still work without the chart.
+          this.chart = null;
+          throw err;
+        });
+        for (const key of KEYS) this.cell(key, 'hoogte_zorgtoeslag', 'computing…');
+        const texts = Object.fromEntries(KEYS.map((k) => [k, source(k)])) as Record<Key, string>;
+        await Promise.all(
+          KEYS.map(async (key) => {
+            try {
+              this.results[key] = { ok: true, curve: await RUNNERS[key](texts[key]) };
+            } catch (err) {
+              this.results[key] = { ok: false, error: message(err) };
+            }
+            await this.draw();
+          }),
+        );
+        const times = KEYS.map((k) => {
+          const r = this.results[k];
+          return r?.ok ? `${NAMES[k]} ${Math.max(1, Math.round(r.curve.ms))} ms` : null;
+        }).filter(Boolean);
+        if (this.chart) status?.setAttribute('text', `${INCOMES.length} incomes each. ${times.join(', ')}.`);
+      } finally {
+        buttons.forEach((b) => b.removeAttribute('loading'));
+      }
+    };
+    // Runs one after another: a click during a run computes again once it is done,
+    // with the sources as they are then.
+    let queue: Promise<void> = Promise.resolve();
+    const run = () => {
+      queue = queue.then(compute);
+      return queue;
     };
     buttons.forEach((b) => b.addEventListener('click', () => void run()));
 
@@ -609,8 +619,11 @@ class LanguageComparison extends HTMLElement {
     const agree = this.querySelector('[data-agree]');
     if (agree) agree.textContent = agreement(this.results);
     if (!this.chart) return;
-    const chart = await this.chart;
-    chart.setOption(chartOption(this.results, INCOMES[i], getComputedStyle(this).fontFamily), { notMerge: true });
+    const chart = await this.chart.catch((err) => {
+      this.querySelector('[data-status]')?.setAttribute('text', `The chart did not load: ${message(err)}`);
+      return null;
+    });
+    chart?.setOption(chartOption(this.results, INCOMES[i], getComputedStyle(this).fontFamily), { notMerge: true });
   }
 }
 
