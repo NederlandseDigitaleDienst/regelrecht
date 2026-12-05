@@ -23,10 +23,10 @@ use serde_json::Map;
 
 use crate::chronicle::{Afschrift, Chronicle, EXECUTOGRAM, Gram, GramMoment, Received};
 use crate::decision::{self, DecisionShape, Source, finding_field};
-use crate::error::{Result, refused, setup};
+use crate::error::{Result, Weigeringsoort, geweigerd, refused, setup};
 use crate::files::{Disk, Files};
 use crate::identity;
-use crate::reading::{Asked, Reader};
+use crate::reading::{AnswerParameter, Asked, GivenAnswer, Reader};
 use crate::shape::{self, Field, Shape};
 use crate::versions::{self, LawSince};
 use regelrecht_law_model::stored;
@@ -331,7 +331,7 @@ impl Cell {
     #[allow(clippy::too_many_arguments)]
     pub fn record_submission(
         &mut self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         law_id: &str,
         article: &str,
@@ -351,7 +351,8 @@ impl Cell {
     /// voided it, gives (such as the end of a period that a hook on the
     /// decision computes). Returns what the cell fills, and the names the
     /// submitter may not supply: these, and the `decision` field also without
-    /// `refers_to`.
+    /// `refers_to`. A submission without a `decision` field takes nothing
+    /// over: it refers to the decision but holds its own values.
     fn referred(
         &self,
         service: &LawExecutionService,
@@ -408,6 +409,15 @@ impl Cell {
         // The terms this cell answers count only for a decision of its own:
         // for a copy they are the other cell's, which this cell does not
         // hold.
+        // Only a submission that holds the decision it refers to as a field
+        // of type `decision`, such as an objection that contests it, takes
+        // over what that decision holds. Another submission that refers to a
+        // decision, such as an application for a duplicate of what the
+        // decision granted, is about it but is no part of it: it holds its
+        // own values under its own day.
+        if decisions.is_empty() {
+            return Ok((filled, Vec::new()));
+        }
         let taken_on = referred.recorded_on;
         let referred_shape = decision_shape_of(service, referred, taken_on)?;
         let gives = gives(service, &referred_shape, taken_on);
@@ -483,7 +493,7 @@ impl Cell {
     /// submitter, already checked, and `filled` from the cell.
     fn record(
         &mut self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         shape: &Shape,
         supplied: &Map<String, serde_json::Value>,
@@ -564,7 +574,7 @@ impl Cell {
     #[allow(clippy::too_many_arguments)]
     fn given(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         shape: &Shape,
         fields: &BTreeMap<String, serde_json::Value>,
@@ -642,7 +652,7 @@ impl Cell {
     /// on the submission takes these the same way.
     pub fn submission_outputs(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         id: &str,
     ) -> Result<BTreeMap<String, serde_json::Value>> {
@@ -658,7 +668,7 @@ impl Cell {
     /// [`Cell::submission_outputs`] of `gram`.
     fn outputs_of_submission(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         gram: &Gram,
     ) -> Result<BTreeMap<String, serde_json::Value>> {
@@ -786,7 +796,7 @@ impl Cell {
     /// decision did. Refused for what is no decision.
     pub fn afschrift(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         id: &str,
     ) -> Result<Afschrift> {
@@ -813,7 +823,7 @@ impl Cell {
     /// decision anew needs the decision it contested.
     fn nested_value(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         gram: &Gram,
     ) -> Result<serde_json::Value> {
@@ -996,7 +1006,7 @@ impl Cell {
     #[allow(clippy::too_many_arguments)]
     pub fn decide(
         &mut self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         law_id: &str,
         article: &str,
@@ -1036,7 +1046,7 @@ impl Cell {
     #[allow(clippy::too_many_arguments)]
     pub fn decide_after(
         &mut self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         law_id: &str,
         article: &str,
@@ -1081,7 +1091,7 @@ impl Cell {
     #[allow(clippy::too_many_arguments)]
     pub fn decide_ex_officio(
         &mut self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         law_id: &str,
         article: &str,
@@ -1114,7 +1124,7 @@ impl Cell {
     #[allow(clippy::too_many_arguments)]
     fn decide_on(
         &mut self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         law_id: &str,
         article: &str,
@@ -1174,12 +1184,19 @@ impl Cell {
         let others = known_on(sphere, on);
         // Only a decision that may take one in the place of the contested
         // one is taken for another authority.
-        let answerers = Answerers::new(&reader, &others).deciding_for(
-            applied
-                .as_ref()
-                .filter(|_| !replaces.is_empty())
-                .and_then(|a| decides_for(a, sphere)),
-        );
+        let ex_officio = format!("{law_id}#{article}");
+        let answerers = Answerers::new(&reader, &others)
+            .deciding_for(
+                applied
+                    .as_ref()
+                    .filter(|_| !replaces.is_empty())
+                    .and_then(|a| decides_for(a, sphere)),
+            )
+            .taking_on(Some(
+                applied
+                    .as_ref()
+                    .map_or(ex_officio.as_str(), |a| a.basis.as_str()),
+            ));
         if let Some(name) = supplied
             .keys()
             .find(|name| is_finding(&shape, name, &self.authority))
@@ -1214,11 +1231,16 @@ impl Cell {
             if let Some(term) = shape.finding(name, &self.authority) {
                 let field = finding_field(term);
                 if !shape::fits(&field, value) {
-                    return Err(refused(format!(
-                        "'{name}' is {value}, which does not fit a {:?} ({})",
-                        field.type_,
-                        field.first_declared_by()
-                    )));
+                    return Err(geweigerd(
+                        Weigeringsoort::PastNiet,
+                        name,
+                        field.first_declared_by(),
+                        format!(
+                            "'{name}' is {value}, which does not fit a {:?} ({})",
+                            field.type_,
+                            field.first_declared_by()
+                        ),
+                    ));
                 }
             }
         }
@@ -1234,12 +1256,17 @@ impl Cell {
                 && !t.has_default
                 && !findings.contains_key(&t.id)
         }) {
-            return Err(refused(format!(
-                "the decision of {} asks '{}' of the deciding authority ({})",
-                shape.basis(),
-                term.id,
-                term.declared_by()
-            )));
+            return Err(geweigerd(
+                Weigeringsoort::BevindingOntbreekt,
+                &term.id,
+                &shape.basis(),
+                format!(
+                    "the decision of {} asks '{}' of the deciding authority ({})",
+                    shape.basis(),
+                    term.id,
+                    term.declared_by()
+                ),
+            ));
         }
         check_decision_supplied(&shape, supplied)?;
         let inputs = asked(&shape, applied.as_ref(), &decisions, supplied, on)?;
@@ -1333,7 +1360,7 @@ impl Cell {
     /// gives that run on its own.
     pub fn explain(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         id: &str,
     ) -> Result<ArticleResult> {
@@ -1351,7 +1378,7 @@ impl Cell {
     /// decision did not ask the cell for `answer`.
     pub fn explain_answer(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         id: &str,
         answer: &str,
@@ -1370,6 +1397,47 @@ impl Cell {
             )));
         }
         Ok(explained)
+    }
+
+    /// The parameters the answer `name` of the cell's catalogue takes on
+    /// `on`, as its reduction declares them. `None` when the catalogue does
+    /// not name it, or its reduction is not in force on `on`.
+    ///
+    /// # Errors
+    ///
+    /// When the reduction is not loaded or has no output `name`.
+    pub fn answer_parameters(
+        &self,
+        service: &LawExecutionService,
+        name: &str,
+        on: NaiveDate,
+    ) -> Result<Option<Vec<AnswerParameter>>> {
+        self.reader(Vec::new(), None).takes(service, name, on)
+    }
+
+    /// The answer `name` of the cell's catalogue with `parameters`, as the
+    /// cell knows things on `on`, asked directly rather than through a
+    /// binding: what the cell tells a party about itself, such as a citizen
+    /// asking which data the executor holds about them. Nothing is recorded.
+    /// `None` when the cell is silent ([`crate::reading::Reader::give`]).
+    ///
+    /// A cell asks no other cell inside a reduction (RFC-048 §4), so this
+    /// takes no sphere. Unlike [`Cell::consult`], which refuses a reduction
+    /// as its source because a decision may take one only through a binding
+    /// (RFC-056), this gives an answer and decides nothing.
+    ///
+    /// # Errors
+    ///
+    /// A parameter the reduction does not take, one it needs that is left
+    /// out, and whatever the engine refuses.
+    pub fn give_answer(
+        &self,
+        service: &LawExecutionService,
+        name: &str,
+        parameters: &BTreeMap<String, Value>,
+        on: NaiveDate,
+    ) -> Result<Option<GivenAnswer>> {
+        self.known_on(on).give(service, name, parameters, on)
     }
 
     /// What the output `source` (`<regulation>#<article>#<output>`) comes to
@@ -1529,15 +1597,41 @@ impl Cell {
     /// decision fails here.
     pub fn findings(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         id: &str,
     ) -> Result<Vec<String>> {
         let gram = self.decision_gram(service, id)?.clone();
         let replayed = self.replay(service, sphere, id, None)?;
+        Ok(self.findings_in(&gram, &replayed))
+    }
+
+    /// [`Cell::explain`] and [`Cell::findings`] from one replay: the
+    /// decision taken again once, with tracing, where the two apart take it
+    /// twice.
+    ///
+    /// # Errors
+    ///
+    /// As [`Cell::explain`]: refused when `id` is no decision of this
+    /// chronicle, and a setup error when taken again it does not come out as
+    /// recorded.
+    pub fn explain_with_findings(
+        &self,
+        service: &LawExecutionService,
+        sphere: &[&Cell],
+        id: &str,
+    ) -> Result<(ArticleResult, Vec<String>)> {
+        let gram = self.decision_gram(service, id)?.clone();
+        let replayed = self.replay(service, sphere, id, None)?;
+        let findings = self.findings_in(&gram, &replayed);
+        Ok((replayed.result, findings))
+    }
+
+    /// [`Cell::findings`] of the decision `gram`, from its replay.
+    fn findings_in(&self, gram: &Gram, replayed: &Replayed) -> Vec<String> {
         let shape = &replayed.shape;
         let report = &replayed.result.open_terms;
-        Ok(candidates(shape, &gram)
+        candidates(shape, gram)
             .keys()
             .filter(|name| {
                 // A finding on the open term of a policy that fills a term
@@ -1563,7 +1657,7 @@ impl Cell {
                 read || !filled_without
             })
             .cloned()
-            .collect())
+            .collect()
     }
 
     /// Take the decision `id` again, with tracing, as [`Cell::decide`] took
@@ -1596,7 +1690,7 @@ impl Cell {
     /// chronicle and the law in force on a day) can.
     fn replay(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         id: &str,
         explain: Option<&str>,
@@ -1688,6 +1782,7 @@ impl Cell {
                     .filter(|_| !replaces.is_empty())
                     .and_then(|s| decides_for(s, sphere)),
             )
+            .taking_on(Some(&submission.basis))
             .call(findings);
         let result =
             service.evaluate_law_with_trace_in(law_id, &outputs, parameters, call, &date)?;
@@ -1754,7 +1849,7 @@ impl Cell {
     /// the engine gets, refreshed on `on` ([`refresh`]).
     fn decision_values(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         shape: &DecisionShape,
         applied: &Gram,
@@ -1845,7 +1940,7 @@ impl Cell {
     /// The engine gives no `taken_on` in a value of `source.article`.
     fn decision_value(
         &self,
-        service: &mut LawExecutionService,
+        service: &LawExecutionService,
         sphere: &[&Cell],
         gram: &Gram,
     ) -> Result<serde_json::Value> {
@@ -1967,6 +2062,11 @@ impl Cell {
             // the stages read the policy in force on `on`, as for `decide`.
             let value = match input.source {
                 Source::Cell => Some(serde_json::Value::String(on.to_string())),
+                // A date an earlier stage gives (`Source::Stage`) is that
+                // stage's to give anew, as for `decide`: seeded with the old
+                // value, a later stage would run on it when the earlier one
+                // gives none this time, where the decision is not taken.
+                Source::Stage => None,
                 _ => given_fields
                     .get(name)
                     .or_else(|| given_findings.get(name))
@@ -1988,12 +2088,14 @@ impl Cell {
                 .entry(name.clone())
                 .or_insert_with(|| finding.clone());
         }
+        // The new decision is taken on the submission the deciding one is.
+        let answerers = answerers.clone().taking_on(Some(&submission.basis));
         let outputs = run_stages(
             service,
             &shape,
             parameters,
             engine_values(given_findings)?,
-            answerers,
+            &answerers,
             on,
             &mut stage_fields,
             law_versions,
@@ -2161,10 +2263,14 @@ fn decisions_on<'g>(grams: &'g [Gram], id: &str) -> Vec<&'g Gram> {
 
 /// Who answers the engine in a decision of a cell (RFC-048 §4): the cell itself,
 /// and the other cells of the sphere, each as it knew things on the day.
+#[derive(Clone)]
 struct Answerers<'r> {
     own: &'r dyn OpenTermAnswerer,
     sphere: Vec<&'r dyn OpenTermAnswerer>,
     decides_for: Option<&'r Authority>,
+    /// The article of the submission the decision is taken on, for a hook
+    /// that reads the decision it fires on, as Awb 3:45 does.
+    taken_on: Option<String>,
 }
 
 impl<'r> Answerers<'r> {
@@ -2173,6 +2279,17 @@ impl<'r> Answerers<'r> {
             own,
             sphere: others.iter().map(|r| r as &dyn OpenTermAnswerer).collect(),
             decides_for: None,
+            taken_on: None,
+        }
+    }
+
+    /// These answerers, for a decision taken on a submission under
+    /// `taken_on` (`<law>#<article>`); an ex officio decision is taken on
+    /// its own article.
+    fn taking_on(self, taken_on: Option<&str>) -> Self {
+        Self {
+            taken_on: taken_on.map(str::to_string),
+            ..self
         }
     }
 
@@ -2188,7 +2305,7 @@ impl<'r> Answerers<'r> {
     /// A call of the engine with `findings` and these answerers.
     fn call(&self, findings: BTreeMap<String, Value>) -> Call<'r> {
         Call {
-            taken_on: None,
+            taken_on: self.taken_on.clone(),
             findings,
             answerer: Some(self.own),
             decides_for: self.decides_for,
@@ -2357,12 +2474,17 @@ fn asked(
                 Some(value) => Some(value.clone()),
                 None => match applied {
                     Some(applied) if applied.missing.contains(name) => {
-                        return Err(refused(format!(
-                            "the application '{}' lacks '{name}', which the decision of {} \
-                             needs (Awb 4:5)",
-                            applied.id,
-                            shape.basis()
-                        )));
+                        return Err(geweigerd(
+                            Weigeringsoort::OntbreektInAanvraag,
+                            name,
+                            &shape.basis(),
+                            format!(
+                                "the application '{}' lacks '{name}', which the decision of {} \
+                                 needs",
+                                applied.id,
+                                shape.basis()
+                            ),
+                        ));
                     }
                     // The moment is no field: the day the cell recorded it.
                     Some(applied) => applied
@@ -2375,14 +2497,21 @@ fn asked(
                 Some(value) => Some(value.clone()),
                 None if input.field.nullable => Some(serde_json::Value::Null),
                 None => {
-                    return Err(refused(format!(
-                        "the decision of {} asks '{name}' of the deciding authority ({})",
-                        shape.basis(),
-                        input.field.first_declared_by()
-                    )));
+                    return Err(geweigerd(
+                        Weigeringsoort::BevindingOntbreekt,
+                        name,
+                        &shape.basis(),
+                        format!(
+                            "the decision of {} asks '{name}' of the deciding authority ({})",
+                            shape.basis(),
+                            input.field.first_declared_by()
+                        ),
+                    ));
                 }
             },
             Source::Cell => Some(serde_json::Value::String(on.to_string())),
+            // An earlier stage gives it ([`run_stages`]).
+            Source::Stage => None,
         };
         if let Some(value) = value {
             fields.insert(name.clone(), value);
@@ -2407,7 +2536,18 @@ fn run_stages(
 ) -> Result<BTreeMap<String, serde_json::Value>> {
     let date = on.to_string();
     let mut outputs = BTreeMap::new();
+    let mut parameters = parameters;
     for stage in &shape.stages {
+        // A date this stage requires that an earlier stage gave, such as the
+        // day of announcement (Awb 3:41): the stage runs with that value,
+        // and the record keeps it among its fields.
+        for input in shape.inputs.iter().filter(|i| i.source == Source::Stage) {
+            let name = &input.field.name;
+            if let Some(value) = outputs.get(name) {
+                parameters.insert(name.clone(), stored::from_stored(value)?);
+                fields.insert(name.clone(), value.clone());
+            }
+        }
         // Every stage computes the decision's outputs, so a hook at a later
         // stage can read them; they are the same at each.
         let call = answerers.call(findings.clone());
@@ -2655,6 +2795,7 @@ fn check_decision_supplied(
             Source::Supplied => None,
             Source::Application => Some("the application".to_string()),
             Source::Cell => Some("the cell: it is the day of the decision".to_string()),
+            Source::Stage => Some("an earlier stage of the decision".to_string()),
         };
         if let Some(from) = from {
             return Err(refused(format!(
@@ -2671,11 +2812,16 @@ fn check_decision_supplied(
         }
         refuse_decimal_key(name, value)?;
         if !shape::fits(&input.field, value) {
-            return Err(refused(format!(
-                "'{name}' is {value}, which does not fit a {:?} ({})",
-                input.field.type_,
-                input.field.first_declared_by()
-            )));
+            return Err(geweigerd(
+                Weigeringsoort::PastNiet,
+                name,
+                input.field.first_declared_by(),
+                format!(
+                    "'{name}' is {value}, which does not fit a {:?} ({})",
+                    input.field.type_,
+                    input.field.first_declared_by()
+                ),
+            ));
         }
     }
     Ok(())
@@ -2751,12 +2897,17 @@ fn whole(
             .ok_or_else(|| refused(format!("the {what} holds no '{name}'")))?;
         refuse_decimal_key(name, value)?;
         if !shape::fits(field, value) {
-            return Err(refused(format!(
-                "'{name}' is {value}, which does not fit a {}{:?} ({})",
-                if field.nullable { "" } else { "non-nullable " },
-                field.type_,
-                field.first_declared_by()
-            )));
+            return Err(geweigerd(
+                Weigeringsoort::PastNiet,
+                name,
+                field.first_declared_by(),
+                format!(
+                    "'{name}' is {value}, which does not fit a {}{:?} ({})",
+                    if field.nullable { "" } else { "non-nullable " },
+                    field.type_,
+                    field.first_declared_by()
+                ),
+            ));
         }
     }
     let mut values = Values::new();
@@ -2798,19 +2949,32 @@ fn check_supplied(
             )));
         }
         let field = shape.field(name).ok_or_else(|| {
-            refused(format!(
-                "the law does not ask '{name}' in the {} of {submission}",
-                shape.kind
-            ))
+            crate::Error::Geweigerd(crate::Weigering {
+                indiening: Some(shape.kind.to_string()),
+                ..crate::Weigering::new(
+                    Weigeringsoort::NietGevraagd,
+                    name,
+                    &submission,
+                    format!(
+                        "the law does not ask '{name}' in the {} of {submission}",
+                        shape.kind
+                    ),
+                )
+            })
         })?;
         refuse_decimal_key(name, value)?;
         if !shape::fits(field, value) {
-            return Err(refused(format!(
-                "'{name}' is {value}, which does not fit a {}{:?} ({})",
-                if field.nullable { "" } else { "non-nullable " },
-                field.type_,
-                field.first_declared_by()
-            )));
+            return Err(geweigerd(
+                Weigeringsoort::PastNiet,
+                name,
+                field.first_declared_by(),
+                format!(
+                    "'{name}' is {value}, which does not fit a {}{:?} ({})",
+                    if field.nullable { "" } else { "non-nullable " },
+                    field.type_,
+                    field.first_declared_by()
+                ),
+            ));
         }
     }
     Ok(())

@@ -919,6 +919,7 @@ fn besluit_vorm(
                     Source::Application => "aanvraag",
                     Source::Supplied => "bestuursorgaan",
                     Source::Cell => "cel",
+                    Source::Stage => "fase",
                 },
             })
         })
@@ -1617,12 +1618,12 @@ pub fn indienen(
 ) -> Result<Gram> {
     let cel = corpus.indiening(artikel)?.cel.clone();
     let (law, article) = basis(artikel)?;
-    let mut service = corpus.service()?;
+    let service = corpus.service()?;
     let houder = op.map(|op| cellen.houder(op)).transpose()?;
     let afschrift = match (op, houder) {
         (Some(op), Some(houder)) if houder != cel => {
             let (cell, sfeer) = cellen.voor(houder)?;
-            Some(cell.afschrift(&mut service, &sfeer, op)?)
+            Some(cell.afschrift(&service, &sfeer, op)?)
         }
         _ => None,
     };
@@ -1632,7 +1633,7 @@ pub fn indienen(
         (None, None) => None,
     };
     let (cell, sfeer) = cellen.splits_voor(&cel)?;
-    cell.record_submission(&mut service, &sfeer, law, article, reference, velden, on)
+    cell.record_submission(&service, &sfeer, law, article, reference, velden, on)
 }
 
 /// What the sources give for fields of the application before it is
@@ -1885,7 +1886,7 @@ pub fn waarom(corpus: &Corpus, cellen: &Cellen, id: &str) -> Result<Waarom> {
 /// chronolexogram holds what was submitted; the cell computes these when
 /// asked, in the law in force on the day it was recorded.
 pub fn wat_volgt(corpus: &Corpus, cellen: &Cellen, id: &str) -> Result<Value> {
-    let mut service = corpus.service()?;
+    let service = corpus.service()?;
     let houder = std::iter::once(&cellen.eigen)
         .chain(&cellen.andere)
         .find(|c| c.grams().iter().any(|g| g.id == id))
@@ -1893,10 +1894,10 @@ pub fn wat_volgt(corpus: &Corpus, cellen: &Cellen, id: &str) -> Result<Value> {
     let uitvoer = if houder.recording_actor() == cellen.eigen.recording_actor() {
         cellen
             .eigen
-            .submission_outputs(&mut service, &cellen.sfeer(), id)?
+            .submission_outputs(&service, &cellen.sfeer(), id)?
     } else {
         let (cell, sfeer) = cellen.op(houder.recording_actor())?;
-        cell.submission_outputs(&mut service, &sfeer, id)?
+        cell.submission_outputs(&service, &sfeer, id)?
     };
     Ok(json!(uitvoer))
 }
@@ -1904,8 +1905,8 @@ pub fn wat_volgt(corpus: &Corpus, cellen: &Cellen, id: &str) -> Result<Value> {
 /// [`waarom`] for the decision `id` of `cell`, with the other cells of
 /// `sfeer`: the case's cell, or another cell of the case such as the court.
 fn waarom_in(corpus: &Corpus, cell: &Cell, sfeer: &[&Cell], id: &str) -> Result<Waarom> {
-    let mut service = corpus.service()?;
-    let result = cell.explain(&mut service, sfeer, id)?;
+    let service = corpus.service()?;
+    let result = cell.explain(&service, sfeer, id)?;
     let mut antwoorden = Vec::new();
     if let Some(root) = &result.trace {
         let gevraagd = beantwoord(root);
@@ -1933,7 +1934,7 @@ fn waarom_in(corpus: &Corpus, cell: &Cell, sfeer: &[&Cell], id: &str) -> Result<
         keten: keten(&result, cell.recording_actor())?,
         ingevuld: result.open_terms,
         antwoorden,
-        bevindingen: cell.findings(&mut service, sfeer, id)?,
+        bevindingen: cell.findings(&service, sfeer, id)?,
     })
 }
 
@@ -2497,7 +2498,7 @@ fn eerste_waarden(node: &PathNode, namen: &[String], uit: &mut Map<String, Value
 /// school from the regeling), the answers the cell gave within it (such
 /// as where the school is established), and its own trace.
 pub fn hoe_beantwoord(corpus: &Corpus, cell: &Cellen, id: &str, antwoord: &str) -> Result<Value> {
-    let mut service = corpus.service()?;
+    let service = corpus.service()?;
     let mut uit = Vec::new();
     // Per nested answer, how many times the explanations before this one
     // asked it. `keer` indexes the cell's explanations of that answer, which
@@ -2505,7 +2506,7 @@ pub fn hoe_beantwoord(corpus: &Corpus, cell: &Cellen, id: &str, antwoord: &str) 
     // inside the reductions for `antwoord`, as the answers on where the
     // school is established are now.
     let mut eerder: BTreeMap<String, usize> = Default::default();
-    for result in cell.explain_answer(&mut service, &cell.sfeer(), id, antwoord)? {
+    for result in cell.explain_answer(&service, &cell.sfeer(), id, antwoord)? {
         let mut uitvoer = Map::new();
         let mut gelezen = Vec::new();
         if let Some(root) = &result.trace {
@@ -2752,7 +2753,7 @@ pub fn ambtshalve(
         .cel
         .clone();
     let (law, article) = basis(artikel)?;
-    let mut service = corpus.service()?;
+    let service = corpus.service()?;
     let mut gegeven = gegeven.clone();
     if let Some(over) = over {
         for parameter in herroept(&service, law, article, on) {
@@ -2764,14 +2765,7 @@ pub fn ambtshalve(
     let (cell, sfeer) = cellen.splits_voor(&cel)?;
     Ok(cell
         .decide_ex_officio(
-            &mut service,
-            &sfeer,
-            law,
-            article,
-            over,
-            &supplied,
-            &findings,
-            on,
+            &service, &sfeer, law, article, over, &supplied, &findings, on,
         )?
         .remove(0))
 }
@@ -2854,7 +2848,7 @@ pub fn voor_beslissen(
     let leest_opnieuw = match verwezen {
         Some(v) => {
             let (cell, sfeer) = proef.voor(&cel)?;
-            let result = cell.explain(&mut corpus.service()?, &sfeer, &toets.id)?;
+            let result = cell.explain(&corpus.service()?, &sfeer, &toets.id)?;
             let gezocht = basis(&v.basis)?;
             result.trace.as_ref().is_some_and(|t| roept(t, gezocht))
         }
@@ -2990,10 +2984,10 @@ fn opnieuw_te_vinden(
     bestreden: &Gram,
 ) -> Result<Vec<Value>> {
     let (law_id, article) = basis(&bestreden.basis)?;
-    let mut service = corpus.service()?;
+    let service = corpus.service()?;
     let shape = decision::derive(&service, law_id, article, bestreden.recorded_on)?;
     let mut bevindingen = Vec::new();
-    for naam in cell.findings(&mut service, sfeer, &bestreden.id)? {
+    for naam in cell.findings(&service, sfeer, &bestreden.id)? {
         let Some(term) = shape.finding(&naam, cell.authority()) else {
             continue;
         };
@@ -3159,7 +3153,7 @@ fn geweigerd_om(e: &Error, stil: &[(String, String, bool)]) -> String {
 /// which it has not given yet.
 fn toont(e: &Error, stil: &[(String, String, bool)], bevindingen: &Map<String, Value>) -> bool {
     match e {
-        Error::Refused(_) => true,
+        Error::Refused(_) | Error::Geweigerd(_) => true,
         e => zonder_oordeel(e).is_some_and(|(term, _)| {
             stil.iter().any(|(t, _, _)| *t == term) && !bevindingen.contains_key(&term)
         }),
@@ -3493,11 +3487,11 @@ pub fn toezenden(
     besluit: &str,
     on: NaiveDate,
 ) -> Result<Gram> {
-    let mut service = corpus.service()?;
+    let service = corpus.service()?;
     let afschrift = {
         let houder = cellen.houder(besluit)?.to_string();
         let (cell, sfeer) = cellen.voor(&houder)?;
-        cell.afschrift(&mut service, &sfeer, besluit)?
+        cell.afschrift(&service, &sfeer, besluit)?
     };
     let about = afschrift.about.clone().ok_or_else(|| {
         Error::Refused(format!(
@@ -3986,7 +3980,7 @@ mod tests {
             day("2026-11-01"),
         )
         .unwrap_err();
-        assert!(matches!(e, Error::Refused(_)), "{e}");
+        assert!(e.refusal().is_some(), "{e}");
 
         // The objection with its grounds is admissible; at the
         // heroverweging the head can find anew what it found the first time.

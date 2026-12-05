@@ -30,12 +30,12 @@ fn the_answer_fills_the_term_over_the_authoritys_finding_to_grant() {
     );
     // The policy did not read the college's own judgement, so the decision
     // holds no finding on the walking limitation.
-    let found = cell.findings(&mut service(), &[&ggd()], &gram.id).unwrap();
+    let found = cell.findings(&service(), &[&ggd()], &gram.id).unwrap();
     assert!(!found.contains(&WALKING.to_string()), "{found:?}");
     assert!(!found.contains(&WALKING_C.to_string()), "{found:?}");
     // Asked why: in the trace, art. 7 asks the GGD's cell for the answer,
     // which its reduction gave from its advice.
-    let result = cell.explain(&mut service(), &[&ggd()], &gram.id).unwrap();
+    let result = cell.explain(&service(), &[&ggd()], &gram.id).unwrap();
     let root = result.trace.as_ref().unwrap();
     fn find<'a>(
         node: &'a regelrecht_engine::PathNode,
@@ -89,7 +89,7 @@ fn without_the_answer_the_policy_takes_the_authoritys_finding() {
             article: "6".to_string(),
         }
     );
-    let found = cell.findings(&mut service(), &[&ggd()], &gram.id).unwrap();
+    let found = cell.findings(&service(), &[&ggd()], &gram.id).unwrap();
     assert!(found.contains(&WALKING_C.to_string()), "{found:?}");
 }
 
@@ -221,7 +221,7 @@ fn a_cell_the_binding_does_not_name_is_not_asked_even_with_the_answer() {
     findings.insert(EXAMINED_C.into(), json!(true));
     let gram = cell
         .decide(
-            &mut service(),
+            &service(),
             &[],
             LAW,
             ARTICLE,
@@ -231,7 +231,7 @@ fn a_cell_the_binding_does_not_name_is_not_asked_even_with_the_answer() {
             day("2026-10-20"),
         )
         .unwrap();
-    let result = cell.explain(&mut service(), &[], &gram[0].id).unwrap();
+    let result = cell.explain(&service(), &[], &gram[0].id).unwrap();
     let walking = result
         .open_terms
         .iter()

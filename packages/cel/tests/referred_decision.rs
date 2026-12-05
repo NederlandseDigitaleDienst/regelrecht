@@ -305,8 +305,7 @@ fn service() -> LawExecutionService {
 /// What the article of the submission `gram` gives on it, with the hooks on
 /// it: not in its chronolexogram, but computed again by the cell.
 fn given(cell: &Cell, gram: &Gram) -> std::collections::BTreeMap<String, Value> {
-    cell.submission_outputs(&mut service(), &[], &gram.id)
-        .unwrap()
+    cell.submission_outputs(&service(), &[], &gram.id).unwrap()
 }
 
 /// A cell that gives the answer `al_verleend` from the reduction, as its
@@ -322,7 +321,7 @@ fn cell() -> (Cell, tempfile::TempDir) {
     (cell, dir)
 }
 
-fn apply(cell: &mut Cell, service: &mut LawExecutionService, dagen: i64, on: &str) -> Gram {
+fn apply(cell: &mut Cell, service: &LawExecutionService, dagen: i64, on: &str) -> Gram {
     cell.record_submission(
         service,
         &[],
@@ -337,7 +336,7 @@ fn apply(cell: &mut Cell, service: &mut LawExecutionService, dagen: i64, on: &st
 
 fn decide(
     cell: &mut Cell,
-    service: &mut LawExecutionService,
+    service: &LawExecutionService,
     law: &str,
     submission: &str,
     on: &str,
@@ -356,7 +355,7 @@ fn decide(
 
 fn object_to(
     cell: &mut Cell,
-    service: &mut LawExecutionService,
+    service: &LawExecutionService,
     contested: &str,
     supplied: Value,
     on: &str,
@@ -379,7 +378,7 @@ struct Granted {
     refused: Gram,
 }
 
-fn grant_then_refuse(cell: &mut Cell, service: &mut LawExecutionService) -> Granted {
+fn grant_then_refuse(cell: &mut Cell, service: &LawExecutionService) -> Granted {
     let first = apply(cell, service, 2, "2026-03-02");
     let second = apply(cell, service, 3, "2026-03-02");
     let granted = decide(cell, service, VERLOF_LAW, &second.id, "2026-03-03")
@@ -398,13 +397,13 @@ fn grant_then_refuse(cell: &mut Cell, service: &mut LawExecutionService) -> Gran
 /// submission it is taken on, so the cell does not take it ex officio.
 #[test]
 fn a_decision_that_may_replace_another_is_not_taken_ex_officio() {
-    let mut service = service();
+    let service = service();
     let (mut cell, _dir) = cell();
-    let Granted { granted, .. } = grant_then_refuse(&mut cell, &mut service);
+    let Granted { granted, .. } = grant_then_refuse(&mut cell, &service);
     let before = cell.grams().len();
     let err = cell
         .decide_ex_officio(
-            &mut service,
+            &service,
             &[],
             BEZWAAR_LAW,
             "1",
@@ -424,17 +423,10 @@ fn a_decision_that_may_replace_another_is_not_taken_ex_officio() {
 
 #[test]
 fn the_decision_field_comes_from_refers_to_and_is_kept_as_its_id() {
-    let mut service = service();
+    let service = service();
     let (mut cell, _dir) = cell();
-    let Granted { granted, .. } = grant_then_refuse(&mut cell, &mut service);
-    let bezwaar = object_to(
-        &mut cell,
-        &mut service,
-        &granted.id,
-        json!({}),
-        "2026-03-10",
-    )
-    .unwrap();
+    let Granted { granted, .. } = grant_then_refuse(&mut cell, &service);
+    let bezwaar = object_to(&mut cell, &service, &granted.id, json!({}), "2026-03-10").unwrap();
     assert_eq!(bezwaar.kind, "BEZWAAR");
     assert_eq!(bezwaar.refers_to.as_deref(), Some(granted.id.as_str()));
     assert_eq!(bezwaar.fields["bestreden_besluit"], json!(granted.id));
@@ -454,15 +446,14 @@ fn the_decision_field_comes_from_refers_to_and_is_kept_as_its_id() {
 
 #[test]
 fn what_comes_from_the_decision_the_submitter_does_not_supply() {
-    let mut service = service();
+    let service = service();
     let (mut cell, _dir) = cell();
-    let Granted { granted, .. } = grant_then_refuse(&mut cell, &mut service);
+    let Granted { granted, .. } = grant_then_refuse(&mut cell, &service);
     for supplied in [
         json!({"bestreden_besluit": granted.id}),
         json!({"termijn_einde": "2026-12-31"}),
     ] {
-        let e =
-            object_to(&mut cell, &mut service, &granted.id, supplied, "2026-03-10").unwrap_err();
+        let e = object_to(&mut cell, &service, &granted.id, supplied, "2026-03-10").unwrap_err();
         assert!(
             matches!(&e, Error::Refused(m) if m.contains("comes from the decision it refers to")),
             "{e}"
@@ -471,7 +462,7 @@ fn what_comes_from_the_decision_the_submitter_does_not_supply() {
     // Also without a reference, the decision field is not the submitter's.
     let e = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             BEZWAAR_LAW,
             "1",
@@ -487,7 +478,7 @@ fn what_comes_from_the_decision_the_submitter_does_not_supply() {
     // Without one, the field is missing.
     let unreferred = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             BEZWAAR_LAW,
             "1",
@@ -502,12 +493,12 @@ fn what_comes_from_the_decision_the_submitter_does_not_supply() {
 
 #[test]
 fn a_submission_refers_only_to_a_decision_in_the_chronicle() {
-    let mut service = service();
+    let service = service();
     let (mut cell, _dir) = cell();
-    let application = apply(&mut cell, &mut service, 2, "2026-03-02");
+    let application = apply(&mut cell, &service, 2, "2026-03-02");
     let e = object_to(
         &mut cell,
-        &mut service,
+        &service,
         &application.id,
         json!({}),
         "2026-03-10",
@@ -517,7 +508,7 @@ fn a_submission_refers_only_to_a_decision_in_the_chronicle() {
         matches!(&e, Error::Refused(m) if m.contains("not a decision")),
         "{e}"
     );
-    let e = object_to(&mut cell, &mut service, "elders", json!({}), "2026-03-10").unwrap_err();
+    let e = object_to(&mut cell, &service, "elders", json!({}), "2026-03-10").unwrap_err();
     assert!(
         matches!(&e, Error::Refused(m) if m.contains("no chronolexogram 'elders'")),
         "{e}"
@@ -525,36 +516,16 @@ fn a_submission_refers_only_to_a_decision_in_the_chronicle() {
     // A decision is fine, also one that is not on an application.
     let granted = decide(
         &mut cell,
-        &mut service,
+        &service,
         VERLOF_LAW,
         &application.id,
         "2026-03-03",
     )
     .unwrap()
     .remove(0);
-    let bezwaar = object_to(
-        &mut cell,
-        &mut service,
-        &granted.id,
-        json!({}),
-        "2026-03-10",
-    )
-    .unwrap();
-    let decided = decide(
-        &mut cell,
-        &mut service,
-        BEZWAAR_LAW,
-        &bezwaar.id,
-        "2026-03-11",
-    )
-    .unwrap();
-    let again = object_to(
-        &mut cell,
-        &mut service,
-        &decided[0].id,
-        json!({}),
-        "2026-03-12",
-    );
+    let bezwaar = object_to(&mut cell, &service, &granted.id, json!({}), "2026-03-10").unwrap();
+    let decided = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap();
+    let again = object_to(&mut cell, &service, &decided[0].id, json!({}), "2026-03-12");
     assert!(again.is_ok(), "{again:?}");
 }
 
@@ -570,17 +541,10 @@ fn a_submission_holds_at_most_one_decision() {
             "          - {name: ander_besluit, type: decision}\n          - {name: nieuwe_gegevens, type: object, nullable: true}",
         );
     assert_ne!(two, HEROVERWEGING);
-    let mut service = service_with(&two);
+    let service = service_with(&two);
     let (mut cell, _dir) = cell();
-    let Granted { granted, .. } = grant_then_refuse(&mut cell, &mut service);
-    let e = object_to(
-        &mut cell,
-        &mut service,
-        &granted.id,
-        json!({}),
-        "2026-03-10",
-    )
-    .unwrap_err();
+    let Granted { granted, .. } = grant_then_refuse(&mut cell, &service);
+    let e = object_to(&mut cell, &service, &granted.id, json!({}), "2026-03-10").unwrap_err();
     assert!(
         matches!(&e, Error::Setup(m) if m.contains("holds 2 decisions")),
         "{e}"
@@ -593,34 +557,20 @@ fn a_submission_holds_at_most_one_decision() {
 /// itself.
 #[test]
 fn without_cause_one_decision_and_the_contested_one_does_not_count_itself() {
-    let mut service = service();
+    let service = service();
     let (mut cell, _dir) = cell();
-    let application = apply(&mut cell, &mut service, 2, "2026-03-02");
+    let application = apply(&mut cell, &service, 2, "2026-03-02");
     let granted = decide(
         &mut cell,
-        &mut service,
+        &service,
         VERLOF_LAW,
         &application.id,
         "2026-03-03",
     )
     .unwrap()
     .remove(0);
-    let bezwaar = object_to(
-        &mut cell,
-        &mut service,
-        &granted.id,
-        json!({}),
-        "2026-03-10",
-    )
-    .unwrap();
-    let decided = decide(
-        &mut cell,
-        &mut service,
-        BEZWAAR_LAW,
-        &bezwaar.id,
-        "2026-03-11",
-    )
-    .unwrap();
+    let bezwaar = object_to(&mut cell, &service, &granted.id, json!({}), "2026-03-10").unwrap();
+    let decided = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap();
     assert_eq!(decided.len(), 1);
     let decision = &decided[0];
     assert_eq!(decision.refers_to.as_deref(), Some(bezwaar.id.as_str()));
@@ -652,12 +602,12 @@ fn a_decision_that_replaces_nothing_reads_the_decision_it_refers_to() {
         .0
         .to_string();
     assert!(!only_cause.contains("nieuw_besluit"));
-    let mut service = service_with(&only_cause);
+    let service = service_with(&only_cause);
     let (mut cell, _dir) = cell();
-    let application = apply(&mut cell, &mut service, 2, "2026-03-02");
+    let application = apply(&mut cell, &service, 2, "2026-03-02");
     let granted = decide(
         &mut cell,
-        &mut service,
+        &service,
         VERLOF_LAW,
         &application.id,
         "2026-03-03",
@@ -665,22 +615,8 @@ fn a_decision_that_replaces_nothing_reads_the_decision_it_refers_to() {
     .unwrap()
     .remove(0);
     assert_eq!(granted.outputs["verleend"], json!(true));
-    let bezwaar = object_to(
-        &mut cell,
-        &mut service,
-        &granted.id,
-        json!({}),
-        "2026-03-10",
-    )
-    .unwrap();
-    let decided = decide(
-        &mut cell,
-        &mut service,
-        BEZWAAR_LAW,
-        &bezwaar.id,
-        "2026-03-11",
-    )
-    .unwrap();
+    let bezwaar = object_to(&mut cell, &service, &granted.id, json!({}), "2026-03-10").unwrap();
+    let decided = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap();
     assert_eq!(decided.len(), 1);
     // Its article anew counts the grant, so it refuses: cause.
     assert_eq!(decided[0].outputs["aanleiding"], json!(true));
@@ -692,26 +628,19 @@ fn a_decision_that_replaces_nothing_reads_the_decision_it_refers_to() {
 /// with the stages run again so it has its own period.
 #[test]
 fn with_cause_the_cell_records_the_new_decision_with_its_own_period() {
-    let mut service = service();
+    let service = service();
     let (mut cell, _dir) = cell();
-    let Granted { granted, .. } = grant_then_refuse(&mut cell, &mut service);
+    let Granted { granted, .. } = grant_then_refuse(&mut cell, &service);
     let bezwaar = object_to(
         &mut cell,
-        &mut service,
+        &service,
         &granted.id,
         json!({"nieuwe_gegevens": {"dagen": 20}}),
         "2026-03-10",
     )
     .unwrap();
     let before = cell.grams().len();
-    let decided = decide(
-        &mut cell,
-        &mut service,
-        BEZWAAR_LAW,
-        &bezwaar.id,
-        "2026-03-11",
-    )
-    .unwrap();
+    let decided = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap();
     // One act is one record: the new decision is part of the decision on
     // the objection.
     assert_eq!(decided.len(), 1);
@@ -745,13 +674,13 @@ fn with_cause_the_cell_records_the_new_decision_with_its_own_period() {
 /// grants.
 #[test]
 fn the_answer_of_a_reduction_reaches_the_called_article_on_the_day_of_the_decision() {
-    let mut service = service();
+    let service = service();
     let (mut cell, _dir) = cell();
-    let Granted { granted, refused } = grant_then_refuse(&mut cell, &mut service);
+    let Granted { granted, refused } = grant_then_refuse(&mut cell, &service);
     // The grant is revoked on objection; in its place, a refusal.
     let against_grant = object_to(
         &mut cell,
-        &mut service,
+        &service,
         &granted.id,
         json!({"nieuwe_gegevens": {"dagen": 20}}),
         "2026-03-10",
@@ -759,7 +688,7 @@ fn the_answer_of_a_reduction_reaches_the_called_article_on_the_day_of_the_decisi
     .unwrap();
     let revoked = decide(
         &mut cell,
-        &mut service,
+        &service,
         BEZWAAR_LAW,
         &against_grant.id,
         "2026-03-11",
@@ -767,17 +696,11 @@ fn the_answer_of_a_reduction_reaches_the_called_article_on_the_day_of_the_decisi
     .unwrap();
     assert_eq!(revoked.len(), 1);
 
-    let against_refusal = object_to(
-        &mut cell,
-        &mut service,
-        &refused.id,
-        json!({}),
-        "2026-03-12",
-    )
-    .unwrap();
+    let against_refusal =
+        object_to(&mut cell, &service, &refused.id, json!({}), "2026-03-12").unwrap();
     let decided = decide(
         &mut cell,
-        &mut service,
+        &service,
         BEZWAAR_LAW,
         &against_refusal.id,
         "2026-03-13",
@@ -814,8 +737,8 @@ fn the_answer_of_a_reduction_reaches_the_called_article_on_the_day_of_the_decisi
     assert_eq!(rows[1]["bestreden_besluit"], json!(refused.id));
 
     // A later application counts the new grant.
-    let later = apply(&mut cell, &mut service, 1, "2026-03-20");
-    let refused_again = decide(&mut cell, &mut service, VERLOF_LAW, &later.id, "2026-03-20")
+    let later = apply(&mut cell, &service, 1, "2026-03-20");
+    let refused_again = decide(&mut cell, &service, VERLOF_LAW, &later.id, "2026-03-20")
         .unwrap()
         .remove(0);
     assert_eq!(refused_again.fields["al_verleend"], json!(true));
@@ -836,33 +759,19 @@ fn a_decision_value_its_article_does_not_give_is_refused_and_nothing_is_appended
     let mut service = service_with(&stale);
     service.load_law(&stricter).unwrap();
     let (mut cell, _dir) = cell();
-    let application = apply(&mut cell, &mut service, 2, "2026-03-02");
+    let application = apply(&mut cell, &service, 2, "2026-03-02");
     let granted = decide(
         &mut cell,
-        &mut service,
+        &service,
         VERLOF_LAW,
         &application.id,
         "2026-03-03",
     )
     .unwrap()
     .remove(0);
-    let bezwaar = object_to(
-        &mut cell,
-        &mut service,
-        &granted.id,
-        json!({}),
-        "2026-03-10",
-    )
-    .unwrap();
+    let bezwaar = object_to(&mut cell, &service, &granted.id, json!({}), "2026-03-10").unwrap();
     let before = cell.grams().len();
-    let e = decide(
-        &mut cell,
-        &mut service,
-        BEZWAAR_LAW,
-        &bezwaar.id,
-        "2026-03-11",
-    )
-    .unwrap_err();
+    let e = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap_err();
     assert!(
         matches!(&e, Error::Setup(m) if m.contains("taken again on these fields")),
         "{e}"
@@ -873,14 +782,7 @@ fn a_decision_value_its_article_does_not_give_is_refused_and_nothing_is_appended
     // With the call's own outcome, the new decision is the refusal.
     let mut fresh = service_with(HEROVERWEGING);
     fresh.load_law(&stricter).unwrap();
-    let decided = decide(
-        &mut cell,
-        &mut fresh,
-        BEZWAAR_LAW,
-        &bezwaar.id,
-        "2026-03-11",
-    )
-    .unwrap();
+    let decided = decide(&mut cell, &fresh, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap();
     assert_eq!(
         common::in_turn(&decided[0]).outputs["verleend"],
         json!(false)
@@ -931,16 +833,16 @@ fn heroverweging_with_findings() -> String {
 /// objection. One that no article asks is refused.
 #[test]
 fn the_decision_value_holds_the_findings_apart() {
-    let mut service = common::service_of(&[
+    let service = common::service_of(&[
         PROCEDURE,
         &verlof_with_finding(),
         &heroverweging_with_findings(),
     ]);
     let mut cell = bare_cell(ACTOR);
-    let applied = apply(&mut cell, &mut service, 2, "2026-03-02");
+    let applied = apply(&mut cell, &service, 2, "2026-03-02");
     let refused = cell
         .decide(
-            &mut service,
+            &service,
             &[],
             VERLOF_LAW,
             "1",
@@ -963,10 +865,10 @@ fn the_decision_value_holds_the_findings_apart() {
             "2026-03-13",
         ),
     ] {
-        let bezwaar = object_to(&mut cell, &mut service, &refused.id, json!({}), objected).unwrap();
+        let bezwaar = object_to(&mut cell, &service, &refused.id, json!({}), objected).unwrap();
         let decided = cell
             .decide(
-                &mut service,
+                &service,
                 &[],
                 BEZWAAR_LAW,
                 "1",
@@ -1001,18 +903,11 @@ fn the_decision_value_holds_the_findings_apart() {
     }
 
     // A finding no article asks is refused, and nothing is appended.
-    let bezwaar = object_to(
-        &mut cell,
-        &mut service,
-        &refused.id,
-        json!({}),
-        "2026-03-14",
-    )
-    .unwrap();
+    let bezwaar = object_to(&mut cell, &service, &refused.id, json!({}), "2026-03-14").unwrap();
     let before = cell.grams().len();
     let e = cell
         .decide(
-            &mut service,
+            &service,
             &[],
             BEZWAAR_LAW,
             "1",
@@ -1026,7 +921,7 @@ fn the_decision_value_holds_the_findings_apart() {
     assert_eq!(cell.grams().len(), before);
     // A finding is given among the findings, not supplied; and what the
     // deciding authority supplies is no finding.
-    let applied = apply(&mut cell, &mut service, 3, "2026-03-16");
+    let applied = apply(&mut cell, &service, 3, "2026-03-16");
     for (supplied, findings, says) in [
         (
             json!({"reden_gewichtig": true}),
@@ -1047,7 +942,7 @@ fn the_decision_value_holds_the_findings_apart() {
     ] {
         let e = cell
             .decide(
-                &mut service,
+                &service,
                 &[],
                 VERLOF_LAW,
                 "1",
@@ -1103,7 +998,7 @@ fn service_of(laws: &[&str]) -> LawExecutionService {
 /// Record an application for two days on 2026-03-02 and decide on it on
 /// 2026-03-03 with `findings`; the cell has no reductions, so the head
 /// finds that no leave was granted before.
-fn decided_with(cell: &mut Cell, service: &mut LawExecutionService, findings: Value) -> Gram {
+fn decided_with(cell: &mut Cell, service: &LawExecutionService, findings: Value) -> Gram {
     let applied = apply(cell, service, 2, "2026-03-02");
     let mut findings = object_map(findings);
     findings.insert("al_verleend_volgens_hoofd".into(), json!(false));
@@ -1124,7 +1019,7 @@ fn decided_with(cell: &mut Cell, service: &mut LawExecutionService, findings: Va
 /// Decide on an objection with the head's `findings`.
 fn decide_objection(
     cell: &mut Cell,
-    service: &mut LawExecutionService,
+    service: &LawExecutionService,
     bezwaar: &str,
     findings: Value,
     on: &str,
@@ -1146,7 +1041,7 @@ fn decide_objection(
 /// decision has no finding on it to pass, and the head gives one anew.
 #[test]
 fn a_term_a_regulation_filled_is_no_finding_of_the_decision() {
-    let mut service = service_of(&[
+    let service = service_of(&[
         PROCEDURE,
         &verlof_with_finding(),
         &heroverweging_with_findings(),
@@ -1154,37 +1049,24 @@ fn a_term_a_regulation_filled_is_no_finding_of_the_decision() {
         &reden_policy("2026-03-05", "null"),
     ]);
     let mut cell = bare_cell(ACTOR);
-    let granted = decided_with(&mut cell, &mut service, json!({}));
+    let granted = decided_with(&mut cell, &service, json!({}));
     assert_eq!(granted.fields["reden_gewichtig"], json!(true));
     // Only the head's finding that no leave was granted before.
     assert_eq!(
-        cell.findings(&mut service, &[], &granted.id).unwrap(),
+        cell.findings(&service, &[], &granted.id).unwrap(),
         ["al_verleend_volgens_hoofd"]
     );
 
-    let bezwaar = object_to(
-        &mut cell,
-        &mut service,
-        &granted.id,
-        json!({}),
-        "2026-03-10",
-    )
-    .unwrap();
+    let bezwaar = object_to(&mut cell, &service, &granted.id, json!({}), "2026-03-10").unwrap();
     let before = cell.grams().len();
-    let e = decide_objection(
-        &mut cell,
-        &mut service,
-        &bezwaar.id,
-        json!({}),
-        "2026-03-11",
-    )
-    .unwrap_err();
+    let e =
+        decide_objection(&mut cell, &service, &bezwaar.id, json!({}), "2026-03-11").unwrap_err();
     assert!(e.to_string().contains("het hoofd"), "{e}");
     assert_eq!(cell.grams().len(), before);
 
     let decided = decide_objection(
         &mut cell,
-        &mut service,
+        &service,
         &bezwaar.id,
         json!({"reden_gewichtig_volgens_hoofd": false}),
         "2026-03-11",
@@ -1209,36 +1091,23 @@ fn a_term_a_regulation_filled_is_no_finding_of_the_decision() {
 /// records the regulation's value, and no finding.
 #[test]
 fn a_regulation_in_force_at_the_call_anew_sets_the_old_finding_aside() {
-    let mut service = service_of(&[
+    let service = service_of(&[
         PROCEDURE,
         &verlof_with_finding(),
         &heroverweging_with_findings(),
         &reden_policy("2026-03-05", "true"),
     ]);
     let mut cell = bare_cell(ACTOR);
-    let refused = decided_with(&mut cell, &mut service, json!({"reden_gewichtig": false}));
+    let refused = decided_with(&mut cell, &service, json!({"reden_gewichtig": false}));
     assert_eq!(refused.outputs["verleend"], json!(false));
     assert_eq!(
-        cell.findings(&mut service, &[], &refused.id).unwrap(),
+        cell.findings(&service, &[], &refused.id).unwrap(),
         ["al_verleend_volgens_hoofd", "reden_gewichtig"]
     );
 
-    let bezwaar = object_to(
-        &mut cell,
-        &mut service,
-        &refused.id,
-        json!({}),
-        "2026-03-10",
-    )
-    .unwrap();
-    let decided = decide_objection(
-        &mut cell,
-        &mut service,
-        &bezwaar.id,
-        json!({}),
-        "2026-03-11",
-    )
-    .unwrap();
+    let bezwaar = object_to(&mut cell, &service, &refused.id, json!({}), "2026-03-10").unwrap();
+    let decided =
+        decide_objection(&mut cell, &service, &bezwaar.id, json!({}), "2026-03-11").unwrap();
     assert_eq!(
         decided[0].outputs["oordelen"],
         json!({"al_verleend_volgens_hoofd": false, "reden_gewichtig": false})
@@ -1261,20 +1130,13 @@ fn a_finding_on_a_term_both_articles_name_reaches_the_call_anew() {
         "    machine_readable:\n      open_terms:\n        - id: reden_gewichtig\n          type: boolean\n          decided_per_case_by: het hoofd\n      execution:\n        produces:\n          - type: BEZWAAR",
     );
     assert_ne!(heroverweging, heroverweging_with_findings());
-    let mut service = service_of(&[PROCEDURE, &verlof_with_finding(), &heroverweging]);
+    let service = service_of(&[PROCEDURE, &verlof_with_finding(), &heroverweging]);
     let mut cell = bare_cell(ACTOR);
-    let refused = decided_with(&mut cell, &mut service, json!({"reden_gewichtig": false}));
-    let bezwaar = object_to(
-        &mut cell,
-        &mut service,
-        &refused.id,
-        json!({}),
-        "2026-03-10",
-    )
-    .unwrap();
+    let refused = decided_with(&mut cell, &service, json!({"reden_gewichtig": false}));
+    let bezwaar = object_to(&mut cell, &service, &refused.id, json!({}), "2026-03-10").unwrap();
     let decided = decide_objection(
         &mut cell,
-        &mut service,
+        &service,
         &bezwaar.id,
         json!({"reden_gewichtig": true}),
         "2026-03-11",
@@ -1282,7 +1144,7 @@ fn a_finding_on_a_term_both_articles_name_reaches_the_call_anew() {
     .unwrap();
     assert_eq!(decided[0].fields["reden_gewichtig"], json!(true));
     assert_eq!(
-        cell.findings(&mut service, &[], &decided[0].id).unwrap(),
+        cell.findings(&service, &[], &decided[0].id).unwrap(),
         ["reden_gewichtig"]
     );
     assert_eq!(decided.len(), 1, "{decided:#?}");
@@ -1308,12 +1170,12 @@ fn a_decision_called_anew_has_the_stage_dates_of_the_day() {
             "          - {name: verleend, type: boolean}\n          - {name: besloten_op, type: date}\n        actions:\n          - {output: besloten_op, value: $besluit_datum}\n",
         );
     assert_ne!(dated, VERLOF);
-    let mut service = service_of(&[PROCEDURE, &dated, HEROVERWEGING]);
+    let service = service_of(&[PROCEDURE, &dated, HEROVERWEGING]);
     let (mut cell, _dir) = cell();
-    let application = apply(&mut cell, &mut service, 2, "2026-03-02");
+    let application = apply(&mut cell, &service, 2, "2026-03-02");
     let granted = decide(
         &mut cell,
-        &mut service,
+        &service,
         VERLOF_LAW,
         &application.id,
         "2026-03-03",
@@ -1323,25 +1185,117 @@ fn a_decision_called_anew_has_the_stage_dates_of_the_day() {
     assert_eq!(granted.outputs["besloten_op"], json!("2026-03-03"));
     let bezwaar = object_to(
         &mut cell,
-        &mut service,
+        &service,
         &granted.id,
         json!({"nieuwe_gegevens": {"dagen": 20}}),
         "2026-03-10",
     )
     .unwrap();
-    let decided = decide(
-        &mut cell,
-        &mut service,
-        BEZWAAR_LAW,
-        &bezwaar.id,
-        "2026-03-11",
-    )
-    .unwrap();
+    let decided = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap();
     assert_eq!(decided.len(), 1);
     assert_eq!(
         common::in_turn(&decided[0]).outputs["besloten_op"],
         json!("2026-03-11")
     );
+}
+
+/// A regulation whose hook at stage BESLUIT gives the day of announcement,
+/// two days after the decision, which stage BEKENDMAKING requires (so the
+/// cell takes it from that stage, `Source::Stage`). From `voided_from` on,
+/// a second article says no such day arises: the hook still fires, but
+/// gives no date.
+fn bekendmaking_law(voided_from: &str) -> [String; 2] {
+    let version = |valid_from: &str, void: &str| {
+        format!(
+            r#"
+$id: wet_bekendmaking_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '{valid_from}'
+articles:
+  - number: '1'
+    text: Het besluit wordt twee dagen na het nemen ervan bekendgemaakt.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {{legal_character: BESCHIKKING, stage: BESLUIT, basis: 'wet_verlof_fictief#1'}}
+      execution:
+        parameters:
+          - {{name: besluit_datum, type: date}}
+        output:
+          - {{name: bekendmaking_datum, type: date}}
+        actions:
+          - output: bekendmaking_datum
+            value: {{operation: DATE_ADD, date: $besluit_datum, days: 2}}
+{void}"#
+        )
+    };
+    let void = "  - number: '2'
+    text: In afwijking van artikel 1 is er geen dag van bekendmaking.
+    machine_readable:
+      overrides:
+        - law: wet_bekendmaking_fictief
+          article: '1'
+          output: bekendmaking_datum
+          voids: true
+          legal_text_excerpt: is er geen dag van bekendmaking
+";
+    [version("2026-01-01", ""), version(voided_from, void)]
+}
+
+/// A date an earlier stage gives is that stage's to give anew when a
+/// decision is taken again from a decision value: the first decision's date
+/// is no field the new one starts from. Here the earlier stage gives no
+/// date when the decision is taken again, so the later stage, which
+/// requires it, does not run on the first decision's day of announcement.
+#[test]
+fn a_date_an_earlier_stage_gives_is_not_taken_over_when_a_decision_is_taken_again() {
+    // The leave article takes the day of the decision, so the hook on it
+    // has it in the call anew as well.
+    let dated = VERLOF.replace(
+        "          - {name: dagen, type: number}\n",
+        "          - {name: dagen, type: number}\n          - {name: besluit_datum, type: date}\n          - {name: bekendmaking_datum, type: date, required: false}\n",
+    );
+    assert_ne!(dated, VERLOF);
+    let [announced, unannounced] = bekendmaking_law("2026-03-08");
+    let service = service_of(&[PROCEDURE, &dated, HEROVERWEGING, &announced, &unannounced]);
+    let (mut cell, _dir) = cell();
+    let application = apply(&mut cell, &service, 2, "2026-03-02");
+    let granted = decide(
+        &mut cell,
+        &service,
+        VERLOF_LAW,
+        &application.id,
+        "2026-03-03",
+    )
+    .unwrap()
+    .remove(0);
+    // The hook at BESLUIT gave the day of announcement, and the period ran
+    // from it.
+    assert_eq!(granted.fields["bekendmaking_datum"], json!("2026-03-05"));
+    assert_eq!(granted.outputs["termijn_einde"], json!("2026-04-16"));
+
+    let bezwaar = object_to(
+        &mut cell,
+        &service,
+        &granted.id,
+        json!({"nieuwe_gegevens": {"dagen": 20}}),
+        "2026-03-10",
+    )
+    .unwrap();
+    // The decision value holds the first decision's day of announcement
+    // among its fields; the new decision does not start from it. Its own
+    // BESLUIT gives no date, so its BEKENDMAKING does not come about, and
+    // nothing is appended.
+    let before = cell.grams().len();
+    let e = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap_err();
+    assert!(e.to_string().contains("requires bekendmaking_datum"), "{e}");
+    assert_eq!(cell.grams().len(), before);
+
+    // As for a decision taken on an application that day.
+    let later = apply(&mut cell, &service, 2, "2026-03-11");
+    let e = decide(&mut cell, &service, VERLOF_LAW, &later.id, "2026-03-11").unwrap_err();
+    assert!(e.to_string().contains("requires bekendmaking_datum"), "{e}");
 }
 
 /// The head gives a finding for a call anew once the call happens: given
@@ -1350,31 +1304,23 @@ fn a_decision_called_anew_has_the_stage_dates_of_the_day() {
 /// passed over.
 #[test]
 fn a_finding_for_a_call_anew_that_does_not_happen_is_refused() {
-    let mut service = service_of(&[
+    let service = service_of(&[
         PROCEDURE,
         &verlof_with_finding(),
         &heroverweging_with_findings(),
     ]);
     let mut cell = bare_cell(ACTOR);
-    let refused = decided_with(&mut cell, &mut service, json!({"reden_gewichtig": false}));
+    let refused = decided_with(&mut cell, &service, json!({"reden_gewichtig": false}));
     // Six weeks after its announcement on 2026-03-03 the period is over.
-    let late = object_to(
-        &mut cell,
-        &mut service,
-        &refused.id,
-        json!({}),
-        "2026-05-01",
-    )
-    .unwrap();
+    let late = object_to(&mut cell, &service, &refused.id, json!({}), "2026-05-01").unwrap();
     assert_eq!(
-        cell.submission_outputs(&mut service, &[], &late.id)
-            .unwrap()["tijdig"],
+        cell.submission_outputs(&service, &[], &late.id).unwrap()["tijdig"],
         json!(false)
     );
     let before = cell.grams().len();
     let e = decide_objection(
         &mut cell,
-        &mut service,
+        &service,
         &late.id,
         json!({"reden_gewichtig": true}),
         "2026-05-02",
@@ -1385,8 +1331,7 @@ fn a_finding_for_a_call_anew_that_does_not_happen_is_refused() {
         "{e}"
     );
     assert_eq!(cell.grams().len(), before);
-    let decided =
-        decide_objection(&mut cell, &mut service, &late.id, json!({}), "2026-05-02").unwrap();
+    let decided = decide_objection(&mut cell, &service, &late.id, json!({}), "2026-05-02").unwrap();
     assert_eq!(decided.len(), 1);
     assert_eq!(decided[0].outputs["aanleiding"], json!(false));
 }
@@ -1406,17 +1351,10 @@ fn a_value_taken_by_name_from_the_decision_must_fit_the_field() {
             "          - {name: tijdig, type: boolean}\n          - {name: dagen, type: string}\n",
         );
     assert_ne!(typed, HEROVERWEGING);
-    let mut service = service_with(&typed);
+    let service = service_with(&typed);
     let (mut cell, _dir) = cell();
-    let Granted { granted, .. } = grant_then_refuse(&mut cell, &mut service);
-    let e = object_to(
-        &mut cell,
-        &mut service,
-        &granted.id,
-        json!({}),
-        "2026-03-10",
-    )
-    .unwrap_err();
+    let Granted { granted, .. } = grant_then_refuse(&mut cell, &service);
+    let e = object_to(&mut cell, &service, &granted.id, json!({}), "2026-03-10").unwrap_err();
     assert!(
         matches!(&e, Error::Setup(m) if m.contains("'dagen'")
             && m.contains("wet_heroverweging_fictief#1")
@@ -1463,12 +1401,12 @@ articles:
 /// appended.
 #[test]
 fn a_new_decision_that_takes_a_decision_in_turn_is_refused() {
-    let mut service = service_of(&[PROCEDURE, VERLOF, HEROVERWEGING, NEST]);
+    let service = service_of(&[PROCEDURE, VERLOF, HEROVERWEGING, NEST]);
     // The reduction fills `al_verleend` at every depth.
     let (mut cell, _dir) = cell();
     let applied = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             "wet_nest_fictief",
             "1",
@@ -1479,7 +1417,7 @@ fn a_new_decision_that_takes_a_decision_in_turn_is_refused() {
         .unwrap();
     let nested = cell
         .decide(
-            &mut service,
+            &service,
             &[],
             "wet_nest_fictief",
             "1",
@@ -1493,21 +1431,14 @@ fn a_new_decision_that_takes_a_decision_in_turn_is_refused() {
     assert_eq!(common::in_turn(&nested[0]).basis, "wet_verlof_fictief#1");
     let bezwaar = object_to(
         &mut cell,
-        &mut service,
+        &service,
         &nested[0].id,
         json!({"nieuwe_gegevens": {"dagen": 20}}),
         "2026-03-10",
     )
     .unwrap();
     let before = cell.grams().len();
-    let e = decide(
-        &mut cell,
-        &mut service,
-        BEZWAAR_LAW,
-        &bezwaar.id,
-        "2026-03-11",
-    )
-    .unwrap_err();
+    let e = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap_err();
     assert!(
         matches!(&e, Error::Setup(m) if m.contains("takes a decision in turn ('binnen')")
             && m.contains("records one level")),
@@ -1522,26 +1453,19 @@ fn a_new_decision_that_takes_a_decision_in_turn_is_refused() {
 fn an_output_of_type_decision_that_is_no_decision_value_is_refused() {
     let broken = HEROVERWEGING.replace("then: $heroverweging", "then: $tijdig");
     assert_ne!(broken, HEROVERWEGING);
-    let mut service = service_with(&broken);
+    let service = service_with(&broken);
     let (mut cell, _dir) = cell();
-    let Granted { granted, .. } = grant_then_refuse(&mut cell, &mut service);
+    let Granted { granted, .. } = grant_then_refuse(&mut cell, &service);
     let bezwaar = object_to(
         &mut cell,
-        &mut service,
+        &service,
         &granted.id,
         json!({"nieuwe_gegevens": {"dagen": 20}}),
         "2026-03-10",
     )
     .unwrap();
     let before = cell.grams().len();
-    let e = decide(
-        &mut cell,
-        &mut service,
-        BEZWAAR_LAW,
-        &bezwaar.id,
-        "2026-03-11",
-    )
-    .unwrap_err();
+    let e = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap_err();
     assert!(
         matches!(&e, Error::Setup(m) if m.contains("'nieuw_besluit'") && m.contains("no decision value")),
         "{e}"
@@ -1559,20 +1483,13 @@ fn the_deciding_authority_supplies_no_decision() {
         "          - {name: tijdig, type: boolean}\n          - {name: ander_besluit, type: decision, required: false}\n",
     );
     assert_ne!(other, HEROVERWEGING);
-    let mut service = service_with(&other);
+    let service = service_with(&other);
     let (mut cell, _dir) = cell();
-    let Granted { granted, refused } = grant_then_refuse(&mut cell, &mut service);
-    let bezwaar = object_to(
-        &mut cell,
-        &mut service,
-        &granted.id,
-        json!({}),
-        "2026-03-10",
-    )
-    .unwrap();
+    let Granted { granted, refused } = grant_then_refuse(&mut cell, &service);
+    let bezwaar = object_to(&mut cell, &service, &granted.id, json!({}), "2026-03-10").unwrap();
     let e = cell
         .decide(
-            &mut service,
+            &service,
             &[],
             BEZWAAR_LAW,
             "1",
@@ -1593,12 +1510,12 @@ fn the_deciding_authority_supplies_no_decision() {
 /// the decision holds.
 #[test]
 fn a_decision_whose_law_has_no_version_on_its_day_is_a_setup_error() {
-    let mut service = service();
+    let service = service();
     let (mut cell, _dir) = cell();
-    let Granted { granted, .. } = grant_then_refuse(&mut cell, &mut service);
+    let Granted { granted, .. } = grant_then_refuse(&mut cell, &service);
     let later = VERLOF.replace("valid_from: '2026-01-01'", "valid_from: '2026-03-05'");
-    let mut other = service_of(&[PROCEDURE, &later, HEROVERWEGING]);
-    let e = object_to(&mut cell, &mut other, &granted.id, json!({}), "2026-03-10").unwrap_err();
+    let other = service_of(&[PROCEDURE, &later, HEROVERWEGING]);
+    let e = object_to(&mut cell, &other, &granted.id, json!({}), "2026-03-10").unwrap_err();
     assert!(
         matches!(&e, Error::Setup(m) if m.contains("no version in force on 2026-03-03")),
         "{e}"
@@ -1618,34 +1535,20 @@ fn a_refused_decision_writes_nothing_to_the_file() {
     let (_, dir) = cell();
     let path = dir.path().join("kroniek.jsonl");
     let mut cell = Cell::open(ACTOR, &path, dir.path()).unwrap();
-    let application = apply(&mut cell, &mut service, 2, "2026-03-02");
+    let application = apply(&mut cell, &service, 2, "2026-03-02");
     let granted = decide(
         &mut cell,
-        &mut service,
+        &service,
         VERLOF_LAW,
         &application.id,
         "2026-03-03",
     )
     .unwrap()
     .remove(0);
-    let bezwaar = object_to(
-        &mut cell,
-        &mut service,
-        &granted.id,
-        json!({}),
-        "2026-03-10",
-    )
-    .unwrap();
+    let bezwaar = object_to(&mut cell, &service, &granted.id, json!({}), "2026-03-10").unwrap();
     let written = std::fs::read_to_string(&path).unwrap();
     assert_eq!(written.lines().count(), 3);
-    let e = decide(
-        &mut cell,
-        &mut service,
-        BEZWAAR_LAW,
-        &bezwaar.id,
-        "2026-03-11",
-    )
-    .unwrap_err();
+    let e = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap_err();
     assert!(
         matches!(&e, Error::Setup(m) if m.contains("taken again on these fields")),
         "{e}"
@@ -1658,16 +1561,19 @@ fn a_refused_decision_writes_nothing_to_the_file() {
 }
 
 /// Without a field of type `decision`, a submission that refers to a
-/// decision still takes from it what it holds by name, and keeps the
-/// reference.
+/// decision keeps the reference but takes nothing over: it is about the
+/// decision, as an application for a duplicate of what the decision granted
+/// is, and holds its own values under its own day. Only a submission that
+/// holds the decision as a field, such as an objection, takes over what it
+/// holds by name.
 #[test]
-fn a_reference_without_a_decision_field_fills_what_the_decision_holds() {
-    let mut service = service();
+fn a_reference_without_a_decision_field_takes_nothing_over() {
+    let service = service();
     let (mut cell, _dir) = cell();
-    let application = apply(&mut cell, &mut service, 2, "2026-03-02");
+    let application = apply(&mut cell, &service, 2, "2026-03-02");
     let granted = decide(
         &mut cell,
-        &mut service,
+        &service,
         VERLOF_LAW,
         &application.id,
         "2026-03-03",
@@ -1676,35 +1582,33 @@ fn a_reference_without_a_decision_field_fills_what_the_decision_holds() {
     .remove(0);
     let again = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             VERLOF_LAW,
             "1",
             Some(Reference::Local(&granted.id)),
-            &Map::new(),
+            &object_map(json!({"bsn": BSN, "dagen": 3})),
             day("2026-03-10"),
         )
         .unwrap();
     assert_eq!(again.refers_to.as_deref(), Some(granted.id.as_str()));
     assert_eq!(again.fields["bsn"], json!(BSN));
-    assert_eq!(again.fields["dagen"], json!(2));
+    assert_eq!(again.fields["dagen"], json!(3));
     assert!(again.missing.is_empty());
-    // What it takes from the decision, the submitter does not supply.
-    let e = cell
+    // What the submitter leaves out stays missing; nothing fills it from the
+    // decision.
+    let without = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             VERLOF_LAW,
             "1",
             Some(Reference::Local(&granted.id)),
-            &object_map(json!({"dagen": 3})),
+            &object_map(json!({"bsn": BSN})),
             day("2026-03-10"),
         )
-        .unwrap_err();
-    assert!(
-        matches!(&e, Error::Refused(m) if m.contains("comes from the decision it refers to")),
-        "{e}"
-    );
+        .unwrap();
+    assert_eq!(without.missing, ["dagen"]);
 }
 
 /// A reduction may fill a term the law leaves to nobody in particular (no
@@ -1724,7 +1628,7 @@ fn a_term_only_a_reduction_fills_is_no_finding_and_replays() {
         "          - {output: al_verleend, value: $antwoord}\n",
     );
     assert!(!never_absent.contains("nullable"));
-    let mut service = common::service_of(&[
+    let service = common::service_of(&[
         PROCEDURE,
         &policy_only,
         HEROVERWEGING,
@@ -1732,10 +1636,10 @@ fn a_term_only_a_reduction_fills_is_no_finding_and_replays() {
         REDUCTION,
     ]);
     let (mut cell, _dir) = cell();
-    let application = apply(&mut cell, &mut service, 2, "2026-03-02");
+    let application = apply(&mut cell, &service, 2, "2026-03-02");
     let granted = decide(
         &mut cell,
-        &mut service,
+        &service,
         VERLOF_LAW,
         &application.id,
         "2026-03-03",
@@ -1744,30 +1648,16 @@ fn a_term_only_a_reduction_fills_is_no_finding_and_replays() {
     .remove(0);
     assert_eq!(granted.fields["al_verleend"], json!(false));
     assert!(
-        cell.findings(&mut service, &[], &granted.id)
+        cell.findings(&service, &[], &granted.id)
             .unwrap()
             .is_empty()
     );
-    let result = cell.explain(&mut service, &[], &granted.id).unwrap();
+    let result = cell.explain(&service, &[], &granted.id).unwrap();
     assert!(result.open_terms.iter().any(|f| f.term == "al_verleend"
         && matches!(&f.filled_by, regelrecht_engine::FilledBy::Answer { answers, .. }
                 if answers[0].law_id == "reductie_al_verleend_fictief")));
-    let bezwaar = object_to(
-        &mut cell,
-        &mut service,
-        &granted.id,
-        json!({}),
-        "2026-03-10",
-    )
-    .unwrap();
-    let decided = decide(
-        &mut cell,
-        &mut service,
-        BEZWAAR_LAW,
-        &bezwaar.id,
-        "2026-03-11",
-    )
-    .unwrap();
+    let bezwaar = object_to(&mut cell, &service, &granted.id, json!({}), "2026-03-10").unwrap();
+    let decided = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap();
     assert_eq!(decided[0].outputs["aanleiding"], json!(false));
 }
 

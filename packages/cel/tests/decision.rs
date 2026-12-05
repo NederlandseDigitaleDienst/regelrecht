@@ -120,7 +120,7 @@ fn day() -> NaiveDate {
 /// Record an application for `dagen` days and decide on it with `supplied`:
 /// the decision, and the findings it used ([`Cell::findings`]).
 fn decide(
-    service: &mut LawExecutionService,
+    service: &LawExecutionService,
     dagen: i64,
     supplied: Value,
 ) -> Result<(regelrecht_cel::Gram, Vec<String>), Error> {
@@ -184,7 +184,7 @@ fn policy_answered_by(authority: &str) -> String {
 fn a_finding_another_authority_answers_is_refused() {
     let policy = policy_answered_by("de leerplichtambtenaar");
     assert_ne!(policy, POLICY);
-    let mut service = service_of(&[GENERAL_LAW, SPECIAL_LAW, &policy]);
+    let service = service_of(&[GENERAL_LAW, SPECIAL_LAW, &policy]);
     let shape = decision::derive(&service, LAW, "1", day()).unwrap();
     let cell = bare_cell("fictieve_school");
     let own = shape
@@ -199,12 +199,7 @@ fn a_finding_another_authority_answers_is_refused() {
             .finding("grond_aanwezig_volgens_hoofd", cell.authority())
             .is_none()
     );
-    let e = decide(
-        &mut service,
-        5,
-        json!({"grond_aanwezig_volgens_hoofd": true}),
-    )
-    .unwrap_err();
+    let e = decide(&service, 5, json!({"grond_aanwezig_volgens_hoofd": true})).unwrap_err();
     assert!(
         matches!(&e, Error::Refused(m) if m.contains("answered by 'de leerplichtambtenaar'")),
         "{e}"
@@ -215,33 +210,25 @@ fn a_finding_another_authority_answers_is_refused() {
 fn a_finding_the_cell_answers_by_name_is_taken() {
     // The cell is "Testcel" (common::cell_tempdir): named, it answers.
     let policy = policy_answered_by("Testcel");
-    let mut service = service_of(&[GENERAL_LAW, SPECIAL_LAW, &policy]);
-    let (gram, findings) = decide(
-        &mut service,
-        5,
-        json!({"grond_aanwezig_volgens_hoofd": true}),
-    )
-    .unwrap();
+    let service = service_of(&[GENERAL_LAW, SPECIAL_LAW, &policy]);
+    let (gram, findings) =
+        decide(&service, 5, json!({"grond_aanwezig_volgens_hoofd": true})).unwrap();
     assert_eq!(gram.outputs["verlof_verleend"], json!(true));
     assert_eq!(findings, ["grond_aanwezig_volgens_hoofd"]);
 }
 
 #[test]
 fn where_the_policy_leaves_the_case_to_the_head_his_finding_decides() {
-    let mut service = service_of(&[GENERAL_LAW, SPECIAL_LAW, POLICY]);
-    let (gram, findings) = decide(
-        &mut service,
-        5,
-        json!({"grond_aanwezig_volgens_hoofd": false}),
-    )
-    .unwrap();
+    let service = service_of(&[GENERAL_LAW, SPECIAL_LAW, POLICY]);
+    let (gram, findings) =
+        decide(&service, 5, json!({"grond_aanwezig_volgens_hoofd": false})).unwrap();
     assert_eq!(gram.outputs["verlof_verleend"], json!(false));
     assert_eq!(gram.fields["grond_aanwezig"], json!(false));
     assert_eq!(gram.fields["grond_aanwezig_volgens_hoofd"], json!(false));
     assert_eq!(findings, ["grond_aanwezig_volgens_hoofd"]);
 
     // Without the finding, nothing decides the norm for this case.
-    let e = decide(&mut service, 5, json!({})).unwrap_err();
+    let e = decide(&service, 5, json!({})).unwrap_err();
     assert!(
         matches!(&e, Error::Engine(m) if m.to_string().contains("decided per case by het hoofd")),
         "{e}"
@@ -250,15 +237,15 @@ fn where_the_policy_leaves_the_case_to_the_head_his_finding_decides() {
 
 #[test]
 fn a_finding_on_a_term_the_policy_fills_is_refused() {
-    let mut service = service_of(&[GENERAL_LAW, SPECIAL_LAW, POLICY]);
+    let service = service_of(&[GENERAL_LAW, SPECIAL_LAW, POLICY]);
     // No judgement of the head steps in where the policy fills the term
     // (RFC-048 §2).
-    let e = decide(&mut service, 2, json!({"grond_aanwezig": false})).unwrap_err();
+    let e = decide(&service, 2, json!({"grond_aanwezig": false})).unwrap_err();
     assert!(
         matches!(&e, Error::Refused(m) if m.contains("is filled by the policy")),
         "{e}"
     );
-    let (gram, findings) = decide(&mut service, 2, json!({})).unwrap();
+    let (gram, findings) = decide(&service, 2, json!({})).unwrap();
     assert_eq!(gram.outputs["verlof_verleend"], json!(true));
     assert_eq!(gram.fields["grond_aanwezig"], json!(true));
     assert!(findings.is_empty(), "{:?}", findings);
@@ -270,11 +257,11 @@ fn a_stage_of_the_application_that_requires_more_than_a_date_is_a_setup_error() 
         "requires: [{name: aanvraag_datum, type: date}]",
         "requires: [{name: kanaal, type: string}]",
     );
-    let mut service = service_of(&[&general, SPECIAL_LAW]);
+    let service = service_of(&[&general, SPECIAL_LAW]);
     let mut cell = bare_cell("fictieve_school");
     let e = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             LAW,
             "1",
@@ -288,6 +275,76 @@ fn a_stage_of_the_application_that_requires_more_than_a_date_is_a_setup_error() 
         "{e}"
     );
     assert!(cell.grams().is_empty());
+}
+
+/// [`GENERAL_LAW`] with a stage BEKENDMAKING that requires `later`, the
+/// stage BESLUIT requiring `earlier` and a hook on BESLUIT that gives
+/// `given`.
+fn announced(earlier: &str, later: &str, given: &str) -> String {
+    GENERAL_LAW
+        .replace(
+            "requires: [{name: besluit_datum, type: date}]",
+            &format!("requires: [{{name: {earlier}, type: date}}]"),
+        )
+        .replace(
+            "      - name: BEKENDMAKING\n",
+            &format!("      - name: BEKENDMAKING\n        requires: [{{name: {later}, type: date}}]\n"),
+        )
+        .replace(
+            "          - {name: motivering_vereist, type: boolean}\n        actions:\n          - {output: motivering_vereist, value: true}",
+            &format!(
+                "          - {{name: {given}, type: date}}\n        actions:\n          - {{output: {given}, value: '2026-10-20'}}"
+            ),
+        )
+}
+
+#[test]
+fn a_later_stage_takes_a_date_an_earlier_stages_hook_gives() {
+    let general = announced("besluit_datum", "bekendmaking_datum", "bekendmaking_datum");
+    let service = service_of(&[&general, SPECIAL_LAW]);
+    let shape = decision::derive(&service, LAW, "1", day()).unwrap();
+    let source = |name: &str| {
+        shape
+            .inputs
+            .iter()
+            .find(|i| i.field.name == name)
+            .map(|i| &i.source)
+    };
+    assert_eq!(source("besluit_datum"), Some(&Source::Cell));
+    assert_eq!(source("bekendmaking_datum"), Some(&Source::Stage));
+}
+
+#[test]
+fn two_stages_that_require_one_date_name_a_hook_gives_is_a_setup_error() {
+    let general = announced("x", "x", "x");
+    let service = service_of(&[&general, SPECIAL_LAW]);
+    let e = decision::derive(&service, LAW, "1", day()).unwrap_err();
+    let Error::Setup(message) = &e else {
+        panic!("not a setup error: {e}");
+    };
+    assert_eq!(
+        message,
+        "beschikking stage BEKENDMAKING and beschikking stage BESLUIT both require 'x', \
+         and a hook of beschikking stage BESLUIT or of a later stage gives it: those are \
+         two different dates, which the rulework must give two names"
+    );
+}
+
+#[test]
+fn two_stages_that_require_one_date_name_no_hook_gives_take_it_from_the_cell() {
+    // The hook on BESLUIT gives another name: `x` is the day of the decision
+    // at both stages, one date under one name.
+    let general = announced("x", "x", "y");
+    let service = service_of(&[&general, SPECIAL_LAW]);
+    let shape = decision::derive(&service, LAW, "1", day()).unwrap();
+    let source = |name: &str| {
+        shape
+            .inputs
+            .iter()
+            .find(|i| i.field.name == name)
+            .map(|i| &i.source)
+    };
+    assert_eq!(source("x"), Some(&Source::Cell));
 }
 
 /// The application holds the parameters its item lists, and the hooks on
@@ -319,7 +376,7 @@ fn what_the_authority_gives_splits_into_what_it_supplies_and_its_findings() {
         "          - {name: dagen, type: number}\n        output:",
         "          - {name: dagen, type: number}\n          - {name: reden, type: string}\n        output:",
     );
-    let mut service = service_of(&[GENERAL_LAW, &special]);
+    let service = service_of(&[GENERAL_LAW, &special]);
     let shape = decision::derive(&service, LAW, "1", day()).unwrap();
     let given = object_map(json!({"reden": "ziek", "grond_aanwezig": true, "dagen": 9}));
     let (supplied, findings) = shape.split(&given);
@@ -334,7 +391,7 @@ fn what_the_authority_gives_splits_into_what_it_supplies_and_its_findings() {
     let mut cell = bare_cell("fictieve_school");
     let app = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             LAW,
             "1",
@@ -345,7 +402,7 @@ fn what_the_authority_gives_splits_into_what_it_supplies_and_its_findings() {
         .unwrap();
     let err = cell
         .decide(
-            &mut service,
+            &service,
             &[],
             LAW,
             "1",
@@ -365,7 +422,7 @@ fn what_the_authority_gives_splits_into_what_it_supplies_and_its_findings() {
     ));
     let gram = cell
         .decide(
-            &mut service,
+            &service,
             &[],
             LAW,
             "1",
@@ -420,13 +477,13 @@ articles:
 
 #[test]
 fn a_decision_is_taken_on_the_application_that_requests_it_from_another_article() {
-    let mut service = service_of(&[GENERAL_LAW, SPLIT_LAW]);
+    let service = service_of(&[GENERAL_LAW, SPLIT_LAW]);
     let shape = decision::derive(&service, LAW, "1", day()).unwrap();
     assert_eq!(shape.application.as_deref(), Some("wet_verlof_fictief#2"));
     let mut cell = bare_cell("fictieve_school");
     let app = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             LAW,
             "2",
@@ -437,7 +494,7 @@ fn a_decision_is_taken_on_the_application_that_requests_it_from_another_article(
         .unwrap();
     let gram = cell
         .decide(
-            &mut service,
+            &service,
             &[],
             LAW,
             "1",
@@ -459,11 +516,11 @@ fn an_application_for_a_decision_of_a_law_that_is_not_loaded_is_refused_when_rec
         "requests: wet_verlof_fictief#1",
         "requests: wet_elders_fictief#4",
     );
-    let mut service = service_of(&[GENERAL_LAW, &split]);
+    let service = service_of(&[GENERAL_LAW, &split]);
     let mut cell = bare_cell("fictieve_school");
     let e = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             LAW,
             "2",
@@ -499,13 +556,13 @@ fn an_application_whose_decision_cannot_be_derived_is_still_recorded() {
           - {name: dagen, type: number}
 "#;
     let split = format!("{SPLIT_LAW}{}", second.trim_start_matches('\n'));
-    let mut service = service_of(&[GENERAL_LAW, &split]);
+    let service = service_of(&[GENERAL_LAW, &split]);
     let e = decision::derive(&service, LAW, "1", day()).unwrap_err();
     assert!(e.to_string().contains("several applications"), "{e}");
     let mut cell = bare_cell("fictieve_school");
     let app = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             LAW,
             "2",
@@ -551,7 +608,7 @@ fn a_hook_that_reads_derived_data_asks_nothing_for_it() {
           - {output: dagen_vermeld, value: $dagen_gevraagd}
 "#
     );
-    let mut service = service_of(&[&general, &special, POLICY]);
+    let service = service_of(&[&general, &special, POLICY]);
     let shape = decision::derive(&service, LAW, "1", day()).unwrap();
     assert!(
         shape.input("dagen_gevraagd").is_none(),
@@ -559,7 +616,7 @@ fn a_hook_that_reads_derived_data_asks_nothing_for_it() {
         shape.inputs
     );
     assert_eq!(shape.outputs, ["verlof_verleend"]);
-    let (gram, _) = decide(&mut service, 2, json!({})).unwrap();
+    let (gram, _) = decide(&service, 2, json!({})).unwrap();
     assert_eq!(gram.outputs["dagen_vermeld"], json!(2));
     assert!(!gram.fields.contains_key("dagen_gevraagd"));
 }
@@ -578,8 +635,8 @@ fn a_judgement_left_out_is_no_finding() {
             "          - {name: verlof_verleend, type: boolean, nullable: true}",
         );
     assert_ne!(special, SPECIAL_LAW);
-    let mut service = service_of(&[GENERAL_LAW, &special]);
-    let (gram, findings) = decide(&mut service, 5, json!({})).unwrap();
+    let service = service_of(&[GENERAL_LAW, &special]);
+    let (gram, findings) = decide(&service, 5, json!({})).unwrap();
     assert!(
         !gram.fields.contains_key("grond_aanwezig"),
         "{:?}",
@@ -633,7 +690,7 @@ articles:
 
 #[test]
 fn the_decision_takes_the_moment_of_the_application() {
-    let mut service = service_of(&[GENERAL_LAW, RECEIPT_LAW]);
+    let service = service_of(&[GENERAL_LAW, RECEIPT_LAW]);
     let shape = decision::derive(&service, "wet_ontvangst_fictief", "1", day()).unwrap();
     assert_eq!(
         shape.input("datum_ontvangst").map(|i| &i.source),
@@ -642,7 +699,7 @@ fn the_decision_takes_the_moment_of_the_application() {
     let mut cell = bare_cell("fictieve_school");
     let app = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             "wet_ontvangst_fictief",
             "1",
@@ -654,7 +711,7 @@ fn the_decision_takes_the_moment_of_the_application() {
     let later = day().succ_opt().unwrap();
     let gram = cell
         .decide(
-            &mut service,
+            &service,
             &[],
             "wet_ontvangst_fictief",
             "1",

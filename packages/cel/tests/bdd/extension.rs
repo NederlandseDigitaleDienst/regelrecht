@@ -819,12 +819,12 @@ fn evaluate_with_cell(
     let grams = world.extension.chronicle.grams().to_vec();
     let reader = Reader::new(CELL, &authority, &answers, &reductions, grams, None);
     let call = Call {
+        taken_on: None,
         findings: BTreeMap::new(),
         answerer: Some(&reader),
         decides_for: None,
         chronicle: Some(&reader),
         sphere: Vec::new(),
-        taken_on: None,
     };
     let outcome = world.service.evaluate_law_with_trace_in(
         law,

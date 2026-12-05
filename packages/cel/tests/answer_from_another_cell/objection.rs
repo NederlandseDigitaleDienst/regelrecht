@@ -14,10 +14,7 @@ fn an_objection_does_not_change_the_application() {
         &[("kaart_als_passagier", json!(true))],
     );
     let e = object(&mut cell, &refused.id, &amended, "2026-11-01").unwrap_err();
-    assert!(
-        matches!(&e, Error::Refused(m) if m.contains("does not ask 'kaart_als_passagier'")),
-        "{e}"
-    );
+    crate::common::assert_refused(&e, "does not ask 'kaart_als_passagier'");
     // The application and the refusal; the examination is in the GGD's
     // chronicle.
     assert_eq!(cell.grams().len(), 2);

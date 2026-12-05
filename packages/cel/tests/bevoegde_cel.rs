@@ -265,7 +265,7 @@ fn ggd() -> Cell {
 /// Apply for a card in `cell` on `on` and decide on it with the cells of
 /// `sphere`, without a finding: the decision.
 fn issue(
-    service: &mut LawExecutionService,
+    service: &LawExecutionService,
     cell: &mut Cell,
     sphere: &[&Cell],
     on: &str,
@@ -276,7 +276,7 @@ fn issue(
 /// The first card anyone issues: the issuing body finds none was issued
 /// before, as no cell knows of one.
 fn first(
-    service: &mut LawExecutionService,
+    service: &LawExecutionService,
     cell: &mut Cell,
     sphere: &[&Cell],
     on: &str,
@@ -291,7 +291,7 @@ fn first(
 }
 
 fn issue_with(
-    service: &mut LawExecutionService,
+    service: &LawExecutionService,
     cell: &mut Cell,
     sphere: &[&Cell],
     on: &str,
@@ -325,18 +325,16 @@ fn issued(gram: &Gram) -> bool {
 
 #[test]
 fn a_card_of_a_college_counts() {
-    let mut service = service();
+    let service = service();
     let mut oostmeer = college("oostmeer");
     let mut rdw = rdw();
     assert!(issued(
-        &first(&mut service, &mut oostmeer, &[], "2026-03-01").unwrap()
+        &first(&service, &mut oostmeer, &[], "2026-03-01").unwrap()
     ));
-    let decision = issue(&mut service, &mut rdw, &[&oostmeer], "2026-10-05").unwrap();
+    let decision = issue(&service, &mut rdw, &[&oostmeer], "2026-10-05").unwrap();
     assert!(!issued(&decision));
     // The trace names who answered: Oostmeer, not the deciding cell.
-    let explained = rdw
-        .explain(&mut service, &[&oostmeer], &decision.id)
-        .unwrap();
+    let explained = rdw.explain(&service, &[&oostmeer], &decision.id).unwrap();
     let filled = explained
         .open_terms
         .iter()
@@ -366,46 +364,45 @@ fn a_card_of_a_college_counts() {
 
 #[test]
 fn without_the_other_cell_nobody_answers_and_the_term_is_the_finding() {
-    let mut service = service();
+    let service = service();
     let mut oostmeer = college("oostmeer");
     let mut wilgendaal = college("wilgendaal");
-    first(&mut service, &mut oostmeer, &[], "2026-03-01").unwrap();
+    first(&service, &mut oostmeer, &[], "2026-03-01").unwrap();
     // The deciding cell's own reduction is silent, so the finding of the
     // issuing body decides; without it the decision fails on the term.
-    let e = issue(&mut service, &mut wilgendaal, &[], "2026-10-05").unwrap_err();
+    let e = issue(&service, &mut wilgendaal, &[], "2026-10-05").unwrap_err();
     assert!(e.to_string().contains("eerder_verstrekt"), "{e}");
 }
 
 #[test]
 fn a_replay_after_the_other_cell_recorded_later_is_the_same() {
-    let mut service = service();
+    let service = service();
     let mut oostmeer = college("oostmeer");
     let mut rdw = rdw();
     // The RDW issues first, while Oostmeer knows nothing.
-    let earlier = first(&mut service, &mut rdw, &[&oostmeer], "2026-03-01").unwrap();
+    let earlier = first(&service, &mut rdw, &[&oostmeer], "2026-03-01").unwrap();
     assert!(issued(&earlier));
     // Later Oostmeer issues a card too, without asking the RDW.
-    let later = first(&mut service, &mut oostmeer, &[], "2026-05-01").unwrap();
+    let later = first(&service, &mut oostmeer, &[], "2026-05-01").unwrap();
     assert!(issued(&later));
     // The replay of the RDW's decision asks Oostmeer as of 1 March, so the
     // card of May does not count; with it, the replay would differ.
-    rdw.explain(&mut service, &[&oostmeer], &earlier.id)
-        .unwrap();
+    rdw.explain(&service, &[&oostmeer], &earlier.id).unwrap();
 }
 
 #[test]
 fn a_record_on_the_same_day_that_changes_the_answer_fails_the_replay() {
-    let mut service = service();
+    let service = service();
     let mut oostmeer = college("oostmeer");
     let mut rdw = rdw();
-    let earlier = first(&mut service, &mut rdw, &[&oostmeer], "2026-03-01").unwrap();
+    let earlier = first(&service, &mut rdw, &[&oostmeer], "2026-03-01").unwrap();
     assert!(issued(&earlier));
     // Oostmeer issues a card on the same day, without asking the RDW.
     assert!(issued(
-        &first(&mut service, &mut oostmeer, &[], "2026-03-01").unwrap()
+        &first(&service, &mut oostmeer, &[], "2026-03-01").unwrap()
     ));
     let e = rdw
-        .explain(&mut service, &[&oostmeer], &earlier.id)
+        .explain(&service, &[&oostmeer], &earlier.id)
         .unwrap_err();
     assert!(
         e.to_string().contains("the replay is not this decision"),
@@ -418,17 +415,11 @@ fn two_competent_cells_are_an_error() {
     // Both issuing bodies may answer, and both are in the call. One question
     // goes to one cell, and which of them answers is open, so the decision
     // fails and nothing is recorded.
-    let mut service = service();
+    let service = service();
     let oostmeer = college("oostmeer");
     let landelijk = cell("landelijk", "Landelijke uitgever", None);
     let mut rdw = rdw();
-    let e = issue(
-        &mut service,
-        &mut rdw,
-        &[&oostmeer, &landelijk],
-        "2026-10-05",
-    )
-    .unwrap_err();
+    let e = issue(&service, &mut rdw, &[&oostmeer, &landelijk], "2026-10-05").unwrap_err();
     assert!(
         e.to_string()
             .contains("2 cells of the call are named by 'college van burgemeester en wethouders' or 'Landelijke uitgever': Landelijke uitgever, oostmeer"),
@@ -446,21 +437,21 @@ fn a_cell_the_term_does_not_name_is_not_asked() {
     // The GGD issued a card before and its reduction would say so; the term
     // makes no GGD competent, so the binding does not ask it, and the
     // finding of the issuing body decides.
-    let mut service = service();
+    let service = service();
     let mut ggd = ggd();
-    first(&mut service, &mut ggd, &[], "2026-03-01").unwrap();
-    let e = issue(&mut service, &mut ggd, &[], "2026-10-05").unwrap_err();
+    first(&service, &mut ggd, &[], "2026-03-01").unwrap();
+    let e = issue(&service, &mut ggd, &[], "2026-10-05").unwrap_err();
     assert!(e.to_string().contains("eerder_verstrekt"), "{e}");
     assert!(e.to_string().contains("no judgement was given"), "{e}");
 }
 
 #[test]
 fn a_cell_of_the_sphere_the_term_does_not_name_is_not_asked_either() {
-    let mut service = service();
+    let service = service();
     let mut ggd = ggd();
-    first(&mut service, &mut ggd, &[], "2026-03-01").unwrap();
+    first(&service, &mut ggd, &[], "2026-03-01").unwrap();
     let mut wilgendaal = college("wilgendaal");
-    let e = issue(&mut service, &mut wilgendaal, &[&ggd], "2026-10-05").unwrap_err();
+    let e = issue(&service, &mut wilgendaal, &[&ggd], "2026-10-05").unwrap_err();
     assert!(e.to_string().contains("no judgement was given"), "{e}");
 }
 
@@ -468,13 +459,13 @@ fn a_cell_of_the_sphere_the_term_does_not_name_is_not_asked_either() {
 fn a_competent_cell_without_the_answer_is_silent() {
     // Oostmeer issued a card, but its catalogue does not give the answer:
     // it says nothing, and the finding decides.
-    let mut service = service();
+    let service = service();
     let mut oostmeer = cell_answering("oostmeer", "oostmeer", Some(COLLEGE), false);
-    first(&mut service, &mut oostmeer, &[], "2026-03-01").unwrap();
+    first(&service, &mut oostmeer, &[], "2026-03-01").unwrap();
     let mut rdw = rdw();
-    let e = issue(&mut service, &mut rdw, &[&oostmeer], "2026-10-05").unwrap_err();
+    let e = issue(&service, &mut rdw, &[&oostmeer], "2026-10-05").unwrap_err();
     assert!(e.to_string().contains("no judgement was given"), "{e}");
-    let decision = first(&mut service, &mut rdw, &[&oostmeer], "2026-10-06").unwrap();
+    let decision = first(&service, &mut rdw, &[&oostmeer], "2026-10-06").unwrap();
     assert!(issued(&decision));
 }
 
@@ -482,9 +473,9 @@ fn a_competent_cell_without_the_answer_is_silent() {
 fn an_output_beside_the_decision_is_not_recorded_with_it() {
     // What belongs to the decision is what its item lists (RFC-045 §1); another
     // output of the article is not computed for it and not recorded.
-    let mut service = service();
+    let service = service();
     let mut wilgendaal = college("wilgendaal");
-    let gram = first(&mut service, &mut wilgendaal, &[], "2026-10-05").unwrap();
+    let gram = first(&service, &mut wilgendaal, &[], "2026-10-05").unwrap();
     assert!(
         gram.outputs.contains_key("kaart_verstrekt"),
         "{:?}",
