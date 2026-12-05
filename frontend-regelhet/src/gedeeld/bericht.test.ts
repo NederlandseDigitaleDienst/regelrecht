@@ -212,6 +212,143 @@ describe('a record as a message, by its template', () => {
   });
 });
 
+describe('the options of a template', () => {
+  const met = (extra: Partial<Template>, delen = template.delen): Berichtenspec => ({ ...spec, templates: [{ ...template, ...extra, delen }] });
+  const ids = (m: Berichtmodel) => m.onderdelen.map((o) => o.plek ?? o.id);
+  const benoemd = template.delen.map((d, i) => ({ ...d, id: ['besluit', 'keten', 'grondslag', 'namens', 'rechtsmiddel'][i] }));
+
+  it('lays the letter out in the order of the template, with the remedy under the signature and a closing line last', () => {
+    const s = met({ volgorde: ['besluit', 'keten', 'grondslag', 'namens', 'slot', 'ondertekening', 'rechtsmiddel', 'slotregel'], slotregel: 'Vastgesteld op {termijn_einddatum}' }, benoemd);
+    const m = maak(besluit(uitkomsten()), {}, s);
+    expect(ids(m)).toEqual(['toegekend', 'keten', 'wettelijk_voorschrift', 'slot', 'ondertekening', 'rechtsmiddel', 'slotregel']);
+    expect(t(m.onderdelen.at(-1)?.alineas[0])).toBe('Vastgesteld op 1 december 2026');
+    // A place the order leaves out keeps its turn after those it names.
+    const kort = maak(besluit(uitkomsten()), {}, met({ volgorde: ['rechtsmiddel', 'besluit', 'keten', 'grondslag', 'namens'] }, benoemd));
+    expect(ids(kort)).toEqual(['rechtsmiddel', 'toegekend', 'keten', 'wettelijk_voorschrift', 'slot', 'ondertekening']);
+    // Without an order or a closing line the places are no parts: the screen lays them out after the text.
+    expect(maak(besluit(uitkomsten())).onderdelen.some((o) => o.plek)).toBe(false);
+
+    const g = besluit(uitkomsten());
+    const brief = mount(Bericht, { props: { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten, afzender: 'gemeente', spec: s, weergave: 'burger' as const } });
+    expect(t(brief.find('[data-slotregel]').text())).toBe('Vastgesteld op 1 december 2026');
+    expect(brief.findAll('nldd-text').filter((x) => x.text() === 'Het college van Wilgendaal')).toHaveLength(1);
+  });
+
+  it('gives a part another heading under the first condition by name that holds', () => {
+    const delen = [{ ...template.delen[0]!, kop_bij: { toegekend: 'Toegekend: {bedrag}', afgewezen: 'Afgewezen' } }, ...template.delen.slice(1)];
+    const s = met({}, delen);
+    expect(t(maak(besluit(uitkomsten()), {}, s).onderdelen[0]?.titel)).toBe('Toegekend: € 322,72');
+    expect(maak(besluit(uitkomsten({ toegekend: false })), {}, s).onderdelen[0]?.titel).toBe('Ons besluit');
+    expect(maak(besluit(uitkomsten({ toegekend: false, afgewezen: true })), {}, s).onderdelen[0]?.titel).toBe('Afgewezen');
+  });
+
+  it('marks the rows of a list with letters or numbers, and with nothing as bullets', () => {
+    const lijst = (punten_als?: 'letters' | 'cijfers' | 'bolletjes') =>
+      maak(besluit(uitkomsten()), {}, met({}, [{ toont: ['bedrag', 'rechtsmiddel', 'termijn_einddatum'], nldd: 'nldd-list', punten_als }])).onderdelen[0]!.regels.map((r) => r.punt);
+    expect(lijst('letters')).toEqual(['a', 'b', 'c']);
+    expect(lijst('cijfers')).toEqual(['1', '2', '3']);
+    expect(lijst('bolletjes')).toEqual([undefined, undefined, undefined]);
+    expect(lijst()).toEqual([undefined, undefined, undefined]);
+    // Past the alphabet the letters go on as a spreadsheet names its columns.
+    const veel = Object.fromEntries(Array.from({ length: 28 }, (_, i) => [`post_${i}`, i + 1]));
+    const lang = maak(besluit(uitkomsten(veel)), {}, met({}, [{ toont: Object.keys(veel), nldd: 'nldd-list', punten_als: 'letters' }]));
+    expect(lang.onderdelen[0]!.regels.map((r) => r.punt).slice(24)).toEqual(['y', 'z', 'aa', 'ab']);
+  });
+
+  it('shows a table in blocks, each under its heading in lines from its first row, or from the record', () => {
+    const regels = [
+      { deel: 'A', post: 'huur', bedrag: 100 },
+      { deel: 'B', post: 'gas', bedrag: 200 },
+      { deel: 'A', post: 'water', bedrag: 300 },
+    ];
+    const deel = (d: Partial<Template['delen'][number]>) => met({}, [{ toont: 'regels', nldd: 'nldd-table', groep: 'deel', ...d }]);
+    const tabel = (s: Berichtenspec, extra: Record<string, unknown> = {}) => maak(besluit(uitkomsten({ regels, ...extra })), {}, s);
+    const zonderKop = tabel(deel({})).onderdelen[0]!.tabel!;
+    expect(zonderKop.blokken?.map((b) => [b.kop, b.rijen.length])).toEqual([[['A'], 2], [['B'], 1]]);
+    expect(zonderKop.rijen).toHaveLength(3);
+    // A name the row has no field for is read from the record, as a key of the template is.
+    const m = tabel(deel({ groepkop: ['Deel {deel}', 'Over {jaar}'] }), { jaar: 2026 });
+    expect(m.onderdelen[0]!.tabel!.blokken?.map((b) => b.kop)).toEqual([['Deel A', 'Over 2026'], ['Deel B', 'Over 2026']]);
+    expect(m.schendingen).toEqual([]);
+    // Such a name without a value is a visible gap and a violation.
+    const gat = tabel(deel({ groepkop: ['Deel {deel} over {jaar}'] }));
+    expect(gat.onderdelen[0]!.tabel!.blokken?.[0]?.kop).toEqual(['Deel A over [jaar ontbreekt]']);
+    expect(gat.schendingen.map((x) => x.soort)).toEqual(['sleutel_zonder_waarde']);
+  });
+
+  it('reads a key from a fact the same cell recorded about the same submission, and from no other record', () => {
+    const FEIT = 'voorbeeldwet#9#aanvulling_gevraagd';
+    const feit = (id: string, extra: Partial<Gram> = {}, velden: Record<string, unknown> = {}): Gram => ({
+      id,
+      kind: 'EXECUTOGRAM',
+      basis: 'voorbeeldwet#9',
+      fact: 'aanvulling_gevraagd',
+      fields: { aanvraag: 'a1', gevraagd: `gevraagd in ${id}`, ...velden },
+      recorded_on: '2026-10-15',
+      recording_actor: 'gemeente',
+      ...extra,
+    });
+    const s = met({ sleutels: { gevraagd: { feit: FEIT, veld: 'gevraagd' }, hoeveel: { uitkomst: 'bedrag' } } }, [
+      { toont: 'toegekend', nldd: 'nldd-box', tekst: { true: 'U kreeg {hoeveel}; {gevraagd}.', false: '' } },
+    ]);
+    const g = besluit(uitkomsten());
+    const lees = (...andere: Gram[]) => {
+      const m = maakBericht(s.templates[0]!, { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, ...andere, g], waarom: keten, afzender: 'gemeente' }, s)!;
+      return { tekst: t(m.onderdelen[0]?.alineas[0]), schendingen: m.schendingen.map((x) => x.soort) };
+    };
+    expect(lees(feit('f1')).tekst).toBe('U kreeg € 322,72; gevraagd in f1.');
+    // Of two, the last one; one recorded after the decision does not count.
+    expect(lees(feit('f1'), feit('f2', { recorded_on: '2026-10-18' })).tekst).toContain('gevraagd in f2');
+    expect(lees(feit('f2', { recorded_on: '2026-10-18' }), feit('f1')).tekst).toContain('gevraagd in f2');
+    expect(lees(feit('f1'), feit('f3', { recorded_on: '2026-10-21' })).tekst).toContain('gevraagd in f1');
+    // Not a record of another cell, of another fact, or about another submission; nor one that links to nothing.
+    const geen = { tekst: 'U kreeg € 322,72; [gevraagd ontbreekt].', schendingen: ['sleutel_zonder_waarde'] };
+    expect(lees(feit('f1', { recording_actor: 'rechtbank' }))).toEqual(geen);
+    expect(lees(feit('f1', { fact: 'iets_anders' }))).toEqual(geen);
+    expect(lees({ ...aanvraag, id: 'a2' }, feit('f1', {}, { aanvraag: 'a2' }))).toEqual(geen);
+    expect(lees(feit('f1', {}, { aanvraag: undefined }))).toEqual(geen);
+    // On the day of the decision, the order of the chronicle says what came before it.
+    const zelfdeDag = (f: Gram) =>
+      t(maakBericht(s.templates[0]!, { gram: g, rol: 'besluit', vormen, grammen: [aanvraag, feit('f1'), g, f], waarom: keten, afzender: 'gemeente' }, s)!.onderdelen[0]?.alineas[0]);
+    expect(zelfdeDag(feit('f4', { recorded_on: g.recorded_on }))).toContain('gevraagd in f1');
+    // A fact about the decision itself is about the same submission too.
+    expect(lees(feit('f1', { refers_to: g.id, recorded_on: '2026-10-20' }, { aanvraag: undefined })).tekst).toContain('gevraagd in f1');
+  });
+
+  it('finds an output under another name where any name is found, as the server checks it', () => {
+    const s = met({ sleutels: { wie: { uitkomst: 'naam_aanvrager' } } }, [{ toont: 'toegekend', nldd: 'nldd-text', tekst: { true: 'Aan {wie}.', false: '' } }]);
+    const m = maak(besluit(uitkomsten()), {}, s);
+    expect(m.onderdelen[0]?.alineas).toEqual(['Aan Anna Voorbeeld.']);
+    expect(m.schendingen).toEqual([]);
+  });
+
+  it('shows a remark about the template to the employee as a quiet line, not as a violation, and never freezes it', () => {
+    const s: Berichtenspec = { ...spec, opmerkingen: { beschikking: ["the words for 'ja' of 'toegekend' never show"] } };
+    const g = besluit(uitkomsten());
+    const m = maak(g, {}, s);
+    expect(m.opmerkingen).toEqual(["the words for 'ja' of 'toegekend' never show"]);
+    expect(m.schendingen).toEqual([]);
+    expect(JSON.parse(verzendvelden(m, g, [aanvraag, g], s, '2026-10-21').inhoud as string).opmerkingen).toBeUndefined();
+    const props = { gram: g, rol: 'besluit' as const, vormen, grammen: [aanvraag, g], waarom: keten, afzender: 'gemeente', spec: s };
+    const medewerker = mount(Bericht, { props: { ...props, weergave: 'medewerker' as const } });
+    expect(medewerker.find('[data-opmerkingen]').text()).toContain('Eén opmerking over het template van dit bericht');
+    expect(medewerker.findAll('nldd-banner').map((x) => x.attributes('text'))).toContain('Het bericht is compleet');
+    expect(mount(Bericht, { props: { ...props, weergave: 'burger' as const } }).find('[data-opmerkingen]').exists()).toBe(false);
+  });
+
+  it('reads a field of sending from its source, as a key of a template is read', () => {
+    const g = besluit(uitkomsten());
+    const fact: Gram = { id: 'f1', kind: 'EXECUTOGRAM', basis: 'voorbeeldwet#9', fact: 'gevraagd', fields: { aanvraag: 'a1', dag: '2026-10-27' }, recorded_on: '2026-10-15', recording_actor: 'gemeente' };
+    const s: Berichtenspec = {
+      ...spec,
+      verzending: { feit: 'voorbeeldbeleid#13#bericht_verzonden', velden: { wie: { veld: 'naam_aanvrager' }, hoeveel: { uitkomst: 'bedrag' }, dag: { feit: 'voorbeeldwet#9#gevraagd', veld: 'dag' } } },
+    };
+    const v = verzendvelden(maak(g, {}, s), g, [aanvraag, fact, g], s, '2026-10-21');
+    expect([v.wie, v.hoeveel, v.dag]).toEqual(['Anna Voorbeeld', 32272, '2026-10-27']);
+    expect(verzendvelden(maak(g, {}, s), g, [aanvraag, g], s, '2026-10-21').dag).toBeNull();
+  });
+});
+
 describe('a message sent', () => {
   const g = besluit(uitkomsten());
   const verzendspec: Berichtenspec = {

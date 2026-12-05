@@ -573,12 +573,39 @@ export type Templatetekst = string | Record<string, string>;
  * the design system, the heading and the words. `uit: keten` shows the chain of the decision as its content.
  */
 export interface Templatedeel {
+  /** The name of the part, for the order of its template (`volgorde`). */
+  id?: string;
   /** The output or outputs the part shows; absent for a part that shows only the chain (`uit: keten`). */
   toont?: string | string[];
   nldd: string;
   kop?: string;
+  /** Per condition (a name of the record whose value is true) another heading; the first by name that holds counts. */
+  kop_bij?: Record<string, string>;
   tekst?: Templatetekst;
   uit?: 'keten';
+  /** How a list marks its rows; bullets without it (`berichten::opties::PUNTEN`). */
+  punten_als?: Puntvorm;
+  /** The field of a row by which a table stands in blocks, one per value. */
+  groep?: string;
+  /** The lines of the heading of a block, filled from the first row of the block, else from the record. */
+  groepkop?: string[];
+}
+
+/** How a list marks its rows. */
+export type Puntvorm = 'bolletjes' | 'letters' | 'cijfers';
+
+/** A place of a letter besides its parts that `volgorde` may name (`berichten::opties::PLEKKEN`). */
+export type Berichtplek = 'slot' | 'ondertekening' | 'slotregel';
+
+/**
+ * Where the value of a key or of a field of sending comes from (`berichten::opties::Sleutelbron`): a field of the
+ * record or of the records it answers (`veld`), an output of the record (`uitkomst`), or `veld` of the last fact
+ * `feit` (`<regulation>#<article>#<fact>`) the same cell recorded about the same submission, not after the record.
+ */
+export interface Sleutelbron {
+  veld?: string;
+  uitkomst?: string;
+  feit?: string;
 }
 
 /**
@@ -602,6 +629,12 @@ export interface Template {
   aanhef?: string;
   slot?: string;
   delen: Templatedeel[];
+  /** The order of the letter: its parts by `id`, and the places of `Berichtplek`. */
+  volgorde?: (string | Berichtplek)[];
+  /** A line under the signature, with keys as any text. */
+  slotregel?: string;
+  /** Keys with a source of their own. */
+  sleutels?: Record<string, Sleutelbron>;
 }
 
 /** The house style of the authority: who signs, the letterhead, the names of the channels, the word for a revocation. */
@@ -626,7 +659,7 @@ export interface Tekstlaag {
 export interface Verzending {
   feit: string;
   doorsturen?: string;
-  velden?: Record<string, { veld?: string }>;
+  velden?: Record<string, Sleutelbron>;
   /** The screen that takes a decision sends its message right after it, where the message is complete and goes through the portal (`na_besluit`). */
   na_besluit?: boolean;
 }
@@ -638,6 +671,8 @@ export interface Berichtenspec {
   tekstlaag?: Tekstlaag;
   /** Why the server refused the templates against the law of the case; then there are none. */
   weigering?: string[];
+  /** Per template, what the law says of it that is no fault of a message: a remark, no violation. */
+  opmerkingen?: Record<string, string[]>;
 }
 
 /** One input of a field the screen asks in parts; the form joins them into the one value the law asks. */

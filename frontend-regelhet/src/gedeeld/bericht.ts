@@ -11,7 +11,7 @@ import { isUnknown } from '@regelrecht/frontend-shared';
 import { longDate } from './datum';
 import { kaalSchermveld, stukWaarde } from './formulier';
 import { artikelNaam, isBesluit, rolVan } from './keten';
-import type { Berichtenspec, Gram, Rol, Stand, Template, Templatedeel, Uitvoeruitleg, Vormen, Waarom } from './types';
+import type { Berichtenspec, Berichtplek, Gram, Puntvorm, Rol, Sleutelbron, Stand, Template, Templatedeel, Uitvoeruitleg, Vormen, Waarom } from './types';
 
 /** One step of the chain of a decision, as `waarom` gives it. */
 type Stap = NonNullable<Waarom['keten']>[number];
@@ -25,12 +25,16 @@ export interface Berichtregel {
   label: string;
   waarde: string;
   toelichting?: string;
+  /** The mark of the row in a lettered or numbered list (`punten_als`): `a`, `1`; none for bullets. */
+  punt?: string;
 }
 
 /** A table of a message: an output whose value is a list of rows. */
 export interface Berichttabel {
   kolommen: string[];
   rijen: string[][];
+  /** The rows in blocks, one per value of the field `groep`, each under its heading in lines (`groepkop`). */
+  blokken?: { kop: string[]; rijen: string[][] }[];
 }
 
 /** One part of the message as a screen shows it. */
@@ -43,6 +47,8 @@ export interface Berichtonderdeel {
   alineas: string[];
   regels: Berichtregel[];
   tabel: Berichttabel | null;
+  /** For a place of the letter in the order of its template (`volgorde`): the closing, the signature, the closing line. */
+  plek?: Berichtplek;
 }
 
 /** Where the message stands: a concept before the decision, laid down, or made known by sending it. */
@@ -71,6 +77,11 @@ export interface Berichtmodel {
   kanaal: { code: string; naam: string } | null;
   onderdelen: Berichtonderdeel[];
   schendingen: Schending[];
+  /**
+   * What the server says of the template of this message (`opmerkingen`): no fault of this message, so no violation.
+   * For the employee only, never frozen with a message sent, and no reason not to send.
+   */
+  opmerkingen?: string[];
   /** The text in the band on top of the letter: the sender, never a logo (`briefhoofd.lint`). */
   lint?: string;
   /** The return address over the address block (`briefhoofd.retouradres`). */
@@ -132,6 +143,52 @@ export function voorgangers(gram: Gram, grammen: Gram[]): Gram[] {
   }
   return uit;
 }
+
+/**
+ * The record of the fact `feit` (`<regulation>#<article>#<fact>`) a key may read: one the cell of `gram` wrote
+ * itself, about the same submission (it links to `gram` or to a record `gram` answers, by the links a message
+ * already follows), and not after `gram`. Of several, the last counts.
+ */
+function feitVan(feit: string, gram: Gram, grammen: Gram[]): Gram | undefined {
+  const dossier = new Set([gram.id, ...voorgangers(gram, grammen).map((g) => g.id)]);
+  // A day holds no order of its own: on the day of `gram`, the order of the chronicle says what came before it.
+  const hier = grammen.indexOf(gram);
+  const ervoor = (g: Gram) => g.recorded_on < gram.recorded_on || (g.recorded_on === gram.recorded_on && (hier < 0 || grammen.indexOf(g) < hier));
+  return grammen
+    .filter(
+      (g) =>
+        g.id !== gram.id &&
+        !!g.fact &&
+        `${g.basis}#${g.fact}` === feit &&
+        g.recording_actor === gram.recording_actor &&
+        ervoor(g) &&
+        voorgangers(g, grammen).some((v) => dossier.has(v.id)),
+    )
+    .reduce<Gram | undefined>((laatste, g) => (laatste && laatste.recorded_on > g.recorded_on ? laatste : g), undefined);
+}
+
+/**
+ * The value of the source `bron` for the record `gram`, among the records `grammen` the reader may see: an output of
+ * the record, a field of the record or of the records it answers, or a field of a fact about the same submission.
+ * A key of a template and a field of the fact of sending read it alike.
+ */
+export function bronWaarde(bron: Sleutelbron, gram: Gram, grammen: Gram[]): unknown {
+  if (bron.uitkomst) return gram.outputs?.[bron.uitkomst];
+  if (!bron.veld) return undefined;
+  if (bron.feit) return feitVan(bron.feit, gram, grammen)?.fields?.[bron.veld];
+  const eerder = voorgangers(gram, grammen);
+  return [gram.fields, gram.findings, ...eerder.map((g) => g.fields)].map((x) => x?.[bron.veld!]).find(zegtIets);
+}
+
+/** The letters of row `i`, as a spreadsheet names its columns: `a` to `z`, then `aa`, `ab`. */
+const letters = (i: number): string => (i < 26 ? '' : letters(Math.floor(i / 26) - 1)) + String.fromCharCode(97 + (i % 26));
+
+/** The mark of row `i` in a list marked as `vorm`: letters or a number, none for bullets. */
+const puntVan = (vorm: Puntvorm | undefined, i: number): string | undefined =>
+  vorm === 'letters' ? letters(i) : vorm === 'cijfers' ? String(i + 1) : undefined;
+
+/** A key in a text: a name in braces (`berichten::sleutels_in` on the server). */
+const SLEUTEL = /\{([A-Za-z0-9_]+)\}/g;
 
 /** What the law says of each output, over every form: decisions and submissions alike. */
 function uitlegVan(vormen: Vormen | null): Record<string, Uitvoeruitleg> {
@@ -205,6 +262,10 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
 
   /** The value of an output or field: the outputs of the record, what its submission gives, its fields, the records it answers. */
   const waarde = (naam: string): unknown => {
+    const bron = template.sleutels?.[naam];
+    // An output under another name is found where any name is: the server holds it against what the record gives.
+    if (bron?.uitkomst) return waarde(bron.uitkomst);
+    if (bron) return bronWaarde(bron, gram, grammen);
     const bronnen = [gram.outputs, b.uitkomsten ?? undefined, gram.fields, gram.findings, ...eerder.map((g) => g.fields)];
     const gevonden = bronnen.find((x) => x && naam in x);
     return gevonden?.[naam];
@@ -223,7 +284,7 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
   };
   /** The keys in braces in `tekst`, each the value of an output in words, or a visible gap and a violation. */
   const vul = (tekst: string): string =>
-    tekst.replace(/\{([A-Za-z0-9_]+)\}/g, (_, naam: string) => {
+    tekst.replace(SLEUTEL, (_, naam: string) => {
       const v = waarde(naam);
       if (isUnknown(v)) {
         meld({ soort: 'onbepaald', tekst: `De wet gaf geen waarde voor '${naam}'; zo gaat het bericht niet uit.` });
@@ -233,7 +294,9 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
         meld({ soort: 'sleutel_zonder_waarde', tekst: `De tekst noemt {${naam}}, maar de vastlegging geeft er geen waarde voor.` });
         return `[${naam} ontbreekt]`;
       }
-      return inWoorden(naam, v);
+      // A key with a source of its own is written as what it reads: `hoeveel` reading `bedrag` is an amount.
+      const bron = template.sleutels?.[naam];
+      return inWoorden(bron?.uitkomst ?? bron?.veld ?? naam, v);
     });
   /** The phrase of `tekst` for the value `v`: its own when it is one text, else the one for that value. */
   const zinBij = (tekst: Record<string, string>, naam: string, v: unknown): string => {
@@ -251,10 +314,36 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
     if (typeof v === 'object' && v !== null && !Array.isArray(v)) return Object.entries(v).flatMap(([n, w]) => rij(n, w));
     return rij(naam, v);
   };
-  const tabelVan = (v: unknown[]): Berichttabel => {
+  /**
+   * A list of rows as a table. With `groep` the rows stand in blocks, one per value of that field, in the order they
+   * come; the heading of a block is the lines of `groepkop`, each filled from the first row of the block, and a name
+   * the row has no field for from the record, as any key (so a heading can name what the record holds once). Without
+   * `groepkop` the heading is the value of `groep`.
+   */
+  const tabelVan = (v: unknown[], d: Templatedeel): Berichttabel => {
     const rijen = v.filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null);
     const kolommen = [...new Set(rijen.flatMap((r) => Object.keys(r)))];
-    return { kolommen: kolommen.map((k) => hoofdletter(label(k))), rijen: rijen.map((r) => kolommen.map((k) => (zegtIets(r[k]) ? inWoorden(k, r[k]) : ''))) };
+    const cellen = (r: Record<string, unknown>) => kolommen.map((k) => (zegtIets(r[k]) ? inWoorden(k, r[k]) : ''));
+    const tabel: Berichttabel = { kolommen: kolommen.map((k) => hoofdletter(label(k))), rijen: rijen.map(cellen) };
+    const groep = d.groep;
+    if (!groep) return tabel;
+    const blokken = new Map<string, Record<string, unknown>[]>();
+    for (const r of rijen) blokken.set(String(r[groep] ?? ''), [...(blokken.get(String(r[groep] ?? '')) ?? []), r]);
+    const kopVanBlok = (eerste: Record<string, unknown>): string[] =>
+      d.groepkop?.length
+        ? d.groepkop.map((regel) =>
+            regel.replace(SLEUTEL, (heel, naam: string) => (naam in eerste ? (zegtIets(eerste[naam]) ? inWoorden(naam, eerste[naam]) : '') : vul(heel))),
+          )
+        : [zegtIets(eerste[groep]) ? inWoorden(groep, eerste[groep]) : ''];
+    tabel.blokken = [...blokken.values()].map((b) => ({ kop: kopVanBlok(b[0]!), rijen: b.map(cellen) }));
+    return tabel;
+  };
+  /** The heading of a part: another one under the first condition by name that holds (`kop_bij`), else its own. */
+  const kopVan = (d: Templatedeel): string | undefined => {
+    const geldt = Object.keys(d.kop_bij ?? {})
+      .sort()
+      .find((als) => waarde(als) === true);
+    return geldt ? vul(d.kop_bij![geldt]!) : d.kop;
   };
 
   /** The chain of the decision as the content of `deel`, such as the statement of reasons. */
@@ -274,11 +363,11 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
     if (eerste === undefined) {
       // A part that shows only the chain: the statement of reasons is a duty, not an output (Awb 3:47, first
       // paragraph). The server refuses a part with neither.
-      const deel: Berichtonderdeel = { id: d.uit ?? '', titel: d.kop, nldd: d.nldd, alineas: [], regels: [], tabel: null };
+      const deel: Berichtonderdeel = { id: d.uit ?? '', titel: kopVan(d), nldd: d.nldd, alineas: [], regels: [], tabel: null };
       if (typeof d.tekst === 'string') deel.alineas.push(vul(d.tekst));
       return d.uit === 'keten' ? metKeten(deel, d.kop ?? 'keten') : deel;
     }
-    const deel: Berichtonderdeel = { id: eerste, titel: d.kop, nldd: d.nldd, alineas: [], regels: [], tabel: null };
+    const deel: Berichtonderdeel = { id: eerste, titel: kopVan(d), nldd: d.nldd, alineas: [], regels: [], tabel: null };
     for (const n of namen) {
       if (isUnknown(waarde(n))) meld({ soort: 'onbepaald', tekst: `De wet gaf geen waarde voor '${n}'; zo gaat het bericht niet uit.` });
     }
@@ -304,12 +393,41 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
     }
     if (d.uit === 'keten') metKeten(deel, d.kop ?? eerste);
     else if (!d.tekst) {
-      if (Array.isArray(v)) deel.tabel = tabelVan(v);
+      if (Array.isArray(v)) deel.tabel = tabelVan(v, d);
       else deel.regels = regelsVan(eerste, v);
     }
     return deel;
   };
-  const onderdelen = template.delen.map(onderdeel).filter((o): o is Berichtonderdeel => o !== null);
+  /** A part with its rows marked as the template says (`punten_als`). */
+  const gemarkeerd = (d: Templatedeel, o: Berichtonderdeel | null): Berichtonderdeel | null => {
+    if (o && d.punten_als) o.regels = o.regels.map((r, i) => ({ ...r, punt: puntVan(d.punten_als, i) }));
+    return o;
+  };
+  const plek = (p: Berichtplek, alineas: string[] = []): Berichtonderdeel => ({ id: p, plek: p, nldd: 'nldd-text', alineas, regels: [], tabel: null });
+  /**
+   * The letter in its order. Without `volgorde` and `slotregel` the parts as they stand and the closing and signature
+   * after them, as the screen has always laid them out; with either, the places are parts of their own, so the order
+   * can put a remedy under the signature and a closing line last. A place the order leaves out keeps its turn after
+   * those it names, so nothing is lost.
+   */
+  const plekken = (): Berichtonderdeel[] => {
+    const delen = new Map(template.delen.map((d, i) => [d.id ?? `#${i}`, d] as const));
+    const standaard = [...delen.keys(), 'slot', 'ondertekening', 'slotregel'];
+    const orde = template.volgorde ? [...template.volgorde, ...standaard.filter((n) => !template.volgorde!.includes(n))] : standaard;
+    return orde.flatMap((n): Berichtonderdeel[] => {
+      const d = delen.get(n);
+      if (d) return [gemarkeerd(d, onderdeel(d))].filter((o): o is Berichtonderdeel => o !== null);
+      if (n === 'slot') return template.slot ? [plek('slot', [template.slot])] : [];
+      if (n === 'ondertekening') return [plek('ondertekening')];
+      if (n === 'slotregel') return template.slotregel ? [plek('slotregel', [vul(template.slotregel)])] : [];
+      return [];
+    });
+  };
+  const opgebouwd = template.volgorde || template.slotregel;
+  const onderdelen = opgebouwd
+    ? plekken()
+    : template.delen.map((d) => gemarkeerd(d, onderdeel(d))).filter((o): o is Berichtonderdeel => o !== null);
+  const opmerkingen = spec?.opmerkingen?.[template.id] ?? [];
 
   const kanaalcode = template.kanaal ? waarde(template.kanaal) : undefined;
   const kanaal = typeof kanaalcode === 'string' ? { code: kanaalcode, naam: huisstijl?.kanalen?.[kanaalcode] ?? kanaalcode } : null;
@@ -341,6 +459,7 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
     kanaal,
     onderdelen,
     schendingen,
+    ...(opmerkingen.length ? { opmerkingen } : {}),
     lint: huisstijl?.briefhoofd?.lint ?? afzender,
     retouradres: huisstijl?.briefhoofd?.retouradres,
     voettekst: huisstijl?.briefhoofd?.voettekst,

@@ -2,7 +2,7 @@
  * Sending a message: the message frozen with its hash, the fields of the fact that records the sending, and the
  * message read back from that fact.
  */
-import { templateVoor, voorgangers, zegtIets } from './bericht';
+import { bronWaarde, templateVoor } from './bericht';
 import type { Berichtmodel } from './bericht';
 import { isBesluit, rolVan } from './keten';
 import { sha256 } from './sha256';
@@ -20,14 +20,16 @@ export interface Bevroren {
  * a later change of the spec, the text layer or the record does not change it.
  */
 export function bevries(model: Berichtmodel): Bevroren {
-  const inhoud = JSON.stringify({ ...model, status: 'bekendgemaakt', onderwerp: model.onderwerp.replace(/^Concept: /, '') });
+  // Without the remarks about the template: they are for the employee, and the frozen message keeps its shape.
+  const { opmerkingen: _opmerkingen, ...bericht } = model;
+  const inhoud = JSON.stringify({ ...bericht, status: 'bekendgemaakt', onderwerp: model.onderwerp.replace(/^Concept: /, '') });
   return { inhoud, hash: sha256(inhoud) };
 }
 
 /**
  * The fields of the fact of sending (`verzending.feit`) for the message `model` of the record `gram`: the kind of
  * message, the record, the channel, the day, the frozen content and its hash, what it replaces, and the further
- * fields the spec names (`verzending.velden`, each a field of the record or of the records it answers).
+ * fields the spec names (`verzending.velden`, each read from its source as a key of a template is: `bronWaarde`).
  */
 export function verzendvelden(
   model: Berichtmodel,
@@ -38,14 +40,7 @@ export function verzendvelden(
   vervangt?: string | null,
 ): Record<string, unknown> {
   const { inhoud, hash } = bevries(model);
-  const eerder = voorgangers(gram, grammen);
-  const extra = Object.fromEntries(
-    Object.entries(spec.verzending?.velden ?? {}).map(([naam, bron]) => {
-      const veld = bron.veld;
-      const waarde = veld ? [gram.fields, gram.findings, ...eerder.map((g) => g.fields)].map((x) => x?.[veld]).find(zegtIets) : undefined;
-      return [naam, waarde ?? null];
-    }),
-  );
+  const extra = Object.fromEntries(Object.entries(spec.verzending?.velden ?? {}).map(([naam, bron]) => [naam, bronWaarde(bron, gram, grammen) ?? null]));
   return {
     ...extra,
     berichtsoort: model.soort,

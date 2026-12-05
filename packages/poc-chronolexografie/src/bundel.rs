@@ -308,6 +308,7 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                 // The service is kept in the corpus ([`Corpus::service`]), so
                 // what the checks find is taken out before the corpus changes.
                 let mut fouten = Vec::new();
+                let mut opmerkingen = std::collections::BTreeMap::new();
                 if let Ok(service) = c.service() {
                     // Templates that do not hold against the law of the
                     // case on its day are refused: the case plays,
@@ -317,6 +318,13 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                     if c.berichten.uit_bestand {
                         fouten =
                             crate::berichten::controleer(&c.berichten, service, c.casus.speeldatum);
+                        // What the law says of a template that is no fault of
+                        // a message: a remark for the employee, no refusal.
+                        opmerkingen = crate::berichten::opmerkingen(
+                            &c.berichten,
+                            service,
+                            c.casus.speeldatum,
+                        );
                     }
                     for warning in service.hook_coupling_warnings() {
                         let warning = warning.to_string();
@@ -325,6 +333,7 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                         }
                     }
                 }
+                c.berichten.opmerkingen = opmerkingen;
                 if !fouten.is_empty() {
                     stand.meldingen.push(format!(
                         "case '{id}': the templates do not hold against the law on {} ({}); no record shows as a message",

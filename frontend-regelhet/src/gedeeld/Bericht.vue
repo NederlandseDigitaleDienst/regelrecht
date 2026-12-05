@@ -23,7 +23,13 @@
 // Two views: `burger`, the message as it reaches the citizen; `medewerker`,
 // with above it whether the message is complete and what is wrong, and
 // whether and when it went. A violation of the message shows in
-// both: to the citizen as a notice that the message is not in order.
+// both: to the citizen as a notice that the message is not in order. What the
+// server says of the template itself (`opmerkingen`) is for the employee, as a
+// quiet line: no fault of this message, and no reason not to send.
+//
+// The closing, the signature and a closing line under it stand after the
+// parts, or where the order of the template puts them (`volgorde`): then
+// they are parts of their own (`plek`), such as a remedy under the signature.
 import { computed } from 'vue';
 import { leesbaar } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { maakBericht, templateVoor } from './bericht';
@@ -54,6 +60,8 @@ const bericht = computed(() => {
   return template ? maakBericht(template, props, spec.value) : null;
 });
 const medewerker = computed(() => props.weergave === 'medewerker');
+/** Whether the places of the letter stand among its parts, in the order of the template; else after them. */
+const opgebouwd = computed(() => bericht.value?.onderdelen.some((o) => o.plek === 'ondertekening') ?? false);
 const kenmerken = computed(() => {
   const b = bericht.value;
   if (!b) return [];
@@ -115,6 +123,13 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
           <nldd-text-cell :text="s.tekst" :supporting-text="leesbaar(s.soort)"></nldd-text-cell>
         </nldd-list-item>
       </nldd-list>
+      <!-- What the server says of the template: no fault of this message, so a quiet line, no banner. -->
+      <nldd-container v-if="bericht.opmerkingen?.length" gap="4" data-opmerkingen>
+        <nldd-text size="sm" color="secondary">
+          <p>{{ bericht.opmerkingen.length === 1 ? 'Eén opmerking over het template van dit bericht' : `${bericht.opmerkingen.length} opmerkingen over het template van dit bericht` }}</p>
+        </nldd-text>
+        <nldd-text v-for="(o, i) in bericht.opmerkingen" :key="i" size="sm" color="secondary"><p>{{ o }}</p></nldd-text>
+      </nldd-container>
     </template>
     <nldd-banner
       v-else-if="bericht.schendingen.length"
@@ -152,10 +167,21 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
         <nldd-title heading-level="4" size="display-5" :text="bericht.onderwerp"></nldd-title>
         <nldd-text v-if="bericht.aanhef"><p>{{ bericht.aanhef }}</p></nldd-text>
 
+        <template v-for="(o, n) in bericht.onderdelen" :key="`${o.id}-${n}`">
+        <nldd-container v-if="o.plek === 'ondertekening'" gap="4">
+          <nldd-text><p>{{ bericht.afzender }}</p></nldd-text>
+          <nldd-text v-if="bericht.ondertekenaar"><p>{{ bericht.ondertekenaar }}</p></nldd-text>
+        </nldd-container>
+        <!-- A closing line under the signature: small, without a heading. -->
+        <nldd-text v-else-if="o.plek === 'slotregel'" size="sm" data-slotregel>
+          <p v-for="(a, i) in o.alineas" :key="i">{{ a }}</p>
+        </nldd-text>
+        <nldd-text v-else-if="o.plek === 'slot'">
+          <p v-for="(a, i) in o.alineas" :key="i">{{ a }}</p>
+        </nldd-text>
         <component
           :is="o.nldd === 'nldd-box' ? 'nldd-box' : 'nldd-container'"
-          v-for="(o, n) in bericht.onderdelen"
-          :key="`${o.id}-${n}`"
+          v-else
           :background="o.nldd === 'nldd-box' ? 'tinted' : undefined"
         >
           <nldd-container :padding="o.nldd === 'nldd-box' ? '16' : undefined" gap="8">
@@ -166,7 +192,7 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
             </template>
             <nldd-list v-if="o.regels.length" appearance="box-base" :accessible-label="o.titel || o.id">
               <nldd-list-item v-for="r in o.regels" :key="r.naam" size="md">
-                <nldd-text-cell :text="r.label" :supporting-text="r.toelichting"></nldd-text-cell>
+                <nldd-text-cell :text="r.punt ? `${r.punt}. ${r.label}` : r.label" :supporting-text="r.toelichting"></nldd-text-cell>
                 <nldd-spacer-cell size="16"></nldd-spacer-cell>
                 <nldd-text-cell :text="r.waarde" width="fit-content" horizontal-alignment="right"></nldd-text-cell>
               </nldd-list-item>
@@ -174,8 +200,9 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
             <BerichtTabel v-if="o.tabel" :tabel="o.tabel" :label="o.titel || o.id" />
           </nldd-container>
         </component>
+        </template>
 
-        <nldd-container gap="4">
+        <nldd-container v-if="!opgebouwd" gap="4">
           <nldd-text v-if="bericht.slot"><p>{{ bericht.slot }}</p></nldd-text>
           <nldd-text><p>{{ bericht.afzender }}</p></nldd-text>
           <nldd-text v-if="bericht.ondertekenaar"><p>{{ bericht.ondertekenaar }}</p></nldd-text>
