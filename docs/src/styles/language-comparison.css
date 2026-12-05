@@ -1,0 +1,14 @@
+/*
+ * Styles for the language comparison (/concepts/other-languages).
+ *
+ * The same layout fix as rr-scenario-runner in scenario.css, for the same
+ * reason: a custom element in the markdown column is an inline grid item of
+ * nldd-rich-text and collapsed to zero width here, with the label of the
+ * number field set one letter per line. A block with a definite width in the
+ * `main` track keeps it in line with the prose around it.
+ */
+rr-language-comparison {
+  display: block;
+  inline-size: 100%;
+  grid-column: main;
+}

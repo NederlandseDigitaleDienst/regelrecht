@@ -1,0 +1,135 @@
+---
+/*
+ * One rule, four ways: the zorgtoeslag for a single person in the law format,
+ * Catala, OpenFisca and LegalRuleML, with a runner that executes the first
+ * three in the visitor's browser on the same income.
+ *
+ * Each program is read from a file at build time and shown as it is run, so
+ * what the page shows and what it executes cannot drift apart. The law-format
+ * version is not a copy written for this page: it is the action from the
+ * corpus that CI tests, cut out of the file.
+ *
+ * Nothing heavy loads with the page. The engine, the Catala interpreter
+ * (public/comparison/catala, built from Catala's own source; see
+ * src/comparison/README.md) and Pyodide with OpenFisca
+ * (public/comparison/pyodide, put in place by scripts/comparison-assets.mjs)
+ * are fetched when the reader presses Run, and each runs on its own, so a slow
+ * Python start does not hold up the other two.
+ *
+ * Without JavaScript the button stays hidden and the page is the four programs
+ * and the table of what they compute, filled in from a run of each at the
+ * income shown.
+ */
+import { read } from '~/lib/corpus';
+import '~/styles/language-comparison.css';
+import catala from '~/comparison/zorgtoeslag/zorgtoeslag.catala_en?raw';
+import openfisca from '~/comparison/zorgtoeslag/zorgtoeslag_openfisca.py?raw';
+import legalruleml from '~/comparison/zorgtoeslag/zorgtoeslag.lrml.xml?raw';
+
+const LAW = 'corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml';
+const lawText = read(LAW);
+
+/** The action for `hoogte_zorgtoeslag`, from its line to the next action. */
+function action(text: string, output: string): string {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => l.trim() === `- output: ${output}`);
+  if (start < 0) throw new Error(`${LAW}: no action for ${output}`);
+  const indent = lines[start].indexOf('-');
+  let end = start + 1;
+  while (end < lines.length) {
+    const l = lines[end];
+    const ind = l.length - l.trimStart().length;
+    if (l.trim() && ind <= indent) break;
+    end += 1;
+  }
+  return lines
+    .slice(start, end)
+    .map((l) => l.slice(indent))
+    .join('\n')
+    .trimEnd();
+}
+
+const yaml = action(lawText, 'hoogte_zorgtoeslag');
+const lawUrl = `https://github.com/NederlandseDigitaleDienst/regelrecht/blob/main/${LAW}`;
+
+const INCOME = 32000;
+
+const rows = [
+  { key: 'engine', name: 'RegelRecht law format', runs: 'RegelRecht engine, compiled to WebAssembly' },
+  { key: 'catala', name: 'Catala', runs: 'Catala 1.3.2 web interpreter (js_of_ocaml)' },
+  { key: 'openfisca', name: 'OpenFisca', runs: 'OpenFisca Core 46.1.1 in Pyodide 0.29.5' },
+  { key: 'legalruleml', name: 'LegalRuleML', runs: 'Not executable: an interchange format' },
+];
+---
+
+<rr-language-comparison data-income={INCOME}>
+  <nldd-container gap="16">
+    <nldd-container layout="wrap" gap="16" vertical-alignment="bottom">
+      <nldd-form-field label="Toetsingsinkomen, euro per year">
+        <nldd-number-field value={INCOME} min="0" step="1000" data-income></nldd-number-field>
+      </nldd-form-field>
+      {/* Hidden until the script claims it: a button that runs nothing is
+          worse than no button. */}
+      <nldd-button appearance="primary" start-icon="play" text="Run in all three" data-run hidden />
+    </nldd-container>
+
+    <nldd-table
+      accessible-label="Zorgtoeslag per year for a single person, computed by each implementation"
+      background="tinted"
+      columns="minmax(140px, 0.8fr) minmax(200px, 1.4fr) minmax(120px, 0.7fr)"
+      sm-columns="minmax(120px, 1fr) minmax(120px, 1fr)"
+    >
+      <nldd-table-row slot="header">
+        <nldd-cell width="full"><nldd-text size="sm" weight="bold">Language</nldd-text></nldd-cell>
+        <nldd-cell width="full" hide-below="md"><nldd-text size="sm" weight="bold">Runs on</nldd-text></nldd-cell>
+        <nldd-cell width="full"><nldd-text size="sm" weight="bold">Zorgtoeslag</nldd-text></nldd-cell>
+      </nldd-table-row>
+      {
+        rows.map((r) => (
+          <nldd-table-row>
+            <nldd-cell width="full"><nldd-text size="sm">{r.name}</nldd-text></nldd-cell>
+            <nldd-cell width="full" hide-below="md"><nldd-text size="sm" color="secondary">{r.runs}</nldd-text></nldd-cell>
+            <nldd-cell width="full" aria-live="polite">
+              <nldd-text size="sm" data-result={r.key}>
+                {r.key === 'legalruleml' ? 'not run' : '€ 1.056,84 at € 32.000'}
+              </nldd-text>
+            </nldd-cell>
+          </nldd-table-row>
+        ))
+      }
+    </nldd-table>
+
+    <noscript>
+      <nldd-rich-text>
+        <p>
+          Running the three needs JavaScript: they execute in this browser, not on a server. The amounts
+          above are what each of them computed at an income of € 32.000.
+        </p>
+      </nldd-rich-text>
+    </noscript>
+
+    <nldd-text size="lg" weight="bold"><h3 id="law-format">RegelRecht law format</h3></nldd-text>
+    <nldd-rich-text>
+      <p>
+        The action that computes the amount, cut out of
+        <a href={lawUrl} rel="noreferrer"><code>{LAW}</code></a> when this page was built. The
+        inputs it reads (income, partner, the standaardpremie) are declared above it in the same
+        article, each with the law it comes from.
+      </p>
+    </nldd-rich-text>
+    <nldd-code-viewer language="yaml" appearance="box-tinted" max-height="480px">{yaml}</nldd-code-viewer>
+
+    <nldd-text size="lg" weight="bold"><h3 id="catala">Catala</h3></nldd-text>
+    <nldd-code-viewer language="markdown" appearance="box-tinted" max-height="480px">{catala}</nldd-code-viewer>
+
+    <nldd-text size="lg" weight="bold"><h3 id="openfisca">OpenFisca</h3></nldd-text>
+    <nldd-code-viewer language="python" appearance="box-tinted" max-height="480px">{openfisca}</nldd-code-viewer>
+
+    <nldd-text size="lg" weight="bold"><h3 id="legalruleml">LegalRuleML</h3></nldd-text>
+    <nldd-code-viewer language="xml" appearance="box-tinted" max-height="480px">{legalruleml}</nldd-code-viewer>
+  </nldd-container>
+</rr-language-comparison>
+
+<script>
+  import '~/scripts/language-comparison';
+</script>

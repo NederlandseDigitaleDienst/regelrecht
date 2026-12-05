@@ -1,0 +1,65 @@
+{
+  "pyodide": "0.29.5",
+  "files": [
+    {
+      "file": "micropip-0.11.1-py3-none-any.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/micropip-0.11.1-py3-none-any.whl",
+      "sha256": "a5569ea4002b9cdd6cf50eda0c14fb3fcb0da9d8c702feadcfd04459b4c3040a"
+    },
+    {
+      "file": "numpy-2.2.5-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/numpy-2.2.5-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+      "sha256": "800c98edc0c864dfa49f07005680c699b4b42b84eae1f8cb19d35b3634e7f05c"
+    },
+    {
+      "file": "pyyaml-6.0.2-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/pyyaml-6.0.2-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+      "sha256": "20b40e900704ae4e204a9978d9806f148205df4cbdf44b5eb73a189254a72757"
+    },
+    {
+      "file": "python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "sha256": "1fe3a0346ef21bc85b295227256d6aed72aa8116178b019fc5ae5d57fbd213cf"
+    },
+    {
+      "file": "six-1.17.0-py2.py3-none-any.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/six-1.17.0-py2.py3-none-any.whl",
+      "sha256": "bc830cfdc71a224b6d0e4337183a87ea53f21b6623deca5771ee3bc866fd8da2"
+    },
+    {
+      "file": "typing_extensions-4.15.0-py3-none-any.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/typing_extensions-4.15.0-py3-none-any.whl",
+      "sha256": "42190f892f6219350c50e107954f57cb6196acac818fece4a7d21689c94f71de"
+    },
+    {
+      "file": "StrEnum-0.4.15-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/81/69/297302c5f5f59c862faa31e6cb9a4cd74721cd1e052b38e464c5b402df8b/StrEnum-0.4.15-py3-none-any.whl",
+      "sha256": "a30cda4af7cc6b5bf52c8055bc4bf4b2b6b14a93b574626da33df53cf7740659"
+    },
+    {
+      "file": "dpath-2.2.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/05/d1/8952806fbf9583004ab479d8f58a9496c3d35f6b6009ddd458bdd9978eaf/dpath-2.2.0-py3-none-any.whl",
+      "sha256": "b330a375ded0a0d2ed404440f6c6a715deae5313af40bbb01c8a41d891900576"
+    },
+    {
+      "file": "openfisca_core-46.1.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/4b/17/35c66344045126eea205cde5ef07bcdd5b6fa102efe8c9afde2fff7259cf/openfisca_core-46.1.1-py3-none-any.whl",
+      "sha256": "fc3524a9caa76c0ed9dbcee194daad07976909563e8b4e0de2ef47beae3c0da0"
+    },
+    {
+      "file": "pendulum-3.3.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/af/d8/2733a7d2533a61bd3f94a996f5ce2a0784d6ed3636dc2d4adb0c1f9fbb0f/pendulum-3.3.0-py3-none-any.whl",
+      "sha256": "3a89816a1aaa6f068fe17f30ddd6c5d9a4a8dad62f8612da28c29a8810773fd4"
+    },
+    {
+      "file": "sortedcontainers-2.4.0-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/32/46/9cb0e58b2deb7f82b84065f37f3bffeb12413f947f9388e4cac22c4621ce/sortedcontainers-2.4.0-py2.py3-none-any.whl",
+      "sha256": "a163dcaede0f1c021485e957a39245190e74249897e2ae4b2aa38595db237ee0"
+    },
+    {
+      "file": "tzdata-2026.6-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl",
+      "sha256": "0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec"
+    }
+  ]
+}

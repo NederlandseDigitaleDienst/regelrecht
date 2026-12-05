@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Wet op de zorgtoeslag, article 2, for a single person, in LegalRuleML 1.0.
+
+  Our attempt, written by the RegelRecht team and not yet validated against
+  the OASIS schema. Corrections are welcome. LegalRuleML is an interchange
+  format: there is no interpreter to run it with, so this file is read, not
+  executed.
+-->
+<lrml:LegalRuleML
+    xmlns:lrml="http://docs.oasis-open.org/legalruleml/ns/v1.0/"
+    xmlns:ruleml="http://ruleml.org/spec"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+
+  <lrml:LegalSources>
+    <lrml:LegalSource key="wzt-art1"
+        sameAs="https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel1"/>
+    <lrml:LegalSource key="wzt-art2"
+        sameAs="https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel2"/>
+  </lrml:LegalSources>
+
+  <lrml:Statements key="zorgtoeslag-2025">
+
+    <!-- Article 1(f): the value the practice reproduces (regelrecht issue #1429). -->
+    <lrml:FactualStatement key="drempelinkomen">
+      <ruleml:Atom>
+        <ruleml:Rel iri="#drempelinkomen"/>
+        <ruleml:Data xsi:type="xsd:decimal">28200.96</ruleml:Data>
+      </ruleml:Atom>
+    </lrml:FactualStatement>
+
+    <!-- Article 2(2) and (3): the normpremie of a single person. -->
+    <lrml:ConstitutiveStatement key="normpremie">
+      <ruleml:Rule closure="universal">
+        <ruleml:if>
+          <ruleml:And>
+            <ruleml:Atom><ruleml:Rel iri="#toetsingsinkomen"/><ruleml:Var>p</ruleml:Var><ruleml:Var>y</ruleml:Var></ruleml:Atom>
+            <ruleml:Atom><ruleml:Rel iri="#drempelinkomen"/><ruleml:Var>d</ruleml:Var></ruleml:Atom>
+          </ruleml:And>
+        </ruleml:if>
+        <ruleml:then>
+          <ruleml:Atom>
+            <ruleml:Rel iri="#normpremie"/>
+            <ruleml:Var>p</ruleml:Var>
+            <ruleml:Expr>
+              <ruleml:Fun iri="xpath-functions#numeric-add"/>
+              <ruleml:Expr>
+                <ruleml:Fun iri="xpath-functions#numeric-multiply"/>
+                <ruleml:Data>0.01896</ruleml:Data>
+                <ruleml:Var>d</ruleml:Var>
+              </ruleml:Expr>
+              <ruleml:Expr>
+                <ruleml:Fun iri="xpath-functions#numeric-multiply"/>
+                <ruleml:Data>0.137</ruleml:Data>
+                <ruleml:Expr>
+                  <ruleml:Fun iri="xpath-functions#max"/>
+                  <ruleml:Data>0</ruleml:Data>
+                  <ruleml:Expr>
+                    <ruleml:Fun iri="xpath-functions#numeric-subtract"/>
+                    <ruleml:Var>y</ruleml:Var>
+                    <ruleml:Var>d</ruleml:Var>
+                  </ruleml:Expr>
+                </ruleml:Expr>
+              </ruleml:Expr>
+            </ruleml:Expr>
+          </ruleml:Atom>
+        </ruleml:then>
+      </ruleml:Rule>
+    </lrml:ConstitutiveStatement>
+
+    <!-- Article 2(1): the entitlement to the difference. -->
+    <lrml:PrescriptiveStatement key="aanspraak">
+      <ruleml:Rule closure="universal">
+        <ruleml:if>
+          <ruleml:And>
+            <ruleml:Atom><ruleml:Rel iri="#verzekerde"/><ruleml:Var>p</ruleml:Var></ruleml:Atom>
+            <ruleml:Atom><ruleml:Rel iri="#normpremie"/><ruleml:Var>p</ruleml:Var><ruleml:Var>n</ruleml:Var></ruleml:Atom>
+            <ruleml:Atom><ruleml:Rel iri="#standaardpremie"/><ruleml:Var>s</ruleml:Var></ruleml:Atom>
+            <ruleml:Atom><ruleml:Rel iri="xpath-functions#numeric-less-than"/><ruleml:Var>n</ruleml:Var><ruleml:Var>s</ruleml:Var></ruleml:Atom>
+          </ruleml:And>
+        </ruleml:if>
+        <ruleml:then>
+          <lrml:Right>
+            <lrml:Bearer><ruleml:Var>p</ruleml:Var></lrml:Bearer>
+            <ruleml:Atom>
+              <ruleml:Rel iri="#zorgtoeslag"/>
+              <ruleml:Var>p</ruleml:Var>
+              <ruleml:Expr>
+                <ruleml:Fun iri="xpath-functions#numeric-subtract"/>
+                <ruleml:Var>s</ruleml:Var>
+                <ruleml:Var>n</ruleml:Var>
+              </ruleml:Expr>
+            </ruleml:Atom>
+          </lrml:Right>
+        </ruleml:then>
+      </ruleml:Rule>
+    </lrml:PrescriptiveStatement>
+  </lrml:Statements>
+
+  <lrml:Context key="ctx-zorgtoeslag">
+    <lrml:appliesSource keyref="#wzt-art2"/>
+    <lrml:inScope keyref="#zorgtoeslag-2025"/>
+  </lrml:Context>
+</lrml:LegalRuleML>
