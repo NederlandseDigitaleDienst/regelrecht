@@ -490,3 +490,60 @@ describe('terugbladeren in een dek', () => {
     p.init({ demo: { profileKey: { value: null }, profile: { value: null }, corpus: { value: null }, setProfile() {} } });
   });
 });
+
+describe('a detour', () => {
+  const DETOUR: SlideConfig[] = [
+    { kind: 'statement', lines: ['Why'] },
+    { kind: 'statement', lines: ['How'] },
+  ];
+  const quiet: PresentationDemo = { profileKey: { value: null }, profile: { value: null }, corpus: { value: null }, setProfile() {} };
+
+  it('returns to the slide of the main deck it left', async () => {
+    const p = usePresentation();
+    p.setMode('zaal');
+    p.init({ router: fakeRouter(), demo: quiet, slides: SLIDES });
+    await p.start(1);
+    p.startDetour(DETOUR);
+    expect(p.inDetour.value).toBe(true);
+    expect(p.total.value).toBe(2);
+    expect(p.current.value?.lines).toEqual(['Why']);
+    p.stop();
+    expect(p.inDetour.value).toBe(false);
+    expect(p.active.value).toBe(true);
+    expect(p.index.value).toBe(1);
+    expect(p.current.value?.title).toBe('De wetten');
+    p.stop();
+    expect(p.active.value).toBe(false);
+  });
+
+  it('closes the deck when the main deck was not playing, and releases the keys', () => {
+    const p = usePresentation();
+    p.setMode('zaal');
+    p.init({ router: fakeRouter(), demo: quiet, slides: SLIDES });
+    p.startDetour(DETOUR, 1);
+    expect(p.active.value).toBe(true);
+    expect(p.current.value?.lines).toEqual(['How']);
+    expect(press(' ')).toBe(true);
+    p.stop();
+    expect(p.active.value).toBe(false);
+    expect(p.slides.value.map((s) => s.title)).toEqual(SLIDES.map((s) => s.title));
+    expect(press(' ')).toBe(false);
+  });
+
+  it('keeps its slides when the main deck is reloaded underneath, and swaps them on a restart', async () => {
+    const p = usePresentation();
+    p.setMode('zaal');
+    p.init({ router: fakeRouter(), demo: quiet, slides: SLIDES });
+    await p.start(2);
+    p.startDetour(DETOUR);
+    // A language switch reloads the main deck's slides while the detour plays.
+    p.init({ slides: SLIDES });
+    expect(p.total.value).toBe(2);
+    // The same switch rebuilds the detour in the new language; the place in the main deck stays.
+    p.startDetour([{ kind: 'statement', lines: ['Pourquoi'] }]);
+    expect(p.current.value?.lines).toEqual(['Pourquoi']);
+    p.stop();
+    expect(p.index.value).toBe(2);
+    p.stop();
+  });
+});

@@ -6,8 +6,12 @@
  *   - Catala's own web interpreter, a js_of_ocaml build of the Catala compiler,
  *     added as a script tag;
  *   - Pyodide with OpenFisca Core, installed from wheels served by this site.
+ *
+ * The demo's comparison slides import this module too, so it uses relative
+ * imports only. Both sites serve the runtimes from their own origin, under
+ * the same paths (scripts/comparison-assets.mjs puts them there).
  */
-import pyodideFiles from '~/comparison/pyodide-files.json';
+import pyodideFiles from './pyodide-files.json';
 
 const BASE = import.meta.env.BASE_URL ?? '/';
 

@@ -59,8 +59,19 @@ exposes `interpret({ files, scope, language })` on the global object.
 `layers/` holds one decision built from four regulations (the Wet op de
 zorgtoeslag, the Regeling standaardpremie, article 6:7 of the Algemene wet
 bestuursrecht and article 69 of the Vreemdelingenwet 2000), once per language.
-`layers.ts` reads those files for the page: which file each step adds, what has
-to change outside it, and what the runtimes are given to run.
+`layer-sources.ts` reads those files: which file each step adds, what has to
+change outside it, and what the runtimes are given to run. It holds no prose.
+`layers.ts` adds the page's sentences to it.
+
+Two readers use `layer-sources.ts`: the docs page, and the comparison slides in
+the demo (`frontend-demo/src/comparison/`), which import it by relative path so
+that a slide cannot show other code than the page. For the same reason the
+modules that run the code live here and not under `src/scripts/`:
+`runtimes.ts` loads the engine, the Catala interpreter and Pyodide, and
+`layer-runners.ts` runs the four steps in each. A module the demo imports uses
+relative imports only, because the `~` alias exists in the docs build alone.
+The demo fetches its own copy of the runtimes with
+`scripts/comparison-assets.mjs --out public/comparison`.
 
 - `regelrecht/`: four regelwerken. Validate them with `script/validate.sh`.
 - `catala/`: a file per regulation. Where a later regulation needs an earlier

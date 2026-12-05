@@ -7,87 +7,32 @@
  * the code that calls the runtime), and what the runtimes then answer. The
  * page runs four times: the act alone, and once more after each regulation.
  *
- * Nothing here is a copy. The code is read from the files under layers/, the
- * same files the page runs, and the changes to an earlier file are computed
- * from the two versions of that file. An anchor that no longer matches throws,
- * so the build fails instead of showing a passage that drifted from its source.
+ * The code, the passages and the run payload come from ./layer-sources, which
+ * the slides in the demo read too. This module adds the page's prose.
  *
  * Putting a file next to the others, or naming it in the list of files to
  * load, is not counted as a change in any language.
  */
-import type { LanguageKey } from '~/comparison/rosetta';
 
-import rrWet from '~/comparison/layers/regelrecht/wet_op_de_zorgtoeslag.yaml?raw';
-import rrRegeling from '~/comparison/layers/regelrecht/regeling_standaardpremie.yaml?raw';
-import rrAwb from '~/comparison/layers/regelrecht/algemene_wet_bestuursrecht.yaml?raw';
-import rrVw from '~/comparison/layers/regelrecht/vreemdelingenwet_2000.yaml?raw';
+import {
+  LAYER_CODE,
+  LAYER_RUN as SHARED_RUN,
+  LAYER_RUNS,
+  LAYER_TOTALS,
+  type LayerFile,
+  type LayerKey,
+  type OutsideCode,
+  type RunnableKey,
+} from './layer-sources';
 
-import caWet from '~/comparison/layers/catala/wet_op_de_zorgtoeslag.catala_en?raw';
-import caWetAwb from '~/comparison/layers/catala/wet_op_de_zorgtoeslag.with_awb.catala_en?raw';
-import caRegeling from '~/comparison/layers/catala/regeling_standaardpremie.catala_en?raw';
-import caAwb from '~/comparison/layers/catala/algemene_wet_bestuursrecht.catala_en?raw';
-import caAwbVw from '~/comparison/layers/catala/algemene_wet_bestuursrecht.with_vreemdelingenwet.catala_en?raw';
-import caVw from '~/comparison/layers/catala/vreemdelingenwet_2000.catala_en?raw';
+export type { LayerFile, RunnableKey };
 
-import ofStelsel from '~/comparison/layers/openfisca/stelsel.py?raw';
-import ofWet from '~/comparison/layers/openfisca/wet_op_de_zorgtoeslag.py?raw';
-import ofRegeling from '~/comparison/layers/openfisca/regeling_standaardpremie.py?raw';
-import ofAwb from '~/comparison/layers/openfisca/algemene_wet_bestuursrecht.py?raw';
-import ofVw from '~/comparison/layers/openfisca/vreemdelingenwet_2000.py?raw';
-
-import lrWet from '~/comparison/layers/legalruleml/wet_op_de_zorgtoeslag.lrml.xml?raw';
-import lrRegeling from '~/comparison/layers/legalruleml/regeling_standaardpremie.lrml.xml?raw';
-import lrAwb from '~/comparison/layers/legalruleml/algemene_wet_bestuursrecht.lrml.xml?raw';
-import lrVw from '~/comparison/layers/legalruleml/vreemdelingenwet_2000.lrml.xml?raw';
-
-/** The lines from the first that contains `from` to the first after it that contains `to`. */
-function cut(source: string, from: string, to: string): string {
-  const lines = source.split('\n');
-  const a = lines.findIndex((l) => l.includes(from));
-  const b = a < 0 ? -1 : lines.findIndex((l, i) => i >= a && l.includes(to));
-  if (a < 0 || b < 0) throw new Error(`layers: no passage that starts at "${from}" and ends at "${to}"`);
-  const passage = lines.slice(a, b + 1);
-  const indent = Math.min(...passage.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length));
-  return passage.map((l) => l.slice(indent)).join('\n');
-}
-
-/**
- * The lines the later version of a file has and the earlier one lacks. The
- * later version only adds; anything else throws, because the page would then
- * show an edit as smaller than it is.
- */
-function added(before: string, after: string): string[] {
-  const old = before.split('\n');
-  const out: string[] = [];
-  let i = 0;
-  for (const line of after.split('\n')) {
-    if (i < old.length && line === old[i]) i += 1;
-    else out.push(line);
-  }
-  if (i !== old.length) throw new Error('layers: the later version of a file does more than add lines');
-  return out.filter((l) => l.trim());
-}
-
-const plus = (lines: string[]) => lines.map((l) => `+ ${l.trim()}`).join('\n');
-
-/** What a step asks outside the files of the regulation it adds. */
-export type Outside = {
-  /** Nothing, an edit to a file written in an earlier step, or a change in the code that calls the runtime. */
-  kind: 'none' | 'edit' | 'caller';
+/** What a step asks outside the files of the regulation it adds: the shared code, and the words for it. */
+export type Outside = OutsideCode & {
   /** The tag on the cell, and the same words in the summary table. */
   tag: string;
   says: string;
-  /** The lines that changed, or for `none` the lines written earlier that make a change unnecessary. */
-  code?: string;
-  grammar?: string;
-  /** Lines of law code added to earlier files. */
-  lines: number;
 };
-
-/** A passage of a file: the lines that carry the relation the step is about. */
-export type LayerFile = { file: string; grammar: string; code: string };
-
-export type RunnableKey = Exclude<LanguageKey, 'legalruleml'>;
 
 export type LayerCell = { lang: RunnableKey; files: LayerFile[]; outside: Outside };
 
@@ -106,22 +51,15 @@ export type LayerStep = {
   runs: { index: number; label?: string }[];
 };
 
-const none = (says: string, code?: string, grammar?: string): Outside => ({
-  kind: 'none',
-  tag: 'Nothing else changes',
-  says,
-  code,
-  grammar,
-  lines: 0,
+const cell = (key: LayerKey, lang: RunnableKey, prose: { tag?: string; says: string }): LayerCell => ({
+  lang,
+  files: LAYER_CODE[key][lang].files,
+  outside: { ...LAYER_CODE[key][lang].outside, tag: prose.tag ?? 'Nothing else changes', says: prose.says },
 });
 
-const yaml = (file: string, code: string): LayerFile => ({ file, grammar: 'yaml', code });
-const catala = (file: string, code: string): LayerFile => ({ file, grammar: '', code });
-const python = (file: string, code: string): LayerFile => ({ file, grammar: 'python', code });
-const xml = (file: string, code: string): LayerFile => ({ file, grammar: 'xml', code });
-
-const catalaWetEdit = added(caWet, caWetAwb);
-const catalaAwbEdit = added(caAwb, caAwbVw);
+/** The words that tell the two runs of the first step apart. */
+const RUN_LABELS = { without: 'Without the regulation', with: 'With it' };
+const runs = (key: LayerKey) => LAYER_RUNS[key].map((r) => ({ index: r.index, label: r.label && RUN_LABELS[r.label] }));
 
 export const LAYER_STEPS: LayerStep[] = [
   {
@@ -147,48 +85,21 @@ export const LAYER_STEPS: LayerStep[] = [
       },
     ],
     cells: [
-      {
-        lang: 'regelrecht',
-        files: [
-          yaml('wet_op_de_zorgtoeslag.yaml', cut(rrWet, 'open_terms:', 'legal_basis:')),
-          yaml('regeling_standaardpremie.yaml', cut(rrRegeling, 'implements:', 'value: 211200')),
-        ],
-        outside: none(
-          'The act declares an open term. The regulation says which term of which article it implements, as its own text does, and the engine finds it when the act asks.',
-        ),
-      },
-      {
-        lang: 'catala',
-        files: [
-          catala('wet_op_de_zorgtoeslag.catala_en', cut(caWet, 'declaration scope Zorgtoeslag', 'output hoogte_zorgtoeslag')),
-          catala('regeling_standaardpremie.catala_en', cut(caRegeling, 'scope Zorgtoeslag:', 'equals $2,112')),
-        ],
-        outside: none(
-          'The scope declares the amount and gives it no definition. A scope can get definitions from another file, and the regulation adds the missing one.',
-        ),
-      },
-      {
-        lang: 'openfisca',
-        files: [
-          python('wet_op_de_zorgtoeslag.py', cut(ofWet, 'return (p.standaardpremie', 'return (p.standaardpremie')),
-          python('regeling_standaardpremie.py', ofRegeling.slice(ofRegeling.indexOf('PARAMETERS')).trimEnd()),
-        ],
-        outside: none(
-          'The formula reads a parameter the module of the act does not hold. Parameters live apart from formulas and carry their own dates, which is what OpenFisca is built around.',
-        ),
-      },
+      cell('open', 'regelrecht', {
+        says: 'The act declares an open term. The regulation says which term of which article it implements, as its own text does, and the engine finds it when the act asks.',
+      }),
+      cell('open', 'catala', {
+        says: 'The scope declares the amount and gives it no definition. A scope can get definitions from another file, and the regulation adds the missing one.',
+      }),
+      cell('open', 'openfisca', {
+        says: 'The formula reads a parameter the module of the act does not hold. Parameters live apart from formulas and carry their own dates, which is what OpenFisca is built around.',
+      }),
     ],
     legalruleml: {
       says: 'A rule may use a relation that no statement gives a value for, and a statement in another document can supply it. Nothing checks whether one does.',
-      files: [
-        xml('wet_op_de_zorgtoeslag.lrml.xml', cut(lrWet, '<lrml:ConstitutiveStatement key="wzt-art2">', '</lrml:ConstitutiveStatement>')),
-        xml('regeling_standaardpremie.lrml.xml', cut(lrRegeling, '<lrml:FactualStatement', '</lrml:FactualStatement>')),
-      ],
+      files: LAYER_CODE.open.legalruleml.files,
     },
-    runs: [
-      { index: 0, label: 'Without the regulation' },
-      { index: 1, label: 'With it' },
-    ],
+    runs: runs('open'),
   },
   {
     key: 'awb',
@@ -205,48 +116,23 @@ export const LAYER_STEPS: LayerStep[] = [
       },
     ],
     cells: [
-      {
-        lang: 'regelrecht',
-        files: [yaml('algemene_wet_bestuursrecht.yaml', cut(rrAwb, 'hooks:', 'value: 6'))],
-        outside: none(
-          'The Awb article hooks onto every beschikking. The act said from the start what it produces, and that is all it has to say:',
-          cut(rrWet, 'produces:', 'decision_type'),
-          'yaml',
-        ),
-      },
-      {
-        lang: 'catala',
-        files: [catala('algemene_wet_bestuursrecht.catala_en', cut(caAwb, 'declaration enumeration', 'equals 6'))],
-        outside: {
-          kind: 'edit',
-          tag: `${catalaWetEdit.length} lines added to the act`,
-          says: 'A scope runs what it names. The scope of the act has to call the Awb scope and pass on its answer:',
-          code: plus(catalaWetEdit),
-          grammar: '',
-          lines: catalaWetEdit.length,
-        },
-      },
-      {
-        lang: 'openfisca',
-        files: [python('algemene_wet_bestuursrecht.py', cut(ofAwb, 'class bezwaartermijn_weken', 'return full'))],
-        outside: {
-          kind: 'caller',
-          tag: 'The caller asks for one more variable',
-          says: 'OpenFisca computes variables for a person and has no notion of a decision. Whoever calls it has to know that the period belongs with the allowance:',
-          code: '- ask = ["hoogte_zorgtoeslag"]\n+ ask = ["hoogte_zorgtoeslag", "bezwaartermijn_weken"]',
-          grammar: 'python',
-          lines: 0,
-        },
-      },
+      cell('awb', 'regelrecht', {
+        says: 'The Awb article hooks onto every beschikking. The act said from the start what it produces, and that is all it has to say:',
+      }),
+      cell('awb', 'catala', {
+        tag: `${LAYER_CODE.awb.catala.outside.lines} lines added to the act`,
+        says: 'A scope runs what it names. The scope of the act has to call the Awb scope and pass on its answer:',
+      }),
+      cell('awb', 'openfisca', {
+        tag: 'The caller asks for one more variable',
+        says: 'OpenFisca computes variables for a person and has no notion of a decision. Whoever calls it has to know that the period belongs with the allowance:',
+      }),
     ],
     legalruleml: {
       says: 'Rules are global. One about every beschikking reaches the allowance because the act calls its decision a beschikking, and no earlier document changes.',
-      files: [
-        xml('algemene_wet_bestuursrecht.lrml.xml', cut(lrAwb, '<lrml:ConstitutiveStatement', '</lrml:ConstitutiveStatement>')),
-        xml('wet_op_de_zorgtoeslag.lrml.xml', cut(lrWet, '<lrml:ConstitutiveStatement key="wzt-besluit">', '</lrml:ConstitutiveStatement>')),
-      ],
+      files: LAYER_CODE.awb.legalruleml.files,
     },
-    runs: [{ index: 2 }],
+    runs: runs('awb'),
   },
   {
     key: 'vw',
@@ -264,52 +150,30 @@ export const LAYER_STEPS: LayerStep[] = [
       },
     ],
     cells: [
-      {
-        lang: 'regelrecht',
-        files: [yaml('vreemdelingenwet_2000.yaml', cut(rrVw, 'overrides:', 'value: 4'))],
-        outside: none(
-          'Article 69 names the article and the output it overrides. The Awb regelwerk does not know the Vreemdelingenwet exists.',
-        ),
-      },
-      {
-        lang: 'catala',
-        files: [catala('vreemdelingenwet_2000.catala_en', cut(caVw, 'scope Bezwaartermijn:', 'consequence equals 4'))],
-        outside: {
-          kind: 'edit',
-          tag: `${catalaAwbEdit.length} line added to the Awb`,
-          says: 'The exception names the rule it deviates from, as the statute does. Its condition needs the Awb to tell the acts apart, so the Awb file gains a case:',
-          code: plus(catalaAwbEdit),
-          grammar: '',
-          lines: catalaAwbEdit.length,
-        },
-      },
-      {
-        lang: 'openfisca',
-        files: [python('vreemdelingenwet_2000.py', cut(ofVw, 'class bezwaartermijn_weken', 'self.update_variable'))],
-        outside: {
-          kind: 'caller',
-          tag: 'The caller sets one more input',
-          says: 'A reform replaces the Awb formula without touching its file, and calls the original for everyone else. The person carries a flag that says which act the decision falls under:',
-          code: '+ inputs = {"besluit_onder_vreemdelingenwet": True}',
-          grammar: 'python',
-          lines: 0,
-        },
-      },
+      cell('vw', 'regelrecht', {
+        says: 'Article 69 names the article and the output it overrides. The Awb regelwerk does not know the Vreemdelingenwet exists.',
+      }),
+      cell('vw', 'catala', {
+        tag: `${LAYER_CODE.vw.catala.outside.lines} line added to the Awb`,
+        says: 'The exception names the rule it deviates from, as the statute does. Its condition needs the Awb to tell the acts apart, so the Awb file gains a case:',
+      }),
+      cell('vw', 'openfisca', {
+        tag: 'The caller sets one more input',
+        says: 'A reform replaces the Awb formula without touching its file, and calls the original for everyone else. The person carries a flag that says which act the decision falls under:',
+      }),
     ],
     legalruleml: {
       says: 'Defeasibility is part of the standard: an Override statement says which of two rules wins, and the Awb document is not touched.',
-      files: [xml('vreemdelingenwet_2000.lrml.xml', cut(lrVw, '<lrml:ConstitutiveStatement key="vw-69">', '</lrml:OverrideStatement>'))],
+      files: LAYER_CODE.vw.legalruleml.files,
     },
-    runs: [{ index: 3 }],
+    runs: runs('vw'),
   },
 ];
 
 /** Per language, what the steps come to and what the language gives in return. */
 export const LAYER_TALLY: Record<RunnableKey, { tag: string; clean: boolean; says: string }> = (() => {
-  const cell = (s: LayerStep, lang: RunnableKey) => s.cells.find((c) => c.lang === lang);
-  const lines = (lang: RunnableKey) => LAYER_STEPS.reduce((n, s) => n + (cell(s, lang)?.outside.lines ?? 0), 0);
-  const count = (lang: RunnableKey, kind: Outside['kind']) =>
-    LAYER_STEPS.filter((s) => cell(s, lang)?.outside.kind === kind).length;
+  const lines = (lang: RunnableKey) => LAYER_TOTALS[lang].lines;
+  const count = (lang: RunnableKey, kind: 'edit' | 'caller') => LAYER_TOTALS[lang][kind === 'edit' ? 'edits' : 'caller'];
   return {
     regelrecht: {
       tag: `${lines('regelrecht')} lines changed`,
@@ -329,55 +193,5 @@ export const LAYER_TALLY: Record<RunnableKey, { tag: string; clean: boolean; say
   };
 })();
 
-// ------------------------------------------------------------ what the page runs
-
-const W = 'wet_op_de_zorgtoeslag';
-const R = 'regeling_standaardpremie';
-const A = 'algemene_wet_bestuursrecht';
-const V = 'vreemdelingenwet_2000';
-
-/*
- * Catala interprets one scope. The decision is a scope that calls the act's
- * scope for one person, the page's counterpart of the engine's execute() and
- * of OpenFisca's simulation; it is not counted as a regulation.
- */
-const catalaCase = (scope: string, input: string) => `
-\`\`\`catala
-declaration scope Case:
-  output besluit content ${scope}
-
-scope Case:
-  definition besluit equals output of ${scope}${input}
-\`\`\`
-`;
-const ZORGTOESLAG = catalaCase('Zorgtoeslag', ' with { -- toetsingsinkomen: $32,000 }');
-const VERBLIJF = catalaCase('Verblijfsvergunning', '');
-
-export type Decision = 'zorgtoeslag' | 'verblijfsvergunning';
-
-/** Everything the script needs to run the four steps in the three runtimes. */
-export const LAYER_RUN = {
-  /** Toetsingsinkomen of the person, in euro. */
-  income: 32_000,
-  /** Per step on the page, which of the four runs it shows. */
-  display: LAYER_STEPS.map((s) => s.runs),
-  regelrecht: {
-    files: { [W]: rrWet, [R]: rrRegeling, [A]: rrAwb, [V]: rrVw },
-    steps: [[W], [W, R], [W, R, A], [W, R, A, V]],
-  },
-  catala: {
-    steps: [
-      { zorgtoeslag: caWet + ZORGTOESLAG },
-      { zorgtoeslag: caWet + caRegeling + ZORGTOESLAG },
-      { zorgtoeslag: caAwb + caWetAwb + caRegeling + ZORGTOESLAG },
-      {
-        zorgtoeslag: caAwbVw + caWetAwb + caRegeling + caVw + ZORGTOESLAG,
-        verblijfsvergunning: caAwbVw + caWetAwb + caRegeling + caVw + VERBLIJF,
-      },
-    ] as Partial<Record<Decision, string>>[],
-  },
-  openfisca: {
-    files: { stelsel: ofStelsel, [W]: ofWet, [R]: ofRegeling, [A]: ofAwb, [V]: ofVw },
-    steps: [[W], [W, R], [W, R, A], [W, R, A, V]],
-  },
-};
+/** Everything the page's script needs to run the four steps, with this page's words for the two runs of the first step. */
+export const LAYER_RUN = { ...SHARED_RUN, display: LAYER_STEPS.map((s) => s.runs) };

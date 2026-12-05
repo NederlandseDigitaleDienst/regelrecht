@@ -500,7 +500,7 @@ export interface FeatureFlag {
   hint: string;
 }
 
-export type FeatureKey = 'DELEGATION' | 'CHANGE_WIZARD' | 'HARMONIZE' | 'AUTO_APPROVE_CLAIMS';
+export type FeatureKey = 'DELEGATION' | 'CHANGE_WIZARD' | 'HARMONIZE' | 'AUTO_APPROVE_CLAIMS' | 'LANGUAGE_COMPARISON';
 
 export const FEATURES: FeatureFlag[] = [
   // Het label staat niet hier maar in de woordenboeken, onder
@@ -517,6 +517,9 @@ export const FEATURES: FeatureFlag[] = [
   // Geen vinkje-achtig icoon: het menu-item zet er zelf al een vinkje voor als
   // de vlag aan staat, en twee vinkjes naast elkaar leest als een fout.
   { key: 'AUTO_APPROVE_CLAIMS', icon: 'lightning', hint: 'Zonder tussenkomst van een behandelaar' },
+  // Niet voor elk publiek: een tabblad met dia's die RegelRecht naast Catala,
+  // OpenFisca en LegalRuleML zetten, en een knop op de uitstapdia van het dek.
+  { key: 'LANGUAGE_COMPARISON', icon: 'rectangle-split-3x1', hint: "Tabblad met dia's: hetzelfde besluit in vier regeltalen" },
 ];
 
 /**
