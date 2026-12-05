@@ -4225,7 +4225,7 @@ pub async fn upload_traject_law(
     })?;
     // Membership guard (also resolves the traject); the id feeds the job payload.
     let _traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
-    let traject_id = resolve_traject_ref(pool, &traject_ref).await?;
+    let resolved = crate::trajects::resolve_traject(pool, &traject_ref).await?;
 
     // Wet-upload only accepts the convertible allow-list; the werkdocument
     // upload's any-format acceptance does not apply here.
@@ -4255,10 +4255,18 @@ pub async fn upload_traject_law(
 
     let payload = regelrecht_pipeline::law_convert::LawConvertPayload {
         upload_id,
-        traject_id,
+        traject_id: resolved.id,
         traject_ref: traject_ref.clone(),
         filename: filename.clone(),
-        provider: Some(state.config.task_enrich_provider.clone()),
+        // The chained enrichment runs on the traject's model, as a request
+        // that names none would.
+        provider: Some(
+            crate::task_requests::default_provider(
+                resolved.enrich_provider.as_deref(),
+                &state.config.task_enrich_provider,
+            )
+            .to_string(),
+        ),
         requested_by: Some(account.id),
         deliver: Some("task".to_string()),
     };

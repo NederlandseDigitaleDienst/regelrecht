@@ -288,6 +288,21 @@ admin API and `enrich-once` build that type and write none of its keys by hand.
 | `whole_law` | Walks the law from the cursor on, a window at a time. A payload without a `request` means this. |
 | `articles` | Enriches the articles in `scope.articles` in one run and moves no cursor. An article stands for its entry and every entry the harvest hung under it: `69` covers `69.1` and `69.1.a`. |
 
+A request can also name a `recipe`: which skills the agent is sent through.
+A recipe is a variant of `Recipe` in `enrich_v2/request.rs` and a list of steps
+in `chain()` in `enrich_v2/capabilities.rs`; the planner, the prompt and the
+list of denied tools read that list, so a new recipe needs no change there.
+
+| `recipe` | What the run does |
+|---|---|
+| `translate` | Writes the model from the text (`law-generate`) and checks it against the text (`law-reverse-validate`). A request without a `recipe` means this. |
+| `verify` | Checks the model that is there against the text and corrects what the text does not support (`law-reverse-validate` alone). Only for a request for articles, because the walk over a whole law keeps its cursor for the translation. The run may only change the entries that had a model: one it writes for an entry without a model is put back and kept like any other change outside the scope. A check that finds nothing to correct succeeds and delivers no review task. |
+
+The gates and the scope are the same for every recipe. A request carries the
+lowest version that can express it: version 2 when it names a recipe other
+than `translate`, version 1 otherwise, so a request that asks for nothing new
+still runs on a worker from before recipes.
+
 A worker refuses a payload whose `version` is higher than the one it reads
 (`CONTRACT_VERSION`), and it refuses a field inside `request` that it does not
 know at a version it does know. Before this, a worker dropped what it did not

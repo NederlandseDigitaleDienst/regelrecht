@@ -40,6 +40,8 @@ export interface TaskPayload {
   provider?: string | null;
   /** On a failed enrichment: the articles that were asked for; absent for the whole regelwerk. */
   articles?: string[] | null;
+  /** On a failed enrichment: the recipe that was asked for; absent for the default. */
+  recipe?: string | null;
   /** On a review: the entries the run changed outside its request, which were put back. */
   put_back?: string[] | null;
   /** Those of `put_back` whose proposal was kept for a later request. */
