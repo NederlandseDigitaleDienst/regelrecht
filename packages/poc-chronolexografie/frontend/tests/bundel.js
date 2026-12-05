@@ -23,7 +23,8 @@ export function bundel() {
     }
   };
   // The directories the register lists, as scripts/copy-assets.js bundles
-  // them: this crate's corpus and the Awb of the regelrecht corpus.
+  // them: this crate's corpus and the laws and regulations of the State from the
+  // regelrecht corpus (UIT_REGELRECHT).
   const register = yaml.load(readFileSync(join(repo, 'pocs/registry.yaml'), 'utf8'));
   for (const map of register.pocs.find((p) => p.slug === 'chronolexografie').corpus) {
     lees(join(repo, map));

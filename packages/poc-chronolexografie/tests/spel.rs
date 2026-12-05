@@ -454,19 +454,14 @@ fn the_ggd_records_an_examination_and_the_card_follows() {
     let bevindingen = map(&casus["voorbeeld"]["bevindingen"]);
     let ingediend = spel.aanvragen(&aanvraag, dag("2026-10-13")).unwrap();
     let op = ingediend["id"].as_str().unwrap().to_string();
-    let uitkomst = casus["uitkomst"].as_str().unwrap().to_string();
     let voorlopig = spel
         .voorvertoning_besluit(&op, &Map::new(), dag("2026-10-20"))
         .unwrap();
     // The corpus BABW asks the criteria before whether the card may be
     // given (art. 49, with art. 2 of the Regeling last), and without an
     // advice the policy leaves them to the college (art. 6 lid 2). So the
-    // preview asks the college a criterion and has no outcome yet, where
-    // the PoC's former copy of art. 49 refused at once and asked nothing.
-    assert_ne!(
-        voorlopig["voorlopig"]["besluit"]["outputs"][&uitkomst],
-        json!(true)
-    );
+    // preview asks the college a criterion and has no outcome yet.
+    assert!(voorlopig.get("voorlopig").is_none(), "{voorlopig}");
     let stil = voorlopig["stil"].as_array().unwrap();
     assert!(!stil.is_empty());
     for veld in stil {

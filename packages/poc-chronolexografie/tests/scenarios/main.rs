@@ -42,11 +42,9 @@ fn crate_dir() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The repository root: a relative path in `POC_BRON` counts from there, as
-/// for `just`.
-fn repo() -> PathBuf {
-    crate_dir().join("../..")
-}
+// The repository root (`common::repo`): a relative path in `POC_BRON`
+// counts from there, as for `just`.
+use common::repo;
 
 fn spel() -> Spel {
     Spel::new(van_schijf(&repo()).unwrap())

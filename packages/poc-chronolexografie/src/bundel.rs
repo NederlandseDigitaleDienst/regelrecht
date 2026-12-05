@@ -4,8 +4,9 @@
 //!
 //! That corpus has the layout of a source: the cases (`casussen/`), the
 //! regelwerken they run (`regulation/nl/`) and the cells (`cells/`, with
-//! their reductions). The laws and regulations of the State are not among
-//! them: the cases run those of the regelrecht corpus ([`UIT_REGELRECHT`]),
+//! their reductions). The laws and regulations of the State that the
+//! regelrecht corpus holds are not among them: the cases run those of the
+//! regelrecht corpus ([`UIT_REGELRECHT`]),
 //! such as the one complete Awb, a second root after this crate's corpus
 //! ([`REGELRECHT`]). The register
 //! (`pocs/registry.yaml`, `corpus` of `chronolexografie`) names both
@@ -338,7 +339,7 @@ mod tests {
     }
 
     #[test]
-    fn the_register_names_this_crates_corpus() {
+    fn the_register_names_this_crates_corpus_and_the_regelrecht_directories() {
         let verwacht = std::iter::once(CORPUS)
             .chain(UIT_REGELRECHT.iter().copied())
             .map(str::to_string)

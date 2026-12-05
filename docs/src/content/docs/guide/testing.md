@@ -122,7 +122,7 @@ just bdd-trace                    # With execution traces in trace_output/
 
 When a rulework in a directory of `REGULATION_PATH` cannot be loaded, the run fails and names the file; the loader does not skip it.
 
-`just bdd-chrono` runs bucket A over the corpus of the chronolexografie PoC. The PoC reads the laws and regulations of the State it uses from `corpus/regulation/` and keeps only fictional municipal rulework, policy and cells of its own. The run loads both, but runs only the scenarios in the PoC's own directories. The scenarios beside a law in `corpus/regulation/` are bucket A of that corpus and stay out. A red scenario in the PoC is a real error and runs in CI.
+`just bdd-chrono` runs bucket A over the corpus of the chronolexografie PoC. The PoC reads most laws and regulations of the State it uses from `corpus/regulation/`; its own corpus holds fictional rulework, policy and cells, and the one law the corpus does not hold yet. The run loads both, but runs only the scenarios in the PoC's own directories. The scenarios beside a law in `corpus/regulation/` are bucket A of that corpus and stay out. CI runs these scenarios, so a red one there is a real error.
 
 Two other PoCs run their scenarios against the engine built to WASM instead, through `tests/scenarios.test.js` in their frontend. They are listed in `BDD_RUNNERS` in `script/orphan-tests.mjs`, which is how the orphan check knows their features are read.
 

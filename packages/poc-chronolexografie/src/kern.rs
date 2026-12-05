@@ -5956,9 +5956,7 @@ mod tests {
         // criteria (art. 49, letter-faithful: a missing examination stops a
         // grant, it is no ground to refuse). Without an advice the policy
         // leaves the criteria to the college (art. 6 lid 2), so the preview
-        // now asks the college a criterion; it still asks nothing about the
-        // examination. Before, the PoC's copy of art. 49 asked art. 2 first
-        // and the preview asked nothing at all.
+        // asks the college a criterion and nothing about the examination.
         let (corpus, mut cell) = kaart_onderzocht();
         let mut aanvraag = corpus.casus.voorbeeld.aanvraag.clone();
         aanvraag.insert("bsn_aanvrager".into(), json!("999990032"));

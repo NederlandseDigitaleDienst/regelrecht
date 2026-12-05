@@ -20,7 +20,6 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
 
   Elk scenario toetst ook dat de uitkomsten bij elkaar passen: een verstrekte
   kaart vermeldt de bestuurder of de passagier, een geweigerde geen van beide.
-  Dat toetste eerder een invariant in de berichtenspec (RFC-059).
 
   Background:
     Given the calculation date is "2026-10-20"
