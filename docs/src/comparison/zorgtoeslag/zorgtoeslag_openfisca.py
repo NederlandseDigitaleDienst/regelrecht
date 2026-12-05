@@ -82,3 +82,14 @@ def run(inkomen: float, year: str = "2025") -> float:
     situation = {"personen": {"p": {"toetsingsinkomen": {year: inkomen}}}}
     simulation = SimulationBuilder().build_from_entities(build_system(), situation)
     return round(float(simulation.calculate("hoogte_zorgtoeslag", year)[0]), 2)
+
+
+def curve(inkomens: list[float], year: str = "2025") -> dict[str, list[float]]:
+    """Many cases in one simulation: OpenFisca computes every variable as a
+    vector over all persons at once."""
+    simulation = SimulationBuilder().build_default_simulation(build_system(), count=len(inkomens))
+    simulation.set_input("toetsingsinkomen", year, inkomens)
+    return {
+        "normpremie": [round(float(v), 2) for v in simulation.calculate("normpremie", year)],
+        "hoogte_zorgtoeslag": [round(float(v), 2) for v in simulation.calculate("hoogte_zorgtoeslag", year)],
+    }

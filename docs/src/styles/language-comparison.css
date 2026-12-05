@@ -3,12 +3,36 @@
  *
  * The same layout fix as rr-scenario-runner in scenario.css, for the same
  * reason: a custom element in the markdown column is an inline grid item of
- * nldd-rich-text and collapsed to zero width here, with the label of the
- * number field set one letter per line. A block with a definite width in the
- * `main` track keeps it in line with the prose around it.
+ * nldd-rich-text and collapses to zero width there. A block with a definite
+ * width in the `main` track keeps it in line with the prose around it.
  */
 rr-language-comparison {
   display: block;
   inline-size: 100%;
   grid-column: main;
+}
+
+/*
+ * The Rosetta rows: the four languages side by side under the statute's
+ * words, two by two where the column is narrow. The design system has no grid
+ * of equal columns that wraps by available width; nldd-container's wrap layout
+ * gives each cell its content's width, so code of different lengths would give
+ * columns of different widths.
+ */
+
+.rr-rosetta__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--primitives-space-16, 16px);
+  align-items: start;
+}
+
+.rr-rosetta__cell {
+  min-inline-size: 0;
+}
+
+/* ECharts needs a box with a height to draw into. */
+.rr-compute__chart {
+  inline-size: 100%;
+  block-size: 520px;
 }

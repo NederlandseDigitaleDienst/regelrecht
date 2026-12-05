@@ -9,7 +9,7 @@ declaration scope Zorgtoeslag:
   input toetsingsinkomen content money
   input standaardpremie content money
   internal drempelinkomen content money
-  internal normpremie content money
+  output normpremie content money
   output hoogte_zorgtoeslag content money
 
 scope Zorgtoeslag:
