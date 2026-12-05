@@ -47,6 +47,17 @@ describe('the judgements the deciding article asks itself', () => {
     });
   });
 
+  it('a text field left empty is not judged no', () => {
+    const velden = [...VELDEN, { naam: 'grond_afzien_van_horen', type: 'string', mag_leeg: true }];
+    expect(eigenOordelen(velden, {})).toEqual({
+      indiener_is_belanghebbende: false,
+      indiener_niet_in_verzuim: false,
+    });
+    expect(eigenOordelen(velden, { grond_afzien_van_horen: 'kennelijk ongegrond' }).grond_afzien_van_horen).toBe(
+      'kennelijk ongegrond',
+    );
+  });
+
   it('a decision taken again starts from what the annulled one recorded', () => {
     expect(eerdereOordelen(vernietigd, VELDEN)).toEqual({
       indiener_is_belanghebbende: false,
