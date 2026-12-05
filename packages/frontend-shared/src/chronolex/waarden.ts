@@ -5,6 +5,7 @@
  * a decimal as a chronolexogram holds it, an unknown value (RFC-036), and a
  * decision held as a value.
  */
+import type { InjectionKey } from 'vue';
 import { isUnknown, missingFacts } from '../values';
 
 /** A name from the law readable: `laatste_verlofdag` → `laatste verlofdag`. */
@@ -56,6 +57,13 @@ export function basisNaam(basis: string, naamVan?: (wet: string) => string | nul
   const i = basis.indexOf('#');
   return i < 0 ? basis : artikelNaam(basis.slice(0, i), basis.slice(i + 1), naamVan);
 }
+
+/**
+ * How the form fields name the article they rest on (`VeldInvoer`,
+ * `OordeelKeuze`). An app that names a regelwerk its own way, such as by the
+ * name a case gives it, provides its own; without it they use `basisNaam`.
+ */
+export const BASIS_NAAM: InjectionKey<(basis: string) => string> = Symbol('basisNaam');
 
 /** An outcome readable: `true` → `ja`, `false` → `nee`. */
 export const jaNee = (v: unknown): string => (v === true ? 'ja' : v === false ? 'nee' : String(v));

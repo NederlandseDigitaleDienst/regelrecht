@@ -19,8 +19,8 @@
 // `regels` makes a text field a multi-line one with that many lines, for an
 // answer of a few sentences (`lines` in the UI spec).
 // Shared by the chronolexografie poc and RegelHet.
-import { computed } from 'vue';
-import { basisNaam, leesbaar } from '../../chronolex/waarden';
+import { computed, inject } from 'vue';
+import { BASIS_NAAM, basisNaam, leesbaar } from '../../chronolex/waarden';
 import type { Kolom } from '../../chronolex/tabel';
 import TabelInvoer from './TabelInvoer.vue';
 
@@ -71,11 +71,12 @@ const props = withDefaults(
     regels: 0,
   },
 );
+const naamVanBasis = inject(BASIS_NAAM, (basis: string) => basisNaam(basis));
 const emit = defineEmits<{ 'update:modelValue': [waarde: unknown] }>();
 
 const naam = computed(() => props.label || leesbaar(props.veld.naam));
 /** The article the field rests on, as a sentence. */
-const volgens = computed(() => (props.artikel && props.veld.basis ? `Volgens ${basisNaam(props.veld.basis)}.` : ''));
+const volgens = computed(() => (props.artikel && props.veld.basis ? `Volgens ${naamVanBasis(props.veld.basis)}.` : ''));
 const onder = computed(() => (props.kaal ? '' : [props.help, volgens.value, props.herkomst].filter(Boolean).join(' ')));
 const tekst = computed(() => (props.modelValue === undefined || props.modelValue === null ? '' : String(props.modelValue)));
 
