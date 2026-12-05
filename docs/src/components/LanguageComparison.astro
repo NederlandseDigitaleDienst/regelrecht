@@ -140,6 +140,7 @@ const steps = STEPS.map((step) => {
                   <nldd-blockquote lang="nl" cite={lawUrl}>
                     {row.law.map((q) => <p>{q}</p>)}
                   </nldd-blockquote>
+                  <nldd-text size="sm" color="secondary" text={`In English, our translation: ${row.english}`} />
                 </nldd-container>
               </div>
               {row.cells.map((cell) => (

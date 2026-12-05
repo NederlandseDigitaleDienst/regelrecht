@@ -46,6 +46,8 @@ type Part = {
    * and marked […].
    */
   law: { article: string; from: string; to: string; then?: { from: string; to: string } }[];
+  /** The same words in English. Our translation: only the Dutch text is law. */
+  english: string;
   /** Per language the ranges that carry this part out; none means the language leaves it out. */
   code: Partial<Record<LanguageKey, Range[]>>;
   /** Said under the row when a language has no lines for it. */
@@ -56,8 +58,10 @@ const PARTS: Part[] = [
   {
     key: 'drempelinkomen',
     title: 'Drempelinkomen',
-    cite: 'Artikel 1, onderdeel f',
+    cite: 'Article 1(f)',
     law: [{ article: '1', from: 'f. drempelinkomen:', to: 'bedrag per maand;' }],
+    english:
+      'f. drempelinkomen (threshold income): 108% of twelve times the monthly amount referred to in article 8(1)(b) of the Minimum Wage and Minimum Holiday Allowance Act, as it applies in January of the calculation year;',
     code: {
       regelrecht: [{ from: 'drempelinkomen:', to: 'unit: eurocent' }],
       catala: [{ from: 'definition drempelinkomen equals', to: 'definition drempelinkomen equals' }],
@@ -68,7 +72,7 @@ const PARTS: Part[] = [
   {
     key: 'normpremie',
     title: 'Normpremie',
-    cite: 'Artikel 2, tweede en derde lid',
+    cite: 'Article 2(2) and (3)',
     law: [
       { article: '2', from: '2. De normpremie bedraagt', to: 'drempelinkomen te boven gaat.' },
       {
@@ -78,6 +82,8 @@ const PARTS: Part[] = [
         then: { from: 'voor een verzekerde zonder partner op', to: 'boven het drempelinkomen uitgaat.' },
       },
     ],
+    english:
+      '2. The normpremie is a percentage of the drempelinkomen in the calculation year, plus a percentage of the insured person\'s toetsingsinkomen (assessed income) in that year in so far as it exceeds the drempelinkomen. 3. The percentages are […] for an insured person without a partner 1.896% of the drempelinkomen, plus 13.700% of the toetsingsinkomen in so far as it exceeds the drempelinkomen.',
     code: {
       regelrecht: [
         { from: 'percentage_drempelinkomen:', to: 'unit: ratio' },
@@ -95,9 +101,11 @@ const PARTS: Part[] = [
   },
   {
     key: 'aanspraak',
-    title: 'Aanspraak op het verschil',
-    cite: 'Artikel 2, eerste lid',
+    title: 'Entitlement to the difference',
+    cite: 'Article 2(1)',
     law: [{ article: '2', from: '1. Indien de normpremie', to: 'ter grootte van dat verschil.' }],
+    english:
+      '1. If the normpremie for an insured person in the calculation year is lower than the standaardpremie in that year, the insured person is entitled to a healthcare allowance equal to the difference.',
     code: {
       regelrecht: [{ from: '- output: hoogte_zorgtoeslag', to: '- $normpremie' }],
       catala: [{ from: 'definition hoogte_zorgtoeslag equals', to: 'else $0' }],
@@ -108,8 +116,9 @@ const PARTS: Part[] = [
   {
     key: 'standaardpremie',
     title: 'Standaardpremie',
-    cite: 'Artikel 1, onderdeel g, en artikel 4',
+    cite: 'Article 1(g) and article 4',
     law: [{ article: '1', from: 'g. de standaardpremie:', to: 'vastgestelde bedrag;' }],
+    english: 'g. the standaardpremie (standard premium): the amount set on the basis of article 4;',
     code: {
       regelrecht: [{ from: 'standaardpremie:', to: 'unit: eurocent' }],
       catala: [{ from: '-- standaardpremie:', to: '-- standaardpremie:' }],
@@ -227,7 +236,7 @@ function codeLines(lang: LanguageKey, source: string): boolean[] {
 }
 
 export type RosettaCell = { lang: LanguageKey; snippet: string | null; absent?: string; lines: number };
-export type RosettaRow = { key: string; title: string; cite: string; law: string[]; cells: RosettaCell[] };
+export type RosettaRow = { key: string; title: string; cite: string; law: string[]; english: string; cells: RosettaCell[] };
 export type LanguageCount = { lang: LanguageKey; name: string; code: number; law: number; harness: number; own: string };
 
 export function rosetta(): { rows: RosettaRow[]; counts: LanguageCount[]; lawUrl: string } {
@@ -235,6 +244,7 @@ export function rosetta(): { rows: RosettaRow[]; counts: LanguageCount[]; lawUrl
   const rows = PARTS.map((part) => ({
     key: part.key,
     title: part.title,
+    english: part.english,
     cite: part.cite,
     law: part.law.map((q) => {
       const text = articleText(LAW_FILE, q.article);

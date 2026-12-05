@@ -92,6 +92,8 @@ export type LayerStep = {
   url: string;
   intro: string;
   law: string;
+  /** The same sentence in English. Our translation: only the Dutch text is law. */
+  english: string;
   cells: LayerCell[];
 };
 
@@ -111,11 +113,13 @@ export const LAYER_STEPS: LayerStep[] = [
   {
     key: 'wet',
     title: 'The act leaves an amount open',
-    cite: 'Wet op de zorgtoeslag, artikel 4',
+    cite: 'Wet op de zorgtoeslag (Healthcare Allowance Act), article 4',
     url: 'https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel4',
     intro:
-      'Article 2 computes the allowance from the standaardpremie, and article 4 tells the minister to set that amount each year. With only the act there is nothing to compute with. All three runtimes refuse, each in its own words, and none of them guesses.',
+      'Article 2 computes the allowance from the standaardpremie, the standard premium, and article 4 tells the minister to set that amount each year. With only the act there is nothing to compute with. All three runtimes refuse, each in its own words, and none of them guesses.',
     law: 'Onze Minister stelt uiterlijk 22 dagen voorafgaande aan het berekeningsjaar bij regeling de standaardpremie voor het berekeningsjaar vast […].',
+    english:
+      'No later than 22 days before the calculation year, Our Minister sets the standaardpremie (standard premium) for that year by regulation […].',
     cells: [
       {
         lang: 'regelrecht',
@@ -154,11 +158,13 @@ export const LAYER_STEPS: LayerStep[] = [
   {
     key: 'regeling',
     title: 'The minister fills it in',
-    cite: 'Regeling vaststelling standaardpremie 2025, artikel 1',
+    cite: 'Regeling vaststelling standaardpremie 2025 (ministerial regulation), article 1',
     url: 'https://wetten.overheid.nl/BWBR0050536/2025-01-01#Artikel1',
     intro:
       'A ministerial regulation sets the amount for 2025. All four languages take it as a new file and leave the act alone. They differ in who knows about whom: the regulation names the article it rests on, as its own text does.',
     law: 'De standaardpremie, bedoeld in artikel 4 van de Wet op de zorgtoeslag, bedraagt voor het berekeningsjaar 2025: € 2.112,–.',
+    english:
+      'The standaardpremie referred to in article 4 of the Wet op de zorgtoeslag is, for the calculation year 2025: € 2,112.',
     cells: [
       {
         lang: 'regelrecht',
@@ -197,11 +203,12 @@ export const LAYER_STEPS: LayerStep[] = [
   {
     key: 'awb',
     title: 'A general act applies to every decision',
-    cite: 'Algemene wet bestuursrecht, artikel 6:7',
+    cite: 'Algemene wet bestuursrecht (General Administrative Law Act, Awb), article 6:7',
     url: 'https://wetten.overheid.nl/BWBR0005537/2025-01-01',
     intro:
-      'The decision on the allowance is a beschikking, and the Awb gives everyone six weeks to object to one. The Wet op de zorgtoeslag does not mention this, and neither does any of the hundreds of other acts it applies to. Here the four go different ways.',
+      'The decision on the allowance is a beschikking, an administrative decision addressed to one person, and the Awb gives everyone six weeks to object to one. The Wet op de zorgtoeslag does not mention this, and neither does any of the hundreds of other acts it applies to. Here the four go different ways.',
     law: 'De termijn voor het indienen van een bezwaar- of beroepschrift bedraagt zes weken.',
+    english: 'The period for lodging an objection or an appeal is six weeks.',
     cells: [
       {
         lang: 'regelrecht',
@@ -262,11 +269,13 @@ export const LAYER_STEPS: LayerStep[] = [
   {
     key: 'vw',
     title: 'A special act deviates from the general one',
-    cite: 'Vreemdelingenwet 2000, artikel 69',
+    cite: 'Vreemdelingenwet 2000 (Aliens Act), article 69',
     url: 'https://wetten.overheid.nl/BWBR0011823/2025-01-01#Artikel69',
     intro:
       'For decisions under the Vreemdelingenwet the period is four weeks. The decision on the allowance keeps its six. Each runtime now answers for two decisions: the allowance, and a residence permit.',
     law: 'In afwijking van artikel 6:7 van de Algemene wet bestuursrecht bedraagt de termijn voor het indienen van een bezwaar- of beroepschrift vier weken.',
+    english:
+      'In deviation from article 6:7 of the Algemene wet bestuursrecht, the period for lodging an objection or an appeal is four weeks.',
     cells: [
       {
         lang: 'regelrecht',
