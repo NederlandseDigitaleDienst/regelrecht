@@ -54,7 +54,7 @@ export type LayerStep = {
 const cell = (key: LayerKey, lang: RunnableKey, prose: { tag?: string; says: string }): LayerCell => ({
   lang,
   files: LAYER_CODE[key][lang].files,
-  outside: { ...LAYER_CODE[key][lang].outside, tag: prose.tag ?? 'Nothing else changes', says: prose.says },
+  outside: { ...LAYER_CODE[key][lang].outside, tag: prose.tag ?? 'No other changes required', says: prose.says },
 });
 
 /** The words that tell the two runs of the first step apart. */

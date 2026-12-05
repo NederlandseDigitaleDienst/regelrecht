@@ -1018,7 +1018,7 @@ export default {
   'vgl.features.added': 'Added',
   'vgl.features.added.open_terms': 'The act leaves an amount open, the minister fills it in',
   'vgl.features.added.hooks': 'A general act applies to every decision, a special one deviates',
-  'vgl.features.added.foreach': 'A group of unknown size: co-residents, children',
+  'vgl.features.added.foreach': 'The same rule for each member of a group: co-residents, children',
   'vgl.features.added.dates': 'Periods in days and weeks between two dates',
   'vgl.features.added.round': '“Rounded arithmetically to whole euros”',
   'vgl.features.added.absent': 'The register holds no partner, or the register does not answer',
@@ -1069,7 +1069,7 @@ export default {
   'vgl.code.vw.catala': 'The exception names the rule it deviates from, as the statute does. To tell the acts apart, the Awb file gains a case:',
   'vgl.code.vw.openfisca':
     'A reform replaces the Awb formula without touching its file. The person carries a flag that says which act the decision falls under:',
-  'vgl.outside.none': 'Nothing else changes',
+  'vgl.outside.none': 'No other changes required',
   'vgl.outside.edit': 'Earlier file edited: +{n}',
   'vgl.outside.caller': 'The caller changes',
   'vgl.run.button': 'Run it',

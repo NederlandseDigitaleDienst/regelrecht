@@ -1033,7 +1033,7 @@ export default {
   'vgl.features.added': 'Ajouté',
   'vgl.features.added.open_terms': 'La loi laisse un montant ouvert, le ministre le fixe',
   'vgl.features.added.hooks': 'Une loi générale vaut pour toute décision, une loi spéciale y déroge',
-  'vgl.features.added.foreach': 'Un groupe de taille inconnue : cohabitants, enfants',
+  'vgl.features.added.foreach': 'La même règle pour chaque membre d\'un groupe : cohabitants, enfants',
   'vgl.features.added.dates': 'Des délais en jours et en semaines entre deux dates',
   'vgl.features.added.round': '« Arrondi arithmétiquement à l\'euro entier »',
   'vgl.features.added.absent': 'Le registre ne connaît pas de partenaire, ou le registre ne répond pas',
@@ -1087,7 +1087,7 @@ export default {
     'L\'exception nomme la règle à laquelle elle déroge, comme le fait la loi. Pour distinguer les lois, le fichier de l\'Awb reçoit un cas de plus :',
   'vgl.code.vw.openfisca':
     'Une réforme remplace la formule de l\'Awb sans toucher à son fichier. La personne porte un indicateur qui dit de quelle loi relève la décision :',
-  'vgl.outside.none': 'Rien d\'autre ne change',
+  'vgl.outside.none': 'Aucune autre modification requise',
   'vgl.outside.edit': 'Fichier antérieur modifié : +{n}',
   'vgl.outside.caller': 'L\'appelant change',
   'vgl.run.button': 'Calculer',

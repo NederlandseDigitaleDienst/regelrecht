@@ -1039,7 +1039,7 @@ export default {
   'vgl.features.added': 'Erbij gekomen',
   'vgl.features.added.open_terms': 'De wet laat een bedrag open, de minister vult het in',
   'vgl.features.added.hooks': 'Een algemene wet geldt voor elk besluit, een bijzondere wijkt af',
-  'vgl.features.added.foreach': 'Een groep van onbekende grootte: medebewoners, kinderen',
+  'vgl.features.added.foreach': 'Dezelfde regel voor elk lid van een groep: medebewoners, kinderen',
   'vgl.features.added.dates': 'Termijnen in dagen en weken tussen twee data',
   'vgl.features.added.round': '“Rekenkundig afgerond op hele euro\'s”',
   'vgl.features.added.absent': 'Het register kent geen partner, of het register antwoordt niet',
@@ -1092,7 +1092,7 @@ export default {
     'De uitzondering noemt de regel waarvan ze afwijkt, zoals de wet dat doet. Om de wetten uit elkaar te houden krijgt het Awb-bestand er een geval bij:',
   'vgl.code.vw.openfisca':
     'Een reform vervangt de Awb-formule zonder haar bestand te raken. De persoon draagt een vlag die zegt onder welke wet het besluit valt:',
-  'vgl.outside.none': 'Verder verandert er niets',
+  'vgl.outside.none': 'Verder hoeft er niets te veranderen',
   'vgl.outside.edit': 'Eerder bestand gewijzigd: +{n}',
   'vgl.outside.caller': 'De aanroeper verandert',
   'vgl.run.button': 'Reken het uit',
