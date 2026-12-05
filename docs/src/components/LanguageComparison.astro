@@ -137,10 +137,8 @@ const steps = STEPS.map((step) => {
                 <nldd-container gap="8">
                   <nldd-title overline={`Step ${n + 1} of ${steps.length} · ${row.cite}`}><h4 id={`part-${row.key}`}>{row.title}</h4></nldd-title>
                   <nldd-text text={intro} />
-                  <nldd-blockquote lang="nl" cite={lawUrl}>
-                    {row.law.map((q) => <p>{q}</p>)}
-                  </nldd-blockquote>
-                  <nldd-text size="sm" color="secondary" text={`In English, our translation: ${row.english}`} />
+                  <nldd-blockquote cite={lawUrl}><p>{row.english}</p></nldd-blockquote>
+                  <nldd-text size="sm" color="secondary"><p>Our translation. The law says: <span lang="nl">{row.law.join(' ')}</span></p></nldd-text>
                 </nldd-container>
               </div>
               {row.cells.map((cell) => (
