@@ -3542,8 +3542,8 @@ mod tests {
     fn casus(id: &str) -> Corpus {
         static ALLE: std::sync::OnceLock<Vec<Corpus>> = std::sync::OnceLock::new();
         let alle = ALLE.get_or_init(|| {
-            let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-            Corpus::alle(&dir.join("corpus"), &dir.join("corpus/casussen")).unwrap()
+            let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            crate::bundel::van_schijf(&repo).unwrap()
         });
         alle.iter().find(|c| c.casus.id == id).unwrap().clone()
     }
@@ -4371,7 +4371,8 @@ mod tests {
             namen,
             [
                 "indiener_bezwaarschrift_is_belanghebbende",
-                "indiener_bezwaarschrift_niet_in_verzuim"
+                "indiener_bezwaarschrift_niet_in_verzuim",
+                "grond_afzien_van_horen"
             ]
         );
     }
@@ -5021,6 +5022,7 @@ mod tests {
             ids,
             [
                 "algemene_wet_bestuursrecht",
+                "fictief_beleid_bekendmaking_obs_de_klimop",
                 "fictief_beleid_schooljaar_obs_de_klimop",
                 "fictief_beleid_schooljaargrenzen_obs_de_klimop",
                 ROOSTER,

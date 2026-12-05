@@ -5,17 +5,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use chrono::NaiveDate;
-use regelrecht_poc_chronolexografie::kern::Corpus;
+use regelrecht_poc_chronolexografie::bundel::van_schijf;
 use regelrecht_poc_chronolexografie::spel::{Fout, Spel};
 use serde_json::{Map, Value, json};
-use std::path::Path;
 
 mod common;
-use common::{Awb, indiening_van};
+use common::{Awb, indiening_van, repo};
 
 fn spel() -> Spel {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    Spel::new(Corpus::alle(&dir.join("corpus"), &dir.join("corpus/casussen")).unwrap())
+    Spel::new(van_schijf(&repo()).unwrap())
 }
 
 /// A game with the case `id` chosen.
@@ -105,8 +103,7 @@ fn the_ui_spec_puts_what_the_cell_knows_beside_a_decision() {
 /// field the view asks takes the parameter of an answer's article.
 #[test]
 fn a_view_says_what_the_law_does_not_hold_and_asks_a_parameter() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut cases = Corpus::alle(&dir.join("corpus"), &dir.join("corpus/casussen")).unwrap();
+    let mut cases = van_schijf(&repo()).unwrap();
     let zorgtoeslag = cases
         .iter_mut()
         .find(|c| c.casus.id == "zorgtoeslag")

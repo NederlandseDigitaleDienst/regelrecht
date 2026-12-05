@@ -9,6 +9,8 @@
 // Each test file uses its own part of these.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::path::{Path, PathBuf};
+
 use chrono::NaiveDate;
 use regelrecht_poc_chronolexografie::spel::{Antwoord, Spel};
 use serde_json::{Map, Value, json};
@@ -389,4 +391,11 @@ impl Awb for Spel {
             op_bezwaar,
         ))
     }
+}
+
+/// The root of the repository, under which the bundle of this crate reads
+/// its corpus and the laws of the regelrecht corpus
+/// (`regelrecht_poc_chronolexografie::bundel::van_schijf`).
+pub fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }

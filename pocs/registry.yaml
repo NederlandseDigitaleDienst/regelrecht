@@ -186,13 +186,18 @@ pocs:
     bron: poc-chronolexografie
     # De bundel die de app in de browser draait: het eigen corpus van de
     # poc, met de casussen, de regelwerken die hun cellen draaien en de
-    # cellen zelf, met hun reducties. Daarin staan kopieën van de wetten die
-    # de casussen draaien, zodat werk aan de poc het regelrecht-corpus niet
-    # raakt. De test every_directory_of_the_corpus_is_one_a_case_needs in
-    # packages/poc-chronolexografie/src/bundel.rs houdt dat er niets in staat
-    # wat geen casus nodig heeft.
+    # cellen zelf, met hun reducties, en de wetten en regelingen van het Rijk
+    # uit het regelrecht-corpus (UIT_REGELRECHT in
+    # packages/poc-chronolexografie/src/bundel.rs). De test
+    # every_directory_of_the_corpus_is_one_a_case_needs in bundel.rs houdt
+    # dat er niets in staat wat geen casus nodig heeft.
     corpus:
       - packages/poc-chronolexografie/corpus
+      - corpus/regulation/nl/wet/algemene_wet_bestuursrecht
+      - corpus/regulation/nl/wet/leerplichtwet_1969
+      - corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
+      - corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart
+      - corpus/regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030
     # De NAPP-casus staat met haar regelingen, de Awb incluis, en cel in
     # deze bron, niet in deze repository; zij draait alleen op de bron, niet
     # op het corpus hierboven (src/bundel.rs, met_bronnen).

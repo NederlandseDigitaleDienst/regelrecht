@@ -1,0 +1,74 @@
+---
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: beleid_bekendmaking_gemeente_wilgendaal
+regulatory_layer: UITVOERINGSBELEID
+name: Beleid bekendmaking besluiten gemeente Wilgendaal
+publication_date: '2025-12-01'
+valid_from: '2026-01-01'
+url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:41
+# FICTIEF. De gemeente Wilgendaal bestaat niet en dit is geen bekendgemaakt
+# beleid, maar een eigen keuze in de modellering. Er is geen bekendmaking; de
+# url wijst daarom naar het artikel dat dit beleid uitwerkt.
+#
+# Wanneer het college een besluit bekendmaakt, zegt de Awb niet: artikel 3:41
+# zegt hoe (door toezending of uitreiking), niet op welke dag. Dit beleid legt
+# die dag vast: de dag waarop het college het besluit neemt. De cel leidt de
+# bekendmaking daaruit af en kiest die dag niet zelf.
+legal_basis:
+  - law_id: algemene_wet_bestuursrecht
+    article: '3:41'
+    description: >-
+      De bekendmaking van een besluit aan de belanghebbenden geschiedt door
+      toezending of uitreiking (eerste lid). Dit beleid zegt op welke dag
+      het college dat doet.
+
+articles:
+  - number: '1'
+    text: >-
+      FICTIEF. Een besluit op een aanvraag om een gehandicaptenparkeerkaart,
+      op een aanvraag om een bedrijfsparkeervergunning en op een bezwaar
+      daartegen maakt het college bekend op de dag dat het het besluit
+      neemt, door het die dag aan de belanghebbenden toe te zenden.
+    url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:41
+    machine_readable:
+      # Vult het open begrip `dag_van_bekendmaking` van Awb 3:41 voor de
+      # besluiten van de artikelen hieronder, elk als `host` (RFC-058): de
+      # vulling geldt alleen als de hook van 3:41 op dat artikel vuurt, en
+      # leest de dag van het besluit (`besluit_datum`, die de stage
+      # `BESLUIT` vraagt) uit de scope van dat artikel. Voor een besluit van
+      # een ander artikel zegt dit beleid niets; dan neemt de cel het niet.
+      implements:
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: dag_van_bekendmaking
+          host:
+            law: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
+            article: '49'
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: dag_van_bekendmaking
+          host:
+            law: parkeerverordening_gemeente_wilgendaal
+            article: '2'
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: dag_van_bekendmaking
+          host:
+            law: algemene_wet_bestuursrecht
+            article: '7:11'
+      execution:
+        parameters:
+          # De datum die de stage `BESLUIT` van de procedure vraagt; de cel
+          # geeft haar mee bij het besluit. De controle bij het laden telt
+          # zo'n datum niet als scope van de `host`, vandaar `required: false`.
+          - name: besluit_datum
+            type: date
+            required: false
+            description: De dag waarop het bestuursorgaan het besluit neemt.
+        output:
+          - name: dag_van_bekendmaking
+            type: date
+            description: De dag waarop het besluit wordt toegezonden.
+        actions:
+          - output: dag_van_bekendmaking
+            value: $besluit_datum
