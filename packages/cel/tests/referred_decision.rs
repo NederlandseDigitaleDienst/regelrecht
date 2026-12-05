@@ -1389,6 +1389,26 @@ fn a_hook_reads_what_a_decision_ex_officio_is_taken_on() {
         .unwrap()
         .remove(0);
     assert_eq!(unreferred.outputs["genomen_op"], json!(null));
+
+    // Ex officio on that decision, it is taken on that decision's own
+    // article, not on another record of the chronicle.
+    let on_withdrawal = cell
+        .decide_ex_officio(
+            &service,
+            &[],
+            "wet_intrekking_fictief",
+            "1",
+            Some(&unreferred.id),
+            &Map::new(),
+            &Map::new(),
+            day("2026-03-06"),
+        )
+        .unwrap()
+        .remove(0);
+    assert_eq!(
+        on_withdrawal.outputs["genomen_op"],
+        json!("wet_intrekking_fictief#1")
+    );
 }
 
 /// The head gives a finding for a call anew once the call happens: given
