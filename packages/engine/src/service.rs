@@ -261,8 +261,6 @@ fn outputs_at_stage<'a>(article: &'a Article, stage: &str) -> Option<Vec<&'a str
     Some(outputs)
 }
 
-/// Parse the calculation date, rejecting malformed input: an unparseable date
-/// must not silently bypass `valid_from`/`valid_to` version selection (RFC-019).
 /// The inputs `stage` requires that neither the caller nor an earlier stage
 /// gave: not in this call's `parameters`, not in those the run started with,
 /// and not as an output of an earlier stage. A null output is no value: a
@@ -290,6 +288,8 @@ fn missing_stage_inputs(
         .collect()
 }
 
+/// Parse the calculation date, rejecting malformed input: an unparseable date
+/// must not silently bypass `valid_from`/`valid_to` version selection (RFC-019).
 fn parse_calculation_date(calculation_date: &str) -> Result<NaiveDate> {
     NaiveDate::parse_from_str(calculation_date, "%Y-%m-%d")
         .map_err(|e| EngineError::InvalidDate(format!("{calculation_date}: {e}")))
@@ -3331,13 +3331,22 @@ impl LawExecutionService {
         }
 
         // Merge accumulated outputs + new parameters for this stage's execution
+        // A null an earlier stage gave under a name this stage requires
+        // yields to what the caller passed under that name, also in the
+        // outputs the run reports.
+        for req in stage.requires.iter().flatten() {
+            let given = parameters
+                .get(&req.name)
+                .or_else(|| stage_state.parameters.get(&req.name));
+            if let (Some(v), Some(slot)) =
+                (given, stage_state.accumulated_outputs.get_mut(&req.name))
+                && matches!(slot, Value::Null)
+            {
+                *slot = v.clone();
+            }
+        }
         let mut stage_params = stage_state.parameters.clone();
         for (k, v) in &stage_state.accumulated_outputs {
-            // A null an earlier stage gave does not replace what the caller
-            // passed under that name.
-            if matches!(v, Value::Null) && stage_params.contains_key(k) {
-                continue;
-            }
             stage_params.insert(k.clone(), v.clone());
         }
         for (k, v) in &parameters {

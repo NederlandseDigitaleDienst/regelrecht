@@ -1387,8 +1387,8 @@ articles:
       # de `output` `bekendmaking_datum` er is voordat de cel de stage
       # `BEKENDMAKING` draait; die stage vraagt dezelfde datum (de procedure
       # hierboven), en de cel neemt haar uit deze `output`. De termijn van
-      # artikel 6:8 vangt aan met ingang van de dag daarna. Lid 2 (een andere geschikte wijze) is niet
-      # gemodelleerd.
+      # artikel 6:8 vangt aan met ingang van de dag daarna. Lid 2 (een andere
+      # geschikte wijze) is niet gemodelleerd.
       #
       # Lid 1 kiest zelf de wijze: "door toezending of uitreiking". Of het
       # bestuursorgaan op papier of via een portaal toezendt, zegt het artikel
@@ -5790,13 +5790,14 @@ articles:
       # gaf (RFC-045 §7).
       #
       # Het bezwaarschrift wordt ingediend bij het bestuursorgaan dat het
-      # besluit nam (artikel 6:4, eerste lid), en dat orgaan heroverweegt het. Het artikel noemt geen bestuursorgaan, dus
-      # hier staat geen competent_authority: het bestuursorgaan van de cel
-      # beantwoordt de open begrippen hieronder. Ze heten anders dan de
-      # begrippen van artikel 8:70, omdat de bestuursrechter die bij een
-      # uitspraak die in de plaats treedt (artikel 8:72, derde lid, onder b)
-      # allebei kan geven, en het bezwaar en het beroep elk een eigen
-      # indiener en een eigen termijn hebben.
+      # besluit nam (artikel 6:4, eerste lid), en dat orgaan heroverweegt het.
+      # Het artikel noemt geen bestuursorgaan, dus hier staat geen
+      # competent_authority: het bestuursorgaan van de cel beantwoordt de open
+      # begrippen hieronder. Ze heten anders dan de begrippen van artikel
+      # 8:70, omdat de bestuursrechter die bij een uitspraak die in de plaats
+      # treedt (artikel 8:72, derde lid, onder b) allebei kan geven, en het
+      # bezwaar en het beroep elk een eigen indiener en een eigen termijn
+      # hebben.
       open_terms:
         # Artikel 7:1, eerste lid: bezwaar maakt "degene aan wie het recht is
         # toegekend beroep bij een bestuursrechter in te stellen", en dat is
@@ -5844,9 +5845,10 @@ articles:
               - nieuw_besluit
             # Lid 2: herroept het bestuursorgaan het bestreden besluit, dan
             # telt dat besluit vanaf het begin niet. "Voor zover" is niet
-            # gemodelleerd: het effect herroept het besluit altijd geheel. Wie de kroniek afspeelt, laat het
-            # dan weg (schema v0.8.14); de beslissing zelf noemt het besluit
-            # bij zijn id, zoals de cel een besluit in de kroniek bewaart.
+            # gemodelleerd: het effect herroept het besluit altijd geheel. Wie
+            # de kroniek afspeelt, laat het dan weg (schema v0.8.14); de
+            # beslissing zelf noemt het besluit bij zijn id, zoals de cel een
+            # besluit in de kroniek bewaart.
             effects:
               - revokes: bestreden_besluit
                 when: bestreden_besluit_herroepen
@@ -9450,10 +9452,10 @@ articles:
           # Artikel 8:72, eerste en tweede lid: de vernietiging van een
           # besluit brengt die van zijn rechtsgevolgen mee, tenzij de
           # bestuursrechter ze in stand laat (derde lid, onder a). Dan telt
-          # het besluit vanaf het begin niet voor het bestuursorgaan dat het afschrift
-          # ontving (schema v0.8.15). Welk besluit dat is, zegt de ontvangst
-          # zelf: zij verwijst naar het besluit waarover het afschrift gaat
-          # (refers_to, RFC-053).
+          # het besluit vanaf het begin niet voor het bestuursorgaan dat het
+          # afschrift ontving (schema v0.8.15). Welk besluit dat is, zegt de
+          # ontvangst zelf: zij verwijst naar het besluit waarover het
+          # afschrift gaat (refers_to, RFC-053).
           effects:
             - revokes: refers_to
               when: rechtsgevolgen_vernietigd
@@ -9930,6 +9932,7 @@ articles:
           - name: besluit_geschorst_vanaf
             type: date
             nullable: true
+            required: false
             description: >-
               De dag vanaf welke de voorziening het besluit schorst; leeg als
               de uitspraak niet tot toewijzing strekt.

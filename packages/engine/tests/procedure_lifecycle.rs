@@ -539,6 +539,11 @@ fn a_null_from_an_earlier_stage_does_not_stand_in_for_a_required_date() {
         Some(&date("2026-04-23")),
         "outputs: {outputs:?}"
     );
+    assert_eq!(
+        outputs.get("bekendmaking_datum"),
+        Some(&date("2026-03-12")),
+        "the run reports the date it counted from"
+    );
 }
 
 /// A date the caller gives when the run starts stays given. The hook of an
@@ -573,6 +578,11 @@ fn a_date_given_at_the_start_outlasts_a_null_from_an_earlier_stage() {
                     Some(&date("2026-04-23")),
                     "outputs: {:?}",
                     result.outputs
+                );
+                assert_eq!(
+                    result.outputs.get("bekendmaking_datum"),
+                    Some(&date("2026-03-12")),
+                    "the run reports the date it counted from"
                 );
                 return;
             }
