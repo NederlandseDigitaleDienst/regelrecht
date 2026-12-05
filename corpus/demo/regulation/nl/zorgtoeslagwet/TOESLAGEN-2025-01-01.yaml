@@ -48,10 +48,15 @@ articles:
         minimum_leeftijd: 18
         percentage_drempelinkomen_met_partner: 0.04273
         percentage_drempelinkomen_alleenstaand: 0.01896
-        afbouwpercentage_minimum: 0.137
         afbouwpercentage_boven_drempel: 0.137
-        drempelinkomen_alleenstaande: 3971900
-        drempelinkomen_toeslagpartner: 5020600
+        # Art. 1 onderdeel f: de wet kent één drempelinkomen, ook voor wie een partner
+        # heeft; alleen de percentages van lid 3 verschillen per huishouden. Hier stonden eerder 39.719 en 55.875
+        # euro: dat zijn inkomensgrenzen, geen drempelinkomens (issue #1429). De waarde
+        # is die van het hoofdcorpus (corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/
+        # 2025-01-01.yaml), met de uitleg daar: ze reproduceert de inkomensgrens die
+        # Dienst Toeslagen publiceert, en wijkt 205 euro af van wat art. 1 onderdeel f
+        # letterlijk oplevert.
+        drempelinkomen: 2820096
         vermogensgrens_alleenstaande: 14189600
         vermogensgrens_toeslagpartner: 17942900
       execution:
@@ -253,9 +258,13 @@ articles:
           - output: hoogte_toeslag
             # Art. 2 lid 1: alleen de verzekerde die aan de voorwaarden voldoet heeft
             # aanspraak. Wie dat niet doet heeft geen aanspraak, en dat is een afwezig
-            # bedrag (null), niet een aanspraak op nihil (0) (RFC-036). De voorwaarden staan
-            # voorop, zodat voor wie er niet aan voldoet het bedrag niet wordt uitgerekend
-            # en inkomen en vermogen niet worden opgehaald (RFC-043).
+            # bedrag (null), niet een aanspraak op nihil (0) (RFC-036).
+            #
+            # Lid 1 en 2: de aanspraak is het verschil tussen de standaardpremie (tweemaal
+            # bij een partner) en de normpremie, voor zover positief. De normpremie is een
+            # percentage van het drempelinkomen plus 13,7% van het toetsingsinkomen boven
+            # dat drempelinkomen (lid 3); met partner telt het gezamenlijke inkomen.
+            # Lid 4: de helft als de partner bevestigd geen verzekerde is.
             value:
               operation: IF
               cases:
@@ -264,13 +273,8 @@ articles:
                     subject: $voldoet_aan_voorwaarden
                     value: true
                   then:
-                    # RFC-024: afronding expliciet (POC rondde impliciet af op de precisie van
-                    # type_spec)
                     operation: ROUND
                     precision: 0
-                    # Met partner het partnerbedrag, anders het bedrag voor een alleenstaande. Als twee
-                    # gevallen (partner ja/nee) zonder default geschreven zou de afronding op een mogelijk
-                    # afwezige waarde werken (RFC-036); een boolean laat geen derde geval over.
                     value:
                       operation: IF
                       cases:
@@ -282,146 +286,93 @@ articles:
                             operation: IF
                             cases:
                               - when:
-                                  operation: GREATER_THAN
-                                  subject:
-                                    operation: ADD
-                                    values:
-                                      - $inkomen
-                                      - $partner_inkomen
-                                  value: $drempelinkomen_toeslagpartner
-                                then: 0
-                            default:
-                              # Art. 2 lid 4: "in afwijking van het eerste lid" de helft van het lid-1-bedrag
-                              # als de partner geen verzekerde is. partner_is_verzekerde is nullable (skip-regel
-                              # via partner_bsn); EQUALS ... false is alleen waar bij een bevestigd
-                              # niet-verzekerde partner, niet bij ontbrekende partnergegevens ("onbekend").
-                              operation: IF
-                              cases:
-                                - when:
-                                    operation: EQUALS
-                                    subject: $partner_is_verzekerde
-                                    value: false
-                                  then:
-                                    operation: MULTIPLY
-                                    values:
-                                      - 0.5
-                                      - operation: SUBTRACT
-                                        values:
-                                          - operation: MULTIPLY
-                                            values:
-                                              - $standaardpremie
-                                              - 2
-                                          - operation: ADD
-                                            values:
-                                              - operation: MULTIPLY
-                                                values:
-                                                  - $percentage_drempelinkomen_met_partner
-                                                  - operation: MIN
-                                                    values:
-                                                      - operation: ADD
-                                                        values:
-                                                          - $inkomen
-                                                          - $partner_inkomen
-                                                      - $drempelinkomen_toeslagpartner
-                                              - operation: IF
-                                                cases:
-                                                  - when:
-                                                      operation: GREATER_THAN
-                                                      subject:
-                                                        operation: ADD
-                                                        values:
-                                                          - $inkomen
-                                                          - $partner_inkomen
-                                                      value: $drempelinkomen_toeslagpartner
-                                                    then:
-                                                      operation: MULTIPLY
+                                  operation: EQUALS
+                                  subject: $partner_is_verzekerde
+                                  value: false
+                                then:
+                                  operation: MULTIPLY
+                                  values:
+                                    - 0.5
+                                    - operation: MAX
+                                      values:
+                                        - 0
+                                        - operation: SUBTRACT
+                                          values:
+                                            - operation: MULTIPLY
+                                              values:
+                                                - 2
+                                                - $standaardpremie
+                                            - operation: ADD
+                                              values:
+                                                - operation: MULTIPLY
+                                                  values:
+                                                    - $percentage_drempelinkomen_met_partner
+                                                    - $drempelinkomen
+                                                - operation: MULTIPLY
+                                                  values:
+                                                    - $afbouwpercentage_boven_drempel
+                                                    - operation: MAX
                                                       values:
+                                                        - 0
                                                         - operation: SUBTRACT
                                                           values:
                                                             - operation: ADD
                                                               values:
                                                                 - $inkomen
                                                                 - $partner_inkomen
-                                                            - $drempelinkomen_toeslagpartner
-                                                        - $afbouwpercentage_boven_drempel
-                                                default: 0
-                              default:
-                                operation: SUBTRACT
-                                values:
-                                  - operation: MULTIPLY
-                                    values:
-                                      - $standaardpremie
-                                      - 2
-                                  - operation: ADD
-                                    values:
-                                      - operation: MULTIPLY
-                                        values:
-                                          - $percentage_drempelinkomen_met_partner
-                                          - operation: MIN
-                                            values:
-                                              - operation: ADD
-                                                values:
-                                                  - $inkomen
-                                                  - $partner_inkomen
-                                              - $drempelinkomen_toeslagpartner
-                                      - operation: IF
-                                        cases:
-                                          - when:
-                                              operation: GREATER_THAN
-                                              subject:
-                                                operation: ADD
-                                                values:
-                                                  - $inkomen
-                                                  - $partner_inkomen
-                                              value: $drempelinkomen_toeslagpartner
-                                            then:
-                                              operation: MULTIPLY
+                                                            - $drempelinkomen
+                            default:
+                              operation: MAX
+                              values:
+                                - 0
+                                - operation: SUBTRACT
+                                  values:
+                                    - operation: MULTIPLY
+                                      values:
+                                        - 2
+                                        - $standaardpremie
+                                    - operation: ADD
+                                      values:
+                                        - operation: MULTIPLY
+                                          values:
+                                            - $percentage_drempelinkomen_met_partner
+                                            - $drempelinkomen
+                                        - operation: MULTIPLY
+                                          values:
+                                            - $afbouwpercentage_boven_drempel
+                                            - operation: MAX
                                               values:
+                                                - 0
                                                 - operation: SUBTRACT
                                                   values:
                                                     - operation: ADD
                                                       values:
                                                         - $inkomen
                                                         - $partner_inkomen
-                                                    - $drempelinkomen_toeslagpartner
-                                                - $afbouwpercentage_boven_drempel
-                                        default: 0
+                                                    - $drempelinkomen
                       default:
-                        operation: IF
-                        cases:
-                          - when:
-                              operation: GREATER_THAN
-                              subject: $inkomen
-                              value: $drempelinkomen_alleenstaande
-                            then: 0
-                        default:
-                          operation: SUBTRACT
-                          values:
-                            - $standaardpremie
-                            - operation: ADD
-                              values:
-                                - operation: MULTIPLY
-                                  values:
-                                    - $percentage_drempelinkomen_alleenstaand
-                                    - operation: MIN
-                                      values:
-                                        - $inkomen
-                                        - $drempelinkomen_alleenstaande
-                                - operation: IF
-                                  cases:
-                                    - when:
-                                        operation: GREATER_THAN
-                                        subject: $inkomen
-                                        value: $drempelinkomen_alleenstaande
-                                      then:
-                                        operation: MULTIPLY
+                        operation: MAX
+                        values:
+                          - 0
+                          - operation: SUBTRACT
+                            values:
+                              - $standaardpremie
+                              - operation: ADD
+                                values:
+                                  - operation: MULTIPLY
+                                    values:
+                                      - $percentage_drempelinkomen_alleenstaand
+                                      - $drempelinkomen
+                                  - operation: MULTIPLY
+                                    values:
+                                      - $afbouwpercentage_boven_drempel
+                                      - operation: MAX
                                         values:
+                                          - 0
                                           - operation: SUBTRACT
                                             values:
                                               - $inkomen
-                                              - $drempelinkomen_alleenstaande
-                                          - $afbouwpercentage_minimum
-                                  default: 0
+                                              - $drempelinkomen
             legal_basis:
               law: Zorgtoeslagwet
               bwb_id: BWBR0018451

@@ -10,7 +10,10 @@ repos:
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-added-large-files
-        exclude: ^corpus/regulation/nl/wet/algemene_wet_bestuursrecht/
+        exclude: ^(corpus/regulation/nl/wet/algemene_wet_bestuursrecht/|docs/public/comparison/catala/catala_web_interpreter\.js$)
+      # Catala's web interpreter (about 6.7 MB) is committed on purpose: building
+      # it needs an OCaml toolchain the docs build does not have. It is loaded
+      # only when a reader presses Run on /concepts/other-languages.
       # The complete harvested Awb (about 740 KB) is larger than the default
       # of 500 KB.
       - id: check-added-large-files

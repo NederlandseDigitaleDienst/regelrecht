@@ -143,6 +143,14 @@ test('de handmatige paden buiten de graaf blijven werken', () => {
   assert.equal(shared.demo, true);
   assert.equal(shared.poc, true);
 
+  // De vergelijkingsdia's in de demo lezen de vergelijkingsmodule van de
+  // docs-site. Een wijziging daar hoort in beide images te landen, anders
+  // toont de dia andere code dan de pagina waar hij naar verwijst.
+  const comparison = namesOf(['docs/src/comparison/layer-sources.ts']);
+  assert.equal(comparison.demo, true);
+  assert.equal(comparison.docs, true);
+  assert.equal(comparison.editor, false);
+
   // napp gebruikt frontend-shared niet. Een uitrol van napp herstart de
   // enrich-worker (#1844), dus het pakket mag hem niet raken.
   assert.equal(shared['poc-napp'], false);

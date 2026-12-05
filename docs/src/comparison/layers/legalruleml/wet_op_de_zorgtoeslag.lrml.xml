@@ -1,0 +1,33 @@
+<!-- Wet op de zorgtoeslag, articles 2 and 4. Our attempt, not validated against the OASIS schema. -->
+<lrml:Statements key="wet-op-de-zorgtoeslag">
+
+  <!-- Article 2: the allowance is the standaardpremie minus the normpremie.
+       #standaardpremie is a relation this file uses and gives no value for. -->
+  <lrml:ConstitutiveStatement key="wzt-art2">
+    <ruleml:Rule closure="universal">
+      <ruleml:if>
+        <ruleml:And>
+          <ruleml:Atom><ruleml:Rel iri="#standaardpremie"/><ruleml:Var>s</ruleml:Var></ruleml:Atom>
+          <ruleml:Atom><ruleml:Rel iri="#normpremie"/><ruleml:Var>p</ruleml:Var><ruleml:Var>n</ruleml:Var></ruleml:Atom>
+        </ruleml:And>
+      </ruleml:if>
+      <ruleml:then>
+        <ruleml:Atom>
+          <ruleml:Rel iri="#hoogte_zorgtoeslag"/><ruleml:Var>p</ruleml:Var>
+          <ruleml:Expr><ruleml:Fun iri="#max0"/>
+            <ruleml:Expr><ruleml:Fun iri="#subtract"/><ruleml:Var>s</ruleml:Var><ruleml:Var>n</ruleml:Var></ruleml:Expr>
+          </ruleml:Expr>
+        </ruleml:Atom>
+      </ruleml:then>
+    </ruleml:Rule>
+  </lrml:ConstitutiveStatement>
+
+  <!-- The decision on the allowance is a beschikking. -->
+  <lrml:ConstitutiveStatement key="wzt-besluit">
+    <ruleml:Rule closure="universal">
+      <ruleml:if><ruleml:Atom><ruleml:Rel iri="#zorgtoeslagbesluit"/><ruleml:Var>b</ruleml:Var></ruleml:Atom></ruleml:if>
+      <ruleml:then><ruleml:Atom><ruleml:Rel iri="#beschikking"/><ruleml:Var>b</ruleml:Var></ruleml:Atom></ruleml:then>
+    </ruleml:Rule>
+  </lrml:ConstitutiveStatement>
+
+</lrml:Statements>

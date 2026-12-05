@@ -65,6 +65,11 @@ const PAGES: DemoPage[] = [
   { name: 'simulatie', paths: { nl: '/simulatie', en: '/en/simulation', fy: '/fy/simulaasje', fr: '/fr/simulation' }, component: () => import('./views/SimulatieView.vue') },
   { name: 'portaal', paths: { nl: '/portaal', en: '/en/portal', fy: '/fy/portaal', fr: '/fr/portail' }, component: () => import('./views/PortaalView.vue') },
   { name: 'zaaksysteem', paths: { nl: '/zaaksysteem/:caseId?', en: '/en/cases/:caseId?', fy: '/fy/saaksysteem/:caseId?', fr: '/fr/dossiers/:caseId?' }, component: () => import('./views/ZaaksysteemView.vue') },
+  // The language comparison: slides that put RegelRecht next to Catala,
+  // OpenFisca and LegalRuleML. Its tab only shows while the feature
+  // LANGUAGE_COMPARISON is on (App.vue); the address works either way, so a
+  // link to it can be shared.
+  { name: 'vergelijking', paths: { nl: '/vergelijking', en: '/en/comparison', fy: '/fy/ferliking', fr: '/fr/comparaison' }, component: () => import('./views/VergelijkingView.vue') },
   // The recorded walkthrough: this page starts it, and from there it drives
   // the deck and the tabs like a presenter. `:faqId` opens one answer, so a
   // single question can be shared. The Frisian slug drops the circumflex of

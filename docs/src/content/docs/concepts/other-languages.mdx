@@ -1,0 +1,27 @@
+---
+title: "The Same Law in Other Languages"
+description: "One decision under four Dutch regulations, built up step by step in the law format, Catala and OpenFisca, with LegalRuleML beside them. Three runtimes check every step in your browser."
+wide: true
+---
+
+import LayerComparison from '~/components/LayerComparison.astro';
+
+RegelRecht did not adopt an existing rules language, so its [law format](/concepts/law-format) has to be judged next to the ones that exist. This page puts it next to Catala, OpenFisca and LegalRuleML.
+
+The notation is not what the comparison is about. Whether a rule is written as YAML, as a functional program or as Python makes no difference to what it computes. Two things do make a difference. Legislation delegates, applies general acts to specific decisions, and deviates from them: can the code follow that the way the law is built? And when a regulation is added, how much of what was already written has to be opened again?
+
+## A decision is never one law
+
+Someone who gets a zorgtoeslag, the Dutch healthcare allowance, gets a decision that four regulations had a say in. The act grants the allowance and leaves one amount to the minister. A ministerial regulation sets that amount. A general act gives six weeks to object, as it does for every decision of this kind. And a special act shows what happens when the law deviates from the general one: four weeks, for its own decisions only.
+
+The three steps below add those regulations one at a time. For each language the question is the same: where does the new regulation go, and what that was written earlier has to change to let it in?
+
+<LayerComparison />
+
+## About this comparison
+
+In the law format the three steps are an [open term](/concepts/inversion-of-control) that another regulation fills in, a [hook](/concepts/hooks-and-reactive-execution) with which a general act attaches itself to every decision, and an override for lex specialis. They were added to the format because Dutch regulations kept needing them, so it is no surprise that the format does well on a comparison built around them. What the comparison shows is what the other languages offer in their place.
+
+The statutes are quoted in our English translation, with the Dutch text, the only one that is law, under each. The Catala, OpenFisca and LegalRuleML versions are ours, written by people who know the law format better than those three. If one of them can be done with fewer changes, or more in the spirit of its language, [tell us](https://github.com/NederlandseDigitaleDienst/regelrecht/issues) and we will change the page.
+
+Looking inside a single article instead, with the statute next to the lines that carry it out in each language, is on [One Article, Line by Line](/concepts/other-languages-line-by-line).

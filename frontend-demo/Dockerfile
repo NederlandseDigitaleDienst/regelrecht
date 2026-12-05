@@ -68,6 +68,12 @@ RUN npm ci --ignore-scripts
 COPY packages/frontend-shared/ packages/frontend-shared/
 COPY frontend-demo/ frontend-demo/
 COPY corpus/demo/ corpus/demo/
+# The comparison slides (src/comparison) show and run the code of the docs
+# page /concepts/other-languages: its module, the script that fetches Pyodide
+# and the wheels (checksummed, run by prebuild), and the Catala interpreter.
+COPY docs/src/comparison/ docs/src/comparison/
+COPY docs/scripts/comparison-assets.mjs docs/scripts/comparison-assets.mjs
+COPY docs/public/comparison/catala/ docs/public/comparison/catala/
 COPY --from=wasm-builder /wasm-pkg/ frontend-demo/public/wasm/pkg/
 # The recorded walkthrough's videos: release assets named and checksummed in
 # corpus/demo/walkthrough/timeline.json. Without a timeline this does nothing.

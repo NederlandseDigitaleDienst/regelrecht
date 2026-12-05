@@ -245,11 +245,17 @@ slides.14.bullets.2: >-
   La commune, l'autorité alimentaire et l'agence des entreprises en une
   seule vue, sans avoir à se consulter.
 
-slides.18.overline: Démo RegelRecht
-slides.18.title: De la loi à sa mise en œuvre numérique
-slides.18.lines.0: Une histoire complète, **pas un produit fini**
-slides.18.lines.1: Nous construisons les politiques **par la pratique**
-slides.18.link.label: regelrecht.rijks.app
+slides.18.overline: Détour
+slides.18.title: La même décision, quatre langages
+slides.18.lines.0: Une décision née de quatre textes, dans notre réglementation, **Catala**, **OpenFisca** et **LegalRuleML**
+slides.18.lines.1: Trois d'entre eux calculent ici, dans le navigateur, sur le même revenu
+slides.18.link.label: docs.regelrecht.rijks.app/concepts/other-languages
+
+slides.19.overline: Démo RegelRecht
+slides.19.title: De la loi à sa mise en œuvre numérique
+slides.19.lines.0: Une histoire complète, **pas un produit fini**
+slides.19.lines.1: Nous construisons les politiques **par la pratique**
+slides.19.link.label: regelrecht.rijks.app
 slides.7.overline: Cohérence
 slides.7.title: Les lois sont liées
 slides.7.lead: >-

@@ -1,0 +1,16 @@
+{
+  // The demo imports modules from this folder (frontend-demo/src/comparison),
+  // and its bundler reads the nearest tsconfig of every file it transforms.
+  // The docs site's own tsconfig extends one from the astro package, which is
+  // not installed where only the demo is built. This one stands on its own.
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "resolveJsonModule": true,
+    "verbatimModuleSyntax": true,
+    "baseUrl": "../..",
+    "paths": { "~/*": ["src/*"] }
+  }
+}
