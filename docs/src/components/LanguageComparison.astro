@@ -36,8 +36,8 @@ const lineWord = (n: number) => (n === 1 ? 'line' : 'lines');
     <nldd-rich-text>
       <p>
         Each row is one part of the law: the words of the statute, then the lines that carry them
-        out in each language. The lines are cut out of the four programs this page runs, so what you
-        read here is what executes below.
+        out in each language. The lines are cut out of the four programs on this page, and the three
+        that can run execute below exactly as written here.
       </p>
     </nldd-rich-text>
 
@@ -67,7 +67,9 @@ const lineWord = (n: number) => (n === 1 ? 'line' : 'lines');
     <nldd-text size="sm" color="secondary">
       <p>
         A line of code is a line that is not blank, not a comment and not prose. Catala's prose is
-        part of its design, so it counts in its favour that it is not counted.
+        part of its design, and the statute's text in the regelwerk is the law itself, so neither is
+        counted. Nor are the lines that only start a computation (Catala's one-case scope,
+        OpenFisca's curve function): RegelRecht's equivalent is in this page's JavaScript.
       </p>
     </nldd-text>
 
@@ -156,7 +158,7 @@ const lineWord = (n: number) => (n === 1 ? 'line' : 'lines');
       <nldd-container gap="16">
         <nldd-container layout="wrap" gap="16" vertical-alignment="center">
           <nldd-button appearance="primary" start-icon="play" text="Compute in all three" data-run />
-          <nldd-text size="sm" color="secondary" data-status text="The first run loads Python, about 20 MB. After that a run takes a fraction of a second." />
+          <nldd-text size="sm" color="secondary" aria-live="polite" data-status text="The first run loads Python, about 20 MB. After that a run takes a fraction of a second." />
         </nldd-container>
 
         <div class="rr-compute__chart" data-chart role="img" aria-label="Zorgtoeslag per year against toetsingsinkomen, one line per runtime, and under it the difference of each runtime from the other two"></div>
@@ -188,7 +190,7 @@ const lineWord = (n: number) => (n === 1 ? 'line' : 'lines');
             ))
           }
         </nldd-table>
-        <nldd-text size="sm"><p data-agree></p></nldd-text>
+        <nldd-text size="sm" aria-live="polite"><p data-agree></p></nldd-text>
 
         {/* ---------------------------------------------------------- Change */}
         <nldd-title><h3 id="change">Change the law in one language</h3></nldd-title>
@@ -216,7 +218,7 @@ const lineWord = (n: number) => (n === 1 ? 'line' : 'lines');
             rows="18"
             resize="vertical"
             line-numbers
-            accessible-label="Source"
+            accessible-label={`${runnable[0].name} source`}
             data-editor
           />
         </div>

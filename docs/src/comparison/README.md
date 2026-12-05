@@ -3,16 +3,24 @@
 The programs and runtimes behind `/concepts/other-languages`, which runs one
 article of the Wet op de zorgtoeslag in three languages in the reader's browser.
 
-- `zorgtoeslag/zorgtoeslag.catala_en`: the Catala program, run as shown.
+- `zorgtoeslag/zorgtoeslag.yaml`: the RegelRecht version, a regelwerk with the
+  same scope as the other two (a single person, 2025). It is not in the corpus:
+  the corpus regelwerk models the whole article, partners included.
+- `zorgtoeslag/zorgtoeslag.catala_en`: the Catala program. For the curve the
+  page appends one scope that maps `Zorgtoeslag` over the incomes.
 - `zorgtoeslag/zorgtoeslag_openfisca.py`: the OpenFisca tax-benefit system,
-  imported in Pyodide and called with `run(inkomen)`.
+  imported in Pyodide and called with `curve(inkomens)`.
 - `zorgtoeslag/zorgtoeslag.lrml.xml`: the LegalRuleML version. Not executed.
 - `pyodide-files.json`: the Pyodide packages and OpenFisca wheels, each with a
   sha256. `scripts/comparison-assets.mjs` fetches them into
   `public/comparison/pyodide/` (gitignored) during `prebuild`.
 
-The law-format version is not here: the page cuts it out of
-`corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml` at build time.
+`../comparison/rosetta.ts` cuts the statute's words out of the corpus
+regelwerk and the matching lines out of each source at build time; an anchor
+that no longer matches fails the build. The three sources are edited in the
+reader's browser, and the two preset buttons replace a literal in them, so a
+change to a value those presets look for (`28200.96`, `0.137`, `13.7%`) needs
+the presets in `../scripts/language-comparison.ts` to change with it.
 
 ## The Catala interpreter
 
@@ -41,5 +49,5 @@ cp _build/default/compiler/web/catala_web_interpreter.bc.js \
 Install the dependencies of those two packages only. `opam install --deps-only .`
 also pulls in `catala-proof`, which builds z3 and takes an hour.
 
-The page loads the file as a script only when the reader presses Run. It
+The page loads the file as a script only when the reader presses Compute. It
 exposes `interpret({ files, scope, language })` on the global object.

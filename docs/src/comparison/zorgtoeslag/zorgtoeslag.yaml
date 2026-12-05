@@ -18,16 +18,18 @@ url: https://wetten.overheid.nl/BWBR0018451/2025-01-01
 name: Wet op de zorgtoeslag, artikel 2, voor een alleenstaande
 articles:
   - number: '2'
+    # The statute's words, with the sentences about partners left out and the
+    # cuts marked […].
     text: >-
       1. Indien de normpremie voor een verzekerde in het berekeningsjaar minder bedraagt dan de standaardpremie in dat
-      jaar, heeft de verzekerde aanspraak op een zorgtoeslag ter grootte van dat verschil.
+      jaar, heeft de verzekerde aanspraak op een zorgtoeslag ter grootte van dat verschil. […]
 
       2. De normpremie bedraagt een percentage van het drempelinkomen in het berekeningsjaar, vermeerderd met een
       percentage van het toetsingsinkomen van de verzekerde in dat jaar voorzover dat toetsingsinkomen het
-      drempelinkomen te boven gaat.
+      drempelinkomen te boven gaat. […]
 
-      3. De percentages worden voor een verzekerde zonder partner vastgesteld op 1,896% van het drempelinkomen,
-      vermeerderd met 13,700% van het toetsingsinkomen voor zover dat boven het drempelinkomen uitgaat.
+      3. De percentages worden […] voor een verzekerde zonder partner op 1,896% van het drempelinkomen, vermeerderd met
+      13,700% van het toetsingsinkomen voor zover dat boven het drempelinkomen uitgaat. […]
     url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel2
     machine_readable:
       definitions:
