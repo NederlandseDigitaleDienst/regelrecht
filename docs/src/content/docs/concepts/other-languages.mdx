@@ -17,7 +17,7 @@ Article 2 grants an insured person the difference between the standaardpremie an
 
 ## What each version had to decide
 
-**The drempelinkomen.** Article 1(f) defines it as 108% of twelve times the January minimum wage, which gives € 28.405,73 for 2025. All four versions use € 28.200,96 instead, the value that reproduces the income limit Dienst Toeslagen publishes. Where the difference of € 205 comes from is an open question, recorded in [issue #1429](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/1429) and in a comment next to the constant in the regelwerk. A version that took the letter would pay € 24,17 a year more to everyone above the threshold and € 3,88 less to everyone below it.
+**The drempelinkomen.** Article 1(f) defines it as 108% of twelve times the January minimum wage, which gives € 28.405,73 for 2025. All four versions use € 28.200,96 instead, the value that reproduces the income limit Dienst Toeslagen publishes. Where the difference of € 205 comes from is an open question, recorded in [issue #1429](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/1429) and in a comment next to the constant in the regelwerk. A version that took the letter would pay € 3,88 a year less to everyone below € 28.200,96 and € 24,17 more to most people above € 28.405,73 (less close to the income limit, where the toeslag runs out). In the € 205 between the two values the effect moves from one to the other.
 
 **Catala** runs on its own web interpreter: the Catala 1.3.2 compiler, compiled to JavaScript with js_of_ocaml from Catala's published source. It interprets the program as shown, with your income in place of the € 32.000 in the last scope. How the interpreter was built is in `docs/src/comparison/README.md`.
 
@@ -25,13 +25,13 @@ Article 2 grants an insured person the difference between the standaardpremie an
 
 **LegalRuleML** has no interpreter. It is an OASIS interchange format for exchanging and annotating legal rules, so the version here is read and not run. We wrote it ourselves and have not yet validated it against the schema; corrections are welcome.
 
-At this size the four are close to interchangeable. Each says the same thing in a few dozen lines, and the differences are in notation rather than in what can be expressed.
+At this size the four are close to interchangeable. Each says the same thing in a few dozen lines, and the differences are mostly notation. One is not: each rounds differently. Catala rounds every product of money and a rate to the cent, OpenFisca computes in 32-bit floating point, and the regelwerk rounds once, at the end. On whole euros the three agree; with cents they can end a cent apart, which is why the field takes whole euros.
 
 ## Where the layering lives
 
 The constructs the law format grew are about how regulations depend on each other, and there the languages differ more:
 
-- **An open term.** Article 4 leaves the standaardpremie to the minister, and a ministerial regulation fills it in. In the law format the regulation says so itself, with `implements` and the article it rests on, and the engine finds it at run time ([Inversion of Control](/concepts/inversion-of-control)). The Wet op de zorgtoeslag does not name the regulation, just as the statute does not.
+- **An open term.** Article 4 leaves the standaardpremie to the minister, and a ministerial regulation fills it in. In the law format the regulation says so itself, with `implements` and the article it rests on, and the engine finds it at run time ([Inversion of Control](/concepts/inversion-of-control)). The regelwerk of the Wet op de zorgtoeslag does not name the regulation, just as the statute does not.
 - **A hook.** Article 6:7 of the Algemene wet bestuursrecht sets an objection period of six weeks for every beschikking, without any specific law asking for it. In the law format the Awb article declares that it applies to every beschikking ([Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution)).
 - **An override.** Article 69 of the Vreemdelingenwet 2000 sets that period to four weeks for its own decisions, in deviation from the Awb. The law format records that as `overrides`: lex specialis, written down.
 

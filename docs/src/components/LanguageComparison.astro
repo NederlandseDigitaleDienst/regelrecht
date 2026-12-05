@@ -16,9 +16,9 @@
  * are fetched when the reader presses Run, and each runs on its own, so a slow
  * Python start does not hold up the other two.
  *
- * Without JavaScript the button stays hidden and the page is the four programs
- * and the table of what they compute, filled in from a run of each at the
- * income shown.
+ * Without JavaScript the button stays hidden and the page is the four programs.
+ * The table holds no amount until something has computed it: a figure written
+ * into the page by hand would stay put when the regelwerk changes.
  */
 import { read } from '~/lib/corpus';
 import '~/styles/language-comparison.css';
@@ -66,7 +66,7 @@ const rows = [
   <nldd-container gap="16">
     <nldd-container layout="wrap" gap="16" vertical-alignment="bottom">
       <nldd-form-field label="Toetsingsinkomen, euro per year">
-        <nldd-number-field value={INCOME} min="0" step="1000" data-income></nldd-number-field>
+        <nldd-number-field value={INCOME} min="0" max="1000000" step="1000" data-income></nldd-number-field>
       </nldd-form-field>
       {/* Hidden until the script claims it: a button that runs nothing is
           worse than no button. */}
@@ -80,19 +80,17 @@ const rows = [
       sm-columns="minmax(120px, 1fr) minmax(120px, 1fr)"
     >
       <nldd-table-row slot="header">
-        <nldd-cell width="full"><nldd-text size="sm" weight="bold">Language</nldd-text></nldd-cell>
-        <nldd-cell width="full" hide-below="md"><nldd-text size="sm" weight="bold">Runs on</nldd-text></nldd-cell>
-        <nldd-cell width="full"><nldd-text size="sm" weight="bold">Zorgtoeslag</nldd-text></nldd-cell>
+        <nldd-cell width="full"><nldd-text size="sm" weight="bold" text="Language" /></nldd-cell>
+        <nldd-cell width="full" hide-below="md"><nldd-text size="sm" weight="bold" text="Runs on" /></nldd-cell>
+        <nldd-cell width="full"><nldd-text size="sm" weight="bold" text="Zorgtoeslag" /></nldd-cell>
       </nldd-table-row>
       {
         rows.map((r) => (
           <nldd-table-row>
-            <nldd-cell width="full"><nldd-text size="sm">{r.name}</nldd-text></nldd-cell>
-            <nldd-cell width="full" hide-below="md"><nldd-text size="sm" color="secondary">{r.runs}</nldd-text></nldd-cell>
+            <nldd-cell width="full"><nldd-text size="sm" text={r.name} /></nldd-cell>
+            <nldd-cell width="full" hide-below="md"><nldd-text size="sm" color="secondary" text={r.runs} /></nldd-cell>
             <nldd-cell width="full" aria-live="polite">
-              <nldd-text size="sm" data-result={r.key}>
-                {r.key === 'legalruleml' ? 'not run' : '€ 1.056,84 at € 32.000'}
-              </nldd-text>
+              <nldd-text size="sm" data-result={r.key} text={r.key === 'legalruleml' ? 'not run' : 'not run yet'} />
             </nldd-cell>
           </nldd-table-row>
         ))
@@ -102,13 +100,13 @@ const rows = [
     <noscript>
       <nldd-rich-text>
         <p>
-          Running the three needs JavaScript: they execute in this browser, not on a server. The amounts
-          above are what each of them computed at an income of € 32.000.
+          Running the three needs JavaScript: they execute in this browser, not on a server. Without
+          it, this page shows the programs only.
         </p>
       </nldd-rich-text>
     </noscript>
 
-    <nldd-text size="lg" weight="bold"><h3 id="law-format">RegelRecht law format</h3></nldd-text>
+    <nldd-title size="display-6"><h3 id="law-format">RegelRecht law format</h3></nldd-title>
     <nldd-rich-text>
       <p>
         The action that computes the amount, cut out of
@@ -119,13 +117,13 @@ const rows = [
     </nldd-rich-text>
     <nldd-code-viewer language="yaml" appearance="box-tinted" max-height="480px">{yaml}</nldd-code-viewer>
 
-    <nldd-text size="lg" weight="bold"><h3 id="catala">Catala</h3></nldd-text>
+    <nldd-title size="display-6"><h3 id="catala">Catala</h3></nldd-title>
     <nldd-code-viewer language="markdown" appearance="box-tinted" max-height="480px">{catala}</nldd-code-viewer>
 
-    <nldd-text size="lg" weight="bold"><h3 id="openfisca">OpenFisca</h3></nldd-text>
+    <nldd-title size="display-6"><h3 id="openfisca">OpenFisca</h3></nldd-title>
     <nldd-code-viewer language="python" appearance="box-tinted" max-height="480px">{openfisca}</nldd-code-viewer>
 
-    <nldd-text size="lg" weight="bold"><h3 id="legalruleml">LegalRuleML</h3></nldd-text>
+    <nldd-title size="display-6"><h3 id="legalruleml">LegalRuleML</h3></nldd-title>
     <nldd-code-viewer language="xml" appearance="box-tinted" max-height="480px">{legalruleml}</nldd-code-viewer>
   </nldd-container>
 </rr-language-comparison>
