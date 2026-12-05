@@ -47,15 +47,13 @@ describe('the judgements the deciding article asks itself', () => {
     });
   });
 
-  it('a text field left empty is not judged no', () => {
-    const velden = [...VELDEN, { naam: 'grond_afzien_van_horen', type: 'string', mag_leeg: true }];
+  it('an empty field that is no switch gives nothing', () => {
+    const velden = [...VELDEN, { naam: 'grond_voor_afwijking', type: 'string' }];
     expect(eigenOordelen(velden, {})).toEqual({
       indiener_is_belanghebbende: false,
       indiener_niet_in_verzuim: false,
     });
-    expect(eigenOordelen(velden, { grond_afzien_van_horen: 'kennelijk ongegrond' }).grond_afzien_van_horen).toBe(
-      'kennelijk ongegrond',
-    );
+    expect(eigenOordelen(velden, { grond_voor_afwijking: 'spoed' }).grond_voor_afwijking).toBe('spoed');
   });
 
   it('a decision taken again starts from what the annulled one recorded', () => {
