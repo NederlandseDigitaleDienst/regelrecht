@@ -1298,6 +1298,119 @@ fn a_date_an_earlier_stage_gives_is_not_taken_over_when_a_decision_is_taken_agai
     assert!(e.to_string().contains("requires bekendmaking_datum"), "{e}");
 }
 
+/// A regulation that withdraws a decision ex officio, and a hook on every
+/// beschikking that gives what the decision it fires on is taken on.
+const TAKEN_ON: &str = r#"
+$id: wet_intrekking_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: Het hoofd kan een besluit ambtshalve intrekken.
+    machine_readable:
+      execution:
+        produces:
+          - type: BESCHIKKING
+            outputs: [ingetrokken]
+        output:
+          - {name: ingetrokken, type: boolean}
+        actions:
+          - output: ingetrokken
+            value: true
+  - number: '2'
+    text: Bij een besluit wordt vermeld waarop het is genomen.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {legal_character: BESCHIKKING, stage: BESLUIT}
+      execution:
+        parameters:
+          - {name: besluit, type: decision, required: false, nullable: true}
+        output:
+          - {name: genomen_op, type: string, nullable: true}
+        actions:
+          - output: genomen_op
+            value: $besluit.taken_on
+"#;
+
+/// A hook on a decision reads what the decision is taken on: the article of
+/// the submission, and for a decision taken ex officio the article of the
+/// record it refers to, as the decision value of that decision says it.
+#[test]
+fn a_hook_reads_what_a_decision_ex_officio_is_taken_on() {
+    let service = service_of(&[PROCEDURE, VERLOF, HEROVERWEGING, TAKEN_ON]);
+    let (mut cell, _dir) = cell();
+    let application = apply(&mut cell, &service, 2, "2026-03-02");
+    let granted = decide(
+        &mut cell,
+        &service,
+        VERLOF_LAW,
+        &application.id,
+        "2026-03-03",
+    )
+    .unwrap()
+    .remove(0);
+    assert_eq!(granted.outputs["genomen_op"], json!(application.basis));
+
+    let withdrawn = cell
+        .decide_ex_officio(
+            &service,
+            &[],
+            "wet_intrekking_fictief",
+            "1",
+            Some(&granted.id),
+            &Map::new(),
+            &Map::new(),
+            day("2026-03-04"),
+        )
+        .unwrap()
+        .remove(0);
+    assert_eq!(withdrawn.outputs["genomen_op"], json!(granted.basis));
+    assert_ne!(granted.basis, "wet_intrekking_fictief#1");
+    // Taken again to explain it, the decision on the application comes out
+    // as recorded, so the replay passes what it was taken on too. The cell
+    // does not replay a decision taken ex officio.
+    cell.explain(&service, &[], &granted.id).unwrap();
+
+    // Ex officio on no record, the decision is taken on nothing: the
+    // nullable parameter is null, and so is what the hook reads from it.
+    let unreferred = cell
+        .decide_ex_officio(
+            &service,
+            &[],
+            "wet_intrekking_fictief",
+            "1",
+            None,
+            &Map::new(),
+            &Map::new(),
+            day("2026-03-05"),
+        )
+        .unwrap()
+        .remove(0);
+    assert_eq!(unreferred.outputs["genomen_op"], json!(null));
+
+    // Ex officio on that decision, it is taken on that decision's own
+    // article, not on another record of the chronicle.
+    let on_withdrawal = cell
+        .decide_ex_officio(
+            &service,
+            &[],
+            "wet_intrekking_fictief",
+            "1",
+            Some(&unreferred.id),
+            &Map::new(),
+            &Map::new(),
+            day("2026-03-06"),
+        )
+        .unwrap()
+        .remove(0);
+    assert_eq!(
+        on_withdrawal.outputs["genomen_op"],
+        json!("wet_intrekking_fictief#1")
+    );
+}
+
 /// The head gives a finding for a call anew once the call happens: given
 /// while the decision does not call anew (the objection is late), no
 /// article asks it, and the decision is refused rather than the finding

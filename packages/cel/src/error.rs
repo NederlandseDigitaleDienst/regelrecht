@@ -38,8 +38,9 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// A refusal a form can cause, structured: what kind it is, the field or
 /// finding it is about, and the article that asks that field, so a screen
 /// says it in its own words without reading the English message. The cell
-/// names no article of its own: `artikel` is the one the law of the case
-/// declares the field in.
+/// names no article of its own: `artikel` is an article of the law of the
+/// case, the one that declares the field or, for what the decision lacks,
+/// the deciding article that asks it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Weigering {
     pub soort: Weigeringsoort,
@@ -61,7 +62,8 @@ pub struct Weigering {
 pub enum Weigeringsoort {
     /// The application lacks a field the decision needs.
     OntbreektInAanvraag,
-    /// The decision asks a finding of the deciding authority, not given.
+    /// The decision asks a finding of the deciding authority, or a value it
+    /// supplies, not given.
     BevindingOntbreekt,
     /// A value does not fit the type the law declares.
     PastNiet,

@@ -303,15 +303,44 @@ fn a_later_stage_takes_a_date_an_earlier_stages_hook_gives() {
     let general = announced("besluit_datum", "bekendmaking_datum", "bekendmaking_datum");
     let service = service_of(&[&general, SPECIAL_LAW]);
     let shape = decision::derive(&service, LAW, "1", day()).unwrap();
-    let source = |name: &str| {
-        shape
-            .inputs
-            .iter()
-            .find(|i| i.field.name == name)
-            .map(|i| &i.source)
-    };
-    assert_eq!(source("besluit_datum"), Some(&Source::Cell));
-    assert_eq!(source("bekendmaking_datum"), Some(&Source::Stage));
+    assert_eq!(
+        shape.input("besluit_datum").map(|i| &i.source),
+        Some(&Source::Cell)
+    );
+    assert_eq!(
+        shape.input("bekendmaking_datum").map(|i| &i.source),
+        Some(&Source::Stage)
+    );
+    // Deciding, the stage BEKENDMAKING runs on the hook's date, not on the
+    // day of the decision, and the decision keeps it among its fields.
+    let (decided, _) = decide(&service, 2, json!({"grond_aanwezig": true})).unwrap();
+    assert_eq!(decided.fields["besluit_datum"], json!(ON));
+    assert_eq!(decided.fields["bekendmaking_datum"], json!("2026-10-20"));
+}
+
+/// A null from the hook is no date: the later stage lacks it, so the
+/// decision is not taken, rather than taken with periods that run from
+/// nothing.
+#[test]
+fn a_later_stage_does_not_run_on_a_null_date_an_earlier_stages_hook_gives() {
+    let general = announced("besluit_datum", "bekendmaking_datum", "bekendmaking_datum")
+        .replace(
+            "{name: bekendmaking_datum, type: date}\n        actions:",
+            "{name: bekendmaking_datum, type: date, nullable: true}\n        actions:",
+        )
+        .replace(
+            "{output: bekendmaking_datum, value: '2026-10-20'}",
+            "{output: bekendmaking_datum, value: null}",
+        );
+    assert!(general.contains("value: null"), "{general}");
+    let service = service_of(&[&general, SPECIAL_LAW]);
+    let shape = decision::derive(&service, LAW, "1", day()).unwrap();
+    assert_eq!(
+        shape.input("bekendmaking_datum").map(|i| &i.source),
+        Some(&Source::Stage)
+    );
+    let e = decide(&service, 2, json!({"grond_aanwezig": true})).unwrap_err();
+    assert!(e.to_string().contains("requires bekendmaking_datum"), "{e}");
 }
 
 #[test]
@@ -337,14 +366,7 @@ fn two_stages_that_require_one_date_name_no_hook_gives_take_it_from_the_cell() {
     let general = announced("x", "x", "y");
     let service = service_of(&[&general, SPECIAL_LAW]);
     let shape = decision::derive(&service, LAW, "1", day()).unwrap();
-    let source = |name: &str| {
-        shape
-            .inputs
-            .iter()
-            .find(|i| i.field.name == name)
-            .map(|i| &i.source)
-    };
-    assert_eq!(source("x"), Some(&Source::Cell));
+    assert_eq!(shape.input("x").map(|i| &i.source), Some(&Source::Cell));
 }
 
 /// The application holds the parameters its item lists, and the hooks on
