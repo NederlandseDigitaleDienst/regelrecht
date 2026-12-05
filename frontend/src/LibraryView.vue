@@ -3331,6 +3331,7 @@ watch(activeTrajectRef, () => {
               <RunDetailSheet
                 :job-id="openRunId"
                 :law-name="lawName"
+                :traject-ref="activeTrajectRef"
                 @close="openRunId = null"
                 @open-tasks="goToRunTasks"
               ></RunDetailSheet>

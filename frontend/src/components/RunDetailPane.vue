@@ -7,15 +7,19 @@
  *
  * Where there is something left to do, the pane points at it: an enrichment
  * with open review tasks links to those tasks. The error of a failed run is
- * shown in full here; the list only says it failed.
+ * shown in full here; the list only says it failed. An enrichment or a
+ * conversion that is still going can be stopped from here, after a question
+ * (StopRunDialog).
  *
  * The rows look like the table on the law's Algemeen page: label left, value
  * right, in a tinted box.
  */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useTrajectRunsStore } from '../stores/trajectRuns';
+import StopRunDialog from './StopRunDialog.vue';
 import {
   articlesText,
+  canStop,
   coverageText,
   durationText,
   formatMoment,
@@ -28,8 +32,10 @@ import {
 const props = withDefaults(
   defineProps<{
     jobId?: string | null;
+    /** The traject the run belongs to; without it the run cannot be stopped here. */
+    trajectRef?: string | null;
   }>(),
-  { jobId: null },
+  { jobId: null, trajectRef: null },
 );
 
 const emit = defineEmits<{
@@ -44,6 +50,13 @@ interface Row {
   value: string;
 }
 
+/** The label of the moment a run ended, by how it ended. */
+function endLabel(status: string): string {
+  if (status === 'failed') return 'Mislukt';
+  if (status === 'cancelled') return 'Gestopt';
+  return 'Klaar';
+}
+
 const rows = computed<Row[]>(() => {
   const r = run.value;
   if (!r) return [];
@@ -52,7 +65,7 @@ const rows = computed<Row[]>(() => {
     ['Aangevraagd door', r.requested_by_name],
     ['Aangevraagd', formatMoment(r.created_at)],
     ['Gestart', timesCurrentAttempt(r) ? formatMoment(r.started_at) : null],
-    [r.status === 'failed' ? 'Mislukt' : 'Klaar', formatMoment(r.completed_at)],
+    [endLabel(r.status), formatMoment(r.completed_at)],
     [isActive(r) ? 'Loopt al' : 'Duur', durationText(r)],
     ['Pogingen', r.attempts > 1 ? `${r.attempts} van ${r.max_attempts}` : null],
     ['Taalmodel', r.provider],
@@ -80,6 +93,20 @@ const lawId = computed(() => (run.value?.job_type === 'enrich' ? run.value.law_i
 // their own. Someone else's open proposals get a line saying whose they are,
 // not a button to a list where they are not.
 const othersOpen = computed(() => (run.value ? run.value.tasks_open - run.value.tasks_open_mine : 0));
+
+// Any member may stop any member's run, as every member sees every run; the
+// server checks membership and write access.
+const showStop = computed(() => !!props.trajectRef && !!run.value && canStop(run.value));
+const stopDialog = ref<InstanceType<typeof StopRunDialog> | null>(null);
+const stopError = ref<string | null>(null);
+function askStop(): void {
+  if (!props.trajectRef || !run.value) return;
+  stopError.value = null;
+  stopDialog.value?.ask(props.trajectRef, run.value);
+}
+async function onStopped(): Promise<void> {
+  await store.refresh();
+}
 </script>
 
 <template>
@@ -117,6 +144,21 @@ const othersOpen = computed(() => (run.value ? run.value.tasks_open - run.value.
       </nldd-rich-text>
     </template>
 
+    <template v-if="showStop || stopError">
+      <nldd-spacer size="24"></nldd-spacer>
+      <template v-if="stopError">
+        <nldd-inline-dialog variant="alert" :text="stopError"></nldd-inline-dialog>
+        <nldd-spacer size="16"></nldd-spacer>
+      </template>
+      <nldd-button
+        v-if="showStop"
+        appearance="secondary"
+        data-testid="stop-run-btn"
+        :text="run.job_type === 'document_convert' ? 'Stop conversie' : 'Stop verrijking'"
+        @click="askStop"
+      ></nldd-button>
+    </template>
+
     <template v-if="lawId && run.tasks_open_mine > 0">
       <nldd-spacer size="24"></nldd-spacer>
       <nldd-button
@@ -126,4 +168,5 @@ const othersOpen = computed(() => (run.value ? run.value.tasks_open - run.value.
       ></nldd-button>
     </template>
   </template>
+  <StopRunDialog v-if="showStop" ref="stopDialog" @stopped="onStopped" @failed="stopError = $event"></StopRunDialog>
 </template>

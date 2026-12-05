@@ -11,7 +11,9 @@ use regelrecht_pipeline::models::{JobStatus, JobType};
 use regelrecht_pipeline::run_activity::{RunActivity, RunStep};
 use regelrecht_pipeline::tasks::{self, NewTask, TaskType};
 use regelrecht_pipeline::test_utils::TestDb;
-use regelrecht_pipeline::traject_runs::{LawFilter, list_traject_runs};
+use regelrecht_pipeline::traject_runs::{
+    LawFilter, StopOutcome, StopScope, list_traject_runs, stop_traject_run,
+};
 
 const TRAJECT_REF: &str = "zorgtoeslag-abcd1234";
 
@@ -371,4 +373,403 @@ async fn matches_a_bwb_id_only_on_a_harvest() {
         .await
         .unwrap();
     assert!(runs.is_empty());
+}
+
+// --- Stopping a run ---
+
+fn task_enrich_payload() -> Value {
+    json!({
+        "deliver": "task",
+        "law_id": "wet_op_de_zorgtoeslag",
+        "provider": "claude",
+        "yaml_path": "wet/wet_op_de_zorgtoeslag/2025-01-01.yaml",
+        "traject_id": traject_id().to_string(),
+        "traject_ref": TRAJECT_REF,
+    })
+}
+
+async fn create_task_enrich(db: &TestDb) -> Uuid {
+    create_run(
+        db,
+        JobType::Enrich,
+        "wet_op_de_zorgtoeslag",
+        Some(TRAJECT_REF),
+        task_enrich_payload(),
+    )
+    .await
+}
+
+async fn insert_input_blob(db: &TestDb, job_id: Uuid) {
+    tasks::insert_blob(&db.pool, job_id, tasks::BlobKind::Input, "law.yaml", "x")
+        .await
+        .unwrap();
+}
+
+async fn count(db: &TestDb, sql: &str, job_id: Uuid) -> i64 {
+    let (n,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(sql.to_string()))
+        .bind(job_id)
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    n
+}
+
+async fn blob_count(db: &TestDb, job_id: Uuid) -> i64 {
+    count(
+        db,
+        "SELECT count(*) FROM job_blobs WHERE job_id = $1",
+        job_id,
+    )
+    .await
+}
+
+async fn task_count(db: &TestDb, job_id: Uuid) -> i64 {
+    count(db, "SELECT count(*) FROM tasks WHERE job_id = $1", job_id).await
+}
+
+async fn status_of(db: &TestDb, job_id: Uuid) -> JobStatus {
+    job_queue::get_job(&db.pool, job_id).await.unwrap().status
+}
+
+#[tokio::test]
+async fn stopping_a_pending_enrichment_cancels_it_and_drops_its_input() {
+    let db = TestDb::new().await;
+    let job = create_task_enrich(&db).await;
+    insert_input_blob(&db, job).await;
+
+    let outcome = stop_traject_run(&db.pool, traject_id(), job, StopScope::Any)
+        .await
+        .unwrap();
+    assert_eq!(outcome, StopOutcome::Cancelled);
+    let stopped = job_queue::get_job(&db.pool, job).await.unwrap();
+    assert_eq!(stopped.status, JobStatus::Cancelled);
+    assert!(stopped.completed_at.is_some());
+    assert_eq!(blob_count(&db, job).await, 0);
+
+    // Idempotent: the second request finds nothing to stop.
+    let again = stop_traject_run(&db.pool, traject_id(), job, StopScope::Any)
+        .await
+        .unwrap();
+    assert_eq!(again, StopOutcome::Done);
+    // And no worker picks it up.
+    assert!(
+        job_queue::claim_job(&db.pool, None)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn a_stop_scoped_to_conversions_leaves_an_enrichment_alone() {
+    let db = TestDb::new().await;
+    let job = create_task_enrich(&db).await;
+    insert_input_blob(&db, job).await;
+
+    let outcome = stop_traject_run(&db.pool, traject_id(), job, StopScope::Conversions)
+        .await
+        .unwrap();
+    assert_eq!(outcome, StopOutcome::Done);
+    assert_eq!(status_of(&db, job).await, JobStatus::Pending);
+    assert_eq!(blob_count(&db, job).await, 1);
+}
+
+#[tokio::test]
+async fn a_cancelled_enrichment_does_not_block_a_new_request() {
+    let db = TestDb::new().await;
+    let job = create_task_enrich(&db).await;
+    stop_traject_run(&db.pool, traject_id(), job, StopScope::Any)
+        .await
+        .unwrap();
+
+    let mut conn = db.pool.acquire().await.unwrap();
+    assert!(
+        !job_queue::traject_enrich_active(&mut conn, "wet_op_de_zorgtoeslag", TRAJECT_REF)
+            .await
+            .unwrap()
+    );
+    let again = job_queue::create_enrich_job_if_not_exists(
+        &db.pool,
+        CreateJobRequest::new(JobType::Enrich, "wet_op_de_zorgtoeslag")
+            .with_traject_ref(TRAJECT_REF)
+            .with_payload(task_enrich_payload()),
+    )
+    .await
+    .unwrap();
+    assert!(again.is_some(), "the unique active-enrich index lets it in");
+}
+
+#[tokio::test]
+async fn stopping_a_processing_enrichment_records_the_request_for_the_worker() {
+    let db = TestDb::new().await;
+    let viewer = seed_account(&db, "viewer", "Viewer").await;
+    let job = create_task_enrich(&db).await;
+    let claimed = job_queue::claim_job(&db.pool, None).await.unwrap().unwrap();
+    assert_eq!(claimed.id, job);
+
+    let outcome = stop_traject_run(&db.pool, traject_id(), job, StopScope::Any)
+        .await
+        .unwrap();
+    assert_eq!(outcome, StopOutcome::Stopping);
+    assert_eq!(
+        job_queue::heartbeat(&db.pool, job, claimed.started_at)
+            .await
+            .unwrap(),
+        job_queue::Beat::StopRequested
+    );
+    // The runs list shows it winding down.
+    let runs = list_traject_runs(&db.pool, traject_id(), viewer, None)
+        .await
+        .unwrap();
+    let run = runs.iter().find(|r| r.job_id == job).unwrap();
+    assert_eq!(run.status, JobStatus::Processing);
+    assert!(run.cancel_requested_at.is_some());
+
+    // Asked twice while it winds down: still stopping.
+    let again = stop_traject_run(&db.pool, traject_id(), job, StopScope::Any)
+        .await
+        .unwrap();
+    assert_eq!(again, StopOutcome::Stopping);
+
+    regelrecht_pipeline::worker::cancel_enrich_task_job(&db.pool, &claimed)
+        .await
+        .unwrap();
+    assert_eq!(status_of(&db, job).await, JobStatus::Cancelled);
+    let after = stop_traject_run(&db.pool, traject_id(), job, StopScope::Any)
+        .await
+        .unwrap();
+    assert_eq!(after, StopOutcome::Done);
+}
+
+#[tokio::test]
+async fn a_stop_does_not_reach_another_trajects_or_a_corpus_run() {
+    let db = TestDb::new().await;
+    let other = create_run(
+        &db,
+        JobType::Enrich,
+        "wet_op_de_zorgtoeslag",
+        Some("ander-ffff0000"),
+        task_enrich_payload(),
+    )
+    .await;
+    let corpus = create_run(
+        &db,
+        JobType::Enrich,
+        "wet_op_de_zorgtoeslag",
+        Some(TRAJECT_REF),
+        json!({ "provider": "claude" }),
+    )
+    .await;
+    // Same eight hex characters, another traject: the full id tells them apart.
+    let mut collision = task_enrich_payload();
+    collision["traject_id"] = json!("abcd1234-ffff-4000-8000-000000000000");
+    let lookalike = create_run(
+        &db,
+        JobType::Enrich,
+        "wet_op_de_huurtoeslag",
+        Some(TRAJECT_REF),
+        collision,
+    )
+    .await;
+    // A run of a kind that cannot be stopped.
+    let harvest = create_run(
+        &db,
+        JobType::TrajectHarvest,
+        "BWBR0018451",
+        Some(TRAJECT_REF),
+        json!({ "deliver": "task", "traject_id": traject_id().to_string() }),
+    )
+    .await;
+
+    for job in [other, corpus, lookalike, harvest] {
+        let outcome = stop_traject_run(&db.pool, traject_id(), job, StopScope::Any)
+            .await
+            .unwrap();
+        assert_eq!(outcome, StopOutcome::Done);
+        assert_eq!(status_of(&db, job).await, JobStatus::Pending);
+    }
+}
+
+#[tokio::test]
+async fn a_stop_before_the_result_lands_discards_it() {
+    let db = TestDb::new().await;
+    let job_id = create_task_enrich(&db).await;
+    insert_input_blob(&db, job_id).await;
+    let job = job_queue::claim_job(&db.pool, None).await.unwrap().unwrap();
+    stop_traject_run(&db.pool, traject_id(), job_id, StopScope::Any)
+        .await
+        .unwrap();
+
+    // The run finished anyway, before its heartbeat saw the stop, and on an
+    // unfinished law, so it would otherwise queue a continuation.
+    let workdir = tempfile::tempdir().unwrap();
+    let law = workdir
+        .path()
+        .join("wet/wet_op_de_zorgtoeslag/2025-01-01.yaml");
+    tokio::fs::create_dir_all(law.parent().unwrap())
+        .await
+        .unwrap();
+    tokio::fs::write(&law, "verrijkt: ja").await.unwrap();
+    let continuation = regelrecht_pipeline::worker::finish_enrich_task_job(
+        &db.pool,
+        &job,
+        workdir.path(),
+        std::slice::from_ref(&law),
+        false,
+        None,
+    )
+    .await
+    .unwrap();
+
+    assert!(continuation.is_none(), "no continuation after a stop");
+    assert_eq!(status_of(&db, job_id).await, JobStatus::Cancelled);
+    assert_eq!(
+        blob_count(&db, job_id).await,
+        0,
+        "no input, no result blobs"
+    );
+    assert_eq!(task_count(&db, job_id).await, 0, "no review task");
+    let (kept,): (i64,) = sqlx::query_as("SELECT count(*) FROM enrich_kept_proposals")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(kept, 0, "nothing kept for a later run");
+    let (jobs,): (i64,) = sqlx::query_as("SELECT count(*) FROM jobs")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(jobs, 1, "no continuation job");
+}
+
+/// The race between a stop and a worker delivering its result, at the SQL
+/// level: the delivering transaction locks the row first, so the stop waits
+/// for its commit and then finds the job done. It never ends both completed
+/// and cancelled.
+#[tokio::test]
+async fn a_stop_that_arrives_while_the_result_is_committed_finds_the_job_done() {
+    let db = TestDb::new().await;
+    let job_id = create_task_enrich(&db).await;
+    job_queue::claim_job(&db.pool, None).await.unwrap().unwrap();
+
+    let mut tx = db.pool.begin().await.unwrap();
+    assert!(
+        !job_queue::stop_requested_for_update(&mut *tx, job_id)
+            .await
+            .unwrap()
+    );
+    let pool = db.pool.clone();
+    let stop =
+        tokio::spawn(
+            async move { stop_traject_run(&pool, traject_id(), job_id, StopScope::Any).await },
+        );
+    // Give the stop time to reach the row lock and wait on it.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(
+        !stop.is_finished(),
+        "the stop waits for the delivering transaction"
+    );
+    job_queue::complete_job(&mut *tx, job_id, None)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let outcome = stop.await.unwrap().unwrap();
+    assert_eq!(outcome, StopOutcome::Done);
+    let job = job_queue::get_job(&db.pool, job_id).await.unwrap();
+    assert_eq!(job.status, JobStatus::Completed);
+    let (requested,): (bool,) =
+        sqlx::query_as("SELECT cancel_requested_at IS NOT NULL FROM jobs WHERE id = $1")
+            .bind(job_id)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert!(!requested, "a stop that found the job done leaves no trace");
+}
+
+/// The other order: the stop commits first, and the delivering transaction
+/// sees it under its lock.
+#[tokio::test]
+async fn a_stop_committed_first_is_seen_by_the_delivering_transaction() {
+    let db = TestDb::new().await;
+    let job_id = create_task_enrich(&db).await;
+    job_queue::claim_job(&db.pool, None).await.unwrap().unwrap();
+    stop_traject_run(&db.pool, traject_id(), job_id, StopScope::Any)
+        .await
+        .unwrap();
+
+    let mut tx = db.pool.begin().await.unwrap();
+    assert!(
+        job_queue::stop_requested_for_update(&mut *tx, job_id)
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn a_failure_after_a_stop_creates_no_failure_task() {
+    let db = TestDb::new().await;
+    let job_id = create_task_enrich(&db).await;
+    insert_input_blob(&db, job_id).await;
+    let job = job_queue::claim_job(&db.pool, None).await.unwrap().unwrap();
+    stop_traject_run(&db.pool, traject_id(), job_id, StopScope::Any)
+        .await
+        .unwrap();
+
+    regelrecht_pipeline::worker::fail_enrich_task_job_with_retry(&db.pool, &job, "killed")
+        .await
+        .unwrap();
+    assert_eq!(status_of(&db, job_id).await, JobStatus::Cancelled);
+    assert_eq!(task_count(&db, job_id).await, 0);
+    assert_eq!(blob_count(&db, job_id).await, 0);
+}
+
+#[tokio::test]
+async fn the_reaper_ends_a_stopped_run_without_a_task() {
+    let db = TestDb::new().await;
+    let job_id = create_task_enrich(&db).await;
+    insert_input_blob(&db, job_id).await;
+    job_queue::claim_job(&db.pool, None).await.unwrap().unwrap();
+    stop_traject_run(&db.pool, traject_id(), job_id, StopScope::Any)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE jobs SET started_at = now() - interval '1 hour', \
+         heartbeat_at = now() - interval '10 minutes' WHERE id = $1",
+    )
+    .bind(job_id)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    let reaped = job_queue::reap_orphaned_jobs(&db.pool, std::time::Duration::from_secs(300))
+        .await
+        .unwrap();
+    assert_eq!(reaped.len(), 1);
+    assert_eq!(reaped[0].status, JobStatus::Cancelled);
+    tasks::notify_reaped_task_jobs(&db.pool, &reaped)
+        .await
+        .unwrap();
+    assert_eq!(task_count(&db, job_id).await, 0);
+    assert_eq!(blob_count(&db, job_id).await, 0);
+}
+
+#[tokio::test]
+async fn ending_a_stopped_run_the_reaper_ended_first_still_drops_its_input() {
+    let db = TestDb::new().await;
+    let job_id = create_task_enrich(&db).await;
+    let job = job_queue::claim_job(&db.pool, None).await.unwrap().unwrap();
+    stop_traject_run(&db.pool, traject_id(), job_id, StopScope::Any)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE jobs SET status = 'cancelled' WHERE id = $1")
+        .bind(job_id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    insert_input_blob(&db, job_id).await;
+
+    regelrecht_pipeline::worker::cancel_enrich_task_job(&db.pool, &job)
+        .await
+        .unwrap();
+    assert_eq!(blob_count(&db, job_id).await, 0);
 }

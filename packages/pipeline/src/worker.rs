@@ -1461,7 +1461,14 @@ async fn process_next_document_convert_job(
     let convert_deadline = job_timeout;
     job_config.timeout = convert_deadline;
 
-    match run_document_convert(pool, &job, &payload, &job_config, convert_deadline).await {
+    let stop = _heartbeat.stop_requested();
+    let run = run_document_convert(pool, &job, &payload, &job_config, convert_deadline);
+    let Some(converted) = unless_stopped(run, &stop).await else {
+        tracing::info!(job_id = %job.id, "document-convert job stopped on request");
+        cancel_document_convert_job(pool, &job, &payload).await?;
+        return Ok(JobOutcome::Processed);
+    };
+    match converted {
         Ok(()) => {
             // Taak-flow: `finish_document_convert_task_job` already inserted the
             // result-blob, completed the job, and created the review-taak,
@@ -1493,13 +1500,15 @@ async fn process_next_document_convert_job(
             // the task atomic in every case where the DB is healthy.
             let fail_result: Result<()> = async {
                 let mut tx = pool.begin().await?;
-                job_queue::fail_job_terminal(
+                let failed = job_queue::fail_job_terminal(
                     &mut *tx,
                     job.id,
                     Some(serde_json::json!({ "error": msg.clone() })),
                 )
                 .await?;
-                if let Some(account_id) = payload.requested_by {
+                // Stopped by a member before it failed: nothing to report.
+                let stopped = failed.status == crate::models::JobStatus::Cancelled;
+                if !stopped && let Some(account_id) = payload.requested_by {
                     crate::tasks::create_task(
                         &mut *tx,
                         crate::tasks::NewTask {
@@ -2069,6 +2078,11 @@ fn proposals_to_keep(
 /// verrijkt is, en de `.enrichment.yaml` met de cursor, zodat het weet waar het
 /// verder moet. Elk venster wordt zo een eigen verrijking met eigen
 /// review-taken; de diff tegen zijn input bevat alleen wat dát venster deed.
+///
+/// A stop requested before this transaction takes the job's row lock wins:
+/// the result is discarded (no result blobs, no tasks, nothing kept, no
+/// continuation), the input blobs go, the job ends cancelled, and this
+/// returns `Ok(None)`. A stop requested after the commit finds the job done.
 pub async fn finish_enrich_task_job(
     pool: &PgPool,
     job: &crate::models::Job,
@@ -2093,6 +2107,13 @@ pub async fn finish_enrich_task_job(
         .map(|b| b.content);
 
     let mut tx = pool.begin().await?;
+    if job_queue::stop_requested_for_update(&mut *tx, job.id).await? {
+        crate::tasks::delete_blobs_for_job(&mut *tx, job.id).await?;
+        mark_cancelled_unless_reaped(&mut tx, job.id).await?;
+        tx.commit().await?;
+        tracing::info!(job_id = %job.id, law_id = %job.law_id, "stop requested before the result landed; result discarded");
+        return Ok(None);
+    }
     crate::tasks::delete_blobs_for_job(&mut *tx, job.id).await?;
     let mut proposal_yaml: Option<String> = None;
     let mut result_blobs: Vec<(String, String)> = Vec::new();
@@ -2366,6 +2387,15 @@ pub async fn finish_document_convert_task_job(
     converted: &document_convert::ConvertedDocument,
 ) -> Result<()> {
     let mut tx = pool.begin().await?;
+    // A stop requested while the conversion was finishing: the result is
+    // discarded and the job ends cancelled. See `stop_requested_for_update`.
+    if job_queue::stop_requested_for_update(&mut *tx, job.id).await? {
+        crate::tasks::delete_blobs_for_job(&mut *tx, job.id).await?;
+        mark_cancelled_unless_reaped(&mut tx, job.id).await?;
+        tx.commit().await?;
+        tracing::info!(job_id = %job.id, "stop requested before the conversion landed; result discarded");
+        return Ok(());
+    }
     // Hygiëne: er zijn geen input-blobs voor document-convert (de bytes
     // leven in `document_uploads`), maar dit ruimt defensief een eventuele
     // stale result-blob van een eerdere poging op.
@@ -2496,13 +2526,18 @@ pub async fn fail_enrich_task_job(
     // too, or the worker log shows a failure without saying why.
     tracing::warn!(job_id = %job.id, law_id = %job.law_id, error = %error, "enrich task job failed");
     let mut tx = pool.begin().await?;
-    job_queue::fail_job_terminal(
+    let failed_job = job_queue::fail_job_terminal(
         &mut *tx,
         job.id,
         Some(serde_json::json!({ "error": error })),
     )
     .await?;
-    finalize_failed_task_job_tx(&mut tx, job, error).await?;
+    if failed_job.status == crate::models::JobStatus::Cancelled {
+        // Stopped by a member: nothing failed from their point of view.
+        crate::tasks::delete_blobs_for_job(&mut *tx, job.id).await?;
+    } else {
+        finalize_failed_task_job_tx(&mut tx, job, error).await?;
+    }
     tx.commit().await?;
     Ok(())
 }
@@ -2527,11 +2562,100 @@ pub async fn fail_enrich_task_job_with_retry(
         Some(serde_json::json!({ "error": error })),
     )
     .await?;
-    if failed_job.status == crate::models::JobStatus::Failed {
-        finalize_failed_task_job_tx(&mut tx, job, error).await?;
+    match failed_job.status {
+        crate::models::JobStatus::Failed => {
+            finalize_failed_task_job_tx(&mut tx, job, error).await?;
+        }
+        // Stopped by a member while it failed: no failure task, and no retry
+        // that would need the input.
+        crate::models::JobStatus::Cancelled => {
+            crate::tasks::delete_blobs_for_job(&mut *tx, job.id).await?;
+        }
+        crate::models::JobStatus::Pending
+        | crate::models::JobStatus::Processing
+        | crate::models::JobStatus::Completed => {}
     }
     tx.commit().await?;
     Ok(())
+}
+
+/// `run` to its end, or `None` when `stop` fires first. Returning drops
+/// `run`, and with it the agent subprocess: its process group is killed on
+/// drop (see the supervisor).
+async fn unless_stopped<T>(
+    run: impl std::future::Future<Output = T>,
+    stop: &tokio_util::sync::CancellationToken,
+) -> Option<T> {
+    tokio::select! {
+        out = run => Some(out),
+        () = stop.cancelled() => None,
+    }
+}
+
+/// End a task-flow enrichment that a member stopped: its input blobs go, the
+/// job is marked cancelled, and nothing follows. No review task (there is no
+/// result), no failure task (nothing failed), no continuation.
+///
+/// # Errors
+///
+/// Returns an error when the transaction fails; the job then stays
+/// processing, keeps its `cancel_requested_at`, and the reaper ends it as
+/// cancelled once the heartbeat stops.
+pub async fn cancel_enrich_task_job(pool: &PgPool, job: &crate::models::Job) -> Result<()> {
+    tracing::info!(job_id = %job.id, law_id = %job.law_id, "enrich task job stopped on request");
+    let mut tx = pool.begin().await?;
+    crate::tasks::delete_blobs_for_job(&mut *tx, job.id).await?;
+    mark_cancelled_unless_reaped(&mut tx, job.id).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// End a document conversion that a member stopped: the job is marked
+/// cancelled, and its upload and scratch directory go. No review task and no
+/// failure task.
+///
+/// # Errors
+///
+/// Returns an error when marking the job fails; the reaper then ends it as
+/// cancelled once the heartbeat stops.
+///
+/// Public for the integration tests, like [`cancel_enrich_task_job`].
+pub async fn cancel_document_convert_job(
+    pool: &PgPool,
+    job: &crate::models::Job,
+    payload: &DocumentConvertPayload,
+) -> Result<()> {
+    // The dropped conversion never reached its own clean-up. A directory that
+    // is not there was never made, or was already removed.
+    let scratch = std::env::temp_dir().join(format!("docconvert-{}", payload.upload_id));
+    if let Err(e) = tokio::fs::remove_dir_all(&scratch).await
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(job_id = %job.id, error = %e, "failed to remove the scratch directory of a stopped conversion");
+    }
+    let mut tx = pool.begin().await?;
+    mark_cancelled_unless_reaped(&mut tx, job.id).await?;
+    tx.commit().await?;
+    if let Err(e) = document_convert::delete_upload(pool, payload.upload_id).await {
+        tracing::warn!(job_id = %job.id, error = %e, "failed to delete the upload of a stopped conversion");
+    }
+    Ok(())
+}
+
+/// [`job_queue::mark_cancelled`], where a job the reaper already ended (as
+/// cancelled, the stop being recorded) is not an error.
+async fn mark_cancelled_unless_reaped(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    job_id: uuid::Uuid,
+) -> Result<()> {
+    match job_queue::mark_cancelled(&mut **tx, job_id).await {
+        Ok(_) => Ok(()),
+        Err(PipelineError::JobNotProcessing(_)) => {
+            tracing::debug!(job_id = %job_id, "stopped job was no longer processing");
+            Ok(())
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Of de taak-flow na deze run klaar is met de wet, of er een vervolgjob moet
@@ -2550,28 +2674,20 @@ fn task_walk_complete(
     law_complete || !steps.window || !scope.is_whole_law()
 }
 
-/// Taak-flow-verwerking van een enrich-job: werkdirectory uit input-blobs,
-/// enrichment draaien, resultaat als blobs + taak terugschrijven. Raakt
-/// bewust geen law_entries, untranslatables of vervolg-harvests aan: dit is
-/// een traject-persoonlijke enrichment, geen corpus-brede.
-async fn process_enrich_task_job(
+/// The work directory of a task-flow enrichment, built from its input blobs,
+/// with the skills linked in. `None` when it could not be built: the job has
+/// then been failed, for good when its input is missing (a retry would find
+/// the same nothing) and with a retry otherwise.
+///
+/// # Errors
+///
+/// Returns an error when failing the job fails.
+///
+/// Public for the integration tests, like the other task-job helpers.
+pub async fn prepare_task_workdir(
     pool: &PgPool,
     job: &crate::models::Job,
-    payload: &EnrichPayload,
-    enrich_config: &EnrichConfig,
-    job_timeout: Duration,
-) -> Result<JobOutcome> {
-    let effective_config = match &payload.provider {
-        Some(provider_name) => enrich_config.with_provider_override(provider_name),
-        None => enrich_config.clone(),
-    };
-    tracing::info!(
-        job_id = %job.id,
-        law_id = %job.law_id,
-        attempt = job.attempts,
-        provider = %effective_config.provider.name(),
-        "processing enrich job (task flow)"
-    );
+) -> Result<Option<tempfile::TempDir>> {
     let workdir = match materialize_task_workdir(pool, job.id).await {
         Ok(dir) => dir,
         Err(e) => {
@@ -2584,10 +2700,9 @@ async fn process_enrich_task_job(
                 // DB/IO-fout tijdens materialiseren is transient: retryable.
                 fail_enrich_task_job_with_retry(pool, job, &msg).await?;
             }
-            return Ok(JobOutcome::Processed);
+            return Ok(None);
         }
     };
-
     // Ensure skill files are available in the workdir so the LLM can read
     // them. In the container the skills are baked into /opt/skills/; this
     // symlinks them into the per-job workdir, mirroring the corpus-path setup
@@ -2595,6 +2710,34 @@ async fn process_enrich_task_job(
     if let Err(e) = crate::enrich::ensure_skills(workdir.path()).await {
         tracing::warn!(error = %e, "failed to set up skill symlinks");
     }
+    Ok(Some(workdir))
+}
+
+/// Taak-flow-verwerking van een enrich-job: werkdirectory uit input-blobs,
+/// enrichment draaien, resultaat als blobs + taak terugschrijven. Raakt
+/// bewust geen law_entries, untranslatables of vervolg-harvests aan: dit is
+/// een traject-persoonlijke enrichment, geen corpus-brede.
+///
+/// `stop` fires when a member of the traject asks to stop the run (see
+/// [`job_queue::JobHeartbeat::stop_requested`]): the run is dropped at once,
+/// which kills the agent's process group, and the job ends as cancelled.
+async fn process_enrich_task_job(
+    pool: &PgPool,
+    job: &crate::models::Job,
+    payload: &EnrichPayload,
+    enrich_config: &EnrichConfig,
+    job_timeout: Duration,
+    stop: tokio_util::sync::CancellationToken,
+) -> Result<JobOutcome> {
+    let effective_config = match &payload.provider {
+        Some(provider_name) => enrich_config.with_provider_override(provider_name),
+        None => enrich_config.clone(),
+    };
+    tracing::info!(job_id = %job.id, law_id = %job.law_id, attempt = job.attempts,
+        provider = %effective_config.provider.name(), "processing enrich job (task flow)");
+    let Some(workdir) = prepare_task_workdir(pool, job).await? else {
+        return Ok(JobOutcome::Processed);
+    };
 
     let mut bounded_config = effective_config.clone();
     bound_llm_timeout(&mut bounded_config, job_timeout);
@@ -2606,7 +2749,7 @@ async fn process_enrich_task_job(
     // artikelen). De cursor reist mee in de `.enrichment.yaml` die
     // `finish_enrich_task_job` als input-blob aan de vervolgjob doorgeeft.
 
-    let outcome = with_progress(
+    let run = with_progress(
         pool,
         job.id,
         ProgressSources::for_law(workdir.path(), &payload.yaml_path, activity.clone()),
@@ -2614,8 +2757,11 @@ async fn process_enrich_task_job(
             job_timeout,
             execute_enrich(payload, workdir.path(), &bounded_config, ""),
         ),
-    )
-    .await;
+    );
+    let Some(outcome) = unless_stopped(run, &stop).await else {
+        cancel_enrich_task_job(pool, job).await?;
+        return Ok(JobOutcome::Processed);
+    };
 
     match outcome {
         Err(_elapsed) => {
@@ -2926,7 +3072,15 @@ async fn process_next_enrich_job(
             .await?;
             return Ok(JobOutcome::Processed);
         }
-        return process_enrich_task_job(pool, &job, &payload, enrich_config, job_timeout).await;
+        return process_enrich_task_job(
+            pool,
+            &job,
+            &payload,
+            enrich_config,
+            job_timeout,
+            _heartbeat.stop_requested(),
+        )
+        .await;
     }
 
     // Contract-borging (worker/traject-contract, zie de crate-doc): vanaf hier
@@ -3506,6 +3660,9 @@ async fn with_progress<T>(
     };
     let sources = std::sync::Arc::new(sources);
     let cancel = tokio_util::sync::CancellationToken::new();
+    // A stopped run drops this future before `work` ends; the guard then stops
+    // the poller instead of leaving it to write progress for a dead job.
+    let _stop_poller = cancel.clone().drop_guard();
     let poller = {
         let pool = pool.clone();
         let sources = std::sync::Arc::clone(&sources);
@@ -3778,6 +3935,15 @@ mod tests {
             }]
         );
         assert!(super::proposals_to_keep(&reverted, &entries, None, &requested).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_stop_drops_the_run_and_a_run_that_ends_first_is_kept() {
+        let stop = tokio_util::sync::CancellationToken::new();
+        assert_eq!(super::unless_stopped(async { 7 }, &stop).await, Some(7));
+        stop.cancel();
+        let never = std::future::pending::<u8>();
+        assert_eq!(super::unless_stopped(never, &stop).await, None);
     }
 
     /// Every claim starts a heartbeat that lives as long as the job. A claim

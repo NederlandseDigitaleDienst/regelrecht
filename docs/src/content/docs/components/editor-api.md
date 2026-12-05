@@ -103,12 +103,13 @@ Reader + account for reads, Writer + account for changes. Membership is checked 
 | GET | `/api/trajects/{traject_ref}/integrity` | Integrity report over the traject's corpus repo |
 | GET | `/api/trajects/{traject_ref}/sources` | |
 | GET | `/api/trajects/{traject_ref}/runs` | The traject's harvests, enrichments and conversions, running or finished, newest first (at most 200), from every member. `?law_id=` narrows them to one law, `&bwb_id=` adds the harvest that fetched it. See below |
+| DELETE | `/api/trajects/{traject_ref}/runs/{job_id}` | Writer; stop an enrichment or a document conversion of the traject, whoever requested it. Answers `{"state": "cancelled"}` for a run that had not started, `"stopping"` for one the worker ends within one heartbeat (30 seconds), and `"done"` when there was nothing to stop. See [Pipeline: Stopping a job](/components/pipeline#stopping-a-job) |
 | GET | `/api/trajects/{traject_ref}/favorites` | |
 | PUT, DELETE | `/api/trajects/{traject_ref}/favorites/{law_id}` | |
 
 Member roles are `owner` and `contributor`.
 
-A run belongs to a traject through the ref it was requested under, matched on the id part at its end, so the runs of a renamed traject stay with it. Each run carries its state, its timestamps, the name of the member who requested it, the last error, and for an enrichment the provider, the article counts from its result and how its review tasks were resolved, with a separate count of the open ones assigned to the member asking. While a run is processing it also carries `activity`: the step it is in and how many of the law's articles are executable. That is all the editor gets of the worker's progress (see [Pipeline: Progress and stalls](/components/pipeline#progress-and-stalls)). The running jobs in `/api/tasks` carry the same `activity`, with `attempts` and `max_attempts`.
+A run belongs to a traject through the ref it was requested under, matched on the id part at its end, so the runs of a renamed traject stay with it. Each run carries its state, its timestamps, the name of the member who requested it, the last error, and for an enrichment the provider, the article counts from its result and how its review tasks were resolved, with a separate count of the open ones assigned to the member asking. While a run is processing it also carries `activity`: the step it is in and how many of the law's articles are executable. A run a member asked to stop carries `cancel_requested_at`; it stays `processing` until its worker ends it, and is `cancelled` after. That is all the editor gets of the worker's progress (see [Pipeline: Progress and stalls](/components/pipeline#progress-and-stalls)). The running jobs in `/api/tasks` carry the same `activity`, with `attempts` and `max_attempts`.
 
 With `law_id`, the list holds the runs whose `law_id` is that law's `$id` (its enrichments), plus, with `bwb_id`, the traject harvest that carries that BWB id: a harvest is requested before the law has an `$id`. The filter is applied in the query, so the cap of 200 counts that law's runs only.
 
@@ -136,7 +137,7 @@ The traject-scoped view of the corpus: the global corpus with the traject's own 
 | GET | `/api/trajects/{traject_ref}/corpus/documents` | Reader |
 | POST | `.../corpus/documents/upload` | Writer; PDF or Word, converted to markdown asynchronously (25 MiB) |
 | GET | `.../corpus/documents/jobs` | Reader; running conversions |
-| DELETE | `.../corpus/documents/jobs/{job_id}` | Reader; any member may cancel a conversion |
+| DELETE | `.../corpus/documents/jobs/{job_id}` | Reader; any member may cancel a conversion. The same stop as `DELETE .../runs/{job_id}`, limited to conversions and answered with 204 |
 | GET, PUT, DELETE | `.../corpus/documents/{*doc_path}` | Reader / Writer (1 MiB) |
 
 `...` stands for `/api/trajects/{traject_ref}`.

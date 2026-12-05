@@ -1129,6 +1129,74 @@ async fn test_finish_document_convert_task_job_creates_task_and_result_blob() {
 }
 
 #[tokio::test]
+async fn test_finish_document_convert_task_job_discards_a_stopped_conversion() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id) = seed_account_and_traject(&db).await;
+    let payload = DocumentConvertPayload {
+        upload_id: uuid::Uuid::new_v4(),
+        traject_id,
+        traject_ref: "testtraject-abcd1234".to_string(),
+        target_path: "report.md".to_string(),
+        provider: None,
+        requested_by: Some(account_id),
+        deliver: Some("task".to_string()),
+        allow_llm: false,
+    };
+    job_queue::create_job(
+        &db.pool,
+        CreateJobRequest::new(
+            JobType::DocumentConvert,
+            "doc:testtraject-abcd1234/report.md",
+        )
+        .with_traject_ref("testtraject-abcd1234")
+        .with_payload(serde_json::to_value(&payload).unwrap())
+        .with_max_attempts(1),
+    )
+    .await
+    .unwrap();
+    let job = job_queue::claim_job(&db.pool, Some(JobType::DocumentConvert))
+        .await
+        .unwrap()
+        .unwrap();
+    // A member stopped it while the conversion was finishing.
+    sqlx::query("UPDATE jobs SET cancel_requested_at = now() WHERE id = $1")
+        .bind(job.id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+    finish_document_convert_task_job(
+        &db.pool,
+        &job,
+        &payload,
+        &ConvertedDocument {
+            markdown: "# Report\n".to_string(),
+            route: ConversionRoute::Pandoc,
+        },
+    )
+    .await
+    .unwrap();
+
+    let done = job_queue::get_job(&db.pool, job.id).await.unwrap();
+    assert_eq!(
+        done.status,
+        regelrecht_pipeline::models::JobStatus::Cancelled
+    );
+    assert!(
+        tasks::load_blobs(&db.pool, job.id, BlobKind::Result)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        tasks::list_open_tasks_for_account(&db.pool, account_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn test_open_document_task_target_paths_reserves_names_until_resolved() {
     let db = TestDb::new().await;
     let (account_id, traject_id) = seed_account_and_traject(&db).await;
@@ -1218,6 +1286,54 @@ async fn test_open_document_task_target_paths_reserves_names_until_resolved() {
             .await
             .unwrap()
             .is_empty()
+    );
+}
+
+/// The work directory of a task run is its input, written out. Without input
+/// there is nothing a retry would find, so the job fails for good.
+#[tokio::test]
+async fn test_a_task_run_gets_a_work_directory_of_its_input_and_fails_for_good_without_one() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id) = seed_account_and_traject(&db).await;
+    job_queue::create_job(
+        &db.pool,
+        CreateJobRequest::new(JobType::Enrich, "test_wet").with_payload(json!({
+            "law_id": "test_wet",
+            "yaml_path": "laws/test_wet/law.yaml",
+            "requested_by": account_id,
+            "deliver": "task",
+            "traject_id": traject_id,
+        })),
+    )
+    .await
+    .unwrap();
+    let job = job_queue::claim_job(&db.pool, Some(JobType::Enrich))
+        .await
+        .unwrap()
+        .unwrap();
+    let path = "laws/test_wet/law.yaml";
+    tasks::insert_blob(&db.pool, job.id, BlobKind::Input, path, "x")
+        .await
+        .unwrap();
+
+    let workdir = regelrecht_pipeline::worker::prepare_task_workdir(&db.pool, &job)
+        .await
+        .unwrap()
+        .expect("a job with input gets a work directory");
+    assert_eq!(
+        std::fs::read_to_string(workdir.path().join(path)).unwrap(),
+        "x"
+    );
+
+    tasks::delete_blobs_for_job(&db.pool, job.id).await.unwrap();
+    let none = regelrecht_pipeline::worker::prepare_task_workdir(&db.pool, &job)
+        .await
+        .unwrap();
+    assert!(none.is_none());
+    let failed = job_queue::get_job(&db.pool, job.id).await.unwrap();
+    assert_eq!(
+        failed.status,
+        regelrecht_pipeline::models::JobStatus::Failed
     );
 }
 

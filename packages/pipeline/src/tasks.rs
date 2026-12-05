@@ -144,6 +144,9 @@ pub struct RunningTaskJob {
     /// What the job is doing, only while it is processing.
     #[sqlx(try_from = "Option<serde_json::Value>")]
     pub activity: RunActivity,
+    /// When a member asked to stop the job; set on a job that is still
+    /// winding down.
+    pub cancel_requested_at: Option<DateTime<Utc>>,
 }
 
 /// Lopende (pending/processing) taak-flow-jobs van een account, nieuwste
@@ -158,7 +161,8 @@ pub async fn list_running_task_jobs_for_account(
         "SELECT id AS job_id, job_type, law_id, traject_ref, \
                 COALESCE(payload->>'target_path', payload->>'filename') AS target_path, \
                 status, created_at, attempts, max_attempts, \
-                CASE WHEN status = 'processing' THEN progress END AS activity \
+                CASE WHEN status = 'processing' THEN progress END AS activity, \
+                cancel_requested_at \
          FROM jobs \
          WHERE job_type IN ('enrich', 'document_convert', 'law_convert', 'traject_harvest') \
            AND status IN ('pending', 'processing') \
@@ -367,11 +371,20 @@ pub async fn open_document_task_target_paths(
 /// we over: die komen gewoon opnieuw langs. Ruimt per gefaalde job ook de
 /// job-blobs op (patroon `finalize_failed_task_job_tx`). Best-effort per
 /// job: één mislukte taak-insert mag de reaper-loop niet stoppen.
+///
+/// A job that a member stopped and the reaper ended (status `cancelled`) gets
+/// no task: nothing failed. Its blobs go, since nothing reads them again.
 pub async fn notify_reaped_task_jobs(
     pool: &PgPool,
     reaped: &[crate::job_queue::ReapedJob],
 ) -> Result<()> {
     for job in reaped {
+        if job.status == JobStatus::Cancelled {
+            if let Err(e) = delete_blobs_for_job(pool, job.id).await {
+                tracing::warn!(job_id = %job.id, error = %e, "dropping the blobs of a reaped stopped job failed");
+            }
+            continue;
+        }
         if job.status != JobStatus::Failed {
             continue;
         }

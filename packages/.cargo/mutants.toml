@@ -269,4 +269,28 @@ exclude_re = [
     # A blocked required step is an error and is killed in call_agent; this
     # only decides whether an empty report gets a log line.
     'enrich\.rs.*log_chain_plan',
+
+    # --- stopping a run -----------------------------------------------------
+
+    # Each of these picks a log line and nothing else. That a job with a stop
+    # requested ends as cancelled is decided in the UPDATE of fail_job_terminal
+    # and killed in the job_queue tests; here the status only chooses between
+    # an info and a warning.
+    'job_queue\.rs.*replace == with != in fail_job_terminal',
+    # The heartbeat reports a requested stop on every beat until the job ends,
+    # and says so in the log the first time only. The token it fires is killed
+    # by the stop tests.
+    'job_queue\.rs.*delete ! in JobHeartbeat::start_with',
+    # A scratch directory that is not there was never made; any other failure
+    # to remove it is logged. The job is marked cancelled either way.
+    'worker\.rs.*replace != with == in cancel_document_convert_job',
+    # The outcome is returned as it is; the comparison only decides whether a
+    # stop that matched nothing gets a log line.
+    'traject_runs\.rs.*replace != with == in stop_traject_run',
+
+    # try_deterministic_convert runs pandoc or pdftotext. Neither is installed
+    # where the tests run, so the function returns None there with or without
+    # the mutation. What its callers do with None and with a document is
+    # killed in convert_in_dir, behind the DocumentConverter trait.
+    'document_convert\.rs.*replace try_deterministic_convert -> Option<ConvertedDocument> with None',
 ]

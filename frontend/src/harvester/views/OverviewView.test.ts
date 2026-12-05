@@ -18,11 +18,11 @@ const STATS: DashboardStats = {
   jobs: {
     total: 1211,
     by_type: { document_convert: 7, enrich: 362, harvest: 842 },
-    by_status: { pending: 13, processing: 3, completed: 1186, failed: 9 },
+    by_status: { pending: 13, processing: 3, completed: 1186, failed: 9, cancelled: 0 },
     by_type_status: {
-      document_convert: { pending: 1, processing: 0, completed: 6, failed: 0 },
-      enrich: { pending: 7, processing: 1, completed: 350, failed: 4 },
-      harvest: { pending: 5, processing: 2, completed: 830, failed: 5 },
+      document_convert: { pending: 1, processing: 0, completed: 6, failed: 0, cancelled: 0 },
+      enrich: { pending: 7, processing: 1, completed: 350, failed: 4, cancelled: 0 },
+      harvest: { pending: 5, processing: 2, completed: 830, failed: 5, cancelled: 0 },
     },
   },
   executed: {
