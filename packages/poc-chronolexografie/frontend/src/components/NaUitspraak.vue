@@ -14,6 +14,7 @@
 // beslissing vastlegde, en het bestuursorgaan kan dat wijzigen.
 import { reactive } from 'vue';
 import { beroepApi, binnenTermijn, openOntvangsten } from '../beroep.js';
+import { basisNaam } from '../logboek.js';
 import { alsJson, jaNee, kort, leesbaar, state, stap, waarde, zonderLeeg } from '../state.js';
 import { formulier, scenarioWaarden } from '../scenarioInvoer.js';
 import { stilBegrippen } from '../stil.js';
@@ -130,7 +131,7 @@ const termijn = (o) => {
                   :veld="b"
                   :model-value="vorm.waarden(o.id)[b.naam]"
                   :leeg="`Laat staan (${jaNee(b.eerder)})`"
-                  :toelichting="`${b.basis} · eerder: ${jaNee(b.eerder)}`"
+                  :toelichting="`${basisNaam(b.basis)} · eerder: ${jaNee(b.eerder)}`"
                   @update:model-value="vorm.zet(o.id, b.naam, $event)"
                 />
                 <StilOordeel

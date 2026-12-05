@@ -31,6 +31,7 @@ import {
   zonderLeeg,
 } from '../state.js';
 import { guideFor } from '../scenarioGuides.js';
+import { basisNaam } from '../logboek.js';
 import { formulier, scenarioWaarden } from '../scenarioInvoer.js';
 import { eigenOordelen } from '../oordelen.js';
 import ArtikelLink from './ArtikelLink.vue';
@@ -273,7 +274,7 @@ const uitkomstOpBezwaar = (uit) =>
                 :veld="o"
                 :model-value="opnieuwVorm.waarden(bz.id)[o.naam]"
                 :leeg="`Laat staan (${jaNee(o.eerder)})`"
-                :toelichting="`${o.basis} · eerder: ${jaNee(o.eerder)}`"
+                :toelichting="`${basisNaam(o.basis)} · eerder: ${jaNee(o.eerder)}`"
                 @update:model-value="opnieuwVorm.zet(bz.id, o.naam, $event)"
               />
               <StilOordeel

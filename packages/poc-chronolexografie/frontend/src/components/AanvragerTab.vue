@@ -202,7 +202,7 @@ const lopendTekst = computed(() => {
 // Opening the form takes the button away, so the focus goes to the first
 // field of the form rather than falling back to the page.
 const formulierVelden = ref(null);
-const VELD = 'nldd-text-field, nldd-date-field, nldd-switch-field, nldd-dropdown, nldd-button';
+const VELD = 'nldd-text-field, nldd-multi-line-text-field, nldd-date-field, nldd-checkbox-field, nldd-dropdown, nldd-button';
 async function openNieuweAanvraag() {
   nieuweAanvraag.value = true;
   await nextTick();
