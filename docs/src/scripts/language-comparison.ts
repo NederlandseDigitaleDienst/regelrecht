@@ -2,23 +2,17 @@
  * The computing parts of /concepts/other-languages: three runtimes compute the
  * zorgtoeslag for 181 incomes in the visitor's browser. The page shows each
  * runtime's answer for the income on the slider under the step of the article
- * that produces it, says whether the three agree, and draws the whole range.
+ * that produces it and says whether the three agree.
  *
- * Each runtime loads the first time Run is pressed and stays loaded:
- *   - the RegelRecht engine, the same WASM module the other run panels on this
- *     site use, with only the comparison regelwerk loaded into it;
- *   - Catala's own web interpreter, a js_of_ocaml build of the Catala compiler,
- *     added as a script tag;
- *   - Pyodide with OpenFisca Core, installed from wheels served by this site.
+ * The runtimes load the first time Run is pressed (./comparison-runtimes).
  *
  * Every run reads the sources from the editor on the page, so a reader who
  * changes one program sees that program's answer leave the other two.
  * Nothing in this file knows what the law says: the rates, the threshold and
  * the formula are only in the three sources.
  */
-import pyodideFiles from '~/comparison/pyodide-files.json';
+import { loadCatala, loadPyodide, loadWasm, message } from './comparison-runtimes';
 
-const BASE = import.meta.env.BASE_URL ?? '/';
 const DATE = '2025-06-01';
 const YEAR = '2025';
 
@@ -37,35 +31,6 @@ type Result = { ok: true; curve: Curve } | { ok: false; error: string };
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const wholeEuro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
-
-function message(err: unknown): string {
-  const text = err instanceof Error ? err.message : String(err);
-  // A Python traceback ends in the line that says what went wrong.
-  const lines = text.trim().split('\n').filter((l) => l.trim());
-  return lines[lines.length - 1] ?? text;
-}
-
-// ------------------------------------------------------------------ engine
-
-// The generated bindings of the WASM module have no type declarations here;
-// the members used are WasmEngine, loadLaw and execute, as the other run panels
-// on this site use them.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let wasmReady: Promise<any> | null = null;
-
-function loadWasm() {
-  if (!wasmReady) {
-    wasmReady = (async () => {
-      const wasm = await import(/* @vite-ignore */ `${BASE}wasm/pkg/regelrecht_engine.js`);
-      await wasm.default({ module_or_path: `${BASE}wasm/pkg/regelrecht_engine_bg.wasm` });
-      return wasm;
-    })().catch((err) => {
-      wasmReady = null;
-      throw err;
-    });
-  }
-  return wasmReady;
-}
 
 async function runEngine(yaml: string): Promise<Curve> {
   const wasm = await loadWasm();
@@ -92,24 +57,6 @@ async function runEngine(yaml: string): Promise<Curve> {
 }
 
 // ------------------------------------------------------------------ Catala
-
-let catalaLoaded: Promise<void> | null = null;
-
-function loadCatala(): Promise<void> {
-  if (!catalaLoaded) {
-    catalaLoaded = new Promise<void>((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = `${BASE}comparison/catala/catala_web_interpreter.js`;
-      s.onload = () => resolve();
-      s.onerror = () => {
-        catalaLoaded = null;
-        reject(new Error('the Catala interpreter did not load'));
-      };
-      document.head.append(s);
-    });
-  }
-  return catalaLoaded;
-}
 
 /** Catala money literal: $32,000.00 */
 const catalaMoney = (amount: number) =>
@@ -163,60 +110,7 @@ scope Curve:
 
 // --------------------------------------------------------------- OpenFisca
 
-// The Pyodide module is imported at run time from this site's own copy, so
-// there is no type to import; the members used are loadPackage, globals,
-// runPython(Async) and FS.writeFile, each as Pyodide documents them.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let pyodideReady: Promise<any> | null = null;
-
-/*
- * OpenFisca Core imports two C extensions that Pyodide does not ship. Neither
- * runs in this calculation, so they are stubbed and say so if called: psutil
- * only decides whether to spill arrays to disk, which is off unless a memory
- * configuration is given, and numexpr only evaluates inputs given as strings.
- */
-const STUBS = `
-import sys, types
-psutil = types.ModuleType("psutil")
-def _virtual_memory():
-    raise RuntimeError("psutil is not available in the browser")
-psutil.virtual_memory = _virtual_memory
-sys.modules["psutil"] = psutil
-numexpr = types.ModuleType("numexpr")
-def _evaluate(expression):
-    raise TypeError("numexpr is not available in the browser")
-numexpr.evaluate = _evaluate
-sys.modules["numexpr"] = numexpr
-`;
-
 const MODULE = 'zorgtoeslag_openfisca';
-
-function loadPyodide() {
-  if (!pyodideReady) {
-    pyodideReady = (async () => {
-      const dir = `${BASE}comparison/pyodide/`;
-      const { loadPyodide: load } = await import(/* @vite-ignore */ `${dir}pyodide.mjs`);
-      const py = await load({ indexURL: dir });
-      await py.loadPackage(['micropip', 'numpy', 'pyyaml', 'python-dateutil', 'typing-extensions']);
-      const wheels = pyodideFiles.files
-        .map((f) => f.file)
-        .filter((f) => !/pyemscripten|^micropip|^numpy|^pyyaml|^python_dateutil|^six|^typing_extensions/.test(f))
-        .map((f) => new URL(`${dir}${f}`, location.href).href);
-      py.globals.set('WHEELS', wheels);
-      await py.runPythonAsync(`${STUBS}
-import micropip
-await micropip.install(list(WHEELS.to_py()), deps=False)
-import sys
-sys.path.insert(0, "/home/pyodide")
-`);
-      return py;
-    })().catch((err) => {
-      pyodideReady = null;
-      throw err;
-    });
-  }
-  return pyodideReady;
-}
 
 async function runOpenFisca(source: string): Promise<Curve> {
   const py = await loadPyodide();
@@ -256,57 +150,7 @@ const RUNNERS: Record<Key, (source: string) => Promise<Curve>> = {
   openfisca: async (s) => checked(await runOpenFisca(s)),
 };
 
-// ------------------------------------------------------------------- chart
-
-/** ECharts draws on a canvas and cannot read CSS variables; resolve them to rgb(). */
-function color(expr: string): string {
-  const probe = document.createElement('span');
-  probe.style.display = 'none';
-  probe.style.color = expr;
-  document.body.append(probe);
-  const resolved = getComputedStyle(probe).color;
-  probe.remove();
-  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  if (!ctx) return resolved;
-  ctx.fillStyle = resolved;
-  ctx.fillRect(0, 0, 1, 1);
-  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-  return `rgb(${r}, ${g}, ${b})`;
-}
-
-/*
- * One hue per runtime, checked with the dataviz palette validator in light and
- * dark mode (dark blue next to sky blue, the site's other charts' second
- * colour, fails it). A runtime only gets a line of its own when it differs
- * from the others; what they agree on is drawn once, in the text colour.
- */
-const STYLE: Record<Key, { token: string }> = {
-  regelrecht: { token: 'var(--primitives-color-donkerblauw-600)' },
-  catala: { token: 'var(--primitives-color-violet-600)' },
-  openfisca: { token: 'var(--primitives-color-oranje-600)' },
-};
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Chart = any;
-
-async function makeChart(el: HTMLElement): Promise<Chart> {
-  const [core, charts, components, renderers] = await Promise.all([
-    import('echarts/core'),
-    import('echarts/charts'),
-    import('echarts/components'),
-    import('echarts/renderers'),
-  ]);
-  core.use([
-    charts.LineChart,
-    components.GridComponent,
-    components.TooltipComponent,
-    components.LegendComponent,
-    renderers.CanvasRenderer,
-  ]);
-  const chart = core.init(el, null, { renderer: 'canvas' });
-  new ResizeObserver(() => chart.resize()).observe(el);
-  return chart;
-}
+// -------------------------------------------------------------- comparing
 
 type Output = 'normpremie' | 'hoogte_zorgtoeslag';
 
@@ -332,116 +176,6 @@ function deviations(results: Partial<Record<Key, Result>>, output: Output): Part
 }
 
 const list = (keys: Key[]) => keys.map((k) => NAMES[k]).join(', ').replace(/, (?=[^,]*$)/, ' and ');
-
-/*
- * One line for what the runtimes agree on and a line per runtime that differs
- * anywhere. With a runtime that differs, a second panel shows by how much: the
- * difference between the letter and the practice is a few euros, two pixels on
- * the upper panel's scale and plain to see on its own.
- */
-function chartOption(results: Partial<Record<Key, Result>>, income: number, font: string) {
-  const text = color('var(--semantics-content-color)');
-  const muted = color('var(--semantics-content-secondary-color)');
-  const grid = color('var(--primitives-color-coolgray-200)');
-  const dev = deviations(results, 'hoogte_zorgtoeslag');
-  const done = KEYS.filter((k) => dev[k]);
-  const differs = done.filter((k) => (dev[k] ?? []).some((d) => Math.abs(d) >= 0.005));
-  const agreeing = done.filter((k) => !differs.includes(k));
-  const curve = (k: Key) => (results[k] as { ok: true; curve: Curve }).curve.hoogte_zorgtoeslag;
-  const index = Math.round(income / STEP);
-
-  const line = (name: string, c: string, width: number, data: number[][], axis: number) => ({
-    name,
-    type: 'line',
-    xAxisIndex: axis,
-    yAxisIndex: axis,
-    symbol: 'none',
-    animation: false,
-    color: c,
-    lineStyle: { color: c, width, cap: 'round' },
-    emphasis: { disabled: true },
-    data,
-  });
-  /** The chosen income on a line: a dot with a ring in the surface colour. */
-  const dot = (name: string, c: string, value: number) => ({
-    name,
-    type: 'line',
-    xAxisIndex: 0,
-    yAxisIndex: 0,
-    symbol: 'circle',
-    symbolSize: 14,
-    animation: false,
-    color: c,
-    itemStyle: { color: c, borderColor: color('var(--semantics-surfaces-base-background-color)'), borderWidth: 2 },
-    tooltip: { show: false },
-    emphasis: { disabled: true },
-    z: 5,
-    data: [[income, value]],
-  });
-
-  const series: unknown[] = [];
-  if (agreeing.length) {
-    const name = done.length === 1 ? NAMES[agreeing[0]] : agreeing.length === done.length ? `${list(agreeing)}: the same line` : list(agreeing);
-    const values = curve(agreeing[0]);
-    series.push(line(name, text, 3, INCOMES.map((x, i) => [x, values[i]]), 0), dot(name, text, values[index]));
-  }
-  for (const key of differs) {
-    const c = color(STYLE[key].token);
-    series.push(line(NAMES[key], c, 3, INCOMES.map((x, i) => [x, curve(key)[i]]), 0), dot(NAMES[key], c, curve(key)[index]));
-    series.push(line(NAMES[key], c, 2, INCOMES.map((x, i) => [x, (dev[key] as number[])[i]]), 1));
-  }
-
-  const two = differs.length > 0;
-  // Never a scale finer than a euro either way, so a cent of rounding stays a cent.
-  const spread = Math.ceil(Math.max(1, ...differs.flatMap((k) => (dev[k] ?? []).map(Math.abs))));
-  const xAxis = (gridIndex: number, labelled: boolean) => ({
-    type: 'value',
-    gridIndex,
-    min: 0,
-    max: MAX,
-    interval: 5000,
-    ...(labelled
-      ? { name: 'Toetsingsinkomen per year', nameLocation: 'middle', nameGap: 28, nameTextStyle: { color: muted } }
-      : {}),
-    axisLabel: { show: labelled, color: muted, fontSize: 13, formatter: (v: number) => wholeEuro.format(v) },
-    axisTick: { show: labelled },
-    axisLine: { lineStyle: { color: grid } },
-    splitLine: { show: false },
-  });
-  const yName = { color: muted, align: 'left' as const };
-  const yAxis = (gridIndex: number, name: string, extra: object) => ({
-    type: 'value',
-    gridIndex,
-    name,
-    nameTextStyle: yName,
-    axisLabel: { color: muted, fontSize: 13, formatter: (v: number) => wholeEuro.format(v) },
-    splitLine: { lineStyle: { color: grid } },
-    ...extra,
-  });
-  return {
-    textStyle: { fontFamily: font, color: text, fontSize: 14 },
-    // Fixed margins, not containLabel: the two panels share their x axis and must line up.
-    grid: two
-      ? [
-          { left: 72, right: 24, top: 72, height: '38%' },
-          { left: 72, right: 24, bottom: 48, height: '20%' },
-        ]
-      : [{ left: 72, right: 24, top: 72, bottom: 48 }],
-    legend: { top: 0, left: 0, itemWidth: 32, textStyle: { color: text, fontSize: 14 } },
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'line', lineStyle: { color: muted } },
-      valueFormatter: (v: number) => euro.format(v),
-    },
-    axisPointer: { link: [{ xAxisIndex: 'all' }] },
-    xAxis: two ? [xAxis(0, false), xAxis(1, true)] : [xAxis(0, true)],
-    yAxis: [
-      yAxis(0, 'Zorgtoeslag per year', { min: 0 }),
-      ...(two ? [yAxis(1, 'Difference from the others', { min: -spread, max: spread, interval: spread })] : []),
-    ],
-    series,
-  };
-}
 
 // ----------------------------------------------------------- the component
 
@@ -537,7 +271,6 @@ type Editor = HTMLElement & { value: string; language: string };
 
 class LanguageComparison extends HTMLElement {
   private results: Partial<Record<Key, Result>> = {};
-  private chart: Promise<Chart> | null = null;
   private income = 32_000;
   /** The sources as the page shipped them, and as the reader has them now. */
   private originals = new Map<Key, { grammar: string; source: string }>();
@@ -576,11 +309,6 @@ class LanguageComparison extends HTMLElement {
       buttons.forEach((b) => b.setAttribute('loading', ''));
       status?.setAttribute('text', 'Loading the runtimes and computing…');
       try {
-        this.chart ??= makeChart(this.querySelector<HTMLElement>('[data-chart]') as HTMLElement).catch((err) => {
-          // Let the next run try again; the table and the text still work without the chart.
-          this.chart = null;
-          throw err;
-        });
         // Compare only this run's curves with each other, never with the last run's.
         this.results = {};
         await this.draw();
@@ -600,7 +328,7 @@ class LanguageComparison extends HTMLElement {
           const r = this.results[k];
           return r?.ok ? `${NAMES[k]} ${Math.max(1, Math.round(r.curve.ms))} ms` : null;
         }).filter(Boolean);
-        if (this.chart) status?.setAttribute('text', `${INCOMES.length} incomes each. ${times.join(', ')}.`);
+        status?.setAttribute('text', `${INCOMES.length} incomes each. ${times.join(', ')}.`);
       } finally {
         buttons.forEach((b) => b.removeAttribute('loading'));
       }
@@ -684,12 +412,6 @@ class LanguageComparison extends HTMLElement {
     if (said) this.querySelector('[data-verdict]')?.setAttribute('text', said);
     const agree = this.querySelector('[data-agree]');
     if (agree) agree.textContent = agreement(this.results);
-    if (!this.chart) return;
-    const chart = await this.chart.catch((err) => {
-      this.querySelector('[data-status]')?.setAttribute('text', `The chart did not load: ${message(err)}`);
-      return null;
-    });
-    chart?.setOption(chartOption(this.results, INCOMES[i], getComputedStyle(this).fontFamily), { notMerge: true });
   }
 }
 

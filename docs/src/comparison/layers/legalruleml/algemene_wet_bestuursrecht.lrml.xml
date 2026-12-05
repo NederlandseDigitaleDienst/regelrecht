@@ -1,0 +1,17 @@
+<!-- Algemene wet bestuursrecht, article 6:7. Our attempt, not validated against the OASIS schema. -->
+<lrml:Statements key="algemene-wet-bestuursrecht">
+
+  <!-- For every beschikking the period is six weeks. -->
+  <lrml:ConstitutiveStatement key="awb-6-7">
+    <ruleml:Rule closure="universal">
+      <ruleml:if><ruleml:Atom><ruleml:Rel iri="#beschikking"/><ruleml:Var>b</ruleml:Var></ruleml:Atom></ruleml:if>
+      <ruleml:then>
+        <ruleml:Atom>
+          <ruleml:Rel iri="#termijn_weken"/><ruleml:Var>b</ruleml:Var>
+          <ruleml:Data xsi:type="xsd:integer">6</ruleml:Data>
+        </ruleml:Atom>
+      </ruleml:then>
+    </ruleml:Rule>
+  </lrml:ConstitutiveStatement>
+
+</lrml:Statements>
