@@ -149,7 +149,7 @@
 //! key is refused there, as on a field that also carries `visible_when` and
 //! on a condition that names a finding asked on a condition itself. Whether
 //! the submission has the field and the decision takes the finding, only
-//! the law says: a server refuses to start on one that does not
+//! the law says: loading a source refuses a case on one that does not
 //! ([`crate::kern::vragen_zonder_grond`]).
 //!
 //! An element may carry `deadline: <outcome>`: the outcome that holds the last
@@ -825,7 +825,8 @@ fn meldingen<'de, D: serde::Deserializer<'de>>(
             Value::Number(n) => n.to_string(),
             other => {
                 return Err(D::Error::custom(format!(
-                    "a key of `messages` is a value of the output: a yes or no, a number or a                      text, not {other:?}"
+                    "a key of `messages` is a value of the output: a yes or no, a number or a \
+                     text, not {other:?}"
                 )));
             }
         };
@@ -1141,8 +1142,8 @@ pub struct Tabel {
     pub kolommen: Vec<TableColumn>,
     /// With `feit`: the field of the fact that holds a list of records
     /// (`rows.each`). Each item is a row of its own, its keys columns beside
-    /// those of the record; the record's own values stand in the first row
-    /// of its items. A server refuses a field that is no list of the fact.
+    /// those of the record; the record's own values stand in the first row of
+    /// its items. Loading a source refuses a field that is no list of the fact.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub elk: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

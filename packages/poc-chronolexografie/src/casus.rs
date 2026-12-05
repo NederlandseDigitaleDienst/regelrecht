@@ -76,8 +76,8 @@ pub struct Casus {
     pub cel_naam: String,
     /// The first day of every scenario.
     pub speeldatum: NaiveDate,
-    /// The example the replay starts from; a case without replay, such as
-    /// one that RegelHet runs, leaves it out.
+    /// The example the replay starts from; a case without replay leaves it
+    /// out.
     #[serde(default)]
     pub voorbeeld: Voorbeeld,
     /// What the cell knows before the first scenario, recorded at every

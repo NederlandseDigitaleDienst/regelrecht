@@ -24,8 +24,8 @@
 //! Refused: an unknown key, a `per` that names no field or a field twice, an
 //! `after_decision` other than `allow` or `refuse`, an empty `message`, and
 //! two elements that say it differently. Whether the application holds the
-//! fields of `per` the law says; the server that runs the case checks it
-//! when it starts.
+//! fields of `per` the law says; loading the source checks it
+//! ([`crate::aanvraagregels::perioden_zonder_veld`]).
 
 use serde::Deserialize;
 use serde_yaml_ng::Value;

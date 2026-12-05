@@ -825,12 +825,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // checkbox, how (`confirm_prefill`).
         "bevestig_voorinvulling": corpus.ui_spec.bevestig_voorinvulling,
         // Per field a rule checks, the rule's output and the message per
-        // value of it (`check`); the form computes it as the applicant types
-        // ([`controles`]).
+        // value of it (`check`), for a caller that computes it as the
+        // applicant types ([`controles`]).
         "controles": corpus.ui_spec.controles,
-        // Whether the application form shows what is known above its
-        // questions (`known_first`), and per prefilled field the others the
-        // applicant changes together with it (`edit_with`).
         // Whether an applicant has one application at a time, per which
         // fields, and what the portal then says (`single_open`).
         "een_lopend": corpus.ui_spec.een_lopend,
@@ -839,6 +836,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         "grondslag": corpus.ui_spec.grondslag,
         // Per field the shape its value has (`format`), such as `iban`.
         "veldvorm": corpus.ui_spec.veldvorm,
+        // Whether the application form shows what is known above its
+        // questions (`known_first`), and per prefilled field the others the
+        // applicant changes together with it (`edit_with`).
         "bekend_eerst": corpus.ui_spec.bekend_eerst,
         "samen_aanpassen": corpus.ui_spec.samen_aanpassen,
         // The tables a screen shows beside a submission, with their columns
@@ -1064,9 +1064,9 @@ fn op_voorwaarde(
     bereikbaar.retain(|t| vraag_als.contains_key(&t.id) && !shape.filled(&t.id));
     Ok(bereikbaar
         .into_iter()
-        .map(|t| {
-            let als = vraag_als[&t.id].clone();
-            (t, als)
+        .filter_map(|t| {
+            let als = vraag_als.get(&t.id)?.clone();
+            Some((t, als))
         })
         .collect())
 }
@@ -1074,10 +1074,10 @@ fn op_voorwaarde(
 /// The findings the UI spec asks on a condition (`ask_when`) that the law in
 /// force on `on` gives no ground for, each with why: a condition on a field
 /// that no submission the case's cell decides on holds, a finding that no
-/// decision on such a submission takes of that cell, or one the form of
-/// that decision asks already. A server refuses to start on one, since the
-/// screen would never ask it, or the cell would refuse the decision with
-/// it.
+/// decision on such a submission takes of that cell, or one the form of that
+/// decision asks already. Loading a source refuses the case on one
+/// ([`crate::bundel::uit_bron`]), since the screen would never ask it, or the
+/// cell would refuse the decision with it.
 ///
 /// # Errors
 ///
@@ -1596,10 +1596,30 @@ pub fn controles(
     Ok(uit)
 }
 
-/// The checks of the UI spec (`check`) whose rule the law in force on `on`
-/// does not hold, each with why: an article that is not there, or one
-/// without that output. A server refuses to start on one, since the form
-/// would never show its messages.
+/// What the UI spec of `corpus` asks that its law in force on the play date
+/// gives no ground for, by every check above and those of
+/// [`crate::aanvraagregels`]: a lookup the executor may not read, a table,
+/// check, condition, period or field form without its field. Empty when the
+/// UI spec holds up.
+///
+/// # Errors
+///
+/// When the corpus or the case's cell does not load.
+pub fn ui_spec_zonder_grond(corpus: &Corpus) -> Result<Vec<String>> {
+    let on = corpus.casus.speeldatum;
+    let mut uit = opzoekingen_zonder_veld(corpus, on)?;
+    uit.extend(tabellen_zonder_lijst(corpus, on)?);
+    uit.extend(controles_zonder_regel(corpus, on)?);
+    uit.extend(vragen_zonder_grond(corpus, &corpus.cell()?, on)?);
+    uit.extend(crate::aanvraagregels::perioden_zonder_veld(corpus, on)?);
+    uit.extend(crate::aanvraagregels::vormen_zonder_tekstveld(corpus, on)?);
+    Ok(uit)
+}
+
+/// The checks of the UI spec (`check`) whose rule the law in force on `on` does
+/// not hold, each with why: an article that is not there, or one without that
+/// output. Loading a source refuses the case on one
+/// ([`crate::bundel::uit_bron`]), since the form would never show its messages.
 ///
 /// # Errors
 ///
@@ -1623,10 +1643,11 @@ pub fn controles_zonder_regel(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Stri
 }
 
 /// The tables of the UI spec that make a row per item of a list (`each`,
-/// [`crate::ui_spec::Tabel::elk`]) on a field that is no list of their fact
-/// in the law in force on `on`, each with why: a fact its article does not
-/// require, a field the fact does not hold, or one that is no list. A server
-/// refuses to start on one, since the table would show no item.
+/// [`crate::ui_spec::Tabel::elk`]) on a field that is no list of their fact in
+/// the law in force on `on`, each with why: a fact its article does not
+/// require, a field the fact does not hold, or one that is no list. Loading a
+/// source refuses the case on one ([`crate::bundel::uit_bron`]), since the
+/// table would show no item.
 ///
 /// # Errors
 ///
@@ -1658,16 +1679,17 @@ pub fn tabellen_zonder_lijst(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Strin
         .collect())
 }
 
-/// The lookups of the UI spec (`lookup` on a column of a table, `derived`
-/// under `edit`; [`crate::ui_spec::TableLookup`]) that can find nothing in
-/// the law in force on `on`, or that the executor has no ground to read,
-/// each with why: a fact no article requires, a fact the executor does not
-/// decide under the article that requires it (whoever has a ground to need
-/// data has a right to it, and a lookup reads every cell's chronicle), an
-/// `each` that is no list of it, a field of `match` or a `value` that is no
-/// field of the fact (nor, with `each`, a column of its list), or a field of
-/// `match` the row does not hold. A server refuses to start on one, since the
-/// column would stay empty and a derived field would refuse every row.
+/// The lookups of the UI spec (`lookup` on a column of a table, `derived` under
+/// `edit`; [`crate::ui_spec::TableLookup`]) that can find nothing in the law in
+/// force on `on`, or that the executor has no ground to read, each with why: a
+/// fact no article requires, a fact the executor does not decide under the
+/// article that requires it (whoever has a ground to need data has a right to
+/// it, and a lookup reads every cell's chronicle), an `each` that is no list of
+/// it, a field of `match` or a `value` that is no field of the fact (nor, with
+/// `each`, a column of its list), or a field of `match` the row does not hold.
+/// Loading a source refuses the case on one ([`crate::bundel::uit_bron`]),
+/// since the column would stay empty and a derived field would refuse every
+/// row.
 ///
 /// A list that declares no columns is not checked on the keys of its items,
 /// and neither is a row of a fact no article requires.
@@ -2250,18 +2272,27 @@ fn feit_door_het_systeem(
     velden: &[shape::Field],
     on: NaiveDate,
 ) -> BTreeMap<String, (&'static str, Value)> {
+    systeemvulling(spec, velden.iter().map(|f| f.name.as_str()), on)
+}
+
+/// Per name of `namen` that the UI spec has the system fill with a fixed
+/// value or the day of submission, how (`waarde`, `datum`) and with what.
+fn systeemvulling<'n>(
+    spec: &crate::ui_spec::UiSpec,
+    namen: impl Iterator<Item = &'n str>,
+    on: NaiveDate,
+) -> BTreeMap<String, (&'static str, Value)> {
     use crate::ui_spec::{Indieningsgegeven, Systeemvulling};
-    velden
-        .iter()
-        .filter_map(|f| {
-            let gevuld = match spec.systeem.get(&f.name)? {
+    namen
+        .filter_map(|naam| {
+            let gevuld = match spec.systeem.get(naam)? {
                 Systeemvulling::Waarde(waarde) => ("waarde", waarde.clone()),
                 Systeemvulling::Indiening(Indieningsgegeven::Datum) => {
                     ("datum", json!(on.to_string()))
                 }
                 _ => return None,
             };
-            Some((f.name.clone(), gevuld))
+            Some((naam.to_string(), gevuld))
         })
         .collect()
 }
@@ -2299,20 +2330,7 @@ fn bevinding_door_het_systeem(
     namen: &[String],
     on: NaiveDate,
 ) -> BTreeMap<String, (&'static str, Value)> {
-    use crate::ui_spec::{Indieningsgegeven, Systeemvulling};
-    namen
-        .iter()
-        .filter_map(|naam| {
-            let gevuld = match spec.systeem.get(naam)? {
-                Systeemvulling::Waarde(waarde) => ("waarde", waarde.clone()),
-                Systeemvulling::Indiening(Indieningsgegeven::Datum) => {
-                    ("datum", json!(on.to_string()))
-                }
-                _ => return None,
-            };
-            Some((naam.clone(), gevuld))
-        })
-        .collect()
+    systeemvulling(spec, namen.iter().map(String::as_str), on)
 }
 
 /// What the system fills among the findings of the decision on the
@@ -2556,8 +2574,9 @@ pub(crate) fn leg_vast(
 /// case for one cell takes over what the server of another cell sends it
 /// over a link, and what the fact sends a cell arrives as for any fact
 /// ([`afleveren`]). Unlike [`vastleggen`] this does not ask whether a form
-/// offers the cell the fact,: the cell's own system decided that, and this chronicle follows it. The fact
-/// and its receipts land together or not at all.
+/// offers the cell the fact: the cell's own system decided that, and this
+/// chronicle follows it. The fact and its receipts land together or not at
+/// all.
 ///
 /// # Errors
 ///
@@ -2655,8 +2674,10 @@ fn ontvangen(service: &LawExecutionService, cell: &mut Cell, gram: &Gram) -> Res
 /// # Errors
 ///
 /// Refused when `artikel` establishes no submission a cell of the case
-/// decides on, when no cell holds `op`, and whatever the cell refuses
-/// ([`Cell::record_submission`], [`Cell::afschrift`]).
+/// decides on, when no cell holds `op`, when a field does not have the
+/// shape the UI spec gives it ([`crate::aanvraagregels::in_vorm`]), and
+/// whatever the cell refuses ([`Cell::record_submission`],
+/// [`Cell::afschrift`]).
 pub fn indienen(
     corpus: &Corpus,
     cellen: &mut Cellen,
@@ -2681,8 +2702,12 @@ pub fn indienen(
         (None, Some(op)) => Some(Reference::Local(op)),
         (None, None) => None,
     };
+    // A field of a shape (`format`) is recorded as the shape holds it, or
+    // refused.
+    let mut velden = velden.clone();
+    crate::aanvraagregels::in_vorm(corpus, &mut velden)?;
     let (cell, sfeer) = cellen.splits_voor(&cel)?;
-    cell.record_submission(service, &sfeer, law, article, reference, velden, on)
+    cell.record_submission(service, &sfeer, law, article, reference, &velden, on)
 }
 
 /// What the sources give for fields of the application before it is

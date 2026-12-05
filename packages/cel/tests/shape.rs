@@ -461,26 +461,26 @@ fn the_article_that_requires_a_fact_is_the_ground_of_its_competent_authority() {
     let mut service = LawExecutionService::new();
     service.load_law(GROUND).unwrap();
     let day = NaiveDate::from_ymd_opt(2026, 6, 1).unwrap();
-    let wie = |name: &str| regelrecht_engine::Authority {
+    let authority = |name: &str| regelrecht_engine::Authority {
         name: name.into(),
         category: None,
     };
-    let grond = |fact: &str, name: &str| {
-        shape::required_by_article_of(&service, fact, day, &wie(name)).unwrap()
+    let grounds = |fact: &str, name: &str| {
+        shape::required_by_article_of(&service, fact, day, &authority(name)).unwrap()
     };
     // The article names its own authority.
-    assert!(grond("grondslag_fictief#1#rapport", "inspectie"));
-    assert!(!grond("grondslag_fictief#1#rapport", "college"));
+    assert!(grounds("grondslag_fictief#1#rapport", "inspectie"));
+    assert!(!grounds("grondslag_fictief#1#rapport", "college"));
     // Without one, the authority of the regulation.
-    assert!(grond("grondslag_fictief#2#melding", "college"));
-    assert!(!grond("grondslag_fictief#2#melding", "inspectie"));
+    assert!(grounds("grondslag_fictief#2#melding", "college"));
+    assert!(!grounds("grondslag_fictief#2#melding", "inspectie"));
     // A fact the article does not require is refused, not answered.
     assert!(
         shape::required_by_article_of(
             &service,
             "grondslag_fictief#2#rapport",
             day,
-            &wie("college")
+            &authority("college")
         )
         .is_err()
     );

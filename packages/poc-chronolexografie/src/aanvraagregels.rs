@@ -1,11 +1,16 @@
 //! What the UI spec says of an application before a cell records it: that
 //! an applicant has one application at a time
 //! ([`crate::ui_spec::EenLopend`], `single_open`), and that a field holds a
-//! value of a shape ([`crate::ui_spec::Veldvorm`], `format`). A server holds
-//! every route by which an application comes in to both, on the chronicles
-//! the step runs on ([`in_de_weg`], [`in_vorm`]), and refuses to start on a
-//! UI spec that names a field the law does not ask so
-//! ([`perioden_zonder_veld`], [`vormen_zonder_tekstveld`]).
+//! value of a shape ([`crate::ui_spec::Veldvorm`], `format`). A submission
+//! in this poc holds its fields to their shape ([`in_vorm`], from
+//! [`crate::kern::indienen`]). Loading a source refuses a case whose UI spec
+//! names a field the law does not ask so ([`perioden_zonder_veld`],
+//! [`vormen_zonder_tekstveld`]).
+//!
+//! One application at a time ([`in_de_weg`], [`een_tegelijk`]) needs the
+//! field that names who applies. The poc knows no such field, so it does not
+//! call them: they are for a server that does, and holds every route by
+//! which an application comes in to them.
 
 use chrono::NaiveDate;
 use regelrecht_cel::{Error, Gram, shape};
@@ -23,9 +28,10 @@ fn vorm(corpus: &Corpus, artikel: &str, on: NaiveDate) -> Result<shape::Shape> {
     shape::derive(corpus.service()?, law, article, on)
 }
 
-/// The fields of `per` (`single_open`) the case's application does not hold
-/// in the law in force on `on`, each with why. A server refuses to start on
-/// one, since no application would ever hold the same value in it.
+/// The fields of `per` (`single_open`) the case's application does not hold in
+/// the law in force on `on`, each with why. Loading a source refuses the case
+/// on one ([`crate::bundel::uit_bron`]), since no application would ever hold
+/// the same value in it.
 ///
 /// # Errors
 ///
@@ -48,10 +54,10 @@ pub fn perioden_zonder_veld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<String
         .collect())
 }
 
-/// The fields with a shape (`format`) that no submission of the case asks
-/// as a text in the law in force on `on`, each with why: a field no form
-/// holds, or one of another type, such as a yes or no. A server refuses to
-/// start on one, since no form would ever check it.
+/// The fields with a shape (`format`) that no submission of the case asks as a
+/// text in the law in force on `on`, each with why: a field no form holds, or
+/// one of another type, such as a yes or no. Loading a source refuses the case
+/// on one ([`crate::bundel::uit_bron`]), since no form would ever check it.
 ///
 /// # Errors
 ///
