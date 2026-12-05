@@ -383,6 +383,9 @@ pub(crate) fn required_fact<'s>(
 /// (`<regulation>#<article>#<fact>`) in the law in force on `day`: the
 /// article names it as competent authority, or, naming none, its regelwerk
 /// does. Such an article is the authority's ground to need the fact.
+///
+/// # Errors
+///
 /// Refused as [`fact_fields`] is when the article has no version in force on
 /// `day` or does not require that fact.
 pub fn required_by_article_of(
