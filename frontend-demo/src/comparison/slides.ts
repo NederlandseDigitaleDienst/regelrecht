@@ -16,6 +16,9 @@
 import type { SlideConfig } from '../data/loadCorpus';
 import { LAYER_ORDER, type LayerKey, type RunnableKey } from '../../../docs/src/comparison/layer-sources';
 
+/** The languages by their own names, as the columns head them. */
+export const NAMES: Record<RunnableKey, string> = { regelrecht: 'RegelRecht', catala: 'Catala', openfisca: 'OpenFisca' };
+
 export type ComparisonContent =
   /** How a rulework is made: the stages a language model works through, each with its gate. */
   | { type: 'method' }
@@ -54,6 +57,9 @@ export const FILM = '/film/gaswolk.mp4';
  * one language at a time all follow it.
  */
 export const LANGUAGES: RunnableKey[] = ['openfisca', 'catala', 'regelrecht'];
+
+/** Steps whose law slide has no lead: the two quotes of the first step already say that the act leaves the amount open and the regulation fills it in. */
+export const LAW_WITHOUT_LEAD: LayerKey[] = ['open'];
 
 /** The step whose code is first shown one language per slide, so the audience learns to read each before they stand side by side. */
 const INTRODUCED: LayerKey = 'open';
@@ -169,14 +175,14 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
             (only): SlideConfig => ({
               kind: 'comparison',
               overline: t('vgl.step.code', vars),
-              title: t(`vgl.code.${step}.only.${only}`),
+              title: NAMES[only],
               lead: t(`vgl.code.${step}.${only}`),
               comparison: { type: 'code', step, only },
             }),
           )
         : [];
     return [
-      comparison(t, `law.${step}`, { type: 'law', step }, t('vgl.step.law', vars)),
+      comparison(t, `law.${step}`, { type: 'law', step }, t('vgl.step.law', vars), !LAW_WITHOUT_LEAD.includes(step)),
       ...singles,
       // No lead: the three columns say it, and the slide needs the height for code.
       comparison(t, `code.${step}`, { type: 'code', step }, t('vgl.step.code', vars), false),
@@ -189,7 +195,7 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
       kind: 'section',
       overline: t('vgl.plan.overline'),
       title: t('vgl.plan.title'),
-      lines: [t('vgl.plan.line.0'), t('vgl.plan.line.1'), t('vgl.plan.line.2'), t('vgl.plan.line.3')],
+      lines: [t('vgl.plan.line.0'), t('vgl.plan.line.1'), t('vgl.plan.line.2')],
     },
     // 2. The claim: the code follows the law the way the law is built. A
     //    rulework is a model too, with the law's own joints.
@@ -201,7 +207,7 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
     {
       kind: 'statement',
       overline: t('vgl.joints.overline'),
-      lines: [t('vgl.joints.line.0'), t('vgl.joints.line.1'), t('vgl.joints.line.2')],
+      lines: [t('vgl.joints.line.0'), t('vgl.joints.line.1')],
     },
     // 3. What that asks of a language: it takes its constructs from the law,
     //    a method notices what is missing, and the gap is closed. The last of
@@ -209,27 +215,28 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
     {
       kind: 'statement',
       overline: t('vgl.why.overline'),
-      lines: [t('vgl.why.line.0'), t('vgl.why.line.1'), t('vgl.why.line.2')],
+      lines: [t('vgl.why.line.0'), t('vgl.why.line.1')],
     },
     comparison(t, 'method', { type: 'method' }),
     comparison(t, 'growth', { type: 'growth' }),
-    comparison(t, 'features', { type: 'features' }),
+    // No lead: the slide before says why each construct is there.
+    comparison(t, 'features', { type: 'features' }, undefined, false),
     // 4. The test: one decision from four regulations, in three languages.
     comparison(t, 'case', { type: 'case' }),
     ...steps,
     comparison(t, 'tally', { type: 'tally' }),
-    // 5. The caveat that belongs with the evidence: we wrote the other
-    //    languages' versions ourselves, and here is where to correct us.
-    comparison(t, 'invite', { type: 'invite' }, undefined, false),
-    // 6. From four regulations to all of them (the corpus as a graph, every
+    // 5. From four regulations to all of them (the corpus as a graph, every
     //    article a dot), and what we stake on that.
     { kind: 'film', title: t('vgl.film.title'), film: { src: FILM } },
     {
       kind: 'statement',
       overline: t('vgl.bet.overline'),
-      lines: [t('vgl.bet.line.0'), t('vgl.bet.line.1'), t('vgl.bet.line.2')],
+      lines: [t('vgl.bet.line.0'), t('vgl.bet.line.1')],
     },
-    // 7. The question once more, now for the audience: it stays up during the discussion.
+    // 6. Into the discussion: we wrote the other languages' versions
+    //    ourselves, so correct us; then the question once more, which stays
+    //    up while the room talks.
+    comparison(t, 'invite', { type: 'invite' }, undefined, false),
     {
       kind: 'statement',
       overline: t('vgl.again.overline'),

@@ -5,7 +5,7 @@ import { intlLocale } from '../data/format';
 import { DEFAULT_LOCALE, useI18n } from '../i18n/index.js';
 import { LAYER_CODE, LAYER_ORDER, LAYER_RUNS, LAYER_TOTALS, type RunnableKey } from '../../../docs/src/comparison/layer-sources';
 import type { Step } from '../../../docs/src/comparison/layer-runners';
-import { ADDED, COMPARISON_PAGE, GROWTH, LANGUAGES, OPEN, REGULATIONS, STAGES, STATUTE, type ComparisonContent } from './slides';
+import { ADDED, COMPARISON_PAGE, GROWTH, LANGUAGES, NAMES, OPEN, REGULATIONS, STAGES, STATUTE, type ComparisonContent } from './slides';
 import { useComparisonRun } from './useComparisonRun';
 
 // The body of a comparison slide. The deck renders the overline, the title and
@@ -19,7 +19,6 @@ const { outcomes, revealed, reveal } = useComparisonRun();
 
 const LANGS = LANGUAGES;
 // Names of languages, not words: the same in every dictionary.
-const NAMES: Record<RunnableKey, string> = { regelrecht: 'RegelRecht', catala: 'Catala', openfisca: 'OpenFisca' };
 
 // i18n-ok: no text is chosen here. The statute is Dutch in every language; in
 // Dutch it stands alone, elsewhere the reader's own words come first.
@@ -152,19 +151,16 @@ function total(lang: RunnableKey): string {
   </div>
 
   <!-- How a rulework is made: a language model per stage, a gate after each -->
-  <div v-else-if="content.type === 'method'" class="cmp-method">
-    <ol class="cmp-case">
-      <li v-for="stage in STAGES" :key="stage">
-        <strong>{{ t(`vgl.method.${stage}.name`) }}</strong>
-        <span>{{ t(`vgl.method.${stage}.does`) }}</span>
-        <span class="cmp-gate">
-          <span class="cmp-gate-label">{{ t('vgl.method.gate') }}</span>
-          {{ t(`vgl.method.${stage}.gate`) }}
-        </span>
-      </li>
-    </ol>
-    <p class="cmp-note">{{ t('vgl.method.parallel') }}</p>
-  </div>
+  <ol v-else-if="content.type === 'method'" class="cmp-case">
+    <li v-for="stage in STAGES" :key="stage">
+      <strong>{{ t(`vgl.method.${stage}.name`) }}</strong>
+      <span>{{ t(`vgl.method.${stage}.does`) }}</span>
+      <span class="cmp-gate">
+        <span class="cmp-gate-label">{{ t('vgl.method.gate') }}</span>
+        {{ t(`vgl.method.${stage}.gate`) }}
+      </span>
+    </li>
+  </ol>
 
   <!-- The four regulations of the decision -->
   <ol v-else-if="content.type === 'case'" class="cmp-case">
@@ -258,7 +254,7 @@ function total(lang: RunnableKey): string {
     <QrCode class="cmp-qr" :value="COMPARISON_PAGE" :accessible-label="t('vgl.invite.qr')" />
     <div class="cmp-invite-text">
       <ul class="cmp-list cmp-list--plain">
-        <li v-for="n in 3" :key="n">{{ t(`vgl.invite.line.${n}`) }}</li>
+        <li v-for="n in 2" :key="n">{{ t(`vgl.invite.line.${n}`) }}</li>
       </ul>
       <a class="cmp-link" :href="COMPARISON_PAGE" target="_blank" rel="noopener noreferrer">{{ COMPARISON_PAGE.replace('https://', '') }}</a>
     </div>
@@ -350,10 +346,12 @@ function total(lang: RunnableKey): string {
   gap: calc(1.6 * var(--slide-unit));
   align-items: start;
 }
-.cmp-method {
-  display: flex;
-  flex-direction: column;
-  gap: calc(1.2 * var(--slide-unit));
+.cmp-note {
+  margin: 0;
+  font-size: max(0.7rem, calc(1.35 * var(--slide-unit)));
+  line-height: 1.4;
+  color: var(--ink-85);
+  text-wrap: pretty;
 }
 /* Two columns leave room for code a back row can read. */
 .cmp-columns--one .cmp-code,
@@ -361,13 +359,6 @@ function total(lang: RunnableKey): string {
   --primitives-font-monospace-sm-regular-snug: var(--primitives-font-weight-body-regular) max(0.7rem, calc(1.3 * var(--slide-unit))) / 1.35
     var(--primitives-font-family-monospace);
   --primitives-space-16: calc(0.9 * var(--slide-unit));
-}
-.cmp-note {
-  margin: 0;
-  font-size: max(0.7rem, calc(1.35 * var(--slide-unit)));
-  line-height: 1.4;
-  color: var(--ink-85);
-  text-wrap: pretty;
 }
 .cmp-outside {
   display: flex;
