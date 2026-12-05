@@ -93,10 +93,10 @@ impl SelectionReason {
 
 /// What kind of declaration an index offered.
 ///
-/// The three share a shape: the indexes hold what the versions of each law
-/// declare, while execution
-/// selects the version in force on the reference date. What the index offers
-/// can therefore be a law that has no version to select for this date.
+/// The three share a shape: the indexes hold what every version of each law
+/// declares, while execution selects the version in force on the reference
+/// date. What the index offers can therefore be a law that has no version to
+/// select for this date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DeclarationKind {
@@ -121,15 +121,12 @@ impl DeclarationKind {
 }
 
 /// A hook, override or implementation the indexes offered, that did not apply
-/// on the reference date: its law has no version the engine could select for
-/// that date, or, for an implementation, the version it selected does not
-/// carry the indexed article. The hooks and overrides indexes span the
-/// versions, so a hook or override whose article the version in force lacks
-/// (lapsed, renumbered, or inserted later) does not exist on that date and
-/// is not recorded. The implements index spans the versions as well, but a
-/// filling whose article the version in force lacks is recorded, so a term
-/// that falls through to its default shows why; a renumbered filling leaves
-/// its other number pointing at nothing.
+/// on the reference date because its law has no version the engine could
+/// select for that date. The indexes span the versions, so a declaration the
+/// version in force does not make (its article lapsed, was renumbered or is
+/// inserted later, or the article no longer declares it) does not exist on
+/// that date and is not recorded: that is the calendar, and the version in
+/// force says what applies.
 ///
 /// Where the regulation is not in force, skipping it is right: it does not
 /// apply. But the skip is invisible in the outcome — the general rule computes a value,
@@ -155,7 +152,7 @@ pub struct DeclarationNotInForce {
     /// term it fills, the output it overrides, the hook point it fires on.
     pub subject: String,
     /// Why it does not apply, as a data fact: why no version could be selected
-    /// ([`SelectionReason::describe`]), or which version lacks the article.
+    /// ([`SelectionReason::describe`]).
     pub reason: String,
 }
 
@@ -173,54 +170,6 @@ impl DeclarationNotInForce {
             self.reason,
         )
     }
-}
-
-/// The reason for a [`DeclarationNotInForce`] whose law *is* in force, but
-/// whose version for the reference date has no article with the indexed number.
-///
-/// Only the implements index records this. It spans versions other than the
-/// one in force, so this is what an article inserted by a later version looks
-/// like on an earlier date: the calendar at work. The reason names the article of this version that
-/// carries an equivalent declaration the index does not offer
-/// (`redeclares`), so the skip cannot pass for a rule that does not exist
-/// yet.
-/// `what` names that declaration ("an override of the same output"). A caller
-/// leaves out of `redeclares` the articles the index itself offers, since
-/// those were tried on their own and are no renumbering. The check compares
-/// the declaration as this execution sees it, so a renumbering of the target
-/// article as well goes unnamed; the reason then under-reports, never
-/// over-reports.
-///
-/// Worded as a data fact in the register of [`SelectionReason::describe`],
-/// naming the law and its version so a reader can look it up: the subject of
-/// the note is another law, so "it" would be ambiguous.
-fn missing_article_reason(
-    law: &ArticleBasedLaw,
-    article_number: &str,
-    what: &str,
-    redeclares: impl Fn(&Article) -> bool,
-) -> String {
-    let version = match law.valid_from.as_deref() {
-        Some(valid_from) => format!(" (valid_from {valid_from})"),
-        None => String::new(),
-    };
-    let mut reason = format!(
-        "the version of {} in force on this date{version} has no article {article_number}",
-        law.id
-    );
-    let redeclared: Vec<&str> = law
-        .articles
-        .iter()
-        .filter(|candidate| redeclares(candidate))
-        .map(|candidate| candidate.number.as_str())
-        .collect();
-    if !redeclared.is_empty() {
-        reason.push_str(&format!(
-            "; article {} of that version declares {what}",
-            redeclared.join(", ")
-        ));
-    }
-    reason
 }
 
 /// A regulation that declared it fills an open term, but was refused because
@@ -1250,13 +1199,15 @@ impl RuleResolver {
     /// The implementing article of `offer`, in the version in force on the
     /// date, with the group it falls in for this lookup; `None` when it does
     /// not fill the term here. A candidate the delegation gate refuses goes
-    /// into `lookup` as a [`DelegationRefusal`], one with no version or no
-    /// such article in force as a [`DeclarationNotInForce`], and so does one
-    /// whose version in force fills the term only for another host while the
-    /// index offered it here. A candidate whose scope does not match is
-    /// dropped without a record, unless it is the declaring law, the law of
-    /// the host (for a filling that names the host) or a regulation of the
-    /// territory of either.
+    /// into `lookup` as a [`DelegationRefusal`], and one whose law has no
+    /// version on the date as a [`DeclarationNotInForce`]. A filling the
+    /// version in force does not declare (its article lapsed or was
+    /// renumbered, or the article fills the term not at all or only for
+    /// another host) does not exist on this date and is dropped without a
+    /// record, as a hook its version drops does not fire. A candidate whose
+    /// scope does not match is dropped without a record too, unless it is
+    /// the declaring law, the law of the host (for a filling that names the
+    /// host) or a regulation of the territory of either.
     fn offered_candidate<'s>(
         &'s self,
         term: &TermRef<'_>,
@@ -1276,22 +1227,21 @@ impl RuleResolver {
                 host.law_id == firing.law && host.article_number == firing.article
             })
         };
-        // Whether the index offers this article here at all. Only then is
-        // its absence on the date worth a record.
+        // Whether the index offers this article here at all. Only then is a
+        // law without a version on the date worth a record.
         let indexed_here = offer
             .entries
             .iter()
             .filter(|e| e.implementer == *entry)
             .any(|e| e.host.as_ref().is_none_or(&names_the_firing));
-        let subject = format!("open term '{open_term_id}' of {law_id} article {article}");
 
         // Version filter. A regulation that is not in force on this date
         // cannot fill the term, but its disappearance would be silent: the
         // caller sees zero candidates and reports "no implementation, using
         // the default" — the same sentence it prints when nobody ever wrote
-        // one. The two filters below say why they drop a candidate, and
-        // this one now does too, through the same lookup so the record
-        // reaches trace and receipt rather than the log alone.
+        // one. Whether the filling applies is then not established, so the
+        // record goes through the lookup to trace and receipt, not to the
+        // log alone.
         let law = match self.get_law_for_date_reported(&entry.law_id, reference_date) {
             Ok(law) => law,
             Err(reason) => {
@@ -1305,7 +1255,9 @@ impl RuleResolver {
                         kind: DeclarationKind::Implementation,
                         law_id: entry.law_id.clone(),
                         article: entry.article_number.clone(),
-                        subject,
+                        subject: format!(
+                            "open term '{open_term_id}' of {law_id} article {article}"
+                        ),
                         reason: reason.describe(),
                     });
                 }
@@ -1313,76 +1265,21 @@ impl RuleResolver {
             }
         };
 
+        // The index spans the versions, so it also offers what another
+        // version declares. What the version in force does not declare, under
+        // this number and for this host, does not exist on this date: no
+        // record, as `still_declared` drops a hook in the service.
         let Some(art) = law
             .articles
             .iter()
             .find(|a| a.number == entry.article_number)
         else {
-            // The index spans the versions of each law, but the candidate
-            // was resolved for the reference date. An article number that
-            // another version has and this one does not is a version
-            // mismatch, not an absent implementation — say so
-            // rather than letting the candidate disappear without a word.
-            // The log alone did not: the caller still reported "no
-            // implementation, using the default", so the record goes the
-            // same way as the not-in-force one above, to trace and receipt.
-            if indexed_here {
-                lookup.not_in_force.push(DeclarationNotInForce {
-                    kind: DeclarationKind::Implementation,
-                    law_id: entry.law_id.clone(),
-                    article: entry.article_number.clone(),
-                    subject,
-                    reason: missing_article_reason(
-                        law,
-                        &entry.article_number,
-                        "an implementation of the same open term",
-                        // The index offers every version's fillings, so an
-                        // equivalent article of this version is offered
-                        // itself; there is nothing to point at.
-                        |_| false,
-                    ),
-                });
-            }
             return Ok(None);
         };
-
         let declarations = Self::declared_hosts(term, art);
-        if declarations.is_empty() {
-            // Another version fills the term and this one does not: the
-            // filling is not in force on this date. Said, so the default that
-            // follows does not pass for a term nobody ever filled.
-            if indexed_here {
-                lookup.not_in_force.push(DeclarationNotInForce {
-                    kind: DeclarationKind::Implementation,
-                    law_id: entry.law_id.clone(),
-                    article: entry.article_number.clone(),
-                    subject,
-                    reason: format!(
-                        "the version of {} in force on this date (valid_from {}) declares \
-                         no filling of this term; another version does",
-                        law.id,
-                        law.valid_from.as_deref().unwrap_or("none")
-                    ),
-                });
-            }
-            return Ok(None);
-        }
         let names_the_host = declarations.iter().flatten().any(names_the_firing);
         let names_none = declarations.iter().any(Option::is_none);
         if !names_the_host && !names_none {
-            if indexed_here {
-                lookup.not_in_force.push(DeclarationNotInForce {
-                    kind: DeclarationKind::Implementation,
-                    law_id: entry.law_id.clone(),
-                    article: entry.article_number.clone(),
-                    subject,
-                    reason: format!(
-                        "the version in force on this date fills it only for another host; \
-                         another version of {} fills it here",
-                        law.id
-                    ),
-                });
-            }
             return Ok(None);
         }
 
@@ -1687,12 +1584,11 @@ impl RuleResolver {
     /// File the hooks, overrides, fillings of open terms (`implements`) and
     /// procedures every version of `law_id` declares. Unlike the output index
     /// these span the versions: a declaration that a later version no longer
-    /// makes, as Awb 6:8 since 2026, still applies on a date its own
-    /// version is in force on, and one a later version adds does not apply
-    /// before it. Whether the version in force on the date makes the
-    /// declaration is checked where it is used: `fireable_hooks` and
-    /// `select_override` in the service, [`Self::find_procedure_reported`] and
-    /// `offered_candidate` here.
+    /// makes still applies on a date its own version is in force on, and one
+    /// a later version adds does not apply before it. Whether the version in
+    /// force on the date makes the declaration is checked where it is used:
+    /// `fireable_hooks` and `select_override` in the service,
+    /// [`Self::find_procedure_reported`] and `offered_candidate` here.
     fn index_declarations_of_every_version(&mut self, law_id: &str) {
         let Some(versions) = self.law_versions.get(law_id) else {
             return;
@@ -1999,7 +1895,9 @@ impl RuleResolver {
     /// Validate that all override targets exist in loaded laws.
     ///
     /// Returns a list of validation errors for overrides that reference
-    /// non-existent laws, articles, or outputs. Like the indexes, this follows
+    /// non-existent laws, articles, or outputs. Nothing calls this during
+    /// loading or execution; it is a check a caller runs on a loaded set.
+    /// Like the indexes, this follows
     /// the versions: each version of the overriding law that declares an
     /// override is checked against every version of the target law that is in
     /// force while it is, so a target article that only an older or a newer
@@ -2022,7 +1920,8 @@ impl RuleResolver {
                 let Some(versions) = self.law_versions.get(&ovr.law_id) else {
                     continue;
                 };
-                for (version, from, until) in version_windows(versions) {
+                for window in version_windows(versions) {
+                    let version = window.version;
                     let declares = version
                         .find_article_by_number(&ovr.article_number)
                         .and_then(Article::get_overrides)
@@ -2038,29 +1937,29 @@ impl RuleResolver {
                     }
                     let in_force: Vec<&ArticleBasedLaw> = target_windows
                         .iter()
-                        .filter(|(_, t_from, t_until)| overlaps((from, until), (*t_from, *t_until)))
-                        .map(|(law, _, _)| *law)
+                        .filter(|target| target.overlaps(&window))
+                        .map(|target| target.version)
                         .collect();
-                    let since = version.valid_from.as_deref().unwrap_or("its start");
+                    let since = version_label(version);
                     if in_force.is_empty() {
                         errors.push(format!(
-                            "Override {}:{} (version of {since}) targets '{target_law}', \
+                            "Override {}:{} ({since}) targets '{target_law}', \
                              of which no version is in force while it is",
                             ovr.law_id, ovr.article_number
                         ));
                     }
                     for target in in_force {
-                        let of = target.valid_from.as_deref().unwrap_or("its start");
+                        let of = version_label(target);
                         match target.find_article_by_number(target_article) {
                             None => errors.push(format!(
                                 "Override {}:{} targets non-existent article '{target_article}' \
-                                 in '{target_law}' (version of {of})",
+                                 in '{target_law}' ({of})",
                                 ovr.law_id, ovr.article_number
                             )),
                             Some(article) if !article.has_output(target_output) => {
                                 errors.push(format!(
                                     "Override {}:{} targets non-existent output '{target_output}' \
-                                     on '{target_law}:{target_article}' (version of {of})",
+                                     on '{target_law}:{target_article}' ({of})",
                                     ovr.law_id, ovr.article_number
                                 ));
                             }
@@ -2135,47 +2034,72 @@ fn is_internal_reference(valid_from: &str) -> bool {
     valid_from.starts_with('#') && valid_from.len() > 1
 }
 
-/// Each version of `versions` (sorted newest-first) with the dates it is in
-/// force from and until, both inclusive; `None` is unbounded. A version ends
-/// the day before the next one starts, or on its `valid_to`. A version whose
-/// start is a `#`-reference (RFC-001) is left out: the engine never selects
-/// it for a date (`select_in`), so it is in force on none.
-fn version_windows(
-    versions: &[ArticleBasedLaw],
-) -> Vec<(&ArticleBasedLaw, Option<NaiveDate>, Option<NaiveDate>)> {
-    let start = |law: &ArticleBasedLaw| law.valid_from.as_deref().and_then(|d| parse_date(d).ok());
+/// How an error names a version: by its `valid_from`, or as having none.
+fn version_label(version: &ArticleBasedLaw) -> String {
+    match version.valid_from.as_deref() {
+        Some(valid_from) => format!("version of {valid_from}"),
+        None => "version without valid_from".to_string(),
+    }
+}
+
+/// A version of a law with the dates it is in force from and until, both
+/// inclusive; `None` is unbounded.
+struct VersionWindow<'a> {
+    version: &'a ArticleBasedLaw,
+    from: Option<NaiveDate>,
+    until: Option<NaiveDate>,
+}
+
+impl VersionWindow<'_> {
+    /// Whether the two windows share a day. A window that ends before it
+    /// starts (a `valid_to` before the `valid_from`) holds no day, so it
+    /// shares none.
+    fn overlaps(&self, other: &VersionWindow<'_>) -> bool {
+        let on_or_before = |from: Option<NaiveDate>, until: Option<NaiveDate>| match (from, until) {
+            (Some(f), Some(u)) => f <= u,
+            _ => true,
+        };
+        on_or_before(self.from, self.until)
+            && on_or_before(other.from, other.until)
+            && on_or_before(self.from, other.until)
+            && on_or_before(other.from, self.until)
+    }
+}
+
+/// The window of each version of `versions` (sorted newest-first). A version
+/// ends the day before the next one starts, or on its `valid_to` when that
+/// comes first. A version whose start is a `#`-reference (RFC-001) is left
+/// out: the engine never selects it for a date (`select_in`), so it is in
+/// force on none.
+fn version_windows(versions: &[ArticleBasedLaw]) -> Vec<VersionWindow<'_>> {
     let mut windows = Vec::new();
     let mut next_start: Option<NaiveDate> = None;
-    for law in versions {
-        if law.valid_from.as_deref().is_some_and(is_internal_reference) {
+    for version in versions {
+        if version
+            .valid_from
+            .as_deref()
+            .is_some_and(is_internal_reference)
+        {
             continue;
         }
-        let from = start(law);
+        let from = version
+            .valid_from
+            .as_deref()
+            .and_then(|d| parse_date(d).ok());
         let by_next = next_start.and_then(|d| d.pred_opt());
-        let by_valid_to = law.valid_to.as_deref().and_then(|d| parse_date(d).ok());
+        let by_valid_to = version.valid_to.as_deref().and_then(|d| parse_date(d).ok());
         let until = match (by_next, by_valid_to) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
-        windows.push((law, from, until));
-        // A start that does not parse ends nothing: the older version keeps
-        // the end the newest parsed start gave it.
-        next_start = from.or(next_start);
+        windows.push(VersionWindow {
+            version,
+            from,
+            until,
+        });
+        next_start = from;
     }
     windows
-}
-
-/// Whether two windows of inclusive dates (`None` unbounded) share a day.
-fn overlaps(
-    (a_from, a_until): (Option<NaiveDate>, Option<NaiveDate>),
-    (b_from, b_until): (Option<NaiveDate>, Option<NaiveDate>),
-) -> bool {
-    let starts_before_end = |from: Option<NaiveDate>, until: Option<NaiveDate>| match (from, until)
-    {
-        (Some(f), Some(u)) => f <= u,
-        _ => true,
-    };
-    starts_before_end(a_from, b_until) && starts_before_end(b_from, a_until)
 }
 
 /// Push `item` unless `items` already holds it: an index entry that two
@@ -5319,44 +5243,6 @@ valid_from: '{valid_from}'
     // Override target validation
     // -------------------------------------------------------------------------
 
-    /// A law without a `valid_from` is in force on any date; the reason then
-    /// names no version date rather than an empty one, and with nothing
-    /// redeclared it adds no clause about another article.
-    #[test]
-    fn test_missing_article_reason_without_valid_from() {
-        let law = ArticleBasedLaw::from_yaml_str(make_test_law()).unwrap();
-        assert_eq!(
-            missing_article_reason(&law, "9", "a hook on the same hook point", |_| false),
-            "the version of test_law in force on this date has no article 9"
-        );
-        assert_eq!(
-            missing_article_reason(&law, "9", "a hook on the same hook point", |_| true),
-            "the version of test_law in force on this date has no article 9; article 1 of \
-             that version declares a hook on the same hook point"
-        );
-
-        let two = ArticleBasedLaw::from_yaml_str(
-            r#"
-$id: twee_artikelen
-regulatory_layer: WET
-publication_date: '2025-01-01'
-valid_from: '2025-01-01'
-articles:
-  - number: '4'
-    text: Een
-  - number: '5'
-    text: Twee
-"#,
-        )
-        .unwrap();
-        assert_eq!(
-            missing_article_reason(&two, "1", "an override of the same output", |_| true),
-            "the version of twee_artikelen in force on this date (valid_from 2025-01-01) \
-             has no article 1; article 4, 5 of that version declares an override of the \
-             same output"
-        );
-    }
-
     #[test]
     fn test_validate_override_targets_accepts_a_resolvable_override() {
         let mut resolver = RuleResolver::new();
@@ -5575,9 +5461,10 @@ articles:
         );
     }
 
-    /// `regeling_afstand` in force from `valid_from`; its article 4 fills the
-    /// open term of `wet_met_open_term` article 2 when `fills`.
-    fn filling_version(valid_from: &str, fills: bool) -> String {
+    /// `regeling_afstand` in force from `valid_from`, with one article
+    /// `number`; it fills the open term of `wet_met_open_term` article 2 when
+    /// `fills`.
+    fn filling_version(valid_from: &str, number: &str, fills: bool) -> String {
         let implements = if fills {
             "      implements:\n        - law: wet_met_open_term\n          article: '2'\n          open_term: afwijkende_afstand\n"
         } else {
@@ -5590,7 +5477,7 @@ regulatory_layer: MINISTERIELE_REGELING
 publication_date: '{valid_from}'
 valid_from: '{valid_from}'
 articles:
-  - number: '4'
+  - number: '{number}'
     text: De afwijkende afstand bedraagt 50
     machine_readable:
 {implements}      execution:
@@ -5604,9 +5491,11 @@ articles:
         )
     }
 
-    /// The candidates for the open term of `wet_met_open_term` article 2 on
-    /// `date`, as `(law, article)`.
-    fn fillings_on(resolver: &RuleResolver, date: &str) -> Vec<(String, String)> {
+    /// A `(law, article)` pair as the filling tests compare them.
+    type ArticleRef = (String, String);
+
+    /// The lookup for the open term of `wet_met_open_term` article 2 on `date`.
+    fn filling_lookup<'r>(resolver: &'r RuleResolver, date: &str) -> ImplementationLookup<'r> {
         let wet = resolver.get_law("wet_met_open_term").unwrap();
         let article = wet.find_article_by_number("2").unwrap();
         let term = article.get_open_terms().unwrap()[0].clone();
@@ -5619,10 +5508,41 @@ articles:
                 &HashMap::new(),
             )
             .unwrap()
+    }
+
+    /// The candidates for the open term of `wet_met_open_term` article 2 on
+    /// `date`, as `(law, article)`, and the `(law, article)` of every filling
+    /// recorded as not in force.
+    fn fillings_on(resolver: &RuleResolver, date: &str) -> (Vec<ArticleRef>, Vec<ArticleRef>) {
+        let lookup = filling_lookup(resolver, date);
+        let filled = lookup
             .implementations
             .iter()
             .map(|(law, art)| (law.id.clone(), art.number.clone()))
-            .collect()
+            .collect();
+        let recorded = lookup
+            .not_in_force
+            .iter()
+            .map(|d| (d.law_id.clone(), d.article.clone()))
+            .collect();
+        (filled, recorded)
+    }
+
+    /// `wet_met_open_term` and the versions of `regeling_afstand` given as
+    /// `(valid_from, article number, fills)`.
+    fn resolver_with_fillings(versions: &[(&str, &str, bool)]) -> RuleResolver {
+        let mut resolver = RuleResolver::new();
+        resolver.load_from_yaml(OPEN_TERM_LAW).unwrap();
+        for (valid_from, number, fills) in versions {
+            resolver
+                .load_from_yaml(&filling_version(valid_from, number, *fills))
+                .unwrap();
+        }
+        resolver
+    }
+
+    fn regeling(article: &str) -> (String, String) {
+        ("regeling_afstand".to_string(), article.to_string())
     }
 
     const OPEN_TERM_LAW: &str = r#"
@@ -5650,65 +5570,91 @@ articles:
             value: $afwijkende_afstand
 "#;
 
+    /// The later version keeps article 4 but no longer fills the term with
+    /// it: on its dates the filling does not exist, and leaves no note.
     #[test]
     fn a_filling_a_later_version_drops_still_fills_on_the_dates_of_its_own_version() {
-        let mut resolver = RuleResolver::new();
-        resolver.load_from_yaml(OPEN_TERM_LAW).unwrap();
-        resolver
-            .load_from_yaml(&filling_version("2025-01-01", true))
-            .unwrap();
-        resolver
-            .load_from_yaml(&filling_version("2027-01-01", false))
-            .unwrap();
-        let regeling = ("regeling_afstand".to_string(), "4".to_string());
-        assert_eq!(fillings_on(&resolver, "2025-06-01"), [regeling]);
-        assert_eq!(fillings_on(&resolver, "2027-06-01"), []);
-        // The filling that is not in force on the later date is recorded,
-        // so the default that follows does not pass for an unfilled term.
-        let wet = resolver.get_law("wet_met_open_term").unwrap();
-        let term = wet
-            .find_article_by_number("2")
-            .unwrap()
-            .get_open_terms()
-            .unwrap()[0]
-            .clone();
-        let lookup = resolver
-            .find_implementations(
-                "wet_met_open_term",
-                "2",
-                &term,
-                NaiveDate::from_ymd_opt(2027, 6, 1),
-                &HashMap::new(),
-            )
-            .unwrap();
-        let recorded: Vec<(&str, &str)> = lookup
-            .not_in_force
-            .iter()
-            .map(|d| (d.law_id.as_str(), d.article.as_str()))
-            .collect();
-        assert_eq!(recorded, [("regeling_afstand", "4")]);
-        assert!(
-            lookup.not_in_force[0]
-                .reason
-                .contains("declares no filling of this term"),
-            "{}",
-            lookup.not_in_force[0].reason
+        let resolver =
+            resolver_with_fillings(&[("2025-01-01", "4", true), ("2027-01-01", "4", false)]);
+        assert_eq!(
+            fillings_on(&resolver, "2025-06-01"),
+            (vec![regeling("4")], vec![])
         );
+        assert_eq!(fillings_on(&resolver, "2027-06-01"), (vec![], vec![]));
     }
 
     #[test]
     fn a_filling_a_later_version_adds_does_not_fill_before_it() {
-        let mut resolver = RuleResolver::new();
-        resolver.load_from_yaml(OPEN_TERM_LAW).unwrap();
-        resolver
-            .load_from_yaml(&filling_version("2025-01-01", false))
-            .unwrap();
-        resolver
-            .load_from_yaml(&filling_version("2027-01-01", true))
-            .unwrap();
-        let regeling = ("regeling_afstand".to_string(), "4".to_string());
-        assert_eq!(fillings_on(&resolver, "2025-06-01"), []);
-        assert_eq!(fillings_on(&resolver, "2027-06-01"), [regeling]);
+        let resolver =
+            resolver_with_fillings(&[("2025-01-01", "4", false), ("2027-01-01", "4", true)]);
+        assert_eq!(fillings_on(&resolver, "2025-06-01"), (vec![], vec![]));
+        assert_eq!(
+            fillings_on(&resolver, "2027-06-01"),
+            (vec![regeling("4")], vec![])
+        );
+    }
+
+    /// Article 4 lapses: the later version has only an article 9, which fills
+    /// nothing.
+    #[test]
+    fn a_lapsed_filling_article_leaves_no_note() {
+        let resolver =
+            resolver_with_fillings(&[("2025-01-01", "4", true), ("2027-01-01", "9", false)]);
+        assert_eq!(
+            fillings_on(&resolver, "2025-06-01"),
+            (vec![regeling("4")], vec![])
+        );
+        assert_eq!(fillings_on(&resolver, "2027-06-01"), (vec![], vec![]));
+    }
+
+    /// The filling moves from article 4 to article 1. On each date the
+    /// number of the version in force fills, and the other number, which
+    /// that version lacks, leaves no note.
+    #[test]
+    fn a_renumbered_filling_leaves_no_note() {
+        let resolver =
+            resolver_with_fillings(&[("2025-01-01", "4", true), ("2027-01-01", "1", true)]);
+        assert_eq!(
+            fillings_on(&resolver, "2025-06-01"),
+            (vec![regeling("4")], vec![])
+        );
+        assert_eq!(
+            fillings_on(&resolver, "2027-06-01"),
+            (vec![regeling("1")], vec![])
+        );
+    }
+
+    /// Unloading one version takes out the fillings only that version
+    /// declares, and keeps those of the version that remains.
+    #[test]
+    fn unloading_a_version_drops_the_fillings_only_it_declares() {
+        let mut resolver =
+            resolver_with_fillings(&[("2025-01-01", "4", true), ("2027-01-01", "1", true)]);
+        assert_eq!(resolver.implements_count(), 2);
+        assert!(resolver.unload_law_version("regeling_afstand", Some("2027-01-01")));
+        assert_eq!(resolver.implements_count(), 1);
+        assert_eq!(
+            fillings_on(&resolver, "2027-06-01"),
+            (vec![regeling("4")], vec![])
+        );
+    }
+
+    /// Before its first version the regeling has no version to select: then
+    /// whether it fills the term is not established, and that is recorded.
+    #[test]
+    fn a_filling_whose_rulework_has_no_version_on_the_date_is_recorded() {
+        let resolver = resolver_with_fillings(&[("2025-01-01", "4", true)]);
+        assert_eq!(
+            fillings_on(&resolver, "2024-06-01"),
+            (vec![], vec![regeling("4")])
+        );
+        let lookup = filling_lookup(&resolver, "2024-06-01");
+        let note = &lookup.not_in_force[0];
+        assert_eq!(note.kind, DeclarationKind::Implementation);
+        assert_eq!(
+            note.subject,
+            "open term 'afwijkende_afstand' of wet_met_open_term article 2"
+        );
     }
 
     /// The word is the whole point of the sentence. Blank it out and the
@@ -5915,22 +5861,60 @@ articles:
         ));
     }
 
+    /// A version ends on its `valid_to` when that comes before the next
+    /// version starts, and the day before the next version starts otherwise.
     #[test]
-    fn a_start_that_does_not_parse_ends_no_older_version() {
-        let law = |valid_from: &str| {
-            ArticleBasedLaw::from_yaml_str(&make_test_law_with_valid_from(valid_from, 1)).unwrap()
+    fn a_version_ends_on_its_valid_to_or_before_the_next_start() {
+        let law = |valid_from: &str, valid_to: Option<&str>| {
+            let yaml = make_test_law_with_valid_from(valid_from, 1);
+            let yaml = match valid_to {
+                Some(to) => yaml.replace(
+                    &format!("valid_from: '{valid_from}'"),
+                    &format!("valid_from: '{valid_from}'\nvalid_to: '{to}'"),
+                ),
+                None => yaml,
+            };
+            ArticleBasedLaw::from_yaml_str(&yaml).unwrap()
         };
         // Newest first, as the windows are built.
-        let versions = vec![law("2025-01-01"), law("geen datum"), law("2023-01-01")];
-        let windows = version_windows(&versions);
-        let oldest = windows.last().map(|(_, from, until)| (*from, *until));
+        let versions = vec![
+            law("2025-01-01", None),
+            law("2023-01-01", Some("2023-06-30")),
+            law("2021-01-01", Some("2024-06-30")),
+        ];
+        let windows: Vec<_> = version_windows(&versions)
+            .iter()
+            .map(|w| (w.from, w.until))
+            .collect();
+        let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d);
         assert_eq!(
-            oldest,
-            Some((
-                NaiveDate::from_ymd_opt(2023, 1, 1),
-                NaiveDate::from_ymd_opt(2024, 12, 31)
-            )),
-            "the oldest version ends before the newest parsed start"
+            windows,
+            [
+                (day(2025, 1, 1), None),
+                (day(2023, 1, 1), day(2023, 6, 30)),
+                (day(2021, 1, 1), day(2022, 12, 31)),
+            ]
         );
+    }
+
+    #[test]
+    fn a_window_that_ends_before_it_starts_overlaps_nothing() {
+        let law = ArticleBasedLaw::from_yaml_str(&make_test_law_with_valid_from("2020-01-01", 1))
+            .unwrap();
+        let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d);
+        let window = |from, until| VersionWindow {
+            version: &law,
+            from,
+            until,
+        };
+        let empty = window(day(2025, 1, 1), day(2024, 1, 1));
+        let unbounded = window(None, None);
+        assert!(!empty.overlaps(&unbounded));
+        assert!(!unbounded.overlaps(&empty));
+        assert!(unbounded.overlaps(&window(day(2024, 1, 1), day(2024, 1, 1))));
+        assert!(
+            !window(day(2024, 1, 1), day(2024, 12, 31)).overlaps(&window(day(2025, 1, 1), None))
+        );
+        assert!(window(day(2024, 1, 1), day(2025, 1, 1)).overlaps(&window(day(2025, 1, 1), None)));
     }
 }

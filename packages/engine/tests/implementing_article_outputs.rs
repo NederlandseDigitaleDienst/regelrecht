@@ -453,3 +453,66 @@ fn a_hook_on_the_filling_reads_another_hook_on_the_decision_as_the_decisions() {
         Some(&Value::String("2026-04-06".to_string()))
     );
 }
+
+/// [`PERIOD_HOOK_LAW`], with a decision period of a day per euro of the
+/// subsidy: the hook reads an output of the article it fires on.
+const PERIOD_FROM_AMOUNT_LAW: &str = r#"
+$id: termijnwet_voorbeeld
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Op een aanvraag wordt beslist binnen een dag per euro subsidie na ontvangst.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {legal_character: BESCHIKKING, stage: BESLUIT}
+      execution:
+        parameters:
+          - {name: datum_ontvangst, type: date, required: true}
+          - {name: subsidiebedrag, type: number, required: true}
+        output:
+          - {name: wettelijke_beslistermijn, type: date}
+        actions:
+          - output: wettelijke_beslistermijn
+            value: {operation: DATE_ADD, date: $datum_ontvangst, days: $subsidiebedrag}
+"#;
+
+#[test]
+fn the_filling_computes_what_a_hook_producing_the_term_reads() {
+    let mut service = LawExecutionService::new();
+    service.load_law(GENERAL_LAW).unwrap();
+    service.load_law(PERIOD_FROM_AMOUNT_LAW).unwrap();
+    service.load_law(FILLED_BY_A_HOOK).unwrap();
+    let result = service
+        .evaluate_law_with_trace(
+            "subsidiewet_voorbeeld",
+            &["subsidie_verleend"],
+            parameters(),
+            "2026-01-05",
+        )
+        .unwrap();
+    // Three hundred days from receipt, for three projects of a hundred euro.
+    assert_eq!(
+        result.outputs.get("uiterste_beslisdag"),
+        Some(&Value::String("2026-11-01".to_string()))
+    );
+    let root = result.trace.as_ref().unwrap();
+    let filling = nodes(
+        root,
+        &PathNodeType::OpenTermResolution,
+        "wettelijke_beslistermijn",
+    );
+    let [filling] = filling.as_slice() else {
+        panic!("the term is filled once: {filling:?}");
+    };
+    assert_eq!(
+        nodes(filling, &PathNodeType::Action, "subsidiebedrag").len(),
+        1,
+        "the filling computes the amount the hook reads"
+    );
+    assert!(
+        nodes(filling, &PathNodeType::Action, "subsidie_verleend").is_empty(),
+        "the filling does not compute what nothing on it reads"
+    );
+}

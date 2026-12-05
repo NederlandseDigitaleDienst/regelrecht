@@ -32,7 +32,7 @@ The same applies across a cross-law reference: a law that reads an ended law rep
 
 ## Declarations follow the version in force
 
-A rulework also declares things that act on other ruleworks: a hook that fires on a decision, an override of another article's output, a filling of another article's open term (`implements`), a procedure with stages. These follow the same calendar as the articles. On a calculation date the engine applies what the version in force on that date declares, in every rulework a calculation passes through. A decision of 2025 under the Awb sees the Awb as it read in 2025, and a chain that runs from one rulework through an override in a second and back into the first, through an open term, reads the first in the same version both times.
+A rulework also declares things that act on other ruleworks: a hook that fires on a decision, an override of another article's output, a filling of another article's open term (`implements`), a procedure with stages. These follow the same calendar as the articles. On a calculation date the engine applies what the version in force on that date declares, in every rulework the calculation passes through. A decision of 2025 under the Awb sees the Awb as it read in 2025.
 
 The engine indexes the declarations of every loaded version and checks the version in force when it uses one (`index_declarations_of_every_version` in `packages/engine/src/resolver.rs`). A declaration that a later version drops still applies on the dates before it, and one that a later version adds does not apply to them:
 
@@ -48,13 +48,9 @@ The scenarios are in `bdd/conformance/override_versions.feature`. Awb 6:8 is the
 
 The corpus holds the Awb from 1 April 2002 on, the earliest state of BWBR0005537 in the Basiswettenbestand. The act has applied since 1 January 1994, but wetten.overheid.nl has no consolidated text from before 2002, so the corpus has no version for those eight years. A decision dated before 1 April 2002 finds no procedure in force and is refused, as below. The version of 2002 runs until the one of 1 July 2021 and carries the `machine_readable` of that version only on the articles whose text matches it; `corpus/regulation/nl/wet/algemene_wet_bestuursrecht/scenarios/oudste_versie.feature` pins both sides of 1 April 2002.
 
-A hook or override whose article the version in force lacks does not exist on that date. The article may have lapsed, been renumbered or not been inserted yet: the engine does not tell these apart, and it records nothing. A renumbered hook or override fires under the number its own version gives it. When the rulework of a hook or an override has no version in force on the date at all, whether the declaration applies is not established. The engine then skips it and records why on the [Execution Receipt](./execution-provenance).
+A hook, override or filling that the version in force does not declare does not exist on that date. Its article may have lapsed, been renumbered or not been inserted yet. The article may also exist but not declare it in that version. The engine does not tell these cases apart and records nothing. A renumbered hook, override or filling applies under the number its own version gives it. When the rulework of a hook, an override or a filling has no version in force on the date at all, whether the declaration applies is not established. The engine then skips it and records why on the [Execution Receipt](./execution-provenance).
 
 A procedure is stricter. When a loaded rulework defines the procedure of a decision, but no rulework that defines it has a version in force on the date, the engine refuses to take the decision: whether the hearing or the objection period applies is then not established. The template check of RegelHet reports such a decision too. A version in force that defines no default procedure for the legal character is an ordinary answer, and the decision is taken in one go. An article that names a procedure that no version in force defines is refused.
-
-A filling of an open term follows the same calendar. A version that declares no filling fills nothing on its dates, also when a later or an earlier version does, and a renumbered filling applies under the number its own version gives it. Unlike a hook or an override, a filling whose article the version in force lacks is recorded on the receipt, so a term that falls through to its default shows why.
-
-`validate_override_targets` checks an override against the versions of its target that are in force while the overriding version is. A target article or output that only a version outside that period carries does not count.
 
 ## Comparing and subtracting dates
 

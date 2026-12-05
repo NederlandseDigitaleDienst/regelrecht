@@ -9,10 +9,10 @@ Feature: Awb termijnen
 
   Scenario: The objection term ends six weeks after the decision is made known
     Given parameter "bekendmaking_datum" is "2026-03-12"
-    When I evaluate outputs "termijn_startdatum, termijn_einddatum" of "algemene_wet_bestuursrecht"
+    When I evaluate outputs "termijn_startdatum, laatste_dag_termijn" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
     Then output "termijn_startdatum" equals "2026-03-13"
-    Then output "termijn_einddatum" equals "2026-04-23"
+    Then output "laatste_dag_termijn" equals "2026-04-23"
 
   Scenario: Without a term set by statutory provision the decision is due eight weeks after receipt
     Given parameter "datum_ontvangst" is "2026-01-05"

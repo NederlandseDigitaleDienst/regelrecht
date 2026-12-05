@@ -16,11 +16,11 @@ name: Algemene wet bestuursrecht
 # voegde de artikelen 2:8 en 2:10 toe (die op 1 juli 2021 waren vervallen) en
 # schreef afdeling 2.3 opnieuw.
 #
-# Nieuw ten opzichte van de versie van 1 juli 2021 zijn de hooks die zeggen
-# wat een besluit bij zijn bekendmaking vermeldt (de artikelen 3:45, 3:47 en
-# 10:10, en bij de beslissing op bezwaar 6:23 en 7:12), het open begrip van
-# 3:41 (de dag van bekendmaking) en de uitvoerbare artikelen 2:8 en 7:1.
-# Artikel 6:8 is hier geen hook meer: 3:45 en 6:23 halen het einde van de
+# Bij de bekendmaking van een beschikking zeggen hooks wat zij vermeldt (de
+# artikelen 3:45, 3:47 en 10:10, en bij de beslissing op bezwaar 6:23 en
+# 7:12). Verder zijn nieuw ten opzichte van de versie van 1 juli 2021 het
+# open begrip van 3:41 (de dag van bekendmaking) en de uitvoerbare artikelen
+# 2:8 en 7:1. Artikel 6:8 is geen hook: 3:45 en 6:23 halen het einde van de
 # termijn er met `source` op.
 
 procedure:
@@ -389,10 +389,12 @@ articles:
     machine_readable:
       # Elektronisch verzenden mag alleen aan wie uitdrukkelijk kenbaar maakte
       # langs die weg bereikbaar te zijn. Dat kenbaar maken is een feit over de
-      # geadresseerde; zonder dat feit mag het bestuursorgaan niet elektronisch
-      # verzenden. Het uitvoeringsbeleid dat de wijze van toezending van
-      # artikel 3:41 vult, houdt zich eraan; het beleid in dit corpus zendt op
-      # papier, omdat de aanvraag dat kenbaar maken niet vastlegt.
+      # geadresseerde ("slechts ... voor zover"): is het niet zo (`false` of
+      # `null`), dan mag het bestuursorgaan niet elektronisch verzenden. Wie
+      # het feit niet meegeeft, krijgt een onbekende uitkomst.
+      # Het uitvoeringsbeleid dat de wijze van toezending van artikel 3:41
+      # vult, houdt zich eraan; het beleid in dit corpus zendt op papier,
+      # omdat de aanvraag dat kenbaar maken niet vastlegt.
       execution:
         parameters:
           - name: elektronisch_bereikbaar_kenbaar_gemaakt
@@ -1538,9 +1540,9 @@ articles:
       # hook leest het besluit waarop hij vuurt (`besluit`, een parameter van
       # het type `decision` die het besluit zelf niet heeft) en vraagt
       # artikel 7:1 of bezwaar voorgaat: dan staat bezwaar open. Lid 2: door
-      # wie (een belanghebbende, 7:1, eerste lid, aanhef), bij welk orgaan
-      # (6:4, eerste lid) en tot welke dag (6:8, met 6:7, opgehaald met
-      # `source`).
+      # wie (een belanghebbende: 7:1, eerste lid, aanhef, met 8:1), bij welk
+      # orgaan (6:4, eerste lid) en tot welke dag (6:8, met 6:7, opgehaald
+      # met `source`).
       #
       # Of beroep openstaat, volgt uit artikel 8:1 met de uitzonderingen van
       # 8:4 en 8:5, en die zijn niet gemodelleerd. Gaat bezwaar niet voor, dan
@@ -1554,6 +1556,8 @@ articles:
       #
       # Eigen keuze: de hook vuurt op de beschikking, zoals artikel 3:46. Het
       # artikel gaat over elk besluit; een ander besluit is niet gemodelleerd.
+      # De vermelding bij de mededeling van het besluit (lid 1) is ook niet
+      # gemodelleerd: de hook vuurt alleen bij de bekendmaking.
       # De hook vuurt bij de bekendmaking (stage `BEKENDMAKING`), want daar
       # spreekt het artikel van.
       hooks:
@@ -1601,8 +1605,8 @@ articles:
             type: string
             nullable: true
             description: >-
-              Door wie (artikel 7:1, eerste lid, aanhef); `null` zonder
-              rechtsmiddel.
+              Door wie (artikel 7:1, eerste lid, aanhef, met artikel 8:1);
+              `null` zonder rechtsmiddel.
           - name: rechtsmiddel_bij
             type: string
             nullable: true

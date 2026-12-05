@@ -34,8 +34,8 @@ When the Zorgtoeslagwet calculates a healthcare allowance and produces a *beschi
 
 Hooks can fire at two moments during article execution:
 
-- **`pre_actions`** - after open term resolution, before the article's own logic runs. Used for prerequisites like the Awb reasoning requirement (3:46): the decision must include a motivation.
-- **`post_actions`** - after the article's logic completes. Used for consequences like the objection period (6:7) and notification deadlines (6:8).
+- **`pre_actions`** - after open term resolution, before the article's own logic runs. Used for prerequisites like the Awb reasoning requirement (3:46): the decision must include a motivation. Also used for what the announcement of a decision states (3:45, 3:47).
+- **`post_actions`** - after the article's logic completes. Used for consequences like the objection period (6:7).
 
 ## The `produces` annotation
 
@@ -71,13 +71,13 @@ Awb hooks compose into a chain. This is the chain in the versions of 2002 and 20
 2. The target law's article runs and produces the decision
 3. **Awb 6:7** (post_actions hook, stage: BESLUIT) - sets `termijn_weken: 6`
 4. Later, when the decision is communicated (stage: BEKENDMAKING):
-5. **Awb 6:8** (post_actions hook, stage: BEKENDMAKING) - calculates `termijn_startdatum` and `termijn_einddatum` based on the notification date and the 6-week period from Awb 6:7
+5. **Awb 3:45** (pre_actions hook, stage: BEKENDMAKING) - states the remedy and the last day of the period (`termijn_einddatum`), which it takes from Awb 6:8. 6:8 is not a hook: it counts the weeks of 6:7 from the notification date
 
 ```yaml
-# Awb 6:8 - calculates start and end dates for the objection period
+# Awb 3:45 - the announcement states the last day of the period
 machine_readable:
   hooks:
-    - hook_point: post_actions
+    - hook_point: pre_actions
       applies_to:
         legal_character: BESCHIKKING
         stage: BEKENDMAKING
@@ -85,30 +85,25 @@ machine_readable:
     parameters:
       - name: bekendmaking_datum
         type: date
-        required: true
     input:
-      - name: termijn_weken
-        type: number
+      - name: einde_termijn
+        type: date
+        nullable: true
         source:
           regulation: algemene_wet_bestuursrecht
-          output: termijn_weken
+          output: laatste_dag_termijn   # Awb 6:8
+          parameters:
+            bekendmaking_datum: $bekendmaking_datum
     output:
-      - name: termijn_startdatum
-        type: date
       - name: termijn_einddatum
         type: date
+        nullable: true
     actions:
-      - output: termijn_startdatum
-        value:
-          operation: DATE_ADD
-          date: $bekendmaking_datum
-          days: 1
       - output: termijn_einddatum
-        value:
-          operation: DATE_ADD
-          date: $bekendmaking_datum
-          weeks: $termijn_weken
+        value: $einde_termijn
 ```
+
+The hook also reads the decision it fires on and asks Awb 7:1 whether objection comes first ([What the announcement states](/concepts/administrative-procedures#what-the-announcement-states)).
 
 ## Overrides (lex specialis)
 
@@ -198,7 +193,7 @@ The Awb defines a procedure lifecycle:
 | AANVRAAG | Application filed | |
 | BEHANDELING | Under review | |
 | BESLUIT | Decision taken | Awb 3:46 (reasoning), 6:7 (objection period) |
-| BEKENDMAKING | Decision communicated | Awb 6:8 (deadline calculation) |
+| BEKENDMAKING | Decision communicated | Awb 3:45 (remedy and its last day, from 6:8), 3:47 and 10:10; on a decision on an objection also 6:23 and 7:12 |
 | BEZWAAR | Objection period | |
 
 The engine yields between stages, returning accumulated outputs and indicating what inputs are needed for the next stage. The engine itself stays stateless; the procedure state is managed externally.

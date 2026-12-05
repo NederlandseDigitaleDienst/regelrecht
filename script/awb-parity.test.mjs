@@ -15,6 +15,13 @@
  *
  * Dat de demo een eigen kopie heeft, is geen mooie toestand — maar zolang die
  * er is, hoort hij te kloppen.
+ *
+ * Eén verschil is bedoeld. In het hoofdcorpus is 6:8 geen hook meer: de
+ * artikelen die bij de bekendmaking de termijn vermelden (3:45 en 6:23), halen
+ * de laatste dag er met `source` op, onder de naam `laatste_dag_termijn`. De
+ * demo houdt 6:8 als hook met `termijn_einddatum`. Voor 6:8 vergelijkt de test
+ * daarom alleen de berekening (`execution`), zonder commentaar en met die ene
+ * naam gelijkgetrokken.
  */
 import { strict as assert } from 'node:assert';
 import fs from 'node:fs';
@@ -23,8 +30,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-// The version of the main corpus whose 6:8 is still a hook, as in the demo.
-const HOOFD = path.join(root, 'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2021-07-01.yaml');
+// The version of the main corpus.
+const HOOFD = path.join(root, 'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml');
 const DEMO = path.join(
   root,
   'corpus/demo/regulation/nl/algemene_wet_bestuursrecht/artikel_1_1_bestuursorgaan/AWB-1994-01-01.yaml',
@@ -69,15 +76,37 @@ test('de beschikkingsprocedure is in beide corpora gelijk', () => {
   assert.equal(procedureBlock(demo), procedureBlock(hoofd));
 });
 
-for (const number of ['3:46', '6:7', '6:8']) {
+for (const number of ['3:46', '6:7']) {
   test(`artikel ${number} is in beide corpora gelijk`, () => {
     assert.equal(article(demo, number), article(hoofd, number));
   });
 }
 
+/**
+ * De berekening van een artikel: zijn `execution`, zonder regels die alleen
+ * commentaar zijn.
+ */
+function execution(machineReadable) {
+  const from = machineReadable.indexOf('      execution:');
+  assert.ok(from !== -1, 'geen execution gevonden');
+  return machineReadable
+    .slice(from)
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('#'))
+    .join('\n');
+}
+
+test('artikel 6:8 rekent in beide corpora hetzelfde', () => {
+  const hoofdExecution = execution(article(hoofd, '6:8')).replaceAll(
+    'laatste_dag_termijn',
+    'termijn_einddatum',
+  );
+  assert.equal(execution(article(demo, '6:8')), hoofdExecution);
+});
+
 test('artikel 6:8 rekent de einddatum met een termijn en niet alleen met een datum', () => {
   // De fout die dit bestand aanleiding gaf, apart benoemd: zonder `weeks` geeft
   // DATE_ADD de bekendmakingsdatum terug, en dat is juridisch onzin.
-  const zes_acht = article(hoofd, '6:8');
-  assert.match(zes_acht, /termijn_einddatum[\s\S]*weeks: \$termijn_weken/);
+  const zes_acht = execution(article(hoofd, '6:8'));
+  assert.match(zes_acht, /output: laatste_dag_termijn\s+value:[\s\S]*weeks: \$termijn_weken/);
 });

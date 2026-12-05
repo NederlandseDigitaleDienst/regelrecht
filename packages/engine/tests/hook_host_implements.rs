@@ -634,7 +634,10 @@ fn an_article_that_fills_for_the_host_and_in_general_falls_back_to_the_general_f
 ///   filling of the newest version does not reach back, so the grant and the
 ///   permit both get the default, as a hook a version drops does not fire.
 /// - An older version that fills only for another host (the settlement) is
-///   no candidate for the grant, and the receipt says why.
+///   no candidate for the grant.
+///
+/// Neither of the last two leaves a note on the receipt: the filling for the
+/// grant does not exist on those dates, as a hook a version drops leaves none.
 #[test]
 fn the_host_is_read_from_the_version_in_force() {
     let header = |year: &str| {
@@ -668,17 +671,20 @@ fn the_host_is_read_from_the_version_in_force() {
     assert!(!silent.contains("implements"));
     let index = with_older(&silent);
     assert_eq!(last_day(&permit(&index)), Some(&date("2026-03-02")));
-    assert_eq!(last_day(&grant(&index, 2026)), Some(&date("2026-03-02")));
+    let result = grant(&index, 2026);
+    assert_eq!(last_day(&result), Some(&date("2026-03-02")));
+    assert!(
+        result.declarations_not_in_force.is_empty(),
+        "{:?}",
+        result.declarations_not_in_force
+    );
 
     let other_host = with_older(&older(&[Some(("subsidiewet_voorbeeld", "3"))]));
     let result = grant(&other_host, 2026);
     assert_eq!(last_day(&result), Some(&date("2026-03-02")), "the default");
     assert!(
-        result.declarations_not_in_force.iter().any(|note| {
-            note.law_id == "termijnregeling_voorbeeld"
-                && note.reason.contains("only for another host")
-        }),
-        "the receipt says why, got {:?}",
+        result.declarations_not_in_force.is_empty(),
+        "{:?}",
         result.declarations_not_in_force
     );
 }
