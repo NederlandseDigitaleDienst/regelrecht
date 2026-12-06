@@ -87,3 +87,7 @@ vaststelling:
   datum: '2026-09-15'
   kenmerk: 'B&W-2026-0412'
   geldig_vanaf: '2026-10-01'
+rondes:
+  - nummer: 1
+    datum: '2026-09-04'
+    aanleiding: opbouw

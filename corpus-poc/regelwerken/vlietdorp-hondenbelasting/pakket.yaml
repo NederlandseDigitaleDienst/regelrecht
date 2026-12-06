@@ -65,3 +65,16 @@ analyse:
         een hulphond en een andere hond houdt, krijgt zo € 126,00 in plaats van € 84,00.
   open_normen: []
   markeringen: []
+rondes:
+  - nummer: 1
+    datum: '2026-11-27'
+    aanleiding: opbouw
+    notitie: >-
+      Alle scenario's groen. Maar de ontheffing uit de beleidsregel en het geval met een hulphond
+      naast een andere hond rijdt geen enkel scenario.
+  - nummer: 2
+    datum: '2026-12-04'
+    aanleiding: inzicht
+    notitie: >-
+      Scenario's toegevoegd voor de blinde vlekken uit ronde 1. Het scenario met een hulphond en een
+      andere hond wordt rood: bevinding B-1.

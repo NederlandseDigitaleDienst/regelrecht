@@ -3,15 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "PoC: RR Regelwerk aan de winkel. Een bestuurder stelt een corpus vast en ondertekent het, zodat iedereen de echtheid van de gepubliceerde regelwerken zelf kan nagaan",
+  "description": "PoC: validatie en attestatie. Regelwerken rijden rondes op een testbaan met de echte engine, en een bestuurder attesteert een gesloten ronde, zodat iedereen de echtheid zelf kan nagaan",
   "scripts": {
+    "predev": "node scripts/copy-wasm.js",
     "dev": "vite",
+    "prebuild": "node scripts/copy-wasm.js",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run"
   },
   "dependencies": {
     "@nldd/design-system": "^0.29.1",
+    "@regelrecht/frontend-shared": "*",
     "js-yaml": "^5.4.3",
     "vue": "^3.5.46"
   },

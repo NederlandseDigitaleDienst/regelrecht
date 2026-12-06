@@ -85,6 +85,14 @@ analyse:
       open_term: bijzondere_omstandigheden
       omschrijving: Of zich bijzondere omstandigheden voordoen die volledige kwijtschelding rechtvaardigen (vijfde lid).
       beoordeeld_door: College van burgemeester en wethouders, per geval en gemotiveerd
+  # Artikelen met tekst maar zonder logica, bewust: de testbaan telt ze dan niet als blinde vlek.
+  zonder_logica_aanvaard:
+    - regelwerk: demo_verordening_kwijtschelding_vlietdorp
+      artikel: '5'
+      reden: >-
+        De termijn voor het verzoek en de gegevens bij het verzoek horen bij de laag van de aanvraag
+        (Awb), niet bij de berekening. Open rechtsvraag: welke gegevens haalt het college zelf uit
+        registers, en welke vraagt het aan de belastingplichtige?
   markeringen:
     - regelwerk: demo_verordening_kwijtschelding_vlietdorp
       artikel: '4'
@@ -95,3 +103,18 @@ analyse:
       behandeling: >-
         De behandelaar verdeelt de betalingscapaciteit over de aanslagen en voert per aanslag het
         aandeel in; de engine rekent daarna per aanslag.
+# De rondes op de testbaan. Elke ronde rijdt een vastgepinde bouwstand: de regelwerken uit
+# `regelwerken`, behalve waar `regels` voor die ronde een eerdere bouwstand noemt.
+rondes:
+  - nummer: 1
+    datum: '2026-11-13'
+    aanleiding: opbouw
+    notitie: >-
+      Overgenomen van Ommerkerk. Het voorbeeld uit de analyse (inkomen € 1.120, norm € 1.100) geeft
+      geen kwijtschelding: in artikel 3 rekent de bouwstand nog met 95%, waar de tekst 100% zegt.
+    regels:
+      demo_verordening_kwijtschelding_vlietdorp: rondes/1/demo_verordening_kwijtschelding_vlietdorp-2027-01-01.yaml
+  - nummer: 2
+    datum: '2026-11-27'
+    aanleiding: herstel
+    notitie: Artikel 3 rekent met 100%, zoals de verordening bepaalt (B-2 opgelost).

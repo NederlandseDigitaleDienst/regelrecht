@@ -73,3 +73,7 @@ vaststelling:
   datum: '2026-10-20'
   kenmerk: 'DB-SDR-2026-031'
   geldig_vanaf: '2026-11-01'
+rondes:
+  - nummer: 1
+    datum: '2026-10-13'
+    aanleiding: opbouw

@@ -1,0 +1,107 @@
+// Drives the rounds of the fictional test corpus on the real engine. The engine comes from
+// `just wasm-build` (frontend/public/wasm/pkg); without it these tests are skipped, and say so.
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import * as yaml from 'js-yaml';
+import { driveRound } from '../src/testbaan/round.js';
+import { createEngine, useEngineModule } from '../src/testbaan/engine.js';
+import { acceptedOf } from '../src/testbaan/accepted.js';
+
+const repo = resolve(import.meta.dirname, '../..');
+const pkg = resolve(repo, 'frontend/public/wasm/pkg');
+const corpus = resolve(repo, 'corpus-poc/regelwerken');
+const haveEngine = existsSync(resolve(pkg, 'regelrecht_engine_bg.wasm'));
+
+async function initEngine() {
+  const wasm = await import(resolve(pkg, 'regelrecht_engine.js'));
+  wasm.initSync({ module: readFileSync(resolve(pkg, 'regelrecht_engine_bg.wasm')) });
+  useEngineModule(wasm);
+}
+
+/** The files and features of a package for one round, as the app assembles them. */
+function roundInput(slug, nummer) {
+  const dir = resolve(corpus, slug);
+  const pakket = yaml.load(readFileSync(resolve(dir, 'pakket.yaml'), 'utf8'));
+  const round = (pakket.rondes ?? []).find((r) => r.nummer === nummer) ?? { nummer };
+  const files = pakket.regelwerken.map((r) => {
+    const pad = round.regels?.[r.id] ?? r.pad;
+    return { path: pad, id: r.id, valid_from: String(r.versie), content: readFileSync(resolve(dir, pad), 'utf8') };
+  });
+  const features = readdirSync(resolve(dir, 'scenarios'))
+    .filter((f) => f.endsWith('.feature'))
+    .map((f) => ({ path: `scenarios/${f}`, content: readFileSync(resolve(dir, 'scenarios', f), 'utf8') }));
+  return { round, files, features, accepted: acceptedOf(pakket) };
+}
+
+const drive = (slug, nummer) => driveRound({ ...roundInput(slug, nummer), createEngine });
+const failing = (r) => r.scenarios.filter((s) => !s.ok).map((s) => `${s.name}: ${s.failedStep} → ${s.error}`);
+
+describe.skipIf(!haveEngine)('the test track on the real engine', () => {
+  beforeAll(initEngine);
+
+  it('loads the engine', () => {
+    expect(createEngine().version()).toMatch(/\d/);
+  });
+
+  for (const slug of ['ommerkerk-kwijtschelding', 'lage-weiden-kwijtschelding', 'rivierland-bijzondere-bijstand']) {
+    it(`drives ${slug} green`, async () => {
+      const r = await drive(slug, 1);
+      expect(failing(r)).toEqual([]);
+      expect(r.green).toBe(true);
+      expect(r.foreignHashes).toEqual([]);
+    });
+  }
+
+  it('turns Vlietdorp round 1 red on the 95% left over from Ommerkerk, and round 2 green', async () => {
+    const r1 = await drive('vlietdorp-kwijtschelding', 1);
+    expect(r1.green).toBe(false);
+    expect(r1.scenarios.find((s) => /net boven de bijstandsnorm/.test(s.name)).ok).toBe(false);
+    const r2 = await drive('vlietdorp-kwijtschelding', 2);
+    expect(failing(r2)).toEqual([]);
+    expect(r2.green).toBe(true);
+    // Round 2 leaves no blind spot that is not a recorded choice.
+    expect(r2.coverage.blindSpots).toEqual([]);
+    // Two rounds on different bytes give different manifests.
+    expect(r1.digest).not.toBe(r2.digest);
+  });
+
+  it('drives the dog tax green in round 1 with a blind spot, and red in round 2', async () => {
+    const r1 = await drive('vlietdorp-hondenbelasting', 1);
+    expect(failing(r1)).toEqual([]);
+    expect(r1.green).toBe(true);
+    expect(r1.coverage.blindSpots.length).toBeGreaterThan(0);
+    // The exemption policy rule is never reached in round 1.
+    expect(r1.coverage.blindSpots.some((b) => b.law === 'demo_beleidsregel_hondenbelasting_vlietdorp' && b.kind === 'nooit-geraakt')).toBe(true);
+
+    const r2 = await drive('vlietdorp-hondenbelasting', 2);
+    expect(r2.green).toBe(false);
+    const red = r2.scenarios.filter((s) => !s.ok);
+    expect(red.map((s) => s.name)).toEqual(['Een hulphond telt niet mee voor de rangorde van een andere hond']);
+    expect(red[0].error).toMatch(/12600/);
+  });
+
+  it('pins the engine to the bytes being signed', async () => {
+    const r = await drive('vlietdorp-kwijtschelding', 2);
+    const hashes = new Set(r.manifest.regelwerken.map((x) => x.regulation_hash));
+    const used = r.scenarios.flatMap((s) => s.evaluations.map((e) => e.regulationHash)).filter(Boolean);
+    expect(used.length).toBeGreaterThan(0);
+    for (const h of used) expect(hashes.has(h)).toBe(true);
+  });
+
+  it('is deterministic: the same round gives the same manifest digest', async () => {
+    const a = await drive('ommerkerk-kwijtschelding', 1);
+    const b = await drive('ommerkerk-kwijtschelding', 1);
+    expect(a.digest).toBe(b.digest);
+  });
+
+  it.runIf(process.env.PRINT_COVERAGE)('prints the coverage of every round', async () => {
+    for (const [slug, rounds] of [['ommerkerk-kwijtschelding', [1]], ['lage-weiden-kwijtschelding', [1]], ['rivierland-bijzondere-bijstand', [1]], ['vlietdorp-kwijtschelding', [1, 2]], ['vlietdorp-hondenbelasting', [1, 2]]]) {
+      for (const n of rounds) {
+        const r = await drive(slug, n);
+        console.log(`\n### ${slug} ronde ${n}: ${r.green ? 'groen' : 'rood'} ${JSON.stringify(r.coverage.totals)}`);
+        for (const b of r.coverage.blindSpots) console.log(`   ${b.kind.padEnd(14)} ${b.law} ${b.article ?? ''} ${b.what}`);
+      }
+    }
+  });
+});
