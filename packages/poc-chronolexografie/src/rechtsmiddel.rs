@@ -13,8 +13,8 @@
 //! The law names a submission against the decision when an output of such a
 //! hook holds its kind (`produces`, such as `BEZWAAR`), and the article that
 //! decides on it takes a parameter of type `decision`: the decision it
-//! contests. A hook that gives no kind, or `null`, opens nothing: where the
-//! law as modelled does not say that a remedy is open, none is offered. The
+//! contests. A hook that gives no kind, or `null`, names nothing: where the
+//! law as modelled does not say that a remedy is open, none is listed. The
 //! last day to make it is the output of the decision that the submission
 //! reads its deadline from ([`crate::kern::termijnveld`]). What the law
 //! names stays on the decision as recorded: whether it still stands, or the
@@ -296,10 +296,10 @@ articles:
     }
 
     /// The decision names the kind of the objection in the output of a hook
-    /// on its announcement: the objection is open against it. The complaint
+    /// on its announcement: the law names the objection against it. The complaint
     /// has the same kind, but its deciding article contests no decision.
     #[test]
-    fn a_remedy_is_open_when_a_hook_on_the_decision_names_its_kind() {
+    fn a_remedy_is_named_when_a_hook_on_the_decision_gives_its_kind() {
         let service = service();
         let bezwaar = indiening("3", "BEZWAAR", "4");
         let klacht = indiening("5", "BEZWAAR", "6");
@@ -316,11 +316,11 @@ articles:
         assert_eq!(middelen[0].termijneinde.as_deref(), Some("2026-04-13"));
     }
 
-    /// Where the hook gives `null`, the law as modelled opens nothing, and
+    /// Where the hook gives `null`, the law as modelled names nothing, and
     /// an output of the decision itself that happens to hold the kind is no
     /// output of a hook.
     #[test]
-    fn a_hook_that_names_no_remedy_opens_none() {
+    fn a_hook_that_gives_no_kind_names_no_remedy() {
         let service = service();
         let bezwaar = indiening("3", "BEZWAAR", "4");
         let b = besluit(serde_json::json!({"toegekend": "BEZWAAR", "open_middel": null}));
