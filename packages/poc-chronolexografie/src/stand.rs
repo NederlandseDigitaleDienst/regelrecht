@@ -29,7 +29,9 @@ use regelrecht_law_model::ArticleBasedLaw;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::casus::Indiening;
 use crate::kern::{Result, in_de_plaats};
+use crate::rechtsmiddel::{self, Rechtsmiddel};
 
 /// What a record is in the process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -121,6 +123,11 @@ pub struct Stand {
     pub herroepen_wegens: BTreeMap<String, String>,
     /// Per submission, by id: what answers it now.
     pub antwoorden: BTreeMap<String, Antwoord>,
+    /// Per decision, by id: the submissions the law allows against it, with
+    /// the cell that decides on each and the last day where the decision
+    /// gives one ([`crate::rechtsmiddel::tegen`]). A decision against which
+    /// nothing can be made is not in it.
+    pub rechtsmiddelen: BTreeMap<String, Vec<Rechtsmiddel>>,
 }
 
 /// A submission that waits for a decision ([`Stand::open`]).
@@ -167,6 +174,11 @@ impl Stand {
                 .into_iter()
                 .filter(|(id, a)| zichtbaar(id) && a.ids().all(&zichtbaar))
                 .collect(),
+            rechtsmiddelen: self
+                .rechtsmiddelen
+                .into_iter()
+                .filter(|(id, _)| zichtbaar(id))
+                .collect(),
         }
     }
 
@@ -177,6 +189,7 @@ impl Stand {
         self.herroepen.extend(ander.herroepen);
         self.herroepen_wegens.extend(ander.herroepen_wegens);
         self.antwoorden.extend(ander.antwoorden);
+        self.rechtsmiddelen.extend(ander.rechtsmiddelen);
     }
 
     /// Whether the record `id` is of the role `rol`.
@@ -359,12 +372,18 @@ fn in_plaats_van(
 }
 
 /// What the chronicle `grams` of one cell says about the process ([`Stand`]),
-/// under the law in `service`.
+/// under the law in `service`, with the submissions of the case
+/// `indieningen` for what can be made against each decision.
 ///
 /// # Errors
 ///
-/// When a record names no article in its basis.
-pub fn stand(service: &LawExecutionService, grams: &[Gram]) -> Result<Stand> {
+/// When a record names no article in its basis, or the procedure of a
+/// decision cannot be established on the day it was recorded.
+pub fn stand(
+    service: &LawExecutionService,
+    indieningen: &[Indiening],
+    grams: &[Gram],
+) -> Result<Stand> {
     let mut rollen = BTreeMap::new();
     for g in grams {
         rollen.insert(g.id.clone(), rol(service, g)?);
@@ -426,11 +445,14 @@ pub fn stand(service: &LawExecutionService, grams: &[Gram]) -> Result<Stand> {
         };
         antwoorden.insert(stuk.id.clone(), antwoord);
     }
+    let rechtsmiddelen =
+        rechtsmiddel::tegen(service, indieningen, grams, |g| rol_van(g) == Rol::Besluit)?;
     Ok(Stand {
         rollen,
         herroepen,
         herroepen_wegens,
         antwoorden,
+        rechtsmiddelen,
     })
 }
 
@@ -493,6 +515,10 @@ mod tests {
                 ),
                 ("c".into(), Antwoord::Open),
             ]),
+            rechtsmiddelen: BTreeMap::from([
+                ("b".into(), vec![middel()]),
+                ("x".into(), vec![middel()]),
+            ]),
         };
         let mijn = ["a", "b"];
         let gezien = stand.binnen(|id| mijn.contains(&id));
@@ -500,5 +526,15 @@ mod tests {
         assert!(gezien.herroepen.is_empty());
         assert!(gezien.herroepen_wegens.is_empty());
         assert!(gezien.antwoorden.is_empty());
+        assert_eq!(gezien.rechtsmiddelen.keys().collect::<Vec<_>>(), ["b"]);
+    }
+
+    fn middel() -> Rechtsmiddel {
+        Rechtsmiddel {
+            artikel: "w#2".into(),
+            soort: "BEZWAAR".into(),
+            cel: "orgaan".into(),
+            termijneinde: None,
+        }
     }
 }

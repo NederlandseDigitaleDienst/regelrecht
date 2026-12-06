@@ -9,7 +9,7 @@ url: https://example.com/voorbeeld_bekendmaking_subsidie
 # FICTIEF. Testbron. De voorbeeldautoriteit maakt een besluit bekend op de dag dat zij het
 # neemt: de vulling van het open begrip van Awb 3:41 voor het besluit van
 # voorbeeld_bron_subsidie artikel 1 en de beslissing op
-# bezwaar (`host`, RFC-058).
+# bezwaar (`host`, RFC-058). Artikel 2 kiest papier als weg van toezending.
 legal_basis:
   - law_id: algemene_wet_bestuursrecht
     article: '3:41'
@@ -19,7 +19,7 @@ articles:
     text: >-
       FICTIEF. Een besluit op een aanvraag of een bezwaar maakt de
       voorbeeldautoriteit bekend op de dag dat
-      zij het besluit neemt.
+      het het besluit neemt.
     url: https://example.com/voorbeeld_bekendmaking_subsidie/1
     machine_readable:
       implements:
@@ -46,3 +46,37 @@ articles:
         actions:
           - output: dag_van_bekendmaking
             value: $besluit_datum
+
+  - number: '2'
+    text: >-
+      FICTIEF. De voorbeeldautoriteit zendt een besluit als bedoeld in
+      artikel 1 op papier toe.
+    url: https://example.com/voorbeeld_bekendmaking_subsidie/2
+    machine_readable:
+      # Langs welke weg de voorbeeldautoriteit een besluit toezendt, kiest dit
+      # beleid zelf. Artikel 3:41, eerste lid, van de Awb zegt alleen dat de bekendmaking
+      # geschiedt "door toezending of uitreiking"; papier of een portaal
+      # noemt het niet. Op papier: elektronisch verzenden mag alleen aan wie
+      # uitdrukkelijk kenbaar maakte zo bereikbaar te zijn (artikel 2:8), en
+      # dat feit legt de aanvraag niet vast. De hook vuurt na elk besluit
+      # dat artikel 1 noemt, zoals de hook van 3:41; het template van het
+      # bericht leest de weg uit `wijze_van_toezending` (`kanaal`).
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: voorbeeld_bron_subsidie#1
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: algemene_wet_bestuursrecht#7:11
+      execution:
+        output:
+          - name: wijze_van_toezending
+            type: string
+            description: Langs welke weg het besluit wordt toegezonden.
+        actions:
+          - output: wijze_van_toezending
+            value: papier

@@ -29,7 +29,7 @@ use regelrecht_poc_chronolexografie::bundel::{
 use regelrecht_poc_chronolexografie::inlogstap::WACHTWOORD;
 use regelrecht_poc_chronolexografie::kern::Corpus;
 use regelrecht_poc_chronolexografie::spel::Spel;
-use regelrecht_poc_chronolexografie::stand::{Antwoord, stand};
+use regelrecht_poc_chronolexografie::stand::Antwoord;
 use serde_json::{Value, json};
 use speler::Verslag;
 
@@ -747,7 +747,7 @@ fn every_scenario_of_a_procedure_without_the_awb_plays_with_its_own_values() {
     let grams: Vec<regelrecht_cel::Gram> = speler::grammen(&kroniek)
         .map(|g| serde_json::from_value(g.clone()).unwrap())
         .collect();
-    let s = stand(corpus.service().unwrap(), &grams).unwrap();
+    let s = corpus.stand(&grams).unwrap();
     assert_eq!(s.herroepen.get(&id(&besluit)), Some(&id(&intrekking)));
     assert_eq!(
         s.antwoorden[&id(&aanvraag)],

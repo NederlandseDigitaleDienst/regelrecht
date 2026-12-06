@@ -16,10 +16,12 @@
 //! zijn eigen casus.
 
 pub mod aanvraagregels;
+pub mod berichten;
 pub mod bundel;
 pub mod casus;
 pub mod inlogstap;
 pub mod kern;
+pub mod rechtsmiddel;
 pub mod spel;
 pub mod stand;
 pub mod tijdlijn;
