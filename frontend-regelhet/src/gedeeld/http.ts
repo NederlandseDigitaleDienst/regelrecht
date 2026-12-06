@@ -21,7 +21,7 @@ export function foutTekst(e: unknown): string {
   if (weigering) {
     return weigeringInWoorden(weigering, { veld: leesbaar, rol: 'het bestuursorgaan', artikel: artikelNaam });
   }
-  // An error the app's core made itself carries its message and no body.
+  // An error without a body carries only its message.
   if (e instanceof ApiError) return e.body ? reden(e.body, e.status) : e.message || reden('', e.status);
   if (e instanceof Error) return e.message;
   return String(e);

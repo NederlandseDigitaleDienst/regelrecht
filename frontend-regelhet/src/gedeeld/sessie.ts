@@ -16,8 +16,7 @@ export interface Sessie {
    * `methode pad` with the JSON body `body`, as JSON. `sleutel`, when given,
    * is the idempotency key: the server answers a request sent again under the
    * same key as the first time and records nothing twice. `signaal` breaks
-   * the call off, such as a preview a newer one replaces; a transport that
-   * cannot break a call off lets it finish.
+   * the call off, such as a preview a newer one replaces.
    */
   stuur<T>(methode: string, pad: string, body: unknown, sleutel?: string, signaal?: AbortSignal): Promise<T>;
 }

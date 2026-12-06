@@ -305,6 +305,7 @@ fn frontend_apps_extracted() {
         "app:frontend-poc-terugbetaalregimes",
         "app:frontend-poc-wetsgeschiedenis",
         "app:frontend-shared",
+        "app:frontend-regelhet",
         "app:poc-chronolexografie-frontend",
     ]
     .iter()

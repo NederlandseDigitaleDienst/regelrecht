@@ -19,7 +19,7 @@ export interface Vervoer {
   sessie(bijGeenToegang: (reden: string) => void): Sessie;
   /** Whether the citizen is in. */
   toegang(): Promise<Toegang>;
-  /** The screen to get in: the activation of the app, or the login. */
+  /** The screen to get in: the login. */
   toegangScherm: () => Promise<Component>;
   /** The menu item to leave, and what it does. */
   afmelden: { tekst: string; doe: () => Promise<void> };
