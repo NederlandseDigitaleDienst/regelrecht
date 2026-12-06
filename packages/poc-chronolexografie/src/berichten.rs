@@ -34,7 +34,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use regelrecht_engine::LawExecutionService;
-use regelrecht_engine::resolver::hook_filter_admits;
 use regelrecht_law_model::{Article, ArticleBasedLaw};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -44,7 +43,7 @@ use opties::Sleutelbron;
 pub use opties::opmerkingen;
 
 /// The elements of the design system a part may be shown with, as the
-/// screen knows them (`gedeeld/Bericht.vue`): running text, a box (for the
+/// screen that shows a message knows them: running text, a box (for the
 /// decision and the remedy), a table (for an output whose value is a list
 /// of rows), a list (of outputs and their values), and plain text.
 pub const NLDD: [&str; 5] = [
@@ -63,10 +62,14 @@ pub const UIT: [&str; 1] = ["keten"];
 
 /// The stage of the procedure at which a decision is made known: every
 /// output of a hook that fires there is a communication of the message.
+///
+/// That this stage is the one that makes a decision known is knowledge of
+/// the procedure held here, not in the regelwerk; issue #2143 (point 2)
+/// moves it to a marking on the procedure.
 pub const BEKENDMAKING: &str = "BEKENDMAKING";
 
 /// The templates with the house style, as the forms carry them (`berichten`
-/// in `GET /api/formulier`). Both are passed on as written, so a screen
+/// in [`crate::kern::vormen`]). Both are passed on as written, so a screen
 /// reads the keys this module checked.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Berichtenspec {
@@ -166,8 +169,8 @@ struct Verzending {
     /// Whether the screen that takes a decision sends its message right
     /// after it (`na_besluit: true`): only a message that is complete and
     /// goes through the portal, on the name of the decider. Without it
-    /// sending is an act of its own, as before. The screen reads it; the
-    /// server builds no message and sends none.
+    /// sending is an act of its own. The screen reads it; this crate
+    /// builds no message and sends none.
     #[serde(default)]
     #[allow(dead_code)]
     na_besluit: bool,
@@ -556,46 +559,35 @@ pub struct Bekendmakingen {
 
 /// Every decision in the law of `service` on `on` whose procedure has the
 /// stage [`BEKENDMAKING`], with what its message must show: the outputs of
-/// the decision and every output of every hook whose `applies_to` fits its
-/// legal character, decision type and article on that stage.
+/// the decision and every output of every hook that fires on it at that
+/// stage, as the engine fires them ([`haken`]).
 ///
 /// Beside them, why a decision could not be placed: its procedure is not
 /// established on `on`.
 pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Bekendmakingen {
-    let wetten = versies(service, on);
     let mut onbepaald = Vec::new();
-    let hooks: Vec<(&ArticleBasedLaw, &Article)> = wetten
-        .iter()
-        .flat_map(|w| w.articles.iter().map(move |a| (*w, a)))
-        .filter(|(_, a)| a.get_hooks().is_some_and(|h| !h.is_empty()))
-        .collect();
     let mut uit = Vec::new();
-    for wet in &wetten {
+    for wet in versies(service, on) {
         for artikel in &wet.articles {
             let Some(besluit) = artikel.get_decision() else {
                 continue;
             };
-            let Some(karakter) = besluit.legal_character() else {
-                continue;
-            };
-            // A procedure the engine cannot establish on this day refuses
-            // the decision there, so it is no silent "not made known" here.
-            let stages: Vec<&str> = match service.procedure_of(&wet.id, artikel, Some(on)) {
-                Ok(p) => p
-                    .map(|p| p.stages.iter().map(|s| s.name.as_str()).collect())
-                    .unwrap_or_default(),
-                Err(e) => {
-                    onbepaald.push(format!(
-                        "the decision of {}#{}: {e}",
-                        wet.id, artikel.number
-                    ));
-                    continue;
-                }
-            };
-            if !stages.contains(&BEKENDMAKING) {
+            if besluit.legal_character().is_none() {
                 continue;
             }
             let id = format!("{}#{}", wet.id, artikel.number);
+            // A procedure the engine cannot establish on this day refuses
+            // the decision there, so it is no silent "not made known" here.
+            let haken = match haken(service, &wet.id, artikel, on) {
+                Ok(h) => h,
+                Err(e) => {
+                    onbepaald.push(format!("the decision of {id}: {e}"));
+                    continue;
+                }
+            };
+            if !haken.iter().any(|h| h.stage == BEKENDMAKING) {
+                continue;
+            }
             let mut verplicht: BTreeMap<String, String> = artikel
                 .outputs_of(besluit)
                 .into_iter()
@@ -606,32 +598,14 @@ pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Bekendmak
                 .iter()
                 .map(|o| o.name.clone())
                 .collect();
-            for (hw, ha) in &hooks {
-                // Whether a hook of `ha` fires on this decision at `stage`,
-                // as the engine decides it.
-                let past = |stage: &str| {
-                    ha.get_hooks().into_iter().flatten().any(|h| {
-                        h.applies_to.legal_character.as_deref() == Some(karakter)
-                            && hook_filter_admits(
-                                &h.applies_to,
-                                besluit.decision_type(),
-                                stage,
-                                &wet.id,
-                                &artikel.number,
-                            )
-                    })
-                };
-                if !stages.iter().any(|s| past(s)) {
-                    continue;
-                }
-                let namen = ha.get_outputs().iter().map(|o| o.name.clone());
-                if past(BEKENDMAKING) {
-                    let hook = format!("{}#{}", hw.id, ha.number);
-                    for n in namen.clone() {
-                        verplicht.entry(n).or_insert_with(|| hook.clone());
+            for h in &haken {
+                let Some(hook) = &h.hook else { continue };
+                if h.stage == BEKENDMAKING {
+                    for n in &h.uitvoer {
+                        verplicht.entry(n.clone()).or_insert_with(|| hook.clone());
                     }
                 }
-                bekend.extend(namen);
+                bekend.extend(h.uitvoer.iter().cloned());
             }
             bekend.extend(verplicht.keys().cloned());
             uit.push(Bekendmaking {
@@ -645,6 +619,67 @@ pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Bekendmak
         besluiten: uit,
         onbepaald,
     }
+}
+
+/// One stage of the procedure of a decision, or a hook that fires on the
+/// decision at that stage ([`haken`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Haak {
+    /// The stage, as the procedure names it.
+    pub stage: String,
+    /// The hook, `<regulation>#<article>`; `None` for the stage itself,
+    /// so a stage without hooks still shows.
+    pub hook: Option<String>,
+    /// The names of the outputs the hook gives.
+    pub uitvoer: Vec<String>,
+}
+
+/// Per stage of the procedure of the decision that `artikel` of `wet`
+/// takes, in the law in force on `on`: the stage, then every hook that
+/// fires on the decision there with the outputs it gives, as the engine
+/// fires them ([`LawExecutionService::procedure_stage`]). Empty for an
+/// article that follows no procedure.
+///
+/// # Errors
+///
+/// When the engine cannot establish the procedure or one of its stages on
+/// `on`.
+pub(crate) fn haken(
+    service: &LawExecutionService,
+    wet: &str,
+    artikel: &Article,
+    on: NaiveDate,
+) -> Result<Vec<Haak>, String> {
+    let Some(procedure) = service
+        .procedure_of(wet, artikel, Some(on))
+        .map_err(|e| e.to_string())?
+    else {
+        return Ok(Vec::new());
+    };
+    let dag = on.to_string();
+    let mut uit = Vec::new();
+    for stage in &procedure.stages {
+        let gevonden = service
+            .procedure_stage(wet, &artikel.number, &stage.name, &dag)
+            .map_err(|e| e.to_string())?;
+        uit.push(Haak {
+            stage: stage.name.clone(),
+            hook: None,
+            uitvoer: Vec::new(),
+        });
+        for deel in gevonden.articles.iter().filter(|d| d.hook_point.is_some()) {
+            let hook = format!("{}#{}", deel.law_id, deel.article_number);
+            let uitvoer = artikel_op(service, &hook, on)
+                .map(|a| a.get_outputs().iter().map(|o| o.name.clone()).collect())
+                .unwrap_or_default();
+            uit.push(Haak {
+                stage: stage.name.clone(),
+                hook: Some(hook),
+                uitvoer,
+            });
+        }
+    }
+    Ok(uit)
 }
 
 /// Every name of an output or parameter in the law of `service` on `on`:
@@ -807,7 +842,7 @@ fn hook_outputs_on_submission(
 }
 
 /// The article `<regulation>#<article>` in its version on `on`.
-fn artikel_op<'s>(
+pub(crate) fn artikel_op<'s>(
     service: &'s LawExecutionService,
     verwijzing: &str,
     on: NaiveDate,

@@ -113,10 +113,10 @@ impl Manifest {
                 ));
             }
         }
-        // The UI spec, the message spec and the text layer are each one
-        // YAML file, as the portal reads only YAML from a branch, and lie
-        // outside every directory the source is made of: there they would
-        // also be read as a case or a regelwerk.
+        // The UI spec, the templates and the house style are each one YAML
+        // file, as the portal reads only YAML from a branch, and lie outside
+        // every directory the source is made of: there they would also be
+        // read as a case or a regelwerk.
         for (wat, _, pad) in m.losse_bestanden() {
             let pad = pad.trim_matches('/');
             if !Self::is_manifest(pad) {
@@ -518,6 +518,35 @@ mod tests {
         assert!(Manifest::lees("directories: {a: ../b}", "m").is_err());
         let e = Manifest::lees("directories: {a: b, c: b/}", "m").unwrap_err();
         assert!(e.contains("named twice"), "{e}");
+    }
+
+    #[test]
+    fn a_manifest_places_its_templates_and_house_style_at_the_root_of_the_source() {
+        let dir = std::env::temp_dir().join(format!("poc-bron-berichten-{}", std::process::id()));
+        let files = [
+            (
+                "werk/m/bron.yaml",
+                "repo_root: ../..\ndirectories: {casussen: werk/m/casussen}\n\
+                 berichten: werk/berichten.yaml\nberichtteksten: werk/teksten.yaml\n",
+            ),
+            ("werk/m/casussen/k.yaml", "cel: c"),
+            ("werk/berichten.yaml", "templates: []"),
+            ("werk/teksten.yaml", "afzender: {}"),
+        ];
+        for (pad, tekst) in files {
+            let pad = dir.join(pad);
+            std::fs::create_dir_all(pad.parent().unwrap()).unwrap();
+            std::fs::write(pad, tekst).unwrap();
+        }
+        let bestanden = lokaal(&dir.join("werk/m/bron.yaml"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        let bestanden = bestanden.unwrap();
+        assert_eq!(bestanden[BERICHTEN], "templates: []");
+        assert_eq!(bestanden[BERICHTTEKSTEN], "afzender: {}");
+        let e = Manifest::lees("directories: {a: b}\nberichten: b/x.yaml", "m").unwrap_err();
+        assert!(e.contains("the templates 'b/x.yaml' lies in 'b'"), "{e}");
+        let e = Manifest::lees("directories: {a: b}\nberichtteksten: t.txt", "m").unwrap_err();
+        assert!(e.contains("the house style 't.txt' is no YAML file"), "{e}");
     }
 
     #[test]

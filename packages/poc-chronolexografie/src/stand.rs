@@ -128,10 +128,12 @@ pub struct Stand {
     pub herroepen_woord: BTreeMap<String, String>,
     /// Per submission, by id: what answers it now.
     pub antwoorden: BTreeMap<String, Antwoord>,
-    /// Per decision, by id: the submissions the law allows against it, with
+    /// Per decision, by id: the submissions the law names against it, with
     /// the cell that decides on each and the last day where the decision
     /// gives one ([`crate::rechtsmiddel::tegen`]). A decision against which
-    /// nothing can be made is not in it.
+    /// the law names none is not in it. Whether the decision still stands,
+    /// the last day has passed or a submission was already made, the
+    /// caller reads beside it, from the other fields and the chronicle.
     pub rechtsmiddelen: BTreeMap<String, Vec<Rechtsmiddel>>,
 }
 
@@ -398,31 +400,16 @@ fn in_plaats_van(
 
 /// What the chronicle `grams` of one cell says about the process ([`Stand`]),
 /// under the law in `service`, with the submissions of the case
-/// `indieningen` for what can be made against each decision. Works out the
-/// remedies anew; [`stand_met`] keeps them between reads.
+/// `indieningen` for what can be made against each decision.
 ///
 /// # Errors
 ///
-/// When a record names no article in its basis.
+/// When a record names no article in its basis, or the procedure of a
+/// decision cannot be established on the day it was recorded.
 pub fn stand(
     service: &LawExecutionService,
     indieningen: &[Indiening],
     grams: &[Gram],
-) -> Result<Stand> {
-    stand_met(service, indieningen, grams, &rechtsmiddel::Cache::default())
-}
-
-/// [`stand`], with the remedies against each decision from `cache` where it
-/// has them ([`rechtsmiddel::Cache`]): one per law.
-///
-/// # Errors
-///
-/// When a record names no article in its basis.
-pub fn stand_met(
-    service: &LawExecutionService,
-    indieningen: &[Indiening],
-    grams: &[Gram],
-    cache: &rechtsmiddel::Cache,
 ) -> Result<Stand> {
     let mut rollen = BTreeMap::new();
     for g in grams {
@@ -485,13 +472,8 @@ pub fn stand_met(
         };
         antwoorden.insert(stuk.id.clone(), antwoord);
     }
-    let rechtsmiddelen = rechtsmiddel::tegen(
-        service,
-        indieningen,
-        grams,
-        |g| rol_van(g) == Rol::Besluit,
-        cache,
-    )?;
+    let rechtsmiddelen =
+        rechtsmiddel::tegen(service, indieningen, grams, |g| rol_van(g) == Rol::Besluit)?;
     Ok(Stand {
         rollen,
         herroepen,
@@ -562,7 +544,10 @@ mod tests {
                 ),
                 ("c".into(), Antwoord::Open),
             ]),
-            rechtsmiddelen: BTreeMap::new(),
+            rechtsmiddelen: BTreeMap::from([
+                ("b".into(), vec![middel()]),
+                ("x".into(), vec![middel()]),
+            ]),
         };
         let mijn = ["a", "b"];
         let gezien = stand.binnen(|id| mijn.contains(&id));
@@ -571,5 +556,15 @@ mod tests {
         assert!(gezien.herroepen_wegens.is_empty());
         assert!(gezien.herroepen_woord.is_empty());
         assert!(gezien.antwoorden.is_empty());
+        assert_eq!(gezien.rechtsmiddelen.keys().collect::<Vec<_>>(), ["b"]);
+    }
+
+    fn middel() -> Rechtsmiddel {
+        Rechtsmiddel {
+            artikel: "w#2".into(),
+            soort: "BEZWAAR".into(),
+            cel: "orgaan".into(),
+            termijneinde: None,
+        }
     }
 }

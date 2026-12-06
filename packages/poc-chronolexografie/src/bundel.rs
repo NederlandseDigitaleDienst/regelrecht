@@ -283,7 +283,7 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
         Err(e) => {
             stand
                 .meldingen
-                .push(format!("{BERICHTEN}: {e}; no record shows as a message"));
+                .push(format!("{e}; no record shows as a message"));
             crate::berichten::Berichtenspec::default().geweigerd(vec![e])
         }
     };
@@ -313,20 +313,21 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                         .push(format!("case '{id}': {}", gaten.join("; ")));
                     continue;
                 }
+                c.berichten = berichten.clone();
                 // A coupling between a hook and its host that cannot work
                 // as written still loads and plays; the source says so. A
                 // service that does not load is the case's own error, when
-                // it plays.
-                // The service is kept in the corpus ([`Corpus::service`]), so
-                // what the checks find is taken out before the corpus changes.
+                // it plays. The service is kept in the corpus
+                // ([`Corpus::service`]), so what the checks of the templates
+                // find is taken out before the corpus changes.
                 let mut fouten = Vec::new();
                 let mut opmerkingen = std::collections::BTreeMap::new();
                 if let Ok(service) = c.service() {
-                    // Templates that do not hold against the law of the
-                    // case on its day are refused: the case plays,
-                    // and no record of it shows as a message. A source
-                    // without a file of templates makes no message and is no
-                    // case of this check; one with an empty file is.
+                    // Templates that do not hold against the law of the case
+                    // on its day are refused: the case plays, and no record
+                    // of it shows as a message. A source without a file of
+                    // templates makes no message and is no case of this
+                    // check; one with an empty file is.
                     if c.berichten.uit_bestand {
                         fouten =
                             crate::berichten::controleer(&c.berichten, service, c.casus.speeldatum);

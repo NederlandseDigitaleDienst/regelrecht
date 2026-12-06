@@ -48,17 +48,14 @@ pub struct Corpus {
     files: Arc<dyn Files>,
     /// The service on [`Corpus::versies`] once built ([`Corpus::service`]).
     service: Arc<ServiceCache>,
-    /// The remedies against each decision once worked out on that service
-    /// ([`Corpus::stand`]).
-    rechtsmiddelen: Arc<crate::rechtsmiddel::Cache>,
     /// What the UI spec of the case's source says ([`crate::ui_spec`]), or
     /// for a case of this crate its own ([`eigen_ui_spec`]): how the form of
     /// the application fills and shows each field, and the views beside each
     /// decision of the case's cell. Empty without one.
     pub ui_spec: crate::ui_spec::UiSpec,
-    /// What the message spec of the case's source says, with its text layer
-    /// ([`crate::berichten`]): which message to the citizen follows from
-    /// which record. Empty without one.
+    /// What the templates of the case's source say, with the house style of
+    /// its authority ([`crate::berichten`]): which message to the citizen
+    /// follows from which record. Empty without them.
     pub berichten: crate::berichten::Berichtenspec,
 }
 
@@ -278,7 +275,6 @@ impl Corpus {
             andere_dirs,
             files,
             service: Arc::default(),
-            rechtsmiddelen: Arc::default(),
             ui_spec: crate::ui_spec::UiSpec::default(),
             berichten: crate::berichten::Berichtenspec::default(),
         };
@@ -484,20 +480,14 @@ impl Corpus {
 
     /// What the chronicle `grams` of a cell of the case says about the
     /// process ([`crate::stand::stand`]), on the service of this corpus and
-    /// with its submissions. The remedies against a decision are worked out
-    /// once per corpus and kept ([`crate::rechtsmiddel::Cache`]).
+    /// with its submissions.
     ///
     /// # Errors
     ///
     /// When the service does not build, or a record names no article in its
     /// basis.
     pub fn stand(&self, grams: &[Gram]) -> Result<crate::stand::Stand> {
-        crate::stand::stand_met(
-            self.service()?,
-            &self.afleiding.indieningen,
-            grams,
-            &self.rechtsmiddelen,
-        )
+        crate::stand::stand(self.service()?, &self.afleiding.indieningen, grams)
     }
 
     /// The law and article whose decision the application asks for.
@@ -871,7 +861,7 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         "bekend_eerst": corpus.ui_spec.bekend_eerst,
         "samen_aanpassen": corpus.ui_spec.samen_aanpassen,
         // Which message to the citizen follows from which record, with the
-        // text layer of the authority ([`crate::berichten`]).
+        // house style of the authority ([`crate::berichten`]).
         "berichten": corpus.berichten,
         // The tables a screen shows beside a submission, with their columns
         // and where a row comes from ([`crate::ui_spec::Tabel`]).
@@ -7603,6 +7593,17 @@ mod tests {
         assert!(beslist["nieuw_besluit"].is_null());
         let bewaard = cell.grams().iter().find(|g| g.id == verstrekt.id).unwrap();
         assert_eq!(bewaard.outputs["kaart_geldig_tot"], json!("2031-10-19"));
+        // The policy of the municipality sends the grant on paper. The law
+        // names an objection against the grant, with its last day, and
+        // nothing against the decision on that objection.
+        assert_eq!(verstrekt.outputs["wijze_van_toezending"], json!("papier"));
+        let op_bezwaar = beslist["beslissing"]["id"].as_str().unwrap();
+        let s = corpus.stand(cell.grams()).unwrap();
+        let middelen = &s.rechtsmiddelen[&verstrekt.id];
+        assert_eq!(middelen.len(), 1, "{middelen:?}");
+        assert_eq!(middelen[0].soort, "BEZWAAR");
+        assert!(middelen[0].termijneinde.is_some(), "{middelen:?}");
+        assert!(!s.rechtsmiddelen.contains_key(op_bezwaar));
 
         // Scenario 5: the advice of the GGD finds no criterion, and the card
         // is refused. On objection the GGD examines again and finds the
@@ -8032,25 +8033,21 @@ mod tests {
         assert_eq!(s.antwoorden[&app.id], besloten(&geweigerd.id));
         assert_eq!(s.antwoorden[&bezwaar.id], besloten(&op_bezwaar));
         assert!(s.open(cell.grams()).is_empty());
-        // What the law allows against each decision: an objection against
-        // the refusal (Awb 7:11 refuses one against a decision taken on an
-        // objection), an appeal against the decision on the objection (8:70
-        // requires one), each with the cell that decides on it.
-        let soorten = |id: &str| -> Vec<(String, String)> {
+        // What the law says on each decision is open against it: the hook
+        // that names the remedy at the announcement of the refusal names an
+        // objection, with the last day it gives; at the announcement of the
+        // decision on the objection it names none, since whether an appeal
+        // is open is not modelled.
+        let middelen = &s.rechtsmiddelen[&geweigerd.id];
+        assert_eq!(middelen.len(), 1, "{middelen:?}");
+        assert_eq!(middelen[0].soort, "BEZWAAR");
+        assert_eq!(middelen[0].cel, corpus.casus.cel);
+        assert!(middelen[0].termijneinde.is_some(), "{middelen:?}");
+        assert!(
+            !s.rechtsmiddelen.contains_key(&op_bezwaar),
+            "{:?}",
             s.rechtsmiddelen
-                .get(id)
-                .into_iter()
-                .flatten()
-                .map(|r| (r.soort.clone(), r.cel.clone()))
-                .collect()
-        };
-        assert_eq!(
-            soorten(&geweigerd.id),
-            [("BEZWAAR".to_string(), corpus.casus.cel.clone())]
         );
-        assert_eq!(soorten(&op_bezwaar).len(), 1);
-        assert_eq!(soorten(&op_bezwaar)[0].0, "BEROEP");
-        assert_ne!(soorten(&op_bezwaar)[0].1, corpus.casus.cel);
 
         let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
@@ -8082,8 +8079,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(s.antwoorden[&ingesteld.id], besloten(uitspraak));
-        // Against the court's ruling the case allows nothing: no submission
-        // of its regelwerken contests it.
+        // No hook names a remedy against the court's ruling.
         assert!(!s.rechtsmiddelen.contains_key(uitspraak));
         let ontvangst = toezenden(&corpus, &mut cell, uitspraak, day("2027-01-11")).unwrap();
 
