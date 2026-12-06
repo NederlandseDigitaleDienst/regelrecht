@@ -17,8 +17,8 @@
 //! elements that give one field different shapes, and a `format` on a field
 //! the applicant does not type as one text: one the system fills, one the
 //! form hides, a checkbox, or one the screen asks in parts. Whether the law
-//! asks the field as text the server that runs the case checks when it
-//! starts.
+//! asks the field as text, loading the source checks
+//! ([`crate::aanvraagregels::vormen_zonder_tekstveld`]).
 
 use std::collections::BTreeMap;
 

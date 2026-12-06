@@ -299,6 +299,20 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
             Ok(mut c) => {
                 c.ui_spec = spec.clone();
                 c.berichten = berichten.clone();
+                // A UI spec that asks what the law gives no ground for, such
+                // as a lookup of a fact no article of the executor requires,
+                // refuses the case; so does one that cannot be checked, since
+                // what it would show is then unchecked.
+                let gaten = match crate::kern::ui_spec_zonder_grond(&c) {
+                    Ok(gaten) => gaten,
+                    Err(e) => vec![format!("the UI spec could not be checked: {e}")],
+                };
+                if !gaten.is_empty() {
+                    stand
+                        .fouten
+                        .push(format!("case '{id}': {}", gaten.join("; ")));
+                    continue;
+                }
                 // A coupling between a hook and its host that cannot work
                 // as written still loads and plays; the source says so. A
                 // service that does not load is the case's own error, when
@@ -417,6 +431,16 @@ mod tests {
             .map(str::to_string)
             .collect();
         assert_eq!(in_het_register(), verwacht);
+    }
+
+    /// The bundled cases hold to what loading a source holds a case to: a
+    /// UI spec that asks nothing the law gives no ground for.
+    #[test]
+    fn a_bundled_case_asks_nothing_the_law_gives_no_ground_for() {
+        for c in van_schijf(&repo()).unwrap() {
+            let gaten = crate::kern::ui_spec_zonder_grond(&c).unwrap();
+            assert!(gaten.is_empty(), "case '{}': {gaten:?}", c.casus.id);
+        }
     }
 
     #[test]
@@ -725,24 +749,91 @@ mod tests {
         );
     }
 
+    /// A lookup reads the chronicle of every cell, but only a fact that an
+    /// article the executor decides under requires: that article is its
+    /// ground to need the data. A fact of the register, which only the
+    /// register's own articles require, is named.
+    #[test]
+    fn a_lookup_reads_only_a_fact_an_article_of_the_executor_requires() {
+        let mut bron = voorinvullen_bron();
+        let wet = "regulation/nl/uitvoeringsbeleid/voorbeeld_inschrijving/2026-01-01.yaml";
+        // Article 4, under the executor's authority, requires a fact of its own.
+        let tekst = bron.bestanden[wet].replace(
+            "    url: https://example.invalid/voorbeeld_inschrijving#4\n    machine_readable:\n",
+            "    url: https://example.invalid/voorbeeld_inschrijving#4\n    machine_readable:\n      \
+             requires:\n        - fact: brief_verzonden\n          description: De brief.\n          \
+             parameters: [kenmerk]\n",
+        );
+        assert_ne!(tekst, bron.bestanden[wet]);
+        bron.bestanden.insert(wet.into(), tekst);
+        let spec = "elements:
+  - {id: T1, table: {rows: {fact: 'voorbeeld_inschrijving#4#brief_verzonden'}, columns: [{name: k,
+      lookup: {fact: 'voorbeeld_inschrijving#4#brief_verzonden', match: {kenmerk: kenmerk}, value: kenmerk}}]}}
+  - {id: T2, table: {rows: {fact: 'voorbeeld_inschrijving#4#brief_verzonden'}, columns: [{name: n,
+      lookup: {fact: 'voorbeeld_register#1#vereniging_ingeschreven', match: {nummer: kenmerk}, value: naam}}]}}
+";
+        let alle = geladen_met(bron.clone(), spec);
+        let c = alle
+            .iter()
+            .find(|c| c.casus.id == "voorbeeld_inschrijving")
+            .unwrap();
+        let fout = crate::kern::opzoekingen_zonder_veld(c, c.casus.speeldatum).unwrap();
+        assert_eq!(fout.len(), 1, "{fout:?}");
+        assert!(
+            fout[0].contains("'T2'")
+                && fout[0].contains("voorbeeld_register#1#vereniging_ingeschreven")
+                && fout[0].contains("no ground to read it"),
+            "{fout:?}"
+        );
+
+        // Loading the source refuses the case on it, and names why.
+        bron.bestanden.insert(UI_SPEC.into(), spec.into());
+        let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+        assert!(
+            !alle.iter().any(|c| c.casus.id == "voorbeeld_inschrijving"),
+            "the case loaded"
+        );
+        let fouten = standen[0].fouten.join("\n");
+        assert!(
+            fouten.contains("case 'voorbeeld_inschrijving'")
+                && fouten.contains("'T2'")
+                && !fouten.contains("'T1'")
+                && fouten.contains("no ground to read it"),
+            "{fouten}"
+        );
+    }
+
+    /// The cases of `bron` loaded without its UI spec, each then given the
+    /// UI spec `spec` as it reads: what a check finds in a UI spec that
+    /// loading the source would refuse the case on.
+    fn geladen_met(mut bron: Bron, spec: &str) -> Vec<Corpus> {
+        bron.bestanden.remove(UI_SPEC);
+        let (mut alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+        assert!(
+            standen[0].fout.is_none() && standen[0].fouten.is_empty(),
+            "{:?}",
+            standen[0]
+        );
+        let spec = ui_spec::lees(spec).unwrap();
+        for c in &mut alle {
+            c.ui_spec = spec.clone();
+        }
+        alle
+    }
+
     /// A table that makes a row per item (`each`) names a list of its fact;
     /// any other field, or a fact its article does not require, is named.
     #[test]
     fn a_table_with_each_names_a_list_of_its_fact() {
-        let mut bron = voorinvullen_bron();
-        bron.bestanden.insert(
-            "ui_spec.yaml".into(),
-            "elements:
+        let bron = voorinvullen_bron();
+        let spec = "elements:
   - {id: T1, table: {rows: {fact: 'voorbeeld_register#2#bestuur_vastgesteld', each: bestuur}}}
   - {id: T2, table: {rows: {fact: 'voorbeeld_register#2#bestuur_vastgesteld', each: nummer}}}
   - {id: T3, table: {rows: {fact: 'voorbeeld_register#2#bestuur_vastgesteld', each: onbekend}}}
   - {id: T4, table: {rows: {fact: 'voorbeeld_register#2#geen_feit', each: bestuur}}}
   - {id: T5, table: {rows: {fact: 'voorbeeld_register#2#bestuur_vastgesteld'}}}
-"
-            .into(),
-        );
-        let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
-        assert!(standen[0].fout.is_none(), "{:?}", standen[0]);
+";
+        let alle = geladen_met(bron, spec);
         let c = alle
             .iter()
             .find(|c| c.casus.id == "voorbeeld_inschrijving")
@@ -2165,9 +2256,8 @@ articles:
     #[test]
     fn a_finding_asked_on_a_condition_the_law_gives_no_ground_for_is_named() {
         let zonder_grond = |veld: &str, kanaal: &str| {
-            let bron = papier_bron(&vraag_op_papier(veld, kanaal));
-            let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
-            assert!(standen[0].fout.is_none(), "{:?}", standen[0]);
+            let spec = vraag_op_papier(veld, kanaal);
+            let alle = geladen_met(papier_bron(&spec), &spec);
             let c = alle
                 .iter()
                 .find(|c| c.casus.id == "voorbeeld_subsidie")

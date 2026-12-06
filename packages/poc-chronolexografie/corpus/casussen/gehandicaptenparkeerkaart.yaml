@@ -8,10 +8,12 @@
 cel: gemeente_wilgendaal
 artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
 # Het corpus van deze casus: alleen deze regelwerken gelden. Hieronder de
-# gedeelde, elk een map onder het corpus van de poc of, voor de wetten van
-# het Rijk, onder het regelrecht-corpus; de eigen regelwerken
-# van de casus, in casussen/gehandicaptenparkeerkaart/regulation/nl, gelden zonder dat ze hier
-# staan. De reducties van de cellen komen mee voor zover de regelwerken van de
+# gedeelde, elk een map onder het corpus van de poc of, voor de wetten en
+# regelingen van het Rijk, onder het regelrecht-corpus (UIT_REGELRECHT in
+# src/bundel.rs); de eigen regelwerken van de casus, in
+# casussen/gehandicaptenparkeerkaart/regulation/nl, gelden zonder dat ze
+# hier staan.
+# De reducties van de cellen komen mee voor zover de regelwerken van de
 # casus hun antwoorden lezen.
 corpus:
   - regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw

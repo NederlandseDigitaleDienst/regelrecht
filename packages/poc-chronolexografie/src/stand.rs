@@ -355,6 +355,10 @@ fn revokes<'g>(
 /// place of the annulled decision (Awb 8:72, third paragraph, under b). The
 /// name of the output or field, and the value with the day `door` was
 /// recorded on.
+///
+/// That the first such output or field is the decision put in the place is
+/// knowledge of the procedure held here, not in the regelwerk; issue #2143
+/// moves it to `effects.revokes`.
 fn in_plaats_van(
     service: &LawExecutionService,
     door: &Gram,
@@ -506,6 +510,10 @@ pub fn stand_met(
 /// withdrawal, is itself the answer: nothing waits. Only decisions refer to
 /// a submission (`kern::verwezen` refuses a fact that does), so the last
 /// decision here is the last record the cell finds on it.
+///
+/// That a revoking fact reopens the submission and a revoking decision does
+/// not is knowledge of the procedure held here, not in the regelwerk; issue
+/// #2143 moves it to `effects.revokes`.
 fn na_herroeping(
     service: &LawExecutionService,
     besluit: &Gram,

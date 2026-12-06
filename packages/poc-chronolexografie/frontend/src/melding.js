@@ -74,7 +74,7 @@ const vertalingen = [
  * weigering }`).
  */
 export function vertaling(fout) {
-  // Wat een formulier kan veroorzaken, gestructureerd en gedeeld met RegelHet.
+  // Wat een formulier kan veroorzaken, gestructureerd en gedeeld via @regelrecht/frontend-shared.
   const weigering = weigeringUit(fout);
   if (weigering) {
     const artikel = (ref) => {

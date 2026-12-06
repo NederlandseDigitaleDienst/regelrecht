@@ -9,11 +9,10 @@
 // Each test file uses its own part of these.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::path::{Path, PathBuf};
-
 use chrono::NaiveDate;
 use regelrecht_poc_chronolexografie::spel::{Antwoord, Spel};
 use serde_json::{Map, Value, json};
+use std::path::{Path, PathBuf};
 
 /// `bevindingen` for a decision on an objection, with what the authority
 /// judges on admissibility (Awb 7:11) where `bevindingen` says nothing: the
@@ -425,7 +424,7 @@ impl Awb for Spel {
 }
 
 /// The root of the repository, under which the bundle of this crate reads
-/// its corpus and the laws of the regelrecht corpus
+/// its corpus and the Awb of the regelrecht corpus
 /// (`regelrecht_poc_chronolexografie::bundel::van_schijf`).
 pub fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

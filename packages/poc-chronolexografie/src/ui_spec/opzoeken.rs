@@ -21,8 +21,8 @@
 //! those or an empty `each`, a fact that is no `<regelwerk>#<article>#<fact>`,
 //! an unknown key; and on a column, a lookup in a table whose rows are no
 //! records of a fact, or on a column of an item (`columns` of a column).
-//! Whether the fact exists and holds those fields the law says; the server
-//! that runs the case checks it when it starts.
+//! Whether the fact exists and holds those fields the law says; loading the
+//! source checks it ([`crate::kern::opzoekingen_zonder_veld`]).
 
 use std::collections::BTreeMap;
 
