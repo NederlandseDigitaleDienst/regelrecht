@@ -3,10 +3,11 @@
 //! page.
 //!
 //! That corpus has the layout of a source: the cases (`casussen/`), each
-//! with its case regelwerken, the fictional policy of a fictional
+//! with its own regelwerken, the fictional policy of a fictional
 //! municipality or school (`casussen/<id>/regulation/nl/`), the cells
-//! (`cells/`, with their reductions), and in `regulation/nl/` only what is
-//! neither case regelgeving nor in the regelrecht corpus. The laws and regulations of the State that the
+//! (`cells/`, with their reductions), and in `regulation/nl/` what belongs
+//! to no single case and is not in the regelrecht corpus: the Wet digitale
+//! overheid and the policy both parking cases share. The laws and regulations of the State that the
 //! regelrecht corpus holds are not among them: the cases run those of the
 //! regelrecht corpus ([`UIT_REGELRECHT`]),
 //! such as the one complete Awb, a second root after this crate's corpus

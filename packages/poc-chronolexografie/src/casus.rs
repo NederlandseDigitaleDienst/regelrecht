@@ -49,8 +49,8 @@ pub struct Casus {
     /// own: each a directory under the root (`regulation/nl/...`, or
     /// `cells/reductions/<id>` for a reduction of no cell). Its own
     /// regelwerken, under `casussen/<id>/regulation/nl`, count without being
-    /// named here, and those of another case never do. The reductions of the
-    /// case's cells come with those cells. A regelwerk outside all of these
+    /// named here, and those of another case never do. A reduction of a
+    /// case's cell comes along when a regelwerk of the case reads its answer. A regelwerk outside all of these
     /// neither runs nor acts on the case, even with a hook on every
     /// decision.
     pub corpus: Vec<String>,
@@ -1299,7 +1299,8 @@ pub struct Ambtshalve {
 /// other cells of its sphere, whose reductions read regelwerken of their
 /// own.
 ///
-/// The regelwerken are those the article's law reaches. A regelwerk reaches
+/// The regelwerken are those the article's law reaches, and those the case
+/// file names a fact or output of ([`Casus::noemt`]). A regelwerk reaches
 /// another when it reads from it (`source.regulation`, `source.article`,
 /// `source.decisions`, `source.projections`); it reaches a reduction when
 /// it reads an answer that a cell's catalogue gives from it

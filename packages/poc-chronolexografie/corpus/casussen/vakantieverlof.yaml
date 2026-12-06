@@ -11,7 +11,8 @@ artikel: leerplichtwet_1969#13a
 # gedeelde, elk een map onder het corpus van de poc of, voor de wetten van
 # het Rijk, onder het regelrecht-corpus; de eigen regelwerken
 # van de casus, in casussen/vakantieverlof/regulation/nl, gelden zonder dat ze hier
-# staan. De reducties van de cellen van de casus komen met die cellen mee.
+# staan. De reducties van de cellen komen mee voor zover de regelwerken van de
+# casus hun antwoorden lezen.
 corpus:
   - regulation/nl/wet/algemene_wet_bestuursrecht
   - regulation/nl/wet/leerplichtwet_1969
