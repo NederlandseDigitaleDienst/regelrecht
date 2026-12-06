@@ -131,7 +131,34 @@ bij_aanvraag:
       datum: datum_onderzoek
 ```
 
-`na_toekenning` names what follows a grant: the aggregate of a reduction of the case's cell that holds one row per decision, the property of its state that names the record that granted, and the acts. Per act an output of the cell's policy (`kan`) reads that state and says whether the act can be recorded now. The order of the list is only the order on screen: the card can be handed out because its receipt is recorded, not because handing out comes third. Each act refers to the record that granted, and the PoC refuses one the state does not allow. An act with `door_het_systeem` is the system's: after every step the PoC records each such act the state allows, for the grants the step changed (`src/vervolg.rs`). The parking card is ordered from the printer that way, in the step that grants it. The receipt and the handing out are recorded by hand, and the form offers neither request nor order to record by hand (`src/verzoek.rs`).
+`na_toekenning` names what follows a grant. `aggregaat` is a reduction of the case's cell that holds one row per decision, and `toekenning` is the property of its state that names the record that granted. Per act, `gedaan` is the property that holds its day once it is recorded, and `kan` is an output of the cell's policy that reads the state and says whether the act can be recorded now. `stand` is the line the applicant sees while the grant has reached that point. An act a person records has a `knop`, the label of its button:
+
+```yaml
+na_toekenning:
+  aggregaat: reductie_geldige_gehandicaptenparkeerkaart#kaart
+  toekenning: toekenningsbesluit
+  stand: Uw kaart is toegekend. De gemeente bestelt haar bij de drukker.
+  handelingen:
+    - feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#7#kaart_besteld_bij_drukker
+      gedaan: datum_bestelling
+      kan: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#10#kaart_bestellen_kan
+      door_het_systeem:
+        artikel: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#7
+        parameters: {datum_bestelling: date, toekenningsbesluit: submission}
+      stand: Uw kaart wordt gedrukt.
+    - feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#gedrukte_kaart_ontvangen
+      gedaan: datum_ontvangst
+      kan: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#10#ontvangst_vastleggen_kan
+      knop: Ontvangst van de gedrukte kaart vastleggen
+      stand: Uw kaart ligt klaar.
+    - feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
+      gedaan: datum_uitreiking
+      kan: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#10#uitreiken_kan
+      knop: Kaart uitreiken
+      stand: Uw kaart is op {datum} aan u uitgereikt.
+```
+
+The order of the list is only the order on screen: the card can be handed out because its receipt is recorded, not because handing out comes last. Each act refers to the record that granted, and the PoC refuses one the state does not allow. An act with `door_het_systeem` is the system's: after every step the PoC records each such act the state allows, for the grants the step changed (`src/vervolg.rs`). The parking card is ordered from the printer that way, in the step that grants it. The receipt and the handing out are recorded by hand, and the form offers neither request nor order to record by hand (`src/verzoek.rs`).
 
 What a cell answers is often no output of a decision. A payment or a balance is the answer of a reduction. A step can therefore list under `antwoorden` what a cell of the case should answer once the step is done, on the step's play date. Each entry names an output as `<regelwerk>#<article>#<output>` under `bron`, the parameters under `invoer`, and the value under `verwacht`. Without `cel` the case's own cell answers. The cell computes the answer as it prefills a form (`Cell::consult`), so `bron` is an article of a law or of the cell's own policy that binds the reduction's answer, never the reduction itself ([RFC-056](/rfcs/rfc-056)):
 

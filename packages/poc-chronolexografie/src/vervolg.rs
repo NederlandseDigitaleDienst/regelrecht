@@ -99,7 +99,10 @@ pub struct Stand {
 /// One act of a [`Stand`].
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Stap {
+    /// The act, `<regelwerk>#<article>#<fact>`.
     pub feit: String,
+    /// The day it was done, from the state of the aggregate; `None` while it
+    /// is not.
     pub gedaan: Option<NaiveDate>,
 }
 
@@ -315,6 +318,7 @@ pub(crate) fn controleer(corpus: &Corpus) -> Result<()> {
             )));
         }
     }
+    let eigen = corpus_eigen_authority(corpus)?;
     for h in &na.handelingen {
         shape::fact_fields(service, &h.feit, on, None)
             .map_err(|e| fout(format!("{}: {e}", h.feit)))?;
@@ -334,7 +338,6 @@ pub(crate) fn controleer(corpus: &Corpus) -> Result<()> {
                         h.feit
                     )));
                 }
-                let eigen = corpus_eigen_authority(corpus)?;
                 let feit = crate::verzoek::feit_van(service, o, &eigen, on)
                     .map_err(|e| fout(e.to_string()))?;
                 if feit.as_deref() != Some(h.feit.as_str()) {
@@ -470,17 +473,6 @@ fn automatisch_in(
             .into_iter()
             .filter(|s| veranderd.contains(&s.toekenning))
         {
-            // One act per grant per round: it changes the state, and the
-            // next round reads what the state then allows.
-            let Some((volgende, opvolging)) = stand.kan.iter().find_map(|feit| {
-                na.handelingen
-                    .iter()
-                    .find(|h| &h.feit == feit)
-                    .and_then(|h| h.door_het_systeem.as_ref())
-                    .map(|o| (feit, o))
-            }) else {
-                continue;
-            };
             let Some(aanleiding) = cellen
                 .eigen
                 .grams()
@@ -490,17 +482,31 @@ fn automatisch_in(
             else {
                 continue;
             };
-            toets(corpus, cellen, volgende, Some(&stand.toekenning), on)?;
-            let gedaan_feit = crate::verzoek::opvolgen(
-                service,
-                cellen,
-                opvolging,
-                &aanleiding,
-                Some(&stand.toekenning),
-                on,
-            )?;
-            if gedaan_feit.is_some() {
-                gedaan += 1;
+            // The system's acts the state allows, in the order of the case.
+            // One act per grant per round: it changes the state, and the
+            // next round reads what the state then allows. An act whose
+            // article says the system does not take it now leaves the turn
+            // to the next.
+            let kandidaten: Vec<(&str, &Opvolging)> = na
+                .handelingen
+                .iter()
+                .filter(|h| stand.kan.contains(&h.feit))
+                .filter_map(|h| Some((h.feit.as_str(), h.door_het_systeem.as_ref()?)))
+                .collect();
+            for (volgende, opvolging) in kandidaten {
+                toets(corpus, cellen, volgende, Some(&stand.toekenning), on)?;
+                let gedaan_feit = crate::verzoek::opvolgen(
+                    service,
+                    cellen,
+                    opvolging,
+                    &aanleiding,
+                    Some(&stand.toekenning),
+                    on,
+                )?;
+                if gedaan_feit.is_some() {
+                    gedaan += 1;
+                    break;
+                }
             }
         }
         Ok(gedaan)

@@ -365,20 +365,22 @@ pub(crate) fn verzonden(
 ///
 /// # Errors
 ///
-/// When the corpus does not load.
+/// When the corpus does not load, or when an article of `bij_aanvraag` in
+/// force on the day of a record does not have the shape it needs.
 pub fn verzoeken(corpus: &Corpus, cellen: &Cellen) -> Result<Vec<Verzoek>> {
     let service = corpus.service()?;
     let eigen = &cellen.eigen;
     let mut uit = Vec::new();
     for opvolging in &corpus.casus.bij_aanvraag {
-        for verzoek in eigen.grams().iter().filter(|g| {
-            g.basis == opvolging.artikel
-                && vorm(service, opvolging, eigen.authority(), g.recorded_on)
-                    .ok()
-                    .flatten()
-                    .is_some_and(|(_, feit)| is_feit(g, &feit))
-        }) {
-            uit.push(volg(service, opvolging, cellen, verzoek)?);
+        for verzoek in eigen
+            .grams()
+            .iter()
+            .filter(|g| g.basis == opvolging.artikel)
+        {
+            let feit = vorm(service, opvolging, eigen.authority(), verzoek.recorded_on)?;
+            if feit.is_some_and(|(_, feit)| is_feit(verzoek, &feit)) {
+                uit.push(volg(service, opvolging, cellen, verzoek)?);
+            }
         }
     }
     Ok(uit)
@@ -500,7 +502,8 @@ fn hoort_bij(opvolging: &Opvolging, a: &Verzoekantwoord, verzoek: &Gram, antwoor
 /// Refused when `verzoek_id` is no receipt of an open request in the
 /// chronicle of `cel`, when `feit` is not the fact that answers it, when
 /// `velden` gives a shared field another value than
-/// the request, when the answer's day lies before the day of the request,
+/// the request, when the answer's day is missing or lies before the day of
+/// the request,
 /// and whatever the cells refuse to record.
 pub fn beantwoorden(
     corpus: &Corpus,
@@ -564,7 +567,8 @@ pub fn beantwoorden(
     let gram = leg_vast(service, &mut proef, cel, &a.feit, &alle, None, on)?;
     if !hoort_bij(opvolging, a, &verzoek.verzoek, &gram) {
         return Err(Error::Refused(format!(
-            "the answer is of a day before the request of {}; '{}' is on or after it",
+            "the answer does not belong to the request of {}: its day ('{}') is missing or \
+             lies before the request",
             verzoek.verzoek.recorded_on, a.datum
         )));
     }

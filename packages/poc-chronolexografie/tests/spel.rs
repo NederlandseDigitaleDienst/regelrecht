@@ -613,7 +613,7 @@ fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
         "{spoor}"
     );
     assert!(
-        spoor.contains(&format!("{beslissing}: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#4, beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#6: kaart_geldig_tot: null -> ")),
+        spoor.contains(&format!("{beslissing}: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#4, beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#6: datum_bestelling: null -> null, datum_ontvangst: null -> null, datum_uitreiking: null -> null, kaart_geldig_tot: null -> ")),
         "{spoor}"
     );
 }
@@ -1599,7 +1599,7 @@ fn a_prefill_from_a_source_that_is_no_output_of_its_article_leaves_its_field_emp
 }
 
 #[test]
-fn parkeerkaart_an_act_after_a_grant_is_refused_without_a_grant() {
+fn parkeerkaart_the_order_of_a_card_is_not_recorded_by_hand() {
     // The case names the acts after a grant (na_toekenning): the order is
     // the system's, so nobody records it by hand.
     let mut spel = spel_met("gehandicaptenparkeerkaart");
@@ -1612,6 +1612,64 @@ fn parkeerkaart_an_act_after_a_grant_is_refused_without_a_grant() {
         )
         .unwrap_err();
     assert!(fout.to_string().contains("records no fact"), "{fout}");
+}
+
+#[test]
+fn parkeerkaart_an_act_after_a_grant_refers_to_a_record_that_grants() {
+    // An act a person records after a grant refers to the record that
+    // granted: without a reference, or with one to a refusal, it is refused.
+    let mut spel = spel_met("gehandicaptenparkeerkaart");
+    let casus = spel.casus().unwrap();
+    let aanvraag = spel
+        .indienen(
+            "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49",
+            None,
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-13"),
+        )
+        .unwrap();
+    advies(&mut spel, "999990020", "2026-10-16", false);
+    let geweigerd = spel
+        .beslissen(
+            aanvraag["id"].as_str().unwrap(),
+            None,
+            &map(common::voorbeeld(&casus, "bevindingen")),
+            dag("2026-10-20"),
+        )
+        .unwrap();
+    let uitkomst = casus["uitkomst"].as_str().unwrap();
+    assert_eq!(geweigerd["besluit"]["outputs"][uitkomst], json!(false));
+    let ontvangst = "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#gedrukte_kaart_ontvangen";
+    let velden = map(&json!({
+        "datum_ontvangst": "2026-10-28",
+        "ontvangst_vastgesteld_door": "postkamer",
+    }));
+    let zonder = spel
+        .vastleggen_verwijzend(
+            "gemeente_wilgendaal",
+            ontvangst,
+            &velden,
+            None,
+            dag("2026-10-28"),
+        )
+        .unwrap_err();
+    assert!(
+        zonder
+            .to_string()
+            .contains("refers to the record that granted"),
+        "{zonder}"
+    );
+    let weigering = geweigerd["besluit"]["id"].as_str().unwrap();
+    let fout = spel
+        .vastleggen_verwijzend(
+            "gemeente_wilgendaal",
+            ontvangst,
+            &velden,
+            Some(weigering),
+            dag("2026-10-28"),
+        )
+        .unwrap_err();
+    assert!(fout.to_string().contains("grants nothing"), "{fout}");
 }
 
 #[test]

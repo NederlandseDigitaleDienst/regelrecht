@@ -125,8 +125,11 @@ pub struct Casus {
 pub struct Opvolging {
     /// The article, `<regelwerk>#<article>`.
     pub artikel: String,
+    /// Per parameter of the article, what of the application fills it.
     #[serde(default)]
     pub parameters: BTreeMap<String, Aanvraaggegeven>,
+    /// The fact by which the other party answers what the article records;
+    /// absent when no answer comes, such as for an act after a grant.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub antwoord: Option<Verzoekantwoord>,
 }
@@ -153,8 +156,11 @@ pub enum Aanvraaggegeven {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Verzoekantwoord {
+    /// The fact of the answer, `<regelwerk>#<article>#<fact>`.
     pub feit: String,
+    /// The field of the answer that holds its day.
     pub datum: String,
+    /// The answer as a step still to take, for the other party's tasks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taak: Option<String>,
 }

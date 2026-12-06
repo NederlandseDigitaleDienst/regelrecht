@@ -5258,6 +5258,67 @@ mod tests {
         );
     }
 
+    /// Article 6 of the policy on issued cards: the acts after a grant
+    /// belong to the decision that granted. A decision on objection without
+    /// a new decision keeps them; one that puts a new decision in place of
+    /// the revoked one starts them anew, so the college orders the card of
+    /// that decision too (article 7, second paragraph).
+    #[test]
+    fn a_new_decision_on_objection_starts_the_acts_after_a_grant_anew() {
+        use regelrecht_engine::Value as V;
+        let corpus = casus("gehandicaptenparkeerkaart");
+        let service = corpus.service().unwrap();
+        let law = "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal";
+        let params = |nieuw: V| {
+            BTreeMap::from([
+                ("al_toekenningsbesluit".to_string(), V::String("b1".into())),
+                (
+                    "al_datum_bestelling".to_string(),
+                    V::String("2026-10-20".into()),
+                ),
+                ("al_per_post_verzonden".to_string(), V::Bool(true)),
+                ("nieuw_besluit".to_string(), nieuw),
+                ("beslissing_op_bezwaar".to_string(), V::String("b2".into())),
+            ])
+        };
+        let outputs = [
+            "toekenningsbesluit_na_bezwaar",
+            "datum_bestelling_na_bezwaar",
+            "per_post_verzonden_na_bezwaar",
+        ];
+        let blijft = service
+            .evaluate_law(law, &outputs, params(V::Null), "2026-11-20")
+            .unwrap()
+            .outputs;
+        assert_eq!(
+            blijft["toekenningsbesluit_na_bezwaar"],
+            V::String("b1".into())
+        );
+        assert_eq!(
+            blijft["datum_bestelling_na_bezwaar"],
+            V::String("2026-10-20".into())
+        );
+        assert_eq!(blijft["per_post_verzonden_na_bezwaar"], V::Bool(true));
+        let nieuw: V = serde_json::from_value(json!({
+            "basis": "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49",
+            "taken_on": "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49",
+            "fields": {},
+            "findings": {},
+            "outputs": { "gehandicaptenparkeerkaart_verstrekt": true },
+        }))
+        .unwrap();
+        let opnieuw = service
+            .evaluate_law(law, &outputs, params(nieuw), "2026-11-20")
+            .unwrap()
+            .outputs;
+        assert_eq!(
+            opnieuw["toekenningsbesluit_na_bezwaar"],
+            V::String("b2".into())
+        );
+        assert_eq!(opnieuw["datum_bestelling_na_bezwaar"], V::Null);
+        assert_eq!(opnieuw["per_post_verzonden_na_bezwaar"], V::Null);
+    }
+
     /// The court's cell among the other cells of the case.
     fn rechtbank(cell: &Cellen) -> &Cell {
         cell.op("rechtbank_wilgendaal").unwrap().0

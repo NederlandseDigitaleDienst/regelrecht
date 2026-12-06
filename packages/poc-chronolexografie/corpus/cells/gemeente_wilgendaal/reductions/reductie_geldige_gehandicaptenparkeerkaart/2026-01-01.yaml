@@ -1,12 +1,12 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.19/schema/v0.8.19/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.20/schema/v0.8.20/schema.json
 $id: reductie_geldige_gehandicaptenparkeerkaart
 regulatory_layer: REDUCTIE
 publication_date: '2025-12-01'
 valid_from: '2026-01-01'
 # Geen regelgeving: een reductie van het college van de (fictieve) gemeente
 # Wilgendaal over zijn eigen kroniek (RFC-022 §4.1, RFC-048), met drie
-# artikelen (schema v0.8.19). Artikel kaart is een aggregaat per besluit op
+# artikelen (schema v0.8.20). Artikel kaart is een aggregaat per besluit op
 # een aanvraag om een gehandicaptenparkeerkaart (artikel 49 van het BABW):
 # het besluit en wat ernaar verwijst, zoals een bezwaar en de beslissing
 # erop. Welke records meetellen, volgt uit de effecten die de Awb ze geeft:
@@ -73,6 +73,7 @@ articles:
             type: date
           - name: per_post_verzonden
             type: boolean
+            nullable: true
         steps:
           # Het besluit op de aanvraag.
           - record: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESCHIKKING
@@ -97,7 +98,13 @@ articles:
           # besluit in de plaats van het herroepen besluit (Awb 7:11, tweede
           # lid), dan houdt zij dat nieuwe besluit zelf (nieuw_besluit): één
           # handeling is één record. Vernietigt de bestuursrechter de
-          # beslissing, dan valt het nieuwe besluit met haar weg.
+          # beslissing, dan valt het nieuwe besluit met haar weg. Verstrekt
+          # na de beslissing een ander besluit de kaart, dan begint het
+          # bestellen, ontvangen en uitreiken voor dat besluit opnieuw:
+          # het college bestelt een kaart één keer per besluit dat haar
+          # verstrekte (artikel 7, tweede lid, van het beleid over
+          # verstrekte kaarten). Wat er van de handelingen blijft staan, zegt
+          # artikel 6 van dat beleid.
           - record: algemene_wet_bestuursrecht#7:11#BESCHIKKING
             input:
               - name: verstrekt_na_bezwaar
@@ -125,6 +132,47 @@ articles:
                     al_toekenningsbesluit: $state.toekenningsbesluit
                     nieuw_besluit: $record.nieuw_besluit
                     beslissing_op_bezwaar: $record.id
+              - name: datum_bestelling_na_bezwaar
+                type: date
+                nullable: true
+                source:
+                  regulation: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
+                  output: datum_bestelling_na_bezwaar
+                  parameters: &handelingen
+                    al_datum_bestelling: $state.datum_bestelling
+                    al_datum_ontvangst: $state.datum_ontvangst
+                    al_ontvangst_vastgesteld_door: $state.ontvangst_vastgesteld_door
+                    al_datum_uitreiking: $state.datum_uitreiking
+                    al_per_post_verzonden: $state.per_post_verzonden
+                    nieuw_besluit: $record.nieuw_besluit
+              - name: datum_ontvangst_na_bezwaar
+                type: date
+                nullable: true
+                source:
+                  regulation: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
+                  output: datum_ontvangst_na_bezwaar
+                  parameters: *handelingen
+              - name: ontvangst_vastgesteld_door_na_bezwaar
+                type: string
+                nullable: true
+                source:
+                  regulation: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
+                  output: ontvangst_vastgesteld_door_na_bezwaar
+                  parameters: *handelingen
+              - name: datum_uitreiking_na_bezwaar
+                type: date
+                nullable: true
+                source:
+                  regulation: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
+                  output: datum_uitreiking_na_bezwaar
+                  parameters: *handelingen
+              - name: per_post_verzonden_na_bezwaar
+                type: boolean
+                nullable: true
+                source:
+                  regulation: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
+                  output: per_post_verzonden_na_bezwaar
+                  parameters: *handelingen
             actions:
               - output: verstrekt
                 value: $verstrekt_na_bezwaar
@@ -132,6 +180,16 @@ articles:
                 value: $kaart_geldig_tot_na_bezwaar
               - output: toekenningsbesluit
                 value: $toekenningsbesluit_na_bezwaar
+              - output: datum_bestelling
+                value: $datum_bestelling_na_bezwaar
+              - output: datum_ontvangst
+                value: $datum_ontvangst_na_bezwaar
+              - output: ontvangst_vastgesteld_door
+                value: $ontvangst_vastgesteld_door_na_bezwaar
+              - output: datum_uitreiking
+                value: $datum_uitreiking_na_bezwaar
+              - output: per_post_verzonden
+                value: $per_post_verzonden_na_bezwaar
           # De ontvangst van een uitspraak (Awb 8:79) over dit besluit:
           # voorzag de bestuursrechter zelf in de zaak en verstrekte hij een
           # kaart (Awb 8:72, derde lid, onder b), dan heeft de aanvrager een
