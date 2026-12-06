@@ -1,0 +1,23 @@
+# Vreemdelingenwet 2000, articles 14 and 69
+
+Article 14: the minister decides on an application for a residence permit.
+Article 69: in deviation from article 6:7 of the Algemene wet bestuursrecht,
+the period for an objection or an appeal is four weeks.
+
+```catala
+declaration scope Verblijfsvergunning:
+  output minister_is_bevoegd content boolean
+  bezwaar scope Bezwaartermijn
+  output termijn_weken content integer
+
+scope Verblijfsvergunning:
+  definition minister_is_bevoegd equals true
+  definition bezwaar.wet equals Vreemdelingenwet2000
+  definition termijn_weken equals bezwaar.termijn_weken
+
+scope Bezwaartermijn:
+  exception artikel_6_7
+  definition termijn_weken
+  under condition wet = Vreemdelingenwet2000
+  consequence equals 4
+```

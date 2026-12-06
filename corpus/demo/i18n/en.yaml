@@ -226,11 +226,17 @@ slides.14.bullets.2: >-
   The municipality, the food authority and the enterprise agency in one
   overview, without having to ask each other anything.
 
-slides.18.overline: RegelRecht demo
-slides.18.title: From law to digital effect
-slides.18.lines.0: A complete story, **not a finished product**
-slides.18.lines.1: We make policy **by doing**
-slides.18.link.label: regelrecht.rijks.app
+slides.18.overline: Detour
+slides.18.title: The same decision, four languages
+slides.18.lines.0: One decision from four regulations, in our rulework, **Catala**, **OpenFisca** and **LegalRuleML**
+slides.18.lines.1: Three of them compute right here in the browser, on the same income
+slides.18.link.label: docs.regelrecht.rijks.app/concepts/other-languages
+
+slides.19.overline: RegelRecht demo
+slides.19.title: From law to digital effect
+slides.19.lines.0: A complete story, **not a finished product**
+slides.19.lines.1: We make policy **by doing**
+slides.19.link.label: regelrecht.rijks.app
 slides.7.overline: Coherence
 slides.7.title: Laws hang together
 slides.7.lead: Whether Claudia pays precario depends on her terrace permit, which depends on her operating licence.

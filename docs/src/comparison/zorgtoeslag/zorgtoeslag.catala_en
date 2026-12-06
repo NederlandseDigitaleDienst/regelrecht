@@ -1,0 +1,46 @@
+# Wet op de zorgtoeslag, article 2, for a single person
+
+Article 2(1): an insured person whose normpremie is lower than the
+standaardpremie is entitled to the difference. Article 2(2) and (3): the
+normpremie is 1.896% of the drempelinkomen, plus 13.7% of the income above it.
+
+```catala
+declaration scope Zorgtoeslag:
+  input toetsingsinkomen content money
+  input standaardpremie content money
+  internal drempelinkomen content money
+  output normpremie content money
+  output hoogte_zorgtoeslag content money
+
+scope Zorgtoeslag:
+  # Article 1(f). The value the practice reproduces, 205 euro below what
+  # the letter gives (regelrecht issue #1429).
+  definition drempelinkomen equals $28,200.96
+
+  # Article 2(2) and (3).
+  definition normpremie equals
+    drempelinkomen * 1.896% +
+    (if toetsingsinkomen > drempelinkomen
+     then (toetsingsinkomen - drempelinkomen) * 13.7%
+     else $0)
+
+  # Article 2(1).
+  definition hoogte_zorgtoeslag equals
+    if standaardpremie > normpremie
+    then standaardpremie - normpremie
+    else $0
+```
+
+## One case
+
+```catala
+declaration scope Case:
+  output hoogte_zorgtoeslag content money
+
+scope Case:
+  definition hoogte_zorgtoeslag equals
+    (output of Zorgtoeslag with {
+      -- toetsingsinkomen: $32,000
+      -- standaardpremie: $2,112
+    }).hoogte_zorgtoeslag
+```

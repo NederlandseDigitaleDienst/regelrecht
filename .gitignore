@@ -34,6 +34,7 @@ packages/admin/static/
 # `just wasm-build` and `just landing-laws`, out of the build and the corpus.
 # Both are generated, so neither belongs in git.
 docs/public/wasm/
+docs/public/comparison/pyodide/
 docs/public/laws/
 docs/src/lib/gherkin/
 

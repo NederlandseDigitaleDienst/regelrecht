@@ -1,0 +1,30 @@
+<!-- Vreemdelingenwet 2000, articles 14 and 69. Our attempt, not validated against the OASIS schema. -->
+<lrml:Statements key="vreemdelingenwet-2000">
+
+  <!-- Article 14: a decision on a residence permit is a beschikking. -->
+  <lrml:ConstitutiveStatement key="vw-14">
+    <ruleml:Rule closure="universal">
+      <ruleml:if><ruleml:Atom><ruleml:Rel iri="#besluit_verblijfsvergunning"/><ruleml:Var>b</ruleml:Var></ruleml:Atom></ruleml:if>
+      <ruleml:then><ruleml:Atom><ruleml:Rel iri="#beschikking"/><ruleml:Var>b</ruleml:Var></ruleml:Atom></ruleml:then>
+    </ruleml:Rule>
+  </lrml:ConstitutiveStatement>
+
+  <!-- Article 69: for such a decision the period is four weeks. -->
+  <lrml:ConstitutiveStatement key="vw-69">
+    <ruleml:Rule closure="universal">
+      <ruleml:if><ruleml:Atom><ruleml:Rel iri="#besluit_verblijfsvergunning"/><ruleml:Var>b</ruleml:Var></ruleml:Atom></ruleml:if>
+      <ruleml:then>
+        <ruleml:Atom>
+          <ruleml:Rel iri="#termijn_weken"/><ruleml:Var>b</ruleml:Var>
+          <ruleml:Data xsi:type="xsd:integer">4</ruleml:Data>
+        </ruleml:Atom>
+      </ruleml:then>
+    </ruleml:Rule>
+  </lrml:ConstitutiveStatement>
+
+  <!-- "In afwijking van artikel 6:7": where both rules apply, this one wins. -->
+  <lrml:OverrideStatement>
+    <lrml:Override over="#vw-69" under="#awb-6-7"/>
+  </lrml:OverrideStatement>
+
+</lrml:Statements>

@@ -4,3 +4,6 @@ dist/
 public/data/
 # Built by `just wasm-build` / the Dockerfile.
 public/wasm/pkg/
+# Put in place at predev/prebuild by docs/scripts/comparison-assets.mjs: the
+# Catala interpreter and Pyodide with OpenFisca, for the comparison slides.
+public/comparison/

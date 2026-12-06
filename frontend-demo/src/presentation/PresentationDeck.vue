@@ -1,19 +1,33 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { usePresentation } from './usePresentation';
 import { useDemo } from '../store/demoStore';
 import { intlLocale } from '../data/format';
 import { useI18n } from '../i18n/index.js';
 import { HINTS, hintSegments } from './keyHints';
 import { clockEpoch } from '../walkthrough/clock';
+import ComparisonSlide from '../comparison/ComparisonSlide.vue';
+import { comparisonSlides } from '../comparison/slides';
+import { useComparisonRun } from '../comparison/useComparisonRun';
 
 // The deck: a Rijkshuisstijl-blue panel, full-screen for the intro and the
 // closing, a left rail while the live demo runs on the right. Slides are data
 // (demo-config.yaml); this component only knows how to render each kind.
 
 const p = usePresentation();
-const { state } = useDemo();
-const { t } = useI18n();
+const { state, features } = useDemo();
+const { t, locale } = useI18n();
+const { load: loadRuntimes } = useComparisonRun();
+
+/** Play the comparison slides in place of the deck; they end back on the slide that started them. */
+function startComparison() {
+  loadRuntimes();
+  p.startDetour(comparisonSlides(t));
+}
+// A language switch while the comparison plays: the same slide, in the new language.
+watch(locale, () => {
+  if (p.inDetour.value) p.startDetour(comparisonSlides(t), p.index.value);
+});
 
 // Een computed: het dek blijft staan tijdens een taalwissel, dus een datum die
 // eenmalig is uitgerekend zou in de oude taal blijven hangen.
@@ -75,7 +89,29 @@ function saveName(e: Event) {
             <ul v-if="p.current.value.lines?.length" class="bullets bullets-plain">
               <li v-for="(line, j) in p.current.value.lines" :key="j" v-html="emphasize(line)"></li>
             </ul>
+            <!-- The excursion slide starts the comparison slides while that
+                 feature is on; they end back on this slide. -->
+            <nldd-button
+              v-if="p.current.value.detour === 'vergelijking' && features.LANGUAGE_COMPARISON && !p.inDetour.value"
+              class="slide-detour"
+              appearance="content-tinted"
+              start-icon="play"
+              :text="t('vgl.start')"
+              @click="startComparison"
+            ></nldd-button>
             <a v-if="p.current.value.link" class="slide-link" :href="p.current.value.link.href" target="_blank" rel="noopener noreferrer">{{ p.current.value.link.label }}</a>
+          </template>
+
+          <!-- A film slide has no text: the film below covers the deck. -->
+          <template v-else-if="p.current.value.kind === 'film'"></template>
+
+          <!-- A slide of the language comparison (comparison/slides.ts): the
+               deck sets the heading, the component what is particular to it. -->
+          <template v-else-if="p.current.value.kind === 'comparison' && p.current.value.comparison">
+            <span v-if="p.current.value.overline" class="overline">{{ p.current.value.overline }}</span>
+            <h1 class="title title-compact" :class="{ 'title-dense': p.current.value.comparison.type === 'code' }">{{ p.current.value.title }}</h1>
+            <p v-if="p.current.value.lead" class="lead lead-compact">{{ p.current.value.lead }}</p>
+            <ComparisonSlide :key="p.index.value" :content="p.current.value.comparison" />
           </template>
 
           <!-- Demo slide: the rail next to the live app -->
@@ -90,6 +126,21 @@ function saveName(e: Event) {
         </div>
       </div>
       </div>
+
+      <!-- A film slide: the film is the slide, over the whole deck, footer
+           included. Muted and looping, so it plays under what the presenter
+           says; the keys still turn the slide. -->
+      <video
+        v-if="p.current.value.kind === 'film' && p.current.value.film"
+        :key="p.current.value.film.src"
+        class="film"
+        :src="p.current.value.film.src"
+        :aria-label="p.current.value.title"
+        autoplay
+        muted
+        loop
+        playsinline
+      ></video>
 
       <!-- Slots for the recorded walkthrough (walkthrough/Replay*.vue): under
            the slide its bubble and questions, in place of the footer its
@@ -231,6 +282,19 @@ function saveName(e: Event) {
   font-family: 'RijksSans', system-ui, sans-serif;
   transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1), padding 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
+/* A film slide. The design system has no video component. The film covers the
+   deck, footer and controls included, and keeps its own proportions: its
+   background is black, so the bars beside it are part of the picture. */
+.film {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
 /* Een dia op het hele scherm is geen vlak met marges eromheen maar een
    gecentreerde tekstkolom met een begrensde regellengte. Zonder die grens
    bepaalde het vensterformaat de regel: op 2000px bleef er na de marges 1680px
@@ -403,6 +467,25 @@ function saveName(e: Event) {
 }
 .presenter:focus {
   border-bottom-color: var(--ink);
+}
+/* A comparison slide carries code or a table under its heading, so the
+   heading takes less of the height than on a slide that is only a heading. */
+.title-compact {
+  font-size: max(1.2rem, calc(3.6 * var(--slide-unit)));
+}
+/* Three columns of code under it: the heading is a caption here. */
+.title-dense {
+  font-size: max(1.1rem, calc(2.6 * var(--slide-unit)));
+}
+.lead-compact {
+  font-size: max(0.8rem, calc(1.7 * var(--slide-unit)));
+  font-weight: 400;
+  max-width: 78ch;
+  color: var(--ink-85);
+}
+.slide-detour {
+  align-self: flex-start;
+  margin-top: calc(1.5 * var(--slide-unit));
 }
 .slide-link {
   align-self: flex-start;
