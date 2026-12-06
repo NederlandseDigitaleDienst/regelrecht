@@ -255,7 +255,7 @@ impl Corpus {
             let naam = werk.versies.last().and_then(|(_, law)| law.name.clone());
             gelezen.push((id.clone(), naam, werk.map.clone()));
         }
-        Ok(Self {
+        let corpus = Self {
             casus,
             afleiding,
             regelwerken: gelezen,
@@ -267,7 +267,9 @@ impl Corpus {
             service: Arc::default(),
             ui_spec: crate::ui_spec::UiSpec::default(),
             berichten: crate::berichten::Berichtenspec::default(),
-        })
+        };
+        crate::vervolg::controleer(&corpus)?;
+        Ok(corpus)
     }
 
     /// Every case in `casus_dir` on the corpus at `root`, on disk.
@@ -527,6 +529,7 @@ impl Corpus {
             "begin": c.begin,
             "andere_cellen": c.andere_cellen,
             "inloggen": c.inloggen,
+            "na_toekenning": c.na_toekenning,
             "scenarios": c.scenarios,
             "artikel": c.artikel,
             "besluit": format!("{}#{}", a.decision_law, a.decision),
@@ -2088,12 +2091,16 @@ fn handelingen(
 ) -> Result<Vec<Value>> {
     let mut uit = Vec::new();
     for (cell, andere) in cellen.andere.iter().zip(&corpus.casus.andere_cellen) {
+        // A request of the case's cell arrives with the step that makes it.
+        let ontvangsten =
+            crate::verzoek::ontvangsten(service, corpus, cellen.eigen.authority(), cell, on)?;
         let mut feiten = gelezen_feiten(service, cell, on);
         for f in benoemde_feiten(service, corpus, cell, on) {
             if !feiten.contains(&f) {
                 feiten.push(f);
             }
         }
+        feiten.retain(|f| !ontvangsten.contains(f));
         uit.push(json!({
             "cel": cell.recording_actor(),
             "cel_naam": andere.cel_naam,
@@ -2126,9 +2133,13 @@ fn eigen_handelingen(
         .iter()
         .filter_map(|i| i.ontvangst.as_deref())
         .collect();
+    // What the cell's policy has the system record, when an application
+    // comes in or after a grant, is recorded with the step, not by hand.
+    let verzonden = crate::verzoek::verzonden(service, corpus, eigen.authority(), on)?;
     let mut feiten = Vec::new();
     for feit in benoemde_feiten(service, corpus, eigen, on) {
         if !afschriften.contains(&feit.as_str())
+            && !verzonden.contains(&feit)
             && !is_ontvangst(service, &feit, eigen.authority(), on)?
         {
             feiten.push(feit);
@@ -2496,6 +2507,11 @@ pub fn vastleggen_verwijzend(
         None => None,
     };
     let refers_to = refers_to.as_deref();
+    // An act after a grant only when the state of the grant allows it
+    // (crate::vervolg).
+    if eigen {
+        crate::vervolg::toets(corpus, cellen, feit, refers_to, on)?;
+    }
     // The fact and its receipt land together or not at all: the case's cell
     // can refuse the receipt after the other cell took the fact. Try it first.
     leg_vast(
@@ -2637,9 +2653,9 @@ pub fn ontvangers(
 /// the article of its fact requires a receipt ([`shape::receipt_of`]): that
 /// cell records it in its own chronicle on the same day, with the same
 /// values, and reads it from there. One mechanism carries both directions:
-/// the advice of another cell reaches the case's cell, and a fact of the
-/// case's cell reaches another, each without a step of its own. The receipt holds no link to `gram`: a
-/// chronicle only keeps `received` on the receipt of a copy of a decision
+/// the advice of another cell reaches the case's cell, and a request of the
+/// case's cell reaches another ([`crate::verzoek`]), each without a step of
+/// its own. The receipt holds no link to `gram`: a chronicle only keeps `received` on the receipt of a copy of a decision
 /// (RFC-053), and neither is one.
 fn afleveren(service: &LawExecutionService, cellen: &mut Cellen, gram: &Gram) -> Result<()> {
     for cell in std::iter::once(&mut cellen.eigen).chain(cellen.andere.iter_mut()) {
@@ -2686,7 +2702,8 @@ fn ontvangen(service: &LawExecutionService, cell: &mut Cell, gram: &Gram) -> Res
 /// decides on, when no cell holds `op`, when a field does not have the
 /// shape the UI spec gives it ([`crate::aanvraagregels::in_vorm`]), and
 /// whatever the cell refuses ([`Cell::record_submission`],
-/// [`Cell::afschrift`]).
+/// [`Cell::afschrift`]); for the case's application also what its policy
+/// refuses ([`indienen_volgens_beleid`]).
 pub fn indienen(
     corpus: &Corpus,
     cellen: &mut Cellen,
@@ -2695,6 +2712,27 @@ pub fn indienen(
     velden: &Map<String, Value>,
     on: NaiveDate,
 ) -> Result<Gram> {
+    indienen_volgens_beleid(corpus, cellen, artikel, op, velden, on).map(|(gram, _)| gram)
+}
+
+/// [`indienen`], and the ids of the records the case's cell made by its own
+/// policy in the same step: for the case's application, what the articles of
+/// `bij_aanvraag` recorded, such as the request to the GGD and its receipt
+/// there ([`crate::verzoek`]). The application and those records land
+/// together or not at all: the step runs on a copy of the cells first.
+///
+/// # Errors
+///
+/// As [`indienen`], and what an article of `bij_aanvraag` refuses
+/// ([`crate::verzoek::na_aanvraag`]).
+pub fn indienen_volgens_beleid(
+    corpus: &Corpus,
+    cellen: &mut Cellen,
+    artikel: &str,
+    op: Option<&str>,
+    velden: &Map<String, Value>,
+    on: NaiveDate,
+) -> Result<(Gram, Vec<String>)> {
     let cel = corpus.indiening(artikel)?.cel.clone();
     let (law, article) = basis(artikel)?;
     let service = corpus.service()?;
@@ -2715,8 +2753,23 @@ pub fn indienen(
     // refused.
     let mut velden = velden.clone();
     crate::aanvraagregels::in_vorm(corpus, &mut velden)?;
-    let (cell, sfeer) = cellen.splits_voor(&cel)?;
-    cell.record_submission(service, &sfeer, law, article, reference, &velden, on)
+    // What the case's cell does by its own policy when an application comes
+    // in, such as asking the GGD for an examination, in the same step.
+    let volgens_beleid = artikel == corpus.casus.artikel && !corpus.casus.bij_aanvraag.is_empty();
+    let stap = |cellen: &mut Cellen| -> Result<(Gram, Vec<String>)> {
+        let (cell, sfeer) = cellen.splits_voor(&cel)?;
+        let gram = cell.record_submission(service, &sfeer, law, article, reference, &velden, on)?;
+        let beleid = if volgens_beleid {
+            crate::verzoek::na_aanvraag(service, corpus, cellen, &gram, on)?
+        } else {
+            Vec::new()
+        };
+        Ok((gram, beleid))
+    };
+    if volgens_beleid {
+        stap(&mut cellen.sandbox())?;
+    }
+    stap(cellen)
 }
 
 /// What the sources give for fields of the application before it is
@@ -5205,6 +5258,67 @@ mod tests {
         );
     }
 
+    /// Article 6 of the policy on issued cards: the acts after a grant
+    /// belong to the decision that granted. A decision on objection without
+    /// a new decision keeps them; one that puts a new decision in place of
+    /// the revoked one starts them anew, so the college orders the card of
+    /// that decision too (article 7, second paragraph).
+    #[test]
+    fn a_new_decision_on_objection_starts_the_acts_after_a_grant_anew() {
+        use regelrecht_engine::Value as V;
+        let corpus = casus("gehandicaptenparkeerkaart");
+        let service = corpus.service().unwrap();
+        let law = "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal";
+        let params = |nieuw: V| {
+            BTreeMap::from([
+                ("al_toekenningsbesluit".to_string(), V::String("b1".into())),
+                (
+                    "al_datum_bestelling".to_string(),
+                    V::String("2026-10-20".into()),
+                ),
+                ("al_per_post_verzonden".to_string(), V::Bool(true)),
+                ("nieuw_besluit".to_string(), nieuw),
+                ("beslissing_op_bezwaar".to_string(), V::String("b2".into())),
+            ])
+        };
+        let outputs = [
+            "toekenningsbesluit_na_bezwaar",
+            "datum_bestelling_na_bezwaar",
+            "per_post_verzonden_na_bezwaar",
+        ];
+        let blijft = service
+            .evaluate_law(law, &outputs, params(V::Null), "2026-11-20")
+            .unwrap()
+            .outputs;
+        assert_eq!(
+            blijft["toekenningsbesluit_na_bezwaar"],
+            V::String("b1".into())
+        );
+        assert_eq!(
+            blijft["datum_bestelling_na_bezwaar"],
+            V::String("2026-10-20".into())
+        );
+        assert_eq!(blijft["per_post_verzonden_na_bezwaar"], V::Bool(true));
+        let nieuw: V = serde_json::from_value(json!({
+            "basis": "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49",
+            "taken_on": "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49",
+            "fields": {},
+            "findings": {},
+            "outputs": { "gehandicaptenparkeerkaart_verstrekt": true },
+        }))
+        .unwrap();
+        let opnieuw = service
+            .evaluate_law(law, &outputs, params(nieuw), "2026-11-20")
+            .unwrap()
+            .outputs;
+        assert_eq!(
+            opnieuw["toekenningsbesluit_na_bezwaar"],
+            V::String("b2".into())
+        );
+        assert_eq!(opnieuw["datum_bestelling_na_bezwaar"], V::Null);
+        assert_eq!(opnieuw["per_post_verzonden_na_bezwaar"], V::Null);
+    }
+
     /// The court's cell among the other cells of the case.
     fn rechtbank(cell: &Cellen) -> &Cell {
         cell.op("rechtbank_wilgendaal").unwrap().0
@@ -7041,11 +7155,15 @@ mod tests {
 
     #[test]
     fn parkeerkaart_a_refused_receipt_leaves_both_chronicles_as_they_were() {
-        // The municipality's chronicle is at 20 October, the GGD's is empty:
-        // only the receipt of an advice of the 16th is refused.
+        // The municipality's chronicle is at 20 October, with the
+        // application and its request to the GGD; the GGD's holds the
+        // receipt of that request of the 20th. An advice of the 16th is
+        // refused, and neither chronicle changes.
         let (corpus, mut cell) = kaart();
         let voorbeeld = vb_aanvraag(&corpus);
         aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-20")).unwrap();
+        assert_eq!(cell.grams().len(), 2);
+        assert_eq!(cell.andere[0].grams().len(), 1);
         let bsn = voorbeeld["bsn_aanvrager"].as_str().unwrap();
         let e = vastleggen(
             &corpus,
@@ -7057,8 +7175,8 @@ mod tests {
         )
         .unwrap_err();
         assert!(e.to_string().contains("back in time"), "{e}");
-        assert_eq!(cell.grams().len(), 1);
-        assert!(cell.andere[0].grams().is_empty());
+        assert_eq!(cell.grams().len(), 2);
+        assert_eq!(cell.andere[0].grams().len(), 1);
     }
 
     #[test]
@@ -7365,16 +7483,18 @@ mod tests {
         // The log, newest first: art. 49 runs, the policy fills its term,
         // and in it the cell answers. The GGD's advices are in the GGD's own
         // chronicle and, as received, in the municipality's;
-        // the log shows both, as the facts they are: six entries of the
-        // municipality and two executograms of the GGD.
+        // the log shows both, as the facts they are. So does the request for
+        // an examination the first application made (policy, art. 9): the
+        // second made none, since the applicant had a card. Seven entries of
+        // the municipality and three executograms of the GGD.
         let log = serde_json::to_value(logboek(&corpus, &cell).unwrap()).unwrap();
         let stappen = log.as_array().unwrap();
-        assert_eq!(stappen.len(), 8);
+        assert_eq!(stappen.len(), 10);
         let ggd = stappen
             .iter()
             .filter(|h| h["gram"]["recording_actor"] == json!("ggd_wilgendaal"))
             .count();
-        assert_eq!(ggd, 2);
+        assert_eq!(ggd, 3);
         assert_eq!(log[0]["gram"]["id"], json!(tweede.besluit.id));
         let keten = &log[0]["waarom"]["keten"];
         assert_eq!(keten[0]["artikel"], json!("49"));
@@ -8732,5 +8852,338 @@ mod tests {
         .besluit;
         assert_eq!(b.fields["verlof_al_verleend_in_schooljaar"], json!(true));
         assert_eq!(b.outputs["verlof_verleend"], json!(false));
+    }
+
+    /// The request for an examination (the municipality's fictitious
+    /// policy, art. 9) and its receipt at the GGD.
+    const VERZOEK: &str =
+        "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#9#geneeskundig_onderzoek_aangevraagd";
+    const VERZOEK_ONTVANGEN: &str = "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#9#verzoek_om_geneeskundig_onderzoek_ontvangen";
+
+    fn feit_van(g: &Gram) -> String {
+        format!("{}#{}", g.basis, g.fact.as_deref().unwrap_or_default())
+    }
+
+    #[test]
+    fn parkeerkaart_an_application_asks_the_ggd_for_an_examination_in_one_step() {
+        let (corpus, mut cell) = kaart();
+        let voorbeeld = vb_aanvraag(&corpus);
+        let app = aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-13")).unwrap();
+        // The municipality records its request after the application, the
+        // GGD its receipt, with the same values.
+        let verzoek = &cell.grams()[1];
+        assert_eq!(feit_van(verzoek), VERZOEK);
+        assert_eq!(verzoek.fields["bsn_aanvrager"], json!("999990020"));
+        assert_eq!(verzoek.fields["datum_verzoek"], json!("2026-10-13"));
+        assert_eq!(verzoek.fields["aanvraag"], json!(app.id));
+        let ontvangen = &cell.andere[0].grams()[0];
+        assert_eq!(feit_van(ontvangen), VERZOEK_ONTVANGEN);
+        assert_eq!(ontvangen.recording_actor, "ggd_wilgendaal");
+        assert_eq!(ontvangen.fields, verzoek.fields);
+        let open = crate::verzoek::verzoeken(&corpus, &cell).unwrap();
+        assert_eq!(open.len(), 1);
+        assert!(open[0].open());
+        assert_eq!(open[0].aan, "ggd_wilgendaal");
+        assert_eq!(open[0].ontvangen.as_ref().unwrap().id, ontvangen.id);
+    }
+
+    #[test]
+    fn parkeerkaart_no_second_request_while_one_is_open() {
+        let (corpus, mut cell) = kaart();
+        let voorbeeld = vb_aanvraag(&corpus);
+        aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-13")).unwrap();
+        aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-14")).unwrap();
+        let verzoeken = |cell: &Cellen| {
+            cell.grams()
+                .iter()
+                .filter(|g| feit_van(g) == VERZOEK)
+                .count()
+        };
+        assert_eq!(verzoeken(&cell), 1);
+        assert_eq!(cell.andere[0].grams().len(), 1);
+        // Another applicant gets a request of their own.
+        let mut ander = voorbeeld.clone();
+        ander.insert("bsn_aanvrager".into(), json!(ZONDER_CRITERIUM));
+        aanvragen(&corpus, &mut cell, &ander, day("2026-10-14")).unwrap();
+        assert_eq!(verzoeken(&cell), 2);
+    }
+
+    #[test]
+    fn parkeerkaart_an_advice_answers_the_request_and_a_later_application_asks_again() {
+        let (corpus, mut cell) = kaart();
+        let voorbeeld = vb_aanvraag(&corpus);
+        aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-13")).unwrap();
+        let ontvangen = cell.andere[0].grams()[0].id.clone();
+        // The answer takes the applicant from the request; the form gives
+        // only what the GGD found.
+        let mut gevonden = advies("999990020", "2026-10-16", true);
+        gevonden.remove("bsn_aanvrager");
+        let gram = crate::verzoek::beantwoorden(
+            &corpus,
+            &mut cell,
+            "ggd_wilgendaal",
+            &ontvangen,
+            ADVIES,
+            &gevonden,
+            day("2026-10-16"),
+        )
+        .unwrap();
+        assert_eq!(gram.fields["bsn_aanvrager"], json!("999990020"));
+        let v = crate::verzoek::verzoeken(&corpus, &cell).unwrap();
+        assert!(!v[0].open());
+        assert_eq!(v[0].antwoord.as_ref().unwrap().id, gram.id);
+        let binnen = v[0].antwoord_ontvangen.as_ref().unwrap();
+        assert_eq!(binnen.recording_actor, "gemeente_wilgendaal");
+        // Answered twice is refused.
+        let e = crate::verzoek::beantwoorden(
+            &corpus,
+            &mut cell,
+            "ggd_wilgendaal",
+            &ontvangen,
+            ADVIES,
+            &gevonden,
+            day("2026-10-17"),
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("answered already"), "{e}");
+        // With the advice in, the next application without a card asks again.
+        aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-20")).unwrap();
+        let v = crate::verzoek::verzoeken(&corpus, &cell).unwrap();
+        assert_eq!(v.len(), 2);
+        assert!(v[1].open());
+    }
+
+    #[test]
+    fn parkeerkaart_an_answer_refuses_another_applicant_or_an_earlier_day() {
+        let (corpus, mut cell) = kaart();
+        let voorbeeld = vb_aanvraag(&corpus);
+        aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-13")).unwrap();
+        let ontvangen = cell.andere[0].grams()[0].id.clone();
+        let vooraf = (cell.grams().len(), cell.andere[0].grams().len());
+        let e = crate::verzoek::beantwoorden(
+            &corpus,
+            &mut cell,
+            "ggd_wilgendaal",
+            &ontvangen,
+            ADVIES,
+            &advies(ZONDER_CRITERIUM, "2026-10-16", true),
+            day("2026-10-16"),
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("bsn_aanvrager"), "{e}");
+        let mut eerder = advies("999990020", "2026-10-01", true);
+        eerder.remove("bsn_aanvrager");
+        let e = crate::verzoek::beantwoorden(
+            &corpus,
+            &mut cell,
+            "ggd_wilgendaal",
+            &ontvangen,
+            ADVIES,
+            &eerder,
+            day("2026-10-16"),
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("before the request"), "{e}");
+        let e = crate::verzoek::beantwoorden(
+            &corpus,
+            &mut cell,
+            "ggd_wilgendaal",
+            "geen-verzoek",
+            ADVIES,
+            &eerder,
+            day("2026-10-16"),
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("no request"), "{e}");
+        assert_eq!((cell.grams().len(), cell.andere[0].grams().len()), vooraf);
+    }
+
+    #[test]
+    fn parkeerkaart_a_request_is_recorded_by_the_process_not_by_hand() {
+        let (corpus, cell) = kaart();
+        let vormen = vormen(&corpus, &cell, day("2026-10-13")).unwrap();
+        let feiten = |v: &Value| -> Vec<String> {
+            v["handelingen"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|h| h["feit"].as_str().unwrap().to_string())
+                .collect()
+        };
+        assert!(!feiten(&vormen["eigen"]).contains(&VERZOEK.to_string()));
+        let ggd = vormen["andere_cellen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["cel"] == json!("ggd_wilgendaal"))
+            .unwrap();
+        assert!(!feiten(ggd).contains(&VERZOEK_ONTVANGEN.to_string()));
+        assert!(feiten(ggd).contains(&ADVIES.to_string()));
+    }
+
+    #[test]
+    fn parkeerkaart_the_policy_reports_what_it_recorded_and_only_the_answer_fact_answers() {
+        let (corpus, mut cell) = kaart();
+        let voorbeeld = vb_aanvraag(&corpus);
+        let (app, beleid) = indienen_volgens_beleid(
+            &corpus,
+            &mut cell,
+            &corpus.casus.artikel,
+            None,
+            &voorbeeld,
+            day("2026-10-13"),
+        )
+        .unwrap();
+        // The request and its receipt, not the application.
+        let ontvangen = cell.andere[0].grams()[0].id.clone();
+        assert_eq!(beleid, [cell.grams()[1].id.clone(), ontvangen.clone()]);
+        assert!(!beleid.contains(&app.id));
+        let e = crate::verzoek::beantwoorden(
+            &corpus,
+            &mut cell,
+            "ggd_wilgendaal",
+            &ontvangen,
+            VERZOEK_ONTVANGEN,
+            &Map::new(),
+            day("2026-10-16"),
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("does not answer"), "{e}");
+    }
+
+    #[test]
+    fn parkeerkaart_the_party_asked_by_policy_is_the_ggd_not_the_court() {
+        let (corpus, cell) = kaart();
+        let gevraagd = crate::verzoek::gevraagde_cellen(&corpus, &cell, day("2026-10-13")).unwrap();
+        assert_eq!(gevraagd, ["ggd_wilgendaal"]);
+    }
+
+    #[test]
+    fn parkeerkaart_an_advice_finds_the_open_request_it_answers() {
+        let (corpus, mut cell) = kaart();
+        let voorbeeld = vb_aanvraag(&corpus);
+        aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-13")).unwrap();
+        let ontvangen = cell.andere[0].grams()[0].id.clone();
+        let over = |bsn: &str| map(json!({ "bsn_aanvrager": bsn }));
+        let open =
+            crate::verzoek::open_voor(&corpus, &cell, "ggd_wilgendaal", ADVIES, &over("999990020"))
+                .unwrap()
+                .unwrap();
+        assert_eq!(open.ontvangen.as_ref().unwrap().id, ontvangen);
+        // Not for another applicant, another cell or another fact.
+        let geen = |cel: &str, feit: &str, bsn: &str| {
+            crate::verzoek::open_voor(&corpus, &cell, cel, feit, &over(bsn))
+                .unwrap()
+                .is_none()
+        };
+        assert!(geen("ggd_wilgendaal", ADVIES, ZONDER_CRITERIUM));
+        assert!(geen("rechtbank_wilgendaal", ADVIES, "999990020"));
+        assert!(geen("ggd_wilgendaal", VERZOEK_ONTVANGEN, "999990020"));
+        // Once answered, nothing is open.
+        let mut gevonden = advies("999990020", "2026-10-16", true);
+        gevonden.remove("bsn_aanvrager");
+        crate::verzoek::beantwoorden(
+            &corpus,
+            &mut cell,
+            "ggd_wilgendaal",
+            &ontvangen,
+            ADVIES,
+            &gevonden,
+            day("2026-10-16"),
+        )
+        .unwrap();
+        let open =
+            crate::verzoek::open_voor(&corpus, &cell, "ggd_wilgendaal", ADVIES, &over("999990020"))
+                .unwrap();
+        assert!(open.is_none());
+    }
+
+    #[test]
+    fn parkeerkaart_a_timeline_hangs_receipt_and_answer_under_their_request() {
+        let (corpus, mut cell) = kaart();
+        let voorbeeld = vb_aanvraag(&corpus);
+        aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-13")).unwrap();
+        let ontvangen = cell.andere[0].grams()[0].id.clone();
+        let mut gevonden = advies("999990020", "2026-10-16", true);
+        gevonden.remove("bsn_aanvrager");
+        let antwoord = crate::verzoek::beantwoorden(
+            &corpus,
+            &mut cell,
+            "ggd_wilgendaal",
+            &ontvangen,
+            ADVIES,
+            &gevonden,
+            day("2026-10-16"),
+        )
+        .unwrap();
+        let v = crate::verzoek::verzoeken(&corpus, &cell).unwrap();
+        let onder = crate::tijdlijn::onder_verzoeken(&v);
+        let verzoek = &v[0].verzoek.id;
+        let binnen = &v[0].antwoord_ontvangen.as_ref().unwrap().id;
+        assert_eq!(onder.len(), 3);
+        assert_eq!(&onder[&ontvangen], verzoek);
+        assert_eq!(&onder[&antwoord.id], verzoek);
+        assert_eq!(onder[binnen], antwoord.id);
+    }
+
+    #[test]
+    fn parkeerkaart_a_preview_of_a_grant_shows_the_order_and_records_nothing() {
+        let (corpus, mut cell) = kaart_onderzocht();
+        let voor = crate::vervolg::standen(&corpus, &cell, day("2026-10-20")).unwrap();
+        assert!(voor.is_empty());
+        let besluit = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
+        let id = besluit.besluit.id.clone();
+        let aantal = cell.grams().len();
+        let zou =
+            crate::vervolg::zou_automatisch(&corpus, &cell, &voor, day("2026-10-20")).unwrap();
+        assert_eq!(
+            zou,
+            [json!({
+                "feit": "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#7#kaart_besteld_bij_drukker",
+                "artikel": "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#7",
+                "verwijst_naar": id,
+            })]
+        );
+        assert_eq!(cell.grams().len(), aantal);
+        // Recorded, the state of the grant moves on to its receipt.
+        crate::vervolg::automatisch(&corpus, &mut cell, &voor, day("2026-10-20")).unwrap();
+        let na = crate::vervolg::standen(&corpus, &cell, day("2026-10-20")).unwrap();
+        assert_eq!(na.len(), 1);
+        assert_eq!(na[0].toekenning, id);
+        assert_eq!(
+            na[0].kan,
+            [
+                "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#gedrukte_kaart_ontvangen"
+            ]
+        );
+        // Run again from that state, nothing more comes.
+        assert!(
+            crate::vervolg::automatisch(&corpus, &mut cell, &na, day("2026-10-20"))
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn parkeerkaart_an_incomplete_application_lands_and_asks_nothing() {
+        // Without the applicant's number article 9 cannot say whom to have
+        // examined: the application lands as on any case, and no request
+        // goes out.
+        let (corpus, mut cell) = kaart();
+        let mut zonder = vb_aanvraag(&corpus);
+        zonder.remove("bsn_aanvrager");
+        let (app, beleid) = indienen_volgens_beleid(
+            &corpus,
+            &mut cell,
+            &corpus.casus.artikel,
+            None,
+            &zonder,
+            day("2026-10-13"),
+        )
+        .unwrap();
+        assert!(beleid.is_empty());
+        assert_eq!(cell.grams().len(), 1);
+        assert_eq!(cell.grams()[0].id, app.id);
+        assert!(cell.andere[0].grams().is_empty());
     }
 }

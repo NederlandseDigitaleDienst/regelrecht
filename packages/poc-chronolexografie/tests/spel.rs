@@ -185,7 +185,12 @@ fn two_games_are_apart_and_a_reset_touches_only_its_own() {
         soorten(&tweede_verlof.kroniek().unwrap()),
         ["EXECUTOGRAM", "AANVRAAG"]
     );
-    assert_eq!(soorten(&kaart.kroniek().unwrap()), ["AANVRAAG"]);
+    // The application, and the request for an examination it brought
+    // about (the municipality's fictitious policy, art. 9).
+    assert_eq!(
+        soorten(&kaart.kroniek().unwrap()),
+        ["AANVRAAG", "EXECUTOGRAM"]
+    );
 }
 
 #[test]
@@ -226,7 +231,10 @@ fn a_saved_game_plays_on_where_it_was() {
     kapot["kronieken"][0][0]["recording_actor"] = json!("iemand_anders");
     let e = terug.herstellen(kapot).unwrap_err();
     assert!(e.to_string().contains("was recorded by"), "{e}");
-    assert_eq!(soorten(&terug.kroniek().unwrap()).len(), 3);
+    // The advice, the application, its request to the GGD, the decision,
+    // and the order of the card the system made with the grant (policy on
+    // issued cards, art. 7).
+    assert_eq!(soorten(&terug.kroniek().unwrap()).len(), 5);
     let mut te_weinig = bewaard;
     te_weinig["kronieken"] = json!([[]]);
     assert!(terug.herstellen(te_weinig).is_err());
@@ -442,9 +450,14 @@ fn the_preview_answers_a_refusal_as_a_state_and_records_nothing() {
     assert!(geweigerd.get("voorlopig").is_none());
 
     let kroniek = spel.kroniek().unwrap();
-    // The application, after the advice the municipality received; the GGD
-    // keeps it in its own chronicle too.
-    assert_eq!(soorten(&kroniek), ["EXECUTOGRAM", "AANVRAAG"]);
+    // The application, after the advice the municipality received, and the
+    // request for an examination of this application (policy, art. 9): the
+    // advice was of before it. The GGD keeps the advice in its own chronicle
+    // too.
+    assert_eq!(
+        soorten(&kroniek),
+        ["EXECUTOGRAM", "AANVRAAG", "EXECUTOGRAM"]
+    );
     let ggd = &kroniek["andere"][0];
     assert_eq!(ggd["cel"], json!("ggd_wilgendaal"));
     assert_eq!(ggd["grammen"][0]["kind"], json!("EXECUTOGRAM"));
@@ -586,7 +599,8 @@ fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
     // objection revokes the refusal (Awb 7:11 lid 2, as an effect), so the
     // refusal does not count. The decision it put in its place is part of
     // it, and its step gives the card the cell counted, in the aggregate of
-    // the refusal.
+    // the refusal; article 6 makes the decision on the objection the record
+    // the acts after the grant refer to.
     let refusal = geweigerd["besluit"]["id"].as_str().unwrap();
     let id = besluit["besluit"]["id"].as_str().unwrap();
     let hoe = spel
@@ -599,7 +613,7 @@ fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
         "{spoor}"
     );
     assert!(
-        spoor.contains(&format!("{beslissing}: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#4: kaart_geldig_tot: null -> ")),
+        spoor.contains(&format!("{beslissing}: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#4, beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#6: datum_bestelling: null -> null, datum_ontvangst: null -> null, datum_uitreiking: null -> null, kaart_geldig_tot: null -> ")),
         "{spoor}"
     );
 }
@@ -627,12 +641,20 @@ fn parkeerkaart_the_ggd_examines_after_the_application_and_the_card_follows() {
         )
         .unwrap();
     assert_eq!(besluit["besluit"]["outputs"][&uitkomst], json!(true));
-    // The decision is in the municipality's chronicle, after the application
-    // and the advice it received.
+    // The decision is in the municipality's chronicle, after the
+    // application, the request for an examination it brought about (policy,
+    // art. 9) and the advice it received; the grant brings the order of the
+    // card with it (policy on issued cards, art. 7).
     let kroniek = spel.kroniek().unwrap();
     assert_eq!(
         soorten(&kroniek),
-        ["AANVRAAG", "EXECUTOGRAM", "BESCHIKKING"]
+        [
+            "AANVRAAG",
+            "EXECUTOGRAM",
+            "EXECUTOGRAM",
+            "BESCHIKKING",
+            "EXECUTOGRAM"
+        ]
     );
 }
 
@@ -1574,4 +1596,182 @@ fn a_prefill_from_a_source_that_is_no_output_of_its_article_leaves_its_field_emp
         assert!(fout.contains(waarom), "{bron}: {fout}");
         assert_eq!(ingevuld["werkzame_personen"]["waarde"], json!(4), "{bron}");
     }
+}
+
+#[test]
+fn parkeerkaart_the_order_of_a_card_is_not_recorded_by_hand() {
+    // The case names the acts after a grant (na_toekenning): the order is
+    // the system's, so nobody records it by hand.
+    let mut spel = spel_met("gehandicaptenparkeerkaart");
+    let fout = spel
+        .vastleggen(
+            "gemeente_wilgendaal",
+            "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#7#kaart_besteld_bij_drukker",
+            &map(&json!({ "datum_bestelling": "2026-10-21" })),
+            dag("2026-10-21"),
+        )
+        .unwrap_err();
+    assert!(fout.to_string().contains("records no fact"), "{fout}");
+}
+
+#[test]
+fn parkeerkaart_an_act_after_a_grant_refers_to_a_record_that_grants() {
+    // An act a person records after a grant refers to the record that
+    // granted: without a reference, or with one to a refusal, it is refused.
+    let mut spel = spel_met("gehandicaptenparkeerkaart");
+    let casus = spel.casus().unwrap();
+    let aanvraag = spel
+        .indienen(
+            "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49",
+            None,
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-13"),
+        )
+        .unwrap();
+    advies(&mut spel, "999990020", "2026-10-16", false);
+    let geweigerd = spel
+        .beslissen(
+            aanvraag["id"].as_str().unwrap(),
+            None,
+            &map(common::voorbeeld(&casus, "bevindingen")),
+            dag("2026-10-20"),
+        )
+        .unwrap();
+    let uitkomst = casus["uitkomst"].as_str().unwrap();
+    assert_eq!(geweigerd["besluit"]["outputs"][uitkomst], json!(false));
+    let ontvangst = "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#gedrukte_kaart_ontvangen";
+    let velden = map(&json!({
+        "datum_ontvangst": "2026-10-28",
+        "ontvangst_vastgesteld_door": "postkamer",
+    }));
+    let zonder = spel
+        .vastleggen_verwijzend(
+            "gemeente_wilgendaal",
+            ontvangst,
+            &velden,
+            None,
+            dag("2026-10-28"),
+        )
+        .unwrap_err();
+    assert!(
+        zonder
+            .to_string()
+            .contains("refers to the record that granted"),
+        "{zonder}"
+    );
+    let weigering = geweigerd["besluit"]["id"].as_str().unwrap();
+    let fout = spel
+        .vastleggen_verwijzend(
+            "gemeente_wilgendaal",
+            ontvangst,
+            &velden,
+            Some(weigering),
+            dag("2026-10-28"),
+        )
+        .unwrap_err();
+    assert!(fout.to_string().contains("grants nothing"), "{fout}");
+}
+
+#[test]
+fn parkeerkaart_a_grant_brings_the_order_of_the_card_once() {
+    // The order is the system's (na_toekenning, door_het_systeem): it lands
+    // with the decision that grants, refers to it, and does not come twice
+    // when the game goes on.
+    let mut spel = spel_met("gehandicaptenparkeerkaart");
+    let casus = spel.casus().unwrap();
+    let aanvraag = spel
+        .indienen(
+            "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49",
+            None,
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-13"),
+        )
+        .unwrap();
+    advies(&mut spel, "999990020", "2026-10-16", true);
+    let besluit = spel
+        .beslissen(
+            aanvraag["id"].as_str().unwrap(),
+            None,
+            &map(common::voorbeeld(&casus, "bevindingen")),
+            dag("2026-10-20"),
+        )
+        .unwrap();
+    let id = besluit["besluit"]["id"].clone();
+    let orders = |spel: &mut Spel| {
+        spel.kroniek().unwrap()["grammen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|g| g["fact"] == json!("kaart_besteld_bij_drukker"))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let eerst = orders(&mut spel);
+    assert_eq!(eerst.len(), 1);
+    assert_eq!(eerst[0]["refers_to"], id);
+    assert_eq!(eerst[0]["fields"]["datum_bestelling"], json!("2026-10-20"));
+    advies(&mut spel, "999990020", "2026-10-21", true);
+    assert_eq!(orders(&mut spel).len(), 1);
+}
+
+#[test]
+fn an_act_after_a_grant_waits_until_the_state_of_its_aggregate_allows_it() {
+    // Which act can come next follows from the state the reduction keeps
+    // per decision, read by the policy (`kan` in na_toekenning), and not
+    // from the order of a list: the card can be handed out once its receipt
+    // is recorded, and each act comes once.
+    let mut spel = spel_met("gehandicaptenparkeerkaart");
+    let casus = spel.casus().unwrap();
+    let aanvraag = spel
+        .indienen(
+            "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49",
+            None,
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-13"),
+        )
+        .unwrap();
+    advies(&mut spel, "999990020", "2026-10-16", true);
+    let besluit = spel
+        .beslissen(
+            aanvraag["id"].as_str().unwrap(),
+            None,
+            &map(common::voorbeeld(&casus, "bevindingen")),
+            dag("2026-10-20"),
+        )
+        .unwrap();
+    let id = besluit["besluit"]["id"].as_str().unwrap().to_string();
+    let ontvangst = "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#gedrukte_kaart_ontvangen";
+    let uitreiking =
+        "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt";
+    let uitreiken = |spel: &mut Spel, datum: &str| {
+        spel.vastleggen_verwijzend(
+            "gemeente_wilgendaal",
+            uitreiking,
+            &map(&json!({ "datum_uitreiking": datum, "per_post_verzonden": false })),
+            Some(&id),
+            dag(datum),
+        )
+    };
+    let ontvangen = |spel: &mut Spel, datum: &str| {
+        spel.vastleggen_verwijzend(
+            "gemeente_wilgendaal",
+            ontvangst,
+            &map(&json!({
+                "datum_ontvangst": datum,
+                "ontvangst_vastgesteld_door": "postkamer",
+            })),
+            Some(&id),
+            dag(datum),
+        )
+    };
+
+    // Ordered, not yet received: the state does not allow handing it out.
+    let fout = uitreiken(&mut spel, "2026-10-28").unwrap_err();
+    assert!(fout.to_string().contains("not possible now"), "{fout}");
+    ontvangen(&mut spel, "2026-11-02").unwrap();
+    let fout = ontvangen(&mut spel, "2026-11-03").unwrap_err();
+    assert!(fout.to_string().contains("already recorded"), "{fout}");
+    uitreiken(&mut spel, "2026-11-04").unwrap();
+    let fout = uitreiken(&mut spel, "2026-11-05").unwrap_err();
+    assert!(fout.to_string().contains("already recorded"), "{fout}");
 }

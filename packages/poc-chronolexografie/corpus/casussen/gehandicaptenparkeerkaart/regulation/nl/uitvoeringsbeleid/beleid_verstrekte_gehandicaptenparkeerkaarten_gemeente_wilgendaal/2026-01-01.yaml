@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.15/schema/v0.8.15/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.19/schema/v0.8.19/schema.json
 $id: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
 regulatory_layer: UITVOERINGSBELEID
 publication_date: '2025-12-01'
@@ -14,7 +14,13 @@ valid_from: '2026-01-01'
 # die meetellen, elk als rij (schema v0.8.17); artikel 3 zegt per ontvangen
 # uitspraak of de bestuursrechter zelf een kaart verstrekte, en artikel 4 per
 # beslissing op bezwaar wat het nieuwe besluit verstrekt dat zij in de plaats
-# van het herroepen besluit nam, beide voor de reductie per besluit. Het
+# van het herroepen besluit nam, beide voor de reductie per besluit.
+# Artikel 5 zegt wat er na een verstrekking met de kaart zelf gebeurt
+# (bestellen, ontvangen, uitreiken) en legt de feiten van de ontvangst en
+# de uitreiking vast, artikel 6 bij welk besluit die feiten horen, en
+# artikel 7 dat het systeem de bestelling zelf vastlegt, met haar feit.
+# Artikel 10 zegt uit de staat van de reductie per besluit welke van die
+# handelingen nu kan. Het
 # staat los van het beleid gehandicaptenparkeerkaart, omdat dat beleid de
 # reductie aanroept.
 url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
@@ -245,3 +251,419 @@ articles:
                     value: null
                   then: $al_kaart_geldig_tot
               default: $nieuw_besluit.outputs.kaart_geldig_tot
+
+  - number: '5'
+    text: >-
+      FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid.
+
+      1 Verstrekt het college een kaart, dan bestelt het de kaart bij de
+      drukker.
+
+      2 De postkamer van de gemeente stelt vast dat de gedrukte kaart van de
+      drukker is ontvangen.
+
+      3 Daarna reikt het college de kaart uit aan de aanvrager: de aanvrager
+      haalt haar af, of het college verzendt haar per post.
+
+      4 Het college legt elk van deze handelingen vast, met de dag waarop zij
+      plaatsvond, en bij de ontvangst dat de postkamer haar vaststelde.
+    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+    machine_readable:
+      # Wat er na een verstrekking met de kaart zelf gebeurt. Het BABW zegt
+      # alleen dat het college een kaart verstrekt (artikel 49) en hoe zij
+      # eruitziet (artikel 50); dat zij gedrukt, ontvangen en uitgereikt
+      # wordt, is uitvoering, en hoe het college die regelt staat hier. Elk
+      # feit verwijst naar het besluit dat de kaart verstrekte (refers_to,
+      # schema v0.8.17), zodat de reductie per besluit het in het aggregaat
+      # van die kaart leest.
+      # De drukker is een leverancier en geen bestuursorgaan: hij heeft geen
+      # cel en legt niets vast. Het college legt zijn eigen handelingen en
+      # waarnemingen vast: de bestelling, de ontvangst en de uitreiking.
+      # De postkamer is een afdeling van de gemeente en geen eigen
+      # bestuursorgaan; wie de ontvangst vaststelde staat daarom als gegeven
+      # in het feit (ontvangst_vastgesteld_door), niet als bevoegde.
+      # Wanneer elke handeling kan, zegt artikel 10, uit de staat die de
+      # reductie per besluit bijhoudt; het casusbestand (na_toekenning)
+      # legt geen volgorde vast.
+      # De bestelling (lid 1) legt het systeem zelf vast, volgens artikel 7;
+      # dat artikel vereist het feit kaart_besteld_bij_drukker.
+      requires:
+        - fact: gedrukte_kaart_ontvangen
+          description: >-
+            Dat de gemeente de gedrukte kaart van de drukker ontving, op welke
+            dag, en wie dat vaststelde: de postkamer (lid 2).
+          competent_authority:
+            - name: college van burgemeester en wethouders
+              type: CATEGORY
+          parameters:
+            - datum_ontvangst
+            - ontvangst_vastgesteld_door
+        - fact: kaart_uitgereikt
+          description: >-
+            Dat het college de kaart aan de aanvrager uitreikte, op welke dag,
+            en of het haar per post verzond of de aanvrager haar afhaalde (lid
+            3).
+          competent_authority:
+            - name: college van burgemeester en wethouders
+              type: CATEGORY
+          parameters:
+            - datum_uitreiking
+            - per_post_verzonden
+      execution:
+        parameters:
+          - name: datum_ontvangst
+            type: date
+            description: De dag waarop de gemeente de gedrukte kaart ontving.
+          - name: ontvangst_vastgesteld_door
+            type: string
+            description: De afdeling van de gemeente die de ontvangst vaststelde.
+          - name: datum_uitreiking
+            type: date
+            description: De dag waarop het college de kaart uitreikte.
+          - name: per_post_verzonden
+            type: boolean
+            description: >-
+              Of het college de kaart per post verzond; zo niet, dan haalde de
+              aanvrager haar af.
+
+  - number: '6'
+    text: >-
+      FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid. De
+      handelingen van artikel 5 en 7 horen bij het besluit dat de kaart verstrekte:
+      het besluit op de aanvraag, of de beslissing op bezwaar die in de plaats
+      van het herroepen besluit een nieuw besluit nam dat een kaart
+      verstrekt. Een beslissing op bezwaar zonder nieuw besluit laat staan
+      welk besluit de kaart verstrekte. Wat voor het herroepen besluit al
+      gedaan was, telt niet voor het nieuwe besluit.
+    url: https://wetten.overheid.nl/BWBR0005537/2021-07-01#Artikel7:11
+    machine_readable:
+      # Voor de reductie per besluit, zoals artikel 4: welk record van het
+      # aggregaat de kaart verstrekte, zodat de handelingen van artikel 5
+      # daarnaar verwijzen. Het nieuwe besluit op bezwaar is geen eigen
+      # record (Awb 7:11, tweede lid); de beslissing op bezwaar die het
+      # draagt, is het record. Vernietigt de bestuursrechter een van beide,
+      # dan telt het niet mee en zet het niets. Dit artikel leest niets
+      # anders dan wat het krijgt.
+      execution:
+        parameters:
+          - name: verstrekt
+            type: boolean
+            required: false
+            description: Of het besluit op de aanvraag een kaart verstrekt.
+          - name: besluit
+            type: string
+            required: false
+            description: Het besluit op de aanvraag.
+          - name: al_toekenningsbesluit
+            type: string
+            nullable: true
+            required: false
+            description: Het besluit dat vóór deze beslissing op bezwaar de kaart verstrekte.
+          - name: nieuw_besluit
+            type: decision
+            nullable: true
+            required: false
+            description: >-
+              Het besluit dat de beslissing op bezwaar in de plaats van het
+              herroepen besluit nam; leeg als zij dat niet deed.
+          - name: beslissing_op_bezwaar
+            type: string
+            required: false
+            description: De beslissing op bezwaar.
+          - name: al_datum_bestelling
+            type: date
+            nullable: true
+            required: false
+            description: >-
+              De dag waarop het college de kaart voor dat besluit bestelde,
+              vóór deze beslissing op bezwaar; leeg zolang het niet gebeurde.
+          - name: al_datum_ontvangst
+            type: date
+            nullable: true
+            required: false
+            description: >-
+              De dag waarop de postkamer de ontvangst van die kaart vaststelde,
+              vóór deze beslissing op bezwaar; leeg zolang het niet gebeurde.
+          - name: al_ontvangst_vastgesteld_door
+            type: string
+            nullable: true
+            required: false
+            description: >-
+              Wie de ontvangst van die kaart vaststelde,
+              vóór deze beslissing op bezwaar; leeg zolang het niet gebeurde.
+          - name: al_datum_uitreiking
+            type: date
+            nullable: true
+            required: false
+            description: >-
+              De dag waarop het college die kaart uitreikte,
+              vóór deze beslissing op bezwaar; leeg zolang het niet gebeurde.
+          - name: al_per_post_verzonden
+            type: boolean
+            nullable: true
+            required: false
+            description: >-
+              Of het college die kaart per post verzond,
+              vóór deze beslissing op bezwaar; leeg zolang het niet gebeurde.
+        output:
+          - name: toekenningsbesluit_na_besluit
+            type: string
+            nullable: true
+            description: Het besluit op de aanvraag als het een kaart verstrekt; anders afwezig.
+          - name: toekenningsbesluit_na_bezwaar
+            type: string
+            nullable: true
+            description: >-
+              Het besluit dat na deze beslissing op bezwaar de kaart verstrekt;
+              afwezig als er geen kaart meer is.
+          - name: datum_bestelling_na_bezwaar
+            type: date
+            nullable: true
+            description: >-
+              Na deze beslissing op bezwaar: de dag waarop het college de kaart voor dat besluit bestelde; afwezig
+              als een ander besluit de kaart verstrekt, of geen.
+          - name: datum_ontvangst_na_bezwaar
+            type: date
+            nullable: true
+            description: >-
+              Na deze beslissing op bezwaar: de dag waarop de postkamer de ontvangst van die kaart vaststelde; afwezig
+              als een ander besluit de kaart verstrekt, of geen.
+          - name: ontvangst_vastgesteld_door_na_bezwaar
+            type: string
+            nullable: true
+            description: >-
+              Na deze beslissing op bezwaar: wie de ontvangst van die kaart vaststelde; afwezig
+              als een ander besluit de kaart verstrekt, of geen.
+          - name: datum_uitreiking_na_bezwaar
+            type: date
+            nullable: true
+            description: >-
+              Na deze beslissing op bezwaar: de dag waarop het college die kaart uitreikte; afwezig
+              als een ander besluit de kaart verstrekt, of geen.
+          - name: per_post_verzonden_na_bezwaar
+            type: boolean
+            nullable: true
+            description: >-
+              Na deze beslissing op bezwaar: of het college die kaart per post verzond; afwezig
+              als een ander besluit de kaart verstrekt, of geen.
+        actions:
+          - output: toekenningsbesluit_na_besluit
+            value:
+              operation: IF
+              cases:
+                - when: $verstrekt
+                  then: $besluit
+              default: null
+          - output: toekenningsbesluit_na_bezwaar
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $nieuw_besluit
+                    value: null
+                  then: $al_toekenningsbesluit
+                - when:
+                    operation: EQUALS
+                    subject: $nieuw_besluit.outputs.gehandicaptenparkeerkaart_verstrekt
+                    value: true
+                  then: $beslissing_op_bezwaar
+              default: null
+          - output: datum_bestelling_na_bezwaar
+            value:
+              operation: IF
+              cases:
+                - when: &zelfde_besluit
+                    operation: EQUALS
+                    subject: $nieuw_besluit
+                    value: null
+                  then: $al_datum_bestelling
+              default: null
+          - output: datum_ontvangst_na_bezwaar
+            value:
+              operation: IF
+              cases:
+                - when: *zelfde_besluit
+                  then: $al_datum_ontvangst
+              default: null
+          - output: ontvangst_vastgesteld_door_na_bezwaar
+            value:
+              operation: IF
+              cases:
+                - when: *zelfde_besluit
+                  then: $al_ontvangst_vastgesteld_door
+              default: null
+          - output: datum_uitreiking_na_bezwaar
+            value:
+              operation: IF
+              cases:
+                - when: *zelfde_besluit
+                  then: $al_datum_uitreiking
+              default: null
+          - output: per_post_verzonden_na_bezwaar
+            value:
+              operation: IF
+              cases:
+                - when: *zelfde_besluit
+                  then: $al_per_post_verzonden
+              default: null
+
+  - number: '7'
+    text: >-
+      FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid.
+
+      1 Zodra het college een besluit neemt dat een kaart verstrekt (artikel
+      6), bestelt het de kaart dezelfde dag bij de drukker (artikel 5, eerste
+      lid). Daar is geen beoordeling voor nodig.
+
+      2 Het college bestelt een kaart één keer per besluit dat haar
+      verstrekte.
+
+      3 Het systeem van het college legt de bestelling vast.
+    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+    machine_readable:
+      # Geen open begrip van de wet: wat het college doet als het een kaart
+      # verstrekt, niet wat het besluit. Het systeem van de gemeente voert
+      # dit artikel uit zodra het college een besluit neemt dat een kaart
+      # verstrekt (na_toekenning in het casusbestand, door_het_systeem
+      # bij de bestelling), en legt dan het feit kaart_besteld_bij_drukker
+      # vast. Hetzelfde patroon als het verzoek aan de GGD (artikel 9 van het
+      # beleid gehandicaptenparkeerkaart): één uitvoer die zegt of het systeem
+      # handelt, en één feit dat het dan vastlegt. Dat het één keer gebeurt
+      # (lid 2), bewaakt artikel 10: het systeem bestelt alleen als dat
+      # artikel zegt dat bestellen kan.
+      requires:
+        - fact: kaart_besteld_bij_drukker
+          description: >-
+            Dat het college de drukker opdracht gaf de verstrekte kaart te
+            drukken, op welke dag, en bij welk besluit (lid 1 en 3).
+          competent_authority:
+            - name: college van burgemeester en wethouders
+              type: CATEGORY
+          parameters:
+            - datum_bestelling
+      execution:
+        parameters:
+          - name: datum_bestelling
+            type: date
+            description: De dag waarop het college het besluit neemt dat de kaart verstrekt, en de kaart bestelt.
+          - name: toekenningsbesluit
+            type: string
+            nullable: true
+            description: Het besluit dat de kaart verstrekte (artikel 6); leeg als er geen is.
+        output:
+          - name: kaart_bestellen
+            type: boolean
+            description: >-
+              Of het college de kaart bij de drukker bestelt: altijd, zodra een
+              besluit dat haar verstrekt geldt.
+        actions:
+          - output: kaart_bestellen
+            value:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $toekenningsbesluit
+                value: null
+
+  - number: '10'
+    text: >-
+      FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid.
+
+      1 Het college bestelt een kaart bij de drukker zolang een besluit haar
+      verstrekt (artikel 6) en zij voor dat besluit nog niet is besteld.
+
+      2 De postkamer stelt de ontvangst vast van een kaart die is besteld en
+      nog niet is ontvangen.
+
+      3 Het college reikt een kaart uit die is ontvangen en nog niet is
+      uitgereikt.
+    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+    machine_readable:
+      # Wanneer een handeling van artikel 5 en 7 kan. Het systeem leest het
+      # per besluit uit de staat van het aggregaat van de reductie
+      # (reductie_geldige_gehandicaptenparkeerkaart, artikel kaart): elke
+      # parameter is een eigenschap van die staat, met dezelfde naam
+      # (`kan` bij elke handeling van na_toekenning in het casusbestand).
+      # Zo volgt uit de staat welke handeling kan, en niet uit een lijst: de
+      # postkamer legt de ontvangst vast omdat de kaart besteld is. Dat elke
+      # handeling één keer gebeurt (artikel 7, tweede lid), volgt uit
+      # dezelfde staat: is haar dag ingevuld, dan kan zij niet meer. Na een
+      # herroeping zonder nieuwe kaart verstrekt geen besluit haar
+      # meer, en kan niets. Dit artikel leest niets anders dan wat het
+      # krijgt.
+      execution:
+        parameters:
+          - name: toekenningsbesluit
+            type: string
+            nullable: true
+            description: Het besluit dat de kaart verstrekte (artikel 6); leeg als er geen is.
+          - name: datum_bestelling
+            type: date
+            nullable: true
+            description: De dag waarop het college de kaart bestelde; leeg zolang het dat niet deed.
+          - name: datum_ontvangst
+            type: date
+            nullable: true
+            description: De dag waarop de postkamer de ontvangst vaststelde; leeg zolang zij dat niet deed.
+          - name: datum_uitreiking
+            type: date
+            nullable: true
+            description: De dag waarop het college de kaart uitreikte; leeg zolang het dat niet deed.
+        output:
+          - name: kaart_bestellen_kan
+            type: boolean
+            description: Of het college de kaart nu bij de drukker kan bestellen (lid 1).
+          - name: ontvangst_vastleggen_kan
+            type: boolean
+            description: Of de postkamer nu de ontvangst van de gedrukte kaart kan vaststellen (lid 2).
+          - name: uitreiken_kan
+            type: boolean
+            description: Of het college de kaart nu kan uitreiken (lid 3).
+        actions:
+          - output: kaart_bestellen_kan
+            value:
+              operation: AND
+              conditions:
+                - operation: NOT
+                  value:
+                    operation: EQUALS
+                    subject: $toekenningsbesluit
+                    value: null
+                - operation: EQUALS
+                  subject: $datum_bestelling
+                  value: null
+          - output: ontvangst_vastleggen_kan
+            value:
+              operation: AND
+              conditions:
+                - operation: NOT
+                  value:
+                    operation: EQUALS
+                    subject: $toekenningsbesluit
+                    value: null
+                - operation: NOT
+                  value:
+                    operation: EQUALS
+                    subject: $datum_bestelling
+                    value: null
+                - operation: EQUALS
+                  subject: $datum_ontvangst
+                  value: null
+          - output: uitreiken_kan
+            value:
+              operation: AND
+              conditions:
+                - operation: NOT
+                  value:
+                    operation: EQUALS
+                    subject: $toekenningsbesluit
+                    value: null
+                - operation: NOT
+                  value:
+                    operation: EQUALS
+                    subject: $datum_ontvangst
+                    value: null
+                - operation: EQUALS
+                  subject: $datum_uitreiking
+                  value: null
