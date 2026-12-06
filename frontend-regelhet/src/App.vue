@@ -35,7 +35,7 @@ const naam = computed(() => (ik.value ? ik.value.naam || ik.value.sub : null));
 const onder = computed(() => {
   const i = ik.value;
   if (!i || i.burger || !i.niveau) return null;
-  const cel = i.partij?.cel_naam ?? i.cellen[0]?.cel_naam;
+  const cel = i.cellen[0]?.cel_naam;
   if (!cel || naam.value?.toLowerCase().includes(cel.toLowerCase())) return null;
   return hoofdletter(cel);
 });
@@ -46,24 +46,19 @@ const uitvoerder = ref<string | null>(null);
 watch(
   ik,
   async (i) => {
-    // On the server of an external party, that party: its staff work for
-    // it, not for the executor of the case.
-    uitvoerder.value = i?.partij
-      ? hoofdletter(i.partij.cel_naam)
-      : i
-        ? await gedeeldApi
-            .casus()
-            .then((c) => hoofdletter(c.cel_naam))
-            .catch(() => null)
-        : null;
+    uitvoerder.value = i
+      ? await gedeeldApi
+          .casus()
+          .then((c) => hoofdletter(c.cel_naam))
+          .catch(() => null)
+      : null;
   },
   { immediate: true },
 );
 const rechten = computed<Tab['recht'][]>(() => [
   ...(ik.value?.klok_zetten ? (['klok_zetten'] as const) : []),
-  ...(ik.value?.partijen_invoeren && !ik.value.partij ? (['partijen_invoeren'] as const) : []),
-  ...(ik.value?.partijen_invoeren && ik.value.partij ? (['partij'] as const) : []),
-  ...(ik.value && !ik.value.partij ? (['uitvoerder'] as const) : []),
+  ...(ik.value?.partijen_invoeren ? (['partijen_invoeren'] as const) : []),
+  ...(ik.value ? (['uitvoerder'] as const) : []),
   ...(ik.value?.cellen.some((c) => c.gegevens_beheren) ? (['gegevens_beheren'] as const) : []),
 ]);
 </script>

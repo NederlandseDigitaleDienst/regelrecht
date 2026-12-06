@@ -51,8 +51,8 @@ vi.mock('./api', () => ({
   beheerApi: { partijen: async () => panel.value },
 }));
 
-async function toon(cel: string | undefined, partijen: Partijen['partijen'], antwoord_op_verzoek: string[] = [], gekoppeld: Partijen['gekoppeld'] = []) {
-  panel.value = { ...panel.value, partijen, antwoord_op_verzoek, gekoppeld };
+async function toon(cel: string | undefined, partijen: Partijen['partijen'], antwoord_op_verzoek: string[] = []) {
+  panel.value = { ...panel.value, partijen, antwoord_op_verzoek };
   const leeg = { render: () => null };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -154,37 +154,4 @@ describe('the admin panel', () => {
     expect(w.findAll('nldd-inline-dialog').map((d) => d.attributes('text'))).toEqual(['Op dit moment vraagt het proces niets van Rechtbank Voorbeeld']);
   });
 
-  it('points to the system of a linked party, and enters for it only after the admin asks to', async () => {
-    const w = await toon(
-      'adviseur',
-      [{ cel: 'adviseur', cel_naam: 'Adviseur Voorbeeld', nooduitweg: true, open: [], toe_te_zenden: [], verzoeken: [] }],
-      [],
-      [{ cel: 'adviseur', cel_naam: 'Adviseur Voorbeeld', voorkant: 'https://adviseur.example.org' }],
-    );
-    expect(knoppen(w)).toEqual(['Naar het systeem van Adviseur Voorbeeld', 'Toch hier invoeren']);
-    const link = w.find('nldd-button[href]');
-    expect(link.attributes('href')).toBe('https://adviseur.example.org');
-    expect(link.attributes('target')).toBe('_blank');
-    expect(w.find('nldd-banner[variant="warning"]').exists()).toBe(false);
-    // A party the panel only points to has nothing in the Vastleggen menu.
-    expect(menu()).toEqual([]);
-
-    await w.find('nldd-button[text="Toch hier invoeren"]').trigger('click');
-    expect(knoppen(w)).toEqual(['Naar het systeem van Adviseur Voorbeeld', 'Invoer hier verbergen']);
-    expect(menu()).toEqual(['Adviseur Voorbeeld: Uitgebracht advies']);
-    expect(w.find('nldd-banner[variant="warning"]').attributes('text')).toBe('Adviseur Voorbeeld werkt in een eigen systeem');
-
-    await w.find('nldd-button[text="Invoer hier verbergen"]').trigger('click');
-    expect(knoppen(w)).toEqual(['Naar het systeem van Adviseur Voorbeeld', 'Toch hier invoeren']);
-    expect(menu()).toEqual([]);
-  });
-
-  it('offers no way to enter for a linked party when the server does not', async () => {
-    const w = await toon('adviseur', [], [], [{ cel: 'adviseur', cel_naam: 'Adviseur Voorbeeld', voorkant: null }]);
-    expect(knoppen(w)).toEqual([]);
-    expect(w.text()).toContain('Adviseur Voorbeeld werkt in een eigen systeem');
-    expect(w.text()).not.toContain('Deze casus kent geen externe partijen');
-    // A linked party stands in the list too.
-    expect(lijst(w)).toEqual(['Adviseur Voorbeeld 0']);
-  });
 });

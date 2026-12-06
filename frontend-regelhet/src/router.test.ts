@@ -43,21 +43,6 @@ describe('omleiding', () => {
     expect(omleiding(naar('/burger/aanvraag', 'burger'), burger)).toBeUndefined();
   });
 
-  it('opens the server of an external party on its own screen, and nowhere else', () => {
-    const arts: Ik = { ...geen, niveau: 'beslisser', partijen_invoeren: true, partij: { cel: 'g', cel_naam: 'G' } };
-    expect(omleiding(naar('/'), arts)).toBe('/backoffice');
-    for (const [pad, naam] of [['/backoffice', 'werkvoorraad'], ['/backoffice/kroniek', 'kroniek'], ['/backoffice/beheer', 'beheer']] as const) {
-      expect(omleiding(naar(pad, 'backoffice', naam), arts)).toBe('/backoffice/verzoeken');
-    }
-    expect(omleiding(naar('/backoffice/verzoeken', 'backoffice', 'partij'), arts)).toBeUndefined();
-    // A sheet over the screen, such as the clock, comes along to the party's screen.
-    expect(omleiding({ ...naar('/backoffice', 'backoffice', 'werkvoorraad'), hash: '#klok' }, arts)).toEqual({ path: '/backoffice/verzoeken', hash: '#klok' });
-    // A reader of the party enters nothing, so has no screen there.
-    expect(omleiding(naar('/backoffice', 'backoffice', 'werkvoorraad'), { ...arts, niveau: 'lezer', partijen_invoeren: false })).toBe('/inloggen');
-    // The executor's employees never get the party's screen.
-    expect(omleiding(naar('/backoffice/verzoeken', 'backoffice', 'partij'), medewerker)).toBe('/backoffice');
-  });
-
   it('keeps someone without the right out also at the old address of the clock', async () => {
     // The real routes with empty screens: the redirect and the guard are what count here.
     const leeg = (routes: RouteRecordRaw[]): RouteRecordRaw[] =>

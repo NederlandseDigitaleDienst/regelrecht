@@ -17,8 +17,6 @@ export interface Persona {
   niveau?: string;
   cel?: string | null;
   cel_naam?: string | null;
-  /** Whether the account is of an external party's own server: its staff, not the executor's. */
-  partij?: boolean;
 }
 
 /**

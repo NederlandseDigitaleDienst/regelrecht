@@ -44,11 +44,11 @@ export function laadIk(opnieuw = false): Promise<Ik | null> {
 
 /**
  * Whether the account works in the back office: it reads a cell, or it may set
- * the clock, or enters what its party did, or it holds a step of the ladder.
+ * the clock, or it holds a step of the ladder.
  */
 export const isMedewerker = (wie: Ik | null): boolean =>
   !!wie &&
-  (wie.cellen.length > 0 || wie.klok_zetten || (!!wie.partij && wie.partijen_invoeren) || (!wie.burger && !!wie.niveau && !wie.partij));
+  (wie.cellen.length > 0 || wie.klok_zetten || (!wie.burger && !!wie.niveau));
 
 /** Where the app opens for `wie`: its own side, or the login. */
 export function startpagina(wie: Ik | null): string {

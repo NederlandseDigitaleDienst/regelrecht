@@ -1,7 +1,5 @@
-// What the admin panel (BeheerView.vue) and the screen of an external party
-// on a server of its own (PartijView.vue) both do with the panel of the
-// parties: load it, and read the requests of a party with the fact that
-// answers each.
+// What the admin panel (BeheerView.vue) does with the panel of the parties:
+// load it, and read the requests of a party with the fact that answers each.
 import { ref } from 'vue';
 import type { Ref } from 'vue';
 import { kaalSchermveld } from '../gedeeld/formulier';
