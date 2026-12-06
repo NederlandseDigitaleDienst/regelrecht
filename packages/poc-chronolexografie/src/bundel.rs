@@ -47,6 +47,13 @@ use crate::ui_spec;
 /// `packages/corpus/src/source_manifest.rs`).
 pub const UI_SPEC: &str = "ui_spec.yaml";
 
+/// Where a source holds its templates and the house style of its authority
+/// ([`crate::berichten`]): at its root, where the portal puts the files its
+/// manifest names (`BERICHTEN` and `BERICHTTEKSTEN` in
+/// `packages/corpus/src/source_manifest.rs`).
+pub const BERICHTEN: &str = "berichten.yaml";
+pub const BERICHTTEKSTEN: &str = "berichtteksten.yaml";
+
 /// This crate's corpus, under the repository root: the cases under
 /// `casussen`, the regelwerken under `regulation/nl` and the cells under
 /// `cells`, with their reductions.
@@ -264,6 +271,20 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
         }
         None => ui_spec::UiSpec::default(),
     };
+    // Templates that do not read cost the messages, not the cases: the
+    // source says why, and each record shows without its message.
+    let berichten = match crate::berichten::lees(
+        bron.bestanden.get(BERICHTEN).map(String::as_str),
+        bron.bestanden.get(BERICHTTEKSTEN).map(String::as_str),
+    ) {
+        Ok(b) => b,
+        Err(e) => {
+            stand
+                .meldingen
+                .push(format!("{e}; no record shows as a message"));
+            crate::berichten::Berichtenspec::default().geweigerd(vec![e])
+        }
+    };
     let regelwerken = Regelwerken::load(&*bundle, &roots)?;
     stand
         .meldingen
@@ -289,17 +310,47 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
                         .push(format!("case '{id}': {}", gaten.join("; ")));
                     continue;
                 }
+                c.berichten = berichten.clone();
                 // A coupling between a hook and its host that cannot work
                 // as written still loads and plays; the source says so. A
                 // service that does not load is the case's own error, when
-                // it plays.
+                // it plays. The service is kept in the corpus
+                // ([`Corpus::service`]), so what the checks of the templates
+                // find is taken out before the corpus changes.
+                let mut fouten = Vec::new();
+                let mut opmerkingen = std::collections::BTreeMap::new();
                 if let Ok(service) = c.service() {
+                    // Templates that do not hold against the law of the case
+                    // on its day are refused: the case plays, and no record
+                    // of it shows as a message. A source without a file of
+                    // templates makes no message and is no case of this
+                    // check; one with an empty file is.
+                    if c.berichten.uit_bestand {
+                        fouten =
+                            crate::berichten::controleer(&c.berichten, service, c.casus.speeldatum);
+                        // What the law says of a template that is no fault of
+                        // a message: a remark for the employee, no refusal.
+                        opmerkingen = crate::berichten::opmerkingen(
+                            &c.berichten,
+                            service,
+                            c.casus.speeldatum,
+                        );
+                    }
                     for warning in service.hook_coupling_warnings() {
                         let warning = warning.to_string();
                         if !stand.meldingen.contains(&warning) {
                             stand.meldingen.push(warning);
                         }
                     }
+                }
+                c.berichten.opmerkingen = opmerkingen;
+                if !fouten.is_empty() {
+                    stand.meldingen.push(format!(
+                        "case '{id}': the templates do not hold against the law on {} ({}); no record shows as a message",
+                        c.casus.speeldatum,
+                        fouten.join("; ")
+                    ));
+                    c.berichten = c.berichten.geweigerd(fouten);
                 }
                 uit.push(c);
             }
@@ -1574,6 +1625,81 @@ articles:
             outputs["termijn_einddatum"],
             serde_json::json!("2026-12-05")
         );
+    }
+
+    /// The policy that chooses the way a decision is sent, which Awb 3:41
+    /// leaves to the authority, may read what the submission holds through
+    /// its hook on the decision: here a field in which the
+    /// applicant expressly makes known that they can be reached
+    /// electronically, which Awb 2:8 asks before an authority sends that way.
+    /// With it the decision goes through the portal, without it on paper;
+    /// the day of announcement is the day the decision is taken either way,
+    /// the day it becomes accessible in the portal (Awb 2:19, under b). No
+    /// code knows the field: the regulation and the policy of the test source
+    /// say it all.
+    #[test]
+    fn the_policy_that_chooses_the_manner_of_sending_reads_the_submission() {
+        let veld = "elektronisch_bereikbaar_kenbaar_gemaakt";
+        let wet = voorbeeld().bestanden[VOORBEELD_WET].replace(
+            "              - subsidiejaar\n",
+            &format!("              - subsidiejaar\n              - {veld}\n"),
+        ).replace(
+            "          - name: subsidiejaar\n",
+            &format!(
+                "          - name: {veld}\n            type: boolean\n            required: false\n            \
+                 nullable: true\n            description: Of de aanvrager uitdrukkelijk kenbaar maakt elektronisch bereikbaar te zijn.\n          \
+                 - name: subsidiejaar\n"
+            ),
+        );
+        let beleid = |bron: &Bron| {
+            bron.bestanden[BEKENDMAKING_BELEID]
+                .replace(
+                    "      execution:\n        output:\n          - name: wijze_van_toezending",
+                    &format!(
+                        "      execution:\n        parameters:\n          - name: {veld}\n            type: boolean\n            \
+                         required: false\n            nullable: true\n        \
+                         input:\n          - name: elektronisch_toegestaan\n            type: boolean\n            \
+                         source:\n              regulation: algemene_wet_bestuursrecht\n              \
+                         output: elektronisch_verzenden_toegestaan\n              parameters:\n                \
+                         {veld}: ${veld}\n        output:\n          - name: wijze_van_toezending"
+                    ),
+                )
+                .replace(
+                    "          - output: wijze_van_toezending\n            value: papier",
+                    "          - output: wijze_van_toezending\n            value:\n              operation: IF\n              \
+                     cases:\n                - when: $elektronisch_toegestaan\n                  then: portaal\n              \
+                     default: papier",
+                )
+        };
+        for (kenbaar, weg) in [(true, "portaal"), (false, "papier")] {
+            let mut bron = voorbeeld();
+            assert_ne!(wet, bron.bestanden[VOORBEELD_WET]);
+            bron.bestanden.insert(VOORBEELD_WET.into(), wet.clone());
+            let tekst = beleid(&bron);
+            assert_eq!(tekst.matches(veld).count(), 3, "{tekst}");
+            bron.bestanden.insert(BEKENDMAKING_BELEID.into(), tekst);
+            let casus = "casussen/voorbeeld_subsidie.yaml";
+            let tekst = bron.bestanden[casus].replace(
+                "      subsidiejaar: 2027\n",
+                &format!("      subsidiejaar: 2027\n      {veld}: {kenbaar}\n"),
+            );
+            assert_ne!(tekst, bron.bestanden[casus]);
+            bron.bestanden.insert(casus.into(), tekst);
+            let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+            assert!(standen[0].fouten.is_empty(), "{:?}", standen[0]);
+            let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
+            let outputs = speel(&mut spel, "voorbeeld_subsidie");
+            assert_eq!(
+                outputs["wijze_van_toezending"],
+                serde_json::json!(weg),
+                "{kenbaar}"
+            );
+            assert_eq!(
+                outputs["bekendmaking_datum"],
+                serde_json::json!("2026-10-21"),
+                "{kenbaar}"
+            );
+        }
     }
 
     #[test]

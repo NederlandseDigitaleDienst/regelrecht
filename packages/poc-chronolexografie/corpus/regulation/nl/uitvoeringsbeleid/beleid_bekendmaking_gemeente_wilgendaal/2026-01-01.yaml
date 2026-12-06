@@ -13,7 +13,9 @@ url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:41
 # Wanneer het college een besluit bekendmaakt, zegt de Awb niet: artikel 3:41
 # zegt hoe (door toezending of uitreiking), niet op welke dag. Dit beleid legt
 # die dag vast: de dag waarop het college het besluit neemt. De cel leidt de
-# bekendmaking daaruit af en kiest die dag niet zelf.
+# bekendmaking daaruit af en kiest die dag niet zelf. Langs welke weg het
+# college een besluit over een gehandicaptenparkeerkaart toezendt, zegt 3:41
+# evenmin; artikel 3 kiest papier.
 legal_basis:
   - law_id: algemene_wet_bestuursrecht
     article: '3:41'
@@ -21,6 +23,12 @@ legal_basis:
       De bekendmaking van een besluit aan de belanghebbenden geschiedt door
       toezending of uitreiking (eerste lid). Dit beleid zegt op welke dag
       het college dat doet.
+  - law_id: algemene_wet_bestuursrecht
+    article: '2:17'
+    description: >-
+      Een bevestiging van de ontvangst van een elektronisch bericht is niet
+      nodig als de verzender in hetzelfde systeem ziet dat het er is (eerste
+      lid, onder a). Artikel 2 van dit beleid kiest haar toch.
 
 articles:
   - number: '1'
@@ -72,3 +80,69 @@ articles:
         actions:
           - output: dag_van_bekendmaking
             value: $besluit_datum
+
+  - number: '2'
+    text: >-
+      FICTIEF. Het college bevestigt de ontvangst van een aanvraag om een
+      gehandicaptenparkeerkaart in het portaal waarin de aanvrager haar
+      indiende.
+    url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel2:17
+    machine_readable:
+      # Artikel 2:17, eerste lid, onder a, eist geen ontvangstbevestiging
+      # van een bericht dat de verzender in hetzelfde systeem ziet staan,
+      # zoals een aanvraag in het portaal. Een bevestiging is dan een keuze
+      # van het college, en die staat hier. De hook vuurt op de
+      # aanvraag van artikel 49 van het BABW; een template van een bericht
+      # over die aanvraag leest `ontvangst_bevestigen` (`volgt_uit`) en de
+      # weg uit `wijze_van_bevestiging`.
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            submission: AANVRAAG
+            established_by: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+      execution:
+        output:
+          - name: ontvangst_bevestigen
+            type: boolean
+            description: Of het college de ontvangst van de aanvraag bevestigt.
+          - name: wijze_van_bevestiging
+            type: string
+            description: Langs welke weg het college de ontvangst bevestigt.
+        actions:
+          - output: ontvangst_bevestigen
+            value: true
+          - output: wijze_van_bevestiging
+            value: portaal
+
+  - number: '3'
+    text: >-
+      FICTIEF. Het college zendt een besluit op een aanvraag om een
+      gehandicaptenparkeerkaart en op een bezwaar daartegen op papier toe.
+    url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:41
+    machine_readable:
+      # Langs welke weg het college een besluit toezendt, kiest dit beleid
+      # zelf. Artikel 3:41, eerste lid, van de Awb zegt alleen dat de
+      # bekendmaking geschiedt "door toezending of uitreiking"; papier of
+      # een portaal noemt het niet. Op papier: elektronisch verzenden mag
+      # alleen aan wie uitdrukkelijk kenbaar maakte zo bereikbaar te zijn
+      # (artikel 2:8), en dat feit legt de aanvraag niet vast. Een template
+      # van het bericht leest de weg uit `wijze_van_toezending` (`kanaal`).
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: algemene_wet_bestuursrecht#7:11
+      execution:
+        output:
+          - name: wijze_van_toezending
+            type: string
+            description: Langs welke weg het besluit wordt toegezonden.
+        actions:
+          - output: wijze_van_toezending
+            value: papier

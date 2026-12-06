@@ -53,6 +53,10 @@ pub struct Corpus {
     /// the application fills and shows each field, and the views beside each
     /// decision of the case's cell. Empty without one.
     pub ui_spec: crate::ui_spec::UiSpec,
+    /// What the templates of the case's source say, with the house style of
+    /// its authority ([`crate::berichten`]): which message to the citizen
+    /// follows from which record. Empty without them.
+    pub berichten: crate::berichten::Berichtenspec,
 }
 
 /// The service of a corpus once built ([`Corpus::service`]).
@@ -262,6 +266,7 @@ impl Corpus {
             files,
             service: Arc::default(),
             ui_spec: crate::ui_spec::UiSpec::default(),
+            berichten: crate::berichten::Berichtenspec::default(),
         })
     }
 
@@ -462,14 +467,15 @@ impl Corpus {
     }
 
     /// What the chronicle `grams` of a cell of the case says about the
-    /// process ([`crate::stand::stand`]), on the service of this corpus.
+    /// process ([`crate::stand::stand`]), on the service of this corpus and
+    /// with its submissions.
     ///
     /// # Errors
     ///
     /// When the service does not build, or a record names no article in its
     /// basis.
     pub fn stand(&self, grams: &[Gram]) -> Result<crate::stand::Stand> {
-        crate::stand::stand(self.service()?, grams)
+        crate::stand::stand(self.service()?, &self.afleiding.indieningen, grams)
     }
 
     /// The law and article whose decision the application asks for.
@@ -841,6 +847,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // applicant changes together with it (`edit_with`).
         "bekend_eerst": corpus.ui_spec.bekend_eerst,
         "samen_aanpassen": corpus.ui_spec.samen_aanpassen,
+        // Which message to the citizen follows from which record, with the
+        // house style of the authority ([`crate::berichten`]).
+        "berichten": corpus.berichten,
         // The tables a screen shows beside a submission, with their columns
         // and where a row comes from ([`crate::ui_spec::Tabel`]).
         "tabellen": corpus.ui_spec.tabellen,
@@ -7514,6 +7523,17 @@ mod tests {
         assert!(beslist["nieuw_besluit"].is_null());
         let bewaard = cell.grams().iter().find(|g| g.id == verstrekt.id).unwrap();
         assert_eq!(bewaard.outputs["kaart_geldig_tot"], json!("2031-10-19"));
+        // The policy of the municipality sends the grant on paper. The law
+        // names an objection against the grant, with its last day, and
+        // nothing against the decision on that objection.
+        assert_eq!(verstrekt.outputs["wijze_van_toezending"], json!("papier"));
+        let op_bezwaar = beslist["beslissing"]["id"].as_str().unwrap();
+        let s = corpus.stand(cell.grams()).unwrap();
+        let middelen = &s.rechtsmiddelen[&verstrekt.id];
+        assert_eq!(middelen.len(), 1, "{middelen:?}");
+        assert_eq!(middelen[0].soort, "BEZWAAR");
+        assert!(middelen[0].termijneinde.is_some(), "{middelen:?}");
+        assert!(!s.rechtsmiddelen.contains_key(op_bezwaar));
 
         // Scenario 5: the advice of the GGD finds no criterion, and the card
         // is refused. On objection the GGD examines again and finds the
@@ -7914,7 +7934,7 @@ mod tests {
         let service = corpus.service().unwrap();
         let mut cell = corpus.cell().unwrap();
         let app = aanvragen(&corpus, &mut cell, &vb_aanvraag(&corpus), day("2026-10-14")).unwrap();
-        let s = stand(service, cell.grams()).unwrap();
+        let s = stand(service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
         assert_eq!(s.antwoorden[&app.id], Antwoord::Open);
         assert_eq!(s.open(cell.grams()).len(), 1);
         let geweigerd = besluiten(
@@ -7936,13 +7956,28 @@ mod tests {
         )
         .unwrap();
         let op_bezwaar = ongegrond["beslissing"]["id"].as_str().unwrap().to_string();
-        let s = stand(service, cell.grams()).unwrap();
+        let s = stand(service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
         assert!(s.is(&app.id, Rol::Indiening) && s.is(&bezwaar.id, Rol::Indiening));
         assert!(s.is(&geweigerd.id, Rol::Besluit) && s.is(&op_bezwaar, Rol::Besluit));
         let besloten = |id: &str| Antwoord::Besloten { besluit: id.into() };
         assert_eq!(s.antwoorden[&app.id], besloten(&geweigerd.id));
         assert_eq!(s.antwoorden[&bezwaar.id], besloten(&op_bezwaar));
         assert!(s.open(cell.grams()).is_empty());
+        // What the law says on each decision is open against it: the hook
+        // that names the remedy at the announcement of the refusal names an
+        // objection, with the last day it gives; at the announcement of the
+        // decision on the objection it names none, since whether an appeal
+        // is open is not modelled.
+        let middelen = &s.rechtsmiddelen[&geweigerd.id];
+        assert_eq!(middelen.len(), 1, "{middelen:?}");
+        assert_eq!(middelen[0].soort, "BEZWAAR");
+        assert_eq!(middelen[0].cel, corpus.casus.cel);
+        assert!(middelen[0].termijneinde.is_some(), "{middelen:?}");
+        assert!(
+            !s.rechtsmiddelen.contains_key(&op_bezwaar),
+            "{:?}",
+            s.rechtsmiddelen
+        );
 
         let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
@@ -7951,7 +7986,12 @@ mod tests {
         );
         let ingesteld =
             beroep_instellen(&corpus, &mut cell, &op_bezwaar, &velden, day("2026-12-01")).unwrap();
-        let s = stand(service, rechtbank(&cell).grams()).unwrap();
+        let s = stand(
+            service,
+            &corpus.afleiding.indieningen,
+            rechtbank(&cell).grams(),
+        )
+        .unwrap();
         assert_eq!(s.antwoorden[&ingesteld.id], Antwoord::Open);
         let gedaan = uitspraak_doen(
             &corpus,
@@ -7962,13 +8002,20 @@ mod tests {
         )
         .unwrap();
         let uitspraak = gedaan["uitspraak"]["id"].as_str().unwrap();
-        let s = stand(service, rechtbank(&cell).grams()).unwrap();
+        let s = stand(
+            service,
+            &corpus.afleiding.indieningen,
+            rechtbank(&cell).grams(),
+        )
+        .unwrap();
         assert_eq!(s.antwoorden[&ingesteld.id], besloten(uitspraak));
+        // No hook names a remedy against the court's ruling.
+        assert!(!s.rechtsmiddelen.contains_key(uitspraak));
         let ontvangst = toezenden(&corpus, &mut cell, uitspraak, day("2027-01-11")).unwrap();
 
         // The receipt annuls the decision on the objection: the objection
         // waits again, after the receipt, and the refusal stands again.
-        let s = stand(service, cell.grams()).unwrap();
+        let s = stand(service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
         assert!(s.is(&ontvangst.id, Rol::Vastlegging));
         assert_eq!(s.herroepen.get(&op_bezwaar), Some(&ontvangst.id));
         // Under the condition of the law that revoked it, which a text layer names.
@@ -8004,7 +8051,7 @@ mod tests {
         )
         .unwrap();
         let tweede = opnieuw["beslissing"]["id"].as_str().unwrap();
-        let s = stand(service, cell.grams()).unwrap();
+        let s = stand(service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
         assert_eq!(s.antwoorden[&bezwaar.id], besloten(tweede));
         let Antwoord::InDePlaats {
             besluit,

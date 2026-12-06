@@ -21,7 +21,10 @@ use serde::Deserialize;
 /// `ui_spec` names one file of the repository, under `repo_root`, that the
 /// source holds at its root as [`UI_SPEC`]: the UI spec of the source,
 /// from which the poc reads which field of an application is prefilled from
-/// which source (poc-chronolexografie, `src/ui_spec.rs`).
+/// which source (poc-chronolexografie, `src/ui_spec.rs`). `berichten` and
+/// `berichtteksten` name the templates of the messages and the house style
+/// of the authority, held at the root as [`BERICHTEN`] and
+/// [`BERICHTTEKSTEN`] (poc-chronolexografie, `src/berichten.rs`).
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
@@ -30,12 +33,34 @@ pub struct Manifest {
     pub directories: BTreeMap<String, String>,
     #[serde(default)]
     pub ui_spec: Option<String>,
+    #[serde(default)]
+    pub berichten: Option<String>,
+    #[serde(default)]
+    pub berichtteksten: Option<String>,
 }
 
 /// Where the source holds the file `ui_spec` of a manifest names.
 pub const UI_SPEC: &str = "ui_spec.yaml";
+/// Where the source holds the templates (`berichten`).
+pub const BERICHTEN: &str = "berichten.yaml";
+/// Where the source holds the house style of the authority (`berichtteksten`).
+pub const BERICHTTEKSTEN: &str = "berichtteksten.yaml";
 
 impl Manifest {
+    /// The single files the manifest names beside its directories: per file
+    /// what it is (for a message), where the source holds it, and its path
+    /// under the repository.
+    fn losse_bestanden(&self) -> Vec<(&'static str, &'static str, &String)> {
+        [
+            ("UI spec", UI_SPEC, &self.ui_spec),
+            ("templates", BERICHTEN, &self.berichten),
+            ("house style", BERICHTTEKSTEN, &self.berichtteksten),
+        ]
+        .into_iter()
+        .filter_map(|(wat, waar, pad)| pad.as_ref().map(|p| (wat, waar, p)))
+        .collect()
+    }
+
     /// Whether `path` names a manifest rather than a folder.
     pub fn is_manifest(path: &str) -> bool {
         path.ends_with(".yaml") || path.ends_with(".yml")
@@ -57,7 +82,7 @@ impl Manifest {
             .directories
             .keys()
             .chain(m.directories.values())
-            .chain(&m.ui_spec)
+            .chain(m.losse_bestanden().into_iter().map(|(_, _, p)| p))
         {
             let pad = pad.trim_matches('/');
             if pad.is_empty()
@@ -70,14 +95,15 @@ impl Manifest {
                 ));
             }
         }
-        // The UI spec is one YAML file, as the portal reads only YAML from
-        // a branch, and lies outside every directory the source is made of:
-        // there it would also be read as a case or a regelwerk.
-        if let Some(pad) = &m.ui_spec {
+        // The UI spec, the templates and the house style are each one YAML
+        // file, as the portal reads only YAML from a branch, and lie outside
+        // every directory the source is made of: there they would also be
+        // read as a case or a regelwerk.
+        for (wat, _, pad) in m.losse_bestanden() {
             let pad = pad.trim_matches('/');
             if !Self::is_manifest(pad) {
                 return Err(format!(
-                    "the manifest {waar}: the UI spec '{pad}' is no YAML file (.yaml or .yml)"
+                    "the manifest {waar}: the {wat} '{pad}' is no YAML file (.yaml or .yml)"
                 ));
             }
             if let Some(van) = m
@@ -87,7 +113,7 @@ impl Manifest {
                 .find(|van| pad.starts_with(&format!("{van}/")))
             {
                 return Err(format!(
-                    "the manifest {waar}: the UI spec '{pad}' lies in '{van}', a directory of the source"
+                    "the manifest {waar}: the {wat} '{pad}' lies in '{van}', a directory of the source"
                 ));
             }
         }
@@ -159,14 +185,12 @@ impl Manifest {
                 ));
             }
         }
-        if let Some(pad) = &self.ui_spec {
+        for (wat, waar, pad) in self.losse_bestanden() {
             let pad = pad.trim_matches('/');
             let tekst = alle.get(pad).ok_or_else(|| {
-                format!(
-                    "the manifest names '{pad}' for its UI spec, which the branch does not hold"
-                )
+                format!("the manifest names '{pad}' for its {wat}, which the branch does not hold")
             })?;
-            uit.insert(UI_SPEC.to_string(), tekst.clone());
+            uit.insert(waar.to_string(), tekst.clone());
         }
         Ok(uit)
     }
@@ -254,7 +278,7 @@ pub fn lokaal(pad: &Path) -> Result<BTreeMap<String, String>, String> {
             alle.insert(format!("{van}/{onder}"), tekst);
         }
     }
-    if let Some(pad) = &m.ui_spec {
+    for (_, _, pad) in m.losse_bestanden() {
         let pad = pad.trim_matches('/');
         let bestand = repo_root.join(pad);
         match std::fs::read_to_string(&bestand) {
@@ -435,6 +459,35 @@ mod tests {
         assert!(Manifest::lees("directories: {a: ../b}", "m").is_err());
         let e = Manifest::lees("directories: {a: b, c: b/}", "m").unwrap_err();
         assert!(e.contains("named twice"), "{e}");
+    }
+
+    #[test]
+    fn a_manifest_places_its_templates_and_house_style_at_the_root_of_the_source() {
+        let dir = std::env::temp_dir().join(format!("poc-bron-berichten-{}", std::process::id()));
+        let files = [
+            (
+                "werk/m/bron.yaml",
+                "repo_root: ../..\ndirectories: {casussen: werk/m/casussen}\n\
+                 berichten: werk/berichten.yaml\nberichtteksten: werk/teksten.yaml\n",
+            ),
+            ("werk/m/casussen/k.yaml", "cel: c"),
+            ("werk/berichten.yaml", "templates: []"),
+            ("werk/teksten.yaml", "afzender: {}"),
+        ];
+        for (pad, tekst) in files {
+            let pad = dir.join(pad);
+            std::fs::create_dir_all(pad.parent().unwrap()).unwrap();
+            std::fs::write(pad, tekst).unwrap();
+        }
+        let bestanden = lokaal(&dir.join("werk/m/bron.yaml"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        let bestanden = bestanden.unwrap();
+        assert_eq!(bestanden[BERICHTEN], "templates: []");
+        assert_eq!(bestanden[BERICHTTEKSTEN], "afzender: {}");
+        let e = Manifest::lees("directories: {a: b}\nberichten: b/x.yaml", "m").unwrap_err();
+        assert!(e.contains("the templates 'b/x.yaml' lies in 'b'"), "{e}");
+        let e = Manifest::lees("directories: {a: b}\nberichtteksten: t.txt", "m").unwrap_err();
+        assert!(e.contains("the house style 't.txt' is no YAML file"), "{e}");
     }
 
     #[test]
