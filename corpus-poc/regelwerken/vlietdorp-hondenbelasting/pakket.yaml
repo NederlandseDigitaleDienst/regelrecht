@@ -1,0 +1,67 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+slug: vlietdorp-hondenbelasting
+titel: Hondenbelasting
+status: in-analyse
+domein: Belastingen
+samenvatting: >-
+  Machine-leesbare uitleg van de Verordening hondenbelasting Vlietdorp 2027 en de beleidsregel over
+  ontheffing: hoeveel hondenbelasting een houder betaalt, welke honden zijn vrijgesteld en hoeveel
+  ontheffing er is als het houden van een hond in de loop van het jaar eindigt.
+uitvoerder:
+  id: gm-vlietdorp
+  naam: Gemeente Vlietdorp
+  soort: gemeente
+bevoegd_gezag:
+  naam: College van burgemeester en wethouders van Vlietdorp
+  oin: '99999999000000000101'
+  scope:
+    gemeente_code: GM9901
+ondertekenaar:
+  functie: Wethouder Financiën
+grondslag:
+  - wet: Gemeentewet
+    artikel: '226'
+    omschrijving: Hondenbelasting ter zake van het houden van een hond
+regelwerken:
+  - id: demo_verordening_hondenbelasting_vlietdorp
+    versie: '2027-01-01'
+    pad: regels/demo_verordening_hondenbelasting_vlietdorp/2027-01-01.yaml
+    bron_vastgesteld_door: Gemeenteraad van Vlietdorp
+  - id: demo_beleidsregel_hondenbelasting_vlietdorp
+    versie: '2027-01-01'
+    pad: regels/demo_beleidsregel_hondenbelasting_vlietdorp/2027-01-01.yaml
+    bron_vastgesteld_door: College van burgemeester en wethouders van Vlietdorp
+analyse:
+  uitgevoerd_door: Team Regelanalyse Vlietdorp
+  afgerond_op: '2026-12-04'
+  conclusie: >-
+    Tussenstand: de berekening van het tarief wijkt af van artikel 5, tweede lid, van de verordening
+    zodra iemand naast een hulphond nog een andere hond houdt (B-1). Zolang die bevinding open staat,
+    is het stelsel niet klaar voor vaststelling.
+  controles:
+    - naam: Schemavalidatie
+      uitkomst: geslaagd
+      toelichting: Beide regelwerken voldoen aan schema v0.8.25, inclusief de eenhedencontrole.
+    - naam: Scenario's (BDD)
+      uitkomst: mislukt
+      toelichting: >-
+        8 van 9 scenario's geslaagd. Het scenario met één hulphond en één andere hond verwacht € 84,00
+        en krijgt € 126,00.
+    - naam: Letter-getrouwheid
+      uitkomst: met-bevindingen
+      toelichting: Artikel 5 telt de vrijgestelde hulphonden mee in de rangorde (B-1).
+    - naam: Bronverwijzingen
+      uitkomst: geslaagd
+      toelichting: >-
+        De verordening verwijst naar artikel 226 Gemeentewet; de beleidsregel steunt op artikel 6 van
+        de verordening.
+  bevindingen:
+    - id: B-1
+      ernst: hoog
+      status: open
+      tekst: >-
+        Artikel 5, tweede lid, laat vrijgestelde hulphonden buiten de rangorde. Het regelwerk telt de
+        rangorde over alle honden en trekt daarna per hulphond het tarief van de eerste hond af. Wie
+        een hulphond en een andere hond houdt, krijgt zo € 126,00 in plaats van € 84,00.
+  open_normen: []
+  markeringen: []

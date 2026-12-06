@@ -1,0 +1,8 @@
+/*
+ * The only CSS of this proof of concept. nldd-shell fills the screen itself; this only
+ * removes the browser's default margin so the shell sits against the edges.
+ */
+html,
+body {
+  margin: 0;
+}

@@ -1,0 +1,75 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+slug: rivierland-bijzondere-bijstand
+titel: Bijzondere bijstand voor duurzame gebruiksgoederen
+status: gepubliceerd
+domein: Inkomensondersteuning
+samenvatting: >-
+  Machine-leesbare uitleg van de beleidsregels bijzondere bijstand voor duurzame gebruiksgoederen van
+  de Sociale Dienst Rivierland, met de normbedragen: hoeveel bijzondere bijstand iemand krijgt voor
+  bijvoorbeeld een wasmachine of koelkast, na aftrek van de draagkracht.
+uitvoerder:
+  id: gr-rivierland
+  naam: Sociale Dienst Rivierland
+  soort: gemeenschappelijke regeling
+bevoegd_gezag:
+  naam: Dagelijks bestuur van de Sociale Dienst Rivierland
+  oin: '99999999000000000104'
+ondertekenaar:
+  functie: Voorzitter van het dagelijks bestuur
+grondslag:
+  - wet: Participatiewet
+    artikel: '35'
+    omschrijving: Bijzondere bijstand voor noodzakelijke kosten uit bijzondere omstandigheden
+regelwerken:
+  - id: demo_beleidsregel_bijzondere_bijstand_rivierland
+    versie: '2026-11-01'
+    pad: regels/demo_beleidsregel_bijzondere_bijstand_rivierland/2026-11-01.yaml
+    bron_vastgesteld_door: Dagelijks bestuur van de Sociale Dienst Rivierland
+  - id: demo_normbedragen_gebruiksgoederen_rivierland
+    versie: '2026-11-01'
+    pad: regels/demo_normbedragen_gebruiksgoederen_rivierland/2026-11-01.yaml
+    bron_vastgesteld_door: Dagelijks bestuur van de Sociale Dienst Rivierland
+analyse:
+  uitgevoerd_door: Team Regelanalyse Sociale Dienst Rivierland
+  afgerond_op: '2026-10-13'
+  conclusie: >-
+    De regelwerken geven de beleidsregels en de normbedragen getrouw weer. Of de kosten noodzakelijk
+    zijn blijft een oordeel per aanvraag; de vorm van de bijstand (lening of om niet) is als markering
+    aanvaard. Het stelsel is klaar voor vaststelling.
+  controles:
+    - naam: Schemavalidatie
+      uitkomst: geslaagd
+      toelichting: Beide regelwerken voldoen aan schema v0.8.25, inclusief de eenhedencontrole.
+    - naam: Scenario's (BDD)
+      uitkomst: geslaagd
+      toelichting: 12 van 12 scenario's geslaagd, waaronder een gebruiksgoed zonder normbedrag.
+    - naam: Letter-getrouwheid
+      uitkomst: geslaagd
+      toelichting: >-
+        Elke berekening is herleid tot een lid van de beleidsregels of tot een normbedrag.
+    - naam: Bronverwijzingen
+      uitkomst: geslaagd
+      toelichting: De beleidsregels verwijzen naar artikel 35 Participatiewet.
+  bevindingen: []
+  open_normen:
+    - regelwerk: demo_beleidsregel_bijzondere_bijstand_rivierland
+      artikel: '3'
+      open_term: kosten_noodzakelijk
+      omschrijving: >-
+        Of de kosten noodzakelijk zijn en voortvloeien uit bijzondere omstandigheden (eerste lid).
+      beoordeeld_door: Dagelijks bestuur, per aanvraag en gemotiveerd
+  markeringen:
+    - regelwerk: demo_beleidsregel_bijzondere_bijstand_rivierland
+      artikel: '4'
+      omschrijving: >-
+        Of de bijstand een renteloze lening wordt of om niet, hangt af van de verwachting dat de
+        belanghebbende binnen 36 maanden kan aflossen. Die verwachting is een inschatting per geval en
+        wordt niet berekend.
+      aanvaard: true
+      behandeling: >-
+        De consulent legt de inschatting vast in het dossier en kiest de vorm; het regelwerk berekent
+        alleen het bedrag.
+vaststelling:
+  datum: '2026-10-20'
+  kenmerk: 'DB-SDR-2026-031'
+  geldig_vanaf: '2026-11-01'

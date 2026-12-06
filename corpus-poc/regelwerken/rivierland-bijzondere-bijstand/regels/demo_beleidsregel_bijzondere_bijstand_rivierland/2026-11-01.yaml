@@ -1,0 +1,226 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+---
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: demo_beleidsregel_bijzondere_bijstand_rivierland
+regulatory_layer: BELEIDSREGEL
+publication_date: '2026-10-27'
+valid_from: '2026-11-01'
+organisation: Sociale Dienst Rivierland
+officiele_titel: Beleidsregels bijzondere bijstand duurzame gebruiksgoederen Sociale Dienst Rivierland 2026
+name: Beleidsregels bijzondere bijstand duurzame gebruiksgoederen Rivierland 2026
+url: https://example.org/regelwerken/rivierland/beleidsregels-bijzondere-bijstand-2026
+legal_basis:
+  - law_id: participatiewet
+    article: '35'
+    description: Bijzondere bijstand voor noodzakelijke kosten die voortvloeien uit bijzondere omstandigheden
+competent_authority:
+  name: dagelijks bestuur van de Sociale Dienst Rivierland
+  type: INSTANCE
+preamble:
+  text: >-
+    Het dagelijks bestuur van de Sociale Dienst Rivierland, gemeenschappelijke regeling van de
+    gemeenten Lingehoven, Waaldijk en Uiterbroek; gelet op artikel 35 van de Participatiewet; besluit
+    vast te stellen de Beleidsregels bijzondere bijstand duurzame gebruiksgoederen Sociale Dienst
+    Rivierland 2026.
+articles:
+  - number: '1'
+    text: |-
+      **Begripsbepalingen**
+
+      In deze beleidsregels wordt verstaan onder:
+      a. duurzaam gebruiksgoed: een goed dat voor het voeren van een huishouden noodzakelijk is en
+      langer dan een jaar meegaat;
+      b. bijstandsnorm: de voor de belanghebbende geldende norm op grond van de Participatiewet, per
+      maand;
+      c. draagkrachtperiode: een periode van twaalf maanden, te rekenen vanaf de eerste dag van de
+      maand waarin de aanvraag is ingediend.
+    url: https://example.org/regelwerken/rivierland/beleidsregels-bijzondere-bijstand-2026#artikel1
+
+  - number: '2'
+    text: |-
+      **Draagkracht**
+
+      1. Inkomen tot 110 procent van de bijstandsnorm wordt niet tot de draagkracht gerekend.
+      2. Van het inkomen boven 110 procent van de bijstandsnorm wordt 35 procent tot de draagkracht
+      gerekend, over de draagkrachtperiode van twaalf maanden.
+    url: https://example.org/regelwerken/rivierland/beleidsregels-bijzondere-bijstand-2026#artikel2
+    machine_readable:
+      definitions:
+        INKOMENSGRENS_PERCENTAGE: 110
+        DRAAGKRACHT_PERCENTAGE: 35
+        DRAAGKRACHTPERIODE_MAANDEN: 12
+      execution:
+        produces:
+          legal_character: WAARDEBEPALING
+        parameters:
+          - name: netto_inkomen_maand
+            type: amount
+            type_spec:
+              unit: eurocent
+            required: true
+          - name: bijstandsnorm_maand
+            type: amount
+            type_spec:
+              unit: eurocent
+            required: true
+        output:
+          - name: draagkracht
+            type: amount
+            type_spec:
+              unit: eurocent
+              precision: 0
+        actions:
+          - output: draagkracht
+            value:
+              operation: FLOOR
+              precision: 0
+              value:
+                operation: DIVIDE
+                values:
+                  - operation: MULTIPLY
+                    values:
+                      - operation: MAX
+                        values:
+                          - operation: SUBTRACT
+                            values:
+                              - $netto_inkomen_maand
+                              - operation: DIVIDE
+                                values:
+                                  - operation: MULTIPLY
+                                    values:
+                                      - $bijstandsnorm_maand
+                                      - $INKOMENSGRENS_PERCENTAGE
+                                  - 100
+                          - 0
+                      - $DRAAGKRACHT_PERCENTAGE
+                      - $DRAAGKRACHTPERIODE_MAANDEN
+                  - 100
+
+  - number: '3'
+    text: |-
+      **Hoogte van de bijzondere bijstand**
+
+      1. Bijzondere bijstand voor een duurzaam gebruiksgoed wordt verleend indien de kosten naar het
+      oordeel van het dagelijks bestuur noodzakelijk zijn en voortvloeien uit bijzondere
+      omstandigheden.
+      2. De bijzondere bijstand bedraagt het normbedrag voor het gebruiksgoed, verminderd met de
+      draagkracht.
+      3. Voor een duurzaam gebruiksgoed waarvoor geen normbedrag geldt, wordt geen bijzondere bijstand
+      op grond van deze beleidsregels verleend.
+    url: https://example.org/regelwerken/rivierland/beleidsregels-bijzondere-bijstand-2026#artikel3
+    machine_readable:
+      open_terms:
+        # "Noodzakelijk" en "bijzondere omstandigheden" komen uit artikel 35,
+        # eerste lid, van de Participatiewet. Geen regeling vult ze in: het
+        # dagelijks bestuur oordeelt per aanvraag en motiveert dat oordeel.
+        - id: kosten_noodzakelijk
+          type: boolean
+          required: true
+          decided_per_case_by: >-
+            het dagelijks bestuur van de Sociale Dienst Rivierland (artikel 35, eerste lid,
+            Participatiewet; artikel 3, eerste lid, van deze beleidsregels)
+          description: >-
+            Of de kosten van het gebruiksgoed noodzakelijk zijn en voortvloeien uit bijzondere
+            omstandigheden
+      execution:
+        produces:
+          legal_character: BESCHIKKING
+          decision_type: TOEKENNING
+        parameters:
+          - name: bsn
+            type: string
+            required: true
+          - name: gebruiksgoed
+            type: string
+            required: true
+          - name: netto_inkomen_maand
+            type: amount
+            type_spec:
+              unit: eurocent
+            required: true
+        input:
+          - name: bijstandsnorm_maand
+            type: amount
+            type_spec:
+              unit: eurocent
+            source:
+              description: Bijstandsnorm per maand op grond van de Participatiewet
+          - name: heeft_normbedrag
+            type: boolean
+            source:
+              regulation: demo_normbedragen_gebruiksgoederen_rivierland
+              output: heeft_normbedrag
+              parameters:
+                gebruiksgoed: $gebruiksgoed
+          - name: normbedrag
+            type: amount
+            type_spec:
+              unit: eurocent
+            source:
+              regulation: demo_normbedragen_gebruiksgoederen_rivierland
+              output: normbedrag
+              parameters:
+                gebruiksgoed: $gebruiksgoed
+          - name: draagkracht
+            type: amount
+            type_spec:
+              unit: eurocent
+            source:
+              regulation: demo_beleidsregel_bijzondere_bijstand_rivierland
+              output: draagkracht
+              parameters:
+                netto_inkomen_maand: $netto_inkomen_maand
+                bijstandsnorm_maand: $bijstandsnorm_maand
+        output:
+          - name: bijzondere_bijstand_bedrag
+            type: amount
+            type_spec:
+              unit: eurocent
+              precision: 0
+          - name: bijzondere_bijstand_toegekend
+            type: boolean
+        actions:
+          - output: bijzondere_bijstand_bedrag
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $kosten_noodzakelijk
+                    value: false
+                  then: 0
+                - when:
+                    operation: EQUALS
+                    subject: $heeft_normbedrag
+                    value: false
+                  then: 0
+              default:
+                operation: MAX
+                values:
+                  - operation: SUBTRACT
+                    values:
+                      - $normbedrag
+                      - $draagkracht
+                  - 0
+          - output: bijzondere_bijstand_toegekend
+            value:
+              operation: GREATER_THAN
+              subject: $bijzondere_bijstand_bedrag
+              value: 0
+
+  - number: '4'
+    text: |-
+      **Vorm van de bijstand**
+
+      Bijzondere bijstand voor een duurzaam gebruiksgoed wordt verleend in de vorm van een renteloze
+      geldlening indien de belanghebbende die naar verwachting binnen 36 maanden kan aflossen, en
+      anders om niet.
+    url: https://example.org/regelwerken/rivierland/beleidsregels-bijzondere-bijstand-2026#artikel4
+
+  - number: '5'
+    text: |-
+      **Citeertitel**
+
+      Deze beleidsregels worden aangehaald als: Beleidsregels bijzondere bijstand duurzame
+      gebruiksgoederen Sociale Dienst Rivierland 2026.
+    url: https://example.org/regelwerken/rivierland/beleidsregels-bijzondere-bijstand-2026#artikel5
