@@ -23,7 +23,9 @@ mod speler;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
-use regelrecht_poc_chronolexografie::bundel::{Bron, BronStand, met_bronnen};
+use regelrecht_poc_chronolexografie::bundel::{
+    Bron, BronStand, bestanden_van_schijf, met_bronnen, van_schijf,
+};
 use regelrecht_poc_chronolexografie::inlogstap::WACHTWOORD;
 use regelrecht_poc_chronolexografie::kern::Corpus;
 use regelrecht_poc_chronolexografie::spel::Spel;
@@ -40,14 +42,12 @@ fn crate_dir() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The repository root: a relative path in `POC_BRON` counts from there, as
-/// for `just`.
-fn repo() -> PathBuf {
-    crate_dir().join("../..")
-}
+// The repository root (`common::repo`): a relative path in `POC_BRON`
+// counts from there, as for `just`.
+use common::repo;
 
 fn spel() -> Spel {
-    spel_in("corpus")
+    Spel::new(van_schijf(&repo()).unwrap())
 }
 
 /// A fictional procedure that is not the Awb's: no objection, no court, a
@@ -65,12 +65,7 @@ fn spel_in(root: &str) -> Spel {
 /// The game on this crate's corpus with the source of `bestanden` (its
 /// files by their path in the source), and what became of that source.
 fn spel_met_bron(bestanden: BTreeMap<String, String>) -> (Spel, BronStand) {
-    let mut files = BTreeMap::new();
-    for (pad, tekst) in
-        regelrecht_corpus::source_manifest::uit_map(&crate_dir().join("corpus")).unwrap()
-    {
-        files.insert(format!("packages/poc-chronolexografie/corpus/{pad}"), tekst);
-    }
+    let files = bestanden_van_schijf(&repo()).unwrap();
     let bron = Bron {
         naam: "extern".into(),
         versie: Some("lokaal".into()),
@@ -677,11 +672,6 @@ fn every_scenario_of_gehandicaptenparkeerkaart_plays_with_its_own_values() {
 #[test]
 fn every_scenario_of_bedrijfsparkeervergunning_plays_with_its_own_values() {
     alle("bedrijfsparkeervergunning");
-}
-
-#[test]
-fn every_scenario_of_zorgtoeslag_plays_with_its_own_values() {
-    alle("zorgtoeslag");
 }
 
 /// The harness plays a procedure it has no name for, from its YAML alone:

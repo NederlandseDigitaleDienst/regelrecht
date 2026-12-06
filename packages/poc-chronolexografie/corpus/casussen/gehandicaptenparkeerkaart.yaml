@@ -8,20 +8,16 @@
 cel: gemeente_wilgendaal
 artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
 # Het corpus van deze casus: alleen deze regelwerken gelden. Hieronder de
-# gedeelde, elk een map onder het corpus van de poc; de eigen regelwerken
+# gedeelde, elk een map onder het corpus van de poc of, voor de wetten van
+# het Rijk, onder het regelrecht-corpus; de eigen regelwerken
 # van de casus, in casussen/gehandicaptenparkeerkaart/regulation/nl, gelden zonder dat ze hier
-# staan. De reducties van de cellen van de casus komen met die cellen mee.
+# staan. De reducties van de cellen komen mee voor zover de regelwerken van de
+# casus hun antwoorden lezen.
 corpus:
   - regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
   - regulation/nl/wet/algemene_wet_bestuursrecht
   - regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart
-  - regulation/nl/gemeentelijke_verordening/wilgendaal/parkeerverordening_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_geneeskundig_advies_gemeente_wilgendaal
-  - regulation/nl/gemeentelijke_verordening/wilgendaal/uitvoeringsbesluit_parkeren_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_bedrijfsparkeervergunning_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
+  - regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal
 # De uitvoer die zegt of het besluit het gevraagde toewijst. De wet merkt die
 # niet aan: decision_type TOEKENNING zegt wat voor besluit het is, niet welke
 # van zijn uitvoer de toewijzing is, en de kaart vermeldt ook nog of zij voor
@@ -93,8 +89,10 @@ voorbeeld:
 # elk scenario volgt één aanvrager, die van de voorbeeldaanvraag. Een scenario
 # legt zijn adviezen daarom zelf vast, als stap, met het BSN van die aanvraag.
 # Een advies is het feit dat artikel 5 van het fictieve beleid van Wilgendaal
-# vereist, en geldt ook als bewijs van het onderzoek. Het gaat als bericht
-# naar de gemeente, die het in haar eigen kroniek vastlegt.
+# vereist, en geldt volgens artikel 4 van dat beleid ook als bewijs van het
+# onderzoek: of het onderzoek plaatsvond, beantwoordt de GGD uit haar eigen
+# kroniek. Het advies gaat als bericht naar de gemeente, die het in haar
+# eigen kroniek vastlegt.
 andere_cellen:
   - cel: ggd_wilgendaal
     cel_naam: GGD Wilgendaal

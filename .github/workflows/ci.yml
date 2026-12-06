@@ -273,7 +273,7 @@ jobs:
           # (script/chrono-regulation-dirs.sh), and the reductions, which sit
           # with their cell or with none under cells/ (RFC-048).
           # A plain assignment, so a failing script fails the step.
-          CHRONO_DIRS=$(script/chrono-regulation-dirs.sh)
+          CHRONO_DIRS=$(script/chrono-regulation-dirs.sh --own)
           for file in $(find corpus/regulation bdd/conformance/fixtures/regulation $CHRONO_DIRS -name "*.yaml"; find packages/poc-chronolexografie/corpus/cells -path "*/reductions/*" -name "*.yaml"); do
             SCHEMA_URL=$(grep '^\$schema:' "$file" | head -1 | sed 's/\$schema: *//')
             # Handle multi-line $schema with >-
@@ -389,8 +389,8 @@ jobs:
         run: |
           python3 script/cross-law-integriteit.py bdd/conformance/fixtures/regulation
 
-      # Het corpus van de chronolexografie-poc apart: het heeft eigen kopieën
-      # van wetten uit corpus/regulation, met dezelfde $id.
+      # Het corpus van de chronolexografie-poc apart, samen met de wetten die
+      # het uit corpus/regulation meeneemt (script/chrono-regulation-dirs.sh).
       - name: Check cross-law binding integrity (chronolexografie)
         run: |
           CHRONO_DIRS=$(script/chrono-regulation-dirs.sh)
@@ -721,8 +721,10 @@ jobs:
         # first and the pipe only formats its output.
         run: |
           DIRS=$(../../script/chrono-regulation-dirs.sh)
+          OWN=$(../../script/chrono-regulation-dirs.sh --own)
           REGULATION_PATH=$(echo "$DIRS" | sed "s|^|$GITHUB_WORKSPACE/|" | paste -sd:)
-          export REGULATION_PATH
+          BDD_SCENARIO_PATH=$(echo "$OWN" | sed "s|^|$GITHUB_WORKSPACE/|" | paste -sd:)
+          export REGULATION_PATH BDD_SCENARIO_PATH
           cargo test --test bdd -- --nocapture
 
   nldd-imports:

@@ -8,10 +8,18 @@
 /**
  * Wat het bestuursorgaan over `velden` oordeelt, met de waarden van het
  * formulier. Een schakelaar die uit staat, zegt nee, zoals bij een besluit:
- * een te laat bezwaar wordt dan niet stil verschoonbaar.
+ * een te laat bezwaar wordt dan niet stil verschoonbaar. Een leeg veld van
+ * een ander type, zoals de grond waarop van horen is afgezien, geeft niets:
+ * nee past daar niet, en de wet zegt of het leeg mag.
  */
 export const eigenOordelen = (velden, waarden) =>
-  Object.fromEntries(velden.map((v) => [v.naam, waarden[v.naam] ?? false]));
+  Object.fromEntries(
+    velden.flatMap((v) => {
+      const waarde = waarden[v.naam];
+      if (waarde != null) return [[v.naam, waarde]];
+      return v.type === 'boolean' ? [[v.naam, false]] : [];
+    }),
+  );
 
 /**
  * Wat het besluit `besluit` over `velden` vastlegde, om een nieuw besluit op

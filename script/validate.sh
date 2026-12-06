@@ -20,7 +20,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # (bdd/external-corpus-example).
 if [ $# -eq 0 ]; then
     # A plain assignment, so a failing script stops this one under `set -e`.
-    CHRONO_DIRS=$("$REPO_ROOT/script/chrono-regulation-dirs.sh")
+    CHRONO_DIRS=$("$REPO_ROOT/script/chrono-regulation-dirs.sh" --own)
     FILES=()
     while IFS= read -r -d '' f; do
         FILES+=("$f")

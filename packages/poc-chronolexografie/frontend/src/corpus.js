@@ -5,3 +5,7 @@
  * in src/bundel.rs.
  */
 export const CORPUS = 'packages/poc-chronolexografie/corpus';
+
+// The regelrecht corpus, the second root of the bundle: the cases run the
+// laws and regulations of the State from it (UIT_REGELRECHT in src/bundel.rs).
+export const REGELRECHT = 'corpus';

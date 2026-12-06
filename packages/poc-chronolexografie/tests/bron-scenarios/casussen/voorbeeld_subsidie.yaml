@@ -5,6 +5,7 @@ cel: voorbeeld_autoriteit
 artikel: voorbeeld_bron_subsidie#1
 corpus:
   - regulation/nl/uitvoeringsbeleid/voorbeeld_bron_subsidie
+  - regulation/nl/uitvoeringsbeleid/voorbeeld_bekendmaking_subsidie
   - regulation/nl/wet/algemene_wet_bestuursrecht
 uitkomst: subsidie_verleend
 titel: Voorbeeldsubsidie
