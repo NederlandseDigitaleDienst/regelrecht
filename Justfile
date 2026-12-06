@@ -207,7 +207,7 @@ nldd-imports-test:
 # maar zag niemand ze. Deze guard laat de build erop omvallen.
 [doc("Check that every nldd slot assignment exists")]
 nldd-slots:
-    node script/check-nldd-slots.mjs frontend-demo/src frontend/src frontend-lawmaking/src
+    node script/check-nldd-slots.mjs frontend-demo/src frontend/src frontend-lawmaking/src frontend-regelhet/src
 
 [doc("Check the design-system slot guard")]
 nldd-slots-test:
@@ -346,6 +346,8 @@ frontend-test:
     npm run typecheck -w frontend-lawmaking
     npm test -w frontend-demo
     npm run typecheck -w frontend-demo
+    npm test -w frontend-regelhet
+    npm run typecheck -w frontend-regelhet
     npm test -w packages/poc-chronolexografie/frontend
 
 # Every test that needs no external services: the workspace minus the
