@@ -28,6 +28,6 @@ const inSupportingText = computed(() => heeftVerwijzing(props.supportingText, pr
       <nldd-link><a :href="naar.url" target="_blank" rel="noopener noreferrer" :title="naar.title" data-kolomlink>{{ text }}</a></nldd-link>
     </p>
     <p v-else-if="inText"><Verwezen :tekst="text ?? ''" :webadressen="webadressen" /></p>
-    <span v-if="inSupportingText" slot="supporting-text"><Verwezen :tekst="supportingText ?? ''" :webadressen="webadressen" /></span>
+    <p v-if="inSupportingText" slot="supporting-text"><Verwezen :tekst="supportingText ?? ''" :webadressen="webadressen" /></p>
   </nldd-text-cell>
 </template>

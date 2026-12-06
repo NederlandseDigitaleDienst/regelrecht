@@ -292,6 +292,9 @@ export function celNaam(cel: string, casus: Casus): string {
  * by the outcome of an application the case offers about a grant
  * (`na_toekenning.aanvragen`), such as a duplicate; undefined when it does
  * not say.
+ *
+ * The outcome is read as a boolean, grant or refuse; an amount or a
+ * well-founded objection does not fit in it (issue #2143).
  */
 export function toegewezen(g: Pick<Gram, 'outputs'>, casus: Casus): boolean | undefined {
   const uitkomsten = [casus.uitkomst, ...(casus.na_toekenning?.aanvragen ?? []).map((a) => a.uitkomst)];

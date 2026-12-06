@@ -8,11 +8,8 @@
 // without keeps its bar on top, in a toolbar of its own for that size, where
 // the action is an icon button. The shell knows no side: the
 // tabs come from the route (schil.ts), who is in and how to leave from the
-// shell that uses it. When the server belongs to an organisation
-// (uiterlijk.ts), the bar starts with the organisation's name as a link back
-// to its front; on the front itself the name is the bar's title. On a side
-// without tabs the bar's title is the one the server names (uiterlijk.ts),
-// unless the route names its own. The page title says which view is on
+// shell that uses it. On a side without tabs the bar's title is the one the
+// server names (uiterlijk.ts), unless the route names its own. The page title says which view is on
 // screen: what the screen shows (`useSchermtitel`), the tab it belongs to or
 // the view the route names, and the site (schil.ts `paginatitel`).
 import { computed, watchEffect } from 'vue';
@@ -25,7 +22,7 @@ import ProefStrook from './ProefStrook.vue';
 import { isHuidig, paginanaamVan, paginatitel, schermtitel } from './schil';
 import type { Actie, Menuactie, Tab } from './schil';
 import type { Klok } from './types';
-import { organisatie, titel as serverTitel } from './uiterlijk';
+import { titel as serverTitel } from './uiterlijk';
 import { wijsDeWeg } from './wegwijs';
 
 const props = withDefaults(
@@ -59,22 +56,15 @@ const route = useRoute();
 const router = useRouter();
 
 const zichtbaar = computed(() => props.tabs.filter((t) => !t.recht || props.rechten.includes(t.recht)));
-/** The organisation's front to go back to, when this is a process of one. */
-const terugNaarOrganisatie = computed(() => (organisatie.value?.url ? { naam: organisatie.value.naam, url: organisatie.value.url } : null));
-/** The bar's title: the route's own, on the front of an organisation its name, else on a side
- *  without tabs the server's. A side with tabs has them at the start and the executor in the middle. */
-const kopTitel = computed(
-  () =>
-    props.titel ??
-    (organisatie.value?.voorkant ? organisatie.value.naam : zichtbaar.value.length ? null : serverTitel.value),
-);
-/** Under the title of a side without tabs, the executor it belongs to; a side with
- *  tabs has it in the middle, and a way back to the organisation already names it. */
+/** The bar's title: the route's own, else on a side without tabs the server's. A side
+ *  with tabs has them at the start and the executor in the middle. */
+const kopTitel = computed(() => props.titel ?? (zichtbaar.value.length ? null : serverTitel.value));
+/** Under the title of a side without tabs, the executor it belongs to; a side with tabs has it in the middle. */
 const kopOnder = computed(() =>
-  props.uitvoerder && !zichtbaar.value.length && !terugNaarOrganisatie.value && props.uitvoerder !== kopTitel.value ? props.uitvoerder : undefined,
+  props.uitvoerder && !zichtbaar.value.length && props.uitvoerder !== kopTitel.value ? props.uitvoerder : undefined,
 );
-/** The bar's title sits at its left edge, with no button before it: then the bar takes extra room on the left. */
-const titelLinks = computed(() => !!kopTitel.value && !terugNaarOrganisatie.value);
+/** The bar's title sits at its left edge: then the bar takes extra room on the left. */
+const titelLinks = computed(() => !!kopTitel.value);
 const huidig = (t: Tab) => isHuidig(t, route.name);
 /** The view on screen by name: its tab, or what the route calls it. */
 const view = computed(() => zichtbaar.value.find(huidig)?.tekst ?? paginanaamVan(route));
@@ -117,10 +107,6 @@ const wijzen = computed(
         :padding-left="titelLinks ? '16' : undefined"
       >
         <nldd-toolbar size="md">
-          <nldd-toolbar-item v-if="terugNaarOrganisatie" slot="start" :priority="0">
-            <nldd-button appearance="neutral-transparent" start-icon="back" :text="terugNaarOrganisatie.naam" :href="terugNaarOrganisatie.url"></nldd-button>
-            <nldd-menu-item slot="overflow" icon="back" :text="terugNaarOrganisatie.naam" :href="terugNaarOrganisatie.url"></nldd-menu-item>
-          </nldd-toolbar-item>
           <nldd-toolbar-title v-if="kopTitel" slot="start" :text="kopTitel" :supporting-text="kopOnder"></nldd-toolbar-title>
           <nldd-toolbar-title v-if="uitvoerder && zichtbaar.length" slot="center" align="center" :text="uitvoerder"></nldd-toolbar-title>
           <nldd-toolbar-item v-if="zichtbaar.length" slot="start" :priority="1">
@@ -192,10 +178,6 @@ const wijzen = computed(
 
       <nldd-container v-if="!zichtbaar.length" slot="primary-bar-sm" only="sm" padding="8" :padding-left="titelLinks ? '16' : undefined">
         <nldd-toolbar size="md">
-          <nldd-toolbar-item v-if="terugNaarOrganisatie" slot="start" :priority="0">
-            <nldd-icon-button size="md" icon="back" :text="terugNaarOrganisatie.naam" :href="terugNaarOrganisatie.url"></nldd-icon-button>
-            <nldd-menu-item slot="overflow" icon="back" :text="terugNaarOrganisatie.naam" :href="terugNaarOrganisatie.url"></nldd-menu-item>
-          </nldd-toolbar-item>
           <nldd-toolbar-title v-if="kopTitel" slot="start" :text="kopTitel" :supporting-text="kopOnder"></nldd-toolbar-title>
           <nldd-toolbar-item v-if="actie" slot="end" :priority="2">
             <nldd-icon-button size="md" appearance="primary" :icon="actie.icoon" :text="actie.tekst" @click="ga(actie.hash)"></nldd-icon-button>

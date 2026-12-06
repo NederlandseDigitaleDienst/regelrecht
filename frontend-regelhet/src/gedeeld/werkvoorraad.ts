@@ -1,7 +1,5 @@
-// A submission in a work queue, in words, shared by the back office of a
-// process (backoffice/WerkvoorraadView.vue) and the work queue of an
-// organisation's front over all its processes (organisatie/), so both say
-// the same of a submission.
+// A submission in a work queue, in words, for the back office of a process
+// (backoffice/WerkvoorraadView.vue).
 import { longDate } from './datum';
 import { indieningTitel } from './formulier';
 import { omschrijving, rolVan } from './keten';

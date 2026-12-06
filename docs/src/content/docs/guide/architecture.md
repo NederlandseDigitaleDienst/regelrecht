@@ -98,6 +98,7 @@ regelrecht/
 ├── frontend/             # Law editor (Vue 3 + Vite)
 ├── frontend-lawmaking/   # Law-making process visualization
 ├── frontend-demo/        # The demo, engine as WASM in the browser
+├── frontend-regelhet/    # The citizen and back-office screens of RegelHet
 ├── frontend-poc-*/       # The proof-of-concepts behind the portal
 ├── corpus-poc/           # Case corpora of the PoCs, not law in force
 ├── pocs/                 # The PoC register

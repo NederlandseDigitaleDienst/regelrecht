@@ -130,7 +130,7 @@ async function doorsturen() {
     ></nldd-button>
     <nldd-button
       v-if="laatste && spec.verzending.doorsturen && !doorgestuurd"
-      variant="secondary"
+      appearance="secondary"
       text="Bericht doorsturen"
       :disabled="bezig || undefined"
       @click="doorsturen"

@@ -146,7 +146,7 @@ async function indienen() {
         :supporting-text="heeftVerwijzing(onder) ? undefined : onder"
       >
         <h3>{{ titel }}</h3>
-        <span v-if="heeftVerwijzing(onder)" slot="supporting-text"><Verwezen :tekst="onder" /></span>
+        <p v-if="heeftVerwijzing(onder)" slot="supporting-text"><Verwezen :tekst="onder" /></p>
         <nldd-tag
           v-if="uitkomst"
           slot="end"

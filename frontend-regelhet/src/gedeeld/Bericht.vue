@@ -88,7 +88,7 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
     <template v-if="medewerker">
       <nldd-banner
         v-if="bericht.verzonden"
-        variant="info"
+        variant="accent"
         size="sm"
         icon="check-circle-filled"
         :text="`Verzonden op ${longDate(bericht.verzonden.op)}${bericht.kanaal ? `, ${bericht.kanaal.naam.charAt(0).toLowerCase()}${bericht.kanaal.naam.slice(1)}` : ''}`"
@@ -279,7 +279,7 @@ const STATUS: Record<Berichtstatus, { tekst: string; kleur: string }> = {
   text-transform: uppercase;
   border: 6px solid currentColor;
   padding: 0 24px;
-  color: var(--components-banner-warning-icon-color, currentColor);
+  color: var(--semantics-content-warning-color, currentColor);
   opacity: 0.25;
   pointer-events: none;
   z-index: 1;

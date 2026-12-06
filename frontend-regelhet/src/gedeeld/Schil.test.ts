@@ -9,7 +9,6 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import type { RouteRecordNormalized } from 'vue-router';
 import Schil from './Schil.vue';
 import { isHuidig, paginatitel, schermtitel, tabsVan } from './schil';
-import { organisatie } from './uiterlijk';
 import type { Tab } from './schil';
 import { zetUiterlijk } from './uiterlijk';
 
@@ -149,20 +148,13 @@ describe('the shell', () => {
     const links = (w: Awaited<ReturnType<typeof toon>>) => w.find('[slot="primary-bar"]').attributes('padding-left');
     expect(links(await toon({ titel: 'Vergunningen' }))).toBe('16');
     expect(links(await toon({}))).toBeUndefined();
-    // A way back to the organisation's front comes before the title, so the title is not at the edge.
-    organisatie.value = { naam: 'Gemeente Voorbeeld', url: 'https://voorbeeld.example' };
-    try {
-      expect(links(await toon({ titel: 'Vergunningen' }))).toBeUndefined();
-    } finally {
-      organisatie.value = null;
-    }
   });
 
   it('carries the title the server names on a side without tabs, unless the route names its own', async () => {
-    zetUiterlijk({ accentkleur: null, titel: 'IIT Groningen' }, document.createElement('html'));
+    zetUiterlijk({ accentkleur: null, titel: 'Vergunningen Voorbeeld' }, document.createElement('html'));
     const titels = (w: Awaited<ReturnType<typeof toon>>) =>
       w.findAll('nldd-toolbar-title').map((t) => t.attributes('text'));
-    expect(titels(await toon({ tabs: [] }))).toEqual(['IIT Groningen', 'IIT Groningen', 'IIT Groningen']);
+    expect(titels(await toon({ tabs: [] }))).toEqual(['Vergunningen Voorbeeld', 'Vergunningen Voorbeeld', 'Vergunningen Voorbeeld']);
     expect(titels(await toon({}))).toEqual([]);
     expect(titels(await toon({ tabs: [], titel: 'Eigen' }))).toEqual(['Eigen', 'Eigen', 'Eigen']);
   });

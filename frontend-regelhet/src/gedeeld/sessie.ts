@@ -4,9 +4,8 @@
 // call `haal` and `stuur` in http.ts, which hand the call to the session in
 // use. In the browser that is the session cookie the server set at the login
 // (`cookieSessie`). The citizen's entry (src/burgeromgeving/) puts the
-// `Sessie` of its transport in place with `gebruikSessie`: in the app a call
-// goes to a command of the Rust core, which holds the key and the session of
-// FSC voor Burgers, and no client changes.
+// `Sessie` of its transport in place with `gebruikSessie`, so a transport
+// other than the cookie changes no client.
 import { apiFetchJson } from '@regelrecht/frontend-shared';
 
 /** How a call reaches the server and proves who sends it. */

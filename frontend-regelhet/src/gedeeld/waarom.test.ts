@@ -10,8 +10,8 @@ describe('ingevuldDoor', () => {
     expect(ingevuldDoor({ regulation: { law_id: 'regeling', article: '2' } }, celNaam, 'gemeente Voorbeeld')).toBe(
       'ingevuld door Regeling artikel 2',
     );
-    expect(ingevuldDoor({ regulation: { law_id: 'algemene_wet_bestuursrecht', article: '4:2' } }, celNaam, 'gemeente Voorbeeld')).toBe(
-      'ingevuld door Awb artikel 4:2',
+    expect(ingevuldDoor({ regulation: { law_id: 'proefwet', article: '4:2' } }, celNaam, 'gemeente Voorbeeld')).toBe(
+      'ingevuld door Proefwet artikel 4:2',
     );
     expect(
       ingevuldDoor({ answer: { law_id: 'beleid', article: '6', answers: [{ answerer: 'ggd' }, { answerer: 'ggd' }] } }, celNaam, 'gemeente Voorbeeld'),

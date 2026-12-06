@@ -7,6 +7,9 @@
 // it likes. A role that decides is the decider's, and one that handles an
 // application is the handler's, from that step up; every other role is for
 // every employee, the reader included.
+//
+// The role lists below assume one division of roles, and the outcome of a
+// case is a boolean (`toegewezen` in keten.ts): issue #2143.
 
 /** The roles that are the citizen's side. */
 export const BURGERROLLEN = ['aanvrager', 'belanghebbende', 'burger', 'indiener'];

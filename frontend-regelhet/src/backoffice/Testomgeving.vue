@@ -3,7 +3,7 @@
 // screen of the back office is open; the account menu opens them by hash.
 // Setting the clock is a sheet (`#klok`): the day every step runs on, which
 // lets a process run past a deadline without waiting for it; the server
-// refuses it in stable mode, where the clock is the real date. Emptying the
+// refuses it outside test mode. Emptying the
 // test setup is a modal dialog (`#testomgeving-legen`), since it cannot be
 // undone; once done it reloads the work queue, which shows the setup empty,
 // since every screen still shows what was there.

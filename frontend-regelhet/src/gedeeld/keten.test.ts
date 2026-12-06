@@ -132,7 +132,7 @@ describe('rechtsmiddelenTegen', () => {
 
 describe('waardeTekst', () => {
   it('names a decision a record holds by its article, never by its key', () => {
-    expect(waardeTekst({ basis: 'algemene_wet_bestuursrecht#7:11', fields: {} })).toBe('een besluit onder Awb artikel 7:11');
+    expect(waardeTekst({ basis: 'proefwet#7:11', fields: {} })).toBe('een besluit onder Proefwet artikel 7:11');
   });
 
   it('names a record a field refers to, never by its id', () => {

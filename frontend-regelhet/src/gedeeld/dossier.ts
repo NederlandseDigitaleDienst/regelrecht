@@ -2,9 +2,7 @@
 // application, with what was applied for, when and by which cell, how it
 // stands (`stand`: what answers it now), and how far the acts after its grant
 // are, in the words the case gives them (`na_toekenning`). The citizen's own
-// list in a process (burger/DossierView.vue) and the list over every process
-// of an organisation (organisatie/MijnAanvragenView.vue) make their rows with
-// it, so both say the same of the same application.
+// list in a process (burger/DossierView.vue) makes its rows with it.
 import { antwoordOp, HERROEPEN_ZONDER_WOORD, herroeping, isIndiening, ketens, omschrijving, onderVerzoeken, rolVan, toegewezen, uitkomstTag } from './keten';
 import type { Knoop } from './keten';
 import type { Casus, Gram, Stand, VerzoekInDossier, Vervolgaanvraag, Vervolgstand } from './types';
