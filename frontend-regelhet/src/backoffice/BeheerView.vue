@@ -64,47 +64,18 @@ const openVoorKeuze = computed(
 
 const gekozen = computed(() => partijen.value.find((p) => p.cel === props.cel));
 
-// The parties with a server of their own (PartijView.vue there). The panel
-// points to that system and enters nothing for them, until the admin says
-// to enter here after all (`hierInvoeren`), for when that system does not
-// work. The server offers that in test mode only (`nooduitweg`).
-const hierInvoeren = ref(new Set<string>());
-const gekoppeld = computed(() =>
-  (panel.value?.gekoppeld ?? []).map((g) => ({
-    ...g,
-    nooduitweg: partijen.value.some((p) => p.cel === g.cel && p.nooduitweg),
-  })),
-);
-/** The linked parties the panel only points to. */
-const verwezen = computed(() => gekoppeld.value.filter((g) => !hierInvoeren.value.has(g.cel)));
-/** The parties the admin enters for here. */
-const invoer = computed(() => partijen.value.filter((p) => !p.nooduitweg || hierInvoeren.value.has(p.cel)));
-function voorkantVan(cel: string): string | undefined {
-  return gekoppeld.value.find((g) => g.cel === cel)?.voorkant ?? undefined;
-}
 /** Every party, in the sidebar, with how many things wait for it. */
 const lijst = computed(() =>
-  [...partijen.value, ...gekoppeld.value.filter((g) => !partijen.value.some((p) => p.cel === g.cel))].map((c) => {
-    const p = partijen.value.find((x) => x.cel === c.cel);
-    return { cel: c.cel, cel_naam: c.cel_naam, aantal: p ? p.verzoeken.length + p.open.length + p.toe_te_zenden.length : 0 };
-  }),
+  partijen.value.map((p) => ({ cel: p.cel, cel_naam: p.cel_naam, aantal: p.verzoeken.length + p.open.length + p.toe_te_zenden.length })),
 );
 /** The party chosen in the sidebar, whose work the main pane shows. */
 const partij = computed(() => lijst.value.find((l) => l.cel === props.cel));
-/** The chosen party, if the panel only points to its system. */
-const elders = computed(() => verwezen.value.find((g) => g.cel === props.cel));
-/** The chosen party, if the admin enters for it here. */
-const hier = computed(() => invoer.value.find((p) => p.cel === props.cel));
+/** The chosen party, with what the admin enters for it. */
+const hier = computed(() => partijen.value.find((p) => p.cel === props.cel));
 // The back button of a submission leads to its party, that of a party to the list of parties.
 function terug() {
   if (props.id && props.cel) void router.push({ name: 'beheer', params: { cel: props.cel } });
   else void router.push('/backoffice/beheer');
-}
-function zetHierInvoeren(cel: string, aan: boolean) {
-  const cellen = new Set(hierInvoeren.value);
-  if (aan) cellen.add(cel);
-  else cellen.delete(cel);
-  hierInvoeren.value = cellen;
 }
 
 // The fact the sheet records, by the address: for a party, in answer to one of its open requests or without one.
@@ -128,7 +99,7 @@ const gedaan = ref<{ cel: string; tekst: string } | null>(null);
 useMenuactie(() => ({
   tekst: 'Vastleggen',
   icoon: 'add',
-  opties: invoer.value.flatMap((p) => [
+  opties: partijen.value.flatMap((p) => [
     ...p.handelingen.map((h) => ({ tekst: vastlegNaam(h.feit), groep: hoofdletter(p.cel_naam), kies: () => kies({ cel: p.cel, handeling: h }) })),
     ...p.zonderVerzoek.map((h) => ({
       tekst: `${vastlegNaam(h.feit)} zonder verzoek`,
@@ -249,50 +220,7 @@ async function toezenden(cel: string, besluit: Gram) {
             <nldd-inline-dialog icon="warning" icon-color="critical" text="Dat lukt niet" :supporting-text="melding.tekst"></nldd-inline-dialog>
             <nldd-spacer size="16"></nldd-spacer>
           </template>
-          <template v-if="elders">
-            <nldd-text color="secondary">
-              <p>{{ hoofdletter(elders.cel_naam) }} werkt in een eigen systeem. Verzoeken en antwoorden gaan over de koppeling; u voert hier niets voor haar in.</p>
-            </nldd-text>
-            <nldd-spacer size="8"></nldd-spacer>
-            <nldd-button-group>
-              <nldd-button
-                v-if="elders.voorkant"
-                appearance="secondary"
-                end-icon="external-link"
-                :text="`Naar het systeem van ${elders.cel_naam}`"
-                :href="elders.voorkant"
-                target="_blank"
-              ></nldd-button>
-              <nldd-button
-                v-if="elders.nooduitweg"
-                appearance="neutral-transparent"
-                text="Toch hier invoeren"
-                @click="zetHierInvoeren(elders.cel, true)"
-              ></nldd-button>
-            </nldd-button-group>
-          </template>
           <template v-if="hier">
-            <nldd-spacer v-if="elders" size="24"></nldd-spacer>
-            <template v-if="hier.nooduitweg">
-              <nldd-banner
-                variant="warning"
-                :text="`${hoofdletter(hier.cel_naam)} werkt in een eigen systeem`"
-                supporting-text="Voer hier alleen in als dat systeem niet werkt. Wat u hier vastlegt, gaat over de koppeling naar haar toe zodra het weer bereikbaar is."
-              ></nldd-banner>
-              <nldd-spacer size="8"></nldd-spacer>
-              <nldd-button-group>
-                <nldd-button
-                  v-if="voorkantVan(hier.cel)"
-                  appearance="secondary"
-                  end-icon="external-link"
-                  :text="`Naar het systeem van ${hier.cel_naam}`"
-                  :href="voorkantVan(hier.cel)"
-                  target="_blank"
-                ></nldd-button>
-                <nldd-button appearance="neutral-transparent" text="Invoer hier verbergen" @click="zetHierInvoeren(hier.cel, false)"></nldd-button>
-              </nldd-button-group>
-              <nldd-spacer size="16"></nldd-spacer>
-            </template>
             <nldd-list v-if="hier.verzoeken.length" appearance="simple" :accessible-label="`Open verzoeken aan ${hier.cel_naam}`">
               <nldd-list-item
                 v-for="v in hier.verzoeken"

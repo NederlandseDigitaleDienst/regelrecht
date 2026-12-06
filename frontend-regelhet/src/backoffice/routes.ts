@@ -27,9 +27,6 @@ export const backofficeRoutes: RouteRecordRaw[] = [
         { naam: 'werkvoorraad', tekst: 'Aanvragen', pad: '/backoffice', icoon: 'inbox', ook: ['behandelen'], recht: 'uitvoerder' },
         { naam: 'kroniek', tekst: 'Kroniek', pad: '/backoffice/kroniek', icoon: 'history', recht: 'uitvoerder' },
         { naam: 'gegevens', tekst: 'Gegevens', pad: '/backoffice/gegevens', icoon: 'list', recht: 'gegevens_beheren' },
-        // On the server of an external party, the same screen under the name
-        // its own staff know it by.
-        { naam: 'partij', tekst: 'Verzoeken', pad: '/backoffice/verzoeken', icoon: 'inbox', recht: 'partij' },
         {
           naam: 'beheer',
           tekst: 'Beheerpaneel',
@@ -53,7 +50,6 @@ export const backofficeRoutes: RouteRecordRaw[] = [
       // The addresses of the clock when it was a screen, last called the simulation.
       { path: 'simulatie', redirect: { path: '/backoffice', hash: KLOK } },
       { path: 'klok', redirect: { path: '/backoffice', hash: KLOK } },
-      { path: 'verzoeken', name: 'partij', component: () => import('./PartijView.vue') },
       { path: 'beheer/:cel?', name: 'beheer', component: () => import('./BeheerView.vue'), props: true, meta: { beheer: true } },
       {
         path: 'beheer/behandelen/:cel/:id',
