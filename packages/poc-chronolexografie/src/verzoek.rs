@@ -94,7 +94,8 @@ pub(crate) fn na_aanvraag(
 /// fact of that article it establishes, with the values of the article's
 /// parameters, about `refers_to` if given. Every step the system takes by
 /// itself goes through here, whatever occasions it. `None` when the article
-/// is not in force on `on` or says not to act; else the fact it recorded.
+/// is not in force on `on`, needs a value the record does not hold, or says
+/// not to act; else the fact it recorded.
 ///
 /// # Errors
 ///
@@ -111,6 +112,13 @@ pub(crate) fn opvolgen(
         return Ok(None);
     };
     let invoer = invoer(opvolging, aanleiding, on);
+    // An application may come in incomplete (it is then supplemented, or
+    // refused for that). An article that needs a value the record does not
+    // hold cannot say whether the cell acts, so the cell does not act: the
+    // record still lands.
+    if mist_een_parameter(service, opvolging, &invoer, on) {
+        return Ok(None);
+    }
     let result = cellen
         .eigen
         .consult(service, &cellen.sfeer(), &bron, &invoer, on)
@@ -251,6 +259,28 @@ fn vorm(
         format!("{}#{}", opvolging.artikel, output.name),
         feit.clone(),
     )))
+}
+
+/// Whether the article of `opvolging` in force on `on` has a parameter it
+/// requires and that may not be empty, which `invoer` does not hold.
+fn mist_een_parameter(
+    service: &LawExecutionService,
+    opvolging: &Opvolging,
+    invoer: &Map<String, Value>,
+    on: NaiveDate,
+) -> bool {
+    let Some(article) = opvolging
+        .artikel
+        .split_once('#')
+        .and_then(|(law, nummer)| artikel_op(service, law, nummer, on))
+    else {
+        return false;
+    };
+    article.get_parameters().iter().any(|p| {
+        p.required != Some(false)
+            && p.nullable != Some(true)
+            && invoer.get(&p.name).is_none_or(Value::is_null)
+    })
 }
 
 /// The article `nummer` of the regelwerk `law` in force on `on`.

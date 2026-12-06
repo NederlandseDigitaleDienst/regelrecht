@@ -9102,4 +9102,27 @@ mod tests {
                 .is_empty()
         );
     }
+
+    #[test]
+    fn parkeerkaart_an_incomplete_application_lands_and_asks_nothing() {
+        // Without the applicant's number article 9 cannot say whom to have
+        // examined: the application lands as on any case, and no request
+        // goes out.
+        let (corpus, mut cell) = kaart();
+        let mut zonder = vb_aanvraag(&corpus);
+        zonder.remove("bsn_aanvrager");
+        let (app, beleid) = indienen_volgens_beleid(
+            &corpus,
+            &mut cell,
+            &corpus.casus.artikel,
+            None,
+            &zonder,
+            day("2026-10-13"),
+        )
+        .unwrap();
+        assert!(beleid.is_empty());
+        assert_eq!(cell.grams().len(), 1);
+        assert_eq!(cell.grams()[0].id, app.id);
+        assert!(cell.andere[0].grams().is_empty());
+    }
 }
