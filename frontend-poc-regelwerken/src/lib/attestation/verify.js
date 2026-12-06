@@ -20,6 +20,7 @@ const QUESTIONS = {
   authority: 'Was de ondertekenaar bevoegd?',
   time: 'Wanneer is het ondertekend?',
   public: 'Staat het openbaar vastgelegd?',
+  grounds: 'Waarop rust het?',
 };
 
 function formatMoment(iso, withTime = true) {
@@ -311,7 +312,73 @@ async function checkPublic({ bundle, trust, log, statement }) {
   return { ok, answer, details };
 }
 
-// --- all five ---------------------------------------------------------------------------
+// --- 6. grounds -------------------------------------------------------------------------
+
+/**
+ * Only for a statement that names a closed round. Checks that the round manifest in the
+ * bundle is the one signed, that it drove exactly the regelwerken signed, that every scenario
+ * was green with no open blind spot, and, when the caller can drive rounds, drives it again.
+ */
+async function checkGrounds({ bundle, statement, features, rerun, files }) {
+  const v = statement?.predicate?.validatie;
+  const round = bundle.ronde;
+  const problems = [];
+  if (!round) problems.push('De bundel draagt het manifest van de ronde niet.');
+  const digest = round ? await sha256Hex(utf8(jcs(round))) : null;
+  if (round && digest !== v.rondemanifest_sha256) {
+    problems.push('Het manifest van de ronde in de bundel is niet het manifest dat is ondertekend.');
+  }
+  if (round) {
+    const signed = new Set((statement.subject ?? []).map((s) => `${s.name}|sha256:${s.digest?.sha256}`));
+    const driven = new Set((round.regelwerken ?? []).map((r) => `${r.name}|${r.regulation_hash}`));
+    const same = signed.size === driven.size && [...signed].every((x) => driven.has(x));
+    if (!same) problems.push('De ronde reed op andere regelwerken dan er zijn vastgesteld.');
+    const red = (round.scenarios ?? []).filter((s) => s.uitkomst !== 'groen');
+    if (red.length) problems.push(`${red.length} scenario('s) waren rood: ${red.map((s) => s.naam).join('; ')}.`);
+    const open = round.dekking?.blinde_vlekken ?? [];
+    if (open.length) problems.push(`${open.length} blinde vlek(ken) stonden open.`);
+  }
+  if (round && features) {
+    const given = new Map(await Promise.all(features.map(async (f) => [f.path, await sha256Hex(utf8(f.content))])));
+    for (const f of round.scenariobestanden ?? []) {
+      if (given.get(f.pad) !== f.sha256) problems.push(`Het scenariobestand ${f.pad} is niet het bestand waarmee de ronde reed.`);
+    }
+  }
+  let rerunNote = 'niet opnieuw gereden (geen engine meegegeven)';
+  if (round && rerun && !problems.length) {
+    try {
+      const again = await rerun({ files, features, round });
+      if (again !== v.rondemanifest_sha256) {
+        problems.push('Opnieuw gereden geeft de ronde een andere uitkomst dan bij het vaststellen.');
+        rerunNote = 'opnieuw gereden: andere uitkomst';
+      } else {
+        rerunNote = 'opnieuw gereden in deze browser: hetzelfde manifest';
+      }
+    } catch (e) {
+      problems.push(`De ronde kon niet opnieuw worden gereden (${e?.message ?? e}).`);
+      rerunNote = 'opnieuw rijden mislukte';
+    }
+  }
+
+  const ok = problems.length === 0;
+  const scenarios = round?.scenarios ?? [];
+  const answer = ok
+    ? `Op ronde ${v.ronde} van de testbaan: ${scenarios.length} van ${scenarios.length} scenario's groen op precies deze bytes, zonder open blinde vlekken${rerun ? ', en je browser heeft de ronde opnieuw gereden met hetzelfde resultaat' : ''}.`
+    : `Nee: ${problems[0].replace(/\.$/, '')}.`;
+  const details = [
+    { label: 'Ronde', value: String(v.ronde) },
+    { label: 'Manifest van de ronde', value: v.rondemanifest_sha256 },
+    { label: "Scenario's", value: `${v.scenarios.groen} van ${v.scenarios.totaal} groen` },
+    { label: 'Blinde vlekken open', value: String(v.blinde_vlekken) },
+    { label: 'Vastgelegde keuzes', value: String(v.vastgelegde_keuzes) },
+    { label: 'Engine', value: round?.engine ?? '—' },
+    { label: 'Opnieuw gereden', value: rerunNote },
+    ...problems.slice(1).map((p) => ({ label: 'Ook', value: p })),
+  ];
+  return { ok, answer, details };
+}
+
+// --- all six ----------------------------------------------------------------------------
 
 const CHECKS = [
   ['content', checkContent],
@@ -324,15 +391,20 @@ const CHECKS = [
 /**
  * Verify a bundle against the files and the trust anchors:
  * { files:[{ path, content, id, valid_from, scope? }], bundle, trust:{ caCertificate,
- *   tsaPublicKeyHex, logPublicKeyHex }, log? } -> { authentic, questions }.
+ *   tsaPublicKeyHex, logPublicKeyHex }, log?, features?, rerun? } -> { authentic, questions }.
+ *
+ * A statement that names a closed round gets a sixth question. `features` are the scenario
+ * files ([{ path, content }]); `rerun` drives the round again and resolves to its manifest
+ * digest. Without them the round is checked as signed, but not driven again.
  */
-export async function verifyBundle({ files, bundle, trust, log }) {
+export async function verifyBundle({ files, bundle, trust, log, features, rerun }) {
   const statement = readStatement(bundle?.envelope ?? {});
   const questions = [];
-  for (const [id, check] of CHECKS) {
+  const checks = statement?.predicate?.validatie ? [...CHECKS, ['grounds', checkGrounds]] : CHECKS;
+  for (const [id, check] of checks) {
     let outcome;
     try {
-      outcome = await check({ files, bundle, trust, log, statement });
+      outcome = await check({ files, bundle, trust, log, statement, features, rerun });
     } catch (e) {
       outcome = { ok: false, answer: `Nee: dit kon niet worden gecontroleerd (${e.message}).`, details: [] };
     }

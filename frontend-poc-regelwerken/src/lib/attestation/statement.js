@@ -39,7 +39,25 @@ export function normalizeScope(scope) {
  * }
  * The regulation_hash per regelwerk comes from the manifest, never from the caller.
  */
-export function buildPredicate({ vaststelling, manifest, manifestDigest, besluit }) {
+/**
+ * What a closed round on the test track adds to the predicate: which round, the digest of its
+ * manifest, and its outcome in numbers. The manifest itself travels in the bundle; this pins it.
+ * round = { manifest, digest } as testbaan/round.js returns it, or null.
+ */
+export function validationOf(round) {
+  if (!round) return null;
+  const m = round.manifest;
+  const scenarios = m.scenarios ?? [];
+  return {
+    ronde: m.ronde,
+    rondemanifest_sha256: round.digest,
+    scenarios: { totaal: scenarios.length, groen: scenarios.filter((s) => s.uitkomst === 'groen').length },
+    blinde_vlekken: (m.dekking?.blinde_vlekken ?? []).length,
+    vastgelegde_keuzes: (m.dekking?.aanvaard_zonder_logica ?? []).length,
+  };
+}
+
+export function buildPredicate({ vaststelling, manifest, manifestDigest, besluit, round = null }) {
   const metadata = new Map((besluit.regelwerken ?? []).map((r) => [regelwerkName(r), r]));
   const regelwerken = [...manifest.bestanden].sort(compareRegelwerkVersions).map((entry) => {
     const name = regelwerkName(entry);
@@ -72,6 +90,7 @@ export function buildPredicate({ vaststelling, manifest, manifestDigest, besluit
     })),
     // The whole set in one hash: a version added or removed changes it.
     manifest: { sha256: manifestDigest, aantal: regelwerken.length },
+    ...(round ? { validatie: validationOf(round) } : {}),
   };
 }
 
@@ -79,7 +98,7 @@ export function buildPredicate({ vaststelling, manifest, manifestDigest, besluit
  * in-toto Statement v1 with one subject per regelwerk version. in-toto wants the digest
  * as bare hex, so the 'sha256:' prefix of regulation_hash is stripped.
  */
-export function buildStatement({ vaststelling, manifest, manifestDigest, besluit }) {
+export function buildStatement({ vaststelling, manifest, manifestDigest, besluit, round = null }) {
   const subject = [...manifest.bestanden].sort(compareRegelwerkVersions).map((entry) => ({
     name: regelwerkName(entry),
     digest: { sha256: hexFromRegulationHash(entry.regulation_hash) },
@@ -88,6 +107,6 @@ export function buildStatement({ vaststelling, manifest, manifestDigest, besluit
     _type: STATEMENT_TYPE,
     subject,
     predicateType: PREDICATE_TYPE,
-    predicate: buildPredicate({ vaststelling, manifest, manifestDigest, besluit }),
+    predicate: buildPredicate({ vaststelling, manifest, manifestDigest, besluit, round }),
   };
 }

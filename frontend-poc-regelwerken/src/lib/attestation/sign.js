@@ -36,13 +36,32 @@ export async function jsonSha256(value) {
  * the bundle { vaststelling:{slug}, manifest, envelope, certificate, timestamp, logEntry, hybrid }.
  *
  * args = { vaststelling:{ slug, titel }, files:[{ path, content, id, valid_from, schema?, scope? }],
- *          besluit (see buildPredicate), key, certificate, tsa, log, timeIso? }
+ *          besluit (see buildPredicate), key, certificate, tsa, log, timeIso?, round? }
+ *
+ * `round` is a closed round from the test track ({ manifest, digest }). When given, its
+ * digest is signed in the statement and its manifest travels in the bundle.
  *
  * `timeIso` sets the time of the timestamp and the tree head, so the demo can prepare
  * regelwerken published in the past. A real TSA or log never accepts a time from outside.
  */
-export async function* signStepwise({ vaststelling, files, besluit, key, certificate, tsa, log, timeIso }) {
+export async function* signStepwise({ vaststelling, files, besluit, key, certificate, tsa, log, timeIso, round = null }) {
   const time = timeIso ?? new Date().toISOString();
+
+  if (round) {
+    const scenarios = round.manifest.scenarios ?? [];
+    yield {
+      step: 'round',
+      title: 'Gesloten ronde',
+      question: 'Waarop rust deze vaststelling?',
+      result: {
+        ronde: round.manifest.ronde,
+        digest: round.digest,
+        scenarios: scenarios.length,
+        groen: scenarios.filter((s) => s.uitkomst === 'groen').length,
+        blindeVlekken: (round.manifest.dekking?.blinde_vlekken ?? []).length,
+      },
+    };
+  }
 
   const digests = await digestFiles(files);
   yield {
@@ -62,7 +81,7 @@ export async function* signStepwise({ vaststelling, files, besluit, key, certifi
     result: { manifest, canonical, digest: manifestDigest },
   };
 
-  const statement = buildStatement({ vaststelling, manifest, manifestDigest, besluit });
+  const statement = buildStatement({ vaststelling, manifest, manifestDigest, besluit, round });
   yield {
     step: 'statement',
     title: 'Verklaring',
@@ -122,6 +141,8 @@ export async function* signStepwise({ vaststelling, files, besluit, key, certifi
     timestamp: token,
     logEntry,
     hybrid,
+    // The round manifest travels with the bundle; its digest is in the signed statement.
+    ...(round ? { ronde: round.manifest } : {}),
   };
 }
 

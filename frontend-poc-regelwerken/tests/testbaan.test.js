@@ -7,6 +7,7 @@ import * as yaml from 'js-yaml';
 import { driveRound } from '../src/testbaan/round.js';
 import { createEngine, useEngineModule } from '../src/testbaan/engine.js';
 import { acceptedOf } from '../src/testbaan/accepted.js';
+import { createDemoInfrastructure, generateKeyPair, issueCertificate, sign, verifyBundle } from '../src/lib/attestation/index.js';
 
 const repo = resolve(import.meta.dirname, '../..');
 const pkg = resolve(repo, 'frontend/public/wasm/pkg');
@@ -93,6 +94,69 @@ describe.skipIf(!haveEngine)('the test track on the real engine', () => {
     const a = await drive('ommerkerk-kwijtschelding', 1);
     const b = await drive('ommerkerk-kwijtschelding', 1);
     expect(a.digest).toBe(b.digest);
+  });
+
+  async function keurmeester(slug, nummer) {
+    const input = roundInput(slug, nummer);
+    const round = await driveRound({ ...input, createEngine });
+    const infra = await createDemoInfrastructure();
+    const key = await generateKeyPair();
+    const scope = { gemeente_code: 'GM9901' };
+    const subject = { organisatie: 'College van Vlietdorp (fictief)', oin: '00000001000000000101', functie: 'Wethouder Financiën', scope };
+    const certificate = await issueCertificate(infra.ca, { subject, publicKeyHex: key.publicKeyHex, validFrom: '2026-01-01', validUntil: '2030-12-31' });
+    const files = input.files.map((f) => ({ ...f, scope }));
+    const besluit = {
+      bestuursorgaan: { naam: subject.organisatie, oin: subject.oin, scope },
+      ondertekenaar: { functie: subject.functie },
+      datum: '2026-12-06',
+      kenmerk: 'TEST-1',
+      regelwerken: files.map((f) => ({ id: f.id, valid_from: f.valid_from })),
+    };
+    const bundle = await sign({ vaststelling: { slug, titel: slug }, files, besluit, key, certificate, tsa: infra.tsa, log: infra.log, round });
+    const rerun = async ({ files: fs, features, round: m }) =>
+      (await driveRound({
+        round: { nummer: m.ronde, ...(m.datum ? { datum: m.datum } : {}) },
+        files: fs,
+        features,
+        accepted: (m.dekking?.aanvaard_zonder_logica ?? []).map((a) => ({ regelwerk: a.regelwerk, artikel: a.artikel, reden: a.reden })),
+        createEngine,
+      })).digest;
+    return { input, round, bundle, files, infra, rerun };
+  }
+
+  it('signs a green round and verifies it by driving it again', async () => {
+    const { input, bundle, files, infra, rerun } = await keurmeester('vlietdorp-kwijtschelding', 2);
+    const result = await verifyBundle({ files, bundle, trust: infra.trust, log: infra.log, features: input.features, rerun });
+    const grounds = result.questions.find((q) => q.id === 'grounds');
+    expect(grounds?.ok).toBe(true);
+    expect(grounds.answer).toMatch(/opnieuw gereden/);
+    expect(result.authentic).toBe(true);
+  });
+
+  it('turns the grounds red when one character changes, because the round drove other bytes', async () => {
+    const { input, bundle, files, infra, rerun } = await keurmeester('vlietdorp-kwijtschelding', 2);
+    const tampered = files.map((f, i) => (i === 0 ? { ...f, content: f.content.replace('KOSTEN_VAN_BESTAAN_PERCENTAGE: 100', 'KOSTEN_VAN_BESTAAN_PERCENTAGE: 99') } : f));
+    const result = await verifyBundle({ files: tampered, bundle, trust: infra.trust, features: input.features, rerun });
+    const by = Object.fromEntries(result.questions.map((q) => [q.id, q.ok]));
+    expect(by.content).toBe(false);
+    // Driven again on the changed bytes, the round gives another manifest.
+    expect(by.grounds).toBe(false);
+    expect(result.authentic).toBe(false);
+  });
+
+  it('turns the grounds red for a changed scenario file', async () => {
+    const { input, bundle, files, infra, rerun } = await keurmeester('vlietdorp-kwijtschelding', 2);
+    const features = input.features.map((f) => ({ ...f, content: f.content.replace('equals 18800', 'equals 18801') }));
+    const result = await verifyBundle({ files, bundle, trust: infra.trust, features, rerun });
+    expect(result.questions.find((q) => q.id === 'grounds').ok).toBe(false);
+  });
+
+  it('says so when a red round is signed', async () => {
+    const { input, bundle, files, infra } = await keurmeester('vlietdorp-kwijtschelding', 1);
+    const result = await verifyBundle({ files, bundle, trust: infra.trust, features: input.features });
+    const grounds = result.questions.find((q) => q.id === 'grounds');
+    expect(grounds.ok).toBe(false);
+    expect(grounds.answer).toMatch(/rood/);
   });
 
   it.runIf(process.env.PRINT_COVERAGE)('prints the coverage of every round', async () => {
