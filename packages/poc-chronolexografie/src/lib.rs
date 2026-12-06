@@ -17,6 +17,7 @@
 
 pub mod aanvraagregels;
 pub mod berichten;
+pub mod brongegevens;
 pub mod bundel;
 pub mod casus;
 pub mod inlogstap;
@@ -26,5 +27,7 @@ pub mod spel;
 pub mod stand;
 pub mod tijdlijn;
 pub mod ui_spec;
+pub mod vervolg;
+pub mod verzoek;
 #[cfg(feature = "wasm")]
 pub mod wasm;

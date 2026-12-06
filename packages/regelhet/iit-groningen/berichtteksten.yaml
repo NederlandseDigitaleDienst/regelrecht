@@ -1,0 +1,17 @@
+---
+# De huisstijl van de gemeente Groningen voor deze casus (fictief): wie
+# tekent, hoe een bericht de weg noemt waarlangs het gaat, en het woord voor
+# een herroepen besluit. De woorden van een bericht staan in zijn template
+# (berichten.yaml ernaast, packages/regelhet/BERICHTEN.md).
+afzender:
+  organisatie: Het college van burgemeester en wethouders van de gemeente Groningen
+  rollen:
+    beslisser: het college van burgemeester en wethouders
+
+kanalen:
+  portaal: In het portaal, met een kennisgeving
+  papier: Op papier
+
+herroeping:
+  bestreden_besluit_herroepen: Herroepen
+  rechtsgevolgen_vernietigd: Vernietigd

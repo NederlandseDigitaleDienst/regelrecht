@@ -54,7 +54,7 @@ pub async fn download_law_with_max_size(
     let max_size_bytes = max_size_mb * 1024 * 1024;
 
     // Download and parse WTI metadata
-    let wti_result = download_wti(client, bwb_id).await?;
+    let wti_result = download_wti(client, bwb_id, date).await?;
 
     // Download content XML
     let content_xml = download_content_xml(client, bwb_id, date, max_size_bytes).await?;

@@ -7,6 +7,8 @@ A specific law says that someone may apply for something. The procedure around t
 
 [RFC-045](/rfcs/rfc-045) gives the design and its reasons. [Chronolexography](/concepts/chronolexography) shows how a cell, the organization that keeps a chronicle of its legal facts, records the procedure.
 
+The Awb is in the corpus in full, as harvested, in `corpus/regulation/nl/wet/algemene_wet_bestuursrecht`, from its state of 1 April 2002 on. A decision dated earlier finds no procedure in force ([Temporal Validity and Dates](/concepts/temporal-and-dates#declarations-follow-the-version-in-force)).
+
 ## What an article establishes
 
 An article that establishes an application and decides on it lists both under `produces`:
@@ -69,6 +71,8 @@ Every output of a hook at stage `BEKENDMAKING` is something the announcement of 
 3:47 gives the article the decision was taken on (`wettelijk_voorschrift`). 10:10 gives on whose behalf a decision under mandate is taken (`namens_bestuursorgaan`), an open term a mandate decision fills.
 
 On a decision on an objection (`basis: algemene_wet_bestuursrecht#7:11`), 7:12 adds the ground for not hearing the objector (7:3), and 6:23 gives the last day of the period for appeal under the same names as 3:45. Like 3:45 on that decision, 6:23 states no appeal. Both hooks give the same values under the same names; if they ever differed, the run would fail, because neither has priority.
+
+The statement of reasons that 3:47 and 7:12 require is a duty, not an output: the template of every decision shows the chain of the decision in its place.
 
 A hook gets the decision it fires on only when the caller says which submission it was taken on (`Call::taken_on`, see [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution)). The cell says so for every decision it records, so in a cell the hooks of 3:45 and 3:47 read the decision.
 

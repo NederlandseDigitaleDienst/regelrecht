@@ -153,6 +153,27 @@ export const COMPONENTS = {
       'corpus/regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030/',
     ],
   },
+  // Het RegelHet (packages/regelhet). De crate-kant volgt uit de
+  // graaf: de crate hangt aan poc-chronolexografie, dus een wijziging in de
+  // kern of in het corpus van die poc (waar het manifest naar wijst) raakt
+  // dit image ook. Het casusbestand en het manifest staan in de map van de
+  // crate zelf; de Dockerfile staat hieronder met de hand, want een
+  // Dockerfile in een cratemap telt niet via de graaf (zie isDockerfile).
+  // Het image bouwt en serveert ook de schermen (frontend-regelhet), met
+  // het gedeelde frontend-pakket waar de formuliervelden uit komen.
+  regelhet: {
+    crate: 'regelrecht-regelhet',
+    paths: [
+      'packages/regelhet/Dockerfile',
+      'frontend-regelhet/',
+      'packages/frontend-shared/',
+      // The laws the manifest names from the regelrecht corpus;
+      // deploy-filters.test.mjs holds them equal to packages/regelhet/bron.yaml.
+      'corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw/',
+      'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/',
+      'corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart/',
+    ],
+  },
 };
 
 // Raakt elk component met een Rust-image: de workspace zelf.

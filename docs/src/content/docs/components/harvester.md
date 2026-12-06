@@ -27,13 +27,13 @@ flowchart LR
 ### Pipeline Steps
 
 1. **Validate input** - BWB ID format (`BWBR` + 7 digits) and date
-2. **Download WTI metadata** - title, regulatory layer, publication date
+2. **Download WTI metadata** - title, regulatory layer, publication date. The publication date is the day the change that produced the requested version was published: the WTI groups changes by the day they entered into force, the harvester takes the latest such day on or before the requested date, and of the changes in force that day it takes the latest publication of an original source (`oorspronkelijk`, not `juncto`). A WTI without a change history falls back to its first publication date.
 3. **Resolve consolidation date** - from manifest.xml, find version valid for target date
 4. **Download content XML** - the consolidated law text (with size limit check)
 5. **Parse elements** - via extensible registry of element handlers
 6. **Split articles** - hierarchical splitting into artikel → lid → lijst → li with dot-notation numbering (e.g., `1`, `1.1`, `1.1.a`)
 7. **Normalize text** - fix spacing, wrap at 115 chars (the slug in the output path is ASCII-folded through Unicode NFKD; article text keeps its accents)
-8. **Generate YAML** - schema-compliant output with yamllint compliance
+8. **Generate YAML** - schema-compliant output with yamllint compliance. A value that a YAML 1.1 reader would take for a number is quoted, so yamllint and PyYAML read it as the string the schema requires: an article number such as `24e1` (a float in exponent notation) or the Awb's `3:41` (a base-60 integer, 221).
 9. **Atomic write** - temp file → sync → rename
 
 ### Element Processing

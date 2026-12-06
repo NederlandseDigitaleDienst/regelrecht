@@ -8,8 +8,16 @@
 import type { InjectionKey } from 'vue';
 import { isUnknown, missingFacts } from '../values';
 
-/** A name from the law readable: `laatste_verlofdag` → `laatste verlofdag`. */
-export const leesbaar = (naam: unknown): string => String(naam).replaceAll('_', ' ');
+/**
+ * A name from the law readable: `laatste_verlofdag` → `laatste verlofdag`. An
+ * article number in it reads as one: `besluit_gemotiveerd_volgens_artikel_3_46`
+ * → `besluit gemotiveerd volgens artikel 3:46`, `bedrag_art107` → `bedrag art. 107`.
+ */
+export const leesbaar = (naam: unknown): string =>
+  String(naam)
+    .replaceAll('_', ' ')
+    .replace(/\bartikel (\d{1,2}) (\d+[a-z]?)\b/g, 'artikel $1:$2')
+    .replace(/\bart(\d+[a-z]?)\b/g, 'art. $1');
 
 /** `verlof verleend` → `Verlof verleend`. */
 export const hoofdletter = (tekst: string): string => tekst.charAt(0).toUpperCase() + tekst.slice(1);

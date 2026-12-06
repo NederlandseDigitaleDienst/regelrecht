@@ -1789,7 +1789,7 @@ articles:
     fn an_empty_anchor_is_not_recorded() {
         let mut builder = TraceBuilder::new_untimed();
         builder.push("artikel_1", PathNodeType::Article);
-        builder.set_anchor(LegalAnchor::default());
+        builder.set_anchor(Arc::new(LegalAnchor::default()));
         builder.set_legal_basis(LegalAnchor {
             article: Some("2".to_string()),
             paragraph: Some("1".to_string()),
