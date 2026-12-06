@@ -141,6 +141,27 @@ impl Casus {
             .filter_map(|(cel, begin)| Some((cel, begin?)))
     }
 
+    /// The regelwerken the case file itself names a fact or an output of:
+    /// what its cells record before the first scenario, and its login
+    /// ([`Inloggen`]). They are in the case whether or not its law reaches
+    /// them.
+    fn noemt(&self) -> impl Iterator<Item = &str> {
+        let begin = self
+            .begins()
+            .flat_map(|(_, begin)| &begin.executogrammen)
+            .map(|e| e.feit.as_str());
+        let inloggen = self.inloggen.iter().flat_map(|i| {
+            std::iter::once(i.feit.as_str()).chain(
+                i.inlogstap
+                    .iter()
+                    .flat_map(|s| std::iter::once(s.toegang.as_str()).chain(s.middel.as_deref())),
+            )
+        });
+        begin
+            .chain(inloggen)
+            .filter_map(|verwijzing| verwijzing.split_once('#').map(|(id, _)| id))
+    }
+
     /// The executogram of the begin of `cel` that carries `kenmerk`, with
     /// its place in that begin: the place of its record in the cell's
     /// chronicle, which starts with its begin.
@@ -1278,11 +1299,13 @@ pub struct Ambtshalve {
 /// other cells of its sphere, whose reductions read regelwerken of their
 /// own.
 ///
-/// The regelwerken are those the article's law reaches, and the reductions
-/// the catalogues of the cells name (`cel.yaml`, `answers`, RFC-048), with
-/// what they reach. A regelwerk reaches another when it reads from it
-/// (`source.regulation`, `source.article`, `source.decisions`,
-/// `source.projections`), and when the
+/// The regelwerken are those the article's law reaches. A regelwerk reaches
+/// another when it reads from it (`source.regulation`, `source.article`,
+/// `source.decisions`, `source.projections`); it reaches a reduction when
+/// it reads an answer that a cell's catalogue gives from it
+/// (`source.reduction`; `cel.yaml`, `answers`, RFC-048). A cell shared by
+/// two cases thus brings into each only the reductions that case reads,
+/// not the regelwerken behind the other's. It reaches another when the
 /// other is in the corpus to act on it: it implements one of its open terms,
 /// such as the policy that binds a term to an answer of a cell, or has a
 /// hook or a procedure that applies to what it produces (the Awb on every
@@ -1300,9 +1323,9 @@ pub fn afleiden(regelwerken: &Regelwerken, casus: &Casus, cells: &[&Cell]) -> Re
     if decision_law != law {
         gevonden.push(decision_law.clone());
     }
-    for id in cells.iter().flat_map(|cell| cell.answers().values()) {
-        if !gevonden.contains(id) {
-            gevonden.push(id.clone());
+    for id in casus.noemt() {
+        if !gevonden.iter().any(|g| g == id) {
+            gevonden.push(id.to_string());
         }
     }
 
@@ -1315,6 +1338,16 @@ pub fn afleiden(regelwerken: &Regelwerken, casus: &Casus, cells: &[&Cell]) -> Re
             ))
         })?;
         let mut erbij: Vec<String> = leest(werk.artikelen()).into_iter().collect();
+        // An answer of a cell it reads (`source.reduction`) brings the
+        // reduction the cell's catalogue gives it from.
+        for antwoord in leest_antwoorden(werk.artikelen()) {
+            erbij.extend(
+                cells
+                    .iter()
+                    .filter_map(|cell| cell.answers().get(&antwoord))
+                    .cloned(),
+            );
+        }
         for ander in &regelwerken.werken {
             if handelt_op(ander, werk) {
                 erbij.push(ander.id().to_string());
@@ -1659,6 +1692,14 @@ fn ontvangst(
         ))),
         (f, _) => Ok(f),
     }
+}
+
+/// The answers of a cell `artikelen` read (`source.reduction`, RFC-048).
+fn leest_antwoorden<'a>(artikelen: impl Iterator<Item = &'a Article>) -> BTreeSet<String> {
+    artikelen
+        .flat_map(|a| a.get_inputs())
+        .filter_map(|i| i.source.as_ref()?.reduction.clone())
+        .collect()
 }
 
 /// The regelwerken `artikelen` read from: `source.regulation`, and the law of

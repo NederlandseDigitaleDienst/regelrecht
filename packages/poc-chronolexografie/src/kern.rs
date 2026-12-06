@@ -5038,12 +5038,11 @@ mod tests {
 
         // The parkeerkaart: art. 49 reads the Regeling, the municipality's
         // policy fills its open term and binds the terms to the answers of
-        // the cells, and the Awb; the reductions of the cells' catalogues.
-        // The catalogue of the municipality also names the reductions of the
-        // bedrijfsparkeervergunning: a cell's answers are the cell's, not a
-        // case's. That reduction plays the decisions under article 2 of the
-        // ordinance (the article its step names), so the ordinance and what
-        // acts on it are in this case too.
+        // the cells, and the Awb; the reductions behind the answers that
+        // policy reads. The catalogue of the municipality also names the
+        // reductions of the bedrijfsparkeervergunning, but nothing in this
+        // case reads their answers, so neither they nor the regelwerken of
+        // that case are in it.
         let kaart = casus("gehandicaptenparkeerkaart");
         let a = &kaart.afleiding;
         let bezwaar = a.indiening("algemene_wet_bestuursrecht#7:11").unwrap();
@@ -5063,20 +5062,15 @@ mod tests {
             ids,
             [
                 "algemene_wet_bestuursrecht",
-                "beleid_bedrijfsparkeervergunning_gemeente_wilgendaal",
                 "beleid_bekendmaking_gemeente_wilgendaal",
                 "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal",
                 "beleid_geneeskundig_advies_gemeente_wilgendaal",
-                "beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal",
                 "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal",
                 "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw",
-                "parkeerverordening_gemeente_wilgendaal",
-                "reductie_bedrijfsparkeervergunning",
                 "reductie_geldige_gehandicaptenparkeerkaart",
                 "reductie_geneeskundig_advies",
                 "reductie_geneeskundig_onderzoek",
                 "regeling_gehandicaptenparkeerkaart",
-                "uitvoeringsbesluit_parkeren_gemeente_wilgendaal",
             ]
         );
 
@@ -5087,8 +5081,8 @@ mod tests {
         // of Commerce and of the accredited service, the policy that
         // requires the Chamber's registrations, and the Wet digitale
         // overheid, which requires the authentications. The municipality's
-        // reduction for the parking card plays the decisions under BABW art.
-        // 49, so that article and what acts on it are in this case too.
+        // reductions for the parking card are not in it: nothing in this
+        // case reads their answers.
         let vergunning = casus("bedrijfsparkeervergunning");
         let a = &vergunning.afleiding;
         assert!(a.indiening("algemene_wet_bestuursrecht#7:11").is_some());
@@ -5101,19 +5095,12 @@ mod tests {
                 "algemene_wet_bestuursrecht",
                 "beleid_bedrijfsparkeervergunning_gemeente_wilgendaal",
                 "beleid_bekendmaking_gemeente_wilgendaal",
-                "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal",
-                "beleid_geneeskundig_advies_gemeente_wilgendaal",
                 "beleid_handelsregister_kamer_van_koophandel",
                 "beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal",
-                "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal",
-                "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw",
                 "parkeerverordening_gemeente_wilgendaal",
                 "reductie_authenticatie",
                 "reductie_bedrijfsparkeervergunning",
-                "reductie_geldige_gehandicaptenparkeerkaart",
-                "reductie_geneeskundig_advies",
                 "reductie_vestiging_in_handelsregister",
-                "regeling_gehandicaptenparkeerkaart",
                 "uitvoeringsbesluit_parkeren_gemeente_wilgendaal",
                 "wet_digitale_overheid",
             ]

@@ -163,7 +163,7 @@ A party records the receipt of the copy of the judgment (8:79) as a fact (`Cell:
 
 A provisional measure of the voorzieningenrechter lapses as soon as the objection, or the appeal against the decision on it, is withdrawn (8:85 lid 2 onder b). The Awb in `corpus/regulation` records the withdrawal as a fact of 6:21 that refers to the objection or to the decision on it, so a reduction finds it beside the decision. The reduction that lets the measure lapse is the PoC's; `corpus/regulation` has none. Under a, where the period for appeal passes unused, the measure does not lapse yet in the PoC ([open questions](/concepts/chronolexography/open-questions)).
 
-[RFC-053](/rfcs/rfc-053) gives the design. `scenarios/beroep.feature` next to the Awb in `corpus/regulation` plays the admissibility of an appeal. `packages/poc-chronolexografie/corpus/regulation/nl/wet/algemene_wet_bestuursrecht/scenarios/beroep.feature` plays the rest of these cases on the PoC's own Awb.
+[RFC-053](/rfcs/rfc-053) gives the design. `scenarios/beroep.feature` next to the Awb in `corpus/regulation` plays the admissibility of an appeal. `beroep.feature` of the vakantieverlof case of the chronolexografie PoC (`packages/poc-chronolexografie/corpus/casussen/vakantieverlof/regulation/nl/wet/algemene_wet_bestuursrecht/scenarios/`) plays the rest of these cases on the same Awb.
 
 ## Open questions
 

@@ -13,16 +13,7 @@ artikel: parkeerverordening_gemeente_wilgendaal#2
 # van de casus, in casussen/bedrijfsparkeervergunning/regulation/nl, gelden zonder dat ze hier
 # staan. De reducties van de cellen van de casus komen met die cellen mee.
 corpus:
-  - regulation/nl/gemeentelijke_verordening/wilgendaal/parkeerverordening_gemeente_wilgendaal
   - regulation/nl/wet/algemene_wet_bestuursrecht
-  - regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
-  - regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart
-  - regulation/nl/uitvoeringsbeleid/beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_geneeskundig_advies_gemeente_wilgendaal
-  - regulation/nl/gemeentelijke_verordening/wilgendaal/uitvoeringsbesluit_parkeren_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_bedrijfsparkeervergunning_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
   - regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal
   - regulation/nl/wet/wet_digitale_overheid
 # De uitvoer die zegt of het besluit het gevraagde toewijst. De verordening
