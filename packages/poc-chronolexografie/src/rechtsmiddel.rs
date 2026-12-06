@@ -10,13 +10,15 @@
 //! fire on the decision at each stage of its procedure, and the names of
 //! their outputs; it never names an article, a stage or an output itself.
 //!
-//! A submission can be made against the decision when an output of such a
+//! The law names a submission against the decision when an output of such a
 //! hook holds its kind (`produces`, such as `BEZWAAR`), and the article that
 //! decides on it takes a parameter of type `decision`: the decision it
 //! contests. A hook that gives no kind, or `null`, opens nothing: where the
 //! law as modelled does not say that a remedy is open, none is offered. The
 //! last day to make it is the output of the decision that the submission
-//! reads its deadline from ([`crate::kern::termijnveld`]).
+//! reads its deadline from ([`crate::kern::termijnveld`]). What the law
+//! names stays on the decision as recorded: whether it still stands, or the
+//! last day has passed, is for the caller to weigh.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -145,8 +147,9 @@ mod tests {
     /// article 2 is a hook on its announcement that names the remedy and the
     /// last day, article 3 establishes the objection and article 4 decides
     /// on it, taking the contested decision. Article 5 establishes a
-    /// complaint whose deciding article (6) contests no decision. None of it
-    /// is the text of a law.
+    /// complaint whose deciding article (6) contests no decision. Article 7
+    /// names the moment of an objection and reads its last day beside it.
+    /// None of it is the text of a law.
     const WET: &str = r#"
 $id: remedy_named_by_a_hook
 regulatory_layer: WET
@@ -197,6 +200,11 @@ articles:
         produces:
           - type: BEZWAAR
             requests: remedy_named_by_a_hook#4
+            outputs: [bezwaar_gemaakt]
+        output:
+          - {name: bezwaar_gemaakt, type: boolean}
+        actions:
+          - {output: bezwaar_gemaakt, value: true}
 "#;
 
     fn besluit(outputs: serde_json::Value) -> Gram {
@@ -219,7 +227,8 @@ articles:
     }
 
     /// Article 4 decides on the objection and takes the contested decision;
-    /// article 6 decides on a complaint and contests none.
+    /// article 6 decides on a complaint and contests none; article 7 is the
+    /// hook on an objection that names its moment and its last day.
     fn service() -> LawExecutionService {
         let beslissend = r#"
   - number: '4'
@@ -256,6 +265,28 @@ articles:
           - {name: terecht, type: boolean}
         actions:
           - {output: terecht, value: false}
+  - number: '7'
+    text: FICTIEF. Een bezwaar is tijdig als het uiterlijk op de laatste dag is ontvangen.
+    url: https://example.com/remedy_named_by_a_hook/7
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {submission: BEZWAAR}
+      execution:
+        produces:
+          moment:
+            parameter: ontvangen_op
+            legal_basis:
+              law: Testwet rechtsmiddel uit een hook
+              article: '7'
+              url: https://example.com/remedy_named_by_a_hook/7
+        parameters:
+          - {name: ontvangen_op, type: date, required: false}
+          - {name: laatste_dag, type: date, required: false}
+        output:
+          - {name: tijdig, type: boolean}
+        actions:
+          - {output: tijdig, value: true}
 "#;
         let mut service = LawExecutionService::new();
         service
@@ -280,6 +311,9 @@ articles:
         let middelen = &open["b1"];
         assert_eq!(middelen.len(), 1, "{middelen:?}");
         assert_eq!(middelen[0].artikel, "remedy_named_by_a_hook#3");
+        // The last day is the decision's output under the objection's
+        // deadline field, the date article 7 reads beside its moment.
+        assert_eq!(middelen[0].termijneinde.as_deref(), Some("2026-04-13"));
     }
 
     /// Where the hook gives `null`, the law as modelled opens nothing, and

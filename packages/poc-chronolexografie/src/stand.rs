@@ -123,10 +123,12 @@ pub struct Stand {
     pub herroepen_wegens: BTreeMap<String, String>,
     /// Per submission, by id: what answers it now.
     pub antwoorden: BTreeMap<String, Antwoord>,
-    /// Per decision, by id: the submissions the law allows against it, with
+    /// Per decision, by id: the submissions the law names against it, with
     /// the cell that decides on each and the last day where the decision
     /// gives one ([`crate::rechtsmiddel::tegen`]). A decision against which
-    /// nothing can be made is not in it.
+    /// the law names none is not in it. Whether the decision still stands,
+    /// the last day has passed or a submission was already made, the
+    /// caller reads beside it, from the other fields and the chronicle.
     pub rechtsmiddelen: BTreeMap<String, Vec<Rechtsmiddel>>,
 }
 

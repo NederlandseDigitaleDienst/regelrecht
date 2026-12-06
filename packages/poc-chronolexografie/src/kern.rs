@@ -7523,6 +7523,17 @@ mod tests {
         assert!(beslist["nieuw_besluit"].is_null());
         let bewaard = cell.grams().iter().find(|g| g.id == verstrekt.id).unwrap();
         assert_eq!(bewaard.outputs["kaart_geldig_tot"], json!("2031-10-19"));
+        // The policy of the municipality sends the grant on paper. The law
+        // names an objection against the grant, with its last day, and
+        // nothing against the decision on that objection.
+        assert_eq!(verstrekt.outputs["wijze_van_toezending"], json!("papier"));
+        let op_bezwaar = beslist["beslissing"]["id"].as_str().unwrap();
+        let s = corpus.stand(cell.grams()).unwrap();
+        let middelen = &s.rechtsmiddelen[&verstrekt.id];
+        assert_eq!(middelen.len(), 1, "{middelen:?}");
+        assert_eq!(middelen[0].soort, "BEZWAAR");
+        assert!(middelen[0].termijneinde.is_some(), "{middelen:?}");
+        assert!(!s.rechtsmiddelen.contains_key(op_bezwaar));
 
         // Scenario 5: the advice of the GGD finds no criterion, and the card
         // is refused. On objection the GGD examines again and finds the
@@ -7962,8 +7973,6 @@ mod tests {
         assert_eq!(middelen[0].soort, "BEZWAAR");
         assert_eq!(middelen[0].cel, corpus.casus.cel);
         assert!(middelen[0].termijneinde.is_some(), "{middelen:?}");
-        // The policy of the municipality chooses the way it is sent.
-        assert_eq!(geweigerd.outputs["wijze_van_toezending"], json!("papier"));
         assert!(
             !s.rechtsmiddelen.contains_key(&op_bezwaar),
             "{:?}",

@@ -281,7 +281,7 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
         Err(e) => {
             stand
                 .meldingen
-                .push(format!("{BERICHTEN}: {e}; no record shows as a message"));
+                .push(format!("{e}; no record shows as a message"));
             crate::berichten::Berichtenspec::default().geweigerd(vec![e])
         }
     };
