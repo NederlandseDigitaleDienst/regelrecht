@@ -1,0 +1,73 @@
+// The app's store end to end, without a browser: the corpus loader (Vite's glob), every round
+// on the real engine, the published packages signed at start, the keuring of Vlietdorp, and
+// the store checking what it publishes. Skipped without `just wasm-build`, and says so.
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { useEngineModule } from '../src/testbaan/engine.js';
+import { roundBlockers } from '../src/testbaan/words.js';
+
+const pkg = resolve(import.meta.dirname, '../../frontend/public/wasm/pkg');
+const haveEngine = existsSync(resolve(pkg, 'regelrecht_engine_bg.wasm'));
+
+describe.skipIf(!haveEngine)('the store on the real engine', () => {
+  let s;
+  beforeAll(async () => {
+    const wasm = await import(resolve(pkg, 'regelrecht_engine.js'));
+    wasm.initSync({ module: readFileSync(resolve(pkg, 'regelrecht_engine_bg.wasm')) });
+    useEngineModule(wasm);
+    s = await import('../src/winkel/store.js');
+    await s.setUpStore();
+  });
+
+  it('drives every round of every package at start', () => {
+    const counts = Object.fromEntries(s.store.vaststellingen.map((v) => [v.slug, s.store.rounds[v.slug].length]));
+    expect(counts).toEqual({
+      'lage-weiden-kwijtschelding': 1,
+      'ommerkerk-kwijtschelding': 1,
+      'rivierland-bijzondere-bijstand': 1,
+      'vlietdorp-hondenbelasting': 2,
+      'vlietdorp-kwijtschelding': 2,
+    });
+  });
+
+  it('lets the keurmeester attest Vlietdorp, and blocks the dog tax', () => {
+    expect(roundBlockers(s.lastRound(s.bySlug('vlietdorp-kwijtschelding')))).toEqual([]);
+    const blocked = roundBlockers(s.lastRound(s.bySlug('vlietdorp-hondenbelasting')));
+    expect(blocked.join(' ')).toMatch(/rood/);
+  });
+
+  it('publishes packages that are authentic and grounded, open blind spots as a warning', async () => {
+    for (const slug of ['ommerkerk-kwijtschelding', 'lage-weiden-kwijtschelding', 'rivierland-bijzondere-bijstand']) {
+      const result = await s.verify(s.bySlug(slug));
+      expect(result.authentic, slug).toBe(true);
+      expect(result.grounded, slug).toBe(true);
+      expect(result.questions).toHaveLength(6);
+    }
+    const ommerkerk = await s.verify(s.bySlug('ommerkerk-kwijtschelding'));
+    expect(ommerkerk.questions.find((q) => q.id === 'grounds').warning).toBe(true);
+  });
+
+  it('establishes Vlietdorp: the round comes first, and the published bundle verifies by driving it again', async () => {
+    const v = s.bySlug('vlietdorp-kwijtschelding');
+    const steps = [];
+    for await (const event of s.establish(v, { datum: '2026-12-06', kenmerk: 'B&W-TEST' })) steps.push(event.step);
+    expect(steps).toEqual(['round', 'digests', 'manifest', 'statement', 'signature', 'certificate', 'timestamp', 'log']);
+    expect(v.status).toBe('gepubliceerd');
+    const result = await s.verify(v);
+    expect(result.authentic).toBe(true);
+    expect(result.grounded).toBe(true);
+    const grounds = result.questions.find((q) => q.id === 'grounds');
+    expect(grounds.warning).toBe(false);
+    expect(grounds.answer).toMatch(/opnieuw gereden/);
+  });
+
+  it('turns content and grounds red for a copy with one character changed', async () => {
+    const v = s.bySlug('vlietdorp-kwijtschelding');
+    const { files } = s.tamperedCopy(v);
+    const result = await s.verify(v, files);
+    const by = Object.fromEntries(result.questions.map((q) => [q.id, q.ok]));
+    expect(by.content).toBe(false);
+    expect(by.grounds).toBe(false);
+  });
+});

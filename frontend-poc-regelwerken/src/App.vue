@@ -10,12 +10,14 @@ import PublishedView from './views/PublishedView.vue';
 import InboxView from './views/InboxView.vue';
 import EstablishView from './views/EstablishView.vue';
 import LogView from './views/LogView.vue';
+import TestbaanView from './views/TestbaanView.vue';
 import ReadSheet from './components/ReadSheet.vue';
 import AboutDemo from './components/AboutDemo.vue';
 
 const screen = computed(() => {
   if (route.section === 'vaststellen') return route.slug ? EstablishView : InboxView;
   if (route.section === 'log') return LogView;
+  if (route.section === 'testbaan') return TestbaanView;
   return route.slug ? PublishedView : StoreView;
 });
 

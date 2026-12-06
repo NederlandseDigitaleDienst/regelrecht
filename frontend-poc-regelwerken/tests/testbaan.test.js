@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as yaml from 'js-yaml';
-import { driveRound } from '../src/testbaan/round.js';
+import { driveAgain, driveRound } from '../src/testbaan/round.js';
 import { createEngine, useEngineModule } from '../src/testbaan/engine.js';
 import { acceptedOf } from '../src/testbaan/accepted.js';
 import { createDemoInfrastructure, generateKeyPair, issueCertificate, sign, verifyBundle } from '../src/lib/attestation/index.js';
@@ -113,14 +113,7 @@ describe.skipIf(!haveEngine)('the test track on the real engine', () => {
       regelwerken: files.map((f) => ({ id: f.id, valid_from: f.valid_from })),
     };
     const bundle = await sign({ vaststelling: { slug, titel: slug }, files, besluit, key, certificate, tsa: infra.tsa, log: infra.log, round });
-    const rerun = async ({ files: fs, features, round: m }) =>
-      (await driveRound({
-        round: { nummer: m.ronde, ...(m.datum ? { datum: m.datum } : {}) },
-        files: fs,
-        features,
-        accepted: (m.dekking?.aanvaard_zonder_logica ?? []).map((a) => ({ regelwerk: a.regelwerk, artikel: a.artikel, reden: a.reden })),
-        createEngine,
-      })).digest;
+    const rerun = (args) => driveAgain({ ...args, createEngine });
     return { input, round, bundle, files, infra, rerun };
   }
 
@@ -142,6 +135,7 @@ describe.skipIf(!haveEngine)('the test track on the real engine', () => {
     // Driven again on the changed bytes, the round gives another manifest.
     expect(by.grounds).toBe(false);
     expect(result.authentic).toBe(false);
+    expect(result.grounded).toBe(false);
   });
 
   it('turns the grounds red for a changed scenario file', async () => {
@@ -157,6 +151,18 @@ describe.skipIf(!haveEngine)('the test track on the real engine', () => {
     const grounds = result.questions.find((q) => q.id === 'grounds');
     expect(grounds.ok).toBe(false);
     expect(grounds.answer).toMatch(/rood/);
+    // Authentic still: it is exactly what was established. Grounded it is not.
+    expect(result.authentic).toBe(true);
+    expect(result.grounded).toBe(false);
+  });
+
+  it('calls a round with open blind spots grounded, with a warning', async () => {
+    const { input, bundle, files, infra, rerun } = await keurmeester('vlietdorp-hondenbelasting', 1);
+    const result = await verifyBundle({ files, bundle, trust: infra.trust, features: input.features, rerun });
+    const grounds = result.questions.find((q) => q.id === 'grounds');
+    expect(grounds.ok).toBe(true);
+    expect(grounds.warning).toBe(true);
+    expect(grounds.answer).toMatch(/blinde vlek/);
   });
 
   it.runIf(process.env.PRINT_COVERAGE)('prints the coverage of every round', async () => {

@@ -42,11 +42,6 @@ analyse:
     - naam: Schemavalidatie
       uitkomst: geslaagd
       toelichting: Beide regelwerken voldoen aan schema v0.8.25, inclusief de eenhedencontrole.
-    - naam: Scenario's (BDD)
-      uitkomst: mislukt
-      toelichting: >-
-        8 van 9 scenario's geslaagd. Het scenario met één hulphond en één andere hond verwacht € 84,00
-        en krijgt € 126,00.
     - naam: Letter-getrouwheid
       uitkomst: met-bevindingen
       toelichting: Artikel 5 telt de vrijgestelde hulphonden mee in de rangorde (B-1).

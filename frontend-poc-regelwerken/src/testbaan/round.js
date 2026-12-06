@@ -75,3 +75,19 @@ export async function driveRound({ round, files, features, accepted = [], create
     digest,
   };
 }
+
+/**
+ * Drive a signed round again from its own manifest, and resolve to the digest of the new
+ * manifest. What the round accepted travels in the manifest, so nothing outside the bundle,
+ * the files and the scenarios is needed.
+ */
+export async function driveAgain({ files, features, round, createEngine }) {
+  const again = await driveRound({
+    round: { nummer: round.ronde, ...(round.datum ? { datum: round.datum } : {}) },
+    files,
+    features,
+    accepted: (round.dekking?.aanvaard_zonder_logica ?? []).map((a) => ({ regelwerk: a.regelwerk, artikel: a.artikel, reden: a.reden })),
+    createEngine,
+  });
+  return again.digest;
+}

@@ -335,9 +335,10 @@ async function checkGrounds({ bundle, statement, features, rerun, files }) {
     if (!same) problems.push('De ronde reed op andere regelwerken dan er zijn vastgesteld.');
     const red = (round.scenarios ?? []).filter((s) => s.uitkomst !== 'groen');
     if (red.length) problems.push(`${red.length} scenario('s) waren rood: ${red.map((s) => s.naam).join('; ')}.`);
-    const open = round.dekking?.blinde_vlekken ?? [];
-    if (open.length) problems.push(`${open.length} blinde vlek(ken) stonden open.`);
   }
+  // Open blind spots do not make the grounds false: they say what the round did not test,
+  // and that is said, as a warning, next to a yes.
+  const open = round?.dekking?.blinde_vlekken ?? [];
   if (round && features) {
     const given = new Map(await Promise.all(features.map(async (f) => [f.path, await sha256Hex(utf8(f.content))])));
     for (const f of round.scenariobestanden ?? []) {
@@ -362,8 +363,11 @@ async function checkGrounds({ bundle, statement, features, rerun, files }) {
 
   const ok = problems.length === 0;
   const scenarios = round?.scenarios ?? [];
+  const spots = open.length
+    ? `, maar met ${open.length} open blinde ${open.length === 1 ? 'vlek' : 'vlekken'}: delen die geen scenario toetst`
+    : ', zonder open blinde vlekken';
   const answer = ok
-    ? `Op ronde ${v.ronde} van de testbaan: ${scenarios.length} van ${scenarios.length} scenario's groen op precies deze bytes, zonder open blinde vlekken${rerun ? ', en je browser heeft de ronde opnieuw gereden met hetzelfde resultaat' : ''}.`
+    ? `Op ronde ${v.ronde} van de testbaan: ${scenarios.length} van ${scenarios.length} scenario's groen op precies deze bytes${spots}${rerun ? '. Je browser heeft de ronde opnieuw gereden, met hetzelfde resultaat' : ''}.`
     : `Nee: ${problems[0].replace(/\.$/, '')}.`;
   const details = [
     { label: 'Ronde', value: String(v.ronde) },
@@ -375,7 +379,7 @@ async function checkGrounds({ bundle, statement, features, rerun, files }) {
     { label: 'Opnieuw gereden', value: rerunNote },
     ...problems.slice(1).map((p) => ({ label: 'Ook', value: p })),
   ];
-  return { ok, answer, details };
+  return { ok, warning: ok && open.length > 0, answer, details };
 }
 
 // --- all six ----------------------------------------------------------------------------
@@ -410,6 +414,15 @@ export async function verifyBundle({ files, bundle, trust, log, features, rerun 
     }
     questions.push({ id, question: QUESTIONS[id], ...outcome });
   }
-  // The name to show is the one in the signed statement, not one from outside the bundle.
-  return { authentic: questions.every((q) => q.ok), questions, declaredBy: statement?.predicate?.bestuursorgaan?.naam ?? null };
+  // Authentic is the first five: is this exactly what the competent body established. The
+  // sixth says what that rests on; it is reported apart, so a weakly grounded vaststelling is
+  // not called false, and a well grounded one is not called true when its bytes changed.
+  const grounds = questions.find((q) => q.id === 'grounds') ?? null;
+  return {
+    authentic: questions.filter((q) => q.id !== 'grounds').every((q) => q.ok),
+    grounded: grounds ? grounds.ok : null,
+    questions,
+    // The name to show is the one in the signed statement, not one from outside the bundle.
+    declaredBy: statement?.predicate?.bestuursorgaan?.naam ?? null,
+  };
 }

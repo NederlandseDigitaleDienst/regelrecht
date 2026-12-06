@@ -15,7 +15,10 @@ import {
   signStepwise,
   verifyBundle,
 } from '../lib/attestation/index.js';
-import { loadCorpus } from './corpus.js';
+import { loadCorpus, roundFiles } from './corpus.js';
+import { createEngine, loadEngineModule } from '../testbaan/engine.js';
+import { driveAgain, driveRound } from '../testbaan/round.js';
+import { acceptedOf } from '../testbaan/accepted.js';
 
 // The person using the demo: the bestuurder of Gemeente Vlietdorp. Mandaat is named by
 // function, never by person (RFC-042).
@@ -23,6 +26,7 @@ export const ACTING_FOR = 'gm-vlietdorp';
 
 export const store = reactive({
   vaststellingen: [],
+  rounds: {}, // slug -> the driven rounds, oldest first
   bundles: {}, // slug -> signed bundle
   logSize: 0,
 });
@@ -92,8 +96,23 @@ export function filesFor(v) {
   }));
 }
 
+/** Drive one round of a package on a fresh engine. */
+export async function driveRoundOf(v, nummer) {
+  const round = v.rondes.find((r) => r.nummer === nummer) ?? { nummer };
+  return markRaw(
+    await driveRound({ round, files: roundFiles(v, nummer), features: v.features, accepted: acceptedOf(v), createEngine }),
+  );
+}
+
+/** The last round a package drove: the one the keurmeester judges. */
+export function lastRound(v) {
+  return store.rounds[v.slug]?.at(-1) ?? null;
+}
+
 function signArgs(v, decision, time) {
+  const last = lastRound(v);
   return {
+    round: last ? { manifest: last.manifest, digest: last.digest } : null,
     vaststelling: { slug: v.slug, titel: v.titel },
     files: filesFor(v),
     besluit: decision,
@@ -107,7 +126,14 @@ function signArgs(v, decision, time) {
 
 export async function setUpStore() {
   infra = markRaw(await createDemoInfrastructure());
+  await loadEngineModule();
   const vaststellingen = loadCorpus();
+  // Every package drives its rounds once at start, on the real engine in this browser.
+  for (const v of vaststellingen) {
+    const driven = [];
+    for (const r of v.rondes) driven.push(await driveRoundOf(v, r.nummer));
+    store.rounds[v.slug] = driven;
+  }
   const published = vaststellingen
     .filter((v) => v.status === 'gepubliceerd')
     .sort((a, b) => a.vaststelling.datum.localeCompare(b.vaststelling.datum));
@@ -155,7 +181,14 @@ export async function* establish(v, input) {
 export async function verify(v, files = filesFor(v)) {
   const bundle = store.bundles[v.slug];
   if (!bundle) return null;
-  return verifyBundle({ files, bundle, trust: infra.trust, log: infra.log });
+  return verifyBundle({
+    files,
+    bundle,
+    trust: infra.trust,
+    log: infra.log,
+    features: v.features,
+    rerun: (args) => driveAgain({ ...args, createEngine }),
+  });
 }
 
 // For the demonstration "change one character": a copy of the files in which one digit in

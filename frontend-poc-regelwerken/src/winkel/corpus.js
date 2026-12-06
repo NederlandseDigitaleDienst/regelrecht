@@ -11,7 +11,11 @@ const metaSources = import.meta.glob('../../../corpus-poc/regelwerken/*/pakket.y
   import: 'default',
   eager: true,
 });
-const fileSources = import.meta.glob('../../../corpus-poc/regelwerken/*/regels/**/*.yaml', {
+const fileSources = import.meta.glob(
+  ['../../../corpus-poc/regelwerken/*/regels/**/*.yaml', '../../../corpus-poc/regelwerken/*/rondes/**/*.yaml'],
+  { query: '?raw', import: 'default', eager: true },
+);
+const featureSources = import.meta.glob('../../../corpus-poc/regelwerken/*/scenarios/*.feature', {
   query: '?raw',
   import: 'default',
   eager: true,
@@ -68,6 +72,26 @@ function loadFile(slug, entry) {
   };
 }
 
+function featuresOf(slug) {
+  const prefix = `${ROOT}${slug}/`;
+  return Object.entries(featureSources)
+    .filter(([key]) => key.startsWith(prefix))
+    .map(([key, content]) => ({ path: key.slice(prefix.length), content }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/**
+ * The bouwstand a round drove: the regelwerken of the package, except where the round
+ * names an earlier bouwstand of one of them under `regels`.
+ */
+export function roundFiles(v, nummer) {
+  const round = v.rondes.find((r) => r.nummer === nummer);
+  return v.files.map((f) => {
+    const pad = round?.regels?.[f.id];
+    return pad ? loadFile(v.slug, { id: f.id, versie: f.valid_from, pad, bron_vastgesteld_door: f.establishedBy }) : f;
+  });
+}
+
 export function loadCorpus() {
   const vaststellingen = [];
   for (const [key, raw] of Object.entries(metaSources)) {
@@ -77,6 +101,8 @@ export function loadCorpus() {
       ...meta,
       slug,
       files: (meta.regelwerken ?? []).map((entry) => loadFile(slug, entry)),
+      features: featuresOf(slug),
+      rondes: (meta.rondes ?? [{ nummer: 1 }]).map((r) => ({ ...r, datum: r.datum ? String(r.datum) : undefined })),
     });
   }
   return vaststellingen;

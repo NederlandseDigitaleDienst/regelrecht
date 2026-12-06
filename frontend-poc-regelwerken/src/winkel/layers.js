@@ -11,6 +11,16 @@ export function decodeStatement(envelope) {
 
 export const layers = [
   {
+    step: 'round',
+    title: 'Gesloten ronde',
+    question: 'Waarop rust het?',
+    explanation:
+      "Het manifest van de laatste ronde op de testbaan: welke regelwerken de engine reed (met hun vingerafdruk), welke scenario's, met welke uitkomst, en wat de ronde niet raakte. De verklaring ondertekent de hash ervan. Wie later controleert, kan de ronde opnieuw rijden en moet hetzelfde manifest krijgen.",
+    production:
+      'In productie rijdt de ronde in CI op een vastgepinde engineversie, en staat het manifest bij de cyclus in de traject-repository (de validatiesnelweg).',
+    pick: (b) => b.ronde,
+  },
+  {
     step: 'digests',
     title: 'Vingerafdruk per regelwerk',
     question: 'Welke bytes precies?',

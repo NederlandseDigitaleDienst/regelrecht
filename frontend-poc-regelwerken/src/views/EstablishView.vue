@@ -6,7 +6,8 @@
 // on screen, with the question it answers.
 import { computed, ref, watch } from 'vue';
 import { route, go } from '../winkel/route.js';
-import { bySlug, decisionFor, filesFor, establish } from '../winkel/store.js';
+import { bySlug, decisionFor, filesFor, establish, lastRound } from '../winkel/store.js';
+import { BLIND_SPOT, greenCount, roundBlockers } from '../testbaan/words.js';
 import { layers } from '../winkel/layers.js';
 import { date, plural, json, shortHash } from '../winkel/format.js';
 import { buildManifest, buildStatement } from '../lib/attestation/index.js';
@@ -19,9 +20,12 @@ const decisionDate = ref(today);
 const reference = ref('B&W-2026-0517');
 const referenceInvalid = ref(false);
 
+const last = computed(() => (v.value ? lastRound(v.value) : null));
+
 const blockers = computed(() => {
   if (!v.value) return [];
-  const found = [];
+  // First what the test track computed, then what the analysis states.
+  const found = v.value.status === 'gepubliceerd' ? [] : [...roundBlockers(last.value)];
   for (const b of v.value.analyse?.bevindingen ?? []) {
     if (b.status === 'open' && b.ernst === 'hoog') found.push(`Bevinding ${b.id} met ernst hoog staat nog open.`);
   }
@@ -50,6 +54,7 @@ async function updatePreview() {
     manifest,
     manifestDigest: digest,
     besluit: decision,
+    round: last.value ? { manifest: last.value.manifest, digest: last.value.digest } : null,
   });
 }
 watch([v, decisionDate, reference], updatePreview, { immediate: true });
@@ -100,6 +105,7 @@ function summary(event) {
   const r = event?.result;
   if (!r) return '';
   if (typeof r === 'string') return r;
+  if (r.ronde !== undefined) return `Ronde ${r.ronde}: ${r.groen} van ${r.scenarios} scenario's groen, ${r.blindeVlekken} blinde vlekken open`;
   if (r.digest) return shortHash(r.digest);
   if (r.sha256) return shortHash(r.sha256);
   if (r.logEntry?.index !== undefined) return `Vermelding ${r.logEntry.index} in het log`;
@@ -130,7 +136,7 @@ function onReference(e) {
     <nldd-top-title-bar
       slot="header"
       :text="v.titel"
-      back-text="Ter vaststelling"
+      back-text="Keuring"
       collapse-anchor="vaststelling-titel"
       @back="go('/vaststellen')"
     ></nldd-top-title-bar>
@@ -139,7 +145,7 @@ function onReference(e) {
       <nldd-title
         id="vaststelling-titel"
         slot="header"
-        :overline="`Ter vaststelling · ${v.uitvoerder.naam}`"
+        :overline="`Ter keuring · ${v.uitvoerder.naam}`"
         :text="v.titel"
         :supporting-text="v.samenvatting"
         heading-level="1"
@@ -165,8 +171,44 @@ function onReference(e) {
     <nldd-simple-section>
       <nldd-title
         slot="header"
-        text="De analyse"
-        :supporting-text="`Uitgevoerd door ${v.analyse.uitgevoerd_door}, afgerond op ${date(v.analyse.afgerond_op)}.`"
+        text="Wat de testbaan heeft nagerekend"
+        :supporting-text="
+          last
+            ? `Ronde ${last.round.nummer}${last.round.datum ? ` van ${date(last.round.datum)}` : ''}, zojuist opnieuw gereden op de engine in je browser. Dit is wat je keurt: de hash van dit rondemanifest staat in wat je ondertekent.`
+            : 'Er is nog geen ronde gereden.'
+        "
+        heading-level="2"
+      ></nldd-title>
+      <template v-if="last">
+        <nldd-container layout="wrap" gap="8">
+          <nldd-badge
+            :color="!last.green ? 'critical' : last.coverage.blindSpots.length ? 'warning' : 'success'"
+            :text="!last.green ? 'Rood' : last.coverage.blindSpots.length ? 'Groen, met blinde vlekken' : 'Groen en gedekt'"
+          ></nldd-badge>
+          <nldd-tag :text="greenCount(last)"></nldd-tag>
+          <nldd-tag :text="`${last.coverage.totals.uitkomstenGetoetst} van ${last.coverage.totals.uitkomsten} uitkomsten getoetst`"></nldd-tag>
+          <nldd-tag :text="`${last.coverage.accepted.length} vastgelegde keuzes`"></nldd-tag>
+        </nldd-container>
+        <template v-if="last.coverage.blindSpots.length">
+          <nldd-spacer size="8"></nldd-spacer>
+          <nldd-list appearance="box-base" accessible-label="Open blinde vlekken">
+            <nldd-list-item v-for="(b, i) in last.coverage.blindSpots" :key="i">
+              <nldd-icon-cell :icon="BLIND_SPOT[b.kind]?.icon ?? 'info'" :color="BLIND_SPOT[b.kind]?.color ?? 'secondary'" vertical-alignment="top"></nldd-icon-cell>
+              <nldd-spacer-cell size="12"></nldd-spacer-cell>
+              <nldd-text-cell :overline="BLIND_SPOT[b.kind]?.text ?? b.kind" :text="b.what" :supporting-text="`${b.law}${b.article ? `, artikel ${b.article}` : ''}`"></nldd-text-cell>
+            </nldd-list-item>
+          </nldd-list>
+        </template>
+        <nldd-spacer size="8"></nldd-spacer>
+        <nldd-button appearance="secondary" text="Bekijk de rondes op de testbaan" @click="go(`/testbaan/${v.slug}`)"></nldd-button>
+      </template>
+    </nldd-simple-section>
+
+    <nldd-simple-section>
+      <nldd-title
+        slot="header"
+        text="Wat de analist verklaart"
+        :supporting-text="`Uitgevoerd door ${v.analyse.uitgevoerd_door}, afgerond op ${date(v.analyse.afgerond_op)}. Dit is een verklaring: de testbaan rekent het niet na.`"
         heading-level="2"
       ></nldd-title>
       <nldd-text :text="v.analyse.conclusie"></nldd-text>

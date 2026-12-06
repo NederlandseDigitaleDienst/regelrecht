@@ -1,10 +1,11 @@
-// A small hash router. The store has four kinds of screen and no server, so an address
-// like #/winkel/ommerkerk-kwijtschelding is enough and stays shareable.
+// A small hash router. The app has a handful of screens and no server, so an address like
+// #/testbaan/vlietdorp-hondenbelasting is enough and stays shareable. The sections follow
+// the story: the test track, the keuring, the store, the public log.
 import { reactive } from 'vue';
 
 function read() {
-  const path = window.location.hash.replace(/^#/, '') || '/winkel';
-  const [, section = 'winkel', slug = null] = path.split('/');
+  const path = window.location.hash.replace(/^#/, '') || '/testbaan';
+  const [, section = 'testbaan', slug = null] = path.split('/');
   return { path, section, slug };
 }
 
@@ -17,7 +18,8 @@ export function go(path) {
 }
 
 export const sections = [
+  { id: 'testbaan', text: 'Testbaan', icon: 'refresh' },
+  { id: 'vaststellen', text: 'Keuring', icon: 'checklist' },
   { id: 'winkel', text: 'Winkel', icon: 'cart' },
-  { id: 'vaststellen', text: 'Ter vaststelling', icon: 'checklist' },
   { id: 'log', text: 'Transparantielog', icon: 'history' },
 ];

@@ -41,9 +41,6 @@ analyse:
     - naam: Schemavalidatie
       uitkomst: geslaagd
       toelichting: Beide regelwerken voldoen aan schema v0.8.25, inclusief de eenhedencontrole.
-    - naam: Scenario's (BDD)
-      uitkomst: geslaagd
-      toelichting: 14 van 14 scenario's geslaagd.
     - naam: Letter-getrouwheid
       uitkomst: met-bevindingen
       toelichting: >-

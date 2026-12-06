@@ -1,6 +1,7 @@
 <script setup>
-// The five questions that make up authenticity, each answered by computation in this
-// browser. A row opens the details: which values were compared, against what.
+// The five questions that make up authenticity, and the sixth on what it rests on, each
+// answered by computation in this browser. A row opens the details: which values were
+// compared, against what. A yes with a caveat (open blind spots) shows as a warning.
 import { ref } from 'vue';
 import ReadSheet from './ReadSheet.vue';
 
@@ -15,8 +16,8 @@ const openQuestion = ref(null);
   <nldd-list appearance="box-base" accessible-label="Echtheid">
     <nldd-list-item v-for="q in result?.questions ?? []" :key="q.id" button @click="openQuestion = q">
       <nldd-icon-cell
-        :icon="q.ok ? 'check-mark-circle' : 'dismiss-circle'"
-        :color="q.ok ? 'success' : 'critical'"
+        :icon="!q.ok ? 'dismiss-circle' : q.warning ? 'warning' : 'check-mark-circle'"
+        :color="!q.ok ? 'critical' : q.warning ? 'warning' : 'success'"
         vertical-alignment="top"
       ></nldd-icon-cell>
       <nldd-spacer-cell size="12"></nldd-spacer-cell>
