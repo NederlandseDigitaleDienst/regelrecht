@@ -60,6 +60,7 @@ jobs:
               - frontend/**
               - frontend-lawmaking/**
               - frontend-demo/**
+              - frontend-regelhet/**
               - frontend-poc-portal/**
               - frontend-poc-terugbetaalregimes/**
               - frontend-poc-nieuwkomersbekostiging/**
@@ -836,6 +837,12 @@ jobs:
       - name: Type check demo
         run: npm run typecheck -w frontend-demo
 
+      - name: Run regelhet tests
+        run: npm test -w frontend-regelhet
+
+      - name: Type check regelhet
+        run: npm run typecheck -w frontend-regelhet
+
       - name: Run chronolexografie poc tests
         run: npm test -w packages/poc-chronolexografie/frontend
 
@@ -894,6 +901,11 @@ jobs:
       # de bundel zonder engine: het gaat om de Vue-build en de corpuskopie.
       - name: Build demo bundle
         run: npm run build -w frontend-demo
+
+      # De drie webbuilds van RegelHet: gecombineerd (all), burgers en
+      # backoffice. De server die ze serveert volgt later.
+      - name: Build regelhet bundles
+        run: npm run build -w frontend-regelhet
 
   # Verplichte check op main. De benen hierboven dragen nieuwe namen en mogen
   # dus van vorm veranderen; deze naam moet blijven bestaan, want een required
