@@ -2,10 +2,14 @@
 //! own corpus ([`CORPUS`]), by their path in the repository, built into the
 //! page.
 //!
-//! That corpus has the layout of a source: the cases (`casussen/`), the
-//! regelwerken they run (`regulation/nl/`) and the cells (`cells/`, with
-//! their reductions). The laws and regulations of the State are not among
-//! them: the cases run those of the regelrecht corpus ([`UIT_REGELRECHT`]),
+//! That corpus has the layout of a source: the cases (`casussen/`), each
+//! with its own regelwerken, the fictional policy of a fictional
+//! municipality or school (`casussen/<id>/regulation/nl/`), the cells
+//! (`cells/`, with their reductions), and in `regulation/nl/` what belongs
+//! to no single case and is not in the regelrecht corpus: the Wet digitale
+//! overheid and the policy both parking cases share. The laws and regulations of the State that the
+//! regelrecht corpus holds are not among them: the cases run those of the
+//! regelrecht corpus ([`UIT_REGELRECHT`]),
 //! such as the one complete Awb, a second root after this crate's corpus
 //! ([`REGELRECHT`]). The register
 //! (`pocs/registry.yaml`, `corpus` of `chronolexografie`) names both
@@ -68,15 +72,9 @@ pub const REGELRECHT: &str = "corpus";
 /// goes to the browser.
 pub const UIT_REGELRECHT: &[&str] = &[
     "corpus/regulation/nl/wet/algemene_wet_bestuursrecht",
-    "corpus/regulation/nl/wet/algemene_wet_inkomensafhankelijke_regelingen",
-    "corpus/regulation/nl/wet/algemene_wet_inzake_rijksbelastingen",
     "corpus/regulation/nl/wet/leerplichtwet_1969",
-    "corpus/regulation/nl/wet/wet_inkomstenbelasting_2001",
-    "corpus/regulation/nl/wet/wet_op_de_zorgtoeslag",
-    "corpus/regulation/nl/wet/zorgverzekeringswet",
     "corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw",
     "corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart",
-    "corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie",
     "corpus/regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030",
 ];
 
@@ -413,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn the_register_names_this_crates_corpus() {
+    fn the_register_names_this_crates_corpus_and_the_regelrecht_directories() {
         let verwacht = std::iter::once(CORPUS)
             .chain(UIT_REGELRECHT.iter().copied())
             .map(str::to_string)

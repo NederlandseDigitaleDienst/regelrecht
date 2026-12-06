@@ -249,7 +249,7 @@ export const slides = [
     ],
     figure: {
       code: EFFECT,
-      source: `${REGELRECHT}/regulation/nl/wet/algemene_wet_bestuursrecht/2021-07-01.yaml`,
+      source: `${REGELRECHT}/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml`,
       label: 'De effecten in de Awb, ingekort',
     },
   },

@@ -23,8 +23,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::BTreeMap;
-
 use chrono::NaiveDate;
 use regelrecht_cel::reading::chronicle_records;
 use regelrecht_cel::{EXECUTOGRAM, Gram, Received};
@@ -33,6 +31,7 @@ use regelrecht_poc_chronolexografie::bundel::van_schijf;
 use regelrecht_poc_chronolexografie::kern::Corpus;
 use regelrecht_poc_chronolexografie::spel::Spel;
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 
 mod common;
 use common::{Awb, repo};

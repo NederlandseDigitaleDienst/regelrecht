@@ -166,7 +166,6 @@ async fn the_forms_carry_the_templates_with_the_house_style() {
         [
             "beschikking",
             "duplicaat",
-            "bedrijfsparkeervergunning",
             "beslissing_op_bezwaar",
             "ontvangstbevestiging",
             "herstelverzoek"

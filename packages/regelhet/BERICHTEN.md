@@ -132,4 +132,4 @@ Elk veld onder `velden` is een `Sleutelbron`, net als een sleutel van een templa
 
 ## De casussen
 
-`berichten.yaml` van Wilgendaal heeft een template voor de beschikking op de aanvraag om een kaart (BABW artikel 49), het duplicaat (artikel 52), de bedrijfsparkeervergunning (artikel 2 van de fictieve parkeerverordening) en de beslissing op bezwaar (Awb 7:11), met de ontvangstbevestiging en het herstelverzoek uit het beleid. Groningen (`iit-groningen/berichten.yaml`) heeft er een voor de individuele inkomenstoeslag (Participatiewet artikel 36) en de beslissing op bezwaar. Verzenden en doorsturen gaan in Wilgendaal langs artikel 13 van het fictieve beleid.
+`berichten.yaml` van Wilgendaal heeft een template voor de beschikking op de aanvraag om een kaart (BABW artikel 49), het duplicaat (artikel 52) en de beslissing op bezwaar (Awb 7:11), met de ontvangstbevestiging en het herstelverzoek uit het beleid. Groningen (`iit-groningen/berichten.yaml`) heeft er een voor de individuele inkomenstoeslag (Participatiewet artikel 36) en de beslissing op bezwaar. Verzenden en doorsturen gaan in Wilgendaal langs artikel 13 van het fictieve beleid.

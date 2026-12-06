@@ -19,7 +19,7 @@ const casus = (id) => ({
   indieningen: AWB,
   ...load(readFileSync(new URL(`../../corpus/casussen/${id}.yaml`, import.meta.url), 'utf8')),
 });
-const CASUSSEN = ['vakantieverlof', 'gehandicaptenparkeerkaart', 'bedrijfsparkeervergunning', 'zorgtoeslag'];
+const CASUSSEN = ['vakantieverlof', 'gehandicaptenparkeerkaart', 'bedrijfsparkeervergunning'];
 const TABS = ['aanvrager', 'bestuursorgaan', 'andere'];
 // One sentence: no full stop, question or exclamation mark before the
 // end, except a dot inside a number (€ 1.577).

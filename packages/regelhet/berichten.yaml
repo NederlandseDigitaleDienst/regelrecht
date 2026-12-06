@@ -127,38 +127,6 @@ templates:
             {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.
     slot: Met vriendelijke groet,
 
-  # Het besluit op de aanvraag om een bedrijfsparkeervergunning (artikel 2
-  # van de fictieve parkeerverordening).
-  - id: bedrijfsparkeervergunning
-    naam: beschikking
-    besluit: parkeerverordening_gemeente_wilgendaal#2
-    titel: Besluit op uw aanvraag om een bedrijfsparkeervergunning
-    geadresseerde: [naam_aanvrager, adres_aanvrager]
-    ondertekenaar: beslisser
-    kanaal: wijze_van_toezending
-    aanhef: Geachte heer of mevrouw,
-    delen:
-      - toont: bedrijfsparkeervergunning_verleend
-        nldd: nldd-box
-        kop: Ons besluit
-        tekst:
-          'true': Wij verlenen u een bedrijfsparkeervergunning, geldig tot en met {vergunning_geldig_tot}.
-          'false': Wij wijzen uw aanvraag om een bedrijfsparkeervergunning af.
-      - {uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
-      - {toont: wettelijk_voorschrift, nldd: nldd-list, kop: Grondslag}
-      - {toont: namens_bestuursorgaan, nldd: nldd-text, tekst: 'Namens {namens_bestuursorgaan}'}
-      - toont: rechtsmiddel
-        nldd: nldd-box
-        kop: Bent u het niet eens met dit besluit?
-        tekst:
-          BEZWAAR: >-
-            U kunt bezwaar maken. Dat kan {rechtsmiddel_door}, bij
-            {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.
-          BEROEP: >-
-            U kunt beroep instellen. Dat kan {rechtsmiddel_door}, bij
-            {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.
-    slot: Met vriendelijke groet,
-
   # De beslissing op bezwaar (Awb 7:11), met de drie uitkomsten op één
   # template.
   - id: beslissing_op_bezwaar

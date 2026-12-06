@@ -6,8 +6,8 @@ Feature: Het bezwaar tegen een besluit op een gehandicaptenparkeerkaart
   het college een kaart verstrekt, en met welke letters. De laatste geldige
   dag is afgeleid (derived, RFC-045 §7): een heroverweging op een latere dag
   geeft een kaart die later afloopt, maar dat alleen is geen aanleiding. De
-  eerste twee scenario's tonen alleen de heroverweging, het derde ook wat
-  artikel 7:11 ermee doet. De keten van bezwaarschrift naar beslissing en
+  eerste twee scenario's tonen alleen de heroverweging, de andere drie ook
+  wat artikel 7:11 ermee doet. De keten van bezwaarschrift naar beslissing en
   nieuw besluit staat in de tests van de cel (packages/cel/tests/answer_from_another_cell/).
 
   De beslissing op bezwaar heeft drie uitkomsten, en elk scenario met
@@ -109,7 +109,8 @@ Feature: Het bezwaar tegen een besluit op een gehandicaptenparkeerkaart
       | bezwaar_of_beroepschrift_tijdig_ingediend | false |
       | bestreden_besluit | {"basis": "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49", "taken_on": "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49", "fields": {"bsn_aanvrager": "999990020", "kaart_als_bestuurder": true, "kaart_als_passagier": false, "besluit_datum": "2026-11-20", "dagtekening": "2026-10-12"}, "findings": {"langdurige_loopbeperking_volgens_college": false, "continu_afhankelijk_van_hulp_bestuurder_volgens_college": false, "permanent_rolstoelgebonden_volgens_college": false, "ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_college": false}, "outputs": {"gehandicaptenparkeerkaart_verstrekt": false, "kaart_vermeldt_bestuurder": false, "kaart_vermeldt_passagier": false}} |
     Given the following findings:
-      | indiener_bezwaarschrift_niet_in_verzuim | false |
+      | indiener_bezwaarschrift_is_belanghebbende | true  |
+      | indiener_bezwaarschrift_niet_in_verzuim   | false |
     When I evaluate outputs "bestreden_besluit_herroepen, nieuw_besluit" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
     Then output "bezwaar_ontvankelijk" is false

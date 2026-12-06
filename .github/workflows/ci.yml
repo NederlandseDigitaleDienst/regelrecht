@@ -397,8 +397,8 @@ jobs:
         run: |
           python3 script/cross-law-integriteit.py bdd/conformance/fixtures/regulation
 
-      # Het corpus van de chronolexografie-poc apart: het heeft eigen kopieën
-      # van wetten uit corpus/regulation, met dezelfde $id.
+      # Het corpus van de chronolexografie-poc apart, samen met de wetten die
+      # het uit corpus/regulation meeneemt (script/chrono-regulation-dirs.sh).
       - name: Check cross-law binding integrity (chronolexografie)
         run: |
           CHRONO_DIRS=$(script/chrono-regulation-dirs.sh)

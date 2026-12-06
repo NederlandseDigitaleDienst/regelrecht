@@ -206,7 +206,7 @@ test('chronolexografie volgt zijn eigen corpus en zijn frontend', () => {
   for (const pad of [
     `${corpus}/casussen/bedrijfsparkeervergunning.yaml`,
     'corpus/regulation/nl/wet/leerplichtwet_1969/2026-08-01.yaml',
-    'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2021-07-01.yaml',
+    'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml',
     `${corpus}/cells/obs_de_klimop/cel.yaml`,
     `${corpus}/cells/reductions/reductie_algemene_wet_bestuursrecht/2026-01-01.yaml`,
     'packages/poc-chronolexografie/frontend/src/App.vue',
@@ -222,7 +222,7 @@ test('chronolexografie volgt zijn eigen corpus en zijn frontend', () => {
 
   // De rest van het regelrecht-corpus raakt het niet: alleen de wetten die
   // het register noemt.
-  assert.equal(namesOf(['corpus/regulation/nl/wet/vreemdelingenwet_2000/2000-11-23.yaml']).poc, false);
+  assert.equal(namesOf(['corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml']).poc, false);
 });
 
 // The directories of the regelrecht corpus a file takes along: the list items

@@ -8,23 +8,13 @@
 cel: gemeente_wilgendaal
 artikel: parkeerverordening_gemeente_wilgendaal#2
 # Het corpus van deze casus: alleen deze regelwerken gelden. Hieronder de
-# gedeelde, elk een map onder het corpus van de poc of, voor de wetten en
-# regelingen van het Rijk, onder het regelrecht-corpus (UIT_REGELRECHT in
-# src/bundel.rs); de eigen regelwerken van de casus, in
-# casussen/bedrijfsparkeervergunning/regulation/nl, gelden zonder dat ze
-# hier staan.
-# De reducties van de cellen van de casus komen met die cellen mee.
+# gedeelde, elk een map onder het corpus van de poc of, voor de wetten van
+# het Rijk, onder het regelrecht-corpus; de eigen regelwerken
+# van de casus, in casussen/bedrijfsparkeervergunning/regulation/nl, gelden zonder dat ze hier
+# staan. De reducties van de cellen komen mee voor zover de regelwerken van de
+# casus hun antwoorden lezen.
 corpus:
-  - regulation/nl/gemeentelijke_verordening/wilgendaal/parkeerverordening_gemeente_wilgendaal
   - regulation/nl/wet/algemene_wet_bestuursrecht
-  - regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
-  - regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart
-  - regulation/nl/uitvoeringsbeleid/beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_geneeskundig_advies_gemeente_wilgendaal
-  - regulation/nl/gemeentelijke_verordening/wilgendaal/uitvoeringsbesluit_parkeren_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_bedrijfsparkeervergunning_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
   - regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal
   - regulation/nl/wet/wet_digitale_overheid
 # De uitvoer die zegt of het besluit het gevraagde toewijst. De verordening
@@ -280,38 +270,6 @@ andere_cellen:
   # De bestuursrechter (RFC-053): ook een andere cel, met een eigen kroniek.
   - cel: rechtbank_wilgendaal
     cel_naam: Rechtbank Wilgendaal
-
-# De cel van de gemeente is dezelfde als bij de gehandicaptenparkeerkaart,
-# en haar reductie leest de feiten na een verstrekte kaart (artikel 5 van het
-# beleid over verstrekte kaarten). Ook hier kan elk van die feiten alleen
-# als de staat van de kaart het toelaat (kan, artikel 10 van dat beleid), na
-# een kaart die de gemeente verstrekte.
-na_toekenning:
-  aggregaat: reductie_geldige_gehandicaptenparkeerkaart#kaart
-  toekenning: toekenningsbesluit
-  stand: Uw kaart is toegekend. De gemeente bestelt haar bij de drukker.
-  handelingen:
-    - feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#7#kaart_besteld_bij_drukker
-      gedaan: datum_bestelling
-      kan: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#10#kaart_bestellen_kan
-      # Geen mens nodig: het systeem bestelt zelf zodra de toekenning geldt
-      # (artikel 7), in dezelfde stap als het besluit.
-      door_het_systeem:
-        artikel: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#7
-        parameters:
-          datum_bestelling: date
-          toekenningsbesluit: submission
-      stand: Uw kaart wordt gedrukt.
-    - feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#gedrukte_kaart_ontvangen
-      gedaan: datum_ontvangst
-      kan: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#10#ontvangst_vastleggen_kan
-      knop: Ontvangst van de gedrukte kaart vastleggen
-      stand: Uw kaart ligt klaar.
-    - feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
-      gedaan: datum_uitreiking
-      kan: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#10#uitreiken_kan
-      knop: Kaart uitreiken
-      stand: Uw kaart is op {datum} aan u uitgereikt.
 
 # The scenarios, step by step. Each step says what the visitor does
 # (`stap`), on which play date, with which values (`invoer`, over the

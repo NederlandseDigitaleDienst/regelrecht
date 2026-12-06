@@ -8,7 +8,6 @@ use chrono::NaiveDate;
 use regelrecht_poc_chronolexografie::bundel::van_schijf;
 use regelrecht_poc_chronolexografie::spel::{Fout, Spel};
 use serde_json::{Map, Value, json};
-use std::path::Path;
 
 mod common;
 use common::{Awb, indiening_van, repo};
@@ -77,70 +76,6 @@ fn the_forms_come_from_the_chosen_case() {
     );
 }
 
-/// The UI spec of the case puts a view beside each decision: what is paid
-/// on the advance, with the output's unit and the parameter that takes the
-/// decision, from the law.
-#[test]
-fn the_ui_spec_puts_what_the_cell_knows_beside_a_decision() {
-    let mut spel = spel_met("zorgtoeslag");
-    let vormen = spel.vormen(dag("2025-01-20")).unwrap();
-    let weergave = &vormen["per_besluit"][0];
-    assert_eq!(weergave["naam"], json!("betaling van het voorschot"));
-    let antwoord = &weergave["antwoorden"][0];
-    assert_eq!(antwoord["type"], json!("amount"));
-    assert_eq!(antwoord["eenheid"], json!("eurocent"));
-    assert_eq!(antwoord["besluit"], json!("voorschotbesluit"));
-    assert_eq!(antwoord["parameters"], json!(["voorschotbesluit"]));
-    assert!(antwoord.get("fout").is_none(), "{antwoord}");
-    // A case without a UI spec has no view.
-    let mut spel = spel_met("vakantieverlof");
-    assert_eq!(
-        spel.vormen(dag("2026-10-14")).unwrap()["per_besluit"],
-        json!([])
-    );
-}
-
-/// What the law does not hold shows as `fout` on the answer or field, and a
-/// field the view asks takes the parameter of an answer's article.
-#[test]
-fn a_view_says_what_the_law_does_not_hold_and_asks_a_parameter() {
-    let mut cases = van_schijf(&repo()).unwrap();
-    let zorgtoeslag = cases
-        .iter_mut()
-        .find(|c| c.casus.id == "zorgtoeslag")
-        .unwrap();
-    let bron = "fictief_beleid_uitbetaling_voorschot_dienst_toeslagen#2";
-    let spec = regelrecht_poc_chronolexografie::ui_spec::lees(&format!(
-        "elements: [{{id: UI1, fields: [
-            {{name: a, answer: {{from: '{bron}#betaald_op_voorschot', decision: besluit}}}},
-            {{name: b, answer: {{from: '{bron}#niets', decision: voorschotbesluit}}}},
-            {{name: c, answer: {{from: 'onbekend#1#x', decision: d}}}},
-            {{name: voorschotbesluit, visibility: asked}},
-            {{name: rente, visibility: asked}}]}}]"
-    ))
-    .unwrap();
-    zorgtoeslag.ui_spec = spec;
-    let mut spel = Spel::new(cases);
-    spel.kiezen("zorgtoeslag").unwrap();
-    let vormen = spel.vormen(dag("2025-01-20")).unwrap();
-    let w = &vormen["per_besluit"][0];
-    let fout = |i: usize| w["antwoorden"][i]["fout"].as_str().unwrap().to_string();
-    assert!(
-        fout(0).contains("takes no parameter 'besluit'"),
-        "{}",
-        fout(0)
-    );
-    assert!(fout(1).contains("has no output 'niets'"), "{}", fout(1));
-    assert!(
-        fout(2).contains("'onbekend' is not in force"),
-        "{}",
-        fout(2)
-    );
-    assert_eq!(w["velden"][0]["type"], json!("string"));
-    assert_eq!(w["velden"][0]["basis"], json!(bron));
-    assert!(w["velden"][1]["fout"].as_str().unwrap().contains("'rente'"));
-}
-
 #[test]
 fn a_refusal_gives_the_reason_and_reset_starts_from_the_school() {
     let mut spel = spel_met("vakantieverlof");
@@ -192,8 +127,7 @@ fn without_a_chosen_case_a_step_is_refused_and_choosing_one_starts_its_cell() {
         [
             "bedrijfsparkeervergunning",
             "gehandicaptenparkeerkaart",
-            "vakantieverlof",
-            "zorgtoeslag"
+            "vakantieverlof"
         ]
     );
 
@@ -541,19 +475,14 @@ fn the_ggd_records_an_examination_and_the_card_follows() {
     let bevindingen = map(common::voorbeeld(&casus, "bevindingen"));
     let ingediend = spel.aanvragen(&aanvraag, dag("2026-10-13")).unwrap();
     let op = ingediend["id"].as_str().unwrap().to_string();
-    let uitkomst = casus["uitkomst"].as_str().unwrap().to_string();
     let voorlopig = spel
         .voorvertoning_besluit(&op, &Map::new(), dag("2026-10-20"))
         .unwrap();
     // The corpus BABW asks the criteria before whether the card may be
     // given (art. 49, with art. 2 of the Regeling last), and without an
     // advice the policy leaves them to the college (art. 6 lid 2). So the
-    // preview asks the college a criterion and has no outcome yet, where
-    // the PoC's former copy of art. 49 refused at once and asked nothing.
-    assert_ne!(
-        voorlopig["voorlopig"]["besluit"]["outputs"][&uitkomst],
-        json!(true)
-    );
+    // preview asks the college a criterion and has no outcome yet.
+    assert!(voorlopig.get("voorlopig").is_none(), "{voorlopig}");
     let stil = voorlopig["stil"].as_array().unwrap();
     assert!(!stil.is_empty());
     for veld in stil {
@@ -1856,7 +1785,7 @@ fn dossier_van(kronieken: &Value, bsn: &str) -> Value {
 /// with its one case chosen: the case that names what its cell hands out
 /// (`uitgeven`).
 fn regelhet_spel() -> Spel {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let bestanden =
         regelrecht_corpus::source_manifest::lokaal(&dir.join("../regelhet/bron.yaml")).unwrap();
     let bron = regelrecht_poc_chronolexografie::bundel::Bron {

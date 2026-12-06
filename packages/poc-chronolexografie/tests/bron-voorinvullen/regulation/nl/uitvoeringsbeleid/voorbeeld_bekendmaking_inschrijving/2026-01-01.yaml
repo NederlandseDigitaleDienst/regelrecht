@@ -6,7 +6,7 @@ name: Voorbeeldbeleid bekendmaking (het loket)
 publication_date: '2025-12-01'
 valid_from: '2026-01-01'
 url: https://example.com/voorbeeld_bekendmaking_inschrijving
-# FICTIEF. Testbron. het loket maakt een besluit bekend op de dag dat het het
+# FICTIEF. Testbron. Het loket maakt een besluit bekend op de dag dat het het
 # neemt: de vulling van het open begrip van Awb 3:41 voor het besluit van
 # voorbeeld_inschrijving artikel 1 en de beslissing op
 # bezwaar (`host`, RFC-058). Artikel 2 kiest papier als weg van toezending.

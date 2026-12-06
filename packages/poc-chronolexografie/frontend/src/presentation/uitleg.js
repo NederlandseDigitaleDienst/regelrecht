@@ -27,18 +27,18 @@
 import { CORPUS, REGELRECHT } from '../corpus.js';
 
 const VERORDENING =
-  `${CORPUS}/regulation/nl/gemeentelijke_verordening/wilgendaal/parkeerverordening_gemeente_wilgendaal/2026-01-01.yaml`;
+  `${CORPUS}/casussen/bedrijfsparkeervergunning/regulation/nl/gemeentelijke_verordening/wilgendaal/parkeerverordening_gemeente_wilgendaal/2026-01-01.yaml`;
 const BESLUIT =
-  `${CORPUS}/regulation/nl/gemeentelijke_verordening/wilgendaal/uitvoeringsbesluit_parkeren_gemeente_wilgendaal/2026-01-01.yaml`;
+  `${CORPUS}/casussen/bedrijfsparkeervergunning/regulation/nl/gemeentelijke_verordening/wilgendaal/uitvoeringsbesluit_parkeren_gemeente_wilgendaal/2026-01-01.yaml`;
 const BELEID =
-  `${CORPUS}/regulation/nl/uitvoeringsbeleid/beleid_bedrijfsparkeervergunning_gemeente_wilgendaal/2026-01-01.yaml`;
+  `${CORPUS}/casussen/bedrijfsparkeervergunning/regulation/nl/uitvoeringsbeleid/beleid_bedrijfsparkeervergunning_gemeente_wilgendaal/2026-01-01.yaml`;
 const CEL = `${CORPUS}/cells/gemeente_wilgendaal/cel.yaml`;
 const REDUCTIE =
   `${CORPUS}/cells/gemeente_wilgendaal/reductions/reductie_bedrijfsparkeervergunning/2026-01-01.yaml`;
 const AGGREGAAT = REDUCTIE;
 const STAP =
-  `${CORPUS}/regulation/nl/uitvoeringsbeleid/beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal/2026-01-01.yaml`;
-const AWB = `${REGELRECHT}/regulation/nl/wet/algemene_wet_bestuursrecht/2021-07-01.yaml`;
+  `${CORPUS}/casussen/bedrijfsparkeervergunning/regulation/nl/uitvoeringsbeleid/beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal/2026-01-01.yaml`;
+const AWB = `${REGELRECHT}/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml`;
 const KVK_CEL = `${CORPUS}/cells/kamer_van_koophandel/cel.yaml`;
 const KVK_REDUCTIE =
   `${CORPUS}/cells/kamer_van_koophandel/reductions/reductie_vestiging_in_handelsregister/2026-01-01.yaml`;

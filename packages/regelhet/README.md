@@ -102,7 +102,7 @@ Dat start de server in test mode op <http://localhost:7180>, met beide kanten op
 | De casus: cellen, verzoeken, stappen na de toekenning | `packages/regelhet/casussen/gehandicaptenparkeerkaart.yaml` |
 | Hoe de schermen velden tonen | `packages/regelhet/ui_spec.yaml` |
 | Welke regelwerken en cellen meedraaien | `packages/regelhet/bron.yaml` |
-| Het beleid van Wilgendaal | `packages/poc-chronolexografie/corpus/regulation/nl/uitvoeringsbeleid/` |
+| Het beleid van Wilgendaal | `packages/poc-chronolexografie/corpus/casussen/gehandicaptenparkeerkaart/regulation/nl/uitvoeringsbeleid/`, en het bekendmakingsbeleid in `packages/poc-chronolexografie/corpus/regulation/nl/uitvoeringsbeleid/` |
 | Server en schermen | `packages/regelhet/src/`, `frontend-regelhet/src/` |
 
 In de casus:

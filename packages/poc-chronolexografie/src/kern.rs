@@ -6444,12 +6444,11 @@ mod tests {
 
         // The parkeerkaart: art. 49 reads the Regeling, the municipality's
         // policy fills its open term and binds the terms to the answers of
-        // the cells, and the Awb; the reductions of the cells' catalogues.
-        // The catalogue of the municipality also names the reductions of the
-        // bedrijfsparkeervergunning: a cell's answers are the cell's, not a
-        // case's. That reduction plays the decisions under article 2 of the
-        // ordinance (the article its step names), so the ordinance and what
-        // acts on it are in this case too.
+        // the cells, and the Awb; the reductions behind the answers that
+        // policy reads. The catalogue of the municipality also names the
+        // reductions of the bedrijfsparkeervergunning, but nothing in this
+        // case reads their answers, so neither they nor the regelwerken of
+        // that case are in it.
         let kaart = casus("gehandicaptenparkeerkaart");
         let a = &kaart.afleiding;
         let bezwaar = a.indiening("algemene_wet_bestuursrecht#7:11").unwrap();
@@ -6469,20 +6468,15 @@ mod tests {
             ids,
             [
                 "algemene_wet_bestuursrecht",
-                "beleid_bedrijfsparkeervergunning_gemeente_wilgendaal",
                 "beleid_bekendmaking_gemeente_wilgendaal",
                 "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal",
                 "beleid_geneeskundig_advies_gemeente_wilgendaal",
-                "beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal",
                 "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal",
                 "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw",
-                "parkeerverordening_gemeente_wilgendaal",
-                "reductie_bedrijfsparkeervergunning",
                 "reductie_geldige_gehandicaptenparkeerkaart",
                 "reductie_geneeskundig_advies",
                 "reductie_geneeskundig_onderzoek",
                 "regeling_gehandicaptenparkeerkaart",
-                "uitvoeringsbesluit_parkeren_gemeente_wilgendaal",
             ]
         );
 
@@ -6493,8 +6487,8 @@ mod tests {
         // of Commerce and of the accredited service, the policy that
         // requires the Chamber's registrations, and the Wet digitale
         // overheid, which requires the authentications. The municipality's
-        // reduction for the parking card plays the decisions under BABW art.
-        // 49, so that article and what acts on it are in this case too.
+        // reductions for the parking card are not in it: nothing in this
+        // case reads their answers.
         let vergunning = casus("bedrijfsparkeervergunning");
         let a = &vergunning.afleiding;
         assert!(a.indiening("algemene_wet_bestuursrecht#7:11").is_some());
@@ -6507,189 +6501,16 @@ mod tests {
                 "algemene_wet_bestuursrecht",
                 "beleid_bedrijfsparkeervergunning_gemeente_wilgendaal",
                 "beleid_bekendmaking_gemeente_wilgendaal",
-                "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal",
-                "beleid_geneeskundig_advies_gemeente_wilgendaal",
                 "beleid_handelsregister_kamer_van_koophandel",
                 "beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal",
-                "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal",
-                "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw",
                 "parkeerverordening_gemeente_wilgendaal",
                 "reductie_authenticatie",
                 "reductie_bedrijfsparkeervergunning",
-                "reductie_geldige_gehandicaptenparkeerkaart",
-                "reductie_geneeskundig_advies",
                 "reductie_vestiging_in_handelsregister",
-                "regeling_gehandicaptenparkeerkaart",
                 "uitvoeringsbesluit_parkeren_gemeente_wilgendaal",
                 "wet_digitale_overheid",
             ]
         );
-    }
-
-    #[test]
-    fn zorgtoeslag_the_application_asks_for_the_advance_and_the_policy_its_amount() {
-        // Awir art. 15 establishes the application and asks for the
-        // decision of art. 16, the advance, which the Dienst Toeslagen takes
-        // as the article names it. Its open term, the amount the allowance
-        // is expected to come to, is filled by the Dienst's policy, which
-        // reads the Wet op de zorgtoeslag; that law reads the standard
-        // premium from its regeling, and the Awir, the Zvw and the Wet IB
-        // 2001 are read by the articles of these laws.
-        let zorg = casus("zorgtoeslag");
-        let a = &zorg.afleiding;
-        assert_eq!(
-            (a.decision_law.as_str(), a.decision.as_str()),
-            ("algemene_wet_inkomensafhankelijke_regelingen", "16")
-        );
-        assert!(a.indiening("algemene_wet_bestuursrecht#7:11").is_some());
-        // No court among the cells of this case, so no appeal it plays.
-        assert!(a.indiening("algemene_wet_bestuursrecht#8:70").is_none());
-        assert_eq!(a.rol, "Dienst Toeslagen");
-        let mut ids = a.regelwerken.clone();
-        ids.sort();
-        assert_eq!(
-            ids,
-            [
-                "algemene_wet_bestuursrecht",
-                "algemene_wet_inkomensafhankelijke_regelingen",
-                "algemene_wet_inzake_rijksbelastingen",
-                "beleid_zorgtoeslag_dienst_toeslagen",
-                "fictief_beleid_bekendmaking_dienst_toeslagen",
-                "fictief_beleid_uitbetaling_voorschot_dienst_toeslagen",
-                "reductie_uitbetaling_voorschot",
-                "regeling_standaardpremie",
-                "wet_inkomstenbelasting_2001",
-                "wet_op_de_zorgtoeslag",
-                "zorgverzekeringswet",
-            ]
-        );
-    }
-
-    #[test]
-    fn zorgtoeslag_the_preview_asks_each_estimate_of_the_dienst() {
-        // The deciding article asks no finding of its own: its open term is
-        // filled by the policy, which leaves each estimate to the Dienst.
-        // The preview asks them one at a time, as the case reaches them.
-        let corpus = casus("zorgtoeslag");
-        let mut cell = corpus.cell().unwrap();
-        let op = day("2025-01-06");
-        let vormen = vormen(&corpus, &cell, op).unwrap();
-        assert_eq!(vormen["besluit"]["bevindingen"], json!([]));
-        let velden = map(json!({
-            "bsn": "999993653",
-            "berekeningsjaar": 2025,
-            "aanvraag_ondertekend": true,
-            "naam_aanvrager": "S. de Vries",
-            "adres_aanvrager": "Voorbeeldlaan 7",
-            "dagtekening": "2025-01-03",
-            "gevraagde_beschikking": "zorgtoeslag over 2025",
-        }));
-        let app = aanvragen(&corpus, &mut cell, &velden, op).unwrap();
-
-        let leeg = voorvertoning_besluit(&corpus, &cell, &app.id, &Map::new(), op).unwrap();
-        let eerste = namen(&leeg.stil);
-        assert_eq!(eerste.len(), 1);
-        // What may still be asked is known before the first answer.
-        let mogelijk = namen(&leeg.mogelijk);
-        assert_eq!(mogelijk.len(), 5, "{mogelijk:?}");
-        assert!(
-            mogelijk.iter().all(|n| n.starts_with("vermoedelijk_")),
-            "{mogelijk:?}"
-        );
-        assert!(leeg.mogelijk.iter().all(|v| v["beleid"] == json!(true)));
-        assert!(eerste[0].starts_with("vermoedelijk_"), "{eerste:?}");
-        assert_eq!(
-            leeg.stil[0]["basis"],
-            json!("beleid_zorgtoeslag_dienst_toeslagen#1")
-        );
-        assert!(leeg.voorlopig.is_none());
-
-        let oordelen = map(json!({
-            "vermoedelijk_toetsingsinkomen": 2500000,
-            "vermoedelijk_heeft_toeslagpartner": false,
-            "vermoedelijk_toetsingsinkomen_toeslagpartner": 0,
-            "vermoedelijk_verzekerd": true,
-            "vermoedelijk_vermogen_onder_grens": true,
-        }));
-        let alle = voorvertoning_besluit(&corpus, &cell, &app.id, &oordelen, op).unwrap();
-        assert_eq!(alle.stil.len(), 5);
-        let besluit = alle.voorlopig.unwrap().besluit;
-        assert_eq!(besluit.outputs["voorschot_verleend"], json!(true));
-        assert_eq!(besluit.outputs["voorschotbedrag"], json!(157700));
-        assert!(cell.kronieken()[0].iter().all(|g| g.kind != "BESCHIKKING"));
-    }
-
-    /// The advance on an application for 2025 received on `ontvangen`,
-    /// with the Dienst's estimates over the defaults: a single person,
-    /// insured, with assets under the limit and an income of € 25.000.
-    fn voorschot(ontvangen: &str, verwachting: Value) -> std::collections::BTreeMap<String, Value> {
-        let corpus = casus("zorgtoeslag");
-        let mut cell = corpus.cell().unwrap();
-        let op = day(ontvangen);
-        let velden = map(json!({
-            "bsn": "999993653",
-            "berekeningsjaar": 2025,
-            "aanvraag_ondertekend": true,
-            "naam_aanvrager": "S. de Vries",
-            "adres_aanvrager": "Voorbeeldlaan 7",
-            "dagtekening": ontvangen,
-            "gevraagde_beschikking": "zorgtoeslag over 2025",
-        }));
-        let app = aanvragen(&corpus, &mut cell, &velden, op).unwrap();
-        let mut oordelen = map(json!({
-            "vermoedelijk_toetsingsinkomen": 2500000,
-            "vermoedelijk_heeft_toeslagpartner": false,
-            "vermoedelijk_toetsingsinkomen_toeslagpartner": 0,
-            "vermoedelijk_verzekerd": true,
-            "vermoedelijk_vermogen_onder_grens": true,
-        }));
-        oordelen.extend(map(verwachting));
-        besluiten(&corpus, &mut cell, &app.id, &oordelen, op)
-            .unwrap()
-            .besluit
-            .outputs
-    }
-
-    #[test]
-    fn zorgtoeslag_each_condition_of_the_advance_decides_it() {
-        let bedrag = |o: &std::collections::BTreeMap<String, Value>| o["voorschotbedrag"].clone();
-        let verleend =
-            |o: &std::collections::BTreeMap<String, Value>| o["voorschot_verleend"].clone();
-
-        // A partner: twice the standard premium, the partner percentage of
-        // the threshold, and 13,7% of the joint income above it.
-        let partner = voorschot(
-            "2025-01-06",
-            json!({
-                "vermoedelijk_heeft_toeslagpartner": true,
-                "vermoedelijk_toetsingsinkomen_toeslagpartner": 1000000,
-            }),
-        );
-        assert_eq!(bedrag(&partner), json!(208800));
-
-        // Assets above the limit: no entitlement, so no advance.
-        let vermogen = voorschot(
-            "2025-01-06",
-            json!({ "vermoedelijk_vermogen_onder_grens": false }),
-        );
-        assert_eq!(
-            (bedrag(&vermogen), verleend(&vermogen)),
-            (json!(0), json!(false))
-        );
-
-        // Awir 14 lid 5: an allowance of € 20 is under € 24.
-        let klein = voorschot(
-            "2025-01-06",
-            json!({ "vermoedelijk_toetsingsinkomen": 3956800 }),
-        );
-        assert_eq!((bedrag(&klein), verleend(&klein)), (json!(0), json!(false)));
-
-        // Awir 16 lid 1: an application from 1 April of the next year on
-        // gets no advance; the day before it does.
-        let laat = voorschot("2026-04-01", json!({}));
-        assert_eq!((bedrag(&laat), verleend(&laat)), (json!(0), json!(false)));
-        let tijdig = voorschot("2026-03-31", json!({}));
-        assert_eq!(bedrag(&tijdig), json!(157700));
     }
 
     #[test]
@@ -7630,9 +7451,7 @@ mod tests {
         // criteria (art. 49, letter-faithful: a missing examination stops a
         // grant, it is no ground to refuse). Without an advice the policy
         // leaves the criteria to the college (art. 6 lid 2), so the preview
-        // now asks the college a criterion; it still asks nothing about the
-        // examination. Before, the PoC's copy of art. 49 asked art. 2 first
-        // and the preview asked nothing at all.
+        // asks the college a criterion and nothing about the examination.
         let (corpus, mut cell) = kaart_onderzocht();
         let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("bsn_aanvrager".into(), json!("999990032"));
