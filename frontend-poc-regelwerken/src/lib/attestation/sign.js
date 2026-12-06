@@ -57,8 +57,8 @@ export async function* signStepwise({ vaststelling, files, besluit, key, certifi
         ronde: round.manifest.ronde,
         digest: round.digest,
         scenarios: scenarios.length,
-        groen: scenarios.filter((s) => s.uitkomst === 'groen').length,
-        blindeVlekken: (round.manifest.dekking?.blinde_vlekken ?? []).length,
+        green: scenarios.filter((s) => s.uitkomst === 'groen').length,
+        blindSpots: (round.manifest.dekking?.blinde_vlekken ?? []).length,
       },
     };
   }

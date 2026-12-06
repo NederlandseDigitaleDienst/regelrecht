@@ -91,7 +91,7 @@ const manifestOpen = ref(null);
         id="testbaan-titel"
         slot="header"
         text="Testbaan"
-        supporting-text="Regelwerken rijden hier rondes. Elke ronde laadt een vastgepinde bouwstand in de echte engine, in je browser, en rijdt alle scenario's. Wat geen scenario raakt, licht op als blinde vlek. Pas een ronde die groen is en gedekt, kan naar de keuring."
+        supporting-text="Regelwerken rijden hier rondes. Elke ronde laadt een vastgepinde bouwstand in de echte engine, in je browser, en rijdt alle scenario's. Wat geen scenario raakt, licht op als blinde vlek. Alleen een ronde die groen is en gedekt, kan nu naar de keuring."
         heading-level="1"
       ></nldd-title>
       <nldd-list appearance="box-base" accessible-label="Pakketten op de testbaan">
@@ -153,8 +153,8 @@ const manifestOpen = ref(null);
       <nldd-container layout="wrap" gap="8">
         <nldd-badge :color="roundBadge(r).color" :text="roundBadge(r).text"></nldd-badge>
         <nldd-tag :text="greenCount(r)"></nldd-tag>
-        <nldd-tag :text="`${r.coverage.totals.artikelenGeraakt} van ${r.coverage.totals.artikelenMetLogica} artikelen met logica geraakt`"></nldd-tag>
-        <nldd-tag :text="`${r.coverage.totals.uitkomstenGetoetst} van ${r.coverage.totals.uitkomsten} uitkomsten getoetst`"></nldd-tag>
+        <nldd-tag :text="`${r.coverage.totals.articlesReached} van ${r.coverage.totals.articlesReachable} rekenende artikelen geraakt`"></nldd-tag>
+        <nldd-tag :text="`${r.coverage.totals.outputsChecked} van ${r.coverage.totals.outputs} uitkomsten getoetst`"></nldd-tag>
       </nldd-container>
 
       <template v-if="changes(r).length">
@@ -205,7 +205,7 @@ const manifestOpen = ref(null);
         </nldd-list>
       </template>
 
-      <template v-if="r.coverage.accepted.length">
+      <template v-if="r.coverage.accepted.withoutLogic.length || r.coverage.accepted.markings.length">
         <nldd-spacer size="16"></nldd-spacer>
         <nldd-title
           text="Vastgelegde keuzes"
@@ -214,10 +214,15 @@ const manifestOpen = ref(null);
         ></nldd-title>
         <nldd-spacer size="8"></nldd-spacer>
         <nldd-list appearance="box-base" accessible-label="Vastgelegde keuzes">
-          <nldd-list-item v-for="(a, i) in r.coverage.accepted" :key="i">
+          <nldd-list-item v-for="(a, i) in r.coverage.accepted.withoutLogic" :key="`z${i}`">
             <nldd-icon-cell icon="info" color="secondary" vertical-alignment="top"></nldd-icon-cell>
             <nldd-spacer-cell size="12"></nldd-spacer-cell>
-            <nldd-text-cell :overline="`${a.regelwerk}, artikel ${a.artikel}`" :text="a.reden"></nldd-text-cell>
+            <nldd-text-cell :overline="`Bewust zonder logica · ${a.regelwerk}, artikel ${a.artikel}`" :text="a.reden"></nldd-text-cell>
+          </nldd-list-item>
+          <nldd-list-item v-for="(m, i) in r.coverage.accepted.markings" :key="`m${i}`">
+            <nldd-icon-cell icon="info" color="secondary" vertical-alignment="top"></nldd-icon-cell>
+            <nldd-spacer-cell size="12"></nldd-spacer-cell>
+            <nldd-text-cell :overline="`Aanvaarde markering · ${m.regelwerk}, artikel ${m.artikel}`" :text="m.behandeling"></nldd-text-cell>
           </nldd-list-item>
         </nldd-list>
       </template>

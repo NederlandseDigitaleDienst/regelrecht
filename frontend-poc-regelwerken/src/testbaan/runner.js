@@ -106,13 +106,26 @@ export async function runScenario(engine, background, scenario) {
   }
 }
 
-/** Run every scenario of a feature that belongs to the given round. */
-export async function runFeature(engine, featureText, round) {
+/**
+ * The scenarios of a feature that belong to the given round, each with the background it runs
+ * after and the canonical form a fingerprint is taken of: what the scenario does, not where in
+ * the file it sits. A scenario added in a later round does not change the fingerprint of one
+ * that was already there, so a signed round can be driven again after the file grew.
+ */
+export function scenariosOf(featureText, round) {
   const parsed = parseFeature(featureText);
-  const results = [];
-  for (const scenario of parsed.scenarios) {
-    if (addedInRound(scenario.tags) > round) continue;
-    results.push(await runScenario(engine, parsed.background, scenario));
-  }
-  return { feature: parsed.feature, results };
+  const background = parsed.background ?? [];
+  const plain = (steps) => steps.map((s) => ({ keyword: s.keyword, text: s.text, table: s.dataTable ?? null }));
+  return parsed.scenarios
+    .filter((scenario) => addedInRound(scenario.tags) <= round)
+    .map((scenario) => ({
+      scenario,
+      background,
+      canonical: {
+        naam: scenario.name,
+        tags: [...scenario.tags].sort(),
+        achtergrond: plain(background),
+        stappen: plain(scenario.steps),
+      },
+    }));
 }

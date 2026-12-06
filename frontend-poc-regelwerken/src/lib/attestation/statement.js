@@ -25,21 +25,6 @@ export function normalizeScope(scope) {
 }
 
 /**
- * The predicate: what the bestuursorgaan declares. Every predicate field is shaped here,
- * so it can follow the authority RFCs without touching the rest of the library.
- *
- * besluit = {
- *   bestuursorgaan: { naam, oin, scope?: { gemeente_code?, waterschap_code? } },
- *   ondertekenaar: { functie },                       // a function, never a person
- *   datum, kenmerk,
- *   regelwerken?: [{ id, valid_from, bron_vastgesteld_door,
- *                    legal_basis: [{ law_id, article }],
- *                    implements: [{ law, article, open_term }] }],
- *   aanvaarde_markeringen?: [{ regelwerk, artikel, omschrijving }],  // accepted gaps (RFC-031)
- * }
- * The regulation_hash per regelwerk comes from the manifest, never from the caller.
- */
-/**
  * What a closed round on the test track adds to the predicate: which round, the digest of its
  * manifest, and its outcome in numbers. The manifest itself travels in the bundle; this pins it.
  * round = { manifest, digest } as testbaan/round.js returns it, or null.
@@ -54,9 +39,25 @@ export function validationOf(round) {
     scenarios: { totaal: scenarios.length, groen: scenarios.filter((s) => s.uitkomst === 'groen').length },
     blinde_vlekken: (m.dekking?.blinde_vlekken ?? []).length,
     vastgelegde_keuzes: (m.dekking?.aanvaard_zonder_logica ?? []).length,
+    aanvaarde_markeringen: (m.dekking?.aanvaarde_markeringen ?? []).length,
   };
 }
 
+/**
+ * The predicate: what the bestuursorgaan declares. Every predicate field is shaped here,
+ * so it can follow the authority RFCs without touching the rest of the library.
+ *
+ * besluit = {
+ *   bestuursorgaan: { naam, oin, scope?: { gemeente_code?, waterschap_code? } },
+ *   ondertekenaar: { functie },                       // a function, never a person
+ *   datum, kenmerk,
+ *   regelwerken?: [{ id, valid_from, bron_vastgesteld_door,
+ *                    legal_basis: [{ law_id, article }],
+ *                    implements: [{ law, article, open_term }] }],
+ *   aanvaarde_markeringen?: [{ regelwerk, artikel, omschrijving }],  // accepted gaps (RFC-031)
+ * }
+ * The regulation_hash per regelwerk comes from the manifest, never from the caller.
+ */
 export function buildPredicate({ vaststelling, manifest, manifestDigest, besluit, round = null }) {
   const metadata = new Map((besluit.regelwerken ?? []).map((r) => [regelwerkName(r), r]));
   const regelwerken = [...manifest.bestanden].sort(compareRegelwerkVersions).map((entry) => {

@@ -105,7 +105,7 @@ function summary(event) {
   const r = event?.result;
   if (!r) return '';
   if (typeof r === 'string') return r;
-  if (r.ronde !== undefined) return `Ronde ${r.ronde}: ${r.groen} van ${r.scenarios} scenario's groen, ${r.blindeVlekken} blinde vlekken open`;
+  if (r.ronde !== undefined) return `Ronde ${r.ronde}: ${r.green} van ${r.scenarios} scenario's groen, ${r.blindSpots} blinde vlekken open`;
   if (r.digest) return shortHash(r.digest);
   if (r.sha256) return shortHash(r.sha256);
   if (r.logEntry?.index !== undefined) return `Vermelding ${r.logEntry.index} in het log`;
@@ -174,7 +174,7 @@ function onReference(e) {
         text="Wat de testbaan heeft nagerekend"
         :supporting-text="
           last
-            ? `Ronde ${last.round.nummer}${last.round.datum ? ` van ${date(last.round.datum)}` : ''}, zojuist opnieuw gereden op de engine in je browser. Dit is wat je keurt: de hash van dit rondemanifest staat in wat je ondertekent.`
+            ? `Ronde ${last.round.nummer}${last.round.datum ? ` van ${date(last.round.datum)}` : ''}, gereden op de engine in je browser toen je de demo opende. Dit is wat je keurt: de hash van dit rondemanifest staat in wat je ondertekent.`
             : 'Er is nog geen ronde gereden.'
         "
         heading-level="2"
@@ -186,8 +186,8 @@ function onReference(e) {
             :text="!last.green ? 'Rood' : last.coverage.blindSpots.length ? 'Groen, met blinde vlekken' : 'Groen en gedekt'"
           ></nldd-badge>
           <nldd-tag :text="greenCount(last)"></nldd-tag>
-          <nldd-tag :text="`${last.coverage.totals.uitkomstenGetoetst} van ${last.coverage.totals.uitkomsten} uitkomsten getoetst`"></nldd-tag>
-          <nldd-tag :text="`${last.coverage.accepted.length} vastgelegde keuzes`"></nldd-tag>
+          <nldd-tag :text="`${last.coverage.totals.outputsChecked} van ${last.coverage.totals.outputs} uitkomsten getoetst`"></nldd-tag>
+          <nldd-tag :text="`${last.coverage.accepted.withoutLogic.length + last.coverage.accepted.markings.length} vastgelegde keuzes`"></nldd-tag>
         </nldd-container>
         <template v-if="last.coverage.blindSpots.length">
           <nldd-spacer size="8"></nldd-spacer>

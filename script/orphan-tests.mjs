@@ -878,6 +878,8 @@ export const BDD_RUNNERS = [
   // `corpusDir` in tests/helpers/casusPaden.js.
   { runner: 'frontend-poc-terugbetaalregimes/tests/scenarios.test.js', root: 'corpus-poc/terugbetaalregimes/corpus' },
   { runner: 'frontend-poc-nieuwkomersbekostiging/tests/scenarios.test.js', root: 'corpus-poc/nieuwkomersbekostiging/corpus' },
+  // `corpus` in tests/testbaan.test.js: every package's scenarios, driven per round.
+  { runner: 'frontend-poc-regelwerken/tests/testbaan.test.js', root: 'corpus-poc/regelwerken' },
 ];
 
 /** The engine's own runner, configured per run by BDD_BUCKET and REGULATION_PATH. */

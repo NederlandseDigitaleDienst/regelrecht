@@ -316,8 +316,12 @@ async function checkPublic({ bundle, trust, log, statement }) {
 
 /**
  * Only for a statement that names a closed round. Checks that the round manifest in the
- * bundle is the one signed, that it drove exactly the regelwerken signed, that every scenario
- * was green with no open blind spot, and, when the caller can drive rounds, drives it again.
+ * bundle is the one signed, that it drove exactly the regelwerken signed, and that every
+ * scenario was green. When the caller can drive rounds (`rerun`), it drives the round again
+ * on the given files and scenarios and compares manifests; only then does the answer speak of
+ * "these bytes". Open blind spots do not make the grounds false; they are said, as a warning.
+ *
+ * rerun({ files, features, round }) resolves to { digest } or { skipped: reason }.
  */
 async function checkGrounds({ bundle, statement, features, rerun, files }) {
   const v = statement?.predicate?.validatie;
@@ -336,27 +340,25 @@ async function checkGrounds({ bundle, statement, features, rerun, files }) {
     const red = (round.scenarios ?? []).filter((s) => s.uitkomst !== 'groen');
     if (red.length) problems.push(`${red.length} scenario('s) waren rood: ${red.map((s) => s.naam).join('; ')}.`);
   }
-  // Open blind spots do not make the grounds false: they say what the round did not test,
-  // and that is said, as a warning, next to a yes.
   const open = round?.dekking?.blinde_vlekken ?? [];
-  if (round && features) {
-    const given = new Map(await Promise.all(features.map(async (f) => [f.path, await sha256Hex(utf8(f.content))])));
-    for (const f of round.scenariobestanden ?? []) {
-      if (given.get(f.pad) !== f.sha256) problems.push(`Het scenariobestand ${f.pad} is niet het bestand waarmee de ronde reed.`);
-    }
-  }
-  let rerunNote = 'niet opnieuw gereden (geen engine meegegeven)';
+
+  let driven = null; // 'same' | 'skipped' | null
+  let rerunNote = 'er is geen engine meegegeven';
   if (round && rerun && !problems.length) {
     try {
       const again = await rerun({ files, features, round });
-      if (again !== v.rondemanifest_sha256) {
-        problems.push('Opnieuw gereden geeft de ronde een andere uitkomst dan bij het vaststellen.');
-        rerunNote = 'opnieuw gereden: andere uitkomst';
+      if (again.skipped) {
+        driven = 'skipped';
+        rerunNote = again.skipped;
+      } else if (again.digest !== v.rondemanifest_sha256) {
+        problems.push('Opnieuw gereden op deze bestanden geeft de ronde een ander manifest dan bij het vaststellen.');
+        rerunNote = 'opnieuw gereden: een ander manifest';
       } else {
+        driven = 'same';
         rerunNote = 'opnieuw gereden in deze browser: hetzelfde manifest';
       }
     } catch (e) {
-      problems.push(`De ronde kon niet opnieuw worden gereden (${e?.message ?? e}).`);
+      problems.push(`De ronde kon niet opnieuw worden gereden: ${e?.message ?? e}`);
       rerunNote = 'opnieuw rijden mislukte';
     }
   }
@@ -364,22 +366,27 @@ async function checkGrounds({ bundle, statement, features, rerun, files }) {
   const ok = problems.length === 0;
   const scenarios = round?.scenarios ?? [];
   const spots = open.length
-    ? `, maar met ${open.length} open blinde ${open.length === 1 ? 'vlek' : 'vlekken'}: delen die geen scenario toetst`
+    ? `, met ${open.length} open blinde ${open.length === 1 ? 'vlek' : 'vlekken'}: delen die geen scenario toetst`
     : ', zonder open blinde vlekken';
-  const answer = ok
-    ? `Op ronde ${v.ronde} van de testbaan: ${scenarios.length} van ${scenarios.length} scenario's groen op precies deze bytes${spots}${rerun ? '. Je browser heeft de ronde opnieuw gereden, met hetzelfde resultaat' : ''}.`
-    : `Nee: ${problems[0].replace(/\.$/, '')}.`;
+  let answer;
+  if (!ok) answer = `Nee: ${problems[0].replace(/\.$/, '')}.`;
+  else if (driven === 'same') {
+    answer = `Op ronde ${v.ronde} van de testbaan, opnieuw gereden in je browser op precies deze bytes: ${scenarios.length} van ${scenarios.length} scenario's groen${spots}.`;
+  } else {
+    answer = `Volgens het ondertekende manifest op ronde ${v.ronde} van de testbaan: ${scenarios.length} van ${scenarios.length} scenario's groen${spots}. Niet opnieuw gereden: ${rerunNote}.`;
+  }
   const details = [
     { label: 'Ronde', value: String(v.ronde) },
     { label: 'Manifest van de ronde', value: v.rondemanifest_sha256 },
     { label: "Scenario's", value: `${v.scenarios.groen} van ${v.scenarios.totaal} groen` },
     { label: 'Blinde vlekken open', value: String(v.blinde_vlekken) },
-    { label: 'Vastgelegde keuzes', value: String(v.vastgelegde_keuzes) },
+    { label: 'Bewust zonder logica', value: String(v.vastgelegde_keuzes) },
+    { label: 'Aanvaarde markeringen', value: String(v.aanvaarde_markeringen ?? 0) },
     { label: 'Engine', value: round?.engine ?? '—' },
     { label: 'Opnieuw gereden', value: rerunNote },
     ...problems.slice(1).map((p) => ({ label: 'Ook', value: p })),
   ];
-  return { ok, warning: ok && open.length > 0, answer, details };
+  return { ok, warning: ok && (open.length > 0 || driven !== 'same'), answer, details };
 }
 
 // --- all six ----------------------------------------------------------------------------

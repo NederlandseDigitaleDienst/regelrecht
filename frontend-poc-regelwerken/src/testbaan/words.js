@@ -10,13 +10,14 @@ export const BLIND_SPOT = {
   },
   'niet-getoetst': {
     text: 'Geraakt, niet getoetst',
-    explanation: 'Een uitkomst die wordt berekend, maar die geen scenario controleert. Een fout zou onopgemerkt blijven.',
+    explanation:
+      'Een uitkomst die wordt berekend, maar die geen scenario zelf controleert. Een fout valt alleen op als ze doorwerkt in een uitkomst die wel wordt gecontroleerd.',
     icon: 'warning',
     color: 'warning',
   },
   'half-gedekt': {
     text: 'Half gedekte keuze',
-    explanation: 'Een keuze in de logica waarvan een tak nooit is genomen. Alleen de ene kant is getest.',
+    explanation: 'Een keuze (IF) in de logica waarvan een tak nooit is genomen. Alleen een deel van de keuze is getest.',
     icon: 'warning',
     color: 'warning',
   },
@@ -46,7 +47,11 @@ export const OCCASION = {
 
 /** Where a package stands on the track, judged on its last round. */
 export function trackStatus(v, last) {
-  if (v.status === 'gepubliceerd') return { id: 'gekeurd', text: 'Gekeurd en gepubliceerd', color: 'success' };
+  if (v.status === 'gepubliceerd') {
+    // Packages published before the test track asked for full coverage say so.
+    if (last?.coverage.blindSpots.length) return { id: 'gekeurd', text: 'Gekeurd, met blinde vlekken', color: 'warning' };
+    return { id: 'gekeurd', text: 'Gekeurd en gepubliceerd', color: 'success' };
+  }
   if (!last) return { id: 'geen-ronde', text: 'Nog geen ronde gereden', color: 'neutral' };
   if (!last.green) return { id: 'pitstraat', text: 'In de pitstraat: ronde rood', color: 'critical' };
   if (last.coverage.blindSpots.length) return { id: 'pitstraat', text: 'In de pitstraat: blinde vlekken', color: 'warning' };
@@ -66,7 +71,9 @@ export function roundBlockers(last) {
   const found = [];
   const red = last.scenarios.filter((s) => !s.ok);
   if (red.length) found.push(`Ronde ${last.round.nummer} is rood: ${red.map((s) => s.name).join('; ')}.`);
-  if (last.foreignHashes.length) found.push(`Ronde ${last.round.nummer} rekende op andere bytes dan er worden ondertekend.`);
+  if (last.pinsCurrent === false) {
+    found.push(`Ronde ${last.round.nummer} reed op een andere bouwstand dan je nu zou ondertekenen. Rij eerst een ronde op deze bouwstand.`);
+  }
   const open = last.coverage.blindSpots.length;
   if (open) {
     found.push(

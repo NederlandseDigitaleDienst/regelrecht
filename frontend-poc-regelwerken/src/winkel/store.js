@@ -17,7 +17,7 @@ import {
 } from '../lib/attestation/index.js';
 import { loadCorpus, roundFiles } from './corpus.js';
 import { createEngine, loadEngineModule } from '../testbaan/engine.js';
-import { driveAgain, driveRound } from '../testbaan/round.js';
+import { driveAgain, driveRound, pinsFiles } from '../testbaan/round.js';
 import { acceptedOf } from '../testbaan/accepted.js';
 
 // The person using the demo: the bestuurder of Gemeente Vlietdorp. Mandaat is named by
@@ -132,6 +132,10 @@ export async function setUpStore() {
   for (const v of vaststellingen) {
     const driven = [];
     for (const r of v.rondes) driven.push(await driveRoundOf(v, r.nummer));
+    // Whether the last round drove exactly the versions that would be signed: a round that
+    // pinned an older bouwstand cannot carry a keuring of the current one.
+    const last = driven.at(-1);
+    if (last) last.pinsCurrent = await pinsFiles(last, filesFor(v));
     store.rounds[v.slug] = driven;
   }
   const published = vaststellingen

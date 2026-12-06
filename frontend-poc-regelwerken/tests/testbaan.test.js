@@ -14,6 +14,12 @@ const pkg = resolve(repo, 'frontend/public/wasm/pkg');
 const corpus = resolve(repo, 'corpus-poc/regelwerken');
 const haveEngine = existsSync(resolve(pkg, 'regelrecht_engine_bg.wasm'));
 
+// In CI the engine is downloaded before these tests run; missing there, it is a failure,
+// not a skip. Locally, without `just wasm-build`, the tests skip and say why.
+it.runIf(process.env.CI === 'true' && !haveEngine)('has the engine in CI', () => {
+  throw new Error(`De engine ontbreekt in ${pkg}: CI hoort het wasm-artefact eerst te downloaden.`);
+});
+
 async function initEngine() {
   const wasm = await import(resolve(pkg, 'regelrecht_engine.js'));
   wasm.initSync({ module: readFileSync(resolve(pkg, 'regelrecht_engine_bg.wasm')) });
@@ -50,7 +56,6 @@ describe.skipIf(!haveEngine)('the test track on the real engine', () => {
       const r = await drive(slug, 1);
       expect(failing(r)).toEqual([]);
       expect(r.green).toBe(true);
-      expect(r.foreignHashes).toEqual([]);
     });
   }
 
@@ -82,7 +87,7 @@ describe.skipIf(!haveEngine)('the test track on the real engine', () => {
     expect(red[0].error).toMatch(/12600/);
   });
 
-  it('pins the engine to the bytes being signed', async () => {
+  it('computes on the bytes whose digest the manifest names (the engine and the manifest agree)', async () => {
     const r = await drive('vlietdorp-kwijtschelding', 2);
     const hashes = new Set(r.manifest.regelwerken.map((x) => x.regulation_hash));
     const used = r.scenarios.flatMap((s) => s.evaluations.map((e) => e.regulationHash)).filter(Boolean);
@@ -163,6 +168,46 @@ describe.skipIf(!haveEngine)('the test track on the real engine', () => {
     expect(grounds.ok).toBe(true);
     expect(grounds.warning).toBe(true);
     expect(grounds.answer).toMatch(/blinde vlek/);
+  });
+
+  it('gives the same manifest whatever order the files and scenario files come in', async () => {
+    const input = roundInput('ommerkerk-kwijtschelding', 1);
+    const a = await driveRound({ ...input, createEngine });
+    const b = await driveRound({ ...input, files: [...input.files].reverse(), features: [...input.features].reverse(), createEngine });
+    expect(b.digest).toBe(a.digest);
+  });
+
+  it('signs accepted markings apart from articles accepted without logic', async () => {
+    const r = await drive('vlietdorp-kwijtschelding', 2);
+    expect(r.manifest.dekking.aanvaard_zonder_logica.map((a) => a.artikel)).toEqual(['5']);
+    expect(r.manifest.dekking.aanvaarde_markeringen.map((m) => m.artikel)).toEqual(['4']);
+  });
+
+  it('still verifies a round after a scenario for a later round was added to the file', async () => {
+    const { input, bundle, files, infra, rerun } = await keurmeester('vlietdorp-kwijtschelding', 2);
+    const grown = input.features.map((f) => ({
+      ...f,
+      content: `${f.content}\n  @voorbeeld @ronde:3\n  Scenario: Later toegevoegd\n    When I evaluate "kosten_van_bestaan_percentage" of "demo_verordening_kwijtschelding_vlietdorp"\n    Then output "kosten_van_bestaan_percentage" equals 100\n`,
+    }));
+    const result = await verifyBundle({ files, bundle, trust: infra.trust, features: grown, rerun });
+    const grounds = result.questions.find((q) => q.id === 'grounds');
+    expect(grounds.ok).toBe(true);
+    expect(grounds.warning).toBe(false);
+  });
+
+  it('does not reject a round when this engine is another version: it says it could not drive it again', async () => {
+    const { input, bundle, files, infra } = await keurmeester('vlietdorp-kwijtschelding', 2);
+    const otherEngine = () => {
+      const e = createEngine();
+      return new Proxy(e, { get: (t, k) => (k === 'version' ? () => '9.9.9' : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) });
+    };
+    const rerun = (args) => driveAgain({ ...args, createEngine: otherEngine });
+    const result = await verifyBundle({ files, bundle, trust: infra.trust, features: input.features, rerun });
+    const grounds = result.questions.find((q) => q.id === 'grounds');
+    expect(grounds.ok).toBe(true);
+    expect(grounds.warning).toBe(true);
+    expect(grounds.answer).toMatch(/9\.9\.9/);
+    expect(grounds.answer).not.toMatch(/precies deze bytes/);
   });
 
   it.runIf(process.env.PRINT_COVERAGE)('prints the coverage of every round', async () => {

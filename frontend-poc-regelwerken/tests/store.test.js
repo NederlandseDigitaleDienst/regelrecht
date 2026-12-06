@@ -6,9 +6,16 @@ import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { useEngineModule } from '../src/testbaan/engine.js';
 import { roundBlockers } from '../src/testbaan/words.js';
+import { pinsFiles } from '../src/testbaan/round.js';
 
 const pkg = resolve(import.meta.dirname, '../../frontend/public/wasm/pkg');
 const haveEngine = existsSync(resolve(pkg, 'regelrecht_engine_bg.wasm'));
+
+// In CI the engine is downloaded before these tests run; missing there, it is a failure,
+// not a skip. Locally, without `just wasm-build`, the tests skip and say why.
+it.runIf(process.env.CI === 'true' && !haveEngine)('has the engine in CI', () => {
+  throw new Error(`De engine ontbreekt in ${pkg}: CI hoort het wasm-artefact eerst te downloaden.`);
+});
 
 describe.skipIf(!haveEngine)('the store on the real engine', () => {
   let s;
@@ -60,6 +67,17 @@ describe.skipIf(!haveEngine)('the store on the real engine', () => {
     const grounds = result.questions.find((q) => q.id === 'grounds');
     expect(grounds.warning).toBe(false);
     expect(grounds.answer).toMatch(/opnieuw gereden/);
+  });
+
+  it('blocks the keuring when the last round drove an older bouwstand than would be signed', async () => {
+    const v = s.bySlug('vlietdorp-kwijtschelding');
+    // Round 1 drove the bouwstand with 95%; the files that would be signed now have 100%.
+    const older = await s.driveRoundOf(v, 1);
+    older.pinsCurrent = await pinsFiles(older, s.filesFor(v));
+    expect(older.pinsCurrent).toBe(false);
+    expect(roundBlockers(older).join(' ')).toMatch(/andere bouwstand/);
+    // And the real last round does pin what is signed.
+    expect(s.lastRound(s.bySlug('vlietdorp-hondenbelasting')).pinsCurrent).toBe(true);
   });
 
   it('turns content and grounds red for a copy with one character changed', async () => {

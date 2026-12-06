@@ -14,9 +14,10 @@
     <p>
       Daarom rijden regelwerken hier eerst rondes op een <strong>testbaan</strong>. Elke ronde laadt een
       vastgepinde bouwstand in de echte engine, rijdt alle scenario's en laat zien wat ze niet raken.
-      Wat rood is of blind blijft, gaat terug de pitstraat in. Pas een ronde die groen is en gedekt, kan
-      naar de <strong>keuring</strong>: de bestuurder stelt de regelwerken vast door te ondertekenen, en
-      ondertekent daarbij ook het manifest van die ronde. Daarna kan iedereen nagaan of wat in de winkel
+      Wat rood is of blind blijft, gaat terug de pitstraat in. Alleen een ronde die groen is en gedekt,
+      kan nu naar de <strong>keuring</strong>. Daar stelt de bestuurder de regelwerken vast door te
+      ondertekenen, en ondertekent het manifest van die ronde mee. De drie gepubliceerde pakketten zijn
+      eerder gekeurd, een paar nog met blinde vlekken; de winkel laat dat zien als waarschuwing. Daarna kan iedereen nagaan of wat in de winkel
       staat <em>echt</em> is, en waarop het <em>rust</em>: je browser rijdt de ronde opnieuw.
     </p>
     <p>De regelwerken, de organisaties en de besluiten zijn verzonnen.</p>
@@ -24,8 +25,8 @@
     <ul>
       <li>De engine: dezelfde RegelRecht-engine als in de editor, als WebAssembly in je browser.</li>
       <li>De scenario's: in de canonieke Gherkin-taal van RegelRecht, met de gedeelde runner van de editor en de demo.</li>
-      <li>De dekking: uit het spoor van de engine, per artikel, per uitkomst en per tak van elke keuze.</li>
-      <li>Het rondemanifest: canoniek geschreven en gehasht; dezelfde ronde geeft hetzelfde manifest.</li>
+      <li>De dekking: uit het spoor van de engine, per artikel, per uitkomst en per tak van elke IF. De operanden van AND/OR en MIN/MAX worden nog niet gevolgd.</li>
+      <li>Het rondemanifest: canoniek geschreven en gehasht. Dezelfde bouwstand, dezelfde scenario's en dezelfde engineversie geven hetzelfde manifest.</li>
       <li>De vingerafdruk per regelwerk (SHA-256 over de bytes, gelijk aan de regulation_hash van de engine).</li>
       <li>Het manifest in canoniek JSON (JCS, RFC 8785).</li>
       <li>De in-toto-verklaring in een DSSE-envelop, ondertekend met Ed25519.</li>
