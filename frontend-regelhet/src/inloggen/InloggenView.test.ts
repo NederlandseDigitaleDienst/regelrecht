@@ -59,7 +59,7 @@ describe('the way back after the test login', () => {
     const { w, router } = await open({ terug: '/backoffice/kroniek/c' }, BURGER);
     await w.find('nldd-list-item').trigger('click');
     await flushPromises();
-    expect(router.currentRoute.value.fullPath).not.toBe('/backoffice/kroniek/c');
+    expect(router.currentRoute.value.fullPath).toBe('/backoffice');
   });
 
   it('sends nobody anywhere when the server does not answer', async () => {
