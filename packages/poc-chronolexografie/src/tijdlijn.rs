@@ -9,8 +9,11 @@
 //! was recorded for. A field of a submission or a decision is no
 //! link: a citizen types its value, and could type any id. A record that
 //! names the record it hangs under by nothing in itself, the caller pairs
-//! with that record and passes as `onder`. No kind, fact or article of a
-//! particular law is named here.
+//! with that record and passes as `onder`: a request's receipt, the answer
+//! and the receipt of the answer name their request by nothing in
+//! themselves, and [`onder_verzoeken`] pairs them from what the kern reads
+//! of the chronicles ([`crate::verzoek::verzoeken`]). No kind, fact or
+//! article of a particular law is named here.
 //!
 //! [`wortel`] walks up those links from any record to the application at
 //! the top; [`stukken`] collects everything that links to it, however many
@@ -26,6 +29,27 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use regelrecht_cel::{EXECUTOGRAM, Gram};
 use serde_json::Value;
+
+use crate::verzoek::Verzoek;
+
+/// Per record of a request of the case's cell, the record it hangs under:
+/// the other party's receipt and the answer under the request, the receipt
+/// of the answer under the answer.
+pub fn onder_verzoeken(verzoeken: &[Verzoek]) -> BTreeMap<String, String> {
+    let mut onder = BTreeMap::new();
+    for v in verzoeken {
+        if let Some(o) = &v.ontvangen {
+            onder.insert(o.id.clone(), v.verzoek.id.clone());
+        }
+        if let Some(a) = &v.antwoord {
+            onder.insert(a.id.clone(), v.verzoek.id.clone());
+            if let Some(o) = &v.antwoord_ontvangen {
+                onder.insert(o.id.clone(), a.id.clone());
+            }
+        }
+    }
+    onder
+}
 
 /// The ids `gram` links to, in the order an upward walk prefers them: what
 /// it received from another cell, what it refers to, what it was taken

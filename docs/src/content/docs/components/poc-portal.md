@@ -120,6 +120,19 @@ A `vastleggen` step of a scenario records a fact in the cell its `cel` names. Wi
 
 In free play the form has no field for the reference yet. When it loads the case, the app refuses a reference that names no earlier kenmerk or that names a submission or a record of another cell, and a step kenmerk that a `begin` already gives.
 
+Some facts the case's own cell records without anyone filling in a form. Under `bij_aanvraag` the case file names articles of the cell's own policy that run when an application comes in. Each has one boolean output that says whether the cell acts. If it does, the cell records the one fact of that article it establishes, and another cell of the case records the receipt in the same step, through the same delivery that brings an advice back. `antwoord` names the fact with which that cell answers. An answer belongs to the request when it holds the same values in the fields both have and its day (`datum`) is not before the day of the request. In the parking card, article 9 of the municipality's fictional policy asks the GGD for an examination, unless a request for the same applicant is still open or the municipality granted that applicant a card before:
+
+```yaml
+bij_aanvraag:
+  - artikel: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#9
+    parameters: {datum_verzoek: date, aanvraag: submission}
+    antwoord:
+      feit: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht
+      datum: datum_onderzoek
+```
+
+`na_toekenning` names what follows a grant: the aggregate of a reduction of the case's cell that holds one row per decision, the property of its state that names the record that granted, and the acts. Per act an output of the cell's policy (`kan`) reads that state and says whether the act can be recorded now. The order of the list is only the order on screen: the card can be handed out because its receipt is recorded, not because handing out comes third. Each act refers to the record that granted, and the PoC refuses one the state does not allow. An act with `door_het_systeem` is the system's: after every step the PoC records each such act the state allows, for the grants the step changed (`src/vervolg.rs`). The parking card is ordered from the printer that way, in the step that grants it. The receipt and the handing out are recorded by hand, and the form offers neither request nor order to record by hand (`src/verzoek.rs`).
+
 What a cell answers is often no output of a decision. A payment or a balance is the answer of a reduction. A step can therefore list under `antwoorden` what a cell of the case should answer once the step is done, on the step's play date. Each entry names an output as `<regelwerk>#<article>#<output>` under `bron`, the parameters under `invoer`, and the value under `verwacht`. Without `cel` the case's own cell answers. The cell computes the answer as it prefills a form (`Cell::consult`), so `bron` is an article of a law or of the cell's own policy that binds the reduction's answer, never the reduction itself ([RFC-056](/rfcs/rfc-056)):
 
 ```yaml
