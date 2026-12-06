@@ -5,8 +5,7 @@ import { gedeeldApi } from '../gedeeld/api';
 import { haal, stuur } from '../gedeeld/http';
 import type { Afgeleid, EigenVerzoek, Gegevenstabel, Gram, Klok, Kroniek, Notitie, Tabellen, Tijdlijn, Vervolgstand, Voorvertoning, Wachtend, Waarom, Werkvoorraad } from '../gedeeld/types';
 
-// The chronicle and the work queue are read by the organisation's front too
-// (src/organisatie/), so their shapes live in gedeeld/types.ts.
+// The shapes of the chronicle and the work queue live in gedeeld/types.ts.
 export type { EigenVerzoek, Kroniek, Wachtend, Werkvoorraad };
 
 /**

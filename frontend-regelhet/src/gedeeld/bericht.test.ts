@@ -65,11 +65,11 @@ const keten: Waarom = {
 const vormen = {
   indieningen: {
     'voorbeeldwet#3': { soort: 'AANVRAAG', basis: 'voorbeeldwet#3', velden: [], besluit: 'voorbeeldwet#4', cel: 'gemeente' },
-    'algemene_wet_bestuursrecht#7:1': {
+    'proefwet#7:1': {
       soort: 'BEZWAAR',
-      basis: 'algemene_wet_bestuursrecht#7:1',
+      basis: 'proefwet#7:1',
       velden: [],
-      besluit: 'algemene_wet_bestuursrecht#7:11',
+      besluit: 'proefwet#7:11',
       cel: 'gemeente',
       termijn: 'termijn_einddatum',
     },

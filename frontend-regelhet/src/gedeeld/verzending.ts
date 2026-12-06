@@ -18,6 +18,9 @@ export interface Bevroren {
  * The message `model` frozen for sending: the message as the citizen reads it now, as text, and the hash of that
  * text. Sending is the step that makes it known, so the frozen message is no concept and stands as made known;
  * a later change of the spec, the text layer or the record does not change it.
+ *
+ * That the browser marks the message as made known here, and not the regelwerk, is knowledge of the
+ * administrative process in the frontend: issue #2143.
  */
 export function bevries(model: Berichtmodel): Bevroren {
   // Without the remarks about the template: they are for the employee, and the frozen message keeps its shape.
@@ -30,6 +33,9 @@ export function bevries(model: Berichtmodel): Bevroren {
  * The fields of the fact of sending (`verzending.feit`) for the message `model` of the record `gram`: the kind of
  * message, the record, the channel, the day, the frozen content and its hash, what it replaces, and the further
  * fields the spec names (`verzending.velden`, each read from its source as a key of a template is: `bronWaarde`).
+ *
+ * The names of the fixed fields (`inhoud`, `hash`, `vastlegging` and the rest) are set here, not by the regelwerk
+ * that records the sending: issue #2143.
  */
 export function verzendvelden(
   model: Berichtmodel,

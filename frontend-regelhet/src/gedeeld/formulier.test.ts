@@ -176,7 +176,7 @@ describe('schermveld on a form (on_form)', () => {
 describe('stukWaarde', () => {
   it('names an article as a screen does where the server marks the field (names_article), and leaves other text alone', () => {
     const teksten = { besluit: { names_article: true }, code: {} };
-    expect(stukWaarde('besluit', 'algemene_wet_bestuursrecht#4:2', teksten)).toBe('Awb artikel 4:2');
+    expect(stukWaarde('besluit', 'proefwet#4:2', teksten)).toBe('Proefwet artikel 4:2');
     expect(stukWaarde('code', 'a#b', teksten)).toBe('A#b');
     expect(stukWaarde('besluit', 'zonder hekje', teksten)).toBe('Zonder hekje');
   });
@@ -185,9 +185,9 @@ describe('stukWaarde', () => {
     const f = aanvraagformulier({
       ...vorm,
       velden: [{ naam: 'gevraagd', type: 'string', mag_leeg: true, basis: 'voorbeeldwet#3' }],
-      systeem: { gevraagd: { soort: 'gevraagd_besluit', waarde: 'algemene_wet_bestuursrecht#4:2' } },
+      systeem: { gevraagd: { soort: 'gevraagd_besluit', waarde: 'proefwet#4:2' } },
     });
-    expect(f.groepen[0]!.velden[0]!.systeem?.waarde).toBe('Awb artikel 4:2');
+    expect(f.groepen[0]!.velden[0]!.systeem?.waarde).toBe('Proefwet artikel 4:2');
   });
 });
 
@@ -198,7 +198,7 @@ describe('herkomst', () => {
     expect(herkomst({ soort: 'waarde', waarde: 'x' })).toBe('Hetzelfde bij elke aanvraag.');
     expect(herkomst({ soort: 'gevraagd_besluit', waarde: 'w#1' })).toBe('Het besluit dat de wet bij deze aanvraag noemt.');
     expect(herkomst({ soort: 'inlogmiddel', waarde: 'DigiD' })).toBe('Het middel waarmee de aanvrager inlogde.');
-    expect(herkomst({ soort: 'bron', bron: 'algemene_wet_bestuursrecht#4:2#x' })).toBe('Volgt uit Awb artikel 4:2.');
+    expect(herkomst({ soort: 'bron', bron: 'proefwet#4:2#x' })).toBe('Volgt uit Proefwet artikel 4:2.');
   });
 });
 
@@ -318,7 +318,7 @@ describe('schermveld', () => {
   it('names the article a field comes from in words, never by its key', () => {
     const veld = vorm.velden.find((v) => v.naam === 'dagtekening')!;
     expect(schermveld(veld).veld.basis).toBe('Algemene wet artikel 4:2');
-    expect(schermveld({ ...veld, basis: 'algemene_wet_bestuursrecht#4:2' }).veld.basis).toBe('Awb artikel 4:2');
+    expect(schermveld({ ...veld, basis: 'proefwet#4:2' }).veld.basis).toBe('Proefwet artikel 4:2');
     // The field itself is left as it is: the value still goes under its own name.
     expect(veld.basis).toBe('algemene_wet#4:2');
   });

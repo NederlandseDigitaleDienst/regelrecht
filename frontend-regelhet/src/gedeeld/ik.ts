@@ -44,9 +44,7 @@ export function laadIk(opnieuw = false): Promise<Ik | null> {
 
 /**
  * Whether the account works in the back office: it reads a cell, or it may set
- * the clock, or enters what its party did, or (on the front of an
- * organisation, which runs no cell and works for no party) it holds a step
- * of the ladder.
+ * the clock, or enters what its party did, or it holds a step of the ladder.
  */
 export const isMedewerker = (wie: Ik | null): boolean =>
   !!wie &&

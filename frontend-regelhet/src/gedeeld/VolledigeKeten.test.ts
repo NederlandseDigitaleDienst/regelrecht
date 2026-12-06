@@ -7,17 +7,17 @@ import VolledigeKeten from './VolledigeKeten.vue';
 import { maakCasus } from '../testondersteuning/casus';
 
 const casus = maakCasus({
-  artikel: 'besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49',
-  besluit: 'besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49',
+  artikel: 'proefbesluit#49',
+  besluit: 'proefbesluit#49',
   regelwerken: [
-    { id: 'besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw', naam: null, map: 'regulation/nl/amvb/babw' },
+    { id: 'proefbesluit', naam: null, map: 'regulation/nl/amvb/proefbesluit' },
     { id: 'beleid_voorbeeld', naam: 'Beleid Voorbeeld', map: 'regulation/nl/uitvoeringsbeleid/beleid_voorbeeld' },
   ],
 });
 const keten = [
   {
     soort: 'artikel',
-    wet: 'besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw',
+    wet: 'proefbesluit',
     artikel: '49',
     stappen: [
       {
@@ -53,7 +53,7 @@ describe('the full chain', () => {
     expect(new Set(stappen.map((r) => r.attributes('size')))).toEqual(new Set(['md']));
     expect(stappen.some((r) => r.attributes('expanded') !== undefined)).toBe(true);
     const regels = sheet().findAll('nldd-text-cell').map((c) => c.attributes('text'));
-    expect(regels).toContain('BABW artikel 49 wordt uitgevoerd');
+    expect(regels).toContain('Proefbesluit artikel 49 wordt uitgevoerd');
     expect(regels).toContain('Langdurige loopbeperking: ja');
     expect(sheet().findAll('nldd-tag').map((t) => t.attributes('text'))).toEqual(['wet', 'beleid']);
     await sheet().trigger('close');
