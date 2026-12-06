@@ -68,10 +68,10 @@ watch(
 onUnmounted(() => volg.stop());
 
 const voorlopig = computed(() => stand.value?.antwoord?.voorlopig ?? null);
-const geweigerd = computed(() => stand.value?.antwoord?.geweigerd ?? null);
+const geweigerd = computed(() => (stand.value?.antwoord?.geweigerd ? stand.value.antwoord : null));
 const mislukt = computed(() => stand.value?.fout ?? null);
 // De reden in het Nederlands; zonder vertaling de melding zelf.
-const reden = (fout) => vertaling(fout) ?? fout;
+const reden = (fout) => vertaling(fout) ?? fout?.geweigerd ?? fout;
 // Het besluit op de aanvraag, of het nieuwe besluit na een gegrond bezwaar.
 const besluit = computed(() =>
   opBezwaarSoort.value ? voorlopig.value?.nieuw_besluit : voorlopig.value?.besluit,

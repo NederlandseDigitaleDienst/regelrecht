@@ -23,9 +23,9 @@ inloggen:
   veld: nummer
   naam: naam
 voorbeeld:
-  aanvraag:
-    nummer: '00000001'
-  bevindingen: {}
+  indieningen:
+    voorbeeld_inschrijving#1:
+      nummer: '00000001'
 andere_cellen:
   - cel: voorbeeld_register
     cel_naam: Voorbeeldregister

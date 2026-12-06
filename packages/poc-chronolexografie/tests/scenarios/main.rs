@@ -29,6 +29,7 @@ use regelrecht_poc_chronolexografie::bundel::{
 use regelrecht_poc_chronolexografie::inlogstap::WACHTWOORD;
 use regelrecht_poc_chronolexografie::kern::Corpus;
 use regelrecht_poc_chronolexografie::spel::Spel;
+use regelrecht_poc_chronolexografie::stand::{Antwoord, stand};
 use serde_json::{Value, json};
 use speler::Verslag;
 
@@ -47,7 +48,7 @@ fn crate_dir() -> &'static Path {
 use common::repo;
 
 fn spel() -> Spel {
-    Spel::new(van_schijf(&repo()).unwrap())
+    Spel::new(van_schijf(&common::repo()).unwrap())
 }
 
 /// A fictional procedure that is not the Awb's: no objection, no court, a
@@ -65,7 +66,7 @@ fn spel_in(root: &str) -> Spel {
 /// The game on this crate's corpus with the source of `bestanden` (its
 /// files by their path in the source), and what became of that source.
 fn spel_met_bron(bestanden: BTreeMap<String, String>) -> (Spel, BronStand) {
-    let files = bestanden_van_schijf(&repo()).unwrap();
+    let files = bestanden_van_schijf(&common::repo()).unwrap();
     let bron = Bron {
         naam: "extern".into(),
         versie: Some("lokaal".into()),
@@ -270,7 +271,7 @@ fn every_scenario_of_a_source_plays_from_its_manifest() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|m| m["na_stap"]["soort"] == json!("besluit"))
+        .find(|m| m["na_stap"]["soort"] == json!("beslissen"))
         .unwrap();
     assert!(besluit["waarom"]["keten"].is_array(), "{besluit}");
     std::fs::remove_dir_all(&uit).unwrap();
@@ -562,7 +563,7 @@ fn an_expectation_on_a_step_that_checks_none_fails() {
     let fouten = speel_bron(&mut spel, &stand, None);
     assert_eq!(
         fouten,
-        ["voorbeeld_subsidie, 'Bezwaar: gegrond', step 4: a step 'bezwaar' checks no 'uitkomst'"]
+        ["voorbeeld_subsidie, 'Bezwaar: gegrond', step 4: a step 'indienen' checks no 'uitkomst'"]
     );
 }
 
@@ -612,7 +613,7 @@ fn één_aanvrager(spel: &mut Spel, vooraf: &HashSet<Value>, waar: &str) {
     let casus = spel.casus().unwrap();
     let dag = casus["speeldatum"].as_str().unwrap().parse().unwrap();
     let vormen = spel.vormen(dag).unwrap();
-    let aanvraag = casus["voorbeeld"]["aanvraag"]
+    let aanvraag = common::voorbeeld(&casus, "aanvraag")
         .as_object()
         .cloned()
         .unwrap_or_default();
@@ -734,6 +735,29 @@ fn every_scenario_of_a_procedure_without_the_awb_plays_with_its_own_values() {
             dag0,
         )
         .unwrap();
+    // The withdrawal revokes the decision, and is itself the authority's
+    // answer: the application does not wait for a decision again.
+    let dir = crate_dir().join(ZONDER_AWB);
+    let corpus = Corpus::alle(&dir, &dir.join("casussen"))
+        .unwrap()
+        .into_iter()
+        .find(|c| c.casus.id == "fictieve_vergunning")
+        .unwrap();
+    let kroniek = spel.kroniek().unwrap();
+    let grams: Vec<regelrecht_cel::Gram> = speler::grammen(&kroniek)
+        .map(|g| serde_json::from_value(g.clone()).unwrap())
+        .collect();
+    let s = stand(corpus.service().unwrap(), &grams).unwrap();
+    assert_eq!(s.herroepen.get(&id(&besluit)), Some(&id(&intrekking)));
+    assert_eq!(
+        s.antwoorden[&id(&aanvraag)],
+        Antwoord::Vervallen {
+            besluit: id(&besluit),
+            door: id(&intrekking),
+            na: None,
+        }
+    );
+    assert!(s.open(&grams).is_empty());
     for gram in [&aanvraag, &besluit, &intrekking] {
         let gelezen: Vec<&str> = gram["law_versions"]
             .as_array()

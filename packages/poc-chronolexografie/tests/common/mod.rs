@@ -9,11 +9,10 @@
 // Each test file uses its own part of these.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::path::{Path, PathBuf};
-
 use chrono::NaiveDate;
 use regelrecht_poc_chronolexografie::spel::{Antwoord, Spel};
 use serde_json::{Map, Value, json};
+use std::path::{Path, PathBuf};
 
 /// `bevindingen` for a decision on an objection, with what the authority
 /// judges on admissibility (Awb 7:11) where `bevindingen` says nothing: the
@@ -40,6 +39,37 @@ pub fn indiening_van(casus: &Value, soort: &str) -> Value {
         .find(|i| i["soort"] == json!(soort))
         .cloned()
         .unwrap_or_else(|| panic!("no submission {soort} in {}", casus["id"]))
+}
+
+/// The example values of the case `casus` under the names of the Awb steps
+/// these tests use: the fields of the form of `aanvraag`, `bezwaar` and
+/// `beroep`, and the findings of `bevindingen`, `beslissing_op_bezwaar` and
+/// `uitspraak`. The case keys them by the article of the submission or of
+/// the decision (`voorbeeld.indieningen`, `voorbeeld.besluiten`); `null`
+/// where it gives none.
+pub fn voorbeeld<'a>(casus: &'a Value, naam: &str) -> &'a Value {
+    let (groep, artikel) = match naam {
+        "aanvraag" => ("indieningen", casus["artikel"].clone()),
+        "bevindingen" => ("besluiten", casus["besluit"].clone()),
+        "bezwaar" => (
+            "indieningen",
+            indiening_van(casus, "BEZWAAR")["artikel"].clone(),
+        ),
+        "beslissing_op_bezwaar" => (
+            "besluiten",
+            indiening_van(casus, "BEZWAAR")["besluit"].clone(),
+        ),
+        "beroep" => (
+            "indieningen",
+            indiening_van(casus, "BEROEP")["artikel"].clone(),
+        ),
+        "uitspraak" => (
+            "besluiten",
+            indiening_van(casus, "BEROEP")["besluit"].clone(),
+        ),
+        _ => panic!("no example values named {naam}"),
+    };
+    &casus["voorbeeld"][groep][artikel.as_str().unwrap()]
 }
 
 /// The article that establishes the submission of kind `soort` in the
@@ -394,7 +424,7 @@ impl Awb for Spel {
 }
 
 /// The root of the repository, under which the bundle of this crate reads
-/// its corpus and the laws of the regelrecht corpus
+/// its corpus and the Awb of the regelrecht corpus
 /// (`regelrecht_poc_chronolexografie::bundel::van_schijf`).
 pub fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
