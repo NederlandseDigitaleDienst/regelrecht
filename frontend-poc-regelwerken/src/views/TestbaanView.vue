@@ -7,8 +7,10 @@
 import { computed, ref } from 'vue';
 import { route, go } from '../winkel/route.js';
 import { store, bySlug, driveRoundOf } from '../winkel/store.js';
-import { WEIGHT, BLIND_SPOT, KIND, OCCASION, greenCount, trackStatus } from '../testbaan/words.js';
+import { KIND, OCCASION, greenCount, trackStatus } from '../testbaan/words.js';
 import { date, json, plural, shortHash } from '../winkel/format.js';
+import FindingsList from '../components/FindingsList.vue';
+import { countsOf } from '../testbaan/findings.js';
 import ReadSheet from '../components/ReadSheet.vue';
 
 const v = computed(() => (route.slug ? bySlug(route.slug) : null));
@@ -22,8 +24,10 @@ function lastOf(pkg) {
 function summaryOf(pkg) {
   const last = lastOf(pkg);
   if (!last) return 'Nog geen ronde gereden';
-  const open = last.coverage.blindSpots.length;
-  return `Ronde ${last.round.nummer} · ${greenCount(last)} · ${open ? plural(open, 'blinde vlek', 'blinde vlekken') : 'geen blinde vlekken'}`;
+  const c = countsOf(last.findings);
+  const spots = c.gat ? plural(c.gat, 'blinde vlek', 'blinde vlekken') : 'geen blinde vlekken';
+  const questions = c.vraag ? ` · ${plural(c.vraag, 'rechtsvraag', 'rechtsvragen')}` : '';
+  return `Ronde ${last.round.nummer} · ${greenCount(last)} · ${spots}${questions}`;
 }
 
 /** What changed since the round before: other bytes for a regelwerk, scenarios added. */
@@ -42,17 +46,16 @@ function changes(r) {
 
 function roundBadge(r) {
   if (!r.green) return { color: 'critical', text: 'Rood' };
-  if (r.coverage.blindSpots.length) return { color: 'warning', text: 'Groen, met blinde vlekken' };
+  const c = countsOf(r.findings);
+  if (c.fout) return { color: 'critical', text: 'Groen, met fouten' };
+  if (c.gat) return { color: 'warning', text: 'Groen, met blinde vlekken' };
+  if (c.vraag) return { color: 'success', text: 'Groen en gedekt, met rechtsvragen' };
   return { color: 'success', text: 'Groen en gedekt' };
 }
 
 function scenarioSupporting(s) {
   if (s.ok) return s.feature;
   return `${s.failedStep}: ${s.error}`;
-}
-
-function spotOverline(b) {
-  return `${BLIND_SPOT[b.kind]?.text ?? b.kind} · ${b.law}${b.article ? `, artikel ${b.article}` : ''}`;
 }
 
 // Driving a round again, in this browser, on a fresh engine. The scenarios come in one by
@@ -188,21 +191,15 @@ const manifestOpen = ref(null);
         </nldd-list-item>
       </nldd-list>
 
-      <template v-if="r.coverage.blindSpots.length">
+      <template v-if="r.findings.length">
         <nldd-spacer size="16"></nldd-spacer>
         <nldd-title
-          text="Blinde vlekken"
-          supporting-text="Wat de scenario's van deze ronde niet raken of niet toetsen. Ook als alles groen is."
+          text="Bevindingen"
+          supporting-text="Alles wat deze ronde vond, ook als alles groen is. Een fout houdt de keuring tegen. Een blinde vlek is een gat: dek het met een scenario, of leg het vast met een reden. Een rechtsvraag beantwoordt een jurist; ze gaat mee in wat wordt ondertekend."
           heading-level="3"
         ></nldd-title>
         <nldd-spacer size="8"></nldd-spacer>
-        <nldd-list appearance="box-base" accessible-label="Blinde vlekken" :data-highlight="`blinde-vlekken-${r.round.nummer}`">
-          <nldd-list-item v-for="(b, i) in r.coverage.blindSpots" :key="i">
-            <nldd-icon-cell :icon="BLIND_SPOT[b.kind]?.icon ?? 'info'" :color="BLIND_SPOT[b.kind]?.color ?? 'secondary'" vertical-alignment="top"></nldd-icon-cell>
-            <nldd-spacer-cell size="12"></nldd-spacer-cell>
-            <nldd-text-cell :overline="spotOverline(b)" :text="b.what" :supporting-text="BLIND_SPOT[b.kind]?.explanation ?? ''"></nldd-text-cell>
-          </nldd-list-item>
-        </nldd-list>
+        <FindingsList :findings="r.findings" :data-highlight="`bevindingen-${r.round.nummer}`"></FindingsList>
       </template>
 
       <template v-if="r.coverage.accepted.withoutLogic.length || r.coverage.accepted.markings.length">
@@ -240,16 +237,6 @@ const manifestOpen = ref(null);
           <nldd-tag :text="`${r.relations.matched.length} bevestigd door de tekst`"></nldd-tag>
           <nldd-tag :text="`${r.relations.findings.length} ${r.relations.findings.length === 1 ? 'bevinding' : 'bevindingen'}`"></nldd-tag>
         </nldd-container>
-        <template v-if="r.relations.findings.length">
-          <nldd-spacer size="8"></nldd-spacer>
-          <nldd-list appearance="box-base" accessible-label="Bevindingen over rechtsverhoudingen" :data-highlight="`relaties-${r.round.nummer}`">
-            <nldd-list-item v-for="(f, i) in r.relations.findings" :key="i">
-              <nldd-icon-cell :icon="WEIGHT[f.weight].icon" :color="WEIGHT[f.weight].color" vertical-alignment="top"></nldd-icon-cell>
-              <nldd-spacer-cell size="12"></nldd-spacer-cell>
-              <nldd-text-cell :overline="WEIGHT[f.weight].text" :text="f.text"></nldd-text-cell>
-            </nldd-list-item>
-          </nldd-list>
-        </template>
       </template>
 
       <nldd-spacer size="16"></nldd-spacer>

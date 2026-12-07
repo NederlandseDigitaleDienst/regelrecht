@@ -341,6 +341,7 @@ async function checkGrounds({ bundle, statement, features, rerun, files }) {
     if (red.length) problems.push(`${red.length} scenario('s) waren rood: ${red.map((s) => s.naam).join('; ')}.`);
   }
   const open = round?.dekking?.blinde_vlekken ?? [];
+  const questions = (round?.relaties?.bevindingen ?? []).filter((f) => f.gewicht === 'vraag');
 
   let driven = null; // 'same' | 'skipped' | null
   let rerunNote = 'er is geen engine meegegeven';
@@ -368,25 +369,29 @@ async function checkGrounds({ bundle, statement, features, rerun, files }) {
   const spots = open.length
     ? `, met ${open.length} open blinde ${open.length === 1 ? 'vlek' : 'vlekken'}: delen die geen scenario toetst`
     : ', zonder open blinde vlekken';
+  const asked = questions.length
+    ? `, en ${questions.length} open ${questions.length === 1 ? 'rechtsvraag' : 'rechtsvragen'}`
+    : '';
   let answer;
   if (!ok) answer = `Nee: ${problems[0].replace(/\.$/, '')}.`;
   else if (driven === 'same') {
-    answer = `Op ronde ${v.ronde} van de testbaan, opnieuw gereden in je browser op precies deze bytes: ${scenarios.length} van ${scenarios.length} scenario's groen${spots}.`;
+    answer = `Op ronde ${v.ronde} van de testbaan, opnieuw gereden in je browser op precies deze bytes: ${scenarios.length} van ${scenarios.length} scenario's groen${spots}${asked}.`;
   } else {
-    answer = `Volgens het ondertekende manifest op ronde ${v.ronde} van de testbaan: ${scenarios.length} van ${scenarios.length} scenario's groen${spots}. Niet opnieuw gereden: ${rerunNote}.`;
+    answer = `Volgens het ondertekende manifest op ronde ${v.ronde} van de testbaan: ${scenarios.length} van ${scenarios.length} scenario's groen${spots}${asked}. Niet opnieuw gereden: ${rerunNote}.`;
   }
   const details = [
     { label: 'Ronde', value: String(v.ronde) },
     { label: 'Manifest van de ronde', value: v.rondemanifest_sha256 },
     { label: "Scenario's", value: `${v.scenarios.groen} van ${v.scenarios.totaal} groen` },
     { label: 'Blinde vlekken open', value: String(v.blinde_vlekken) },
+    { label: 'Open rechtsvragen', value: String(v.open_rechtsvragen ?? 0) },
     { label: 'Bewust zonder logica', value: String(v.vastgelegde_keuzes) },
     { label: 'Aanvaarde markeringen', value: String(v.aanvaarde_markeringen ?? 0) },
     { label: 'Engine', value: round?.engine ?? '—' },
     { label: 'Opnieuw gereden', value: rerunNote },
     ...problems.slice(1).map((p) => ({ label: 'Ook', value: p })),
   ];
-  return { ok, warning: ok && (open.length > 0 || driven !== 'same'), answer, details };
+  return { ok, warning: ok && (open.length > 0 || questions.length > 0 || driven !== 'same'), answer, details };
 }
 
 // --- all six ----------------------------------------------------------------------------

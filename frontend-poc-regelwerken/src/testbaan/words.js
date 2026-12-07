@@ -1,5 +1,6 @@
 // The words the test track, the keuring and the store share, so the three say the same thing
 // about a round in the same terms.
+import { countsOf } from './findings.js';
 
 export const BLIND_SPOT = {
   'nooit-geraakt': {
@@ -37,6 +38,13 @@ export const WEIGHT = {
   vraag: { text: 'Rechtsvraag', icon: 'question', color: 'accent' },
 };
 
+/** What a finding's weight asks, in one line, for the list of findings. */
+export const WEIGHT_HANDLING = {
+  fout: 'Houdt de keuring tegen.',
+  gat: 'Dek het met een scenario, of leg het vast als bewuste keuze met een reden.',
+  vraag: 'Een jurist beantwoordt haar. Ze gaat open of beantwoord mee in wat wordt ondertekend.',
+};
+
 export const KIND = {
   voorbeeld: 'Voorbeeld',
   tegenvoorbeeld: 'Tegenvoorbeeld',
@@ -54,14 +62,17 @@ export const OCCASION = {
 
 /** Where a package stands on the track, judged on its last round. */
 export function trackStatus(v, last) {
+  const c = countsOf(last?.findings ?? []);
   if (v.status === 'gepubliceerd') {
     // Packages published before the test track asked for full coverage say so.
-    if (last?.coverage.blindSpots.length) return { id: 'gekeurd', text: 'Gekeurd, met blinde vlekken', color: 'warning' };
+    if (c.gat) return { id: 'gekeurd', text: 'Gekeurd, met blinde vlekken', color: 'warning' };
+    if (c.vraag) return { id: 'gekeurd', text: 'Gekeurd, met open rechtsvragen', color: 'warning' };
     return { id: 'gekeurd', text: 'Gekeurd en gepubliceerd', color: 'success' };
   }
   if (!last) return { id: 'geen-ronde', text: 'Nog geen ronde gereden', color: 'neutral' };
-  if (!last.green) return { id: 'pitstraat', text: 'In de pitstraat: ronde rood', color: 'critical' };
-  if (last.coverage.blindSpots.length) return { id: 'pitstraat', text: 'In de pitstraat: blinde vlekken', color: 'warning' };
+  if (c.fout) return { id: 'pitstraat', text: last.green ? 'In de pitstraat: fouten' : 'In de pitstraat: ronde rood', color: 'critical' };
+  if (c.gat) return { id: 'pitstraat', text: 'In de pitstraat: blinde vlekken', color: 'warning' };
+  if (c.vraag) return { id: 'keurbaar', text: 'Klaar voor de keuring, met open rechtsvragen', color: 'accent' };
   return { id: 'keurbaar', text: 'Klaar voor de keuring', color: 'accent' };
 }
 
@@ -86,6 +97,11 @@ export function roundBlockers(last) {
     found.push(
       `Ronde ${last.round.nummer} laat ${open} blinde ${open === 1 ? 'vlek' : 'vlekken'} open. Dek ze met een scenario, of leg ze vast als bewuste keuze.`,
     );
+  }
+  // Findings of the relational layer that block: a conflict, or a gap in the relations.
+  // Questions of law do not block; they go along into what is signed.
+  for (const f of last.relations?.findings ?? []) {
+    if (f.weight !== 'vraag') found.push(f.text);
   }
   return found;
 }

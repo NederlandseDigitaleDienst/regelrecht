@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { useEngineModule } from '../src/testbaan/engine.js';
-import { roundBlockers } from '../src/testbaan/words.js';
+import { roundBlockers, trackStatus } from '../src/testbaan/words.js';
 import { pinsFiles } from '../src/testbaan/round.js';
 
 const pkg = resolve(import.meta.dirname, '../../frontend/public/wasm/pkg');
@@ -65,8 +65,10 @@ describe.skipIf(!haveEngine)('the store on the real engine', () => {
     expect(result.authentic).toBe(true);
     expect(result.grounded).toBe(true);
     const grounds = result.questions.find((q) => q.id === 'grounds');
-    expect(grounds.warning).toBe(false);
+    // Driven again on these bytes, and the open question of law is said, as a warning.
+    expect(grounds.warning).toBe(true);
     expect(grounds.answer).toMatch(/opnieuw gereden/);
+    expect(grounds.answer).toMatch(/1 open rechtsvraag/);
   });
 
   it('blocks the keuring when the last round drove an older bouwstand than would be signed', async () => {
@@ -83,14 +85,22 @@ describe.skipIf(!haveEngine)('the store on the real engine', () => {
   it('shows the blind spots a slide of the presentation points at', async () => {
     const yaml = await import('js-yaml');
     const dias = yaml.load(readFileSync(resolve(import.meta.dirname, '../src/presentation/dias.yaml'), 'utf8'));
-    const pointing = dias.filter((d) => /blinde-vlekken-\d+/.test(d.highlight ?? ''));
+    const pointing = dias.filter((d) => /bevindingen-\d+/.test(d.highlight ?? ''));
     expect(pointing.length).toBeGreaterThan(0);
     for (const d of pointing) {
       const slug = d.route.split('/')[2];
-      const n = Number(d.highlight.match(/blinde-vlekken-(\d+)/)[1]);
+      const n = Number(d.highlight.match(/bevindingen-(\d+)/)[1]);
       const round = s.store.rounds[slug].find((r) => r.round.nummer === n);
       expect(round.coverage.blindSpots.length, `${slug} ronde ${n}`).toBeGreaterThan(0);
     }
+  });
+
+  it('lets a round with only questions of law through to the keuring, and says so', () => {
+    const v = s.bySlug('vlietdorp-kwijtschelding');
+    const last = s.lastRound(v);
+    expect(last.findings.map((f) => f.weight)).toEqual(['vraag']);
+    expect(roundBlockers(last)).toEqual([]);
+    expect(trackStatus(v, last).text).toMatch(/open rechtsvragen/);
   });
 
   it('carries the relational layer in the round manifest, with the question the text raises', () => {

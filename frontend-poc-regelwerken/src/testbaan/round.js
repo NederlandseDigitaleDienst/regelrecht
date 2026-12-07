@@ -13,6 +13,7 @@ import { runScenario, scenariosOf } from './runner.js';
 import { coverage } from './coverage.js';
 import { acceptedFromManifest } from './accepted.js';
 import { relationsOfRound } from '../relaties/service.js';
+import { findingsOf } from './findings.js';
 
 export const ROUND_MANIFEST_TYPE = 'https://regelrecht.example/rondemanifest/v0.1';
 
@@ -87,6 +88,7 @@ export async function driveRound({ round, files, features, accepted = { withoutL
     scenarios,
     coverage: cov,
     relations: rel,
+    findings: findingsOf({ scenarios, coverage: cov, relations: rel }),
     green: scenarios.length > 0 && scenarios.every((s) => s.ok),
     manifest,
     digest,

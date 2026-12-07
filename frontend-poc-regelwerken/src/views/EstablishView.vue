@@ -7,11 +7,13 @@
 import { computed, ref, watch } from 'vue';
 import { route, go } from '../winkel/route.js';
 import { bySlug, decisionFor, filesFor, establish, lastRound } from '../winkel/store.js';
-import { BLIND_SPOT, greenCount, roundBlockers } from '../testbaan/words.js';
+import { greenCount, roundBlockers } from '../testbaan/words.js';
 import { layers } from '../winkel/layers.js';
 import { date, plural, json, shortHash } from '../winkel/format.js';
 import { buildManifest, buildStatement } from '../lib/attestation/index.js';
 import RegelwerkList from '../components/RegelwerkList.vue';
+import FindingsList from '../components/FindingsList.vue';
+import { countsOf } from '../testbaan/findings.js';
 
 const v = computed(() => bySlug(route.slug));
 
@@ -21,6 +23,18 @@ const reference = ref('B&W-2026-0517');
 const referenceInvalid = ref(false);
 
 const last = computed(() => (v.value ? lastRound(v.value) : null));
+const openQuestions = computed(() => (last.value ? countsOf(last.value.findings).vraag : 0));
+/** The state of the last round, by the weight of what it found. */
+const badge = computed(() => {
+  const r = last.value;
+  if (!r) return { color: 'neutral', text: '' };
+  const c = countsOf(r.findings);
+  if (!r.green) return { color: 'critical', text: 'Rood' };
+  if (c.fout) return { color: 'critical', text: 'Groen, met fouten' };
+  if (c.gat) return { color: 'warning', text: 'Groen, met blinde vlekken' };
+  if (c.vraag) return { color: 'success', text: 'Groen en gedekt, met rechtsvragen' };
+  return { color: 'success', text: 'Groen en gedekt' };
+});
 
 const blockers = computed(() => {
   if (!v.value) return [];
@@ -181,23 +195,22 @@ function onReference(e) {
       ></nldd-title>
       <template v-if="last">
         <nldd-container layout="wrap" gap="8">
-          <nldd-badge
-            :color="!last.green ? 'critical' : last.coverage.blindSpots.length ? 'warning' : 'success'"
-            :text="!last.green ? 'Rood' : last.coverage.blindSpots.length ? 'Groen, met blinde vlekken' : 'Groen en gedekt'"
-          ></nldd-badge>
+          <nldd-badge :color="badge.color" :text="badge.text"></nldd-badge>
           <nldd-tag :text="greenCount(last)"></nldd-tag>
           <nldd-tag :text="`${last.coverage.totals.outputsChecked} van ${last.coverage.totals.outputs} uitkomsten getoetst`"></nldd-tag>
           <nldd-tag :text="`${last.coverage.accepted.withoutLogic.length + last.coverage.accepted.markings.length} vastgelegde keuzes`"></nldd-tag>
         </nldd-container>
-        <template v-if="last.coverage.blindSpots.length">
+        <template v-if="last.findings.length">
           <nldd-spacer size="8"></nldd-spacer>
-          <nldd-list appearance="box-base" accessible-label="Open blinde vlekken">
-            <nldd-list-item v-for="(b, i) in last.coverage.blindSpots" :key="i">
-              <nldd-icon-cell :icon="BLIND_SPOT[b.kind]?.icon ?? 'info'" :color="BLIND_SPOT[b.kind]?.color ?? 'secondary'" vertical-alignment="top"></nldd-icon-cell>
-              <nldd-spacer-cell size="12"></nldd-spacer-cell>
-              <nldd-text-cell :overline="BLIND_SPOT[b.kind]?.text ?? b.kind" :text="b.what" :supporting-text="`${b.law}${b.article ? `, artikel ${b.article}` : ''}`"></nldd-text-cell>
-            </nldd-list-item>
-          </nldd-list>
+          <FindingsList :findings="last.findings" label="Bevindingen van de laatste ronde"></FindingsList>
+          <template v-if="openQuestions">
+            <nldd-spacer size="8"></nldd-spacer>
+            <nldd-inline-dialog
+              variant="alert"
+              :text="`${openQuestions} open ${openQuestions === 1 ? 'rechtsvraag' : 'rechtsvragen'}`"
+              supporting-text="Een rechtsvraag houdt de keuring niet tegen. Ze gaat open mee in wat je ondertekent, zodat iedereen ziet dat ze nog beantwoord moet worden."
+            ></nldd-inline-dialog>
+          </template>
         </template>
         <nldd-spacer size="8"></nldd-spacer>
         <nldd-button appearance="secondary" text="Bekijk de rondes op de testbaan" @click="go(`/testbaan/${v.slug}`)"></nldd-button>

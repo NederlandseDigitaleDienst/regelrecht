@@ -70,7 +70,7 @@
     - De vrijstelling en de ontheffing in de verordening hebben **tekst zonder logica**.
     - Groen zegt alleen iets over wat je toetst. De blinde vlekken zeggen de rest.
   route: /testbaan/vlietdorp-hondenbelasting
-  highlight: '[data-highlight="blinde-vlekken-1"]'
+  highlight: '[data-highlight="bevindingen-1"]'
 
 - kind: demo
   overline: De testbaan
@@ -99,7 +99,7 @@
   title: De keurmeester keurt een gesloten ronde
   lead: De bestuurder ziet eerst wat de testbaan heeft **nagerekend**, en daaronder wat de analist **verklaart**.
   bullets:
-    - Een rode ronde of een open blinde vlek houdt de keuring **tegen**.
+    - Een fout of een open blinde vlek houdt de keuring **tegen**. Een rechtsvraag niet: die gaat **open mee** in wat wordt ondertekend.
     - De ronde moet precies de bouwstand gereden hebben die wordt ondertekend.
     - Verklaren is iets anders dan nagerekend. Dat verschil is hier zichtbaar.
   route: /vaststellen/vlietdorp-kwijtschelding

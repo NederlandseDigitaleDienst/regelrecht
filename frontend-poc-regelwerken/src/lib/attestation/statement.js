@@ -38,6 +38,7 @@ export function validationOf(round) {
     rondemanifest_sha256: round.digest,
     scenarios: { totaal: scenarios.length, groen: scenarios.filter((s) => s.uitkomst === 'groen').length },
     blinde_vlekken: (m.dekking?.blinde_vlekken ?? []).length,
+    open_rechtsvragen: (m.relaties?.bevindingen ?? []).filter((f) => f.gewicht === 'vraag').length,
     vastgelegde_keuzes: (m.dekking?.aanvaard_zonder_logica ?? []).length,
     aanvaarde_markeringen: (m.dekking?.aanvaarde_markeringen ?? []).length,
   };
