@@ -2718,39 +2718,39 @@ pub fn indienen(
     crate::aanvraagregels::in_vorm(corpus, &mut velden)?;
     let (cell, sfeer) = cellen.splits_voor(&cel)?;
     let gram = cell.record_submission(service, &sfeer, law, article, reference, &velden, on)?;
-    systeemopdrachten(service, cellen, &cel, on)?;
+    systeemfeiten_vastleggen(service, cellen, &cel, on)?;
     Ok(gram)
 }
 
-/// The cell `cel` carries out every open order it gives to a
-/// system (`requires[].when`, `executors`, RFC-060), through a simulated
-/// system that lets each succeed at once: the poc has no real coupling.
-/// Each fact it records goes to the other cells of the case as any recorded
-/// fact does ([`afleveren`]). A fact for a person stays open until that
-/// person records it.
+/// The cell `cel` records every pending fact it gives to a system
+/// (`requires[].when`, `executors`, RFC-060), through a simulated system that
+/// lets each succeed at once: the poc has no real coupling. Each fact it
+/// records goes to the other cells of the case as any recorded fact does
+/// ([`afleveren`]). A fact for a person stays pending until that person
+/// records it.
 ///
 /// # Errors
 ///
-/// Whatever the cell refuses ([`Cell::run_system_orders`]), and an order
-/// whose fact the cell could not record with what the simulated system
-/// returned: under a simulation that is an error in the rulework or the case.
-pub fn systeemopdrachten(
+/// Whatever the cell refuses ([`Cell::record_system_facts`]), and a pending
+/// fact the cell could not record with what the simulated system returned:
+/// under a simulation that is an error in the rulework or the case.
+pub fn systeemfeiten_vastleggen(
     service: &LawExecutionService,
     cellen: &mut Cellen,
     cel: &str,
     on: NaiveDate,
 ) -> Result<Vec<Gram>> {
     let (cell, sfeer) = cellen.splits_voor(cel)?;
-    let run = cell.run_system_orders(service, &sfeer, &mut Simulated, on)?;
-    // Deliver what is recorded first: its order is closed, so no later run
-    // would deliver it.
+    let run = cell.record_system_facts(service, &sfeer, &mut Simulated, on)?;
+    // Deliver what is recorded first: it is no longer pending, so no later
+    // run would deliver it.
     for gram in &run.recorded {
         afleveren(service, cellen, gram)?;
     }
-    if let Some((order, _, why)) = run.unrecorded.first() {
+    if let Some((pending, _, why)) = run.unrecorded.first() {
         return Err(Error::Refused(format!(
-            "the order of {} on '{}' was carried out, but its fact is not recorded: {why}",
-            order.fact, order.refers_to
+            "the system did the work for {} on '{}', but the fact is not recorded: {why}",
+            pending.fact, pending.refers_to
         )));
     }
     Ok(run.recorded)
@@ -3843,7 +3843,7 @@ pub fn beslissen_met(
         );
         match genomen {
             Ok(mut genomen) => {
-                systeemopdrachten(corpus.service()?, cellen, &cel, on)?;
+                systeemfeiten_vastleggen(corpus.service()?, cellen, &cel, on)?;
                 break genomen.remove(0);
             }
             Err(Error::Engine(EngineError::FindingsNotAsked { findings })) if laat_weg => {
@@ -3958,7 +3958,7 @@ pub fn ambtshalve(
             service, &sfeer, law, article, over, &supplied, &findings, on,
         )?
         .remove(0);
-    systeemopdrachten(service, cellen, &cel, on)?;
+    systeemfeiten_vastleggen(service, cellen, &cel, on)?;
     Ok(besluit)
 }
 

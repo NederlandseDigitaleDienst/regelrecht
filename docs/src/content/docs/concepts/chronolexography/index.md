@@ -36,7 +36,7 @@ The law names a role, not an organization ([Competent Authority](/concepts/compe
 
 `answers` is the cell's catalogue. It lists the answers the cell gives, and for each one the reduction of its own that computes it. The catalogue holds no logic. When the catalogue names a reduction that the cell does not keep, the cell refuses to open.
 
-`executors` says who records a fact that an article firing as a hook requires (`requires[].when`, [RFC-060](/rfcs/rfc-060)): `system` for a coupling the cell holds, `person` for someone who records the fact by hand. A fact it does not name is for a person. `Cell::open_orders` derives the open orders from the chronicle, `Cell::carry_out` records the fact of one, and `Cell::run_system_orders` asks a coupling to carry out every system order and records the fact of each that succeeded. `Simulated` is a coupling that lets every order succeed; the PoC uses it.
+`executors` says who records a fact that an article firing as a hook requires (`requires[].when`, [RFC-060](/rfcs/rfc-060)): `system` for a coupling the cell holds, `person` for someone who records the fact by hand. A fact it does not name is for a person. `Cell::pending_facts` derives the pending facts from the chronicle, `Cell::record_pending_fact` records one, and `Cell::record_system_facts` asks a coupling to do the work for every pending system fact and records each that succeeded. `Simulated` is a coupling that lets all work succeed; the PoC uses it.
 
 ## What a chronicle holds
 

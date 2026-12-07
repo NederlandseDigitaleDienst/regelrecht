@@ -59,7 +59,7 @@ A hook can also apply to an application instead of a decision: `applies_to.submi
 
 ## A fact the hook requires
 
-An article that fires as a hook can require that something happens because of the record it fires on: ask another body for advice, order a card from the printer. It does so with `when` on a fact in its `requires` (schema v0.8.26, [RFC-060](/rfcs/rfc-060)), a `$`-reference to a boolean output of the article.
+An article that fires as a hook can require that something happens because of the record it fires on: ask another body for advice, send a card to the printer. It does so with `when` on a fact in its `requires` (schema v0.8.26, [RFC-060](/rfcs/rfc-060)), a `$`-reference to a boolean output of the article.
 
 ```yaml
 machine_readable:
@@ -74,7 +74,7 @@ machine_readable:
       when: $onderzoek_nodig
 ```
 
-The article records nothing. The cell calls the requirement an order: whoever carries it out, a person or a system the cell couples, records the fact once the work has succeeded, referring to the record the hook fired on. Until then the cell shows an open order. Because the fact names that record, the order is carried out once per record. It lapses when that record is revoked, or when the record it refers to is revoked by another record. A fact without `when` is only declared and never open. Which executor carries out which fact is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
+The article records nothing. Whoever does the work, a person or a system the cell couples, records the fact once it has succeeded, referring to the record the hook fired on. Until then the cell shows the fact as pending. Because the fact names that record, it is recorded once per record. A pending fact lapses when that record is revoked, or when the record it refers to is revoked by another record. A fact without `when` is only declared and never pending. Who records which fact is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
 
 A hook on an application can declare a parameter named after the date its procedure stage requires, such as `aanvraag_datum` under the Awb stage AANVRAAG. The cell fills it with the day it records the application. The applicant does not supply it.
 

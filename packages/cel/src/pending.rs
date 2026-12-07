@@ -1,27 +1,27 @@
-//! Orders: a fact that an article firing as a hook requires for the record
-//! it fired on (`requires[].when`, schema v0.8.26, RFC-060), and who records
-//! it.
+//! Pending facts: a fact that an article firing as a hook requires for the
+//! record it fired on (`requires[].when`, schema v0.8.26, RFC-060), and who
+//! records it.
 //!
 //! An article on an application or a decision may require that something
 //! happens because of it: ask another body for advice, send a card to the
 //! printer. It says so in `requires`: the fact, who establishes it
 //! (`competent_authority`), and the boolean output that says when it is
-//! required (`when`). The article records nothing itself. Whoever carries
-//! the order out records that fact, referring to the record the hook fired
-//! on, and only after it succeeded: a card counts as sent to the printer
-//! once the printer took it.
+//! required (`when`). The article records nothing itself. Whoever does the
+//! work records that fact, referring to the record the hook fired on, and
+//! only after it succeeded: a card counts as sent to the printer once the
+//! printer took it.
 //!
-//! An order is open while no instance of its fact refers to that record, and
-//! it lapses when that record, or the record it rests on, no longer counts
-//! because a later record revoked it. There is no state beside the
-//! chronicle: [`Cell::open_orders`] derives the open orders from it, and the
-//! record's id is what makes carrying an order out happen once
-//! ([`Cell::carry_out`]).
+//! A required fact is pending while no instance of it refers to that record,
+//! and it lapses when that record, or the record it rests on, no longer
+//! counts because a later record revoked it. There is no state beside the
+//! chronicle: [`Cell::pending_facts`] derives the pending facts from it, and
+//! the record's id is what makes a fact be recorded once
+//! ([`Cell::record_pending_fact`]).
 //!
-//! Who carries an order out is the cell's to say (`cel.yaml`, `executors`):
-//! a person, who records the fact by hand, or a system the cell couples
-//! ([`System`]). The law knows neither. [`Simulated`] is a system that lets
-//! every order succeed, for a harness and for tests.
+//! Who records a pending fact is the cell's to say (`cel.yaml`,
+//! `executors`): a person, who records it by hand, or a system the cell
+//! couples ([`System`]). The law knows neither. [`Simulated`] is a system
+//! that lets all work succeed, for a harness and for tests.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -37,23 +37,23 @@ use crate::error::{Result, refused, setup};
 use crate::reading;
 use crate::shape;
 
-/// Who carries out an order (`cel.yaml`, `executors`).
+/// Who records a pending fact (`cel.yaml`, `executors`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Executor {
-    /// A person, who records the fact once the order is done, such as at a
+    /// A person, who records the fact once the work is done, such as at a
     /// button the cell offers. Where the cell names no one.
     #[default]
     Person,
-    /// A system the cell couples, which [`Cell::run_system_orders`] calls.
+    /// A system the cell couples, which [`Cell::record_system_facts`] calls.
     System,
 }
 
-/// An order that stands for a record of the cell and that no fact closes
-/// yet ([`Cell::open_orders`]).
+/// A fact required for a record of the cell and not recorded yet
+/// ([`Cell::pending_facts`]).
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Order {
-    /// The fact that closes it, `<regulation>#<article>#<fact>`.
+pub struct PendingFact {
+    /// The fact, `<regulation>#<article>#<fact>`.
     pub fact: String,
     /// The record the hook fired on, which the fact will refer to.
     pub refers_to: String,
@@ -63,49 +63,56 @@ pub struct Order {
     /// record, its fields, and the day of the record for its moment and the
     /// dates its stages require.
     pub fields: Map<String, Value>,
-    /// Who carries it out, as the cell configures it.
+    /// Who records it, as the cell configures it.
     pub executor: Executor,
 }
 
-/// A system that carries out an order, such as a call to a printer. It
-/// returns once the order succeeded, with the values it adds that the order
-/// cannot derive (the number the printer gave the job), or says why it did
-/// not succeed.
+/// A system that does the work a pending fact stands for, such as a call to
+/// a printer. It returns once the work succeeded, with the values it adds
+/// that the pending fact cannot derive (the number the printer gave the
+/// job), or says why it did not succeed.
 pub trait System {
-    /// Carry out `order`.
+    /// Do the work for `pending`.
     ///
     /// # Errors
     ///
-    /// Why the order did not succeed; the order then stays open.
-    fn carry_out(&mut self, order: &Order) -> std::result::Result<Map<String, Value>, String>;
+    /// Why the work did not succeed; the fact then stays pending.
+    fn carry_out(
+        &mut self,
+        pending: &PendingFact,
+    ) -> std::result::Result<Map<String, Value>, String>;
 }
 
-/// A system that lets every order succeed at once, without knowing what it
+/// A system that lets all work succeed at once, without knowing what it
 /// is: for a harness that has no real coupling, and for tests.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Simulated;
 
 impl System for Simulated {
-    fn carry_out(&mut self, _order: &Order) -> std::result::Result<Map<String, Value>, String> {
+    fn carry_out(
+        &mut self,
+        _pending: &PendingFact,
+    ) -> std::result::Result<Map<String, Value>, String> {
         Ok(Map::new())
     }
 }
 
-/// What [`Cell::run_system_orders`] did: the facts it recorded, and the
-/// orders that stay open, with why.
+/// What [`Cell::record_system_facts`] did: the facts it recorded, and the
+/// facts that stay pending, with why.
 #[derive(Debug, Default)]
 pub struct SystemRun {
-    /// The facts recorded for the orders that succeeded.
+    /// The facts recorded for the work that succeeded.
     pub recorded: Vec<Gram>,
-    /// The orders whose system said no, with why. Those stay open, and a
-    /// later run asks the system again.
-    pub failed: Vec<(Order, String)>,
-    /// The orders the system carried out but whose fact the cell could not
-    /// record with what the system returned, with that and why. Those stay
-    /// open too, and the chronicle does not show that the action happened,
+    /// The pending facts whose system said no, with why. Those stay pending,
+    /// and a later run asks the system again.
+    pub failed: Vec<(PendingFact, String)>,
+    /// The pending facts whose work the system did but which the cell could
+    /// not record with what the system returned, with that and why. Those
+    /// stay pending too, and the chronicle does not show that the work
+    /// happened,
     /// so a next run asks the system again. The caller settles them first: a
-    /// person records the fact with [`Cell::carry_out`].
-    pub unrecorded: Vec<(Order, Map<String, Value>, String)>,
+    /// person records the fact with [`Cell::record_pending_fact`].
+    pub unrecorded: Vec<(PendingFact, Map<String, Value>, String)>,
 }
 
 /// A hook that fired on a record, and what the record gives it.
@@ -121,39 +128,39 @@ struct Fired<'g> {
 }
 
 impl Cell {
-    /// The orders that stand for a record of this cell and that no fact
-    /// closes yet, in the order of the records (RFC-060). For each
-    /// application and decision in the chronicle that counts, every hook
-    /// that fired on it and requires a fact `when` is executed again as the
-    /// record ran it (for an application [`Cell::submission_outputs`], asking
-    /// the cells of `sphere`; for a decision what it holds); the fact is
-    /// required when its `when` output is `true`. It is open while no
-    /// executogram of the fact refers to the record. A record a later record
-    /// revoked gives no order, and neither does a record that refers to a
-    /// revoked one, such as an objection to a decision that is withdrawn: the
-    /// order lapses with what it rests on. A record that itself revokes the
-    /// one it refers to, such as a withdrawal, keeps its orders.
+    /// The facts required for a record of this cell and not recorded yet,
+    /// record by record (RFC-060). For each application and decision in the
+    /// chronicle that counts, every hook that fired on it and requires a fact
+    /// `when` is executed again as the record ran it (for an application
+    /// [`Cell::submission_outputs`], asking the cells of `sphere`; for a
+    /// decision what it holds); the fact is required when its `when` output
+    /// is `true`. It is pending while no executogram of the fact refers to
+    /// the record. A record a later record revoked requires nothing, and
+    /// neither does a record that refers to a revoked one, such as an
+    /// objection to a decision that is withdrawn: the pending fact lapses
+    /// with what it rests on. A record that itself revokes the one it refers
+    /// to, such as a withdrawal, keeps its pending facts.
     ///
     /// The hook runs under the corpus as it is now, in the version in force
     /// on the day of the record, not under the versions the record keeps
     /// (`law_versions`): a version that corrects the law with retroactive
-    /// effect changes which orders stand (RFC-060, open points).
+    /// effect changes which facts are pending (RFC-060, open points).
     ///
     /// # Errors
     ///
     /// When a record's article or a hook cannot be read or run again, or the
     /// chronicle cannot be played to see which records count.
-    pub fn open_orders(
+    pub fn pending_facts(
         &self,
         service: &LawExecutionService,
         sphere: &[&Cell],
-    ) -> Result<Vec<Order>> {
+    ) -> Result<Vec<PendingFact>> {
         let grams = self.grams();
         let undone = service.undone_records(&reading::chronicle_records(grams)?)?;
         // A record lapses when it does not count, or when the record it
         // rests on, the one it refers to, does not count because of another
         // record: a withdrawal refers to the decision it revokes itself, and
-        // keeps its own orders.
+        // keeps its own pending facts.
         let lapsed = |gram: &Gram| {
             undone.contains_key(&gram.id)
                 || gram
@@ -162,7 +169,7 @@ impl Cell {
                     .and_then(|on| undone.get(on))
                     .is_some_and(|by| !by.contains(&gram.id))
         };
-        let mut open = Vec::new();
+        let mut pending = Vec::new();
         for gram in self
             .grams()
             .iter()
@@ -181,11 +188,11 @@ impl Cell {
                         continue;
                     }
                     let fact = format!("{law_id}#{number}#{name}");
-                    if self.closes(&fact, &gram.id).is_some() {
+                    if self.recorded_for(&fact, &gram.id).is_some() {
                         continue;
                     }
-                    open.push(Order {
-                        fields: order_fields(service, &fact, &fired)?,
+                    pending.push(PendingFact {
+                        fields: pending_fields(service, &fact, &fired)?,
                         executor: self.executor(&fact),
                         refers_to: gram.id.clone(),
                         since: gram.recorded_on,
@@ -194,83 +201,89 @@ impl Cell {
                 }
             }
         }
-        Ok(open)
+        Ok(pending)
     }
 
-    /// Carry out `order` on `on`: record its fact, with its values, referring
-    /// to the record the hook fired on. Who calls this did what the order
-    /// says, and it succeeded: a person at a button, or a system
-    /// ([`Cell::run_system_orders`]). `supplied` gives what the order cannot
-    /// derive, such as the number the printer gave the job; a field the order
+    /// Record the pending fact `pending` on `on`, with its values, referring
+    /// to the record the hook fired on. Who calls this did the work the fact
+    /// stands for, and it succeeded: a person at a button, or a system
+    /// ([`Cell::record_system_facts`]). `supplied` gives what the pending fact
+    /// cannot derive, such as the number the printer gave the job; a field it
     /// derives is not supplied.
     ///
     /// # Errors
     ///
-    /// Refused when the order is not open (anymore): its fact already refers
-    /// to the record, so the order is carried out once, or the record gives
-    /// no such order. Refused too when `supplied` holds a field the order
-    /// derives, and whatever [`Cell::record_executogram_referring`] refuses.
-    pub fn carry_out(
+    /// Refused when the fact is not pending (anymore): it already refers to
+    /// the record, so it is recorded once, or the record does not require it.
+    /// Refused too when `supplied` holds a field the pending fact derives, and
+    /// whatever [`Cell::record_executogram_referring`] refuses.
+    pub fn record_pending_fact(
         &mut self,
         service: &LawExecutionService,
         sphere: &[&Cell],
-        order: &Order,
+        pending: &PendingFact,
         supplied: &Map<String, Value>,
         on: NaiveDate,
     ) -> Result<Gram> {
-        self.refuse_closed(order)?;
-        let stands = self
-            .open_orders(service, sphere)?
+        self.refuse_recorded(pending)?;
+        let required = self
+            .pending_facts(service, sphere)?
             .into_iter()
-            .find(|o| o.fact == order.fact && o.refers_to == order.refers_to)
+            .find(|p| p.fact == pending.fact && p.refers_to == pending.refers_to)
             .ok_or_else(|| {
                 refused(format!(
-                    "no order of {} stands for '{}'",
-                    order.fact, order.refers_to
+                    "'{}' does not require {}",
+                    pending.refers_to, pending.fact
                 ))
             })?;
-        self.record_order(service, &stands, supplied, on)
+        self.record_fact_of(service, &required, supplied, on)
     }
 
-    /// Refuse `order` when its fact already refers to its record.
-    fn refuse_closed(&self, order: &Order) -> Result<()> {
-        match self.closes(&order.fact, &order.refers_to) {
+    /// Refuse `pending` when its fact already refers to its record.
+    fn refuse_recorded(&self, pending: &PendingFact) -> Result<()> {
+        match self.recorded_for(&pending.fact, &pending.refers_to) {
             Some(done) => Err(refused(format!(
-                "the order of {} for '{}' is carried out already, by '{}'",
-                order.fact, order.refers_to, done.id
+                "{} for '{}' is recorded already, as '{}'",
+                pending.fact, pending.refers_to, done.id
             ))),
             None => Ok(()),
         }
     }
 
-    /// Record the fact of `order`, which stands, with `supplied` beside what
-    /// the order derives.
-    fn record_order(
+    /// Record the fact `pending`, which is required, with `supplied` beside
+    /// what it derives.
+    fn record_fact_of(
         &mut self,
         service: &LawExecutionService,
-        order: &Order,
+        pending: &PendingFact,
         supplied: &Map<String, Value>,
         on: NaiveDate,
     ) -> Result<Gram> {
-        if let Some(name) = supplied.keys().find(|k| order.fields.contains_key(*k)) {
+        if let Some(name) = supplied.keys().find(|k| pending.fields.contains_key(*k)) {
             return Err(refused(format!(
-                "'{name}' of {} comes from the record the order is on; it is not supplied",
-                order.fact
+                "'{name}' of {} comes from the record it refers to; it is not supplied",
+                pending.fact
             )));
         }
-        let mut fields = order.fields.clone();
+        let mut fields = pending.fields.clone();
         fields.extend(supplied.iter().map(|(k, v)| (k.clone(), v.clone())));
-        self.record_executogram_referring(service, &order.fact, &fields, Some(&order.refers_to), on)
+        self.record_executogram_referring(
+            service,
+            &pending.fact,
+            &fields,
+            Some(&pending.refers_to),
+            on,
+        )
     }
 
-    /// Carry out on `on`, through `system`, every open order the cell gives
-    /// to a system (`executors`). An order that succeeds gets its fact; one
-    /// that fails stays open and is reported.
+    /// Record on `on`, through `system`, every pending fact the cell gives
+    /// to a system (`executors`). Work that succeeds gets its fact; work that
+    /// fails leaves the fact pending and is reported.
     ///
     /// # Errors
     ///
-    /// When the open orders cannot be derived.
-    pub fn run_system_orders(
+    /// When the pending facts cannot be derived.
+    pub fn record_system_facts(
         &mut self,
         service: &LawExecutionService,
         sphere: &[&Cell],
@@ -278,32 +291,32 @@ impl Cell {
         on: NaiveDate,
     ) -> Result<SystemRun> {
         let mut run = SystemRun::default();
-        let orders: Vec<Order> = self
-            .open_orders(service, sphere)?
+        let pending: Vec<PendingFact> = self
+            .pending_facts(service, sphere)?
             .into_iter()
-            .filter(|o| o.executor == Executor::System)
+            .filter(|p| p.executor == Executor::System)
             .collect();
-        // Each order was just derived as open, and none is derived again
-        // after a fact is recorded. A fact whose requirement has `effects`
-        // could revoke the record another order rests on; that order is
-        // still carried out in this run (RFC-060, tradeoffs).
-        // A fact the cell cannot record leaves its order open and the run
-        // goes on: the system succeeded, and the other orders still stand.
-        for order in orders {
-            match system.carry_out(&order) {
-                Ok(supplied) => match self.record_order(service, &order, &supplied, on) {
+        // Each fact was just derived as pending, and none is derived again
+        // after one is recorded. A fact whose requirement has `effects`
+        // could revoke the record another pending fact rests on; that work is
+        // still done in this run (RFC-060, tradeoffs).
+        // A fact the cell cannot record stays pending and the run goes on:
+        // the system succeeded, and the other facts are still required.
+        for fact in pending {
+            match system.carry_out(&fact) {
+                Ok(supplied) => match self.record_fact_of(service, &fact, &supplied, on) {
                     Ok(gram) => run.recorded.push(gram),
-                    Err(e) => run.unrecorded.push((order, supplied, e.to_string())),
+                    Err(e) => run.unrecorded.push((fact, supplied, e.to_string())),
                 },
-                Err(why) => run.failed.push((order, why)),
+                Err(why) => run.failed.push((fact, why)),
             }
         }
         Ok(run)
     }
 
-    /// The executogram of `fact` that refers to `record`, if any: what
-    /// closes the order of `fact` for that record.
-    fn closes(&self, fact: &str, record: &str) -> Option<&Gram> {
+    /// The executogram of `fact` that refers to `record`, if any: the fact
+    /// recorded for that record.
+    fn recorded_for(&self, fact: &str, record: &str) -> Option<&Gram> {
         let (basis, name) = fact.rsplit_once('#')?;
         self.grams().iter().find(|g| {
             g.kind == EXECUTOGRAM
@@ -336,7 +349,7 @@ impl Cell {
         let Some(submission) = submission else {
             return self.fired_on_decision(service, gram, law_id, article);
         };
-        let hooks = hooks_with_orders(
+        let hooks = hooks_with_required_facts(
             service,
             gram.recorded_on,
             submission
@@ -384,7 +397,7 @@ impl Cell {
         // taken ex officio serves both, also for an article no application
         // asks for.
         let shape = decision::derive_ex_officio(service, law_id, article, on)?;
-        let hooks = hooks_with_orders(
+        let hooks = hooks_with_required_facts(
             service,
             on,
             shape
@@ -424,7 +437,7 @@ fn required_when(article: &regelrecht_engine::Article) -> impl Iterator<Item = (
 /// The hook articles among `hooks`, `(law_id, article)`, that require a fact
 /// `when` on `on`, each once: an article that fires at two stages of the
 /// record still requires its fact once.
-fn hooks_with_orders<'a>(
+fn hooks_with_required_facts<'a>(
     service: &LawExecutionService,
     on: NaiveDate,
     hooks: impl Iterator<Item = (&'a str, &'a str)>,
@@ -440,12 +453,12 @@ fn hooks_with_orders<'a>(
         .collect()
 }
 
-/// The values of the fact `fact` for an order on the record of `fired`: per
+/// The values of the fact `fact` pending on the record of `fired`: per
 /// field of the fact, by name, an output the record gave, else a field it
 /// holds, else, for a date, the day of the record where the field is its
 /// moment or a date its stages require. A field none of these has stays
 /// out; recording the fact then refuses one that cannot be absent.
-fn order_fields(
+fn pending_fields(
     service: &LawExecutionService,
     fact: &str,
     fired: &Fired<'_>,

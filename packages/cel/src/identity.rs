@@ -27,7 +27,7 @@
 //! Who records a fact an article firing as a hook requires (`requires[].when`,
 //! RFC-060) is the cell's to say, not the law's: per such fact, `executors` names
 //! a system the cell couples (`system`) or a person (`person`). A fact it
-//! does not name is carried out by a person ([`crate::orders`]).
+//! does not name is carried out by a person ([`crate::pending`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -37,7 +37,7 @@ use serde::Deserialize;
 
 use crate::error::{Result, setup};
 use crate::files::Files;
-use crate::orders::Executor;
+use crate::pending::Executor;
 
 /// The file in a cell directory that holds its identity.
 pub const FILE: &str = "cel.yaml";
@@ -75,8 +75,8 @@ pub struct Identity {
     pub authority: Authority,
     pub answers: BTreeMap<String, String>,
     pub reductions: BTreeSet<String>,
-    /// Per fact that closes an order (`<regulation>#<article>#<fact>`), who
-    /// carries the order out (RFC-060).
+    /// Per fact an article firing as a hook requires
+    /// (`<regulation>#<article>#<fact>`), who records it (RFC-060).
     pub executors: BTreeMap<String, Executor>,
 }
 
