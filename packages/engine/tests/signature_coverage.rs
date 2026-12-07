@@ -55,6 +55,7 @@ fn row_name(operands: Operands) -> String {
         Operands::Positional(Positional::Three(kind)) => format!("{kind}-{kind}-{kind}"),
         Operands::Positional(Positional::Alike) => "alike".to_string(),
         Operands::MemberOf => "member-of".to_string(),
+        Operands::Subject => "subject".to_string(),
         Operands::Cases => "cases".to_string(),
         Operands::Values => "values".to_string(),
         Operands::Collection => "collection".to_string(),
