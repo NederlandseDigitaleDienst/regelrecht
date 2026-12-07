@@ -13334,8 +13334,9 @@ articles:
         assert!(conflict.contains("Ambiguous priority"), "{conflict}");
     }
 
-    /// A finding for an open term may be a date: for a `date` term, and for
-    /// a `string` term as any date result still fits a string field.
+    /// A finding enters its term as a caller's parameter enters its field
+    /// (RFC-055): a date or its text in a `date` term, a date or an integer
+    /// as its text in a `string` term, an amount with decimals.
     #[test]
     fn a_finding_is_held_against_its_term_as_a_parameter_is() {
         let term = |term_type: &str| -> crate::article::OpenTerm {

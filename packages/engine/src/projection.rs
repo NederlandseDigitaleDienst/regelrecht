@@ -3437,6 +3437,16 @@ articles:
                 ("n", Value::Null)
             ])])
         );
+        // A cell enters its column as a parameter enters its field: an
+        // integer in a `string` column is its text (RFC-055, conversion 7).
+        let coded = Value::Array(vec![row(&[("a", Value::Int(6201))])]);
+        assert_eq!(
+            conform(&table, coded).unwrap(),
+            Value::Array(vec![row(&[
+                ("a", Value::String("6201".into())),
+                ("n", Value::Null)
+            ])])
+        );
         let extra = Value::Array(vec![row(&[("b", Value::Int(1))])]);
         assert_eq!(
             conform(&table, extra).unwrap_err(),

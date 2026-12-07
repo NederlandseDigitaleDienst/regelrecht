@@ -127,9 +127,9 @@ impl Field<'_> {
             value => value,
         };
         match value {
-            Value::Date(_) | Value::Null | Value::Unknown(_) | Value::Untranslatable { .. } => {
-                Ok(value)
-            }
+            // `check` lets an absence, unknown and untranslatable through
+            // before it gets here.
+            Value::Date(_) => Ok(value),
             Value::String(text) => text
                 .parse::<regelrecht_law_model::Date>()
                 .map(Value::Date)
