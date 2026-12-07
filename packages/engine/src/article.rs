@@ -25,10 +25,10 @@ pub use regelrecht_law_model::{
     ArticleRequirement, AuthorityType, Case, CombineOp, CompetentAuthority, DEFAULT_FOREACH_AS,
     Declaration, DeclaredProperty, Definition, Execution, HookDeclaration, HookFilter, HookPoint,
     ImplementsDeclaration, Input, LegalBasis, MachineReadable, Marking, MarkingResolution,
-    NamedAuthority, OpenTerm, OpenTermDefault, Output, OverrideDeclaration, Parameter, Placement,
-    PlacementContainer, Preamble, ProcedureAppliesTo, ProcedureDefinition, Produced, ProducedItem,
-    Produces, ProducesList, ProvisionReference, ResolveSpec, Source, Stage, StageRequirement,
-    Temporal, TypeSpec, UntranslatableEntry, foreach_binding,
+    NamedAuthority, OpenTerm, OpenTermDefault, OrderDeclaration, Output, OverrideDeclaration,
+    Parameter, Placement, PlacementContainer, Preamble, ProcedureAppliesTo, ProcedureDefinition,
+    Produced, ProducedItem, Produces, ProducesList, ProvisionReference, ResolveSpec, Source, Stage,
+    StageRequirement, Temporal, TypeSpec, UntranslatableEntry, foreach_binding,
 };
 
 /// Engine-side loading of an [`ArticleBasedLaw`] from YAML, with the security
@@ -124,6 +124,7 @@ impl LawLoad for ArticleBasedLaw {
         crate::load_check::reject_combine_before_its_version(&law)?;
         crate::load_check::reject_host_before_its_version(&law)?;
         crate::load_check::reject_basis_before_its_version(&law)?;
+        crate::load_check::reject_malformed_orders(&law)?;
         crate::load_check::reject_malformed_records(&law)?;
         crate::load_check::reject_misplaced_reduction(&law)?;
         crate::load_check::reject_misplaced_article_call(&law)?;

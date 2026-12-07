@@ -1,0 +1,33 @@
+---
+# An order follows from a record a hook fires on: `orders` on an article
+# without `hooks` is refused by the schema and by the loader.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.26/schema/v0.8.26/schema.json
+$id: test_conformance_orders_without_hooks
+regulatory_layer: WET
+bwb_id: BWBR9999958
+publication_date: '2026-12-07'
+valid_from: '2026-12-07'
+url: https://example.invalid/orders-without-hooks
+articles:
+  - number: '1'
+    url: https://example.invalid/orders-without-hooks/1
+    text: Komt een aanvraag binnen, dan vraagt het bestuursorgaan advies.
+    machine_readable:
+      requires:
+        - fact: advies_gevraagd
+          parameters:
+            - aanvraag_datum
+      orders:
+        - fact: advies_gevraagd
+          when: $advies_vragen
+          description: Advies vragen.
+      execution:
+        parameters:
+          - name: aanvraag_datum
+            type: date
+        output:
+          - name: advies_vragen
+            type: boolean
+        actions:
+          - output: advies_vragen
+            value: true

@@ -226,6 +226,19 @@ pub fn derive(
     if let Some(name) = shape.moment.as_ref().and_then(|m| m.parameter.clone()) {
         shape.fields.retain(|f| f.name != name);
     }
+    // Nor is a date its stage requires: the cell fills it with the day it
+    // records the application, so a hook gets the day of the record it
+    // fires on by declaring a parameter of that name (RFC-059).
+    if let Some(stage) = &shape.stage {
+        let dated: Vec<String> = service
+            .procedure_stage(law_id, article, stage, &day.to_string())?
+            .requires
+            .into_iter()
+            .filter(|r| r.req_type == ParameterType::Date)
+            .map(|r| r.name)
+            .collect();
+        shape.fields.retain(|f| !dated.contains(&f.name));
+    }
     let given = std::mem::take(&mut shape.given);
     shape.fields.retain(|f| !given.contains(&f.name));
     shape.given = given;

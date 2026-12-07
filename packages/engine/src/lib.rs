@@ -66,8 +66,8 @@ pub use answer::{
 };
 pub use article::{
     Action, ActionOperation, ActionValue, Article, ArticleBasedLaw, Case, Execution,
-    HookDeclaration, HookFilter, HookPoint, LawLoad, MachineReadable, OverrideDeclaration,
-    ProcedureDefinition, Source, Stage, UntranslatableEntry,
+    HookDeclaration, HookFilter, HookPoint, LawLoad, MachineReadable, OrderDeclaration,
+    OverrideDeclaration, ProcedureDefinition, Source, Stage, UntranslatableEntry,
 };
 pub use config::{
     MAX_ARRAY_SIZE, MAX_CROSS_LAW_DEPTH, MAX_LOADED_LAWS, MAX_OPERATION_DEPTH, MAX_PROPERTY_DEPTH,

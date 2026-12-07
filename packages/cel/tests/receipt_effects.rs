@@ -125,6 +125,7 @@ fn copy(about: &str, names: &str, vernietigd: bool) -> Afschrift {
         about: Some(Received {
             from: CELL.to_string(),
             id: about.to_string(),
+            fact: None,
         }),
     }
 }

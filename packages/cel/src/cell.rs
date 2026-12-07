@@ -26,6 +26,7 @@ use crate::decision::{self, DecisionShape, Source, finding_field};
 use crate::error::{Result, Weigeringsoort, geweigerd, refused, setup};
 use crate::files::{Disk, Files};
 use crate::identity;
+use crate::orders::Executor;
 use crate::reading::{AnswerParameter, Asked, GivenAnswer, Reader};
 use crate::shape::{self, Field, Shape};
 use crate::versions::{self, LawSince};
@@ -49,6 +50,9 @@ pub struct Cell {
     answers: BTreeMap<String, String>,
     /// The `$id`s of the reductions the cell keeps (`reductions`).
     reductions: BTreeSet<String>,
+    /// Per fact that closes an order, who carries it out (`cel.yaml`,
+    /// `executors`, RFC-059).
+    executors: BTreeMap<String, Executor>,
     chronicle: Chronicle,
 }
 
@@ -166,6 +170,7 @@ impl Cell {
             authority,
             answers,
             reductions,
+            executors,
         } = identity::read(files, cell_dir)?;
         if let Some(g) = chronicle
             .grams()
@@ -217,9 +222,14 @@ impl Cell {
             }
             // The receipt of a copy refers to a chronolexogram before it that
             // is no executogram. Whether that is a decision needs the law,
-            // which `Cell::record_receipt` has and opening does not.
-            if let (Some(_), Some(on)) = (gram.received.as_ref(), gram.refers_to.as_deref())
-                && !before.iter().any(|g| g.id == on && g.kind != EXECUTOGRAM)
+            // which `Cell::record_receipt` has and opening does not. The
+            // receipt of a fact (RFC-059) may refer to an executogram: the
+            // record of this cell the fact answers, such as the request an
+            // advice answers.
+            if let (Some(received), Some(on)) = (gram.received.as_ref(), gram.refers_to.as_deref())
+                && !before
+                    .iter()
+                    .any(|g| g.id == on && (received.fact.is_some() || g.kind != EXECUTOGRAM))
             {
                 return Err(setup(format!(
                     "the receipt '{}' in the chronicle of '{recording_actor}' refers to \
@@ -233,6 +243,7 @@ impl Cell {
             authority,
             answers,
             reductions,
+            executors,
             chronicle,
         })
     }
@@ -259,6 +270,13 @@ impl Cell {
     /// The `$id`s of the reductions the cell keeps (`reductions`).
     pub fn reductions(&self) -> &BTreeSet<String> {
         &self.reductions
+    }
+
+    /// Who carries out the order that `fact` (`<regulation>#<article>#<fact>`)
+    /// closes (`cel.yaml`, `executors`, RFC-059): a person where the cell
+    /// names no one.
+    pub fn executor(&self, fact: &str) -> Executor {
+        self.executors.get(fact).copied().unwrap_or_default()
     }
 
     pub fn recording_actor(&self) -> &str {
@@ -299,6 +317,7 @@ impl Cell {
             authority: self.authority.clone(),
             answers: self.answers.clone(),
             reductions: self.reductions.clone(),
+            executors: self.executors.clone(),
             chronicle: self.chronicle.in_memory_copy(),
         }
     }
@@ -396,6 +415,7 @@ impl Cell {
                     received: Some(Received {
                         from: copy.from.clone(),
                         id: referred.id.clone(),
+                        fact: None,
                     }),
                     ..Filled::default()
                 };
@@ -898,6 +918,7 @@ impl Cell {
         let concerns = Received {
             from: self.recording_actor.clone(),
             id: refers_to.to_string(),
+            fact: None,
         };
         if copy.about.as_ref() != Some(&concerns) {
             return Err(refused(format!(
@@ -933,6 +954,7 @@ impl Cell {
             received: Some(Received {
                 from: copy.from.clone(),
                 id: received.id.clone(),
+                fact: None,
             }),
             after: None,
             recording_actor: self.recording_actor.clone(),
@@ -944,6 +966,105 @@ impl Cell {
             law_versions: Vec::new(),
         };
         Ok(self.chronicle.append(gram)?.clone())
+    }
+
+    /// Record that this cell received `gram`, a fact another cell recorded,
+    /// on `on` (RFC-059): the receipt that the article of the fact requires
+    /// of this cell ([`shape::receipt_of`]), with the same values. The
+    /// receipt holds what it received (`received`, with the fact), so the
+    /// two records stay linked. Where `gram` refers to a receipt in
+    /// `sender`, the chronicle of the cell that recorded it, of a record of
+    /// this cell, the receipt refers to that record: an advice that answers
+    /// the request a cell received from this one reaches this cell as the
+    /// answer to its own request. Returns `None` when the article requires no
+    /// receipt of this cell.
+    ///
+    /// # Errors
+    ///
+    /// Refused: what is no executogram of another cell, a `sender` that is
+    /// not the chronicle it is in, a fact already received, a day before
+    /// the fact was recorded, and whatever [`Cell::record_executogram`]
+    /// refuses.
+    pub fn receive_fact(
+        &mut self,
+        service: &LawExecutionService,
+        gram: &Gram,
+        sender: &[Gram],
+        on: NaiveDate,
+    ) -> Result<Option<Gram>> {
+        let Some(name) = gram.fact.as_deref().filter(|_| gram.kind == EXECUTOGRAM) else {
+            return Err(refused(format!(
+                "chronolexogram '{}' records no fact; a cell receives a fact of another cell",
+                gram.id
+            )));
+        };
+        if gram.recording_actor == self.recording_actor || !sender.iter().any(|g| g.id == gram.id) {
+            return Err(refused(format!(
+                "the fact '{}' is recorded by '{}' and not found in the chronicle it came \
+                 from; the cell of '{}' receives a fact of another cell",
+                gram.id, gram.recording_actor, self.recording_actor
+            )));
+        }
+        let fact = format!("{}#{name}", gram.basis);
+        let Some(receipt) = shape::receipt_of(service, &fact, gram.recorded_on, &self.authority)?
+        else {
+            return Ok(None);
+        };
+        if let Some(earlier) = self.grams().iter().find(|g| {
+            g.received
+                .as_ref()
+                .is_some_and(|r| r.from == gram.recording_actor && r.id == gram.id)
+        }) {
+            return Err(refused(format!(
+                "the fact '{}' of '{}' is already received, as '{}': a fact is received once",
+                gram.id, gram.recording_actor, earlier.id
+            )));
+        }
+        if on < gram.recorded_on {
+            return Err(refused(format!(
+                "the fact '{}', recorded on {}, cannot be received on {on}",
+                gram.id, gram.recorded_on
+            )));
+        }
+        // What the fact answers, in this chronicle: the record of this cell
+        // that the receipt it refers to in the sender received.
+        let refers_to = gram
+            .refers_to
+            .as_deref()
+            .and_then(|on| sender.iter().find(|g| g.id == on))
+            .and_then(|g| g.received.as_ref())
+            .filter(|r| r.from == self.recording_actor)
+            .map(|r| r.id.clone())
+            .filter(|id| self.grams().iter().any(|g| &g.id == id));
+        let declared = shape::fact_fields(service, &receipt, on, Some(&self.authority))?;
+        let supplied: Map<String, serde_json::Value> = gram
+            .fields
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let fields = whole(&declared, &supplied, &format!("receipt of {fact}"))?;
+        let (basis, receipt_name) = shape::split_fact(&receipt)?;
+        let received = Gram {
+            id: uuid::Uuid::now_v7().to_string(),
+            kind: EXECUTOGRAM.to_string(),
+            basis: basis.to_string(),
+            fact: Some(receipt_name.to_string()),
+            refers_to,
+            received: Some(Received {
+                from: gram.recording_actor.clone(),
+                id: gram.id.clone(),
+                fact: Some(fact),
+            }),
+            after: None,
+            recording_actor: self.recording_actor.clone(),
+            recorded_on: on,
+            moment: None,
+            fields,
+            missing: Vec::new(),
+            outputs: BTreeMap::new(),
+            law_versions: Vec::new(),
+        };
+        Ok(Some(self.chronicle.append(received)?.clone()))
     }
 
     /// Take the decision of article `article` of `law_id` on the application
@@ -2259,11 +2380,13 @@ fn refuse_decision_recorded_in_turn(
 }
 
 /// The decisions taken on the submission `id` in `grams`, in their order:
-/// those that refer to it.
+/// those that refer to it. An executogram that refers to it, such as the
+/// fact that closes an order a hook on the submission gave (RFC-059), is no
+/// decision on it.
 fn decisions_on<'g>(grams: &'g [Gram], id: &str) -> Vec<&'g Gram> {
     grams
         .iter()
-        .filter(|g| g.refers_to.as_deref() == Some(id))
+        .filter(|g| g.kind != EXECUTOGRAM && g.refers_to.as_deref() == Some(id))
         .collect()
 }
 
@@ -2853,7 +2976,9 @@ fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
         return Ok(());
     }
     // The receipt of a copy refers to the decision of the cell it concerns
-    // and holds what it received (RFC-053). Since schema v0.8.15 a fact with
+    // and holds what it received (RFC-053). The receipt of a fact of another
+    // cell holds what it received too, and refers to a record of this cell
+    // only where the fact answers one (RFC-059). Since schema v0.8.15 a fact with
     // effects may refer to the record they revoke; that it has effects needs
     // the law, which `Cell::record_executogram_referring` has and opening
     // does not, so opening checks only that the record is earlier.
@@ -2864,7 +2989,11 @@ fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
             gram.id
         )))
     };
-    if gram.received.is_some() && gram.refers_to.is_none() {
+    if gram
+        .received
+        .as_ref()
+        .is_some_and(|r| r.fact.is_none() && gram.refers_to.is_none())
+    {
         return refused_as(
             "holds what it received but refers to no decision (the receipt of a copy \
              refers to the decision it concerns)",

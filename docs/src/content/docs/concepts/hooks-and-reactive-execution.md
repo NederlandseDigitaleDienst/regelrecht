@@ -57,6 +57,29 @@ A hook on a decision can read the decision it fires on. Give the hook a paramete
 
 A hook can also apply to an application instead of a decision: `applies_to.submission: AANVRAAG` fires on every article whose `produces` says it establishes one ([RFC-045](/rfcs/rfc-045)). Awb 4:2 and 4:13 work this way. When that article also decides on the application, `produces` lists the two, and a hook matches the item whose `type` it names. A staged run then fires the hooks on the application at the stage named after the kind, AANVRAAG, and the hooks on the decision at their own stages ([RFC-045](/rfcs/rfc-045)).
 
+## Orders: what must be done next
+
+An article that fires as a hook can say that something must now happen because of the record it fires on: ask another body for advice, order a card from the printer. It does so with `orders` (schema v0.8.26, [RFC-059](/rfcs/rfc-059)). Each order names a fact of the article's own `requires` and the boolean output that says whether the order stands.
+
+```yaml
+machine_readable:
+  hooks:
+    - hook_point: post_actions
+      applies_to:
+        submission: AANVRAAG
+        established_by: 'besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49'
+  requires:
+    - fact: geneeskundig_onderzoek_aangevraagd
+      parameters: [bsn_aanvrager, aanvraag_datum]
+  orders:
+    - fact: geneeskundig_onderzoek_aangevraagd
+      when: $geneeskundig_onderzoek_aanvragen
+```
+
+The article records nothing. Whoever carries the order out, a person or a system the cell couples, records the fact after it succeeded, referring to the record the hook fired on. An order is open while no such fact exists, so it is carried out once per record, and a decision on an objection, being a BESCHIKKING as well, gets an order of its own. Which executor carries out which order is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
+
+A hook on an application gets the day of the application through the date its procedure stage requires: a parameter named `aanvraag_datum` under the Awb stage AANVRAAG is filled by the cell and is not a field the applicant supplies.
+
 ## When two hooks give one output
 
 Several hooks can fire on one decision and set the same output. The engine fires them highest priority first: lex superior (a WET before an AMVB), then lex posterior (the latest `valid_from`; a rulework without one comes last in its layer). The first value an output gets is the winner's, and its provenance and trace name that rulework, also when the index lists a lower hook first. A lower hook still runs, so its other outputs and its errors stay visible, but it cannot replace the winner's value, and a void it declares does not mark that value as voided. A void takes no part in the ranking: when a higher hook voids an output and a lower one gives it a value, the value stands.

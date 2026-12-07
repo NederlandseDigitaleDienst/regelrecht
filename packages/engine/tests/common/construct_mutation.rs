@@ -138,6 +138,11 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
         "not executed: read by law-model only",
     ),
     (
+        "machineReadableSection.orders",
+        "not executed by the engine: the cell derives open orders from it, \
+         tested in packages/cel/tests/hook_orders.rs",
+    ),
+    (
         "baseField.temporal",
         "not executed: declared, not read by the engine",
     ),

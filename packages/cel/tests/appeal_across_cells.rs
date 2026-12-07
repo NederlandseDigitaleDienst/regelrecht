@@ -344,7 +344,8 @@ fn the_court_records_the_appeal_with_the_copy_it_received() {
         appeal.received,
         Some(Received {
             from: SCHOOL.into(),
-            id: decided[0].id.clone()
+            id: decided[0].id.clone(),
+            fact: None,
         })
     );
     // The court keeps the decision value as it received it, not an id: it
@@ -454,7 +455,8 @@ fn the_copy_of_the_judgment_names_the_decision_it_concerns() {
         copy.about,
         Some(Received {
             from: SCHOOL.into(),
-            id: case.on_objection.id.clone()
+            id: case.on_objection.id,
+            fact: None,
         })
     );
 }
@@ -489,7 +491,8 @@ fn the_deciding_cell_records_the_receipt_of_the_judgment() {
         receipt.received,
         Some(Received {
             from: COURT.into(),
-            id: case.judgment.id.clone()
+            id: case.judgment.id.clone(),
+            fact: None,
         })
     );
     assert_eq!(receipt.fields["bestreden_besluit_vernietigd"], json!(true));
