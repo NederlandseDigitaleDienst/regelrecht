@@ -10,11 +10,12 @@ use regelrecht_pipeline::document_convert::{
 };
 use regelrecht_pipeline::job_queue::{self, CreateJobRequest};
 use regelrecht_pipeline::models::JobType;
+use regelrecht_pipeline::run_activity::{RunActivity, RunStep};
 use regelrecht_pipeline::tasks::{self, BlobKind, NewTask, TaskStatus, TaskType};
 use regelrecht_pipeline::test_utils::TestDb;
 use regelrecht_pipeline::worker::{
     fail_enrich_task_job, fail_enrich_task_job_with_retry, finish_document_convert_task_job,
-    finish_enrich_task_job,
+    finish_enrich_task_job, refuse_enrich_job,
 };
 
 /// Maak een account + traject om FK's te vullen. tasks.assignee_account_id
@@ -1128,6 +1129,74 @@ async fn test_finish_document_convert_task_job_creates_task_and_result_blob() {
 }
 
 #[tokio::test]
+async fn test_finish_document_convert_task_job_discards_a_stopped_conversion() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id) = seed_account_and_traject(&db).await;
+    let payload = DocumentConvertPayload {
+        upload_id: uuid::Uuid::new_v4(),
+        traject_id,
+        traject_ref: "testtraject-abcd1234".to_string(),
+        target_path: "report.md".to_string(),
+        provider: None,
+        requested_by: Some(account_id),
+        deliver: Some("task".to_string()),
+        allow_llm: false,
+    };
+    job_queue::create_job(
+        &db.pool,
+        CreateJobRequest::new(
+            JobType::DocumentConvert,
+            "doc:testtraject-abcd1234/report.md",
+        )
+        .with_traject_ref("testtraject-abcd1234")
+        .with_payload(serde_json::to_value(&payload).unwrap())
+        .with_max_attempts(1),
+    )
+    .await
+    .unwrap();
+    let job = job_queue::claim_job(&db.pool, Some(JobType::DocumentConvert))
+        .await
+        .unwrap()
+        .unwrap();
+    // A member stopped it while the conversion was finishing.
+    sqlx::query("UPDATE jobs SET cancel_requested_at = now() WHERE id = $1")
+        .bind(job.id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+    finish_document_convert_task_job(
+        &db.pool,
+        &job,
+        &payload,
+        &ConvertedDocument {
+            markdown: "# Report\n".to_string(),
+            route: ConversionRoute::Pandoc,
+        },
+    )
+    .await
+    .unwrap();
+
+    let done = job_queue::get_job(&db.pool, job.id).await.unwrap();
+    assert_eq!(
+        done.status,
+        regelrecht_pipeline::models::JobStatus::Cancelled
+    );
+    assert!(
+        tasks::load_blobs(&db.pool, job.id, BlobKind::Result)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        tasks::list_open_tasks_for_account(&db.pool, account_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn test_open_document_task_target_paths_reserves_names_until_resolved() {
     let db = TestDb::new().await;
     let (account_id, traject_id) = seed_account_and_traject(&db).await;
@@ -1220,6 +1289,54 @@ async fn test_open_document_task_target_paths_reserves_names_until_resolved() {
     );
 }
 
+/// The work directory of a task run is its input, written out. Without input
+/// there is nothing a retry would find, so the job fails for good.
+#[tokio::test]
+async fn test_a_task_run_gets_a_work_directory_of_its_input_and_fails_for_good_without_one() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id) = seed_account_and_traject(&db).await;
+    job_queue::create_job(
+        &db.pool,
+        CreateJobRequest::new(JobType::Enrich, "test_wet").with_payload(json!({
+            "law_id": "test_wet",
+            "yaml_path": "laws/test_wet/law.yaml",
+            "requested_by": account_id,
+            "deliver": "task",
+            "traject_id": traject_id,
+        })),
+    )
+    .await
+    .unwrap();
+    let job = job_queue::claim_job(&db.pool, Some(JobType::Enrich))
+        .await
+        .unwrap()
+        .unwrap();
+    let path = "laws/test_wet/law.yaml";
+    tasks::insert_blob(&db.pool, job.id, BlobKind::Input, path, "x")
+        .await
+        .unwrap();
+
+    let workdir = regelrecht_pipeline::worker::prepare_task_workdir(&db.pool, &job)
+        .await
+        .unwrap()
+        .expect("a job with input gets a work directory");
+    assert_eq!(
+        std::fs::read_to_string(workdir.path().join(path)).unwrap(),
+        "x"
+    );
+
+    tasks::delete_blobs_for_job(&db.pool, job.id).await.unwrap();
+    let none = regelrecht_pipeline::worker::prepare_task_workdir(&db.pool, &job)
+        .await
+        .unwrap();
+    assert!(none.is_none());
+    let failed = job_queue::get_job(&db.pool, job.id).await.unwrap();
+    assert_eq!(
+        failed.status,
+        regelrecht_pipeline::models::JobStatus::Failed
+    );
+}
+
 #[tokio::test]
 async fn test_fail_enrich_task_job_creates_failed_task_and_cleans_input() {
     let db = TestDb::new().await;
@@ -1231,7 +1348,9 @@ async fn test_fail_enrich_task_job_creates_failed_task_and_cleans_input() {
             "yaml_path": "laws/test_wet/law.yaml",
             "requested_by": account_id,
             "deliver": "task",
-            "traject_id": traject_id
+            "traject_id": traject_id,
+            "provider": "opencode",
+            "request": { "version": 1, "scope": { "kind": "articles", "articles": ["3", "4a"] } }
         })),
     )
     .await
@@ -1270,6 +1389,148 @@ async fn test_fail_enrich_task_job_creates_failed_task_and_cleans_input() {
         .unwrap();
     assert_eq!(open.len(), 1);
     assert_eq!(open[0].task_type, "job_failed");
+    // What "try again" needs to ask for the same thing.
+    let payload = open[0].payload.as_ref().unwrap();
+    assert_eq!(payload["provider"], "opencode");
+    assert_eq!(payload["articles"], json!(["3", "4a"]));
+}
+
+/// A claimed enrich job whose payload asks for a request version no worker
+/// reads, with `fields` beside it.
+async fn claim_job_with_an_unreadable_request(
+    db: &TestDb,
+    fields: serde_json::Value,
+) -> regelrecht_pipeline::models::Job {
+    let mut payload = json!({
+        "law_id": "test_wet",
+        "yaml_path": "laws/test_wet/law.yaml",
+        "request": { "version": 99, "scope": { "kind": "chapter", "chapter": "2" } }
+    });
+    for (key, value) in fields.as_object().unwrap() {
+        payload[key] = value.clone();
+    }
+    job_queue::create_job(
+        &db.pool,
+        CreateJobRequest::new(JobType::Enrich, "test_wet").with_payload(payload),
+    )
+    .await
+    .unwrap();
+    job_queue::claim_job(&db.pool, Some(JobType::Enrich))
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+/// A request from the editor that this worker cannot read fails for good and
+/// its requester is told: the same worker would refuse it again.
+#[tokio::test]
+async fn test_a_refused_task_job_fails_for_good_and_tells_its_requester() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id) = seed_account_and_traject(&db).await;
+    let job = claim_job_with_an_unreadable_request(
+        &db,
+        json!({ "deliver": "task", "requested_by": account_id, "traject_id": traject_id }),
+    )
+    .await;
+
+    refuse_enrich_job(
+        &db.pool,
+        &job,
+        job.payload.as_ref().unwrap(),
+        "a newer worker has to run it",
+    )
+    .await;
+
+    let failed = job_queue::get_job(&db.pool, job.id).await.unwrap();
+    assert_eq!(
+        failed.status,
+        regelrecht_pipeline::models::JobStatus::Failed
+    );
+    let open = tasks::list_open_tasks_for_account(&db.pool, account_id)
+        .await
+        .unwrap();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0].task_type, "job_failed");
+}
+
+/// Only a job of the task flow gets a task. A payload that names an account
+/// and a traject without asking for delivery as a task fails the ordinary
+/// way, with its attempts left.
+#[tokio::test]
+async fn test_a_refused_job_outside_the_task_flow_fails_the_ordinary_way() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id) = seed_account_and_traject(&db).await;
+    let job = claim_job_with_an_unreadable_request(
+        &db,
+        json!({ "requested_by": account_id, "traject_id": traject_id }),
+    )
+    .await;
+
+    refuse_enrich_job(
+        &db.pool,
+        &job,
+        job.payload.as_ref().unwrap(),
+        "a newer worker has to run it",
+    )
+    .await;
+
+    let failed = job_queue::get_job(&db.pool, job.id).await.unwrap();
+    assert_eq!(
+        failed.status,
+        regelrecht_pipeline::models::JobStatus::Pending,
+        "an ordinary failure is retried"
+    );
+    assert_eq!(
+        failed.result,
+        Some(json!({ "error": "a newer worker has to run it" }))
+    );
+    assert!(
+        tasks::list_open_tasks_for_account(&db.pool, account_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// The lookup behind "one enrichment of a law at a time in a traject". It
+/// does not ask which provider runs the job, which is the point: the unique
+/// index alone lets a second provider through.
+#[tokio::test]
+async fn test_traject_enrich_active_sees_a_job_for_that_law_in_that_traject_only() {
+    let db = TestDb::new().await;
+    let mut conn = db.pool.acquire().await.unwrap();
+    assert!(
+        !job_queue::traject_enrich_active(&mut conn, "test_wet", "testtraject-abcd1234")
+            .await
+            .unwrap()
+    );
+    let req = CreateJobRequest::new(JobType::Enrich, "test_wet")
+        .with_traject_ref("testtraject-abcd1234")
+        .with_payload(json!({
+            "law_id": "test_wet", "yaml_path": "x.yaml", "provider": "claude",
+            "deliver": "task"
+        }));
+    job_queue::create_enrich_job_if_not_exists(&db.pool, req)
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert!(
+        job_queue::traject_enrich_active(&mut conn, "test_wet", "testtraject-abcd1234")
+            .await
+            .unwrap()
+    );
+    // Another traject and another law are not in the way.
+    assert!(
+        !job_queue::traject_enrich_active(&mut conn, "test_wet", "andertraject-00000000")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !job_queue::traject_enrich_active(&mut conn, "andere_wet", "testtraject-abcd1234")
+            .await
+            .unwrap()
+    );
 }
 
 #[tokio::test]
@@ -1475,6 +1736,25 @@ async fn test_list_running_task_jobs_for_account() {
         .unwrap()
         .unwrap();
     assert_eq!(claimed.id, own_job.id);
+
+    // While it runs, the list says what it does and on which attempt.
+    let progress = json!({
+        "worker": { "last_call": "marking", "articles": 9, "articles_with_machine_readable": 9 },
+    });
+    job_queue::update_progress(&db.pool, own_job.id, progress)
+        .await
+        .unwrap();
+    let running = tasks::list_running_task_jobs_for_account(&db.pool, account_id)
+        .await
+        .unwrap();
+    let enrich = running.iter().find(|j| j.job_id == own_job.id).unwrap();
+    assert_eq!((enrich.attempts, enrich.max_attempts), (1, 3));
+    assert_eq!(enrich.activity.step, Some(RunStep::Markings));
+    assert_eq!(enrich.activity.articles_total, Some(9));
+    // The conversion still waits, so there is nothing to say about it.
+    let waiting = running.iter().find(|j| j.job_id == own_doc_job.id).unwrap();
+    assert_eq!(waiting.activity, RunActivity::default());
+
     job_queue::complete_job(&db.pool, own_job.id, None)
         .await
         .unwrap();
@@ -1707,6 +1987,8 @@ async fn test_notify_reaped_new_law_enrich_gets_law_create_title() {
                 "traject_id": traject_id,
                 "traject_ref": "testtraject-abcd1234",
                 "new_law": true,
+                "provider": "opencode",
+                "request": { "version": 1, "scope": { "kind": "articles", "articles": ["2"] } },
             })),
     )
     .await
@@ -1732,4 +2014,189 @@ async fn test_notify_reaped_new_law_enrich_gets_law_create_title() {
         open[0].title,
         "Regelwerk aanmaken mislukt: werkinstructie_toetsing"
     );
+    // A job the reaper ended is asked again as it was asked, too.
+    let payload = open[0].payload.as_ref().unwrap();
+    assert_eq!(payload["provider"], "opencode");
+    assert_eq!(payload["articles"], json!(["2"]));
+}
+
+/// A claimed task-flow job for `test_wet` in a traject, with `source` as its
+/// input, optionally for a list of articles.
+async fn claimed_enrich_job(
+    db: &TestDb,
+    source: &str,
+    articles: Option<&[&str]>,
+) -> (uuid::Uuid, uuid::Uuid, regelrecht_pipeline::models::Job) {
+    let (account_id, traject_id) = seed_account_and_traject(db).await;
+    let mut payload = json!({
+        "law_id": "test_wet",
+        "yaml_path": "laws/test_wet/law.yaml",
+        "provider": "claude",
+        "requested_by": account_id,
+        "deliver": "task",
+        "traject_id": traject_id,
+        "traject_ref": "testtraject-abcd1234",
+        "source_etag": "\"etag-1\""
+    });
+    if let Some(articles) = articles {
+        payload["request"] = json!({
+            "version": 1,
+            "scope": { "kind": "articles", "articles": articles }
+        });
+    }
+    job_queue::create_job(
+        &db.pool,
+        CreateJobRequest::new(JobType::Enrich, "test_wet")
+            .with_traject_ref("testtraject-abcd1234")
+            .with_payload(payload),
+    )
+    .await
+    .unwrap();
+    let job = job_queue::claim_job(&db.pool, Some(JobType::Enrich))
+        .await
+        .unwrap()
+        .unwrap();
+    tasks::insert_blob(
+        &db.pool,
+        job.id,
+        BlobKind::Input,
+        "laws/test_wet/law.yaml",
+        source,
+    )
+    .await
+    .unwrap();
+    (account_id, traject_id, job)
+}
+
+/// `proposal` on disk as the law the run delivers.
+async fn delivered_law(proposal: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let law_abs = dir.path().join("laws/test_wet/law.yaml");
+    tokio::fs::create_dir_all(law_abs.parent().unwrap())
+        .await
+        .unwrap();
+    tokio::fs::write(&law_abs, proposal).await.unwrap();
+    (dir, law_abs)
+}
+
+const TWO_ARTICLES: &str =
+    "articles:\n  - number: '1'\n    text: een\n  - number: '2'\n    text: twee\n";
+const KEPT_MODEL: &str = "execution:\n  output:\n  - name: premie\n    type: amount\n";
+
+/// The result of a run that changed entry 2 outside its scope.
+fn result_with_entry_two_put_back() -> serde_json::Value {
+    json!({
+        "scope_reverted": [
+            { "entry": "2", "change": "changed", "after": "translate", "proposed": "{}\n" },
+            { "entry": "2", "change": "changed", "after": "binding", "proposed": KEPT_MODEL },
+            // Neither is the reviewer's business: an entry of the run's own
+            // that another agent of a split window wrote, and an entry the
+            // run made up.
+            { "entry": "1", "change": "changed", "after": "translate" },
+            { "entry": "2.1", "change": "added", "after": "translate" },
+        ]
+    })
+}
+
+#[tokio::test]
+async fn what_a_run_wrote_out_of_scope_is_kept_and_named_on_its_review_task() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id, job) = claimed_enrich_job(&db, TWO_ARTICLES, Some(&["1"])).await;
+    let proposal = TWO_ARTICLES.replace("text: een\n", "text: een\n    machine_readable: {}\n");
+    let (dir, law_abs) = delivered_law(&proposal).await;
+
+    finish_enrich_task_job(
+        &db.pool,
+        &job,
+        dir.path(),
+        std::slice::from_ref(&law_abs),
+        true,
+        Some(result_with_entry_two_put_back()),
+    )
+    .await
+    .unwrap();
+
+    let open = tasks::list_open_tasks_for_account(&db.pool, account_id)
+        .await
+        .unwrap();
+    assert_eq!(open.len(), 1);
+    let payload = open[0].payload.as_ref().unwrap();
+    assert_eq!(payload["article"], "1");
+    assert_eq!(payload["put_back"], json!(["2"]));
+    assert_eq!(payload["put_back_kept"], json!(["2"]));
+
+    // The last model the run wrote for the entry, against the entry's text.
+    let kept = regelrecht_pipeline::kept_proposals::load(&db.pool, traject_id, "test_wet")
+        .await
+        .unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].article, "2");
+    assert_eq!(kept[0].proposed, KEPT_MODEL);
+    assert_eq!(kept[0].requested, ["1"]);
+    let current =
+        regelrecht_pipeline::enrich_v2::kept::KeptProposals::current(kept.clone(), TWO_ARTICLES);
+    assert_eq!(current.proposals, kept);
+}
+
+#[tokio::test]
+async fn a_kept_proposal_goes_to_the_next_window_and_ends_when_its_entry_is_delivered() {
+    let db = TestDb::new().await;
+    let (_, traject_id, job) = claimed_enrich_job(&db, TWO_ARTICLES, None).await;
+    let first = TWO_ARTICLES.replace("text: een\n", "text: een\n    machine_readable: {}\n");
+    let (dir, law_abs) = delivered_law(&first).await;
+    let meta_abs = law_abs.with_file_name(".enrichment.yaml");
+    tokio::fs::write(
+        &meta_abs,
+        "enrich_cursor: 1\nenrich_cursor_path: laws/test_wet/law.yaml\n",
+    )
+    .await
+    .unwrap();
+
+    // The first window wrote entry 2 as well, which is still ahead.
+    let next = finish_enrich_task_job(
+        &db.pool,
+        &job,
+        dir.path(),
+        &[law_abs.clone(), meta_abs.clone()],
+        false,
+        Some(result_with_entry_two_put_back()),
+    )
+    .await
+    .unwrap()
+    .expect("a law that is not finished gets a next window");
+
+    let inputs = tasks::load_blobs(&db.pool, next.id, BlobKind::Input)
+        .await
+        .unwrap();
+    let kept_file = inputs
+        .iter()
+        .find(|blob| blob.path == "laws/test_wet/.enrichment-kept.json")
+        .expect("the next window gets what was kept");
+    let kept =
+        regelrecht_pipeline::enrich_v2::kept::KeptProposals::parse(&kept_file.content).unwrap();
+    assert_eq!(kept.proposals.len(), 1);
+    assert_eq!(kept.proposals[0].article, "2");
+
+    // The second window delivers entry 2: the draft has had its use.
+    let next = job_queue::claim_job(&db.pool, Some(JobType::Enrich))
+        .await
+        .unwrap()
+        .unwrap();
+    let second = first.replace("text: twee\n", "text: twee\n    machine_readable: {}\n");
+    tokio::fs::write(&law_abs, &second).await.unwrap();
+    finish_enrich_task_job(
+        &db.pool,
+        &next,
+        dir.path(),
+        &[law_abs, meta_abs],
+        true,
+        None,
+    )
+    .await
+    .unwrap();
+
+    let kept = regelrecht_pipeline::kept_proposals::load(&db.pool, traject_id, "test_wet")
+        .await
+        .unwrap();
+    assert!(kept.is_empty(), "{kept:?}");
 }

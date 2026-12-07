@@ -57,6 +57,14 @@ describe('apiFetch', () => {
     expect(err.message).toBe('geen schrijfrechten');
   });
 
+  it('carries the code of the X-Error-Code header, when there is one', async () => {
+    const coded = mockResponse({ status: 503, body: 'laden' });
+    coded.headers.set('X-Error-Code', 'corpus_loading');
+    globalThis.fetch = vi.fn().mockResolvedValueOnce(coded).mockResolvedValueOnce(mockResponse({ status: 503 }));
+    expect((await apiFetch('/api/thing').catch((e) => e)).code).toBe('corpus_loading');
+    expect((await apiFetch('/api/thing').catch((e) => e)).code).toBeUndefined();
+  });
+
   it('falls back to "HTTP <status>" when the body is empty', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(mockResponse({ status: 500 }));
     const err = await apiFetch('/api/thing').catch((e) => e);

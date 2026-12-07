@@ -5,17 +5,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use chrono::NaiveDate;
-use regelrecht_poc_chronolexografie::kern::Corpus;
+use regelrecht_poc_chronolexografie::bundel::van_schijf;
 use regelrecht_poc_chronolexografie::spel::{Fout, Spel};
 use serde_json::{Map, Value, json};
-use std::path::Path;
 
 mod common;
-use common::{Awb, indiening_van};
+use common::{Awb, indiening_van, repo};
 
 fn spel() -> Spel {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    Spel::new(Corpus::alle(&dir.join("corpus"), &dir.join("corpus/casussen")).unwrap())
+    Spel::new(van_schijf(&repo()).unwrap())
 }
 
 /// A game with the case `id` chosen.
@@ -63,7 +61,7 @@ fn advies(spel: &mut Spel, bsn: &str, onderzocht: &str, loopbeperking: bool) {
 
 /// The BSN of the example application of `casus`.
 fn voorbeeld_bsn(casus: &Value) -> &str {
-    casus["voorbeeld"]["aanvraag"]["bsn_aanvrager"]
+    common::voorbeeld(casus, "aanvraag")["bsn_aanvrager"]
         .as_str()
         .unwrap()
 }
@@ -76,71 +74,6 @@ fn the_forms_come_from_the_chosen_case() {
         vormen["indieningen"]["leerplichtwet_1969#13a"]["basis"],
         json!("leerplichtwet_1969#13a")
     );
-}
-
-/// The UI spec of the case puts a view beside each decision: what is paid
-/// on the advance, with the output's unit and the parameter that takes the
-/// decision, from the law.
-#[test]
-fn the_ui_spec_puts_what_the_cell_knows_beside_a_decision() {
-    let mut spel = spel_met("zorgtoeslag");
-    let vormen = spel.vormen(dag("2025-01-20")).unwrap();
-    let weergave = &vormen["per_besluit"][0];
-    assert_eq!(weergave["naam"], json!("betaling van het voorschot"));
-    let antwoord = &weergave["antwoorden"][0];
-    assert_eq!(antwoord["type"], json!("amount"));
-    assert_eq!(antwoord["eenheid"], json!("eurocent"));
-    assert_eq!(antwoord["besluit"], json!("voorschotbesluit"));
-    assert_eq!(antwoord["parameters"], json!(["voorschotbesluit"]));
-    assert!(antwoord.get("fout").is_none(), "{antwoord}");
-    // A case without a UI spec has no view.
-    let mut spel = spel_met("vakantieverlof");
-    assert_eq!(
-        spel.vormen(dag("2026-10-14")).unwrap()["per_besluit"],
-        json!([])
-    );
-}
-
-/// What the law does not hold shows as `fout` on the answer or field, and a
-/// field the view asks takes the parameter of an answer's article.
-#[test]
-fn a_view_says_what_the_law_does_not_hold_and_asks_a_parameter() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut cases = Corpus::alle(&dir.join("corpus"), &dir.join("corpus/casussen")).unwrap();
-    let zorgtoeslag = cases
-        .iter_mut()
-        .find(|c| c.casus.id == "zorgtoeslag")
-        .unwrap();
-    let bron = "fictief_beleid_uitbetaling_voorschot_dienst_toeslagen#2";
-    let spec = regelrecht_poc_chronolexografie::ui_spec::lees(&format!(
-        "elements: [{{id: UI1, fields: [
-            {{name: a, answer: {{from: '{bron}#betaald_op_voorschot', decision: besluit}}}},
-            {{name: b, answer: {{from: '{bron}#niets', decision: voorschotbesluit}}}},
-            {{name: c, answer: {{from: 'onbekend#1#x', decision: d}}}},
-            {{name: voorschotbesluit, visibility: asked}},
-            {{name: rente, visibility: asked}}]}}]"
-    ))
-    .unwrap();
-    zorgtoeslag.weergaven = spec.weergaven;
-    let mut spel = Spel::new(cases);
-    spel.kiezen("zorgtoeslag").unwrap();
-    let vormen = spel.vormen(dag("2025-01-20")).unwrap();
-    let w = &vormen["per_besluit"][0];
-    let fout = |i: usize| w["antwoorden"][i]["fout"].as_str().unwrap().to_string();
-    assert!(
-        fout(0).contains("takes no parameter 'besluit'"),
-        "{}",
-        fout(0)
-    );
-    assert!(fout(1).contains("has no output 'niets'"), "{}", fout(1));
-    assert!(
-        fout(2).contains("'onbekend' is not in force"),
-        "{}",
-        fout(2)
-    );
-    assert_eq!(w["velden"][0]["type"], json!("string"));
-    assert_eq!(w["velden"][0]["basis"], json!(bron));
-    assert!(w["velden"][1]["fout"].as_str().unwrap().contains("'rente'"));
 }
 
 #[test]
@@ -194,8 +127,7 @@ fn without_a_chosen_case_a_step_is_refused_and_choosing_one_starts_its_cell() {
         [
             "bedrijfsparkeervergunning",
             "gehandicaptenparkeerkaart",
-            "vakantieverlof",
-            "zorgtoeslag"
+            "vakantieverlof"
         ]
     );
 
@@ -235,7 +167,10 @@ fn two_games_are_apart_and_a_reset_touches_only_its_own() {
         .unwrap();
     let casus = kaart.casus().unwrap();
     kaart
-        .aanvragen(&map(&casus["voorbeeld"]["aanvraag"]), dag("2026-10-20"))
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-20"),
+        )
         .unwrap();
     tweede_verlof
         .aanvragen(
@@ -259,7 +194,10 @@ fn a_saved_game_plays_on_where_it_was() {
     let casus = spel.casus().unwrap();
     advies(&mut spel, voorbeeld_bsn(&casus), "2026-10-16", true);
     let aanvraag = spel
-        .aanvragen(&map(&casus["voorbeeld"]["aanvraag"]), dag("2026-10-20"))
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-20"),
+        )
         .unwrap();
     let bewaard = spel.bewaren().unwrap();
     assert_eq!(bewaard["casus"], json!("gehandicaptenparkeerkaart"));
@@ -273,7 +211,7 @@ fn a_saved_game_plays_on_where_it_was() {
     let besluit = terug
         .besluiten(
             aanvraag["id"].as_str().unwrap(),
-            &map(&casus["voorbeeld"]["bevindingen"]),
+            &map(common::voorbeeld(&casus, "bevindingen")),
             dag("2026-10-20"),
         )
         .unwrap();
@@ -309,9 +247,11 @@ fn the_appeal_from_the_objection_to_the_decision_taken_again() {
     );
     assert_eq!(beroep["cel"], json!("rechtbank_wilgendaal"));
     assert_eq!(beroep["cel_naam"], json!("Rechtbank Wilgendaal"));
-    let voorbeeld = &casus["voorbeeld"];
     let aanvraag = spel
-        .aanvragen(&map(&voorbeeld["aanvraag"]), dag("2026-10-14"))
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-14"),
+        )
         .unwrap();
     let besluit = spel
         .besluiten(
@@ -320,7 +260,7 @@ fn the_appeal_from_the_objection_to_the_decision_taken_again() {
             dag("2026-10-14"),
         )
         .unwrap();
-    let mut bezwaar = voorbeeld["bezwaar"].clone();
+    let mut bezwaar = common::voorbeeld(&casus, "bezwaar").clone();
     bezwaar["dagtekening_bezwaar_of_beroepschrift"] = json!("2026-11-01");
     let bezwaar = spel
         .bezwaren(
@@ -336,7 +276,7 @@ fn the_appeal_from_the_objection_to_the_decision_taken_again() {
             dag("2026-11-15"),
         )
         .unwrap();
-    let mut beroep = voorbeeld["beroep"].clone();
+    let mut beroep = common::voorbeeld(&casus, "beroep").clone();
     beroep["dagtekening_bezwaar_of_beroepschrift"] = json!("2026-12-01");
     let beroep = spel
         .beroep_instellen(
@@ -346,7 +286,7 @@ fn the_appeal_from_the_objection_to_the_decision_taken_again() {
         )
         .unwrap();
     let beroep = beroep["id"].as_str().unwrap();
-    let bevindingen = map(&voorbeeld["uitspraak"]);
+    let bevindingen = map(common::voorbeeld(&casus, "uitspraak"));
     // The preview of a judgment is that judgment, and records nothing.
     let voorlopig = spel
         .voorvertoning_uitspraak(beroep, &bevindingen, dag("2027-01-11"))
@@ -429,8 +369,8 @@ fn parkeerkaart_a_second_card_next_to_a_valid_one() {
         indiening_van(&casus, "BEROEP")["cel"],
         json!("rechtbank_wilgendaal")
     );
-    let aanvraag = map(&casus["voorbeeld"]["aanvraag"]);
-    let bevindingen = map(&casus["voorbeeld"]["bevindingen"]);
+    let aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
+    let bevindingen = map(common::voorbeeld(&casus, "bevindingen"));
     let uitkomst = casus["uitkomst"].as_str().unwrap().to_string();
 
     advies(&mut spel, voorbeeld_bsn(&casus), "2026-10-16", true);
@@ -476,11 +416,11 @@ fn the_preview_answers_a_refusal_as_a_state_and_records_nothing() {
     let datum = dag("2026-10-20");
     advies(&mut spel, voorbeeld_bsn(&casus), "2026-10-16", true);
     let aanvraag = spel
-        .aanvragen(&map(&casus["voorbeeld"]["aanvraag"]), datum)
+        .aanvragen(&map(common::voorbeeld(&casus, "aanvraag")), datum)
         .unwrap();
     let op = aanvraag["id"].as_str().unwrap();
     let voorlopig = spel
-        .voorvertoning_besluit(op, &map(&casus["voorbeeld"]["bevindingen"]), datum)
+        .voorvertoning_besluit(op, &map(common::voorbeeld(&casus, "bevindingen")), datum)
         .unwrap();
     let uitkomst = casus["uitkomst"].as_str().unwrap();
     assert_eq!(
@@ -513,24 +453,32 @@ fn the_preview_answers_a_refusal_as_a_state_and_records_nothing() {
 #[test]
 fn the_ggd_records_an_examination_and_the_card_follows() {
     // Scenario "zonder onderzoek", continued: before the GGD records its
-    // advice the preview is a refusal; with it the college issues the card
-    // (RFC-048).
+    // advice the preview grants nothing; with it the college issues the
+    // card (RFC-048).
     let mut spel = spel_met("gehandicaptenparkeerkaart");
     let casus = spel.casus().unwrap();
-    let mut aanvraag = map(&casus["voorbeeld"]["aanvraag"]);
+    let mut aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
     aanvraag.insert("bsn_aanvrager".into(), json!("999990032"));
-    let bevindingen = map(&casus["voorbeeld"]["bevindingen"]);
+    let bevindingen = map(common::voorbeeld(&casus, "bevindingen"));
     let ingediend = spel.aanvragen(&aanvraag, dag("2026-10-13")).unwrap();
     let op = ingediend["id"].as_str().unwrap().to_string();
-    let uitkomst = casus["uitkomst"].as_str().unwrap().to_string();
     let voorlopig = spel
         .voorvertoning_besluit(&op, &Map::new(), dag("2026-10-20"))
         .unwrap();
-    assert_eq!(
-        voorlopig["voorlopig"]["besluit"]["outputs"][&uitkomst],
-        json!(false)
-    );
-    assert_eq!(voorlopig["stil"], json!([]));
+    // The corpus BABW asks the criteria before whether the card may be
+    // given (art. 49, with art. 2 of the Regeling last), and without an
+    // advice the policy leaves them to the college (art. 6 lid 2). So the
+    // preview asks the college a criterion and has no outcome yet.
+    assert!(voorlopig.get("voorlopig").is_none(), "{voorlopig}");
+    let stil = voorlopig["stil"].as_array().unwrap();
+    assert!(!stil.is_empty());
+    for veld in stil {
+        assert_eq!(
+            veld["basis"],
+            json!("beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#6"),
+            "{veld}"
+        );
+    }
 
     let vormen = spel.vormen(dag("2026-10-16")).unwrap();
     let ggd = &vormen["andere_cellen"][0];
@@ -579,11 +527,10 @@ fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
     const BSN: &str = "999990068";
     let mut spel = spel_met("gehandicaptenparkeerkaart");
     let casus = spel.casus().unwrap();
-    let voorbeeld = &casus["voorbeeld"];
     let uitkomst = casus["uitkomst"].as_str().unwrap().to_string();
-    let mut aanvraag = map(&voorbeeld["aanvraag"]);
+    let mut aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
     aanvraag.insert("bsn_aanvrager".into(), json!(BSN));
-    let bevindingen = map(&voorbeeld["bevindingen"]);
+    let bevindingen = map(common::voorbeeld(&casus, "bevindingen"));
 
     let eerste = spel.aanvragen(&aanvraag, dag("2026-10-13")).unwrap();
     let geweigerd = spel
@@ -595,7 +542,7 @@ fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
         .unwrap();
     assert_eq!(geweigerd["besluit"]["outputs"][&uitkomst], json!(false));
 
-    let mut bezwaar = voorbeeld["bezwaar"].clone();
+    let mut bezwaar = common::voorbeeld(&casus, "bezwaar").clone();
     bezwaar["dagtekening_bezwaar_of_beroepschrift"] = json!("2026-11-01");
     let bezwaar = spel
         .bezwaren(
@@ -665,9 +612,9 @@ fn parkeerkaart_the_ggd_examines_after_the_application_and_the_card_follows() {
     const BSN: &str = "999990032";
     let mut spel = spel_met("gehandicaptenparkeerkaart");
     let casus = spel.casus().unwrap();
-    let mut aanvraag = map(&casus["voorbeeld"]["aanvraag"]);
+    let mut aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
     aanvraag.insert("bsn_aanvrager".into(), json!(BSN));
-    let bevindingen = map(&casus["voorbeeld"]["bevindingen"]);
+    let bevindingen = map(common::voorbeeld(&casus, "bevindingen"));
     let uitkomst = casus["uitkomst"].as_str().unwrap().to_string();
 
     let ingediend = spel.aanvragen(&aanvraag, dag("2026-10-13")).unwrap();
@@ -724,7 +671,7 @@ fn bedrijf_vraagt_met(
     bevindingen: &Map<String, Value>,
 ) -> Value {
     let casus = spel.casus().unwrap();
-    let mut aanvraag = map(&casus["voorbeeld"]["aanvraag"]);
+    let mut aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
     aanvraag.insert("kvk_nummer".into(), json!(kvk));
     aanvraag.insert("kenteken".into(), json!(kenteken));
     aanvraag.insert("dagtekening".into(), json!(datum));
@@ -833,7 +780,7 @@ fn bedrijfsparkeervergunning_the_maximum_in_the_ring_and_a_permit_on_objection()
         &json!(1)
     );
 
-    let mut bezwaar = casus["voorbeeld"]["bezwaar"].clone();
+    let mut bezwaar = common::voorbeeld(&casus, "bezwaar").clone();
     bezwaar["dagtekening_bezwaar_of_beroepschrift"] = json!("2026-11-01");
     let bezwaar = spel
         .bezwaren(
@@ -1013,7 +960,7 @@ fn thuiszorg_tot_bezwaar(spel: &mut Spel) -> (Value, Value) {
 
     // The third application reaches the maximum. Only now the preview
     // shows that the decision asks the college's judgement.
-    let mut aanvraag = map(&casus["voorbeeld"]["aanvraag"]);
+    let mut aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
     aanvraag.insert("kvk_nummer".into(), json!(THUISZORG));
     aanvraag.insert("kenteken".into(), json!("ZZ-003-Z"));
     aanvraag.insert("dagtekening".into(), json!("2026-10-23"));
@@ -1044,7 +991,7 @@ fn thuiszorg_tot_bezwaar(spel: &mut Spel) -> (Value, Value) {
     // The decision records the college's judgement as a given.
     assert_eq!(geweigerd["besluit"]["fields"][HARDHEID], json!(false));
 
-    let mut bezwaar = casus["voorbeeld"]["bezwaar"].clone();
+    let mut bezwaar = common::voorbeeld(&casus, "bezwaar").clone();
     bezwaar["dagtekening_bezwaar_of_beroepschrift"] = json!("2026-11-01");
     bezwaar["gronden_bezwaar_of_beroep"] =
         json!("de wijkverpleging rijdt dagelijks met drie auto's naar cliënten");
@@ -1179,7 +1126,10 @@ fn bedrijfsparkeervergunning_the_ordinance_sets_a_term_of_four_weeks() {
     let mut spel = spel_met("bedrijfsparkeervergunning");
     let casus = spel.casus().unwrap();
     let aanvraag = spel
-        .aanvragen(&map(&casus["voorbeeld"]["aanvraag"]), dag("2026-10-13"))
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-13"),
+        )
         .unwrap();
     // The chronolexogram holds what was submitted; the term follows from it
     // and the cell computes it when asked.
@@ -1192,7 +1142,10 @@ fn bedrijfsparkeervergunning_the_ordinance_sets_a_term_of_four_weeks() {
     let mut kaart = spel_met("gehandicaptenparkeerkaart");
     let casus = kaart.casus().unwrap();
     let aanvraag = kaart
-        .aanvragen(&map(&casus["voorbeeld"]["aanvraag"]), dag("2026-10-13"))
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-13"),
+        )
         .unwrap();
     let id = aanvraag["id"].as_str().unwrap();
     assert_eq!(
@@ -1226,7 +1179,7 @@ fn bedrijfsparkeervergunning_an_objection_against_a_permit_at_the_cap_does_not_c
         tweede["besluit"]["outputs"]["bedrijfsparkeervergunning_verleend"],
         json!(true)
     );
-    let mut bezwaar = casus["voorbeeld"]["bezwaar"].clone();
+    let mut bezwaar = common::voorbeeld(&casus, "bezwaar").clone();
     bezwaar["dagtekening_bezwaar_of_beroepschrift"] = json!("2026-11-01");
     let bezwaar = spel
         .bezwaren(

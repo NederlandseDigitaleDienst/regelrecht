@@ -23,6 +23,7 @@ const YAML_PATH: &str = "regulation/nl/wet/test_wet/2025-01-01.yaml";
 
 fn payload(provider: &str) -> EnrichPayload {
     EnrichPayload {
+        request: Default::default(),
         law_id: LAW_ID.into(),
         yaml_path: YAML_PATH.into(),
         provider: Some(provider.into()),
@@ -61,6 +62,8 @@ fn chunk_result(provider: &str, law_complete: bool, enrich_cursor: usize) -> Enr
         agent_calls: Vec::new(),
         models: Vec::new(),
         session_reuse: "off".into(),
+        scope_reverted: Vec::new(),
+        scope_unchecked: Vec::new(),
     }
 }
 
@@ -399,6 +402,38 @@ async fn reaped_terminal_enrich_job_does_not_strand_law_in_enriching() {
             "aftercare must schedule an auto-retry enrich job"
         );
     }
+}
+
+#[tokio::test]
+async fn a_reaped_job_this_worker_cannot_run_still_leaves_enriching_and_is_not_retried() {
+    // The payload asks for a request version this worker does not read. The
+    // law must not stay `enriching`, and a retry must not be queued: it would
+    // be written without the request and enrich the whole law.
+    let db = TestDb::new().await;
+    let job = setup_processing_enrich_job(&db, "opencode").await;
+    sqlx::query(
+        "UPDATE jobs SET attempts = max_attempts, started_at = now() - interval '2 hours', \
+         heartbeat_at = now() - interval '2 hours', \
+         payload = payload || '{\"request\": {\"version\": 99, \"scope\": {\"kind\": \"chapter\"}}}'::jsonb \
+         WHERE id = $1",
+    )
+    .bind(job.id)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let reaped = job_queue::reap_orphaned_jobs(&db.pool, std::time::Duration::from_secs(60))
+        .await
+        .unwrap();
+    assert_eq!(reaped.len(), 1);
+
+    worker::handle_reaped_enrich_jobs(&db.pool, &reaped, 10).await;
+
+    let law = law_status::get_law(&db.pool, LAW_ID).await.unwrap();
+    assert_eq!(law.status, LawStatusValue::EnrichFailed);
+    let pending = job_queue::list_jobs(&db.pool, Some(JobStatus::Pending))
+        .await
+        .unwrap();
+    assert_eq!(pending.len(), 0);
 }
 
 #[tokio::test]

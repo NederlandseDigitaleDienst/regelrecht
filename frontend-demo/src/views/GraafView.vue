@@ -311,48 +311,46 @@ function unique(laws: LawEntry[]) {
 
 <template>
   <nldd-navigation-split-view ref="splitView" primary-sidebar-as-sheet :primary-sidebar-accessible-label="t('wet.graph.sidebar.label')" :inspector-accessible-label="t('wet.graph.inspector.label')">
-    <nldd-split-view-pane slot="sidebar" has-content background="tinted">
-      <nldd-page sticky-header background="inherit">
-        <nldd-container slot="header" padding="12">
-          <nldd-top-title-bar :text="t('wet.graph.sidebar.label')" :supporting-text="t('wet.graph.selection', { chosen: selected.size, shown: shownLaws.length })"></nldd-top-title-bar>
-        </nldd-container>
-        <nldd-container padding-inline="8" padding-bottom="16">
-          <LawGroupTree :groups="groups" mode="check" :checked="selected" :supporting-text="(law) => (!selected.has(law.id) && shownIds.has(law.id) ? t('wet.graph.neighbour') : undefined)" @toggle="toggle" />
-        </nldd-container>
-      </nldd-page>
-    </nldd-split-view-pane>
+    <nldd-page slot="primary-sidebar" sticky-header background="tinted" :accessible-label="t('wet.graph.sidebar.label')">
+      <nldd-container slot="header" padding="12">
+        <nldd-top-title-bar :text="t('wet.graph.sidebar.label')" :supporting-text="t('wet.graph.selection', { chosen: selected.size, shown: shownLaws.length })"></nldd-top-title-bar>
+      </nldd-container>
+      <nldd-simple-section padding-top="0">
+        <LawGroupTree :groups="groups" mode="check" :checked="selected" :supporting-text="(law) => (!selected.has(law.id) && shownIds.has(law.id) ? t('wet.graph.neighbour') : undefined)" @toggle="toggle" />
+      </nldd-simple-section>
+    </nldd-page>
 
-    <nldd-split-view-pane slot="main" has-content>
-      <nldd-page landmarks="page" sticky-header>
-        <nldd-container slot="header" padding="8">
-          <nldd-toolbar size="sm">
-            <nldd-toolbar-item slot="start">
-              <nldd-button size="sm" appearance="neutral-tinted" start-icon="books" :text="t('wet.sidebar.label')" :supporting-text="`${selected.size}`" @click="splitView?.showPrimarySidebarSheet?.()"></nldd-button>
-              <nldd-menu-item slot="overflow" icon="books" :text="t('wet.sidebar.label')" :details="`${selected.size}`" @select="splitView?.showPrimarySidebarSheet?.()"></nldd-menu-item>
-            </nldd-toolbar-item>
-            <nldd-toolbar-title slot="start" :text="t('wet.graph.title')" :supporting-text="t('wet.graph.subtitle', { laws: shownLaws.length, edges: graph.edges.filter((e) => !e.hidden).length, persona: profile?.name ?? t('wet.graph.persona.fallback') })" max-width="480px"></nldd-toolbar-title>
-            <nldd-toolbar-item slot="end">
-              <nldd-segmented-control size="sm" width="fit-content" :value="preset" @change="applyPreset($event.detail?.value)">
-                <nldd-segmented-control-item value="verhaal" :text="t('wet.graph.preset.story')"></nldd-segmented-control-item>
-                <nldd-segmented-control-item value="portaal" :text="profile?.name ?? t('wet.graph.preset.portal')"></nldd-segmented-control-item>
-                <nldd-segmented-control-item value="alles" :text="t('wet.graph.preset.all')"></nldd-segmented-control-item>
-              </nldd-segmented-control>
-              <nldd-menu-item slot="overflow" type="radio" :text="t('wet.graph.preset.story')" :selected="preset === 'verhaal' || undefined" @select="applyPreset('verhaal')"></nldd-menu-item>
-              <nldd-menu-item slot="overflow" type="radio" :text="profile?.name ?? t('wet.graph.preset.portal')" :selected="preset === 'portaal' || undefined" @select="applyPreset('portaal')"></nldd-menu-item>
-              <nldd-menu-item slot="overflow" type="radio" :text="t('wet.graph.preset.all')" :selected="preset === 'alles' || undefined" @select="applyPreset('alles')"></nldd-menu-item>
-            </nldd-toolbar-item>
-            <nldd-toolbar-item slot="end">
-              <nldd-button size="sm" appearance="neutral-tinted" start-icon="binoculars" :text="t('wet.graph.fit')" @click="fitAll()"></nldd-button>
-              <nldd-menu-item slot="overflow" icon="binoculars" :text="t('wet.graph.fit')" @select="fitAll()"></nldd-menu-item>
-            </nldd-toolbar-item>
-          </nldd-toolbar>
-        </nldd-container>
-        <nldd-simple-section v-if="!shownLaws.length" height="60vh">
-          <nldd-inline-dialog icon="centralized-network" :text="t('wet.graph.empty.title')" :supporting-text="t('wet.graph.empty.body')">
-            <nldd-button slot="actions" appearance="primary" size="sm" :text="t('wet.sidebar.label')" @click="splitView?.showPrimarySidebarSheet?.()"></nldd-button>
-          </nldd-inline-dialog>
-        </nldd-simple-section>
-        <div v-else class="graph-canvas">
+    <nldd-page slot="main" landmarks="page" sticky-header>
+      <nldd-container slot="header" padding="8">
+        <nldd-toolbar size="sm">
+          <nldd-toolbar-item slot="start">
+            <nldd-button size="sm" appearance="neutral-tinted" start-icon="books" :text="t('wet.sidebar.label')" :supporting-text="`${selected.size}`" @click="splitView?.showPrimarySidebarSheet?.()"></nldd-button>
+            <nldd-menu-item slot="overflow" icon="books" :text="t('wet.sidebar.label')" :details="`${selected.size}`" @select="splitView?.showPrimarySidebarSheet?.()"></nldd-menu-item>
+          </nldd-toolbar-item>
+          <nldd-toolbar-title slot="start" :text="t('wet.graph.title')" :supporting-text="t('wet.graph.subtitle', { laws: shownLaws.length, edges: graph.edges.filter((e) => !e.hidden).length, persona: profile?.name ?? t('wet.graph.persona.fallback') })" max-width="480px"></nldd-toolbar-title>
+          <nldd-toolbar-item slot="end">
+            <nldd-segmented-control size="sm" width="fit-content" :value="preset" @change="applyPreset($event.detail?.value)">
+              <nldd-segmented-control-item value="verhaal" :text="t('wet.graph.preset.story')"></nldd-segmented-control-item>
+              <nldd-segmented-control-item value="portaal" :text="profile?.name ?? t('wet.graph.preset.portal')"></nldd-segmented-control-item>
+              <nldd-segmented-control-item value="alles" :text="t('wet.graph.preset.all')"></nldd-segmented-control-item>
+            </nldd-segmented-control>
+            <nldd-menu-item slot="overflow" type="radio" :text="t('wet.graph.preset.story')" :selected="preset === 'verhaal' || undefined" @select="applyPreset('verhaal')"></nldd-menu-item>
+            <nldd-menu-item slot="overflow" type="radio" :text="profile?.name ?? t('wet.graph.preset.portal')" :selected="preset === 'portaal' || undefined" @select="applyPreset('portaal')"></nldd-menu-item>
+            <nldd-menu-item slot="overflow" type="radio" :text="t('wet.graph.preset.all')" :selected="preset === 'alles' || undefined" @select="applyPreset('alles')"></nldd-menu-item>
+          </nldd-toolbar-item>
+          <nldd-toolbar-item slot="end">
+            <nldd-button size="sm" appearance="neutral-tinted" start-icon="binoculars" :text="t('wet.graph.fit')" @click="fitAll()"></nldd-button>
+            <nldd-menu-item slot="overflow" icon="binoculars" :text="t('wet.graph.fit')" @select="fitAll()"></nldd-menu-item>
+          </nldd-toolbar-item>
+        </nldd-toolbar>
+      </nldd-container>
+      <nldd-simple-section v-if="!shownLaws.length" height="60vh">
+        <nldd-inline-dialog icon="centralized-network" :text="t('wet.graph.empty.title')" :supporting-text="t('wet.graph.empty.body')">
+          <nldd-button slot="actions" appearance="primary" size="sm" :text="t('wet.sidebar.label')" @click="splitView?.showPrimarySidebarSheet?.()"></nldd-button>
+        </nldd-inline-dialog>
+      </nldd-simple-section>
+      <nldd-full-bleed-section v-else width="full" padding-block="0" grow>
+        <div class="graph-canvas">
           <VueFlow
             id="demo-graph"
             :nodes="graph.nodes"
@@ -403,22 +401,22 @@ function unique(laws: LawEntry[]) {
             <nldd-icon-button icon="fit-to-view" :text="t('wet.graph.fit_all')" @click="fitAll()"></nldd-icon-button>
           </nldd-button-bar>
         </div>
-      </nldd-page>
-    </nldd-split-view-pane>
+      </nldd-full-bleed-section>
+    </nldd-page>
 
     <!-- A focus law means the corpus is loaded. -->
-    <nldd-split-view-pane v-if="focusLaw" slot="inspector" has-content background="tinted">
-      <nldd-page background="inherit">
-        <nldd-container slot="header" padding="12">
-          <nldd-top-title-bar :text="focusLaw.name" :supporting-text="serviceInfo(corpus!, focusLaw.service).name" :dismiss-text="t('wet.graph.close')" @dismiss="focus = null"></nldd-top-title-bar>
-        </nldd-container>
-        <nldd-container padding="12" gap="12">
+    <nldd-page v-if="focusLaw" slot="inspector" background="tinted" :accessible-label="t('wet.graph.inspector.label')">
+      <nldd-container slot="header" padding="12">
+        <nldd-top-title-bar :text="focusLaw.name" :supporting-text="serviceInfo(corpus!, focusLaw.service).name" :dismiss-text="t('wet.graph.close')" @dismiss="focus = null"></nldd-top-title-bar>
+      </nldd-container>
+      <nldd-simple-section padding-top="0">
+        <nldd-container gap="12">
           <nldd-button-group orientation="horizontal" size="sm">
             <nldd-button appearance="secondary" size="sm" start-icon="book" :text="t('wet.graph.open_in_laws')" @click="goTo('wetten', { lawId: focusLaw.id })"></nldd-button>
             <nldd-button appearance="neutral-tinted" size="sm" :text="t('wet.graph.only_this')" @click="only(focusLaw.id)"></nldd-button>
           </nldd-button-group>
           <nldd-container gap="4">
-            <nldd-container padding-inline="12"><nldd-text size="sm" weight="medium" color="secondary">{{ t('wet.graph.reads_from') }}</nldd-text></nldd-container>
+            <nldd-container padding-inline="12"><nldd-text size="sm" weight="medium" color="secondary"><p>{{ t('wet.graph.reads_from') }}</p></nldd-text></nldd-container>
             <nldd-list appearance="box-base" :accessible-label="t('wet.graph.reads_from')">
               <nldd-list-item v-if="uses.length === 0" size="sm"><nldd-text-cell size="sm" color="secondary" :text="t('wet.graph.no_law_in_view')"></nldd-text-cell></nldd-list-item>
               <nldd-list-item v-for="l in unique(uses)" :key="l.id" size="sm" button @click="focus = l.id">
@@ -427,7 +425,7 @@ function unique(laws: LawEntry[]) {
             </nldd-list>
           </nldd-container>
           <nldd-container gap="4">
-            <nldd-container padding-inline="12"><nldd-text size="sm" weight="medium" color="secondary">{{ t('wet.graph.read_by') }}</nldd-text></nldd-container>
+            <nldd-container padding-inline="12"><nldd-text size="sm" weight="medium" color="secondary"><p>{{ t('wet.graph.read_by') }}</p></nldd-text></nldd-container>
             <nldd-list appearance="box-base" :accessible-label="t('wet.graph.read_by')">
               <nldd-list-item v-if="usedBy.length === 0" size="sm"><nldd-text-cell size="sm" color="secondary" :text="t('wet.graph.no_law_in_view')"></nldd-text-cell></nldd-list-item>
               <nldd-list-item v-for="l in unique(usedBy)" :key="l.id" size="sm" button @click="focus = l.id">
@@ -436,7 +434,7 @@ function unique(laws: LawEntry[]) {
             </nldd-list>
           </nldd-container>
         </nldd-container>
-      </nldd-page>
-    </nldd-split-view-pane>
+      </nldd-simple-section>
+    </nldd-page>
   </nldd-navigation-split-view>
 </template>

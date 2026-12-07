@@ -55,7 +55,7 @@ Derived from the router in `packages/admin/src/main.rs`; handlers in `handlers.r
 | GET | `/api/jobs/summary` | Reader | Job counts per law, same filters minus `law_id` |
 | GET | `/api/jobs/{job_id}` | Reader | One job with payload, result and error |
 | DELETE | `/api/jobs` | Admin | Body `{"job_ids": [...]}`, at most 64 KiB |
-| GET | `/api/dashboard-stats` | Reader | Counts per type and status, jobs run today and in the last seven days, open untranslatables, recent failures, and a 14-day daily series |
+| GET | `/api/dashboard-stats` | Reader | Counts per type and status (`cancelled` counts the jobs a member stopped, apart from `failed`), jobs run today and in the last seven days, open untranslatables, recent failures, and a 14-day daily series |
 | POST | `/api/harvest-jobs` | Writer | Body `{"law_id", "priority"?, "date"?}`; `bwb_id` is accepted as a legacy name for `law_id` |
 | POST | `/api/enrich-jobs` | Writer | Body `{"law_id", "priority"?}`. Enqueues one job per enrichment provider. Needs a completed harvest; answers 409 when the law is `enrich_exhausted`. |
 

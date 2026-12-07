@@ -19,7 +19,7 @@ use std::sync::Arc;
 use axum::extract::{Path, Query, State};
 use axum::response::IntoResponse;
 use pretty_assertions::assert_eq;
-use tokio::sync::{Mutex, RwLock};
+use tokio::sync::Mutex;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -28,7 +28,7 @@ use regelrecht_corpus::dto::PaginationParams;
 use regelrecht_editor_api::corpus_handlers::{
     get_corpus_law, get_corpus_law_versions, list_corpus_laws,
 };
-use regelrecht_editor_api::state::{BackendEntry, CorpusState};
+use regelrecht_editor_api::state::{BackendEntry, CorpusState, GlobalCorpus};
 
 // Fictional repositories: a central corpus on GitHub, a second GitHub source
 // at the same priority, and a local source above both.
@@ -173,7 +173,7 @@ async fn corpus_juris_finds_and_opens_laws_it_did_not_load_up_front() {
 
     // What startup loads before indexing: the local source, and one favorite
     // from the central corpus. Then date-first, then the rest by path, in the
-    // same order as `init_corpus`.
+    // same order as `corpus_load`.
     let mut map = regelrecht_corpus::SourceMap::new("2026-01-01");
     map.load_source(&source("local")).unwrap();
     map.load_fetched_file(
@@ -225,7 +225,7 @@ async fn corpus_juris_finds_and_opens_laws_it_did_not_load_up_front() {
     corpus.registry = registry;
     corpus.source_map = map;
     let mut state = app_state(None, None);
-    state.corpus = Arc::new(RwLock::new(corpus));
+    state.corpus = Arc::new(GlobalCorpus::new(corpus));
 
     let list = |query: serde_json::Value| {
         let state = state.clone();

@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -306,19 +308,47 @@ describe('NoteCreator', () => {
     expect(w.find('[data-testid="note-save"]').exists()).toBe(true);
   });
 
-  it('sets the creator to the signed-in user (id + name)', async () => {
+  it("sets the creator to the signed-in user's name", async () => {
     const { person } = useAuth();
     const w = mountCreator();
     await nextTick();
-    // `/auth/status` returns the identity as `sub` (no `id` field); creator.id
-    // is derived from it.
     person.value = { sub: 'u1', name: 'J. de Vries', email: 'j.devries@example.org', roles: [] };
     vmOf(w).commentText = 'x';
     await nextTick();
     vmOf(w).save();
     const [note] = firstCreated(w);
-    expect(note.creator).toEqual({ id: 'u1', name: 'J. de Vries' });
+    expect(note.creator).toEqual({ name: 'J. de Vries' });
     person.value = null; // reset shared module state for other tests
+  });
+
+  it('writes only creator fields the annotation schema allows', async () => {
+    // The backend validates every saved note against the annotation schema,
+    // whose creator object has `additionalProperties: false`. A field the
+    // schema does not list makes every save by a signed-in user fail with a
+    // 400, which no mocked fetch in the save tests notices.
+    const schema = JSON.parse(
+      readFileSync(
+        path.resolve(import.meta.dirname, '../../../schema/v0.5.3/annotation-schema.json'),
+        'utf8',
+      ),
+    );
+    const objectCreator = schema.definitions.Annotation.properties.creator.oneOf.find(
+      (s: { type?: string }) => s.type === 'object',
+    );
+    const allowed = Object.keys(objectCreator.properties);
+
+    const { person } = useAuth();
+    const w = mountCreator();
+    await nextTick();
+    person.value = { sub: 'u1', name: 'J. de Vries', email: 'j.devries@example.org', roles: [] };
+    vmOf(w).commentText = 'x';
+    await nextTick();
+    vmOf(w).save();
+    const [note] = firstCreated(w);
+    person.value = null;
+
+    for (const key of objectCreator.required) expect(note.creator).toHaveProperty(key);
+    for (const key of Object.keys(note.creator as object)) expect(allowed).toContain(key);
   });
 
   it('emits the share intent as the second create arg (default off)', async () => {

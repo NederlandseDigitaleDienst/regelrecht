@@ -13,8 +13,10 @@ pub mod github;
 pub mod github_api_backend;
 pub mod github_settings;
 pub mod implements_index;
+pub mod law_bindings;
 pub mod models;
 pub mod registry;
+pub mod source_manifest;
 pub mod source_map;
 pub mod timing;
 pub mod validation;
@@ -32,4 +34,6 @@ pub use github_api_backend::GitHubApiBackend;
 pub use github_settings::GithubSettings;
 pub use models::{RegistryManifest, Source, SourceType};
 pub use registry::{CorpusRegistry, ScanTokenOverride, SourceIndexFailure};
+#[cfg(feature = "github")]
+pub use registry::{LoadedBodies, Unread};
 pub use source_map::SourceMap;

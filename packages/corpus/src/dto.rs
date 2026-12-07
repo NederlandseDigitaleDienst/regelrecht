@@ -102,6 +102,10 @@ pub struct SourceSummary {
     /// here means the source couldn't be read at all (missing/invalid token,
     /// unreachable repo) and its laws are silently absent from resolution.
     pub index_error: Option<String>,
+    /// Whether the corpus is still waiting for its first load, so a
+    /// `law_count` of 0 says nothing yet. The editor-api sets it; elsewhere
+    /// it is `false`.
+    pub loading: bool,
 }
 
 /// Stable string tag for a [`SourceType`] used in JSON responses.
@@ -137,6 +141,7 @@ pub fn build_source_summaries(
                 priority: source.priority,
                 law_count,
                 index_error: index_failures.get(&source.id).cloned(),
+                loading: false,
             }
         })
         .collect()

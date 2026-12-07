@@ -53,6 +53,8 @@ export function jobSubtitle(job: JobSubtitleFields): string {
     }
     case 'processing':
       return `${type} started at ${formatDate(job.started_at)}`;
+    case 'cancelled':
+      return `${type} stopped at ${formatDate(job.completed_at)}`;
     default:
       return `${type} created at ${formatDate(job.created_at)}`;
   }

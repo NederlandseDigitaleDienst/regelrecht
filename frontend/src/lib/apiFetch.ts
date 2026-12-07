@@ -5,7 +5,8 @@
 export { apiFetch, apiFetchJson, apiFetchText, ApiError } from '@regelrecht/frontend-shared';
 
 /**
- * An error from a request: an `ApiError` carries the HTTP `status`, while a
- * network failure is a plain `Error` without one.
+ * An error from a request: an `ApiError` carries the HTTP `status`, and the
+ * `code` and `body` the backend sent, while a network failure is a plain
+ * `Error` without them.
  */
-export type RequestError = Error & { status?: number };
+export type RequestError = Error & { status?: number; code?: string; body?: string };

@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use regelrecht_auth::{SESSION_KEY_EMAIL, SESSION_KEY_NAME, SESSION_KEY_SUB};
 
+use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
 
 #[derive(Debug, Clone)]
@@ -185,18 +186,18 @@ pub async fn account_middleware(
     session: Session,
     mut request: Request,
     next: Next,
-) -> Result<Response, StatusCode> {
+) -> Result<Response, HandlerError> {
     let pool = state.pool.as_ref().ok_or_else(|| {
         tracing::warn!(
             "account_middleware: returning 503 — state.pool is None (auth disabled or DATABASE_URL missing)"
         );
-        StatusCode::SERVICE_UNAVAILABLE
+        HandlerError::unavailable(ErrorCode::DatabaseUnavailable, "")
     })?;
     let account = ensure_account(pool, &session).await?.ok_or_else(|| {
         tracing::warn!(
             "account_middleware: returning 503 — ensure_account returned None (no SESSION_KEY_SUB in session, caller is not OIDC-authenticated)"
         );
-        StatusCode::SERVICE_UNAVAILABLE
+        HandlerError::unavailable(ErrorCode::AccountUnavailable, "")
     })?;
     promote_pending_invites(pool, account.id, &account.email).await;
     request.extensions_mut().insert(account);

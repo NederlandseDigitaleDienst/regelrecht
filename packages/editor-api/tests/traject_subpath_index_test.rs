@@ -171,6 +171,7 @@ async fn changing_the_root_path_reindexes_the_traject_corpus() {
             scope: None,
             status: None,
             repo_path: Some(CORPUS_SUBPATH.to_string()),
+            enrich_provider: None,
         }),
     )
     .await

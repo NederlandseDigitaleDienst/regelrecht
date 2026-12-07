@@ -1,4 +1,5 @@
-//! `established_by` names an article (`articleReference`, RFC-045):
+//! `established_by` (RFC-045) and a hook's `basis` name an article
+//! (`articleReference`):
 //! `<regulation>#<article>` without a paragraph.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -55,6 +56,34 @@ fn established_by_reads_an_article_with_a_space_and_refuses_a_paragraph() {
     let e = law_established_by("algemene_wet_bestuursrecht#4:13 lid 1")
         .unwrap_err()
         .to_string();
+    assert!(e.contains("without a paragraph"), "{e}");
+}
+
+#[test]
+fn a_hook_basis_reads_an_article_and_refuses_a_paragraph() {
+    let law = |reference: &str| -> Result<ArticleBasedLaw, serde_yaml_ng::Error> {
+        serde_yaml_ng::from_str(&format!(
+            r#"
+$id: test_hook_basis
+regulatory_layer: WET
+publication_date: '2026-12-01'
+articles:
+  - number: '1'
+    text: Een hook op het besluit van één artikel.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {{legal_character: BESCHIKKING, basis: '{reference}'}}
+"#
+        ))
+    };
+    let parsed = law("bezwaarwet#7:11").expect("an article reference parses");
+    let hooks = parsed.articles[0].get_hooks().expect("hooks");
+    assert_eq!(
+        hooks[0].applies_to.basis.as_deref(),
+        Some("bezwaarwet#7:11")
+    );
+    let e = law("bezwaarwet#7:11 lid 1").unwrap_err().to_string();
     assert!(e.contains("without a paragraph"), "{e}");
 }
 

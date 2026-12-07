@@ -17,6 +17,7 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use axum::http::StatusCode;
+use regelrecht_editor_api::error::{ErrorCode, HandlerError};
 use regelrecht_editor_api::traject_index_diagnosis::{
     IndexFailureKind, OwnSourceTarget, TokenOrigin, classify_index_failure, index_failure_to_status,
 };
@@ -121,7 +122,11 @@ async fn classificeer(
 ) -> (IndexFailureKind, StatusCode, String) {
     let target = target();
     let kind = classify_index_failure(&client_for(server), &target, Some(TOKEN)).await;
-    let (status, melding) = index_failure_to_status(kind, &target, origin);
+    let HandlerError {
+        status,
+        message: melding,
+        ..
+    } = index_failure_to_status(kind, &target, origin);
     (kind, status, melding)
 }
 
@@ -224,7 +229,11 @@ async fn geweigerd_token_stuurt_alleen_de_eigen_koppeling_naar_de_koppel_flow() 
     assert!(!melding.contains(TOKEN), "{melding}");
     assert!(!melding.contains(&TOKEN[..6]), "{melding}");
 
-    let (status, melding) = index_failure_to_status(kind, &target(), TokenOrigin::Server);
+    let HandlerError {
+        status,
+        message: melding,
+        ..
+    } = index_failure_to_status(kind, &target(), TokenOrigin::Server);
     assert_eq!(status, StatusCode::BAD_GATEWAY);
     assert!(melding.contains("beheerder"), "{melding}");
 }
@@ -247,7 +256,11 @@ async fn te_smalle_toegang_meldt_rechten_en_vermijdt_de_koppel_flow() {
     // Is het het token van de beheerder dat te smal is, dan valt er voor het
     // lid niets te koppelen — een leesbron met een eigen servertoken kijkt
     // sowieso nooit naar een persoonlijke koppeling.
-    let (status, melding) = index_failure_to_status(kind, &target(), TokenOrigin::Server);
+    let HandlerError {
+        status,
+        message: melding,
+        ..
+    } = index_failure_to_status(kind, &target(), TokenOrigin::Server);
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(melding.contains("beheerder"), "{melding}");
     assert!(
@@ -377,7 +390,11 @@ async fn zonder_token_wordt_github_niet_bevraagd() {
         server.received_requests().await.unwrap().is_empty(),
         "de classificatie mag zonder token geen enkele GitHub-call doen"
     );
-    let (status, melding) = index_failure_to_status(kind, &target, TokenOrigin::Absent);
+    let HandlerError {
+        status,
+        message: melding,
+        ..
+    } = index_failure_to_status(kind, &target, TokenOrigin::Absent);
     assert_eq!(status, StatusCode::BAD_GATEWAY);
     assert!(melding.contains("geen GitHub-toegang"), "{melding}");
 }
@@ -393,10 +410,16 @@ async fn onbereikbaar_github_meldt_probeer_het_later() {
     let target = target();
 
     let kind = classify_index_failure(&client, &target, Some(TOKEN)).await;
-    let (status, melding) = index_failure_to_status(kind, &target, TokenOrigin::User);
+    let HandlerError {
+        status,
+        message: melding,
+        code,
+        ..
+    } = index_failure_to_status(kind, &target, TokenOrigin::User);
 
     assert_eq!(kind, IndexFailureKind::GithubUnreachable);
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(code, Some(ErrorCode::GithubUnreachable));
     assert!(melding.contains("niet bereikbaar"), "{melding}");
 }
 
@@ -425,7 +448,11 @@ fn elke_melding_overleeft_de_grens_van_de_bibliotheek() {
     let mut namen = Vec::new();
     for kind in alle {
         for origin in [TokenOrigin::User, TokenOrigin::Server, TokenOrigin::Absent] {
-            let (status, melding) = index_failure_to_status(kind, &target, origin);
+            let HandlerError {
+                status,
+                message: melding,
+                ..
+            } = index_failure_to_status(kind, &target, origin);
             assert!(
                 melding.chars().count() <= MELDING_MAX,
                 "{kind} is {} tekens: {melding}",
@@ -444,7 +471,7 @@ fn elke_melding_overleeft_de_grens_van_de_bibliotheek() {
                 assert_eq!(origin, TokenOrigin::User);
             }
         }
-        meldingen.push(index_failure_to_status(kind, &target, TokenOrigin::User).1);
+        meldingen.push(index_failure_to_status(kind, &target, TokenOrigin::User).message);
         namen.push(kind.as_str());
     }
 
@@ -483,7 +510,9 @@ fn zelfs_de_langst_mogelijke_repo_naam_kapt_de_melding_niet_weg() {
 
     for kind in ALLE_SITUATIES {
         for origin in [TokenOrigin::User, TokenOrigin::Server, TokenOrigin::Absent] {
-            let (_, melding) = index_failure_to_status(kind, &target, origin);
+            let HandlerError {
+                message: melding, ..
+            } = index_failure_to_status(kind, &target, origin);
             assert!(
                 melding.chars().count() <= MELDING_MAX,
                 "{kind} is {} tekens en valt daarmee terug op '{GENERIEKE_TERUGVAL}': {melding}",
