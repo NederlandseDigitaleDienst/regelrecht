@@ -1165,7 +1165,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             } else {
                 match &path[root.len() + 1..] {
                     "year" | "month" | "day" => Some(Ty::Number),
-                    "iso" => Some(Ty::String),
+                    "iso" => Some(Ty::Date),
                     _ => None,
                 }
             };
@@ -3210,13 +3210,13 @@ actions:
             Rule::T3,
             "compares 'referencedate.year' (number) with the literal (string)",
         );
-        // `.iso` is a string, and orders like a date.
+        // `.iso` is a date (RFC-055), and orders against a date.
         assert_only(
             &format!(
                 "{base}    operation: GREATER_THAN\n    subject: $referencedate.iso\n    value: 2025\n"
             ),
             Rule::T1,
-            "orders 'referencedate.iso' (string) against the literal (number)",
+            "orders 'referencedate.iso' (date) against the literal (number)",
         );
         assert_clean(&format!(
             "{base}    operation: GREATER_THAN\n    subject: $referencedate.iso\n    value: '2025-01-01'\n"

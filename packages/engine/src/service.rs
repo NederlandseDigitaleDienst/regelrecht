@@ -4243,7 +4243,12 @@ impl LawExecutionService {
                     // on a decision need no winner. A different value from a
                     // hook of equal priority has no winner:
                     // `compare_law_priority` reports that tie as an error.
-                    if hook_outputs.get(&name) != Some(&value) {
+                    // Equal as EQUALS has it: a day one hook computes and
+                    // another passes on as text is the same day.
+                    let agrees = hook_outputs
+                        .get(&name)
+                        .is_some_and(|existing| crate::operations::values_equal(existing, &value));
+                    if !agrees {
                         let order = priority::compare_law_priority(existing_law, hook_law)?;
                         debug_assert_ne!(
                             order,
@@ -13158,6 +13163,52 @@ articles:
         );
         let conflict = run("BEZWAAR").unwrap_err().to_string();
         assert!(conflict.contains("Ambiguous priority"), "{conflict}");
+    }
+
+    /// Two hooks that give one output the same day agree when one computes
+    /// it, as a date, and the other gives it as text.
+    #[test]
+    fn two_hooks_giving_one_day_agree_whether_computed_or_written() {
+        let law = r#"
+$id: hook_same_day_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+  - number: '2'
+    text: Eerste eis.
+    machine_readable:
+      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]
+      execution:
+        output: [{name: einddatum, type: date}]
+        actions:
+          - output: einddatum
+            value: {operation: DATE, year: 2025, month: 7, day: 1}
+  - number: '3'
+    text: Tweede eis.
+    machine_readable:
+      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]
+      execution:
+        output: [{name: einddatum, type: date}]
+        actions: [{output: einddatum, value: '2025-07-01'}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(law).unwrap();
+        let result = service
+            .evaluate_law("hook_same_day_law", &["toegekend"], BTreeMap::new(), "2025-06-01")
+            .unwrap();
+        assert!(
+            matches!(result.outputs.get("einddatum"), Some(v) if v.as_str() == Some("2025-07-01")),
+            "{:?}",
+            result.outputs
+        );
     }
 
     /// Two hooks of different ruleworks that give one output the same value

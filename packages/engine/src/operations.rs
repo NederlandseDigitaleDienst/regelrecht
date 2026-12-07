@@ -5662,6 +5662,25 @@ body:
         }
 
         #[test]
+        fn date_builds_no_day_in_the_year_0_or_10000() {
+            let resolver = TestResolver::new();
+            for year in [0i64, 10000] {
+                let op = ActionOperation::Date {
+                    year: lit(year),
+                    month: lit(1i64),
+                    day: lit(1i64),
+                };
+                assert!(
+                    matches!(
+                        execute_operation(&op, &resolver, 0),
+                        Err(EngineError::InvalidOperation(_))
+                    ),
+                    "year {year}"
+                );
+            }
+        }
+
+        #[test]
         fn test_age_exact_birthday() {
             let resolver = TestResolver::new();
             let op = ActionOperation::Age {
