@@ -2112,9 +2112,18 @@ pub(crate) fn conform(
                 .collect::<std::result::Result<Vec<_>, _>>()
                 .map(Value::Array)
         }
+        (ty, value) if lacks_a_kind(&value) => Err(format!("to {value:?}, which is no {ty:?}")),
         (ty, value) => crate::declared::admitted(ty, value.clone())
             .ok_or_else(|| format!("to {value:?}, which is no {ty:?}")),
     }
+}
+
+/// Whether `value` is unknown or untranslatable. The state holds what the
+/// records established, so neither enters it: a caller's parameter that is
+/// unknown is left to the article's own absence rules (RFC-036), and a state
+/// has none.
+fn lacks_a_kind(value: &Value) -> bool {
+    matches!(value, Value::Unknown(_) | Value::Untranslatable { .. })
 }
 
 /// One row of an array with columns, with every column of `columns`
@@ -2126,13 +2135,17 @@ fn conform_row(columns: &[Column], row: Value) -> std::result::Result<Value, Str
     let mut conformed = BTreeMap::new();
     for column in columns {
         let cell = cells.remove(&column.name).unwrap_or(Value::Null);
-        let cell =
-            crate::declared::admitted(column.column_type, cell.clone()).ok_or_else(|| {
-                format!(
-                    "column '{}' holds {cell:?}, which is no {:?}",
-                    column.name, column.column_type
-                )
-            })?;
+        let admitted = if lacks_a_kind(&cell) {
+            None
+        } else {
+            crate::declared::admitted(column.column_type, cell.clone())
+        };
+        let cell = admitted.ok_or_else(|| {
+            format!(
+                "column '{}' holds {cell:?}, which is no {:?}",
+                column.name, column.column_type
+            )
+        })?;
         conformed.insert(column.name.clone(), cell);
     }
     match cells.keys().next() {
@@ -3415,6 +3428,39 @@ articles:
     /// A row of a table holds every declared column, null where the value
     /// lacks one; a row with another column, a cell of another type or a
     /// value that is no list of rows does not fit (schema v0.8.20).
+    #[test]
+    fn a_state_holds_values_of_its_types_and_no_unknown() {
+        let property = |ty: &str| -> StateProperty {
+            serde_yaml_ng::from_str(&format!("{{name: p, type: {ty}}}")).unwrap()
+        };
+        // An amount may have decimals (RFC-055).
+        let rate = Value::Decimal("12.5".parse().unwrap());
+        assert_eq!(conform(&property("amount"), rate.clone()).unwrap(), rate);
+        // The state holds what the records established: an unknown or an
+        // untranslatable value is no value of any of its types, in a
+        // property or in a cell of a table.
+        let unknown = Value::unknown("wet", "x", crate::types::MissingKind::NoData);
+        let untranslatable = Value::Untranslatable {
+            article: "1".to_string(),
+            construct: "naar redelijkheid".to_string(),
+        };
+        for ty in ["boolean", "number", "amount", "string", "date"] {
+            assert!(conform(&property(ty), unknown.clone()).is_err(), "{ty}");
+            assert!(
+                conform(&property(ty), untranslatable.clone()).is_err(),
+                "{ty}"
+            );
+        }
+        let table: StateProperty =
+            serde_yaml_ng::from_str("{name: t, type: array, columns: [{name: a, type: string}]}")
+                .unwrap();
+        let rows = Value::Array(vec![Value::Object(BTreeMap::from([(
+            "a".to_string(),
+            unknown,
+        )]))]);
+        assert!(conform(&table, rows).is_err());
+    }
+
     #[test]
     fn a_table_holds_rows_with_its_columns() {
         let table: StateProperty = serde_yaml_ng::from_str(

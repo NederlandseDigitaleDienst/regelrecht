@@ -399,9 +399,11 @@ impl<'a> ResolutionContext<'a> {
             let Some(value) = self.findings.get(&term.id) else {
                 continue;
             };
-            let value = check_finding(&law.id, &article.number, term, value)?;
+            // Checked here, so a misfit fails whether or not the case reads
+            // the term; each reader converts it as it enters (RFC-055).
+            check_finding(&law.id, &article.number, term, value)?;
             self.findings_asked.insert(term.id.clone());
-            applied.insert(term.id.clone(), value);
+            applied.insert(term.id.clone(), value.clone());
         }
         Ok(applied)
     }
@@ -5967,7 +5969,9 @@ impl LawExecutionService {
 
         res_ctx.leave(&ot_key);
         // A default gives the term a value of the type the term declares.
-        hold(&law.id, "open term", &term.id, term.term_type, value)
+        hold(&law.id, "open term", &term.id, term.term_type, value).inspect_err(|e| {
+            res_ctx.trace_set_message(e.to_string());
+        })
     }
 
     /// Why no implementation filled an open term, for its trace: none was
