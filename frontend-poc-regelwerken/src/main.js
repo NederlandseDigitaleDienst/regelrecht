@@ -6,6 +6,7 @@
 // browser, so it takes a moment.
 import '@nldd/design-system';
 import '@nldd/design-system/styles';
+import '@nldd/design-system/styles/rich-text';
 import './base.css';
 import './presentation/presentation.css';
 import { createApp } from 'vue';

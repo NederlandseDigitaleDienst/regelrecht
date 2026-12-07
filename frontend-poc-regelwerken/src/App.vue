@@ -11,6 +11,7 @@ import InboxView from './views/InboxView.vue';
 import EstablishView from './views/EstablishView.vue';
 import LogView from './views/LogView.vue';
 import TestbaanView from './views/TestbaanView.vue';
+import VerkenningView from './views/VerkenningView.vue';
 import ReadSheet from './components/ReadSheet.vue';
 import AboutDemo from './components/AboutDemo.vue';
 import PresentationDeck from './presentation/PresentationDeck.vue';
@@ -24,6 +25,7 @@ const screen = computed(() => {
   if (route.section === 'vaststellen') return route.slug ? EstablishView : InboxView;
   if (route.section === 'log') return LogView;
   if (route.section === 'testbaan') return TestbaanView;
+  if (route.section === 'verkenning') return VerkenningView;
   return route.slug ? PublishedView : StoreView;
 });
 

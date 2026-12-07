@@ -149,6 +149,55 @@
   route: /winkel/ommerkerk-kwijtschelding
   highlight: '[data-highlight="echtheid"]'
 
+- kind: section
+  title: Waar het naartoe gaat
+  lines:
+    - Een corpus valideren vraagt **drie** soorten dekking
+    - Voortgekomen uit **PR #2181** van Ravi
+
+- kind: demo
+  overline: Verkenning
+  title: Drie lagen, drie gewichten
+  lead: De testbaan kijkt nu alleen of de regels goed **rekenen**. Ook de **aansluiting** en de **rechtsverhoudingen** moeten gedekt zijn.
+  bullets:
+    - '**Dynamisch**: rekent het goed, en is het getoetst? Een gat is een fout.'
+    - '**Structureel**: hoe is het aangesloten? Een gat is een ontbrekende leiding.'
+    - '**Relationeel**: tussen wie, en in welke positie? Een gat is een open rechtsvraag.'
+  route: /verkenning
+  highlight: '[data-highlight="drie-lagen-drie-gewichten"]'
+
+- kind: demo
+  overline: Verkenning
+  title: Leidingen omleggen
+  lead: Elke invoer is een leiding naar een parameter, een ander regelwerk, een register, een open term of een andere cel.
+  bullets:
+    - Leg een leiding om, rijd dezelfde scenario's, en zie wat er verandert in de **uitkomst** en in de **betekenis**.
+    - De hondenbelasting deed het al. Van parameter naar register ging de ontheffing van onbekend naar **€ 42**.
+  route: /verkenning
+  highlight: '[data-highlight="leidingen"]'
+
+- kind: demo
+  overline: Verkenning
+  title: Rechtsverhoudingen als dienst
+  lead: De posities van Hohfeld blijven **buiten het model**. Ze komen als laag erover, met een profiel per rechtsgebied.
+  bullets:
+    - Het model blijft de grondwaarheid van wat **rekent**.
+    - De dienst leidt posities af uit het model, leest ze uit de tekst, en **vergelijkt**.
+    - Elke positie heeft een **correlatief**. Ontbreekt dat in het model, dan is er een rechtsvraag.
+  route: /verkenning
+  highlight: '[data-highlight="rechtsverhoudingen-als-dienst"]'
+
+- kind: demo
+  overline: Verkenning
+  title: Rekent goed, maar wie vraagt erom?
+  lead: Ravi's kwestie in de drie lagen. Vlietdorp zegt "op verzoek van de belastingplichtige".
+  bullets:
+    - '**Dynamisch**: groen, alle uitkomsten getoetst.'
+    - '**Structureel**: geen handeling vraagt om de beschikking.'
+    - '**Relationeel**: een bevoegdheid zonder beslisplicht ertegenover. Een **vraag** voor een jurist, en het antwoord gaat mee in de keuring.'
+  route: /verkenning
+  highlight: '[data-highlight="ravi-s-kwestie-uitgewerkt"]'
+
 - kind: statement
   overline: Wat we nog niet weten
   lines:

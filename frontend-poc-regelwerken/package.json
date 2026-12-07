@@ -16,6 +16,7 @@
     "@nldd/design-system": "^0.29.1",
     "@regelrecht/frontend-shared": "*",
     "js-yaml": "^5.4.3",
+    "marked": "^18.3.0",
     "vue": "^3.5.46"
   },
   "devDependencies": {

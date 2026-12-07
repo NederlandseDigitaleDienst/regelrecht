@@ -22,4 +22,5 @@ export const sections = [
   { id: 'vaststellen', text: 'Keuring', icon: 'checklist' },
   { id: 'winkel', text: 'Winkel', icon: 'cart' },
   { id: 'log', text: 'Transparantielog', icon: 'history' },
+  { id: 'verkenning', text: 'Verkenning', icon: 'explore' },
 ];

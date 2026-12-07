@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as yaml from 'js-yaml';
 import { describe, expect, it } from 'vitest';
+import { note } from '../src/verkenning/sections.js';
 
 const src = resolve(import.meta.dirname, '../src');
 const slides = yaml.load(readFileSync(resolve(src, 'presentation/dias.yaml'), 'utf8'));
@@ -19,6 +20,7 @@ const VIEWS = {
   vaststellen: (slug) => (slug ? 'EstablishView.vue' : 'InboxView.vue'),
   winkel: (slug) => (slug ? 'PublishedView.vue' : 'StoreView.vue'),
   log: () => 'LogView.vue',
+  verkenning: () => 'VerkenningView.vue',
 };
 
 /**
@@ -27,6 +29,8 @@ const VIEWS = {
  */
 function anchored(source, value, slug) {
   if (source.includes(`data-highlight="${value}"`)) return true;
+  // The note's sections carry the slug of their heading.
+  if (source.includes(':data-highlight="s.anchor"')) return note.sections.some((s) => s.anchor === value);
   const m = value.match(/^([a-z-]+-)(\d+)$/);
   if (!m || !slug) return false;
   const perRound = source.includes(`:data-highlight="\`${m[1]}\${r.round.nummer}\``);
@@ -48,6 +52,11 @@ describe('the presentation', () => {
     const [, section, slug] = s.route.split('/');
     expect(Object.keys(VIEWS)).toContain(section);
     if (slug) expect(packages.has(slug), `package ${slug}`).toBe(true);
+  });
+
+  it('rejects an anchor that is no heading of the note', () => {
+    expect(anchored(view('VerkenningView.vue'), 'bestaat-niet')).toBe(false);
+    expect(note.sections.map((x) => x.anchor)).toContain('herkomst');
   });
 
   it('rejects an anchor for a round the package does not have', () => {
