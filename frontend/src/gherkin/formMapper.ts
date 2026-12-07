@@ -694,6 +694,16 @@ function needsQuotes(value: unknown): value is string {
   return typeof value === 'string' && value !== '' && tableCellValue(value) !== value;
 }
 
+/**
+ * A typed value as a form control shows it: as a cell would write it, so a
+ * text that reads as another type keeps its quotes. An edit types the
+ * control's text again ([`syncEditedValues`]), and without the quotes the
+ * text `42` would come back as the number 42.
+ */
+export function asWritten(value: unknown): unknown {
+  return needsQuotes(value) ? `"${value}"` : value;
+}
+
 function formatValue(value: unknown): unknown {
   if (value === true) return 'true';
   if (value === false) return 'false';

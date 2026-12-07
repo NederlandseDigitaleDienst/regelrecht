@@ -13,6 +13,7 @@
  */
 import { tableCellValue } from '../gherkin/actions';
 import {
+  asWritten,
   collectionColumns,
   getEffectiveSetup,
   isCollectionValue,
@@ -99,12 +100,19 @@ export function valuesFromSetup(setup: FormSetup): ScenarioValues {
     calculationDate: setup.calculationDate || todayLocalIso(),
     // A null the file states shows as the word null, as a typed one does; a
     // blank would read as "no value" and drop out of the next save.
-    parameterValues: Object.fromEntries(scalars.map((p) => [p.name, p.value === null ? 'null' : p.value ?? ''])),
+    // A text that reads as another type shows in quotes, as a cell writes it,
+    // so an edit elsewhere does not turn it into that type.
+    parameterValues: Object.fromEntries(
+      scalars.map((p) => [p.name, p.value === null ? 'null' : asWritten(p.value) ?? '']),
+    ),
     collections: collections.map((p) => ({
       name: p.name,
       columns: collectionColumns(p).map((name) => ({ name })),
       // Only collection-valued parameters were kept above.
-      rows: (p.value as CollectionRecord[]).map((record, i) => ({ _id: `init-${i}`, ...record })),
+      rows: (p.value as CollectionRecord[]).map((record, i) => ({
+        _id: `init-${i}`,
+        ...Object.fromEntries(Object.entries(record).map(([key, cell]) => [key, asWritten(cell)])),
+      })),
     })),
     dataSources: lastByName(setup.dataSources, (ds) => ds.sourceName).map((ds) => ({
       sourceName: ds.sourceName,

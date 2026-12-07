@@ -216,3 +216,36 @@ Feature: Afwezig
     expect(formStateToGherkin(applyValues(state, [edited]))).toContain('Given parameter "partner_bsn" is "null"');
   });
 });
+
+describe('a text that reads as another type', () => {
+  const QUOTED_TEXT = `
+Feature: Tekst
+
+  Scenario: Codes
+    Given the calculation date is "2025-01-01"
+    Given the following parameters:
+      | waarde | "42" |
+    Given parameter "bedrijven" is the collection:
+      | kvk      | sbi_code |
+      | 85234567 | "56102"  |
+    When I evaluate "x" of "wet_a"
+`;
+
+  it('stays text through an edit elsewhere, in a run and in a save', () => {
+    const state = feature(QUOTED_TEXT);
+    const values = initialValues(state);
+    expect(values[0]!.parameterValues.waarde).toBe('"42"');
+    expect(values[0]!.collections[0]!.rows[0]!.sbi_code).toBe('"56102"');
+
+    const edited = { ...values[0]!, calculationDate: '2026-01-01' };
+    expect(defined(engineInputs(state, 0, edited, 'wet_a')).parameters).toEqual({
+      waarde: '42',
+      bedrijven: [{ kvk: 85234567, sbi_code: '56102' }],
+    });
+
+    const saved = feature(formStateToGherkin(applyValues(state, [edited])));
+    const params = saved.scenarios[0]!.setup.parameters;
+    expect(params.find((p) => p.name === 'waarde')!.value).toBe('42');
+    expect(params.find((p) => p.name === 'bedrijven')!.value).toEqual([{ kvk: 85234567, sbi_code: '56102' }]);
+  });
+});
