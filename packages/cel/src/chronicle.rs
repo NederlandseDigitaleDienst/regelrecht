@@ -119,17 +119,13 @@ impl Gram {
 }
 
 /// A chronolexogram of another cell, as a cell that received a copy of it
-/// names it (RFC-053), or that received a fact of it (RFC-060).
+/// names it (RFC-053).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Received {
     /// The cell that recorded it (its `recording_actor`).
     pub from: String,
     /// Its id in the chronicle of that cell.
     pub id: String,
-    /// For the receipt of a fact another cell recorded (RFC-060), that fact,
-    /// `<regulation>#<article>#<fact>`. Absent for a copy of a decision.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fact: Option<String>,
 }
 
 /// A copy of a decision that a cell hands to another (RFC-053): the

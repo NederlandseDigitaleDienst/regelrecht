@@ -247,7 +247,6 @@ fn ontvangst(article: &str, fact: &str, besluit: &str, on: &str, velden: Value) 
         received: Some(Received {
             from: "rechtbank_wilgendaal".to_string(),
             id: format!("uitspraak-{on}"),
-            fact: None,
         }),
         after: None,
         recording_actor: "gemeente_wilgendaal".to_string(),

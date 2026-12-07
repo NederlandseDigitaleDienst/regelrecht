@@ -1,13 +1,14 @@
-//! An article that fires as a hook gives an order (`orders`, schema v0.8.26,
-//! RFC-060): it says that something must now be done and names the fact that
-//! follows once it is. The cell derives the open orders from its chronicle;
-//! whoever carries one out records the fact, referring to the record the
-//! hook fired on. A fact another cell must receive reaches it as a receipt
-//! that keeps the link, so an answer finds the request it answers.
+//! An article that fires as a hook requires a fact `when` a boolean output
+//! is true (`requires[].when`, schema v0.8.26, RFC-060): something must now
+//! be done, and the fact is recorded once it is. The cell derives the open
+//! orders from its chronicle; whoever carries one out records the fact,
+//! referring to the record the hook fired on. An order lapses when that
+//! record, or the record it rests on, is revoked.
 //!
 //! The fixture is a small fictional regelwerk: an application for a card, a
-//! policy that asks an examining body for advice when an application comes
-//! in, and orders the card once a decision grants it.
+//! revocation of the card, and a policy that asks an examining body for
+//! advice when an application comes in and orders the card once a decision
+//! grants it.
 
 // Test helpers outside a `#[test]` fn may unwrap and panic too; that is how
 // a failing fixture reports itself.
@@ -18,7 +19,7 @@ mod common;
 use common::{assert_refused, cell_tempdir, object_map, service_of, write_identity};
 
 use chrono::NaiveDate;
-use regelrecht_cel::{Cell, EXECUTOGRAM, Executor, Gram, Order, Simulated, System};
+use regelrecht_cel::{Cell, EXECUTOGRAM, Executor, Gram, Order, Reference, Simulated, System};
 use regelrecht_engine::LawExecutionService;
 use serde_json::{Map, Value, json};
 
@@ -53,7 +54,8 @@ articles:
           - {output: motivering_vereist, value: true}
 "#;
 
-/// Article 1 establishes an application for a card and decides on it.
+/// Article 1 establishes an application for a card and decides on it;
+/// article 2 revokes a decision that granted one.
 const CARD_LAW: &str = r#"
 $id: wet_kaart_fictief
 regulatory_layer: WET
@@ -77,11 +79,25 @@ articles:
           - {name: kaart_verstrekt, type: boolean}
         actions:
           - {output: kaart_verstrekt, value: $ernstig_beperkt}
+  - number: '2'
+    text: Het college kan een verstrekte kaart intrekken.
+    machine_readable:
+      execution:
+        produces:
+          - type: BESCHIKKING
+            effects:
+              - revokes: ingetrokken_besluit
+        parameters:
+          - {name: ingetrokken_besluit, type: string}
+        output:
+          - {name: ingetrokken, type: boolean}
+        actions:
+          - {output: ingetrokken, value: true}
 "#;
 
 /// Article 9 asks the examining body for advice when an application comes
-/// in, unless the applicant was examined before; article 5 is the advice;
-/// article 7 orders the card when a decision grants it.
+/// in, unless the applicant was examined before; article 7 orders the card
+/// when a decision of article 1 grants it.
 const POLICY: &str = r#"
 $id: beleid_kaart_fictief
 regulatory_layer: UITVOERINGSBELEID
@@ -89,32 +105,19 @@ publication_date: '2026-01-01'
 valid_from: '2026-01-01'
 url: https://example.org/beleid
 articles:
-  - number: '5'
-    text: Wie onderzoekt, brengt het college advies uit.
-    machine_readable:
-      requires:
-        - fact: advies_uitgebracht
-          parameters: [bsn, advies_positief]
-          competent_authority: {name: onderzoeksdienst, type: CATEGORY}
-        - fact: advies_ontvangen
-          parameters: [bsn, advies_positief]
-          competent_authority: {name: college, type: CATEGORY}
-      execution:
-        parameters:
-          - {name: bsn, type: string}
-          - {name: advies_positief, type: boolean}
   - number: '7'
     text: Verstrekt het college een kaart, dan bestelt het haar bij de drukker.
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {legal_character: BESCHIKKING, stage: BESLUIT}
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: 'wet_kaart_fictief#1'
       requires:
         - fact: kaart_besteld
           parameters: [besluit_datum]
           competent_authority: {name: college, type: CATEGORY}
-      orders:
-        - fact: kaart_besteld
           when: $kaart_bestellen
       execution:
         parameters:
@@ -136,18 +139,16 @@ articles:
         - fact: advies_gevraagd
           parameters: [bsn, aanvraag_datum]
           competent_authority: {name: college, type: CATEGORY}
-        - fact: adviesvraag_ontvangen
-          parameters: [bsn, aanvraag_datum]
-          competent_authority: {name: onderzoeksdienst, type: CATEGORY}
-      orders:
-        - fact: advies_gevraagd
           when: $advies_vragen
-          description: De onderzoeksdienst om advies vragen.
+        - fact: advies_ontvangen
+          parameters: [bsn, advies_positief]
+          competent_authority: {name: college, type: CATEGORY}
       execution:
         parameters:
           - {name: bsn, type: string}
           - {name: aanvraag_datum, type: date}
           - {name: eerder_onderzocht, type: boolean}
+          - {name: advies_positief, type: boolean}
         output:
           - {name: advies_vragen, type: boolean}
         actions:
@@ -158,7 +159,6 @@ articles:
 const LAW: &str = "wet_kaart_fictief";
 const ASK: &str = "beleid_kaart_fictief#9#advies_gevraagd";
 const ORDER_CARD: &str = "beleid_kaart_fictief#7#kaart_besteld";
-const ADVICE: &str = "beleid_kaart_fictief#5#advies_uitgebracht";
 
 fn day(on: &str) -> NaiveDate {
     common::day(on)
@@ -187,10 +187,6 @@ fn municipality() -> (Cell, tempfile::TempDir) {
         "college",
         &format!("executors:\n  '{ASK}': system\n  '{ORDER_CARD}': system\n"),
     )
-}
-
-fn examiner() -> (Cell, tempfile::TempDir) {
-    cell("onderzoeksdienst_fictief", "onderzoeksdienst", "")
 }
 
 fn apply(service: &LawExecutionService, cell: &mut Cell, eerder_onderzocht: bool) -> Gram {
@@ -312,75 +308,6 @@ fn an_order_for_a_person_waits_for_that_person() {
     assert!(gemeente.open_orders(&service, &[]).unwrap().is_empty());
 }
 
-/// The municipality asks for advice; the examining body receives the
-/// request, answers it, and the municipality receives the advice as the
-/// answer to its own request.
-#[test]
-fn a_fact_reaches_the_other_cell_and_its_answer_finds_the_request() {
-    let service = service();
-    let (mut gemeente, _g) = municipality();
-    let (mut ggd, _o) = examiner();
-    apply(&service, &mut gemeente, false);
-    let run = gemeente
-        .run_system_orders(&service, &[], &mut Simulated, day("2026-03-02"))
-        .unwrap();
-    let asked = run.recorded[0].clone();
-
-    let request = ggd
-        .receive_fact(&service, &asked, gemeente.grams(), day("2026-03-02"))
-        .unwrap()
-        .unwrap();
-    assert_eq!(request.fact.as_deref(), Some("adviesvraag_ontvangen"));
-    assert_eq!(request.refers_to, None);
-    let received = request.received.as_ref().unwrap();
-    assert_eq!(
-        (received.from.as_str(), received.id.as_str()),
-        ("gemeente_fictief", asked.id.as_str())
-    );
-    assert_eq!(request.fields, asked.fields);
-    let e = ggd
-        .receive_fact(&service, &asked, gemeente.grams(), day("2026-03-02"))
-        .unwrap_err();
-    assert_refused(&e, "received once");
-
-    let advice = ggd
-        .record_executogram_referring(
-            &service,
-            ADVICE,
-            &object_map(json!({"bsn": "999990019", "advies_positief": true})),
-            Some(&request.id),
-            day("2026-03-09"),
-        )
-        .unwrap();
-    let answer = gemeente
-        .receive_fact(&service, &advice, ggd.grams(), day("2026-03-09"))
-        .unwrap()
-        .unwrap();
-    assert_eq!(answer.fact.as_deref(), Some("advies_ontvangen"));
-    assert_eq!(answer.refers_to.as_deref(), Some(asked.id.as_str()));
-
-    // A chronicle of the same cell that does not hold the request receives
-    // the advice as an answer to nothing.
-    let (mut elsewhere, _e) = municipality();
-    apply(&service, &mut elsewhere, true);
-    let unanswered = elsewhere
-        .receive_fact(&service, &advice, ggd.grams(), day("2026-03-09"))
-        .unwrap()
-        .unwrap();
-    assert_eq!(unanswered.refers_to, None);
-
-    // A receipt that refers to a fact is a chronicle the cell opens again.
-    let dir = cell_tempdir();
-    write_identity(dir.path(), "name: gemeente_fictief\ncategory: college\n");
-    Cell::restore(
-        &regelrecht_cel::Disk,
-        "gemeente_fictief",
-        dir.path(),
-        gemeente.grams().to_vec(),
-    )
-    .unwrap();
-}
-
 /// A fact that refers to the application is no decision on it; the decision
 /// that grants the card gives an order of its own, on the decision.
 #[test]
@@ -468,45 +395,6 @@ fn only_an_order_that_stands_is_carried_out() {
 }
 
 #[test]
-fn a_cell_receives_only_a_fact_of_another_cell_on_or_after_its_day() {
-    let service = service();
-    let (mut gemeente, _g) = municipality();
-    let (mut ggd, _o) = examiner();
-    let app = apply(&service, &mut gemeente, false);
-    let asked = gemeente
-        .run_system_orders(&service, &[], &mut Simulated, day("2026-03-02"))
-        .unwrap()
-        .recorded
-        .remove(0);
-    let e = ggd
-        .receive_fact(&service, &app, gemeente.grams(), day("2026-03-02"))
-        .unwrap_err();
-    assert_refused(&e, "records no fact");
-    let e = ggd
-        .receive_fact(&service, &asked, &[], day("2026-03-02"))
-        .unwrap_err();
-    assert_refused(&e, "not found, as given, in the chronicle it came from");
-    let mut altered = asked.clone();
-    altered.fields.insert("bsn".to_string(), json!("999990020"));
-    let e = ggd
-        .receive_fact(&service, &altered, gemeente.grams(), day("2026-03-02"))
-        .unwrap_err();
-    assert_refused(&e, "not found, as given, in the chronicle it came from");
-    let e = ggd
-        .receive_fact(&service, &asked, gemeente.grams(), day("2026-03-01"))
-        .unwrap_err();
-    assert_refused(&e, "cannot be received on 2026-03-01");
-    // The article requires no receipt of the request of another college.
-    let (mut other, _d) = cell("gemeente_ander_fictief", "college", "");
-    assert!(
-        other
-            .receive_fact(&service, &asked, gemeente.grams(), day("2026-03-02"))
-            .unwrap()
-            .is_none()
-    );
-}
-
-#[test]
 fn an_executor_names_a_fact() {
     let dir = cell_tempdir();
     std::fs::write(
@@ -571,27 +459,6 @@ fn an_order_whose_fact_cannot_be_recorded_stays_open() {
     assert_eq!(gemeente.open_orders(&service, &[]).unwrap().len(), 1);
 }
 
-/// Each fact of a cell is received once, and two facts of one cell are two
-/// receipts.
-#[test]
-fn a_cell_receives_each_fact_of_another_cell() {
-    let service = service();
-    let (mut gemeente, _g) = municipality();
-    let (mut ggd, _o) = examiner();
-    apply(&service, &mut gemeente, false);
-    apply(&service, &mut gemeente, false);
-    let run = gemeente
-        .run_system_orders(&service, &[], &mut Simulated, day("2026-03-02"))
-        .unwrap();
-    assert_eq!(run.recorded.len(), 2);
-    for asked in &run.recorded {
-        ggd.receive_fact(&service, asked, gemeente.grams(), day("2026-03-02"))
-            .unwrap()
-            .unwrap();
-    }
-    assert_eq!(ggd.grams().len(), 2);
-}
-
 /// The day the stage of an application requires is the day the cell
 /// records it; the applicant does not supply it.
 #[test]
@@ -615,4 +482,95 @@ fn an_application_does_not_supply_the_day_its_stage_requires() {
         )
         .unwrap_err();
     assert!(e.to_string().contains("aanvraag_datum"), "{e}");
+}
+
+/// Decide on `app` under article 1 on `on`: the decision.
+fn grant(service: &LawExecutionService, cell: &mut Cell, app: &Gram, on: &str) -> Gram {
+    cell.decide(
+        service,
+        &[],
+        LAW,
+        "1",
+        &app.id,
+        &Map::new(),
+        &Map::new(),
+        day(on),
+    )
+    .unwrap()
+    .remove(0)
+}
+
+/// An order lapses when the record it is on is revoked, and when the record
+/// that record rests on is: the card is not ordered for a decision that was
+/// revoked, and no advice is asked on an application about it.
+#[test]
+fn an_order_lapses_when_its_record_is_revoked() {
+    let service = service();
+    let (mut gemeente, _dir) = municipality();
+    let app = apply(&service, &mut gemeente, true);
+    let granted = grant(&service, &mut gemeente, &app, "2026-03-16");
+    // A second application about the card, such as for a duplicate.
+    let about = gemeente
+        .record_submission(
+            &service,
+            &[],
+            LAW,
+            "1",
+            Some(Reference::Local(&granted.id)),
+            &object_map(json!({
+                "bsn": "999990019",
+                "ernstig_beperkt": true,
+                "eerder_onderzocht": false,
+            })),
+            day("2026-03-18"),
+        )
+        .unwrap();
+    let open = |cell: &Cell| -> Vec<(String, String)> {
+        cell.open_orders(&service, &[])
+            .unwrap()
+            .into_iter()
+            .map(|o| (o.fact, o.refers_to))
+            .collect()
+    };
+    assert_eq!(
+        open(&gemeente),
+        [
+            (ORDER_CARD.to_string(), granted.id.clone()),
+            (ASK.to_string(), about.id),
+        ]
+    );
+
+    gemeente
+        .decide_ex_officio(
+            &service,
+            &[],
+            LAW,
+            "2",
+            Some(&granted.id),
+            &object_map(json!({"ingetrokken_besluit": granted.id})),
+            &Map::new(),
+            day("2026-03-20"),
+        )
+        .unwrap();
+    assert!(open(&gemeente).is_empty(), "{:?}", open(&gemeente));
+}
+
+/// The hook runs again under the corpus as it is now, not under the version
+/// the record was taken under: a corrected version in force on the day of
+/// the record changes which orders stand. RFC-060 keeps this as an open
+/// point; this test pins the current behaviour.
+#[test]
+fn an_order_follows_the_version_in_force_now() {
+    let service = service();
+    let (mut gemeente, _dir) = municipality();
+    apply(&service, &mut gemeente, false);
+    assert_eq!(gemeente.open_orders(&service, &[]).unwrap().len(), 1);
+
+    let corrected = POLICY.replace(
+        "value: {operation: NOT, value: $eerder_onderzocht}",
+        "value: false",
+    );
+    assert_ne!(corrected, POLICY);
+    let now = service_of(&[GENERAL_LAW, CARD_LAW, &corrected]);
+    assert!(gemeente.open_orders(&now, &[]).unwrap().is_empty());
 }

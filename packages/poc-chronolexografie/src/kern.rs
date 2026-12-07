@@ -310,8 +310,8 @@ impl Corpus {
         let mut andere: Vec<Cell> = Vec::new();
         for (a, dir) in self.casus.andere_cellen.iter().zip(&self.andere_dirs) {
             let cel = self.begonnen(&a.cel, dir, a.begin.as_ref())?;
-            for gram in cel.grams().iter().filter(|g| g.fact.is_some()) {
-                eigen.receive_fact(service, gram, cel.grams(), gram.recorded_on)?;
+            for gram in cel.grams() {
+                ontvangen(service, &mut eigen, gram)?;
             }
             andere.push(cel);
         }
@@ -2637,29 +2637,36 @@ pub fn ontvangers(
 /// Deliver the executogram `gram` to every other cell of the case for which
 /// the article of its fact requires a receipt ([`shape::receipt_of`]): that
 /// cell records it in its own chronicle on the same day, with the same
-/// values, and reads it from there ([`Cell::receive_fact`]). One mechanism
-/// carries both directions: the advice of another cell reaches the case's
-/// cell, and a fact of the case's cell reaches another, each without a step
-/// of its own. The receipt holds what it received, so the two stay linked,
-/// and an answer to a request of the receiving cell refers to that request.
+/// values, and reads it from there. One mechanism carries both directions:
+/// the advice of another cell reaches the case's cell, and a fact of the
+/// case's cell reaches another, each without a step of its own. The receipt holds no link to `gram`: a
+/// chronicle only keeps `received` on the receipt of a copy of a decision
+/// (RFC-053), and neither is one.
 fn afleveren(service: &LawExecutionService, cellen: &mut Cellen, gram: &Gram) -> Result<()> {
-    if gram.fact.is_none() {
-        return Ok(());
-    }
-    let sender: Vec<Gram> = std::iter::once(&cellen.eigen)
-        .chain(&cellen.andere)
-        .find(|c| c.recording_actor() == gram.recording_actor)
-        .map(|c| c.grams().to_vec())
-        .ok_or_else(|| {
-            Error::Setup(format!(
-                "fact '{}' is recorded by '{}', which is no cell of the case",
-                gram.id, gram.recording_actor
-            ))
-        })?;
     for cell in std::iter::once(&mut cellen.eigen).chain(cellen.andere.iter_mut()) {
         if cell.recording_actor() != gram.recording_actor {
-            cell.receive_fact(service, gram, &sender, gram.recorded_on)?;
+            ontvangen(service, cell, gram)?;
         }
+    }
+    Ok(())
+}
+
+/// The cell `cell` records the receipt of the executogram `gram` of another
+/// cell, where the article of its fact requires one it establishes
+/// ([`afleveren`]).
+fn ontvangen(service: &LawExecutionService, cell: &mut Cell, gram: &Gram) -> Result<()> {
+    let Some(fact) = &gram.fact else {
+        return Ok(());
+    };
+    let feit = format!("{}#{fact}", gram.basis);
+    let on = gram.recorded_on;
+    if let Some(ontvangst) = shape::receipt_of(service, &feit, on, cell.authority())? {
+        let velden: Map<String, Value> = gram
+            .fields
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        cell.record_executogram(service, &ontvangst, &velden, on)?;
     }
     Ok(())
 }
@@ -2715,18 +2722,18 @@ pub fn indienen(
     Ok(gram)
 }
 
-/// The cell `cel` carries out every open order it gives to a system
-/// (`orders`, `executors`, RFC-060), through a simulated system that lets
-/// each succeed at once: the poc has no real coupling. What each order's
-/// fact sends another cell arrives there ([`afleveren`]). An order for a
-/// person stays open until that person records its fact.
+/// The cell `cel` carries out every open required fact it gives to a
+/// system (`requires[].when`, `executors`, RFC-060), through a simulated
+/// system that lets each succeed at once: the poc has no real coupling.
+/// Each fact it records goes to the other cells of the case as any recorded
+/// fact does ([`afleveren`]). A fact for a person stays open until that
+/// person records it.
 ///
 /// # Errors
 ///
-/// Whatever the cell refuses ([`Cell::run_system_orders`],
-/// [`Cell::receive_fact`]), and an order whose fact the cell could not record
-/// with what the simulated system returned: under a simulation that is an
-/// error in the rulework or the case.
+/// Whatever the cell refuses ([`Cell::run_system_orders`]), and an open fact
+/// the cell could not record with what the simulated system returned: under
+/// a simulation that is an error in the rulework or the case.
 pub fn systeemopdrachten(
     service: &LawExecutionService,
     cellen: &mut Cellen,

@@ -2495,7 +2495,7 @@
         },
         "requires": {
           "type": "array",
-          "description": "Other provisions this article depends on, and the facts it requires (since v0.8.7). The Rust law-model reads the structure below; the engine does not act on it at runtime.",
+          "description": "Other provisions this article depends on, and the facts it requires (since v0.8.7). A fact entry says that this article requires the fact to be established, and who establishes it; since v0.8.26 (RFC-060) an entry with `when` also says when the requirement arises. The Rust law-model reads the structure below; the engine does not act on it at runtime.",
           "items": {
             "type": "object",
             "properties": {
@@ -2525,7 +2525,7 @@
               "fact": {
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9_]*$",
-                "description": "Since v0.8.7: a fact this article requires to exist, by a name unique within the article, such as `geneeskundig_onderzoek` for 'een geneeskundig onderzoek heeft plaatsgehad'. The law says what the fact holds (`parameters`), not when it arises or who records it. An entry with `fact` names no other provision."
+                "description": "Since v0.8.7: a fact this article requires to exist, by a name unique within the article, such as `geneeskundig_onderzoek` for 'een geneeskundig onderzoek heeft plaatsgehad'. The law says what the fact holds (`parameters`), who establishes it (`competent_authority`) and, since v0.8.26, when an article that fires as a hook requires it (`when`). It never says who in a cell carries it out. An entry with `fact` names no other provision."
               },
               "parameters": {
                 "type": "array",
@@ -2578,6 +2578,10 @@
                     "revokes"
                   ]
                 }
+              },
+              "when": {
+                "$ref": "#/definitions/variableReference",
+                "description": "Since v0.8.26 (RFC-060), only with `fact`, on an article that fires as a hook: a `$`-reference to a boolean output of this article. When the hook fires on a record and the output is true, the fact is required for that record: it stands open until the cell that establishes it records the fact, referring to that record. Without `when` the entry declares the fact and requires nothing to happen."
               }
             },
             "additionalProperties": false,
@@ -2643,6 +2647,11 @@
                       {
                         "required": [
                           "effects"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "when"
                         ]
                       }
                     ]
@@ -3351,34 +3360,6 @@
             "additionalProperties": false
           }
         },
-        "orders": {
-          "type": "array",
-          "minItems": 1,
-          "description": "Since v0.8.26 (RFC-060): what this article, firing as a hook, orders to be done. Each entry names a fact of this article's `requires` that follows once the order is carried out, and the boolean output that says whether the order stands. The article records nothing itself: whoever carries the order out, a person or a system the cell configures, records the fact, referring to the record the hook fired on. An order is open while no instance of its fact refers to that record. Requires `hooks`.",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "fact",
-              "when"
-            ],
-            "properties": {
-              "fact": {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_]*$",
-                "description": "The name of a fact in this article's `requires` (`requires[].fact`): what is recorded once the order is carried out. Its fields come from the article's parameters and outputs by name."
-              },
-              "when": {
-                "$ref": "#/definitions/variableReference",
-                "description": "A `$`-reference to a boolean output of this article: the order stands when that output is true for the record the hook fired on."
-              },
-              "description": {
-                "type": "string",
-                "description": "What the order is, in words."
-              }
-            }
-          }
-        },
         "overrides": {
           "type": "array",
           "description": "Override declarations: this article replaces another article's output (RFC-007, lex specialis).",
@@ -3544,18 +3525,6 @@
                 "execution"
               ]
             }
-          }
-        },
-        {
-          "if": {
-            "required": [
-              "orders"
-            ]
-          },
-          "then": {
-            "required": [
-              "hooks"
-            ]
           }
         }
       ]

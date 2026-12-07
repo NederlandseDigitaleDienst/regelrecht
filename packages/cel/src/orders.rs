@@ -1,19 +1,22 @@
-//! Orders: what an article that fires as a hook says must now be done
-//! (`orders`, schema v0.8.26, RFC-060), and who carries it out.
+//! Orders: a fact that an article firing as a hook requires for the record
+//! it fired on (`requires[].when`, schema v0.8.26, RFC-060), and who records
+//! it.
 //!
-//! An article on an application or a decision may say that something must
-//! happen because of it: ask another body for advice, send a card to the
-//! printer. The article records nothing itself. It names the fact that
-//! follows once the order is carried out (`fact`, one of its `requires`) and
-//! the boolean output that says whether the order stands (`when`). Whoever
-//! carries the order out records that fact, referring to the record the hook
-//! fired on, and only after it succeeded: a card counts as sent to the
-//! printer once the printer took it.
+//! An article on an application or a decision may require that something
+//! happens because of it: ask another body for advice, send a card to the
+//! printer. It says so in `requires`: the fact, who establishes it
+//! (`competent_authority`), and the boolean output that says when it is
+//! required (`when`). The article records nothing itself. Whoever carries
+//! the order out records that fact, referring to the record the hook fired
+//! on, and only after it succeeded: a card counts as sent to the printer
+//! once the printer took it.
 //!
-//! An order is open while no instance of its fact refers to that record.
-//! There is no state beside the chronicle: [`Cell::open_orders`] derives the
-//! open orders from it, and the record's id is what makes carrying an order
-//! out happen once ([`Cell::carry_out`]).
+//! An order is open while no instance of its fact refers to that record, and
+//! it lapses when that record, or the record it rests on, no longer counts
+//! because a later record revoked it. There is no state beside the
+//! chronicle: [`Cell::open_orders`] derives the open orders from it, and the
+//! record's id is what makes carrying an order out happen once
+//! ([`Cell::carry_out`]).
 //!
 //! Who carries an order out is the cell's to say (`cel.yaml`, `executors`):
 //! a person, who records the fact by hand, or a system the cell couples
@@ -31,6 +34,7 @@ use crate::cell::Cell;
 use crate::chronicle::{EXECUTOGRAM, Gram};
 use crate::decision;
 use crate::error::{Result, refused, setup};
+use crate::reading;
 use crate::shape;
 
 /// Who carries out an order (`cel.yaml`, `executors`).
@@ -119,23 +123,47 @@ struct Fired<'g> {
 impl Cell {
     /// The orders that stand for a record of this cell and that no fact
     /// closes yet, in the order of the records (RFC-060). For each
-    /// application and decision in the chronicle, every hook that fired on
-    /// it and gives orders is executed again as the record ran it (for an
-    /// application [`Cell::submission_outputs`], asking the cells of
-    /// `sphere`; for a decision what it holds); an order stands when its
-    /// `when` output is `true`. It is open while no executogram of its fact
-    /// refers to the record.
+    /// application and decision in the chronicle that counts, every hook
+    /// that fired on it and requires a fact `when` is executed again as the
+    /// record ran it (for an application [`Cell::submission_outputs`], asking
+    /// the cells of `sphere`; for a decision what it holds); the fact is
+    /// required when its `when` output is `true`. It is open while no
+    /// executogram of the fact refers to the record. A record a later record
+    /// revoked gives no order, and neither does a record that refers to a
+    /// revoked one, such as an objection to a decision that is withdrawn: the
+    /// order lapses with what it rests on.
+    ///
+    /// The hook runs under the corpus as it is now, in the version in force
+    /// on the day of the record, not under the versions the record keeps
+    /// (`law_versions`): a version that corrects the law with retroactive
+    /// effect changes which orders stand (RFC-060, open points).
     ///
     /// # Errors
     ///
-    /// When a record's article or a hook cannot be read or run again.
+    /// When a record's article or a hook cannot be read or run again, or the
+    /// chronicle cannot be played to see which records count.
     pub fn open_orders(
         &self,
         service: &LawExecutionService,
         sphere: &[&Cell],
     ) -> Result<Vec<Order>> {
+        let grams = self.grams();
+        let undone = service.undone_records(&reading::chronicle_records(grams)?)?;
+        // A record lapses when it does not count, or when the record it
+        // rests on, the one it refers to, does not count.
+        let lapsed = |gram: &Gram| {
+            undone.contains_key(&gram.id)
+                || gram
+                    .refers_to
+                    .as_ref()
+                    .is_some_and(|on| undone.contains_key(on))
+        };
         let mut open = Vec::new();
-        for gram in self.grams().iter().filter(|g| g.kind != EXECUTOGRAM) {
+        for gram in self
+            .grams()
+            .iter()
+            .filter(|g| g.kind != EXECUTOGRAM && !lapsed(g))
+        {
             let Some(fired) = self.fired_on(service, sphere, gram)? else {
                 continue;
             };
@@ -144,11 +172,11 @@ impl Cell {
                 else {
                     continue;
                 };
-                for order in article.get_orders() {
-                    if fired.outputs.get(order.when_output()) != Some(&Value::Bool(true)) {
+                for (name, when) in required_when(article) {
+                    if fired.outputs.get(when) != Some(&Value::Bool(true)) {
                         continue;
                     }
-                    let fact = format!("{law_id}#{number}#{}", order.fact);
+                    let fact = format!("{law_id}#{number}#{name}");
                     if self.closes(&fact, &gram.id).is_some() {
                         continue;
                     }
@@ -281,7 +309,8 @@ impl Cell {
 
     /// The hooks that fired on `gram`, an application or a decision of this
     /// chronicle, with what the record gives them. `None` for a record of
-    /// neither kind, or one on which no hook that gives orders fired.
+    /// neither kind, or one on which no hook that requires a fact `when`
+    /// fired.
     fn fired_on<'g>(
         &self,
         service: &LawExecutionService,
@@ -326,7 +355,7 @@ impl Cell {
         }))
     }
 
-    /// The hooks that give orders on `gram` when it is a decision of article
+    /// The hooks that require a fact `when` on `gram`, a decision of article
     /// `article` of `law_id`, with what the decision gives them.
     fn fired_on_decision<'g>(
         &self,
@@ -377,8 +406,17 @@ impl Cell {
     }
 }
 
-/// The hook articles among `hooks`, `(law_id, article)`, that give orders
-/// on `on`.
+/// The facts `article` requires `when` an output is true (schema v0.8.26):
+/// per fact its name and the name of that output.
+fn required_when(article: &regelrecht_engine::Article) -> impl Iterator<Item = (&str, &str)> {
+    article
+        .get_requires()
+        .iter()
+        .filter_map(|r| Some((r.fact.as_deref()?, r.when_output()?)))
+}
+
+/// The hook articles among `hooks`, `(law_id, article)`, that require a fact
+/// `when` on `on`.
 fn hooks_with_orders<'a>(
     service: &LawExecutionService,
     on: NaiveDate,
@@ -386,7 +424,8 @@ fn hooks_with_orders<'a>(
 ) -> Vec<(String, String)> {
     hooks
         .filter(|(law, number)| {
-            shape::article_on(service, law, number, on).is_some_and(|a| !a.get_orders().is_empty())
+            shape::article_on(service, law, number, on)
+                .is_some_and(|a| required_when(a).next().is_some())
         })
         .map(|(law, number)| (law.to_string(), number.to_string()))
         .collect()

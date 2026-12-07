@@ -24,8 +24,8 @@
 //!   beleid_kaarten_fictief#7#kaart_besteld_bij_drukker: system
 //! ```
 //!
-//! Who carries out an order a hook gives (`orders`, RFC-060) is the cell's
-//! to say, not the law's: per fact that closes an order, `executors` names
+//! Who records a fact an article firing as a hook requires (`requires[].when`,
+//! RFC-060) is the cell's to say, not the law's: per such fact, `executors` names
 //! a system the cell couples (`system`) or a person (`person`). A fact it
 //! does not name is carried out by a person ([`crate::orders`]).
 

@@ -57,9 +57,9 @@ A hook on a decision can read the decision it fires on. Give the hook a paramete
 
 A hook can also apply to an application instead of a decision: `applies_to.submission: AANVRAAG` fires on every article whose `produces` says it establishes one ([RFC-045](/rfcs/rfc-045)). Awb 4:2 and 4:13 work this way. When that article also decides on the application, `produces` lists the two, and a hook matches the item whose `type` it names. A staged run then fires the hooks on the application at the stage named after the kind, AANVRAAG, and the hooks on the decision at their own stages ([RFC-045](/rfcs/rfc-045)).
 
-## Orders: what must be done next
+## A fact the hook requires
 
-An article that fires as a hook can say that something must now happen because of the record it fires on: ask another body for advice, order a card from the printer. It does so with `orders` (schema v0.8.26, [RFC-060](/rfcs/rfc-060)). Each order names a fact of the article's own `requires` and the boolean output that says whether the order stands.
+An article that fires as a hook can require that something happens because of the record it fires on: ask another body for advice, order a card from the printer. It does so with `when` on a fact in its `requires` (schema v0.8.26, [RFC-060](/rfcs/rfc-060)), a `$`-reference to a boolean output of the article.
 
 ```yaml
 machine_readable:
@@ -69,14 +69,12 @@ machine_readable:
         submission: AANVRAAG
         established_by: 'besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49'
   requires:
-    - fact: geneeskundig_onderzoek_aangevraagd
+    - fact: verzoek_om_onderzoek_verstuurd
       parameters: [bsn_aanvrager, aanvraag_datum]
-  orders:
-    - fact: geneeskundig_onderzoek_aangevraagd
-      when: $geneeskundig_onderzoek_aanvragen
+      when: $onderzoek_nodig
 ```
 
-The article records nothing. Whoever carries the order out, a person or a system the cell couples, records the fact after it succeeded, referring to the record the hook fired on. An order is open while no such fact exists, so it is carried out once per record. A hook on decisions of a legal character also fires on a decision on an objection, which then gets an order of its own. Which executor carries out which order is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
+The article records nothing. Whoever carries it out, a person or a system the cell couples, records the fact after it succeeded, referring to the record the hook fired on. Until then the cell shows it as an open order, so it happens once per record. The order lapses when that record, or the record it refers to, is revoked. A fact without `when` is only declared and never open. Which executor carries out which fact is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
 
 A hook on an application can declare a parameter named after the date its procedure stage requires, such as `aanvraag_datum` under the Awb stage AANVRAAG. The cell fills it with the day it records the application. The applicant does not supply it.
 

@@ -190,52 +190,50 @@ pub(crate) fn reject_basis_before_its_version(law: &ArticleBasedLaw) -> Result<(
     Ok(())
 }
 
-/// Refuse an order (`orders`, schema v0.8.26, RFC-060) the article cannot
-/// give: one in a document on v0.8.25 or earlier, one on an article that
-/// fires as no hook, one whose fact the article does not require, and one
-/// whose `when` names no boolean output of the article. Two orders of one
-/// fact are refused too: the fact is what closes the order, so it can close
-/// only one. The schema refuses the first two as well; the loader repeats
+/// Refuse a `when` on a required fact (`requires[].when`, schema v0.8.26,
+/// RFC-060) that the article cannot give: one in a document on v0.8.25 or
+/// earlier, one on an article that fires as no hook, and one that names no
+/// boolean output of the article, and one on an entry that names no fact.
+/// The schema refuses the first and the last as well; the loader repeats
 /// that for a document that reaches the engine without passing schema
 /// validation, and checks the rest, which the schema cannot see.
-pub(crate) fn reject_malformed_orders(law: &ArticleBasedLaw) -> Result<()> {
+pub(crate) fn reject_malformed_required_when(law: &ArticleBasedLaw) -> Result<()> {
     for (where_, section) in sections(law) {
-        let orders = section.orders.as_deref().unwrap_or_default();
-        if orders.is_empty() {
-            continue;
-        }
-        let refuse = |why: String| {
-            Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)))
-        };
-        if !from_version(law, (0, 8, 26)) {
-            return refuse(
-                "orders, which schema v0.8.26 introduced; declare v0.8.26 or later".to_string(),
-            );
-        }
-        if section.hooks.as_deref().unwrap_or_default().is_empty() {
-            return refuse(
-                "orders, but the article fires as no hook; an order follows from a record a \
-                 hook fires on"
-                    .to_string(),
-            );
-        }
-        let mut seen: Vec<&str> = Vec::new();
-        for order in orders {
-            if seen.contains(&order.fact.as_str()) {
-                return refuse(format!("two orders of the fact '{}'", order.fact));
-            }
-            seen.push(&order.fact);
-            let required = section
-                .requires
-                .iter()
-                .flatten()
-                .any(|r| r.fact.as_deref() == Some(order.fact.as_str()));
-            if !required {
-                return refuse(format!(
-                    "an order of the fact '{}', which the article does not require \
-                     (requires, fact)",
-                    order.fact
+        let required = section
+            .requires
+            .iter()
+            .flatten()
+            .filter_map(|r| r.when.as_deref().map(|w| (r, w)));
+        for (requirement, when) in required {
+            let Some(fact) = requirement.fact.as_deref() else {
+                return Err(where_.refuse(
+                    Place::Article,
+                    format!(
+                        "law '{}' {where_}: `when` on a requirement that names no fact; only a \
+                         fact is required when",
+                        law.id
+                    ),
                 ));
+            };
+            let refuse = |why: String| {
+                Err(where_.refuse(
+                    Place::Article,
+                    format!("law '{}' {where_}: the fact '{fact}' {why}", law.id),
+                ))
+            };
+            if !from_version(law, (0, 8, 26)) {
+                return refuse(
+                    "is required `when`, which schema v0.8.26 introduced; declare v0.8.26 or \
+                     later"
+                        .to_string(),
+                );
+            }
+            if section.hooks.as_deref().unwrap_or_default().is_empty() {
+                return refuse(
+                    "is required `when`, but the article fires as no hook; a required fact \
+                     follows from a record a hook fires on"
+                        .to_string(),
+                );
             }
             let output = section
                 .execution
@@ -243,12 +241,10 @@ pub(crate) fn reject_malformed_orders(law: &ArticleBasedLaw) -> Result<()> {
                 .and_then(|e| e.output.as_ref())
                 .into_iter()
                 .flatten()
-                .find(|o| order.when.strip_prefix('$') == Some(o.name.as_str()));
+                .find(|o| when.strip_prefix('$') == Some(o.name.as_str()));
             if !output.is_some_and(|o| o.output_type == ParameterType::Boolean) {
                 return refuse(format!(
-                    "the order of '{}' stands when '{}', which is no boolean output of the \
-                     article",
-                    order.fact, order.when
+                    "is required when '{when}', which is no boolean output of the article"
                 ));
             }
         }
@@ -4096,16 +4092,16 @@ articles:
         );
     }
 
-    /// An order (`orders`, schema v0.8.26) names a fact the article requires
-    /// and a boolean output; the loader refuses one that does not, two of
-    /// one fact, and one before v0.8.26.
+    /// A required fact with `when` (schema v0.8.26) on an article that
+    /// fires as a hook names a boolean output; the loader refuses one that
+    /// does not, one before v0.8.26 and one without a hook.
     #[test]
-    fn an_order_names_a_required_fact_and_a_boolean_output() {
-        let law = |orders: &str, version: &str| {
+    fn a_required_fact_when_names_a_boolean_output() {
+        let law = |when: &str, version: &str| {
             format!(
                 r#"
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-{version}/schema/{version}/schema.json
-$id: fictieve_opdrachtwet
+$id: fictieve_vereistewet
 regulatory_layer: WET
 publication_date: '2026-01-01'
 articles:
@@ -4116,8 +4112,7 @@ articles:
         - hook_point: post_actions
           applies_to: {{submission: AANVRAAG}}
       requires:
-        - {{fact: gevraagd, parameters: [dag]}}
-      orders: {orders}
+        - {{fact: gevraagd, parameters: [dag], when: '{when}'}}
       execution:
         parameters:
           - {{name: dag, type: date}}
@@ -4132,43 +4127,27 @@ articles:
         };
         let load =
             |yaml: String| <ArticleBasedLaw as crate::article::LawLoad>::from_yaml_str(&yaml);
-        load(law("[{fact: gevraagd, when: $vragen}]", "v0.8.26")).unwrap();
-        for (orders, version, says) in [
-            (
-                "[{fact: gevraagd, when: $vragen}]",
-                "v0.8.25",
-                "schema v0.8.26",
-            ),
-            (
-                "[{fact: besteld, when: $vragen}]",
-                "v0.8.26",
-                "does not require",
-            ),
-            (
-                "[{fact: gevraagd, when: $aantal}]",
-                "v0.8.26",
-                "no boolean output",
-            ),
-            (
-                "[{fact: gevraagd, when: $onbekend}]",
-                "v0.8.26",
-                "no boolean output",
-            ),
-            (
-                "[{fact: gevraagd, when: $vragen}, {fact: gevraagd, when: $vragen}]",
-                "v0.8.26",
-                "two orders",
-            ),
+        load(law("$vragen", "v0.8.26")).unwrap();
+        for (when, version, says) in [
+            ("$vragen", "v0.8.25", "schema v0.8.26"),
+            ("$aantal", "v0.8.26", "no boolean output"),
+            ("$onbekend", "v0.8.26", "no boolean output"),
         ] {
-            let e = load(law(orders, version)).unwrap_err().to_string();
-            assert!(e.contains(says), "{orders} on {version}: {e}");
+            let e = load(law(when, version)).unwrap_err().to_string();
+            assert!(e.contains(says), "{when} on {version}: {e}");
         }
-        let without_hook = law("[{fact: gevraagd, when: $vragen}]", "v0.8.26").replace(
+        let without_hook = law("$vragen", "v0.8.26").replace(
             "      hooks:\n        - hook_point: post_actions\n          applies_to: {submission: AANVRAAG}\n",
             "",
         );
         let e = load(without_hook).unwrap_err().to_string();
         assert!(e.contains("fires as no hook"), "{e}");
+        let without_fact = law("$vragen", "v0.8.26").replace(
+            "{fact: gevraagd, parameters: [dag], when: '$vragen'}",
+            "{article: '2', when: '$vragen'}",
+        );
+        let e = load(without_fact).unwrap_err().to_string();
+        assert!(e.contains("names no fact"), "{e}");
     }
 
     /// A hook narrowed by `applies_to.basis` applies, for the coupling

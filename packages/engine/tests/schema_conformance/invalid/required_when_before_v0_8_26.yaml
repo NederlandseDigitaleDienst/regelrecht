@@ -1,17 +1,16 @@
 ---
-# An article that fires as a hook gives an order (`orders`, schema v0.8.26,
-# RFC-060): the fact that follows once it is carried out, and the boolean
-# output that says whether it stands.
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.26/schema/v0.8.26/schema.json
-$id: test_conformance_v0_8_26_orders
+# `when` on a required fact arrived with schema v0.8.26; v0.8.25 does not
+# know it.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: test_conformance_required_when_before_v0_8_26
 regulatory_layer: WET
-bwb_id: BWBR9999956
+bwb_id: BWBR9999957
 publication_date: '2026-12-07'
 valid_from: '2026-12-07'
-url: https://example.invalid/orders
+url: https://example.invalid/required-when-before
 articles:
   - number: '1'
-    url: https://example.invalid/orders/1
+    url: https://example.invalid/required-when-before/1
     text: Komt een aanvraag binnen, dan vraagt het bestuursorgaan advies.
     machine_readable:
       hooks:
@@ -22,10 +21,7 @@ articles:
         - fact: advies_gevraagd
           parameters:
             - aanvraag_datum
-      orders:
-        - fact: advies_gevraagd
           when: $advies_vragen
-          description: Advies vragen.
       execution:
         parameters:
           - name: aanvraag_datum

@@ -30,17 +30,13 @@ use serde_json::Value;
 /// The ids `gram` links to, in the order an upward walk prefers them: what
 /// it received from another cell, what it refers to, what it was taken
 /// after, what `onder` hangs it under, and for an executogram the text
-/// values of its fields. The receipt of a fact that answers a record of its
-/// own cell (RFC-060) prefers that record to the fact it received.
+/// values of its fields.
 /// Which of them name a record, the caller checks.
 fn links<'a>(gram: &'a Gram, onder: &'a BTreeMap<String, String>) -> impl Iterator<Item = &'a str> {
-    let answers = gram
-        .refers_to
-        .as_deref()
-        .filter(|_| gram.received.as_ref().is_some_and(|r| r.fact.is_some()));
-    answers
+    gram.received
+        .as_ref()
+        .map(|r| r.id.as_str())
         .into_iter()
-        .chain(gram.received.as_ref().map(|r| r.id.as_str()))
         .chain(gram.refers_to.as_deref())
         .chain(gram.after.as_deref())
         .chain(onder.get(&gram.id).map(String::as_str))

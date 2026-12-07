@@ -1332,6 +1332,14 @@ pub struct ArticleRequirement {
     /// annuls a decision (Awb 8:72 lid 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<Vec<RecordEffect>>,
+    /// With `fact`, on an article that fires as a hook (schema v0.8.26,
+    /// RFC-060): a `$`-reference to a boolean output of the article. When
+    /// the hook fires on a record and the output is true, the fact is
+    /// required for that record and stands open until the cell records it,
+    /// referring to that record. Without it the entry requires nothing to
+    /// happen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
 }
 
 impl ArticleRequirement {
@@ -1339,6 +1347,14 @@ impl ArticleRequirement {
     /// v0.8.15); empty when it does nothing.
     pub fn effects(&self) -> &[RecordEffect] {
         self.effects.as_deref().unwrap_or_default()
+    }
+
+    /// The name of the output `when` refers to, without its `$` (schema
+    /// v0.8.26); `None` when the entry has no `when`.
+    pub fn when_output(&self) -> Option<&str> {
+        self.when
+            .as_deref()
+            .map(|w| w.strip_prefix('$').unwrap_or(w))
     }
 }
 
@@ -1594,34 +1610,6 @@ pub struct HookDeclaration {
     pub hook_point: HookPoint,
     /// What triggers this hook
     pub applies_to: HookFilter,
-}
-
-/// An order an article gives when it fires as a hook (schema v0.8.26,
-/// RFC-060): something that must now be done, such as asking another body
-/// for advice or sending a card to the printer. The article records nothing
-/// itself. Whoever carries the order out, a person or a system the cell
-/// configures, records `fact` once it succeeded, referring to the record the
-/// hook fired on. The order is open while no instance of that fact refers to
-/// that record.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct OrderDeclaration {
-    /// The fact of this article's `requires` that follows once the order is
-    /// carried out.
-    pub fact: String,
-    /// A `$`-reference to the boolean output of this article that says
-    /// whether the order stands.
-    pub when: String,
-    /// What the order is, in words.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-}
-
-impl OrderDeclaration {
-    /// The name of the output `when` refers to, without its `$`.
-    pub fn when_output(&self) -> &str {
-        self.when.strip_prefix('$').unwrap_or(&self.when)
-    }
 }
 
 /// Declaration that an article overrides another article's output (RFC-007, lex specialis)
@@ -1947,11 +1935,6 @@ pub struct MachineReadable {
     /// Hook declarations: this article fires when matching lifecycle events occur (RFC-007)
     #[serde(default)]
     pub hooks: Option<Vec<HookDeclaration>>,
-    /// What this article, firing as a hook, orders to be done (schema
-    /// v0.8.26, RFC-060): per order the fact that follows once it is carried
-    /// out, and the output that says whether it stands.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub orders: Option<Vec<OrderDeclaration>>,
     /// Override declarations: this article replaces another article's output (RFC-007)
     #[serde(default)]
     pub overrides: Option<Vec<OverrideDeclaration>>,
@@ -2314,15 +2297,6 @@ impl Article {
         self.machine_readable
             .as_ref()
             .and_then(|mr| mr.hooks.as_ref())
-    }
-
-    /// The orders this article gives when it fires as a hook (schema
-    /// v0.8.26, RFC-060); empty when it gives none.
-    pub fn get_orders(&self) -> &[OrderDeclaration] {
-        self.machine_readable
-            .as_ref()
-            .and_then(|mr| mr.orders.as_deref())
-            .unwrap_or_default()
     }
 
     /// Get override declarations from this article.

@@ -684,7 +684,6 @@ fn cell_receives_ruling(
         about: Some(Received {
             from: CELL.to_string(),
             id: contested.clone(),
-            fact: None,
         }),
     };
     let mut cell = cell(world);
