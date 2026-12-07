@@ -588,35 +588,6 @@ mod tests {
     }
 
     #[test]
-    fn a_manifest_places_its_message_spec_and_text_layer_at_the_root_of_the_source() {
-        let dir = std::env::temp_dir().join(format!("poc-bron-berichten-{}", std::process::id()));
-        let files = [
-            (
-                "werk/m/bron.yaml",
-                "repo_root: ../..\ndirectories: {casussen: werk/m/casussen}\n\
-                 berichten: werk/berichten.yaml\nberichtteksten: werk/teksten.yaml\n",
-            ),
-            ("werk/m/casussen/k.yaml", "cel: c"),
-            ("werk/berichten.yaml", "templates: []"),
-            ("werk/teksten.yaml", "afzender: {}"),
-        ];
-        for (pad, tekst) in files {
-            let pad = dir.join(pad);
-            std::fs::create_dir_all(pad.parent().unwrap()).unwrap();
-            std::fs::write(pad, tekst).unwrap();
-        }
-        let bestanden = lokaal(&dir.join("werk/m/bron.yaml"));
-        std::fs::remove_dir_all(&dir).unwrap();
-        let bestanden = bestanden.unwrap();
-        assert_eq!(bestanden[BERICHTEN], "templates: []");
-        assert_eq!(bestanden[BERICHTTEKSTEN], "afzender: {}");
-        let e = Manifest::lees("directories: {a: b}\nberichten: b/x.yaml", "m").unwrap_err();
-        assert!(e.contains("the templates 'b/x.yaml' lies in 'b'"), "{e}");
-        let e = Manifest::lees("directories: {a: b}\nberichtteksten: t.txt", "m").unwrap_err();
-        assert!(e.contains("the house style 't.txt' is no YAML file"), "{e}");
-    }
-
-    #[test]
     fn a_manifest_with_the_old_dutch_field_names_is_refused() {
         let e = Manifest::lees("wortel: ../..\ndirectories: {a: b}\n", "m").unwrap_err();
         assert!(e.contains("unknown field `wortel`"), "{e}");

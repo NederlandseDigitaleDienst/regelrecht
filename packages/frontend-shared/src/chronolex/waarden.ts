@@ -102,6 +102,9 @@ export const decimaalTekst = (v: Decimaal): string => ('__decimal' in v ? v.__de
 export function decimaalGetal(v: Decimaal): number {
   if ('__decimal' in v) return Number(v.__decimal);
   const [tellerTekst, noemerTekst] = v.__fraction.split('/');
+  if (tellerTekst === undefined || noemerTekst === undefined) {
+    throw new Error(`'${v.__fraction}' is not a fraction`);
+  }
   const teller = BigInt(tellerTekst);
   const noemer = BigInt(noemerTekst);
   if (teller === 0n) return 0;
