@@ -1722,22 +1722,22 @@ fn decision_parts(
     }
 }
 
-/// A finding `value` on the open term `term` of `article` of `law_id`, held
-/// against the term's type as a caller's parameter is (RFC-045 §5, RFC-055):
-/// it comes back converted ([`admit`]). `null` fits only a term that is not
-/// required, and an unknown or untranslatable value fits none.
+/// Refuse a finding `value` on the open term `term` of `article` of `law_id`
+/// that does not fit the term as a caller's parameter fits its field
+/// (RFC-045 §5, RFC-055): after the conversions on entry ([`admit`]), which
+/// each reader of the finding makes when it enters the term. `null` fits only
+/// a term that is not required, and an unknown or untranslatable value fits
+/// none.
 ///
 /// # Errors
 ///
-/// [`EngineError::TypeMismatch`] for a `null` on a required term or a value
-/// of another type, and [`EngineError::InvalidDate`] for a text that is no
-/// date in a `date` term.
+/// [`EngineError::TypeMismatch`] naming the finding and its article.
 fn check_finding(
     law_id: &str,
     article: &str,
     term: &crate::article::OpenTerm,
     value: &Value,
-) -> Result<Value> {
+) -> Result<()> {
     let misfit = || EngineError::TypeMismatch {
         expected: format!(
             "a {} for the finding '{}' on {law_id}#{article}{}",
@@ -1767,7 +1767,7 @@ fn check_finding(
         // A text that is no date misfits a date term as any other value does,
         // so every refused finding names its article the same way.
         Err(EngineError::TypeMismatch { .. } | EngineError::InvalidDate(_)) => Err(misfit()),
-        other => other,
+        other => other.map(drop),
     }
 }
 
@@ -13349,34 +13349,31 @@ articles:
         assert!(conflict.contains("Ambiguous priority"), "{conflict}");
     }
 
-    /// A finding enters its term as a caller's parameter enters its field
-    /// (RFC-055): a date or its text in a `date` term, a date or an integer
-    /// as its text in a `string` term, an amount with decimals.
+    /// A finding fits its term after the conversions a caller's parameter
+    /// gets (RFC-055): a date or its text for a `date` term, a date or an
+    /// integer for a `string` term, an amount with decimals.
     #[test]
-    fn a_finding_is_held_against_its_term_as_a_parameter_is() {
+    fn a_finding_fits_its_term_as_a_parameter_fits_its_field() {
         let term = |term_type: &str| -> crate::article::OpenTerm {
             serde_yaml_ng::from_str(&format!("{{id: dag, type: {term_type}}}")).unwrap()
         };
         let finding =
             |term_type: &str, value: Value| check_finding("wet", "1", &term(term_type), &value);
         let day = Value::Date("2025-03-15".parse().unwrap());
-        assert_eq!(finding("date", day.clone()).unwrap(), day);
-        // Conversions 1, 6 and 7, as on any entry.
-        assert_eq!(
-            finding("date", Value::String("2025-03-15".into())).unwrap(),
-            day
-        );
-        assert_eq!(
-            finding("string", day.clone()).unwrap(),
-            Value::String("2025-03-15".into())
-        );
-        assert_eq!(
-            finding("string", Value::Int(6201)).unwrap(),
-            Value::String("6201".into())
-        );
-        // An amount may have decimals in a finding (RFC-055 on RFC-045).
-        let cents = Value::Decimal("1250.5".parse().unwrap());
-        assert_eq!(finding("amount", cents.clone()).unwrap(), cents);
+        // After conversions 1, 6 and 7, as on any entry.
+        for (term_type, value) in [
+            ("date", day.clone()),
+            ("date", Value::String("2025-03-15".into())),
+            ("string", day.clone()),
+            ("string", Value::Int(6201)),
+            // An amount may have decimals in a finding (RFC-055 on RFC-045).
+            ("amount", Value::Decimal("1250.5".parse().unwrap())),
+        ] {
+            assert!(
+                finding(term_type, value.clone()).is_ok(),
+                "{term_type} {value:?}"
+            );
+        }
         assert!(matches!(
             finding("number", day.clone()),
             Err(EngineError::TypeMismatch { .. })

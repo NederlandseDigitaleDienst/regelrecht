@@ -3472,9 +3472,6 @@ articles:
         assert!(conform(&table, Value::Null).is_err());
     }
 
-    /// A row of a table holds every declared column, null where the value
-    /// lacks one; a row with another column, a cell of another type or a
-    /// value that is no list of rows does not fit (schema v0.8.20).
     #[test]
     fn a_state_holds_values_of_its_types_and_no_unknown() {
         let property = |ty: &str| -> StateProperty {
@@ -3508,6 +3505,9 @@ articles:
         assert!(conform(&table, rows).is_err());
     }
 
+    /// A row of a table holds every declared column, null where the value
+    /// lacks one; a row with another column, a cell of another type or a
+    /// value that is no list of rows does not fit (schema v0.8.20).
     #[test]
     fn a_table_holds_rows_with_its_columns() {
         let table: StateProperty = serde_yaml_ng::from_str(
