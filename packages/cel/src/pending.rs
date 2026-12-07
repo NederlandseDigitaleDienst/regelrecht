@@ -77,10 +77,8 @@ pub trait System {
     /// # Errors
     ///
     /// Why the work did not succeed; the fact then stays pending.
-    fn carry_out(
-        &mut self,
-        pending: &PendingFact,
-    ) -> std::result::Result<Map<String, Value>, String>;
+    fn do_work(&mut self, pending: &PendingFact)
+    -> std::result::Result<Map<String, Value>, String>;
 }
 
 /// A system that lets all work succeed at once, without knowing what it
@@ -89,7 +87,7 @@ pub trait System {
 pub struct Simulated;
 
 impl System for Simulated {
-    fn carry_out(
+    fn do_work(
         &mut self,
         _pending: &PendingFact,
     ) -> std::result::Result<Map<String, Value>, String> {
@@ -109,9 +107,8 @@ pub struct SystemRun {
     /// The pending facts whose work the system did but which the cell could
     /// not record with what the system returned, with that and why. Those
     /// stay pending too, and the chronicle does not show that the work
-    /// happened,
-    /// so a next run asks the system again. The caller settles them first: a
-    /// person records the fact with [`Cell::record_pending_fact`].
+    /// happened, so a next run asks the system again. The caller settles them
+    /// first: a person records the fact with [`Cell::record_pending_fact`].
     pub unrecorded: Vec<(PendingFact, Map<String, Value>, String)>,
 }
 
@@ -303,7 +300,7 @@ impl Cell {
         // A fact the cell cannot record stays pending and the run goes on:
         // the system succeeded, and the other facts are still required.
         for fact in pending {
-            match system.carry_out(&fact) {
+            match system.do_work(&fact) {
                 Ok(supplied) => match self.record_fact_of(service, &fact, &supplied, on) {
                     Ok(gram) => run.recorded.push(gram),
                     Err(e) => run.unrecorded.push((fact, supplied, e.to_string())),

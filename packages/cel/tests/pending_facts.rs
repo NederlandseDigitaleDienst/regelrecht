@@ -236,7 +236,7 @@ fn apply(service: &LawExecutionService, cell: &mut Cell, eerder_onderzocht: bool
 struct Refusing;
 
 impl System for Refusing {
-    fn carry_out(&mut self, _pending: &PendingFact) -> Result<Map<String, Value>, String> {
+    fn do_work(&mut self, _pending: &PendingFact) -> Result<Map<String, Value>, String> {
         Err("the coupling is down".to_string())
     }
 }
@@ -246,9 +246,9 @@ fn a_fact_is_pending_while_its_condition_holds() {
     let service = service();
     let (mut gemeente, _dir) = municipality();
     let app = apply(&service, &mut gemeente, false);
-    let open = gemeente.pending_facts(&service, &[]).unwrap();
-    assert_eq!(open.len(), 1, "{open:?}");
-    let pending = &open[0];
+    let found = gemeente.pending_facts(&service, &[]).unwrap();
+    assert_eq!(found.len(), 1, "{found:?}");
+    let pending = &found[0];
     assert_eq!(pending.fact, ASK);
     assert_eq!(pending.refers_to, app.id);
     assert_eq!(pending.executor, Executor::System);
@@ -298,9 +298,9 @@ fn a_pending_fact_is_recorded_once_per_record() {
 
     // A second application is a second record, with a pending fact of its own.
     let second = apply(&service, &mut gemeente, false);
-    let open = gemeente.pending_facts(&service, &[]).unwrap();
-    assert_eq!(open.len(), 1);
-    assert_eq!(open[0].refers_to, second.id);
+    let found = gemeente.pending_facts(&service, &[]).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].refers_to, second.id);
 }
 
 #[test]
@@ -326,10 +326,10 @@ fn a_pending_fact_for_a_person_waits_for_that_person() {
         .record_system_facts(&service, &[], &mut Simulated, day("2026-03-02"))
         .unwrap();
     assert!(run.recorded.is_empty());
-    let open = gemeente.pending_facts(&service, &[]).unwrap();
-    assert_eq!(open[0].executor, Executor::Person);
+    let found = gemeente.pending_facts(&service, &[]).unwrap();
+    assert_eq!(found[0].executor, Executor::Person);
     gemeente
-        .record_pending_fact(&service, &[], &open[0], &Map::new(), day("2026-03-04"))
+        .record_pending_fact(&service, &[], &found[0], &Map::new(), day("2026-03-04"))
         .unwrap();
     assert!(gemeente.pending_facts(&service, &[]).unwrap().is_empty());
 }
@@ -358,11 +358,11 @@ fn a_decision_ignores_the_facts_on_its_application_and_requires_its_own() {
         .unwrap();
     let decision = &decided[0];
     assert_eq!(decision.refers_to.as_deref(), Some(app.id.as_str()));
-    let open = gemeente.pending_facts(&service, &[]).unwrap();
-    assert_eq!(open.len(), 1, "{open:?}");
-    assert_eq!(open[0].fact, PRINT_CARD);
-    assert_eq!(open[0].refers_to, decision.id);
-    assert_eq!(open[0].fields["besluit_datum"], json!("2026-03-16"));
+    let found = gemeente.pending_facts(&service, &[]).unwrap();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].fact, PRINT_CARD);
+    assert_eq!(found[0].refers_to, decision.id);
+    assert_eq!(found[0].fields["besluit_datum"], json!("2026-03-16"));
     let run = gemeente
         .record_system_facts(&service, &[], &mut Simulated, day("2026-03-16"))
         .unwrap();
@@ -406,13 +406,13 @@ fn only_a_pending_fact_is_recorded() {
         .unwrap_err();
     assert_refused(&e, "does not require");
 
-    let open = gemeente.pending_facts(&service, &[]).unwrap();
-    assert_eq!(open.len(), 1, "{open:?}");
+    let found = gemeente.pending_facts(&service, &[]).unwrap();
+    assert_eq!(found.len(), 1, "{found:?}");
     let e = gemeente
         .record_pending_fact(
             &service,
             &[],
-            &open[0],
+            &found[0],
             &object_map(json!({"bsn": "999990027"})),
             day("2026-03-02"),
         )
@@ -450,17 +450,17 @@ fn a_decision_taken_ex_officio_requires_its_fact() {
             day("2026-04-01"),
         )
         .unwrap();
-    let open = gemeente.pending_facts(&service, &[]).unwrap();
-    assert_eq!(open.len(), 1, "{open:?}");
-    assert_eq!(open[0].fact, PRINT_CARD);
-    assert_eq!(open[0].refers_to, decided[0].id);
+    let found = gemeente.pending_facts(&service, &[]).unwrap();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].fact, PRINT_CARD);
+    assert_eq!(found[0].refers_to, decided[0].id);
 }
 
 /// A system that succeeds and returns a value the fact does not hold.
 struct Unexpected;
 
 impl System for Unexpected {
-    fn carry_out(&mut self, _pending: &PendingFact) -> Result<Map<String, Value>, String> {
+    fn do_work(&mut self, _pending: &PendingFact) -> Result<Map<String, Value>, String> {
         Ok(object_map(json!({"afdruknummer": "A-1"})))
     }
 }
@@ -553,15 +553,15 @@ fn a_pending_fact_lapses_when_its_record_is_revoked() {
             day("2026-03-18"),
         )
         .unwrap();
-    let open = |cell: &Cell| -> Vec<(String, String)> {
+    let found = |cell: &Cell| -> Vec<(String, String)> {
         cell.pending_facts(&service, &[])
             .unwrap()
             .into_iter()
-            .map(|o| (o.fact, o.refers_to))
+            .map(|p| (p.fact, p.refers_to))
             .collect()
     };
     assert_eq!(
-        open(&gemeente),
+        found(&gemeente),
         [
             (PRINT_CARD.to_string(), granted.id.clone()),
             (ASK.to_string(), about.id),
@@ -582,7 +582,7 @@ fn a_pending_fact_lapses_when_its_record_is_revoked() {
         .unwrap()
         .remove(0);
     assert_eq!(
-        open(&gemeente),
+        found(&gemeente),
         [(INFORM.to_string(), withdrawn.id.clone())]
     );
 
@@ -602,7 +602,7 @@ fn a_pending_fact_lapses_when_its_record_is_revoked() {
         .unwrap()
         .remove(0);
     assert_eq!(
-        open(&gemeente),
+        found(&gemeente),
         [
             (INFORM.to_string(), withdrawn.id),
             (INFORM.to_string(), again.id),
