@@ -237,8 +237,8 @@ pub enum EngineError {
     #[error("Data source error: {0}")]
     DataSourceError(String),
 
-    /// Invalid date format
-    #[error("Invalid date format: {0}")]
+    /// A date that does not exist, or a string that is no date (RFC-055)
+    #[error("Invalid date: {0}")]
     InvalidDate(String),
 
     /// Article contains untranslatable constructs (RFC-012)
@@ -548,8 +548,8 @@ pub enum ExternalError {
     #[error("Data source error")]
     DataSourceError,
 
-    /// Invalid date format
-    #[error("Invalid date format")]
+    /// A date that does not exist, or a string that is no date (RFC-055)
+    #[error("Invalid date")]
     InvalidDate,
 
     /// Article contains untranslatable constructs (RFC-012)
