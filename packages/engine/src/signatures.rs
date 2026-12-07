@@ -4,7 +4,8 @@
 //! accepts and the type it returns. Operands that match no signature are an
 //! error. This module holds that list once. The engine holds the values an
 //! operation receives against it; that is in place for arithmetic,
-//! comparison and logic, and the collection and date operations follow. The
+//! comparison, logic and the collection operations, and the date operations
+//! follow. The
 //! type checker is to hold declared types against the same list (rule T6).
 //!
 //! A [`Kind`] is what a value shows at run time. Whether a number is an
@@ -98,6 +99,9 @@ pub enum Operands {
     Cases,
     /// Values of any kind: the items of `LIST`, the fields of `RECORD`.
     Values,
+    /// Elements of one kind, whatever it is: the results `combine: DISTINCT`
+    /// and `combine: ONLY` take (`T` in RFC-055's combine table).
+    Elements,
     /// An array to iterate over: `FOREACH`.
     Collection,
     /// A date and whole numbers: `DATE_ADD`.
@@ -229,10 +233,10 @@ pub fn combine_signatures(combine: CombineOp) -> &'static [Signature] {
     const SUM: &[Signature] = &[positional(Positional::Any(Kind::Number), Kind::Number)];
     const VERDICTS: &[Signature] = &[positional(Positional::Any(Kind::Boolean), Kind::Boolean)];
     const ONLY: &[Signature] = &[Signature {
-        operands: Operands::Values,
+        operands: Operands::Elements,
         gives: Gives::Operand,
     }];
-    const DISTINCT: &[Signature] = &[row(Operands::Values, Kind::Array)];
+    const DISTINCT: &[Signature] = &[row(Operands::Elements, Kind::Array)];
     match combine {
         CombineOp::Add | CombineOp::Min | CombineOp::Max => SUM,
         CombineOp::And | CombineOp::Or => VERDICTS,

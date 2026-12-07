@@ -40,6 +40,9 @@ const inputFor = (w: FormWrapper, name: string) => {
 const errorTexts = (w: FormWrapper) => w.findAll('nldd-validation-item').map((e) => e.text());
 const values = (w: FormWrapper) => w.values().parameterValues;
 
+// A parameter read from a file is typed (`mapFeatureToForm`): a stated null
+// is `null` and a number a number. The text `null` or `500` would be text the
+// file wrote in quotes, and the form shows it so.
 describe('ScenarioForm parameter nullability', () => {
   it('accepts null for a nullable parameter', async () => {
     const w = mountForm([{ name: 'huur', value: '500' }]);
@@ -81,21 +84,21 @@ describe('ScenarioForm parameter nullability', () => {
   });
 
   it('marks a null read from the file for a non-nullable parameter, and keeps it', () => {
-    const w = mountForm([{ name: 'inkomen', value: 'null' }]);
+    const w = mountForm([{ name: 'inkomen', value: null }]);
     expect(values(w).inkomen).toBe('null');
     expect(inputFor(w, 'inkomen').props('invalid')).toBe(true);
     expect(errorTexts(w)).toEqual([NOT_NULLABLE_MESSAGE]);
   });
 
   it('forgets a refusal when the edits are discarded', async () => {
-    const parameters = [{ name: 'inkomen', value: '500' }];
+    const parameters = [{ name: 'inkomen', value: 500 }];
     const w = mountForm(parameters);
     inputFor(w, 'inkomen').vm.$emit('update', 'null');
     await w.vm.$nextTick();
     expect(errorTexts(w)).toHaveLength(1);
     // A discard hands the form the saved values again.
     await w.replaceValues(valuesFromSetup({ calculationDate: '2025-01-01', dependencies: [], parameters, dataSources: insurance() }));
-    expect(values(w).inkomen).toBe('500');
+    expect(values(w).inkomen).toBe(500);
     expect(errorTexts(w)).toEqual([]);
   });
 
@@ -160,7 +163,7 @@ describe('ScenarioForm parameter nullability', () => {
     });
 
     it('unchecking it stores a blank (unknown) and brings the typed control back', async () => {
-      const w = mountForm([{ name: 'spaargeld', value: 'null' }]);
+      const w = mountForm([{ name: 'spaargeld', value: null }]);
       expect(requireToggle(w, 'spaargeld').find('nldd-checkbox-field').attributes('checked')).toBeDefined();
       check(toggleFor(w, 'spaargeld'), false);
       await w.vm.$nextTick();
@@ -170,7 +173,7 @@ describe('ScenarioForm parameter nullability', () => {
     });
 
     it('a null read from the file for a number parameter shows as the word null, not NaN', () => {
-      const w = mountForm([{ name: 'leeftijd', value: 'null' }]);
+      const w = mountForm([{ name: 'leeftijd', value: null }]);
       const field = inputFor(w, 'leeftijd');
       expect(field.find('nldd-number-field').exists()).toBe(false);
       expect(field.find('nldd-text-field').attributes('value')).toBe('null');
