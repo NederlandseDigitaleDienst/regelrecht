@@ -380,13 +380,25 @@ fn each_article_that_fires_the_hook_gets_the_filling_that_names_it() {
     let service = loaded(None, &[SUBSIDY_LAW]);
 
     let grant_2026 = grant(&service, 2026);
-    assert_eq!(last_day(&grant_2026), Some(&computed_date("2026-04-06")), "13 weeks");
+    assert_eq!(
+        last_day(&grant_2026),
+        Some(&computed_date("2026-04-06")),
+        "13 weeks"
+    );
     assert_eq!(filled_by(&grant_2026), by("subsidiewet_voorbeeld", "2"));
     let grant_2025 = grant(&service, 2025);
-    assert_eq!(last_day(&grant_2025), Some(&computed_date("2026-07-06")), "26 weeks");
+    assert_eq!(
+        last_day(&grant_2025),
+        Some(&computed_date("2026-07-06")),
+        "26 weeks"
+    );
 
     let settled = settlement(&service, 3);
-    assert_eq!(last_day(&settled), Some(&computed_date("2026-03-30")), "12 weeks");
+    assert_eq!(
+        last_day(&settled),
+        Some(&computed_date("2026-03-30")),
+        "12 weeks"
+    );
     assert_eq!(filled_by(&settled), by("subsidiewet_voorbeeld", "4"));
 }
 
@@ -400,7 +412,11 @@ fn a_filling_with_a_host_applies_nowhere_else() {
     let service = loaded(None, &[SUBSIDY_LAW, &other_law(), GRANT_POLICY]);
 
     for result in [permit(&service), direct(&service)] {
-        assert_eq!(last_day(&result), Some(&computed_date("2026-03-02")), "the default");
+        assert_eq!(
+            last_day(&result),
+            Some(&computed_date("2026-03-02")),
+            "the default"
+        );
         assert_eq!(filled_by(&result), None);
         assert!(result.delegation_refusals.is_empty());
         assert!(result.declarations_not_in_force.is_empty());
@@ -421,7 +437,11 @@ fn a_filling_without_a_host_applies_under_every_hook() {
         permit(&service),
         direct(&service),
     ] {
-        assert_eq!(last_day(&result), Some(&computed_date("2026-08-03")), "30 weeks");
+        assert_eq!(
+            last_day(&result),
+            Some(&computed_date("2026-08-03")),
+            "30 weeks"
+        );
         assert_eq!(filled_by(&result), by("algemene_regeling_voorbeeld", "1"));
     }
 }
@@ -442,14 +462,29 @@ fn a_filling_that_names_the_host_goes_before_one_that_names_none() {
     let service = loaded(None, &[SUBSIDY_LAW, &other_law(), GRANT_POLICY, &newer_law]);
 
     let granted = grant(&service, 2026);
-    assert_eq!(last_day(&granted), Some(&computed_date("2026-04-06")), "13 weeks");
+    assert_eq!(
+        last_day(&granted),
+        Some(&computed_date("2026-04-06")),
+        "13 weeks"
+    );
     assert_eq!(filled_by(&granted), by("subsidiewet_voorbeeld", "2"));
-    assert_eq!(last_day(&grant(&service, 2025)), Some(&computed_date("2026-07-06")));
+    assert_eq!(
+        last_day(&grant(&service, 2025)),
+        Some(&computed_date("2026-07-06"))
+    );
     let settled = settlement(&service, 3);
-    assert_eq!(last_day(&settled), Some(&computed_date("2026-03-30")), "12 weeks");
+    assert_eq!(
+        last_day(&settled),
+        Some(&computed_date("2026-03-30")),
+        "12 weeks"
+    );
     assert_eq!(filled_by(&settled), by("subsidiewet_voorbeeld", "4"));
     for result in [permit(&service), direct(&service)] {
-        assert_eq!(last_day(&result), Some(&computed_date("2026-08-03")), "30 weeks");
+        assert_eq!(
+            last_day(&result),
+            Some(&computed_date("2026-08-03")),
+            "30 weeks"
+        );
         assert_eq!(
             filled_by(&result),
             by("algemene_wet_termijn_voorbeeld", "1")
@@ -474,14 +509,22 @@ fn the_delegation_gate_refuses_a_policy_rule_that_names_the_host() {
     };
 
     let open = grant(&loaded(None, &[&decisions, GRANT_POLICY]), 2026);
-    assert_eq!(last_day(&open), Some(&computed_date("2026-03-16")), "10 weeks");
+    assert_eq!(
+        last_day(&open),
+        Some(&computed_date("2026-03-16")),
+        "10 weeks"
+    );
     assert_eq!(
         filled_by(&open),
         by("uitvoeringsbeleid_subsidie_voorbeeld", "1")
     );
 
     let by_law = grant(&loaded(Some("WET"), &[&decisions, GRANT_POLICY]), 2026);
-    assert_eq!(last_day(&by_law), Some(&computed_date("2026-03-02")), "the default");
+    assert_eq!(
+        last_day(&by_law),
+        Some(&computed_date("2026-03-02")),
+        "the default"
+    );
     assert_eq!(
         refused(&by_law),
         vec![(
@@ -589,7 +632,11 @@ articles:
         Some(&computed_date("2026-02-16")),
         "six weeks, from article 4a of the policy rule itself"
     );
-    assert_eq!(last_day(&result), Some(&computed_date("2026-02-09")), "5 weeks");
+    assert_eq!(
+        last_day(&result),
+        Some(&computed_date("2026-02-09")),
+        "5 weeks"
+    );
     assert_eq!(filled_by(&result), by("behandelbeleid_awb_voorbeeld", "1"));
 }
 
@@ -628,7 +675,11 @@ fn an_article_that_fills_for_the_host_and_in_general_falls_back_to_the_general_f
         "subsidie_verleend",
         application,
     );
-    assert_eq!(last_day(&granted), Some(&computed_date("2026-01-26")), "3 weeks");
+    assert_eq!(
+        last_day(&granted),
+        Some(&computed_date("2026-01-26")),
+        "3 weeks"
+    );
 }
 
 /// The group of a filling is read from the version in force on the date,
@@ -665,7 +716,11 @@ fn the_host_is_read_from_the_version_in_force() {
 
     let general = with_older(&older(&[None]));
     let result = permit(&general);
-    assert_eq!(last_day(&result), Some(&computed_date("2026-08-03")), "30 weeks");
+    assert_eq!(
+        last_day(&result),
+        Some(&computed_date("2026-08-03")),
+        "30 weeks"
+    );
     assert_eq!(filled_by(&result), by("termijnregeling_voorbeeld", "1"));
 
     let silent = older(&[None]).replace(
@@ -675,7 +730,10 @@ fn the_host_is_read_from_the_version_in_force() {
     );
     assert!(!silent.contains("implements"));
     let index = with_older(&silent);
-    assert_eq!(last_day(&permit(&index)), Some(&computed_date("2026-03-02")));
+    assert_eq!(
+        last_day(&permit(&index)),
+        Some(&computed_date("2026-03-02"))
+    );
     let result = grant(&index, 2026);
     assert_eq!(last_day(&result), Some(&computed_date("2026-03-02")));
     assert!(
@@ -686,7 +744,11 @@ fn the_host_is_read_from_the_version_in_force() {
 
     let other_host = with_older(&older(&[Some(("subsidiewet_voorbeeld", "3"))]));
     let result = grant(&other_host, 2026);
-    assert_eq!(last_day(&result), Some(&computed_date("2026-03-02")), "the default");
+    assert_eq!(
+        last_day(&result),
+        Some(&computed_date("2026-03-02")),
+        "the default"
+    );
     assert!(
         result.declarations_not_in_force.is_empty(),
         "{:?}",
@@ -778,7 +840,10 @@ fn a_filling_for_the_host_that_gives_no_value_passes_the_term_on() {
         filled_by(&silent_year),
         by("algemene_regeling_voorbeeld", "1")
     );
-    assert_eq!(last_day(&grant(&service, 2025)), Some(&computed_date("2026-07-06")));
+    assert_eq!(
+        last_day(&grant(&service, 2025)),
+        Some(&computed_date("2026-07-06"))
+    );
 }
 
 /// Findings on terms the authority judges per case (`decided_per_case_by`).
@@ -852,7 +917,11 @@ articles:
             "2026-01-05",
         )
         .unwrap();
-    assert_eq!(last_day(&granted), Some(&computed_date("2026-01-19")), "2 weeks");
+    assert_eq!(
+        last_day(&granted),
+        Some(&computed_date("2026-01-19")),
+        "2 weeks"
+    );
 
     let other = service.evaluate_law_with_findings(
         "andere_wet_voorbeeld",
@@ -912,7 +981,11 @@ fn the_host_scope_holds_an_output_only_the_filling_reads() {
         "verleend",
         received(),
     );
-    assert_eq!(last_day(&result), Some(&computed_date("2026-02-09")), "5 weeks");
+    assert_eq!(
+        last_day(&result),
+        Some(&computed_date("2026-02-09")),
+        "5 weeks"
+    );
 }
 
 /// A second general law with a hook on every decision that reads the last
