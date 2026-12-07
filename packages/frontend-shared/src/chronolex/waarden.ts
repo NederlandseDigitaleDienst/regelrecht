@@ -68,14 +68,47 @@ export const BASIS_NAAM: InjectionKey<(basis: string) => string> = Symbol('basis
 /** An outcome readable: `true` → `ja`, `false` → `nee`. */
 export const jaNee = (v: unknown): string => (v === true ? 'ja' : v === false ? 'nee' : String(v));
 
-/** A decimal as a chronolexogram holds it: `{"__decimal": "…"}`. */
-export interface Decimaal {
-  __decimal: string;
-}
+/**
+ * A number that is not an integer, as a chronolexogram holds it:
+ * `{"__decimal": "12.5"}`, or `{"__fraction": "1/3"}` when no finite decimal
+ * holds it.
+ */
+export type Decimaal = { __decimal: string } | { __fraction: string };
 
-/** Whether `v` is a decimal as a chronolexogram holds it. */
+/** Whether `v` is a number that is not an integer, as a chronolexogram holds it. */
 export const isDecimaal = (v: unknown): v is Decimaal =>
-  v !== null && typeof v === 'object' && Object.keys(v).length === 1 && '__decimal' in v;
+  v !== null &&
+  typeof v === 'object' &&
+  Object.keys(v).length === 1 &&
+  ('__decimal' in v || '__fraction' in v);
+
+/** The text a stored number holds: its digits, or its fraction. */
+export const decimaalTekst = (v: Decimaal): string => ('__decimal' in v ? v.__decimal : v.__fraction);
+
+/**
+ * A stored number as a JavaScript number; a fraction as a double close to it.
+ * The division is done on whole numbers of any size, because a numerator and
+ * a denominator can each be beyond the range of a double while their quotient
+ * is not, and the quotient keeps 64 significant bits whatever its size.
+ */
+export function decimaalGetal(v: Decimaal): number {
+  if ('__decimal' in v) return Number(v.__decimal);
+  const [tellerTekst, noemerTekst] = v.__fraction.split('/');
+  const teller = BigInt(tellerTekst);
+  const noemer = BigInt(noemerTekst);
+  if (teller === 0n) return 0;
+  const grootte = teller < 0n ? -teller : teller;
+  const bits = (x: bigint): number => x.toString(2).length;
+  // Scale by a power of two so the whole-number quotient has 64 bits.
+  const schaal = 64 - (bits(grootte) - bits(noemer));
+  const quotient =
+    schaal >= 0 ? (grootte << BigInt(schaal)) / noemer : grootte / (noemer << BigInt(-schaal));
+  // Scale back in two halves, so neither factor leaves the range of a double
+  // while the product is still inside it.
+  const helft = Math.trunc(schaal / 2);
+  const waarde = (Number(quotient) / 2 ** helft) / 2 ** (schaal - helft);
+  return teller < 0n ? -waarde : waarde;
+}
 
 /** A decision held as a value (`{basis, fields, findings, outputs}`). */
 export interface Besluitwaarde {
@@ -104,7 +137,7 @@ export const isBesluitwaarde = (v: unknown): v is Besluitwaarde => {
  * unknown value (RFC-036) as unknown with what it misses, the rest as JSON.
  */
 export function waarde(v: unknown): string {
-  if (isDecimaal(v)) return v.__decimal;
+  if (isDecimaal(v)) return decimaalTekst(v);
   if (isUnknown(v)) {
     // As the editor (outputFormat.ts) and the demo (format.ts) write it, each
     // name once: the engine may report one fact from two laws.
