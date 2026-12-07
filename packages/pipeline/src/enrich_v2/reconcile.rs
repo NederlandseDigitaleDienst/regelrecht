@@ -340,7 +340,7 @@ fn find_input_line(lines: &[String], consumer: &str, name: &str) -> Option<(usiz
 
 /// Line range of the article entry with this `number`, from its `- number:`
 /// line up to the next sequence item at the same indent.
-fn entry_span(lines: &[String], number: &str) -> Option<(usize, usize)> {
+pub(crate) fn entry_span(lines: &[String], number: &str) -> Option<(usize, usize)> {
     let start = lines.iter().position(|line| {
         line.trim_start()
             .strip_prefix("- number: ")

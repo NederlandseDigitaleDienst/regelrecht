@@ -68,10 +68,10 @@ watch(
 onUnmounted(() => volg.stop());
 
 const voorlopig = computed(() => stand.value?.antwoord?.voorlopig ?? null);
-const geweigerd = computed(() => stand.value?.antwoord?.geweigerd ?? null);
+const geweigerd = computed(() => (stand.value?.antwoord?.geweigerd ? stand.value.antwoord : null));
 const mislukt = computed(() => stand.value?.fout ?? null);
 // De reden in het Nederlands; zonder vertaling de melding zelf.
-const reden = (fout) => vertaling(fout) ?? fout;
+const reden = (fout) => vertaling(fout) ?? fout?.geweigerd ?? fout;
 // Het besluit op de aanvraag, of het nieuwe besluit na een gegrond bezwaar.
 const besluit = computed(() =>
   opBezwaarSoort.value ? voorlopig.value?.nieuw_besluit : voorlopig.value?.besluit,
@@ -139,13 +139,13 @@ const regels = (g) =>
           size="display-6"
           :text="opBezwaarSoort ? 'Nieuw besluit' : 'Besluit'"
         >
-          <nldd-text slot="supporting-text" size="sm" color="secondary">
+          <p slot="supporting-text">
             <ArtikelLink :basis="besluit.basis" :datum="besluit.recorded_on" />
-          </nldd-text>
+          </p>
           <nldd-badge slot="end" size="sm" :color="badge(besluit).kleur" :text="badge(besluit).tekst"></nldd-badge>
         </nldd-title>
         <nldd-text v-else-if="opBezwaarSoort" size="sm" color="secondary">
-          Er komt geen nieuw besluit: het bestreden besluit blijft.
+          <p>Er komt geen nieuw besluit: het bestreden besluit blijft.</p>
         </nldd-text>
         <nldd-list
           v-if="keten.length"

@@ -98,10 +98,6 @@ fn cell() -> (Cell, tempfile::TempDir) {
     (Cell::in_memory(ACTOR, dir.path()).unwrap(), dir)
 }
 
-fn refused(e: &Error, says: &str) {
-    assert!(matches!(e, Error::Refused(m) if m.contains(says)), "{e}");
-}
-
 fn stand(plaats: &str, sinds: &str) -> Map<String, Value> {
     object_map(json!({ "plaats": plaats, "sinds": sinds }))
 }
@@ -150,7 +146,7 @@ fn an_executogram_is_whole_or_not_recorded() {
         "2026-08-01",
     )
     .unwrap_err();
-    refused(&e, "requires no fact 'stand'");
+    common::assert_refused(&e, "requires no fact 'stand'");
     let e = record(
         &mut cell,
         BASIS,
@@ -158,7 +154,7 @@ fn an_executogram_is_whole_or_not_recorded() {
         "2026-08-01",
     )
     .unwrap_err();
-    refused(&e, "is no <regulation>#<article>#<fact>");
+    common::assert_refused(&e, "is no <regulation>#<article>#<fact>");
     let e = record(
         &mut cell,
         "wet_vaststelling_fictief#9#stand",
@@ -166,12 +162,12 @@ fn an_executogram_is_whole_or_not_recorded() {
         "2026-08-01",
     )
     .unwrap_err();
-    refused(&e, "has no version in force");
+    common::assert_refused(&e, "has no version in force");
 
     let mut unknown = stand("Utrecht", "2020-08-01");
     unknown.insert("straat".into(), json!("Lindelaan"));
     let e = record(&mut cell, FACT, &unknown, "2026-08-01").unwrap_err();
-    refused(&e, "holds no 'straat'");
+    common::assert_refused(&e, "holds no 'straat'");
 
     let e = record(
         &mut cell,
@@ -180,7 +176,7 @@ fn an_executogram_is_whole_or_not_recorded() {
         "2026-08-01",
     )
     .unwrap_err();
-    refused(&e, "does not fit a non-nullable Date");
+    common::assert_refused(&e, "does not fit a non-nullable Date");
 
     let e = record(
         &mut cell,
@@ -189,7 +185,7 @@ fn an_executogram_is_whole_or_not_recorded() {
         "2026-08-01",
     )
     .unwrap_err();
-    refused(&e, "needs 'sinds', which is left out");
+    common::assert_refused(&e, "needs 'sinds', which is left out");
 
     // A field named `id`: the row gives the executogram's id under it.
     let e = record(
@@ -226,7 +222,7 @@ fn an_executogram_is_whole_or_not_recorded() {
         "2025-06-01",
     )
     .unwrap_err();
-    refused(&e, "has no version in force on 2025-06-01");
+    common::assert_refused(&e, "has no version in force on 2025-06-01");
 
     assert!(cell.grams().is_empty());
 }
@@ -510,7 +506,7 @@ articles:
     let on = day("2026-08-01");
     let app = cell
         .record_submission(
-            &mut service,
+            &service,
             &[],
             "wet_kring_fictief",
             "1",
@@ -521,7 +517,7 @@ articles:
         .unwrap();
     let e = cell
         .decide(
-            &mut service,
+            &service,
             &[],
             "wet_kring_fictief",
             "1",

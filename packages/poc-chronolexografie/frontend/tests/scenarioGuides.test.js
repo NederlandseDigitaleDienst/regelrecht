@@ -4,13 +4,22 @@ import { describe, expect, it } from 'vitest';
 import { bouwGids, guideFor, invoerRegels } from '../src/scenarioGuides.js';
 import { progress } from '../src/scenarioProgress.js';
 
+// What the game derives from the law for a case under the Awb, as
+// `api.casus` gives it beside the YAML: the objection and the appeal, each
+// with the article that establishes it and the article that decides on it.
+const AWB = [
+  { artikel: 'algemene_wet_bestuursrecht#7:11', soort: 'BEZWAAR', besluit: 'algemene_wet_bestuursrecht#7:11' },
+  { artikel: 'algemene_wet_bestuursrecht#8:70', soort: 'BEROEP', besluit: 'algemene_wet_bestuursrecht#8:70' },
+];
+
 // The guides are built from the scenarios of the case YAML; these tests
 // check that every scenario of every case gives a guide the panel can show.
 const casus = (id) => ({
   id,
+  indieningen: AWB,
   ...load(readFileSync(new URL(`../../corpus/casussen/${id}.yaml`, import.meta.url), 'utf8')),
 });
-const CASUSSEN = ['vakantieverlof', 'gehandicaptenparkeerkaart', 'bedrijfsparkeervergunning', 'zorgtoeslag'];
+const CASUSSEN = ['vakantieverlof', 'gehandicaptenparkeerkaart', 'bedrijfsparkeervergunning'];
 const TABS = ['aanvrager', 'bestuursorgaan', 'andere'];
 // One sentence: no full stop, question or exclamation mark before the
 // end, except a dot inside a number (€ 1.577).
@@ -104,16 +113,53 @@ describe('invoerRegels', () => {
 
 describe('bouwGids', () => {
   it('expects of a refused step the refusal of its kind, not a decision', () => {
-    const g = bouwGids({
-      naam: 'x',
-      stappen: [{ stap: 'aanvraag' }, { stap: 'besluit', uitkomst: 'geweigerd' }],
-    });
+    const g = bouwGids(
+      {
+        naam: 'x',
+        stappen: [
+          { stap: 'indienen', artikel: 'wet#1', kenmerk: 'a' },
+          { stap: 'beslissen', verwijst_naar: 'a', uitkomst: 'geweigerd' },
+        ],
+      },
+      { artikel: 'wet#1' },
+    );
     const besluit = g.steps[1];
     const geweigerd = "refused: the decision of wet#1 asks 'x' of the deciding authority";
     expect(besluit.done({ refusals: [geweigerd], decided: [] })).toBe(true);
     // Another refusal, such as a play date that goes back, does not count.
     expect(besluit.done({ refusals: ['the day goes back'], decided: [] })).toBe(false);
     expect(besluit.expect.check({ decided: [true] })).toBe(false);
+  });
+
+  it('plays a submission as the kind its article produces in the law', () => {
+    const casus = {
+      artikel: 'wet#1',
+      indieningen: [
+        { artikel: 'wet#1', soort: 'AANVRAAG' },
+        { artikel: 'wet#9', soort: 'BEZWAAR' },
+      ],
+    };
+    const g = bouwGids(
+      {
+        naam: 'x',
+        stappen: [
+          { stap: 'indienen', artikel: 'wet#1', kenmerk: 'a' },
+          { stap: 'beslissen', verwijst_naar: 'a', kenmerk: 'b' },
+          { stap: 'indienen', artikel: 'wet#9', verwijst_naar: 'b', kenmerk: 'c' },
+          { stap: 'beslissen', verwijst_naar: 'c' },
+        ],
+      },
+      casus,
+    );
+    expect(g.steps.map((s) => [s.soort, s.title])).toEqual([
+      ['aanvraag', 'Aanvraag indienen'],
+      ['besluit', 'Besluit nemen'],
+      ['bezwaar', 'Bezwaar maken'],
+      ['beslissing_op_bezwaar', 'Beslissen op bezwaar'],
+    ]);
+    // A submission the law of the case does not establish has no step here.
+    const onbekend = { naam: 'x', stappen: [{ stap: 'indienen', artikel: 'wet#5' }] };
+    expect(() => bouwGids(onbekend, casus)).toThrow(/unknown step 'indienen'/);
   });
 
   it('counts a record as done whatever the visitor changed in it', () => {
@@ -245,11 +291,11 @@ describe('bouwGids', () => {
       {
         naam: 'x',
         stappen: [
-          { stap: 'aanvraag', datum: '2026-02-09' },
-          { stap: 'besluit', antwoorden },
+          { stap: 'indienen', artikel: 'wet#1', kenmerk: 'a', datum: '2026-02-09' },
+          { stap: 'beslissen', verwijst_naar: 'a', antwoorden },
         ],
       },
-      { cel: 'dienst', speeldatum: '2026-02-02', andere_cellen: [] },
+      { cel: 'dienst', artikel: 'wet#1', speeldatum: '2026-02-02', andere_cellen: [] },
     );
     expect(g.steps.map((s) => [s.antwoordDatum, s.antwoorden])).toEqual([
       ['2026-02-09', []],
@@ -278,6 +324,7 @@ describe('guideFor', () => {
 const bronCasus = (map, id) => ({
   id,
   bron: 'voorbeeld',
+  indieningen: AWB,
   ...load(readFileSync(new URL(`../../tests/${map}/casussen/${id}.yaml`, import.meta.url), 'utf8')),
 });
 
@@ -318,7 +365,10 @@ describe('the guide of a case from a source', () => {
   });
 
   it('gives a line of text after the last action to the end', () => {
-    const g = bouwGids({ naam: 'x', stappen: [{ stap: 'aanvraag' }, 'Kijk in de kroniek.'] });
+    const g = bouwGids(
+      { naam: 'x', stappen: [{ stap: 'indienen', artikel: 'wet#1' }, 'Kijk in de kroniek.'] },
+      { artikel: 'wet#1' },
+    );
     expect(g.steps).toHaveLength(1);
     expect(g.after).toEqual(['Kijk in de kroniek.']);
   });

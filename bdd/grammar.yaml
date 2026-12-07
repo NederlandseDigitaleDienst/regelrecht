@@ -16,12 +16,19 @@ version: 1
 # comparison silently goes false instead of failing.
 #
 # A data-table cell carries no quoting either, and reads the same way. A
-# numeric-looking identifier would lose its string form that way (a leading
-# zero does not survive), so a cell may say that it is text: a cell written in
-# double quotes, `"56102"`, is that text, whatever it looks like. RFC-055 no
-# longer lets a number pass for a string, so a field declared `string` that
-# holds digits is written so. Which literals this language actually knows is
-# #1172.
+# numeric-looking identifier would lose its string form that way, so a cell may
+# say that it is text: a cell written in double quotes, `"56102"`, is that
+# text, whatever it looks like. Digits behind a leading zero (`014`, an SBI
+# code) stay text without quotes too, because as a number they would lose the
+# zero; a code without one (`6201`) still becomes a number. Which literals this
+# language actually knows is #1172.
+#
+# The leading-zero exception is a workaround, added while the typing of a
+# scenario value is still being decided for RFC-055; #2021 changes the same
+# rule. Remove or keep the exception on purpose: it lives in `isZeroLedCode`
+# (packages/frontend-shared/src/gherkin/actions.ts) and `is_zero_led_code`
+# (packages/engine/tests/bdd/helpers/value_conversion.rs), with scenarios in
+# bdd/conformance/value_typing.feature.
 #
 # Codegen carries these three keys into both dispatchers (Rust
 # packages/engine/tests/bdd, JS frontend/src/gherkin), so a change here changes

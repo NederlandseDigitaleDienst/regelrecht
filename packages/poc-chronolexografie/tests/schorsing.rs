@@ -24,18 +24,18 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use chrono::NaiveDate;
 use regelrecht_cel::reading::chronicle_records;
 use regelrecht_cel::{EXECUTOGRAM, Gram, Received};
 use regelrecht_engine::{LawExecutionService, Value as EngineValue};
+use regelrecht_poc_chronolexografie::bundel::van_schijf;
 use regelrecht_poc_chronolexografie::kern::Corpus;
 use regelrecht_poc_chronolexografie::spel::Spel;
 use serde_json::{Map, Value, json};
 
 mod common;
-use common::Awb;
+use common::{Awb, repo};
 
 const CASUS: &str = "bedrijfsparkeervergunning";
 const BAKKERIJ: &str = "99990011";
@@ -48,13 +48,8 @@ const AWB: &str = "algemene_wet_bestuursrecht";
 const REDUCTIE: &str = "reductie_bedrijfsparkeervergunning";
 const GEVRAAGD_OP: &str = "2028-01-15";
 
-fn corpus_dir() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("corpus")
-}
-
 fn corpus() -> Corpus {
-    let dir = corpus_dir();
-    Corpus::alle(&dir, &dir.join("casussen"))
+    van_schijf(&repo())
         .unwrap()
         .into_iter()
         .find(|c| c.casus.id == CASUS)
@@ -63,7 +58,7 @@ fn corpus() -> Corpus {
 
 /// A game on the case, with the cells as they begin.
 fn spel() -> Spel {
-    let mut spel = Spel::new(Corpus::alle(&corpus_dir(), &corpus_dir().join("casussen")).unwrap());
+    let mut spel = Spel::new(van_schijf(&repo()).unwrap());
     spel.kiezen(CASUS).unwrap();
     spel
 }
@@ -87,7 +82,7 @@ fn besluit(
     bevindingen: &Map<String, Value>,
 ) -> (String, bool) {
     let casus = spel.casus().unwrap();
-    let mut aanvraag = map(&casus["voorbeeld"]["aanvraag"]);
+    let mut aanvraag = map(common::voorbeeld(&casus, "aanvraag"));
     aanvraag.insert("kvk_nummer".into(), json!(BAKKERIJ));
     aanvraag.insert("kenteken".into(), json!(kenteken));
     aanvraag.insert("dagtekening".into(), json!(datum));
@@ -148,7 +143,7 @@ fn chronicle(verder: &Verder) -> (Vec<Gram>, String) {
         assert!(!verleend, "the third permit is granted");
     }
     let casus = spel.casus().unwrap();
-    let mut bezwaar = map(&casus["voorbeeld"]["bezwaar"]);
+    let mut bezwaar = map(common::voorbeeld(&casus, "bezwaar"));
     bezwaar.insert("naam_indiener".into(), json!("Buurtvereniging Kerkstraat"));
     bezwaar.insert(
         "omschrijving_bestreden_besluit".into(),
@@ -171,7 +166,7 @@ fn chronicle(verder: &Verder) -> (Vec<Gram>, String) {
                 dag("2026-11-25"),
             )
             .unwrap();
-        let mut beroep = map(&casus["voorbeeld"]["beroep"]);
+        let mut beroep = map(common::voorbeeld(&casus, "beroep"));
         beroep.insert("naam_indiener".into(), json!("Buurtvereniging Kerkstraat"));
         beroep.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
@@ -184,7 +179,7 @@ fn chronicle(verder: &Verder) -> (Vec<Gram>, String) {
                 dag("2026-12-01"),
             )
             .unwrap();
-        let mut oordeel = map(&casus["voorbeeld"]["uitspraak"]);
+        let mut oordeel = map(common::voorbeeld(&casus, "uitspraak"));
         if verder.gegrond {
             // The legal effects do not stay in place, the ruling does not
             // take the decision's place, and the college gets a new term
@@ -292,8 +287,10 @@ fn opheffing(voorziening: &Gram) -> Gram {
     )
 }
 
-fn service() -> LawExecutionService {
-    corpus().service().unwrap()
+/// The service of the corpus, which the corpus keeps; the corpus lives for
+/// the test run.
+fn service() -> &'static LawExecutionService {
+    Box::leak(Box::new(corpus())).service().unwrap()
 }
 
 /// `output` of the reduction `law` over `grams`, with `params`.
@@ -358,13 +355,13 @@ fn per_permit_the_suspended_permit_is_not_valid_while_the_suspension_holds() {
     grams.push(opheffing(&voorziening));
     grams.insert(grams.len() - 1, voorziening);
     // Before the suspension, both are valid.
-    assert!(geldig(&service, &grams, EERSTE, "2026-11-09"));
+    assert!(geldig(service, &grams, EERSTE, "2026-11-09"));
     // From its first day the first is suspended; the second is not.
-    assert!(!geldig(&service, &grams, EERSTE, "2026-11-10"));
-    assert!(!geldig(&service, &grams, EERSTE, "2026-12-14"));
-    assert!(geldig(&service, &grams, TWEEDE, "2026-11-20"));
+    assert!(!geldig(service, &grams, EERSTE, "2026-11-10"));
+    assert!(!geldig(service, &grams, EERSTE, "2026-12-14"));
+    assert!(geldig(service, &grams, TWEEDE, "2026-11-20"));
     // Lifted on 15 December (8:87): valid again from that day.
-    assert!(geldig(&service, &grams, EERSTE, "2026-12-15"));
+    assert!(geldig(service, &grams, EERSTE, "2026-12-15"));
 }
 
 #[test]
@@ -379,8 +376,8 @@ fn per_permit_the_judgment_in_the_main_case_ends_the_suspension() {
         ..Verder::default()
     });
     let grams = met(grams, [schorsing(&eerste)]);
-    assert!(!geldig(&service, &grams, EERSTE, "2027-01-10"));
-    assert!(geldig(&service, &grams, EERSTE, "2027-01-11"));
+    assert!(!geldig(service, &grams, EERSTE, "2027-01-10"));
+    assert!(geldig(service, &grams, EERSTE, "2027-01-11"));
     // A lifting after the lapse does not lengthen the suspension.
     let mut later = opheffing(&schorsing(&eerste));
     later.recorded_on = dag("2027-02-01");
@@ -388,7 +385,7 @@ fn per_permit_the_judgment_in_the_main_case_ends_the_suspension() {
         .fields
         .insert("voorziening_opgeheven_op".into(), json!("2027-02-01"));
     let grams = met(grams, [later]);
-    assert!(geldig(&service, &grams, EERSTE, "2027-01-20"));
+    assert!(geldig(service, &grams, EERSTE, "2027-01-20"));
 }
 
 #[test]
@@ -401,8 +398,8 @@ fn per_permit_an_end_set_in_the_ruling_ends_the_suspension() {
         .fields
         .insert("voorziening_vervalt_op".into(), json!("2026-12-20"));
     grams.push(met_einde);
-    assert!(!geldig(&service, &grams, EERSTE, "2026-12-19"));
-    assert!(geldig(&service, &grams, EERSTE, "2026-12-20"));
+    assert!(!geldig(service, &grams, EERSTE, "2026-12-19"));
+    assert!(geldig(service, &grams, EERSTE, "2026-12-20"));
 }
 
 /// The withdrawal of `bezwaar` on `on` (Awb 6:21), as the municipality
@@ -441,8 +438,8 @@ fn per_permit_withdrawing_the_objection_ends_the_suspension() {
         grams,
         [schorsing(&eerste), intrekking(&bezwaar, "2026-12-01")],
     );
-    assert!(!geldig(&service, &grams, EERSTE, "2026-11-30"));
-    assert!(geldig(&service, &grams, EERSTE, "2026-12-01"));
+    assert!(!geldig(service, &grams, EERSTE, "2026-11-30"));
+    assert!(geldig(service, &grams, EERSTE, "2026-12-01"));
 }
 
 #[test]
@@ -457,7 +454,7 @@ fn per_permit_a_withdrawal_before_the_suspension_leaves_it() {
         grams,
         [intrekking(&bezwaar, "2026-11-05"), schorsing(&eerste)],
     );
-    assert!(!geldig(&service, &grams, EERSTE, "2026-11-20"));
+    assert!(!geldig(service, &grams, EERSTE, "2026-11-20"));
 }
 
 #[test]
@@ -483,8 +480,8 @@ fn per_permit_withdrawing_the_appeal_ends_the_suspension() {
         grams,
         [schorsing(&eerste), intrekking(&beslissing, "2026-12-20")],
     );
-    assert!(!geldig(&service, &grams, EERSTE, "2026-12-19"));
-    assert!(geldig(&service, &grams, EERSTE, "2026-12-20"));
+    assert!(!geldig(service, &grams, EERSTE, "2026-12-19"));
+    assert!(geldig(service, &grams, EERSTE, "2026-12-20"));
 }
 
 /// Outside the suspension the copies of 8:84 and 8:87 leave the count
@@ -497,8 +494,8 @@ fn per_company_the_copies_of_rulings_leave_the_count_alone() {
     let voorziening = schorsing(&eerste);
     grams.push(opheffing(&voorziening));
     grams.insert(grams.len() - 1, voorziening);
-    assert_eq!(aantal(&service, &grams, "2026-11-09"), twee());
-    assert_eq!(aantal(&service, &grams, "2026-12-15"), twee());
+    assert_eq!(aantal(service, &grams, "2026-11-09"), twee());
+    assert_eq!(aantal(service, &grams, "2026-12-15"), twee());
 }
 
 /// The per-company question on a day inside the suspension. One permit is
@@ -511,7 +508,7 @@ fn per_company_one_permit_counts_while_the_other_is_suspended() {
     let voorziening = schorsing(&eerste);
     grams.push(opheffing(&voorziening));
     grams.insert(grams.len() - 1, voorziening);
-    assert_eq!(aantal(&service, &grams, "2026-11-20"), EngineValue::Int(1));
+    assert_eq!(aantal(service, &grams, "2026-11-20"), EngineValue::Int(1));
 }
 
 #[test]
@@ -572,7 +569,7 @@ fn per_permit_a_rejected_request_suspends_nothing() {
         grams,
         [afwijzing(&eerste, "2026-11-10", json!("2026-11-10"))],
     );
-    assert!(geldig(&service, &grams, EERSTE, "2026-11-20"));
+    assert!(geldig(service, &grams, EERSTE, "2026-11-20"));
 }
 
 #[test]
@@ -586,7 +583,7 @@ fn per_permit_a_later_ruling_that_suspends_nothing_leaves_the_suspension() {
             afwijzing(&eerste, "2026-11-20", json!(null)),
         ],
     );
-    assert!(!geldig(&service, &grams, EERSTE, "2026-11-25"));
+    assert!(!geldig(service, &grams, EERSTE, "2026-11-25"));
 }
 
 #[test]
@@ -596,7 +593,7 @@ fn per_permit_a_refusal_for_the_same_number_leaves_the_permit() {
         weigering: true,
         ..Verder::default()
     });
-    assert!(geldig(&service, &grams, EERSTE, "2026-11-01"));
+    assert!(geldig(service, &grams, EERSTE, "2026-11-01"));
 }
 
 #[test]
@@ -604,8 +601,8 @@ fn per_permit_an_expired_permit_is_not_valid() {
     // Granted on 20 October 2026, valid up to and including 19 October 2027.
     let service = service();
     let (grams, _) = twee_vergunningen_en_een_bezwaar();
-    assert!(geldig(&service, &grams, EERSTE, "2027-10-19"));
-    assert!(!geldig(&service, &grams, EERSTE, "2027-10-20"));
+    assert!(geldig(service, &grams, EERSTE, "2027-10-19"));
+    assert!(!geldig(service, &grams, EERSTE, "2027-10-20"));
 }
 
 #[test]
@@ -618,8 +615,8 @@ fn per_permit_a_new_grant_for_the_number_starts_without_the_suspension() {
         ..Verder::default()
     });
     let grams = met(grams, [schorsing(&eerste)]);
-    assert!(!geldig(&service, &grams, EERSTE, "2027-10-01"));
-    assert!(geldig(&service, &grams, EERSTE, "2027-11-01"));
+    assert!(!geldig(service, &grams, EERSTE, "2027-10-01"));
+    assert!(geldig(service, &grams, EERSTE, "2027-11-01"));
 }
 
 /// A second suspension of the first permit, from 1 March 2027 without an
@@ -645,9 +642,9 @@ fn per_permit_a_later_suspension_leaves_the_day_of_the_first() {
             tweede_schorsing(&eerste),
         ],
     );
-    assert!(!geldig(&service, &grams, EERSTE, "2026-11-20"));
-    assert!(geldig(&service, &grams, EERSTE, "2027-01-10"));
-    assert!(!geldig(&service, &grams, EERSTE, "2027-03-10"));
+    assert!(!geldig(service, &grams, EERSTE, "2026-11-20"));
+    assert!(geldig(service, &grams, EERSTE, "2027-01-10"));
+    assert!(!geldig(service, &grams, EERSTE, "2027-03-10"));
 }
 
 /// The copy of a ruling on the first decision for a number, received after
@@ -666,7 +663,7 @@ fn per_permit_a_copy_about_the_earlier_decision_leaves_the_new_permit() {
     late.fields
         .insert("besluit_geschorst_vanaf".into(), json!("2027-11-01"));
     let grams = met(grams, [late]);
-    assert!(geldig(&service, &grams, EERSTE, "2027-11-10"));
+    assert!(geldig(service, &grams, EERSTE, "2027-11-10"));
 }
 
 #[test]
@@ -684,8 +681,8 @@ fn per_permit_annulling_the_decision_on_objection_leaves_the_permit_and_ends_the
         ..Verder::default()
     });
     let grams = met(grams, [schorsing(&eerste)]);
-    assert!(!geldig(&service, &grams, EERSTE, "2027-01-10"));
-    assert!(geldig(&service, &grams, EERSTE, "2027-01-11"));
+    assert!(!geldig(service, &grams, EERSTE, "2027-01-10"));
+    assert!(geldig(service, &grams, EERSTE, "2027-01-11"));
 }
 
 /// The bakery reaches the maximum of two in the city centre, and the college
@@ -710,7 +707,7 @@ fn op_bezwaar_verleend() -> (String, String, Vec<Gram>) {
     );
     assert!(!verleend, "the third permit is granted");
     let casus = spel.casus().unwrap();
-    let mut bezwaar = map(&casus["voorbeeld"]["bezwaar"]);
+    let mut bezwaar = map(common::voorbeeld(&casus, "bezwaar"));
     bezwaar.insert(
         "dagtekening_bezwaar_of_beroepschrift".into(),
         json!("2026-11-01"),
@@ -759,9 +756,9 @@ fn per_permit_a_permit_granted_on_objection_can_be_suspended() {
     // Before the decision on the objection there is no permit: the refusal
     // gives none, and its revocation does not reach back to a day before
     // the new decision.
-    assert!(!geldig(&service, &grams, DERDE, "2026-11-10"));
-    assert!(geldig(&service, &grams, DERDE, "2026-11-25"));
-    assert!(!geldig(&service, &grams, DERDE, "2026-12-05"));
+    assert!(!geldig(service, &grams, DERDE, "2026-11-10"));
+    assert!(geldig(service, &grams, DERDE, "2026-11-25"));
+    assert!(!geldig(service, &grams, DERDE, "2026-12-05"));
 }
 
 #[test]
@@ -781,7 +778,7 @@ fn per_permit_a_later_ruling_about_the_revoked_decision_leaves_the_suspension() 
             afwijzing(&weigering, "2026-12-10", json!(null)),
         ],
     );
-    assert!(!geldig(&service, &grams, DERDE, "2026-12-15"));
+    assert!(!geldig(service, &grams, DERDE, "2026-12-15"));
 }
 
 #[test]
@@ -795,7 +792,7 @@ fn per_permit_a_suspension_of_the_revoked_decision_leaves_the_permit_in_its_plac
     let service = service();
     let (weigering, _, grams) = op_bezwaar_verleend();
     let grams = met(grams, [schorsing(&weigering)]);
-    assert!(geldig(&service, &grams, DERDE, "2026-11-25"));
+    assert!(geldig(service, &grams, DERDE, "2026-11-25"));
 }
 
 /// The first suspension, lifted on 15 December 2026, and a second from
@@ -824,7 +821,7 @@ fn per_permit_lifting_a_later_suspension_leaves_the_end_of_the_first() {
             tweede_opheffing,
         ],
     );
-    assert!(geldig(&service, &grams, EERSTE, "2027-01-10"));
-    assert!(!geldig(&service, &grams, EERSTE, "2027-03-10"));
-    assert!(geldig(&service, &grams, EERSTE, "2027-04-01"));
+    assert!(geldig(service, &grams, EERSTE, "2027-01-10"));
+    assert!(!geldig(service, &grams, EERSTE, "2027-03-10"));
+    assert!(geldig(service, &grams, EERSTE, "2027-04-01"));
 }

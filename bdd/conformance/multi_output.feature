@@ -29,13 +29,13 @@ Feature: Multi-output evaluation
 
   Scenario: Hook outputs are included when requesting a BESCHIKKING output
     Given the calculation date is "2026-01-01"
-    When I evaluate outputs "minister_is_bevoegd" of "vreemdelingenwet_2000"
+    When I evaluate outputs "minister_is_bevoegd" of "test_hook_override"
     Then the execution succeeds
     Then output "minister_is_bevoegd" is true
     Then output "minister_is_bevoegd" has direct provenance
-    # AWB hooks fire on BESCHIKKING — their outputs are causally entailed
+    # The hooks of the general act fire on BESCHIKKING; their outputs are causally entailed
     Then output "motivering_vereist" is true
     Then output "motivering_vereist" has reactive provenance
     Then output "termijn_weken" equals 4
-    # Vw art. 69 overrides Awb 6:7 inside the hook; the value's ground is the override
+    # Article 2 overrides 6:7 of the general act inside the hook; the value's ground is the override
     Then output "termijn_weken" has override provenance

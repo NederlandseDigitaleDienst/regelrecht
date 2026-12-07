@@ -12,10 +12,22 @@ export interface EnrichProviderOption {
 
 export const ENRICH_PROVIDER_OPTIONS: readonly EnrichProviderOption[] = [
   { id: 'claude', label: 'Claude' },
-  { id: 'opencode', label: 'VLAM', model: 'Kimi K3' },
+  { id: 'opencode', label: 'VLAM', model: 'DeepSeek' },
 ];
 
 /** The name to show for a provider id; an unknown id is shown as it is. */
 export function providerLabel(id: string): string {
   return ENRICH_PROVIDER_OPTIONS.find((o) => o.id === id)?.label ?? id;
+}
+
+/** How a provider is named where a new run is chosen: the label with the
+ *  model it runs now, `VLAM (DeepSeek)`. */
+export function providerChoiceLabel(option: EnrichProviderOption): string {
+  return option.model ? `${option.label} (${option.model})` : option.label;
+}
+
+/** The option for a provider id; null for none or for an id the menu does
+ *  not offer (anymore). */
+export function providerOption(id: string | null | undefined): EnrichProviderOption | null {
+  return ENRICH_PROVIDER_OPTIONS.find((o) => o.id === id) ?? null;
 }

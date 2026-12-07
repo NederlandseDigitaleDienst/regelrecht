@@ -139,27 +139,24 @@ function errorMessage(e: unknown): string | undefined {
   <nldd-simple-section>
     <nldd-title v-if="paneChromeVisible(loading)" id="instellingen-pane-titel" size="display-3"><h3>Leden</h3></nldd-title>
     <nldd-spacer v-if="paneChromeVisible(loading)" size="16"></nldd-spacer>
-    <nldd-toolbar v-if="isOwner && paneChromeVisible(loading)" accessible-label="Ledenacties">
-      <nldd-toolbar-item slot="start">
-        <nldd-button appearance="secondary" size="md" start-icon="plus-small" text="Uitnodigen" @click="triggerInviteMembers"></nldd-button>
-        <nldd-menu-item slot="overflow" icon="plus-small" text="Uitnodigen" @select="triggerInviteMembers"></nldd-menu-item>
-      </nldd-toolbar-item>
-    </nldd-toolbar>
+    <nldd-button v-if="isOwner && paneChromeVisible(loading)" appearance="secondary" size="md" start-icon="plus-small" text="Uitnodigen" @click="triggerInviteMembers"></nldd-button>
     <nldd-spacer v-if="isOwner && paneChromeVisible(loading)" size="16"></nldd-spacer>
 
     <nldd-activity-indicator v-if="loading" text="Leden laden" show-text></nldd-activity-indicator>
     <nldd-inline-dialog v-else-if="loadError" variant="alert" text="Leden niet geladen" :supporting-text="errorMessage(loadError)"></nldd-inline-dialog>
     <template v-else>
-    <nldd-list appearance="box-tinted">
+    <nldd-list type="form" appearance="box-tinted">
       <template v-for="m in members" :key="m.account_id">
         <nldd-list-item size="md">
           <nldd-icon-cell size="24"><nldd-icon icon="user"></nldd-icon></nldd-icon-cell>
           <nldd-spacer-cell size="8"></nldd-spacer-cell>
           <nldd-text-cell :supporting-text="m.name ? m.email : null">
-            <span class="member-name">
-              <span>{{ m.name || m.email }}</span>
-              <nldd-tag size="sm" :color="m.role === 'owner' ? 'accent' : 'neutral'" :text="roleLabel(m.role)"></nldd-tag>
-            </span>
+            <p>
+              <span class="member-name">
+                <span>{{ m.name || m.email }}</span>
+                <nldd-tag size="sm" :color="m.role === 'owner' ? 'accent' : 'neutral'" :text="roleLabel(m.role)"></nldd-tag>
+              </span>
+            </p>
           </nldd-text-cell>
           <nldd-spacer-cell size="8"></nldd-spacer-cell>
           <nldd-cell v-if="canManageMember(m)">
@@ -185,7 +182,7 @@ function errorMessage(e: unknown): string | undefined {
           </nldd-cell>
         </nldd-list-item>
         <nldd-container v-if="rowError.get(m.account_id)" padding-top="8">
-          <nldd-text size="sm" color="critical">{{ rowError.get(m.account_id) }}</nldd-text>
+          <nldd-text size="sm" color="critical"><p>{{ rowError.get(m.account_id) }}</p></nldd-text>
         </nldd-container>
       </template>
       <!-- Pending invites live in the same list so a long roster stays filterable
@@ -195,10 +192,12 @@ function errorMessage(e: unknown): string | undefined {
           <nldd-icon-cell size="24"><nldd-icon icon="user"></nldd-icon></nldd-icon-cell>
           <nldd-spacer-cell size="8"></nldd-spacer-cell>
           <nldd-text-cell supporting-text="Openstaande uitnodiging. Wacht op eerste login voor activatie.">
-            <span class="member-name">
-              <span>{{ inv.email }}</span>
-              <nldd-tag size="sm" :color="inv.role === 'owner' ? 'accent' : 'neutral'" :text="roleLabel(inv.role)"></nldd-tag>
-            </span>
+            <p>
+              <span class="member-name">
+                <span>{{ inv.email }}</span>
+                <nldd-tag size="sm" :color="inv.role === 'owner' ? 'accent' : 'neutral'" :text="roleLabel(inv.role)"></nldd-tag>
+              </span>
+            </p>
           </nldd-text-cell>
           <nldd-spacer-cell size="8"></nldd-spacer-cell>
           <nldd-cell v-if="isOwner">
@@ -212,7 +211,7 @@ function errorMessage(e: unknown): string | undefined {
           </nldd-cell>
         </nldd-list-item>
         <nldd-container v-if="rowError.get(inv.email)" padding-top="8">
-          <nldd-text size="sm" color="critical">{{ rowError.get(inv.email) }}</nldd-text>
+          <nldd-text size="sm" color="critical"><p>{{ rowError.get(inv.email) }}</p></nldd-text>
         </nldd-container>
       </template>
     </nldd-list>
@@ -223,6 +222,7 @@ function errorMessage(e: unknown): string | undefined {
   <Teleport to="body">
     <nldd-modal-dialog
       ref="confirmDialogEl"
+      variant="alert"
       :text="confirmInvite ? `Uitnodiging voor ${confirmInvite.email} intrekken?` : ''"
       supporting-text="Je kunt deze persoon op een later moment weer uitnodigen."
     >

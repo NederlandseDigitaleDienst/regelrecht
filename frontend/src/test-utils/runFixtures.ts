@@ -21,12 +21,13 @@ export function makeRun(overrides: Partial<TrajectRun> = {}): TrajectRun {
     articles_with_machine_readable: null,
     coverage_score: null,
     converted_with: null,
-    progress: null,
+    activity: null,
     tasks_open: 0,
     tasks_approved: 0,
     tasks_rejected: 0,
     tasks_dismissed: 0,
     tasks_open_mine: 0,
+    cancel_requested_at: null,
     ...overrides,
   };
 }

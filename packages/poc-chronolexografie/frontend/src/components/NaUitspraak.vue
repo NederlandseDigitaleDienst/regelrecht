@@ -14,12 +14,13 @@
 // beslissing vastlegde, en het bestuursorgaan kan dat wijzigen.
 import { reactive } from 'vue';
 import { beroepApi, binnenTermijn, openOntvangsten } from '../beroep.js';
+import { basisNaam } from '../logboek.js';
 import { alsJson, jaNee, kort, leesbaar, state, stap, waarde, zonderLeeg } from '../state.js';
 import { formulier, scenarioWaarden } from '../scenarioInvoer.js';
 import { stilBegrippen } from '../stil.js';
 import { eerdereOordelen, eigenOordelen } from '../oordelen.js';
 import EigenOordelen from './EigenOordelen.vue';
-import OordeelKeuze from './OordeelKeuze.vue';
+import OordeelKeuze from '@regelrecht/frontend-shared/components/chronolex/OordeelKeuze.vue';
 import StilOordeel from './StilOordeel.vue';
 import Uitkomst from './Uitkomst.vue';
 import Voorvertoning from './Voorvertoning.vue';
@@ -89,11 +90,13 @@ const termijn = (o) => {
 <template>
   <nldd-simple-section v-if="openOntvangsten().length || Object.keys(beslissingen).length">
     <nldd-title heading-level="2" slot="header" size="display-3" text="Na een uitspraak">
-      <nldd-text slot="supporting-text">
-        De rechter vernietigde een beslissing op bezwaar en droeg een nieuw besluit op. Het
-        bestuursorgaan beslist dan opnieuw op hetzelfde bezwaar: het heroverweegt het bestreden
-        besluit zoals de eerste keer, en de nieuwe beslissing noemt de ontvangst van de uitspraak.
-      </nldd-text>
+      <p slot="supporting-text">
+
+          De rechter vernietigde een beslissing op bezwaar en droeg een nieuw besluit op. Het
+          bestuursorgaan beslist dan opnieuw op hetzelfde bezwaar: het heroverweegt het bestreden
+          besluit zoals de eerste keer, en de nieuwe beslissing noemt de ontvangst van de uitspraak.
+
+      </p>
     </nldd-title>
     <nldd-container gap="16">
       <nldd-card v-for="o in openOntvangsten()" :key="o.id">
@@ -109,9 +112,9 @@ const termijn = (o) => {
               <nldd-text-cell width="fit-content" :text="waarde(w)"></nldd-text-cell>
             </nldd-list-item>
           </nldd-list>
-          <nldd-text size="sm" color="secondary">{{ termijn(o) }}</nldd-text>
+          <nldd-text size="sm" color="secondary"><p>{{ termijn(o) }}</p></nldd-text>
           <template v-if="!toetsen[o.id]">
-            <nldd-text size="sm" color="secondary">Is het bezwaar ontvankelijk? De nieuwe beslissing legt de oordelen van het bestuursorgaan zelf vast. Ze staan hieronder zoals de vernietigde beslissing ze vastlegde; wijzig ze waar het bestuursorgaan nu anders oordeelt.</nldd-text>
+            <nldd-text size="sm" color="secondary"><p>Is het bezwaar ontvankelijk? De nieuwe beslissing legt de oordelen van het bestuursorgaan zelf vast. Ze staan hieronder zoals de vernietigde beslissing ze vastlegde; wijzig ze waar het bestuursorgaan nu anders oordeelt.</p></nldd-text>
             <EigenOordelen
               :velden="ontvankelijkheidsOordelen()"
               :waarden="vorm.waarden(o.id)"
@@ -128,7 +131,7 @@ const termijn = (o) => {
                   :veld="b"
                   :model-value="vorm.waarden(o.id)[b.naam]"
                   :leeg="`Laat staan (${jaNee(b.eerder)})`"
-                  :toelichting="`${b.basis} · eerder: ${jaNee(b.eerder)}`"
+                  :toelichting="`${basisNaam(b.basis)} · eerder: ${jaNee(b.eerder)}`"
                   @update:model-value="vorm.zet(o.id, b.naam, $event)"
                 />
                 <StilOordeel

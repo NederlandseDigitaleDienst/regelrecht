@@ -224,11 +224,11 @@ async fn user_token_mode_writes_promote_and_save_through_the_traject_repo() {
     .await
     .expect_err("zonder gekoppeld token moet de promote weigeren");
     assert_eq!(
-        err.0,
+        err.status,
         StatusCode::PRECONDITION_REQUIRED,
         "verwacht de koppel-flow (428), kreeg: {} {}",
-        err.0,
-        err.1
+        err.status,
+        err.message
     );
     assert_eq!(
         received_put_paths(&server).await,

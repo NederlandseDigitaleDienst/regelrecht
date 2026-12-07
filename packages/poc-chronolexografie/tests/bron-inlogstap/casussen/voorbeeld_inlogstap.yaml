@@ -6,6 +6,7 @@ cel: voorbeeld_vergunningloket
 artikel: voorbeeld_vergunning_inlogstap#1
 corpus:
   - regulation/nl/uitvoeringsbeleid/voorbeeld_vergunning_inlogstap
+  - regulation/nl/uitvoeringsbeleid/voorbeeld_bekendmaking_vergunning
   - regulation/nl/uitvoeringsbeleid/voorbeeld_register_erkende_dienst
   - regulation/nl/wet/wet_digitale_overheid
   - regulation/nl/wet/algemene_wet_bestuursrecht
@@ -32,9 +33,7 @@ inloggen:
     dienst: urn:etoegang:DV:00000009999999997000:services:1
     middel: voorbeeld_register_erkende_dienst#1#middel_uitgegeven
 
-voorbeeld:
-  aanvraag: {}
-  bevindingen: {}
+voorbeeld: {}
 
 # Het register van de dienst bij het begin: drie middelen met elk een
 # machtiging. De bakker en de bloemist zijn gemachtigd voor de dienst van
@@ -79,9 +78,12 @@ scenarios:
         verhaal: De bakker logt in, met een machtiging voor deze dienst.
         invoer:
           gebruikersnaam: bakker
-      - stap: aanvraag
+      - stap: indienen
+        artikel: voorbeeld_vergunning_inlogstap#1
+        kenmerk: aanvraag
         verhaal: De bakker vraagt de vergunning aan.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         datum: 2026-10-20
         uitkomst: toegewezen
     eind: Verleend.
@@ -101,7 +103,9 @@ scenarios:
         verhaal: De bloemist logt in.
         invoer:
           gebruikersnaam: bloemist
-      - stap: aanvraag
+      - stap: indienen
+        artikel: voorbeeld_vergunning_inlogstap#1
+        kenmerk: aanvraag
         verhaal: De bloemist vraagt de vergunning aan.
       - stap: vastleggen
         verhaal: Een dag later trekt de dienst de machtiging van de bloemist in.
@@ -117,7 +121,8 @@ scenarios:
         invoer:
           gebruikersnaam: bloemist
         uitkomst: geweigerd
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het loket beslist op de eerste aanvraag. Die blijft staan: de dienst
           bevestigde de machtiging toen de aanvraag binnenkwam.
@@ -137,11 +142,14 @@ scenarios:
   # KvK-nummer zelf. De dienst bevestigde dan geen machtiging.
   - naam: Een aanvraag op papier, zonder inloggen
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: voorbeeld_vergunning_inlogstap#1
+        kenmerk: aanvraag
         verhaal: De bakker stuurt de aanvraag op papier, met het KvK-nummer erop.
         invoer:
           kvk_nummer: '99970011'
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         datum: 2026-10-20
         uitkomst: afgewezen
     eind: Afgewezen; de erkende dienst verklaarde niets.

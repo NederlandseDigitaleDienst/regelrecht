@@ -3,6 +3,7 @@ import type { Mock, MockInstance } from 'vitest';
 import { mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import { nextTick } from 'vue';
+import { ApiError } from '../lib/apiFetch';
 import SearchPopover from './SearchPopover.vue';
 import { MIN_QUERY_LENGTH } from '../composables/useBwbSearch';
 import type { CorpusLaw, CorpusTransport, LawListQuery } from '../corpus';
@@ -279,6 +280,18 @@ describe('SearchPopover server-side search', () => {
       .map((c) => String(c[0]))
       .filter((u) => u.includes('/harvest/search'));
     expect(bwbCalls).toHaveLength(0);
+  });
+
+  it('says that the corpus is loading, rather than that the search failed', async () => {
+    listSpy.mockRejectedValue(new ApiError('laden', { status: 503, code: 'corpus_loading' }));
+
+    const wrapper = mount(SearchPopover);
+    await searchFor(wrapper, 'zorg');
+
+    expect(internals(wrapper).searchFailed).toBe(false);
+    const notice = wrapper.get('nldd-inline-dialog[variant="loading"]');
+    expect(notice.attributes('text')).toBe('De regelwerken worden geladen');
+    wrapper.unmount();
   });
 
   it('renders no promote buttons outside a traject (global corpus scope)', async () => {

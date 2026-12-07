@@ -41,7 +41,7 @@ default, what `just bdd` runs), `corpus` or `conformance`.
 ### BDD conformance and demo (on relevant changes)
 
 The **BDD conformance** job runs bucket B (`bdd/conformance/*.feature` against
-the synthetic `test_*` laws) as `BDD_BUCKET=conformance cargo test --test bdd`.
+the synthetic `test_*` ruleworks in `bdd/conformance/fixtures/`) as `BDD_BUCKET=conformance cargo test --test bdd`.
 It hangs on the `Test` gate, so it blocks a merge. That bucket proves the engine
 speaks the whole feature language and depends on nothing outside the repo. The
 same job then runs the cell's own BDD suite (`packages/cel/bdd/features`, run
@@ -52,8 +52,7 @@ with `BDD_REVERSE_ACTIONS=1`. Those steps are not part of the feature language;
 The **BDD demo** job runs bucket A over `corpus/demo/regulation`, with
 `REGULATION_PATH` pointing at it. It runs as a matrix of two legs, each on its
 own runner. The `forward` leg first validates every law in that corpus against
-the schema. It then runs the scenarios with the actions in file order, followed
-by the Awb lifecycle test over the same corpus. The `reversed` leg runs the same
+the schema. It then runs the scenarios with the actions in file order. The `reversed` leg runs the same
 scenarios with the actions of every article in reverse order
 (`BDD_REVERSE_ACTIONS=1`). The order in the file must never change an outcome.
 Locally, `just validate-demo` and `just bdd-demo` do what the `forward` leg
@@ -61,6 +60,14 @@ does. `just bdd-reversed` first runs both buckets over `corpus/regulation` and
 the cell's suite in reverse, then the `reversed` leg. The demo corpus and its
 synthetic persona data live entirely in the repository, so this job also hangs
 on the `Test` gate and blocks a merge when either leg fails.
+
+The **Corpus BDD example** workflow (`corpus-bdd-example.yml`) calls the
+reusable `corpus-bdd.yml` the way a corpus in another repository would, against
+the fictional corpus in `bdd/external-corpus-example`. Its job **Example reports
+hold only its scenarios** then checks that the JUnit reports hold exactly the
+scenarios of that corpus. It runs only when the workflow, a runner or the
+example changes, and it is not a required check. How a caller uses the workflow is
+in [Testing](/guide/testing#bdd-scenarios-from-another-repository).
 
 Bucket A over the live corpus (`corpus/regulation/**/scenarios/*.feature`) stays out of CI. It asserts
 what the live laws currently produce, so a failure there means a law changed or a
@@ -80,12 +87,16 @@ The job downloads the browser engine from the **WASM Build** job, starts the
 demo's dev server, fetches only the voice from the walkthrough's release, and
 replays every chapter in a headless Chromium in two window sizes. Dutch plays in
 both sizes, every other language only in the first. CI spreads these runs over
-three parallel jobs with `--shard K/3`. An action whose element is not found
+three parallel jobs with `--shard K/3`, and plays the runs within a job one
+after another (`--jobs 1`). Run locally, they play side by side, each in its own
+browser context and at most half the cores at once; that has not been measured
+on a CI runner yet. An action whose element is not found
 fails the job, with an annotation naming the chapter; an action that only finds
 its element with the numbers in its description masked is reported as a
 warning, since it may now point at something else. It runs when `frontend-demo/`,
 `corpus/demo/`, the engine or the schema changes, hangs on the `Test` gate, and
-is the command you run locally, `just walkthrough verify`, with `--shard` added.
+is the command you run locally, `just walkthrough verify`, with `--shard` and
+`--jobs 1` added.
 A failure is fixed in the demo, or by recording that chapter again.
 
 ### The browser jobs run in the Playwright image
@@ -203,7 +214,7 @@ Neither scans for known vulnerabilities. That is `just audit-advisories` (RustSe
 
 ### Schema protection (on PRs)
 
-Released schema versions in `schema/v*.*.*` are immutable. CI fails if a PR tries to modify or delete a released schema. `schema/latest` is a symlink to the highest released version (currently `v0.8.22`), not a directory to edit; a schema change goes into a new version directory.
+Released schema versions in `schema/v*.*.*` are immutable. CI fails if a PR tries to modify or delete a released schema. `schema/latest` is a symlink to the highest released version (currently `v0.8.25`), not a directory to edit; a schema change goes into a new version directory.
 
 ### Schema diff comment (on PRs that touch `schema/`)
 
@@ -215,7 +226,7 @@ The comment is a reading aid. What the new version means for someone writing a r
 
 ### Provenance checks (on corpus/engine changes)
 
-Among other checks, the `provenance-checks` job verifies that every `$schema` URL in `corpus/regulation` and in the corpus of the chronolexografie PoC (`packages/poc-chronolexografie/corpus/`, its reductions included) names a schema version that exists under `schema/`, that every version directory under `schema/` is registered in `packages/engine/src/schema.rs`, and that `schema/latest` points at the highest version (currently `v0.8.22`). It does not check the form of the URL: a tag-based `refs/tags/schema-vX.Y.Z` reference is the convention, but a branch-based URL that names a known version passes. On a pull request that changes engine source it also compares the version in `packages/engine/Cargo.toml` with `main`; an unchanged version only prints a warning. See [RFC-013](/rfcs/rfc-013) for context.
+Among other checks, the `provenance-checks` job verifies that every `$schema` URL in `corpus/regulation` and in the corpus of the chronolexografie PoC (`packages/poc-chronolexografie/corpus/`, its reductions included) names a schema version that exists under `schema/`, that every version directory under `schema/` is registered in `packages/engine/src/schema.rs`, and that `schema/latest` points at the highest version (currently `v0.8.25`). It does not check the form of the URL: a tag-based `refs/tags/schema-vX.Y.Z` reference is the convention, but a branch-based URL that names a known version passes. On a pull request that changes engine source it also compares the version in `packages/engine/Cargo.toml` with `main`; an unchanged version only prints a warning. See [RFC-013](/rfcs/rfc-013) for context.
 
 ### Docs accessibility gate (on docs changes)
 
@@ -244,7 +255,7 @@ in the first shard only.
 
 The required `Test` check is a gate job that fails when any job it depends on fails. Besides the Rust tests, the BDD jobs, the provenance checks and the docs accessibility gate, it waits for:
 
-- **Cross-law integrity** - `script/cross-law-integriteit.py` over the corpus: misplaced, dangling or plain-param source bindings and broken `implements` declarations
+- **Cross-law integrity** - `script/cross-law-integriteit.py` over the corpus, the corpus of the chronolexografie PoC and the fixtures of BDD bucket B: misplaced, dangling or plain-param source bindings and broken `implements` declarations
 - **Frontend tests** - unit tests for the editor, lawmaking, demo, arch-explorer and shared packages, type checks of the shared package, lawmaking, the editor and the demo, bundle builds for the editor, lawmaking and demo, a check that the BDD grammar codegen is in sync, and the design-system slot guard (`just nldd-slots`), which fails the job when the design system is missing instead of skipping
 - **Ontwerpsysteem-imports** - checks that the design-system imports match the tags in use
 - **E2E (mocked)** - the Playwright suite against mocked backends (`npm run test:e2e -w frontend`, which is what `just test-e2e` runs after building the engine), plus the poc tests that run the engine
@@ -274,7 +285,7 @@ So the action leaves `RUSTC_WRAPPER` unset in that case and writes the warning "
 
 ## Merge gates
 
-Passing the checks above is not enough on its own. Four gates weigh in on whether a pull request can merge. Only **Claude review completed** is a required status check on `main`; the other three report and are read by a human.
+Passing the checks above is not enough on its own. Five gates weigh in on whether a pull request can merge. Only **Claude review completed** is a required status check on `main`; the other four report and are read by a human.
 
 | Gate | What it requires |
 |------|------------------|
@@ -282,6 +293,7 @@ Passing the checks above is not enough on its own. Four gates weigh in on whethe
 | **Claude review completed** | The automated review ran to completion for this commit and left no finding marked Critical. There is no override: fix the finding and push again. |
 | **Security update approved** | A Dependabot security update needs an approving review from someone with write access, on the commit being merged. Security updates skip the five-day cooldown, so a human looks at them instead. |
 | **Mutation Testing (diff)** | Reports on whether the tests pin the behavior the change introduces. It runs when a PR changes `packages/engine`, `packages/pipeline` or `packages/cel`, and mutates only the changed lines. |
+| **Construct mutation** | Reports on whether a scenario in bucket B or the cell's suite notices when one construct of the law format breaks. It runs when a PR changes the scenarios, the synthetic `test_*` ruleworks, the schema or the mutations, and turns red when a construct is no longer pinned, or when a known gap in `bdd/construct-gaps.txt` gets pinned. See [Testing](/guide/testing#construct-mutation). |
 
 The full list of required checks on `main` is `Pre-commit`, `WASM Build`, `Protect schema versions`, `Security Audit`, `Test`, `Validate PR title` and `Claude review completed`. That list lives in the branch protection, not in a file; `script/merge-queue-checks.test.mjs` keeps a hand-maintained copy of it (see [the merge queue](#the-merge-queue)).
 

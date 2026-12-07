@@ -84,6 +84,21 @@ fn validate_date_for_comparison<'a>(
     Ok(date)
 }
 
+/// A key that orders laws by priority, highest first: lex superior (layer
+/// rank), then lex posterior (latest `valid_from`). A law whose `valid_from`
+/// is missing or an unresolved `#` reference sorts after the dated laws of its
+/// layer. Unlike [`compare_law_priority`] it never fails, so it can order a
+/// list before anyone asks whether two of its laws are comparable; a tie it
+/// leaves is for [`compare_law_priority`] to report.
+#[must_use]
+pub fn priority_key(law: &ArticleBasedLaw) -> (u8, std::cmp::Reverse<Option<&str>>) {
+    let date = law
+        .valid_from
+        .as_deref()
+        .filter(|date| !date.starts_with('#'));
+    (layer_rank(&law.regulatory_layer), std::cmp::Reverse(date))
+}
+
 /// Compare two laws by priority: lex superior (layer rank), then lex posterior (valid_from).
 ///
 /// Returns `Ordering::Greater` if `a` outranks `b`, `Ordering::Less` if `b` outranks `a`.
@@ -388,5 +403,21 @@ mod tests {
             "Expected error about unresolved reference, got: {}",
             err
         );
+    }
+
+    /// Within a layer a dated law sorts before one without a `valid_from`
+    /// and before one whose `valid_from` is an unresolved `#` reference; a
+    /// higher layer sorts first whatever its date.
+    #[test]
+    fn priority_key_puts_undated_laws_last_in_their_layer() {
+        let dated = law("dated", REGELING, Some("2020-01-01"));
+        let undated = law("undated", REGELING, None);
+        let reference = law("reference", REGELING, Some("#ingangsdatum"));
+        let wet = law("wet", "WET", None);
+        let mut laws = [&reference, &undated, &dated, &wet];
+        laws.sort_by_key(|law| priority_key(law));
+        assert_eq!(laws[0].id, "wet");
+        assert_eq!(laws[1].id, "dated");
+        assert_eq!(priority_key(&undated), priority_key(&reference));
     }
 }

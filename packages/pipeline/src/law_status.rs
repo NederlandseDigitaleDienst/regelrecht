@@ -287,7 +287,7 @@ where
         "UPDATE law_entries SET {column} = {column} + 1, updated_at = now() \
          WHERE law_id = $1 RETURNING {column}"
     );
-    let count: (i32,) = sqlx::query_as(&sql)
+    let count: (i32,) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(law_id)
         .fetch_one(executor)
         .await?;
@@ -308,7 +308,10 @@ where
 {
     let column = fail_count_column(job_type);
     let sql = format!("UPDATE law_entries SET {column} = 0, updated_at = now() WHERE law_id = $1");
-    sqlx::query(&sql).bind(law_id).execute(executor).await?;
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(law_id)
+        .execute(executor)
+        .await?;
 
     tracing::info!(law_id = %law_id, job_type = ?job_type, "fail count reset");
     Ok(())

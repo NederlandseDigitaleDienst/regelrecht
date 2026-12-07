@@ -37,6 +37,7 @@ use regelrecht_editor_api::accounts::AccountRecord;
 use regelrecht_editor_api::corpus_handlers::{
     SaveResponse, get_annotations, get_traject_annotations, save_annotations,
 };
+use regelrecht_editor_api::error::HandlerError;
 use regelrecht_editor_api::state::AppState;
 
 use regelrecht_pipeline::test_utils::TestDb;
@@ -87,7 +88,7 @@ async fn save_notes(
     account: &AccountRecord,
     traject_id: Uuid,
     body: String,
-) -> Result<Json<SaveResponse>, (StatusCode, String)> {
+) -> Result<Json<SaveResponse>, HandlerError> {
     let session = verified_session(&account.person_sub, &account.email).await;
     save_annotations(
         State(state),
@@ -153,7 +154,7 @@ async fn a_non_member_is_403() {
         .await
         .expect_err("a non-member must be refused");
 
-    assert_eq!(err.0, StatusCode::FORBIDDEN, "{}", err.1);
+    assert_eq!(err.status, StatusCode::FORBIDDEN, "{}", err.message);
     // And nothing was written.
     assert!(!sidecar_path(corpus.path()).exists());
 }
@@ -174,7 +175,7 @@ async fn a_note_targeting_another_law_is_rejected() {
         .await
         .expect_err("cross-law note must be rejected");
 
-    assert_eq!(err.0, StatusCode::BAD_REQUEST, "{}", err.1);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST, "{}", err.message);
     // And nothing was written.
     assert!(!sidecar_path(corpus.path()).exists());
 }
@@ -319,7 +320,7 @@ async fn notes_of_a_law_outside_the_traject_are_a_404() {
     )
     .await
     .expect_err("an unknown law is not found");
-    assert_eq!(err.0, StatusCode::NOT_FOUND, "{}", err.1);
+    assert_eq!(err.status, StatusCode::NOT_FOUND, "{}", err.message);
 }
 
 #[tokio::test]
@@ -380,10 +381,10 @@ async fn global_read_serves_the_global_corpus() {
         .await
         .expect_err("global corpus is empty so the law isn't found");
     assert_eq!(
-        err.0,
+        err.status,
         StatusCode::NOT_FOUND,
         "traject-less read must degrade to 404, not 403 or 500; got: {}",
-        err.1
+        err.message
     );
 }
 

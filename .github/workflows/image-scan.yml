@@ -35,7 +35,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Dezelfde acht als de image-name-regels in deploy.yml.
+        # Dezelfde als de image-name-regels in deploy.yml;
+        # script/image-scan.test.mjs houdt de twee gelijk.
         image:
           - regelrecht-editor
           - regelrecht-admin
@@ -45,9 +46,13 @@ jobs:
           - regelrecht-grafana
           - regelrecht-lawmaking
           - regelrecht-docs
+          - regelrecht-demo
+          - regelrecht-poc
+          - regelrecht-poc-napp
+          - regelrecht-poc-wetsgeschiedenis
     steps:
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -70,7 +75,7 @@ jobs:
           ignore-unfixed: true
 
       - name: Upload naar code scanning
-        uses: github/codeql-action/upload-sarif@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee  # v4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4
         with:
           sarif_file: trivy.sarif
           category: trivy-${{ matrix.image }}

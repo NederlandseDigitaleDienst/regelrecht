@@ -3,6 +3,7 @@ use axum::extract::State;
 use axum::http::{Request, StatusCode};
 use axum::response::{IntoResponse, Response};
 
+use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
 
 /// Reverse proxy handler for `/api/harvest/*` requests.
@@ -13,11 +14,13 @@ use crate::state::AppState;
 pub async fn proxy_harvest(
     State(state): State<AppState>,
     req: Request<Body>,
-) -> Result<Response, (StatusCode, String)> {
-    let pipeline_url = state.pipeline_api_url.as_deref().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "Pipeline API not configured".to_string(),
-    ))?;
+) -> Result<Response, HandlerError> {
+    let pipeline_url = state.pipeline_api_url.as_deref().ok_or_else(|| {
+        HandlerError::unavailable(
+            ErrorCode::ServiceNotConfigured,
+            "Pipeline API not configured",
+        )
+    })?;
 
     // Build the upstream URL: strip /api prefix, keep /harvest/... path + query
     let path = req
@@ -45,11 +48,13 @@ pub async fn proxy_harvest(
 pub async fn proxy_harvest_admin(
     State(state): State<AppState>,
     req: Request<Body>,
-) -> Result<Response, (StatusCode, String)> {
-    let base = state.harvest_admin_url.as_deref().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "Harvester-admin API not configured".to_string(),
-    ))?;
+) -> Result<Response, HandlerError> {
+    let base = state.harvest_admin_url.as_deref().ok_or_else(|| {
+        HandlerError::unavailable(
+            ErrorCode::ServiceNotConfigured,
+            "Harvester-admin API not configured",
+        )
+    })?;
 
     let upstream_path = harvest_admin_upstream_path(req.uri().path());
 
@@ -78,7 +83,7 @@ async fn forward(
     req: Request<Body>,
     forward_cookie: bool,
     upstream_label: &str,
-) -> Result<Response, (StatusCode, String)> {
+) -> Result<Response, HandlerError> {
     let query = req
         .uri()
         .query()
@@ -147,6 +152,7 @@ async fn forward(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 format!("failed to build response: {e}"),
             )
+                .into()
         })
         .map(IntoResponse::into_response)
 }

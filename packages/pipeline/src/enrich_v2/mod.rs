@@ -12,14 +12,20 @@
 //! law file. [`capabilities`] is the other half of that constraint: it
 //! compares what a step needs against what the runtime grants, so an
 //! instruction the agent cannot carry out is left out of the prompt instead
-//! of being answered with an invention. `enrich.rs` drives one chain and
-//! calls into this module at some twenty places.
+//! of being answered with an invention. [`request`] is what a job is asked to
+//! do, and [`scope`] holds a run to the entries that follows from it.
+//! `enrich.rs` drives one chain and calls into this module at some twenty
+//! places.
 
 pub mod assemble;
 pub mod capabilities;
 pub mod checks;
 pub mod closure;
 pub mod context;
+pub mod kept;
 pub mod reconcile;
 pub mod refgraph;
+pub mod request;
+pub mod scope;
 pub mod source_gate;
+pub mod stelsel;
