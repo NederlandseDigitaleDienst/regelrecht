@@ -625,8 +625,10 @@ fn execute_equality<R: ValueResolver>(
 
 /// Whether two known values are equal in the sense of `EQUALS`: a number,
 /// string, date or boolean by value, a list or record deeply
-/// ([`compound_equal`]). FOREACH combine DISTINCT asks the same question, so
-/// it never keeps apart two values `EQUALS` calls equal. The caller has
+/// ([`compound_equal`]). FOREACH combine DISTINCT asks through
+/// [`equal_for_distinct`], which never keeps apart two values `EQUALS` calls
+/// equal, but keeps apart two values of different kinds where `EQUALS`
+/// refuses them. The caller has
 /// already dealt with an Unknown or Untranslatable anywhere inside.
 fn equal_by_value(a: &Value, b: &Value, op_name: &str) -> Result<bool> {
     // An absence equals an absence and nothing else (RFC-036).
