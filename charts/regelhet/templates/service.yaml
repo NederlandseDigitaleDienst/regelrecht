@@ -1,0 +1,21 @@
+{{- range $i, $inst := include "regelhet.instances" . | fromJsonArray }}
+{{- with $ }}
+{{- if $i }}
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $inst.name }}
+  labels:
+    {{- include "regelhet.instanceLabels" (dict "ctx" . "inst" $inst) | nindent 4 }}
+spec:
+  selector:
+    {{- include "regelhet.instanceSelectorLabels" (dict "ctx" . "inst" $inst) | nindent 4 }}
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+{{- end }}
+{{- end }}
