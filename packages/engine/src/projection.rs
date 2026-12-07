@@ -966,8 +966,9 @@ impl LawExecutionService {
                 // A key that holds null is no key.
                 .filter(|value| !matches!(value, Value::Null))
                 .map(|value| {
-                    // As the engine compares: a key computed by a date
-                    // operation is a date, and a record holds its text.
+                    // As EQUALS compares: a key computed by a date
+                    // operation is a date while a record holds its text,
+                    // and numbers are equal by value (`2` and `2.0`).
                     crate::operations::values_equal(value, key)
                         .then_some(())
                         .ok_or_else(|| format!("key differs: {key_parameter}"))
@@ -3130,6 +3131,24 @@ articles:
         assert_eq!(x.result.outputs["heeft_kaart"], Value::Bool(true));
         let y = play_for("y", &records).unwrap();
         assert_eq!(records_in(&y), ["b"]);
+    }
+
+    #[test]
+    fn a_key_computed_as_a_date_plays_the_records_that_hold_its_day_as_text() {
+        // A date operation gives a date; a record holds the day as text.
+        let records = [of(grant("a"), "2025-01-01"), of(grant("b"), "2025-02-01")];
+        let day = Value::Date("2025-01-01".parse().expect("a date"));
+        let outcome = keyed()
+            .evaluate_projection(
+                "reductie_per_wie",
+                &["heeft_kaart"],
+                &records,
+                BTreeMap::from([("wie".to_string(), day)]),
+                "2025-03-01",
+                false,
+            )
+            .unwrap();
+        assert_eq!(records_in(&outcome), ["a"]);
     }
 
     #[test]

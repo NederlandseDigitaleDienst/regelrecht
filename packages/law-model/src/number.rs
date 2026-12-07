@@ -247,8 +247,15 @@ impl FromStr for Number {
         let fail = || ParseNumberError(text.to_string());
         let trimmed = text.trim();
         if let Some((numerator, denominator)) = trimmed.split_once('/') {
-            let numerator: BigInt = numerator.trim().parse().map_err(|_| fail())?;
-            let denominator: BigInt = denominator.trim().parse().map_err(|_| fail())?;
+            // `BigInt` also reads `+1` and `1_000`; the decimal notation does
+            // not, and neither does this one.
+            let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+
+            if !digits(numerator.strip_prefix('-').unwrap_or(numerator)) || !digits(denominator) {
+                return Err(fail());
+            }
+            let numerator: BigInt = numerator.parse().map_err(|_| fail())?;
+            let denominator: BigInt = denominator.parse().map_err(|_| fail())?;
             if denominator.is_zero() {
                 return Err(fail());
             }
@@ -417,7 +424,8 @@ mod tests {
     #[test]
     fn text_that_is_no_number_is_refused() {
         for text in [
-            "", "abc", "1.2.3", "1/0", "--1", "1e", ".", "1e999999", "0x10", "1 2",
+            "", "abc", "1.2.3", "1/0", "--1", "1e", ".", "1e999999", "0x10", "1 2", "+1/3",
+            "1_000/3", "1/-3", "1/", "/3", "1 / 3",
         ] {
             assert!(text.parse::<Number>().is_err(), "{text:?} should not parse");
         }

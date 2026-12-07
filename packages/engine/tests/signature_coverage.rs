@@ -59,6 +59,7 @@ fn row_name(operands: Operands) -> String {
         Operands::Positional(Positional::Three(kind)) => format!("{kind}-{kind}-{kind}"),
         Operands::Positional(Positional::Alike) => "alike".to_string(),
         Operands::MemberOf => "member-of".to_string(),
+        Operands::Subject => "subject".to_string(),
         Operands::Cases => "cases".to_string(),
         Operands::Values => "values".to_string(),
         Operands::Collection => "collection".to_string(),
@@ -75,7 +76,12 @@ fn covered_rows() -> Vec<(String, String, &'static [Signature])> {
         .iter()
         .map(|operation| {
             let name = operation.name().to_string();
-            (name.clone(), name, signatures(*operation))
+            // An IF refuses its condition, and names it.
+            let error_name = match operation {
+                Operation::If => "IF when".to_string(),
+                _ => name.clone(),
+            };
+            (name, error_name, signatures(*operation))
         })
         .collect();
     rows.push((

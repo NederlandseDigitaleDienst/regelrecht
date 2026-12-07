@@ -23,8 +23,6 @@ pub mod number;
 pub mod stored;
 mod value;
 
-/// The engine reads a version through the model, not from `regelrecht-shared`
-/// itself: it sits on the model alone.
 pub use date::{Date, ParseDateError};
 pub use header::{LawHeader, parse_law_header};
 pub use model::{
@@ -41,5 +39,7 @@ pub use model::{
     is_variable_reference, names_fact, split_projections,
 };
 pub use number::{Number, ParseNumberError, Rounding};
+/// The engine reads a version through the model, not from `regelrecht-shared`
+/// itself: it sits on the model alone.
 pub use regelrecht_shared::parse_schema_version;
 pub use value::{MissingFact, MissingKind, Operation, ParameterType, RegulatoryLayer, Value};
