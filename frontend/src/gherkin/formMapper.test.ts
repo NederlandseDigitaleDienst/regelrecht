@@ -514,9 +514,10 @@ Feature: Text that looks like a number
 
     const gherkin = formStateToGherkin(form);
     expect(gherkin).toContain('| waarde | "42" |');
-    expect(gherkin).toContain('| code | "0111" |');
     expect(gherkin).toContain('| vlag | "true" |');
-    // A text that reads as itself needs no table and no quotes.
+    // A text that reads as itself needs no table: digits behind a leading
+    // zero stay text in a step too (bdd/grammar.yaml, value_typing).
+    expect(gherkin).toContain('Given parameter "code" is "0111"');
     expect(gherkin).toContain('Given parameter "naam" is "GM0384"');
 
     const again = mapFeatureToForm(parseFeature(gherkin));
