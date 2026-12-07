@@ -12,6 +12,7 @@ import { sha256Hex, utf8 } from '../lib/attestation/bytes.js';
 import { runScenario, scenariosOf } from './runner.js';
 import { coverage } from './coverage.js';
 import { acceptedFromManifest } from './accepted.js';
+import { relationsOfRound } from '../relaties/service.js';
 
 export const ROUND_MANIFEST_TYPE = 'https://regelrecht.example/rondemanifest/v0.1';
 
@@ -26,7 +27,7 @@ const byKey = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
  * only = optional Set of scenario fingerprints: drive exactly these (to drive a signed round
  *        again). A fingerprint that no feature provides is an error, not a skip.
  */
-export async function driveRound({ round, files, features, accepted = { withoutLogic: [], markings: [] }, createEngine, only = null }) {
+export async function driveRound({ round, files, features, accepted = { withoutLogic: [], markings: [] }, createEngine, only = null, relations = null }) {
   const engine = createEngine();
   const sortedFiles = [...files].sort((a, b) => byKey(regelwerkName(a), regelwerkName(b)));
   for (const f of sortedFiles) engine.loadLaw(f.content);
@@ -53,6 +54,8 @@ export async function driveRound({ round, files, features, accepted = { withoutL
 
   const digests = await digestFiles(sortedFiles);
   const cov = coverage(sortedFiles, scenarios, accepted);
+  // The relational layer, when a profile is given: what the regelwerken say between whom.
+  const rel = relations ? await relationsOfRound(sortedFiles, relations) : null;
   const manifest = {
     _type: ROUND_MANIFEST_TYPE,
     ronde: round.nummer,
@@ -75,6 +78,7 @@ export async function driveRound({ round, files, features, accepted = { withoutL
       aanvaard_zonder_logica: accepted.withoutLogic.map((a) => ({ regelwerk: a.regelwerk, artikel: String(a.artikel), reden: a.reden })),
       aanvaarde_markeringen: accepted.markings.map((m) => ({ regelwerk: m.regelwerk, artikel: String(m.artikel), behandeling: m.behandeling })),
     },
+    ...(rel ? { relaties: rel.manifest } : {}),
   };
   const digest = await sha256Hex(utf8(jcs(manifest)));
   engine.free?.();
@@ -82,6 +86,7 @@ export async function driveRound({ round, files, features, accepted = { withoutL
     round,
     scenarios,
     coverage: cov,
+    relations: rel,
     green: scenarios.length > 0 && scenarios.every((s) => s.ok),
     manifest,
     digest,
@@ -94,7 +99,7 @@ export async function driveRound({ round, files, features, accepted = { withoutL
  * is another version than the one the round drove on, to { skipped } with the reason: a
  * different engine may compute differently, and that is not the same as a changed round.
  */
-export async function driveAgain({ files, features, round, createEngine }) {
+export async function driveAgain({ files, features, round, createEngine, relations = null }) {
   const probe = createEngine();
   const version = probe.version?.() ?? null;
   probe.free?.();
@@ -108,6 +113,7 @@ export async function driveAgain({ files, features, round, createEngine }) {
     accepted: acceptedFromManifest(round),
     createEngine,
     only: new Set((round.scenarios ?? []).map((s) => s.sha256)),
+    relations: round.relaties ? relations : null,
   });
   return { digest: again.digest };
 }

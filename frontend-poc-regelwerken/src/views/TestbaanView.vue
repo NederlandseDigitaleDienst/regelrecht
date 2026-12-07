@@ -7,7 +7,7 @@
 import { computed, ref } from 'vue';
 import { route, go } from '../winkel/route.js';
 import { store, bySlug, driveRoundOf } from '../winkel/store.js';
-import { BLIND_SPOT, KIND, OCCASION, greenCount, trackStatus } from '../testbaan/words.js';
+import { WEIGHT, BLIND_SPOT, KIND, OCCASION, greenCount, trackStatus } from '../testbaan/words.js';
 import { date, json, plural, shortHash } from '../winkel/format.js';
 import ReadSheet from '../components/ReadSheet.vue';
 
@@ -225,6 +225,31 @@ const manifestOpen = ref(null);
             <nldd-text-cell :overline="`Aanvaarde markering · ${m.regelwerk}, artikel ${m.artikel}`" :text="m.behandeling"></nldd-text-cell>
           </nldd-list-item>
         </nldd-list>
+      </template>
+
+      <template v-if="r.relations">
+        <nldd-spacer size="16"></nldd-spacer>
+        <nldd-title
+          text="Rechtsverhoudingen"
+          :supporting-text="`Afgeleid uit de regelwerken via het profiel, en vergeleken met wat in de tekst is gelezen (${r.relations.manifest.geannoteerd_door.join('; ') || 'nog niets gelezen'}). Een vraag is voor een jurist, geen fout in de regels.`"
+          heading-level="3"
+        ></nldd-title>
+        <nldd-spacer size="8"></nldd-spacer>
+        <nldd-container layout="wrap" gap="8">
+          <nldd-tag :text="`${r.relations.derived.length} afgeleid uit het model`"></nldd-tag>
+          <nldd-tag :text="`${r.relations.matched.length} bevestigd door de tekst`"></nldd-tag>
+          <nldd-tag :text="`${r.relations.findings.length} ${r.relations.findings.length === 1 ? 'bevinding' : 'bevindingen'}`"></nldd-tag>
+        </nldd-container>
+        <template v-if="r.relations.findings.length">
+          <nldd-spacer size="8"></nldd-spacer>
+          <nldd-list appearance="box-base" accessible-label="Bevindingen over rechtsverhoudingen" :data-highlight="`relaties-${r.round.nummer}`">
+            <nldd-list-item v-for="(f, i) in r.relations.findings" :key="i">
+              <nldd-icon-cell :icon="WEIGHT[f.weight].icon" :color="WEIGHT[f.weight].color" vertical-alignment="top"></nldd-icon-cell>
+              <nldd-spacer-cell size="12"></nldd-spacer-cell>
+              <nldd-text-cell :overline="WEIGHT[f.weight].text" :text="f.text"></nldd-text-cell>
+            </nldd-list-item>
+          </nldd-list>
+        </template>
       </template>
 
       <nldd-spacer size="16"></nldd-spacer>

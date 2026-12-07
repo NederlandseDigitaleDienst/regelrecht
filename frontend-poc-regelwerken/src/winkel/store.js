@@ -19,6 +19,10 @@ import { loadCorpus, roundFiles } from './corpus.js';
 import { createEngine, loadEngineModule } from '../testbaan/engine.js';
 import { driveAgain, driveRound, pinsFiles } from '../testbaan/round.js';
 import { acceptedOf } from '../testbaan/accepted.js';
+import profileText from '../relaties/profiel-awb.yaml?raw';
+
+/** What the relational layer compares for a package: the profile and its pinned annotations. */
+const relationsOf = (v) => ({ profileText, annotationsText: v.relaties });
 
 // The person using the demo: the bestuurder of Gemeente Vlietdorp. Mandaat is named by
 // function, never by person (RFC-042).
@@ -100,7 +104,14 @@ export function filesFor(v) {
 export async function driveRoundOf(v, nummer) {
   const round = v.rondes.find((r) => r.nummer === nummer) ?? { nummer };
   return markRaw(
-    await driveRound({ round, files: roundFiles(v, nummer), features: v.features, accepted: acceptedOf(v), createEngine }),
+    await driveRound({
+      round,
+      files: roundFiles(v, nummer),
+      features: v.features,
+      accepted: acceptedOf(v),
+      createEngine,
+      relations: relationsOf(v),
+    }),
   );
 }
 
@@ -191,7 +202,7 @@ export async function verify(v, files = filesFor(v)) {
     trust: infra.trust,
     log: infra.log,
     features: v.features,
-    rerun: (args) => driveAgain({ ...args, createEngine }),
+    rerun: (args) => driveAgain({ ...args, createEngine, relations: relationsOf(v) }),
   });
 }
 

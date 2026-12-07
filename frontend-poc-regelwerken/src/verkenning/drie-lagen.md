@@ -50,11 +50,11 @@ De relationele laag gebruikt de acht posities van Hohfeld: aanspraak en plicht, 
 
 De dienst doet drie dingen:
 
-1. **Afleiden uit het model.** Een aanvraag geeft de aanvrager een bevoegdheid en het orgaan een beslisplicht. `competent_authority` is een bevoegdheid van een orgaan. Een grondslag uit RFC-056 is een bevoegdheid om gegevens te gebruiken.
+1. **Afleiden uit het model**, via het profiel. Een bevoegde actor (`competent_authority`) krijgt een bevoegdheid; een handeling die om een andere handeling vraagt (`requests`), geeft de vrager een bevoegdheid en de ander een gebondenheid. In het Awb-profiel heten die een bestuursorgaan, een aanvraag en een beslisplicht.
 2. **Lezen uit de tekst**, door een jurist of een taalmodel, als stand-off notitie (RFC-005).
 3. **Vergelijken.** Een verschil is een vraag.
 
-Wat van een rechtsgebied afhangt, staat in een **profiel**: welke handelingen er zijn, en welke positie elke handeling verandert. De code kent alleen het spoor, de graaf en de acht posities.
+Wat van een rechtsgebied afhangt, staat in een **profiel**: hoe de rollen heten, welke handelingen er zijn, en welke positie elke handeling verandert. De code kent alleen het spoor, de graaf, de acht posities en hun correlatieven. Geen woord uit de Awb of een ander rechtsgebied staat in de code; een test bewaakt dat.
 
 | Rechtsgebied | Handeling in het profiel | Positie |
 | --- | --- | --- |
@@ -94,16 +94,18 @@ De elementen hier zijn afgeleid uit wat deze repo met RegelHet deelt: de chronol
 
 ## Zes vragen voor de keurmeester
 
-Dit zijn de vragen die validatie moet kunnen beantwoorden voordat een bestuurder kan tekenen. Geen ervan is met één bestand te beantwoorden: elke vraag loopt over meerdere elementen. Daarvoor is tooling nodig, en de methode moet ze kunnen herbergen.
+Dit zijn de vragen die validatie moet kunnen beantwoorden voordat iemand kan tekenen. Geen ervan is met één bestand te beantwoorden: elke vraag loopt over meerdere elementen. Daarvoor is tooling nodig, en de methode moet ze kunnen herbergen.
 
-| # | Vraag | Elementen | Wanneer het een bevinding is |
-| --- | --- | --- | --- |
-| 1 | Mag dit orgaan dit besluit nemen? | wet, casus, cel | een bevoegdheid zonder grond in een wet binnen de scope |
-| 2 | Wat zet het besluit in gang, en welke plicht ontstaat dan? | wet, UI-spec, berichten | een aanvraag in de tekst zonder handeling in het model, of een formulier zonder aanvraag |
-| 3 | Welk gegeven komt van wie, en mag dat zo? | datalaag, UI-spec, reducties | een register van een ander orgaan zonder grondslag, of een afwezigheid die niet past bij de wet |
-| 4 | Wat vragen we de burger, en weet het orgaan dat al? | UI-spec, datalaag | een gevraagd veld dat een gezaghebbend register al heeft |
-| 5 | Waar heeft het orgaan vrijheid, en hoe is die ingevuld? | wet, beleid | een open term zonder beleid, of beleid zonder ruimte om af te wijken |
-| 6 | Welke bevoegdheden heeft de burger na het besluit, en weet hij dat? | wet, berichten, kroniek | bezwaar staat open, maar het bericht noemt het niet |
+De vragen zelf zijn generiek: ze gaan over actoren, handelingen en posities. Het profiel van een rechtsgebied vult ze in. Hieronder staan ze met hun invulling in het bestuursrecht; een profiel voor het verbintenissenrecht zou dezelfde vragen stellen over schuldeiser, schuldenaar en aanbod.
+
+| # | Generieke vraag | In het bestuursrecht (Awb-profiel) | Elementen | Een bevinding als |
+| --- | --- | --- | --- | --- |
+| 1 | Is deze actor bevoegd tot deze handeling? | Mag dit bestuursorgaan dit besluit nemen? | wet, casus, cel | een bevoegdheid zonder grond binnen de scope |
+| 2 | Welke handeling zet dit in gang, en welke gebondenheid ontstaat dan? | Is er een aanvraag, en loopt er een beslistermijn? | wet, UI-spec, berichten | de tekst kent een handeling die het model niet draagt, of andersom |
+| 3 | Welk gegeven komt van wie, en mag die actor het gebruiken? | Komt het uit een register of uit de aanvraag, en is er een grondslag? | datalaag, UI-spec, reducties | een gegeven van een andere actor zonder grondslag, of een afwezigheid die niet past bij de norm |
+| 4 | Wat moet de wederpartij leveren dat de actor al kan weten? | Vragen we de burger iets wat een register al heeft? | UI-spec, datalaag | een gevraagd gegeven dat een gezaghebbende bron al heeft |
+| 5 | Waar heeft de actor vrijheid, en hoe is die ingevuld? | Is een open term met beleid ingevuld, met ruimte om af te wijken? | wet, beleid | een vrijheid zonder invulling, of een invulling zonder ruimte |
+| 6 | Welke bevoegdheden krijgt de wederpartij door de handeling, en weet zij dat? | Staat bezwaar open, en noemt het bericht dat? | wet, berichten, kroniek | een bevoegdheid van de wederpartij die nergens kenbaar wordt gemaakt |
 
 Wat dat vraagt:
 
@@ -111,6 +113,20 @@ Wat dat vraagt:
 - **Van de testbaan:** voor elke afgeleide verhouding een scenario dat haar uitoefent. Een bevoegdheid wordt gebruikt, een plicht wordt geschonden, een leiding wordt omgelegd. Zo wordt een verhouding nagerekend in plaats van alleen beweerd.
 - **Van de keuring:** de vingerafdruk van de relatiekaart en de antwoorden op de open vragen worden mee ondertekend.
 - **Van de methode:** een plek voor de vraag als derde soort bevinding, naast fout en gat, met een jurist die haar beantwoordt.
+
+## Wat deterministisch kan, en wat niet
+
+De dienst heeft drie stappen. Twee ervan zijn deterministisch; de derde wordt het door haar vast te pinnen, zoals de testbaan dat met scenario's doet.
+
+| Stap | Deterministisch? | Wat de keuring ondertekent |
+| --- | --- | --- |
+| Afleiden uit het model, de datalaag en de UI-spec | ja: elke constructie geeft via het profiel een vaste positie | de vingerafdruk van de relatiekaart en van het profiel |
+| Lezen uit de tekst | nee: "kan" is soms een bevoegdheid, soms een vrijheid, soms alleen een mogelijkheid | de vingerafdruk van de vastgepinde annotaties, en wie ze maakte |
+| Vergelijken | ja, gegeven de twee hierboven | de vragen en de antwoorden van de jurist |
+
+Zo ziet een controleur welk deel is nagerekend en welk deel verklaard: hetzelfde onderscheid als bij de keuring van een ronde.
+
+In het corpus van RegelRecht heeft op dit moment ongeveer 8 procent van de artikelen logica. De tekst noemt veel vaker een aanvraag, een bevoegdheid of een plicht dan het model die draagt. De vragen die de dienst oplevert, zijn daarom ook een werklijst voor de modellering, in constructies die het format al kent, zoals aanvragen volgens RFC-045.
 
 ## Verhouding tot Wetsanalyse
 

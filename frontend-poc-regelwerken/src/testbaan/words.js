@@ -30,6 +30,13 @@ export const BLIND_SPOT = {
   },
 };
 
+/** The weight of a finding of the relational layer: what it asks of whom. */
+export const WEIGHT = {
+  fout: { text: 'Fout', icon: 'dismiss-circle', color: 'critical' },
+  gat: { text: 'Gat', icon: 'warning', color: 'warning' },
+  vraag: { text: 'Rechtsvraag', icon: 'question', color: 'accent' },
+};
+
 export const KIND = {
   voorbeeld: 'Voorbeeld',
   tegenvoorbeeld: 'Tegenvoorbeeld',

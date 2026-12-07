@@ -93,6 +93,19 @@ describe.skipIf(!haveEngine)('the store on the real engine', () => {
     }
   });
 
+  it('carries the relational layer in the round manifest, with the question the text raises', () => {
+    const last = s.lastRound(s.bySlug('vlietdorp-kwijtschelding'));
+    expect(last.manifest.relaties.kaart_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(last.manifest.relaties.profiel_sha256).toMatch(/^[0-9a-f]{64}$/);
+    const questions = last.relations.findings.filter((f) => f.weight === 'vraag');
+    expect(questions).toHaveLength(1);
+    expect(questions[0].anchor).toContain('demo_verordening_kwijtschelding_vlietdorp#4');
+    // A package without annotations still derives what its model says.
+    const other = s.lastRound(s.bySlug('lage-weiden-kwijtschelding'));
+    expect(other.manifest.relaties.annotaties_sha256).toBeNull();
+    expect(other.relations.derived.length).toBeGreaterThan(0);
+  });
+
   it('turns content and grounds red for a copy with one character changed', async () => {
     const v = s.bySlug('vlietdorp-kwijtschelding');
     const { files } = s.tamperedCopy(v);

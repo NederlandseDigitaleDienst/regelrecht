@@ -15,6 +15,11 @@ const fileSources = import.meta.glob(
   ['../../../corpus-poc/regelwerken/*/regels/**/*.yaml', '../../../corpus-poc/regelwerken/*/rondes/**/*.yaml'],
   { query: '?raw', import: 'default', eager: true },
 );
+const relationSources = import.meta.glob('../../../corpus-poc/regelwerken/*/relaties.yaml', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
 const featureSources = import.meta.glob('../../../corpus-poc/regelwerken/*/scenarios/*.feature', {
   query: '?raw',
   import: 'default',
@@ -102,6 +107,9 @@ export function loadCorpus() {
       slug,
       files: (meta.regelwerken ?? []).map((entry) => loadFile(slug, entry)),
       features: featuresOf(slug),
+      // Positions a jurist (or a language model, then checked) read in the text: stand-off,
+      // pinned by their digest in the round manifest. Null when the package has none yet.
+      relaties: relationSources[`${ROOT}${slug}/relaties.yaml`] ?? null,
       rondes: (meta.rondes ?? [{ nummer: 1 }]).map((r) => ({ ...r, datum: r.datum ? String(r.datum) : undefined })),
     });
   }

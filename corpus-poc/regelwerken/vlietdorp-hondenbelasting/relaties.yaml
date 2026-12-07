@@ -1,0 +1,45 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+#
+# Rechtsverhoudingen gelezen in de TEKST van de regelwerken, als stand-off notitie (RFC-005).
+# Dit bestand raakt de regelwerken niet; de dienst vergelijkt het met wat uit het model is
+# afgeleid (frontend-poc-regelwerken/src/relaties/compare.js).
+#
+# Per relatie:
+#   holder, position, counterparty, act   zoals in het contract: rol-id's, één van de acht
+#                                         posities van Hohfeld, en '<regelwerk>#<artikel>'
+#   anker                                 waar de tekst het zegt: regelwerk, artikel en een
+#                                         letterlijk citaat (TextQuoteSelector-stijl);
+#                                         witruimte telt als één spatie
+#   door                                  wie het las
+#   toelichting                           waarom de tekst zo gelezen wordt (optioneel)
+# Een relatie noemt één kant; het correlatief volgt uit de algebra en staat er niet bij.
+# De rolnamen ('bestuursorgaan:…', 'aanvrager', 'belanghebbende') komen uit het Awb-profiel.
+#
+# ALLE relaties hieronder zijn VOORBEELDEN: nog niet nagekeken door een jurist.
+relaties:
+  - holder: aanvrager
+    position: bevoegdheid
+    counterparty: 'bestuursorgaan:college van burgemeester en wethouders'
+    act: 'demo_beleidsregel_hondenbelasting_vlietdorp#1'
+    anker:
+      regelwerk: demo_beleidsregel_hondenbelasting_vlietdorp
+      artikel: '1'
+      citaat: dan wordt op verzoek ontheffing verleend
+    door: voorbeeld, nog niet nagekeken door een jurist
+    toelichting: >-
+      "Op verzoek": de houder wiens hond niet meer wordt gehouden, kan het college met een
+      verzoek binden aan een beslissing over de ontheffing. Het model legt geen verzoek vast.
+
+  - holder: 'bestuursorgaan:college van burgemeester en wethouders'
+    position: bevoegdheid
+    counterparty: belanghebbende
+    act: 'demo_verordening_hondenbelasting_vlietdorp#5'
+    anker:
+      regelwerk: demo_verordening_hondenbelasting_vlietdorp
+      artikel: '3'
+      citaat: De belasting wordt geheven van de houder van de hond.
+    door: voorbeeld, nog niet nagekeken door een jurist
+    toelichting: >-
+      Het college heft de belasting bij de houder; het bedrag volgt uit artikel 5, dat het model
+      als besluit met competent_authority draagt. De tekst noemt het college hier niet zelf:
+      dat het college heft, is een lezing, geen citaat.

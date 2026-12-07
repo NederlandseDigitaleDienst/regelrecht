@@ -1,0 +1,173 @@
+# Profiel Algemene wet bestuursrecht (Awb): leidt Hohfeld-posities af uit constructies in
+# regelwerken. Het regelwerk legt nooit zelf een positie vast; dit profiel zegt welke
+# constructie in het bestuursrecht welke positie oplevert. derive.js leest dit profiel en
+# kent zelf geen begrip uit het bestuursrecht.
+#
+# Formaat
+#
+#   id        naam van het profiel; staat in ground.path van relaties die op een regel van
+#             het profiel rusten ('<id>/<regel-id>').
+#   roles     rolsleutel -> rol-id. Een rol-id met {name} is een sjabloon voor een bevoegde
+#             instantie: derive.js vult {name} met competent_authority.name. Een rol-id
+#             zonder {name} is een generieke rol en staat er letterlijk.
+#   rules     lijst regels. Per regel:
+#     id        unieke naam van de regel.
+#     on        pad onder machine_readable van een artikel (punten scheiden de stappen),
+#               bijvoorbeeld execution.produces. Een lijst geeft één item per element, een
+#               object is één item.
+#     match     waaraan het item moet voldoen: een map veld -> waarde (alle velden moeten
+#               kloppen), of een lijst van zulke maps (één ervan moet kloppen). Een waarde is
+#               een scalair (gelijk), een lijst (één ervan) of {exists: true|false}.
+#     act       sjabloon voor de handeling waarop de positie ziet. {law} is het $id van het
+#               regelwerk, {article} het artikelnummer, {item.<veld>} een veld van het item.
+#     ground    'regelwerk' (de relatie rust op de constructie zelf; pad naar het item) of
+#               'profiel' (de relatie rust op deze regel van het profiel).
+#     emit      lijst van {holder, position, counterparty}. holder en counterparty zijn een
+#               rolsleutel, of {role, from, else} voor een bevoegde instantie:
+#                 from   bronnen voor de naam, in volgorde geprobeerd:
+#                          item       competent_authority van het item zelf
+#                          article    competent_authority van het artikel, anders van de
+#                                     wortel van het regelwerk
+#                          ref:<veld> het artikel waar <veld> van het item naar wijst
+#                                     ('<law>#<article>'), met diens competent_authority
+#                 else   rolsleutel als geen bron een naam geeft. Zonder else vervalt de
+#                        relatie en meldt derive.js haar als onopgelost.
+#               Het correlaat schrijft het profiel niet op: derive.js voegt bij elke positie
+#               de correlatieve positie van de wederpartij toe.
+id: awb
+
+roles:
+  bevoegde: 'bestuursorgaan:{name}'
+  belanghebbende: belanghebbende
+  aanvrager: aanvrager
+  lager-orgaan: lager-orgaan
+
+rules:
+  # Awb 1:3 lid 2 en 10:1 e.v.: wie de beschikking geeft, heeft de bevoegdheid de
+  # rechtspositie van de belanghebbende te veranderen; de belanghebbende is daaraan gebonden.
+  - id: bevoegdheid-tot-beschikken
+    on: execution.produces
+    match:
+      - { legal_character: BESCHIKKING }
+      - { type: BESCHIKKING }
+    act: '{law}#{article}'
+    ground: regelwerk
+    emit:
+      - holder: { role: bevoegde, from: [article] }
+        position: bevoegdheid
+        counterparty: belanghebbende
+
+  # Awb 1:3 lid 3 jo. 4:13: een toekennende beschikking op aanvraag; de belanghebbende die
+  # aan de voorwaarden voldoet, heeft aanspraak op de toekenning, het bestuursorgaan de plicht.
+  - id: aanspraak-op-toekenning
+    on: execution.produces
+    match: { legal_character: BESCHIKKING, decision_type: TOEKENNING }
+    act: '{law}#{article}'
+    ground: regelwerk
+    emit:
+      - holder: belanghebbende
+        position: aanspraak
+        counterparty: { role: bevoegde, from: [article] }
+
+  # Awb 1:3 lid 2 (belastingaanslag als beschikking): het opleggen van een aanslag. Valt
+  # samen met bevoegdheid-tot-beschikken; derive.js ontdubbelt.
+  - id: bevoegdheid-tot-aanslag
+    on: execution.produces
+    match: { legal_character: BESCHIKKING, decision_type: AANSLAG }
+    act: '{law}#{article}'
+    ground: regelwerk
+    emit:
+      - holder: { role: bevoegde, from: [article] }
+        position: bevoegdheid
+        counterparty: belanghebbende
+
+  # Awb 6:4 en 7:1: tegen een beschikking kan de belanghebbende bezwaar maken; het
+  # bestuursorgaan is gebonden het besluit te heroverwegen (Awb 7:11).
+  - id: bezwaar-tegen-beschikking
+    on: execution.produces
+    match:
+      - { legal_character: BESCHIKKING }
+      - { type: BESCHIKKING }
+    act: '{law}#{article}'
+    ground: profiel
+    emit:
+      - holder: belanghebbende
+        position: bevoegdheid
+        counterparty: { role: bevoegde, from: [article] }
+
+  # Awb 8:3 lid 1 jo. 7:1: geen bezwaar of beroep tegen een algemeen verbindend voorschrift
+  # of een beleidsregel. Het bestuursorgaan is daarin immuun; de belanghebbende onbevoegd.
+  - id: geen-bezwaar-tegen-algemene-regel
+    on: execution.produces
+    match:
+      - { legal_character: BESLUIT_VAN_ALGEMENE_STREKKING }
+      - { type: BESLUIT_VAN_ALGEMENE_STREKKING }
+    act: '{law}#{article}'
+    ground: profiel
+    emit:
+      - holder: { role: bevoegde, from: [article] }
+        position: immuniteit
+        counterparty: belanghebbende
+
+  # Awb 4:1 en 4:13: wie een aanvraag indient, verplicht het bestuursorgaan dat over het
+  # gevraagde besluit gaat tot beslissen (beslisplicht).
+  - id: beslisplicht-op-aanvraag
+    on: execution.produces
+    match: { type: AANVRAAG, requests: { exists: true } }
+    act: '{item.requests}'
+    ground: regelwerk
+    emit:
+      - holder: aanvrager
+        position: bevoegdheid
+        counterparty: { role: bevoegde, from: ['ref:requests'] }
+
+  # Awb 6:4 en 7:11: een bezwaarschrift verplicht het bestuursorgaan dat het bestreden
+  # besluit nam tot heroverweging.
+  - id: heroverweging-op-bezwaar
+    on: execution.produces
+    match: { type: BEZWAAR, requests: { exists: true } }
+    act: '{item.requests}'
+    ground: regelwerk
+    emit:
+      - holder: belanghebbende
+        position: bevoegdheid
+        counterparty: { role: bevoegde, from: ['ref:requests'] }
+
+  # Awb 10:13 en 4:81 (delegatie, beleidsregel): een open term die een lagere regeling
+  # invult. Wie invult, heeft beleidsvrijheid; de belanghebbende kan geen bepaalde invulling
+  # eisen. Zonder eigen competent_authority is de invuller een nog onbenoemd lager orgaan.
+  - id: vrijheid-bij-open-term
+    on: open_terms
+    match: { decided_per_case_by: { exists: false } }
+    act: '{law}#{article}#{item.id}'
+    ground: regelwerk
+    emit:
+      - holder: { role: bevoegde, from: [item], else: lager-orgaan }
+        position: vrijheid
+        counterparty: belanghebbende
+
+  # Awb 3:4 en 3:46: een open term die het bestuursorgaan per geval invult
+  # (beoordelingsruimte), met een motivering. Zonder eigen competent_authority is dat de
+  # instantie die het artikel uitvoert.
+  - id: vrijheid-per-geval
+    on: open_terms
+    match: { decided_per_case_by: { exists: true } }
+    act: '{law}#{article}#{item.id}'
+    ground: regelwerk
+    emit:
+      - holder: { role: bevoegde, from: [item, article], else: lager-orgaan }
+        position: vrijheid
+        counterparty: belanghebbende
+
+  # Awb 4:81 lid 1 en 10:13: de regeling die de open term invult (implements) wijst de
+  # instantie aan die de vrijheid uitoefent. De handeling is die van de open term, zodat
+  # beide kanten elkaar treffen.
+  - id: invulling-van-open-term
+    on: implements
+    match: { open_term: { exists: true } }
+    act: '{item.law}#{item.article}#{item.open_term}'
+    ground: regelwerk
+    emit:
+      - holder: { role: bevoegde, from: [article] }
+        position: vrijheid
+        counterparty: belanghebbende
