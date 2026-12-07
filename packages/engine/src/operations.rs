@@ -546,13 +546,9 @@ pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
         (Value::Int(i), Value::Decimal(d)) | (Value::Decimal(d), Value::Int(i)) => {
             Number::from(*i) == *d
         }
-        // A date against its text: a date that was stored, or one that came
-        // in as a string, is still the same day (RFC-021).
-        (Value::Date(date), Value::String(text)) | (Value::String(text), Value::Date(date)) => {
-            date.as_str() == text
-        }
-        // Default: structural equality, in which a date inside a list or a
-        // record still equals its text.
+        // Default: structural equality, in which a date equals its text, at
+        // the top and inside a list or a record: a date that was stored, or
+        // one that came in as a string, is still the same day (RFC-021).
         _ => same_structure(a, b),
     }
 }
