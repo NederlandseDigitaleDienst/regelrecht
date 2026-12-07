@@ -47,6 +47,7 @@ import {
 } from '../lib/taskTitle';
 import { groupTasks, listByAge } from '../lib/taskGroups';
 import { taskDetailRows } from '../lib/taskDetails';
+import { putBackNotice, togetherLabel, togetherRequest } from '../lib/putBack';
 import { runningStateText } from '../lib/trajectRuns';
 import { useTrajectRunsStore } from '../stores/trajectRuns';
 import type { TaskGroup } from '../lib/taskGroups';
@@ -223,6 +224,42 @@ async function retry(task: TaskRecord): Promise<void> {
     Array.isArray(articles) && articles.length > 0 ? articles : undefined,
   );
   await refresh();
+}
+
+// "Verrijk artikel 3 en 4 samen" on a review whose run also changed entries
+// outside its request. One run for all of them is how a disagreement between
+// the articles gets resolved in one proposal. With the model of the run that
+// produced the task. A refusal is reported in the sheet: closing it would take
+// the task away from the message about it.
+const detailPutBack = computed(() => putBackNotice(detailTask.value));
+const detailTogether = computed(() => (props.trajectRef ? togetherRequest(detailTask.value) : null));
+const togetherBusy = ref(false);
+async function enrichTogether(task: TaskRecord): Promise<void> {
+  const lawId = taskLawId(task);
+  const articles = togetherRequest(task);
+  if (!lawId || !props.trajectRef || !articles || togetherBusy.value) return;
+  togetherBusy.value = true;
+  detailError.value = null;
+  try {
+    const { alreadyRunning, tooMany } = await requestEnrich(
+      props.trajectRef,
+      lawId,
+      task.payload?.provider || undefined,
+      articles,
+    );
+    if (alreadyRunning) {
+      detailError.value = 'Er loopt al een verrijking voor dit regelwerk. Wacht tot die klaar is.';
+    } else if (tooMany) {
+      detailError.value = 'Je hebt te veel verrijkingen tegelijk lopen. Wacht tot er een klaar is.';
+    } else {
+      closeDetails();
+      await refresh();
+    }
+  } catch {
+    detailError.value = 'De verrijking kon niet worden aangevraagd. Probeer het opnieuw.';
+  } finally {
+    togetherBusy.value = false;
+  }
 }
 
 // Two icons, by action: a filled exclamation circle means something broke
@@ -466,6 +503,26 @@ function openJob(job: RunningTaskJob): void {
               <nldd-text-cell :text="row.value" horizontal-alignment="right"></nldd-text-cell>
             </nldd-list-item>
           </nldd-list>
+          <template v-if="detailPutBack">
+            <nldd-spacer size="24"></nldd-spacer>
+            <nldd-inline-dialog
+              data-testid="task-put-back"
+              icon="info"
+              horizontal-alignment="left"
+              :text="detailPutBack.text"
+              :supporting-text="detailPutBack.supportingText"
+            >
+              <nldd-button
+                v-if="detailTogether"
+                slot="actions"
+                appearance="secondary"
+                size="md"
+                :text="togetherBusy ? 'Bezig…' : togetherLabel(detailTogether)"
+                :disabled="togetherBusy || undefined"
+                @click="enrichTogether(detailTask)"
+              ></nldd-button>
+            </nldd-inline-dialog>
+          </template>
           <template v-if="detailTask.payload?.error">
             <nldd-spacer size="24"></nldd-spacer>
             <nldd-rich-text>

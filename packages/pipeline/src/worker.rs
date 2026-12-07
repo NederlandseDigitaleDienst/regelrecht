@@ -2000,6 +2000,65 @@ pub(crate) fn changed_articles(source_yaml: &str, proposal_yaml: &str) -> Option
     )
 }
 
+/// The entries a run saw put back that a reviewer has something to do with,
+/// each once, in the order of the first time.
+///
+/// Not an entry the run added: there is nothing in the regelwerk to ask for.
+/// And not one in `delivered`: a window split over several agents puts back
+/// what one agent wrote in another's slice, and that entry has a review task
+/// of its own.
+fn put_back_entries(reverted: &[crate::enrich::ScopeRevert], delivered: &[String]) -> Vec<String> {
+    let mut entries: Vec<String> = Vec::new();
+    for revert in reverted {
+        if revert.change != crate::enrich_v2::scope::EntryChange::Added
+            && !delivered.contains(&revert.entry)
+            && !entries.contains(&revert.entry)
+        {
+            entries.push(revert.entry.clone());
+        }
+    }
+    entries
+}
+
+/// What to keep of `entries`: per entry the last model the run wrote for it,
+/// with the digest of the entry's text in `law`.
+///
+/// An entry the run left without a model of its own has nothing to keep, and
+/// neither has one `law` does not have: without the text there is no telling
+/// later whether the proposal is still about the entry. One that is not fit to
+/// go into a later prompt is not kept either: the worker that reads the file
+/// would drop it, and the review task says which proposals were kept.
+fn proposals_to_keep(
+    reverted: &[crate::enrich::ScopeRevert],
+    entries: &[String],
+    law: Option<&str>,
+    requested: &[String],
+) -> Vec<crate::enrich_v2::kept::KeptProposal> {
+    let Some(law) = law.and_then(|law| serde_yaml_ng::from_str::<serde_yaml_ng::Value>(law).ok())
+    else {
+        return Vec::new();
+    };
+    let found = entries
+        .iter()
+        .filter_map(|entry| {
+            let proposed = reverted
+                .iter()
+                .rev()
+                .find(|revert| &revert.entry == entry)?
+                .proposed
+                .clone()?;
+            let text_digest = crate::enrich_v2::kept::text_digest(&law, entry)?;
+            Some(crate::enrich_v2::kept::KeptProposal {
+                article: entry.clone(),
+                proposed,
+                text_digest,
+                requested: requested.to_vec(),
+            })
+        })
+        .collect();
+    crate::enrich_v2::kept::KeptProposals::new(found).proposals
+}
+
 /// Taak-flow succes: schrijf de door de enrichment aangeraakte bestanden als
 /// result-blobs, verwijder de input-blobs, complete de job en maak de
 /// review-taak aan — alles in één transactie.
@@ -2062,6 +2121,13 @@ pub async fn finish_enrich_task_job(
         .await?;
         result_blobs.push((rel, content));
     }
+    // What the run wrote outside its scope and saw put back, read off the
+    // result before it moves into the job row.
+    let reverted: Vec<crate::enrich::ScopeRevert> = result_json
+        .as_ref()
+        .and_then(|result| result.get("scope_reverted"))
+        .and_then(|reverted| serde_json::from_value(reverted.clone()).ok())
+        .unwrap_or_default();
     job_queue::complete_job(&mut *tx, job.id, result_json).await?;
     // Een nieuwe wet (geketend vanuit law_convert) krijgt een eigen titel en
     // een `kind`-discriminator, zodat de editor het voorstel als aan te maken
@@ -2109,6 +2175,30 @@ pub async fn finish_enrich_task_job(
 
     // Een nieuwe wet wordt als geheel aangemaakt: de tussenvensters leveren
     // nog geen taak op, het laatste venster de hele wet als één voorstel.
+    let delivered = per_article.clone();
+    // On every review task of the run: the reviewer of article 4 is the one
+    // who needs to know the run also wanted to change article 3, and whether
+    // what it wrote there was kept. Nothing is kept for a new law or outside
+    // a traject, and nothing for an entry the run left without a model.
+    let put_back = put_back_entries(&reverted, delivered.as_deref().unwrap_or_default());
+    let to_keep = match (payload.traject_id, new_law) {
+        (Some(_), false) => proposals_to_keep(
+            &reverted,
+            &put_back,
+            proposal_yaml.as_deref().or(source_yaml.as_deref()),
+            payload.request.scope.articles(),
+        ),
+        _ => Vec::new(),
+    };
+    if !put_back.is_empty() {
+        task_payload["put_back"] = serde_json::json!(put_back);
+        task_payload["put_back_kept"] = serde_json::json!(
+            to_keep
+                .iter()
+                .map(|kept| kept.article.as_str())
+                .collect::<Vec<_>>()
+        );
+    }
     if new_law && !law_complete {
         tracing::info!(
             job_id = %job.id,
@@ -2169,6 +2259,22 @@ pub async fn finish_enrich_task_job(
         }
     }
 
+    // Kept after the tasks, in the same transaction: a proposal is only worth
+    // handing to a later run when this run's result stands.
+    let kept_file = match (payload.traject_id, new_law) {
+        (Some(traject_id), false) => {
+            if let Some(delivered) = &delivered {
+                crate::kept_proposals::forget(&mut tx, traject_id, &payload.law_id, delivered)
+                    .await?;
+            }
+            crate::kept_proposals::keep(&mut tx, traject_id, &payload.law_id, job.id, &to_keep)
+                .await?;
+            let all = crate::kept_proposals::load(&mut *tx, traject_id, &payload.law_id).await?;
+            Some(crate::enrich_v2::kept::KeptProposals::new(all))
+        }
+        _ => None,
+    };
+
     let continuation = if law_complete {
         None
     } else {
@@ -2198,6 +2304,22 @@ pub async fn finish_enrich_task_job(
                             .and_then(|n| n.to_str())
                             .is_some_and(|n| n.starts_with('.'))
                 });
+                // The next window gets what is kept now, which includes what
+                // this window wrote for entries still ahead in the walk.
+                if let Some(kept) = kept_file.as_ref().filter(|kept| !kept.is_empty()) {
+                    let path = Path::new(&payload.yaml_path)
+                        .with_file_name(crate::enrich_v2::kept::KEPT_FILE)
+                        .to_string_lossy()
+                        .to_string();
+                    crate::tasks::insert_blob(
+                        &mut *tx,
+                        next.id,
+                        crate::tasks::BlobKind::Input,
+                        &path,
+                        &kept.to_json(),
+                    )
+                    .await?;
+                }
                 for (rel, content) in carried {
                     crate::tasks::insert_blob(
                         &mut *tx,
@@ -3596,6 +3718,67 @@ async fn handle_enrich_exhausted_or_retry(
 #[cfg(test)]
 mod tests {
     use crate::api::bwb_search::BwbSearchResult;
+
+    fn revert(
+        entry: &str,
+        change: crate::enrich_v2::scope::EntryChange,
+        proposed: Option<&str>,
+    ) -> crate::enrich::ScopeRevert {
+        crate::enrich::ScopeRevert {
+            entry: entry.to_string(),
+            change,
+            after: "translate".to_string(),
+            proposed: proposed.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn the_entries_put_back_are_named_once_without_added_or_delivered_ones() {
+        use crate::enrich_v2::scope::EntryChange::{Added, Changed, Removed};
+        let reverted = [
+            revert("3", Changed, None),
+            revert("5", Added, None),
+            revert("2", Changed, None),
+            revert("3", Changed, None),
+            revert("1", Removed, None),
+        ];
+
+        let entries = super::put_back_entries(&reverted, &["2".to_string()]);
+
+        assert_eq!(entries, ["3", "1"]);
+    }
+
+    #[test]
+    fn what_is_kept_is_the_last_model_of_an_entry_and_only_one_a_later_run_gets() {
+        use crate::enrich_v2::scope::EntryChange::Changed;
+        const LAW: &str = "articles:\n  - number: '3'\n    text: Drie.\n  - number: '4'\n    text: Vier.\n  - number: 6/1\n    text: Zes.\n";
+        let model = "execution:\n  output:\n  - name: premie\n";
+        let reverted = [
+            revert("3", Changed, Some("execution: {}\n")),
+            revert("3", Changed, Some(model)),
+            // Left without a model, not in the law, and a number that cannot
+            // go into a prompt.
+            revert("4", Changed, None),
+            revert("9", Changed, Some(model)),
+            revert("6/1", Changed, Some(model)),
+        ];
+        let entries = ["3", "4", "9", "6/1"].map(String::from);
+        let requested = ["2".to_string()];
+
+        let kept = super::proposals_to_keep(&reverted, &entries, Some(LAW), &requested);
+
+        let law: serde_yaml_ng::Value = serde_yaml_ng::from_str(LAW).unwrap();
+        assert_eq!(
+            kept,
+            vec![crate::enrich_v2::kept::KeptProposal {
+                article: "3".to_string(),
+                proposed: model.to_string(),
+                text_digest: crate::enrich_v2::kept::text_digest(&law, "3").unwrap(),
+                requested: requested.to_vec(),
+            }]
+        );
+        assert!(super::proposals_to_keep(&reverted, &entries, None, &requested).is_empty());
+    }
 
     /// Every claim starts a heartbeat that lives as long as the job. A claim
     /// without one gets its job reaped after the orphan timeout, and
