@@ -74,7 +74,7 @@ machine_readable:
       when: $onderzoek_nodig
 ```
 
-The article records nothing. Whoever carries it out, a person or a system the cell couples, records the fact after it succeeded, referring to the record the hook fired on. Until then the cell shows it as an open order, so it happens once per record. The order lapses when that record, or the record it refers to, is revoked. A fact without `when` is only declared and never open. Which executor carries out which fact is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
+The article records nothing. The cell calls the requirement an order: whoever carries it out, a person or a system the cell couples, records the fact once the work has succeeded, referring to the record the hook fired on. Until then the cell shows an open order. Because the fact names that record, the order is carried out once per record. It lapses when that record is revoked, or when the record it refers to is revoked by another record. A fact without `when` is only declared and never open. Which executor carries out which fact is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
 
 A hook on an application can declare a parameter named after the date its procedure stage requires, such as `aanvraag_datum` under the Awb stage AANVRAAG. The cell fills it with the day it records the application. The applicant does not supply it.
 

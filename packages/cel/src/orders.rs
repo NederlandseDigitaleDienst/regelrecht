@@ -23,7 +23,7 @@
 //! ([`System`]). The law knows neither. [`Simulated`] is a system that lets
 //! every order succeed, for a harness and for tests.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use regelrecht_engine::LawExecutionService;
@@ -131,7 +131,8 @@ impl Cell {
     /// executogram of the fact refers to the record. A record a later record
     /// revoked gives no order, and neither does a record that refers to a
     /// revoked one, such as an objection to a decision that is withdrawn: the
-    /// order lapses with what it rests on.
+    /// order lapses with what it rests on. A record that itself revokes the
+    /// one it refers to, such as a withdrawal, keeps its orders.
     ///
     /// The hook runs under the corpus as it is now, in the version in force
     /// on the day of the record, not under the versions the record keeps
@@ -150,13 +151,16 @@ impl Cell {
         let grams = self.grams();
         let undone = service.undone_records(&reading::chronicle_records(grams)?)?;
         // A record lapses when it does not count, or when the record it
-        // rests on, the one it refers to, does not count.
+        // rests on, the one it refers to, does not count because of another
+        // record: a withdrawal refers to the decision it revokes itself, and
+        // keeps its own orders.
         let lapsed = |gram: &Gram| {
             undone.contains_key(&gram.id)
                 || gram
                     .refers_to
                     .as_ref()
-                    .is_some_and(|on| undone.contains_key(on))
+                    .and_then(|on| undone.get(on))
+                    .is_some_and(|by| !by.contains(&gram.id))
         };
         let mut open = Vec::new();
         for gram in self
@@ -279,8 +283,10 @@ impl Cell {
             .into_iter()
             .filter(|o| o.executor == Executor::System)
             .collect();
-        // Each order was just derived as open, and the facts recorded here
-        // close only their own order, so none needs deriving again.
+        // Each order was just derived as open, and none is derived again
+        // after a fact is recorded. A fact whose requirement has `effects`
+        // could revoke the record another order rests on; that order is
+        // still carried out in this run (RFC-060, tradeoffs).
         // A fact the cell cannot record leaves its order open and the run
         // goes on: the system succeeded, and the other orders still stand.
         for order in orders {
@@ -416,7 +422,8 @@ fn required_when(article: &regelrecht_engine::Article) -> impl Iterator<Item = (
 }
 
 /// The hook articles among `hooks`, `(law_id, article)`, that require a fact
-/// `when` on `on`.
+/// `when` on `on`, each once: an article that fires at two stages of the
+/// record still requires its fact once.
 fn hooks_with_orders<'a>(
     service: &LawExecutionService,
     on: NaiveDate,
@@ -428,6 +435,8 @@ fn hooks_with_orders<'a>(
                 .is_some_and(|a| required_when(a).next().is_some())
         })
         .map(|(law, number)| (law.to_string(), number.to_string()))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
         .collect()
 }
 

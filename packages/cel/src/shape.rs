@@ -247,6 +247,11 @@ pub fn derive(
 /// The names of the dates that stage `stage` of the procedure of article
 /// `article` of `law_id` requires on `day`: what the cell fills with the day
 /// it records a submission in that stage.
+///
+/// # Errors
+///
+/// When the stage cannot be read, and when it requires anything but a date:
+/// the cell fills only a date (the day of recording).
 pub(crate) fn stage_dates(
     service: &LawExecutionService,
     law_id: &str,
@@ -254,13 +259,22 @@ pub(crate) fn stage_dates(
     stage: &str,
     day: NaiveDate,
 ) -> Result<Vec<String>> {
-    Ok(service
+    service
         .procedure_stage(law_id, article, stage, &day.to_string())?
         .requires
         .into_iter()
-        .filter(|r| r.req_type == ParameterType::Date)
-        .map(|r| r.name)
-        .collect())
+        .map(|req| {
+            if req.req_type == ParameterType::Date {
+                Ok(req.name)
+            } else {
+                Err(setup(format!(
+                    "stage {stage} of {law_id}#{article} requires '{}', a {:?}; the cell \
+                     fills only a date (the day of recording)",
+                    req.name, req.req_type
+                )))
+            }
+        })
+        .collect()
 }
 
 /// Add `field` to `fields`. Two articles that ask the same datum make one

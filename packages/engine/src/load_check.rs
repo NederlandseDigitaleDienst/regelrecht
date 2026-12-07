@@ -191,12 +191,12 @@ pub(crate) fn reject_basis_before_its_version(law: &ArticleBasedLaw) -> Result<(
 }
 
 /// Refuse a `when` on a required fact (`requires[].when`, schema v0.8.26,
-/// RFC-060) that the article cannot give: one in a document on v0.8.25 or
-/// earlier, one on an article that fires as no hook, and one that names no
-/// boolean output of the article, and one on an entry that names no fact.
-/// The schema refuses the first and the last as well; the loader repeats
-/// that for a document that reaches the engine without passing schema
-/// validation, and checks the rest, which the schema cannot see.
+/// RFC-060) that the article cannot give: on an entry that names no fact, in
+/// a document on v0.8.25 or earlier, on an article that fires as no hook, or
+/// naming no boolean output of the article. The schema refuses the first two
+/// as well; the loader repeats that for a document that reaches the engine
+/// without passing schema validation, and checks the rest, which the schema
+/// cannot see.
 pub(crate) fn reject_malformed_required_when(law: &ArticleBasedLaw) -> Result<()> {
     for (where_, section) in sections(law) {
         let required = section

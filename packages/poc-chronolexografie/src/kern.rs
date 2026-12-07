@@ -2722,7 +2722,7 @@ pub fn indienen(
     Ok(gram)
 }
 
-/// The cell `cel` carries out every open required fact it gives to a
+/// The cell `cel` carries out every open order it gives to a
 /// system (`requires[].when`, `executors`, RFC-060), through a simulated
 /// system that lets each succeed at once: the poc has no real coupling.
 /// Each fact it records goes to the other cells of the case as any recorded
@@ -2731,9 +2731,9 @@ pub fn indienen(
 ///
 /// # Errors
 ///
-/// Whatever the cell refuses ([`Cell::run_system_orders`]), and an open fact
-/// the cell could not record with what the simulated system returned: under
-/// a simulation that is an error in the rulework or the case.
+/// Whatever the cell refuses ([`Cell::run_system_orders`]), and an order
+/// whose fact the cell could not record with what the simulated system
+/// returned: under a simulation that is an error in the rulework or the case.
 pub fn systeemopdrachten(
     service: &LawExecutionService,
     cellen: &mut Cellen,

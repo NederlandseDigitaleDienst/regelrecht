@@ -631,18 +631,8 @@ impl Cell {
             // decision's outputs wait for the stages of the decision
             // (RFC-045 §5). A date the stage requires is the day of recording.
             Some(stage) => {
-                let requires = service
-                    .procedure_stage(law_id, article, stage, &date)?
-                    .requires;
-                for req in requires {
-                    if req.req_type != ParameterType::Date {
-                        return Err(setup(format!(
-                            "stage {stage} of {law_id}#{article} requires '{}', a {:?}; the cell \
-                             fills only a date (the day of recording)",
-                            req.name, req.req_type
-                        )));
-                    }
-                    parameters.entry(req.name).or_insert_with(|| day.clone());
+                for name in shape::stage_dates(service, law_id, article, stage, on)? {
+                    parameters.entry(name).or_insert_with(|| day.clone());
                 }
                 service.execute_stage_in(law_id, article, stage, None, parameters, call, &date)?
             }

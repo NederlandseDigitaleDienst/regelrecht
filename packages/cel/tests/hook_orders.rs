@@ -5,7 +5,7 @@
 //! referring to the record the hook fired on. An order lapses when that
 //! record, or the record it rests on, is revoked.
 //!
-//! The fixture is a small fictional regelwerk: an application for a card, a
+//! The fixture is a small fictional rulework: an application for a card, a
 //! revocation of the card, and a policy that asks an examining body for
 //! advice when an application comes in and orders the card once a decision
 //! grants it.
@@ -97,7 +97,8 @@ articles:
 
 /// Article 9 asks the examining body for advice when an application comes
 /// in, unless the applicant was examined before; article 7 orders the card
-/// when a decision of article 1 grants it.
+/// when a decision of article 1 grants it, and article 8 informs the printer
+/// when a decision of article 2 withdraws one.
 const POLICY: &str = r#"
 $id: beleid_kaart_fictief
 regulatory_layer: UITVOERINGSBELEID
@@ -127,6 +128,28 @@ articles:
           - {name: kaart_bestellen, type: boolean}
         actions:
           - {output: kaart_bestellen, value: $kaart_verstrekt}
+  - number: '8'
+    text: Trekt het college een kaart in, dan licht het de drukker in.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: 'wet_kaart_fictief#2'
+      requires:
+        - fact: drukker_ingelicht
+          parameters: [besluit_datum]
+          competent_authority: {name: college, type: CATEGORY}
+          when: $drukker_inlichten
+      execution:
+        parameters:
+          - {name: besluit_datum, type: date}
+          - {name: ingetrokken, type: boolean}
+        output:
+          - {name: drukker_inlichten, type: boolean}
+        actions:
+          - {output: drukker_inlichten, value: $ingetrokken}
   - number: '9'
     text: >-
       Komt een aanvraag binnen, dan vraagt het college de onderzoeksdienst om
@@ -159,6 +182,7 @@ articles:
 const LAW: &str = "wet_kaart_fictief";
 const ASK: &str = "beleid_kaart_fictief#9#advies_gevraagd";
 const ORDER_CARD: &str = "beleid_kaart_fictief#7#kaart_besteld";
+const INFORM: &str = "beleid_kaart_fictief#8#drukker_ingelicht";
 
 fn day(on: &str) -> NaiveDate {
     common::day(on)
@@ -481,7 +505,7 @@ fn an_application_does_not_supply_the_day_its_stage_requires() {
             day("2026-03-02"),
         )
         .unwrap_err();
-    assert!(e.to_string().contains("aanvraag_datum"), "{e}");
+    assert_refused(&e, "the law does not ask 'aanvraag_datum' in the AANVRAAG");
 }
 
 /// Decide on `app` under article 1 on `on`: the decision.
@@ -502,7 +526,9 @@ fn grant(service: &LawExecutionService, cell: &mut Cell, app: &Gram, on: &str) -
 
 /// An order lapses when the record it is on is revoked, and when the record
 /// that record rests on is: the card is not ordered for a decision that was
-/// revoked, and no advice is asked on an application about it.
+/// revoked, and no advice is asked on an application about it. The
+/// withdrawal rests on the decision it revokes itself, and keeps its own
+/// order.
 #[test]
 fn an_order_lapses_when_its_record_is_revoked() {
     let service = service();
@@ -540,7 +566,7 @@ fn an_order_lapses_when_its_record_is_revoked() {
         ]
     );
 
-    gemeente
+    let withdrawn = gemeente
         .decide_ex_officio(
             &service,
             &[],
@@ -551,8 +577,34 @@ fn an_order_lapses_when_its_record_is_revoked() {
             &Map::new(),
             day("2026-03-20"),
         )
-        .unwrap();
-    assert!(open(&gemeente).is_empty(), "{:?}", open(&gemeente));
+        .unwrap()
+        .remove(0);
+    assert_eq!(
+        open(&gemeente),
+        [(INFORM.to_string(), withdrawn.id.clone())]
+    );
+
+    // A second withdrawal of the same decision keeps the first one's order.
+    let again = gemeente
+        .decide_ex_officio(
+            &service,
+            &[],
+            LAW,
+            "2",
+            Some(&granted.id),
+            &object_map(json!({"ingetrokken_besluit": granted.id})),
+            &Map::new(),
+            day("2026-03-21"),
+        )
+        .unwrap()
+        .remove(0);
+    assert_eq!(
+        open(&gemeente),
+        [
+            (INFORM.to_string(), withdrawn.id),
+            (INFORM.to_string(), again.id),
+        ]
+    );
 }
 
 /// The hook runs again under the corpus as it is now, not under the version
