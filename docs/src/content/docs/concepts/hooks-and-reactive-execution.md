@@ -76,9 +76,9 @@ machine_readable:
       when: $geneeskundig_onderzoek_aanvragen
 ```
 
-The article records nothing. Whoever carries the order out, a person or a system the cell couples, records the fact after it succeeded, referring to the record the hook fired on. An order is open while no such fact exists, so it is carried out once per record, and a decision on an objection, being a BESCHIKKING as well, gets an order of its own. Which executor carries out which order is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
+The article records nothing. Whoever carries the order out, a person or a system the cell couples, records the fact after it succeeded, referring to the record the hook fired on. An order is open while no such fact exists, so it is carried out once per record. A hook on decisions of a legal character also fires on a decision on an objection, which then gets an order of its own. Which executor carries out which order is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
 
-A hook on an application gets the day of the application through the date its procedure stage requires: a parameter named `aanvraag_datum` under the Awb stage AANVRAAG is filled by the cell and is not a field the applicant supplies.
+A hook on an application can declare a parameter named after the date its procedure stage requires, such as `aanvraag_datum` under the Awb stage AANVRAAG. The cell fills it with the day it records the application. The applicant does not supply it.
 
 ## When two hooks give one output
 

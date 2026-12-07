@@ -27,6 +27,14 @@
 additional_cargo_args = ["--all-features"]
 
 exclude_re = [
+    # --- cel/src/orders.rs -------------------------------------------------
+
+    # <impl System for Simulated>::carry_out geeft een lege map terug: een
+    # gesimuleerde koppeling voegt niets toe aan wat de opdracht al afleidt.
+    # Ok(Default::default()) is precies die lege map, dus de mutant is gelijk
+    # aan de code.
+    'cel/src/orders\.rs.*replace <impl System for Simulated>::carry_out',
+
     # --- annotation/resolver.rs -------------------------------------------
 
     # similarity(): strsim::normalized_levenshtein geeft voor een paar waarvan

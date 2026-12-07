@@ -230,13 +230,7 @@ pub fn derive(
     // records the application, so a hook gets the day of the record it
     // fires on by declaring a parameter of that name (RFC-059).
     if let Some(stage) = &shape.stage {
-        let dated: Vec<String> = service
-            .procedure_stage(law_id, article, stage, &day.to_string())?
-            .requires
-            .into_iter()
-            .filter(|r| r.req_type == ParameterType::Date)
-            .map(|r| r.name)
-            .collect();
+        let dated = stage_dates(service, law_id, article, stage, day)?;
         shape.fields.retain(|f| !dated.contains(&f.name));
     }
     let given = std::mem::take(&mut shape.given);
@@ -248,6 +242,25 @@ pub fn derive(
         )));
     }
     Ok(shape)
+}
+
+/// The names of the dates that stage `stage` of the procedure of article
+/// `article` of `law_id` requires on `day`: what the cell fills with the day
+/// it records a submission in that stage.
+pub(crate) fn stage_dates(
+    service: &LawExecutionService,
+    law_id: &str,
+    article: &str,
+    stage: &str,
+    day: NaiveDate,
+) -> Result<Vec<String>> {
+    Ok(service
+        .procedure_stage(law_id, article, stage, &day.to_string())?
+        .requires
+        .into_iter()
+        .filter(|r| r.req_type == ParameterType::Date)
+        .map(|r| r.name)
+        .collect())
 }
 
 /// Add `field` to `fields`. Two articles that ask the same datum make one

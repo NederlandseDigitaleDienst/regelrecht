@@ -2724,7 +2724,9 @@ pub fn indienen(
 /// # Errors
 ///
 /// Whatever the cell refuses ([`Cell::run_system_orders`],
-/// [`Cell::receive_fact`]).
+/// [`Cell::receive_fact`]), and an order whose fact the cell could not record
+/// with what the simulated system returned: under a simulation that is an
+/// error in the rulework or the case.
 pub fn systeemopdrachten(
     service: &LawExecutionService,
     cellen: &mut Cellen,
@@ -2733,8 +2735,16 @@ pub fn systeemopdrachten(
 ) -> Result<Vec<Gram>> {
     let (cell, sfeer) = cellen.splits_voor(cel)?;
     let run = cell.run_system_orders(service, &sfeer, &mut Simulated, on)?;
+    // Deliver what is recorded first: its order is closed, so no later run
+    // would deliver it.
     for gram in &run.recorded {
         afleveren(service, cellen, gram)?;
+    }
+    if let Some((order, _, why)) = run.unrecorded.first() {
+        return Err(Error::Refused(format!(
+            "the order of {} on '{}' was carried out, but its fact is not recorded: {why}",
+            order.fact, order.refers_to
+        )));
     }
     Ok(run.recorded)
 }

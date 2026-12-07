@@ -20,7 +20,7 @@ use common::{assert_refused, cell_tempdir, object_map, service_of, write_identit
 use chrono::NaiveDate;
 use regelrecht_cel::{Cell, EXECUTOGRAM, Executor, Gram, Order, Simulated, System};
 use regelrecht_engine::LawExecutionService;
-use serde_json::{Map, json};
+use serde_json::{Map, Value, json};
 
 /// A procedure for a beschikking: the day of the application and the day of
 /// the decision are filled by the cell.
@@ -214,7 +214,7 @@ fn apply(service: &LawExecutionService, cell: &mut Cell, eerder_onderzocht: bool
 struct Refusing;
 
 impl System for Refusing {
-    fn carry_out(&mut self, _order: &Order) -> Result<(), String> {
+    fn carry_out(&mut self, _order: &Order) -> Result<Map<String, Value>, String> {
         Err("the coupling is down".to_string())
     }
 }
@@ -359,6 +359,16 @@ fn a_fact_reaches_the_other_cell_and_its_answer_finds_the_request() {
     assert_eq!(answer.fact.as_deref(), Some("advies_ontvangen"));
     assert_eq!(answer.refers_to.as_deref(), Some(asked.id.as_str()));
 
+    // A chronicle of the same cell that does not hold the request receives
+    // the advice as an answer to nothing.
+    let (mut elsewhere, _e) = municipality();
+    apply(&service, &mut elsewhere, true);
+    let unanswered = elsewhere
+        .receive_fact(&service, &advice, ggd.grams(), day("2026-03-09"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(unanswered.refers_to, None);
+
     // A receipt that refers to a fact is a chronicle the cell opens again.
     let dir = cell_tempdir();
     write_identity(dir.path(), "name: gemeente_fictief\ncategory: college\n");
@@ -429,6 +439,7 @@ fn a_decision_ignores_the_facts_on_its_application_and_gives_its_own_order() {
 fn only_an_order_that_stands_is_carried_out() {
     let service = service();
     let (mut gemeente, _dir) = municipality();
+    apply(&service, &mut gemeente, false);
     let examined = apply(&service, &mut gemeente, true);
     let order = Order {
         fact: ASK.to_string(),
@@ -442,8 +453,8 @@ fn only_an_order_that_stands_is_carried_out() {
         .unwrap_err();
     assert_refused(&e, "no order of");
 
-    apply(&service, &mut gemeente, false);
     let open = gemeente.open_orders(&service, &[]).unwrap();
+    assert_eq!(open.len(), 1, "{open:?}");
     let e = gemeente
         .carry_out(
             &service,
@@ -474,7 +485,13 @@ fn a_cell_receives_only_a_fact_of_another_cell_on_or_after_its_day() {
     let e = ggd
         .receive_fact(&service, &asked, &[], day("2026-03-02"))
         .unwrap_err();
-    assert_refused(&e, "not found in the chronicle it came from");
+    assert_refused(&e, "not found, as given, in the chronicle it came from");
+    let mut altered = asked.clone();
+    altered.fields.insert("bsn".to_string(), json!("999990020"));
+    let e = ggd
+        .receive_fact(&service, &altered, gemeente.grams(), day("2026-03-02"))
+        .unwrap_err();
+    assert_refused(&e, "not found, as given, in the chronicle it came from");
     let e = ggd
         .receive_fact(&service, &asked, gemeente.grams(), day("2026-03-01"))
         .unwrap_err();
@@ -499,4 +516,103 @@ fn an_executor_names_a_fact() {
     .unwrap();
     let e = Cell::in_memory("gemeente_fictief", dir.path()).unwrap_err();
     assert!(e.to_string().contains("names no fact"), "{e}");
+}
+
+/// A hook on decisions of a legal character fires on a decision taken ex
+/// officio too, which no application asks for.
+#[test]
+fn a_decision_taken_ex_officio_gives_its_order() {
+    let service = service();
+    let (mut gemeente, _dir) = municipality();
+    let decided = gemeente
+        .decide_ex_officio(
+            &service,
+            &[],
+            LAW,
+            "1",
+            None,
+            &object_map(json!({"bsn": "999990019", "ernstig_beperkt": true})),
+            &Map::new(),
+            day("2026-04-01"),
+        )
+        .unwrap();
+    let open = gemeente.open_orders(&service, &[]).unwrap();
+    assert_eq!(open.len(), 1, "{open:?}");
+    assert_eq!(open[0].fact, ORDER_CARD);
+    assert_eq!(open[0].refers_to, decided[0].id);
+}
+
+/// A system that succeeds and returns a value the fact does not hold.
+struct Unexpected;
+
+impl System for Unexpected {
+    fn carry_out(&mut self, _order: &Order) -> Result<Map<String, Value>, String> {
+        Ok(object_map(json!({"ordernummer": "A-1"})))
+    }
+}
+
+/// A fact the cell cannot record with what the system returned leaves its
+/// order open, and the run goes on.
+#[test]
+fn an_order_whose_fact_cannot_be_recorded_stays_open() {
+    let service = service();
+    let (mut gemeente, _dir) = municipality();
+    apply(&service, &mut gemeente, false);
+    let run = gemeente
+        .run_system_orders(&service, &[], &mut Unexpected, day("2026-03-02"))
+        .unwrap();
+    assert!(run.recorded.is_empty());
+    assert!(run.failed.is_empty(), "{:?}", run.failed);
+    assert_eq!(run.unrecorded.len(), 1, "{:?}", run.unrecorded);
+    let (order, supplied, why) = &run.unrecorded[0];
+    assert_eq!(order.fact, ASK);
+    assert_eq!(supplied["ordernummer"], json!("A-1"));
+    assert!(why.contains("ordernummer"), "{why}");
+    assert_eq!(gemeente.open_orders(&service, &[]).unwrap().len(), 1);
+}
+
+/// Each fact of a cell is received once, and two facts of one cell are two
+/// receipts.
+#[test]
+fn a_cell_receives_each_fact_of_another_cell() {
+    let service = service();
+    let (mut gemeente, _g) = municipality();
+    let (mut ggd, _o) = examiner();
+    apply(&service, &mut gemeente, false);
+    apply(&service, &mut gemeente, false);
+    let run = gemeente
+        .run_system_orders(&service, &[], &mut Simulated, day("2026-03-02"))
+        .unwrap();
+    assert_eq!(run.recorded.len(), 2);
+    for asked in &run.recorded {
+        ggd.receive_fact(&service, asked, gemeente.grams(), day("2026-03-02"))
+            .unwrap()
+            .unwrap();
+    }
+    assert_eq!(ggd.grams().len(), 2);
+}
+
+/// The day the stage of an application requires is the day the cell
+/// records it; the applicant does not supply it.
+#[test]
+fn an_application_does_not_supply_the_day_its_stage_requires() {
+    let service = service();
+    let (mut gemeente, _dir) = municipality();
+    let e = gemeente
+        .record_submission(
+            &service,
+            &[],
+            LAW,
+            "1",
+            None,
+            &object_map(json!({
+                "bsn": "999990019",
+                "ernstig_beperkt": true,
+                "eerder_onderzocht": false,
+                "aanvraag_datum": "2026-01-01",
+            })),
+            day("2026-03-02"),
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("aanvraag_datum"), "{e}");
 }

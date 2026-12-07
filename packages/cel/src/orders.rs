@@ -23,7 +23,7 @@
 use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
-use regelrecht_engine::{LawExecutionService, ParameterType};
+use regelrecht_engine::LawExecutionService;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -64,14 +64,16 @@ pub struct Order {
 }
 
 /// A system that carries out an order, such as a call to a printer. It
-/// returns once the order succeeded, or says why it did not.
+/// returns once the order succeeded, with the values it adds that the order
+/// cannot derive (the number the printer gave the job), or says why it did
+/// not succeed.
 pub trait System {
     /// Carry out `order`.
     ///
     /// # Errors
     ///
     /// Why the order did not succeed; the order then stays open.
-    fn carry_out(&mut self, order: &Order) -> std::result::Result<(), String>;
+    fn carry_out(&mut self, order: &Order) -> std::result::Result<Map<String, Value>, String>;
 }
 
 /// A system that lets every order succeed at once, without knowing what it
@@ -80,17 +82,26 @@ pub trait System {
 pub struct Simulated;
 
 impl System for Simulated {
-    fn carry_out(&mut self, _order: &Order) -> std::result::Result<(), String> {
-        Ok(())
+    fn carry_out(&mut self, _order: &Order) -> std::result::Result<Map<String, Value>, String> {
+        Ok(Map::new())
     }
 }
 
 /// What [`Cell::run_system_orders`] did: the facts it recorded, and the
-/// orders whose system said no, with why. Those stay open.
+/// orders that stay open, with why.
 #[derive(Debug, Default)]
 pub struct SystemRun {
+    /// The facts recorded for the orders that succeeded.
     pub recorded: Vec<Gram>,
+    /// The orders whose system said no, with why. Those stay open, and a
+    /// later run asks the system again.
     pub failed: Vec<(Order, String)>,
+    /// The orders the system carried out but whose fact the cell could not
+    /// record with what the system returned, with that and why. Those stay
+    /// open too, and the chronicle does not show that the action happened,
+    /// so a next run asks the system again. The caller settles them first: a
+    /// person records the fact with [`Cell::carry_out`].
+    pub unrecorded: Vec<(Order, Map<String, Value>, String)>,
 }
 
 /// A hook that fired on a record, and what the record gives it.
@@ -226,7 +237,7 @@ impl Cell {
     ///
     /// # Errors
     ///
-    /// When the open orders cannot be derived or a fact cannot be recorded.
+    /// When the open orders cannot be derived.
     pub fn run_system_orders(
         &mut self,
         service: &LawExecutionService,
@@ -242,13 +253,14 @@ impl Cell {
             .collect();
         // Each order was just derived as open, and the facts recorded here
         // close only their own order, so none needs deriving again.
+        // A fact the cell cannot record leaves its order open and the run
+        // goes on: the system succeeded, and the other orders still stand.
         for order in orders {
             match system.carry_out(&order) {
-                Ok(()) => {
-                    self.refuse_closed(&order)?;
-                    let gram = self.record_order(service, &order, &Map::new(), on)?;
-                    run.recorded.push(gram);
-                }
+                Ok(supplied) => match self.record_order(service, &order, &supplied, on) {
+                    Ok(gram) => run.recorded.push(gram),
+                    Err(e) => run.unrecorded.push((order, supplied, e.to_string())),
+                },
                 Err(why) => run.failed.push((order, why)),
             }
         }
@@ -282,42 +294,48 @@ impl Cell {
                 gram.id
             ))
         })?;
-        let on = gram.recorded_on;
-        let date = on.to_string();
-        let gives_orders = |law: &str, number: &str| {
-            shape::article_on(service, law, number, on).is_some_and(|a| !a.get_orders().is_empty())
-        };
+        let date = gram.recorded_on.to_string();
         let submission = service
             .submission(law_id, article, &date)?
             .filter(|s| s.kind == gram.kind);
-        if let Some(submission) = submission {
-            let hooks: Vec<(String, String)> = submission
+        let Some(submission) = submission else {
+            return self.fired_on_decision(service, gram, law_id, article);
+        };
+        let hooks = hooks_with_orders(
+            service,
+            gram.recorded_on,
+            submission
                 .articles
                 .iter()
                 .filter(|a| a.hook_point.is_some())
-                .filter(|a| gives_orders(&a.law_id, &a.article_number))
-                .map(|a| (a.law_id.clone(), a.article_number.clone()))
-                .collect();
-            if hooks.is_empty() {
-                return Ok(None);
-            }
-            let dates = match &submission.stage {
-                Some(stage) => service
-                    .procedure_stage(law_id, article, stage, &date)?
-                    .requires
-                    .into_iter()
-                    .map(|r| r.name)
-                    .collect(),
-                None => Vec::new(),
-            };
-            let outputs = self.submission_outputs(service, sphere, &gram.id)?;
-            return Ok(Some(Fired {
-                gram,
-                hooks,
-                outputs,
-                dates,
-            }));
+                .map(|a| (a.law_id.as_str(), a.article_number.as_str())),
+        );
+        if hooks.is_empty() {
+            return Ok(None);
         }
+        let dates = match &submission.stage {
+            Some(stage) => shape::stage_dates(service, law_id, article, stage, gram.recorded_on)?,
+            None => Vec::new(),
+        };
+        let outputs = self.submission_outputs(service, sphere, &gram.id)?;
+        Ok(Some(Fired {
+            gram,
+            hooks,
+            outputs,
+            dates,
+        }))
+    }
+
+    /// The hooks that give orders on `gram` when it is a decision of article
+    /// `article` of `law_id`, with what the decision gives them.
+    fn fired_on_decision<'g>(
+        &self,
+        service: &LawExecutionService,
+        gram: &'g Gram,
+        law_id: &str,
+        article: &str,
+    ) -> Result<Option<Fired<'g>>> {
+        let on = gram.recorded_on;
         let decides = shape::article_on(service, law_id, article, on)
             .and_then(|a| a.get_decision())
             .and_then(|d| d.legal_character())
@@ -325,26 +343,22 @@ impl Cell {
         if !decides {
             return Ok(None);
         }
-        // A decision on a submission of this chronicle, or one taken ex
-        // officio, which no submission asks for.
-        let on_submission = gram
-            .refers_to
-            .as_deref()
-            .and_then(|id| self.grams().iter().find(|g| g.id == id))
-            .is_some_and(|g| g.kind != EXECUTOGRAM && g.kind != gram.kind);
-        let shape = if on_submission {
-            decision::derive(service, law_id, article, on)?
-        } else {
-            decision::derive_ex_officio(service, law_id, article, on)?
-        };
-        let hooks: Vec<(String, String)> = shape
-            .stages
-            .iter()
-            .flat_map(|s| &s.articles)
-            .filter(|a| a.hook_point.is_some())
-            .filter(|a| gives_orders(&a.law_id, &a.article_number))
-            .map(|a| (a.law_id.clone(), a.article_number.clone()))
-            .collect();
+        // The stages of a decision, their hooks and the dates they require
+        // are the same whether an application asked for it or not; only
+        // where its fields come from differs. So the shape of a decision
+        // taken ex officio serves both, also for an article no application
+        // asks for.
+        let shape = decision::derive_ex_officio(service, law_id, article, on)?;
+        let hooks = hooks_with_orders(
+            service,
+            on,
+            shape
+                .stages
+                .iter()
+                .flat_map(|s| &s.articles)
+                .filter(|a| a.hook_point.is_some())
+                .map(|a| (a.law_id.as_str(), a.article_number.as_str())),
+        );
         if hooks.is_empty() {
             return Ok(None);
         }
@@ -363,6 +377,21 @@ impl Cell {
     }
 }
 
+/// The hook articles among `hooks`, `(law_id, article)`, that give orders
+/// on `on`.
+fn hooks_with_orders<'a>(
+    service: &LawExecutionService,
+    on: NaiveDate,
+    hooks: impl Iterator<Item = (&'a str, &'a str)>,
+) -> Vec<(String, String)> {
+    hooks
+        .filter(|(law, number)| {
+            shape::article_on(service, law, number, on).is_some_and(|a| !a.get_orders().is_empty())
+        })
+        .map(|(law, number)| (law.to_string(), number.to_string()))
+        .collect()
+}
+
 /// The values of the fact `fact` for an order on the record of `fired`: per
 /// field of the fact, by name, an output the record gave, else a field it
 /// holds, else, for a date, the day of the record where the field is its
@@ -375,14 +404,13 @@ fn order_fields(
 ) -> Result<Map<String, Value>> {
     let gram = fired.gram;
     let day = Value::String(gram.recorded_on.to_string());
+    // The names the day of the record fills: the dates its stages require
+    // (a stage requires only a date the cell fills) and its moment.
+    let moment = gram.moment.as_ref().and_then(|m| m.parameter.as_ref());
+    let days: Vec<&String> = fired.dates.iter().chain(moment).collect();
     let mut values = Map::new();
     for field in shape::fact_fields(service, fact, gram.recorded_on, None)? {
-        let is_day = field.type_ == ParameterType::Date
-            && (fired.dates.contains(&field.name)
-                || gram
-                    .moment
-                    .as_ref()
-                    .is_some_and(|m| m.parameter.as_deref() == Some(field.name.as_str())));
+        let is_day = days.contains(&&field.name);
         let value = fired
             .outputs
             .get(&field.name)

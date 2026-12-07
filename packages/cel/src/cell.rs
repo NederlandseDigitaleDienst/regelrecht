@@ -981,10 +981,9 @@ impl Cell {
     ///
     /// # Errors
     ///
-    /// Refused: what is no executogram of another cell, a `sender` that is
-    /// not the chronicle it is in, a fact already received, a day before
-    /// the fact was recorded, and whatever [`Cell::record_executogram`]
-    /// refuses.
+    /// Refused: what is no executogram of another cell, a fact that `sender`
+    /// does not hold as given, a fact already received, a day before the
+    /// fact was recorded, and values the receipt does not declare or lacks.
     pub fn receive_fact(
         &mut self,
         service: &LawExecutionService,
@@ -998,10 +997,12 @@ impl Cell {
                 gram.id
             )));
         };
-        if gram.recording_actor == self.recording_actor || !sender.iter().any(|g| g.id == gram.id) {
+        // The fact as `sender` holds it, so what is received is what was
+        // recorded there.
+        if gram.recording_actor == self.recording_actor || !sender.iter().any(|g| g == gram) {
             return Err(refused(format!(
-                "the fact '{}' is recorded by '{}' and not found in the chronicle it came \
-                 from; the cell of '{}' receives a fact of another cell",
+                "the fact '{}' is recorded by '{}' and not found, as given, in the chronicle it \
+                 came from; the cell of '{}' receives a fact of another cell",
                 gram.id, gram.recording_actor, self.recording_actor
             )));
         }
