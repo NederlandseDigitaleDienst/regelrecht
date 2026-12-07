@@ -39,7 +39,7 @@ use crate::context::RuleContext;
 use crate::error::{EngineError, Result};
 use crate::types::{PathNodeType, Value};
 use chrono::{Datelike, NaiveDate};
-use regelrecht_law_model::{Number, Rounding, stored};
+use regelrecht_law_model::{Date, Number, Rounding, stored};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -339,6 +339,7 @@ fn format_value_for_trace(value: &Value) -> String {
         // Through `Value`, so a whole decimal reads `5.0`, as elsewhere in the trace.
         Value::Decimal(_) => value.to_string(),
         Value::String(s) => format!("'{}'", s),
+        Value::Date(d) => format!("'{d}'"),
         Value::Array(arr) => {
             let items: Vec<String> = arr.iter().map(format_value_for_trace).collect();
             format!("[{}]", items.join(", "))
@@ -528,7 +529,8 @@ fn execute_operation_internal<R: ValueResolver>(
 /// Check if two Values are equal, with Python-style numeric coercion.
 ///
 /// This matches Python's behavior where `42 == 42.0` is `True`.
-/// For non-numeric types, uses standard equality.
+/// Other values compare as [`same_structure`] has it: structurally, except
+/// that a date equals the same day as text, also inside lists and records.
 ///
 /// Numbers compare exactly: `Decimal` carries full precision and `Int`/`Decimal`
 /// are compared as decimals (e.g. `42 == 42.0`), with no float rounding or
@@ -544,7 +546,31 @@ pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
         (Value::Int(i), Value::Decimal(d)) | (Value::Decimal(d), Value::Int(i)) => {
             Number::from(*i) == *d
         }
-        // Default: use structural equality
+        // Default: structural equality, in which a date equals its text, at
+        // the top and inside a list or a record: a date that was stored, or
+        // one that came in as a string, is still the same day (RFC-021).
+        _ => same_structure(a, b),
+    }
+}
+
+/// Structural equality as `Value`'s own, except that a date equals the same
+/// day written as text at any depth: a row built with a date operation
+/// against the same row read from a data source. Numbers keep the structural
+/// rule, so an integer and a decimal of the same value differ here.
+pub(crate) fn same_structure(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Date(date), Value::String(text)) | (Value::String(text), Value::Date(date)) => {
+            date.as_str() == text
+        }
+        (Value::Array(left), Value::Array(right)) => {
+            left.len() == right.len() && left.iter().zip(right).all(|(l, r)| same_structure(l, r))
+        }
+        (Value::Object(left), Value::Object(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .all(|(key, l)| right.get(key).is_some_and(|r| same_structure(l, r)))
+        }
         _ => a == b,
     }
 }
@@ -643,10 +669,9 @@ fn compound_equal(a: &Value, b: &Value, op_name: &str) -> Result<bool> {
 /// equality cannot already handle.
 fn is_mixed_date_pair(a: &Value, b: &Value) -> bool {
     fn iso_object(v: &Value) -> bool {
-        matches!(v, Value::Object(obj) if matches!(obj.get("iso"), Some(Value::String(_))))
+        matches!(v, Value::Object(obj) if obj.get("iso").is_some_and(is_date_or_text))
     }
-    (matches!(a, Value::String(_)) && iso_object(b))
-        || (iso_object(a) && matches!(b, Value::String(_)))
+    (is_date_or_text(a) && iso_object(b)) || (iso_object(a) && is_date_or_text(b))
 }
 
 /// Execute an ordered comparison (>, <, >=, <=) on numbers or dates.
@@ -799,13 +824,15 @@ pub(crate) fn add_values(evaluated: &[Value]) -> Result<Value> {
             }
             Ok(Value::Array(result))
         }
-        Value::String(_) => {
+        // A date joins as its text, as it did when it was a string. RFC-055
+        // makes this an error; that rule lands with the signature table.
+        Value::String(_) | Value::Date(_) => {
             // Concatenate strings
             let mut result = String::new();
             for val in evaluated {
-                match val {
-                    Value::String(s) => result.push_str(s),
-                    _ => {
+                match val.as_str() {
+                    Some(s) => result.push_str(s),
+                    None => {
                         return Err(EngineError::TypeMismatch {
                             expected: "string".to_string(),
                             actual: format!("{:?}", val),
@@ -1821,8 +1848,8 @@ fn combine_only(mut results: Vec<Value>) -> Result<Value> {
 /// Two limits come with the equality of `EQUALS`. Rows that hold `12` and
 /// `12.0` in one field are an error even when another field tells them
 /// apart, because [`compound_equal`] checks the whole row. And the date
-/// fallback takes any object with a string `iso` as a date, so two such
-/// objects that differ elsewhere can both equal one date string; the count
+/// fallback takes any object whose `iso` is a date, or a string, as a date,
+/// so two such objects that differ elsewhere can both equal one date; the count
 /// of unique results can then depend on the order. Reference dates the
 /// engine builds are canonical, so this only reaches hand-written objects.
 fn combine_distinct(results: Vec<Value>) -> Result<Value> {
@@ -2036,7 +2063,7 @@ fn execute_date_add<R: ValueResolver>(
             })?;
     }
 
-    Ok(Value::String(result_date.format("%Y-%m-%d").to_string()))
+    date_result(result_date)
 }
 
 /// Add months to a date using standard calendar arithmetic.
@@ -2111,7 +2138,7 @@ fn execute_date_construct<R: ValueResolver>(
         EngineError::InvalidOperation(format!("DATE: invalid date {}-{}-{}", y, m, d))
     })?;
 
-    Ok(Value::String(date.format("%Y-%m-%d").to_string()))
+    date_result(date)
 }
 
 /// Execute DAY_OF_WEEK operation: get the weekday number for a date.
@@ -2263,8 +2290,8 @@ fn execute_date_part<R: ValueResolver>(
 /// in: month       # one of: year | month
 /// ```
 ///
-/// Returns a date string in canonical `%Y-%m-%d` form: 1 January of the year, or
-/// the first day of the month. `day` is the identity and `week` would need a
+/// Returns a date (a `Value::Date`, written as `YYYY-MM-DD`): 1 January of the
+/// year, or the first day of the month. `day` is the identity and `week` would need a
 /// convention (ISO Monday) that no legal text imposes, so neither is offered.
 ///
 /// **Order matters for "the first day of the month following".** Truncate first,
@@ -2317,19 +2344,21 @@ fn execute_start_of<R: ValueResolver>(
         ))
     })?;
 
-    Ok(Value::String(truncated.format("%Y-%m-%d").to_string()))
+    date_result(truncated)
 }
 
 /// Parse a date from a Value.
 ///
-/// Expects the value to be a string in ISO 8601 format (YYYY-MM-DD).
+/// Takes a date, a string in the form `YYYY-MM-DD`, or the reference date,
+/// whose `iso` field holds its day.
 fn parse_date(value: &Value) -> Result<NaiveDate> {
     match value {
+        Value::Date(date) => naive_date(date),
         Value::String(s) => parse_iso_date(s),
         // Handle referencedate objects with {iso, year, month, day}
         Value::Object(obj) => {
-            if let Some(Value::String(iso)) = obj.get("iso") {
-                parse_iso_date(iso)
+            if let Some(iso) = obj.get("iso").filter(|iso| is_date_or_text(iso)) {
+                parse_date(iso)
             } else {
                 Err(EngineError::TypeMismatch {
                     expected: "date string (YYYY-MM-DD) or object with 'iso' field".to_string(),
@@ -2342,6 +2371,34 @@ fn parse_date(value: &Value) -> Result<NaiveDate> {
             actual: format!("{:?}", value),
         }),
     }
+}
+
+/// Whether a value is a date or a string, the two forms a date takes.
+fn is_date_or_text(value: &Value) -> bool {
+    matches!(value, Value::Date(_) | Value::String(_))
+}
+
+/// A [`Date`] as the `chrono` day the date operations calculate with.
+///
+/// A `Date` is a real calendar day in the years 0001 to 9999 by construction,
+/// which is within `chrono`'s range, so the error is not expected.
+fn naive_date(date: &Date) -> Result<NaiveDate> {
+    i32::try_from(date.year())
+        .ok()
+        .and_then(|year| NaiveDate::from_ymd_opt(year, date.month(), date.day()))
+        .ok_or_else(|| EngineError::InvalidDate(date.to_string()))
+}
+
+/// The result of a date operation as a date value. A day outside the years
+/// 0001 to 9999 is no date (RFC-055).
+fn date_result(day: NaiveDate) -> Result<Value> {
+    u32::try_from(day.year())
+        .ok()
+        .and_then(|year| Date::from_ymd(year, day.month(), day.day()))
+        .map(Value::Date)
+        .ok_or_else(|| {
+            EngineError::InvalidOperation(format!("date {day} is outside the years 0001 to 9999"))
+        })
 }
 
 /// Parse a date string in canonical ISO 8601 `YYYY-MM-DD` form.
@@ -4978,7 +5035,7 @@ mod tests {
             // The context's own reference date, not the element's field.
             assert_eq!(
                 execute_operation(&bare, &context, 0).unwrap(),
-                Value::Array(vec![Value::String("2025-06-15".to_string())])
+                Value::Array(vec![Value::Date("2025-06-15".parse().unwrap())])
             );
 
             let dotted = ActionOperation::Foreach {
@@ -5434,6 +5491,208 @@ body:
     mod date_operations {
         use super::*;
 
+        fn day(text: &str) -> Value {
+            Value::Date(text.parse().unwrap())
+        }
+
+        #[test]
+        fn a_date_operation_gives_a_date_that_is_written_as_its_text() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::Date {
+                year: lit(2025i64),
+                month: lit(3i64),
+                day: lit(15i64),
+            };
+            let result = execute_operation(&op, &resolver, 0).unwrap();
+            assert_eq!(result, day("2025-03-15"));
+            assert_eq!(serde_json::to_string(&result).unwrap(), "\"2025-03-15\"");
+        }
+
+        #[test]
+        fn a_date_equals_the_same_day_written_as_text() {
+            // A date that was stored, or that came in as a string, is still
+            // the same day (RFC-021). RFC-055 narrows this later, with the
+            // signature table.
+            let resolver = TestResolver::new();
+            for (text, expected) in [("2025-03-15", true), ("2025-03-16", false)] {
+                for (subject, value) in [
+                    (lit(day("2025-03-15")), lit(text)),
+                    (lit(text), lit(day("2025-03-15"))),
+                ] {
+                    let op = ActionOperation::Equals { subject, value };
+                    assert_eq!(
+                        execute_operation(&op, &resolver, 0).unwrap(),
+                        Value::Bool(expected),
+                        "{text}"
+                    );
+                }
+            }
+        }
+
+        #[test]
+        fn a_date_orders_against_a_date_written_as_text() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::GreaterThan {
+                subject: lit(day("2025-03-15")),
+                value: lit("2025-03-14"),
+            };
+            assert_eq!(
+                execute_operation(&op, &resolver, 0).unwrap(),
+                Value::Bool(true)
+            );
+        }
+
+        #[test]
+        fn a_date_operation_reads_a_date_it_produced() {
+            let resolver = TestResolver::new();
+            let first = ActionOperation::StartOf {
+                date: lit(day("2025-03-15")),
+                unit: "month".to_string(),
+            };
+            assert_eq!(
+                execute_operation(&first, &resolver, 0).unwrap(),
+                day("2025-03-01")
+            );
+        }
+
+        #[test]
+        fn a_date_is_found_in_a_list_of_days_written_as_text() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::In {
+                subject: lit(day("2025-03-15")),
+                value: None,
+                values: Some(vec![lit("2025-01-01"), lit("2025-03-15")]),
+            };
+            assert_eq!(
+                execute_operation(&op, &resolver, 0).unwrap(),
+                Value::Bool(true)
+            );
+        }
+
+        #[test]
+        fn a_row_with_a_date_is_found_among_rows_that_hold_its_text() {
+            // A row built with a date operation against rows from a data
+            // source, where a date is a string.
+            let resolver = TestResolver::new();
+            let row = |dag: Value| Value::Object([("dag".to_string(), dag)].into());
+            let rows = |text: &str| Value::Array(vec![row(Value::String(text.to_string()))]);
+            for (text, expected) in [("2025-03-15", true), ("2025-03-16", false)] {
+                let op = ActionOperation::In {
+                    subject: lit(row(day("2025-03-15"))),
+                    value: Some(lit(rows(text))),
+                    values: None,
+                };
+                assert_eq!(
+                    execute_operation(&op, &resolver, 0).unwrap(),
+                    Value::Bool(expected),
+                    "{text}"
+                );
+            }
+            // A list of dates against a list of the same days as text.
+            assert!(values_equal(
+                &Value::Array(vec![day("2025-03-15")]),
+                &Value::Array(vec![Value::String("2025-03-15".into())])
+            ));
+            // Numbers inside keep the structural rule.
+            assert!(!values_equal(
+                &Value::Array(vec![Value::Int(5)]),
+                &Value::Array(vec![Value::Decimal(dec("5"))])
+            ));
+        }
+
+        #[test]
+        fn a_record_with_a_date_equals_the_record_with_its_text() {
+            let resolver = TestResolver::new();
+            let row = |dag: Value| Value::Object([("dag".to_string(), dag)].into());
+            let op = ActionOperation::Equals {
+                subject: lit(row(day("2025-03-15"))),
+                value: lit(row(Value::String("2025-03-15".into()))),
+            };
+            assert_eq!(
+                execute_operation(&op, &resolver, 0).unwrap(),
+                Value::Bool(true)
+            );
+        }
+
+        #[test]
+        fn a_date_is_true_as_a_condition() {
+            // As the non-empty string it was. RFC-055 ends truthiness with
+            // the signature table.
+            let resolver = TestResolver::new();
+            let op = ActionOperation::Not {
+                value: lit(day("2025-03-15")),
+            };
+            assert_eq!(
+                execute_operation(&op, &resolver, 0).unwrap(),
+                Value::Bool(false)
+            );
+        }
+
+        #[test]
+        fn a_date_still_joins_as_its_text_in_add() {
+            // Unchanged in this step: RFC-055 makes ADD of a date and a
+            // string an error when the signature table lands.
+            let resolver = TestResolver::new();
+            let op = ActionOperation::Add {
+                values: vec![lit(day("2025-03-15")), lit("T00:00")],
+            };
+            assert_eq!(
+                execute_operation(&op, &resolver, 0).unwrap(),
+                Value::String("2025-03-15T00:00".to_string())
+            );
+        }
+
+        #[test]
+        fn a_date_beyond_the_year_9999_is_no_date() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::DateAdd {
+                date: lit(day("9999-12-31")),
+                years: None,
+                months: None,
+                weeks: None,
+                days: Some(lit(1i64)),
+            };
+            assert!(matches!(
+                execute_operation(&op, &resolver, 0),
+                Err(EngineError::InvalidOperation(_))
+            ));
+        }
+
+        #[test]
+        fn a_date_before_the_year_1_is_no_date() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::DateAdd {
+                date: lit(day("0001-01-01")),
+                years: None,
+                months: None,
+                weeks: None,
+                days: Some(lit(-1i64)),
+            };
+            assert!(matches!(
+                execute_operation(&op, &resolver, 0),
+                Err(EngineError::InvalidOperation(_))
+            ));
+        }
+
+        #[test]
+        fn date_builds_no_day_in_the_year_0_or_10000() {
+            let resolver = TestResolver::new();
+            for year in [0i64, 10000] {
+                let op = ActionOperation::Date {
+                    year: lit(year),
+                    month: lit(1i64),
+                    day: lit(1i64),
+                };
+                assert!(
+                    matches!(
+                        execute_operation(&op, &resolver, 0),
+                        Err(EngineError::InvalidOperation(_))
+                    ),
+                    "year {year}"
+                );
+            }
+        }
+
         #[test]
         fn test_age_exact_birthday() {
             let resolver = TestResolver::new();
@@ -5543,7 +5802,7 @@ body:
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-01-15".to_string()));
+            assert_eq!(result, Value::Date("2025-01-15".parse().unwrap()));
         }
 
         #[test]
@@ -5558,7 +5817,7 @@ body:
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-01-15".to_string()));
+            assert_eq!(result, Value::Date("2025-01-15".parse().unwrap()));
         }
 
         #[test]
@@ -5574,7 +5833,7 @@ body:
 
             // 1 week + 3 days = 10 days from Jan 1 = Jan 11
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-01-11".to_string()));
+            assert_eq!(result, Value::Date("2025-01-11".parse().unwrap()));
         }
 
         #[test]
@@ -5589,7 +5848,7 @@ body:
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-01-10".to_string()));
+            assert_eq!(result, Value::Date("2025-01-10".parse().unwrap()));
         }
 
         #[test]
@@ -5603,7 +5862,7 @@ body:
                 days: None,
             };
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-05-15".to_string()));
+            assert_eq!(result, Value::Date("2025-05-15".parse().unwrap()));
         }
 
         #[test]
@@ -5618,7 +5877,7 @@ body:
                 days: None,
             };
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-02-28".to_string()));
+            assert_eq!(result, Value::Date("2025-02-28".parse().unwrap()));
         }
 
         #[test]
@@ -5633,7 +5892,7 @@ body:
                 days: None,
             };
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2024-02-29".to_string()));
+            assert_eq!(result, Value::Date("2024-02-29".parse().unwrap()));
         }
 
         #[test]
@@ -5648,7 +5907,7 @@ body:
             };
             // Mar 31 - 1 month = Feb 28
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-02-28".to_string()));
+            assert_eq!(result, Value::Date("2025-02-28".parse().unwrap()));
         }
 
         #[test]
@@ -5664,7 +5923,7 @@ body:
             };
             // Aug 31 + 6 months = Feb 28
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2026-02-28".to_string()));
+            assert_eq!(result, Value::Date("2026-02-28".parse().unwrap()));
         }
 
         #[test]
@@ -5678,7 +5937,7 @@ body:
                 days: None,
             };
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2027-06-15".to_string()));
+            assert_eq!(result, Value::Date("2027-06-15".parse().unwrap()));
         }
 
         #[test]
@@ -5693,7 +5952,7 @@ body:
                 days: None,
             };
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-02-28".to_string()));
+            assert_eq!(result, Value::Date("2025-02-28".parse().unwrap()));
         }
 
         #[test]
@@ -5708,7 +5967,7 @@ body:
                 days: None,
             };
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2028-02-29".to_string()));
+            assert_eq!(result, Value::Date("2028-02-29".parse().unwrap()));
         }
 
         #[test]
@@ -5724,7 +5983,7 @@ body:
             };
             // +1y = 2026-01-15, +2m = 2026-03-15, +1w = 2026-03-22, +3d = 2026-03-25
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2026-03-25".to_string()));
+            assert_eq!(result, Value::Date("2026-03-25".parse().unwrap()));
         }
 
         #[test]
@@ -5737,7 +5996,7 @@ body:
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-03-15".to_string()));
+            assert_eq!(result, Value::Date("2025-03-15".parse().unwrap()));
         }
 
         #[test]
@@ -5750,7 +6009,7 @@ body:
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2024-02-29".to_string()));
+            assert_eq!(result, Value::Date("2024-02-29".parse().unwrap()));
         }
 
         #[test]
@@ -6685,7 +6944,7 @@ body:
             let op = start_of(lit("2025-03-14"), "month");
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-03-01".to_string())
+                Value::Date("2025-03-01".parse().unwrap())
             );
         }
 
@@ -6695,7 +6954,7 @@ body:
             let op = start_of(lit("2025-03-01"), "month");
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-03-01".to_string())
+                Value::Date("2025-03-01".parse().unwrap())
             );
         }
 
@@ -6705,7 +6964,7 @@ body:
             let op = start_of(lit("2024-02-29"), "month");
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2024-02-01".to_string())
+                Value::Date("2024-02-01".parse().unwrap())
             );
         }
 
@@ -6715,7 +6974,7 @@ body:
             let op = start_of(lit("2025-12-31"), "year");
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-01-01".to_string())
+                Value::Date("2025-01-01".parse().unwrap())
             );
         }
 
@@ -6725,7 +6984,7 @@ body:
             let op = start_of(lit("2025-01-01"), "year");
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-01-01".to_string())
+                Value::Date("2025-01-01".parse().unwrap())
             );
         }
 
@@ -6737,7 +6996,7 @@ body:
             let op = start_of(lit("2025-01-09"), "month");
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-01-01".to_string())
+                Value::Date("2025-01-01".parse().unwrap())
             );
         }
 
@@ -6786,7 +7045,7 @@ body:
             let op = first_of_next_month(lit("2025-03-15"));
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-04-01".to_string())
+                Value::Date("2025-04-01".parse().unwrap())
             );
         }
 
@@ -6799,7 +7058,7 @@ body:
             let op = first_of_next_month(lit("2025-03-01"));
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-04-01".to_string())
+                Value::Date("2025-04-01".parse().unwrap())
             );
         }
 
@@ -6809,7 +7068,7 @@ body:
             let op = first_of_next_month(lit("2025-03-31"));
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-04-01".to_string())
+                Value::Date("2025-04-01".parse().unwrap())
             );
         }
 
@@ -6823,7 +7082,7 @@ body:
             let op = first_of_next_month(lit("2025-01-31"));
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-02-01".to_string())
+                Value::Date("2025-02-01".parse().unwrap())
             );
         }
 
@@ -6833,7 +7092,7 @@ body:
             let op = first_of_next_month(lit("2025-12-17"));
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2026-01-01".to_string())
+                Value::Date("2026-01-01".parse().unwrap())
             );
         }
 
@@ -6852,7 +7111,7 @@ body:
             }));
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2026-03-01".to_string())
+                Value::Date("2026-03-01".parse().unwrap())
             );
         }
 

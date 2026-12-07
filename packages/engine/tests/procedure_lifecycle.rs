@@ -273,6 +273,11 @@ fn date(s: &str) -> Value {
     Value::String(s.to_string())
 }
 
+/// A date the engine computed, as a date operation returns it.
+fn computed_date(s: &str) -> Value {
+    Value::Date(s.parse().expect("test literal should be a date"))
+}
+
 /// The data of every stage up to the objection term: applied on 5 January,
 /// examined from the 6th, decided and made known on 12 March 2026.
 fn every_stage() -> BTreeMap<String, Value> {
@@ -392,12 +397,12 @@ fn each_hook_fires_at_its_stage_and_the_term_ends_on_a_date() {
     // first day counts).
     assert_eq!(
         outputs.get("termijn_startdatum"),
-        Some(&date("2026-03-13")),
+        Some(&computed_date("2026-03-13")),
         "outputs: {outputs:?}"
     );
     assert_eq!(
         outputs.get("termijn_einddatum"),
-        Some(&date("2026-04-23")),
+        Some(&computed_date("2026-04-23")),
         "outputs: {outputs:?}"
     );
 }
@@ -428,7 +433,7 @@ fn an_override_of_a_hook_reaches_the_hook_that_reads_it() {
     // Four weeks after it is made known, not six.
     assert_eq!(
         outputs.get("termijn_einddatum"),
-        Some(&date("2026-04-09")),
+        Some(&computed_date("2026-04-09")),
         "outputs: {outputs:?}"
     );
 }
@@ -455,12 +460,12 @@ fn an_open_term_filled_for_its_host_applies_only_to_that_application() {
         .unwrap();
     assert_eq!(
         with.outputs.get("uiterste_beslisdatum"),
-        Some(&date("2026-07-06")),
+        Some(&computed_date("2026-07-06")),
         "twenty-six weeks, set by the law of the application"
     );
     assert_eq!(
         with.outputs.get("redelijke_beslistermijn_einddatum"),
-        Some(&date("2026-03-02")),
+        Some(&computed_date("2026-03-02")),
         "the bound of lid 2 stays eight weeks after receipt"
     );
 
@@ -475,7 +480,7 @@ fn an_open_term_filled_for_its_host_applies_only_to_that_application() {
         .unwrap();
     assert_eq!(
         without.outputs.get("uiterste_beslisdatum"),
-        Some(&date("2026-03-02")),
+        Some(&computed_date("2026-03-02")),
         "eight weeks: the subsidy law does not fill the term of this application"
     );
 }
@@ -536,7 +541,7 @@ fn a_null_from_an_earlier_stage_does_not_stand_in_for_a_required_date() {
     );
     assert_eq!(
         outputs.get("termijn_einddatum"),
-        Some(&date("2026-04-23")),
+        Some(&computed_date("2026-04-23")),
         "outputs: {outputs:?}"
     );
     assert_eq!(
@@ -575,7 +580,7 @@ fn a_date_given_at_the_start_outlasts_a_null_from_an_earlier_stage() {
             ExecutionOutcome::Complete(result) => {
                 assert_eq!(
                     result.outputs.get("termijn_einddatum"),
-                    Some(&date("2026-04-23")),
+                    Some(&computed_date("2026-04-23")),
                     "outputs: {:?}",
                     result.outputs
                 );
