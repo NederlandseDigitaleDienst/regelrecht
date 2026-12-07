@@ -6,9 +6,10 @@
 //! operation receives against it, for every operation of the schema: a row
 //! that gives its operands by position through [`matching`], and a row that
 //! names them another way (`IF`, `IN`, `FOREACH`, `DATE_ADD` and the like)
-//! through the checks in the handler of that operation. Holding declared
-//! types against the same list when a rulework loads (rule T6) is not built
-//! yet; the type checker still applies RFC-037's rules T1 to T3.
+//! through the checks in the handler of that operation. The type checker
+//! holds declared types against the same list when a rulework loads (rule
+//! T6, in `typecheck.rs`): it asks [`admits`] whether a row can still fit
+//! operands of which it knows only some kinds.
 //!
 //! A [`Kind`] is what a value shows at run time. Whether a number is an
 //! `amount` or carries a unit, and whether an object is a `decision`, follows
@@ -247,16 +248,57 @@ pub fn combine_signatures(combine: CombineOp) -> &'static [Signature] {
     }
 }
 
-/// Whether `operands` fit a positional row.
-fn fits(expected: Positional, operands: &[Kind]) -> bool {
+/// Whether `operands` fit a positional row. An operand is a [`Kind`], or an
+/// `Option<Kind>` where `None` is an operand whose kind is not known and
+/// that fits wherever a kind is asked.
+fn fits<K: Copy + Into<Option<Kind>>>(expected: Positional, operands: &[K]) -> bool {
+    let is = |operand: &K, kind: Kind| (*operand).into().is_none_or(|known| known == kind);
     match expected {
-        Positional::Each(kind) => !operands.is_empty() && operands.iter().all(|k| *k == kind),
-        Positional::Any(kind) => operands.iter().all(|k| *k == kind),
-        Positional::One(kind) => operands == [kind],
-        Positional::Two(first, second) => operands == [first, second],
-        Positional::Three(kind) => operands == [kind, kind, kind],
-        Positional::Alike => matches!(operands, [first, second] if first == second),
+        Positional::Each(kind) => !operands.is_empty() && operands.iter().all(|k| is(k, kind)),
+        Positional::Any(kind) => operands.iter().all(|k| is(k, kind)),
+        Positional::One(kind) => matches!(operands, [only] if is(only, kind)),
+        Positional::Two(first, second) => {
+            matches!(operands, [a, b] if is(a, first) && is(b, second))
+        }
+        Positional::Three(kind) => operands.len() == 3 && operands.iter().all(|k| is(k, kind)),
+        Positional::Alike => match operands {
+            [first, second] => match ((*first).into(), (*second).into()) {
+                (Some(first), Some(second)) => first == second,
+                _ => true,
+            },
+            _ => false,
+        },
     }
+}
+
+/// The positional rows among `rows` that `operands` can still fit, where
+/// `None` is an operand whose kind is not known.
+fn admitting<'r>(
+    rows: &'r [Signature],
+    operands: &'r [Option<Kind>],
+) -> impl Iterator<Item = &'r Signature> {
+    rows.iter()
+        .filter(move |signature| match signature.operands {
+            Operands::Positional(expected) => fits(expected, operands),
+            _ => false,
+        })
+}
+
+/// Whether a positional row among `rows` can still fit `operands`, of which
+/// only some kinds are known (`None` is an unknown one). The type checker
+/// asks this at load (rule T6): operands no row admits are wrong whatever
+/// the unknown ones turn out to be.
+pub fn admits(rows: &[Signature], operands: &[Option<Kind>]) -> bool {
+    admitting(rows, operands).next().is_some()
+}
+
+/// What the rows that admit `operands` give, when they all give the same:
+/// `ADD` of a number and an operand of unknown kind gives a number, and `ADD`
+/// of two unknown ones may be a number, a string or an array, so `None`.
+pub fn given(rows: &[Signature], operands: &[Option<Kind>]) -> Option<Gives> {
+    let mut gives = admitting(rows, operands).map(|signature| signature.gives);
+    let first = gives.next()?;
+    gives.all(|other| other == first).then_some(first)
 }
 
 /// The row among `rows` that `operands` match, where `name` is how the error
@@ -450,6 +492,51 @@ mod tests {
             assert!(matching_among(rows, "combine", &[Number, Number]).is_ok());
             assert!(matching_among(rows, "combine", &[Boolean]).is_err());
         }
+    }
+
+    #[test]
+    fn a_row_admits_operands_of_unknown_kind_and_refuses_a_known_wrong_one() {
+        use Kind::{Boolean, Date, Number, String};
+        let add = signatures(Operation::Add);
+        assert!(admits(add, &[None, None]));
+        assert!(admits(add, &[Some(Number), None]));
+        assert!(admits(add, &[Some(String), None, Some(String)]));
+        assert!(!admits(add, &[Some(Number), None, Some(String)]));
+        assert!(!admits(add, &[Some(Boolean), None]));
+        assert!(!admits(add, &[]));
+        let ordering = signatures(Operation::LessThan);
+        assert!(admits(ordering, &[None, Some(Date)]));
+        assert!(!admits(ordering, &[Some(Number), Some(Date)]));
+        assert!(!admits(ordering, &[None, Some(String)]));
+        assert!(!admits(ordering, &[None]));
+        let equals = signatures(Operation::Equals);
+        assert!(admits(equals, &[Some(String), None]));
+        assert!(!admits(equals, &[Some(String), Some(Number)]));
+        assert!(!admits(equals, &[None, None, None]));
+        assert!(admits(signatures(Operation::And), &[]));
+        assert!(!admits(signatures(Operation::Not), &[Some(Number)]));
+        assert!(admits(
+            signatures(Operation::Date),
+            &[None, Some(Number), None]
+        ));
+        assert!(!admits(signatures(Operation::Date), &[None, Some(Number)]));
+        // A row that names its operands another way admits no list of kinds.
+        assert!(!admits(signatures(Operation::If), &[None]));
+    }
+
+    #[test]
+    fn the_rows_that_admit_the_operands_give_a_kind_when_they_agree() {
+        use Kind::{Boolean, Number, String};
+        let add = signatures(Operation::Add);
+        assert_eq!(given(add, &[Some(Number), None]), Some(Gives::Kind(Number)));
+        assert_eq!(given(add, &[None, Some(String)]), Some(Gives::Kind(String)));
+        assert_eq!(given(add, &[None, None]), None);
+        assert_eq!(given(add, &[Some(Boolean)]), None);
+        // Both rows of an ordering give a boolean, whichever fits.
+        assert_eq!(
+            given(signatures(Operation::LessThan), &[None, None]),
+            Some(Gives::Kind(Boolean))
+        );
     }
 
     #[test]
