@@ -429,14 +429,14 @@ Feature: Operations are defined per type — RFC-055
       | bsn       | rij      |
       | 999993653 | {"a": 1} |
     When I evaluate "keuze" of "test_signaturen"
-    Then the execution fails with "IF is not defined for (number)"
+    Then the execution fails with "IF when is not defined for (number)"
 
   Scenario: IF refuses an empty list as a condition
     Given the following "register" data with key "bsn" for law "test_signaturen":
       | bsn       | rij       |
       | 999993653 | {"a": []} |
     When I evaluate "keuze" of "test_signaturen"
-    Then the execution fails with "IF is not defined for (array)"
+    Then the execution fails with "IF when is not defined for (array)"
 
   # ---------------------------------------------------------------------------
   # EQUALS on lists and records: element by element. Different shapes are
@@ -500,14 +500,14 @@ Feature: Operations are defined per type — RFC-055
       | bsn       | rij             |
       | 999993653 | {"a": "morgen"} |
     When I evaluate "is_peildatum" of "test_signaturen"
-    Then the execution fails with "it is not a date in the form YYYY-MM-DD"
+    Then the execution fails with "it is no day that exists written as YYYY-MM-DD"
 
   Scenario: EQUALS of the reference date and a day that does not exist is refused
     Given the following "register" data with key "bsn" for law "test_signaturen":
       | bsn       | rij                 |
       | 999993653 | {"a": "2025-02-30"} |
     When I evaluate "is_peildatum" of "test_signaturen"
-    Then the execution fails with "it is not a date in the form YYYY-MM-DD"
+    Then the execution fails with "it is no day that exists written as YYYY-MM-DD"
 
   Scenario: EQUALS of the reference date and a number is refused
     Given the following "register" data with key "bsn" for law "test_signaturen":
@@ -529,7 +529,7 @@ Feature: Operations are defined per type — RFC-055
       | bsn       | rij               |
       | 999993653 | {"a": "gisteren"} |
     When I evaluate "voor_peildatum" of "test_signaturen"
-    Then the execution fails with "it is not a date in the form YYYY-MM-DD"
+    Then the execution fails with "it is no day that exists written as YYYY-MM-DD"
 
   Scenario: An ordering of a number against the reference date is refused
     Given the following "register" data with key "bsn" for law "test_signaturen":

@@ -71,7 +71,12 @@ fn covered_rows() -> Vec<(String, String, &'static [Signature])> {
         .iter()
         .map(|operation| {
             let name = operation.name().to_string();
-            (name.clone(), name, signatures(*operation))
+            // An IF refuses its condition, and names it.
+            let error_name = match operation {
+                Operation::If => "IF when".to_string(),
+                _ => name.clone(),
+            };
+            (name, error_name, signatures(*operation))
         })
         .collect();
     rows.push((

@@ -591,7 +591,9 @@ pub(crate) fn same_structure(a: &Value, b: &Value) -> bool {
 /// - Two lists or two records compare structurally without numeric coercion
 ///   inside: an integer against a decimal of the same value is an error
 ///   ([`compound_equal`]).
-/// - Other non-numeric types use structural equality
+/// - Otherwise both operands must be of one kind ([`signatures`]); two
+///   values of different kinds are an `UnsupportedOperation` error, not
+///   `false`.
 /// - When `negate` is true, the result is inverted (NOT_EQUALS).
 fn execute_equality<R: ValueResolver>(
     subject: &ActionValue,
@@ -694,8 +696,8 @@ fn comparison_kinds(a: &Value, b: &Value, op_name: &str, ordering: bool) -> Resu
         .filter_map(|operand| match operand {
             operand if reads_as_day(operand) => Some(Ok(Kind::Date)),
             Value::String(text) => Some(Err(EngineError::InvalidDate(format!(
-                "{op_name} compares '{text}' with a date, and it is not a date in the form \
-                 YYYY-MM-DD"
+                "{op_name} compares '{text}' with a date, and it is no day that exists \
+                 written as YYYY-MM-DD"
             )))),
             other => Kind::of(other).map(Ok),
         })
@@ -736,7 +738,8 @@ fn is_mixed_date_pair(a: &Value, b: &Value) -> bool {
 /// Operands are type-safe and dispatch on their resolved type:
 /// - both numeric (Int/Decimal) → exact decimal comparison
 /// - both ISO dates (YYYY-MM-DD strings, or `{iso, ...}` objects) → date comparison
-/// - mixed or unsupported types → `TypeMismatch` error
+/// - any other pair → `UnsupportedOperation`, and a string that is no day
+///   beside a date → `InvalidDate`
 ///
 /// This lets `$peildatum > $grensdatum` work the same way `$bedrag > 1000` does,
 /// without introducing date-specific operators (RFC-021, route A).
@@ -1372,7 +1375,7 @@ fn execute_if<R: ValueResolver>(
             return Err(absent_operand("IF"));
         }
 
-        if verdict(signatures::condition(), "IF", &condition_result)? {
+        if verdict(signatures::condition(), "IF when", &condition_result)? {
             if tracing {
                 resolver.trace_push("THEN", PathNodeType::Operation);
             }
@@ -1875,9 +1878,10 @@ fn combine_only(mut results: Vec<Value>) -> Result<Value> {
 /// Combine FOREACH results with DISTINCT: each result once, in the order of
 /// its first occurrence.
 ///
-/// Two results are the same when `EQUALS` says so ([`equal_by_value`]), so
-/// `42` and `42.0` are one number and two rows are the same row only when
-/// every field is. Null is a value a law can test for (RFC-036) and stays
+/// Two results are the same as [`equal_for_distinct`] has it: as `EQUALS`
+/// would say, so `42` and `42.0` are one number and two rows are the same
+/// row only when every field is, except that two results of different kinds
+/// are different values rather than an error. Null is a value a law can test for (RFC-036) and stays
 /// once: dropping it would let a later ONLY pick the one other value and
 /// hide that a member has none. An unknown anywhere in a result makes the
 /// whole result unknown, because whether it equals another cannot be said.
