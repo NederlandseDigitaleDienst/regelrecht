@@ -4541,9 +4541,10 @@ articles:
         // Production: LLM_TIMEOUT_SECS=3600, WORKER_JOB_TIMEOUT_SECS=3900.
         let mut config = config_with_timeouts(3600);
         bound_llm_timeout(&mut config, Duration::from_secs(3900));
-        // (3900 - 30) / (3 + 6) = 430 per share.
-        assert_eq!(config.feedback_timeout, Duration::from_secs(430));
-        assert_eq!(config.timeout, Duration::from_secs(1290));
+        // (3900 - 30) / (3 + 8) is just under 352 s per share.
+        let share = Duration::from_secs(3870) / 11;
+        assert_eq!(config.feedback_timeout, share);
+        assert_eq!(config.timeout, share * 3);
         // A run that uses every call still fits the job.
         let all_calls =
             config.timeout + config.feedback_timeout * config.feedback_rounds.max_calls();
@@ -4555,9 +4556,10 @@ articles:
         let mut config = config_with_timeouts(3600);
         config.feedback_rounds = crate::enrich::FeedbackRounds::uniform(2);
         bound_llm_timeout(&mut config, Duration::from_secs(3900));
-        // (3900 - 30) / (3 + 12) = 258 per share.
-        assert_eq!(config.feedback_timeout, Duration::from_secs(258));
-        assert_eq!(config.timeout, Duration::from_secs(774));
+        // (3900 - 30) / (3 + 16) is just under 204 s per share.
+        let share = Duration::from_secs(3870) / 19;
+        assert_eq!(config.feedback_timeout, share);
+        assert_eq!(config.timeout, share * 3);
     }
 
     #[test]
@@ -4574,7 +4576,7 @@ articles:
         let mut config = config_with_timeouts(1000);
         bound_llm_timeout(&mut config, Duration::from_secs(3900));
         assert_eq!(config.timeout, Duration::from_secs(1000));
-        assert_eq!(config.feedback_timeout, Duration::from_secs(430));
+        assert_eq!(config.feedback_timeout, Duration::from_secs(3870) / 11);
     }
 }
 
