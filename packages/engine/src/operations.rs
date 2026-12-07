@@ -668,8 +668,9 @@ fn equal_for_distinct(a: &Value, b: &Value, op_name: &str) -> Result<bool> {
 /// the form `YYYY-MM-DD`, and the `{iso}` object of a reference date.
 ///
 /// A date is at hand when an operand is a date value or a reference date.
-/// For an ordering (`ordering`) two strings in the form of a date are two
-/// dates as well; for `EQUALS` two strings stay strings, and two objects
+/// For an ordering (`ordering`) two strings are two dates as well once one
+/// of them is a day, so a day that does not exist beside it is reported as
+/// such; for `EQUALS` two strings stay strings, and two objects
 /// stay objects, so objects that merely share an `iso` field do not become
 /// equal (RFC-021).
 ///
@@ -683,11 +684,10 @@ fn comparison_kinds(a: &Value, b: &Value, op_name: &str, ordering: bool) -> Resu
             || (matches!(value, Value::Object(_)) && reads_as_day(value))
     };
     let both_objects = matches!((a, b), (Value::Object(_), Value::Object(_)));
-    let both_date_strings = matches!((a, b), (Value::String(_), Value::String(_)))
-        && reads_as_day(a)
-        && reads_as_day(b);
+    let strings_with_a_day = matches!((a, b), (Value::String(_), Value::String(_)))
+        && (reads_as_day(a) || reads_as_day(b));
     let dated = ((is_day(a) || is_day(b)) && (ordering || !both_objects))
-        || (ordering && both_date_strings);
+        || (ordering && strings_with_a_day);
     if !dated {
         return Ok(kinds_of([a, b]));
     }

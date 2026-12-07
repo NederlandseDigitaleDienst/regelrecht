@@ -312,6 +312,13 @@ Feature: Operations are defined per type — RFC-055
     When I evaluate "groter" of "test_signaturen"
     Then the execution fails with "GREATER_THAN is not defined for (string, string)"
 
+  Scenario: An ordering of a day and a text that is no day that exists is refused
+    Given the following "register" data with key "bsn" for law "test_signaturen":
+      | bsn       | rij                                    |
+      | 999993653 | {"a": "2025-06-01", "b": "2025-02-30"} |
+    When I evaluate "groter" of "test_signaturen"
+    Then the execution fails with "GREATER_THAN compares '2025-02-30' with a date, and it is no day that exists"
+
   Scenario: An ordering of a number and a boolean is refused
     Given the following "register" data with key "bsn" for law "test_signaturen":
       | bsn       | rij                 |
