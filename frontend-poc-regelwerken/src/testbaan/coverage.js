@@ -10,9 +10,11 @@
 //                     here; the operands of AND/OR and MIN/MAX are not tracked.
 //   zonder-logica     an article with text but no logic, no marking and no recorded reason
 //   aanvraag-ontbreekt a beschikking that no submission in the round requests, while the text
-//                     of the round speaks of an application: its own article, or another article
-//                     of its regelwerk that establishes no submission itself, says aanvraag or
-//                     verzoek. The application is then likely in the law but not in the
+//                     speaks of an application: its own article, an article it reads, or an
+//                     article of its regelwerk titled after the application (such as
+//                     "Aanvraag") that establishes no submission itself, says aanvraag or
+//                     verzoek. A mere mention elsewhere in the regelwerk does not count: in a
+//                     large act nearly every article mentions one. The application is then likely in the law but not in the
 //                     regelwerken (RFC-045). A beschikking without a submission is otherwise
 //                     taken without application, as poc-chronolexografie reads it (fn ambtshalve
 //                     in casus.rs); which articles count follows that function too. The signal
@@ -75,14 +77,16 @@ export function unitsOf(content) {
     const out = mr?.execution?.output ?? [];
     const produced = producedBy(`${law}#${number}`, mr?.execution?.produces);
     if (produced.requests) requests.push({ target: produced.requests, by: `${law}#${number}` });
-    for (const i of mr?.execution?.input ?? []) {
-      if (i.source?.regulation && i.source?.output) reads.push({ law: i.source.regulation, output: i.source.output });
-    }
+    const readsHere = (mr?.execution?.input ?? [])
+      .filter((i) => i.source?.regulation && i.source?.output)
+      .map((i) => ({ law: i.source.regulation, output: i.source.output }));
+    reads.push(...readsHere);
     const types = new Map(out.map((o) => [o.name, o.type]));
+    const title = /^\*\*([^*]+)\*\*/.exec(a.text ?? '')?.[1] ?? '';
     articles.push({
       law,
       article: number,
-      title: /^\*\*([^*]+)\*\*/.exec(a.text ?? '')?.[1] ?? '',
+      title,
       // Something a trace can land on: a computation, or a definition it resolves. An
       // execution that only establishes a submission (RFC-045) computes nothing.
       reachable: Boolean(out.length || mr?.execution?.actions?.length || mr?.definitions),
@@ -97,7 +101,9 @@ export function unitsOf(content) {
       outputNames: out.map((o) => o.name),
       establishesSubmission: Boolean(produced.requests),
       // Words in the text that speak of an application.
-      asks: [...new Set((a.text ?? '').match(ASKS) ?? [])].map((w) => w.toLowerCase()),
+      asks: [...new Set(((a.text ?? '').match(ASKS) ?? []).map((w) => w.toLowerCase()))],
+      titledAfterApplication: new RegExp(ASKS.source, 'i').test(title),
+      reads: readsHere,
     });
     for (const o of out) outputs.push({ law, article: number, output: o.name });
   }
@@ -200,11 +206,8 @@ export function coverage(files, results, accepted = { withoutLogic: [], markings
   const requestedBy = new Map();
   for (const r of units.flatMap((u) => u.requests)) requestedBy.set(r.target, [...(requestedBy.get(r.target) ?? []), r.by]);
   const byLaw = new Map(units.map((u) => [u.law, u]));
-  const read = new Set();
-  for (const r of units.flatMap((u) => u.reads)) {
-    const hit = byLaw.get(r.law)?.articles.find((a) => a.outputNames.includes(r.output));
-    if (hit) read.add(`${hit.law}#${hit.article}`);
-  }
+  const producer = (r) => byLaw.get(r.law)?.articles.find((a) => a.outputNames.includes(r.output));
+  const read = new Set(units.flatMap((u) => u.reads).map(producer).filter(Boolean).map((a) => `${a.law}#${a.article}`));
   // How each beschikking of the round comes about: on the application of the articles that
   // request it, or without application.
   const beschikkingen = [];
@@ -222,13 +225,16 @@ export function coverage(files, results, accepted = { withoutLogic: [], markings
         const what = a.title || `artikel ${a.article}`;
         const by = requestedBy.get(key) ?? [];
         beschikkingen.push({ law: a.law, article: a.article, what, requestedBy: by });
-        // Where the round's text speaks of an application without a submission: the article
-        // itself, then the other articles of its regelwerk that establish none.
-        const signal = by.length
-          ? null
-          : [a, ...u.articles.filter((b) => b !== a && !b.establishesSubmission)].find((b) => b.asks.length);
+        // Where the text speaks of an application without a submission: the article itself,
+        // the articles it reads, then an article of its regelwerk about the application.
+        const sources = [
+          a,
+          ...a.reads.map(producer).filter(Boolean),
+          ...u.articles.filter((b) => b !== a && b.titledAfterApplication && !b.establishesSubmission),
+        ];
+        const signal = by.length ? null : sources.find((b) => b.asks.length);
         if (signal) {
-          const where = signal === a ? 'de tekst' : `artikel ${signal.article}`;
+          const where = signal === a ? 'de tekst' : signal.law === a.law ? `artikel ${signal.article}` : `${signal.law}, artikel ${signal.article}`;
           blindSpots.push({ kind: 'aanvraag-ontbreekt', law: a.law, article: a.article, what: `${what}: ${where} spreekt van ${signal.asks.map((w) => `"${w}"`).join(', ')}` });
         }
       }

@@ -19,7 +19,7 @@ const besluit = (number, { text = 'Het college verleent ontheffing.', extra = []
     },
   },
 });
-const tekst = (number, text) => ({ number, text: `**Artikel**\n\n${text}` });
+const tekst = (number, text, title = 'Artikel') => ({ number, text: `**${title}**\n\n${text}` });
 const indienen = (number, item) => ({ number, text: '**Indienen**\n\nEen verzoek wordt schriftelijk ingediend.', machine_readable: { execution: { produces: [item] } } });
 const spots = (files) => coverage(files, []).blindSpots.filter((b) => b.kind === 'aanvraag-ontbreekt');
 const keys = (files) => spots(files).map((b) => `${b.law}#${b.article}`);
@@ -37,14 +37,27 @@ describe('a beschikking without a submission', () => {
     ]);
   });
 
-  it('is flagged when another article of its regelwerk speaks of an application', () => {
-    const files = [law('demo_verordening', [besluit('3'), tekst('4', 'Een aanvraag wordt binnen drie maanden ingediend.')])];
+  it('is flagged when an article of its regelwerk about the application speaks of one', () => {
+    const files = [law('demo_verordening', [besluit('3'), tekst('4', 'Een aanvraag wordt binnen drie maanden ingediend.', 'Aanvraag')])];
     expect(spots(files)).toEqual([{ kind: 'aanvraag-ontbreekt', law: 'demo_verordening', article: '3', what: 'Besluit: artikel 4 spreekt van "aanvraag"' }]);
   });
 
+  it('is not flagged for a mere mention elsewhere in its regelwerk', () => {
+    expect(keys([law('demo_verordening', [besluit('3'), tekst('1', 'aanvraag: een verzoek om een besluit.', 'Begripsbepalingen')])])).toEqual([]);
+  });
+
+  it('is flagged when an article it reads speaks of an application', () => {
+    const besluitDat = besluit('3');
+    besluitDat.machine_readable.execution.input = [{ name: 'datum', source: { regulation: 'demo_besluit', output: 'ingangsdatum' } }];
+    const ingang = { number: '4', text: '**Ingang**\n\nMet ingang van de maand waarin deze is aangevraagd.', machine_readable: { execution: { output: [{ name: 'ingangsdatum', type: 'date' }], actions: [] } } };
+    expect(spots([law('demo_verordening', [besluitDat]), law('demo_besluit', [ingang])])).toEqual([
+      { kind: 'aanvraag-ontbreekt', law: 'demo_verordening', article: '3', what: 'Besluit: demo_besluit, artikel 4 spreekt van "aangevraagd"' },
+    ]);
+  });
+
   it('reads any inflection, case ignored', () => {
-    for (const text of ['De aanvrager verstrekt de gegevens.', 'Wat is aangevraagd, wordt beoordeeld.', 'Verzoeken worden schriftelijk gedaan.']) {
-      expect(keys([law('demo_verordening', [besluit('3'), tekst('4', text)])]), text).toEqual(['demo_verordening#3']);
+    for (const text of ['De aanvrager verstrekt de gegevens.', 'Wat is aangevraagd, wordt beoordeeld.', 'Verzoeken worden schriftelijk gedaan.', 'Op Verzoek of op verzoek.']) {
+      expect(keys([law('demo_verordening', [besluit('3', { text })])]), text).toEqual(['demo_verordening#3']);
     }
   });
 
@@ -112,11 +125,12 @@ describe('the test corpus', () => {
     return pakket.regelwerken.map((r) => ({ content: readFileSync(resolve(dir, round.regels?.[r.id] ?? r.pad), 'utf8') }));
   };
   // What the last round of each package flags. Lage Weiden regulates the application outside
-  // its regelwerken (Uitvoeringsregeling Invorderingswet 1990, article 7), so the signal misses it.
+  // its regelwerken (Uitvoeringsregeling Invorderingswet 1990, article 7), and Rivierland names
+  // it only in its definitions, so the signal misses both.
   const expected = {
     'lage-weiden-kwijtschelding': [],
     'ommerkerk-kwijtschelding': ['demo_verordening_kwijtschelding_ommerkerk#4'],
-    'rivierland-bijzondere-bijstand': ['demo_beleidsregel_bijzondere_bijstand_rivierland#3'],
+    'rivierland-bijzondere-bijstand': [],
     'vlietdorp-hondenbelasting': ['demo_beleidsregel_hondenbelasting_vlietdorp#1'],
     'vlietdorp-kwijtschelding': [],
   };
