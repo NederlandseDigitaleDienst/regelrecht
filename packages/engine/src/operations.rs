@@ -2293,8 +2293,8 @@ fn execute_date_part<R: ValueResolver>(
 /// in: month       # one of: year | month
 /// ```
 ///
-/// Returns a date string in canonical `%Y-%m-%d` form: 1 January of the year, or
-/// the first day of the month. `day` is the identity and `week` would need a
+/// Returns a date (a `Value::Date`, written as `YYYY-MM-DD`): 1 January of the
+/// year, or the first day of the month. `day` is the identity and `week` would need a
 /// convention (ISO Monday) that no legal text imposes, so neither is offered.
 ///
 /// **Order matters for "the first day of the month following".** Truncate first,
@@ -2352,7 +2352,8 @@ fn execute_start_of<R: ValueResolver>(
 
 /// Parse a date from a Value.
 ///
-/// Expects the value to be a string in ISO 8601 format (YYYY-MM-DD).
+/// Takes a date, a string in the form `YYYY-MM-DD`, or the reference date,
+/// whose `iso` field holds its day.
 fn parse_date(value: &Value) -> Result<NaiveDate> {
     match value {
         Value::Date(date) => naive_date(date),
