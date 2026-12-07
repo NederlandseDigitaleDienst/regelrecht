@@ -6436,6 +6436,38 @@ body:
         }
 
         #[test]
+        fn test_a_date_operation_says_whether_a_text_is_no_day_or_no_date_at_all() {
+            // A text in the form YYYY-MM-DD names a day that does not exist;
+            // any other text is no date in the form the format knows.
+            let resolver = TestResolver::new();
+            let message = |text: &str| {
+                let op = ActionOperation::DateAdd {
+                    date: lit(text),
+                    years: None,
+                    months: None,
+                    days: Some(lit(1i64)),
+                    weeks: None,
+                };
+                match execute_operation(&op, &resolver, 0) {
+                    Err(EngineError::InvalidDate(message)) => message,
+                    other => panic!("{text}: {other:?}"),
+                }
+            };
+            assert!(
+                message("2023-02-29").ends_with("'2023-02-29' is no day that exists"),
+                "{}",
+                message("2023-02-29")
+            );
+            for no_date in ["1 maart 2025", "2023/02/28", "20230-2-28"] {
+                assert!(
+                    message(no_date).ends_with("is not a date in the form YYYY-MM-DD"),
+                    "{no_date}: {}",
+                    message(no_date)
+                );
+            }
+        }
+
+        #[test]
         fn test_date_add_days() {
             let resolver = TestResolver::new();
             let op = ActionOperation::DateAdd {
