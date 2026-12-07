@@ -6285,7 +6285,7 @@ body:
             };
             assert!(matches!(
                 execute_operation(&op, &resolver, 0),
-                Err(EngineError::InvalidOperation(_))
+                Err(EngineError::InvalidDate(_))
             ));
         }
 
@@ -6301,7 +6301,7 @@ body:
                 assert!(
                     matches!(
                         execute_operation(&op, &resolver, 0),
-                        Err(EngineError::InvalidOperation(_))
+                        Err(EngineError::InvalidDate(_))
                     ),
                     "year {year}"
                 );
