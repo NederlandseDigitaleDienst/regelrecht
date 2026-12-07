@@ -312,6 +312,13 @@ Feature: Operations are defined per type — RFC-055
     When I evaluate "groter" of "test_signaturen"
     Then the execution fails with "GREATER_THAN is not defined for (string, string)"
 
+  Scenario: An ordering of a day and a text that is no day that exists is refused
+    Given the following "register" data with key "bsn" for law "test_signaturen":
+      | bsn       | rij                                    |
+      | 999993653 | {"a": "2025-06-01", "b": "2025-02-30"} |
+    When I evaluate "groter" of "test_signaturen"
+    Then the execution fails with "GREATER_THAN compares '2025-02-30' with a date, and it is no day that exists"
+
   Scenario: An ordering of a number and a boolean is refused
     Given the following "register" data with key "bsn" for law "test_signaturen":
       | bsn       | rij                 |
@@ -429,14 +436,14 @@ Feature: Operations are defined per type — RFC-055
       | bsn       | rij      |
       | 999993653 | {"a": 1} |
     When I evaluate "keuze" of "test_signaturen"
-    Then the execution fails with "IF is not defined for (number)"
+    Then the execution fails with "IF when is not defined for (number)"
 
   Scenario: IF refuses an empty list as a condition
     Given the following "register" data with key "bsn" for law "test_signaturen":
       | bsn       | rij       |
       | 999993653 | {"a": []} |
     When I evaluate "keuze" of "test_signaturen"
-    Then the execution fails with "IF is not defined for (array)"
+    Then the execution fails with "IF when is not defined for (array)"
 
   # ---------------------------------------------------------------------------
   # EQUALS on lists and records: element by element. Different shapes are
@@ -500,14 +507,14 @@ Feature: Operations are defined per type — RFC-055
       | bsn       | rij             |
       | 999993653 | {"a": "morgen"} |
     When I evaluate "is_peildatum" of "test_signaturen"
-    Then the execution fails with "it is not a date in the form YYYY-MM-DD"
+    Then the execution fails with "it is no day that exists written as YYYY-MM-DD"
 
   Scenario: EQUALS of the reference date and a day that does not exist is refused
     Given the following "register" data with key "bsn" for law "test_signaturen":
       | bsn       | rij                 |
       | 999993653 | {"a": "2025-02-30"} |
     When I evaluate "is_peildatum" of "test_signaturen"
-    Then the execution fails with "it is not a date in the form YYYY-MM-DD"
+    Then the execution fails with "it is no day that exists written as YYYY-MM-DD"
 
   Scenario: EQUALS of the reference date and a number is refused
     Given the following "register" data with key "bsn" for law "test_signaturen":
@@ -529,7 +536,7 @@ Feature: Operations are defined per type — RFC-055
       | bsn       | rij               |
       | 999993653 | {"a": "gisteren"} |
     When I evaluate "voor_peildatum" of "test_signaturen"
-    Then the execution fails with "it is not a date in the form YYYY-MM-DD"
+    Then the execution fails with "it is no day that exists written as YYYY-MM-DD"
 
   Scenario: An ordering of a number against the reference date is refused
     Given the following "register" data with key "bsn" for law "test_signaturen":
@@ -847,7 +854,7 @@ Feature: Operations are defined per type — RFC-055
     When I evaluate "hoogste" of "test_signaturen"
     Then the execution fails with "FOREACH combine MAX is not defined for (boolean)"
 
-  @signature:combine-ONLY:values
+  @signature:combine-ONLY:elements
   Scenario: combine ONLY gives its one element
     Given the following "register" data with key "bsn" for law "test_signaturen":
       | bsn       | rij                        |
@@ -871,7 +878,7 @@ Feature: Operations are defined per type — RFC-055
     When I evaluate "enige" of "test_signaturen"
     Then the execution fails with "ONLY takes at most one"
 
-  @signature:combine-DISTINCT:values
+  @signature:combine-DISTINCT:elements
   Scenario: combine DISTINCT gives the elements that differ, in the order each first occurs
     Given the following "register" data with key "bsn" for law "test_signaturen":
       | bsn       | rij                                                                          |
@@ -1088,6 +1095,13 @@ Feature: Operations are defined per type — RFC-055
       | 999993653 | {"a": "morgen", "b": 1} |
     When I evaluate "verschoven" of "test_signaturen"
     Then the execution fails with "'morgen' is not a date in the form YYYY-MM-DD"
+
+  Scenario: DATE_ADD refuses a day that does not exist
+    Given the following "register" data with key "bsn" for law "test_signaturen":
+      | bsn       | rij                         |
+      | 999993653 | {"a": "2023-02-29", "b": 1} |
+    When I evaluate "verschoven" of "test_signaturen"
+    Then the execution fails with "DATE_ADD takes a date, and '2023-02-29' is no day that exists"
 
   Scenario: DATE_ADD refuses a date that is not in canonical form
     Given the following "register" data with key "bsn" for law "test_signaturen":

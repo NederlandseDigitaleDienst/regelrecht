@@ -4389,7 +4389,14 @@ impl LawExecutionService {
                     // on a decision need no winner. A different value from a
                     // hook of equal priority has no winner:
                     // `compare_law_priority` reports that tie as an error.
-                    if hook_outputs.get(&name) != Some(&value) {
+                    // Equal as `Value` has it, except that a day one hook
+                    // computes and another passes on as text is the same
+                    // day. `2` and `2.0` still differ, as they did before
+                    // dates were a value of their own.
+                    let agrees = hook_outputs
+                        .get(&name)
+                        .is_some_and(|existing| crate::operations::same_structure(existing, &value));
+                    if !agrees {
                         let order = priority::compare_law_priority(existing_law, hook_law)?;
                         debug_assert_ne!(
                             order,
@@ -13305,6 +13312,108 @@ articles:
         );
         let conflict = run("BEZWAAR").unwrap_err().to_string();
         assert!(conflict.contains("Ambiguous priority"), "{conflict}");
+    }
+
+    /// Two hooks that give one output the same day agree when one computes
+    /// it, as a date, and the other gives it as text.
+    #[test]
+    fn two_hooks_giving_one_day_agree_whether_computed_or_written() {
+        let law = r#"
+$id: hook_same_day_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+  - number: '2'
+    text: Eerste eis.
+    machine_readable:
+      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]
+      execution:
+        output: [{name: einddatum, type: date}]
+        actions:
+          - output: einddatum
+            value: {operation: DATE, year: 2025, month: 7, day: 1}
+  - number: '3'
+    text: Tweede eis.
+    machine_readable:
+      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]
+      execution:
+        output: [{name: einddatum, type: date}]
+        actions: [{output: einddatum, value: '2025-07-01'}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(law).unwrap();
+        let result = service
+            .evaluate_law("hook_same_day_law", &["toegekend"], BTreeMap::new(), "2025-06-01")
+            .unwrap();
+        assert!(
+            matches!(result.outputs.get("einddatum"), Some(v) if v.as_str() == Some("2025-07-01")),
+            "{:?}",
+            result.outputs
+        );
+    }
+
+    /// Two hooks of equal priority that give one output `2` and a computed
+    /// `2.0` do not agree: the day-as-text rule for hook agreement leaves
+    /// numbers alone.
+    #[test]
+    fn two_hooks_giving_an_integer_and_a_decimal_still_conflict() {
+        let law = r#"
+$id: hook_number_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+  - number: '2'
+    text: Eerste eis.
+    machine_readable:
+      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]
+      execution:
+        output: [{name: termijn, type: number}]
+        actions: [{output: termijn, value: 2}]
+  - number: '3'
+    text: Tweede eis.
+    machine_readable:
+      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]
+      execution:
+        output: [{name: termijn, type: number}]
+        actions: [{output: termijn, value: {operation: MULTIPLY, values: [4, 0.5]}}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(law).unwrap();
+        let conflict = service
+            .evaluate_law("hook_number_law", &["toegekend"], BTreeMap::new(), "2025-06-01")
+            .unwrap_err()
+            .to_string();
+        assert!(conflict.contains("Ambiguous priority"), "{conflict}");
+    }
+
+    /// A finding for an open term may be a date: for a `date` term, and for
+    /// a `string` term as any date result still fits a string field.
+    #[test]
+    fn a_date_finding_fits_a_date_and_a_string_term() {
+        let term = |term_type: &str| -> crate::article::OpenTerm {
+            serde_yaml_ng::from_str(&format!("{{id: dag, type: {term_type}}}")).unwrap()
+        };
+        let day = Value::Date("2025-03-15".parse().unwrap());
+        assert!(finding_fits(&term("date"), &day));
+        assert!(finding_fits(&term("string"), &day));
+        assert!(!finding_fits(&term("number"), &day));
+        assert!(!finding_fits(&term("boolean"), &day));
     }
 
     /// Two hooks of different ruleworks that give one output the same value

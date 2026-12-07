@@ -1000,7 +1000,7 @@ fn a_default_reads_an_optional_parameter_left_out_as_unknown() {
         BTreeMap::new(),
     );
     assert!(
-        !matches!(last_day(&result), Some(Value::String(_))),
+        !matches!(last_day(&result), Some(Value::String(_) | Value::Date(_))),
         "no day of receipt, so no last day either, got {:?}",
         last_day(&result)
     );
