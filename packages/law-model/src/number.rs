@@ -250,7 +250,7 @@ impl FromStr for Number {
             // `BigInt` also reads `+1` and `1_000`; the decimal notation does
             // not, and neither does this one.
             let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-            let (numerator, denominator) = (numerator.trim(), denominator.trim());
+
             if !digits(numerator.strip_prefix('-').unwrap_or(numerator)) || !digits(denominator) {
                 return Err(fail());
             }
@@ -425,7 +425,7 @@ mod tests {
     fn text_that_is_no_number_is_refused() {
         for text in [
             "", "abc", "1.2.3", "1/0", "--1", "1e", ".", "1e999999", "0x10", "1 2", "+1/3",
-            "1_000/3", "1/-3", "1/", "/3",
+            "1_000/3", "1/-3", "1/", "/3", "1 / 3",
         ] {
             assert!(text.parse::<Number>().is_err(), "{text:?} should not parse");
         }

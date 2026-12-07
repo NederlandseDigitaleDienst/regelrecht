@@ -859,8 +859,12 @@ fn within_size_limit(op_name: &str, result: Number) -> Result<Number> {
         )));
     }
     // The API, the WASM build and traces write a number through a double;
-    // a number beyond that range would leave the engine as an absence.
-    if result.to_f64().is_none() {
+    // a number beyond that range would leave the engine as an absence, and
+    // one too close to zero for a double as a zero it is not.
+    let written = result.to_f64();
+    let lost_to_zero = written
+        .is_some_and(|f| f.classify() == std::num::FpCategory::Zero && !result.is_zero());
+    if written.is_none() || lost_to_zero {
         return Err(EngineError::ArithmeticOverflow(format!(
             "{op_name} gave a number beyond the range a result can be written in"
         )));
@@ -2864,11 +2868,24 @@ mod tests {
         }
 
         #[test]
+        fn a_non_zero_number_too_small_for_a_double_is_an_overflow() {
+            // 1e-400 has a double, 0, but writing it so would turn it into a
+            // zero it is not.
+            let tiny: Number = "1e-400".parse().unwrap();
+            assert!(matches!(
+                within_size_limit("TEST", tiny),
+                Err(EngineError::ArithmeticOverflow(_))
+            ));
+            assert!(within_size_limit("TEST", Number::zero()).is_ok());
+        }
+
+        #[test]
         fn the_size_limit_admits_a_number_of_exactly_that_many_bits() {
-            // 1 / 2^n has a denominator of n + 1 bits.
+            // 1 + 1 / 2^n has a numerator and a denominator of n + 1 bits,
+            // and a double close to 1.
             let power_of_a_half = |n: u64| {
                 let half = dec("0.5");
-                (0..n).fold(Number::one(), |value, _| &value * &half)
+                &Number::one() + &(0..n).fold(Number::one(), |value, _| &value * &half)
             };
             let at_the_limit = power_of_a_half(MAX_NUMBER_BITS - 1);
             assert_eq!(at_the_limit.bits(), MAX_NUMBER_BITS);
