@@ -547,13 +547,9 @@ pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
         (Value::Int(i), Value::Decimal(d)) | (Value::Decimal(d), Value::Int(i)) => {
             Number::from(*i) == *d
         }
-        // A date against its text: a date that was stored, or one that came
-        // in as a string, is still the same day (RFC-021).
-        (Value::Date(date), Value::String(text)) | (Value::String(text), Value::Date(date)) => {
-            date.as_str() == text
-        }
-        // Default: structural equality, in which a date inside a list or a
-        // record still equals its text.
+        // Default: structural equality, in which a date equals its text, at
+        // the top and inside a list or a record: a date that was stored, or
+        // one that came in as a string, is still the same day (RFC-021).
         _ => same_structure(a, b),
     }
 }
@@ -2836,6 +2832,26 @@ mod tests {
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
             assert_eq!(result, Value::Bool(false));
+        }
+
+        #[test]
+        fn test_an_ordering_of_two_texts_with_one_day_reads_both_as_dates() {
+            // Once one of two texts is a day, the other is held to being one
+            // too, whichever side it is on: it is reported as no day that
+            // exists, not as an ordering of strings (RFC-055).
+            let resolver = TestResolver::new();
+            for (subject, value) in [("2025-03-01", "2025-02-30"), ("2025-02-30", "2025-03-01")] {
+                let op = ActionOperation::GreaterThan {
+                    subject: lit(subject),
+                    value: lit(value),
+                };
+                let err = execute_operation(&op, &resolver, 0).unwrap_err();
+                assert!(
+                    matches!(&err, EngineError::InvalidDate(message)
+                        if message.contains("'2025-02-30'")),
+                    "{subject} > {value}: {err}"
+                );
+            }
         }
 
         #[test]
