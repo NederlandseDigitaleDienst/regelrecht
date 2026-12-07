@@ -1893,16 +1893,17 @@ fn a_finding_of_another_type_is_an_error_that_names_it() {
     }
 }
 
-/// A finding fits its term by kind: a number for a number or an amount, a
-/// string for a string or a date, a list, an object for an object or a
-/// decision, and null only for a term that is not required.
+/// A finding fits its term as a caller's parameter fits its declaration
+/// (RFC-055): a number for a number or an amount, a string for a string, a
+/// day in the form `YYYY-MM-DD` for a date, a list, an object for an object
+/// or a decision, and null only for a term that is not required.
 #[test]
 fn a_finding_fits_the_type_of_its_term() {
     for (ty, required, fits, misfits) in [
         ("number", true, json!(1.5), json!("1")),
-        ("amount", true, json!(100), json!(1.5)),
-        ("string", true, json!("x"), json!(1)),
-        ("date", true, json!("2025-01-01"), json!("1 januari 2025")),
+        ("amount", true, json!(100), json!("100")),
+        ("string", true, json!("x"), json!(1.5)),
+        ("date", true, json!("2025-01-01"), json!(20250101)),
         ("array", true, json!([1]), json!({})),
         ("object", true, json!({}), json!([])),
         ("boolean", false, json!(null), json!(0)),

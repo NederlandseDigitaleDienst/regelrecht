@@ -375,3 +375,376 @@ fn a_decimal_is_refused_in_a_string_input() {
         "{error}"
     );
 }
+
+/// A law that passes a number and a date on to `wet_velden`, whose fields
+/// declare them `string`, and that computes an integer for an output it
+/// declares `string`.
+const CALLER: &str = r#"
+$id: wet_aanroeper
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: De aanroeper geeft een code en een dag door.
+    machine_readable:
+      execution:
+        parameters:
+          - name: getal
+            type: number
+          - name: dag
+            type: date
+        input:
+          - name: code_als_tekst
+            type: string
+            source:
+              regulation: wet_velden
+              output: code_terug
+              parameters:
+                bsn: $getal
+                code: $getal
+          - name: dag_als_tekst
+            type: string
+            source:
+              regulation: wet_velden
+              output: code_terug
+              parameters:
+                bsn: $getal
+                code: $dag
+        output:
+          - name: code_doorgegeven
+            type: string
+          - name: dag_doorgegeven
+            type: string
+          - name: getal_als_tekst
+            type: string
+        actions:
+          - output: code_doorgegeven
+            value: $code_als_tekst
+          - output: dag_doorgegeven
+            value: $dag_als_tekst
+          - output: getal_als_tekst
+            value: $getal
+"#;
+
+fn caller() -> LawExecutionService {
+    let mut service = service(json!({ "leeftijd": 30 }));
+    service.load_law(CALLER).unwrap();
+    service
+}
+
+fn caller_output(name: &str) -> Result<Value, EngineError> {
+    caller()
+        .evaluate_law_output(
+            "wet_aanroeper",
+            name,
+            params(json!({ "getal": 6201, "dag": "2025-03-01" })),
+            DATE,
+        )
+        .map(|result| result.outputs[name].clone())
+}
+
+#[test]
+fn a_number_one_law_passes_to_a_string_parameter_of_another_arrives_as_its_text() {
+    assert_eq!(
+        caller_output("code_doorgegeven").unwrap(),
+        Value::String("6201".to_string())
+    );
+}
+
+#[test]
+fn a_date_one_law_passes_to_a_string_parameter_of_another_arrives_as_its_text() {
+    assert_eq!(
+        caller_output("dag_doorgegeven").unwrap(),
+        Value::String("2025-03-01".to_string())
+    );
+}
+
+#[test]
+fn an_integer_the_law_computes_for_a_string_output_is_refused() {
+    // The conversions are for values whose writer the format does not
+    // control; the law that computes an output declares it as it is.
+    let error = caller_output("getal_als_tekst").unwrap_err();
+    assert!(
+        matches!(&error, EngineError::TypeMismatch { expected, actual }
+            if expected.contains("string for output 'getal_als_tekst' of wet_aanroeper")
+                && actual == "number"),
+        "{error}"
+    );
+}
+
+/// A law with an open term filled by its default, and an output that a date
+/// literal fills.
+fn term_law(term_type: &str, default: &str) -> String {
+    format!(
+        r#"
+$id: wet_term
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Bij regeling wordt een waarde vastgesteld.
+    machine_readable:
+      open_terms:
+        - id: waarde
+          type: {term_type}
+          required: true
+          default:
+            actions:
+              - output: waarde
+                value: {default}
+      execution:
+        output:
+          - name: waarde_terug
+            type: {term_type}
+          - name: ingang
+            type: date
+        actions:
+          - output: waarde_terug
+            value: $waarde
+          - output: ingang
+            value: '2025-07-01'
+"#
+    )
+}
+
+fn term_output(law: &str, name: &str) -> Result<Value, EngineError> {
+    let mut service = LawExecutionService::new();
+    service.load_law(law).unwrap();
+    service
+        .evaluate_law_output("wet_term", name, BTreeMap::new(), DATE)
+        .map(|result| result.outputs[name].clone())
+}
+
+#[test]
+fn a_default_gives_its_term_a_value_of_the_declared_type() {
+    let law = term_law("number", "12");
+    assert_eq!(term_output(&law, "waarde_terug").unwrap(), Value::Int(12));
+    let law = term_law("string", "12");
+    let error = term_output(&law, "waarde_terug").unwrap_err();
+    assert!(
+        matches!(&error, EngineError::TypeMismatch { expected, actual }
+            if expected.contains("string for open term 'waarde' of wet_term")
+                && actual == "number"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_date_literal_fills_an_output_declared_a_date_as_a_date() {
+    let law = term_law("number", "12");
+    assert_eq!(
+        term_output(&law, "ingang").unwrap(),
+        Value::Date("2025-07-01".parse().unwrap())
+    );
+}
+
+#[test]
+fn an_override_puts_a_value_of_the_replaced_outputs_type_in_its_place() {
+    let general = r#"
+$id: wet_algemeen
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: De code is A.
+    machine_readable:
+      execution:
+        output:
+          - name: code
+            type: string
+        actions:
+          - output: code
+            value: A
+"#;
+    let special = |value: &str, output_type: &str| {
+        format!(
+            r#"
+$id: wet_bijzonder
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: In afwijking daarvan is de code anders.
+    machine_readable:
+      overrides:
+        - law: wet_algemeen
+          article: '1'
+          output: code
+      execution:
+        output:
+          - name: code
+            type: {output_type}
+        actions:
+          - output: code
+            value: {value}
+  - number: '2'
+    text: Het gevolg is de code.
+    machine_readable:
+      execution:
+        input:
+          - name: code
+            type: string
+            source:
+              regulation: wet_algemeen
+              output: code
+        output:
+          - name: gevolg
+            type: string
+        actions:
+          - output: gevolg
+            value: $code
+"#
+        )
+    };
+    let code = |special: &str| {
+        let mut service = LawExecutionService::new();
+        service.load_law(general).unwrap();
+        service.load_law(special).unwrap();
+        service
+            // The special rule applies within an execution its own law
+            // starts (RFC-007).
+            .evaluate_law_output("wet_bijzonder", "gevolg", BTreeMap::new(), DATE)
+            .map(|result| result.outputs["gevolg"].clone())
+    };
+    assert_eq!(
+        code(&special("B", "string")).unwrap(),
+        Value::String("B".to_string())
+    );
+    let error = code(&special("5", "number")).unwrap_err();
+    assert!(
+        matches!(&error, EngineError::TypeMismatch { expected, actual }
+            if expected.contains("string for override of output 'code' of wet_algemeen")
+                && actual == "number"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_regulation_fills_an_open_term_with_a_value_of_the_terms_type() {
+    let delegating = r#"
+$id: wet_delegerend
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Bij regeling wordt een code vastgesteld.
+    machine_readable:
+      open_terms:
+        - id: code
+          type: string
+          required: true
+      execution:
+        output:
+          - name: code_terug
+            type: string
+        actions:
+          - output: code_terug
+            value: $code
+"#;
+    let regulation = |output_type: &str, value: &str| {
+        format!(
+            r#"
+$id: regeling_code
+regulatory_layer: MINISTERIELE_REGELING
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: De code is vastgesteld.
+    machine_readable:
+      implements:
+        - law: wet_delegerend
+          article: '1'
+          open_term: code
+      execution:
+        output:
+          - name: code
+            type: {output_type}
+        actions:
+          - output: code
+            value: {value}
+"#
+        )
+    };
+    let code = |regulation: &str| {
+        let mut service = LawExecutionService::new();
+        service.load_law(delegating).unwrap();
+        service.load_law(regulation).unwrap();
+        service
+            .evaluate_law_output("wet_delegerend", "code_terug", BTreeMap::new(), DATE)
+            .map(|result| result.outputs["code_terug"].clone())
+    };
+    assert_eq!(
+        code(&regulation("string", "B7")).unwrap(),
+        Value::String("B7".to_string())
+    );
+    // What the regulation computes is held to the term's declaration; the
+    // conversions on entry do not apply to it.
+    let error = code(&regulation("number", "5")).unwrap_err();
+    assert!(
+        matches!(&error, EngineError::TypeMismatch { expected, actual }
+            if expected.contains("string for open term 'code' of wet_delegerend")
+                && actual == "number"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_finding_passed_under_the_terms_id_enters_the_term_as_its_type() {
+    // A finding can arrive other than through the caller's findings: under
+    // the term's id among the parameters, as a decision value or
+    // `parameters_from` passes it on (RFC-045 §5). It enters as any finding.
+    let law = r#"
+$id: wet_oordeel
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het bestuursorgaan stelt de ingangsdatum en de code per geval vast.
+    machine_readable:
+      open_terms:
+        - id: ingangsdatum
+          type: date
+          required: true
+          decided_per_case_by: bestuursorgaan
+        - id: code
+          type: string
+          required: true
+          decided_per_case_by: bestuursorgaan
+      execution:
+        output:
+          - name: ingang
+            type: date
+          - name: code_terug
+            type: string
+        actions:
+          - output: ingang
+            value: $ingangsdatum
+          - output: code_terug
+            value: $code
+"#;
+    let mut service = LawExecutionService::new();
+    service.load_law(law).unwrap();
+    let result = service
+        .evaluate_law(
+            "wet_oordeel",
+            &["ingang", "code_terug"],
+            params(json!({ "ingangsdatum": "2026-05-01", "code": 6201 })),
+            DATE,
+        )
+        .unwrap();
+    assert_eq!(
+        result.outputs["ingang"],
+        Value::Date("2026-05-01".parse().unwrap())
+    );
+    assert_eq!(
+        result.outputs["code_terug"],
+        Value::String("6201".to_string())
+    );
+}
