@@ -26,6 +26,7 @@ use crate::decision::{self, DecisionShape, Source, finding_field};
 use crate::error::{Result, Weigeringsoort, geweigerd, refused, setup};
 use crate::files::{Disk, Files};
 use crate::identity;
+use crate::pending::Executor;
 use crate::reading::{AnswerParameter, Asked, GivenAnswer, Reader};
 use crate::shape::{self, Field, Shape};
 use crate::versions::{self, LawSince};
@@ -49,6 +50,9 @@ pub struct Cell {
     answers: BTreeMap<String, String>,
     /// The `$id`s of the reductions the cell keeps (`reductions`).
     reductions: BTreeSet<String>,
+    /// Per required fact that the cell carries out, who does it (`cel.yaml`,
+    /// `executors`, RFC-060).
+    executors: BTreeMap<String, Executor>,
     chronicle: Chronicle,
 }
 
@@ -166,6 +170,7 @@ impl Cell {
             authority,
             answers,
             reductions,
+            executors,
         } = identity::read(files, cell_dir)?;
         if let Some(g) = chronicle
             .grams()
@@ -233,8 +238,16 @@ impl Cell {
             authority,
             answers,
             reductions,
+            executors,
             chronicle,
         })
+    }
+
+    /// Who carries out the required fact `fact`
+    /// (`<regulation>#<article>#<fact>`) when it is open (`cel.yaml`,
+    /// `executors`, RFC-060): a person where the cell names no one.
+    pub fn executor(&self, fact: &str) -> Executor {
+        self.executors.get(fact).copied().unwrap_or_default()
     }
 
     /// The cell as the engine's answerer for a decision that reads `grams`
@@ -299,6 +312,7 @@ impl Cell {
             authority: self.authority.clone(),
             answers: self.answers.clone(),
             reductions: self.reductions.clone(),
+            executors: self.executors.clone(),
             chronicle: self.chronicle.in_memory_copy(),
         }
     }
@@ -617,18 +631,8 @@ impl Cell {
             // decision's outputs wait for the stages of the decision
             // (RFC-045 §5). A date the stage requires is the day of recording.
             Some(stage) => {
-                let requires = service
-                    .procedure_stage(law_id, article, stage, &date)?
-                    .requires;
-                for req in requires {
-                    if req.req_type != ParameterType::Date {
-                        return Err(setup(format!(
-                            "stage {stage} of {law_id}#{article} requires '{}', a {:?}; the cell \
-                             fills only a date (the day of recording)",
-                            req.name, req.req_type
-                        )));
-                    }
-                    parameters.entry(req.name).or_insert_with(|| day.clone());
+                for name in shape::stage_dates(service, law_id, article, stage, on)? {
+                    parameters.entry(name).or_insert_with(|| day.clone());
                 }
                 service.execute_stage_in(law_id, article, stage, None, parameters, call, &date)?
             }
@@ -2259,11 +2263,13 @@ fn refuse_decision_recorded_in_turn(
 }
 
 /// The decisions taken on the submission `id` in `grams`, in their order:
-/// those that refer to it.
+/// those that refer to it. A fact that refers to it is no decision on it,
+/// such as a fact the article of a hook on the submission requires
+/// (RFC-060).
 fn decisions_on<'g>(grams: &'g [Gram], id: &str) -> Vec<&'g Gram> {
     grams
         .iter()
-        .filter(|g| g.refers_to.as_deref() == Some(id))
+        .filter(|g| g.kind != EXECUTOGRAM && g.refers_to.as_deref() == Some(id))
         .collect()
 }
 

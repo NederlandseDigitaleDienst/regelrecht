@@ -1332,6 +1332,14 @@ pub struct ArticleRequirement {
     /// annuls a decision (Awb 8:72 lid 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<Vec<RecordEffect>>,
+    /// With `fact`, on an article that fires as a hook (schema v0.8.26,
+    /// RFC-060): a `$`-reference to a boolean output of the article. When
+    /// the hook fires on a record and the output is true, the fact is
+    /// required for that record and stands open until the cell records it,
+    /// referring to that record. Without it the entry requires nothing to
+    /// happen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
 }
 
 impl ArticleRequirement {
@@ -1339,6 +1347,14 @@ impl ArticleRequirement {
     /// v0.8.15); empty when it does nothing.
     pub fn effects(&self) -> &[RecordEffect] {
         self.effects.as_deref().unwrap_or_default()
+    }
+
+    /// The name of the output `when` refers to, without its `$` (schema
+    /// v0.8.26); `None` when the entry has no `when`.
+    pub fn when_output(&self) -> Option<&str> {
+        self.when
+            .as_deref()
+            .map(|w| w.strip_prefix('$').unwrap_or(w))
     }
 }
 

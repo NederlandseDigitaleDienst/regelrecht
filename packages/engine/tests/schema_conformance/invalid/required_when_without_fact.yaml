@@ -1,0 +1,29 @@
+---
+# `when` says when a fact is required; on an entry that names another
+# provision rather than a fact the schema refuses it.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.26/schema/v0.8.26/schema.json
+$id: test_conformance_required_when_without_fact
+regulatory_layer: WET
+bwb_id: BWBR9999958
+publication_date: '2026-12-07'
+valid_from: '2026-12-07'
+url: https://example.invalid/required-when-without-fact
+articles:
+  - number: '1'
+    url: https://example.invalid/required-when-without-fact/1
+    text: Komt een aanvraag binnen, dan vraagt het bestuursorgaan advies.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            submission: AANVRAAG
+      requires:
+        - article: '2'
+          when: $advies_vragen
+      execution:
+        output:
+          - name: advies_vragen
+            type: boolean
+        actions:
+          - output: advies_vragen
+            value: true

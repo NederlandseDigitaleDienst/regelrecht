@@ -27,6 +27,15 @@
 additional_cargo_args = ["--all-features"]
 
 exclude_re = [
+    # --- cel/src/pending.rs ------------------------------------------------
+
+    # <impl System for Simulated>::do_work geeft een lege map terug: een
+    # gesimuleerde koppeling voegt niets toe aan wat de cel al uit het record
+    # afleidt.
+    # Ok(Default::default()) is precies die lege map, dus de mutant is gelijk
+    # aan de code.
+    'cel/src/pending\.rs.*replace <impl System for Simulated>::do_work',
+
     # --- annotation/resolver.rs -------------------------------------------
 
     # similarity(): strsim::normalized_levenshtein geeft voor een paar waarvan

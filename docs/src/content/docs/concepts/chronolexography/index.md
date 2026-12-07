@@ -28,11 +28,15 @@ name: Het college van burgemeester en wethouders van Voorbeeldstad
 category: college van burgemeester en wethouders
 answers:
   eerder_vergunning_verleend: reductie_eerder_vergunning_verleend
+executors:
+  beleid_vergunningen_voorbeeldstad#7#vergunning_verzonden: system
 ```
 
 The law names a role, not an organization ([Competent Authority](/concepts/competent-authority)). The engine matches a role of type `INSTANCE` to the cell's `name`, and a role of type `CATEGORY` to its `category`.
 
-`answers` is the cell's catalogue. It lists the answers the cell gives, and for each one the reduction of its own that computes it. The catalogue holds no logic. Nothing else about a cell is configured. When the catalogue names a reduction that the cell does not keep, the cell refuses to open.
+`answers` is the cell's catalogue. It lists the answers the cell gives, and for each one the reduction of its own that computes it. The catalogue holds no logic. When the catalogue names a reduction that the cell does not keep, the cell refuses to open.
+
+`executors` says who records a fact that an article firing as a hook requires (`requires[].when`, [RFC-060](/rfcs/rfc-060)): `system` for a coupling the cell holds, `person` for someone who records the fact by hand. A fact it does not name is for a person. `Cell::pending_facts` derives the pending facts from the chronicle, `Cell::record_pending_fact` records one, and `Cell::record_system_facts` asks a coupling to do the work for every pending fact it gives to a system, and records the fact for each piece of work that succeeded. `Simulated` is a coupling that lets all work succeed; the PoC uses it.
 
 ## What a chronicle holds
 
