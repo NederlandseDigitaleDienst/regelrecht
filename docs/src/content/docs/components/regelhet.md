@@ -72,7 +72,7 @@ The keys in requests and answers are those of the kern (`velden`, `bevindingen`,
 | `GET /api/uiterlijk` | anyone | The accent color and the title of the screens |
 | `GET /api/casus` | citizen or employee | The case and today's date |
 | `GET /api/formulier` | citizen or employee | The forms, with what the UI spec says of each field |
-| `GET /api/klok` | citizen or employee | Today's date |
+| `GET /api/klok` | citizen or employee | Today's date, and that the clock can be set |
 | `GET /api/ik` | citizen or employee | Who is logged in and what the account may do |
 | `GET /api/dossier` | citizen | The records about the citizen (`grammen`) and what the kern says of them (`stand`) |
 | `POST /api/indieningen` | citizen | A submission: `artikel` (the case's own when left out), `op`, `velden` |

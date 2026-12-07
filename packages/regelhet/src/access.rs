@@ -412,7 +412,21 @@ mod tests {
         let c = principal(&[CITIZEN]).citizen("bsn").unwrap();
         assert_eq!(c.subject(), "999990019");
         assert_eq!(c.sub(), "sub-1");
-        assert!(principal(&[CITIZEN]).citizen("kvk").is_err());
-        assert!(principal(&["regelhet-lezer"]).citizen("bsn").is_err());
+        // Without the claim: refused for want of an identity.
+        let no_claim = principal(&[CITIZEN]).citizen("kvk").unwrap_err();
+        assert_eq!(no_claim.status(), StatusCode::FORBIDDEN);
+        assert!(
+            no_claim.body().to_string().contains("no identity"),
+            "{}",
+            no_claim.body()
+        );
+        // Without the role: the plain refusal, whatever the claim.
+        let no_role = principal(&["regelhet-lezer"]).citizen("bsn").unwrap_err();
+        assert_eq!(no_role.status(), StatusCode::FORBIDDEN);
+        assert!(
+            !no_role.body().to_string().contains("no identity"),
+            "{}",
+            no_role.body()
+        );
     }
 }
