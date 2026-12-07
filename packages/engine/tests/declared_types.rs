@@ -144,7 +144,11 @@ fn text_that_is_no_calendar_day_is_refused_in_a_date_parameter() {
 fn a_value_of_another_type_is_refused_in_a_parameter() {
     let service = service(json!({ "leeftijd": 30 }));
     for (parameters, expected, actual) in [
-        (json!({ "bsn": 1.5 }), "string for parameter 'bsn'", "number"),
+        (
+            json!({ "bsn": 1.5 }),
+            "string for parameter 'bsn'",
+            "number",
+        ),
         (
             json!({ "bsn": "1", "dag": 20250301 }),
             "date for parameter 'dag'",
@@ -297,7 +301,10 @@ fn the_reference_date_enters_a_date_parameter_as_its_day() {
         Value::from(json!({ "year": 2025, "month": 6, "day": 1 })),
     );
     if let Some(Value::Object(reference)) = parameters.get_mut("dag") {
-        reference.insert("iso".to_string(), Value::Date("2025-06-01".parse().unwrap()));
+        reference.insert(
+            "iso".to_string(),
+            Value::Date("2025-06-01".parse().unwrap()),
+        );
     }
     let dag = service
         .evaluate_law_output("wet_velden", "dag_terug", parameters, DATE)
