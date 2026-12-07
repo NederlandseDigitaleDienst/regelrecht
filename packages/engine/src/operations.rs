@@ -6474,6 +6474,12 @@ body:
                 "{}",
                 message("2023-02-29")
             );
+            // A day in the form, outside the years 0001 to 9999, says which.
+            assert!(
+                message("0000-03-01").ends_with("'0000-03-01' is outside the years 0001 to 9999"),
+                "{}",
+                message("0000-03-01")
+            );
             for no_date in ["1 maart 2025", "2023/02/28", "20230-2-28"] {
                 assert!(
                     message(no_date).ends_with("is not a date in the form YYYY-MM-DD"),
