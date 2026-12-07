@@ -4247,9 +4247,9 @@ impl LawExecutionService {
                     // computes and another passes on as text is the same
                     // day. `2` and `2.0` still differ, as they did before
                     // dates were a value of their own.
-                    let agrees = hook_outputs
-                        .get(&name)
-                        .is_some_and(|existing| crate::operations::same_structure(existing, &value));
+                    let agrees = hook_outputs.get(&name).is_some_and(|existing| {
+                        crate::operations::same_structure(existing, &value)
+                    });
                     if !agrees {
                         let order = priority::compare_law_priority(existing_law, hook_law)?;
                         debug_assert_ne!(
@@ -13204,7 +13204,12 @@ articles:
         let mut service = LawExecutionService::new();
         service.load_law(law).unwrap();
         let result = service
-            .evaluate_law("hook_same_day_law", &["toegekend"], BTreeMap::new(), "2025-06-01")
+            .evaluate_law(
+                "hook_same_day_law",
+                &["toegekend"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
             .unwrap();
         assert!(
             matches!(result.outputs.get("einddatum"), Some(v) if v.as_str() == Some("2025-07-01")),
@@ -13249,7 +13254,12 @@ articles:
         let mut service = LawExecutionService::new();
         service.load_law(law).unwrap();
         let conflict = service
-            .evaluate_law("hook_number_law", &["toegekend"], BTreeMap::new(), "2025-06-01")
+            .evaluate_law(
+                "hook_number_law",
+                &["toegekend"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
             .unwrap_err()
             .to_string();
         assert!(conflict.contains("Ambiguous priority"), "{conflict}");

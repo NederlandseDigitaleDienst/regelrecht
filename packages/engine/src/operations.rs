@@ -893,8 +893,8 @@ fn within_size_limit(op_name: &str, result: Number) -> Result<Number> {
     // a number beyond that range would leave the engine as an absence, and
     // one too close to zero for a double as a zero it is not.
     let written = result.to_f64();
-    let lost_to_zero = written
-        .is_some_and(|f| f.classify() == std::num::FpCategory::Zero && !result.is_zero());
+    let lost_to_zero =
+        written.is_some_and(|f| f.classify() == std::num::FpCategory::Zero && !result.is_zero());
     if written.is_none() || lost_to_zero {
         return Err(EngineError::ArithmeticOverflow(format!(
             "{op_name} gave a number beyond the range a result can be written in"
