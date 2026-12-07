@@ -69,7 +69,7 @@ function onTamper(event) {
       ></nldd-identity>
     </nldd-simple-section>
 
-    <nldd-simple-section>
+    <nldd-simple-section data-highlight="echtheid">
       <nldd-title slot="header" text="Echtheid" heading-level="2"></nldd-title>
       <nldd-banner
         v-if="result"
@@ -89,6 +89,7 @@ function onTamper(event) {
       <AuthenticityCheck :result="result" />
       <nldd-spacer size="24"></nldd-spacer>
       <nldd-switch-field
+        data-highlight="verander-teken"
         label="Verander één teken in een regelwerk"
         :checked="tamper || undefined"
         accessible-description="Controleert een gewijzigde kopie tegen dezelfde handtekening. De gepubliceerde versie verandert niet."

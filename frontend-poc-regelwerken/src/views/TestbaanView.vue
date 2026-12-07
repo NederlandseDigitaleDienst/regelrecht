@@ -142,7 +142,7 @@ const manifestOpen = ref(null);
       ></nldd-inline-dialog>
     </nldd-simple-section>
 
-    <nldd-simple-section v-for="r in newestFirst" :key="r.round.nummer">
+    <nldd-simple-section v-for="r in newestFirst" :key="r.round.nummer" :data-highlight="`ronde-${r.round.nummer}`">
       <nldd-title
         slot="header"
         :overline="[r.round.datum ? date(r.round.datum) : '', OCCASION[r.round.aanleiding] ?? r.round.aanleiding ?? ''].filter(Boolean).join(' · ')"
@@ -171,7 +171,7 @@ const manifestOpen = ref(null);
       <nldd-spacer size="16"></nldd-spacer>
       <nldd-title text="Scenario's" heading-level="3"></nldd-title>
       <nldd-spacer size="8"></nldd-spacer>
-      <nldd-list appearance="box-base" accessible-label="Scenario's">
+      <nldd-list appearance="box-base" accessible-label="Scenario's" :data-highlight="`scenarios-${r.round.nummer}`">
         <nldd-list-item v-for="s in visibleScenarios(r)" :key="`${s.feature}-${s.name}`">
           <nldd-icon-cell
             :icon="s.ok ? 'check-mark-circle' : 'dismiss-circle'"
@@ -196,7 +196,7 @@ const manifestOpen = ref(null);
           heading-level="3"
         ></nldd-title>
         <nldd-spacer size="8"></nldd-spacer>
-        <nldd-list appearance="box-base" accessible-label="Blinde vlekken">
+        <nldd-list appearance="box-base" accessible-label="Blinde vlekken" :data-highlight="`blinde-vlekken-${r.round.nummer}`">
           <nldd-list-item v-for="(b, i) in r.coverage.blindSpots" :key="i">
             <nldd-icon-cell :icon="BLIND_SPOT[b.kind]?.icon ?? 'info'" :color="BLIND_SPOT[b.kind]?.color ?? 'secondary'" vertical-alignment="top"></nldd-icon-cell>
             <nldd-spacer-cell size="12"></nldd-spacer-cell>

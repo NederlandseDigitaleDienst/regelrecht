@@ -80,6 +80,19 @@ describe.skipIf(!haveEngine)('the store on the real engine', () => {
     expect(s.lastRound(s.bySlug('vlietdorp-hondenbelasting')).pinsCurrent).toBe(true);
   });
 
+  it('shows the blind spots a slide of the presentation points at', async () => {
+    const yaml = await import('js-yaml');
+    const dias = yaml.load(readFileSync(resolve(import.meta.dirname, '../src/presentation/dias.yaml'), 'utf8'));
+    const pointing = dias.filter((d) => /blinde-vlekken-\d+/.test(d.highlight ?? ''));
+    expect(pointing.length).toBeGreaterThan(0);
+    for (const d of pointing) {
+      const slug = d.route.split('/')[2];
+      const n = Number(d.highlight.match(/blinde-vlekken-(\d+)/)[1]);
+      const round = s.store.rounds[slug].find((r) => r.round.nummer === n);
+      expect(round.coverage.blindSpots.length, `${slug} ronde ${n}`).toBeGreaterThan(0);
+    }
+  });
+
   it('turns content and grounds red for a copy with one character changed', async () => {
     const v = s.bySlug('vlietdorp-kwijtschelding');
     const { files } = s.tamperedCopy(v);

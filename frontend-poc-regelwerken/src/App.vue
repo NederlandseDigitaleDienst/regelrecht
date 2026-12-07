@@ -13,6 +13,12 @@ import LogView from './views/LogView.vue';
 import TestbaanView from './views/TestbaanView.vue';
 import ReadSheet from './components/ReadSheet.vue';
 import AboutDemo from './components/AboutDemo.vue';
+import PresentationDeck from './presentation/PresentationDeck.vue';
+import { usePresentation, startFromAddress } from './presentation/usePresentation.js';
+import { onMounted } from 'vue';
+
+const presentation = usePresentation();
+onMounted(startFromAddress);
 
 const screen = computed(() => {
   if (route.section === 'vaststellen') return route.slug ? EstablishView : InboxView;
@@ -75,10 +81,12 @@ const aboutOpen = ref(false);
                   :supporting-text="actingFor?.bevoegd_gezag.naam"
                 ></nldd-identity>
                 <nldd-menu-item icon="info" text="Over deze demo" @select="aboutOpen = true"></nldd-menu-item>
+                <nldd-menu-item icon="presentation" text="Presentatie starten (Shift+P)" @select="presentation.start(0)"></nldd-menu-item>
               </nldd-menu>
             </nldd-icon-button>
             <nldd-menu-group slot="overflow" text="Account">
               <nldd-menu-item icon="info" text="Over deze demo" @select="aboutOpen = true"></nldd-menu-item>
+              <nldd-menu-item icon="presentation" text="Presentatie starten" @select="presentation.start(0)"></nldd-menu-item>
             </nldd-menu-group>
           </nldd-toolbar-item>
         </nldd-toolbar>
@@ -117,6 +125,8 @@ const aboutOpen = ref(false);
       </nldd-container>
     </nldd-bar-split-view>
   </nldd-shell>
+
+  <PresentationDeck />
 
   <ReadSheet :open="aboutOpen" title="Over deze demo" @close="aboutOpen = false">
     <AboutDemo />

@@ -7,6 +7,7 @@
 import '@nldd/design-system';
 import '@nldd/design-system/styles';
 import './base.css';
+import './presentation/presentation.css';
 import { createApp } from 'vue';
 import { setUpStore } from './winkel/store.js';
 

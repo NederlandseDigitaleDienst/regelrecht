@@ -1,0 +1,167 @@
+# De presentatie: validatie en attestatie, van achteren naar voren.
+#
+# Dezelfde soorten dia's als de RegelRecht-demo (frontend-demo, `slides:` in
+# corpus/demo/demo-config.yaml): title, statement, section, demo en closing. Een dia
+# met `route` opent dat scherm naast het dek en wijst met `highlight` een deel aan
+# (een CSS-selector, meestal `[data-highlight="…"]`). `**vet**` in een regel wordt vet.
+#
+# Dia 13 en 14 tonen Vlietdorp in de winkel; dat staat er pas na de keuring op dia 12.
+
+- kind: title
+  title: Validatie en attestatie
+  subtitle: van regelvoorstel naar verantwoorde uitvoering
+  footer: Nederlandse Digitale Dienst
+
+- kind: statement
+  overline: Huidige situatie
+  lines:
+    - Regels uit de wet worden **gegenereerd**
+    - ze zien er **af** uit
+    - en **niemand tekent** voor de interpretatie
+
+- kind: statement
+  overline: Het gevolg
+  lines:
+    - Alle tests **groen**
+    - en toch **blinde vlekken**
+    - niemand weet **waarop** het rust
+
+- kind: statement
+  overline: Wat als
+  lines:
+    - We laten de regels **rekenen**
+    - in de **hele keten** waarin ze werken
+    - en de bestuurder **keurt** wat aantoonbaar werkt
+
+- kind: section
+  title: Verkenning
+  lines:
+    - Van **achteren** naar voren
+    - Het toetsingskader volgt uit de demo, niet andersom
+
+- kind: demo
+  overline: De testbaan
+  title: Overgenomen, en toch fout
+  lead: Vlietdorp neemt de kwijtschelding van Ommerkerk over. Ronde 1 laadt die bouwstand in de echte engine en rijdt alle scenario's.
+  bullets:
+    - Het voorbeeld uit de analyse geeft **geen** kwijtschelding, waar € 188 verwacht wordt.
+    - De tekst van artikel 3 zegt **100 procent** van de norm; de bouwstand rekent nog met de **95** van Ommerkerk.
+    - Een scenario vindt wat lezen mist. De auto gaat de **pitstraat** in.
+  route: /testbaan/vlietdorp-kwijtschelding
+  highlight: '[data-highlight="ronde-1"]'
+
+- kind: demo
+  overline: De testbaan
+  title: Uit de pitstraat
+  lead: Ronde 2 rijdt een nieuwe bouwstand, met scenario's erbij voor wat ronde 1 niet toetste.
+  bullets:
+    - Groen, en **gedekt**: elke uitkomst getoetst, elke tak van elke IF-keuze genomen.
+    - Wat bewust niet gedekt is, staat er **met een reden**, als vastgelegde keuze.
+    - De uitkomst wordt vastgepind in een **rondemanifest** met een eigen vingerafdruk.
+  route: /testbaan/vlietdorp-kwijtschelding
+  highlight: '[data-highlight="ronde-2"]'
+
+- kind: demo
+  overline: De testbaan
+  title: Alle tests groen, en toch blinde vlekken
+  lead: De hondenbelasting, ronde 1. Vier scenario's, alle vier groen.
+  bullets:
+    - De ontheffing uit de beleidsregel rijdt **geen enkel** scenario.
+    - De vrijstelling en de ontheffing in de verordening hebben **tekst zonder logica**.
+    - Groen zegt alleen iets over wat je toetst. De blinde vlekken zeggen de rest.
+  route: /testbaan/vlietdorp-hondenbelasting
+  highlight: '[data-highlight="blinde-vlekken-1"]'
+
+- kind: demo
+  overline: De testbaan
+  title: Een vlek gedekt, een fout gevonden
+  lead: Ronde 2 voegt scenario's toe voor twee blinde vlekken van ronde 1.
+  bullets:
+    - Eén hulphond en één andere hond: de wet zegt **€ 84**, de regels rekenen **€ 126**.
+    - Een vrijgestelde hulphond telt mee in de rangorde, terwijl artikel 5, tweede lid, dat uitsluit.
+    - Rood. De auto **blijft** in de pitstraat, en de keurmeester kan hem niet keuren.
+  route: /testbaan/vlietdorp-hondenbelasting
+  highlight: '[data-highlight="scenarios-2"]'
+
+- kind: demo
+  overline: De keten
+  title: Register of aanvraag?
+  lead: Bij het schrijven van deze scenario's ging het aantal honden eerst mee als gegeven uit de aanvraag. De ontheffing gaf toen geen bedrag, maar **onbekend**.
+  bullets:
+    - De ontheffing vraagt de belasting op bij de verordening, en die verwijzing neemt de aanvraag niet mee. De engine **gokt niet**; wat niemand aanlevert, is onbekend, en geen nul.
+    - In de scenario's hier komt het aantal uit de hondenregistratie, als **register**. Dan klopt het: € 42 ontheffing.
+    - Vroeg in de keten dringt zich al een rechtsvraag op. Wat haalt het college zelf op, en wat vraagt het?
+  route: /testbaan/vlietdorp-hondenbelasting
+  highlight: '[data-highlight="scenarios-2"]'
+
+- kind: demo
+  overline: De keuring
+  title: De keurmeester keurt een gesloten ronde
+  lead: De bestuurder ziet eerst wat de testbaan heeft **nagerekend**, en daaronder wat de analist **verklaart**.
+  bullets:
+    - Een rode ronde of een open blinde vlek houdt de keuring **tegen**.
+    - De ronde moet precies de bouwstand gereden hebben die wordt ondertekend.
+    - Verklaren is iets anders dan nagerekend. Dat verschil is hier zichtbaar.
+  route: /vaststellen/vlietdorp-kwijtschelding
+  highlight: '[data-highlight="nagerekend"]'
+
+- kind: demo
+  overline: De keuring
+  title: De handshake
+  lead: Vaststellen is onomkeerbaar. Je ziet letterlijk wat je ondertekent, en daarna ontstaat elke laag. Onderteken hier echt; de volgende twee dia's tonen het resultaat in de winkel.
+  bullets:
+    - Eerst de **gesloten ronde**, dan de vingerafdrukken, het manifest en de verklaring.
+    - Dan de handtekening, het certificaat, het tijdstempel en het openbare **log**.
+    - Elke laag beantwoordt één vraag die een ander later stelt.
+  route: /vaststellen/vlietdorp-kwijtschelding
+  highlight: '[data-highlight="onderteken"]'
+
+- kind: demo
+  overline: De winkel
+  title: Echt, en waarop het rust
+  lead: Wat net is vastgesteld, staat in de winkel. Je browser rekent zes vragen zelf na.
+  bullets:
+    - Vijf vragen zeggen of het **echt** is: precies wat het bevoegde orgaan vaststelde.
+    - De zesde zegt waarop het **rust**: je browser rijdt de ronde opnieuw en krijgt **hetzelfde** manifest.
+    - Echt en onderbouwd staan los van elkaar.
+  route: /winkel/vlietdorp-kwijtschelding
+  highlight: '[data-highlight="echtheid"]'
+
+- kind: demo
+  overline: De winkel
+  title: Verander één teken
+  lead: Eén cijfer anders in een gewijzigde kopie van een regelwerk.
+  bullets:
+    - De **inhoud** springt op rood: deze bytes zijn niet vastgesteld.
+    - Het **fundament** ook: opnieuw gereden op andere bytes geeft de ronde een ander manifest.
+    - Niemand hoeft iemand te vertrouwen. Iedereen kan het narekenen.
+  route: /winkel/vlietdorp-kwijtschelding
+  highlight: '[data-highlight="verander-teken"]'
+
+- kind: demo
+  overline: De winkel
+  title: Echt, maar zwak onderbouwd
+  lead: Ommerkerk is eerder gekeurd, toen nog met blinde vlekken.
+  bullets:
+    - '**Echt**: alle vijf de vragen kloppen.'
+    - Onderbouwd **met een waarschuwing**: de bijzondere omstandigheden van lid 5 toetst geen enkel scenario.
+    - Een bestuurder kan een vlek ook bewust aanvaarden. Dan staat de **reden** in wat hij ondertekent.
+  route: /winkel/ommerkerk-kwijtschelding
+  highlight: '[data-highlight="echtheid"]'
+
+- kind: statement
+  overline: Wat we nog niet weten
+  lines:
+    - Wie mag **attesteren**?
+    - Welke blinde vlekken mag je **aanvaarden**?
+    - Hoe neem je over van een **andere** gemeente?
+
+- kind: closing
+  overline: Validatie en attestatie
+  title: Van achteren naar voren
+  lines:
+    - Het toetsingskader volgt uit wat de bestuurder **moet kunnen zien**
+    - Verkenning, **geen eindproduct**
+  link:
+    href: https://regelrecht.rijks.app
+    label: regelrecht.rijks.app

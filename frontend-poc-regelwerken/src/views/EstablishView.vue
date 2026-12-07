@@ -168,7 +168,7 @@ function onReference(e) {
       </template>
     </nldd-simple-section>
 
-    <nldd-simple-section>
+    <nldd-simple-section data-highlight="nagerekend">
       <nldd-title
         slot="header"
         text="Wat de testbaan heeft nagerekend"
@@ -341,7 +341,7 @@ function onReference(e) {
               </nldd-banner>
             </template>
             <nldd-spacer size="8"></nldd-spacer>
-            <nldd-button appearance="primary" text="Stel vast en onderteken" @click="requestEstablish"></nldd-button>
+            <nldd-button appearance="primary" text="Stel vast en onderteken" data-highlight="onderteken" @click="requestEstablish"></nldd-button>
           </nldd-container>
         </nldd-box>
       </nldd-simple-section>
