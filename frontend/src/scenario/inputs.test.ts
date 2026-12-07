@@ -284,3 +284,26 @@ Feature: Leeg
     });
   });
 });
+
+describe('a text overriding a number of the background', () => {
+  const OVERRIDE = `
+Feature: Override
+
+  Background:
+    Given the calculation date is "2025-01-01"
+    Given parameter "sbi_code" is 56102
+
+  Scenario: Als tekst
+    Given the following parameters:
+      | sbi_code | "56102" |
+    When I evaluate "x" of "wet_a"
+`;
+
+  it('stays an override in a run and in a save', () => {
+    const state = feature(OVERRIDE);
+    const values = initialValues(state);
+    const edited = { ...values[0]!, calculationDate: '2026-01-01' };
+    expect(defined(engineInputs(state, 0, edited, 'wet_a')).parameters).toEqual({ sbi_code: '56102' });
+    expect(formStateToGherkin(applyValues(state, [edited]))).toContain('| sbi_code | "56102" |');
+  });
+});

@@ -510,7 +510,9 @@ function parameterValuesEqual(a: unknown, b: unknown): boolean {
   if (isCollectionValue(a) || isCollectionValue(b)) {
     return isCollectionValue(a) && isCollectionValue(b) && JSON.stringify(a) === JSON.stringify(b);
   }
-  return String(a) === String(b);
+  // The type counts: the text `42` written in quotes is not the number 42,
+  // and an override that says so must not collapse into the background.
+  return typeof a === typeof b && String(a) === String(b);
 }
 
 /** Deep equality check for two state-format data sources. */
