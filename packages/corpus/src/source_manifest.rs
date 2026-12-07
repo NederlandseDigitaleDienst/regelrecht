@@ -16,7 +16,9 @@ use serde::Deserialize;
 /// down), so the manifest reads the same on a branch and in a local
 /// checkout. A file lies under the longest directory of the
 /// repository that holds it, so a subdirectory may land elsewhere than its
-/// parent, such as a cell's `reducties` under `reductions`.
+/// parent, such as a cell's `reducties` under `reductions`. An entry may
+/// also name one YAML file on both sides, such as one case file out of a
+/// directory of several: the source then holds that file alone.
 ///
 /// `ui_spec` names one file of the repository, under `repo_root`, that the
 /// source holds at its root as [`UI_SPEC`]: the UI spec of the source,
@@ -92,6 +94,15 @@ impl Manifest {
             {
                 return Err(format!(
                     "the manifest {waar}: '{pad}' is no directory below the root"
+                ));
+            }
+        }
+        // An entry that names a file names one on both sides: a file read
+        // as a directory would land as nothing.
+        for (doel, van) in &m.directories {
+            if Self::is_manifest(van) != Self::is_manifest(doel) {
+                return Err(format!(
+                    "the manifest {waar}: '{doel}' and '{van}' are not both a YAML file"
                 ));
             }
         }
@@ -171,7 +182,7 @@ impl Manifest {
                 .directories
                 .iter()
                 .map(|(doel, van)| (doel.trim_matches('/'), van.trim_matches('/')))
-                .filter(|(_, van)| pad.starts_with(&format!("{van}/")))
+                .filter(|(_, van)| pad == van || pad.starts_with(&format!("{van}/")))
                 .max_by_key(|(_, van)| van.len());
             if let Some((doel, van)) = langste {
                 uit.insert(format!("{doel}{}", &pad[van.len()..]), tekst.clone());
@@ -179,7 +190,10 @@ impl Manifest {
         }
         for (doel, van) in &self.directories {
             let van = van.trim_matches('/');
-            if !alle.keys().any(|p| p.starts_with(&format!("{van}/"))) {
+            if !alle
+                .keys()
+                .any(|p| p == van || p.starts_with(&format!("{van}/")))
+            {
                 return Err(format!(
                     "the manifest names '{van}' for '{doel}', which holds no YAML file"
                 ));
@@ -271,6 +285,12 @@ pub fn lokaal(pad: &Path) -> Result<BTreeMap<String, String>, String> {
     for van in m.directories.values() {
         let van = van.trim_matches('/');
         let dir = repo_root.join(van);
+        if Manifest::is_manifest(van) && dir.is_file() {
+            let tekst =
+                std::fs::read_to_string(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            alle.insert(van.to_string(), tekst);
+            continue;
+        }
         if !dir.is_dir() {
             continue;
         }
@@ -560,5 +580,36 @@ mod tests {
         let (_, uit_branch) = uit_tarball(&tarball("o-r-abc", &files), "werk/m/bron.yaml").unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(lokaal.unwrap(), uit_branch);
+    }
+
+    #[test]
+    fn an_entry_may_name_one_file_out_of_a_directory() {
+        let dir = std::env::temp_dir().join(format!("poc-bron-bestand-{}", std::process::id()));
+        let schrijf = |pad: &str, tekst: &str| {
+            let pad = dir.join(pad);
+            std::fs::create_dir_all(pad.parent().unwrap()).unwrap();
+            std::fs::write(pad, tekst).unwrap();
+        };
+        schrijf(
+            "m/bron.yaml",
+            "repo_root: ..\ndirectories:\n  casussen/k.yaml: alle/k.yaml\n  casussen/k: alle/k\n",
+        );
+        schrijf("alle/k.yaml", "cel: c");
+        schrijf("alle/ander.yaml", "cel: d");
+        schrijf("alle/k/regulation/nl/v/2026-01-01.yaml", "$id: v");
+        let bron = lokaal(&dir.join("m/bron.yaml"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            bron.unwrap(),
+            BTreeMap::from([
+                ("casussen/k.yaml".to_string(), "cel: c".to_string()),
+                (
+                    "casussen/k/regulation/nl/v/2026-01-01.yaml".to_string(),
+                    "$id: v".to_string()
+                ),
+            ])
+        );
+        let e = Manifest::lees("directories: {casussen/k.yaml: alle/k}", "m").unwrap_err();
+        assert!(e.contains("not both a YAML file"), "{e}");
     }
 }

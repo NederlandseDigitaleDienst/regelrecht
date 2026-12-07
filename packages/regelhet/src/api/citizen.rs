@@ -1,0 +1,431 @@
+//! What a citizen sees and does: the case, the forms as they may see them,
+//! their dossier, and a submission. The handlers under `/api` call these.
+
+use std::collections::BTreeSet;
+
+use axum::http::{HeaderMap, StatusCode};
+use regelrecht_poc_chronolexografie::kern::Indiener;
+use serde_json::{Map, Value, json};
+
+use crate::access::{self, Citizen, Level, Principal};
+use crate::login::Host;
+use crate::service::{ServiceError, Step, Submit};
+use crate::store::Channel;
+
+use super::{ApiError, AppState, perform};
+
+/// What a handler of the citizen's routes answers, before a channel wraps it.
+pub(crate) type CitizenResult = Result<Value, ApiError>;
+
+/// The case, and today.
+pub(crate) async fn case_of(state: &AppState) -> CitizenResult {
+    Ok(state.service.case().await?)
+}
+
+/// The forms as `principal` may see them.
+pub(crate) async fn forms_for(state: &AppState, principal: &Principal) -> CitizenResult {
+    let mut forms = state.service.forms().await?;
+    without_login_offer(&mut forms);
+    with_login_field_by_system(&mut forms, state.service.login_field());
+    let visible = visible_records(state, principal).await?;
+    only_visible_records(&mut forms, &visible);
+    if let Ok(citizen) = principal.citizen(&state.subject_claim) {
+        // What the form of the case's application starts with, per field the
+        // UI spec prefills: the applicant may change it (`voorgevuld`). The
+        // system fills its fields on what the form starts with, so a source
+        // that reads a prefilled field, such as an amount over a designation
+        // from a register, shows what it gives on the prefill.
+        let application_article = state.service.application_article().to_string();
+        let prefill = match state
+            .service
+            .prefill_preview(submitter(state, principal, &citizen))
+            .await
+        {
+            Ok(prefill) => prefill,
+            Err(e) => {
+                tracing::warn!(error = %e, "the prefill of the application failed");
+                Value::Object(Map::new())
+            }
+        };
+        let starts_with: Map<String, Value> = prefill
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(field, p)| {
+                let value = p.get("waarde").filter(|v| !v.is_null())?;
+                Some((field.clone(), value.clone()))
+            })
+            .collect();
+        if let Some(application) = forms
+            .get_mut("indieningen")
+            .and_then(|i| i.get_mut(&application_article))
+            .and_then(Value::as_object_mut)
+            .filter(|_| prefill.as_object().is_some_and(|p| !p.is_empty()))
+        {
+            application.insert("voorgevuld".into(), prefill);
+        }
+        // Every submission whose form has fields the system fills, such as
+        // the case's application and an application for a duplicate.
+        let articles: Vec<String> = forms["indieningen"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, f)| f["systeem"].as_object().is_some_and(|s| !s.is_empty()))
+            .map(|(article, _)| article.clone())
+            .collect();
+        for article in articles {
+            let fields = if article == application_article {
+                starts_with.clone()
+            } else {
+                Map::new()
+            };
+            let preview = state
+                .service
+                .system_preview(
+                    article.clone(),
+                    submitter(state, principal, &citizen),
+                    fields,
+                )
+                .await;
+            with_system_values(&mut forms, &article, preview);
+        }
+    }
+    Ok(forms)
+}
+
+/// Put in the application form of `forms` (under `article`) what the system
+/// fills for this citizen: per field it fills, its value (`waarde`). What
+/// the form shows is then what the submission records, as long as the day
+/// does not change in between. A preview that fails leaves the values out
+/// and says why (`fout`); the form still loads, and the submission fills
+/// the fields anew or refuses with the reason.
+fn with_system_values(
+    forms: &mut Value,
+    article: &str,
+    preview: Result<Map<String, Value>, ServiceError>,
+) {
+    let Some(application) = forms
+        .get_mut("indieningen")
+        .and_then(|i| i.get_mut(article))
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    let values = match preview {
+        Ok(values) => values,
+        Err(e) => {
+            tracing::warn!(error = %e, "the preview of what the system fills failed");
+            application.insert("systeem_fout".into(), Value::from(e.to_string()));
+            return;
+        }
+    };
+    let Some(system) = application
+        .get_mut("systeem")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    for (field, value) in values {
+        if let Some(fill) = system.get_mut(&field).and_then(Value::as_object_mut) {
+            fill.insert("waarde".into(), value);
+        }
+    }
+}
+
+/// The ids of the records `principal` may see: those of their dossier as a
+/// citizen, and those in the executor's chronicle as an employee. Not those
+/// of an external party: the executor sees what such a party sends it, which
+/// lands in its own chronicle.
+async fn visible_records(
+    state: &AppState,
+    principal: &Principal,
+) -> Result<BTreeSet<String>, ApiError> {
+    let reader = principal.has(Level::Reader);
+    let executor = state.service.executor();
+    let mut ids = state
+        .service
+        .record_ids(|cell| reader && cell == executor)
+        .await?;
+    if principal.is_citizen()
+        && let Ok(citizen) = principal.citizen(&state.subject_claim)
+    {
+        let dossier = state.service.dossier(citizen.subject()).await?;
+        ids.extend(dossier.grams.into_iter().map(|g| g.id));
+    }
+    Ok(ids)
+}
+
+/// Keep in the forms only what they say of the records in `visible`: the
+/// kern lists, per record of every cell, the fields it holds itself
+/// (`eigen_velden`), and its ids would tell anyone which records exist.
+fn only_visible_records(forms: &mut Value, visible: &BTreeSet<String>) {
+    if let Some(own) = forms.get_mut("eigen_velden").and_then(Value::as_object_mut) {
+        own.retain(|id, _| visible.contains(id));
+    }
+}
+
+/// Drop from the forms what the kern offers to log in with (`inloggen`).
+/// Without a login step of its own, a case offers there the identifiers
+/// recorded in its chronicles, of every applicant; this server logs in
+/// through its own login and must not show them to anyone.
+fn without_login_offer(forms: &mut Value) {
+    if let Some(submissions) = forms.get_mut("indieningen").and_then(Value::as_object_mut) {
+        for submission in submissions.values_mut() {
+            if let Some(submission) = submission.as_object_mut() {
+                submission.remove("inloggen");
+            }
+        }
+    }
+}
+
+/// Mark the login field `field` in every submission whose form asks it as
+/// filled by the login (`{"soort": "inloggen"}`), where the kern did not.
+/// A case with a login of its own (`inloggen`) leaves its login field out of
+/// what the system fills and offers it in `inloggen` instead, which
+/// [`without_login_offer`] drops; without this, a screen would ask the
+/// applicant for the number the login already carries, and the submission
+/// would refuse it.
+fn with_login_field_by_system(forms: &mut Value, field: &str) {
+    let Some(submissions) = forms.get_mut("indieningen").and_then(Value::as_object_mut) else {
+        return;
+    };
+    for submission in submissions.values_mut() {
+        let asks = submission["velden"]
+            .as_array()
+            .is_some_and(|v| v.iter().any(|f| f["naam"] == field));
+        if !asks {
+            continue;
+        }
+        if let Some(submission) = submission.as_object_mut() {
+            let system = submission
+                .entry("systeem")
+                .or_insert_with(|| Value::Object(Map::new()));
+            if let Some(system) = system.as_object_mut() {
+                system
+                    .entry(field)
+                    .or_insert_with(|| json!({ "soort": "inloggen" }));
+            }
+        }
+    }
+}
+
+/// The dossier of the citizen `principal`: their records, in every cell,
+/// with what the kern says of them (`stand`).
+pub(crate) async fn dossier_of(state: &AppState, principal: &Principal) -> CitizenResult {
+    let citizen = principal.citizen(&state.subject_claim)?;
+    let (dossier, stand) = state.service.dossier_with_stand(citizen.subject()).await?;
+    Ok(json!({
+        "grammen": dossier.grams,
+        "stand": stand,
+    }))
+}
+
+/// The submission `s` of the citizen `principal`.
+pub(crate) async fn submit_for(
+    state: &AppState,
+    principal: &Principal,
+    headers: &HeaderMap,
+    mut s: Submit,
+) -> CitizenResult {
+    // The checks read the chronicles apart from the step. That is safe
+    // because a chronicle only grows and a record never changes cell: what
+    // was in the dossier or a readable cell when checked still is when the
+    // step runs. A reset of the test environment may empty the chronicles
+    // in between; the checks then held on records that are gone, and the
+    // step runs on what the reset left (`Service::perform` runs it again
+    // when the store was reset since its read).
+    let citizen = principal.citizen(&state.subject_claim)?;
+    let field = state.service.login_field();
+    if s.fields.contains_key(field) {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("'{field}' is filled from your login, not from the request"),
+        ));
+    }
+    let application = s
+        .article
+        .as_deref()
+        .is_none_or(|a| a == state.service.application_article());
+    // A field the system fills is the system's in every kind of submission.
+    no_system_fields(state, &s.fields)?;
+    if let Some(id) = &s.refers_to
+        && !state.service.dossier(citizen.subject()).await?.holds(id)
+    {
+        return Err(ApiError::not_yours("record in your dossier"));
+    }
+    if application {
+        // The login field holds the citizen whatever the UI spec says of it:
+        // it is what picks out the dossier.
+        s.fields
+            .insert(field.to_string(), Value::from(citizen.subject()));
+    } else if s.refers_to.is_none() {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "a submission other than the application refers to a record of your dossier (`op`)",
+        ));
+    }
+    // What the system fills in the submission, the login field among them
+    // where its form asks it, comes from who submits.
+    s.submitter = Some(submitter(state, principal, &citizen));
+    perform(state, headers, Step::Submit(s), &principal.actor()).await
+}
+
+/// Refuse `fields` of a submission that name a field the system fills: the
+/// login field, and what the UI spec has the system fill.
+fn no_system_fields(state: &AppState, fields: &Map<String, Value>) -> Result<(), ApiError> {
+    match state
+        .service
+        .system_fields()
+        .find(|f| fields.contains_key(*f))
+    {
+        Some(system) => Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("'{system}' is filled by the system, not from the request"),
+        )),
+        None => Ok(()),
+    }
+}
+
+/// What the server knows of the citizen `principal` who submits an
+/// application ([`login_claims`]), and the means of login, which follows from
+/// the channel ([`access::login_method`]). The test login of a business
+/// simulates eHerkenning, not DigiD.
+pub(super) fn submitter(state: &AppState, principal: &Principal, citizen: &Citizen) -> Indiener {
+    let channel = principal.login_channel();
+    let business = state.identifier().kind() == crate::identity::Kind::Kvk;
+    let method = match channel {
+        Channel::TestLogin if business => Some("eHerkenning"),
+        _ => access::login_method(channel),
+    };
+    Indiener {
+        inlog: login_claims(principal, state.service.login_field(), citizen.subject()),
+        inlogmiddel: method.map(str::to_string),
+    }
+}
+
+/// The claims of `principal`'s login by name, for a field the UI spec fills
+/// with `login: <claim>`: the login field `login_field` with the citizen's
+/// `subject`, and `naam` for the name the login gave. No other claim: a UI
+/// spec that asks one does not start the server ([`crate::service::KEPT_CLAIMS`]), and the
+/// submission, with what it holds of the login, is kept with its
+/// idempotency key.
+fn login_claims(principal: &Principal, login_field: &str, subject: &str) -> Map<String, Value> {
+    let mut inlog = Map::new();
+    if let Some(name) = principal.name() {
+        inlog.insert("naam".into(), Value::from(name));
+    }
+    inlog.insert(login_field.to_string(), Value::from(subject));
+    inlog
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+
+    use super::*;
+
+    #[test]
+    fn the_forms_offer_no_identifiers_to_log_in_with() {
+        let mut forms = json!({
+            "indieningen": {
+                "a#1": { "soort": "AANVRAAG", "inloggen": { "keuzes": ["999990019"] } },
+                "a#2": { "soort": "BEZWAAR" },
+            },
+            "besluiten": {},
+        });
+        without_login_offer(&mut forms);
+        assert_eq!(
+            forms["indieningen"],
+            json!({ "a#1": { "soort": "AANVRAAG" }, "a#2": { "soort": "BEZWAAR" } })
+        );
+    }
+
+    #[test]
+    fn the_login_field_of_a_case_with_its_own_login_is_filled_by_the_login() {
+        let mut forms = json!({
+            "indieningen": {
+                "a#1": {
+                    "velden": [{ "naam": "kvk_nummer" }, { "naam": "kenteken" }],
+                    "systeem": { "dagtekening": { "soort": "datum" } },
+                },
+                "a#2": { "velden": [{ "naam": "kenteken" }], "systeem": {} },
+                "a#3": {
+                    "velden": [{ "naam": "kvk_nummer" }],
+                    "systeem": { "kvk_nummer": { "soort": "inloggen", "inlog": "naam" } },
+                },
+            },
+        });
+        with_login_field_by_system(&mut forms, "kvk_nummer");
+        assert_eq!(
+            forms["indieningen"]["a#1"]["systeem"],
+            json!({ "dagtekening": { "soort": "datum" }, "kvk_nummer": { "soort": "inloggen" } })
+        );
+        // A form that does not ask it gets nothing; what the kern says stays.
+        assert_eq!(forms["indieningen"]["a#2"]["systeem"], json!({}));
+        assert_eq!(
+            forms["indieningen"]["a#3"]["systeem"]["kvk_nummer"],
+            json!({ "soort": "inloggen", "inlog": "naam" })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_case_without_a_login_of_its_own_keeps_its_forms_as_the_kern_gives_them() {
+        use crate::clock::ControllableClock;
+        use crate::store::memory::InMemoryStore;
+        let (corpus, _) =
+            crate::case::load(std::path::Path::new(crate::config::DEFAULT_MANIFEST)).unwrap();
+        assert!(corpus.casus.inloggen.is_none());
+        let store = Arc::new(InMemoryStore::new());
+        let clock = Arc::new(ControllableClock::new(
+            Arc::clone(&store) as _,
+            corpus.casus.speeldatum,
+        ));
+        let service = crate::service::Service::start(corpus, store as _, clock)
+            .await
+            .unwrap();
+        let mut before = service.forms().await.unwrap();
+        without_login_offer(&mut before);
+        let mut after = before.clone();
+        with_login_field_by_system(&mut after, service.login_field());
+        assert_eq!(after, before);
+        // The kern itself marks the login field there, from the UI spec.
+        let application = service.application_article();
+        assert_eq!(
+            before["indieningen"][application]["systeem"][service.login_field()]["soort"],
+            "inloggen"
+        );
+    }
+
+    #[test]
+    fn the_forms_name_only_visible_records() {
+        let mut forms = json!({ "eigen_velden": { "mine": ["a"], "theirs": ["b"] } });
+        only_visible_records(&mut forms, &BTreeSet::from(["mine".to_string()]));
+        assert_eq!(forms["eigen_velden"], json!({ "mine": ["a"] }));
+    }
+
+    #[test]
+    fn a_field_filled_from_the_login_takes_the_identifier_or_the_name_and_nothing_else() {
+        use std::collections::{BTreeMap, BTreeSet};
+        let principal = Principal::new(
+            "burger-1".into(),
+            BTreeSet::from(["regelhet-burger".to_string()]),
+            BTreeMap::from([
+                ("bsn".to_string(), json!("999990032")),
+                ("telefoon".to_string(), json!("0600000000")),
+            ]),
+            crate::store::Channel::TestLogin,
+        )
+        .with_name(Some("Anna Voorbeeld".into()));
+        let inlog = login_claims(&principal, "bsn_aanvrager", "999990032");
+        // Only what every UI spec that starts may ask: no other claim.
+        assert_eq!(
+            inlog,
+            serde_json::from_value::<Map<String, Value>>(json!({
+                "naam": "Anna Voorbeeld",
+                "bsn_aanvrager": "999990032",
+            }))
+            .unwrap()
+        );
+    }
+}
