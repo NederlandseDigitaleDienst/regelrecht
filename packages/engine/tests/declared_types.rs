@@ -184,9 +184,17 @@ fn a_list_enters_a_parameter_declared_an_array() {
 
 #[test]
 fn a_date_a_source_delivers_as_text_is_a_date_once_read() {
-    let service = service(json!({ "leeftijd": 30, "geboortedatum": "1995-04-12" }));
+    let service = service(json!({
+        "leeftijd": 30,
+        "geboortedatum": "1995-04-12",
+        "sterfdatum": "2020-01-31"
+    }));
     let jaar = output(&service, "geboortejaar", json!({ "bsn": "1" })).unwrap();
     assert_eq!(jaar, Value::Int(1995));
+    // Passed on unchanged, the input shows what it became: a date, not the
+    // text the source delivered.
+    let dag = output(&service, "sterfdatum_terug", json!({ "bsn": "1" })).unwrap();
+    assert_eq!(dag, Value::Date("2020-01-31".parse().unwrap()));
 }
 
 #[test]
