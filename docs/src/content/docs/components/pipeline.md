@@ -468,6 +468,8 @@ in the result as `types-final`, because those write too. In the run that ends
 the walk this second time covers the whole law, so it also reports what an
 earlier window left, and the calls that were left out before. If its repair
 writes, the result is held to the schema once more, without another round.
+A request for articles keeps to its articles both times, also on a law whose
+walk has finished.
 
 Two limits:
 

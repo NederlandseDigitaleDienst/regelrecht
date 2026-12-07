@@ -10573,6 +10573,49 @@ articles:
         assert_eq!(closing.findings_final, 0);
     }
 
+    /// A request for articles on a law whose walk has finished keeps to its
+    /// articles: a finding an earlier window left elsewhere is not its to
+    /// repair, and the scope would put the repair back.
+    #[tokio::test]
+    async fn a_request_on_a_finished_law_checks_the_types_of_its_articles_only() {
+        let (dir, config, payload) = two_window_walk().await;
+        let runner = ScriptedRunner::new(vec![("1", mistyped_model())]);
+        let mut measuring = config.clone();
+        measuring.feedback_rounds = FeedbackRounds::parse("types=0").unwrap();
+        execute_enrich_with_runner(&payload, dir.path(), &measuring, "", &runner)
+            .await
+            .unwrap();
+        let (walked, _) = execute_enrich_with_runner(&payload, dir.path(), &measuring, "", &runner)
+            .await
+            .unwrap();
+        assert!(walked.law_complete);
+        // The scripted runner adds a model, so entry 4 gives its own up first.
+        let law_path = dir.path().join(&payload.yaml_path);
+        let walked_law = tokio::fs::read_to_string(&law_path).await.unwrap();
+        let without_4 = walked_law.replace("#Artikel4\n    machine_readable: {}\n", "#Artikel4\n");
+        assert_ne!(without_4, walked_law);
+        tokio::fs::write(&law_path, without_4).await.unwrap();
+        let request = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["4".into()]),
+            ..payload.clone()
+        };
+        let runner = ScriptedRunner::new(vec![(
+            "4",
+            PRODUCES_PREMIUM.replace("standaardpremie", "eigen_bijdrage"),
+        )]);
+
+        let (result, _) = execute_enrich_with_runner(&request, dir.path(), &config, "", &runner)
+            .await
+            .unwrap();
+
+        let closing = result
+            .feedback
+            .iter()
+            .find(|g| g.gate == "types-final")
+            .unwrap();
+        assert_eq!(closing.findings_initial, 0, "entry 1 is not requested");
+    }
+
     /// The final type repair writes behind the last schema gate, so what it
     /// leaves is held to the schema once more, without another agent round.
     #[tokio::test]
