@@ -36,6 +36,10 @@ export interface TaskPayload {
   target_path?: string | null;
   traject_ref?: string | null;
   article?: string | number | null;
+  /** On a failed enrichment: the model that ran, for asking again. */
+  provider?: string | null;
+  /** On a failed enrichment: the articles that were asked for; absent for the whole regelwerk. */
+  articles?: string[] | null;
 }
 
 export interface Task {

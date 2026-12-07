@@ -15,7 +15,7 @@ use regelrecht_pipeline::tasks::{self, BlobKind, NewTask, TaskStatus, TaskType};
 use regelrecht_pipeline::test_utils::TestDb;
 use regelrecht_pipeline::worker::{
     fail_enrich_task_job, fail_enrich_task_job_with_retry, finish_document_convert_task_job,
-    finish_enrich_task_job,
+    finish_enrich_task_job, refuse_enrich_job,
 };
 
 /// Maak een account + traject om FK's te vullen. tasks.assignee_account_id
@@ -1232,7 +1232,9 @@ async fn test_fail_enrich_task_job_creates_failed_task_and_cleans_input() {
             "yaml_path": "laws/test_wet/law.yaml",
             "requested_by": account_id,
             "deliver": "task",
-            "traject_id": traject_id
+            "traject_id": traject_id,
+            "provider": "opencode",
+            "request": { "version": 1, "scope": { "kind": "articles", "articles": ["3", "4a"] } }
         })),
     )
     .await
@@ -1271,6 +1273,148 @@ async fn test_fail_enrich_task_job_creates_failed_task_and_cleans_input() {
         .unwrap();
     assert_eq!(open.len(), 1);
     assert_eq!(open[0].task_type, "job_failed");
+    // What "try again" needs to ask for the same thing.
+    let payload = open[0].payload.as_ref().unwrap();
+    assert_eq!(payload["provider"], "opencode");
+    assert_eq!(payload["articles"], json!(["3", "4a"]));
+}
+
+/// A claimed enrich job whose payload asks for a request version no worker
+/// reads, with `fields` beside it.
+async fn claim_job_with_an_unreadable_request(
+    db: &TestDb,
+    fields: serde_json::Value,
+) -> regelrecht_pipeline::models::Job {
+    let mut payload = json!({
+        "law_id": "test_wet",
+        "yaml_path": "laws/test_wet/law.yaml",
+        "request": { "version": 99, "scope": { "kind": "chapter", "chapter": "2" } }
+    });
+    for (key, value) in fields.as_object().unwrap() {
+        payload[key] = value.clone();
+    }
+    job_queue::create_job(
+        &db.pool,
+        CreateJobRequest::new(JobType::Enrich, "test_wet").with_payload(payload),
+    )
+    .await
+    .unwrap();
+    job_queue::claim_job(&db.pool, Some(JobType::Enrich))
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+/// A request from the editor that this worker cannot read fails for good and
+/// its requester is told: the same worker would refuse it again.
+#[tokio::test]
+async fn test_a_refused_task_job_fails_for_good_and_tells_its_requester() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id) = seed_account_and_traject(&db).await;
+    let job = claim_job_with_an_unreadable_request(
+        &db,
+        json!({ "deliver": "task", "requested_by": account_id, "traject_id": traject_id }),
+    )
+    .await;
+
+    refuse_enrich_job(
+        &db.pool,
+        &job,
+        job.payload.as_ref().unwrap(),
+        "a newer worker has to run it",
+    )
+    .await;
+
+    let failed = job_queue::get_job(&db.pool, job.id).await.unwrap();
+    assert_eq!(
+        failed.status,
+        regelrecht_pipeline::models::JobStatus::Failed
+    );
+    let open = tasks::list_open_tasks_for_account(&db.pool, account_id)
+        .await
+        .unwrap();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0].task_type, "job_failed");
+}
+
+/// Only a job of the task flow gets a task. A payload that names an account
+/// and a traject without asking for delivery as a task fails the ordinary
+/// way, with its attempts left.
+#[tokio::test]
+async fn test_a_refused_job_outside_the_task_flow_fails_the_ordinary_way() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id) = seed_account_and_traject(&db).await;
+    let job = claim_job_with_an_unreadable_request(
+        &db,
+        json!({ "requested_by": account_id, "traject_id": traject_id }),
+    )
+    .await;
+
+    refuse_enrich_job(
+        &db.pool,
+        &job,
+        job.payload.as_ref().unwrap(),
+        "a newer worker has to run it",
+    )
+    .await;
+
+    let failed = job_queue::get_job(&db.pool, job.id).await.unwrap();
+    assert_eq!(
+        failed.status,
+        regelrecht_pipeline::models::JobStatus::Pending,
+        "an ordinary failure is retried"
+    );
+    assert_eq!(
+        failed.result,
+        Some(json!({ "error": "a newer worker has to run it" }))
+    );
+    assert!(
+        tasks::list_open_tasks_for_account(&db.pool, account_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// The lookup behind "one enrichment of a law at a time in a traject". It
+/// does not ask which provider runs the job, which is the point: the unique
+/// index alone lets a second provider through.
+#[tokio::test]
+async fn test_traject_enrich_active_sees_a_job_for_that_law_in_that_traject_only() {
+    let db = TestDb::new().await;
+    let mut conn = db.pool.acquire().await.unwrap();
+    assert!(
+        !job_queue::traject_enrich_active(&mut conn, "test_wet", "testtraject-abcd1234")
+            .await
+            .unwrap()
+    );
+    let req = CreateJobRequest::new(JobType::Enrich, "test_wet")
+        .with_traject_ref("testtraject-abcd1234")
+        .with_payload(json!({
+            "law_id": "test_wet", "yaml_path": "x.yaml", "provider": "claude",
+            "deliver": "task"
+        }));
+    job_queue::create_enrich_job_if_not_exists(&db.pool, req)
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert!(
+        job_queue::traject_enrich_active(&mut conn, "test_wet", "testtraject-abcd1234")
+            .await
+            .unwrap()
+    );
+    // Another traject and another law are not in the way.
+    assert!(
+        !job_queue::traject_enrich_active(&mut conn, "test_wet", "andertraject-00000000")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !job_queue::traject_enrich_active(&mut conn, "andere_wet", "testtraject-abcd1234")
+            .await
+            .unwrap()
+    );
 }
 
 #[tokio::test]
@@ -1727,6 +1871,8 @@ async fn test_notify_reaped_new_law_enrich_gets_law_create_title() {
                 "traject_id": traject_id,
                 "traject_ref": "testtraject-abcd1234",
                 "new_law": true,
+                "provider": "opencode",
+                "request": { "version": 1, "scope": { "kind": "articles", "articles": ["2"] } },
             })),
     )
     .await
@@ -1752,4 +1898,8 @@ async fn test_notify_reaped_new_law_enrich_gets_law_create_title() {
         open[0].title,
         "Regelwerk aanmaken mislukt: werkinstructie_toetsing"
     );
+    // A job the reaper ended is asked again as it was asked, too.
+    let payload = open[0].payload.as_ref().unwrap();
+    assert_eq!(payload["provider"], "opencode");
+    assert_eq!(payload["articles"], json!(["2"]));
 }

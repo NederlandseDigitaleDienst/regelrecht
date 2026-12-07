@@ -45,7 +45,7 @@ flowchart LR
 | `harvest_request.rs` | The one entry point for "request a harvest", shared by the pipeline API and the admin API |
 | `traject_harvest.rs` | Harvest of a law for one traject, delivered as a review task instead of written to the corpus |
 | `enrich.rs` | Enrichment execution: call the LLM to add `machine_readable` sections |
-| `enrich_v2/` | The model-free parts of enrichment: checks, capability plan, reference graph, closing pass |
+| `enrich_v2/` | The model-free parts of enrichment: the request, the write scope, checks, capability plan, reference graph, closing pass |
 | `document_convert.rs` | Uploaded document (docx, PDF and others) to a markdown werkdocument |
 | `law_convert.rs` | Uploaded PDF or Word document to a base rulework, followed by a task-flow enrich |
 | `law_migrate.rs` | Lift a version of a rulework to schema v0.7.1 (structurally v0.7.0); a version at v0.8.0 or later is left alone |
@@ -235,6 +235,131 @@ compared; `enrich-once --session-reuse` prints the same table locally.
 The reasoning behind both, including why a window follows document order rather
 than "the next articles without `machine_readable`", is in the doc comments on
 `plan_chunk` and `SessionReuse` in `enrich.rs`.
+
+### Requests and scope
+
+What an enrichment is asked to do travels in the job payload as `request`, with
+a `version` and a `scope`. The type is `EnrichRequest` in
+`enrich_v2/request.rs`, and it is the only definition: the editor-api, the
+admin API and `enrich-once` build that type and write none of its keys by hand.
+
+| `scope.kind` | What the run does |
+|---|---|
+| `whole_law` | Walks the law from the cursor on, a window at a time. A payload without a `request` means this. |
+| `articles` | Enriches the articles in `scope.articles` in one run and moves no cursor. An article stands for its entry and every entry the harvest hung under it: `69` covers `69.1` and `69.1.a`. |
+
+A worker refuses a payload whose `version` is higher than the one it reads
+(`CONTRACT_VERSION`), and it refuses a field inside `request` that it does not
+know at a version it does know. Before this, a worker dropped what it did not
+recognize and ran what was left, and what is left of "enrich article 3" is
+"enrich the whole law". A worker from before requests existed still does that,
+which is why a new kind of request is only sent once every worker that can
+claim the job has been deployed with the version that reads it.
+
+A task-flow job that is refused fails for good and its requester gets the
+failure task. A refused job that the reaper finds takes its law out of
+`enriching` and gets no retry, because the retry would be queued without the
+request.
+
+A request for named articles is delivered as review tasks (`deliver: task`) and
+gets no follow-up job. The corpus-wide lane refuses it. That lane reads a run
+that did not finish the law as one window of a walk and queues the next one
+for the whole law, and it marks the law `enriched` when a run reports the walk
+finished. A request for articles is neither.
+
+A request for articles gets the binding gate as soon as it has written,
+wherever the walk over the law stands. The gate asks two things. Inside the
+requested articles a reference to nothing is a defect once the walk has
+finished and a possible forward reference before that, as it is for a window.
+Outside them the request changes nothing, but it can break what is there: it
+renames an output, and an article it never opened now reads a name that no
+longer exists. Such a reference is put to the agent with the instruction to
+repair it in the requested articles, and the job fails when it is still
+broken afterwards. A reference outside the request that was already dangling
+before the run is left alone. Someone who asks for article 3 gets a proposal
+for article 3, and the rest of the law still runs.
+
+The closing pass follows a request only on a law whose walk has finished, and
+then connects inside the requested articles alone. A request from the editor
+never meets that condition: the task flow keeps no cursor, so such a run does
+not know whether the law was walked. A new input of a requested article is
+therefore not connected to an output elsewhere in the law by the run itself.
+
+A request for an article that already has a model rewrites that model, and the
+rewrite counts as the output of the run. A window of the walk gets no such
+credit: there the run has to add a model, record a gap or report what it
+reviewed, because the cursor moves on the strength of it.
+
+In the editor a member of a traject chooses between the open article and the
+whole regelwerk when asking for an enrichment. The editor API checks that the
+regelwerk has each article and takes at most 15 in one request. Nothing in
+the editor API checks which version the workers run, so the rule above holds
+here too: the workers get the version that reads a request's scope before the
+editor API that sends one.
+
+A run with a window is held to it: a window of the walk, a request for
+articles, and each slice of a window that `ENRICH_WINDOW_CONCURRENCY` splits.
+After the translation pass and after every feedback round, the worker compares
+the law with what it was before the run. It puts back each entry outside the
+window that changed, removes each entry that was added, and restores each entry
+that was removed, inside the window too. This happens before the next gate
+reads the file, so the gates judge the law the run delivers.
+
+The restore keeps as much of the file as it can, and checks its own result
+before using it. First it puts the lines of the restored entries into the file
+the agent left. If that does not check out, it puts the lines of the entries
+the agent was allowed to change into the file from before the run; a run that
+changed nothing inside its window then leaves that file byte for byte. As a
+last resort it writes the parsed law out again, which loses the comments. The
+order of the entries and the keys beside `articles` are not held.
+
+What was put back is in the job result as `scope_reverted`: the entry, what the
+run had done to it (`changed`, `added` or `removed`), and the pass after which
+it was restored. A law that cannot be compared, because a pass left it
+unreadable or two entries carry the same number, is left as it is. The pass is
+then listed in `scope_unchecked`, and the next pass is compared with the same
+law from before the run.
+
+The closing reconcile pass and the binding gate write across the whole law on
+purpose, also when they follow a request for articles on a law whose walk had
+already finished. Where either wrote, the final schema gate starts from the law
+as they left it, and the entries the binding repair changed join its window.
+
+### Readers in other laws
+
+The worker in the task flow has one regelwerk and no corpus, so it cannot see
+which articles in other laws read an output it is about to rename. Whoever
+requests the enrichment can. The editor API looks the readers up in the
+traject (see the [implements-index](/components/corpus#the-implements-index))
+and hands them over as `.enrichment-stelsel.json`, an input file beside the
+regelwerk. Per reader it holds the law, the article, what it reaches here (an
+output, an article or an open term) and how: `source_output`,
+`source_article`, `source_projection`, `implements` or `overrides`. The file says whether the list
+is complete, and holds at most 400 readers; a list that was cut counts as
+incomplete. The names in it come from other regelwerken and end up in a prompt, so the
+worker drops a reader whose law, article or name holds anything but letters,
+digits, spaces and `_ - . :`, or runs past 120 characters, and counts the list
+as incomplete then too.
+
+The worker uses the file twice. The context brief gains a section with the
+readers of the articles of this run, so the agent sees them before it writes.
+And the binding gate of a request for articles compares the result against
+them: a reader whose reference held before the run and no longer holds is put
+to the agent with the instruction to keep or restore the name, and the job
+fails when it is still broken afterwards. A reference that already reached
+nothing before the run is left alone. The brief says the same thing the gate
+enforces: where the law's text seems to require a change that breaks a reader,
+the agent keeps the name and reports it, because changing two laws together
+is a person's decision.
+
+Without the file the worker does what it did before. No file means nobody
+computed the readers, which is different from a file that lists none. The
+editor API waits five seconds for the lookup, because the first one in a
+traject builds the index; after that the job is queued without the file and
+the lookup finishes in the background for the next request. In a walk over
+the whole regelwerk the file travels along to each next window, and there the
+readers appear in the brief only: the gate that checks them runs for requests
+for articles.
 
 ### Progress and stalls
 

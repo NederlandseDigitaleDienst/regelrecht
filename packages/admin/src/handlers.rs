@@ -1358,6 +1358,7 @@ pub async fn create_enrich_jobs(
 
     for provider_name in ENRICH_PROVIDERS {
         let enrich_payload = EnrichPayload {
+            request: Default::default(),
             pass: Default::default(),
             law_id: law_id.clone(),
             yaml_path: yaml_path.clone(),

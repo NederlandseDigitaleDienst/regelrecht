@@ -431,6 +431,9 @@ pub async fn notify_reaped_task_jobs(
                 task_payload[key] = serde_json::json!(v);
             }
         }
+        if job.job_type == JobType::Enrich {
+            add_enrich_retry_fields(&mut task_payload, payload);
+        }
 
         let result: Result<()> = async {
             let mut tx = pool.begin().await?;
@@ -582,4 +585,27 @@ pub async fn cleanup_orphaned_blobs(pool: &PgPool) -> Result<u64> {
     .execute(pool)
     .await?;
     Ok(result.rows_affected())
+}
+
+/// Copy what a failed enrichment was asked for into its failure task, so
+/// "try again" in the editor asks for the same thing: the same model and the
+/// same articles. Without them a failed request for one article is retried as
+/// a request for the whole regelwerk.
+///
+/// Read off the raw job payload and leniently: a failure task is also written
+/// for a job this worker refused to read, and what cannot be read is left out.
+pub(crate) fn add_enrich_retry_fields(
+    task_payload: &mut serde_json::Value,
+    job_payload: &serde_json::Value,
+) {
+    if let Some(provider) = job_payload.get("provider").and_then(|v| v.as_str()) {
+        task_payload["provider"] = serde_json::json!(provider);
+    }
+    let articles: Option<Vec<&str>> = job_payload
+        .pointer("/request/scope/articles")
+        .and_then(|v| v.as_array())
+        .and_then(|articles| articles.iter().map(|a| a.as_str()).collect());
+    if let Some(articles) = articles.filter(|articles| !articles.is_empty()) {
+        task_payload["articles"] = serde_json::json!(articles);
+    }
 }

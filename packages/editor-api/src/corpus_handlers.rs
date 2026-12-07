@@ -33,7 +33,7 @@ use crate::corpus_load;
 use crate::credentials::{self, TrajectCredentials, WriteAuthorization};
 use crate::error::{ErrorCode, HandlerError};
 use crate::state::{AppState, CorpusState};
-use crate::traject_corpus::{ScenarioListEntry, TrajectCorpus, TrajectCorpusError};
+use crate::traject_corpus::{LawConsumer, ScenarioListEntry, TrajectCorpus, TrajectCorpusError};
 use crate::traject_index_diagnosis::{
     IndexFailureKind, TokenOrigin, classify_index_failure, index_failure_to_status,
 };
@@ -526,7 +526,7 @@ async fn require_traject_scope(
 
 /// The membership-checked traject corpus behind [`require_traject_scope`],
 /// for a read that needs no per-request read token.
-async fn require_traject_corpus_with_scan_token(
+pub(crate) async fn require_traject_corpus_with_scan_token(
     state: &AppState,
     session: &Session,
     account: &AccountRecord,
@@ -1223,6 +1223,63 @@ pub async fn list_traject_law_implementors(
         );
     }
     Ok(Json(result.implementors))
+}
+
+/// Response of [`list_traject_law_consumers`].
+#[derive(Debug, Serialize)]
+pub struct LawConsumersResponse {
+    pub consumers: Vec<LawConsumer>,
+    /// Whether `consumers` is the whole answer.
+    pub complete: bool,
+}
+
+/// GET /api/trajects/{traject_ref}/corpus/laws/{law_id}/consumers — the
+/// articles of other laws that bind to `{law_id}`: they read one of its
+/// outputs, article decisions or aggregates (`source`), fill one of its
+/// open terms (`implements`) or replace one of its outputs (`overrides`).
+/// Each entry is `{law_id, article, target, target_article?, kind}`; the
+/// list is ordered by reading law and article.
+///
+/// The body is `{"consumers": [...], "complete": bool}`. `complete` is false
+/// when the answer may miss consumers: some law's bindings are not known
+/// (its implements list came from a committed index without them, or its
+/// binding-carrying parts cannot be read) or its body could not be read
+/// during the build.
+///
+/// Enriching one article uses this to see who depends on its outputs. It is
+/// answered from the same per-snapshot index as
+/// [`list_traject_law_implementors`] (see
+/// [`TrajectCorpus::consumers_of`]), with the same scan token.
+///
+/// # Errors
+///
+/// 400 for a malformed ref, 404 for an unknown traject, 403 for a caller
+/// who is not a member, 409 when the traject has no writable source of its
+/// own, 503 without a database, and 500 when a lookup or the corpus build
+/// fails.
+pub async fn list_traject_law_consumers(
+    State(state): State<AppState>,
+    Extension(account): Extension<AccountRecord>,
+    session: Session,
+    Path((traject_ref, law_id)): Path<(String, String)>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<LawConsumersResponse>, HandlerError> {
+    let traject =
+        require_traject_corpus_with_scan_token(&state, &session, &account, &headers, &traject_ref)
+            .await?;
+    let result = traject.consumers_of(&law_id).await;
+    if result.skipped_count > 0 {
+        tracing::debug!(
+            law_id = %law_id,
+            skipped = result.skipped_count,
+            found = result.consumers.len(),
+            "implements index was built with unreadable law bodies (index-wide count, not specific to this law); this lookup may therefore be incomplete"
+        );
+    }
+    Ok(Json(LawConsumersResponse {
+        consumers: result.consumers,
+        complete: result.complete,
+    }))
 }
 
 /// Law ids a scenario file evaluates, extracted from its execution steps.
