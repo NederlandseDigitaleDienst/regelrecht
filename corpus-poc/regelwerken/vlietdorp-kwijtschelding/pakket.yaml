@@ -115,3 +115,11 @@ rondes:
     datum: '2026-11-27'
     aanleiding: herstel
     notitie: Artikel 3 rekent met 100%, zoals de verordening bepaalt (B-2 opgelost).
+    regels:
+      demo_verordening_kwijtschelding_vlietdorp: rondes/2/demo_verordening_kwijtschelding_vlietdorp-2027-01-01.yaml
+  - nummer: 3
+    datum: '2026-12-07'
+    aanleiding: inzicht
+    notitie: >-
+      Artikel 5 vestigt de aanvraag om kwijtschelding, die om de beschikking van artikel 4 vraagt
+      (RFC-045). Daarmee zegt de verordening zelf wat die beschikking in gang zet.

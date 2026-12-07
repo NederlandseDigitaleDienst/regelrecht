@@ -59,17 +59,22 @@ describe.skipIf(!haveEngine)('the test track on the real engine', () => {
     });
   }
 
-  it('turns Vlietdorp round 1 red on the 95% left over from Ommerkerk, and round 2 green', async () => {
+  it('turns Vlietdorp round 1 red on the 95% left over from Ommerkerk, round 2 green, and round 3 covered', async () => {
     const r1 = await drive('vlietdorp-kwijtschelding', 1);
     expect(r1.green).toBe(false);
     expect(r1.scenarios.find((s) => /net boven de bijstandsnorm/.test(s.name)).ok).toBe(false);
     const r2 = await drive('vlietdorp-kwijtschelding', 2);
     expect(failing(r2)).toEqual([]);
     expect(r2.green).toBe(true);
-    // Round 2 leaves no blind spot that is not a recorded choice.
-    expect(r2.coverage.blindSpots).toEqual([]);
+    // Round 2 still lacks the application that sets the decision of article 4 going.
+    expect(r2.coverage.blindSpots.map((b) => `${b.kind} ${b.article}`)).toEqual(['aanvraag-ontbreekt 4']);
+    // Round 3 establishes it in article 5, and leaves no blind spot that is not a recorded choice.
+    const r3 = await drive('vlietdorp-kwijtschelding', 3);
+    expect(r3.green).toBe(true);
+    expect(r3.coverage.blindSpots).toEqual([]);
     // Two rounds on different bytes give different manifests.
     expect(r1.digest).not.toBe(r2.digest);
+    expect(r2.digest).not.toBe(r3.digest);
   });
 
   it('drives the dog tax green in round 1 with a blind spot, and red in round 2', async () => {
@@ -184,10 +189,10 @@ describe.skipIf(!haveEngine)('the test track on the real engine', () => {
   });
 
   it('still verifies a round after a scenario for a later round was added to the file', async () => {
-    const { input, bundle, files, infra, rerun } = await keurmeester('vlietdorp-kwijtschelding', 2);
+    const { input, bundle, files, infra, rerun } = await keurmeester('vlietdorp-kwijtschelding', 3);
     const grown = input.features.map((f) => ({
       ...f,
-      content: `${f.content}\n  @voorbeeld @ronde:3\n  Scenario: Later toegevoegd\n    When I evaluate "kosten_van_bestaan_percentage" of "demo_verordening_kwijtschelding_vlietdorp"\n    Then output "kosten_van_bestaan_percentage" equals 100\n`,
+      content: `${f.content}\n  @voorbeeld @ronde:4\n  Scenario: Later toegevoegd\n    When I evaluate "kosten_van_bestaan_percentage" of "demo_verordening_kwijtschelding_vlietdorp"\n    Then output "kosten_van_bestaan_percentage" equals 100\n`,
     }));
     const result = await verifyBundle({ files, bundle, trust: infra.trust, features: grown, rerun });
     const grounds = result.questions.find((q) => q.id === 'grounds');
@@ -211,7 +216,7 @@ describe.skipIf(!haveEngine)('the test track on the real engine', () => {
   });
 
   it.runIf(process.env.PRINT_COVERAGE)('prints the coverage of every round', async () => {
-    for (const [slug, rounds] of [['ommerkerk-kwijtschelding', [1]], ['lage-weiden-kwijtschelding', [1]], ['rivierland-bijzondere-bijstand', [1]], ['vlietdorp-kwijtschelding', [1, 2]], ['vlietdorp-hondenbelasting', [1, 2]]]) {
+    for (const [slug, rounds] of [['ommerkerk-kwijtschelding', [1]], ['lage-weiden-kwijtschelding', [1]], ['rivierland-bijzondere-bijstand', [1]], ['vlietdorp-kwijtschelding', [1, 2, 3]], ['vlietdorp-hondenbelasting', [1, 2]]]) {
       for (const n of rounds) {
         const r = await drive(slug, n);
         console.log(`\n### ${slug} ronde ${n}: ${r.green ? 'groen' : 'rood'} ${JSON.stringify(r.coverage.totals)}`);

@@ -301,6 +301,11 @@ articles:
       2. De belastingplichtige verstrekt bij het verzoek de gegevens die het college nodig heeft om
       het verzoek te beoordelen.
     url: https://example.org/regelwerken/vlietdorp/verordening-kwijtschelding-2027#artikel5
+    machine_readable:
+      execution:
+        produces:
+          - type: AANVRAAG
+            requests: demo_verordening_kwijtschelding_vlietdorp#4
 
   - number: '6'
     text: |-
