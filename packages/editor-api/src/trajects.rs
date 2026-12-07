@@ -27,6 +27,10 @@ pub struct TrajectSummary {
     pub scope: String,
     pub status: String,
     pub role: String,
+    /// The provider an enrichment in this traject runs on when the request
+    /// names none; `None` follows the deployment default
+    /// (`TASK_ENRICH_PROVIDER`).
+    pub enrich_provider: Option<String>,
     /// URL-form reference: `{slug}-{8hex}`. Built from current `name`
     /// and `id`; the slug part is cosmetic, the trailing 8 hex chars of
     /// the uuid are the actual lookup key (see `resolve_traject_ref`).
@@ -285,6 +289,11 @@ pub struct UpdateTrajectRequest {
     /// is concerned. Relocating them is the user's job (on the branch),
     /// not this endpoint's.
     pub repo_path: Option<String>,
+    /// The traject's default enrichment provider, one of the pipeline's
+    /// `ENRICH_PROVIDERS`. Same convention as `repo_path`: `None` (field
+    /// omitted) leaves it alone, `Some("")` clears it so the traject follows
+    /// the deployment default again, and an unknown name is a 400.
+    pub enrich_provider: Option<String>,
 }
 
 /// Body of `PUT /api/trajects/:id/repo`: the GitHub repository the
@@ -476,7 +485,34 @@ pub fn derive_auth_ref(owner: &str, repo: &str) -> String {
 /// must rebuild the ref against a fresh traject). A tracing error on
 /// the duplicate branch catches the case in production before it bites
 /// a user.
+///
+/// # Errors
+///
+/// 400 for a malformed ref, 404 when no traject matches, 409 when two do,
+/// and 500 when the lookup fails.
 pub async fn resolve_traject_ref(pool: &PgPool, traject_ref: &str) -> Result<Uuid, HandlerError> {
+    resolve_traject(pool, traject_ref).await.map(|t| t.id)
+}
+
+/// A traject as its URL ref resolves: the id, plus the settings a request
+/// that starts work in the traject reads, so that request needs no second
+/// lookup.
+#[derive(Debug, sqlx::FromRow)]
+pub struct ResolvedTraject {
+    pub id: Uuid,
+    /// See [`TrajectSummary::enrich_provider`].
+    pub enrich_provider: Option<String>,
+}
+
+/// [`resolve_traject_ref`], returning the traject's settings with its id.
+///
+/// # Errors
+///
+/// The same as [`resolve_traject_ref`].
+pub async fn resolve_traject(
+    pool: &PgPool,
+    traject_ref: &str,
+) -> Result<ResolvedTraject, HandlerError> {
     // 8-hex suffix preceded by a dash. Anything else (bare UUID, raw
     // slug without suffix, garbage) is a 400 — we don't try to fall
     // back to a bare-uuid lookup because that path no longer exists in
@@ -531,27 +567,29 @@ pub async fn resolve_traject_ref(pool: &PgPool, traject_ref: &str) -> Result<Uui
     // (`trajects_short_id_idx`) — every traject-scoped request runs this
     // lookup, so the index avoids a seq scan on every save once the
     // table grows.
-    let rows: Vec<(Uuid,)> = sqlx::query_as("SELECT id FROM trajects WHERE left(id::text, 8) = $1")
-        .bind(&suffix_lower)
-        .fetch_all(pool)
-        .await
-        .map_err(|e| {
-            tracing::error!(error = %e, "resolve traject ref query failed");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Failed to resolve traject reference".to_string(),
-            )
-        })?;
-    match rows.len() {
-        1 => Ok(rows[0].0),
-        0 => Err((StatusCode::NOT_FOUND, "Traject not found".to_string()).into()),
-        _ => {
+    let mut rows: Vec<ResolvedTraject> =
+        sqlx::query_as("SELECT id, enrich_provider FROM trajects WHERE left(id::text, 8) = $1")
+            .bind(&suffix_lower)
+            .fetch_all(pool)
+            .await
+            .map_err(|e| {
+                tracing::error!(error = %e, "resolve traject ref query failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Failed to resolve traject reference".to_string(),
+                )
+            })?;
+    match (rows.pop(), rows.is_empty()) {
+        (Some(traject), true) => Ok(traject),
+        (None, _) => Err((StatusCode::NOT_FOUND, "Traject not found".to_string()).into()),
+        (Some(_), false) => {
             // Two trajects whose UUIDs share the same first 8 hex
             // chars — astronomical odds, but if it happens the URL is
             // ambiguous. Log loudly and refuse rather than guess.
             tracing::error!(
                 suffix = %suffix_lower,
-                count = rows.len(),
+                // One row was popped off above.
+                count = rows.len() + 1,
                 "traject ref short id collides; refusing to guess"
             );
             Err((
@@ -693,7 +731,8 @@ pub async fn list(
     let mut rows: Vec<TrajectSummary> = sqlx::query_as(
         "SELECT t.id, t.name, t.description, t.scope,
                 t.status::text AS status,
-                tm.role::text  AS role
+                tm.role::text  AS role,
+                t.enrich_provider
          FROM trajects t
          JOIN traject_members tm ON tm.traject_id = t.id
          WHERE tm.account_id = $1
@@ -721,7 +760,8 @@ pub async fn get(
     let mut summary: TrajectSummary = sqlx::query_as(
         "SELECT id, name, description, scope,
                 status::text AS status,
-                $2           AS role
+                $2           AS role,
+                enrich_provider
          FROM trajects WHERE id = $1",
     )
     .bind(id)
@@ -1352,6 +1392,7 @@ pub async fn create(
         scope: req.scope,
         status: "bezig".to_string(),
         role: "owner".to_string(),
+        enrich_provider: None,
         traject_ref: None,
     };
     summary.fill_ref();
@@ -1365,10 +1406,11 @@ fn bare(status: StatusCode) -> (StatusCode, String) {
     (status, String::new())
 }
 
-/// PATCH /api/trajects/:id — owner-only update of metadata fields and of
-/// the root path (`gh_path`) of the traject's own corpus source.
+/// PATCH /api/trajects/:id — owner-only update of metadata fields, the
+/// default enrichment provider, and the root path (`gh_path`) of the
+/// traject's own corpus source.
 ///
-/// Returns a message on failure so the path-validation and central-corpus
+/// Returns a message on failure so the path- and provider-validation and central-corpus
 /// rejections can explain themselves in the UI; the other
 /// failures keep an empty body (see [`bare`]).
 pub async fn update(
@@ -1409,6 +1451,13 @@ pub async fn update(
             return Err((StatusCode::BAD_REQUEST, REPO_PATH_INVALID_MSG.to_string()).into());
         }
     }
+    // Same two layers as `repo_path`: absent leaves the column alone, a
+    // blank value clears it.
+    let enrich_provider: Option<Option<String>> = req
+        .enrich_provider
+        .as_deref()
+        .map(parse_enrich_provider)
+        .transpose()?;
 
     let mut tx = pool
         .begin()
@@ -1424,7 +1473,8 @@ pub async fn update(
             name        = COALESCE($2, name),
             description = COALESCE($3, description),
             scope       = COALESCE($4, scope),
-            status      = COALESCE($5::traject_status, status)
+            status      = COALESCE($5::traject_status, status),
+            enrich_provider = CASE WHEN $6 THEN $7 ELSE enrich_provider END
          WHERE id = $1",
     )
     .bind(id)
@@ -1432,6 +1482,8 @@ pub async fn update(
     .bind(req.description.as_deref())
     .bind(req.scope.as_deref())
     .bind(req.status.as_deref())
+    .bind(enrich_provider.is_some())
+    .bind(enrich_provider.flatten())
     .execute(&mut *tx)
     .await
     .map_err(db_err_msg("update traject"))?;
@@ -1457,6 +1509,27 @@ pub async fn update(
     }
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Read a requested default enrichment provider: a blank value is `None`
+/// (follow the deployment default), a known provider is kept, and any other
+/// name is refused so a typo never becomes a traject's model.
+fn parse_enrich_provider(raw: &str) -> Result<Option<String>, HandlerError> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Ok(None);
+    }
+    if regelrecht_pipeline::enrich::ENRICH_PROVIDERS.contains(&name) {
+        return Ok(Some(name.to_string()));
+    }
+    Err((
+        StatusCode::BAD_REQUEST,
+        format!(
+            "Onbekende provider '{name}'; kies uit: {}.",
+            regelrecht_pipeline::enrich::ENRICH_PROVIDERS.join(", ")
+        ),
+    )
+        .into())
 }
 
 /// Write the new root path onto the traject's writable-own source row.
@@ -2166,6 +2239,22 @@ mod tests {
         // it reaches the INSERT.
         assert_eq!(derive_auth_ref("...", "..."), "");
         assert_eq!(derive_auth_ref(".foo.", ".bar."), "foo-bar");
+    }
+
+    #[test]
+    fn parse_enrich_provider_clears_on_blank_and_keeps_a_known_provider() {
+        assert_eq!(parse_enrich_provider("").unwrap(), None);
+        assert_eq!(parse_enrich_provider("  ").unwrap(), None);
+        assert_eq!(
+            parse_enrich_provider(" opencode ").unwrap().as_deref(),
+            Some("opencode")
+        );
+    }
+
+    #[test]
+    fn parse_enrich_provider_rejects_an_unknown_provider() {
+        let err = parse_enrich_provider("vlam").unwrap_err();
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
     }
 
     #[test]

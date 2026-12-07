@@ -54,6 +54,7 @@ describe('useTrajectsStore', () => {
     scope: '',
     status: 'bezig',
     role: 'owner',
+    enrich_provider: null,
     ref: 'testtraject-abcd1234',
   };
 

@@ -18,7 +18,43 @@ use serde::{Deserialize, Serialize};
 /// Raise it when a request gains something a worker must not ignore: a new
 /// [`Scope`], or a field that changes what a run does. A field that an older
 /// worker can safely leave out does not need a new version.
-pub const CONTRACT_VERSION: u32 = 1;
+///
+/// Version 2 added [`Recipe`]. A request carries the lowest version that can
+/// express it, so a request that asks for nothing new still reads as version
+/// 1 and an older worker keeps running it.
+pub const CONTRACT_VERSION: u32 = 2;
+
+/// The version of a request that asks for nothing beyond a scope.
+const BASE_VERSION: u32 = 1;
+
+/// The version from which a request may name a [`Recipe`].
+const RECIPE_VERSION: u32 = 2;
+
+/// What a run does with the entries in its scope: which skills the agent is
+/// sent through.
+///
+/// A recipe is a property of the request and not of the worker: the same
+/// worker translates one article and checks the next. The steps of each
+/// recipe are in [`super::capabilities::chain`]; a new recipe is a variant
+/// here and a chain there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Recipe {
+    /// Write the model from the text, then check it against the text.
+    #[default]
+    Translate,
+    /// Check the model that is there against the text and correct what the
+    /// text does not support. Writes no model where there is none.
+    Verify,
+}
+
+impl Recipe {
+    /// Whether this is the recipe a request without one stands for.
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
 
 /// What one enrichment is asked to do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,13 +65,18 @@ pub struct EnrichRequest {
     /// Which part of the law the run is about.
     #[serde(default)]
     pub scope: Scope,
+    /// What the run does with it. Left out of the payload when it is the
+    /// default, so such a request reads as it did before recipes existed.
+    #[serde(default, skip_serializing_if = "Recipe::is_default")]
+    pub recipe: Recipe,
 }
 
 impl Default for EnrichRequest {
     fn default() -> Self {
         Self {
-            version: CONTRACT_VERSION,
+            version: BASE_VERSION,
             scope: Scope::default(),
+            recipe: Recipe::default(),
         }
     }
 }
@@ -48,6 +89,16 @@ impl EnrichRequest {
             scope: Scope::Articles { articles },
             ..Self::default()
         }
+    }
+
+    /// This request with `recipe`, at the version that can express it.
+    #[must_use]
+    pub fn with_recipe(mut self, recipe: Recipe) -> Self {
+        self.recipe = recipe;
+        if !recipe.is_default() {
+            self.version = self.version.max(RECIPE_VERSION);
+        }
+        self
     }
 
     /// Whether this is the request a payload without one stands for. Such a
@@ -91,8 +142,22 @@ impl EnrichRequest {
     ///
     /// # Errors
     ///
-    /// Returns a message when the scope names no article.
+    /// Returns a message when the scope names no article, or when the recipe
+    /// does not go with the version or the scope.
     pub fn validate(&self) -> Result<(), String> {
+        if !self.recipe.is_default() && self.version < RECIPE_VERSION {
+            return Err(format!(
+                "the enrichment request names a recipe and is written as version {}; a recipe \
+                 needs version {RECIPE_VERSION}",
+                self.version
+            ));
+        }
+        // A check of what is there has no walk to ride on: the walk over the
+        // whole law keeps a cursor for the translation, and a second kind of
+        // run moving it would leave neither knowing how far it is.
+        if self.recipe == Recipe::Verify && self.scope.is_whole_law() {
+            return Err("the verify recipe needs a request for articles".to_string());
+        }
         match &self.scope {
             Scope::Articles { articles } if articles.is_empty() => {
                 Err("the enrichment request names no article".to_string())
@@ -178,6 +243,47 @@ impl Scope {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_without_a_recipe_reads_as_it_did_before_recipes() {
+        let request = EnrichRequest::for_articles(vec!["3".to_string()]);
+        let json = serde_json::to_value(&request).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({"version": 1, "scope": {"kind": "articles", "articles": ["3"]}})
+        );
+        assert_eq!(
+            request.clone().with_recipe(Recipe::Translate),
+            request,
+            "the default recipe does not raise the version"
+        );
+    }
+
+    #[test]
+    fn a_recipe_raises_the_version_so_an_older_worker_refuses_it() {
+        let request =
+            EnrichRequest::for_articles(vec!["3".to_string()]).with_recipe(Recipe::Verify);
+        let json = serde_json::to_value(&request).unwrap();
+        assert_eq!(json["version"], 2);
+        assert_eq!(json["recipe"], "verify");
+        assert_eq!(request.validate(), Ok(()));
+        assert_eq!(
+            serde_json::from_value::<EnrichRequest>(json).unwrap(),
+            request
+        );
+
+        // Written by hand as version 1, the recipe would be dropped by a
+        // worker that predates it.
+        let mut by_hand = request;
+        by_hand.version = 1;
+        assert!(by_hand.validate().is_err());
+    }
+
+    #[test]
+    fn the_verify_recipe_is_refused_for_the_whole_law() {
+        let request = EnrichRequest::default().with_recipe(Recipe::Verify);
+        assert!(request.validate().is_err());
+    }
     use serde_json::json;
 
     #[test]
@@ -208,13 +314,13 @@ mod tests {
     fn a_newer_version_is_refused_before_its_shape_is_read() {
         let payload = json!({
             "law_id": "wet_x",
-            "request": { "version": 2, "scope": { "kind": "chapter", "chapter": "2" } },
+            "request": { "version": 3, "scope": { "kind": "chapter", "chapter": "2" } },
         });
 
         let refused = EnrichRequest::check_version(&payload).unwrap_err();
 
-        assert!(refused.contains("version 2"), "{refused}");
-        assert!(refused.contains("up to version 1"), "{refused}");
+        assert!(refused.contains("version 3"), "{refused}");
+        assert!(refused.contains("up to version 2"), "{refused}");
     }
 
     fn refusal(wire: serde_json::Value) -> String {

@@ -19,3 +19,15 @@ export const ENRICH_PROVIDER_OPTIONS: readonly EnrichProviderOption[] = [
 export function providerLabel(id: string): string {
   return ENRICH_PROVIDER_OPTIONS.find((o) => o.id === id)?.label ?? id;
 }
+
+/** How a provider is named where a new run is chosen: the label with the
+ *  model it runs now, `VLAM (DeepSeek)`. */
+export function providerChoiceLabel(option: EnrichProviderOption): string {
+  return option.model ? `${option.label} (${option.model})` : option.label;
+}
+
+/** The option for a provider id; null for none or for an id the menu does
+ *  not offer (anymore). */
+export function providerOption(id: string | null | undefined): EnrichProviderOption | null {
+  return ENRICH_PROVIDER_OPTIONS.find((o) => o.id === id) ?? null;
+}

@@ -3436,6 +3436,7 @@ watch(activeTrajectRef, () => {
       :request="requestEnrich"
       :article-model="isLawPage ? undefined : selectedArticle?.machine_readable"
       :load-readers="loadReaders"
+      :traject-provider="activeTraject?.enrich_provider"
     />
     <TrajectStructureSheet
       :traject-ref="activeTrajectRef"

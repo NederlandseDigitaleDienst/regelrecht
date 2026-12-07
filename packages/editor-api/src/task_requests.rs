@@ -14,7 +14,9 @@ use tower_sessions::Session;
 use uuid::Uuid;
 
 use regelrecht_pipeline::enrich_v2::kept::{KEPT_FILE, KeptProposals};
-use regelrecht_pipeline::enrich_v2::request::{EnrichRequest as PipelineRequest, entries_of};
+use regelrecht_pipeline::enrich_v2::request::{
+    EnrichRequest as PipelineRequest, Recipe, entries_of,
+};
 use regelrecht_pipeline::enrich_v2::stelsel::{Consumer, STELSEL_FILE, StelselContext};
 use regelrecht_pipeline::job_queue::{self, CreateJobRequest};
 use regelrecht_pipeline::kept_proposals;
@@ -29,7 +31,7 @@ use crate::corpus_handlers::{
 use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
 use crate::traject_corpus::{ConsumersResult, TrajectCorpus};
-use crate::trajects::resolve_traject_ref;
+use crate::trajects::resolve_traject;
 
 /// Bovengrens op de gesnapshotte wet-YAML. Ruim boven elke echte wet, klein
 /// genoeg dat job_blobs geen blob-opslag wordt (zelfde motivatie als de
@@ -59,6 +61,10 @@ pub struct EnrichRequest {
     /// The articles to enrich, by number.
     #[serde(default)]
     pub articles: Option<Vec<String>>,
+    /// What the run does with them; without it the model is written and
+    /// checked. An unknown name is refused when the body is read.
+    #[serde(default)]
+    pub recipe: Option<Recipe>,
 }
 
 /// The most articles one request may name. A request is one agent session,
@@ -112,6 +118,43 @@ fn scoped_request(articles: Vec<String>, yaml: &str) -> Result<PipelineRequest, 
             "Artikel {missing} staat niet in dit regelwerk."
         )));
     }
+    Ok(request)
+}
+
+/// `request` with the recipe a user named.
+///
+/// The request type refuses what does not go together; this adds what only the
+/// editor knows: whether the articles have a model to check. A check of an
+/// article without one would run, find nothing and deliver nothing, and the
+/// user would wait for that.
+fn with_recipe(
+    request: PipelineRequest,
+    recipe: Recipe,
+    yaml: &str,
+) -> Result<PipelineRequest, HandlerError> {
+    let bad_request = |message: String| HandlerError::from((StatusCode::BAD_REQUEST, message));
+    let request = request.with_recipe(recipe);
+    if recipe == Recipe::Verify {
+        if request.scope.is_whole_law() {
+            return Err(bad_request(
+                "Controleren kan alleen voor artikelen, niet voor het hele regelwerk.".to_string(),
+            ));
+        }
+        let modelled = modelled_entry_numbers(yaml);
+        if let Some(bare) = request
+            .scope
+            .articles()
+            .iter()
+            .find(|article| entries_of(&modelled, article).is_empty())
+        {
+            return Err(bad_request(format!(
+                "Artikel {bare} heeft nog geen model om te controleren."
+            )));
+        }
+    }
+    request
+        .validate()
+        .map_err(|_| bad_request("De aanvraag is niet geldig.".to_string()))?;
     Ok(request)
 }
 
@@ -189,9 +232,58 @@ fn entry_numbers(yaml: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The number of every entry under `articles` that has a model.
+fn modelled_entry_numbers(yaml: &str) -> Vec<String> {
+    let Ok(doc) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(yaml) else {
+        return Vec::new();
+    };
+    doc.get("articles")
+        .and_then(serde_yaml_ng::Value::as_sequence)
+        .into_iter()
+        .flatten()
+        // `machine_readable: ~` is a key without a model.
+        .filter(|article| {
+            article
+                .get("machine_readable")
+                .is_some_and(|model| !model.is_null())
+        })
+        .filter_map(|article| match article.get("number")? {
+            serde_yaml_ng::Value::String(number) => Some(number.clone()),
+            serde_yaml_ng::Value::Number(number) => Some(number.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The provider a request in a traject runs on when it names none: the
+/// traject's own default, or the deployment's when the traject has none.
+///
+/// A traject default the pipeline no longer knows (a provider that was
+/// removed after the owner chose it) falls back to the deployment's with a
+/// warning: refusing would block every enrichment in the traject on a
+/// setting the requester may not be allowed to change.
+pub(crate) fn default_provider<'a>(
+    traject_default: Option<&'a str>,
+    deployment_default: &'a str,
+) -> &'a str {
+    match traject_default {
+        None => deployment_default,
+        Some(p) if regelrecht_pipeline::enrich::ENRICH_PROVIDERS.contains(&p) => p,
+        Some(p) => {
+            tracing::warn!(
+                provider = p,
+                fallback = deployment_default,
+                "traject default enrich provider is unknown; using the deployment default"
+            );
+            deployment_default
+        }
+    }
+}
+
 /// The provider for this request: the one asked for if the pipeline knows
-/// it, the deployment default if none was asked for. An unknown name is a
-/// 400 rather than a silent fallback, so a typo never runs on another model.
+/// it, the default (see [`default_provider`]) if none was asked for. An
+/// unknown name is a 400 rather than a silent fallback, so a typo never
+/// runs on another model.
 fn resolve_provider(requested: Option<&str>, default: &str) -> Result<String, HandlerError> {
     match requested.map(str::trim).filter(|p| !p.is_empty()) {
         None => Ok(default.to_string()),
@@ -233,11 +325,15 @@ pub async fn request_enrich(
     // Zelfde guard + resolutie als de document-upload: membership-check en
     // traject-id voor de payload/taak.
     let traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
-    let traject_id = resolve_traject_ref(pool, &traject_ref).await?;
+    let resolved = resolve_traject(pool, &traject_ref).await?;
+    let traject_id = resolved.id;
     let request = body.map(|Json(r)| r).unwrap_or_default();
     let provider = resolve_provider(
         request.provider.as_deref(),
-        &state.config.task_enrich_provider,
+        default_provider(
+            resolved.enrich_provider.as_deref(),
+            &state.config.task_enrich_provider,
+        ),
     )?;
 
     // Snapshot de wet zoals de gebruiker hem nu ziet (traject-scope),
@@ -257,6 +353,7 @@ pub async fn request_enrich(
         None => PipelineRequest::default(),
         Some(articles) => scoped_request(articles, &yaml)?,
     };
+    let enrich_request = with_recipe(enrich_request, request.recipe.unwrap_or_default(), &yaml)?;
 
     // After everything that can refuse the request for what it says: the
     // first lookup in a traject builds its index, and nobody should wait for
@@ -430,14 +527,22 @@ pub async fn request_traject_harvest(
     // Zelfde guard + resolutie als de enrich-aanvraag: membership-check en
     // traject-id voor de payload/taak.
     let _traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
-    let traject_id = resolve_traject_ref(pool, &traject_ref).await?;
+    let resolved = resolve_traject(pool, &traject_ref).await?;
 
     let payload = regelrecht_pipeline::traject_harvest::TrajectHarvestPayload {
         bwb_id: bwb_id.clone(),
-        traject_id,
+        traject_id: resolved.id,
         traject_ref: traject_ref.clone(),
         law_name,
-        provider: Some(state.config.task_enrich_provider.clone()),
+        // The chained enrichment runs on the traject's model, as a request
+        // that names none would.
+        provider: Some(
+            default_provider(
+                resolved.enrich_provider.as_deref(),
+                &state.config.task_enrich_provider,
+            )
+            .to_string(),
+        ),
         requested_by: Some(account.id),
         deliver: Some("task".into()),
     };
@@ -588,6 +693,27 @@ mod tests {
     }
 
     #[test]
+    fn a_check_is_asked_for_articles_that_have_a_model() {
+        let law = "articles:\n  - number: '1'\n  - number: '2.1'\n    machine_readable: {}\n";
+        let for_two = || PipelineRequest::for_articles(vec!["2".to_string()]);
+
+        let request = with_recipe(for_two(), Recipe::Verify, law).unwrap();
+        assert_eq!(request, for_two().with_recipe(Recipe::Verify));
+
+        let bare = PipelineRequest::for_articles(vec!["1".to_string()]);
+        assert!(refusal(with_recipe(bare, Recipe::Verify, law)).contains("nog geen model"));
+        let null = law.replace("machine_readable: {}", "machine_readable: ~");
+        assert!(refusal(with_recipe(for_two(), Recipe::Verify, &null)).contains("nog geen model"));
+        let whole = PipelineRequest::default();
+        assert!(refusal(with_recipe(whole, Recipe::Verify, law)).contains("alleen voor artikelen"));
+        // Without a recipe nothing about the request changes.
+        assert_eq!(
+            with_recipe(PipelineRequest::default(), Recipe::Translate, law).unwrap(),
+            PipelineRequest::default()
+        );
+    }
+
+    #[test]
     fn a_request_for_an_article_names_the_article_and_not_its_entries() {
         let request = scoped_request(vec!["2".to_string()], TWO_ARTICLES).unwrap();
 
@@ -725,6 +851,24 @@ mod tests {
             resolve_provider(Some("claude"), "opencode").unwrap(),
             "claude"
         );
+    }
+
+    #[test]
+    fn default_provider_prefers_the_traject_default_over_the_deployment() {
+        assert_eq!(default_provider(Some("opencode"), "claude"), "opencode");
+        assert_eq!(default_provider(None, "claude"), "claude");
+    }
+
+    #[test]
+    fn default_provider_ignores_a_traject_default_the_pipeline_no_longer_knows() {
+        assert_eq!(default_provider(Some("retired"), "claude"), "claude");
+    }
+
+    #[test]
+    fn a_requested_provider_wins_over_the_traject_default() {
+        let default = default_provider(Some("opencode"), "claude");
+        assert_eq!(resolve_provider(Some("claude"), default).unwrap(), "claude");
+        assert_eq!(resolve_provider(None, default).unwrap(), "opencode");
     }
 
     #[test]

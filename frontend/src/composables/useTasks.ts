@@ -200,13 +200,15 @@ async function requestEnrich(
   provider?: string,
   // The articles to enrich; without them the whole regelwerk.
   articles?: string[],
+  // What the run does with them; without it the model is written and checked.
+  recipe?: string,
 ): Promise<{ alreadyRunning: boolean; tooMany: boolean }> {
-  // Without a provider or articles there is no body: the deployment's default
-  // runs, on the whole regelwerk.
-  const init = provider || articles
+  // Without a provider, articles or recipe there is no body: the deployment's
+  // default runs, on the whole regelwerk.
+  const init = provider || articles || recipe
     ? {
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, articles }),
+        body: JSON.stringify({ provider, articles, recipe }),
       }
     : {};
   const res = await apiFetch(
