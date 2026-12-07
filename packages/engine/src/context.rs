@@ -654,6 +654,14 @@ mod tests {
     // -------------------------------------------------------------------------
 
     #[test]
+    fn a_reference_date_outside_the_years_of_a_date_keeps_its_iso_as_text() {
+        let inside = NaiveDate::from_ymd_opt(2025, 3, 1).unwrap();
+        assert_eq!(iso_value(inside), Value::Date("2025-03-01".parse().unwrap()));
+        let outside = NaiveDate::from_ymd_opt(10_000, 1, 1).unwrap();
+        assert!(matches!(iso_value(outside), Value::String(_)));
+    }
+
+    #[test]
     fn test_resolve_parameter() {
         let ctx = make_context();
 

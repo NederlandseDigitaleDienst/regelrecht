@@ -530,7 +530,8 @@ fn execute_operation_internal<R: ValueResolver>(
 /// Check if two Values are equal, with Python-style numeric coercion.
 ///
 /// This matches Python's behavior where `42 == 42.0` is `True`.
-/// For non-numeric types, uses standard equality.
+/// Other values compare as [`same_structure`] has it: structurally, except
+/// that a date equals the same day as text, also inside lists and records.
 ///
 /// Numbers compare exactly: `Decimal` carries full precision and `Int`/`Decimal`
 /// are compared as decimals (e.g. `42 == 42.0`), with no float rounding or
@@ -561,7 +562,7 @@ pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
 /// day written as text at any depth: a row built with a date operation
 /// against the same row read from a data source. Numbers keep the structural
 /// rule, so an integer and a decimal of the same value differ here.
-fn same_structure(a: &Value, b: &Value) -> bool {
+pub(crate) fn same_structure(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Date(date), Value::String(text)) | (Value::String(text), Value::Date(date)) => {
             date.as_str() == text
@@ -590,7 +591,9 @@ fn same_structure(a: &Value, b: &Value) -> bool {
 /// - Two lists or two records compare structurally without numeric coercion
 ///   inside: an integer against a decimal of the same value is an error
 ///   ([`compound_equal`]).
-/// - Other non-numeric types use structural equality
+/// - Otherwise both operands must be of one kind ([`signatures`]); two
+///   values of different kinds are an `UnsupportedOperation` error, not
+///   `false`.
 /// - When `negate` is true, the result is inverted (NOT_EQUALS).
 fn execute_equality<R: ValueResolver>(
     subject: &ActionValue,
@@ -623,8 +626,9 @@ fn execute_equality<R: ValueResolver>(
 /// Whether two known values are equal in the sense of `EQUALS`: a number,
 /// string, date or boolean by value, a list or record deeply
 /// ([`compound_equal`]). FOREACH combine DISTINCT asks the same question, so
-/// it never keeps apart two values `EQUALS` calls equal. The caller has
-/// already dealt with an Unknown or Untranslatable anywhere inside.
+/// it never keeps apart two values `EQUALS` calls equal, and it refuses two
+/// values of different kinds as `EQUALS` does. The caller has already dealt
+/// with an Unknown or Untranslatable anywhere inside.
 fn equal_by_value(a: &Value, b: &Value, op_name: &str) -> Result<bool> {
     // An absence equals an absence and nothing else (RFC-036).
     if a.is_null() || b.is_null() {
@@ -646,8 +650,9 @@ fn equal_by_value(a: &Value, b: &Value, op_name: &str) -> Result<bool> {
 /// the form `YYYY-MM-DD`, and the `{iso}` object of a reference date.
 ///
 /// A date is at hand when an operand is a date value or a reference date.
-/// For an ordering (`ordering`) two strings in the form of a date are two
-/// dates as well; for `EQUALS` two strings stay strings, and two objects
+/// For an ordering (`ordering`) two strings are two dates as well once one
+/// of them is a day, so a day that does not exist beside it is reported as
+/// such; for `EQUALS` two strings stay strings, and two objects
 /// stay objects, so objects that merely share an `iso` field do not become
 /// equal (RFC-021).
 ///
@@ -661,11 +666,10 @@ fn comparison_kinds(a: &Value, b: &Value, op_name: &str, ordering: bool) -> Resu
             || (matches!(value, Value::Object(_)) && reads_as_day(value))
     };
     let both_objects = matches!((a, b), (Value::Object(_), Value::Object(_)));
-    let both_date_strings = matches!((a, b), (Value::String(_), Value::String(_)))
-        && reads_as_day(a)
-        && reads_as_day(b);
+    let strings_with_a_day = matches!((a, b), (Value::String(_), Value::String(_)))
+        && (reads_as_day(a) || reads_as_day(b));
     let dated = ((is_day(a) || is_day(b)) && (ordering || !both_objects))
-        || (ordering && both_date_strings);
+        || (ordering && strings_with_a_day);
     if !dated {
         return Ok(kinds_of([a, b]));
     }
@@ -674,8 +678,8 @@ fn comparison_kinds(a: &Value, b: &Value, op_name: &str, ordering: bool) -> Resu
         .filter_map(|operand| match operand {
             operand if reads_as_day(operand) => Some(Ok(Kind::Date)),
             Value::String(text) => Some(Err(EngineError::InvalidDate(format!(
-                "{op_name} compares '{text}' with a date, and it is not a date in the form \
-                 YYYY-MM-DD"
+                "{op_name} compares '{text}' with a date, and it is no day that exists \
+                 written as YYYY-MM-DD"
             )))),
             other => Kind::of(other).map(Ok),
         })
@@ -704,7 +708,8 @@ fn compound_equal(a: &Value, b: &Value, op_name: &str) -> Result<bool> {
 /// Operands are type-safe and dispatch on their resolved type:
 /// - both numeric (Int/Decimal) → exact decimal comparison
 /// - both ISO dates (YYYY-MM-DD strings, or `{iso, ...}` objects) → date comparison
-/// - mixed or unsupported types → `TypeMismatch` error
+/// - any other pair → `UnsupportedOperation`, and a string that is no day
+///   beside a date → `InvalidDate`
 ///
 /// This lets `$peildatum > $grensdatum` work the same way `$bedrag > 1000` does,
 /// without introducing date-specific operators (RFC-021, route A).
@@ -882,8 +887,12 @@ fn within_size_limit(op_name: &str, result: Number) -> Result<Number> {
         )));
     }
     // The API, the WASM build and traces write a number through a double;
-    // a number beyond that range would leave the engine as an absence.
-    if result.to_f64().is_none() {
+    // a number beyond that range would leave the engine as an absence, and
+    // one too close to zero for a double as a zero it is not.
+    let written = result.to_f64();
+    let lost_to_zero = written
+        .is_some_and(|f| f.classify() == std::num::FpCategory::Zero && !result.is_zero());
+    if written.is_none() || lost_to_zero {
         return Err(EngineError::ArithmeticOverflow(format!(
             "{op_name} gave a number beyond the range a result can be written in"
         )));
@@ -1336,7 +1345,7 @@ fn execute_if<R: ValueResolver>(
             return Err(absent_operand("IF"));
         }
 
-        if verdict(signatures::condition(), "IF", &condition_result)? {
+        if verdict(signatures::condition(), "IF when", &condition_result)? {
             if tracing {
                 resolver.trace_push("THEN", PathNodeType::Operation);
             }
@@ -1939,9 +1948,9 @@ fn combine_only(mut results: Vec<Value>) -> Result<Value> {
 /// its first occurrence.
 ///
 /// Two results are the same when `EQUALS` says so ([`equal_by_value`]), so
-/// `42` and `42.0` are one number and two rows are the same row only when
-/// every field is. Null is a value a law can test for (RFC-036) and stays
-/// once: dropping it would let a later ONLY pick the one other value and
+/// `42` and `42.0` are one number, two rows are the same row only when every
+/// field is, and two results of different kinds are an error. Null is a
+/// value a law can test for (RFC-036) and stays once: dropping it would let a later ONLY pick the one other value and
 /// hide that a member has none. An unknown anywhere in a result makes the
 /// whole result unknown, because whether it equals another cannot be said.
 /// An empty collection gives an empty array.
@@ -1958,8 +1967,8 @@ fn combine_only(mut results: Vec<Value>) -> Result<Value> {
 /// Two limits come with the equality of `EQUALS`. Rows that hold `12` and
 /// `12.0` in one field are an error even when another field tells them
 /// apart, because [`compound_equal`] checks the whole row. And the date
-/// fallback takes any object with a string `iso` as a date, so two such
-/// objects that differ elsewhere can both equal one date string; the count
+/// fallback takes any object whose `iso` is a date, or a string, as a date,
+/// so two such objects that differ elsewhere can both equal one date; the count
 /// of unique results can then depend on the order. Reference dates the
 /// engine builds are canonical, so this only reaches hand-written objects.
 fn combine_distinct(results: Vec<Value>) -> Result<Value> {
@@ -2389,8 +2398,8 @@ fn execute_date_part<R: ValueResolver>(
 /// in: month       # one of: year | month
 /// ```
 ///
-/// Returns a date string in canonical `%Y-%m-%d` form: 1 January of the year, or
-/// the first day of the month. `day` is the identity and `week` would need a
+/// Returns a date (a `Value::Date`, written as `YYYY-MM-DD`): 1 January of the
+/// year, or the first day of the month. `day` is the identity and `week` would need a
 /// convention (ISO Monday) that no legal text imposes, so neither is offered.
 ///
 /// **Order matters for "the first day of the month following".** Truncate first,
@@ -2452,7 +2461,8 @@ fn execute_start_of<R: ValueResolver>(
 
 /// Parse a date from a Value.
 ///
-/// Expects the value to be a string in ISO 8601 format (YYYY-MM-DD).
+/// Takes a date, a string in the form `YYYY-MM-DD`, or the reference date,
+/// whose `iso` field holds its day.
 fn parse_date(value: &Value) -> Result<NaiveDate> {
     match value {
         Value::Date(date) => naive_date(date),
@@ -3178,11 +3188,24 @@ mod tests {
         }
 
         #[test]
+        fn a_non_zero_number_too_small_for_a_double_is_an_overflow() {
+            // 1e-400 has a double, 0, but writing it so would turn it into a
+            // zero it is not.
+            let tiny: Number = "1e-400".parse().unwrap();
+            assert!(matches!(
+                within_size_limit("TEST", tiny),
+                Err(EngineError::ArithmeticOverflow(_))
+            ));
+            assert!(within_size_limit("TEST", Number::zero()).is_ok());
+        }
+
+        #[test]
         fn the_size_limit_admits_a_number_of_exactly_that_many_bits() {
-            // 1 / 2^n has a denominator of n + 1 bits.
+            // 1 + 1 / 2^n has a numerator and a denominator of n + 1 bits,
+            // and a double close to 1.
             let power_of_a_half = |n: u64| {
                 let half = dec("0.5");
-                (0..n).fold(Number::one(), |value, _| &value * &half)
+                &Number::one() + &(0..n).fold(Number::one(), |value, _| &value * &half)
             };
             let at_the_limit = power_of_a_half(MAX_NUMBER_BITS - 1);
             assert_eq!(at_the_limit.bits(), MAX_NUMBER_BITS);
@@ -6248,6 +6271,41 @@ body:
             };
             let err = execute_operation(&huge, &resolver, 0).unwrap_err();
             assert!(matches!(err, EngineError::ArithmeticOverflow(_)), "{err}");
+        }
+
+        #[test]
+        fn a_date_before_the_year_1_is_no_date() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::DateAdd {
+                date: lit(day("0001-01-01")),
+                years: None,
+                months: None,
+                weeks: None,
+                days: Some(lit(-1i64)),
+            };
+            assert!(matches!(
+                execute_operation(&op, &resolver, 0),
+                Err(EngineError::InvalidOperation(_))
+            ));
+        }
+
+        #[test]
+        fn date_builds_no_day_in_the_year_0_or_10000() {
+            let resolver = TestResolver::new();
+            for year in [0i64, 10000] {
+                let op = ActionOperation::Date {
+                    year: lit(year),
+                    month: lit(1i64),
+                    day: lit(1i64),
+                };
+                assert!(
+                    matches!(
+                        execute_operation(&op, &resolver, 0),
+                        Err(EngineError::InvalidOperation(_))
+                    ),
+                    "year {year}"
+                );
+            }
         }
 
         #[test]

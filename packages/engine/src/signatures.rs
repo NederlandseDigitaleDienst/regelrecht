@@ -93,10 +93,16 @@ pub enum Operands {
     Positional(Positional),
     /// A subject of some kind and an array of that kind: `IN`.
     MemberOf,
+    /// One subject, of any kind or absent: `IS_NULL` and `NOT_NULL`, read as
+    /// `EQUALS` against `null`, the row this table leaves out.
+    Subject,
     /// `boolean` conditions and outcomes of one kind: `IF`.
     Cases,
     /// Values of any kind: the items of `LIST`, the fields of `RECORD`.
     Values,
+    /// Elements of one kind, whatever it is: the results `combine: DISTINCT`
+    /// and `combine: ONLY` take (`T` in RFC-055's combine table).
+    Elements,
     /// An array to iterate over: `FOREACH`.
     Collection,
     /// A date and whole numbers: `DATE_ADD`.
@@ -159,6 +165,7 @@ const CHOICE: &[Signature] = &[Signature {
     gives: Gives::Operand,
 }];
 const MEMBERSHIP: &[Signature] = &[row(Operands::MemberOf, Kind::Boolean)];
+const PRESENCE: &[Signature] = &[row(Operands::Subject, Kind::Boolean)];
 const LIST: &[Signature] = &[row(Operands::Values, Kind::Array)];
 const RECORD: &[Signature] = &[row(Operands::Values, Kind::Object)];
 const ITERATION: &[Signature] = &[row(Operands::Collection, Kind::Array)];
@@ -180,7 +187,9 @@ const START_OF: &[Signature] = &[row(Operands::DateAndPart, Kind::Date)];
 /// kinds against the table.
 ///
 /// The operations schema versions up to v0.4.0 wrote (`NOT_EQUALS`, `IS_NULL`,
-/// `NOT_NULL`, `NOT_IN`) have the signatures of the form they are read as.
+/// `NOT_NULL`, `NOT_IN`) have the signatures of the form they are read as;
+/// for `IS_NULL` and `NOT_NULL` that is the absence row, so they get a row of
+/// their own ([`Operands::Subject`]).
 pub fn signatures(operation: Operation) -> &'static [Signature] {
     match operation {
         Operation::Add => ADD,
@@ -190,9 +199,8 @@ pub fn signatures(operation: Operation) -> &'static [Signature] {
         | Operation::Min
         | Operation::Max => NUMBERS,
         Operation::Round | Operation::Ceil | Operation::Floor => ROUNDING,
-        Operation::Equals | Operation::NotEquals | Operation::IsNull | Operation::NotNull => {
-            EQUALITY
-        }
+        Operation::Equals | Operation::NotEquals => EQUALITY,
+        Operation::IsNull | Operation::NotNull => PRESENCE,
         Operation::GreaterThan
         | Operation::LessThan
         | Operation::GreaterThanOrEqual
@@ -226,10 +234,10 @@ pub fn combine_signatures(combine: CombineOp) -> &'static [Signature] {
     const SUM: &[Signature] = &[positional(Positional::Any(Kind::Number), Kind::Number)];
     const VERDICTS: &[Signature] = &[positional(Positional::Any(Kind::Boolean), Kind::Boolean)];
     const ONLY: &[Signature] = &[Signature {
-        operands: Operands::Values,
+        operands: Operands::Elements,
         gives: Gives::Operand,
     }];
-    const DISTINCT: &[Signature] = &[row(Operands::Values, Kind::Array)];
+    const DISTINCT: &[Signature] = &[row(Operands::Elements, Kind::Array)];
     match combine {
         CombineOp::Add | CombineOp::Min | CombineOp::Max => SUM,
         CombineOp::And | CombineOp::Or => VERDICTS,
@@ -445,11 +453,12 @@ mod tests {
 
     #[test]
     fn an_operation_without_positional_rows_matches_no_list_of_kinds() {
-        // IF, IN, LIST and FOREACH name their operands another way and check
-        // them themselves.
+        // IF, IN, IS_NULL, LIST and FOREACH name their operands another way
+        // and check them themselves.
         for operation in [
             Operation::If,
             Operation::In,
+            Operation::IsNull,
             Operation::List,
             Operation::ForEach,
         ] {

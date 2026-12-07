@@ -89,14 +89,25 @@ export const decimaalTekst = (v: Decimaal): string => ('__decimal' in v ? v.__de
  * A stored number as a JavaScript number; a fraction as a double close to it.
  * The division is done on whole numbers of any size, because a numerator and
  * a denominator can each be beyond the range of a double while their quotient
- * is not.
+ * is not, and the quotient keeps 64 significant bits whatever its size.
  */
 export function decimaalGetal(v: Decimaal): number {
   if ('__decimal' in v) return Number(v.__decimal);
-  const [teller, noemer] = v.__fraction.split('/');
-  // A power of two, so scaling back is exact.
-  const BITS = 200n;
-  return Number((BigInt(teller) << BITS) / BigInt(noemer)) / 2 ** Number(BITS);
+  const [tellerTekst, noemerTekst] = v.__fraction.split('/');
+  const teller = BigInt(tellerTekst);
+  const noemer = BigInt(noemerTekst);
+  if (teller === 0n) return 0;
+  const grootte = teller < 0n ? -teller : teller;
+  const bits = (x: bigint): number => x.toString(2).length;
+  // Scale by a power of two so the whole-number quotient has 64 bits.
+  const schaal = 64 - (bits(grootte) - bits(noemer));
+  const quotient =
+    schaal >= 0 ? (grootte << BigInt(schaal)) / noemer : grootte / (noemer << BigInt(-schaal));
+  // Scale back in two halves, so neither factor leaves the range of a double
+  // while the product is still inside it.
+  const helft = Math.trunc(schaal / 2);
+  const waarde = (Number(quotient) / 2 ** helft) / 2 ** (schaal - helft);
+  return teller < 0n ? -waarde : waarde;
 }
 
 /** A decision held as a value (`{basis, fields, findings, outputs}`). */

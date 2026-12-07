@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api.js';
 import { melding } from './melding.js';
-import { hervatten, hoofdvelden, lopendeAanvragen, samenvatting, state, stap, verversen } from './state.js';
+import { alsJson, hervatten, hoofdvelden, lopendeAanvragen, samenvatting, state, stap, verversen } from './state.js';
 
 // The cell is not loaded here: the API hands back a fixed case and an empty
 // chronicle, and the saved game is an opaque value.
@@ -190,5 +190,12 @@ describe('lopendeAanvragen', () => {
 
   it('counts every application in a case without a login field', () => {
     expect(lopendeAanvragen(undefined, undefined).map((a) => a.id)).toEqual(['a2', 'a3']);
+  });
+});
+
+describe('alsJson', () => {
+  it('writes a decimal as its number and keeps a fraction as stored, so the text stays JSON', () => {
+    const tekst = alsJson({ bedrag: { __decimal: '12.5' }, aandeel: { __fraction: '1/3' } });
+    expect(JSON.parse(tekst)).toEqual({ bedrag: 12.5, aandeel: { __fraction: '1/3' } });
   });
 });
