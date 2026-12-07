@@ -170,7 +170,9 @@ export function outputNameFor(scenario: Pick<FormScenario, 'execution' | 'assert
 function parameterInputs(parameters: readonly FormParameter[]): Record<string, unknown> {
   const inputs: Record<string, unknown> = {};
   for (const p of lastByName(parameters, (q) => q.name)) {
-    if (p.value === undefined || p.value === '') continue;
+    // A blank control never reaches the setup (`syncEditedValues` drops it),
+    // so an empty text here is one the file states in quotes.
+    if (p.value === undefined) continue;
     inputs[p.name] = p.value;
   }
   return inputs;

@@ -249,3 +249,38 @@ Feature: Tekst
     expect(params.find((p) => p.name === 'bedrijven')!.value).toEqual([{ kvk: 85234567, sbi_code: '56102' }]);
   });
 });
+
+describe('the empty text', () => {
+  const EMPTY_TEXT = `
+Feature: Leeg
+
+  Scenario: Geen code
+    Given the calculation date is "2025-01-01"
+    Given the following parameters:
+      | code | "" |
+    Given parameter "bedrijven" is the collection:
+      | kvk      | sbi_code |
+      | 85234567 | ""       |
+    When I evaluate "x" of "wet_a"
+`;
+
+  it('stays the empty text, not a blank, in a run and in a save', () => {
+    const state = feature(EMPTY_TEXT);
+    const values = initialValues(state);
+    expect(values[0]!.parameterValues.code).toBe('""');
+
+    expect(defined(engineInputs(state, 0, values[0]!, 'wet_a')).parameters).toEqual({
+      code: '',
+      bedrijven: [{ kvk: 85234567, sbi_code: '' }],
+    });
+
+    const edited = { ...values[0]!, calculationDate: '2026-01-01' };
+    const saved = formStateToGherkin(applyValues(state, [edited]));
+    expect(saved).toContain('| code | "" |');
+    expect(saved).toContain('| 85234567 | "" |');
+    expect(defined(engineInputs(feature(saved), 0, initialValues(feature(saved))[0]!, 'wet_a')).parameters).toEqual({
+      code: '',
+      bedrijven: [{ kvk: 85234567, sbi_code: '' }],
+    });
+  });
+});
