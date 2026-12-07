@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './e2e',
   // Only the browser specs. The default pattern also picks up `*.test.js`,
-  // which in `e2e/` are the vitest unit tests of the shared helpers.
+  // the name of a vitest test; those belong in `src/`, next to the code.
   testMatch: '**/*.spec.js',
   timeout: 30_000,
   retries: process.env.CI ? 1 : 0,
@@ -18,7 +18,10 @@ export default defineConfig({
     headless: true,
   },
   webServer: {
-    command: 'npx vite --port 7100 --host 0.0.0.0',
+    // --bypass-lock: since Vite 8.4 a second dev server for the same project
+    // refuses to start. Locally `just dev` often runs one on another port,
+    // and this server on 7100 is a separate one on purpose.
+    command: 'npx vite --port 7100 --host 0.0.0.0 --bypass-lock',
     port: 7100,
     reuseExistingServer: !process.env.CI,
   },

@@ -273,6 +273,12 @@ describe('corpus reader', () => {
       expect(await corpus.implementors('wet_a')).toEqual(['regeling_b']);
       expect(transport.calls).toHaveLength(3);
     });
+
+    it('has no implementors outside a traject, without a request', async () => {
+      const { corpus, transport } = setup({ '': { laws: {} } });
+      expect(await corpus.implementors('wet_a')).toEqual([]);
+      expect(transport.calls).toEqual([]);
+    });
   });
 
   describe('law lists', () => {

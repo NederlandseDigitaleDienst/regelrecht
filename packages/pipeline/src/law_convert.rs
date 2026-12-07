@@ -473,6 +473,7 @@ pub async fn chain_enrich_and_complete(
         source_etag: None,
         new_law: Some(true),
         chunk_articles: None,
+        request: Default::default(),
         skip_mvt: None,
         // Queue payload: the session belongs to the run, not to the row.
         session: None,

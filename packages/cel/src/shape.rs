@@ -379,6 +379,40 @@ pub(crate) fn required_fact<'s>(
     Ok((article, required))
 }
 
+/// Whether `authority` decides under the article that requires `fact`
+/// (`<regulation>#<article>#<fact>`) in the law in force on `day`: the
+/// article names it as competent authority, or, naming none, its regelwerk
+/// does. Such an article is the authority's ground to need the fact.
+///
+/// # Errors
+///
+/// Refused as [`fact_fields`] is when the article has no version in force on
+/// `day` or does not require that fact.
+pub fn required_by_article_of(
+    service: &LawExecutionService,
+    fact: &str,
+    day: NaiveDate,
+    authority: &Authority,
+) -> Result<bool> {
+    let (article, _) = required_fact(service, fact, day)?;
+    let (basis, _) = split_fact(fact)?;
+    let law_id = basis.split_once('#').map_or(basis, |(law, _)| law);
+    let competent = article
+        .machine_readable
+        .as_ref()
+        .and_then(|mr| mr.competent_authority.as_ref())
+        .or_else(|| {
+            service
+                .resolver()
+                .get_law_for_date(law_id, Some(day))?
+                .competent_authority
+                .as_ref()
+        });
+    Ok(competent
+        .and_then(|c| c.named())
+        .is_some_and(|named| authority.is_named_by(named)))
+}
+
 /// The facts of `article` of `law_id` that name `authority` as who
 /// establishes them (`competent_authority`), as `<law>#<article>#<fact>`.
 pub fn facts_established_by(law_id: &str, article: &Article, authority: &Authority) -> Vec<String> {

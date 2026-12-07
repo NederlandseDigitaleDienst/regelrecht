@@ -851,7 +851,7 @@ pub enum ActionOperation {
     /// but no law was ever written with them: FOREACH was a schema-less
     /// `otherOperation` fallback in v0.2.0-v0.4.0 with no fixed field names. An
     /// alias the schema rejects would only make the model accept documents
-    /// `just validate` refuses, which is the soundness gap the conformance suite
+    /// `just validate` refuses, which is the soundness gap the schema conformance suite
     /// exists to prevent.
     #[serde(rename = "FOREACH")]
     Foreach {
@@ -1345,6 +1345,7 @@ impl ArticleRequirement {
 /// Declares that this article fills an open term from a higher-level law.
 /// Maps to the "Gelet op" clause in Dutch legislation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ImplementsDeclaration {
     /// The $id of the higher-level law being implemented
     pub law: String,
@@ -1355,6 +1356,24 @@ pub struct ImplementsDeclaration {
     /// Legal reference text (e.g., "Gelet op artikel 4 van de Wet op de zorgtoeslag")
     #[serde(default)]
     pub gelet_op: Option<String>,
+    /// The article a hook fires on (schema v0.8.24, RFC-058), for an open term
+    /// of an article that fires as a hook. With it the filling applies only
+    /// while the hook fires on that article, and reads that article's scope.
+    /// Without it the filling applies wherever the declaring article runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<HookHostReference>,
+}
+
+/// The article a hook fires on, as an `implements` names it (schema v0.8.24,
+/// RFC-058): the article that establishes the application or gives the
+/// decision.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HookHostReference {
+    /// The $id of the law of that article.
+    pub law: String,
+    /// The number of that article.
+    pub article: String,
 }
 
 /// Lifecycle point at which a hook fires
@@ -1379,6 +1398,7 @@ impl HookPoint {
 
 /// Filter that determines when a hook fires
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct HookFilter {
     /// Match articles that produce this legal character (e.g., "BESCHIKKING")
     #[serde(default)]
@@ -1404,6 +1424,16 @@ pub struct HookFilter {
         deserialize_with = "optional_article_reference"
     )]
     pub established_by: Option<String>,
+    /// With `legal_character`: only the decision that this article takes
+    /// (`<regulation>#<article>`, without a paragraph), such as the decision
+    /// on an objection, since schema v0.8.25. A hook without it applies to
+    /// every decision of the legal character.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_article_reference"
+    )]
+    pub basis: Option<String>,
 }
 
 /// Whether `s` is an article reference of the schema (`articleReference`):

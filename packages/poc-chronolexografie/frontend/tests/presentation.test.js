@@ -15,9 +15,17 @@ function yamlFiles(dir) {
     e.isDirectory() ? yamlFiles(join(dir, e.name)) : e.name.endsWith('.yaml') ? [join(dir, e.name)] : [],
   );
 }
-// The shared regulation, the own regulation of each case, and the cells.
+// The shared regulation, the directories the register takes from the
+// regelrecht corpus, the own regulation of each case, and the cells.
+const repo = fileURLToPath(new URL('../../../../', import.meta.url));
+const register = load(readFileSync(join(repo, 'pocs/registry.yaml'), 'utf8'));
+const uitRegelrecht = register.pocs
+  .find((p) => p.slug === 'chronolexografie')
+  .corpus.filter((map) => map.startsWith('corpus/'))
+  .map((map) => join(repo, map));
 const corpus = [
   join(corpusDir, 'regulation'),
+  ...uitRegelrecht,
   join(corpusDir, 'cells'),
   ...readdirSync(join(corpusDir, 'casussen'), { withFileTypes: true })
     .filter((e) => e.isDirectory())

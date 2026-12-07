@@ -8,7 +8,7 @@ const PAYLOAD = {
   jobs: {
     total: 3,
     by_type: { harvest: 2, enrich: 1 },
-    by_status: { pending: 2, processing: 0, completed: 1, failed: 0 },
+    by_status: { pending: 2, processing: 0, completed: 1, failed: 0, cancelled: 0 },
     by_type_status: {},
   },
   executed: {

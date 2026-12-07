@@ -317,12 +317,12 @@ async fn service_token_takes_precedence_on_writes_and_github_403_maps_to_dutch_4
     .await
     .expect_err("een GitHub-403 moet de save laten falen");
     assert_eq!(
-        err.0,
+        err.status,
         StatusCode::FORBIDDEN,
         "geen generieke 500: {}",
-        err.1
+        err.message
     );
-    assert_eq!(err.1, DENIED_MESSAGE);
+    assert_eq!(err.message, DENIED_MESSAGE);
 
     // ------------------------------------------------------------------
     // Scenario 4: token-loze repo + gekoppelde gebruiker → de bestaande

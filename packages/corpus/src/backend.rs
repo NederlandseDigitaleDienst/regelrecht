@@ -8,6 +8,7 @@ use crate::client::CorpusClient;
 #[cfg_attr(feature = "github", allow(unused_imports))]
 use crate::config::CorpusConfig;
 use crate::error::{CorpusError, Result};
+use crate::implements_index::IndexedLaw;
 use crate::models::{Source, SourceType};
 
 /// Identifies the human editor behind a write — surfaced as a
@@ -300,6 +301,31 @@ pub trait RepoBackend: Send + Sync {
         scan_implements_via_listing(self).await
     }
 
+    /// [`read_all_implements`] with each file's per-article cross-law
+    /// bindings (see [`LawBinding`](crate::source_map::LawBinding)), by the
+    /// same route: one call reads both, so a caller that needs bindings
+    /// makes no second round trip for the same files.
+    ///
+    /// Same contract as [`read_all_implements`]: an entry for **every**
+    /// YAML file. An entry whose bindings the source cannot describe (a
+    /// committed index without the bindings field) carries `bindings: None`,
+    /// because an empty list is read as "binds nothing".
+    ///
+    /// [`read_all_implements`]: RepoBackend::read_all_implements
+    async fn read_all_law_links(&self) -> Result<Vec<IndexedLaw>> {
+        scan_links_via_listing(self).await
+    }
+
+    /// [`read_all_law_links`](RepoBackend::read_all_law_links) from the
+    /// committed index only: `Ok(None)` where that call would fall back to
+    /// a scan or an archive download. For a caller that wants bindings it
+    /// does not know yet, but not at the price of reading every body.
+    ///
+    /// The default has no index and returns `Ok(None)`.
+    async fn read_index_law_links(&self) -> Result<Option<Vec<IndexedLaw>>> {
+        Ok(None)
+    }
+
     /// Persist pending changes.
     ///
     /// No-op for local backends. For git backends this commits dirty files
@@ -357,6 +383,78 @@ pub trait RepoBackend: Send + Sync {
     }
 }
 
+impl GitBackend {
+    /// The committed [`implements_index`](crate::implements_index), when it
+    /// is present, readable, covers this source and matches this checkout's
+    /// tree. `None` (with the reason logged) means "fall back to a scan";
+    /// `Err` is an I/O failure reading the file.
+    async fn verified_index(&self) -> Result<Option<crate::implements_index::ImplementsIndex>> {
+        use crate::implements_index::{IMPLEMENTS_INDEX_FILENAME, ImplementsIndex};
+
+        let index_path = self.client.repo_path().join(IMPLEMENTS_INDEX_FILENAME);
+        let raw = match tokio::fs::read_to_string(&index_path).await {
+            Ok(raw) => Some(raw),
+            // Missing is a distinct state from empty: the corpus repo
+            // simply doesn't publish an index (yet) on this branch.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.into()),
+        };
+
+        match raw {
+            Some(raw) => match ImplementsIndex::parse(&raw) {
+                // An index rooted elsewhere does not describe this source.
+                // Projecting anyway yields an empty list, which the caller
+                // reads as an authoritative "no laws" — worse than no index.
+                Ok(index) if !index.covers(self.repo_subpath.as_deref()) => {
+                    tracing::warn!(
+                        index_root = %index.root,
+                        source_root = self.repo_subpath.as_deref().unwrap_or("<repo root>"),
+                        "implements index does not cover this source's root; \
+                         falling back to a scan"
+                    );
+                }
+                Ok(index) => match self.client.subtree_sha(&index.root).await {
+                    Ok(checkout_sha) if checkout_sha == index.tree_sha => {
+                        return Ok(Some(index));
+                    }
+                    Ok(checkout_sha) => {
+                        tracing::warn!(
+                            index_tree = %index.tree_sha,
+                            checkout_tree = %checkout_sha,
+                            root = %index.root,
+                            "implements index does not match this checkout's content \
+                             (stale index on this corpus branch?); falling back to a scan"
+                        );
+                    }
+                    Err(e) => {
+                        tracing::warn!(
+                            root = %index.root,
+                            error = %e,
+                            "implements index freshness could not be verified against \
+                             the checkout; falling back to a scan"
+                        );
+                    }
+                },
+                Err(e) => {
+                    tracing::warn!(
+                        path = %index_path.display(),
+                        error = %e,
+                        "implements index is unreadable; falling back to a scan"
+                    );
+                }
+            },
+            None => {
+                tracing::warn!(
+                    path = %index_path.display(),
+                    "no implements index in this corpus checkout; falling back to a scan"
+                );
+            }
+        }
+
+        Ok(None)
+    }
+}
+
 /// The checkout-scan fallback for [`GitBackend::read_all_implements`],
 /// with the one case where scanning is not allowed to be a fallback.
 ///
@@ -375,6 +473,19 @@ async fn scan_or_refuse(backend: &GitBackend) -> Result<Vec<(String, Vec<String>
     scan_implements_via_listing(backend).await
 }
 
+/// [`scan_or_refuse`] for [`GitBackend::read_all_law_links`]: the same
+/// refusal on a sparse checkout, the same listing scan.
+async fn scan_links_or_refuse(backend: &GitBackend) -> Result<Vec<IndexedLaw>> {
+    if backend.client.is_sparse() {
+        return Err(CorpusError::Config(
+            "implements index unavailable and this is a sparse checkout: \
+             a filesystem scan would be silently incomplete"
+                .to_string(),
+        ));
+    }
+    scan_links_via_listing(backend).await
+}
+
 /// Shared body of the default [`RepoBackend::read_all_implements`]: list
 /// every `.yaml` **and** `.yml` file under the source root and parse each
 /// body one at a time. Both extensions are law carriers (the corpus
@@ -384,6 +495,18 @@ async fn scan_or_refuse(backend: &GitBackend) -> Result<Vec<(String, Vec<String>
 async fn scan_implements_via_listing<B: RepoBackend + ?Sized>(
     backend: &B,
 ) -> Result<Vec<(String, Vec<String>)>> {
+    Ok(scan_links_via_listing(backend)
+        .await?
+        .into_iter()
+        .map(|law| (law.path, law.implements))
+        .collect())
+}
+
+/// [`scan_implements_via_listing`] with the per-article bindings, from the
+/// same parse of each body. Like the implements list, the bindings of a body
+/// that does not parse degrade to empty: this is the per-request fallback,
+/// never a committed index.
+async fn scan_links_via_listing<B: RepoBackend + ?Sized>(backend: &B) -> Result<Vec<IndexedLaw>> {
     let mut entries = Vec::new();
     for ext in ["yaml", "yml"] {
         entries.extend(
@@ -396,8 +519,12 @@ async fn scan_implements_via_listing<B: RepoBackend + ?Sized>(
     let mut out = Vec::with_capacity(entries.len());
     for entry in entries {
         if let Some(content) = backend.read_file(Path::new(&entry.relative_path)).await? {
-            let implements = crate::source_map::collect_law_implements(&content);
-            out.push((entry.relative_path, implements));
+            let links = crate::source_map::collect_law_links(&content);
+            out.push(IndexedLaw {
+                path: entry.relative_path,
+                implements: links.implements,
+                bindings: links.bindings,
+            });
         }
     }
     Ok(out)
@@ -955,76 +1082,44 @@ impl RepoBackend for GitBackend {
     ///
     /// [`implements_index`]: crate::implements_index
     async fn read_all_implements(&self) -> Result<Vec<(String, Vec<String>)>> {
-        use crate::implements_index::{IMPLEMENTS_INDEX_FILENAME, ImplementsIndex};
-
-        let index_path = self.client.repo_path().join(IMPLEMENTS_INDEX_FILENAME);
-        let raw = match tokio::fs::read_to_string(&index_path).await {
-            Ok(raw) => Some(raw),
-            // Missing is a distinct state from empty: the corpus repo
-            // simply doesn't publish an index (yet) on this branch.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e.into()),
-        };
-
-        match raw {
-            Some(raw) => match ImplementsIndex::parse(&raw) {
-                // An index rooted elsewhere does not describe this source.
-                // Projecting anyway yields an empty list, which the caller
-                // reads as an authoritative "no laws" — worse than no index.
-                Ok(index) if !index.covers(self.repo_subpath.as_deref()) => {
-                    tracing::warn!(
-                        index_root = %index.root,
-                        source_root = self.repo_subpath.as_deref().unwrap_or("<repo root>"),
-                        "implements index does not cover this source's root; \
-                         falling back to a scan"
-                    );
-                }
-                Ok(index) => match self.client.subtree_sha(&index.root).await {
-                    Ok(checkout_sha) if checkout_sha == index.tree_sha => {
-                        let entries = index.to_source_relative(self.repo_subpath.as_deref());
-                        tracing::info!(
-                            entries = entries.len(),
-                            root = %index.root,
-                            tree = %index.tree_sha,
-                            "served implements map from the precomputed index"
-                        );
-                        return Ok(entries);
-                    }
-                    Ok(checkout_sha) => {
-                        tracing::warn!(
-                            index_tree = %index.tree_sha,
-                            checkout_tree = %checkout_sha,
-                            root = %index.root,
-                            "implements index does not match this checkout's content \
-                             (stale index on this corpus branch?); falling back to a scan"
-                        );
-                    }
-                    Err(e) => {
-                        tracing::warn!(
-                            root = %index.root,
-                            error = %e,
-                            "implements index freshness could not be verified against \
-                             the checkout; falling back to a scan"
-                        );
-                    }
-                },
-                Err(e) => {
-                    tracing::warn!(
-                        path = %index_path.display(),
-                        error = %e,
-                        "implements index is unreadable; falling back to a scan"
-                    );
-                }
-            },
-            None => {
-                tracing::warn!(
-                    path = %index_path.display(),
-                    "no implements index in this corpus checkout; falling back to a scan"
-                );
-            }
+        if let Some(index) = self.verified_index().await? {
+            let entries = index.to_source_relative(self.repo_subpath.as_deref());
+            tracing::info!(
+                entries = entries.len(),
+                root = %index.root,
+                tree = %index.tree_sha,
+                "served implements map from the precomputed index"
+            );
+            return Ok(entries);
         }
-
         scan_or_refuse(self).await
+    }
+
+    /// [`read_all_implements`](RepoBackend::read_all_implements) with the
+    /// per-article bindings, by the same route: the verified index when
+    /// there is one, the scan otherwise. An index that predates the
+    /// bindings field still serves the implements lists, with every
+    /// entry's bindings `None` (not known).
+    async fn read_all_law_links(&self) -> Result<Vec<IndexedLaw>> {
+        if let Some(index) = self.verified_index().await? {
+            let laws = index.laws_to_source_relative(self.repo_subpath.as_deref());
+            tracing::info!(
+                entries = laws.len(),
+                root = %index.root,
+                tree = %index.tree_sha,
+                bindings_known = index.bindings.is_some(),
+                "served implements map from the precomputed index"
+            );
+            return Ok(laws);
+        }
+        scan_links_or_refuse(self).await
+    }
+
+    async fn read_index_law_links(&self) -> Result<Option<Vec<IndexedLaw>>> {
+        Ok(self
+            .verified_index()
+            .await?
+            .map(|index| index.laws_to_source_relative(self.repo_subpath.as_deref())))
     }
 
     async fn persist(&self, ctx: &WriteContext) -> Result<PersistOutcome> {
@@ -1804,6 +1899,12 @@ mod tests {
     /// Generate + commit the implements index for the checkout, exactly as
     /// the `implements-indexer` binary would.
     async fn write_index(path: &Path) {
+        write_index_with_bindings(path, true).await;
+    }
+
+    /// [`write_index`], or with `with_bindings: false` the index as an
+    /// indexer from before the bindings field wrote it.
+    async fn write_index_with_bindings(path: &Path, with_bindings: bool) {
         let outcome = crate::implements_index::scan_tree(path, "regulation").unwrap();
         assert!(outcome.failures.is_empty());
         let index = crate::implements_index::ImplementsIndex {
@@ -1811,6 +1912,7 @@ mod tests {
             root: "regulation".to_string(),
             tree_sha: regulation_tree_sha(path).await,
             files: outcome.files,
+            bindings: with_bindings.then_some(outcome.bindings),
         };
         std::fs::write(
             path.join(crate::implements_index::IMPLEMENTS_INDEX_FILENAME),
@@ -1940,6 +2042,71 @@ mod tests {
         );
     }
 
+    /// An uncommitted edit that gives `wet_a` a cross-law binding. HEAD
+    /// (and so a fresh index) does not have it, so whether it shows up
+    /// tells an index-served answer from a scan.
+    fn edit_wet_a_to_bind(path: &Path) {
+        std::fs::write(
+            path.join("regulation/nl/wet/wet_a/2025-01-01.yaml"),
+            "$id: wet_a\narticles:\n  - number: '1'\n    machine_readable:\n      implements:\n        - law: wet_kort\n          open_term: z\n      execution:\n        input:\n          - name: x\n            source:\n              regulation: wet_kort\n              output: y\n",
+        )
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn git_read_all_law_links_serves_bindings_from_a_fresh_index() {
+        let dir = TempDir::new().unwrap();
+        setup_corpus_checkout(dir.path()).await;
+        write_index(dir.path()).await;
+        edit_wet_a_to_bind(dir.path());
+
+        let backend = git_backend_on(dir.path(), false);
+        let mut got = backend.read_all_law_links().await.unwrap();
+        got.sort_by(|a, b| a.path.cmp(&b.path));
+
+        let paths: Vec<&str> = got.iter().map(|law| law.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            vec![
+                "regeling/reg_b/2025-01-01.yaml",
+                "wet/wet_a/2025-01-01.yaml",
+                "wet/wet_kort/2025-01-01.yml",
+            ]
+        );
+        assert_eq!(got[0].implements, vec!["wet_a".to_string()]);
+        let reg_b = got[0].bindings.as_ref().unwrap();
+        assert_eq!(reg_b.len(), 1);
+        assert_eq!(reg_b[0].regulation, "wet_a");
+        assert_eq!(reg_b[0].target, "iets");
+        // The committed content, not the working tree: the index served.
+        assert_eq!(got[1].bindings, Some(Vec::new()));
+    }
+
+    #[tokio::test]
+    async fn git_read_all_law_links_serves_an_index_without_bindings_as_unknown() {
+        let dir = TempDir::new().unwrap();
+        setup_corpus_checkout(dir.path()).await;
+        write_index_with_bindings(dir.path(), false).await;
+        edit_wet_a_to_bind(dir.path());
+
+        // A sparse checkout refuses to scan, so an answer proves the index
+        // served it.
+        let backend = git_backend_on(dir.path(), true);
+        let got = backend.read_all_law_links().await.unwrap();
+        let wet_a = got
+            .iter()
+            .find(|law| law.path == "wet/wet_a/2025-01-01.yaml")
+            .unwrap();
+        // The committed content, from the index: implements nothing.
+        assert!(wet_a.implements.is_empty());
+        assert!(got.iter().all(|law| law.bindings.is_none()));
+        let reg_b = got
+            .iter()
+            .find(|law| law.path == "regeling/reg_b/2025-01-01.yaml")
+            .unwrap();
+        assert_eq!(reg_b.implements, vec!["wet_a".to_string()]);
+    }
+
     #[tokio::test]
     async fn git_read_all_implements_stale_index_falls_back_to_scan() {
         let dir = TempDir::new().unwrap();
@@ -2009,6 +2176,7 @@ mod tests {
             root: "regulation/be".to_string(),
             tree_sha: "irrelevant".to_string(),
             files: outcome.files,
+            bindings: None,
         };
         std::fs::write(
             dir.path()

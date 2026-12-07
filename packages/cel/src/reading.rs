@@ -65,6 +65,11 @@ use crate::error::{Result, refused, setup};
 use crate::shape::{self, article_on};
 use regelrecht_law_model::stored;
 
+mod answers;
+
+pub use answers::{AnswerParameter, GivenAnswer};
+use answers::{Given, MemoKey, Ran};
+
 /// An open term of a law article, by the law, the article and its id.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Term {
@@ -402,50 +407,24 @@ pub struct Reader<'c> {
     /// article or fact) and day: the chronicle does not change while it
     /// reads.
     read: RefCell<BTreeMap<(bool, String, NaiveDate), Value>>,
+    /// The answers the reader gave, per request ([`MemoKey`]): the chronicle
+    /// does not change while it reads, so a reduction asked again with the
+    /// same parameters on the same date gives what it gave the first time.
+    given: RefCell<BTreeMap<MemoKey, Given>>,
 }
 
 impl<'c> Reader<'c> {
-    /// The cell of `recording_actor`, who is `authority`, with the
-    /// catalogue `answers` and the reductions `reductions`, reading `grams`.
-    /// The reader runs the reduction for the answer `explain` with its
-    /// trace.
-    pub fn new(
-        recording_actor: &'c str,
-        authority: &'c Authority,
-        answers: &'c BTreeMap<String, String>,
-        reductions: &'c BTreeSet<String>,
-        grams: Vec<Gram>,
-        explain: Option<&'c str>,
-    ) -> Self {
-        Self {
-            recording_actor,
-            authority,
-            answers,
-            reductions,
-            grams,
-            explain,
-            asked: RefCell::new(Vec::new()),
-            answering: RefCell::new(Vec::new()),
-            read: RefCell::new(BTreeMap::new()),
-        }
-    }
-
-    /// What the cell answered, in the order the engine asked.
-    pub fn asked(self) -> Vec<Asked> {
-        self.asked.into_inner()
-    }
-
-    /// Run the reduction `reduction` for the answer of `request`, on `day`:
-    /// the provenance of the answer, and the reduction's execution. `None`
-    /// before the first version of the reduction is in force.
-    fn run(
+    /// The version of `reduction` in force on `day` and its article that
+    /// gives the answer `name`, after the checks every answer passes: the
+    /// reduction is loaded, is a REDUCTIE, is one the cell keeps, and has
+    /// that output. `None` before its first version is in force.
+    fn reduction_article<'s>(
         &self,
-        service: &LawExecutionService,
+        service: &'s LawExecutionService,
         reduction: &str,
-        request: &AnswerRequest<'_>,
+        name: &str,
         day: NaiveDate,
-    ) -> Result<Option<(AnswerProvenance, ArticleResult)>> {
-        let name = request.name;
+    ) -> Result<Option<(&'s ArticleBasedLaw, &'s regelrecht_engine::Article)>> {
         if !service.has_law(reduction) {
             return Err(setup(format!(
                 "the answer '{name}' comes from the reduction '{reduction}', which is not loaded"
@@ -479,6 +458,54 @@ impl<'c> Reader<'c> {
                  '{name}'"
             ))
         })?;
+        Ok(Some((law, article)))
+    }
+
+    /// The cell of `recording_actor`, who is `authority`, with the
+    /// catalogue `answers` and the reductions `reductions`, reading `grams`.
+    /// The reader runs the reduction for the answer `explain` with its
+    /// trace.
+    pub fn new(
+        recording_actor: &'c str,
+        authority: &'c Authority,
+        answers: &'c BTreeMap<String, String>,
+        reductions: &'c BTreeSet<String>,
+        grams: Vec<Gram>,
+        explain: Option<&'c str>,
+    ) -> Self {
+        Self {
+            recording_actor,
+            authority,
+            answers,
+            reductions,
+            grams,
+            explain,
+            asked: RefCell::new(Vec::new()),
+            answering: RefCell::new(Vec::new()),
+            read: RefCell::new(BTreeMap::new()),
+            given: RefCell::new(BTreeMap::new()),
+        }
+    }
+
+    /// What the cell answered, in the order the engine asked.
+    pub fn asked(self) -> Vec<Asked> {
+        self.asked.into_inner()
+    }
+
+    /// Run the reduction `reduction` for the answer of `request`, on `day`:
+    /// the provenance of the answer, and the reduction's execution. `None`
+    /// before the first version of the reduction is in force.
+    fn run(
+        &self,
+        service: &LawExecutionService,
+        reduction: &str,
+        request: &AnswerRequest<'_>,
+        day: NaiveDate,
+    ) -> Result<Option<(AnswerProvenance, ArticleResult)>> {
+        let name = request.name;
+        let Some((law, article)) = self.reduction_article(service, reduction, name, day)? else {
+            return Ok(None);
+        };
         let declared = article.get_parameters();
         if let Some(extra) = request
             .parameters
@@ -528,6 +555,7 @@ impl<'c> Reader<'c> {
         // The reduction reads the cell's chronicle, and so does every
         // reduction it calls ([`ChronicleSource`]).
         let call = Call {
+            taken_on: None,
             findings: BTreeMap::new(),
             answerer: Some(self),
             decides_for: None,
@@ -657,38 +685,23 @@ impl OpenTermAnswerer for Reader<'_> {
         request: &AnswerRequest<'_>,
     ) -> regelrecht_engine::Result<Option<EngineAnswer>> {
         let name = request.name;
-        let Some(reduction) = self.answers.get(name) else {
-            return Ok(None);
-        };
         let day = NaiveDate::parse_from_str(request.calculation_date, "%Y-%m-%d")
             .map_err(|e| EngineError::InvalidDate(format!("{}: {e}", request.calculation_date)))?;
-        if self.answering.borrow().iter().any(|a| a == name) {
-            let chain = self.answering.borrow().join(" -> ");
-            return Err(EngineError::CircularReference(format!(
-                "the cell of '{}' is asked the answer '{name}' while giving it ({chain}): its \
-                 reduction '{reduction}' asks its own answer",
-                self.recording_actor
-            )));
-        }
-        self.answering.borrow_mut().push(name.to_string());
-        let ran = self.run(service, reduction, request, day);
-        self.answering.borrow_mut().pop();
-        let Some((provenance, result)) = ran.map_err(|e| match e {
+        let ran = self.guarded(service, request, day).map_err(|e| match e {
             crate::Error::Engine(e) => e,
             other => EngineError::ResolutionError(format!(
                 "the cell of '{}' giving the answer '{name}': {other}",
                 self.recording_actor
             )),
-        })?
+        })?;
+        let Some(Ran {
+            value,
+            provenance,
+            result,
+        }) = ran
         else {
             return Ok(None);
         };
-        let value = result.outputs.get(name).cloned().ok_or_else(|| {
-            EngineError::ResolutionError(format!(
-                "reduction '{reduction}' of the cell of '{}' gave no '{name}'",
-                self.recording_actor
-            ))
-        })?;
         // When the engine traces, the reduction's run is how the cell came
         // to the answer: for a projection, the `PROJECTION` node with the
         // records that count and the fold, and the steps' law calls.
@@ -716,7 +729,7 @@ impl OpenTermAnswerer for Reader<'_> {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
-    use regelrecht_engine::PathNode;
+    use regelrecht_engine::{PathNode, PathNodeType};
     use serde_json::json;
 
     const ACTOR: &str = "obs_de_klimop";
@@ -1111,6 +1124,7 @@ articles:
         reader: &Reader<'_>,
     ) -> regelrecht_engine::Result<ArticleResult> {
         let call = regelrecht_engine::Call {
+            taken_on: None,
             findings: BTreeMap::new(),
             answerer: Some(reader),
             decides_for: None,
@@ -1282,18 +1296,132 @@ articles:
             trace.contains("Answered by answer 'al_verleend' of obs_de_klimop"),
             "{trace}"
         );
-        fn find<'n>(node: &'n PathNode, name: &str) -> Option<&'n PathNode> {
-            if node.name == name && node.answer.is_some() {
-                return Some(node);
-            }
-            node.children.iter().find_map(|c| find(c, name))
-        }
-        let answer = find(&root, "al_verleend").expect("the node of the answer");
+        let answer = answer_node(&root, "al_verleend").expect("the node of the answer");
         assert!(answer.render_box_drawing().contains("FOREACH"), "{trace}");
         let asked = reader.asked();
         assert_eq!(asked.len(), 1);
         assert_eq!(asked[0].name, "al_verleend");
         assert!(asked[0].explained.is_none());
+    }
+
+    /// The node of the answer `name` in `node` or below.
+    fn answer_node<'n>(node: &'n PathNode, name: &str) -> Option<&'n PathNode> {
+        if node.name == name && node.answer.is_some() {
+            return Some(node);
+        }
+        node.children.iter().find_map(|c| answer_node(c, name))
+    }
+
+    #[test]
+    fn a_repeated_answer_runs_its_reduction_once_and_refers_to_that_run() {
+        let service = service();
+        let reader = Reader::new(
+            ACTOR,
+            authority(),
+            answers(),
+            reductions(),
+            decisions(),
+            None,
+        );
+        let first = granted(&service, &reader).unwrap();
+        let again = granted(&service, &reader).unwrap();
+        assert_eq!(first.outputs, again.outputs);
+        assert_eq!(first.open_terms, again.open_terms);
+        // The first time the answer holds the reduction's run; the second
+        // time one node that refers to it, with the same value.
+        let first = first.trace.unwrap();
+        let first = answer_node(&first, "al_verleend").unwrap();
+        assert!(first.render_box_drawing().contains("FOREACH"));
+        let again = again.trace.unwrap();
+        let again = answer_node(&again, "al_verleend").unwrap();
+        assert_eq!(again.answer, first.answer);
+        let [reference] = again.children.as_slice() else {
+            panic!("{again:?}");
+        };
+        assert_eq!(reference.node_type, PathNodeType::Cached);
+        assert_eq!(reference.name, "reductie_a#al_verleend");
+        assert_eq!(reference.result, Some(Value::Bool(true)));
+        // The cell still gave the answer twice.
+        let asked = reader.asked();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(asked[0].provenance, asked[1].provenance);
+    }
+
+    #[test]
+    fn an_answer_with_other_parameters_is_another_run() {
+        let service = service();
+        let reader = Reader::new(
+            ACTOR,
+            authority(),
+            answers(),
+            reductions(),
+            decisions(),
+            None,
+        );
+        let ask = |bsn: &str| {
+            let parameters = [("bsn".to_string(), Value::String(bsn.into()))].into();
+            reader
+                .give(&service, "al_verleend", &parameters, day())
+                .unwrap()
+                .unwrap()
+        };
+        ask("999990019");
+        assert_eq!(reader.given.borrow().len(), 1);
+        ask("999990019");
+        assert_eq!(reader.given.borrow().len(), 1, "the same request");
+        ask("999990020");
+        assert_eq!(reader.given.borrow().len(), 2, "another request");
+    }
+
+    #[test]
+    fn an_answer_given_before_is_still_refused_while_the_cell_gives_it() {
+        let service = service();
+        let reader = Reader::new(
+            ACTOR,
+            authority(),
+            answers(),
+            reductions(),
+            decisions(),
+            None,
+        );
+        reader
+            .give(&service, "al_verleend", &parameters(), day())
+            .unwrap()
+            .unwrap();
+        // A reduction giving `al_verleend` that asks it again, with the same
+        // parameters: refused as without the memo, not answered from it.
+        reader
+            .answering
+            .borrow_mut()
+            .push("al_verleend".to_string());
+        let e = reader
+            .give(&service, "al_verleend", &parameters(), day())
+            .unwrap_err();
+        assert!(e.to_string().contains("while giving it"), "{e}");
+    }
+
+    #[test]
+    fn a_repeat_of_the_answer_the_cell_explains_is_explained_in_full() {
+        let service = service();
+        let reader = Reader::new(
+            ACTOR,
+            authority(),
+            answers(),
+            reductions(),
+            decisions(),
+            Some("al_verleend"),
+        );
+        granted(&service, &reader).unwrap();
+        let again = granted(&service, &reader).unwrap().trace.unwrap();
+        let again = answer_node(&again, "al_verleend").unwrap();
+        assert!(again.render_box_drawing().contains("FOREACH"));
+        let asked = reader.asked();
+        assert_eq!(asked.len(), 2);
+        for asked in &asked {
+            let explained = asked.explained.as_ref().unwrap();
+            let trace = explained.trace.as_ref().unwrap().render_box_drawing();
+            assert!(trace.contains("FOREACH"), "{trace}");
+        }
     }
 
     #[test]
@@ -1309,6 +1437,7 @@ articles:
         );
         // Also when the execution that asks does not trace.
         let call = regelrecht_engine::Call {
+            taken_on: None,
             findings: BTreeMap::new(),
             answerer: Some(&reader),
             decides_for: None,
@@ -1428,6 +1557,7 @@ articles:
         let reader = Reader::new(ACTOR, authority(), &none, reductions(), decisions(), None);
         let findings = [("al_verleend_volgens_hoofd".to_string(), Value::Bool(false))].into();
         let call = regelrecht_engine::Call {
+            taken_on: None,
             findings,
             answerer: Some(&reader),
             decides_for: None,
@@ -1500,6 +1630,60 @@ articles:
         };
         let answer = reader.answer(&service, &request).unwrap().unwrap();
         assert_eq!(answer.value, Value::Bool(true));
+    }
+
+    #[test]
+    fn an_answer_takes_the_parameters_of_its_reduction_each_required_or_not() {
+        let required = reduction("reductie_a", "2026-01-01");
+        let optional = required.replace(
+            "          - name: bsn\n            type: string\n        input:",
+            "          - name: bsn\n            type: string\n            required: false\n        input:",
+        );
+        for (law, needed) in [(required, true), (optional, false)] {
+            let service = service_with(&law);
+            let reader = Reader::new(
+                ACTOR,
+                authority(),
+                answers(),
+                reductions(),
+                Vec::new(),
+                None,
+            );
+            let takes = reader.takes(&service, "al_verleend", day()).unwrap();
+            assert_eq!(
+                takes,
+                Some(vec![AnswerParameter {
+                    name: "bsn".to_string(),
+                    required: needed,
+                }])
+            );
+        }
+    }
+
+    #[test]
+    fn an_answer_given_directly_names_the_version_of_its_reduction_once() {
+        let service = service();
+        let reader = Reader::new(
+            ACTOR,
+            authority(),
+            answers(),
+            reductions(),
+            decisions(),
+            None,
+        );
+        let given = reader
+            .give(&service, "al_verleend", &parameters(), day())
+            .unwrap()
+            .expect("the catalogue names the answer and its reduction is in force");
+        assert_eq!(given.value, Value::Bool(true));
+        assert_eq!(given.provenance.law_id, "reductie_a");
+        let own: Vec<_> = given
+            .regulations_read
+            .iter()
+            .filter(|read| read.law_id == "reductie_a")
+            .collect();
+        assert_eq!(own.len(), 1, "{:?}", given.regulations_read);
+        assert_eq!(given.regulations_read[0].law_id, "reductie_a");
     }
 
     #[test]

@@ -1,0 +1,237 @@
+---
+# FICTIEF. A school holidays regulation for the tests of the cell, after the
+# Regeling vaststelling schoolvakanties 2025-2030, cut down to what the tests
+# read: a region per province for three provinces, the kerstvakantie and the
+# zomervakantie of the years the tests ask. None of it is the text of a law.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.6/schema/v0.8.6/schema.json
+$id: test_school_holidays_regulation
+name: Testregeling schoolvakanties
+regulatory_layer: MINISTERIELE_REGELING
+publication_date: '2024-06-17'
+valid_from: '2025-08-01'
+bwb_id: BWBR9999940
+url: https://example.com/test_school_holidays_regulation
+competent_authority:
+  name: Minister voor Primair en Voortgezet Onderwijs
+legal_basis:
+  - law_id: wet_op_het_primair_onderwijs
+    article: '15'
+articles:
+  - number: '2'
+    text: FICTIEF, naar de artikelen 2 en 3 van de Regeling vaststelling schoolvakanties 2025-2030.
+    url: https://example.com/test_school_holidays_regulation/2
+    machine_readable:
+      open_terms:
+        - id: gemeente_van_vestiging
+          type: string
+          required: false
+          description: De gemeente waarin de vestiging van de school ligt.
+        - id: provincie_van_vestiging
+          type: string
+          required: false
+          description: De provincie waarin de vestiging van de school ligt.
+      execution:
+        output:
+          - name: regio_van_school
+            type: string
+            nullable: true
+            description: 'De regio van de school: Noord, Midden of Zuid. Afwezig zonder plaats van vestiging of in
+              een provincie die deze regeling niet noemt.'
+        actions:
+          - output: regio_van_school
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $gemeente_van_vestiging
+                    value: null
+                  then: null
+                - when:
+                    operation: EQUALS
+                    subject: $provincie_van_vestiging
+                    value: Groningen
+                  then: Noord
+                - when:
+                    operation: EQUALS
+                    subject: $provincie_van_vestiging
+                    value: Utrecht
+                  then: Midden
+                - when:
+                    operation: EQUALS
+                    subject: $provincie_van_vestiging
+                    value: Limburg
+                  then: Zuid
+  - number: '5'
+    text: FICTIEF, naar artikel 5 van de Regeling vaststelling schoolvakanties 2025-2030.
+    url: https://example.com/test_school_holidays_regulation/5
+    machine_readable:
+      execution:
+        parameters:
+          - name: eerste_jaar_schooljaar
+            type: number
+        output:
+          - name: kerstvakantie_eerste_dag
+            type: date
+            nullable: true
+          - name: kerstvakantie_laatste_dag
+            type: date
+            nullable: true
+        actions:
+          - output: kerstvakantie_eerste_dag
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $eerste_jaar_schooljaar
+                    value: 2026
+                  then: '2026-12-19'
+                - when:
+                    operation: EQUALS
+                    subject: $eerste_jaar_schooljaar
+                    value: 2027
+                  then: '2027-12-25'
+          - output: kerstvakantie_laatste_dag
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $eerste_jaar_schooljaar
+                    value: 2026
+                  then: '2027-01-03'
+                - when:
+                    operation: EQUALS
+                    subject: $eerste_jaar_schooljaar
+                    value: 2027
+                  then: '2028-01-09'
+  - number: '6'
+    text: FICTIEF, naar artikel 6 van de Regeling vaststelling schoolvakanties 2025-2030.
+    url: https://example.com/test_school_holidays_regulation/6
+    machine_readable:
+      execution:
+        parameters:
+          - name: jaar
+            type: number
+          - name: regio
+            type: string
+            nullable: true
+        output:
+          - name: zomervakantie_eerste_dag
+            type: date
+            nullable: true
+          - name: zomervakantie_laatste_dag
+            type: date
+            nullable: true
+        actions:
+          - output: zomervakantie_eerste_dag
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $regio
+                    value: Noord
+                  then:
+                    operation: IF
+                    cases:
+                      - when:
+                          operation: EQUALS
+                          subject: $jaar
+                          value: 2027
+                        then: '2027-07-10'
+                      - when:
+                          operation: EQUALS
+                          subject: $jaar
+                          value: 2028
+                        then: '2028-07-15'
+                - when:
+                    operation: EQUALS
+                    subject: $regio
+                    value: Midden
+                  then:
+                    operation: IF
+                    cases:
+                      - when:
+                          operation: EQUALS
+                          subject: $jaar
+                          value: 2027
+                        then: '2027-07-17'
+                      - when:
+                          operation: EQUALS
+                          subject: $jaar
+                          value: 2028
+                        then: '2028-07-08'
+                - when:
+                    operation: EQUALS
+                    subject: $regio
+                    value: Zuid
+                  then:
+                    operation: IF
+                    cases:
+                      - when:
+                          operation: EQUALS
+                          subject: $jaar
+                          value: 2027
+                        then: '2027-07-24'
+                      - when:
+                          operation: EQUALS
+                          subject: $jaar
+                          value: 2028
+                        then: '2028-07-22'
+          - output: zomervakantie_laatste_dag
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $regio
+                    value: Noord
+                  then:
+                    operation: IF
+                    cases:
+                      - when:
+                          operation: EQUALS
+                          subject: $jaar
+                          value: 2026
+                        then: '2026-08-16'
+                      - when:
+                          operation: EQUALS
+                          subject: $jaar
+                          value: 2027
+                        then: '2027-08-22'
+                - when:
+                    operation: EQUALS
+                    subject: $regio
+                    value: Midden
+                  then:
+                    operation: IF
+                    cases:
+                      - when:
+                          operation: EQUALS
+                          subject: $jaar
+                          value: 2026
+                        then: '2026-08-30'
+                      - when:
+                          operation: EQUALS
+                          subject: $jaar
+                          value: 2027
+                        then: '2027-08-29'
+                - when:
+                    operation: EQUALS
+                    subject: $regio
+                    value: Zuid
+                  then:
+                    operation: IF
+                    cases:
+                      - when:
+                          operation: EQUALS
+                          subject: $jaar
+                          value: 2026
+                        then: '2026-08-23'
+                      - when:
+                          operation: EQUALS
+                          subject: $jaar
+                          value: 2027
+                        then: '2027-09-05'

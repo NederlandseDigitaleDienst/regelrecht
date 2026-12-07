@@ -167,6 +167,10 @@ pub(crate) async fn run_llm_subprocess(
     // Capture the PID before any wait reaps the child; the memory watchdog
     // and process-group kill both need it.
     let pid = child.id();
+    // When this future is dropped mid-run (a member stopped the job, or a
+    // timeout around the whole run fired), `kill_on_drop` only reaches the
+    // direct child. The guard kills the whole group, like the paths below.
+    let mut group = KillGroupOnDrop(pid);
     let activity = config.activity.clone();
     activity.enter();
     // A CLI that names no model: show the configured one.
@@ -282,12 +286,14 @@ pub(crate) async fn run_llm_subprocess(
 
     let status = tokio::select! {
         result = child.wait() => {
+            // Reaped: the pid may be reused from here on, so never signal it.
+            group.disarm();
             result.map_err(|e| {
                 PipelineError::Enrich(format!("failed to wait for {}: {e}", provider_name))
             })?
         }
         _ = tokio::time::sleep(config.timeout) => {
-            terminate(&mut child, pid).await;
+            terminate(&mut child, group.disarm()).await;
             // Abort the drain task rather than leaving it detached: if a
             // grandchild inherited fd 2 and survived terminate(), the task
             // would otherwise leak. The tail read below is already populated.
@@ -308,7 +314,7 @@ pub(crate) async fn run_llm_subprocess(
                 silent_secs = silent.as_secs(),
                 "LLM subprocess wrote nothing for too long, killing it as stalled"
             );
-            terminate(&mut child, pid).await;
+            terminate(&mut child, group.disarm()).await;
             if let Some(t) = &stderr_task {
                 t.abort();
             }
@@ -328,7 +334,7 @@ pub(crate) async fn run_llm_subprocess(
                 limit_mb = config.max_rss_mb,
                 "LLM subprocess exceeded memory limit, killing to protect the container"
             );
-            terminate(&mut child, pid).await;
+            terminate(&mut child, group.disarm()).await;
             if let Some(t) = &stderr_task {
                 t.abort();
             }
@@ -546,6 +552,26 @@ async fn wait_for_silence(
     }
 }
 
+/// Kills the agent's process group when dropped, unless disarmed first.
+///
+/// Disarm it once the child is reaped: after that the pid can belong to an
+/// unrelated process.
+struct KillGroupOnDrop(Option<u32>);
+
+impl KillGroupOnDrop {
+    /// Stop guarding and hand back the pid, for a caller that kills and reaps
+    /// the child itself.
+    fn disarm(&mut self) -> Option<u32> {
+        self.0.take()
+    }
+}
+
+impl Drop for KillGroupOnDrop {
+    fn drop(&mut self) {
+        kill_process_group(self.0);
+    }
+}
+
 /// Kill the LLM subprocess and reap it.
 ///
 /// Signals the whole process group (negative pid) so any helpers the agent
@@ -572,22 +598,32 @@ async fn terminate(child: &mut tokio::process::Child, pid: Option<u32>) {
 /// and everything it forked. A failure (e.g. `ESRCH`) just means the group has
 /// already exited and is ignored.
 fn kill_process_group(pid: Option<u32>) {
-    if let Some(pid) = pid {
-        // Guard against pid 0: `kill(-0, …)` collapses to `kill(0, …)`, which
-        // POSIX routes to the *caller's own* process group — it would SIGKILL
-        // the worker itself. `child.id()` never yields 0 in practice, but the
-        // consequence is catastrophic enough to refuse it defensively.
-        if pid == 0 {
-            return;
-        }
+    if let Some(pid) = pid
+        && may_lead_a_group(pid)
+    {
         // SAFETY: `kill(2)` with a negative pid targets a process group and has
         // no memory-safety implications; the return value is intentionally
-        // ignored (the group may already be gone). Linux PIDs are capped well
-        // below `i32::MAX` (`pid_max` <= 2^22), so `pid as i32` cannot overflow.
+        // ignored (the group may already be gone). `may_lead_a_group` keeps
+        // the pid within `i32`, so the cast cannot overflow.
         unsafe {
             libc::kill(-(pid as i32), libc::SIGKILL);
         }
     }
+}
+
+/// Whether `pid` can be the leader of a process group this worker may kill.
+///
+/// Two pids are refused because of what their negation means to `kill(2)`.
+/// `kill(-0, …)` is `kill(0, …)`, which goes to the caller's own process group
+/// and would kill the worker itself. `kill(-1, …)` goes to every process the
+/// caller may signal. `child.id()` yields neither in practice; the consequence
+/// is catastrophic enough to refuse them anyway. A pid past `i32::MAX` is not
+/// a pid (Linux caps them at 2^22).
+///
+/// A yes or no on purpose, and not the value to pass to `kill`: nothing but
+/// the pid of the child itself should ever reach that call.
+fn may_lead_a_group(pid: u32) -> bool {
+    pid > 1 && i32::try_from(pid).is_ok()
 }
 
 /// Memory watchdog: resolve with the observed RSS (in MB) once the subprocess
@@ -997,5 +1033,69 @@ mod process_tests {
                 ..AgentUsage::default()
             })
         );
+    }
+
+    /// `sleep 30` as the leader of its own process group, as the agent runs.
+    #[allow(clippy::unwrap_used)] // test setup; a failure here is the failure
+    fn group_leader() -> std::process::Child {
+        use std::os::unix::process::CommandExt;
+        std::process::Command::new("sleep")
+            .arg("30")
+            .process_group(0)
+            .spawn()
+            .unwrap()
+    }
+
+    /// The signal `child` ended by within `wait`, or `None` while it still runs.
+    #[allow(clippy::unwrap_used)] // test helper; a failing wait is the failure
+    fn ended_within(child: &mut std::process::Child, wait: Duration) -> Option<i32> {
+        use std::os::unix::process::ExitStatusExt;
+        let deadline = std::time::Instant::now() + wait;
+        loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                return status.signal();
+            }
+            if std::time::Instant::now() >= deadline {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn dropping_the_guard_kills_the_group() {
+        let mut child = group_leader();
+        drop(KillGroupOnDrop(Some(child.id())));
+        let ended = ended_within(&mut child, Duration::from_secs(5));
+        if ended.is_none() {
+            child.kill().unwrap();
+            child.wait().unwrap();
+        }
+        assert_eq!(ended, Some(libc::SIGKILL));
+    }
+
+    #[test]
+    fn a_group_kill_never_targets_the_callers_group_or_every_process() {
+        assert!(!may_lead_a_group(0));
+        assert!(!may_lead_a_group(1));
+        assert!(may_lead_a_group(2));
+        assert!(may_lead_a_group(4_194_304));
+        assert!(!may_lead_a_group(u32::MAX));
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_disarmed_guard_hands_back_the_pid_and_kills_nothing() {
+        let mut child = group_leader();
+        let mut guard = KillGroupOnDrop(Some(child.id()));
+        assert_eq!(guard.disarm(), Some(child.id()));
+        drop(guard);
+        let ended = ended_within(&mut child, Duration::from_millis(300));
+        // Clean up either way: on a child that already ended and was reaped,
+        // `kill` and `wait` both return `Ok`.
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert_eq!(ended, None, "the group outlived the disarmed guard");
     }
 }

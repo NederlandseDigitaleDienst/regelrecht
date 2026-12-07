@@ -273,11 +273,11 @@ async fn traject_index_shows_promoted_law_and_surfaces_failed_own_scans() {
     .await
     .expect_err("onleesbare traject-repo zonder token mag niet stil terugvallen op de seed");
     assert_eq!(
-        err.0,
+        err.status,
         axum::http::StatusCode::PRECONDITION_REQUIRED,
         "zonder gekoppeld token hoort de bibliotheek de 428-koppel-flow te geven, got: {}: {}",
-        err.0,
-        err.1
+        err.status,
+        err.message
     );
 
     // …en een request mét gekoppeld token (dat deze repo alsnog niet kan
@@ -296,16 +296,16 @@ async fn traject_index_shows_promoted_law_and_surfaces_failed_own_scans() {
     .await
     .expect_err("scan-fout mét token → expliciete fout, geen stille fallback");
     assert_eq!(
-        err.0,
+        err.status,
         axum::http::StatusCode::NOT_FOUND,
         "got: {}: {}",
-        err.0,
-        err.1
+        err.status,
+        err.message
     );
     assert!(
-        err.1.contains(repo_a),
+        err.message.contains(repo_a),
         "de melding moet het adres noemen waar de repo niet (meer) staat, got: {}",
-        err.1
+        err.message
     );
 
     // Niet langer stil: /sources meldt per source waaróm de scan faalde.

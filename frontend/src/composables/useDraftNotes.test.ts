@@ -179,6 +179,22 @@ describe('useDraftNotes.saveToRepo', () => {
     lastSavedPr.value = null;
   });
 
+  it('drops creator.id from a draft an earlier editor version wrote', async () => {
+    // Those versions stored the Keycloak subject as creator.id; the annotation
+    // schema allows no id on the creator, so sending it fails the whole save.
+    stubSave({ ok: true, json: async () => ({ pr: null }) });
+    const { addDraft, saveToRepo } = useDraftNotes(
+      ref('wet_op_de_zorgtoeslag'),
+      ref(TRAJECT_REF),
+    );
+    addDraft({ ...NOTE, creator: { id: 'u1', name: 'J. de Vries' }, __draft: true });
+
+    await saveToRepo();
+
+    const sent = JSON.parse(fetchCalls()[0]![1].body);
+    expect(sent[0].creator).toEqual({ name: 'J. de Vries' });
+  });
+
   it('PUTs only the new drafts as JSON, clears drafts, sets the PR', async () => {
     stubSave({
       ok: true,

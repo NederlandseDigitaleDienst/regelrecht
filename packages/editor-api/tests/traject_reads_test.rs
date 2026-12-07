@@ -34,6 +34,7 @@ use regelrecht_editor_api::corpus_handlers::{
     CorpusLawsResponse, get_corpus_law, get_traject_corpus_law, get_traject_scenario,
     list_traject_corpus_laws, list_traject_scenarios, save_law, save_scenario,
 };
+use regelrecht_editor_api::error::HandlerError;
 use regelrecht_editor_api::github_oauth::GithubOAuth;
 use regelrecht_editor_api::state::AppState;
 use regelrecht_editor_api::traject_corpus::TrajectCorpusCache;
@@ -112,7 +113,7 @@ async fn save_law_with(
     tref: &str,
     headers: HeaderMap,
     body: String,
-) -> Result<(StatusCode, Option<String>), (StatusCode, String)> {
+) -> Result<(StatusCode, Option<String>), HandlerError> {
     let response = save_law(
         State(state),
         Extension(test_account()),
@@ -162,7 +163,7 @@ async fn save_scenario_with(
     filename: &str,
     headers: HeaderMap,
     body: &str,
-) -> Result<(StatusCode, Option<String>), (StatusCode, String)> {
+) -> Result<(StatusCode, Option<String>), HandlerError> {
     let response = save_scenario(
         State(state),
         Extension(test_account()),
@@ -401,7 +402,7 @@ async fn global_get_404s_when_law_not_in_global_corpus() {
         .await
         .expect_err("law is not in the global corpus; expect 404");
 
-    assert_eq!(err.0, StatusCode::NOT_FOUND, "{}", err.1);
+    assert_eq!(err.status, StatusCode::NOT_FOUND, "{}", err.message);
 }
 
 #[tokio::test]
@@ -431,7 +432,7 @@ async fn revoked_membership_is_403_on_traject_read() {
     )
     .await
     .expect_err("revoked membership must refuse the traject read");
-    assert_eq!(err.0, StatusCode::FORBIDDEN, "{}", err.1);
+    assert_eq!(err.status, StatusCode::FORBIDDEN, "{}", err.message);
 }
 
 // ---------------------------------------------------------------------------
@@ -631,7 +632,12 @@ async fn law_save_with_stale_if_match_is_412() {
     )
     .await
     .expect_err("stale If-Match must be refused");
-    assert_eq!(err.0, StatusCode::PRECONDITION_FAILED, "{}", err.1);
+    assert_eq!(
+        err.status,
+        StatusCode::PRECONDITION_FAILED,
+        "{}",
+        err.message
+    );
 
     // B's version is still what a read returns.
     let (_etag, body) = read_law(state, session_for(&sub).await, &tref).await;
@@ -684,7 +690,12 @@ async fn scenario_save_if_match_matrix() {
     )
     .await
     .expect_err("stale If-Match must be refused");
-    assert_eq!(err.0, StatusCode::PRECONDITION_FAILED, "{}", err.1);
+    assert_eq!(
+        err.status,
+        StatusCode::PRECONDITION_FAILED,
+        "{}",
+        err.message
+    );
 
     // No If-Match at all → permissive (backward compatibility, and the
     // create path for brand-new scenario files).
@@ -925,5 +936,5 @@ async fn feature_flag_row_drives_user_token_requirement() {
             .user_write_token()
             .await
             .expect_err("flag on without a linked token must refuse the write");
-    assert_eq!(err.0, StatusCode::PRECONDITION_REQUIRED);
+    assert_eq!(err.status, StatusCode::PRECONDITION_REQUIRED);
 }

@@ -12,21 +12,10 @@
  * step ([`formulier`]).
  */
 import { computed, reactive, watch } from 'vue';
+import { voorbeeldVan } from './awbStap.js';
 import { guideFor, vastleggendeCel } from './scenarioGuides.js';
 import { counts, progress } from './scenarioProgress.js';
 import { aanvragen, besluitOp, bezwaarBasis, isBesluit, state } from './state.js';
-
-// Which example values a kind of step starts from.
-const VOORBEELD = {
-  aanvraag: 'aanvraag',
-  besluit: 'bevindingen',
-  bezwaar: 'bezwaar',
-  // Het oordeel van het bestuursorgaan over de ontvankelijkheid (Awb 7:11).
-  beslissing_op_bezwaar: 'beslissing_op_bezwaar',
-  opnieuw_beslissen: 'beslissing_op_bezwaar',
-  beroep: 'beroep',
-  uitspraak: 'uitspraak',
-};
 
 // The step of the scenario the visitor is at, once for every form.
 const nu = computed(() => {
@@ -51,7 +40,7 @@ const beslissingen = () =>
  * on whatever its form shows.
  */
 function past(step, doel) {
-  switch (step.stap.stap) {
+  switch (step.soort) {
     case 'besluit':
       return !doel.aanvraag || aanvragen()[step.doel - 1]?.id === doel.aanvraag;
     case 'bezwaar': {
@@ -74,7 +63,7 @@ function past(step, doel) {
 /** Whether the scenario is at a step of kind `soort` that acts on `doel`. */
 function isHuidigeStap(soort, doel = {}) {
   const nu = huidigeStap();
-  return !!nu && nu.step.stap.stap === soort && past(nu.step, doel);
+  return !!nu && nu.step.soort === soort && past(nu.step, doel);
 }
 
 /**
@@ -90,16 +79,18 @@ export function ingeklapt(cellen, cel, feit) {
 }
 
 /**
- * The values the form of kind `soort` (a `stap` of the YAML) starts from
- * now, for what it acts on (`doel`), or null when it starts empty: in free
- * play, or when the scenario is at another step.
+ * The values the form of kind `soort` (the Awb step a step of the YAML
+ * plays, scenarioGuides.js) starts from now, for what it acts on (`doel`),
+ * or null when it starts empty: in free play, or when the scenario is at
+ * another step. The example values are those of the case for the article of
+ * the submission or of the decision (awb.js, `voorbeeldVan`).
  */
 export function scenarioWaarden(soort, doel = {}) {
   if (!state.casus || !state.scenario) return null;
-  const voorbeeld = state.casus.voorbeeld?.[VOORBEELD[soort]] ?? {};
-  if (!guideFor(state.casus, state.scenario)) return VOORBEELD[soort] ? { ...voorbeeld } : null;
+  const voorbeeld = voorbeeldVan(state.casus, soort);
+  if (!guideFor(state.casus, state.scenario)) return voorbeeld ? { ...voorbeeld } : null;
   if (!isHuidigeStap(soort, doel)) return null;
-  return { ...voorbeeld, ...(huidigeStap().step.stap.invoer ?? {}) };
+  return { ...(voorbeeld ?? {}), ...(huidigeStap().step.stap.invoer ?? {}) };
 }
 
 /**
@@ -124,6 +115,20 @@ export function scenarioOver(artikel) {
   return verwijzing(huidigeStap().step.stap.verwijst_naar);
 }
 
+/**
+ * The article the form for an ex officio decision acts under: what the
+ * visitor chose (`gekozen`), or else, at an ex officio step of a scenario,
+ * the step's article when the case's cell can take it (`artikelen`). Never
+ * a default of its own: an ex officio decision nobody asked for, taken with
+ * one click, is a decision on a law the visitor did not choose. Null until
+ * there is a choice.
+ */
+export function ambtshalveArtikel(gekozen, artikelen, stap = huidigeStap()?.step.stap) {
+  if (gekozen && artikelen.includes(gekozen)) return gekozen;
+  if (stap?.stap === 'ambtshalve' && artikelen.includes(stap.artikel)) return stap.artikel;
+  return null;
+}
+
 // The id of the record of the earlier step with kenmerk `naar`, or else the
 // kenmerk as it is (a record in the begin of the cell); null without one.
 function verwijzing(naar) {
@@ -135,8 +140,8 @@ function verwijzing(naar) {
 /**
  * The id of the record that the step of the scenario with `kenmerk` made, or
  * null when no step gives it or its record is not there (yet). The guide
- * knows the record of a decision and of a record step (`recordVan`); a
- * scenario of generic steps has no guide (scenarioGuides.js).
+ * knows the record of a decision on an application and of a record step
+ * (`recordVan`).
  */
 export function recordMetKenmerk(kenmerk) {
   const guide = guideFor(state.casus, state.scenario);
@@ -150,11 +155,11 @@ export function recordMetKenmerk(kenmerk) {
  * records of its fact in the chronicle of its cell.
  */
 function recordVan(step) {
-  if (step.stap.stap === 'besluit') {
+  if (step.soort === 'besluit') {
     const a = aanvragen()[step.doel - 1];
     return (a && besluitOp(a.id)?.id) ?? null;
   }
-  if (step.stap.stap !== 'vastleggen') return null;
+  if (step.soort !== 'vastleggen') return null;
   const cel = vastleggendeCel(step.stap, state.casus);
   const grammen = cel === state.casus.cel ? state.grammen : (state.andere.find((a) => a.cel === cel)?.grammen ?? []);
   const vanFeit = grammen.filter((g) => g.kind === 'EXECUTOGRAM' && `${g.basis}#${g.fact}` === step.stap.feit);

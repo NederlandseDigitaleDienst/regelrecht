@@ -1,0 +1,46 @@
+---
+# FICTIEF. A decision under a general administrative act, after articles 14
+# and 69 of the Vreemdelingenwet 2000: article 1 produces a BESCHIKKING, so
+# the hooks of test_general_administrative_act fire, and article 2 overrides
+# the objection period of its article 6:7. None of it is the text of a law.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.24/schema/v0.8.24/schema.json
+$id: test_hook_override
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2000-01-01'
+name: Testwet override in een hook
+bwb_id: BWBR9999985
+url: https://example.com/test_hook_override
+
+articles:
+  - number: '1'
+    text: FICTIEF. Onze Minister is bevoegd een aanvraag in te willigen of af te wijzen.
+    url: https://example.com/test_hook_override/1
+    machine_readable:
+      execution:
+        produces:
+          legal_character: BESCHIKKING
+        output:
+          - name: minister_is_bevoegd
+            type: boolean
+        actions:
+          - output: minister_is_bevoegd
+            value: true
+
+  - number: '2'
+    text: >-
+      FICTIEF. In afwijking van artikel 6:7 van de Testwet algemene
+      bestuursregels bedraagt de bezwaartermijn vier weken.
+    url: https://example.com/test_hook_override/2
+    machine_readable:
+      overrides:
+        - law: test_general_administrative_act
+          article: '6:7'
+          output: termijn_weken
+      execution:
+        output:
+          - name: termijn_weken
+            type: number
+        actions:
+          - output: termijn_weken
+            value: 4

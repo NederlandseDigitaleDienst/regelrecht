@@ -20,9 +20,9 @@ use crate::enrich::{AgentUsage, SessionAction};
 /// lane came to report a shell-less runtime to an agent that had a shell.
 #[derive(Debug, Clone, Copy)]
 pub struct ToolPolicy<'a> {
-    /// Whether the `claude` provider's allowlist includes `Bash` (enrich keeps
-    /// it off; document-convert needs it so the agent can run/install a
-    /// converter). No effect on `opencode`, which has its own tool model.
+    /// Whether the agent gets a shell (enrich keeps it off; document-convert
+    /// needs it so the agent can run/install a converter). For `opencode`,
+    /// which allows whatever is not denied, off also takes the web tools away.
     pub allow_bash: bool,
     /// Tools withheld outright. Unlike leaving a tool off the allowlist, which
     /// only means it has to be asked for, this takes it away.

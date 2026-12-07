@@ -13,6 +13,8 @@ import YamlView from './components/YamlView.vue';
 import ActionSheet from './components/ActionSheet.vue';
 import SearchPopover from './components/SearchPopover.vue';
 import AddLawSheet from './components/AddLawSheet.vue';
+import EnrichSheet from './components/EnrichSheet.vue';
+import { useLawPromote } from './composables/useLawPromote';
 import DocumentList from './components/DocumentList.vue';
 import DocumentEditor from './components/DocumentEditor.vue';
 import TrajectDetailsPane from './components/TrajectDetailsPane.vue';
@@ -41,7 +43,12 @@ import { useTrajectsStore } from './stores/trajects';
 import { useFeatureFlagsStore } from './stores/featureFlags';
 import { useScenarios } from './composables/useScenarios';
 import { lawUploadUrl, favoritesUrl, favoriteUrl } from './composables/corpusUrls';
-import { SUPPORT_EMAIL, paneChromeVisible } from './constants';
+import {
+  CORPUS_LOADING_SUPPORTING_TEXT,
+  CORPUS_LOADING_TEXT,
+  SUPPORT_EMAIL,
+  paneChromeVisible,
+} from './constants';
 import { useAppChromeStore } from './stores/appChrome';
 import { homeTarget } from './composables/useLastVisitedRoute';
 import { useDocumentsManager } from './composables/useDocumentsManager';
@@ -83,6 +90,10 @@ interface SidebarSection {
   title: string;
   laws: CorpusLaw[];
   empty?: boolean;
+  /** What the section says instead of a list when it is `empty`. */
+  emptyText?: string;
+  /** The laws are the matches of the quick search, not the whole section. */
+  filtered?: boolean;
 }
 
 /** A `legal_basis` entry of a rulework (the law format's keys). */
@@ -196,9 +207,12 @@ const enrichNeeds = computed(() => {
   return '';
 });
 
-const enrichError = ref('');
 
-async function enrichSelectedLaw(anchorEl: EventTarget | null, provider?: string) {
+// The sheet asks what to enrich and with which model, sends the request and
+// reports a refusal itself. requestEnrich refreshes the task list, so after a
+// request the pane shows the busy state without anything said here.
+const enrichSheetRef = ref<InstanceType<typeof EnrichSheet> | null>(null);
+function enrichSelectedLaw(anchorEl: EventTarget | null) {
   if (!selectedLawId.value) return;
   if (!authenticated.value || !activeTrajectRef.value) {
     // openEditor regelt beide: login-popover op deze knop, of de editor-route
@@ -206,17 +220,7 @@ async function enrichSelectedLaw(anchorEl: EventTarget | null, provider?: string
     openEditor(anchorEl);
     return;
   }
-  enrichError.value = '';
-  try {
-    // requestEnrich ververst zelf de takenlijst, dus de pane staat daarna in de
-    // bezig-staat. alreadyRunning heeft daarom geen eigen melding nodig: dat is
-    // precies wat de pane dan toont.
-    const { alreadyRunning, tooMany } = await requestEnrich(provider);
-    if (tooMany) enrichError.value = 'Je hebt te veel verrijkingen tegelijk lopen.';
-    else if (!alreadyRunning) enrichError.value = '';
-  } catch {
-    enrichError.value = 'Verrijking aanvragen mislukt.';
-  }
+  enrichSheetRef.value?.show();
 }
 
 const docsMgr = useDocumentsManager(
@@ -461,6 +465,45 @@ async function headerAddWerkdoc(kind: 'new' | 'upload') {
 async function onLawPromoted(lawId: string) {
   await loadIndex();
   selectLaw(lawId);
+}
+
+// "Toevoegen aan traject" on the open rulework: someone who found it through
+// search, or followed a link, can bring it into the traject from where they
+// are, without looking it up again in the sheet behind "+".
+const {
+  promoteState,
+  promoteError,
+  promote: promoteLaw,
+  clearPromoteError,
+} = useLawPromote(activeTrajectRef);
+// Offered when the open rulework comes from a source the traject only reads
+// along with: priority 0 is the traject's own repository (see `lawEntry`).
+// Until the entry is known the button stays away, rather than offer something
+// the backend may refuse. After adding, the entry is fetched again and says 0.
+const canAddOpenLawToTraject = computed(() => {
+  const priority = lawEntry.value?.source_priority;
+  return !!activeTrajectRef.value && !!selectedLawId.value && priority != null && priority !== 0;
+});
+const addingOpenLawToTraject = computed(
+  () => !!selectedLawId.value && promoteState.value[selectedLawId.value] === 'busy',
+);
+async function addOpenLawToTraject() {
+  const lawId = selectedLawId.value;
+  const trajectRef = activeTrajectRef.value;
+  if (!lawId || !trajectRef) return;
+  const outcome = await promoteLaw(lawId);
+  // The reader may have moved to another rulework or traject meanwhile; what
+  // follows is about the one this started on.
+  const stillHere = selectedLawId.value === lawId && activeTrajectRef.value === trajectRef;
+  if (outcome === 'error' && !stillHere) clearPromoteError();
+  // 'conflict': the backend says it is in the traject already.
+  if (outcome !== 'done' && outcome !== 'conflict') return;
+  if (activeTrajectRef.value !== trajectRef) return;
+  await loadIndex();
+  if (selectedLawId.value !== lawId || activeTrajectRef.value !== trajectRef) return;
+  // The traject now holds its own copy: show that one, and where it lives.
+  refreshLawEntry();
+  loadLaw(lawId);
 }
 // Een gestarte traject-harvest is async: bevestig met dezelfde banner-vorm
 // als de document-upload dat de voortgang in het Taken-paneel verschijnt.
@@ -984,9 +1027,34 @@ const trajectSectionLaws = computed(() => {
     .filter(law => changed.has(law.law_id))
     .sort((a, b) => displayName(a).localeCompare(displayName(b), 'nl'));
 });
+// Quick search within "In dit traject". Offered from the same count at which
+// the section folds: below it the whole list is in view and there is nothing
+// to search for.
+const trajectLawFilter = ref('');
+const trajectFilterShown = computed(
+  () => !!activeTrajectRef.value && trajectSectionLaws.value.length > TRAJECT_LAWS_COLLAPSED,
+);
+const trajectFilterTerm = computed(() =>
+  trajectFilterShown.value ? trajectLawFilter.value.trim().toLocaleLowerCase('nl') : '',
+);
+// A term typed while the field was there must not come back to filter the
+// list unseen once the section grows past the threshold again.
+watch(trajectFilterShown, (shown) => {
+  if (!shown) trajectLawFilter.value = '';
+});
+function matchesTrajectFilter(law: CorpusLaw, term: string) {
+  return displayName(law).toLocaleLowerCase('nl').includes(term) || law.law_id.toLowerCase().includes(term);
+}
+/** "1 regelwerk" / "3 regelwerken": what the quick search left. */
+function lawCountText(count: number) {
+  return count === 1 ? '1 regelwerk' : `${count} regelwerken`;
+}
 const loading = ref(true);
 // Whatever the failed index load threw (an ApiError, or a network error).
 const indexError = ref<unknown>(null);
+// Whether the latest loadIndex is still running; unlike `loading`, also on a
+// load after the first.
+const indexPending = ref(false);
 const searchPopoverRef = ref<InstanceType<typeof SearchPopover> | null>(null);
 // The toolbar search control lives in the AppShell; register our popover so
 // the shell's search button/field opens it.
@@ -1038,6 +1106,7 @@ const {
   openReviewForLaw,
   openTasksForLaw,
   requestEnrich,
+  loadReaders,
   refreshTasks,
 } = useEnrichState({
   trajectRef: activeTrajectRef,
@@ -1075,6 +1144,22 @@ const recentLaws = ref(loadRecentLaws(activeTrajectRef.value));
 watch(activeTrajectRef, (trajectRef) => {
   recentLaws.value = loadRecentLaws(trajectRef);
 });
+// Whether "Recent bekeken" also lists what "In dit traject" already shows.
+// Off by default: in a small traject the repeat only adds noise. In a large
+// one, someone working on a handful of its regelwerken wants those few at
+// hand, and turns it on. A preference of the person, so one value for every
+// traject, kept in this browser.
+const RECENT_INCLUDES_TRAJECT_KEY = 'regelrecht-recent-includes-traject';
+function loadRecentIncludesTraject(): boolean {
+  try { return localStorage.getItem(RECENT_INCLUDES_TRAJECT_KEY) === 'true'; } catch { return false; }
+}
+const recentIncludesTraject = ref(loadRecentIncludesTraject());
+function toggleRecentIncludesTraject() {
+  recentIncludesTraject.value = !recentIncludesTraject.value;
+  try {
+    localStorage.setItem(RECENT_INCLUDES_TRAJECT_KEY, String(recentIncludesTraject.value));
+  } catch { /* storage unavailable - the choice holds for this visit */ }
+}
 function recordRecentLaw(lawId: string, name: string | null | undefined) {
   if (!lawId) return;
   const entry = { law_id: lawId, name: name || humanizeLawId(lawId) };
@@ -1141,22 +1226,22 @@ function onDetailTabChange(e: CustomEvent<{ item?: NLDDTabBarItem } | null>) {
 // entry is fetched there too, for the GitHub link on Algemeen (`source_url`).
 const lawEntry = shallowRef<CorpusLaw | null>(null);
 const claimLawEntry = useLatest();
+async function refreshLawEntry() {
+  const isCurrent = claimLawEntry();
+  const lawId = selectedLawId.value;
+  lawEntry.value = null;
+  if (!lawId) return;
+  try {
+    const { laws: list } = await corpus.searchLaws({ ids: [lawId] });
+    if (isCurrent()) lawEntry.value = list.find((l) => l.law_id === lawId) ?? null;
+  } catch {
+    // Unknown, so treat it as text only: the safe side for a public page.
+  }
+}
 // The traject is a trigger only: the corpus reader reads the active one.
-watch(
-  [selectedLawId, activeTrajectRef],
-  async ([lawId]) => {
-    const isCurrent = claimLawEntry();
-    lawEntry.value = null;
-    if (!lawId) return;
-    try {
-      const { laws: list } = await corpus.searchLaws({ ids: [lawId] });
-      if (isCurrent()) lawEntry.value = list.find((l) => l.law_id === lawId) ?? null;
-    } catch {
-      // Unknown, so treat it as text only: the safe side for a public page.
-    }
-  },
-  { immediate: true },
-);
+watch([selectedLawId, activeTrajectRef], refreshLawEntry, { immediate: true });
+// A failed "Toevoegen aan traject" is about the rulework it was tried on.
+watch([selectedLawId, activeTrajectRef], () => clearPromoteError());
 const showMachineViews = computed(() => !!activeTrajectRef.value || !!lawEntry.value?.enriched);
 // The view to render: a deep link to #machine on a text-only law shows the text.
 const shownDetailView = computed(() => (showMachineViews.value ? detailView.value : 'tekst'));
@@ -1210,7 +1295,14 @@ const sidebarSections = computed(() => {
   // en niet als los blok, zodat de volgorde op één plek geregeld is.
   if (activeTrajectRef.value) {
     const all = trajectSectionLaws.value;
-    if (all.length > 0) {
+    const term = trajectFilterTerm.value;
+    if (term) {
+      // The quick search looks through the whole list, also the part folded
+      // away, and stays in place when nothing matches: the field is the way
+      // back to the rows.
+      const matches = all.filter(law => matchesTrajectFilter(law, term));
+      sections.push({ key: 'traject', title: 'In dit traject', laws: matches, filtered: true });
+    } else if (all.length > 0) {
       const shown = trajectLawsExpanded.value ? all : all.slice(0, TRAJECT_LAWS_COLLAPSED);
       sections.push({ key: 'traject', title: 'In dit traject', laws: shown });
     } else if (!loading.value && changedLawIds.value) {
@@ -1223,15 +1315,31 @@ const sidebarSections = computed(() => {
     }
   }
 
-  // "Recent bekeken" sits below the curated groups and faithfully shows the
-  // view history: a law stays here even when it's also a favorite or edited in
-  // this traject, so it can appear in both sections (favoriting a law must not
-  // remove it from recent). Each id resolves to its richer index entry when
-  // available, otherwise to the stored { law_id, name } (e.g. a law not present
-  // in the active traject).
-  if (recentLaws.value.length > 0) {
-    const recent = recentLaws.value.map(r => indexedLaw(r.law_id) || r);
+  // "Recent bekeken" sits below the curated groups and shows the view
+  // history, minus what "In dit traject" already lists: those laws have a
+  // fixed place one section up, and repeating them here made this list
+  // reshuffle on every click there. They stay in the stored history, so a law
+  // that leaves the traject's diff is back here, and the section's menu can
+  // turn the repeat back on (`recentIncludesTraject`). A favorite does stay in both
+  // sections (favoriting a law must not remove it from recent). Each id
+  // resolves to its richer index entry when available, otherwise to the stored
+  // { law_id, name } (e.g. a law not present in the active traject).
+  const inTraject = new Set(trajectSectionLaws.value.map(law => law.law_id));
+  const recent = recentLaws.value
+    .filter(r => recentIncludesTraject.value || !inTraject.has(r.law_id))
+    .map(r => indexedLaw(r.law_id) || r);
+  if (recent.length > 0) {
     sections.push({ key: 'recent', title: 'Recent bekeken', laws: recent });
+  } else if (recentLaws.value.length > 0) {
+    // Everything viewed is in the traject. The section stays, so the menu
+    // that brings those regelwerken back is still there.
+    sections.push({
+      key: 'recent',
+      title: 'Recent bekeken',
+      laws: [],
+      empty: true,
+      emptyText: 'Alles wat je recent bekeek staat onder "In dit traject".',
+    });
   }
 
 
@@ -1244,7 +1352,9 @@ const sidebarSections = computed(() => {
 // so a law that is also starred or recently viewed is already highlighted in
 // one of those - expanding the whole list for it would be exactly the wall of
 // text the collapsing exists to prevent.
-watch([selectedLawId, trajectSectionLaws], ([lawId, all]) => {
+// The quick search is a source too: a law picked from its matches is in view
+// until the field is emptied, and may then sit past the slice.
+watch([selectedLawId, trajectSectionLaws, trajectFilterTerm], ([lawId, all]) => {
   if (!lawId || trajectLawsExpanded.value || !all) return;
   // Reading a computed inside a watcher with explicit sources adds no
   // dependency, so this cannot feed back into the watcher.
@@ -1260,15 +1370,22 @@ watch([selectedLawId, trajectSectionLaws], ([lawId, all]) => {
 const trajectExpanderText = computed(() => {
   const total = trajectSectionLaws.value.length;
   if (!activeTrajectRef.value || total <= TRAJECT_LAWS_COLLAPSED) return null;
+  // While the quick search is in use the list shows its matches, and folding
+  // has nothing to say about those.
+  if (trajectFilterTerm.value) return null;
   return trajectLawsExpanded.value ? 'Toon minder' : `Toon alle ${total}`;
 });
 
 // "No usable content" states, shown full-page (like EditorView's no-content
 // states) instead of inside the split-view, so the error/CTA spans the full
 // width rather than the narrow sidebar. isInitialLoading covers the first load
-// before anything resolves; indexError is handled at the same top level.
+// before anything resolves; indexError is handled at the same top level. Also
+// a later load that waits for the corpus, such as after leaving a traject,
+// which can take a minute. Not any read that waits: a search from the empty
+// library says so in its own popover.
 const isInitialLoading = computed(
-  () => loading.value && !selectedLawId.value && sidebarSections.value.length === 0 && isLibraryMode.value,
+  () => (loading.value || (indexPending.value && corpus.loading)) && !selectedLawId.value
+    && sidebarSections.value.length === 0 && isLibraryMode.value,
 );
 
 // De paginabrede lege staat vervangt de split-view, dus hij mag alleen aan als
@@ -1277,7 +1394,7 @@ const isInitialLoading = computed(
 // zijn. Zonder deze uitzondering krijgt een traject waarin nog niets is
 // bewerkt een lege pagina in plaats van zijn eigen menu.
 const isEmptyLibrary = computed(
-  () => !loading.value && !indexError.value && !selectedLawId.value && sidebarSections.value.length === 0 && !activeTrajectRef.value && isLibraryMode.value,
+  () => !isInitialLoading.value && !loading.value && !indexError.value && !selectedLawId.value && sidebarSections.value.length === 0 && !activeTrajectRef.value && isLibraryMode.value,
 );
 
 
@@ -1561,6 +1678,16 @@ const articleNotFound = computed(() =>
 // 404 means the law isn't in the active traject's corpus; the error UI shows a traject-specific message.
 const lawErrorIs404 = computed(() => lawError.value?.status === 404);
 
+// The codes whose message is written for the user, such as that the hourly
+// limit on opening ruleworks is reached. Other codes can come with a technical
+// message, which is for operators.
+const USER_FACING_ERROR_CODES = new Set(['corpus_loading', 'fetch_limit_reached']);
+const lawErrorSupportingText = computed(
+  () =>
+    (USER_FACING_ERROR_CODES.has(lawError.value?.code ?? '') && lawError.value?.body) ||
+    'De gegevens konden niet worden opgehaald.',
+);
+
 // Reflect navigation depth in the document title, most-specific first so the
 // browser tab keeps the deepest level when truncated:
 //   "Art. 5 · Wet op de zorgtoeslag · 15 juni test · RegelRecht"
@@ -1772,6 +1899,7 @@ async function loadIndex() {
   // on the library routes, blocking) a traject whose wetten loaded fine. The
   // `catch` below re-raises it for this run if this load fails too.
   indexError.value = null;
+  indexPending.value = true;
   // Snapshot the traject so the changed-laws fetch and its assignment below
   // both refer to the scope this run started in.
   const trajectRef = activeTrajectRef.value;
@@ -1814,6 +1942,7 @@ async function loadIndex() {
   } finally {
     if (isCurrent()) {
       loading.value = false;
+      indexPending.value = false;
     }
   }
 }
@@ -1865,6 +1994,27 @@ function retryLoadLaw() {
   // empty state.
   lawError.value = null;
   loadLaw(selectedLawId.value, { minLoadingMs: RETRY_MIN_SPINNER_MS });
+  refreshMissingLawEntry(selectedLawId.value);
+}
+
+// For a law that is opened again after an error. What made it fail (a corpus
+// that was loading) can have cost its list entry too, which decides whether
+// the machine views show. The id stays the same, so no watcher fetches it.
+function refreshMissingLawEntry(lawId: string) {
+  if (lawId === selectedLawId.value && !lawEntry.value) refreshLawEntry();
+}
+
+// Deselect the open law. A load that is still going, such as one that waits
+// for the corpus, no longer counts: it would put its law or error on the page
+// after the user has left it.
+function clearSelection() {
+  claimLoadLaw();
+  selectedLawLoading.value = false;
+  selectedLawId.value = null;
+  selectedLaw.value = null;
+  selectedArticleNumber.value = null;
+  activeAction.value = null;
+  lawError.value = null;
 }
 
 function retryLoadCorpus() {
@@ -1933,6 +2083,7 @@ function selectLaw(lawId: string, focusAfter = false) {
   // re-sets it after this call for sidebar clicks.
   selectedSection.value = null;
   if (lawId !== selectedLawId.value || lawError.value) {
+    refreshMissingLawEntry(lawId);
     selectedLawId.value = lawId;
     selectedArticleNumber.value = null;
     activeAction.value = null;
@@ -1989,6 +2140,7 @@ function selectLawArticle(lawId: string, articleNumber: string | number | null |
   const articleStr = String(articleNumber);
   selectedSection.value = null;
   if (lawId !== selectedLawId.value || lawError.value) {
+    refreshMissingLawEntry(lawId);
     selectedLawId.value = lawId;
     lawError.value = null;
     loadLaw(lawId);
@@ -2143,8 +2295,8 @@ async function shareLaw() {
  * Pane back-button handlers - URL-driven so browser back works the same
  * way as clicking the in-pane back button. Pushing the URL one level up
  * lets `onBeforeRouteUpdate` reactively pull the right local state into
- * sync. On sm the navigation-split-view shows the deepest pane with
- * has-content based on those state values.
+ * sync. On sm the navigation-split-view shows the deepest pane that is
+ * not marked `empty`, based on those state values.
  *
  * Listening at the nldd-navigation-split-view level (rather than per pane)
  * is more reliable: bubbling always reaches there. We use composedPath
@@ -2155,7 +2307,8 @@ async function shareLaw() {
  */
 function onPaneBack(e: Event) {
   const path = e.composedPath();
-  const pane = path.find((el): el is Element => (el as Element).tagName === 'NLDD-SPLIT-VIEW-PANE');
+  // The pane is the element slotted straight into the split view.
+  const pane = path.find((el): el is Element => (el as Element).parentElement === e.currentTarget);
   if (!pane) return;
   const slot = pane.getAttribute('slot');
   // On any error state - corpus load failed (indexError) or this
@@ -2201,11 +2354,7 @@ function clearRecent() {
     // empty state now. `selectedLawId` is a manual ref, not route-derived; a
     // plain router.push doesn't re-run setup (only a refresh does), so without
     // this the deselected law would linger until reload.
-    selectedLawId.value = null;
-    selectedLaw.value = null;
-    selectedArticleNumber.value = null;
-    activeAction.value = null;
-    lawError.value = null;
+    clearSelection();
     goToLibraryRoot();
   }
 }
@@ -2227,11 +2376,7 @@ onBeforeRouteUpdate(async (to) => {
   if (!newLawId) {
     // Navigated to /library with no lawId - clear state. No auto-select:
     // the empty state (Wetten Browser only) is a valid landing view.
-    selectedLawId.value = null;
-    selectedLaw.value = null;
-    selectedArticleNumber.value = null;
-    activeAction.value = null;
-    lawError.value = null;
+    clearSelection();
   } else if (newLawId !== selectedLawId.value) {
     selectedLawId.value = newLawId;
     selectedArticleNumber.value = null;
@@ -2274,11 +2419,7 @@ onBeforeRouteLeave(async (to) => {
 watch(() => singleParam(route.params.lawId), (lawId) => {
   if (!lawId) {
     if (selectedLawId.value) {
-      selectedLawId.value = null;
-      selectedLaw.value = null;
-      selectedArticleNumber.value = null;
-      activeAction.value = null;
-      lawError.value = null;
+      clearSelection();
     }
     return;
   }
@@ -2329,6 +2470,7 @@ watch(activeTrajectRef, () => {
   // Ook de uitklapstand hoort bij het vórige traject: zonder deze reset opent
   // het volgende traject uitgeklapt omdat je hier ooit op de knop drukte.
   trajectLawsExpanded.value = false;
+  trajectLawFilter.value = '';
   loadIndex();
   if (selectedLawId.value) {
     lawError.value = null;
@@ -2392,7 +2534,13 @@ watch(activeTrajectRef, () => {
 
         <nldd-page v-else-if="isInitialLoading">
           <nldd-simple-section width="full">
-            <nldd-activity-indicator text="Laden" show-text></nldd-activity-indicator>
+            <nldd-inline-dialog
+              v-if="corpus.loading"
+              variant="loading"
+              :text="CORPUS_LOADING_TEXT"
+              :supporting-text="CORPUS_LOADING_SUPPORTING_TEXT"
+            ></nldd-inline-dialog>
+            <nldd-activity-indicator v-else text="Laden" show-text></nldd-activity-indicator>
           </nldd-simple-section>
         </nldd-page>
 
@@ -2403,311 +2551,349 @@ watch(activeTrajectRef, () => {
 
         <nldd-navigation-split-view v-else @back="onPaneBack">
 
-          <nldd-split-view-pane slot="sidebar" has-content>
-            <nldd-page sticky-header>
-              <nldd-top-title-bar v-if="!loading" slot="header" :text="sidebarTitle" collapse-anchor="home-titel"></nldd-top-title-bar>
+          <nldd-page slot="primary-sidebar" sticky-header :accessible-label="sidebarTitle">
+            <nldd-top-title-bar v-if="!loading" slot="header" :text="sidebarTitle" heading-level="3" collapse-anchor="home-titel"></nldd-top-title-bar>
 
-              <nldd-simple-section width="full">
-                <nldd-title v-if="!loading" id="home-titel" size="display-3"><h3>{{ sidebarTitle }}</h3></nldd-title>
-                <nldd-spacer v-if="!loading" size="16"></nldd-spacer>
-                <nldd-activity-indicator v-if="loading" :text="sidebarLoadingText" show-text></nldd-activity-indicator>
-                <template v-else>
-                  <!-- Werkdocumenten (in a traject): a single entry that opens
-                       the document list in the secondary sidebar + editor in
-                       main, mirroring how a law drills into its articles. -->
-                  <template v-if="activeTrajectRef">
-                    <nldd-list appearance="simple">
-                      <nldd-list-item size="md" button :current="isInstellingenMode || undefined" @click="goToInstellingen()">
-                        <nldd-icon-cell size="20"><nldd-icon icon="gear"></nldd-icon></nldd-icon-cell>
-                        <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                        <nldd-text-cell text="Instellingen"></nldd-text-cell>
-                        <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                        <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
-                      </nldd-list-item>
-                      <nldd-list-item size="md" button :current="isWerkdocMode || undefined" @click="goToWerkdocumenten">
-                        <nldd-icon-cell size="20"><nldd-icon icon="documents"></nldd-icon></nldd-icon-cell>
-                        <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                        <nldd-text-cell text="Werkdocumenten"></nldd-text-cell>
-                        <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                        <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
-                      </nldd-list-item>
-                      <TasksSidebarItem :current="isTakenMode" :traject-ref="activeTrajectRef" @click="goToTaken" />
-                    </nldd-list>
-                    <nldd-spacer size="24"></nldd-spacer>
-                  </template>
-                  <template
-                    v-for="(section, sectionIndex) in sidebarSections"
-                    :key="section.key"
-                  >
-                    <!-- Gap above every section after the first, so the
-                         curated groups read as distinct blocks. -->
-                    <nldd-spacer v-if="sectionIndex > 0" size="24"></nldd-spacer>
-                    <template v-if="section.title">
-                      <nldd-title size="display-5">
-                        <h4>{{ section.title }}</h4>
-                        <nldd-button
-                          v-if="section.key === 'recent'"
-                          slot="end"
-                          size="xs"
-                          appearance="accent-transparent"
-                          text="Wis"
-                          @click="clearRecent"
-                        ></nldd-button>
-                      </nldd-title>
-                      <nldd-spacer size="8"></nldd-spacer>
-                    </template>
-                    <!-- Favorites without an account: say where they live and
-                         how they get lost, and what keeps them. -->
-                    <template v-if="section.key === 'favorites' && localFavorites">
-                      <nldd-banner
-                        data-testid="local-favorites-notice"
-                        size="sm"
-                        variant="warning"
-                        text="Alleen in deze browser"
-                        supporting-text="Wis je je browsergegevens of gebruik je een andere browser, dan zijn ze weg. Met een account bewaar je ze blijvend; ze gaan mee zodra je inlogt."
+            <nldd-simple-section width="full">
+              <nldd-title v-if="!loading" id="home-titel" size="display-3"><h3>{{ sidebarTitle }}</h3></nldd-title>
+              <nldd-spacer v-if="!loading" size="16"></nldd-spacer>
+              <nldd-activity-indicator v-if="loading" :text="sidebarLoadingText" show-text></nldd-activity-indicator>
+              <template v-else>
+                <!-- Werkdocumenten (in a traject): a single entry that opens
+                     the document list in the secondary sidebar + editor in
+                     main, mirroring how a law drills into its articles. -->
+                <template v-if="activeTrajectRef">
+                  <nldd-list appearance="simple">
+                    <nldd-list-item size="md" button :current="isInstellingenMode || undefined" @click="goToInstellingen()">
+                      <nldd-icon-cell size="20"><nldd-icon icon="gear"></nldd-icon></nldd-icon-cell>
+                      <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                      <nldd-text-cell text="Instellingen"></nldd-text-cell>
+                      <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                      <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
+                    </nldd-list-item>
+                    <nldd-list-item size="md" button :current="isWerkdocMode || undefined" @click="goToWerkdocumenten">
+                      <nldd-icon-cell size="20"><nldd-icon icon="documents"></nldd-icon></nldd-icon-cell>
+                      <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                      <nldd-text-cell text="Werkdocumenten"></nldd-text-cell>
+                      <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                      <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
+                    </nldd-list-item>
+                    <TasksSidebarItem :current="isTakenMode" :traject-ref="activeTrajectRef" @click="goToTaken" />
+                  </nldd-list>
+                  <nldd-spacer size="24"></nldd-spacer>
+                </template>
+                <template
+                  v-for="(section, sectionIndex) in sidebarSections"
+                  :key="section.key"
+                >
+                  <!-- Gap above every section after the first, so the
+                       curated groups read as distinct blocks. -->
+                  <nldd-spacer v-if="sectionIndex > 0" size="24"></nldd-spacer>
+                  <template v-if="section.title">
+                    <nldd-title size="display-5">
+                      <h4>{{ section.title }}</h4>
+                      <!-- In a traject the section has a choice to make, so
+                           its one action becomes a menu of two. -->
+                      <nldd-icon-button
+                        v-if="section.key === 'recent' && activeTrajectRef"
+                        slot="end"
+                        size="xs"
+                        icon="more"
+                        text="Opties voor Recent bekeken"
+                        data-testid="recent-options"
                       >
-                        <nldd-button
-                          slot="actions"
-                          size="sm"
-                          appearance="secondary"
-                          text="Account aanvragen"
-                          :href="accountRequestHref"
-                          @click="goToAccountRequest"
-                        ></nldd-button>
-                      </nldd-banner>
-                      <nldd-spacer size="8"></nldd-spacer>
-                    </template>
-                    <!-- Nog niets aangeraakt: de kop staat er al, hieronder
-                         alleen de mededeling. Uitleg over hóe je hem vult lees
-                         je één keer en daarna voor altijd, op de plek waar je
-                         werk hoort te staan. -->
-                    <nldd-rich-text v-if="section.empty" data-testid="traject-no-laws">
-                      <p>Nog niets bewerkt.</p>
-                    </nldd-rich-text>
-                    <nldd-list v-else appearance="simple">
-                      <nldd-list-item
-                        v-for="law in section.laws"
-                        :key="`${section.key}-${law.law_id}`"
-                        size="md"
-                        button
-                        :data-law-id="law.law_id"
-                        :data-section="section.key"
-                        :current="(law.law_id === selectedLawId && section.key === highlightSection) || undefined"
-                        @click="selectLawFromSection(law.law_id, section.key)"
-                      >
-                        <nldd-text-cell :text="displayName(law)" :supporting-text="law.source_name">
-                        </nldd-text-cell>
-                        <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                        <nldd-icon-cell size="20">
-                          <nldd-icon icon="chevron-right"></nldd-icon>
-                        </nldd-icon-cell>
-                      </nldd-list-item>
-                    </nldd-list>
-                    <!-- Uitklapknop onder "In dit traject": die is de enige
-                         die lang genoeg wordt om in te vouwen. -->
-                    <template v-if="section.key === 'traject' && trajectExpanderText">
-                      <nldd-spacer size="8"></nldd-spacer>
+                        <nldd-menu slot="popup">
+                          <nldd-menu-item
+                            type="checkbox"
+                            text="Toon ook regelwerken uit dit traject"
+                            :selected="recentIncludesTraject || undefined"
+                            data-testid="recent-includes-traject"
+                            @select="toggleRecentIncludesTraject"
+                          ></nldd-menu-item>
+                          <nldd-menu-item text="Wis de lijst" data-testid="recent-clear" @select="clearRecent"></nldd-menu-item>
+                        </nldd-menu>
+                      </nldd-icon-button>
                       <nldd-button
-                        data-testid="traject-laws-expander"
+                        v-else-if="section.key === 'recent'"
+                        slot="end"
                         size="xs"
                         appearance="accent-transparent"
-                        :text="trajectExpanderText"
-                        @click="trajectLawsExpanded = !trajectLawsExpanded"
+                        text="Wis"
+                        @click="clearRecent"
                       ></nldd-button>
-                    </template>
+                    </nldd-title>
+                    <nldd-spacer size="8"></nldd-spacer>
                   </template>
-                  <!-- "Regelwerk toevoegen" is verhuisd naar de universele "+" in de
-                       header (AppShell); die opent de AddLawSheet via
-                       useAddActions. De file-picker voor de upload-route blijft
-                       hier, want de upload zelf (onLawFileChange) leeft in deze
-                       view. -->
-                  <template v-if="activeTrajectRef">
-                    <input ref="lawFileInput" type="file" accept=".pdf,.doc,.docx" hidden @change="onLawFileChange" />
-                    <template v-if="lawUploadStarted">
-                      <nldd-spacer size="8"></nldd-spacer>
-                      <nldd-banner
-                        variant="success"
-                        text="Conversie gestart"
-                        supporting-text="Je krijgt een taak zodra het regelwerk klaarstaat voor beoordeling."
-                        dismissible
-                        @dismiss="dismissLawUploadStarted"
-                      ></nldd-banner>
-                    </template>
-                    <template v-if="lawHarvestStarted">
-                      <nldd-spacer size="8"></nldd-spacer>
-                      <nldd-banner
-                        variant="success"
-                        text="Ophalen gestart"
-                        supporting-text="De aanvraag staat bij Taken; je krijgt een taak zodra het regelwerk klaarstaat voor beoordeling."
-                        dismissible
-                        @dismiss="dismissLawHarvestStarted"
-                      ></nldd-banner>
-                    </template>
+                  <!-- Favorites without an account: say where they live and
+                       how they get lost, and what keeps them. -->
+                  <template v-if="section.key === 'favorites' && localFavorites">
+                    <nldd-banner
+                      data-testid="local-favorites-notice"
+                      size="sm"
+                      variant="warning"
+                      text="Alleen in deze browser"
+                      supporting-text="Wis je je browsergegevens of gebruik je een andere browser, dan zijn ze weg. Met een account bewaar je ze blijvend; ze gaan mee zodra je inlogt."
+                    >
+                      <nldd-button
+                        slot="actions"
+                        size="sm"
+                        appearance="secondary"
+                        text="Account aanvragen"
+                        :href="accountRequestHref"
+                        @click="goToAccountRequest"
+                      ></nldd-button>
+                    </nldd-banner>
+                    <nldd-spacer size="8"></nldd-spacer>
+                  </template>
+                  <!-- Nog niets aangeraakt: de kop staat er al, hieronder
+                       alleen de mededeling. Uitleg over hóe je hem vult lees
+                       je één keer en daarna voor altijd, op de plek waar je
+                       werk hoort te staan. -->
+                  <nldd-rich-text v-if="section.empty" :data-testid="section.key === 'traject' ? 'traject-no-laws' : `${section.key}-empty`">
+                    <p>{{ section.emptyText ?? 'Nog niets bewerkt.' }}</p>
+                  </nldd-rich-text>
+                  <!-- Snel zoeken in "In dit traject", vanaf het aantal
+                       waarbij de lijst inklapt. Het aantal eronder maakt de
+                       uitkomst hoorbaar: de lijst zelf meldt een filter niet.
+                       Het staat er ook leeg, zolang het veld er staat: een
+                       live region die gevuld verschijnt wordt niet
+                       voorgelezen. -->
+                  <template v-if="section.key === 'traject' && trajectFilterShown">
+                    <nldd-search-field
+                      data-testid="traject-laws-filter"
+                      size="sm"
+                      :value="trajectLawFilter"
+                      placeholder="Zoek in dit traject"
+                      @input="trajectLawFilter = $event.detail?.value ?? ''"
+                    ></nldd-search-field>
+                    <nldd-spacer size="8"></nldd-spacer>
+                    <nldd-text data-testid="traject-laws-filter-count" size="sm" color="secondary" aria-live="polite"><p>{{ section.filtered ? lawCountText(section.laws.length) : '' }}</p></nldd-text>
+                    <nldd-spacer v-if="section.filtered" size="4"></nldd-spacer>
+                  </template>
+                  <nldd-list v-if="!section.empty" appearance="simple" :accessible-label="section.title">
+                    <nldd-inline-dialog
+                      v-if="section.filtered"
+                      slot="empty"
+                      data-testid="traject-laws-filter-empty"
+                      icon="search"
+                      text="Geen regelwerken gevonden"
+                      supporting-text="Pas je zoekopdracht aan."
+                    ></nldd-inline-dialog>
+                    <nldd-list-item
+                      v-for="law in section.laws"
+                      :key="`${section.key}-${law.law_id}`"
+                      size="md"
+                      button
+                      :data-law-id="law.law_id"
+                      :data-section="section.key"
+                      :current="(law.law_id === selectedLawId && section.key === highlightSection) || undefined"
+                      @click="selectLawFromSection(law.law_id, section.key)"
+                    >
+                      <nldd-text-cell :text="displayName(law)" :supporting-text="law.source_name">
+                      </nldd-text-cell>
+                      <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                      <nldd-icon-cell size="20">
+                        <nldd-icon icon="chevron-right"></nldd-icon>
+                      </nldd-icon-cell>
+                    </nldd-list-item>
+                  </nldd-list>
+                  <!-- Uitklapknop onder "In dit traject": die is de enige
+                       die lang genoeg wordt om in te vouwen. -->
+                  <template v-if="section.key === 'traject' && trajectExpanderText">
+                    <nldd-spacer size="8"></nldd-spacer>
+                    <nldd-button
+                      data-testid="traject-laws-expander"
+                      size="xs"
+                      appearance="accent-transparent"
+                      :text="trajectExpanderText"
+                      @click="trajectLawsExpanded = !trajectLawsExpanded"
+                    ></nldd-button>
                   </template>
                 </template>
-              </nldd-simple-section>
-            </nldd-page>
-          </nldd-split-view-pane>
+                <!-- "Regelwerk toevoegen" is verhuisd naar de universele "+" in de
+                     header (AppShell); die opent de AddLawSheet via
+                     useAddActions. De file-picker voor de upload-route blijft
+                     hier, want de upload zelf (onLawFileChange) leeft in deze
+                     view. -->
+                <template v-if="activeTrajectRef">
+                  <input ref="lawFileInput" type="file" accept=".pdf,.doc,.docx" hidden @change="onLawFileChange" />
+                  <template v-if="lawUploadStarted">
+                    <nldd-spacer size="8"></nldd-spacer>
+                    <nldd-banner
+                      variant="success"
+                      text="Conversie gestart"
+                      supporting-text="Je krijgt een taak zodra het regelwerk klaarstaat voor beoordeling."
+                      dismissible
+                      @dismiss="dismissLawUploadStarted"
+                    ></nldd-banner>
+                  </template>
+                  <template v-if="lawHarvestStarted">
+                    <nldd-spacer size="8"></nldd-spacer>
+                    <nldd-banner
+                      variant="success"
+                      text="Ophalen gestart"
+                      supporting-text="De aanvraag staat bij Taken; je krijgt een taak zodra het regelwerk klaarstaat voor beoordeling."
+                      dismissible
+                      @dismiss="dismissLawHarvestStarted"
+                    ></nldd-banner>
+                  </template>
+                </template>
+              </template>
+            </nldd-simple-section>
+          </nldd-page>
 
           <!-- Secondary Sidebar (instellingen mode): the settings tabs. -->
-          <nldd-split-view-pane v-if="isInstellingenMode" slot="secondary-sidebar" has-content>
-            <nldd-page sticky-header>
-              <nldd-top-title-bar slot="header" text="Instellingen" :back-text="LIBRARY_HOME_BACK_TEXT" collapse-anchor="instellingen-titel"></nldd-top-title-bar>
-              <nldd-simple-section width="full">
-                <nldd-title id="instellingen-titel" size="display-3"><h3>Instellingen</h3></nldd-title>
-                <nldd-spacer size="16"></nldd-spacer>
-                <nldd-list appearance="simple">
-                  <!-- Zelfde iconen als in TrajectMenu/MobileTrajectSheet: deze
-                       twee openen dezelfde bestemmingen, dus ze horen er niet
-                       anders uit te zien afhankelijk van waar je ze aanklikt. -->
-                  <nldd-list-item size="md" button :current="instellingenTab === 'details' || undefined" @click="goToInstellingen('details')">
-                    <nldd-icon-cell size="20"><nldd-icon icon="traject"></nldd-icon></nldd-icon-cell>
-                    <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                    <nldd-text-cell text="Algemeen"></nldd-text-cell>
-                    <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                    <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
-                  </nldd-list-item>
-                  <nldd-list-item size="md" button :current="instellingenTab === 'leden' || undefined" @click="goToInstellingen('leden')">
-                    <nldd-icon-cell size="20"><nldd-icon icon="person-2"></nldd-icon></nldd-icon-cell>
-                    <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                    <nldd-text-cell text="Leden"></nldd-text-cell>
-                    <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                    <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
-                  </nldd-list-item>
-                </nldd-list>
-              </nldd-simple-section>
-            </nldd-page>
-          </nldd-split-view-pane>
+          <nldd-page v-if="isInstellingenMode" slot="secondary-sidebar" sticky-header accessible-label="Instellingen">
+            <nldd-top-title-bar slot="header" text="Instellingen" heading-level="3" :back-text="LIBRARY_HOME_BACK_TEXT" collapse-anchor="instellingen-titel"></nldd-top-title-bar>
+            <nldd-simple-section width="full">
+              <nldd-title id="instellingen-titel" size="display-3"><h3>Instellingen</h3></nldd-title>
+              <nldd-spacer size="16"></nldd-spacer>
+              <nldd-list appearance="simple">
+                <!-- Zelfde iconen als in TrajectMenu/MobileTrajectSheet: deze
+                     twee openen dezelfde bestemmingen, dus ze horen er niet
+                     anders uit te zien afhankelijk van waar je ze aanklikt. -->
+                <nldd-list-item size="md" button :current="instellingenTab === 'details' || undefined" @click="goToInstellingen('details')">
+                  <nldd-icon-cell size="20"><nldd-icon icon="traject"></nldd-icon></nldd-icon-cell>
+                  <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                  <nldd-text-cell text="Algemeen"></nldd-text-cell>
+                  <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                  <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
+                </nldd-list-item>
+                <nldd-list-item size="md" button :current="instellingenTab === 'leden' || undefined" @click="goToInstellingen('leden')">
+                  <nldd-icon-cell size="20"><nldd-icon icon="person-2"></nldd-icon></nldd-icon-cell>
+                  <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                  <nldd-text-cell text="Leden"></nldd-text-cell>
+                  <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                  <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
+                </nldd-list-item>
+              </nldd-list>
+            </nldd-simple-section>
+          </nldd-page>
 
           <!-- Secondary Sidebar (taken mode): the categories, mirroring the
                Instellingen panel - the list itself lives in main. -->
-          <nldd-split-view-pane v-else-if="isTakenMode" slot="secondary-sidebar" has-content>
-            <nldd-page sticky-header>
-              <nldd-top-title-bar slot="header" text="Taken" :back-text="LIBRARY_HOME_BACK_TEXT" collapse-anchor="taken-titel"></nldd-top-title-bar>
-              <nldd-simple-section width="full">
-                <nldd-title id="taken-titel" size="display-3"><h3>Taken</h3></nldd-title>
-                <nldd-spacer size="16"></nldd-spacer>
-                <TasksCategoriesPane
-                  :traject-ref="activeTrajectRef"
-                  :categorie="takenCategorie"
-                  :law-id="takenLawId"
-                  @select="goToTakenCategorie"
-                ></TasksCategoriesPane>
-              </nldd-simple-section>
-            </nldd-page>
-          </nldd-split-view-pane>
+          <nldd-page v-else-if="isTakenMode" slot="secondary-sidebar" sticky-header accessible-label="Taken">
+            <nldd-top-title-bar slot="header" text="Taken" heading-level="3" :back-text="LIBRARY_HOME_BACK_TEXT" collapse-anchor="taken-titel"></nldd-top-title-bar>
+            <nldd-simple-section width="full">
+              <nldd-title id="taken-titel" size="display-3"><h3>Taken</h3></nldd-title>
+              <nldd-spacer size="16"></nldd-spacer>
+              <TasksCategoriesPane
+                :traject-ref="activeTrajectRef"
+                :categorie="takenCategorie"
+                :law-id="takenLawId"
+                @select="goToTakenCategorie"
+              ></TasksCategoriesPane>
+            </nldd-simple-section>
+          </nldd-page>
 
           <!-- Secondary Sidebar (werkdoc mode): the document list. -->
-          <nldd-split-view-pane v-else-if="isWerkdocMode" slot="secondary-sidebar" has-content>
-            <nldd-page sticky-header>
-              <nldd-top-title-bar slot="header" text="Werkdocumenten" :back-text="LIBRARY_HOME_BACK_TEXT" collapse-anchor="werkdoc-titel"></nldd-top-title-bar>
-              <nldd-simple-section width="full">
-                <nldd-title id="werkdoc-titel" size="display-3"><h3>Werkdocumenten</h3></nldd-title>
-                <nldd-spacer size="16"></nldd-spacer>
-                <nldd-toolbar accessible-label="Documentacties">
-                  <nldd-toolbar-item slot="start">
-                    <nldd-icon-button
-                      icon="plus-small"
-                      text="Document toevoegen"
-                      expandable
-                      tooltip-timing="never"
-                    >
-                      <nldd-menu slot="popup">
-                        <nldd-menu-item icon="new-text-document" text="Nieuw document" @select="onDocNew"></nldd-menu-item>
-                        <nldd-menu-item icon="upload-to-cloud" text="Document uploaden…" @select="onDocUpload"></nldd-menu-item>
-                      </nldd-menu>
-                    </nldd-icon-button>
-                    <nldd-menu-group slot="overflow" text="Document toevoegen">
-                      <nldd-menu-item icon="new-text-document" text="Nieuw document" @select="onDocNew"></nldd-menu-item>
-                      <nldd-menu-item icon="upload-to-cloud" text="Document uploaden…" @select="onDocUpload"></nldd-menu-item>
-                    </nldd-menu-group>
-                  </nldd-toolbar-item>
-                </nldd-toolbar>
-                <nldd-spacer size="16"></nldd-spacer>
-                <nldd-activity-indicator v-if="docsLoading && !docList.length && !conversionJobs.length" text="Documenten laden" show-text></nldd-activity-indicator>
-                <nldd-inline-dialog v-else-if="docsError" variant="alert" text="Documenten niet geladen" :supporting-text="(docsError as Error).message"></nldd-inline-dialog>
-                <DocumentList v-else-if="docList.length || conversionJobs.length" :documents="docList" :jobs="conversionJobs" :selected-path="docSelectedPath" @select="onDocSelect"></DocumentList>
-                <nldd-inline-dialog v-else text="Geen werkdocumenten"></nldd-inline-dialog>
-              </nldd-simple-section>
-            </nldd-page>
-          </nldd-split-view-pane>
+          <nldd-page v-else-if="isWerkdocMode" slot="secondary-sidebar" sticky-header accessible-label="Werkdocumenten">
+            <nldd-top-title-bar slot="header" text="Werkdocumenten" heading-level="3" :back-text="LIBRARY_HOME_BACK_TEXT" collapse-anchor="werkdoc-titel"></nldd-top-title-bar>
+            <nldd-simple-section width="full">
+              <nldd-title id="werkdoc-titel" size="display-3"><h3>Werkdocumenten</h3></nldd-title>
+              <nldd-spacer size="16"></nldd-spacer>
+              <!-- In a row: an icon button directly in the section stretches
+                   its host over the full width. -->
+              <nldd-container layout="row">
+                <nldd-icon-button
+                  icon="plus-small"
+                  text="Document toevoegen"
+                  expandable
+                  tooltip-timing="never"
+                >
+                  <nldd-menu slot="popup">
+                    <nldd-menu-item icon="new-text-document" text="Nieuw document" @select="onDocNew"></nldd-menu-item>
+                    <nldd-menu-item icon="upload-to-cloud" text="Document uploaden…" @select="onDocUpload"></nldd-menu-item>
+                  </nldd-menu>
+                </nldd-icon-button>
+              </nldd-container>
+              <nldd-spacer size="16"></nldd-spacer>
+              <nldd-activity-indicator v-if="docsLoading && !docList.length && !conversionJobs.length" text="Documenten laden" show-text></nldd-activity-indicator>
+              <nldd-inline-dialog v-else-if="docsError" variant="alert" text="Documenten niet geladen" :supporting-text="(docsError as Error).message"></nldd-inline-dialog>
+              <DocumentList v-else-if="docList.length || conversionJobs.length" :documents="docList" :jobs="conversionJobs" :selected-path="docSelectedPath" @select="onDocSelect"></DocumentList>
+              <nldd-inline-dialog v-else text="Geen werkdocumenten"></nldd-inline-dialog>
+            </nldd-simple-section>
+          </nldd-page>
 
           <!-- Secondary Sidebar: Artikelen Lijst - only when a law is
                selected. When deselected the pane is removed from the DOM
                so the navigation-split-view reflows to spatial mode and
                shows the sidebar (Wetten Browser) alongside main. -->
-          <nldd-split-view-pane v-else-if="selectedLawId && !lawError" slot="secondary-sidebar" has-content>
-            <nldd-page ref="lawPage" sticky-header>
-              <nldd-top-title-bar
-                slot="header"
-                :text="paneChromeVisible(selectedLawLoading) ? lawTitle : undefined"
-                :back-text="LIBRARY_HOME_BACK_TEXT"
-                collapse-anchor="wet-titel"
-              ></nldd-top-title-bar>
+          <nldd-page v-else-if="selectedLawId && !lawError" slot="secondary-sidebar" ref="lawPage" sticky-header :accessible-label="lawTitle || 'Regelwerk'">
+            <nldd-top-title-bar
+              slot="header"
+              heading-level="3"
+              :text="paneChromeVisible(selectedLawLoading) ? lawTitle : undefined"
+              :back-text="LIBRARY_HOME_BACK_TEXT"
+              collapse-anchor="wet-titel"
+            ></nldd-top-title-bar>
 
-              <nldd-simple-section width="full">
-                <nldd-title v-if="paneChromeVisible(selectedLawLoading)" id="wet-titel" size="display-3"><h3>{{ lawTitle }}</h3></nldd-title>
-                <nldd-spacer v-if="paneChromeVisible(selectedLawLoading)" size="16"></nldd-spacer>
-                <!-- Keyed on the chrome flag only, like the title above: the
-                     favourite button runs entirely off `selectedLawId` (route)
-                     + `favorites`, never the loaded law, so waiting for
-                     `selectedLaw` only hid the toolbar during the load. -->
-                <nldd-toolbar v-if="paneChromeVisible(selectedLawLoading)" accessible-label="Regelwerkacties">
-                  <!-- priority: hoger blijft langer staan, lager verdwijnt als
-                       eerste in het overflow-menu. -->
-                  <nldd-toolbar-item v-if="authenticated || localFavorites" slot="start" :priority="2">
-                    <nldd-icon-button
-                      appearance="neutral-base"
-                      :icon="favorites?.has(selectedLawId) ? 'star-filled' : 'star'"
-                      :text="favorites?.has(selectedLawId)
-                        ? 'Verwijder uit favorieten'
-                        : localFavorites ? 'Voeg toe aan favorieten in deze browser' : 'Voeg toe aan favorieten'"
-                      @click="onFavoriteClick"
-                    ></nldd-icon-button>
-                    <nldd-menu-item
-                      slot="overflow"
-                      :icon="favorites?.has(selectedLawId) ? 'star-filled' : 'star'"
-                      :text="favorites?.has(selectedLawId)
-                        ? 'Verwijder uit favorieten'
-                        : localFavorites ? 'Voeg toe aan favorieten in deze browser' : 'Voeg toe aan favorieten'"
-                      @select="onFavoriteClick"
-                    ></nldd-menu-item>
-                  </nldd-toolbar-item>
-                  <nldd-toolbar-item v-if="canShare" slot="start" :priority="1">
-                    <nldd-icon-button appearance="neutral-base" icon="share" text="Delen" @click="shareLaw"></nldd-icon-button>
-                    <nldd-menu-item slot="overflow" icon="share" text="Delen" @select="shareLaw"></nldd-menu-item>
-                  </nldd-toolbar-item>
-                  <nldd-toolbar-item slot="end" :priority="4">
-                    <nldd-icon-button
-                      appearance="neutral-base"
-                      icon="search"
-                      text="Artikelen zoeken"
-                      :expanded="articleFilterOpen || undefined"
-                      @click="toggleArticleFilter"
-                    ></nldd-icon-button>
-                    <nldd-menu-item
-                      slot="overflow"
-                      type="checkbox"
-                      icon="search"
-                      text="Artikelen zoeken"
-                      :selected="articleFilterOpen || undefined"
-                      @select="toggleArticleFilter"
-                    ></nldd-menu-item>
-                  </nldd-toolbar-item>
-                  <nldd-toolbar-item slot="end" :priority="3">
-                    <nldd-icon-button appearance="neutral-base" icon="filter" text="Artikelen filteren">
-                      <nldd-menu slot="popup">
-                        <nldd-menu-item
-                          v-for="option in ARTICLE_FILTERS"
-                          :key="option.key"
-                          type="radio"
-                          :text="option.label"
-                          :selected="articleTypeFilter === option.key || undefined"
-                          @select="setArticleTypeFilter(option.key)"
-                        ></nldd-menu-item>
-                      </nldd-menu>
-                    </nldd-icon-button>
-                    <nldd-menu-group slot="overflow" text="Artikelen filteren">
+            <nldd-simple-section width="full">
+              <nldd-title v-if="paneChromeVisible(selectedLawLoading)" id="wet-titel" size="display-3"><h3>{{ lawTitle }}</h3></nldd-title>
+              <nldd-spacer v-if="paneChromeVisible(selectedLawLoading)" size="16"></nldd-spacer>
+              <!-- Keyed on the chrome flag only, like the title above: the
+                   favourite button runs entirely off `selectedLawId` (route)
+                   + `favorites`, never the loaded law, so waiting for
+                   `selectedLaw` only hid the toolbar during the load. -->
+              <nldd-toolbar v-if="paneChromeVisible(selectedLawLoading)" accessible-label="Regelwerkacties">
+                <!-- priority: hoger blijft langer staan, lager verdwijnt als
+                     eerste in het overflow-menu. -->
+                <!-- In een traject, bij een regelwerk uit een bron waar het
+                     traject alleen in meeleest: haal het naar het traject. -->
+                <nldd-toolbar-item v-if="canAddOpenLawToTraject" slot="start" :priority="5">
+                  <nldd-icon-button
+                    data-testid="add-open-law-to-traject"
+                    appearance="neutral-base"
+                    icon="plus"
+                    text="Toevoegen aan traject"
+                    loading-text="Aan het toevoegen"
+                    :loading="addingOpenLawToTraject || undefined"
+                    @click="addOpenLawToTraject"
+                  ></nldd-icon-button>
+                  <nldd-menu-item slot="overflow" icon="plus" text="Toevoegen aan traject" @select="addOpenLawToTraject"></nldd-menu-item>
+                </nldd-toolbar-item>
+                <nldd-toolbar-item v-if="authenticated || localFavorites" slot="start" :priority="2">
+                  <nldd-icon-button
+                    appearance="neutral-base"
+                    :icon="favorites?.has(selectedLawId) ? 'star-filled' : 'star'"
+                    :text="favorites?.has(selectedLawId)
+                      ? 'Verwijder uit favorieten'
+                      : localFavorites ? 'Voeg toe aan favorieten in deze browser' : 'Voeg toe aan favorieten'"
+                    @click="onFavoriteClick"
+                  ></nldd-icon-button>
+                  <nldd-menu-item
+                    slot="overflow"
+                    :icon="favorites?.has(selectedLawId) ? 'star-filled' : 'star'"
+                    :text="favorites?.has(selectedLawId)
+                      ? 'Verwijder uit favorieten'
+                      : localFavorites ? 'Voeg toe aan favorieten in deze browser' : 'Voeg toe aan favorieten'"
+                    @select="onFavoriteClick"
+                  ></nldd-menu-item>
+                </nldd-toolbar-item>
+                <nldd-toolbar-item v-if="canShare" slot="start" :priority="1">
+                  <nldd-icon-button appearance="neutral-base" icon="share" text="Delen" @click="shareLaw"></nldd-icon-button>
+                  <nldd-menu-item slot="overflow" icon="share" text="Delen" @select="shareLaw"></nldd-menu-item>
+                </nldd-toolbar-item>
+                <nldd-toolbar-item slot="end" :priority="4">
+                  <nldd-icon-button
+                    appearance="neutral-base"
+                    icon="search"
+                    text="Artikelen zoeken"
+                    :expanded="articleFilterOpen || undefined"
+                    @click="toggleArticleFilter"
+                  ></nldd-icon-button>
+                  <nldd-menu-item
+                    slot="overflow"
+                    type="checkbox"
+                    icon="search"
+                    text="Artikelen zoeken"
+                    :selected="articleFilterOpen || undefined"
+                    @select="toggleArticleFilter"
+                  ></nldd-menu-item>
+                </nldd-toolbar-item>
+                <nldd-toolbar-item slot="end" :priority="3">
+                  <nldd-icon-button appearance="neutral-base" icon="filter" text="Artikelen filteren">
+                    <nldd-menu slot="popup">
                       <nldd-menu-item
                         v-for="option in ARTICLE_FILTERS"
                         :key="option.key"
@@ -2716,206 +2902,219 @@ watch(activeTrajectRef, () => {
                         :selected="articleTypeFilter === option.key || undefined"
                         @select="setArticleTypeFilter(option.key)"
                       ></nldd-menu-item>
-                    </nldd-menu-group>
-                  </nldd-toolbar-item>
-                </nldd-toolbar>
-                <nldd-spacer v-if="paneChromeVisible(selectedLawLoading)" size="16"></nldd-spacer>
-                <template v-if="paneChromeVisible(selectedLawLoading) && articleFilterOpen">
-                  <nldd-search-field
-                    ref="articleFilterField"
-                    :value="articleFilter"
-                    placeholder="Artikelen zoeken"
-                    accessible-label="Artikelen zoeken"
-                    @input="articleFilter = $event.detail?.value ?? ''"
-                  ></nldd-search-field>
-                  <nldd-spacer size="16"></nldd-spacer>
-                </template>
-                <nldd-activity-indicator v-if="selectedLawLoading" text="Regelwerk laden" show-text></nldd-activity-indicator>
-                <nldd-inline-dialog v-else-if="!selectedLaw" text="Selecteer een regelwerk"></nldd-inline-dialog>
-                <template v-else>
-                <nldd-list appearance="simple">
-                  <nldd-list-item size="md" button :current="isAlgemeen || undefined" @click="selectAlgemeen()">
-                    <nldd-icon-cell size="20">
-                      <nldd-icon icon="information"></nldd-icon>
-                    </nldd-icon-cell>
-                    <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                    <nldd-text-cell text="Algemeen"></nldd-text-cell>
-                    <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                    <nldd-icon-cell size="20">
-                      <nldd-icon icon="chevron-right"></nldd-icon>
-                    </nldd-icon-cell>
-                  </nldd-list-item>
-                  <nldd-list-item data-testid="law-entry-yaml" size="md" button :current="isYaml || undefined" @click="selectYaml()">
-                    <nldd-icon-cell size="20">
-                      <nldd-icon icon="code-block"></nldd-icon>
-                    </nldd-icon-cell>
-                    <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                    <nldd-text-cell text="YAML"></nldd-text-cell>
-                    <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                    <nldd-icon-cell size="20">
-                      <nldd-icon icon="chevron-right"></nldd-icon>
-                    </nldd-icon-cell>
-                  </nldd-list-item>
-                  <!-- Runs belong to a traject; the corpus juris has none. -->
-                  <nldd-list-item
-                    v-if="activeTrajectRef"
-                    data-testid="law-entry-verwerkingen"
-                    size="md"
-                    button
-                    :current="isVerwerkingen || undefined"
-                    @click="selectVerwerkingen()"
-                  >
-                    <nldd-icon-cell size="20">
-                      <nldd-icon icon="history"></nldd-icon>
-                    </nldd-icon-cell>
-                    <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                    <nldd-text-cell text="Verwerkingen"></nldd-text-cell>
-                    <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                    <nldd-icon-cell size="20">
-                      <nldd-icon icon="chevron-right"></nldd-icon>
-                    </nldd-icon-cell>
-                  </nldd-list-item>
-                </nldd-list>
-                <template v-if="scenariosShown && scenarioFiles.length">
-                  <nldd-spacer size="24"></nldd-spacer>
-                  <nldd-title size="display-5">
-                    <h4>Scenario's</h4>
-                  </nldd-title>
-                  <nldd-spacer size="8"></nldd-spacer>
-                  <nldd-list appearance="simple" accessible-label="Scenario's van dit regelwerk">
-                    <nldd-list-item
-                      v-for="file in scenarioFiles"
-                      :key="file.filename"
-                      size="md"
-                      button
-                      :data-testid="`law-scenario-${file.filename}`"
-                      @click="openScenarioFile(file.filename)"
-                    >
-                      <nldd-icon-cell size="20">
-                        <nldd-icon icon="checklist"></nldd-icon>
-                      </nldd-icon-cell>
-                      <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                      <nldd-text-cell :text="file.filename" supporting-text="Openen in de editor"></nldd-text-cell>
-                      <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                      <nldd-icon-cell size="20">
-                        <nldd-icon icon="chevron-right"></nldd-icon>
-                      </nldd-icon-cell>
-                    </nldd-list-item>
-                  </nldd-list>
-                </template>
+                    </nldd-menu>
+                  </nldd-icon-button>
+                  <nldd-menu-group slot="overflow" text="Artikelen filteren">
+                    <nldd-menu-item
+                      v-for="option in ARTICLE_FILTERS"
+                      :key="option.key"
+                      type="radio"
+                      :text="option.label"
+                      :selected="articleTypeFilter === option.key || undefined"
+                      @select="setArticleTypeFilter(option.key)"
+                    ></nldd-menu-item>
+                  </nldd-menu-group>
+                </nldd-toolbar-item>
+              </nldd-toolbar>
+              <nldd-spacer v-if="paneChromeVisible(selectedLawLoading)" size="16"></nldd-spacer>
+              <template v-if="paneChromeVisible(selectedLawLoading) && promoteError">
+                <nldd-inline-dialog data-testid="add-open-law-error" variant="alert" :text="promoteError"></nldd-inline-dialog>
+                <nldd-spacer size="16"></nldd-spacer>
+              </template>
+              <template v-if="paneChromeVisible(selectedLawLoading) && articleFilterOpen">
+                <nldd-search-field
+                  ref="articleFilterField"
+                  :value="articleFilter"
+                  placeholder="Artikelen zoeken"
+                  accessible-label="Artikelen zoeken"
+                  @input="articleFilter = $event.detail?.value ?? ''"
+                ></nldd-search-field>
+                <nldd-spacer size="16"></nldd-spacer>
+              </template>
+              <nldd-activity-indicator v-if="selectedLawLoading" text="Regelwerk laden" show-text></nldd-activity-indicator>
+              <nldd-inline-dialog v-else-if="!selectedLaw" text="Selecteer een regelwerk"></nldd-inline-dialog>
+              <template v-else>
+              <nldd-list appearance="simple">
+                <nldd-list-item size="md" button :current="isAlgemeen || undefined" @click="selectAlgemeen()">
+                  <nldd-icon-cell size="20">
+                    <nldd-icon icon="information"></nldd-icon>
+                  </nldd-icon-cell>
+                  <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                  <nldd-text-cell text="Algemeen"></nldd-text-cell>
+                  <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                  <nldd-icon-cell size="20">
+                    <nldd-icon icon="chevron-right"></nldd-icon>
+                  </nldd-icon-cell>
+                </nldd-list-item>
+                <nldd-list-item data-testid="law-entry-yaml" size="md" button :current="isYaml || undefined" @click="selectYaml()">
+                  <nldd-icon-cell size="20">
+                    <nldd-icon icon="code-block"></nldd-icon>
+                  </nldd-icon-cell>
+                  <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                  <nldd-text-cell text="YAML"></nldd-text-cell>
+                  <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                  <nldd-icon-cell size="20">
+                    <nldd-icon icon="chevron-right"></nldd-icon>
+                  </nldd-icon-cell>
+                </nldd-list-item>
+                <!-- Runs belong to a traject; the corpus juris has none. -->
+                <nldd-list-item
+                  v-if="activeTrajectRef"
+                  data-testid="law-entry-verwerkingen"
+                  size="md"
+                  button
+                  :current="isVerwerkingen || undefined"
+                  @click="selectVerwerkingen()"
+                >
+                  <nldd-icon-cell size="20">
+                    <nldd-icon icon="history"></nldd-icon>
+                  </nldd-icon-cell>
+                  <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                  <nldd-text-cell text="Verwerkingen"></nldd-text-cell>
+                  <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                  <nldd-icon-cell size="20">
+                    <nldd-icon icon="chevron-right"></nldd-icon>
+                  </nldd-icon-cell>
+                </nldd-list-item>
+              </nldd-list>
+              <template v-if="scenariosShown && scenarioFiles.length">
                 <nldd-spacer size="24"></nldd-spacer>
                 <nldd-title size="display-5">
-                  <h4>Artikelen</h4>
+                  <h4>Scenario's</h4>
                 </nldd-title>
                 <nldd-spacer size="8"></nldd-spacer>
-                <template v-if="activeTypeFilterLabel">
-                  <nldd-token
-                    control="dismiss"
-                    :text="activeTypeFilterLabel"
-                    dismiss-text="Filter wissen"
-                    @dismiss="setArticleTypeFilter('alles')"
-                  ></nldd-token>
-                  <nldd-spacer size="8"></nldd-spacer>
-                </template>
-                <!-- Geen lijst maar een losse dialog zodra er niets te tonen is:
-                     die vult de resterende hoogte en zet de boodschap in het
-                     midden, in plaats van als blokje bovenin te blijven hangen. -->
-                <nldd-inline-dialog v-if="!filteredArticles.length" :text="articleEmptyText">
-                  <nldd-button
-                    v-if="articleFiltersActive"
-                    slot="actions"
-                    text="Toon alles"
-                    @click="resetArticleFilters"
-                  ></nldd-button>
-                </nldd-inline-dialog>
-                <nldd-list v-else ref="articleList" appearance="simple" :style="articleListStyle">
+                <nldd-list appearance="simple" accessible-label="Scenario's van dit regelwerk">
                   <nldd-list-item
-                    v-for="{ item: article, index } in articleRows"
-                    :key="article.number"
-                    :data-row-key="article.number"
-                    :aria-setsize="articleListWindowed ? filteredArticles.length : undefined"
-                    :aria-posinset="articleListWindowed ? index + 1 : undefined"
+                    v-for="file in scenarioFiles"
+                    :key="file.filename"
                     size="md"
                     button
-                    :current="String(article.number) === String(selectedArticleNumber) || undefined"
-                    @click="selectArticle(article.number)"
+                    :data-testid="`law-scenario-${file.filename}`"
+                    @click="openScenarioFile(file.filename)"
                   >
-                    <nldd-text-cell :supporting-text="articleDescription(article)">
-                      Artikel {{ article.number }}
-                      <nldd-tag v-if="isMachineReadable(article)" size="sm" color="accent">Machine</nldd-tag>
-                    </nldd-text-cell>
+                    <nldd-icon-cell size="20">
+                      <nldd-icon icon="checklist"></nldd-icon>
+                    </nldd-icon-cell>
+                    <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                    <nldd-text-cell :text="file.filename" supporting-text="Openen in de editor"></nldd-text-cell>
                     <nldd-spacer-cell size="8"></nldd-spacer-cell>
                     <nldd-icon-cell size="20">
                       <nldd-icon icon="chevron-right"></nldd-icon>
                     </nldd-icon-cell>
                   </nldd-list-item>
                 </nldd-list>
-                </template>
-              </nldd-simple-section>
-            </nldd-page>
-          </nldd-split-view-pane>
+              </template>
+              <nldd-spacer size="24"></nldd-spacer>
+              <nldd-title size="display-5">
+                <h4>Artikelen</h4>
+              </nldd-title>
+              <nldd-spacer size="8"></nldd-spacer>
+              <template v-if="activeTypeFilterLabel">
+                <nldd-token
+                  control="dismiss"
+                  :text="activeTypeFilterLabel"
+                  dismiss-text="Filter wissen"
+                  @dismiss="setArticleTypeFilter('alles')"
+                ></nldd-token>
+                <nldd-spacer size="8"></nldd-spacer>
+              </template>
+              <!-- Geen lijst maar een losse dialog zodra er niets te tonen is:
+                   die vult de resterende hoogte en zet de boodschap in het
+                   midden, in plaats van als blokje bovenin te blijven hangen. -->
+              <nldd-inline-dialog v-if="!filteredArticles.length" :text="articleEmptyText">
+                <nldd-button
+                  v-if="articleFiltersActive"
+                  slot="actions"
+                  text="Toon alles"
+                  @click="resetArticleFilters"
+                ></nldd-button>
+              </nldd-inline-dialog>
+              <nldd-list v-else ref="articleList" appearance="simple" :style="articleListStyle">
+                <nldd-list-item
+                  v-for="{ item: article, index } in articleRows"
+                  :key="article.number"
+                  :data-row-key="article.number"
+                  :aria-setsize="articleListWindowed ? filteredArticles.length : undefined"
+                  :aria-posinset="articleListWindowed ? index + 1 : undefined"
+                  size="md"
+                  button
+                  :current="String(article.number) === String(selectedArticleNumber) || undefined"
+                  @click="selectArticle(article.number)"
+                >
+                  <nldd-text-cell :supporting-text="articleDescription(article)">
+                    <p>
+                      Artikel {{ article.number }}
+                      <nldd-tag v-if="isMachineReadable(article)" size="sm" color="accent">Machine</nldd-tag>
+                    </p>
+                  </nldd-text-cell>
+                  <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                  <nldd-icon-cell size="20">
+                    <nldd-icon icon="chevron-right"></nldd-icon>
+                  </nldd-icon-cell>
+                </nldd-list-item>
+              </nldd-list>
+              </template>
+            </nldd-simple-section>
+          </nldd-page>
 
           <!-- Main (instellingen mode): the selected settings pane. -->
-          <nldd-split-view-pane v-if="isInstellingenMode" slot="main" :has-content="instellingenTab || undefined">
-            <nldd-page landmarks="page" sticky-header>
-              <nldd-top-title-bar
-                slot="header"
-                :text="instellingenTab === 'leden' ? 'Leden' : (instellingenTab === 'details' ? 'Algemeen' : undefined)"
-                back-text="Instellingen"
-                :collapse-anchor="instellingenTab ? 'instellingen-pane-titel' : undefined"
-              ></nldd-top-title-bar>
-              <TrajectDetailsPane
-                v-if="instellingenTab === 'details'"
-                :traject-id="activeTraject?.id"
-                @deleted="onTrajectGone"
-                @left="onTrajectGone"
-              ></TrajectDetailsPane>
-              <TrajectMembersPane
-                v-else-if="instellingenTab === 'leden'"
-                :traject-id="activeTraject?.id"
-              ></TrajectMembersPane>
-              <nldd-simple-section v-else width="full">
-                <nldd-inline-dialog text="Kies een instelling"></nldd-inline-dialog>
-              </nldd-simple-section>
-            </nldd-page>
-          </nldd-split-view-pane>
+          <nldd-page v-if="isInstellingenMode" slot="main" :empty="instellingenTab ? undefined : true" landmarks="page" sticky-header>
+            <nldd-top-title-bar
+              slot="header"
+              :text="instellingenTab === 'leden' ? 'Leden' : (instellingenTab === 'details' ? 'Algemeen' : undefined)"
+              back-text="Instellingen"
+              :collapse-anchor="instellingenTab ? 'instellingen-pane-titel' : undefined"
+            ></nldd-top-title-bar>
+            <TrajectDetailsPane
+              v-if="instellingenTab === 'details'"
+              :traject-id="activeTraject?.id"
+              @deleted="onTrajectGone"
+              @left="onTrajectGone"
+            ></TrajectDetailsPane>
+            <TrajectMembersPane
+              v-else-if="instellingenTab === 'leden'"
+              :traject-id="activeTraject?.id"
+            ></TrajectMembersPane>
+            <nldd-simple-section v-else width="full">
+              <nldd-inline-dialog text="Kies een instelling"></nldd-inline-dialog>
+            </nldd-simple-section>
+          </nldd-page>
 
           <!-- Main (taken-modus): de takenlijst van de gekozen categorie. Een
                taak zelf opent nog steeds niet hier - "Beoordelen" navigeert naar
                de editor of het werkdocument. -->
-          <nldd-split-view-pane v-else-if="isTakenMode" slot="main" :has-content="takenCategorie || undefined">
-            <nldd-page landmarks="page" sticky-header>
-              <nldd-top-title-bar
-                slot="header"
-                :text="takenTitle"
-                back-text="Taken"
-                :collapse-anchor="takenCategorie ? 'taken-pane-titel' : undefined"
-              ></nldd-top-title-bar>
-              <nldd-simple-section v-if="takenCategorie">
-                <nldd-title id="taken-pane-titel" size="display-3"><h3>{{ takenTitle }}</h3></nldd-title>
-                <nldd-spacer size="16"></nldd-spacer>
-                <TasksListPane
-                  :traject-ref="activeTrajectRef"
-                  :categorie="takenCategorie"
-                  :law-id="takenLawId"
-                  @upload="onDocUpload"
-                  @cancel-job="onCancelTaskJob"
-                  @view-job="onViewTaskJob"
-                ></TasksListPane>
-              </nldd-simple-section>
-              <nldd-simple-section v-else width="full">
-                <nldd-inline-dialog text="Kies een categorie"></nldd-inline-dialog>
-              </nldd-simple-section>
-            </nldd-page>
-          </nldd-split-view-pane>
+          <nldd-page v-else-if="isTakenMode" slot="main" :empty="takenCategorie ? undefined : true" landmarks="page" sticky-header>
+            <nldd-top-title-bar
+              slot="header"
+              :text="takenTitle"
+              back-text="Taken"
+              :collapse-anchor="takenCategorie ? 'taken-pane-titel' : undefined"
+            ></nldd-top-title-bar>
+            <nldd-simple-section v-if="takenCategorie">
+              <nldd-title id="taken-pane-titel" size="display-3"><h3>{{ takenTitle }}</h3></nldd-title>
+              <nldd-spacer size="16"></nldd-spacer>
+              <TasksListPane
+                :traject-ref="activeTrajectRef"
+                :categorie="takenCategorie"
+                :law-id="takenLawId"
+                @upload="onDocUpload"
+                @cancel-job="onCancelTaskJob"
+                @view-job="onViewTaskJob"
+              ></TasksListPane>
+            </nldd-simple-section>
+            <nldd-simple-section v-else width="full">
+              <nldd-inline-dialog text="Kies een categorie"></nldd-inline-dialog>
+            </nldd-simple-section>
+          </nldd-page>
 
           <!-- Main (werkdoc mode): the document editor, or a placeholder. -->
-          <nldd-split-view-pane v-else-if="isWerkdocMode" slot="main" :has-content="hasOpenDoc || !!viewingJobPath || undefined">
-            <nldd-page landmarks="page" v-if="viewingJobPath">
+          <!-- One page at a time in `main`; the template only carries the branch. -->
+          <template v-else-if="isWerkdocMode">
+            <nldd-page v-if="viewingJobPath" slot="main" landmarks="page">
               <!-- Back to the document list, shown only while the sidebar is
                    stacked away - the job view is the whole screen then, with no
                    other way out. Mirrors DocumentEditor's own back item: the
-                   split-view pane drives --context-back-button-display ('none'
+                   split view drives --context-back-button-display ('none'
                    while the sidebar is visible). -->
               <nldd-container slot="header" padding-inline="12" padding-top="12" sm-padding-inline="8" sm-padding-top="8">
                 <nldd-toolbar size="md">
@@ -2944,7 +3143,7 @@ watch(activeTrajectRef, () => {
                  hasOpenDoc is true) - zonder deze voorrang zou de editor met een
                  lege body renderen. Een echte centrale melding met een uitweg,
                  in de stijl van de artikel-404 verderop. -->
-            <nldd-page landmarks="page" v-else-if="docNotFoundActive">
+            <nldd-page v-else-if="docNotFoundActive" slot="main" landmarks="page">
               <nldd-simple-section width="full">
                 <nldd-inline-dialog
                   variant="alert"
@@ -2955,11 +3154,11 @@ watch(activeTrajectRef, () => {
                 </nldd-inline-dialog>
               </nldd-simple-section>
             </nldd-page>
-            <nldd-page landmarks="page" v-else-if="hasOpenDoc" sticky-header sticky-footer>
+            <nldd-page v-else-if="hasOpenDoc" slot="main" landmarks="page" sticky-header sticky-footer>
               <!-- Review-modus (job_review-taak, payload.kind === 'document'):
                    a full-width, low bar above the document editor, same
                    pattern/variants as EditorView's law-review banner (PR
-                   #935/#936). A bare nldd-container + nldd-banner in
+                   #935/#936). A section of its own with the nldd-banner in
                    DocumentEditor's default (body) slot, ahead of its own
                    nldd-simple-section - both land in nldd-page's body area,
                    in source order, so the banner sits above the editor. -->
@@ -2967,7 +3166,7 @@ watch(activeTrajectRef, () => {
                    geen banner meer (die viel eerder overal boven - zie de
                    watcher-failure-tak), en `docReviewLoadError` dient nu enkel
                    nog voor een mislukte Verwerpen-actie op een actieve review. -->
-              <nldd-container v-if="docReviewActive" padding="8">
+              <nldd-simple-section v-if="docReviewActive" width="full" padding-bottom="0">
                 <nldd-banner :variant="docReviewBannerVariant" text="Voorstel uit documentconversie" :supporting-text="docReviewBannerSupportingText">
                   <nldd-button
                     v-if="docReviewActive"
@@ -2977,234 +3176,239 @@ watch(activeTrajectRef, () => {
                     @click="rejectDocReview"
                   ></nldd-button>
                 </nldd-banner>
-              </nldd-container>
+              </nldd-simple-section>
               <DocumentEditor ref="docEditorEl" :manager="docsMgr" @back="onDocBack" @saved="onDocSaved"></DocumentEditor>
             </nldd-page>
-            <nldd-page landmarks="page" v-else>
+            <nldd-page v-else slot="main" empty landmarks="page">
               <nldd-simple-section width="full">
                 <nldd-inline-dialog text="Geen document open"></nldd-inline-dialog>
               </nldd-simple-section>
             </nldd-page>
-          </nldd-split-view-pane>
+          </template>
 
           <!-- Main: Artikel Detail -->
-          <nldd-split-view-pane v-else slot="main" :has-content="selectedArticle || isLawPage || lawError || articleNotFound ? true : undefined">
-            <nldd-page landmarks="page" sticky-header>
-              <nldd-top-title-bar
-                slot="header"
-                :text="isAlgemeen ? 'Algemeen' : isYaml ? 'YAML' : isVerwerkingen ? 'Verwerkingen' : (selectedArticle ? `Artikel ${selectedArticle.number}` : undefined)"
-                :supporting-text="isLawPage || selectedArticle ? lawName : undefined"
-                :back-text="lawError ? LIBRARY_HOME_BACK_TEXT : (lawName || 'Terug')"
-                :collapse-anchor="isAlgemeen ? 'algemeen-titel' : isYaml ? 'yaml-titel' : isVerwerkingen ? 'verwerkingen-titel' : (selectedArticle ? 'article-titel' : undefined)"
-              ></nldd-top-title-bar>
+          <nldd-page v-else slot="main" :empty="selectedArticle || isLawPage || lawError || articleNotFound ? undefined : true" landmarks="page" sticky-header>
+            <nldd-top-title-bar
+              slot="header"
+              :text="isAlgemeen ? 'Algemeen' : isYaml ? 'YAML' : isVerwerkingen ? 'Verwerkingen' : (selectedArticle ? `Artikel ${selectedArticle.number}` : undefined)"
+              :supporting-text="isLawPage || selectedArticle ? lawName : undefined"
+              :back-text="lawError ? LIBRARY_HOME_BACK_TEXT : (lawName || 'Terug')"
+              :collapse-anchor="isAlgemeen ? 'algemeen-titel' : isYaml ? 'yaml-titel' : isVerwerkingen ? 'verwerkingen-titel' : (selectedArticle ? 'article-titel' : undefined)"
+            ></nldd-top-title-bar>
 
-              <nldd-simple-section width="full" v-if="!selectedLawId">
-                <!-- Generic: from Home you can also open a werkdocument, not just a law. -->
-                <nldd-inline-dialog text="Geen selectie"></nldd-inline-dialog>
-              </nldd-simple-section>
-              <nldd-simple-section width="full" v-else-if="selectedLawLoading">
-                <!-- Loading takes precedence over `lawError` to avoid flashing a stale error during a refetch. -->
-                <nldd-activity-indicator text="Artikel laden" show-text></nldd-activity-indicator>
-              </nldd-simple-section>
-              <nldd-simple-section width="full" v-else-if="lawError">
-                <!-- 404 = law not in active traject; give the user an exit instead of a generic error. -->
-                <nldd-inline-dialog
-                  v-if="lawErrorIs404"
-                  variant="alert"
-                  :text="`${indexedLawName} is niet beschikbaar in dit traject`"
-                  supporting-text="Wissel van traject via het menu rechtsboven of ga terug naar het overzicht."
-                >
-                  <nldd-button slot="actions" appearance="primary" text="Naar overzicht" @click="goToLibraryRoot"></nldd-button>
-                  <nldd-button slot="actions" appearance="secondary" text="Probeer opnieuw" @click="retryLoadLaw"></nldd-button>
-                </nldd-inline-dialog>
-                <nldd-inline-dialog
-                  v-else
-                  variant="alert"
-                  :text="`${indexedLawName} is niet geladen`"
-                  supporting-text="De gegevens konden niet worden opgehaald."
-                >
-                  <nldd-button slot="actions" appearance="primary" text="Probeer opnieuw" @click="retryLoadLaw"></nldd-button>
-                  <nldd-button slot="actions" appearance="secondary" text="Neem contact op via e-mail" :href="`mailto:${SUPPORT_EMAIL}`"></nldd-button>
-                </nldd-inline-dialog>
-              </nldd-simple-section>
-              <nldd-simple-section width="full" v-else-if="articleNotFound">
-                <nldd-inline-dialog
-                  variant="alert"
-                  :text="`Artikel ${selectedArticleNumber} van ${lawName || indexedLawName} bestaat niet`"
-                  supporting-text="Mogelijk klopt de URL niet. Neem contact op als je verwacht dat dit artikel wel bestaat."
-                >
-                  <nldd-button slot="actions" class="article-not-found__back-button" appearance="primary" text="Bekijk artikelen" @click="goToLawRoot"></nldd-button>
-                  <nldd-button slot="actions" appearance="secondary" text="Neem contact op via e-mail" :href="`mailto:${SUPPORT_EMAIL}`"></nldd-button>
-                </nldd-inline-dialog>
-              </nldd-simple-section>
-              <nldd-simple-section width="full" v-else-if="isAlgemeen">
-                <nldd-title id="algemeen-titel" size="display-3">
-                  <h3>Algemeen</h3>
-                  <span slot="supporting-text">{{ lawName }}</span>
-                </nldd-title>
-                <nldd-spacer size="16"></nldd-spacer>
-                <!-- As wide as the article text, which nldd-rich-text centers
-                     at 720px (--primitives-area-720). The title stays left,
-                     as on an article. -->
-                <nldd-container horizontal-alignment="center">
-                  <nldd-container max-width="720px">
-                    <nldd-list appearance="box-tinted" accessible-label="Algemene informatie">
-                      <nldd-list-item v-for="row in algemeenRows" :key="row.label">
-                        <nldd-text-cell :text="row.label" width="200px"></nldd-text-cell>
-                        <nldd-spacer-cell size="16"></nldd-spacer-cell>
-                        <nldd-text-cell :text="row.value" horizontal-alignment="right"></nldd-text-cell>
+            <nldd-simple-section width="full" v-if="!selectedLawId">
+              <!-- Generic: from Home you can also open a werkdocument, not just a law. -->
+              <nldd-inline-dialog text="Geen selectie"></nldd-inline-dialog>
+            </nldd-simple-section>
+            <nldd-simple-section width="full" v-else-if="selectedLawLoading">
+              <!-- Loading takes precedence over `lawError` to avoid flashing a stale error during a refetch. -->
+              <nldd-inline-dialog
+                v-if="corpus.loading"
+                variant="loading"
+                :text="CORPUS_LOADING_TEXT"
+                :supporting-text="CORPUS_LOADING_SUPPORTING_TEXT"
+              ></nldd-inline-dialog>
+              <nldd-activity-indicator v-else text="Artikel laden" show-text></nldd-activity-indicator>
+            </nldd-simple-section>
+            <nldd-simple-section width="full" v-else-if="lawError">
+              <!-- 404 = law not in active traject; give the user an exit instead of a generic error. -->
+              <nldd-inline-dialog
+                v-if="lawErrorIs404"
+                variant="alert"
+                :text="`${indexedLawName} is niet beschikbaar in dit traject`"
+                supporting-text="Wissel van traject via het menu rechtsboven of ga terug naar het overzicht."
+              >
+                <nldd-button slot="actions" appearance="primary" text="Naar overzicht" @click="goToLibraryRoot"></nldd-button>
+                <nldd-button slot="actions" appearance="secondary" text="Probeer opnieuw" @click="retryLoadLaw"></nldd-button>
+              </nldd-inline-dialog>
+              <nldd-inline-dialog
+                v-else
+                variant="alert"
+                :text="`${indexedLawName} is niet geladen`"
+                :supporting-text="lawErrorSupportingText"
+              >
+                <nldd-button slot="actions" appearance="primary" text="Probeer opnieuw" @click="retryLoadLaw"></nldd-button>
+                <nldd-button slot="actions" appearance="secondary" text="Neem contact op via e-mail" :href="`mailto:${SUPPORT_EMAIL}`"></nldd-button>
+              </nldd-inline-dialog>
+            </nldd-simple-section>
+            <nldd-simple-section width="full" v-else-if="articleNotFound">
+              <nldd-inline-dialog
+                variant="alert"
+                :text="`Artikel ${selectedArticleNumber} van ${lawName || indexedLawName} bestaat niet`"
+                supporting-text="Mogelijk klopt de URL niet. Neem contact op als je verwacht dat dit artikel wel bestaat."
+              >
+                <nldd-button slot="actions" class="article-not-found__back-button" appearance="primary" text="Bekijk artikelen" @click="goToLawRoot"></nldd-button>
+                <nldd-button slot="actions" appearance="secondary" text="Neem contact op via e-mail" :href="`mailto:${SUPPORT_EMAIL}`"></nldd-button>
+              </nldd-inline-dialog>
+            </nldd-simple-section>
+            <nldd-simple-section width="full" v-else-if="isAlgemeen">
+              <nldd-title id="algemeen-titel" size="display-3">
+                <h3>Algemeen</h3>
+                <p slot="supporting-text">{{ lawName }}</p>
+              </nldd-title>
+              <nldd-spacer size="16"></nldd-spacer>
+              <!-- As wide as the article text, which nldd-rich-text centers
+                   at 720px (--primitives-area-720). The title stays left,
+                   as on an article. -->
+              <nldd-container horizontal-alignment="center">
+                <nldd-container max-width="720px">
+                  <nldd-list appearance="box-tinted" accessible-label="Algemene informatie">
+                    <nldd-list-item v-for="row in algemeenRows" :key="row.label">
+                      <nldd-text-cell :text="row.label" width="200px"></nldd-text-cell>
+                      <nldd-spacer-cell size="16"></nldd-spacer-cell>
+                      <nldd-text-cell :text="row.value" horizontal-alignment="right"></nldd-text-cell>
+                    </nldd-list-item>
+                  </nldd-list>
+                  <template v-if="algemeenLinks.length">
+                    <nldd-spacer size="24"></nldd-spacer>
+                    <nldd-title size="display-4">
+                      <h4>Bronnen</h4>
+                    </nldd-title>
+                    <nldd-spacer size="8"></nldd-spacer>
+                    <nldd-list appearance="simple" accessible-label="Bronnen">
+                      <nldd-list-item
+                        v-for="link in algemeenLinks"
+                        :key="link.key"
+                        :data-testid="`algemeen-link-${link.key}`"
+                        size="md"
+                        :href="link.href"
+                        target="_blank"
+                      >
+                        <nldd-text-cell :text="link.text" :supporting-text="link.supportingText"></nldd-text-cell>
+                        <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                        <nldd-icon-cell size="20">
+                          <nldd-icon icon="external-link"></nldd-icon>
+                        </nldd-icon-cell>
                       </nldd-list-item>
                     </nldd-list>
-                    <template v-if="algemeenLinks.length">
-                      <nldd-spacer size="24"></nldd-spacer>
-                      <nldd-title size="display-4">
-                        <h4>Bronnen</h4>
-                      </nldd-title>
-                      <nldd-spacer size="8"></nldd-spacer>
-                      <nldd-list appearance="simple" accessible-label="Bronnen">
-                        <nldd-list-item
-                          v-for="link in algemeenLinks"
-                          :key="link.key"
-                          :data-testid="`algemeen-link-${link.key}`"
-                          size="md"
-                          :href="link.href"
-                          target="_blank"
-                        >
-                          <nldd-text-cell :text="link.text" :supporting-text="link.supportingText"></nldd-text-cell>
-                          <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                          <nldd-icon-cell size="20">
-                            <nldd-icon icon="external-link"></nldd-icon>
-                          </nldd-icon-cell>
-                        </nldd-list-item>
-                      </nldd-list>
-                    </template>
-                    <template v-if="algemeenLegalBasis.length">
-                      <nldd-spacer size="24"></nldd-spacer>
-                      <nldd-title size="display-4">
-                        <h4>Grondslag</h4>
-                      </nldd-title>
-                      <nldd-spacer size="8"></nldd-spacer>
-                      <nldd-list appearance="simple">
-                        <nldd-list-item
-                          v-for="basis in algemeenLegalBasis"
-                          :key="`${basis.law_id}-${basis.article}`"
-                          size="md"
-                          button
-                          @click="selectLawArticle(basis.law_id, basis.article)"
-                        >
-                          <nldd-text-cell
-                            :text="basis.article ? `Artikel ${basis.article}` : humanizeLawId(basis.law_id)"
-                            :supporting-text="basis.description || (basis.article ? humanizeLawId(basis.law_id) : undefined)"
-                          ></nldd-text-cell>
-                          <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                          <nldd-icon-cell size="20">
-                            <nldd-icon icon="chevron-right"></nldd-icon>
-                          </nldd-icon-cell>
-                        </nldd-list-item>
-                      </nldd-list>
-                    </template>
-                  </nldd-container>
+                  </template>
+                  <template v-if="algemeenLegalBasis.length">
+                    <nldd-spacer size="24"></nldd-spacer>
+                    <nldd-title size="display-4">
+                      <h4>Grondslag</h4>
+                    </nldd-title>
+                    <nldd-spacer size="8"></nldd-spacer>
+                    <nldd-list appearance="simple">
+                      <nldd-list-item
+                        v-for="basis in algemeenLegalBasis"
+                        :key="`${basis.law_id}-${basis.article}`"
+                        size="md"
+                        button
+                        @click="selectLawArticle(basis.law_id, basis.article)"
+                      >
+                        <nldd-text-cell
+                          :text="basis.article ? `Artikel ${basis.article}` : humanizeLawId(basis.law_id)"
+                          :supporting-text="basis.description || (basis.article ? humanizeLawId(basis.law_id) : undefined)"
+                        ></nldd-text-cell>
+                        <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                        <nldd-icon-cell size="20">
+                          <nldd-icon icon="chevron-right"></nldd-icon>
+                        </nldd-icon-cell>
+                      </nldd-list-item>
+                    </nldd-list>
+                  </template>
                 </nldd-container>
-              </nldd-simple-section>
-              <nldd-simple-section width="full" v-else-if="isVerwerkingen">
-                <nldd-title id="verwerkingen-titel" size="display-3">
-                  <h3>Verwerkingen</h3>
-                  <span slot="supporting-text">{{ lawName }}</span>
+              </nldd-container>
+            </nldd-simple-section>
+            <nldd-simple-section width="full" v-else-if="isVerwerkingen">
+              <nldd-title id="verwerkingen-titel" size="display-3">
+                <h3>Verwerkingen</h3>
+                <p slot="supporting-text">{{ lawName }}</p>
+              </nldd-title>
+              <nldd-spacer size="16"></nldd-spacer>
+              <!-- As wide as Algemeen: centered at the 720px of the article
+                   text, with the title left. -->
+              <nldd-container horizontal-alignment="center">
+                <nldd-container max-width="720px">
+                  <RunsListPane
+                    :traject-ref="activeTrajectRef"
+                    :law-id="selectedLawId"
+                    :bwb-id="selectedLawBwbId"
+                    @select="openRunId = $event"
+                  ></RunsListPane>
+                </nldd-container>
+              </nldd-container>
+              <RunDetailSheet
+                :job-id="openRunId"
+                :law-name="lawName"
+                :traject-ref="activeTrajectRef"
+                @close="openRunId = null"
+                @open-tasks="goToRunTasks"
+              ></RunDetailSheet>
+            </nldd-simple-section>
+            <nldd-simple-section width="full" v-else-if="isYaml">
+              <nldd-title id="yaml-titel" size="display-3">
+                <h3>YAML</h3>
+                <p slot="supporting-text">{{ lawName }}</p>
+              </nldd-title>
+              <nldd-spacer size="16"></nldd-spacer>
+              <nldd-code-viewer data-testid="law-yaml" language="yaml">{{ selectedLawText }}</nldd-code-viewer>
+            </nldd-simple-section>
+            <nldd-simple-section width="full" v-else-if="!selectedArticle">
+              <nldd-inline-dialog text="Selecteer een artikel"></nldd-inline-dialog>
+            </nldd-simple-section>
+            <template v-else>
+              <nldd-simple-section width="full">
+                <nldd-title id="article-titel" size="display-3">
+                  <h3>Artikel {{ selectedArticle.number }}</h3>
+                  <p slot="supporting-text">{{ lawName }}</p>
                 </nldd-title>
                 <nldd-spacer size="16"></nldd-spacer>
-                <!-- As wide as Algemeen: centered at the 720px of the article
-                     text, with the title left. -->
-                <nldd-container horizontal-alignment="center">
-                  <nldd-container max-width="720px">
-                    <RunsListPane
-                      :traject-ref="activeTrajectRef"
-                      :law-id="selectedLawId"
-                      :bwb-id="selectedLawBwbId"
-                      @select="openRunId = $event"
-                    ></RunsListPane>
-                  </nldd-container>
-                </nldd-container>
-                <RunDetailSheet
-                  :job-id="openRunId"
-                  :law-name="lawName"
-                  @close="openRunId = null"
-                  @open-tasks="goToRunTasks"
-                ></RunDetailSheet>
-              </nldd-simple-section>
-              <nldd-simple-section width="full" v-else-if="isYaml">
-                <nldd-title id="yaml-titel" size="display-3">
-                  <h3>YAML</h3>
-                  <span slot="supporting-text">{{ lawName }}</span>
-                </nldd-title>
-                <nldd-spacer size="16"></nldd-spacer>
-                <nldd-code-viewer data-testid="law-yaml" language="yaml">{{ selectedLawText }}</nldd-code-viewer>
-              </nldd-simple-section>
-              <nldd-simple-section width="full" v-else-if="!selectedArticle">
-                <nldd-inline-dialog text="Selecteer een artikel"></nldd-inline-dialog>
-              </nldd-simple-section>
-              <template v-else>
-                <nldd-simple-section width="full">
-                  <nldd-title id="article-titel" size="display-3">
-                    <h3>Artikel {{ selectedArticle.number }}</h3>
-                    <span slot="supporting-text">{{ lawName }}</span>
-                  </nldd-title>
+                <template v-if="!activeTrajectRef && lawEntry?.enriched">
+                  <nldd-banner
+                    data-testid="example-banner"
+                    variant="accent"
+                    size="sm"
+                    text="Voorbeeld, niet vastgesteld"
+                    :supporting-text="exampleSupportingText"
+                  ></nldd-banner>
                   <nldd-spacer size="16"></nldd-spacer>
-                  <template v-if="!activeTrajectRef && lawEntry?.enriched">
-                    <nldd-banner
-                      data-testid="example-banner"
-                      variant="accent"
-                      size="sm"
-                      text="Voorbeeld, niet vastgesteld"
-                      :supporting-text="exampleSupportingText"
-                    ></nldd-banner>
-                    <nldd-spacer size="16"></nldd-spacer>
-                  </template>
-                  <template v-else-if="otherEnrichedVersion">
-                    <nldd-banner
-                      data-testid="other-version-banner"
-                      size="sm"
-                      text="Een andere versie heeft een machineversie"
-                      :supporting-text="`Deze versie heeft alleen de wettekst. De versie van ${otherEnrichedVersion} heeft ook een machineversie.`"
-                    ></nldd-banner>
-                    <nldd-spacer size="16"></nldd-spacer>
-                  </template>
-                  <nldd-toolbar>
-                    <nldd-toolbar-item v-if="showMachineViews" slot="start">
-                      <nldd-tab-bar size="md" accessible-label="Weergave" @tab-change="onDetailTabChange">
-                        <nldd-tab-bar-item
-                          v-for="v in DETAIL_VIEWS"
-                          :key="v.key"
-                          :data-view="v.key"
-                          :current="detailView === v.key || undefined"
-                          :text="v.label"
-                        ></nldd-tab-bar-item>
-                      </nldd-tab-bar>
-                      <nldd-menu-group slot="overflow" text="Weergave">
-                        <nldd-menu-item
-                          v-for="v in DETAIL_VIEWS"
-                          :key="`overflow-${v.key}`"
-                          type="radio"
-                          :text="v.label"
-                          :selected="detailView === v.key || undefined"
-                          @select="detailView = v.key"
-                        ></nldd-menu-item>
-                      </nldd-menu-group>
-                    </nldd-toolbar-item>
-                    <nldd-toolbar-item slot="end">
-                      <nldd-button ref="editButton" v-if="selectedLawId" appearance="secondary" text="Bewerken" :href="authenticated ? editLawHref : undefined" @click.prevent="onEditClick" @pointerdown.capture="onLoginTriggerPointerdown"></nldd-button>
-                      <nldd-menu-item v-if="selectedLawId" slot="overflow" icon="edit" text="Bewerken" @select="onEditOverflow"></nldd-menu-item>
-                    </nldd-toolbar-item>
-                  </nldd-toolbar>
-                  <nldd-spacer size="24"></nldd-spacer>
-                  <KeepAlive>
-                    <ArticleText v-if="shownDetailView === 'tekst'" :article="selectedArticle" centered />
-                    <MachineReadable v-else-if="shownDetailView === 'machine'" :article="selectedArticle" :can-create="!!selectedLawId" :can-enrich="canEnrich" :needs="enrichNeeds" :enriching="isEnriching" :review-ready="reviewReady" :review-article="reviewArticleForPane" :enrich-error="enrichError" :create-href="authenticated ? editLawHref : undefined" @create-mr="openEditor" @enrich="enrichSelectedLaw" @view-tasks="openTasksForLaw" @review="openReviewForLaw" @open-action="activeAction = $event" />
-                    <YamlView v-else-if="shownDetailView === 'yaml'" :article="selectedArticle" :can-create="!!selectedLawId" :can-enrich="canEnrich" :needs="enrichNeeds" :enriching="isEnriching" :review-ready="reviewReady" :review-article="reviewArticleForPane" :enrich-error="enrichError" :create-href="authenticated ? editLawHref : undefined" @create-mr="openEditor" @enrich="enrichSelectedLaw" @view-tasks="openTasksForLaw" @review="openReviewForLaw" />
-                  </KeepAlive>
-                </nldd-simple-section>
-              </template>
-            </nldd-page>
-          </nldd-split-view-pane>
+                </template>
+                <template v-else-if="otherEnrichedVersion">
+                  <nldd-banner
+                    data-testid="other-version-banner"
+                    size="sm"
+                    text="Een andere versie heeft een machineversie"
+                    :supporting-text="`Deze versie heeft alleen de wettekst. De versie van ${otherEnrichedVersion} heeft ook een machineversie.`"
+                  ></nldd-banner>
+                  <nldd-spacer size="16"></nldd-spacer>
+                </template>
+                <nldd-toolbar>
+                  <nldd-toolbar-item v-if="showMachineViews" slot="start" :priority="1">
+                    <nldd-tab-bar size="md" accessible-label="Weergave" @tab-change="onDetailTabChange">
+                      <nldd-tab-bar-item
+                        v-for="v in DETAIL_VIEWS"
+                        :key="v.key"
+                        :data-view="v.key"
+                        :current="detailView === v.key || undefined"
+                        :text="v.label"
+                      ></nldd-tab-bar-item>
+                    </nldd-tab-bar>
+                    <nldd-menu-group slot="overflow" text="Weergave">
+                      <nldd-menu-item
+                        v-for="v in DETAIL_VIEWS"
+                        :key="`overflow-${v.key}`"
+                        type="radio"
+                        :text="v.label"
+                        :selected="detailView === v.key || undefined"
+                        @select="detailView = v.key"
+                      ></nldd-menu-item>
+                    </nldd-menu-group>
+                  </nldd-toolbar-item>
+                  <nldd-toolbar-item slot="end">
+                    <nldd-button ref="editButton" v-if="selectedLawId" appearance="secondary" text="Bewerken" :href="authenticated ? editLawHref : undefined" @click.prevent="onEditClick" @pointerdown.capture="onLoginTriggerPointerdown"></nldd-button>
+                    <nldd-menu-item v-if="selectedLawId" slot="overflow" icon="edit" text="Bewerken" @select="onEditOverflow"></nldd-menu-item>
+                  </nldd-toolbar-item>
+                </nldd-toolbar>
+                <nldd-spacer size="24"></nldd-spacer>
+                <KeepAlive>
+                  <ArticleText v-if="shownDetailView === 'tekst'" :article="selectedArticle" centered />
+                  <MachineReadable v-else-if="shownDetailView === 'machine'" :article="selectedArticle" :can-create="!!selectedLawId" :can-enrich="canEnrich" :needs="enrichNeeds" :enriching="isEnriching" :review-ready="reviewReady" :review-article="reviewArticleForPane" :create-href="authenticated ? editLawHref : undefined" @create-mr="openEditor" @enrich="enrichSelectedLaw" @view-tasks="openTasksForLaw" @review="openReviewForLaw" @open-action="activeAction = $event" />
+                  <YamlView v-else-if="shownDetailView === 'yaml'" :article="selectedArticle" :can-create="!!selectedLawId" :can-enrich="canEnrich" :needs="enrichNeeds" :enriching="isEnriching" :review-ready="reviewReady" :review-article="reviewArticleForPane" :create-href="authenticated ? editLawHref : undefined" @create-mr="openEditor" @enrich="enrichSelectedLaw" @view-tasks="openTasksForLaw" @review="openReviewForLaw" />
+                </KeepAlive>
+              </nldd-simple-section>
+            </template>
+          </nldd-page>
 
         </nldd-navigation-split-view>
   <!-- Overlays teleported to body: as light-DOM siblings of the split view they
@@ -3226,6 +3430,14 @@ watch(activeTrajectRef, () => {
       @upload-requested="onLawUpload"
     />
     <InviteMembersSheet ref="inviteMembersSheetRef" :traject-id="activeTraject?.id" />
+    <EnrichSheet
+      ref="enrichSheetRef"
+      :article-number="isLawPage ? null : selectedArticleNumber"
+      :request="requestEnrich"
+      :article-model="isLawPage ? undefined : selectedArticle?.machine_readable"
+      :load-readers="loadReaders"
+      :traject-provider="activeTraject?.enrich_provider"
+    />
     <TrajectStructureSheet
       :traject-ref="activeTrajectRef"
       :open="isStructureCheck"

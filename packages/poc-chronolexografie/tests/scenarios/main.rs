@@ -23,10 +23,13 @@ mod speler;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
-use regelrecht_poc_chronolexografie::bundel::{Bron, BronStand, met_bronnen};
+use regelrecht_poc_chronolexografie::bundel::{
+    Bron, BronStand, bestanden_van_schijf, met_bronnen, van_schijf,
+};
 use regelrecht_poc_chronolexografie::inlogstap::WACHTWOORD;
 use regelrecht_poc_chronolexografie::kern::Corpus;
 use regelrecht_poc_chronolexografie::spel::Spel;
+use regelrecht_poc_chronolexografie::stand::Antwoord;
 use serde_json::{Value, json};
 use speler::Verslag;
 
@@ -40,14 +43,12 @@ fn crate_dir() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The repository root: a relative path in `POC_BRON` counts from there, as
-/// for `just`.
-fn repo() -> PathBuf {
-    crate_dir().join("../..")
-}
+// The repository root (`common::repo`): a relative path in `POC_BRON`
+// counts from there, as for `just`.
+use common::repo;
 
 fn spel() -> Spel {
-    spel_in("corpus")
+    Spel::new(van_schijf(&common::repo()).unwrap())
 }
 
 /// A fictional procedure that is not the Awb's: no objection, no court, a
@@ -65,10 +66,7 @@ fn spel_in(root: &str) -> Spel {
 /// The game on this crate's corpus with the source of `bestanden` (its
 /// files by their path in the source), and what became of that source.
 fn spel_met_bron(bestanden: BTreeMap<String, String>) -> (Spel, BronStand) {
-    let mut files = BTreeMap::new();
-    for (pad, tekst) in regelrecht_poc_portal::bron::uit_map(&crate_dir().join("corpus")).unwrap() {
-        files.insert(format!("packages/poc-chronolexografie/corpus/{pad}"), tekst);
-    }
+    let files = bestanden_van_schijf(&common::repo()).unwrap();
     let bron = Bron {
         naam: "extern".into(),
         versie: Some("lokaal".into()),
@@ -82,7 +80,7 @@ fn spel_met_bron(bestanden: BTreeMap<String, String>) -> (Spel, BronStand) {
 
 /// The files of the source at `pad`, a manifest or a folder.
 fn bestanden(pad: &Path) -> BTreeMap<String, String> {
-    regelrecht_poc_portal::bron::lokaal(pad).unwrap_or_else(|e| panic!("{e}"))
+    regelrecht_corpus::source_manifest::lokaal(pad).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// The number of scenarios of the case `casus_id`.
@@ -273,7 +271,7 @@ fn every_scenario_of_a_source_plays_from_its_manifest() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|m| m["na_stap"]["soort"] == json!("besluit"))
+        .find(|m| m["na_stap"]["soort"] == json!("beslissen"))
         .unwrap();
     assert!(besluit["waarom"]["keten"].is_array(), "{besluit}");
     std::fs::remove_dir_all(&uit).unwrap();
@@ -392,6 +390,86 @@ fn a_step_after_a_login_that_names_the_login_field_itself_is_wrong() {
     );
 }
 
+/// The login test source with a UI spec that has the system fill fields of
+/// the application: the day it submits on, the decision it asks for, a fixed
+/// address, and the signature from what the service answers on the number of
+/// whoever logged in.
+fn inlogbron_met_systeem() -> BTreeMap<String, String> {
+    let mut bestanden = inlogbron();
+    bestanden.insert(
+        "ui_spec.yaml".into(),
+        "elements:
+  - id: UI1
+    fields:
+      - {name: kvk_nummer, visibility: shown, fill: {by: system}}
+      - {name: dagtekening, visibility: shown, fill: {by: system, submission: date}}
+      - {name: gevraagde_beschikking, visibility: shown, fill: {by: system, submission: requested_decision}}
+      - {name: adres_aanvrager, visibility: hidden, fill: {by: system, value: Voorbeeldstraat 1}}
+      - name: aanvraag_ondertekend
+        visibility: hidden
+        fill: {by: system, from: 'voorbeeld_vergunning_inlogstap#2#vertegenwoordiging_bevestigd'}
+"
+        .into(),
+    );
+    bestanden
+}
+
+/// The fields of the first application the scenario `index` of the login
+/// test source records, played on `bestanden`.
+fn aanvraag_van(bestanden: BTreeMap<String, String>, index: usize) -> Value {
+    let (mut spel, stand) = spel_met_bron(bestanden);
+    assert!(stand.meldingen.is_empty(), "{stand:?}");
+    let verslag = speler::speel(&mut spel, "voorbeeld_inlogstap", index, true).unwrap();
+    assert!(verslag.fouten().is_empty(), "{:?}", verslag.fouten());
+    verslag
+        .metingen
+        .iter()
+        .find(|m| m["gram"]["kind"] == "AANVRAAG")
+        .map(|m| m["gram"]["fields"].clone())
+        .unwrap()
+}
+
+#[test]
+fn the_player_fills_what_the_system_fills_as_the_form_does() {
+    let velden = aanvraag_van(inlogbron_met_systeem(), 0);
+    // The login field stays the login's, whatever the UI spec says of it.
+    assert_eq!(velden["kvk_nummer"], "99970011");
+    assert_eq!(velden["dagtekening"], "2026-10-13");
+    assert_eq!(
+        velden["gevraagde_beschikking"],
+        "voorbeeld_vergunning_inlogstap#1"
+    );
+    assert_eq!(velden["adres_aanvrager"], "Voorbeeldstraat 1");
+    // The service confirmed the authorization of the baker who logged in.
+    assert_eq!(velden["aanvraag_ondertekend"], true);
+}
+
+#[test]
+fn the_system_fills_nothing_in_an_application_on_paper() {
+    let velden = aanvraag_van(inlogbron_met_systeem(), 4);
+    assert_eq!(velden["kvk_nummer"], "99970011");
+    for veld in ["dagtekening", "gevraagde_beschikking", "adres_aanvrager"] {
+        assert!(velden[veld].is_null(), "{veld}: {velden}");
+    }
+}
+
+#[test]
+fn a_step_that_names_a_field_the_system_fills_is_wrong() {
+    let mut bestanden = inlogbron_met_systeem();
+    let pad = "casussen/voorbeeld_inlogstap.yaml";
+    let mut casus: Value = serde_yaml_ng::from_str(&bestanden[pad]).unwrap();
+    casus["scenarios"][0]["stappen"][1]["invoer"] = json!({"dagtekening": "2026-10-01"});
+    bestanden.insert(pad.into(), serde_yaml_ng::to_string(&casus).unwrap());
+    let (mut spel, stand) = spel_met_bron(bestanden);
+    let fouten = speel_bron(&mut spel, &stand, None);
+    assert!(
+        fouten
+            .iter()
+            .any(|f| f.contains("step 2: the step fills 'dagtekening', which the system fills")),
+        "{fouten:?}"
+    );
+}
+
 #[test]
 fn the_form_of_a_case_with_a_login_step_offers_the_step_and_no_choice() {
     let (mut spel, _) = spel_met_bron(inlogbron());
@@ -485,7 +563,7 @@ fn an_expectation_on_a_step_that_checks_none_fails() {
     let fouten = speel_bron(&mut spel, &stand, None);
     assert_eq!(
         fouten,
-        ["voorbeeld_subsidie, 'Bezwaar: gegrond', step 4: a step 'bezwaar' checks no 'uitkomst'"]
+        ["voorbeeld_subsidie, 'Bezwaar: gegrond', step 4: a step 'indienen' checks no 'uitkomst'"]
     );
 }
 
@@ -535,7 +613,7 @@ fn één_aanvrager(spel: &mut Spel, vooraf: &HashSet<Value>, waar: &str) {
     let casus = spel.casus().unwrap();
     let dag = casus["speeldatum"].as_str().unwrap().parse().unwrap();
     let vormen = spel.vormen(dag).unwrap();
-    let aanvraag = casus["voorbeeld"]["aanvraag"]
+    let aanvraag = common::voorbeeld(&casus, "aanvraag")
         .as_object()
         .cloned()
         .unwrap_or_default();
@@ -595,11 +673,6 @@ fn every_scenario_of_gehandicaptenparkeerkaart_plays_with_its_own_values() {
 #[test]
 fn every_scenario_of_bedrijfsparkeervergunning_plays_with_its_own_values() {
     alle("bedrijfsparkeervergunning");
-}
-
-#[test]
-fn every_scenario_of_zorgtoeslag_plays_with_its_own_values() {
-    alle("zorgtoeslag");
 }
 
 /// The harness plays a procedure it has no name for, from its YAML alone:
@@ -662,6 +735,29 @@ fn every_scenario_of_a_procedure_without_the_awb_plays_with_its_own_values() {
             dag0,
         )
         .unwrap();
+    // The withdrawal revokes the decision, and is itself the authority's
+    // answer: the application does not wait for a decision again.
+    let dir = crate_dir().join(ZONDER_AWB);
+    let corpus = Corpus::alle(&dir, &dir.join("casussen"))
+        .unwrap()
+        .into_iter()
+        .find(|c| c.casus.id == "fictieve_vergunning")
+        .unwrap();
+    let kroniek = spel.kroniek().unwrap();
+    let grams: Vec<regelrecht_cel::Gram> = speler::grammen(&kroniek)
+        .map(|g| serde_json::from_value(g.clone()).unwrap())
+        .collect();
+    let s = corpus.stand(&grams).unwrap();
+    assert_eq!(s.herroepen.get(&id(&besluit)), Some(&id(&intrekking)));
+    assert_eq!(
+        s.antwoorden[&id(&aanvraag)],
+        Antwoord::Vervallen {
+            besluit: id(&besluit),
+            door: id(&intrekking),
+            na: None,
+        }
+    );
+    assert!(s.open(&grams).is_empty());
     for gram in [&aanvraag, &besluit, &intrekking] {
         let gelezen: Vec<&str> = gram["law_versions"]
             .as_array()

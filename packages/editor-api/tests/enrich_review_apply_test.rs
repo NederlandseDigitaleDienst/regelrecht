@@ -28,6 +28,7 @@ use uuid::Uuid;
 use regelrecht_editor_api::accounts::AccountRecord;
 use regelrecht_editor_api::corpus_handlers::get_traject_corpus_law;
 use regelrecht_editor_api::enrich_review::{apply, job_tasks};
+use regelrecht_editor_api::error::HandlerError;
 use regelrecht_editor_api::state::AppState;
 
 use regelrecht_pipeline::test_utils::TestDb;
@@ -259,7 +260,7 @@ impl Fixture {
         &self,
         headers: HeaderMap,
         decisions: Vec<serde_json::Value>,
-    ) -> Result<serde_json::Value, (StatusCode, String)> {
+    ) -> Result<serde_json::Value, HandlerError> {
         let body = serde_json::from_value(serde_json::json!({ "decisions": decisions })).unwrap();
         let Json(response) = apply(
             State(self.state.clone()),
@@ -411,7 +412,7 @@ async fn a_part_without_a_verdict_blocks_the_whole_enrichment() {
     let two = f.task(Some("2")).await;
     let etag = f.etag().await;
 
-    let (status, _message) = f
+    let HandlerError { status, .. } = f
         .apply(
             if_match_headers(&etag),
             vec![decision(
@@ -436,7 +437,7 @@ async fn an_if_match_conflict_leaves_no_part_resolved() {
     let one = f.task(Some("1")).await;
     let two = f.task(Some("2")).await;
 
-    let (status, _message) = f
+    let HandlerError { status, .. } = f
         .apply(
             if_match_headers("\"een-verouderde-etag\""),
             vec![
@@ -501,7 +502,7 @@ async fn een_whole_law_onderdeel_met_onbruikbare_inhoud_wordt_geweigerd() {
         let whole = f.task(None).await;
         let etag = f.etag().await;
 
-        let (status, _message) = f
+        let HandlerError { status, .. } = f
             .apply(
                 if_match_headers(&etag),
                 vec![decision(whole, "approved", Some(content))],
@@ -551,7 +552,7 @@ async fn a_second_verwerking_of_the_same_enrichment_is_a_conflict() {
     .await
     .expect("apply must succeed");
 
-    let (status, _message) = f
+    let HandlerError { status, .. } = f
         .apply(HeaderMap::new(), vec![decision(one, "rejected", None)])
         .await
         .expect_err("een verwerkte verrijking hoort niet nog eens te kunnen");
@@ -568,7 +569,7 @@ async fn overnemen_zonder_if_match_schrijft_niet_en_handelt_niets_af() {
     let one = f.task(Some("1")).await;
     let two = f.task(Some("2")).await;
 
-    let (status, _message) = f
+    let HandlerError { status, .. } = f
         .apply(
             HeaderMap::new(),
             vec![
@@ -622,7 +623,10 @@ async fn de_verrijking_van_een_ander_account_is_onvindbaar() {
         name: "Test User".to_string(),
     };
 
-    let (read_status, _) = job_tasks(
+    let HandlerError {
+        status: read_status,
+        ..
+    } = job_tasks(
         State(f.state.clone()),
         Extension(intruder.clone()),
         Path(f.job_id),
@@ -636,7 +640,7 @@ async fn de_verrijking_van_een_ander_account_is_onvindbaar() {
         serde_json::json!({ "decisions": [decision(one, "approved", None)] }),
     )
     .unwrap();
-    let (status, _message) = apply(
+    let HandlerError { status, .. } = apply(
         State(f.state.clone()),
         Extension(intruder),
         session_for(&intruder_sub).await,

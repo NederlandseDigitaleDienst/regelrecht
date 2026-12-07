@@ -33,6 +33,7 @@ pub mod config;
 pub mod context;
 pub mod data_source;
 mod demand;
+pub mod diagnostic;
 pub mod engine;
 pub mod error;
 mod load_check;
@@ -78,6 +79,7 @@ pub use engine::{
     Unanswered,
 };
 pub use error::{EngineError, ExternalError, Result};
+pub use load_check::{HookCouplingWarning, hook_coupling_warnings};
 pub use operations::{ValueResolver, evaluate_value, execute_operation};
 pub use projection::{
     Aggregate, ChronicleRecord, ProjectionEvent, ProjectionOptions, ProjectionOutcome, StateChange,
@@ -85,8 +87,8 @@ pub use projection::{
 };
 pub use receipt::ExecutionReceipt;
 pub use resolver::{
-    DeclarationKind, DeclarationNotInForce, DeclarationsFromOtherVersion, DelegationRefusal,
-    HookEntry, ImplementationLookup, ProcedureMiss, RuleResolver,
+    DeclarationKind, DeclarationNotInForce, DelegationRefusal, HookEntry, ImplementationLookup,
+    ProcedureMiss, RuleResolver, names_or_absent,
 };
 pub use service::{
     DecisionTerm, ExecutionOutcome, LawExecutionService, LawInfo, ProcedureStage, ServiceProvider,
