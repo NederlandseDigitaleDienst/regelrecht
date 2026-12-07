@@ -2232,7 +2232,7 @@ fn execute_date_construct<R: ValueResolver>(
     // rather than let it wrap into one that does.
     let no_such_date = || {
         EngineError::InvalidDate(format!(
-            "DATE: {y_i64}-{m_i64}-{d_i64} is not a calendar day"
+            "DATE: year {y_i64}, month {m_i64}, day {d_i64} is not a calendar day"
         ))
     };
     let y = i32::try_from(y_i64).map_err(|_| no_such_date())?;
