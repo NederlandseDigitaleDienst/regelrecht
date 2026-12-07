@@ -15,7 +15,6 @@
  * waaronder dit bestand ze nog als vaste keten leest.
  */
 import {
-  decimaalTekst,
   isBesluitwaarde,
   isDecimaal,
   jaNee,
@@ -451,12 +450,16 @@ export function hoofdvelden(gram) {
   return eigen.map((naam) => `${naam}: ${typeof waarden[naam] === 'string' ? waarden[naam] : waarde(waarden[naam])}`);
 }
 
-/** JSON zoals de kroniek het bewaart, met elk decimaal als het getal zelf. */
+/**
+ * JSON zoals de kroniek het bewaart, met elk decimaal als het getal zelf. Een
+ * breuk heeft geen JSON-getal en blijft staan zoals de kroniek hem bewaart
+ * (`{"__fraction": "1/3"}`).
+ */
 export function alsJson(v) {
   const merk = '\u0000';
   const tekst = JSON.stringify(
     v,
-    (_k, x) => (isDecimaal(x) ? `${merk}${decimaalTekst(x)}${merk}` : x),
+    (_k, x) => (isDecimaal(x) && '__decimal' in x ? `${merk}${x.__decimal}${merk}` : x),
     2,
   );
   return tekst.replace(/"\\u0000(.*?)\\u0000"/g, '$1');
