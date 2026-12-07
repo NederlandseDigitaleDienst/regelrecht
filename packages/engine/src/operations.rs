@@ -530,7 +530,8 @@ fn execute_operation_internal<R: ValueResolver>(
 /// Check if two Values are equal, with Python-style numeric coercion.
 ///
 /// This matches Python's behavior where `42 == 42.0` is `True`.
-/// For non-numeric types, uses standard equality.
+/// Other values compare as [`same_structure`] has it: structurally, except
+/// that a date equals the same day as text, also inside lists and records.
 ///
 /// Numbers compare exactly: `Decimal` carries full precision and `Int`/`Decimal`
 /// are compared as decimals (e.g. `42 == 42.0`), with no float rounding or
@@ -561,7 +562,7 @@ pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
 /// day written as text at any depth: a row built with a date operation
 /// against the same row read from a data source. Numbers keep the structural
 /// rule, so an integer and a decimal of the same value differ here.
-fn same_structure(a: &Value, b: &Value) -> bool {
+pub(crate) fn same_structure(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Date(date), Value::String(text)) | (Value::String(text), Value::Date(date)) => {
             date.as_str() == text
@@ -913,8 +914,12 @@ fn within_size_limit(op_name: &str, result: Number) -> Result<Number> {
         )));
     }
     // The API, the WASM build and traces write a number through a double;
-    // a number beyond that range would leave the engine as an absence.
-    if result.to_f64().is_none() {
+    // a number beyond that range would leave the engine as an absence, and
+    // one too close to zero for a double as a zero it is not.
+    let written = result.to_f64();
+    let lost_to_zero = written
+        .is_some_and(|f| f.classify() == std::num::FpCategory::Zero && !result.is_zero());
+    if written.is_none() || lost_to_zero {
         return Err(EngineError::ArithmeticOverflow(format!(
             "{op_name} gave a number beyond the range a result can be written in"
         )));
@@ -1890,8 +1895,8 @@ fn combine_only(mut results: Vec<Value>) -> Result<Value> {
 /// Two limits come with the equality of `EQUALS`. Rows that hold `12` and
 /// `12.0` in one field are an error even when another field tells them
 /// apart, because [`compound_equal`] checks the whole row. And the date
-/// fallback takes any object with a string `iso` as a date, so two such
-/// objects that differ elsewhere can both equal one date string; the count
+/// fallback takes any object whose `iso` is a date, or a string, as a date,
+/// so two such objects that differ elsewhere can both equal one date; the count
 /// of unique results can then depend on the order. Reference dates the
 /// engine builds are canonical, so this only reaches hand-written objects.
 fn combine_distinct(results: Vec<Value>) -> Result<Value> {
@@ -2332,8 +2337,8 @@ fn execute_date_part<R: ValueResolver>(
 /// in: month       # one of: year | month
 /// ```
 ///
-/// Returns a date string in canonical `%Y-%m-%d` form: 1 January of the year, or
-/// the first day of the month. `day` is the identity and `week` would need a
+/// Returns a date (a `Value::Date`, written as `YYYY-MM-DD`): 1 January of the
+/// year, or the first day of the month. `day` is the identity and `week` would need a
 /// convention (ISO Monday) that no legal text imposes, so neither is offered.
 ///
 /// **Order matters for "the first day of the month following".** Truncate first,
@@ -2391,7 +2396,8 @@ fn execute_start_of<R: ValueResolver>(
 
 /// Parse a date from a Value.
 ///
-/// Expects the value to be a string in ISO 8601 format (YYYY-MM-DD).
+/// Takes a date, a string in the form `YYYY-MM-DD`, or the reference date,
+/// whose `iso` field holds its day.
 fn parse_date(value: &Value) -> Result<NaiveDate> {
     match value {
         Value::Date(date) => naive_date(date),
@@ -2998,11 +3004,24 @@ mod tests {
         }
 
         #[test]
+        fn a_non_zero_number_too_small_for_a_double_is_an_overflow() {
+            // 1e-400 has a double, 0, but writing it so would turn it into a
+            // zero it is not.
+            let tiny: Number = "1e-400".parse().unwrap();
+            assert!(matches!(
+                within_size_limit("TEST", tiny),
+                Err(EngineError::ArithmeticOverflow(_))
+            ));
+            assert!(within_size_limit("TEST", Number::zero()).is_ok());
+        }
+
+        #[test]
         fn the_size_limit_admits_a_number_of_exactly_that_many_bits() {
-            // 1 / 2^n has a denominator of n + 1 bits.
+            // 1 + 1 / 2^n has a numerator and a denominator of n + 1 bits,
+            // and a double close to 1.
             let power_of_a_half = |n: u64| {
                 let half = dec("0.5");
-                (0..n).fold(Number::one(), |value, _| &value * &half)
+                &Number::one() + &(0..n).fold(Number::one(), |value, _| &value * &half)
             };
             let at_the_limit = power_of_a_half(MAX_NUMBER_BITS - 1);
             assert_eq!(at_the_limit.bits(), MAX_NUMBER_BITS);
@@ -5774,6 +5793,41 @@ body:
                 execute_operation(&op, &resolver, 0),
                 Err(EngineError::InvalidOperation(_))
             ));
+        }
+
+        #[test]
+        fn a_date_before_the_year_1_is_no_date() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::DateAdd {
+                date: lit(day("0001-01-01")),
+                years: None,
+                months: None,
+                weeks: None,
+                days: Some(lit(-1i64)),
+            };
+            assert!(matches!(
+                execute_operation(&op, &resolver, 0),
+                Err(EngineError::InvalidOperation(_))
+            ));
+        }
+
+        #[test]
+        fn date_builds_no_day_in_the_year_0_or_10000() {
+            let resolver = TestResolver::new();
+            for year in [0i64, 10000] {
+                let op = ActionOperation::Date {
+                    year: lit(year),
+                    month: lit(1i64),
+                    day: lit(1i64),
+                };
+                assert!(
+                    matches!(
+                        execute_operation(&op, &resolver, 0),
+                        Err(EngineError::InvalidOperation(_))
+                    ),
+                    "year {year}"
+                );
+            }
         }
 
         #[test]

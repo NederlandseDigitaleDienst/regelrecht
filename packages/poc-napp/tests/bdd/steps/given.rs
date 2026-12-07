@@ -22,9 +22,9 @@ fn parse_value(s: &str) -> Value {
                 .then(|| s.parse::<regelrecht_engine::Number>().ok())
                 .flatten()
             {
-                // Exact en niet f64: de engine rekent met exacte getallen,
-                // en een scenario dat "0.10" schrijft bedoelt tien cent.
-                // Alleen gewone decimale notatie: `1/3` blijft tekst.
+                // Exact, not through f64: the engine computes with exact
+                // numbers, and a scenario that writes "0.10" means ten cents.
+                // Plain decimal notation only: `1/3` stays text.
                 Value::Decimal(d)
             } else {
                 Value::String(s.to_string())

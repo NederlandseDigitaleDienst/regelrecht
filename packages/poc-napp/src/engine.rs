@@ -313,11 +313,11 @@ fn req_bool(outputs: &BTreeMap<String, Value>, name: &str) -> anyhow::Result<boo
     }
 }
 
-/// Rond een niet-geheel engine-getal af op een heel getal.
+/// Round a non-integer engine number to a whole number.
 ///
-/// De engine houdt een niet-geheel getal exact bij, als breuk. Deze functies
-/// lezen bedragen in centen; `round_to(0, ..)` rondt halve centen weg van nul,
-/// zoals bij geld hoort.
+/// The engine holds a non-integer number exactly, as a fraction. These
+/// functions read amounts in cents; `round_to(0, ..)` rounds half a cent away
+/// from zero, as money is rounded.
 fn decimal_naar_i64(d: &Number) -> i64 {
     d.round_to(0, Rounding::HalfAwayFromZero)
         .and_then(|rounded| rounded.to_i64())
