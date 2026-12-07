@@ -529,7 +529,8 @@ fn execute_operation_internal<R: ValueResolver>(
 /// Check if two Values are equal, with Python-style numeric coercion.
 ///
 /// This matches Python's behavior where `42 == 42.0` is `True`.
-/// For non-numeric types, uses standard equality.
+/// Other values compare as [`same_structure`] has it: structurally, except
+/// that a date equals the same day as text, also inside lists and records.
 ///
 /// Numbers compare exactly: `Decimal` carries full precision and `Int`/`Decimal`
 /// are compared as decimals (e.g. `42 == 42.0`), with no float rounding or
@@ -560,7 +561,7 @@ pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
 /// day written as text at any depth: a row built with a date operation
 /// against the same row read from a data source. Numbers keep the structural
 /// rule, so an integer and a decimal of the same value differ here.
-fn same_structure(a: &Value, b: &Value) -> bool {
+pub(crate) fn same_structure(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Date(date), Value::String(text)) | (Value::String(text), Value::Date(date)) => {
             date.as_str() == text
@@ -1851,8 +1852,8 @@ fn combine_only(mut results: Vec<Value>) -> Result<Value> {
 /// Two limits come with the equality of `EQUALS`. Rows that hold `12` and
 /// `12.0` in one field are an error even when another field tells them
 /// apart, because [`compound_equal`] checks the whole row. And the date
-/// fallback takes any object with a string `iso` as a date, so two such
-/// objects that differ elsewhere can both equal one date string; the count
+/// fallback takes any object whose `iso` is a date, or a string, as a date,
+/// so two such objects that differ elsewhere can both equal one date; the count
 /// of unique results can then depend on the order. Reference dates the
 /// engine builds are canonical, so this only reaches hand-written objects.
 fn combine_distinct(results: Vec<Value>) -> Result<Value> {
