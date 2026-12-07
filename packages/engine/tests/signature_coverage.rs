@@ -62,6 +62,7 @@ fn row_name(operands: Operands) -> String {
         Operands::Subject => "subject".to_string(),
         Operands::Cases => "cases".to_string(),
         Operands::Values => "values".to_string(),
+        Operands::Elements => "elements".to_string(),
         Operands::Collection => "collection".to_string(),
         Operands::DateAndCounts => "date-and-counts".to_string(),
         Operands::DateAndPart => "date-and-part".to_string(),
@@ -205,10 +206,15 @@ fn every_row_of_a_covered_operation_has_a_scenario() {
 fn every_covered_operation_has_a_scenario_that_refuses_operands() {
     let scenarios = scenarios();
     // A place whose rows take values of any kind (`LIST`, `RECORD`, a
-    // `FOREACH` collection, `combine: ONLY`) has nothing to refuse.
+    // `FOREACH` collection) has nothing to refuse, and neither has
+    // `combine: ONLY`, whose one element is of one kind by itself.
     let refuses = |rows: &[Signature]| {
-        rows.iter()
-            .any(|row| !matches!(row.operands, Operands::Values | Operands::Collection))
+        rows.iter().any(|row| {
+            !matches!(
+                row.operands,
+                Operands::Values | Operands::Collection | Operands::Elements
+            )
+        })
     };
     let without: Vec<String> = covered_rows()
         .into_iter()

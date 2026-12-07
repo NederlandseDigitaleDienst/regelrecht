@@ -625,11 +625,10 @@ fn execute_equality<R: ValueResolver>(
 
 /// Whether two known values are equal in the sense of `EQUALS`: a number,
 /// string, date or boolean by value, a list or record deeply
-/// ([`compound_equal`]). FOREACH combine DISTINCT asks through
-/// [`equal_for_distinct`], which never keeps apart two values `EQUALS` calls
-/// equal, but keeps apart two values of different kinds where `EQUALS`
-/// refuses them. The caller has
-/// already dealt with an Unknown or Untranslatable anywhere inside.
+/// ([`compound_equal`]). FOREACH combine DISTINCT asks the same question, so
+/// it never keeps apart two values `EQUALS` calls equal, and it refuses two
+/// values of different kinds as `EQUALS` does. The caller has already dealt
+/// with an Unknown or Untranslatable anywhere inside.
 fn equal_by_value(a: &Value, b: &Value, op_name: &str) -> Result<bool> {
     // An absence equals an absence and nothing else (RFC-036).
     if a.is_null() || b.is_null() {
@@ -1948,11 +1947,10 @@ fn combine_only(mut results: Vec<Value>) -> Result<Value> {
 /// Combine FOREACH results with DISTINCT: each result once, in the order of
 /// its first occurrence.
 ///
-/// Two results are the same as [`equal_for_distinct`] has it: as `EQUALS`
-/// would say, so `42` and `42.0` are one number and two rows are the same
-/// row only when every field is, except that two results of different kinds
-/// are different values rather than an error. Null is a value a law can test for (RFC-036) and stays
-/// once: dropping it would let a later ONLY pick the one other value and
+/// Two results are the same when `EQUALS` says so ([`equal_by_value`]), so
+/// `42` and `42.0` are one number, two rows are the same row only when every
+/// field is, and two results of different kinds are an error. Null is a
+/// value a law can test for (RFC-036) and stays once: dropping it would let a later ONLY pick the one other value and
 /// hide that a member has none. An unknown anywhere in a result makes the
 /// whole result unknown, because whether it equals another cannot be said.
 /// An empty collection gives an empty array.

@@ -854,7 +854,7 @@ Feature: Operations are defined per type — RFC-055
     When I evaluate "hoogste" of "test_signaturen"
     Then the execution fails with "FOREACH combine MAX is not defined for (boolean)"
 
-  @signature:combine-ONLY:values
+  @signature:combine-ONLY:elements
   Scenario: combine ONLY gives its one element
     Given the following "register" data with key "bsn" for law "test_signaturen":
       | bsn       | rij                        |
@@ -878,7 +878,7 @@ Feature: Operations are defined per type — RFC-055
     When I evaluate "enige" of "test_signaturen"
     Then the execution fails with "ONLY takes at most one"
 
-  @signature:combine-DISTINCT:values
+  @signature:combine-DISTINCT:elements
   Scenario: combine DISTINCT gives the elements that differ, in the order each first occurs
     Given the following "register" data with key "bsn" for law "test_signaturen":
       | bsn       | rij                                                                          |
