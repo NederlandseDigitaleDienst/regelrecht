@@ -189,6 +189,18 @@
 
 - kind: demo
   overline: Verkenning
+  title: Zes vragen voor de keurmeester
+  lead: Dit moet validatie kunnen beantwoorden voordat een bestuurder tekent. Geen vraag is met één bestand te beantwoorden.
+  bullets:
+    - Mag dit orgaan dit besluit nemen? Wat zet het in gang, en welke **plicht** ontstaat dan?
+    - Welk gegeven komt van wie, en mag dat zo? Wat vragen we de burger dat het orgaan **al weet**?
+    - Waar heeft het orgaan **vrijheid**, en hoe is die ingevuld? Welke **bevoegdheden** heeft de burger na het besluit?
+    - Elke vraag loopt over wet, beleid, datalaag, UI-spec en berichten. Daar is **tooling** voor nodig, en de methode moet ze herbergen.
+  route: /verkenning
+  highlight: '[data-highlight="zes-vragen-voor-de-keurmeester"]'
+
+- kind: demo
+  overline: Verkenning
   title: Rekent goed, maar wie vraagt erom?
   lead: Ravi's kwestie in de drie lagen. Vlietdorp zegt "op verzoek van de belastingplichtige".
   bullets:

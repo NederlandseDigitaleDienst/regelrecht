@@ -73,6 +73,45 @@ Hohfeld geeft een toets mee die geen rechtsgebied nodig heeft: elke positie heef
 2. **Een handeling zonder bevoegde rol.** Niemand mag hem verrichten. Dat is een gat.
 3. **Tegenstrijdige posities.** Een plicht en een vrijheid voor dezelfde partij op dezelfde handeling. Dat is een fout, of een vraag als het om een uitzondering gaat.
 
+## Rechtsverhoudingen over de elementen van een bron
+
+Een bron is meer dan regelwerken. Het bronmanifest (`bron.yaml`) bundelt wat de chronolexografie en RegelHet als één geheel behandelen. Geen van die bestanden noemt een positie van Hohfeld, maar ze dragen er allemaal een. De dienst leest ze eruit en schrijft niets terug.
+
+| Element | Wat het vastlegt | Verhouding die erin besloten ligt |
+| --- | --- | --- |
+| Wet | bevoegdheid (`competent_authority`), handelingen (`produces`) | het orgaan mag besluiten; een aanvraag bindt het aan een beslisplicht (Awb 4:13) |
+| Beleid | invulling van een open term | het orgaan bindt zichzelf (Awb 4:84), met ruimte om af te wijken |
+| Reductie | antwoord van een cel uit haar kroniek | een orgaan gebruikt gegevens van een ander alleen met een grondslag (RFC-056) |
+| Bevinding | een feit dat het orgaan zelf vaststelt | de burger kan het pas in bezwaar aanvechten |
+| Datalaag | register (`table`), aanlevering (`claim`), eigenaar, betekenis van afwezigheid | wie de gegevens moet leveren (Awb 4:2), en of het orgaan op "geen" mag beslissen |
+| UI-spec | voorgevuld, door het systeem, gevraagd of verborgen | wie een feit vaststelt, en of de burger het kan corrigeren |
+| Berichten | wat de burger leest, zoals de bekendmaking | de termijn voor bezwaar loopt (Awb 6:8); het orgaan moet de rechtsmiddelen noemen (3:45) |
+| Kroniek | wat werkelijk is aangevraagd, besloten en uitgevoerd | wanneer een bevoegdheid werd uitgeoefend of een plicht nagekomen |
+
+De datalaag en de UI-spec zijn juridisch geladener dan ze lijken. Of een gegeven een `claim` of een registerwaarde is, beslist wie de last draagt en of het orgaan een grondslag nodig heeft. Een relationele laag die alleen regelwerken leest, mist precies die vragen.
+
+De elementen hier zijn afgeleid uit wat deze repo met RegelHet deelt: de chronolexografie, `frontend-shared/chronolex`, het bronmanifest en de datalaag van de demo.
+
+## Zes vragen voor de keurmeester
+
+Dit zijn de vragen die validatie moet kunnen beantwoorden voordat een bestuurder kan tekenen. Geen ervan is met één bestand te beantwoorden: elke vraag loopt over meerdere elementen. Daarvoor is tooling nodig, en de methode moet ze kunnen herbergen.
+
+| # | Vraag | Elementen | Wanneer het een bevinding is |
+| --- | --- | --- | --- |
+| 1 | Mag dit orgaan dit besluit nemen? | wet, casus, cel | een bevoegdheid zonder grond in een wet binnen de scope |
+| 2 | Wat zet het besluit in gang, en welke plicht ontstaat dan? | wet, UI-spec, berichten | een aanvraag in de tekst zonder handeling in het model, of een formulier zonder aanvraag |
+| 3 | Welk gegeven komt van wie, en mag dat zo? | datalaag, UI-spec, reducties | een register van een ander orgaan zonder grondslag, of een afwezigheid die niet past bij de wet |
+| 4 | Wat vragen we de burger, en weet het orgaan dat al? | UI-spec, datalaag | een gevraagd veld dat een gezaghebbend register al heeft |
+| 5 | Waar heeft het orgaan vrijheid, en hoe is die ingevuld? | wet, beleid | een open term zonder beleid, of beleid zonder ruimte om af te wijken |
+| 6 | Welke bevoegdheden heeft de burger na het besluit, en weet hij dat? | wet, berichten, kroniek | bezwaar staat open, maar het bericht noemt het niet |
+
+Wat dat vraagt:
+
+- **Van de tooling:** een graaf over het hele bronmanifest, een profiel per rechtsgebied, en posities uit de tekst als stand-off notities. De uitkomst is een relatiekaart met bevindingen, verankerd aan het element waar ze uit komen.
+- **Van de testbaan:** voor elke afgeleide verhouding een scenario dat haar uitoefent. Een bevoegdheid wordt gebruikt, een plicht wordt geschonden, een leiding wordt omgelegd. Zo wordt een verhouding nagerekend in plaats van alleen beweerd.
+- **Van de keuring:** de vingerafdruk van de relatiekaart en de antwoorden op de open vragen worden mee ondertekend.
+- **Van de methode:** een plek voor de vraag als derde soort bevinding, naast fout en gat, met een jurist die haar beantwoordt.
+
 ## Verhouding tot Wetsanalyse
 
 Het Juridisch Analyseschema (JAS) van Wetsanalyse classificeert formuleringen in de tekst: rechtssubject, rechtsbetrekking, rechtsfeit, voorwaarde. Het werkt **vóór** het model, als basis van het kennismodel. Deze laag werkt **over** het model, als toets achteraf.
