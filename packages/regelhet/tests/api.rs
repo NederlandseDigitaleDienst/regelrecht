@@ -6,8 +6,6 @@
 
 mod common;
 
-use std::path::PathBuf;
-
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
@@ -556,15 +554,9 @@ async fn the_form_preview_computes_the_checks_and_records_nothing() {
 
 #[tokio::test]
 async fn the_frontend_is_served_beside_the_api_and_a_wrong_api_path_stays_a_404() {
-    /// The directory, removed when the test ends, also when it fails.
-    struct Weg(PathBuf);
-    impl Drop for Weg {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-    let dir = std::env::temp_dir().join(format!("regelhet-frontend-{}", std::process::id()));
-    let _weg = Weg(dir.clone());
+    // Removed when the test ends, also when it fails.
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     // One build per surface, in a directory of its name; test mode serves
     // both sides, so the combined build.
     let all = dir.join("all");

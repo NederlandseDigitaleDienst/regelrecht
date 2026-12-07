@@ -15,9 +15,11 @@
 //!   the new state. A cell the step only read is in the commit too, with no
 //!   records, so a decision on a stale view of another cell is refused as
 //!   well. A commit also names the generation it was read in
-//!   ([`Commit::generation`]): a reset of test mode starts a new one, so a
-//!   step read before it is refused ([`StoreError::Reset`]) even when the
-//!   heads happen to stand where they stood;
+//!   ([`Commit::generation`]): a reset of the test setup starts a new one,
+//!   so a step read before it is refused ([`StoreError::Reset`]) even when
+//!   the heads happen to stand where they stood. No route of this build
+//!   resets ([`ChronicleStore::reset`]), but another build on the same
+//!   database may;
 //! - **idempotent**: a commit may carry an [`IdempotencyKey`] and the
 //!   request it answered. A second commit under a key already used is not
 //!   applied; the store hands back the first one's [`Receipt`] instead;
@@ -29,11 +31,6 @@
 //!   keeps both beside every record it appends, never inside the record: a
 //!   gram says what the law made happen, the store says which account asked
 //!   for it and how it was logged in;
-//! - **notes beside the chronicles**: an employee may keep a note beside a
-//!   record of their own cell ([`Note`]). A note is no record: no law made
-//!   it happen, no cell reads it and no decision rests on it. The store keeps
-//!   it apart from the chronicles, with who wrote it and when, and only adds:
-//!   a later note corrects an earlier one. A reset of test mode empties them;
 //! - **the test clock**: in test mode the day an admin set the clock to
 //!   ([`ChronicleStore::test_day`]) lives beside the chronicles, so every
 //!   instance on one store runs its steps on the same day. An instance for
@@ -45,7 +42,7 @@
 //!
 //! - [`memory::InMemoryStore`] holds it all in memory, empty at every start;
 //! - [`postgres::PostgresStore`] keeps it in PostgreSQL, in the schema
-//!   `regelhet`, append-only.
+//!   `wetsproces`, append-only.
 
 #[cfg(test)]
 mod contract;
@@ -71,7 +68,7 @@ pub const FORMAT_VERSION: i32 = 1;
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoredGram {
     pub gram: Gram,
-    /// The account (its OIDC `sub`) whose request recorded it; `None` for
+    /// The account (its subject, `sub`) whose request recorded it; `None` for
     /// what the server recorded itself, such as the case's beginning.
     pub recorded_by: Option<String>,
     /// The channel that account came in by; `None` beside `None`, and for
@@ -257,6 +254,10 @@ impl Commit {
     /// ([`StoreError::Reset`], before any head is compared), or else at the
     /// first append in its order whose head moved ([`StoreError::Conflict`]).
     /// `generation` is the store's now and `head_of` gives a cell's head now.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Reset`] or [`StoreError::Conflict`], as above.
     pub fn check(&self, generation: u64, head_of: impl Fn(&str) -> u64) -> Result<(), StoreError> {
         if generation != self.generation {
             return Err(StoreError::Reset {
@@ -397,7 +398,8 @@ pub trait ChronicleStore: Send + Sync + std::fmt::Debug {
     /// each after a head of 0, so no request sees the store empty. All in one
     /// go, waiting for a commit that is under way, and starting a new
     /// generation, so a commit read before it is refused
-    /// ([`StoreError::Reset`]). The sessions of the login stay.
+    /// ([`StoreError::Reset`]). The sessions of the login stay. No route of
+    /// this build calls it; the contract tests do.
     ///
     /// # Errors
     ///

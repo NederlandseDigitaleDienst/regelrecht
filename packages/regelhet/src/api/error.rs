@@ -88,8 +88,7 @@ impl From<ServiceError> for ApiError {
             | ServiceError::Table(_)
             | ServiceError::Lookup(_)
             | ServiceError::AskWhen(_)
-            | ServiceError::ApplicationRule(_)
-            | ServiceError::PaperTyped(_) => {
+            | ServiceError::ApplicationRule(_) => {
                 // The full error, with what the database said, goes to the
                 // log only.
                 return Self::internal("request failed", e);

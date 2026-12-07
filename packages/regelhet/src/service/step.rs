@@ -33,20 +33,6 @@ pub struct Submit {
         skip_serializing_if = "Option::is_none"
     )]
     pub submitter: Option<Indiener>,
-    /// The day an application that came in on paper was received, which an
-    /// employee entered on behalf of the applicant (`paper_intake` in the UI
-    /// spec): set by the server, never read from a request. The step runs on
-    /// that day instead of today, so the application counts from the day it
-    /// was received, and the field that says by which channel it came in
-    /// holds what the UI spec gives for paper
-    /// ([`Service::paper_intake`](super::Service::paper_intake)).
-    #[serde(
-        default,
-        skip_deserializing,
-        rename = "ontvangen",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub received_on: Option<NaiveDate>,
 }
 
 /// A decision on the submission `op`, after the record `na` if given, with
@@ -153,38 +139,17 @@ impl Submit {
         // What the system fills is filled here, on the day the step
         // runs and on the chronicles it runs on, so the day of the
         // application is the day it is recorded on.
-        // On paper only: what the employee typed over from the paper form in
-        // a field the system fills otherwise (`typed` of `paper_intake`)
-        // stays as given, and the sources read it so.
-        let paper = self
-            .received_on
-            .and(corpus.ui_spec.papieren_invoer.as_ref());
-        let typed: Vec<String> = paper
-            .map(|p| {
-                p.overtypt
-                    .iter()
-                    .filter(|f| fields.contains_key(*f))
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default();
         if let Some(submitter) = &self.submitter {
-            let filled = kern::systeemvelden_behalve(
+            let filled = kern::systeemvelden(
                 corpus,
                 cellen,
                 article,
                 self.refers_to.as_deref(),
                 submitter,
                 &fields,
-                &typed,
                 on,
             )?;
             fields.extend(filled);
-        }
-        // An application on paper says so in the field the UI spec names,
-        // over what the system fills in it otherwise.
-        if let Some(kanaal) = paper.and_then(|p| p.kanaal.as_ref()) {
-            fields.insert(kanaal.veld.clone(), kanaal.waarde.clone());
         }
         // One application at a time, where the UI spec says so
         // (`single_open`): checked on the chronicles the step runs on, so two
@@ -240,15 +205,6 @@ impl Record {
 }
 
 impl Step {
-    /// The day the step runs on when it is not today: the day an application
-    /// on paper was received ([`Submit::received_on`]).
-    pub(super) fn received_on(&self) -> Option<NaiveDate> {
-        match self {
-            Self::Submit(s) => s.received_on,
-            _ => None,
-        }
-    }
-
     /// Run the step of the kern on `cellen`, on `on`.
     pub(super) fn apply(
         &self,

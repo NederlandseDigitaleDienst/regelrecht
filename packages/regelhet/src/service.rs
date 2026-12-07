@@ -146,14 +146,6 @@ pub enum ServiceError {
         .0.join("; ")
     )]
     ApplicationRule(Vec<String>),
-    /// The UI spec lets an employee type over, from an application on
-    /// paper, the field the login fills with who applies (`typed` of
-    /// `paper_intake`); the employee gives that apart.
-    #[error(
-        "the UI spec lets an employee type '{0}' over from paper (`typed` of `paper_intake`), \
-         the field the login fills; the employee gives who applies above the form"
-    )]
-    PaperTyped(String),
 }
 
 /// The claims of a login that a field of the UI spec can take with
@@ -289,11 +281,6 @@ impl Service {
             if !groundless.is_empty() {
                 return Err(ServiceError::AskWhen(groundless));
             }
-        }
-        if let Some(paper) = &corpus.ui_spec.papieren_invoer
-            && paper.overtypt.contains(&login_field)
-        {
-            return Err(ServiceError::PaperTyped(login_field));
         }
         let looks_up = corpus.ui_spec.tabellen.iter().any(|t| {
             t.kolommen
@@ -662,17 +649,7 @@ impl Service {
         let corpus = Arc::clone(&self.corpus);
         let cells = self.cells.clone();
         let today = self.today().await?;
-        // An application on paper counts from the day it was received, which
-        // lies on or before today by the clock of the case.
-        let on = match step.received_on() {
-            Some(day) if day > today => {
-                return Err(ServiceError::Refused(format!(
-                    "the day of receipt ({day}) lies after today ({today})"
-                )));
-            }
-            Some(day) => day,
-            None => today,
-        };
+        let on = today;
         blocking(move || {
             let before: Vec<Vec<String>> = read
                 .chronicles
@@ -835,7 +812,7 @@ pub(crate) mod tests {
     use crate::clock::ControllableClock;
     use crate::store::Channel;
     use crate::store::memory::InMemoryStore;
-    use regelrecht_poc_chronolexografie::ui_spec::{PapierenInvoer, Tabel};
+    use regelrecht_poc_chronolexografie::ui_spec::Tabel;
 
     /// The store in memory, refusing the first `conflicts` commits as if
     /// another request got in first. With `reset_first` the next commit
@@ -991,7 +968,6 @@ pub(crate) mod tests {
             }))
             .unwrap(),
             submitter: Some(submitter("DigiD")),
-            received_on: None,
         })
     }
 
@@ -1169,64 +1145,6 @@ pub(crate) mod tests {
             s.chronicle("no_such_cell").await,
             Err(ServiceError::UnknownCell(_))
         ));
-    }
-
-    #[tokio::test]
-    async fn an_application_on_paper_counts_from_the_day_it_was_received_and_says_so() {
-        use regelrecht_poc_chronolexografie::ui_spec::Kanaalveld;
-        let s = service_with(|c| {
-            c.ui_spec.papieren_invoer = Some(PapierenInvoer {
-                kanaal: Some(Kanaalveld {
-                    veld: "ingediend_op_papier".into(),
-                    waarde: json!(true),
-                }),
-                overtypt: Vec::new(),
-            });
-        })
-        .await;
-        let on_paper = |day: &str| {
-            let mut step = submission();
-            if let Step::Submit(submit) = &mut step {
-                // What the employee gives: the number, no means of login.
-                submit.submitter = Some(Indiener {
-                    inlog: serde_json::from_value(json!({ "bsn_aanvrager": BSN })).unwrap(),
-                    inlogmiddel: None,
-                });
-                submit.received_on = Some(day.parse().unwrap());
-            }
-            step
-        };
-        let employee = Actor {
-            account: "medewerker-1".into(),
-            channel: Channel::TestLogin,
-        };
-        // Today is the case's day to play, 2026-03-02: the day after is
-        // refused, and nothing is recorded.
-        let e = s
-            .perform(None, on_paper("2026-03-03"), &employee)
-            .await
-            .unwrap_err();
-        assert!(matches!(e, ServiceError::Refused(_)), "{e}");
-        assert_eq!(s.store.load(GEMEENTE).await.unwrap().head(), 0);
-
-        let gram = s
-            .perform(None, on_paper("2026-02-26"), &employee)
-            .await
-            .unwrap();
-        assert_eq!(gram["recorded_on"], json!("2026-02-26"), "{gram}");
-        assert_eq!(gram["fields"]["bsn_aanvrager"], json!(BSN));
-        // The field the UI spec names holds its value for paper.
-        assert_eq!(gram["fields"]["ingediend_op_papier"], json!(true));
-        // A step from the screen runs on today, as before.
-        let today = s.perform(None, submission(), &actor()).await.unwrap();
-        assert_eq!(today["recorded_on"], json!("2026-03-02"));
-        // The chronicle does not go back in time: a day of receipt before
-        // its last record is refused.
-        let e = s
-            .perform(None, on_paper("2026-02-27"), &employee)
-            .await
-            .unwrap_err();
-        assert!(matches!(e, ServiceError::Refused(_)), "{e}");
     }
 
     #[tokio::test]
@@ -1448,22 +1366,6 @@ pub(crate) mod tests {
         let e = start(corpus).await.unwrap_err();
         assert!(
             matches!(&e, ServiceError::Table(why) if why.len() == 1 && why[0].contains("'T9'")),
-            "{e}"
-        );
-    }
-
-    /// The employee gives who applies above the paper form: the UI spec may
-    /// not have the login field typed over (`typed` of `paper_intake`).
-    #[tokio::test]
-    async fn typing_the_login_field_over_on_paper_stops_the_server() {
-        let mut corpus = fixture();
-        corpus.ui_spec.papieren_invoer = Some(PapierenInvoer {
-            kanaal: None,
-            overtypt: vec!["bsn_aanvrager".into()],
-        });
-        let e = start(corpus).await.unwrap_err();
-        assert!(
-            matches!(&e, ServiceError::PaperTyped(field) if field == "bsn_aanvrager"),
             "{e}"
         );
     }

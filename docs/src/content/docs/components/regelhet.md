@@ -56,7 +56,7 @@ Citizens and employees can each have an instance of their own on one database. `
 
 ## Login
 
-This build has the test login only. `POST /auth/testlogin` gives a session with the roles and claims in its body; the citizens' screen sends a number and a name instead, as a simulated DigiD, and takes only a number from the test range that starts with `99999`. `GET /auth/testpersonen` lists the accounts to try, and `GET /auth/logout` ends the session. Because anyone can log in as anyone, the server refuses to start when an OIDC variable is set.
+This build has the test login only. `POST /auth/testlogin` gives a session with the roles and claims in its body; the citizens' screen sends a number and a name instead, as a simulated DigiD, and takes only a number from the test range that starts with `99999`. `GET /auth/testpersonen` lists the accounts to try, `GET /auth/simulatie` tells the screen what the simulated login asks, `GET /auth/status` whether a session is logged in, and `GET /auth/logout` ends the session. Because anyone can log in as anyone, the server refuses to start when an OIDC variable is set.
 
 A case can log in through a login step of its own (`inloggen.inlogstap`), as a simulated eHerkenning does: the step's cell checks the user name and password and records the authentication.
 

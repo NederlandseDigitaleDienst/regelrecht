@@ -108,14 +108,17 @@ pub struct Principal {
 
 /// The means a citizen logged in with on `channel`, as an application
 /// states it (`login_method` in the UI spec): the simulated DigiD of the
-/// test login counts as DigiD. A channel another build wrote goes by its own
-/// name; one through which no citizen logs in states none.
+/// test login counts as DigiD. This build logs in through the test login
+/// only, so every other channel states none.
 pub fn login_method(channel: Channel) -> Option<&'static str> {
     match channel {
         Channel::TestLogin => Some("DigiD"),
-        Channel::Keycloak => Some("Keycloak"),
-        Channel::Fsc4b => Some("FSC voor Burgers"),
-        Channel::AdminPanel | Channel::Policy | Channel::Link | Channel::Organisation => None,
+        Channel::Keycloak
+        | Channel::Fsc4b
+        | Channel::AdminPanel
+        | Channel::Policy
+        | Channel::Link
+        | Channel::Organisation => None,
     }
 }
 
@@ -134,12 +137,6 @@ impl Principal {
             channel,
             name: None,
         }
-    }
-
-    /// How the account was logged in, for the means an application states
-    /// ([`login_method`]).
-    pub fn login_channel(&self) -> Channel {
-        self.channel
     }
 
     /// The realm roles the principal holds here.
@@ -163,13 +160,14 @@ impl Principal {
         self.name.as_deref()
     }
 
-    /// The account's subject: the OIDC `sub`, which the store keeps beside
+    /// The account's subject (`sub`), which the store keeps beside
     /// every record this principal makes.
     pub fn sub(&self) -> &str {
         &self.sub
     }
 
-    /// The channel the principal came in by.
+    /// The channel the principal came in by, also for the means an
+    /// application states ([`login_method`]).
     pub fn channel(&self) -> Channel {
         self.channel
     }

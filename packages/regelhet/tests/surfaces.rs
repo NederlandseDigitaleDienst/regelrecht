@@ -42,6 +42,7 @@ const ROUTES: &[(Group, &str, &str)] = &[
     (Group::Shared, "GET", "/api/formulier"),
     (Group::Shared, "GET", "/api/klok"),
     (Group::Shared, "GET", "/api/ik"),
+    (Group::Citizen, "GET", "/auth/simulatie"),
     (Group::Citizen, "GET", "/api/dossier"),
     (Group::Citizen, "POST", "/api/indieningen"),
     (Group::Citizen, "POST", "/api/formulier/systeem"),
