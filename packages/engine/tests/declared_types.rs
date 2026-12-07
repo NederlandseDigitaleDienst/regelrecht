@@ -787,3 +787,116 @@ articles:
         "{error}"
     );
 }
+
+#[test]
+fn an_override_of_an_output_a_hook_filled_has_the_outputs_type() {
+    // The host declares the term but computes it in no action of its own:
+    // a hook fills it after the actions, and the override replaces what the
+    // hook gave. That path is held to the declaration as the action loop is.
+    let host = r#"
+$id: wet_gastheer
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit op de aanvraag.
+    machine_readable:
+      execution:
+        produces:
+          legal_character: BESCHIKKING
+        output:
+          - name: toegekend
+            type: boolean
+          - name: termijn_weken
+            type: number
+        actions:
+          - output: toegekend
+            value: true
+"#;
+    let hook = r#"
+$id: wet_termijn
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Bij een besluit geldt een termijn van zes weken.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+      execution:
+        output:
+          - name: termijn_weken
+            type: number
+        actions:
+          - output: termijn_weken
+            value: 6
+"#;
+    let special = |value: &str, output_type: &str| {
+        format!(
+            r#"
+$id: wet_afwijkend
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: In afwijking daarvan is de termijn anders.
+    machine_readable:
+      overrides:
+        - law: wet_gastheer
+          article: '1'
+          output: termijn_weken
+      execution:
+        output:
+          - name: termijn_weken
+            type: {output_type}
+        actions:
+          - output: termijn_weken
+            value: {value}
+  - number: '2'
+    text: Het gevolg is de termijn.
+    machine_readable:
+      execution:
+        input:
+          - name: termijn
+            type: string
+            source:
+              regulation: wet_gastheer
+              output: termijn_weken
+        output:
+          - name: gevolg
+            type: string
+        actions:
+          - output: gevolg
+            value: $termijn
+"#
+        )
+    };
+    let gevolg = |special: &str| {
+        let mut service = LawExecutionService::new();
+        service.load_law(host).unwrap();
+        service.load_law(hook).unwrap();
+        service.load_law(special).unwrap();
+        service
+            .evaluate_law_output("wet_afwijkend", "gevolg", BTreeMap::new(), DATE)
+            .map(|result| result.outputs["gevolg"].clone())
+    };
+    // A number in its place arrives as its text in the reading law's string
+    // input (conversion 7), so the override applied.
+    assert_eq!(
+        gevolg(&special("4", "number")).unwrap(),
+        Value::String("4".to_string())
+    );
+    let error = gevolg(&special("vier", "string")).unwrap_err();
+    assert!(
+        matches!(&error, EngineError::TypeMismatch { expected, actual }
+            if expected.contains("number for override of output 'termijn_weken' of wet_gastheer")
+                && actual == "string"),
+        "{error}"
+    );
+}

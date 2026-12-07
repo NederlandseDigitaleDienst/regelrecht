@@ -4565,6 +4565,20 @@ impl LawExecutionService {
                     result.output_provenance.insert(output_name, provenance);
                 }
                 OverrideOutcome::Replaced(value, provenance) => {
+                    // What the override puts in place of an output the
+                    // article declares has the declared type, as in the
+                    // action loop: here the output was filled by a hook
+                    // rather than by an action of the article (RFC-055).
+                    let value = match article.find_output(&output_name) {
+                        Some(declared) => hold(
+                            &law.id,
+                            "override of output",
+                            &output_name,
+                            declared.output_type,
+                            value,
+                        )?,
+                        None => value,
+                    };
                     result.outputs.insert(output_name.clone(), value);
                     result.output_provenance.insert(output_name, provenance);
                 }
@@ -5795,14 +5809,17 @@ impl LawExecutionService {
             }
             // A finding is given by whoever records the decision, as a
             // caller's parameter is, and is held against the term's type
-            // the same way (RFC-055).
-            let value = match admit(
-                &law.id,
-                "finding for open term",
-                &term.id,
-                term.term_type,
-                value.clone(),
-            ) {
+            // the same way (RFC-055), by the same rule as a caller's finding
+            // whichever way it came: a decision value, `parameters_from`.
+            let value = match check_finding(&law.id, &article.number, term, value).and_then(|()| {
+                admit(
+                    &law.id,
+                    "finding for open term",
+                    &term.id,
+                    term.term_type,
+                    value.clone(),
+                )
+            }) {
                 Ok(value) => value,
                 Err(e) => {
                     res_ctx.trace_set_message(e.to_string());
