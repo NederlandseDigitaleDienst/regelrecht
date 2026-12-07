@@ -8,6 +8,15 @@
  * scenario expects of it. Nothing here knows a case by name: a case from
  * a source gets its guide the same way as one of the PoC's own.
  *
+ * The YAML names no step of the Awb: a step submits under an article
+ * (`indienen`), decides on the submission it refers to (`beslissen`) or
+ * sends a copy (`afschrift`), and refers to an earlier step by its
+ * `kenmerk`. This page has a form per step of the Awb, so the guide plays
+ * each step as the Awb step its law makes it (awb.js, `awbStap`): a
+ * submission under the article that `produces` an objection is the step
+ * `bezwaar`, a decision on it the step `beslissing_op_bezwaar`. The built
+ * step keeps that kind as `soort`.
+ *
  * A step may also be a line of text. It has no check, so it cannot be a
  * step of its own that the chronicles mark as done: it goes along as an
  * instruction (`notes`) with the next action, or, after the last action,
@@ -26,13 +35,15 @@
  * sees once it is done (`seen`), when it is done (`done`, a test on
  * scenarioProgress.counts()), optionally what the scenario expects of it
  * (`expect`: a test and the text of the warning when it fails), the
- * instructions before it (`notes`), the step of the YAML (`stap`) and,
- * counted from 1, what it acts on (`doel`), and the answers it expects of a
- * cell (`antwoorden`) with the play date to ask them on (`antwoordDatum`).
+ * instructions before it (`notes`), the step of the YAML (`stap`), the Awb
+ * step it plays (`soort`) and, counted from 1, what it acts on (`doel`), and
+ * the answers it expects of a cell (`antwoorden`) with the play date to ask
+ * them on (`antwoordDatum`).
  *
  * The texts name the buttons and fields as the components label them;
  * change them together.
  */
+import { awbStap } from './awbStap.js';
 import { LOGIN_REFUSED } from './sessie.js';
 import { hoofdletter, jaNee, leesbaar, longDate } from './state.js';
 
@@ -49,8 +60,9 @@ const inadmissible = (n) =>
   expectation((k) => k.nietOntvankelijk >= n, 'hier hoort het bezwaar niet-ontvankelijk te zijn');
 
 /**
- * Per kind of step: its tab, its title and text when the step gives none,
- * when it is done, given `n`, the how-many-th of its kind it is (for a
+ * Per kind of step (an Awb step of this page, or a step that is no
+ * submission or decision): its tab, its title and text when the step gives
+ * none, when it is done, given `n`, the how-many-th of its kind it is (for a
  * decision: the application it decides on), and the refusal a step of this
  * kind can expect (`weigering`, as the cell words it): a decision that
  * misses a judgement, a decision on objection against a decision already
@@ -134,8 +146,8 @@ const KINDS = {
     tab: 'aanvrager',
     title: (n) => (n === 1 ? 'Inloggen' : 'Opnieuw inloggen'),
     todo:
-      'Klik boven het formulier op Inloggen (is er al iemand ingelogd, dan eerst op Uitloggen), vul de gebruikersnaam en het wachtwoord in en klik op Inloggen.',
-    seen: () => 'Boven het formulier staat wie er is ingelogd, met wat de erkende dienst verklaarde.',
+      'Klik bovenaan de pagina op Inloggen (is er al iemand ingelogd, dan eerst op Uitloggen), vul de gebruikersnaam en het wachtwoord in en klik op Inloggen.',
+    seen: () => 'Bovenaan de pagina staat wie er is ingelogd, met wat de erkende dienst verklaarde.',
     done: (n, stap, vooraf) => (k) => k.executogrammen(feitNaam(stap.feit)) >= vooraf + n,
     weigering: new RegExp(`^${LOGIN_REFUSED}`),
   },
@@ -225,33 +237,52 @@ export function bouwGids(scenario, casus = null) {
   let notes = [];
   // The play date so far: a step without one plays on the date before it.
   let datum = casus?.speeldatum ?? null;
+  // Per kenmerk of an earlier step: the Awb step it played, and counted
+  // from 1 its place among the steps of that kind (`nr`), or for a decision
+  // the application it decided on (`aanvraag`).
+  const awbVan = {};
+  const plaats = {};
   const steps = scenario.stappen.flatMap((stap) => {
     if (typeof stap !== 'object' || stap === null) {
       notes.push(String(stap));
       return [];
     }
-    const kind = KINDS[stap.stap];
+    const soortNaam = awbStap(stap, awbVan, casus);
+    const kind = KINDS[soortNaam];
     if (!kind) throw new Error(`unknown step '${stap.stap}' in "${scenario.naam}"`);
     if (stap.datum) datum = stap.datum;
-    const n = (geteld[stap.stap] = (geteld[stap.stap] ?? 0) + 1);
-    // What the step acts on, counted from 1; a decision and a decision on
-    // objection count the application and the objection it decides on.
-    let doel = stap.op ?? n;
-    if (stap.stap === 'bezwaar') doel = stap.op ?? geteld.aanvraag ?? 1;
-    if (stap.stap === 'beroep') doel = stap.op ?? besloten.beslissing_op_bezwaar ?? 1;
-    if (stap.uitkomst === 'geweigerd') geweigerd[stap.stap] = (geweigerd[stap.stap] ?? 0) + 1;
-    else besloten[stap.stap] = (besloten[stap.stap] ?? 0) + 1;
+    const n = (geteld[soortNaam] = (geteld[soortNaam] ?? 0) + 1);
+    const ok = stap.uitkomst !== 'geweigerd';
+    const naar = plaats[stap.verwijst_naar];
+    // What the step acts on, counted from 1: the application a decision
+    // decides and the one whose decision an objection contests, the
+    // objection a decision on objection decides, the decision on objection
+    // an appeal contests.
+    let doel = n;
+    if (soortNaam === 'besluit') doel = naar?.nr ?? n;
+    if (soortNaam === 'bezwaar') doel = naar?.aanvraag ?? geteld.aanvraag ?? 1;
+    if (soortNaam === 'beslissing_op_bezwaar') doel = naar?.nr ?? n;
+    if (soortNaam === 'beroep') doel = naar?.nr ?? besloten.beslissing_op_bezwaar ?? 1;
+    if (stap.uitkomst === 'geweigerd') geweigerd[soortNaam] = (geweigerd[soortNaam] ?? 0) + 1;
+    else besloten[soortNaam] = (besloten[soortNaam] ?? 0) + 1;
+    if (stap.kenmerk) {
+      awbVan[stap.kenmerk] = soortNaam;
+      // A decision on objection counts among those the cell took; one it
+      // refused is none.
+      const nr = soortNaam === 'beslissing_op_bezwaar' ? (ok ? besloten[soortNaam] : null) : n;
+      plaats[stap.kenmerk] = { nr, aanvraag: soortNaam === 'besluit' ? doel : null };
+    }
     const keer = stap.uitkomst ? (uitkomsten[stap.uitkomst] = (uitkomsten[stap.uitkomst] ?? 0) + 1) : 0;
     const keerFeit = stap.feit ? (feiten[feitNaam(stap.feit)] = (feiten[feitNaam(stap.feit)] ?? 0) + 1) : 0;
     let done;
-    if (stap.stap === 'vastleggen') done = kind.done(keerFeit, stap, vooraf(casus, stap.feit));
-    else if (stap.stap === 'inloggen') {
+    if (soortNaam === 'vastleggen') done = kind.done(keerFeit, stap, vooraf(casus, stap.feit));
+    else if (soortNaam === 'inloggen') {
       // A refused login is done when one more got in than the steps before
       // expect: that is the login the step expected to be refused.
       const feit = casus?.inloggen?.feit;
       const ingelogd = (besloten.inloggen ?? 0) + (stap.uitkomst === 'geweigerd' ? 1 : 0);
       done = kind.done(ingelogd, { feit }, vooraf(casus, feit));
-    } else if (stap.stap === 'ambtshalve') {
+    } else if (soortNaam === 'ambtshalve') {
       // Counted per article, without the refused steps before: a refused
       // step is done when one more decision exists than those expect, as
       // for a login above.
@@ -259,10 +290,10 @@ export function bouwGids(scenario, casus = null) {
       const eerder = geteld[sleutel] ?? 0;
       if (stap.uitkomst !== 'geweigerd') geteld[sleutel] = eerder + 1;
       done = kind.done(eerder + 1, stap);
-    } else done = kind.done(stap.stap === 'besluit' ? doel : n, stap);
+    } else done = kind.done(soortNaam === 'besluit' ? doel : n, stap);
     // A record step of the case's own cell happens on the authority's tab.
     const soort =
-      stap.stap === 'vastleggen' && casus && vastleggendeCel(stap, casus) === casus.cel ? { ...kind, ...kind.eigen } : kind;
+      soortNaam === 'vastleggen' && casus && vastleggendeCel(stap, casus) === casus.cel ? { ...kind, ...kind.eigen } : kind;
     let expect = null;
     switch (stap.uitkomst) {
       case 'toegewezen':
@@ -286,37 +317,38 @@ export function bouwGids(scenario, casus = null) {
         // departs from the scenario.
         const genomen = done;
         const re = kind.weigering ?? /$^/;
-        const keerGeweigerd = geweigerd[stap.stap];
+        const keerGeweigerd = geweigerd[soortNaam];
         done = (k) => k.refusals.filter((m) => re.test(m)).length >= keerGeweigerd || genomen(k);
         expect =
-          stap.stap === 'besluit'
+          soortNaam === 'besluit'
             ? expectation((k) => !genomen(k), 'hier hoort de cel de stap te weigeren, zonder besluit')
             : expectation((k) => !genomen(k), 'hier hoort de cel de stap te weigeren');
         break;
       }
     }
     const step = {
-      title: stap.titel ?? soort.title(stap.stap === 'besluit' ? doel : n),
+      title: stap.titel ?? soort.title(soortNaam === 'besluit' ? doel : n),
       tab: soort.tab,
       date: stap.datum ?? undefined,
       story: stap.verhaal ?? '',
       todo: stap.tekst ?? soort.todo,
       values: invoerRegels(stap.invoer),
-      seen: stap.gezien ?? soort.seen(stap.stap === 'besluit' ? doel : n),
+      seen: stap.gezien ?? soort.seen(soortNaam === 'besluit' ? doel : n),
       notes,
       done,
       expect,
       stap,
+      soort: soortNaam,
       doel,
       // For a record step: the how-many-th record of its fact in its cell
       // it is in the scenario, and how many that cell held before (scenarioInvoer.js finds
       // the record a later step refers to with these).
       keer:
-        stap.stap === 'vastleggen'
+        soortNaam === 'vastleggen'
           ? (inCel[`${vastleggendeCel(stap, casus)} ${stap.feit}`] =
               (inCel[`${vastleggendeCel(stap, casus)} ${stap.feit}`] ?? 0) + 1)
           : 0,
-      vooraf: stap.stap === 'vastleggen' ? vooraf(casus, stap.feit, vastleggendeCel(stap, casus)) : 0,
+      vooraf: soortNaam === 'vastleggen' ? vooraf(casus, stap.feit, vastleggendeCel(stap, casus)) : 0,
       // The answers the scenario expects of a cell once the step is done,
       // and the play date it asks them on (antwoorden.js).
       antwoorden: stap.antwoorden ?? [],

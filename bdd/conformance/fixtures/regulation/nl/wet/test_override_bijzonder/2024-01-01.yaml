@@ -1,0 +1,68 @@
+---
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.24/schema/v0.8.24/schema.json
+$id: test_override_bijzonder
+name: Testwet bijzondere regel
+regulatory_layer: WET
+bwb_id: BWBR9999931
+publication_date: '2024-01-01'
+valid_from: '2024-01-01'
+url: https://example.com/test_override_bijzonder
+
+articles:
+  - number: '1'
+    url: https://example.com/test_override_bijzonder/1
+    text: >-
+      FICTIEF. De uitkomst is het bedrag en de toeslag van de Testwet algemene
+      regel.
+    machine_readable:
+      execution:
+        input:
+          - name: algemeen_bedrag
+            type: number
+            source:
+              regulation: test_override_algemeen
+              output: bedrag
+          - name: algemene_toeslag
+            type: number
+            source:
+              regulation: test_override_algemeen
+              output: toeslag
+        output:
+          - name: uitkomst_bedrag
+            type: number
+          - name: uitkomst_toeslag
+            type: number
+        actions:
+          - output: uitkomst_bedrag
+            value: $algemeen_bedrag
+          - output: uitkomst_toeslag
+            value: $algemene_toeslag
+  - number: '2'
+    url: https://example.com/test_override_bijzonder/2
+    text: >-
+      FICTIEF. In afwijking van artikel 1 van de Testwet algemene regel bedraagt
+      het bedrag 250.
+    machine_readable:
+      overrides:
+        - law: test_override_algemeen
+          article: '1'
+          output: bedrag
+      execution:
+        output:
+          - name: bedrag
+            type: number
+        actions:
+          - output: bedrag
+            value: 250
+  - number: '3'
+    url: https://example.com/test_override_bijzonder/3
+    text: >-
+      FICTIEF. De toeslag bedraagt 20.
+    machine_readable:
+      execution:
+        output:
+          - name: toeslag
+            type: number
+        actions:
+          - output: toeslag
+            value: 20

@@ -7,6 +7,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use serde::Deserialize;
 
+use crate::error::ErrorCode;
 use crate::state::AppState;
 
 /// Key of the GitHub user-OAuth flag (PR #887). Shared with the write path
@@ -110,11 +111,8 @@ pub async fn update_feature_flag(
     }
 
     let Some(pool) = &state.pool else {
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(serde_json::json!({"error": "no database configured"})),
-        )
-            .into_response();
+        return ErrorCode::DatabaseUnavailable
+            .unavailable_with(Json(serde_json::json!({"error": "no database configured"})));
     };
 
     match regelrecht_pipeline::feature_flags::upsert_flag(pool, &key, body.enabled, None).await {

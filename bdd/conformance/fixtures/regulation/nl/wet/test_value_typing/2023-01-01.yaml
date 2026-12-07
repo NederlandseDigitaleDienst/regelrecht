@@ -1,0 +1,87 @@
+---
+$schema: >-
+  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.6/schema/v0.5.6/schema.json
+$id: test_value_typing
+name: Testwet waardetypering
+regulatory_layer: WET
+bwb_id: BWBR9999904
+publication_date: '2023-01-01'
+valid_from: '2023-01-01'
+url: https://example.com/test_value_typing
+
+articles:
+  - number: '1'
+    url: https://example.com/test_value_typing/1
+    text: >-
+      De waarde is een getal indien zij gelijk is aan 42, en tekst indien zij
+      gelijk is aan "42". De waarde is een code indien zij gelijk is aan "014",
+      en het getal veertien indien zij gelijk is aan 14.
+    machine_readable:
+      execution:
+        parameters:
+          - name: waarde
+            type: string
+            required: true
+        output:
+          - name: waarde_is_getal
+            type: boolean
+          - name: waarde_is_tekst
+            type: boolean
+          - name: waarde_is_code
+            type: boolean
+          - name: waarde_is_veertien
+            type: boolean
+        actions:
+          # EQUALS is structureel: Int(42) en String("42") zijn niet gelijk.
+          # Daarmee verraadt de uitkomst welk type de stap heeft opgeleverd.
+          # De parameter is als tekst gedeclareerd, maar juist welk type de
+          # stap aanlevert staat hier ter discussie; de typecontrole (RFC-037,
+          # T3) zou een vergelijking van een tekst met het getal 42 terecht
+          # afkeuren. De vergelijking gaat daarom over lijsten van één element:
+          # die vergelijkt EQUALS element voor element, met dezelfde uitkomst.
+          - output: waarde_is_getal
+            value:
+              operation: EQUALS
+              subject:
+                operation: LIST
+                items:
+                  - $waarde
+              value:
+                operation: LIST
+                items:
+                  - 42
+          - output: waarde_is_tekst
+            value:
+              operation: EQUALS
+              subject:
+                operation: LIST
+                items:
+                  - $waarde
+              value:
+                operation: LIST
+                items:
+                  - '42'
+          # Een code met een voorloopnul: als getal gelezen zou 014 het getal
+          # 14 zijn en de nul kwijt zijn.
+          - output: waarde_is_code
+            value:
+              operation: EQUALS
+              subject:
+                operation: LIST
+                items:
+                  - $waarde
+              value:
+                operation: LIST
+                items:
+                  - '014'
+          - output: waarde_is_veertien
+            value:
+              operation: EQUALS
+              subject:
+                operation: LIST
+                items:
+                  - $waarde
+              value:
+                operation: LIST
+                items:
+                  - 14

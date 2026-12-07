@@ -46,6 +46,7 @@ async function createWithQuery(query: LocationQuery): Promise<RouteLocationRaw> 
     scope: '',
     status: 'bezig',
     role: 'owner',
+    enrich_provider: null,
     ref: REF,
   });
   await (wrapper.vm as unknown as CreateInternals).submitCreate();

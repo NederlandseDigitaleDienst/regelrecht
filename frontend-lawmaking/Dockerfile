@@ -17,7 +17,7 @@ COPY frontend-lawmaking/ frontend-lawmaking/
 RUN npm run build -w frontend-lawmaking
 
 # Stage 2: Production (unprivileged nginx for Kubernetes/OpenShift)
-FROM nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0
+FROM nginx/nginx-unprivileged:1.30.7-alpine@sha256:0c53a1f2890c3526bfd201440f0fd3970e5b78f80630f58284aad0d34b5ec7bd
 COPY frontend-lawmaking/nginx.conf /etc/nginx/conf.d/default.conf
 COPY deploy/nginx/security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=builder /app/frontend-lawmaking/dist /usr/share/nginx/html

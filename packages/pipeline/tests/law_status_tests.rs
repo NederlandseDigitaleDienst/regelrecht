@@ -417,3 +417,35 @@ async fn test_mark_enrich_failed_guards_terminal_states() {
         LawStatusValue::EnrichExhausted
     );
 }
+
+#[tokio::test]
+async fn test_fail_count_increments_and_resets_per_job_type() {
+    let db = TestDb::new().await;
+    law_status::upsert_law(&db.pool, "fail_count_law", None, None)
+        .await
+        .unwrap();
+
+    // Each call returns the new value of the counter, not a fixed number.
+    let first = law_status::increment_fail_count(&db.pool, "fail_count_law", JobType::Harvest)
+        .await
+        .unwrap();
+    let second = law_status::increment_fail_count(&db.pool, "fail_count_law", JobType::Harvest)
+        .await
+        .unwrap();
+    assert_eq!((first, second), (1, 2));
+
+    // The enrich counter is a separate column.
+    let enrich = law_status::increment_fail_count(&db.pool, "fail_count_law", JobType::Enrich)
+        .await
+        .unwrap();
+    assert_eq!(enrich, 1);
+
+    // Resetting one job type leaves the other counter alone.
+    law_status::reset_fail_count(&db.pool, "fail_count_law", JobType::Harvest)
+        .await
+        .unwrap();
+    let entry = law_status::get_law(&db.pool, "fail_count_law")
+        .await
+        .unwrap();
+    assert_eq!((entry.harvest_fail_count, entry.enrich_fail_count), (0, 1));
+}

@@ -19,6 +19,8 @@
 import { load } from 'js-yaml';
 import parkeerkaart from '../../../corpus/casussen/gehandicaptenparkeerkaart.yaml?raw';
 import bedrijfsparkeervergunning from '../../../corpus/casussen/bedrijfsparkeervergunning.yaml?raw';
+import awb from '../../../../../corpus/regulation/nl/wet/algemene_wet_bestuursrecht/2026-01-01.yaml?raw';
+import { indieningenUitWet } from '../awbStap.js';
 import { guideFor } from '../scenarioGuides.js';
 
 export const DEMO_SCENARIOS = Object.freeze([
@@ -30,7 +32,10 @@ export const DEMO_SCENARIOS = Object.freeze([
 // The cases as their YAML has them: the choice screen shows these scenarios
 // before any case is loaded.
 const YAML = { gehandicaptenparkeerkaart: parkeerkaart, bedrijfsparkeervergunning };
-const casussen = Object.fromEntries(Object.entries(YAML).map(([id, y]) => [id, { id, ...load(y) }]));
+// The submissions the law establishes, as the game derives them once it
+// loads a case: here from the Awb these demo cases run, read as it stands.
+const indieningen = indieningenUitWet([load(awb)]);
+const casussen = Object.fromEntries(Object.entries(YAML).map(([id, y]) => [id, { id, ...load(y), indieningen }]));
 
 /** The demo scenarios in order, each its case (`casus`, `titel`) with its guide. */
 export const demoGuides = () =>

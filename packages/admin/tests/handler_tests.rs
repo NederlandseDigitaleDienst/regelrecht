@@ -1988,6 +1988,28 @@ async fn dashboard_stats_recent_failures_carry_reason() {
 }
 
 #[tokio::test]
+async fn dashboard_stats_count_a_stopped_job_as_cancelled_not_failed() {
+    let db = TestDb::new().await;
+    let pool = db.pool.clone();
+    let job = job_queue::create_job(&pool, CreateJobRequest::new(JobType::Enrich, "wet_a"))
+        .await
+        .unwrap();
+    sqlx::query("UPDATE jobs SET status = 'cancelled', completed_at = now() WHERE id = $1")
+        .bind(job.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let json = get_dashboard_stats(&pool).await;
+
+    assert_eq!(json["jobs"]["by_status"]["cancelled"], 1);
+    assert_eq!(json["jobs"]["by_status"]["failed"], 0);
+    assert_eq!(json["jobs"]["total"], 1);
+    assert_eq!(json["jobs"]["by_type_status"]["enrich"]["cancelled"], 1);
+    assert!(json["recent_failures"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn dashboard_stats_failure_reason_falls_back_when_no_error_key() {
     let db = TestDb::new().await;
     let pool = db.pool.clone();

@@ -34,8 +34,8 @@ When the Zorgtoeslagwet calculates a healthcare allowance and produces a *beschi
 
 Hooks can fire at two moments during article execution:
 
-- **`pre_actions`** - after open term resolution, before the article's own logic runs. Used for prerequisites like the Awb reasoning requirement (3:46): the decision must include a motivation.
-- **`post_actions`** - after the article's logic completes. Used for consequences like the objection period (6:7) and notification deadlines (6:8).
+- **`pre_actions`** - after open term resolution, before the article's own logic runs. Used for prerequisites like the Awb reasoning requirement (3:46): the decision must include a motivation. Also used for what the announcement of a decision states (3:45, 3:47).
+- **`post_actions`** - after the article's logic completes. Used for consequences like the objection period (6:7).
 
 ## The `produces` annotation
 
@@ -51,7 +51,17 @@ execution:
 
 The engine builds a hook index at load time. When it encounters an article with a `produces` annotation, it checks the index for matching hooks and fires them.
 
+A hook on a decision can be narrowed. `applies_to.decision_type` limits it to one outcome, such as TOEKENNING. `applies_to.basis` (schema v0.8.25) names an article as `<regulation>#<article>` and limits the hook to the decision that article takes. A hook with `basis: algemene_wet_bestuursrecht#7:11` fires on the decision on an objection and leaves the primary decision alone, although both are a BESCHIKKING. Because the filter sits in `applies_to`, the coupling check at load time sees which decision a hook fires on. It does not check that the article `basis` names exists or takes such a decision.
+
+A hook on a decision can read the decision it fires on. Give the hook a parameter of type `decision` that the host does not pass by name, and the engine fills it with a decision value: the deciding article as `basis`, the values of the parameters that article declares as `fields`, and as `taken_on` the article of the submission the decision is taken on. The engine knows the deciding article but not the submission, so `taken_on` comes from the caller (`Call::taken_on`). When the caller leaves it out, a `nullable` parameter is null and so is everything the hook reads from it; a parameter that is not `nullable` stays unknown. A hook filed under a submission gets no decision value, also when its article declares a hook on a decision as well, so what it reads from the parameter is unknown. A hook on an article the engine reaches below the top of the call, such as through a cross-law reference, gets null: the caller's submission belongs to the decision of the call, not to that article. The cell in `packages/cel` sets `taken_on` when it takes a decision ([Chronolexography](/concepts/chronolexography#recording-and-deciding)).
+
 A hook can also apply to an application instead of a decision: `applies_to.submission: AANVRAAG` fires on every article whose `produces` says it establishes one ([RFC-045](/rfcs/rfc-045)). Awb 4:2 and 4:13 work this way. When that article also decides on the application, `produces` lists the two, and a hook matches the item whose `type` it names. A staged run then fires the hooks on the application at the stage named after the kind, AANVRAAG, and the hooks on the decision at their own stages ([RFC-045](/rfcs/rfc-045)).
+
+## When two hooks give one output
+
+Several hooks can fire on one decision and set the same output. The engine fires them highest priority first: lex superior (a WET before an AMVB), then lex posterior (the latest `valid_from`; a rulework without one comes last in its layer). The first value an output gets is the winner's, and its provenance and trace name that rulework, also when the index lists a lower hook first. A lower hook still runs, so its other outputs and its errors stay visible, but it cannot replace the winner's value, and a void it declares does not mark that value as voided. A void takes no part in the ranking: when a higher hook voids an output and a lower one gives it a value, the value stands.
+
+Two hooks that give the same value agree, also when their priority is equal, as with two articles of one regulation that both require the same notice on a decision. A different value is an error when the two hooks have equal priority, or when they share a layer and one of them has no `valid_from`. No rule then picks a winner.
 
 ## The objection-deadline chain
 
@@ -61,13 +71,13 @@ Awb hooks compose into a chain:
 2. The target law's article runs and produces the decision
 3. **Awb 6:7** (post_actions hook, stage: BESLUIT) - sets `termijn_weken: 6`
 4. Later, when the decision is communicated (stage: BEKENDMAKING):
-5. **Awb 6:8** (post_actions hook, stage: BEKENDMAKING) - calculates `termijn_startdatum` and `termijn_einddatum` based on the notification date and the 6-week period from Awb 6:7
+5. **Awb 3:45** (pre_actions hook, stage: BEKENDMAKING) - states the remedy and the last day of the period (`termijn_einddatum`), which it takes from Awb 6:8. 6:8 is not a hook: it counts the weeks of 6:7 from the notification date
 
 ```yaml
-# Awb 6:8 - calculates start and end dates for the objection period
+# Awb 3:45 - the announcement states the last day of the period
 machine_readable:
   hooks:
-    - hook_point: post_actions
+    - hook_point: pre_actions
       applies_to:
         legal_character: BESCHIKKING
         stage: BEKENDMAKING
@@ -75,30 +85,25 @@ machine_readable:
     parameters:
       - name: bekendmaking_datum
         type: date
-        required: true
     input:
-      - name: termijn_weken
-        type: number
+      - name: einde_termijn
+        type: date
+        nullable: true
         source:
           regulation: algemene_wet_bestuursrecht
-          output: termijn_weken
+          output: laatste_dag_termijn   # Awb 6:8
+          parameters:
+            bekendmaking_datum: $bekendmaking_datum
     output:
-      - name: termijn_startdatum
-        type: date
       - name: termijn_einddatum
         type: date
+        nullable: true
     actions:
-      - output: termijn_startdatum
-        value:
-          operation: DATE_ADD
-          date: $bekendmaking_datum
-          days: 1
       - output: termijn_einddatum
-        value:
-          operation: DATE_ADD
-          date: $bekendmaking_datum
-          weeks: $termijn_weken
+        value: $einde_termijn
 ```
+
+The hook also reads the decision it fires on and asks Awb 7:1 whether objection comes first ([What the announcement states](/concepts/administrative-procedures#what-the-announcement-states)).
 
 ## Overrides (lex specialis)
 
@@ -188,7 +193,7 @@ The Awb defines a procedure lifecycle:
 | AANVRAAG | Application filed | |
 | BEHANDELING | Under review | |
 | BESLUIT | Decision taken | Awb 3:46 (reasoning), 6:7 (objection period) |
-| BEKENDMAKING | Decision communicated | Awb 6:8 (deadline calculation) |
+| BEKENDMAKING | Decision communicated | Awb 3:45 (remedy and its last day, from 6:8), 3:47 and 10:10; on a decision on an objection also 6:23 and 7:12 |
 | BEZWAAR | Objection period | |
 
 The engine yields between stages, returning accumulated outputs and indicating what inputs are needed for the next stage. The engine itself stays stateless; the procedure state is managed externally.

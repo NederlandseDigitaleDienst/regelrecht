@@ -201,16 +201,19 @@ pub struct TrajectJobView {
 ///   lingers forever in this status block. `error` is always `None` in this
 ///   mode (the query excludes failed rows entirely).
 /// * `include_failed = true` (pre-taken-mechanisme behaviour): everything not
-///   `completed` (pending, processing, failed), with `error` populated from
-///   `result->>'error'` for failed rows so an inline failure UI has
-///   something to render.
+///   `completed` or `cancelled` (pending, processing, failed), with `error`
+///   populated from `result->>'error'` for failed rows so an inline failure
+///   UI has something to render.
 pub async fn list_traject_document_jobs(
     pool: &PgPool,
     traject_ref: &str,
     include_failed: bool,
 ) -> Result<Vec<TrajectJobView>> {
     let (status_filter, error_column) = if include_failed {
-        ("status <> 'completed'", "result->>'error'")
+        (
+            "status NOT IN ('completed', 'cancelled')",
+            "result->>'error'",
+        )
     } else {
         ("status IN ('pending', 'processing')", "NULL::text")
     };
@@ -231,56 +234,19 @@ pub async fn list_traject_document_jobs(
         LIMIT 100
         "#
     );
-    let rows = sqlx::query_as::<_, TrajectJobView>(&query)
+    let rows = sqlx::query_as::<_, TrajectJobView>(sqlx::AssertSqlSafe(query))
         .bind(traject_ref)
         .fetch_all(pool)
         .await?;
     Ok(rows)
 }
 
-/// Cancel a not-yet-completed document-convert job for a traject — e.g. one the
-/// user wants to kill because it has been stuck for hours. Deletes the job row
-/// and its now-orphaned source upload. Scoped to the traject's own
-/// document-convert jobs so a member can't cancel another traject's job by id.
-/// Returns `true` when a job was removed, `false` when none matched (already
-/// gone / completed / wrong traject) so the caller can stay idempotent.
-pub async fn cancel_traject_document_job(
-    pool: &PgPool,
-    traject_ref: &str,
-    job_id: Uuid,
-) -> Result<bool> {
-    let deleted: Option<(Option<Uuid>,)> = sqlx::query_as(
-        r#"
-        DELETE FROM jobs
-        WHERE id = $1
-          AND traject_ref = $2
-          AND job_type = 'document_convert'
-          AND status <> 'completed'
-        RETURNING (payload->>'upload_id')::uuid
-        "#,
-    )
-    .bind(job_id)
-    .bind(traject_ref)
-    .fetch_optional(pool)
-    .await?;
-
-    let Some((upload_id,)) = deleted else {
-        return Ok(false);
-    };
-    // Best-effort clean-up of the orphaned source bytes; the job is already gone
-    // (the user's intent) and `cleanup_orphaned_uploads` is the backstop, so a
-    // failure here must not fail the cancel.
-    if let Some(uid) = upload_id {
-        let _ = delete_upload(pool, uid).await;
-    }
-    Ok(true)
-}
-
 /// Target `.md` paths of the traject's not-yet-completed document-convert jobs
 /// (pending, processing AND failed). A failed job still shows a row under its
 /// name, so reserving it too keeps a new upload from deriving the same name and
 /// spawning a confusing duplicate. Completed jobs are excluded: their `.md` is a
-/// real document, caught by the on-disk check.
+/// real document, caught by the on-disk check. Cancelled jobs are excluded too:
+/// a member stopped them, and they will never write their `.md`.
 /// Used by the upload handler to make the derived target collision-safe
 /// against conversions that are enqueued but haven't committed their `.md` yet —
 /// without this, two uploads that derive the same name (e.g. two `report.pdf`)
@@ -293,7 +259,7 @@ pub async fn reserved_target_paths(pool: &PgPool, traject_ref: &str) -> Result<V
         FROM jobs
         WHERE traject_ref = $1
           AND job_type = 'document_convert'
-          AND status <> 'completed'
+          AND status NOT IN ('completed', 'cancelled')
         "#,
     )
     .bind(traject_ref)
@@ -571,6 +537,9 @@ pub(crate) async fn try_deterministic_convert(
         }
     };
 
+    // A member can stop the conversion; dropping this future then kills the
+    // converter instead of leaving it to run to its end.
+    cmd.kill_on_drop(true);
     match cmd.status().await {
         Ok(status) if status.success() => {
             let markdown = tokio::fs::read_to_string(output_path).await.ok()?;

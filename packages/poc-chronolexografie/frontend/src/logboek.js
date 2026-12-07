@@ -9,40 +9,29 @@
  * `uitkomst` (een uitvoer van het artikel) of `begrip` (een open begrip, met
  * wie het invulde).
  */
-import { bezwaarBasis, hoofdletter, kort, leesbaar, state, toegewezen, waarde } from './state.js';
+import { genummerd, stapTekst as gedeeldeStapTekst } from '@regelrecht/frontend-shared/chronolex/keten';
+import {
+  artikelNaam as gedeeldArtikelNaam,
+  basisNaam as gedeeldeBasisNaam,
+  toon,
+  wetNaam as gedeeldeWetNaam,
+} from '@regelrecht/frontend-shared/chronolex/waarden';
+import { bezwaarBasis, kort, leesbaar, state, toegewezen } from './state.js';
 
-// Regelwerken die overal bij hun afkorting heten.
-const AFKORTINGEN = {
-  algemene_wet_bestuursrecht: 'Awb',
-  besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw: 'BABW',
-};
+/** A value from the chain in words, shared with RegelHet. */
+export { toon };
 
-/**
- * De naam van een regelwerk: zijn afkorting, de naam die het zelf draagt
- * (`api.casus`), of zijn `$id` leesbaar met een hoofdletter.
- *
- * A name that refers to a value of the regelwerk (`'#wet_naam'`) is no name.
- */
-export function wetNaam(wet) {
-  if (AFKORTINGEN[wet]) return AFKORTINGEN[wet];
-  const naam = state.casus?.regelwerken?.find((r) => r.id === wet)?.naam;
-  if (naam && !naam.startsWith('#')) return naam;
-  return hoofdletter(leesbaar(wet));
-}
+/** The name the case gives a regelwerk, if any (`api.casus`). */
+const naamInCasus = (wet) => state.casus?.regelwerken?.find((r) => r.id === wet)?.naam;
+
+/** The name of a regelwerk, shared with RegelHet, with the names of this case. */
+export const wetNaam = (wet) => gedeeldeWetNaam(wet, naamInCasus);
 
 /** `leerplichtwet_1969`, `13a` → `Leerplichtwet 1969 artikel 13a`. */
-export const artikelNaam = (wet, artikel) => `${wetNaam(wet)} artikel ${artikel}`;
+export const artikelNaam = (wet, artikel) => gedeeldArtikelNaam(wet, artikel, naamInCasus);
 
-/** Een waarde uit de keten in woorden: ja, nee, een datum of een getal. */
-export function toon(v) {
-  if (v === true) return 'ja';
-  if (v === false) return 'nee';
-  if (v == null) return 'geen waarde';
-  if (Array.isArray(v)) return v.length ? v.map((x) => toon(x)).join(', ') : 'geen';
-  if (typeof v === 'object' && 'basis' in v) return `een besluit onder ${v.basis}`;
-  if (typeof v === 'string') return v;
-  return waarde(v);
-}
+/** The article a field rests on (`<regelwerk>#<article>`), with the names of this case. */
+export const basisNaam = (basis) => gedeeldeBasisNaam(basis, naamInCasus);
 
 /** Het chronolexogram `id` als `bezwaar 0000aaaa`, als het in `grammen` staat. */
 export function gramNaam(id, grammen) {
@@ -108,40 +97,17 @@ export function ingevuldDoor(by, grammen) {
   return 'niet ingevuld';
 }
 
+/** How this app names what the chain names, for the shared chain (frontend-shared/chronolex/keten). */
+export const NAMEN = Object.freeze({ wet: wetNaam, artikel: artikelNaam, veld: leesbaar });
+
 /** Een stap uit de keten in woorden: een regel tekst en een toelichting. */
-export function stapTekst(stap) {
-  switch (stap.soort) {
-    case 'artikel':
-      return stap.uitvoer
-        ? { tekst: `${leesbaar(stap.uitvoer)} uit ${wetNaam(stap.wet)}` }
-        : { tekst: `${artikelNaam(stap.wet, stap.artikel)} wordt uitgevoerd` };
-    case 'hook':
-      return { tekst: `Ook van toepassing: ${artikelNaam(stap.wet, stap.artikel)}` };
-    case 'uitkomst':
-      return stap.ontbreekt.length
-        ? {
-            tekst: `${leesbaar(stap.naam)}: niet bepaald`,
-            toelichting: `ontbreekt: ${stap.ontbreekt.map(leesbaar).join(', ')}`,
-          }
-        : { tekst: `${leesbaar(stap.naam)}: ${toon(stap.waarde)}` };
-    // Who filled the term in shows as a tag (herkomst.js), not as a sentence.
-    case 'begrip':
-      return { tekst: `${leesbaar(stap.naam)}: ${toon(stap.waarde)}` };
-    default:
-      return { tekst: stap.soort };
-  }
-}
+export const stapTekst = (stap) => gedeeldeStapTekst(stap, NAMEN);
 
 /**
  * The chain as a tree. Each step gets a `nummer` (`1`, `1.2`, `1.2.3`) that
  * serves as its key; the chain does not show it.
  */
-export function genummerd(stappen, prefix = '') {
-  return stappen.map((stap, i) => {
-    const nummer = prefix ? `${prefix}.${i + 1}` : `${i + 1}`;
-    return { nummer, stap, kinderen: genummerd(stap.stappen ?? [], nummer) };
-  });
-}
+export { genummerd };
 
 /** Wat een handeling uitkwam, als badge: tekst en kleur. */
 export function uitslag(g) {

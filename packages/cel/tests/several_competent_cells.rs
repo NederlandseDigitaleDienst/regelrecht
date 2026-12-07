@@ -301,7 +301,7 @@ fn office() -> Cell {
 }
 
 /// The register records the association with `leden` members on `on`.
-fn register_members(service: &mut LawExecutionService, register: &mut Cell, leden: i64, on: &str) {
+fn register_members(service: &LawExecutionService, register: &mut Cell, leden: i64, on: &str) {
     register
         .record_executogram(
             service,
@@ -315,7 +315,7 @@ fn register_members(service: &mut LawExecutionService, register: &mut Cell, lede
 /// The association applies at the office on `on`, and the office decides,
 /// with the cells of `sphere` along: the decision.
 fn apply(
-    service: &mut LawExecutionService,
+    service: &LawExecutionService,
     office: &mut Cell,
     sphere: &[&Cell],
     on: &str,
@@ -348,27 +348,25 @@ fn subsidie(gram: &Gram) -> serde_json::Value {
 
 /// The register knows 120 members; the office granted € 1200 in March.
 fn after_a_first_grant() -> (LawExecutionService, Cell, Cell) {
-    let mut service = service();
+    let service = service();
     let mut register = register();
     let mut office = office();
-    register_members(&mut service, &mut register, 120, "2026-02-02");
-    let first = apply(&mut service, &mut office, &[&register], "2026-03-02").unwrap();
+    register_members(&service, &mut register, 120, "2026-02-02");
+    let first = apply(&service, &mut office, &[&register], "2026-03-02").unwrap();
     assert_eq!(subsidie(&first), json!(1200));
     (service, register, office)
 }
 
 #[test]
 fn one_binding_takes_each_answer_from_the_cell_of_its_own_term() {
-    let (mut service, register, mut office) = after_a_first_grant();
+    let (service, register, mut office) = after_a_first_grant();
     // A second application: 120 members give € 1200, but of the € 1500 only
     // € 300 is left. That needs the register's count and the office's own
     // earlier grant, from one binding article.
-    let second = apply(&mut service, &mut office, &[&register], "2026-09-01").unwrap();
+    let second = apply(&service, &mut office, &[&register], "2026-09-01").unwrap();
     assert_eq!(subsidie(&second), json!(300));
 
-    let explained = office
-        .explain(&mut service, &[&register], &second.id)
-        .unwrap();
+    let explained = office.explain(&service, &[&register], &second.id).unwrap();
     for (term, answerer, reduction) in [
         (
             "aantal_leden",
@@ -406,13 +404,13 @@ fn one_binding_takes_each_answer_from_the_cell_of_its_own_term() {
 
 #[test]
 fn without_the_register_the_missing_answer_is_reported_with_its_term() {
-    let (mut service, _, mut office) = after_a_first_grant();
+    let (service, _, mut office) = after_a_first_grant();
     // The office decides without the register along. The policy counts zero
     // members, as it says; the report of the term names the answer it
     // missed, so the zero is not mistaken for the register's count.
-    let second = apply(&mut service, &mut office, &[], "2026-09-01").unwrap();
+    let second = apply(&service, &mut office, &[], "2026-09-01").unwrap();
     assert_eq!(subsidie(&second), json!(0));
-    let explained = office.explain(&mut service, &[], &second.id).unwrap();
+    let explained = office.explain(&service, &[], &second.id).unwrap();
     let filled = explained
         .open_terms
         .iter()

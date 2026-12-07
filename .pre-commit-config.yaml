@@ -10,6 +10,13 @@ repos:
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-added-large-files
+        exclude: ^corpus/regulation/nl/wet/algemene_wet_bestuursrecht/
+      # The complete harvested Awb (about 740 KB) is larger than the default
+      # of 500 KB.
+      - id: check-added-large-files
+        name: check for added large files (Awb)
+        files: ^corpus/regulation/nl/wet/algemene_wet_bestuursrecht/
+        args: [--maxkb=1024]
       - id: check-merge-conflict
       - id: check-case-conflict
 
@@ -71,7 +78,7 @@ repos:
         entry: just validate
         language: system
         pass_filenames: true
-        files: ^(corpus/(regulation|demo/regulation)|packages/poc-chronolexografie/corpus/(regulation|cells|casussen/[^/]+/regulation)|packages/cel/bdd/fixtures/(regulation|cells/[^/]+/reductions))/.*\.yaml$
+        files: ^(corpus/(regulation|demo/regulation)|packages/poc-chronolexografie/corpus/(regulation|cells|casussen/[^/]+/regulation)|packages/cel/bdd/fixtures/(regulation|cells/[^/]+/reductions)|packages/cel/bdd/constructs/[^/]+/regulation|bdd/conformance/fixtures/regulation|bdd/external-corpus-example/(regulation|constructs/[^/]+/regulation))/.*\.yaml$
         # Skip dot-prefixed sidecars (.enrichment.yaml, .enrichment-result.yaml):
         # enrichment metadata/result envelopes, not law files.
         # A cell's identity (cells/*/cel.yaml, RFC-046 §2) is no rulework;
@@ -222,6 +229,21 @@ repos:
         pass_filenames: false
         files: ^\.claude/skills/rust-idioms/book-lints(\.test)?\.mjs$
 
+      - id: wetsgeschiedenis-skill-tests
+        name: De wetsgeschiedenis-skill citeert de stukken die de tijdlijn noemt
+        entry: python3 .claude/skills/law-wetsgeschiedenis/wetsgeschiedenis.test.py
+        language: system
+        pass_filenames: false
+        # Ook op de meegeleverde tijdlijnen: een nieuwe export kan een vorm hebben die het script niet kent.
+        files: ^(\.claude/skills/law-wetsgeschiedenis/|corpus-poc/wetsgeschiedenis/gegevens/)
+
+      - id: construct-mutants
+        name: De constructiemutatie leest zijn uitkomsten goed
+        entry: just construct-mutants-test
+        language: system
+        pass_filenames: false
+        files: ^script/construct-mutants(\.test)?\.mjs$
+
       - id: awb-parity
         name: De Awb zegt in beide corpora hetzelfde
         entry: just awb-parity-test
@@ -242,6 +264,13 @@ repos:
         language: system
         pass_filenames: false
         files: ^((frontend|frontend-demo)/Dockerfile|packages/(admin|pipeline|poc-portal|poc-napp)/Dockerfile|packages/Cargo\.toml|rust-toolchain\.toml|\.github/workflows/deploy\.yml|script/dockerfile-consistency\.test\.mjs)$
+
+      - id: image-scan
+        name: Image Scan dekt elk image dat deploy.yml bouwt
+        entry: just image-scan-test
+        language: system
+        pass_filenames: false
+        files: ^(\.github/workflows/(deploy|image-scan)\.yml|script/image-scan\.test\.mjs)$
 
       - id: playwright-image
         name: Playwright-image in CI volgt de lockfiles
@@ -270,6 +299,14 @@ repos:
         language: system
         pass_filenames: false
         files: ^(script/check-deployed-urls(\.test)?\.sh|\.github/workflows/deploy\.yml)$
+
+      - id: zad-health-tests
+        name: Wachten op een gezonde ZAD-deployment doet wat het belooft
+        entry: script/await-zad-health.test.sh
+        language: system
+        pass_filenames: false
+        files: ^(script/await-zad-health(\.test)?\.sh|\.github/workflows/deploy\.yml)$
+
       - id: preview-environments-tests
         name: Controle op achtergebleven previews doet wat hij belooft
         entry: script/check-preview-environments.test.sh

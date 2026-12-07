@@ -8,8 +8,36 @@
  * carries only the raw law_id.
  */
 
-export type RunStatus = 'pending' | 'processing' | 'completed' | 'failed';
+export type RunStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
 export type RunJobType = 'enrich' | 'traject_harvest' | 'document_convert' | 'law_convert';
+
+/** The step an enrichment is in (RunStep in packages/pipeline/src/run_activity.rs). */
+export type RunStep = 'draft' | 'schema' | 'checks' | 'markings' | 'references';
+
+/** What a run is doing, the same for every provider (RunActivity, same file). */
+export interface RunActivity {
+  step: RunStep | null;
+  articles_total: number | null;
+  articles_with_machine_readable: number | null;
+}
+
+const STEP_TEXT: Record<RunStep, string> = {
+  draft: 'Artikelen worden uitvoerbaar gemaakt',
+  schema: 'Schemafouten worden hersteld',
+  checks: 'Bevindingen worden verwerkt',
+  markings: 'Markeringen worden nagelopen',
+  references: 'Verwijzingen worden gecontroleerd',
+};
+
+/** What the state of a run is read from; a run and a running task job both have it. */
+export interface RunState {
+  status: string;
+  attempts?: number;
+  max_attempts?: number;
+  activity?: RunActivity | null;
+  /** When a member asked to stop the run; set while it winds down. */
+  cancel_requested_at?: string | null;
+}
 
 /** One run (TrajectRun in packages/pipeline/src/traject_runs.rs). */
 export interface TrajectRun {
@@ -31,13 +59,15 @@ export interface TrajectRun {
   articles_with_machine_readable: number | null;
   coverage_score: number | null;
   converted_with: string | null;
-  progress: unknown;
+  activity: RunActivity | null;
   tasks_open: number;
   tasks_approved: number;
   tasks_rejected: number;
   tasks_dismissed: number;
   /** The open review tasks assigned to the member asking: the ones they can pick up. */
   tasks_open_mine: number;
+  /** When a member asked to stop the run; set while it winds down and after. */
+  cancel_requested_at: string | null;
 }
 
 /** `GET /api/trajects/{ref}/runs` (TrajectRunList in editor-api). */
@@ -50,6 +80,19 @@ type LawName = (lawId: string) => string;
 /** Still going: waiting in the queue or being processed. */
 export function isActive(run: TrajectRun): boolean {
   return run.status === 'pending' || run.status === 'processing';
+}
+
+/** The kinds of run a member can stop (stop_traject_run in pipeline/src/traject_runs.rs). */
+const STOPPABLE: ReadonlySet<string> = new Set(['enrich', 'document_convert']);
+
+/**
+ * Whether a member can stop this run: an enrichment or a conversion that is
+ * still going and that nobody asked to stop yet.
+ */
+export function canStop(run: { job_type: string; status: string; cancel_requested_at?: string | null }): boolean {
+  return STOPPABLE.has(run.job_type)
+    && (run.status === 'pending' || run.status === 'processing')
+    && !run.cancel_requested_at;
 }
 
 function fileName(path: string | null | undefined, fallback: string): string {
@@ -83,26 +126,57 @@ export function runLawTitle(run: TrajectRun): string {
   return runTitle(run);
 }
 
+/** The step of a run that is being processed, in words; null when unknown. */
+export function runStepText(run: RunState): string | null {
+  const step = run.status === 'processing' ? run.activity?.step : null;
+  // A step from a newer server has no text here.
+  return (step && STEP_TEXT[step]) || null;
+}
+
 /**
  * The state of the run in words. A run that failed once and waits for its next
  * attempt is pending again, but saying "In de wachtrij" would hide that
  * something went wrong.
  */
-export function runStatusText(run: TrajectRun): string {
+export function runStatusText(run: RunState): string {
   switch (run.status) {
     case 'processing':
-      return 'Bezig';
+      // Asked to stop: the worker ends it at its next heartbeat.
+      if (run.cancel_requested_at) return 'Wordt gestopt';
+      return runStepText(run) ?? 'Bezig';
     case 'pending':
-      return run.attempts > 0
+      return run.attempts
         ? `Nieuwe poging (${run.attempts + 1} van ${run.max_attempts})`
         : 'In de wachtrij';
     case 'completed':
       return 'Klaar';
     case 'failed':
       return 'Mislukt';
+    case 'cancelled':
+      return 'Gestopt';
     default:
       return run.status;
   }
+}
+
+/**
+ * The state of a job that is still going, for a row that already says so with
+ * a spinner: null when there is nothing to add to that.
+ */
+export function runningStateText(job: RunState): string | null {
+  const text = runStatusText(job);
+  return text === 'Bezig' ? null : text;
+}
+
+/**
+ * How many articles are executable: while the run goes as the law stands now,
+ * afterwards as the run left it. Null when not known.
+ */
+export function articlesText(run: TrajectRun): string | null {
+  const counts = run.status === 'processing' ? run.activity : run;
+  const total = counts?.articles_total;
+  const done = counts?.articles_with_machine_readable;
+  return total != null && done != null ? `${done} van ${total}` : null;
 }
 
 /**
@@ -112,6 +186,7 @@ export function runStatusText(run: TrajectRun): string {
  */
 export function runOutcome(run: TrajectRun): string | null {
   if (run.status === 'failed') return 'Mislukt';
+  if (run.status === 'cancelled') return 'Gestopt';
   if (run.status !== 'completed') return null;
   const review = reviewSummary(run);
   if (run.job_type === 'enrich' && run.articles_total != null && run.articles_with_machine_readable != null) {

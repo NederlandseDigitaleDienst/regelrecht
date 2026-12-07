@@ -358,10 +358,9 @@ function save() {
   };
   const p = person.value;
   if (p) {
-    // `/auth/status` returns the Keycloak subject as `sub` (there is no `id`
-    // field); it is the stable per-user identity, so a committed note records
-    // its author via creator.id = sub (creator.name is the display name).
-    note.creator = { id: p.sub, name: p.name };
+    // Only the display name: the annotation schema allows no `id` on the
+    // creator, and the commit that saves the note records who saved it.
+    note.creator = { name: p.name };
   }
   // Action status is optional; only attach a concrete open/resolved value.
   if (workflow.value !== 'none') {
@@ -598,14 +597,16 @@ const statusInfo = computed(() => {
              disables - an empty submit shows the banner above instead. -->
         <nldd-spacer size="16"></nldd-spacer>
         <nldd-form-actions>
-          <nldd-button
-            size="md"
-            appearance="primary"
-            width="full"
-            :text="isEditing ? 'Werk notitie bij' : 'Voeg notitie toe'"
-            data-testid="note-save"
-            @click="save"
-          ></nldd-button>
+          <nldd-button-group width="full">
+            <nldd-button
+              size="md"
+              appearance="primary"
+              width="full"
+              :text="isEditing ? 'Werk notitie bij' : 'Voeg notitie toe'"
+              data-testid="note-save"
+              @click="save"
+            ></nldd-button>
+          </nldd-button-group>
         </nldd-form-actions>
       </template>
     </nldd-container>

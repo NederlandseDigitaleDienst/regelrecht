@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::engine::{OpenTermFilled, OutputProvenance};
-use crate::resolver::{DeclarationNotInForce, DeclarationsFromOtherVersion, DelegationRefusal};
+use crate::resolver::{DeclarationNotInForce, DelegationRefusal};
 use crate::trace::PathNode;
 use crate::types::{Connectivity, LegalStatus, UntranslatableMode, Value};
 
@@ -123,14 +123,10 @@ pub struct ReceiptResults {
     /// the refusal is on the receipt even when no trace was requested.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub delegation_refusals: Vec<DelegationRefusal>,
-    /// Laws whose hooks, overrides and procedures were read from a version
-    /// other than the one in force on the reference date, so that "none found"
-    /// on this receipt is not read as "none exist".
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub declaration_version_notes: Vec<DeclarationsFromOtherVersion>,
     /// Hooks, overrides and implementations that were offered for this
     /// execution but did not apply on the reference date: no version in force,
-    /// or the version in force lacks the indexed article.
+    /// or (for an implementation) the version in force lacks the indexed
+    /// article.
     /// They did not run; the receipt says so, rather than letting the outcome
     /// read as though nothing was ever declared.
     #[serde(skip_serializing_if = "Vec::is_empty")]

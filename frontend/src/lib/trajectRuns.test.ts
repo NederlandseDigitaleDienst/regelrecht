@@ -1,16 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import {
+  articlesText,
+  canStop,
   runLawTitle,
   coverageText,
   durationText,
   isActive,
   reviewSummary,
   runOutcome,
+  runningStateText,
   runStatusText,
   runSupportingText,
   runTitle,
   splitRuns,
 } from './trajectRuns';
+import type { RunStep } from './trajectRuns';
 import { makeRun } from '../test-utils/runFixtures';
 
 const lawName = (id: string) => (id === 'wet_op_de_zorgtoeslag' ? 'Wet op de zorgtoeslag' : id);
@@ -62,6 +66,53 @@ describe('runStatusText', () => {
     expect(runStatusText(makeRun({ status: 'processing' }))).toBe('Bezig');
     expect(runStatusText(makeRun({ status: 'completed' }))).toBe('Klaar');
     expect(runStatusText(makeRun({ status: 'failed' }))).toBe('Mislukt');
+    expect(runStatusText(makeRun({ status: 'cancelled' }))).toBe('Gestopt');
+  });
+
+  // Asked to stop, it still runs until its worker's next heartbeat.
+  it('says a processing run is being stopped, over its step', () => {
+    const run = makeRun({
+      status: 'processing',
+      cancel_requested_at: '2026-12-03T10:00:00Z',
+      activity: { step: 'checks', articles_total: 9, articles_with_machine_readable: 4 },
+    });
+    expect(runStatusText(run)).toBe('Wordt gestopt');
+    expect(runningStateText(run)).toBe('Wordt gestopt');
+  });
+
+  const activity = { step: 'checks', articles_total: 9, articles_with_machine_readable: 4 } as const;
+
+  it('names the step of a processing run, whatever the provider', () => {
+    for (const provider of ['claude', 'opencode']) {
+      expect(runStatusText(makeRun({ status: 'processing', provider, activity }))).toBe('Bevindingen worden verwerkt');
+    }
+  });
+
+  it('leaves the step out when the run is waiting or done', () => {
+    expect(runStatusText(makeRun({ status: 'pending', attempts: 1, activity }))).toBe('Nieuwe poging (2 van 3)');
+    expect(runStatusText(makeRun({ status: 'completed', activity }))).toBe('Klaar');
+  });
+
+  it('falls back to Bezig for a step it does not know', () => {
+    const unknown = { ...activity, step: 'later' as unknown as RunStep };
+    expect(runStatusText(makeRun({ status: 'processing', activity: unknown }))).toBe('Bezig');
+  });
+});
+
+describe('runningStateText', () => {
+  it('adds nothing to the spinner for a job without a step', () => {
+    expect(runningStateText({ status: 'processing' })).toBeNull();
+    expect(runningStateText({ status: 'pending', attempts: 0 })).toBe('In de wachtrij');
+  });
+});
+
+describe('articlesText', () => {
+  it('counts the law as it stands while the run goes, and the result afterwards', () => {
+    const counts = { articles_total: 9, articles_with_machine_readable: 9 };
+    const activity = { step: null, articles_total: 9, articles_with_machine_readable: 4 };
+    expect(articlesText(makeRun({ status: 'processing', activity }))).toBe('4 van 9');
+    expect(articlesText(makeRun({ ...counts, activity }))).toBe('9 van 9');
+    expect(articlesText(makeRun({ status: 'processing' }))).toBeNull();
   });
 });
 
@@ -77,6 +128,28 @@ describe('runOutcome', () => {
 
   it('says a failure failed, without the error', () => {
     expect(runOutcome(makeRun({ status: 'failed', error: 'a long technical message' }))).toBe('Mislukt');
+  });
+
+  it('says a stopped run was stopped', () => {
+    expect(runOutcome(makeRun({ status: 'cancelled' }))).toBe('Gestopt');
+  });
+});
+
+describe('canStop', () => {
+  it('allows stopping an enrichment or a conversion that is still going', () => {
+    for (const job_type of ['enrich', 'document_convert']) {
+      for (const status of ['pending', 'processing']) {
+        expect(canStop(makeRun({ job_type, status }))).toBe(true);
+      }
+    }
+  });
+
+  it('refuses a run that ended, is being stopped, or is of another kind', () => {
+    expect(canStop(makeRun({ status: 'completed' }))).toBe(false);
+    expect(canStop(makeRun({ status: 'cancelled' }))).toBe(false);
+    expect(canStop(makeRun({ status: 'processing', cancel_requested_at: '2026-12-03T10:00:00Z' }))).toBe(false);
+    expect(canStop(makeRun({ job_type: 'traject_harvest', status: 'processing' }))).toBe(false);
+    expect(canStop(makeRun({ job_type: 'law_convert', status: 'pending' }))).toBe(false);
   });
 });
 

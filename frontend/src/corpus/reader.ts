@@ -3,6 +3,7 @@ import * as yaml from 'js-yaml';
 import { createLruMap } from '../lib/lruMap';
 import { humanizeLawId, resolveLawName } from '../lib/lawName';
 import type { LawDocument } from '../lib/lawFormat';
+import { withLoadingRetry } from './loadingRetry';
 import type { CorpusTransport } from './transport';
 import type {
   CorpusLaw,
@@ -33,7 +34,7 @@ export interface TrajectCorpusView {
   versions(lawId: string): Promise<LawVersions>;
   /** The outputs a rulework offers to other ruleworks. Not cached. */
   outputs(lawId: string): Promise<LawOutput[]>;
-  /** Ids of the ruleworks that implement an open term of `lawId`. Not cached. */
+  /** Ids of the ruleworks that implement an open term of `lawId`; empty outside a traject. Not cached. */
   implementors(lawId: string): Promise<string[]>;
   /** One page of the law list: a search, an id lookup. Not cached. */
   searchLaws(query: LawListQuery): Promise<LawListPage>;
@@ -53,6 +54,11 @@ export interface TrajectCorpusView {
 
 /** The corpus of the active traject: every read goes to the traject current at call time. */
 export interface CorpusReader extends TrajectCorpusView {
+  /**
+   * Whether a read of the public corpus is waiting for the backend to load
+   * it; reactive. Always false inside a traject, which does not wait for it.
+   */
+  readonly loading: boolean;
   /** A rulework's display name in the active traject; reactive, falls back to the readable id. */
   displayName(lawId: string): string;
   /**
@@ -124,7 +130,8 @@ interface NamesEntry {
   stale: boolean;
 }
 
-export function createCorpusReader({ transport, trajectRef }: CorpusReaderOptions): CorpusReader {
+export function createCorpusReader({ transport: direct, trajectRef }: CorpusReaderOptions): CorpusReader {
+  const { transport, loading } = withLoadingRetry(direct);
   const bodies = createLruMap<string, LawBody>(BODY_CACHE_MAX);
   const versionsCache = createLruMap<string, string[]>(VERSIONS_CACHE_MAX);
   const allLawsCache = createLruMap<string, CorpusLaw[]>(LIST_CACHE_MAX);
@@ -217,7 +224,13 @@ export function createCorpusReader({ transport, trajectRef }: CorpusReaderOption
       },
 
       outputs: (lawId) => transport.outputs(scope, lawId),
-      implementors: (lawId) => transport.implementors(scope, lawId),
+
+      async implementors(lawId) {
+        // Only the traject routes look up implementors.
+        if (!scope) return [];
+        return transport.implementors(scope, lawId);
+      },
+
       searchLaws: (query) => transport.list(scope, query),
 
       async allLaws() {
@@ -262,6 +275,9 @@ export function createCorpusReader({ transport, trajectRef }: CorpusReaderOption
   return {
     get trajectRef() {
       return normalize(trajectRef.value);
+    },
+    get loading() {
+      return loading.value && !normalize(trajectRef.value);
     },
     law: (lawId, options) => active().law(lawId, options),
     versions: (lawId) => active().versions(lawId),

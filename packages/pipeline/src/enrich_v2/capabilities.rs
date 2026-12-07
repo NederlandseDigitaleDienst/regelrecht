@@ -33,6 +33,8 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use super::request::Recipe;
+
 /// Tools the enrichment lane grants an agent run.
 ///
 /// Kept beside the `--allowedTools` argument in `enrich.rs` rather than
@@ -203,46 +205,67 @@ pub fn plan_step(
     }
 }
 
-/// The steps of the enrichment chain, in prompt order.
+/// Writes a `machine_readable` section into a law that has none.
+const GENERATE: StepSpec = StepSpec {
+    name: "Generate machine_readable",
+    skill: ".claude/skills/law-generate/SKILL.md",
+    needs: &["Read", "Edit", "Write"],
+    required: true,
+};
+
+/// Checks a model against the text and corrects it.
+///
+/// `Write` is not in here and it is in the step above, which is the whole
+/// difference between the two: generating puts a `machine_readable` section
+/// into a law that has none, reverse validation corrects one that is
+/// already there. The skill declares `Read, Edit, Bash, Grep, Glob` and no
+/// `Write`, and `needs` used to say otherwise — a step's minimum asked for
+/// a tool its own instructions never use, and nothing compared the two.
+const REVERSE_VALIDATE: StepSpec = StepSpec {
+    name: "Reverse validation",
+    skill: ".claude/skills/law-reverse-validate/SKILL.md",
+    needs: &["Read", "Edit"],
+    required: true,
+};
+
+/// The steps of the translate recipe, in prompt order.
 ///
 /// `needs` is what the step must have to write its own artefact, which is why
 /// every entry here is a subset of the file tools: this lane's whole design is
 /// that the worker fetches and validates while the agent reads and writes.
-pub const CHAIN: &[StepSpec] = &[
-    // No MvT step. It was here as a retrieval step needing `WebFetch`, and this
-    // lane grants no network, so every run since round 1 has reported it
-    // skipped and none has ever run it. Reporting a skip for something that
-    // cannot happen this way is noise, and it hid that a third of the designed
-    // chain was missing from every measurement.
-    //
-    // Network is not the fix. The prompt tells the agent not to cite what it
-    // was not given, because a recalled kamerstuk reads exactly like a read
-    // one to whoever comes after, and round 2 produced precisely that. Handing
-    // it retrieval makes that likelier.
-    //
-    // The replacement is RFC-030: harvest the parliamentary history into the
-    // corpus per law version, and the agent reads it from disk the way it reads
-    // the statute. Then the step returns as a file step, and it belongs in this
-    // list again.
-    StepSpec {
-        name: "Generate machine_readable",
-        skill: ".claude/skills/law-generate/SKILL.md",
-        needs: &["Read", "Edit", "Write"],
-        required: true,
-    },
-    // `Write` is not in here and it is in the step above, which is the whole
-    // difference between the two: generating puts a `machine_readable` section
-    // into a law that has none, reverse validation corrects one that is
-    // already there. The skill declares `Read, Edit, Bash, Grep, Glob` and no
-    // `Write`, and `needs` used to say otherwise — a step's minimum asked for
-    // a tool its own instructions never use, and nothing compared the two.
-    StepSpec {
-        name: "Reverse validation",
-        skill: ".claude/skills/law-reverse-validate/SKILL.md",
-        needs: &["Read", "Edit"],
-        required: true,
-    },
-];
+///
+/// No MvT step. It was here as a retrieval step needing `WebFetch`, and this
+/// lane grants no network, so every run since round 1 has reported it
+/// skipped and none has ever run it. Reporting a skip for something that
+/// cannot happen this way is noise, and it hid that a third of the designed
+/// chain was missing from every measurement.
+///
+/// Network is not the fix. The prompt tells the agent not to cite what it
+/// was not given, because a recalled kamerstuk reads exactly like a read
+/// one to whoever comes after, and round 2 produced precisely that. Handing
+/// it retrieval makes that likelier.
+///
+/// The replacement is RFC-030: harvest the parliamentary history into the
+/// corpus per law version, and the agent reads it from disk the way it reads
+/// the statute. Then the step returns as a file step, and it belongs in this
+/// list again.
+pub const CHAIN: &[StepSpec] = &[GENERATE, REVERSE_VALIDATE];
+
+/// The steps of the verify recipe: the check alone, on a model that exists.
+pub const VERIFY_CHAIN: &[StepSpec] = &[REVERSE_VALIDATE];
+
+/// The steps a recipe sends the agent through, in prompt order.
+///
+/// This is where a recipe is defined. A new one is a variant of
+/// [`Recipe`] and a list here; the planner, the prompt and the deny list all
+/// read the list and need no change.
+#[must_use]
+pub fn chain(recipe: Recipe) -> &'static [StepSpec] {
+    match recipe {
+        Recipe::Translate => CHAIN,
+        Recipe::Verify => VERIFY_CHAIN,
+    }
+}
 
 /// Sentence appended to a degraded step's prompt section.
 ///
