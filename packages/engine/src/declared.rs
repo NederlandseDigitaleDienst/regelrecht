@@ -61,8 +61,9 @@ pub(crate) fn admit(
 /// A value the rulework `law_id` computes for a field it declares, held
 /// against the declared type. Only a string in the form `YYYY-MM-DD` and the
 /// reference date are converted in a field declared `date` (conversions 1
-/// and 2): at run time a date literal cannot be told from a computed text,
-/// and the checker refuses the latter at load. An integer or a date in a
+/// and 2): at run time a date literal cannot be told from a computed text.
+/// Refusing the latter is left to the type checker at load, which does not
+/// hold every value yet (RFC-055, T4 and T6). An integer or a date in a
 /// `string` field is a mismatch, since conversions 6 and 7 are for values
 /// whose writer the format does not control.
 ///

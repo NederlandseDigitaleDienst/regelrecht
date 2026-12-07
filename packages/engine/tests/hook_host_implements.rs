@@ -874,8 +874,8 @@ fn findings_under_a_hook_follow_the_filling_that_applies() {
             "2026-01-05",
         )
         .unwrap();
-    // The finding is given as text and enters the date term as a date
-    // (RFC-055).
+    // The finding is given as text; the output it reaches is declared a
+    // date, so it comes back as one (RFC-055).
     assert_eq!(
         last_day(&result),
         Some(&Value::Date("2026-05-01".parse().unwrap())),

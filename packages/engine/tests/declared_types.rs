@@ -698,7 +698,9 @@ articles:
 fn a_finding_passed_under_the_terms_id_enters_the_term_as_its_type() {
     // A finding can arrive other than through the caller's findings: under
     // the term's id among the parameters, as a decision value or
-    // `parameters_from` passes it on (RFC-045 §5). It enters as any finding.
+    // `parameters_from` passes it on (RFC-045 §5). It enters as any finding:
+    // the integer for the `string` term shows that; the date would come back
+    // as one through its `date` output in any case.
     let law = r#"
 $id: wet_oordeel
 regulatory_layer: WET
