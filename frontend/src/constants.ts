@@ -8,6 +8,10 @@ export const SEARCH_PLACEHOLDER = 'Regelwerken zoeken';
 // concise descriptor alongside the fuller visible placeholder.
 export const SEARCH_ACCESSIBLE_LABEL = 'Zoeken in regelwerken';
 
+// Shown while the backend, just started, still loads the public corpus.
+export const CORPUS_LOADING_TEXT = 'De regelwerken worden geladen';
+export const CORPUS_LOADING_SUPPORTING_TEXT = 'Dit duurt meestal enkele seconden.';
+
 // Single strategy for how every pane renders while its content loads.
 // false = show only the loading indicator; the pane's title and toolbars appear
 //         once loaded (navigation like a back button stays available).

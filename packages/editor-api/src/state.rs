@@ -5,9 +5,10 @@ use regelrecht_auth::{ConfiguredClient, OidcAppState, OidcConfig};
 use regelrecht_corpus::SourceMap;
 use regelrecht_corpus::backend::RepoBackend;
 use sqlx::PgPool;
-use tokio::sync::{Mutex, RwLock};
+use tokio::sync::Mutex;
 
 use crate::config::AppConfig;
+use crate::health::Readiness;
 use crate::traject_corpus::TrajectCorpusCache;
 use crate::traject_integrity::IntegrityCache;
 
@@ -16,7 +17,7 @@ pub struct AppState {
     /// Loaded corpus sources with provenance metadata. Used for
     /// browse-only reads when no traject is active and as the seed for
     /// per-traject corpus configs.
-    pub corpus: Arc<RwLock<CorpusState>>,
+    pub corpus: Arc<GlobalCorpus>,
     pub oidc_client: Option<Arc<ConfiguredClient>>,
     pub end_session_url: Option<String>,
     pub config: Arc<AppConfig>,
@@ -47,6 +48,9 @@ pub struct AppState {
     /// on a TTL, which would throw the memo away and re-read every law body
     /// on the next visit.
     pub integrity: Arc<IntegrityCache>,
+    /// Whether this process takes new requests; flips once on shutdown (see
+    /// [`crate::health`]).
+    pub readiness: Readiness,
 }
 
 impl OidcAppState for AppState {
@@ -83,6 +87,44 @@ pub struct BackendEntry {
     pub writable: bool,
 }
 
+/// The global corpus: always one complete [`CorpusState`], replaced as a whole.
+///
+/// A request takes a [`snapshot`](Self::snapshot) and keeps it while it waits
+/// for GitHub. No lock is held in the meantime, so a slow read never holds up
+/// a new corpus, nor, behind that, the requests that only need its registry.
+pub struct GlobalCorpus {
+    current: std::sync::RwLock<Arc<CorpusState>>,
+}
+
+impl GlobalCorpus {
+    pub fn new(corpus: CorpusState) -> Self {
+        Self {
+            current: std::sync::RwLock::new(Arc::new(corpus)),
+        }
+    }
+
+    /// The corpus as it is now. Later changes do not show in it.
+    pub fn snapshot(&self) -> Arc<CorpusState> {
+        // A poisoned lock only means another thread panicked while it
+        // swapped one `Arc` for another; either one is complete.
+        let current = self
+            .current
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Arc::clone(&current)
+    }
+
+    /// Make `corpus` what new snapshots show.
+    pub fn publish(&self, corpus: CorpusState) {
+        let corpus = Arc::new(corpus);
+        let mut current = self
+            .current
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *current = corpus;
+    }
+}
+
 /// State for the corpus subsystem.
 pub struct CorpusState {
     pub registry: regelrecht_corpus::CorpusRegistry,
@@ -102,6 +144,11 @@ pub struct CorpusState {
     /// one — a failing traject writable-own source otherwise reads as
     /// `law_count: 0` while its laws silently fall back to the seed corpus.
     pub index_failures: HashMap<String, String>,
+    /// Whether the global corpus still waits for its first usable load (see
+    /// [`crate::corpus_load`]). The registry and the GitHub settings are in
+    /// place by then; the rest is empty, which must not be read as "there
+    /// are no laws". Always `false` for a traject's corpus.
+    pub loading: bool,
     /// Bodies fetched on demand for laws the map holds by path only, and the
     /// budget those fetches spend. Used by the global scope, where Corpus
     /// juris indexes whole sources and loads a body when someone opens the
@@ -122,12 +169,23 @@ pub(crate) const GLOBAL_FETCHES_PER_HOUR: u32 = 1000;
 #[derive(Default)]
 pub(crate) struct LazyBodies {
     /// Keyed by `{source_id}/{relative_path}` (see [`global_body_key`]):
-    /// one version of one law. Emptied on a reload, so upstream changes show.
+    /// one version of one law. A reload starts an empty one, so upstream
+    /// changes show; a request that began before it fills the old one.
     pub(crate) cache: tokio::sync::RwLock<crate::traject_corpus::BoundedCache<String>>,
-    budget: std::sync::Mutex<FetchBudget>,
+    /// Shared with the corpora before and after this one: a reload must not
+    /// hand out a fresh hour.
+    budget: Arc<std::sync::Mutex<FetchBudget>>,
 }
 
 impl LazyBodies {
+    /// An empty cache on the same budget, for the next corpus.
+    pub(crate) fn emptied(&self) -> Self {
+        Self {
+            cache: Default::default(),
+            budget: Arc::clone(&self.budget),
+        }
+    }
+
     /// Spend one fetch from this hour's budget; `false` when it is used up.
     pub(crate) fn take_fetch(&self) -> bool {
         // A poisoned lock only means another thread panicked mid-count; the
@@ -171,7 +229,20 @@ pub(crate) fn global_body_key(source_id: &str, relative_path: &str) -> String {
 }
 
 impl CorpusState {
-    #[allow(dead_code)]
+    /// The global corpus before its first load: everything that needs no
+    /// network, marked as loading.
+    pub fn loading(
+        registry: regelrecht_corpus::CorpusRegistry,
+        github: regelrecht_corpus::GithubSettings,
+    ) -> Self {
+        Self {
+            registry,
+            github,
+            loading: true,
+            ..Self::empty()
+        }
+    }
+
     pub fn empty() -> Self {
         Self {
             registry: regelrecht_corpus::CorpusRegistry::empty(),
@@ -179,6 +250,7 @@ impl CorpusState {
             backends: HashMap::new(),
             github: regelrecht_corpus::GithubSettings::none(),
             index_failures: HashMap::new(),
+            loading: false,
             lazy_bodies: Default::default(),
         }
     }
@@ -186,8 +258,25 @@ impl CorpusState {
 
 #[cfg(test)]
 mod tests {
-    use super::FetchBudget;
+    use super::{FetchBudget, GLOBAL_FETCHES_PER_HOUR, LazyBodies};
     use std::time::{Duration, Instant};
+
+    #[tokio::test]
+    async fn a_reload_starts_an_empty_cache_on_the_same_budget() {
+        let before = LazyBodies::default();
+        before
+            .cache
+            .write()
+            .await
+            .insert("central/wet_a".to_string(), "body".to_string());
+        for _ in 0..GLOBAL_FETCHES_PER_HOUR {
+            assert!(before.take_fetch());
+        }
+
+        let after = before.emptied();
+        assert!(after.cache.read().await.get("central/wet_a").is_none());
+        assert!(!after.take_fetch(), "a reload handed out a fresh hour");
+    }
 
     #[test]
     fn the_fetch_budget_runs_out_and_refills_after_an_hour() {

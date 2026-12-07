@@ -45,7 +45,7 @@ flowchart LR
 | `harvest_request.rs` | The one entry point for "request a harvest", shared by the pipeline API and the admin API |
 | `traject_harvest.rs` | Harvest of a law for one traject, delivered as a review task instead of written to the corpus |
 | `enrich.rs` | Enrichment execution: call the LLM to add `machine_readable` sections |
-| `enrich_v2/` | The model-free parts of enrichment: checks, capability plan, reference graph, closing pass |
+| `enrich_v2/` | The model-free parts of enrichment: the request, the write scope, checks, capability plan, reference graph, closing pass |
 | `document_convert.rs` | Uploaded document (docx, PDF and others) to a markdown werkdocument |
 | `law_convert.rs` | Uploaded PDF or Word document to a base rulework, followed by a task-flow enrich |
 | `law_migrate.rs` | Lift a version of a rulework to schema v0.7.1 (structurally v0.7.0); a version at v0.8.0 or later is left alone |
@@ -87,6 +87,8 @@ stateDiagram-v2
     Processing --> Failed: fail_job (max attempts reached)
     Processing --> Pending: reap_orphaned_jobs (heartbeat stale)
     Processing --> Failed: reap_orphaned_jobs (no retries)
+    Pending --> Cancelled: stop requested
+    Processing --> Cancelled: stop seen at a heartbeat
 ```
 
 Workers claim jobs atomically using PostgreSQL's `FOR UPDATE SKIP LOCKED`, so multiple workers can safely process jobs concurrently without blocking each other.
@@ -112,6 +114,44 @@ the orphan timeout also costs the jobs in flight, because no heartbeat lands
 while the database is down. Before the heartbeat, the
 reaper measured from `started_at`, so a run still working past the orphan
 timeout was put back to `Pending` and its result refused when it finished.
+
+### Stopping a job
+
+A member of a traject can stop two kinds of run in it: an enrichment delivered
+as review tasks, and a document conversion. Both routes in the editor API
+(`DELETE /api/trajects/{ref}/runs/{job_id}`, and the older
+`DELETE .../corpus/documents/jobs/{job_id}` for conversions) call
+`traject_runs::stop_traject_run`. The corpus-wide runs, law conversions and
+traject harvests cannot be stopped this way.
+
+A pending job becomes `Cancelled` at once, and its input goes: the input blobs
+of an enrichment, the upload of a conversion. A processing job gets
+`cancel_requested_at`. The worker's heartbeat reads that column on every beat
+and fires a token; the worker drops the run, which kills the agent's whole
+process group, and marks the job `Cancelled`. The worker therefore stops within
+one heartbeat interval, 30 seconds, plus the time it takes to kill the agent.
+The heartbeat keeps beating while the worker winds down, so the reaper leaves
+the job alone.
+
+A stopped job delivers nothing: no result blobs, no review tasks, no proposals
+kept for a later run, and no continuation job. It gets no failure task either,
+since nothing failed, and no retry. A job that fails or is reaped after a stop
+was requested also ends as `Cancelled` (`fail_job`, `fail_job_terminal` and
+`reap_orphaned_jobs` read the column), and the reaper's aftercare drops its
+blobs without creating a task.
+
+A stop can arrive while the worker delivers the result. The delivering
+transaction locks the job's row first (`stop_requested_for_update`) and checks
+for a stop under that lock, and the stop is one `UPDATE` that only touches a
+`Pending` or `Processing` row. Whichever takes the lock first decides: a stop
+that came first discards the result and cancels the job; a stop that waited
+finds the job `Completed` and changes nothing. A job never ends both completed
+and stopped. A run that finished just before the stop may already have queued
+its continuation job; that is a new run, and is stopped on its own.
+
+`Cancelled` is a terminal status. It does not count as active, so it blocks
+neither a new request for the same law (`idx_unique_active_enrich_job`,
+`traject_enrich_active`) nor the target name of a new upload.
 
 ## Law Status Tracking
 
@@ -236,6 +276,176 @@ The reasoning behind both, including why a window follows document order rather
 than "the next articles without `machine_readable`", is in the doc comments on
 `plan_chunk` and `SessionReuse` in `enrich.rs`.
 
+### Requests and scope
+
+What an enrichment is asked to do travels in the job payload as `request`, with
+a `version` and a `scope`. The type is `EnrichRequest` in
+`enrich_v2/request.rs`, and it is the only definition: the editor-api, the
+admin API and `enrich-once` build that type and write none of its keys by hand.
+
+| `scope.kind` | What the run does |
+|---|---|
+| `whole_law` | Walks the law from the cursor on, a window at a time. A payload without a `request` means this. |
+| `articles` | Enriches the articles in `scope.articles` in one run and moves no cursor. An article stands for its entry and every entry the harvest hung under it: `69` covers `69.1` and `69.1.a`. |
+
+A request can also name a `recipe`: which skills the agent is sent through.
+A recipe is a variant of `Recipe` in `enrich_v2/request.rs` and a list of steps
+in `chain()` in `enrich_v2/capabilities.rs`; the planner, the prompt and the
+list of denied tools read that list, so a new recipe needs no change there.
+
+| `recipe` | What the run does |
+|---|---|
+| `translate` | Writes the model from the text (`law-generate`) and checks it against the text (`law-reverse-validate`). A request without a `recipe` means this. |
+| `verify` | Checks the model that is there against the text and corrects what the text does not support (`law-reverse-validate` alone). Only for a request for articles, because the walk over a whole law keeps its cursor for the translation. The run may only change the entries that had a model: one it writes for an entry without a model is put back and kept like any other change outside the scope. A check that finds nothing to correct succeeds and delivers no review task. |
+
+The gates and the scope are the same for every recipe. A request carries the
+lowest version that can express it: version 2 when it names a recipe other
+than `translate`, version 1 otherwise, so a request that asks for nothing new
+still runs on a worker from before recipes.
+
+A worker refuses a payload whose `version` is higher than the one it reads
+(`CONTRACT_VERSION`), and it refuses a field inside `request` that it does not
+know at a version it does know. Before this, a worker dropped what it did not
+recognize and ran what was left, and what is left of "enrich article 3" is
+"enrich the whole law". A worker from before requests existed still does that,
+which is why a new kind of request is only sent once every worker that can
+claim the job has been deployed with the version that reads it.
+
+A task-flow job that is refused fails for good and its requester gets the
+failure task. A refused job that the reaper finds takes its law out of
+`enriching` and gets no retry, because the retry would be queued without the
+request.
+
+A request for named articles is delivered as review tasks (`deliver: task`) and
+gets no follow-up job. The corpus-wide lane refuses it. That lane reads a run
+that did not finish the law as one window of a walk and queues the next one
+for the whole law, and it marks the law `enriched` when a run reports the walk
+finished. A request for articles is neither.
+
+A request for articles gets the binding gate as soon as it has written,
+wherever the walk over the law stands. The gate asks two things. Inside the
+requested articles a reference to nothing is a defect once the walk has
+finished and a possible forward reference before that, as it is for a window.
+Outside them the request changes nothing, but it can break what is there: it
+renames an output, and an article it never opened now reads a name that no
+longer exists. Such a reference is put to the agent with the instruction to
+repair it in the requested articles, and the job fails when it is still
+broken afterwards. A reference outside the request that was already dangling
+before the run is left alone. Someone who asks for article 3 gets a proposal
+for article 3, and the rest of the law still runs.
+
+The closing pass follows a request only on a law whose walk has finished, and
+then connects inside the requested articles alone. A request from the editor
+never meets that condition: the task flow keeps no cursor, so such a run does
+not know whether the law was walked. A new input of a requested article is
+therefore not connected to an output elsewhere in the law by the run itself.
+
+A request for an article that already has a model rewrites that model, and the
+rewrite counts as the output of the run. A window of the walk gets no such
+credit: there the run has to add a model, record a gap or report what it
+reviewed, because the cursor moves on the strength of it.
+
+In the editor a member of a traject chooses between the open article and the
+whole regelwerk when asking for an enrichment. The editor API checks that the
+regelwerk has each article and takes at most 15 in one request. Nothing in
+the editor API checks which version the workers run, so the rule above holds
+here too: the workers get the version that reads a request's scope before the
+editor API that sends one.
+
+A run with a window is held to it: a window of the walk, a request for
+articles, and each slice of a window that `ENRICH_WINDOW_CONCURRENCY` splits.
+After the translation pass and after every feedback round, the worker compares
+the law with what it was before the run. It puts back each entry outside the
+window that changed, removes each entry that was added, and restores each entry
+that was removed, inside the window too. This happens before the next gate
+reads the file, so the gates judge the law the run delivers.
+
+The restore keeps as much of the file as it can, and checks its own result
+before using it. First it puts the lines of the restored entries into the file
+the agent left. If that does not check out, it puts the lines of the entries
+the agent was allowed to change into the file from before the run; a run that
+changed nothing inside its window then leaves that file byte for byte. As a
+last resort it writes the parsed law out again, which loses the comments. The
+order of the entries and the keys beside `articles` are not held.
+
+What was put back is in the job result as `scope_reverted`: the entry, what the
+run had done to it (`changed`, `added` or `removed`), the pass after which it
+was restored, and in `proposed` the `machine_readable` the run had written for
+it, when it wrote one of at most 32 KiB. A window that
+`ENRICH_WINDOW_CONCURRENCY` split reports its entries without `proposed`. A
+feedback round that follows is told which entries were put back, so that it
+fits its own entries to them and does not make the same change again. A law that cannot be compared, because a pass left it
+unreadable or two entries carry the same number, is left as it is. The pass is
+then listed in `scope_unchecked`, and the next pass is compared with the same
+law from before the run.
+
+The closing reconcile pass and the binding gate write across the whole law on
+purpose, also when they follow a request for articles on a law whose walk had
+already finished. Where either wrote, the final schema gate starts from the law
+as they left it, and the entries the binding repair changed join its window.
+
+### Kept proposals
+
+A model a run wrote for an entry outside its window is not delivered, and it is
+not thrown away either. In the task flow the worker keeps it when the run
+finishes, in the table `enrich_kept_proposals`: one per entry of a regelwerk in
+a traject, with a digest of the entry's `text` and the articles the run was
+asked for. A newer proposal for the same entry replaces the older one. Every
+review task of the run carries the numbers of the entries in `put_back`, and in
+`put_back_kept` those a proposal was kept for. Left out of both are an entry
+the run added and an entry the run delivered itself, which a split window can
+put back when one agent writes in another's slice. Nothing is kept for an entry
+the run left without a model of its own.
+
+Whoever requests an enrichment hands what is kept to the worker as
+`.enrichment-kept.json`, an input file beside the law, and a walk passes the
+file on from window to window, so a model the first window wrote for an entry
+further on reaches the window that owns that entry. The worker adds the
+proposals for the entries of its window to the context brief as an earlier
+draft that nobody reviewed, to be checked against the text of the law. It never
+applies one. A proposal written against another text than the entry has now is
+left out, and so is one that is not a YAML mapping or that carries a code
+fence, because the brief is a prompt. A run that delivers a proposal for the
+entry removes what was kept for it.
+
+A corpus-wide run keeps nothing: it has no traject to keep it under.
+
+### Readers in other laws
+
+The worker in the task flow has one regelwerk and no corpus, so it cannot see
+which articles in other laws read an output it is about to rename. Whoever
+requests the enrichment can. The editor API looks the readers up in the
+traject (see the [implements-index](/components/corpus#the-implements-index))
+and hands them over as `.enrichment-stelsel.json`, an input file beside the
+regelwerk. Per reader it holds the law, the article, what it reaches here (an
+output, an article or an open term) and how: `source_output`,
+`source_article`, `source_projection`, `implements` or `overrides`. The file says whether the list
+is complete, and holds at most 400 readers; a list that was cut counts as
+incomplete. The names in it come from other regelwerken and end up in a prompt, so the
+worker drops a reader whose law, article or name holds anything but letters,
+digits, spaces and `_ - . :`, or runs past 120 characters, and counts the list
+as incomplete then too.
+
+The worker uses the file twice. The context brief gains a section with the
+readers of the articles of this run, so the agent sees them before it writes.
+And the binding gate of a request for articles compares the result against
+them: a reader whose reference held before the run and no longer holds is put
+to the agent with the instruction to keep or restore the name, and the job
+fails when it is still broken afterwards. A reference that already reached
+nothing before the run is left alone. The brief says the same thing the gate
+enforces: where the law's text seems to require a change that breaks a reader,
+the agent keeps the name and reports it, because changing two laws together
+is a person's decision.
+
+Without the file the worker does what it did before. No file means nobody
+computed the readers, which is different from a file that lists none. The
+editor API waits five seconds for the lookup, because the first one in a
+traject builds the index; after that the job is queued without the file and
+the lookup finishes in the background for the next request. In a walk over
+the whole regelwerk the file travels along to each next window, and there the
+readers appear in the brief only: the gate that checks them runs for requests
+for articles.
+
 ### Progress and stalls
 
 The claude provider runs with `--output-format stream-json`, so the worker
@@ -246,7 +456,7 @@ worker writes `jobs.progress` with two parts:
 - at the top level, the note the agent writes before each step (`phase`,
   `step`, `total_steps`), as before;
 - under `worker`, what the worker saw: the current call (`translate` or a
-  gate), how long it has run, how long ago the agent last wrote anything, the
+  gate), the last call started, how long the current one has run, how long ago the agent last wrote anything, the
   number of turns and tool calls, the last few tool calls (`Edit
   laws/…/law.yaml`), and how many of the law's articles carry
   `machine_readable` so far. The tool summary names the tool and what it works
@@ -259,6 +469,21 @@ last. When the claude CLI exits with an error, such as an API call that kept
 failing, the error also carries the reason the CLI gave in its closing
 `result` event. The CLI writes nothing to stderr in that case, so without it
 the job would only say `exit status: 1`.
+
+In the editor, *Taken* and the details of a run show less: the step and, in the
+details, how many articles of the law are executable. `run_activity.rs` derives
+both from the JSON, and the editor's API sends nothing else from it. The step
+follows from the last call the worker started, so it is the same for every
+provider. It stays while the worker runs its own checks between two calls and
+after the last call until the job ends, the commit of its result included.
+With `ENRICH_WINDOW_CONCURRENCY` above 1 the windows share it, and the step is
+that of whichever window started a call last. The
+agent's note is not used. There is no percentage: a gate only calls the agent
+when it has findings, and the article count covers the whole law, so it can be
+complete while the gates still run. Claiming a job clears the progress of an
+earlier attempt. A worker that lost its claim can still write progress for a
+moment, because the write carries no claim. A claude job held back by the hourly budget shows as queued,
+because the reason is only in the worker's log.
 
 A claude call that writes nothing for `ENRICH_AGENT_IDLE_SECS` (default 600)
 is stopped as stalled, and fails like a timeout, with the same retries. With
@@ -294,8 +519,8 @@ which is how the editor lets a user pick a model per enrichment.
 
 The `opencode` provider talks to VLAM, the language model API of SSC-ICT, and
 the editor shows it under that name. Its model lives in
-`packages/pipeline/opencode.json`; the model is `kimi-k3-prepaid`. The only
-route to VLAM is the platform service `vlam` on ZAD, which puts `VLAM_API_URL`
+`packages/pipeline/opencode.json`; the model is DeepSeek, under VLAM's alias
+`vlam-code-vast`. The only route to VLAM is the platform service `vlam` on ZAD, which puts `VLAM_API_URL`
 (a proxy into VLAM) in the pod. At startup the enrich worker writes opencode's
 user configuration with `$VLAM_API_URL/v1` as the endpoint. Without that
 service the provider has no endpoint, and the worker logs a warning. The key
@@ -317,18 +542,54 @@ tokens and whether the reasoning came back in a field of its own, by length
 only. A server that ignores a setting answers as if it were absent, so two
 lines with the same token count do not prove the setting was rejected.
 
-opencode sends the model's output limit (`limit.output` in `opencode.json`,
-32000 for Kimi K3) as `max_tokens` on every call, and the chat call in the
-check asks for the same limit, so a deploy also shows whether VLAM accepts it.
-32000 is also opencode's own ceiling: a higher limit needs
-`OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` as well as `limit.output`.
+`limit.output` in `opencode.json` is 0, which makes opencode send its own
+ceiling as `max_tokens` on every call: 32000 in version 1.19.5, and whatever a
+later version raises it to. The chat call in the check asks for 32000 too, so a
+deploy also shows whether VLAM accepts it. That number is written in
+`entrypoint-enrich.sh` and has to follow an opencode upgrade. Going above the
+ceiling needs `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX`.
 
-Kimi K3 reasons before it acts, and the reasoning counts against that limit.
-VLAM reports it as zero reasoning tokens all the same: answering `OK` costs
-some sixty completion tokens. A step that runs into the limit ends without
-finishing what it was writing, and opencode then stops as if the work were
-done. The worker warns on `agent step cut off by the output limit`, and the
+`limit.input` is 240000, the `max_input_tokens` VLAM lists for the model.
+opencode summarizes a session once a step passes that number minus a reserve of
+at most 20000, so at 220000 tokens, and a higher output ceiling does not change
+that. `limit.context` is required next to it and has the same value. There is
+no useful default: without `limit` opencode never summarizes on its token count.
+A model with another maximum needs other values here.
+
+opencode asks for permission before it touches a path outside the working
+directory or reads a `.env` file. In a worker nobody can answer, and the
+automatic rejection ends the run with exit code 0, which looks like an agent
+that was done. `opencode.json` therefore denies both: the model gets the error
+and continues. Two directories outside the working directory stay available:
+`/tmp/opencode`, which opencode's shell tool tells the model to use for
+temporary files, and opencode's own directory for long tool output. With
+`TMPDIR` set, the first one moves and needs another rule.
+
+If the model reasons before it acts, the reasoning can count against that
+limit even when VLAM reports zero reasoning tokens. The three chat lines of the
+check show this for the configured model. A step that runs into the limit ends
+without finishing what it was writing, and opencode then stops as if the work
+were done. The worker warns on `agent step cut off by the output limit`, and the
 error of a run that produced nothing says how many steps were cut off.
+
+The VLAM key allows four requests at a time, shared by every deployment that
+uses it. `opencode.json` therefore turns off the two things that make opencode
+send requests side by side: subagents (the `task` tool) and the request for a
+session title, which nothing here uses. An opencode call then sends one request
+at a time, and a worker runs one job at a time.
+`ENRICH_WINDOW_CONCURRENCY` above 1 multiplies that. Nothing counts requests
+across deployments, so more than four workers running an opencode job at once
+can still exceed the limit. A worker that has just started also runs the
+`VLAM check`, one request at a time, next to its first job.
+
+The worker sets `OPENCODE_PERMISSION` on every opencode call that gets no
+shell, such as an enrichment. It denies `bash`, `webfetch` and `websearch`,
+plus any tool the chain plan withholds. It also sets
+`OPENCODE_DISABLE_PROJECT_CONFIG`, because an `opencode.json` in the checkout,
+where the agent can write, could otherwise hand the shell back. opencode then
+reads no `AGENTS.md` or `CLAUDE.md` from the checkout either; it still finds the
+skills. The document conversion, and the law conversion when it starts from the
+raw file, need a shell for their converter and keep these tools.
 
 Every opencode step is logged with why it ended, the tokens it used, and how
 many characters it wrote as text, as reasoning and as tool arguments

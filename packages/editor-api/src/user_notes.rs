@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::accounts::AccountRecord;
+use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
 
 /// Motivations accepted for a personal note. Deliberately narrower than
@@ -153,8 +154,11 @@ impl UserNote {
     }
 }
 
-fn get_pool(state: &AppState) -> Result<&sqlx::PgPool, StatusCode> {
-    state.pool.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)
+fn get_pool(state: &AppState) -> Result<&sqlx::PgPool, HandlerError> {
+    state
+        .pool
+        .as_ref()
+        .ok_or_else(|| HandlerError::unavailable(ErrorCode::DatabaseUnavailable, ""))
 }
 
 fn validate_law_id(law_id: &str) -> Result<(), StatusCode> {
@@ -239,11 +243,11 @@ pub async fn fetch_notes(
 ) -> Result<Vec<UserNote>, StatusCode> {
     validate_law_id(law_id)?;
 
-    let rows: Vec<NoteRow> = sqlx::query_as(&format!(
+    let rows: Vec<NoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {RETURNING} \
          FROM user_notes WHERE account_id = $1 AND law_id = $2 \
          ORDER BY created_at ASC LIMIT $3",
-    ))
+    )))
     .bind(account_id)
     .bind(law_id)
     .bind(MAX_NOTES_PER_LAW)
@@ -441,12 +445,12 @@ pub async fn insert_notes(
             }
         }
 
-        let row: Option<NoteRow> = sqlx::query_as(&format!(
+        let row: Option<NoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "INSERT INTO user_notes (account_id, law_id, motivation, body_value, body_format, selector) \
              SELECT $1, $2, $3, $4, $5, $6 \
              WHERE (SELECT COUNT(*) FROM user_notes WHERE account_id = $1 AND law_id = $2) < $7 \
              RETURNING {RETURNING}",
-        ))
+        )))
         .bind(account_id)
         .bind(law_id)
         .bind(&motivation)
@@ -483,7 +487,7 @@ pub async fn list(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
     Path(law_id): Path<String>,
-) -> Result<Json<Vec<UserNote>>, StatusCode> {
+) -> Result<Json<Vec<UserNote>>, HandlerError> {
     let pool = get_pool(&state)?;
     Ok(Json(fetch_notes(pool, account.id, &law_id).await?))
 }
@@ -495,12 +499,12 @@ pub async fn create(
     Extension(account): Extension<AccountRecord>,
     Path(law_id): Path<String>,
     Json(req): Json<NoteRequest>,
-) -> Result<(StatusCode, Json<UserNote>), StatusCode> {
+) -> Result<(StatusCode, Json<UserNote>), HandlerError> {
     let pool = get_pool(&state)?;
     match insert_note(pool, account.id, &law_id, req, false).await? {
         Some(note) => Ok((StatusCode::CREATED, Json(note))),
         // Unreachable without dedupe, but keep a sane mapping.
-        None => Err(StatusCode::CONFLICT),
+        None => Err(StatusCode::CONFLICT.into()),
     }
 }
 
@@ -514,7 +518,7 @@ pub async fn update(
     Extension(account): Extension<AccountRecord>,
     Path((law_id, note_id)): Path<(String, Uuid)>,
     Json(req): Json<NoteRequest>,
-) -> Result<Json<UserNote>, StatusCode> {
+) -> Result<Json<UserNote>, HandlerError> {
     validate_law_id(&law_id)?;
     let (value, format, motivation, selector) = validate_request(req)?;
     let pool = get_pool(&state)?;
@@ -524,13 +528,13 @@ pub async fn update(
     let selector_present = selector.is_some();
     let selector_value = selector.flatten();
 
-    let row: Option<NoteRow> = sqlx::query_as(&format!(
+    let row: Option<NoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE user_notes SET motivation = COALESCE($4, motivation), body_value = $5, \
          body_format = COALESCE($6, body_format), \
          selector = CASE WHEN $8 THEN $7 ELSE selector END \
          WHERE id = $1 AND account_id = $2 AND law_id = $3 \
          RETURNING {RETURNING}",
-    ))
+    )))
     .bind(note_id)
     .bind(account.id)
     .bind(&law_id)
@@ -548,7 +552,7 @@ pub async fn update(
 
     match row {
         Some(row) => Ok(Json(UserNote::from_row(&law_id, row))),
-        None => Err(StatusCode::NOT_FOUND),
+        None => Err(StatusCode::NOT_FOUND.into()),
     }
 }
 
@@ -558,7 +562,7 @@ pub async fn remove(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
     Path((law_id, note_id)): Path<(String, Uuid)>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, HandlerError> {
     validate_law_id(&law_id)?;
     let pool = get_pool(&state)?;
 
@@ -577,6 +581,6 @@ pub async fn remove(
     if result.rows_affected() > 0 {
         Ok(StatusCode::NO_CONTENT)
     } else {
-        Err(StatusCode::NOT_FOUND)
+        Err(StatusCode::NOT_FOUND.into())
     }
 }

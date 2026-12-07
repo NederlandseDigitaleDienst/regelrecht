@@ -145,6 +145,54 @@ updates:
           - version-update:semver-major
           - version-update:semver-minor
 
+  # The other Dockerfiles deploy.yml builds. Without this entry their base
+  # images were only bumped by hand, and a CVE fixed upstream stayed in them.
+  # Same rules as the /frontend entry: an ignore for an image a directory does
+  # not use does nothing.
+  - package-ecosystem: docker
+    directories:
+      - /docs
+      - /frontend-demo
+      - /frontend-lawmaking
+      - /packages/grafana
+      - /packages/poc-napp
+      - /packages/poc-portal
+      - /packages/poc-wetsgeschiedenis
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 5
+    labels:
+      - dbot:deps
+      - dbot:docker
+    ignore:
+      - dependency-name: node
+        versions:
+          - '23'
+          - '25'
+          - '27'
+          - '29'
+          - '31'
+      # The Rust image version must match rust-toolchain.toml (source of
+      # truth); bump it manually together with the toolchain.
+      - dependency-name: rust
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+      # nginx numbers its stable branch even (1.30) and its mainline odd
+      # (1.31). docs, demo and lawmaking stay on stable: stable gets the same
+      # security fixes, while mainline also brings behaviour changes. A
+      # version with a security fix only in mainline is bumped by hand.
+      # Dependabot has no pattern for "every odd minor": add the next range
+      # before nginx releases 1.39.
+      - dependency-name: nginx/nginx-unprivileged
+        versions:
+          - '>= 1.31, < 1.32'
+          - '>= 1.33, < 1.34'
+          - '>= 1.35, < 1.36'
+          - '>= 1.37, < 1.38'
+
   - package-ecosystem: npm
     directory: /docs
     schedule:

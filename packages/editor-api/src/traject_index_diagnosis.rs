@@ -37,6 +37,7 @@
 //! traject branch turns out to be absent — and all of that exclusively after
 //! a scan has already failed.
 
+use crate::error::{ErrorCode, HandlerError};
 use axum::http::StatusCode;
 use regelrecht_github::{GithubClient, GithubError, RepoAccessError};
 use uuid::Uuid;
@@ -335,11 +336,11 @@ pub fn index_failure_to_status(
     kind: IndexFailureKind,
     target: &OwnSourceTarget,
     origin: TokenOrigin,
-) -> (StatusCode, String) {
+) -> HandlerError {
     let repo = clamp_identifier(&target.full_repo());
     let branch = clamp_identifier(&target.branch);
     let base_branch = clamp_identifier(&target.base_branch);
-    match kind {
+    let (status, message) = match kind {
         IndexFailureKind::TrajectBranchMissing => (
             StatusCode::CONFLICT,
             format!(
@@ -419,12 +420,13 @@ pub fn index_failure_to_status(
                 ),
             ),
         },
-        IndexFailureKind::GithubUnreachable => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "GitHub is nu niet bereikbaar, waardoor de bibliotheek van dit traject niet geladen \
-             kan worden. Probeer het over een paar minuten opnieuw."
-                .to_string(),
-        ),
+        IndexFailureKind::GithubUnreachable => {
+            return HandlerError::unavailable(
+                ErrorCode::GithubUnreachable,
+                "GitHub is nu niet bereikbaar, waardoor de bibliotheek van dit traject niet geladen \
+             kan worden. Probeer het over een paar minuten opnieuw.",
+            );
+        }
         IndexFailureKind::NoCredential => (
             StatusCode::BAD_GATEWAY,
             format!(
@@ -440,7 +442,8 @@ pub fn index_failure_to_status(
                  meld het als het blijft misgaan."
             ),
         ),
-    }
+    };
+    (status, message).into()
 }
 
 /// How many characters a repo address or branch name may take up in a

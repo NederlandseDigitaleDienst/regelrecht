@@ -9,6 +9,7 @@
 // gaat een oordeel dat niet meer gevraagd wordt weg uit `oordelen` in plaats
 // van onzichtbaar mee te gaan.
 import { reactive, watch } from 'vue';
+import { basisNaam } from './logboek.js';
 import { hoofdletter, state } from './state.js';
 
 export function stilBegrippen(...oordelen) {
@@ -35,5 +36,5 @@ export function stilBegrippen(...oordelen) {
 // of de cel uit haar kroniek.
 export const nietGeweten = (v) =>
   v.beleid
-    ? `${v.basis} · Dit artikel laat het oordeel voor deze aanvraag aan ${state.casus.rol} over.`
-    : `${v.basis} · ${hoofdletter(state.casus.cel_naam)} weet dit niet voor deze aanvraag; ${state.casus.rol} oordeelt.`;
+    ? `${basisNaam(v.basis)} · Dit artikel laat het oordeel voor deze aanvraag aan ${state.casus.rol} over.`
+    : `${basisNaam(v.basis)} · ${hoofdletter(state.casus.cel_naam)} weet dit niet voor deze aanvraag; ${state.casus.rol} oordeelt.`;

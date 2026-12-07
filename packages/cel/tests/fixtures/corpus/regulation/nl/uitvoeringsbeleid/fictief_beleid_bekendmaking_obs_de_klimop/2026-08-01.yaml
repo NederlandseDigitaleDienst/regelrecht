@@ -1,0 +1,45 @@
+---
+# FICTIEF. Fills the open term of article 3:41 of the mini general
+# administrative act for the decisions of the articles below: the day of
+# announcement is the day of the decision. None of it is published policy.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.24/schema/v0.8.24/schema.json
+$id: fictief_beleid_bekendmaking_obs_de_klimop
+regulatory_layer: UITVOERINGSBELEID
+name: Bekendmaking besluiten OBS De Klimop (fictief beleid)
+publication_date: '2025-12-01'
+valid_from: '2026-08-01'
+url: https://example.com/test_general_administrative_act/3:41
+legal_basis:
+  - law_id: test_general_administrative_act
+    article: '3:41'
+articles:
+  - number: '1'
+    text: FICTIEF. Een besluit wordt bekendgemaakt op de dag dat het wordt genomen.
+    url: https://example.com/test_general_administrative_act/3:41
+    machine_readable:
+      implements:
+        - law: test_general_administrative_act
+          article: '3:41'
+          open_term: dag_van_bekendmaking
+          host:
+            law: test_school_leave_act
+            article: 13a
+        - law: test_general_administrative_act
+          article: '3:41'
+          open_term: dag_van_bekendmaking
+          host:
+            law: test_general_administrative_act
+            article: '7:11'
+      execution:
+        parameters:
+          # The date the stage BESLUIT asks; the cell passes it with the
+          # decision.
+          - name: besluit_datum
+            type: date
+            required: false
+        output:
+          - name: dag_van_bekendmaking
+            type: date
+        actions:
+          - output: dag_van_bekendmaking
+            value: $besluit_datum

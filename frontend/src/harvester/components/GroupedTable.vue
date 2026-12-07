@@ -37,15 +37,16 @@ const { hasActiveFilters, clearFilters } = useTableFilters(() => props.filters, 
 
 const columns = GROUPED_COLUMNS;
 
-type StatusBarKey = 'completed' | 'failed' | 'processing' | 'pending';
+type StatusBarKey = 'completed' | 'failed' | 'cancelled' | 'processing' | 'pending';
 
-const STATUS_BAR_KEYS: StatusBarKey[] = ['completed', 'failed', 'processing', 'pending'];
+const STATUS_BAR_KEYS: StatusBarKey[] = ['completed', 'failed', 'cancelled', 'processing', 'pending'];
 
 const STATUS_BAR_COLORS: Record<StatusBarKey, string> = {
   completed: 'success',
   failed: 'critical',
   processing: 'accent',
   pending: 'neutral',
+  cancelled: 'neutral',
 };
 
 function statusSegments(group: JobSummary) {

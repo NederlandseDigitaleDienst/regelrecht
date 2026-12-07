@@ -16,7 +16,7 @@
  * more versions, the one valid on the first day of the case shows.
  */
 import { load } from 'js-yaml';
-import { CORPUS } from '../corpus.js';
+import { CORPUS, REGELRECHT } from '../corpus.js';
 
 /** What a box is, after its place in the corpus; the order is the column. */
 export const SOORTEN = [
@@ -55,7 +55,9 @@ const splits = (ref) => {
 /** The versions of each law of case `id` in the bundle, per `$id`; and the cells. */
 function index(alle, id, corpus, cellen) {
   const mappen = [
-    ...corpus.map((dir) => `${CORPUS}/${dir}/`),
+    // A directory of the case's corpus is in this crate's corpus or, as the
+    // Awb, in the regelrecht corpus (src/bundel.rs).
+    ...corpus.flatMap((dir) => [`${CORPUS}/${dir}/`, `${REGELRECHT}/${dir}/`]),
     `${CASUSSEN}${id}/regulation/nl/`,
     ...cellen.map((cel) => `${CORPUS}/cells/${cel}/`),
   ];

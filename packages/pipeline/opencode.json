@@ -1,16 +1,33 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "vlam/kimi-k3-prepaid",
+  "model": "vlam/vlam-code-vast",
+  "permission": {
+    "task": "deny",
+    "external_directory": {
+      "*": "deny",
+      "/tmp/opencode/*": "allow"
+    },
+    "read": {
+      "*.env": "deny",
+      "*.env.*": "deny"
+    }
+  },
+  "agent": {
+    "title": {
+      "disable": true
+    }
+  },
   "provider": {
     "vlam": {
       "npm": "@ai-sdk/openai-compatible",
       "name": "VLAM (Rijksoverheid)",
       "models": {
-        "kimi-k3-prepaid": {
-          "name": "Kimi K3",
+        "vlam-code-vast": {
+          "name": "DeepSeek",
           "limit": {
-            "context": 128000,
-            "output": 32000
+            "context": 240000,
+            "input": 240000,
+            "output": 0
           }
         }
       }

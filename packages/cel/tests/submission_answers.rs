@@ -231,7 +231,7 @@ fn body() -> Cell {
 }
 
 /// Record `aantal` for [`NUMMER`] in the register on `on`.
-fn register_count(service: &mut LawExecutionService, register: &mut Cell, aantal: i64, on: &str) {
+fn register_count(service: &LawExecutionService, register: &mut Cell, aantal: i64, on: &str) {
     register
         .record_executogram(
             service,
@@ -245,7 +245,7 @@ fn register_count(service: &mut LawExecutionService, register: &mut Cell, aantal
 /// Record an application stating `opgegeven` in `body` on `on`, with
 /// `register` along, and return what it gives.
 fn apply(
-    service: &mut LawExecutionService,
+    service: &LawExecutionService,
     body: &mut Cell,
     register: &Cell,
     opgegeven: i64,
@@ -270,12 +270,12 @@ fn apply(
 
 #[test]
 fn a_submission_gives_the_answer_another_cell_knew_on_the_day_it_came_in() {
-    let mut service = service();
+    let service = service();
     let mut register = register();
     let mut body = body();
-    register_count(&mut service, &mut register, 7, "2026-03-01");
+    register_count(&service, &mut register, 7, "2026-03-01");
 
-    let (_, outputs) = apply(&mut service, &mut body, &register, 7, "2026-03-10");
+    let (_, outputs) = apply(&service, &mut body, &register, 7, "2026-03-10");
 
     // The register's answer, not the 0 of the term left unanswered.
     assert_eq!(outputs["volgens_register"], json!(7));
@@ -284,16 +284,16 @@ fn a_submission_gives_the_answer_another_cell_knew_on_the_day_it_came_in() {
 
 #[test]
 fn a_later_record_in_the_other_cell_does_not_change_what_the_submission_gives() {
-    let mut service = service();
+    let service = service();
     let mut register = register();
     let mut body = body();
-    register_count(&mut service, &mut register, 7, "2026-03-01");
-    let (id, _) = apply(&mut service, &mut body, &register, 7, "2026-03-10");
+    register_count(&service, &mut register, 7, "2026-03-01");
+    let (id, _) = apply(&service, &mut body, &register, 7, "2026-03-10");
 
-    register_count(&mut service, &mut register, 9, "2026-03-20");
+    register_count(&service, &mut register, 9, "2026-03-20");
 
     let outputs = body
-        .submission_outputs(&mut service, &[&register], &id)
+        .submission_outputs(&service, &[&register], &id)
         .unwrap();
     assert_eq!(outputs["volgens_register"], json!(7));
     assert_eq!(outputs["wijkt_af"], json!(false));
@@ -304,12 +304,12 @@ fn a_later_record_in_the_other_cell_does_not_change_what_the_submission_gives() 
 /// records after the application, on the same day, does not count.
 #[test]
 fn the_cell_that_records_the_submission_answers_from_its_chronicle_up_to_it() {
-    let mut service = service();
+    let service = service();
     let mut register = register();
-    register_count(&mut service, &mut register, 7, "2026-03-10");
+    register_count(&service, &mut register, 7, "2026-03-10");
     let gram = register
         .record_submission(
-            &mut service,
+            &service,
             &[],
             "wet_opgave_fictief",
             "2",
@@ -318,10 +318,10 @@ fn the_cell_that_records_the_submission_answers_from_its_chronicle_up_to_it() {
             day("2026-03-10"),
         )
         .unwrap();
-    register_count(&mut service, &mut register, 9, "2026-03-10");
+    register_count(&service, &mut register, 9, "2026-03-10");
 
     let outputs = register
-        .submission_outputs(&mut service, &[], &gram.id)
+        .submission_outputs(&service, &[], &gram.id)
         .unwrap();
     assert_eq!(outputs["volgens_register"], json!(7));
 }
@@ -331,11 +331,11 @@ fn the_cell_that_records_the_submission_answers_from_its_chronicle_up_to_it() {
 /// asked.
 #[test]
 fn a_submission_with_no_cell_along_falls_back_on_the_term_left_unanswered() {
-    let mut service = service();
+    let service = service();
     let mut body = body();
     let gram = body
         .record_submission(
-            &mut service,
+            &service,
             &[],
             "wet_opgave_fictief",
             "2",
@@ -344,9 +344,7 @@ fn a_submission_with_no_cell_along_falls_back_on_the_term_left_unanswered() {
             day("2026-03-10"),
         )
         .unwrap();
-    let outputs = body
-        .submission_outputs(&mut service, &[], &gram.id)
-        .unwrap();
+    let outputs = body.submission_outputs(&service, &[], &gram.id).unwrap();
     assert_eq!(outputs["volgens_register"], json!(0));
     assert_eq!(outputs["wijkt_af"], json!(true));
 }
@@ -363,13 +361,13 @@ fn service_with_binding_of(holder: &str) -> LawExecutionService {
 /// comes in, before the register's cell is asked.
 #[test]
 fn a_submission_refuses_an_answer_without_a_ground() {
-    let mut service = service_with_binding_of("Derde");
+    let service = service_with_binding_of("Derde");
     let mut register = register();
     let mut body = body();
-    register_count(&mut service, &mut register, 7, "2026-03-01");
+    register_count(&service, &mut register, 7, "2026-03-01");
     let e = body
         .record_submission(
-            &mut service,
+            &service,
             &[&register],
             "wet_opgave_fictief",
             "2",
@@ -392,10 +390,10 @@ fn a_submission_refuses_an_answer_without_a_ground() {
 /// answer by law (RFC-056).
 #[test]
 fn a_submission_uses_an_answer_the_law_gives_to_the_holder_of_the_binding() {
-    let mut service = service_with_binding_of("Registerhouder");
+    let service = service_with_binding_of("Registerhouder");
     let mut register = register();
     let mut body = body();
-    register_count(&mut service, &mut register, 7, "2026-03-01");
-    let (_, outputs) = apply(&mut service, &mut body, &register, 7, "2026-03-10");
+    register_count(&service, &mut register, 7, "2026-03-01");
+    let (_, outputs) = apply(&service, &mut body, &register, 7, "2026-03-10");
     assert_eq!(outputs["volgens_register"], json!(7));
 }

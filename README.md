@@ -47,18 +47,19 @@ Machine-readable Dutch law execution. regelrecht takes legal texts, encodes them
 
 | Directory | Description |
 |-----------|-------------|
-| [corpus/regulation/](corpus/regulation/) | A working set of ruleworks, some of them synthetic (`test_*`) |
+| [corpus/regulation/](corpus/regulation/) | A working set of real ruleworks |
 | [schema/](schema/) | Versioned JSON schema for the law format (`schema/latest` points at the current version) |
-| [bdd/](bdd/) | The Gherkin vocabulary (`grammar.yaml`) and the engine-conformance suite |
+| [bdd/](bdd/) | The Gherkin vocabulary (`grammar.yaml`) and the engine-conformance suite, with its fictional `test_*` ruleworks in `bdd/conformance/fixtures/` |
 | `corpus/regulation/**/scenarios/` | Law-validation scenarios, next to the law they test |
 | [packages/grafana/](packages/grafana/) | Grafana monitoring dashboards (provisioning, not a crate) |
 
 ### The full corpus lives elsewhere
 
 `corpus/regulation/` in this repo holds a couple of dozen laws: the ones the
-tests and BDD scenarios run against, plus synthetic `test_*` laws for the
-conformance suite. The harvested body of Dutch legislation is far too large to
-carry here and lives in its own repository:
+BDD scenarios run against. The fictional `test_*` ruleworks of the
+conformance suite sit elsewhere, in `bdd/conformance/fixtures/`. The harvested
+body of Dutch legislation is far too large to carry here and lives in its own
+repository:
 
 **[MinBZK/regelrecht-corpus](https://github.com/MinBZK/regelrecht-corpus)** — currently some 22,000 YAML files under `regulation/nl`.
 

@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 use regelrecht_editor_api::accounts::AccountRecord;
 use regelrecht_editor_api::corpus_handlers::promote_corpus_law;
+use regelrecht_editor_api::error::HandlerError;
 use regelrecht_editor_api::state::AppState;
 
 use regelrecht_pipeline::test_utils::TestDb;
@@ -95,8 +96,7 @@ async fn promote(
     session: Session,
     tref: &str,
     law_id: &str,
-) -> Result<axum::Json<regelrecht_editor_api::corpus_handlers::PromoteResponse>, (StatusCode, String)>
-{
+) -> Result<axum::Json<regelrecht_editor_api::corpus_handlers::PromoteResponse>, HandlerError> {
     promote_corpus_law(
         State(state),
         Extension(test_account()),
@@ -177,7 +177,7 @@ async fn promote_refuses_a_law_already_in_the_traject_repo() {
     let err = promote(state.clone(), session_for(&sub).await, &tref, LAW_ID)
         .await
         .expect_err("second promote must be refused");
-    assert_eq!(err.0, StatusCode::CONFLICT);
+    assert_eq!(err.status, StatusCode::CONFLICT);
     let after = std::fs::read_to_string(
         traject_dir
             .path()
@@ -248,5 +248,5 @@ async fn promote_404s_for_a_law_missing_from_the_central_corpus() {
     let err = promote(state, session_for(&sub).await, &tref, "wet_bestaat_niet")
         .await
         .expect_err("unknown law must 404");
-    assert_eq!(err.0, StatusCode::NOT_FOUND);
+    assert_eq!(err.status, StatusCode::NOT_FOUND);
 }

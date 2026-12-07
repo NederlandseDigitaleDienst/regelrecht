@@ -7,7 +7,7 @@ Grafana shows the state of the harvest and enrichment pipeline and posts a daily
 
 ## Overview
 
-- **Technology**: Grafana OSS 12.4 (`grafana/grafana-oss:12.4.0`)
+- **Technology**: Grafana OSS 12.4 (`grafana/grafana:12.4.16`)
 - **Location**: `packages/grafana/`
 - **Production URL**: `grafana.regelrecht.rijks.app`
 - **Port**: 8000 (ZAD's liveness probe expects it)

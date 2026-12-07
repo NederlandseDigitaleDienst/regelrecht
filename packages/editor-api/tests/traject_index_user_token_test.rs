@@ -292,11 +292,11 @@ async fn traject_index_scans_with_user_token_and_fails_loud_without_any_token() 
     .await
     .expect_err("zonder enig token mag de bibliotheek NIET stil terugvallen op de seed");
     assert_eq!(
-        err.0,
+        err.status,
         StatusCode::PRECONDITION_REQUIRED,
         "ongekoppeld in user-token-modus → 428 de koppel-flow in, got: {}: {}",
-        err.0,
-        err.1
+        err.status,
+        err.message
     );
 
     // Criterium: `index_error` blijft ondertussen zichtbaar op /sources —
@@ -376,21 +376,22 @@ async fn traject_index_scans_with_user_token_and_fails_loud_without_any_token() 
     .await
     .expect_err("scan-fout mét token → expliciete fout, geen stille fallback");
     assert_eq!(
-        err.0,
+        err.status,
         StatusCode::NOT_FOUND,
         "gekoppeld-maar-geen-toegang is geen koppel-probleem, maar wél een \
          geclassificeerde fout, got: {}: {}",
-        err.0,
-        err.1
+        err.status,
+        err.message
     );
     assert!(
-        err.1.contains("example-org/example-no-access-repo"),
+        err.message.contains("example-org/example-no-access-repo"),
         "de melding moet het adres noemen waar de repo niet (meer) staat, got: {}",
-        err.1
+        err.message
     );
     assert!(
-        !err.1.contains("De gegevens konden niet worden opgehaald"),
+        !err.message
+            .contains("De gegevens konden niet worden opgehaald"),
         "geen enkele situatie mag terugvallen op de generieke melding, got: {}",
-        err.1
+        err.message
     );
 }

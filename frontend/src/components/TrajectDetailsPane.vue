@@ -13,6 +13,7 @@ import {
 } from '../composables/useTrajectDetail';
 import { useTrajectsStore } from '../stores/trajects';
 import { hasRole } from '../composables/useAuth';
+import { ENRICH_PROVIDER_OPTIONS, providerChoiceLabel, providerOption } from '../lib/enrichProviders';
 import { paneChromeVisible } from '../constants';
 
 const router = useRouter();
@@ -112,6 +113,54 @@ async function saveSubpath(): Promise<void> {
     subpathError.value = (e as Error).message || 'Opslaan mislukt';
   } finally {
     subpathSaving.value = false;
+  }
+}
+
+// --- Language model for enrichment (owner) ---
+//
+// The model an enrichment in this traject runs on when the request names
+// none. Empty follows the environment (TASK_ENRICH_PROVIDER). Only the owner
+// may set it; the backend refuses anyone else too.
+/** The radio value for "follow the environment"; the PATCH clears on ''. */
+const ENVIRONMENT_PROVIDER = '';
+const canEditProvider = computed(() => detail.value?.role === 'owner');
+const providerText = computed(() => {
+  const option = providerOption(detail.value?.enrich_provider);
+  if (option) return providerChoiceLabel(option);
+  // An id the menu no longer offers: the server ignores it, so say what runs.
+  return 'Standaard van de omgeving';
+});
+
+const providerDraft = ref(ENVIRONMENT_PROVIDER);
+const providerSaving = ref(false);
+const providerError = ref<string | null>(null);
+
+watch(
+  () => detail.value?.enrich_provider,
+  (p) => {
+    providerDraft.value = providerOption(p)?.id ?? ENVIRONMENT_PROVIDER;
+    providerError.value = null;
+  },
+  { immediate: true },
+);
+
+function onProviderChange(event: Event): void {
+  const d = (event as CustomEvent<{ checked?: boolean; value?: string } | null>).detail;
+  if (d?.checked && typeof d.value === 'string') providerDraft.value = d.value;
+  if (providerError.value) providerError.value = null;
+}
+
+async function saveProvider(): Promise<void> {
+  if (providerSaving.value || !props.trajectId) return;
+  providerSaving.value = true;
+  providerError.value = null;
+  try {
+    await updateTraject(props.trajectId, { enrich_provider: providerDraft.value });
+    reload();
+  } catch (e) {
+    providerError.value = (e as Error).message || 'Opslaan mislukt';
+  } finally {
+    providerSaving.value = false;
   }
 }
 
@@ -353,14 +402,16 @@ function errorMessage(e: unknown): string | undefined {
           supporting-text="Opent de traject-branch op GitHub in een nieuw tabblad."
           vertical-alignment="top"
         >
-          <nldd-link
-            size="md"
-            :href="repoUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            end-icon="external-link"
-            :text="repoLabel"
-          ></nldd-link>
+          <p>
+            <nldd-link
+              size="md"
+              :href="repoUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              end-icon="external-link"
+              :text="repoLabel"
+            ></nldd-link>
+          </p>
         </nldd-text-cell>
         <nldd-text-cell v-else :text="repoLabel || 'onbekend'"></nldd-text-cell>
       </nldd-list-item>
@@ -413,6 +464,52 @@ function errorMessage(e: unknown): string | undefined {
             :text="subpathSaving ? 'Bezig…' : 'Opslaan'"
             :disabled="subpathSaving || undefined"
             @click="saveSubpath"
+          ></nldd-button>
+        </nldd-cell>
+      </nldd-list-item>
+      <nldd-list-item size="md">
+        <nldd-text-cell text="Taalmodel" max-width="180px" vertical-alignment="top"></nldd-text-cell>
+        <nldd-spacer-cell size="8"></nldd-spacer-cell>
+        <nldd-text-cell v-if="!canEditProvider" :text="providerText"></nldd-text-cell>
+        <nldd-cell v-else width="full" vertical-alignment="top">
+          <nldd-form-field>
+            <nldd-radio-button-group
+              name="enrich_provider"
+              accessible-label="Taalmodel"
+              data-testid="traject-enrich-provider"
+              :invalid="providerError ? true : undefined"
+              @change="onProviderChange"
+            >
+              <nldd-radio-button-field
+                :value="ENVIRONMENT_PROVIDER"
+                label="Standaard van de omgeving"
+                :checked="providerDraft === ENVIRONMENT_PROVIDER || undefined"
+              ></nldd-radio-button-field>
+              <nldd-radio-button-field
+                v-for="option in ENRICH_PROVIDER_OPTIONS"
+                :key="option.id"
+                :value="option.id"
+                :label="providerChoiceLabel(option)"
+                :checked="providerDraft === option.id || undefined"
+              ></nldd-radio-button-field>
+            </nldd-radio-button-group>
+            <nldd-form-field-help-text>
+              Het model voor een verrijking in dit traject. Wie een verrijking aanvraagt, kan een ander model kiezen.
+            </nldd-form-field-help-text>
+            <nldd-validation-list>
+              <nldd-validation-item id="enrich-provider-error">
+                {{ providerError }}
+              </nldd-validation-item>
+            </nldd-validation-list>
+          </nldd-form-field>
+          <nldd-spacer size="8"></nldd-spacer>
+          <nldd-button
+            appearance="secondary"
+            size="md"
+            :text="providerSaving ? 'Bezig…' : 'Opslaan'"
+            :disabled="providerSaving || undefined"
+            data-testid="traject-enrich-provider-save"
+            @click="saveProvider"
           ></nldd-button>
         </nldd-cell>
       </nldd-list-item>

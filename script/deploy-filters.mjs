@@ -101,6 +101,19 @@ export const COMPONENTS = {
     crate: 'regelrecht-poc-napp',
     paths: ['corpus-poc/napp/', 'frontend-poc-napp/', 'packages/poc-napp/Dockerfile'],
   },
+  // De wetsgeschiedenis draait als eigen, niet-gepubliceerd component: een
+  // Rust-dienst, met de afspeelketen in Python ernaast (werker.py, afspeler/).
+  // De crate-kant volgt uit de graaf; de werker en de afspeler staan in
+  // dezelfde map, maar zijn geen Rust.
+  'poc-wetsgeschiedenis': {
+    crate: 'regelrecht-poc-wetsgeschiedenis',
+    paths: [
+      'pocs/',
+      'corpus-poc/wetsgeschiedenis/',
+      'frontend-poc-wetsgeschiedenis/',
+      'packages/poc-wetsgeschiedenis/',
+    ],
+  },
   // Het poc-portaal bakt de statische pocs in zijn eigen image, dus het raakt
   // ook aan hun frontends en hun casus-corpus. De crate-kant volgt uit de graaf,
   // over twee crates: de portaal-binary, en de engine die het image als WASM
@@ -117,7 +130,10 @@ export const COMPONENTS = {
   // chronolexografie draait als WASM in de browser: het image bouwt de crate
   // (met de cel) en bundelt het eigen corpus van de poc, met de casussen, de
   // regelwerken en de cellen. Dat corpus en de app staan in de map van de
-  // crate, dus de graaf vindt ze; hieronder staat er niets voor.
+  // crate, dus de graaf vindt ze. De wetten en regelingen van het Rijk komen
+  // uit het regelrecht-corpus (UIT_REGELRECHT in src/bundel.rs) en staan
+  // hieronder met de hand; deploy-filters.test.mjs houdt ze gelijk aan het
+  // register.
   poc: {
     crate: ['regelrecht-poc-portal', 'regelrecht-engine', 'regelrecht-poc-chronolexografie'],
     paths: [
@@ -126,9 +142,15 @@ export const COMPONENTS = {
       'frontend-poc-portal/',
       'frontend-poc-terugbetaalregimes/',
       'frontend-poc-nieuwkomersbekostiging/',
+      'frontend-poc-regels-op-een-plek/',
       'packages/frontend-shared/',
       'packages/poc-assistent/',
       'packages/poc-portal/Dockerfile',
+      'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/',
+      'corpus/regulation/nl/wet/leerplichtwet_1969/',
+      'corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw/',
+      'corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart/',
+      'corpus/regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030/',
     ],
   },
 };

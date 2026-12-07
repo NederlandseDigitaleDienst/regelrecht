@@ -37,14 +37,17 @@ use regelrecht_pipeline::tasks::{self, BlobKind, Task, TaskStatus};
 use crate::accounts::AccountRecord;
 use crate::corpus_handlers::{self, SavePrInfo, TrajectLawWrite};
 use crate::credentials::{TrajectCredentials, WriteAuthorization};
+use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
 use crate::traject_corpus::TrajectCorpus;
 
-fn get_pool(state: &AppState) -> Result<&sqlx::PgPool, (StatusCode, String)> {
-    state.pool.as_ref().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "Takenopslag is niet beschikbaar".to_string(),
-    ))
+fn get_pool(state: &AppState) -> Result<&sqlx::PgPool, HandlerError> {
+    state.pool.as_ref().ok_or_else(|| {
+        HandlerError::unavailable(
+            ErrorCode::DatabaseUnavailable,
+            "Takenopslag is niet beschikbaar",
+        )
+    })
 }
 
 fn db_error<E: std::fmt::Display>(e: E) -> (StatusCode, String) {
@@ -112,7 +115,7 @@ pub async fn job_tasks(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
     Path(job_id): Path<Uuid>,
-) -> Result<Json<JobTasksResponse>, (StatusCode, String)> {
+) -> Result<Json<JobTasksResponse>, HandlerError> {
     let pool = get_pool(&state)?;
     let tasks = tasks::list_tasks_for_job_and_account(pool, job_id, account.id)
         .await
@@ -121,7 +124,8 @@ pub async fn job_tasks(
         return Err((
             StatusCode::NOT_FOUND,
             "Verrijking niet gevonden".to_string(),
-        ));
+        )
+            .into());
     }
     let law_id = tasks.iter().find_map(|t| payload_str(t, "law_id"));
     Ok(Json(JobTasksResponse {
@@ -231,7 +235,7 @@ pub async fn apply(
     Path(job_id): Path<Uuid>,
     headers: HeaderMap,
     Json(req): Json<ApplyRequest>,
-) -> Result<Json<ApplyResponse>, (StatusCode, String)> {
+) -> Result<Json<ApplyResponse>, HandlerError> {
     let pool = get_pool(&state)?;
     let all_tasks = tasks::list_tasks_for_job_and_account(pool, job_id, account.id)
         .await
@@ -240,7 +244,8 @@ pub async fn apply(
         return Err((
             StatusCode::NOT_FOUND,
             "Verrijking niet gevonden".to_string(),
-        ));
+        )
+            .into());
     }
     let open: Vec<&Task> = all_tasks
         .iter()
@@ -250,7 +255,8 @@ pub async fn apply(
         return Err((
             StatusCode::CONFLICT,
             "Deze verrijking is al verwerkt.".to_string(),
-        ));
+        )
+            .into());
     }
 
     let law_id = open.iter().find_map(|t| payload_str(t, "law_id")).ok_or((
@@ -276,7 +282,8 @@ pub async fn apply(
             StatusCode::BAD_REQUEST,
             "Een nieuw regelwerk wordt via het aanmaakpad opgeslagen, niet als verrijking"
                 .to_string(),
-        ));
+        )
+            .into());
     }
 
     // --- de oordelen uitpaken en tegen de open onderdelen leggen ---------
@@ -293,7 +300,8 @@ pub async fn apply(
             return Err((
                 StatusCode::BAD_REQUEST,
                 "Twee oordelen over hetzelfde onderdeel".to_string(),
-            ));
+            )
+                .into());
         }
         match decision.action {
             Verdict::Rejected => rejected_ids.push(task.id),
@@ -310,7 +318,8 @@ pub async fn apply(
         return Err((
             StatusCode::BAD_REQUEST,
             "Nog niet elk onderdeel van deze verrijking heeft een oordeel".to_string(),
-        ));
+        )
+            .into());
     }
 
     // Onderdelen zonder inhoud vallen terug op het ruwe voorstel uit de job.
@@ -335,7 +344,8 @@ pub async fn apply(
             StatusCode::BAD_REQUEST,
             "Een voorstel voor de hele versie kan niet samen met losse artikelen worden verwerkt"
                 .to_string(),
-        ));
+        )
+            .into());
     }
 
     // Een whole-law-onderdeel zet de aangeleverde inhoud integraal op de
@@ -394,7 +404,8 @@ pub async fn apply(
         return Err((
             StatusCode::CONFLICT,
             "Een onderdeel van deze verrijking is intussen afgehandeld.".to_string(),
-        ));
+        )
+            .into());
     }
 
     let written = match prepared {
@@ -426,7 +437,7 @@ pub async fn apply(
                  de wet is bijgewerkt, de beoordelaar ziet de verrijking opnieuw"
             );
         }
-        return Err(db_error(e));
+        return Err(db_error(e).into());
     }
 
     // Pas nu de blobs opruimen: dit was het laatste moment waarop iemand het
@@ -465,7 +476,7 @@ async fn load_proposal(
     pool: &sqlx::PgPool,
     job_id: Uuid,
     open: &[&Task],
-) -> Result<String, (StatusCode, String)> {
+) -> Result<String, HandlerError> {
     let yaml_path = open.iter().find_map(|t| payload_str(t, "yaml_path"));
     let blobs = tasks::load_blobs(pool, job_id, BlobKind::Result)
         .await
@@ -479,14 +490,17 @@ async fn load_proposal(
                 .find(|b| !b.path.rsplit('/').next().unwrap_or("").starts_with('.'))
         })
         .map(|b| b.content.clone())
-        .ok_or((
-            StatusCode::GONE,
-            "Het voorstel bij deze verrijking is niet meer beschikbaar".to_string(),
-        ))
+        .ok_or(
+            (
+                StatusCode::GONE,
+                "Het voorstel bij deze verrijking is niet meer beschikbaar".to_string(),
+            )
+                .into(),
+        )
 }
 
 /// Eén artikel uit het voorstel lichten, als YAML.
-fn article_from_proposal(proposal: &str, number: &str) -> Result<String, (StatusCode, String)> {
+fn article_from_proposal(proposal: &str, number: &str) -> Result<String, HandlerError> {
     let doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(proposal).map_err(|e| {
         tracing::warn!(error = %e, "voorstel is geen geldige YAML");
         (
@@ -511,6 +525,7 @@ fn article_from_proposal(proposal: &str, number: &str) -> Result<String, (Status
             StatusCode::INTERNAL_SERVER_ERROR,
             "Verrijking verwerken mislukt".to_string(),
         )
+            .into()
     })
 }
 
@@ -551,7 +566,7 @@ async fn prepare_write(
     headers: &HeaderMap,
     traject_ref: &str,
     law_id: &str,
-) -> Result<PreparedWrite, (StatusCode, String)> {
+) -> Result<PreparedWrite, HandlerError> {
     // Niet 428: die code is editor-breed gereserveerd voor de
     // GitHub-koppelflow (zie `frontend/src/lib/apiAuthGuard.js`) en zou de
     // beoordelaar naar een koppelscherm sturen voor iets wat een herlading is.
@@ -585,7 +600,7 @@ async fn write_accepted(
     accepted: &[Accepted],
     whole_law: bool,
     total: usize,
-) -> Result<corpus_handlers::WrittenLaw, (StatusCode, String)> {
+) -> Result<corpus_handlers::WrittenLaw, HandlerError> {
     let PreparedWrite {
         traject,
         write,
@@ -819,7 +834,7 @@ mod tests {
         let article = article_from_proposal(proposal, "1").unwrap();
         assert!(article.contains("voorstel een"), "kreeg: {article}");
         assert_eq!(
-            article_from_proposal(proposal, "9").unwrap_err().0,
+            article_from_proposal(proposal, "9").unwrap_err().status,
             StatusCode::UNPROCESSABLE_ENTITY
         );
     }

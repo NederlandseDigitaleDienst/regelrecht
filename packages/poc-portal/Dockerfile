@@ -49,18 +49,18 @@ RUN set -eu; \
       exit 1; \
     fi
 RUN grep -qE '^members = \[$' Cargo.toml && \
-    sed -i '/"admin"/d; /"arch-extract"/d; /"auth"/d; /"corpus"/d; /"editor-api"/d; /"github"/d; /"harvester"/d; /"pipeline"/d; /"poc-napp"/d; /"poc-portal"/d; /"tui"/d' Cargo.toml
+    sed -i '/"admin"/d; /"arch-extract"/d; /"auth"/d; /"corpus"/d; /"editor-api"/d; /"github"/d; /"harvester"/d; /"pipeline"/d; /"poc-napp"/d; /"poc-portal"/d; /"tui"/d; /"poc-wetsgeschiedenis"/d' Cargo.toml
 COPY packages/cel/ cel/
 COPY packages/engine/ engine/
 COPY packages/law-model/ law-model/
 COPY packages/poc-chronolexografie/ poc-chronolexografie/
 COPY packages/shared/ shared/
 # The tests of chronolexografie load a source with the portal's own loader, a
-# dev-dependency on poc-portal. Cargo reads the manifest of every dependency,
-# dev ones too, and the portal with its own dependencies is not in this stage;
-# the WASM build needs none of it, so the line goes.
-RUN grep -q '^regelrecht-poc-portal = ' poc-chronolexografie/Cargo.toml && \
-    sed -i '/^regelrecht-poc-portal = /d' poc-chronolexografie/Cargo.toml
+# dev-dependency on corpus (src/source_manifest.rs). Cargo reads the manifest
+# of every dependency, dev ones too, and corpus with its own dependencies is
+# not in this stage; the WASM build needs none of it, so the line goes.
+RUN grep -q '^regelrecht-corpus = ' poc-chronolexografie/Cargo.toml && \
+    sed -i '/^regelrecht-corpus = /d' poc-chronolexografie/Cargo.toml
 RUN cargo build --target wasm32-unknown-unknown --release --features wasm -p regelrecht-engine && \
     wasm-bindgen --target web --out-dir /wasm-pkg \
       target/wasm32-unknown-unknown/release/regelrecht_engine.wasm
@@ -78,6 +78,7 @@ COPY frontend-lawmaking/package.json frontend-lawmaking/
 COPY frontend-poc-portal/package.json frontend-poc-portal/
 COPY frontend-poc-terugbetaalregimes/package.json frontend-poc-terugbetaalregimes/
 COPY frontend-poc-nieuwkomersbekostiging/package.json frontend-poc-nieuwkomersbekostiging/
+COPY frontend-poc-regels-op-een-plek/package.json frontend-poc-regels-op-een-plek/
 COPY packages/poc-chronolexografie/frontend/package.json packages/poc-chronolexografie/frontend/
 RUN npm ci --ignore-scripts
 
@@ -96,16 +97,24 @@ RUN npm run build -w poc-portal-assets
 COPY corpus-poc/ corpus-poc/
 COPY frontend-poc-terugbetaalregimes/ frontend-poc-terugbetaalregimes/
 COPY frontend-poc-nieuwkomersbekostiging/ frontend-poc-nieuwkomersbekostiging/
+COPY frontend-poc-regels-op-een-plek/ frontend-poc-regels-op-een-plek/
 COPY --from=wasm-builder /wasm-pkg/ frontend/public/wasm/pkg/
 RUN POC_BASE=/terugbetaalregimes/ npm run build -w poc-terugbetaalregimes
 RUN POC_BASE=/nieuwkomersbekostiging/ npm run build -w poc-nieuwkomersbekostiging
+# regels-op-een-plek: alleen de app; de gegevens haalt het portaal tijdens het draaien uit de
+# bron in het register (sources), niet uit dit image.
+RUN POC_BASE=/regels-op-een-plek/ npm run build -w poc-regels-op-een-plek
 
 # chronolexografie draait helemaal in de browser. De bundel die de app
-# meekrijgt, is de map bij `corpus` in pocs/registry.yaml, het eigen corpus
-# van de poc (scripts/copy-assets.js); hier gaan het register en dat corpus
-# mee.
+# meekrijgt, zijn de mappen bij `corpus` in pocs/registry.yaml: het eigen
+# corpus van de poc en de wetten en regelingen van het Rijk uit het
+# regelrecht-corpus (scripts/copy-assets.js). Hier gaan het register, het
+# corpus van de poc en de hele regelgeving van het regelrecht-corpus mee; de
+# bundel neemt daarvan alleen wat het register noemt, zodat een wet erbij
+# geen wijziging hier vraagt.
 COPY pocs/ pocs/
 COPY packages/poc-chronolexografie/corpus/ packages/poc-chronolexografie/corpus/
+COPY corpus/regulation/ corpus/regulation/
 COPY packages/poc-chronolexografie/frontend/ packages/poc-chronolexografie/frontend/
 COPY --from=wasm-builder /wasm-chronolexografie/ packages/poc-chronolexografie/frontend/public/wasm/pkg/
 RUN POC_BASE=/chronolexografie/ npm run build -w poc-chronolexografie
@@ -147,7 +156,7 @@ COPY packages/Cargo.lock packages/Cargo.toml ./
 # hoeft te vinden. De grep-assertie valt om als de members-array ooit op één
 # regel wordt gezet — dan zou de sed er stilletjes langs lopen.
 RUN grep -qE '^members = \[$' Cargo.toml && \
-    sed -i '/"admin"/d; /"arch-extract"/d; /"cel"/d; /"editor-api"/d; /"harvester"/d; /"pipeline"/d; /"poc-napp"/d; /"poc-chronolexografie"/d; /"tui"/d' Cargo.toml
+    sed -i '/"admin"/d; /"arch-extract"/d; /"cel"/d; /"editor-api"/d; /"harvester"/d; /"pipeline"/d; /"poc-napp"/d; /"poc-chronolexografie"/d; /"tui"/d; /"poc-wetsgeschiedenis"/d' Cargo.toml
 COPY packages/auth/ auth/
 COPY packages/corpus/ corpus/
 # regelrecht-corpus hangt aan github; het portaal gebruikt uit corpus alleen
@@ -198,7 +207,7 @@ RUN find . -name '*.rs' -exec touch {} + && \
     cargo build --release --bin regelrecht-poc-portal
 
 # Stage 5: runtime.
-FROM alpine:3.24@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 # nodejs voor de beleidsassistent, curl om de Claude CLI te halen.
 RUN apk add --no-cache ca-certificates nodejs curl bash && \
     addgroup -S app && adduser -S app -G app
@@ -233,6 +242,7 @@ COPY --from=frontend-builder /app/frontend-poc-portal/dist /app/static/_assets
 # vite uitspuugt.
 COPY --from=frontend-builder /app/frontend-poc-terugbetaalregimes/dist /app/static/terugbetaalregimes
 COPY --from=frontend-builder /app/frontend-poc-nieuwkomersbekostiging/dist /app/static/nieuwkomersbekostiging
+COPY --from=frontend-builder /app/frontend-poc-regels-op-een-plek/dist /app/static/regels-op-een-plek
 COPY --from=frontend-builder /app/packages/poc-chronolexografie/frontend/dist /app/static/chronolexografie
 
 # De beleidsassistent: één server, per casus zijn eigen MCP-tools en prompt.

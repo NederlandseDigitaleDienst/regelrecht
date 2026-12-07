@@ -14,6 +14,7 @@
 //! - **Array size limits**: prevents DoS via huge arrays (see [`config::MAX_ARRAY_SIZE`])
 
 use crate::config;
+use crate::diagnostic::Place;
 use crate::error::{EngineError, Result};
 use std::fs;
 use std::path::Path;
@@ -121,6 +122,8 @@ impl LawLoad for ArticleBasedLaw {
         reject_literal_operations(&law)?;
         crate::load_check::reject_removed_constructs(&law)?;
         crate::load_check::reject_combine_before_its_version(&law)?;
+        crate::load_check::reject_host_before_its_version(&law)?;
+        crate::load_check::reject_basis_before_its_version(&law)?;
         crate::load_check::reject_malformed_records(&law)?;
         crate::load_check::reject_misplaced_reduction(&law)?;
         crate::load_check::reject_misplaced_article_call(&law)?;
@@ -326,14 +329,25 @@ fn reject_literal_operations(law: &ArticleBasedLaw) -> Result<()> {
 
     /// Walk a machine_readable section: its execution actions and the default
     /// actions of its open terms. `scope` names where it sits in the document.
-    fn walk_machine_readable(mr: &MachineReadable, scope: &str) -> Result<()> {
+    fn walk_machine_readable(
+        mr: &MachineReadable,
+        scope: &str,
+        article: Option<&str>,
+    ) -> Result<()> {
+        // A problem in an article's section is given with its place there.
+        let placed = |err: EngineError, place: Place| match article {
+            Some(number) => err.placed(number, place),
+            None => err,
+        };
         if let Some(actions) = mr.execution.as_ref().and_then(|e| e.actions.as_ref()) {
-            for action in actions {
+            for (index, action) in actions.iter().enumerate() {
                 let where_ = format!(
                     "{scope}, output {}",
                     action.output.as_deref().unwrap_or("(unnamed)")
                 );
-                walk_action(action, &where_)?;
+                walk_action(action, &where_).map_err(|err| {
+                    placed(err, Place::of_action(index, action.output.as_deref()))
+                })?;
             }
         }
         for term in mr.open_terms.iter().flatten() {
@@ -344,7 +358,7 @@ fn reject_literal_operations(law: &ArticleBasedLaw) -> Result<()> {
                     term.id,
                     action.output.as_deref().unwrap_or("(unnamed)")
                 );
-                walk_action(action, &where_)?;
+                walk_action(action, &where_).map_err(|err| placed(err, Place::Article))?;
             }
         }
         Ok(())
@@ -355,11 +369,15 @@ fn reject_literal_operations(law: &ArticleBasedLaw) -> Result<()> {
         .as_ref()
         .and_then(|p| p.machine_readable.as_ref())
     {
-        walk_machine_readable(mr, "preamble")?;
+        walk_machine_readable(mr, "preamble", None)?;
     }
     for article in &law.articles {
         if let Some(mr) = &article.machine_readable {
-            walk_machine_readable(mr, &format!("article {}", article.number))?;
+            walk_machine_readable(
+                mr,
+                &format!("article {}", article.number),
+                Some(&article.number),
+            )?;
         }
     }
     Ok(())
@@ -1319,117 +1337,65 @@ articles:
         }
     }
 
-    // Integration tests that load real regulation files
+    // Tests that load a regelwerk from a file: the fictional chain the trace
+    // tests read (`tests/fixtures/trace`), not the corpus.
     mod integration {
         use super::*;
         use std::path::PathBuf;
 
-        fn get_regulation_path() -> PathBuf {
-            std::env::var("REGULATION_PATH")
-                .map(PathBuf::from)
-                .unwrap_or_else(|_| {
-                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                        .join("..")
-                        .join("..")
-                        .join("corpus")
-                        .join("regulation")
-                })
+        /// The fictional chain the trace tests read, in the layout of the
+        /// corpus.
+        fn fixture(file: &str) -> PathBuf {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/trace/nl")
+                .join(file)
         }
 
         // That every corpus file parses is held by tests/typecheck_corpus.rs,
         // which loads all of them. What stays here is what a parse alone does
-        // not show: which id and layer a file carries, and the fields of a
-        // municipal regulation.
+        // not show: which id and layer a file carries.
         #[test]
-        fn test_corpus_files_carry_their_id_and_layer() {
+        fn test_a_file_carries_its_id_and_layer() {
             use RegulatoryLayer::*;
             let files = [
                 (
-                    "nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml",
-                    "wet_op_de_zorgtoeslag",
+                    "wet/test_allowance_act/2025-01-01.yaml",
+                    "test_allowance_act",
                     Wet,
                 ),
                 (
-                    "nl/wet/zorgverzekeringswet/2025-01-01.yaml",
-                    "zorgverzekeringswet",
-                    Wet,
-                ),
-                (
-                    "nl/wet/algemene_wet_inkomensafhankelijke_regelingen/2025-01-01.yaml",
-                    "algemene_wet_inkomensafhankelijke_regelingen",
-                    Wet,
-                ),
-                ("nl/wet/kieswet/2025-01-01.yaml", "kieswet", Wet),
-                (
-                    "nl/wet/wet_langdurige_zorg/2025-07-05.yaml",
-                    "wet_langdurige_zorg",
-                    Wet,
-                ),
-                (
-                    "nl/wet/burgerlijk_wetboek_boek_5/2024-01-01.yaml",
-                    "burgerlijk_wetboek_boek_5",
-                    Wet,
-                ),
-                (
-                    "nl/wet/participatiewet/2022-03-15.yaml",
-                    "participatiewet",
-                    Wet,
-                ),
-                (
-                    "nl/wet/wet_basisregistratie_personen/2025-02-12.yaml",
-                    "wet_basisregistratie_personen",
-                    Wet,
-                ),
-                (
-                    "nl/wet/wet_inkomstenbelasting_2001/2025-01-01.yaml",
-                    "wet_inkomstenbelasting_2001",
-                    Wet,
-                ),
-                (
-                    "nl/ministeriele_regeling/regeling_standaardpremie/2025-01-01.yaml",
-                    "regeling_standaardpremie",
+                    "ministeriele_regeling/test_premium_regulation/2025-01-01.yaml",
+                    "test_premium_regulation",
                     MinisterieleRegeling,
-                ),
-                (
-                    "nl/gemeentelijke_verordening/diemen/afstemmingsverordening_participatiewet/2015-01-01.yaml",
-                    "afstemmingsverordening_participatiewet_diemen",
-                    GemeentelijkeVerordening,
                 ),
             ];
             for (file, id, layer) in files {
-                let law = ArticleBasedLaw::from_yaml_file(get_regulation_path().join(file))
+                let law = ArticleBasedLaw::from_yaml_file(fixture(file))
                     .unwrap_or_else(|e| panic!("Failed to load {file}: {e}"));
                 assert_eq!(law.id, id, "{file}");
                 assert_eq!(law.regulatory_layer, layer, "{file}");
             }
+            let municipal = ArticleBasedLaw::from_yaml_str(
+                "$id: test_municipal_ordinance\nregulatory_layer: GEMEENTELIJKE_VERORDENING\n\
+                 publication_date: '2025-01-01'\narticles: []\n",
+            )
+            .unwrap();
+            assert_eq!(municipal.id, "test_municipal_ordinance");
+            assert_eq!(municipal.regulatory_layer, GemeentelijkeVerordening);
         }
 
         #[test]
-        fn test_apv_erfgrens_amsterdam_is_a_municipal_regulation() {
-            let path = get_regulation_path()
-                .join("nl/gemeentelijke_verordening/amsterdam/apv_erfgrens/2024-01-01.yaml");
-            let law = ArticleBasedLaw::from_yaml_file(&path)
-                .unwrap_or_else(|e| panic!("Failed to load APV erfgrens Amsterdam: {}", e));
-
-            assert_eq!(law.id, "apv_erfgrens_amsterdam");
-            assert_eq!(
-                law.regulatory_layer,
-                RegulatoryLayer::GemeentelijkeVerordening
-            );
-            assert_eq!(law.gemeente_code, Some("GM0363".to_string()));
-        }
-
-        #[test]
-        fn test_wet_op_de_zorgtoeslag_find_article_by_output_works() {
-            let path = get_regulation_path().join("nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml");
-            let law = ArticleBasedLaw::from_yaml_file(&path).unwrap();
+        fn test_find_article_by_output_finds_outputs_and_rejects_an_unknown_one() {
+            let law =
+                ArticleBasedLaw::from_yaml_file(fixture("wet/test_allowance_act/2025-01-01.yaml"))
+                    .unwrap();
 
             // Test find_article_by_output for key outputs
             assert!(
-                law.find_article_by_output("heeft_recht_op_zorgtoeslag")
+                law.find_article_by_output("heeft_recht_op_toeslag")
                     .is_some()
             );
-            assert!(law.find_article_by_output("hoogte_zorgtoeslag").is_some());
+            assert!(law.find_article_by_output("hoogte_toeslag").is_some());
             assert!(law.find_article_by_output("vermogen_onder_grens").is_some());
 
             // Test that nonexistent outputs return None

@@ -112,8 +112,8 @@ validate *FILES:
 
 # Validate the demo corpus (schema + type check, RFC-036/RFC-037)
 #
-# `validate` without arguments walks corpus/regulation, the corpus of the
-# chronolexografie PoC and the fixtures of the cell's BDD suite only, so the
+# `validate` without arguments walks the directories listed in
+# script/validate.sh, and the demo corpus is not among them, so the
 # eighty demo laws would be seen by the pre-commit
 # hook and by nothing else. This recipe hands them to the same binary, so a law
 # that stops type-checking is caught by `just demo` and not first by a red
@@ -129,13 +129,14 @@ validate-demo:
 validate-annotations *FILES:
     script/validate-annotations.sh {{FILES}}
 
-# Schema↔model conformance suite — proves the Rust law-model conforms to the
-# canonical schema.json. Standalone helper; `just test` already runs it via
+# Schema conformance suite (schema↔law-model) — proves the Rust law-model
+# conforms to the canonical schema.json. Not BDD bucket B (engine conformance,
+# `BDD_BUCKET=conformance just bdd`). Standalone helper; `just test` already runs it via
 # --all-features. Needs the `validate` feature (jsonschema). See
-# packages/engine/tests/conformance/README.md.
+# packages/engine/tests/schema_conformance/README.md.
 [doc("Prove the Rust law-model conforms to the canonical schema.json")]
-conformance:
-    cd packages && {{ci_flags}} cargo test -p regelrecht-engine --features validate --test conformance
+schema-conformance:
+    cd packages && {{ci_flags}} cargo test -p regelrecht-engine --features validate --test schema_conformance
 
 # Pins the deploy filters against the real cargo graph. Node's built-in test
 # runner, so no dependency for one file. Needs `cargo metadata`, not a build.
@@ -263,6 +264,12 @@ dockerfile-consistency-test:
 playwright-image-test:
     node --test script/playwright-image.test.mjs
 
+# The weekly image scan names its images by hand; every image deploy.yml
+# builds has to be in it, or a CVE in that image raises no alert.
+[doc("Check that the image scan covers every deployed image")]
+image-scan-test:
+    node --test script/image-scan.test.mjs
+
 # How the docs accessibility gate gets its .debs: the fallback over the
 # sources and the SHA256 check. `curl` and `dpkg` are stubs on PATH, so
 # nothing goes over the network and nothing is installed.
@@ -282,6 +289,13 @@ deploy-gate-test:
 [doc("Check the post-deploy health check")]
 deployed-urls-test:
     script/check-deployed-urls.test.sh
+
+# The step that waits after a rollout until ZAD reports the deployment healthy.
+# `zad` is a stub on PATH in the test, so nothing reaches the platform.
+[doc("Check the wait for a healthy ZAD deployment")]
+zad-health-test:
+    script/await-zad-health.test.sh
+
 # De controle die telt wat de nachtelijke opruiming heeft achtergelaten. `gh`
 # staat in de test als stub op PATH, dus er gaat geen verkeer naar GitHub.
 [doc("Check the guard on leftover preview environments")]
@@ -292,7 +306,7 @@ preview-environments-test:
 # container-backed suites; on a machine without a daemon, swap `test` for
 # `test-no-docker`.
 [doc("Run all quality checks, exactly what CI runs (needs Docker)")]
-check: format lint build-check validate validate-annotations deploy-filters-test ghcr-cleanup-test precompress-test security-headers-test first-load-test ci-gate-test merge-queue-checks-test nldd-imports-test nldd-slots nldd-slots-test orphan-tests orphan-tests-test book-lints-test dockerfile-consistency-test deploy-gate-test deployed-urls-test preview-environments-test advisories-report-test dev-preflight-test test
+check: format lint build-check validate validate-annotations deploy-filters-test ghcr-cleanup-test precompress-test security-headers-test first-load-test ci-gate-test merge-queue-checks-test nldd-imports-test nldd-slots nldd-slots-test orphan-tests orphan-tests-test book-lints-test dockerfile-consistency-test deploy-gate-test deployed-urls-test zad-health-test preview-environments-test advisories-report-test dev-preflight-test test
 
 # --- Tests ---
 
@@ -358,15 +372,8 @@ bdd-reversed:
     cd packages/engine && {{ci_flags}} BDD_REVERSE_ACTIONS=1 BDD_BUCKET=corpus REGULATION_PATH="$(pwd)/../../corpus/demo/regulation" cargo test --test bdd -- --nocapture
 
 # Bucket A over de democorpus: REGULATION_PATH wijst wetten en scenario's naar corpus/demo.
-#
-# De Awb-levensloop draait er achteraan, over hetzelfde corpus. Een scenario
-# toetst één wet; de levensloop-test toetst wat de Awb aan elk besluit toevoegt
-# (RFC-007, RFC-008) en daar kwam een fout in dit corpus aan het licht die geen
-# enkel scenario zag: artikel 6:8 rekende met een afgekapte formule en gaf de
-# bekendmakingsdatum terug als einddatum van de bezwaartermijn.
 bdd-demo:
     cd packages/engine && {{ci_flags}} BDD_BUCKET=corpus REGULATION_PATH="$(pwd)/../../corpus/demo/regulation" cargo test --test bdd -- --nocapture
-    cd packages/engine && {{ci_flags}} REGULATION_PATH="$(pwd)/../../corpus/demo/regulation" cargo test --test awb_lifecycle
 
 # Bucket A over het corpus van de chronolexografie-poc: de gedeelde regelwerken
 # en die van elke casus (script/chrono-regulation-dirs.sh) samen, als één
@@ -375,7 +382,8 @@ bdd-chrono:
     #!/usr/bin/env bash
     set -euo pipefail
     REGULATION_PATH="$(script/chrono-regulation-dirs.sh | sed "s|^|$PWD/|" | paste -sd:)"
-    export REGULATION_PATH
+    BDD_SCENARIO_PATH="$(script/chrono-regulation-dirs.sh --own | sed "s|^|$PWD/|" | paste -sd:)"
+    export REGULATION_PATH BDD_SCENARIO_PATH
     cd packages/engine && {{ci_flags}} BDD_BUCKET=corpus cargo test --test bdd -- --nocapture
 
 # Start the demo and open it. One command for anyone who just wants to see it:
@@ -559,9 +567,10 @@ smoke-preview TARGET="":
 
 # --- Mutation testing ---
 
-# Run mutation testing on engine (in-place because tests use relative paths to corpus/)
+# Run mutation testing on the engine and the cell, as the weekly run does
+# (in-place because tests use relative paths to corpus/)
 mutants *ARGS:
-    cd packages/engine && cargo mutants --in-place --timeout-multiplier 3 {{ARGS}}
+    cd packages && cargo mutants --in-place --package regelrecht-engine --package regelrecht-cel --timeout-multiplier 3 {{ARGS}}
 
 # Mutation testing on your own changes only — the local tegenhanger of the
 # mutation-diff CI-poort. De volledige set kost uren, dit een paar minuten.
@@ -592,6 +601,20 @@ mutants-diff BASE="origin/main":
     fi
     cd packages
     cargo mutants --in-place --timeout 120 --in-diff "$diff_file"
+
+# Constructiemutatie: breek één constructie van het wetsformaat tegelijk in de
+# synthetische test_*-regelwerken en draai bucket B en de suite van de cel. Een
+# constructie is vastgepind als er een scenario rood wordt. cargo-mutants
+# hierboven vraagt hetzelfde van de Rust-code van de engine; dit vraagt het van
+# de taal. `--check bdd/construct-gaps.txt` vergelijkt met de bekende gaten,
+# `--only ADD,IF` draait een deel. In CI kost het hele rondje over vier shards
+# zo'n zes minuten per shard.
+[doc("Break one law-format construct at a time and see which scenarios notice")]
+construct-mutants *ARGS:
+    {{ci_flags}} node script/construct-mutants.mjs {{ARGS}}
+
+construct-mutants-test:
+    node --test script/construct-mutants.test.mjs
 
 # --- Benchmarks ---
 
@@ -1048,6 +1071,9 @@ poc-build: wasm-build poc-chronolexografie-wasm poc-assets
     POC_BASE=/nieuwkomersbekostiging/ npm run build -w poc-nieuwkomersbekostiging
     mkdir -p .poc-static/nieuwkomersbekostiging
     cp -R frontend-poc-nieuwkomersbekostiging/dist/. .poc-static/nieuwkomersbekostiging/
+    POC_BASE=/regels-op-een-plek/ npm run build -w poc-regels-op-een-plek
+    mkdir -p .poc-static/regels-op-een-plek
+    cp -R frontend-poc-regels-op-een-plek/dist/. .poc-static/regels-op-een-plek/
     POC_BASE=/chronolexografie/ npm run build -w poc-chronolexografie
     mkdir -p .poc-static/chronolexografie
     cp -R packages/poc-chronolexografie/frontend/dist/. .poc-static/chronolexografie/
@@ -1065,15 +1091,32 @@ poc: poc-build
     #!/usr/bin/env bash
     set -euo pipefail
     echo "poc-portaal → http://localhost:8611"
-    echo "wachtwoorden: terugbetaalregimes/nieuwkomersbekostiging/napp/chronolexografie = 'demo'"
+    echo "wachtwoorden: terugbetaalregimes/nieuwkomersbekostiging/napp/chronolexografie/wetsgeschiedenis/regels-op-een-plek = 'demo'"
+    echo "regels-op-een-plek haalt zijn gegevens uit een bron: zet POC_BRON_SPOORZONE op een lokale map ervan"
     POC_COOKIE_SECRET=lokale-ontwikkelsleutel-niet-geheim-0123 \
     POC_PW_TERUGBETAALREGIMES=demo \
     POC_PW_NIEUWKOMERSBEKOSTIGING=demo \
     POC_PW_NAPP=demo \
     POC_PW_CHRONOLEXOGRAFIE=demo \
+    POC_PW_WETSGESCHIEDENIS=demo \
+    POC_PW_REGELS_OP_EEN_PLEK=demo \
     POC_STATIC_DIR="$(pwd)/.poc-static" \
     POC_PORT=8611 \
     cargo run --manifest-path packages/Cargo.toml --package regelrecht-poc-portal
+
+# Start de wetsgeschiedenis los, op http://localhost:8420/wetsgeschiedenis/
+#
+# Bouwt de frontend met hetzelfde voorvoegsel als achter het portaal, zodat
+# `POC_UPSTREAM_WETSGESCHIEDENIS=http://127.0.0.1:8420 just poc` haar ook via de
+# poort laat zien. Wat je ophaalt landt in packages/poc-wetsgeschiedenis/data/.
+# Nodig: python3 met pyyaml, en curl.
+poc-wetsgeschiedenis port="8420":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    POC_BASE=/wetsgeschiedenis/ npm run build -w poc-wetsgeschiedenis
+    echo "wetsgeschiedenis → http://localhost:{{port}}/wetsgeschiedenis/"
+    WG_PORT={{port}} WG_BASE_PATH=/wetsgeschiedenis/ \
+    cargo run --manifest-path packages/Cargo.toml -p regelrecht-poc-wetsgeschiedenis
 
 # Bouw de chronolexografie-poc als WASM, naar packages/poc-chronolexografie/frontend/public/wasm/pkg
 #

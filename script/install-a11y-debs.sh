@@ -53,7 +53,7 @@
 # sets none of them.
 set -euo pipefail
 
-# Made for: mcr.microsoft.com/playwright:v1.64.1-noble
+# Made for: mcr.microsoft.com/playwright:v1.65.1-noble
 
 DEBS="${A11Y_DEBS:-
 a505b9d491386167bd8e14e3383315a4a7d6539e4406745901ccf009a7988271  unzip_6.0-28ubuntu4.1_amd64.deb  main/u/unzip

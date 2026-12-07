@@ -6,7 +6,7 @@
 //! the cell runs its reductions in the service it gets for a decision,
 //! and nothing of that may reach the next step.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -46,14 +46,31 @@ pub struct Corpus {
     /// Where the cell directories are read from: the disk, or the bundle a
     /// browser holds.
     files: Arc<dyn Files>,
-    /// Per field of an application, the source the form prefills it from
-    /// (`<regelwerk>#<article>#<output>`): what the UI spec of the case's
-    /// source says ([`crate::ui_spec`]), or for a case of this crate its own
-    /// ([`eigen_ui_spec`]). Empty without one.
-    pub prefill: BTreeMap<String, String>,
-    /// The views the same UI spec puts beside each decision of the case's
-    /// cell ([`crate::ui_spec::Weergave`]). Empty without one.
-    pub weergaven: Vec<crate::ui_spec::Weergave>,
+    /// The service on [`Corpus::versies`] once built ([`Corpus::service`]).
+    service: Arc<ServiceCache>,
+    /// What the UI spec of the case's source says ([`crate::ui_spec`]), or
+    /// for a case of this crate its own ([`eigen_ui_spec`]): how the form of
+    /// the application fills and shows each field, and the views beside each
+    /// decision of the case's cell. Empty without one.
+    pub ui_spec: crate::ui_spec::UiSpec,
+    /// What the templates of the case's source say, with the house style of
+    /// its authority ([`crate::berichten`]): which message to the citizen
+    /// follows from which record. Empty without them.
+    pub berichten: crate::berichten::Berichtenspec,
+}
+
+/// The service of a corpus once built ([`Corpus::service`]).
+#[derive(Default)]
+struct ServiceCache(std::sync::OnceLock<LawExecutionService>);
+
+impl std::fmt::Debug for ServiceCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.get().is_some() {
+            "ServiceCache(built)"
+        } else {
+            "ServiceCache(empty)"
+        })
+    }
 }
 
 /// The cell of the case and the other cells of its sphere (RFC-048). It
@@ -82,6 +99,16 @@ impl Cellen {
                     .any(|cell| cell.answers().contains_key(&b.answer))
             })
             .collect()
+    }
+
+    /// The day of the latest record in any cell of the case; none while
+    /// every chronicle is empty.
+    pub fn laatste_dag(&self) -> Option<NaiveDate> {
+        std::iter::once(&self.eigen)
+            .chain(&self.andere)
+            .flat_map(|c| c.grams())
+            .map(|g| g.recorded_on)
+            .max()
     }
 
     /// The case's cell to record in, and the others to ask.
@@ -213,6 +240,7 @@ impl Corpus {
         let cells: Vec<&Cell> = std::iter::once(&cell).chain(&andere).collect();
         let regelwerken = &regelwerken.voor(&casus)?;
         let afleiding = afleiden(regelwerken, &casus, &cells)?;
+        casus.voorbeeld.klopt(&casus.id, &afleiding)?;
         let mut versies = Vec::new();
         let mut geschreven = BTreeMap::new();
         let mut gelezen = Vec::new();
@@ -236,8 +264,9 @@ impl Corpus {
             cell_dir,
             andere_dirs,
             files,
-            prefill: BTreeMap::new(),
-            weergaven: Vec::new(),
+            service: Arc::default(),
+            ui_spec: crate::ui_spec::UiSpec::default(),
+            berichten: crate::berichten::Berichtenspec::default(),
         })
     }
 
@@ -247,7 +276,7 @@ impl Corpus {
     }
 
     /// Every case in `casus_dir` on the corpus at `roots`, all in `files`,
-    /// each with the prefill and the views of its own UI spec ([`eigen_ui_spec`]).
+    /// each with its own UI spec ([`eigen_ui_spec`]).
     pub fn alle_in(
         files: Arc<dyn Files>,
         roots: &[PathBuf],
@@ -259,8 +288,7 @@ impl Corpus {
             .map(|c| {
                 let spec = eigen_ui_spec(&*files, casus_dir, &c.id)?;
                 let mut corpus = Self::load(Arc::clone(&files), roots, &regelwerken, c)?;
-                corpus.prefill = spec.prefill;
-                corpus.weergaven = spec.weergaven;
+                corpus.ui_spec = spec;
                 Ok(corpus)
             })
             .collect()
@@ -282,7 +310,7 @@ impl Corpus {
         for (a, dir) in self.casus.andere_cellen.iter().zip(&self.andere_dirs) {
             let cel = self.begonnen(&a.cel, dir, a.begin.as_ref())?;
             for gram in cel.grams() {
-                afleveren(&service, &mut eigen, gram)?;
+                ontvangen(service, &mut eigen, gram)?;
             }
             andere.push(cel);
         }
@@ -351,7 +379,7 @@ impl Corpus {
                 None => None,
             };
             let gram = cell.record_executogram_referring(
-                &service,
+                service,
                 &e.feit,
                 &e.velden,
                 refers_to.map(String::as_str),
@@ -417,13 +445,37 @@ impl Corpus {
             .chain(self.casus.andere_cellen.iter().map(|a| a.cel.as_str()))
     }
 
-    /// A service with every regelwerk the cell runs.
-    pub fn service(&self) -> Result<LawExecutionService> {
+    /// A service with every regelwerk the cell runs, built on first use and
+    /// kept: building it parses every version, and a decision asks for it
+    /// many times. The versions never change after the corpus is read, so a
+    /// clone of the corpus shares it.
+    ///
+    /// # Errors
+    ///
+    /// When a version does not load into the engine; nothing is kept then,
+    /// so the next call tries again.
+    pub fn service(&self) -> Result<&LawExecutionService> {
+        if let Some(service) = self.service.0.get() {
+            return Ok(service);
+        }
         let mut service = LawExecutionService::new();
         for yaml in &self.versies {
             service.load_law(yaml)?;
         }
-        Ok(service)
+        // Two threads may build it at once; the first one kept counts.
+        Ok(self.service.0.get_or_init(|| service))
+    }
+
+    /// What the chronicle `grams` of a cell of the case says about the
+    /// process ([`crate::stand::stand`]), on the service of this corpus and
+    /// with its submissions.
+    ///
+    /// # Errors
+    ///
+    /// When the service does not build, or a record names no article in its
+    /// basis.
+    pub fn stand(&self, grams: &[Gram]) -> Result<crate::stand::Stand> {
+        crate::stand::stand(self.service()?, &self.afleiding.indieningen, grams)
     }
 
     /// The law and article whose decision the application asks for.
@@ -469,6 +521,8 @@ impl Corpus {
             "cel_naam": c.cel_naam,
             "speeldatum": c.speeldatum,
             "uitkomst": c.uitkomst,
+            "oordelen": c.oordelen,
+            "dag_van_indienen": c.dag_van_indienen,
             "voorbeeld": c.voorbeeld,
             "begin": c.begin,
             "andere_cellen": c.andere_cellen,
@@ -650,7 +704,7 @@ fn eigen_velden(service: &LawExecutionService, gram: &Gram) -> Vec<String> {
 /// refers to ([`voor_beslissen`]).
 pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
     let service = corpus.service()?;
-    let beantwoord = cell.gebonden(&service, on);
+    let beantwoord = cell.gebonden(service, on);
     let moment = |s: &shape::Shape| {
         s.moment
             .as_ref()
@@ -660,23 +714,36 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
     let mut besluiten = Map::new();
     for i in &corpus.afleiding.indieningen {
         let (law, article) = basis(&i.artikel)?;
-        let vorm = shape::derive(&service, law, article, on)?;
+        let vorm = shape::derive(service, law, article, on)?;
         let mut indiening = json!({
             "soort": vorm.kind,
             "basis": vorm.basis(),
             "velden": in_te_vullen(&vorm),
             "moment": moment(&vorm),
+            "termijn": termijnveld(&vorm),
             "besluit": i.besluit,
             "cel": i.cel,
+            "uitleg": uitleg(service, &i.artikel, on),
         });
-        // The application of the case: who the applicant can log in as
-        // ([`inloggen`]), and the fields the UI spec prefills, each with its
-        // source ([`voorinvullen`]).
+        // Every submission: the fields the system fills ([`door_het_systeem`])
+        // and those the form does not show, as far as its form asks them; a
+        // case may have more than one kind of application, such as one for a
+        // duplicate beside the case's own. The case's own application also:
+        // who the applicant can log in as ([`inloggen`]) and the fields the UI
+        // spec prefills, each with its source ([`voorinvullen`]).
+        let spec = &corpus.ui_spec;
+        let inlogveld = corpus.casus.inloggen.as_ref().map(|i| i.veld.as_str());
+        indiening["systeem"] = door_het_systeem(spec, &vorm, inlogveld, on);
+        indiening["verborgen"] = json!(
+            spec.verborgen
+                .iter()
+                .filter(|veld| vraagt(&vorm, veld))
+                .collect::<Vec<_>>()
+        );
         if i.artikel == corpus.casus.artikel {
-            indiening["inloggen"] = inloggen(corpus, cell, &service, &vorm, on)?;
+            indiening["inloggen"] = inloggen(corpus, cell, service, &vorm, on)?;
             indiening["prefill"] = json!(
-                corpus
-                    .prefill
+                spec.prefill
                     .iter()
                     .filter(|(veld, _)| vraagt(&vorm, veld))
                     .collect::<BTreeMap<_, _>>()
@@ -686,7 +753,7 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         if !besluiten.contains_key(&i.besluit) {
             let vorm = besluit_vorm(
                 corpus,
-                &service,
+                service,
                 cell,
                 &beantwoord,
                 &i.besluit,
@@ -700,7 +767,7 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
     for a in &corpus.afleiding.ambtshalve {
         let vorm = besluit_vorm(
             corpus,
-            &service,
+            service,
             cell,
             &beantwoord,
             &a.artikel,
@@ -713,13 +780,92 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
     Ok(json!({
         "indieningen": indieningen,
         "besluiten": besluiten,
-        "andere_cellen": handelingen(&service, corpus, cell, on)?,
-        "eigen": eigen_handelingen(&service, corpus, cell, on)?,
-        "per_besluit": weergaven(&service, corpus, on),
+        "andere_cellen": handelingen(service, corpus, cell, on)?,
+        "eigen": eigen_handelingen(service, corpus, cell, on)?,
+        "per_besluit": weergaven(service, corpus, on),
+        // Per field how a screen names it, where the UI spec says so
+        // (`label`, `help`): by field name, for every form alike.
+        "teksten": corpus.ui_spec.teksten,
+        // The order the UI spec names the fields in: a screen shows them so,
+        // and a field it does not name after them, in the order of the law.
+        "volgorde": corpus.ui_spec.volgorde,
+        "delen": corpus.ui_spec.delen,
+        "verplicht": corpus.ui_spec.verplicht,
+        // The field whose value names the applicant on a list, where the UI
+        // spec marks one (`display_name`).
+        "weergavenaam": corpus.ui_spec.weergavenaam,
+        // The opening sentence of the case's application form (`intro`).
+        "aanhef": corpus.ui_spec.aanhef,
+        // The confirmation a decision asks before it is recorded (`confirm`).
+        "bevestiging": corpus.ui_spec.bevestiging,
+        // Whether a decision is prepared and taken on one screen
+        // (`decision_flow: direct`).
+        "besluit_direct": corpus.ui_spec.besluit_direct,
+        // Per field the form shows only on a condition, that condition
+        // (`visible_when`).
+        "voorwaarden": corpus.ui_spec.voorwaarden,
+        // Per finding a decision asks only on a condition on the submission
+        // decided on, that condition (`ask_when`); the form of the decision
+        // that takes it holds its field (`op_voorwaarde`).
+        "vraag_als": corpus.ui_spec.vraag_als,
+        // The standard motivation of a decision per outcome (`motivation`).
+        "motivering": corpus.ui_spec.motivering,
+        // The outcome that holds the last day to decide on a submission
+        // (`deadline`).
+        "uiterste_datum": corpus.ui_spec.uiterste_datum,
+        // Whether the work queue offers a search field and filters
+        // (`queue_search`).
+        "werkvoorraad_zoeken": corpus.ui_spec.werkvoorraad_zoeken,
+        // Whether the chronicle offers a search field and filters
+        // (`chronicle_filter`).
+        "kroniek_filter": corpus.ui_spec.kroniek_filter,
+        // Whether employees keep notes beside a submission (`notes`).
+        "notities": corpus.ui_spec.notities,
+        // The list Te beslissen and the share it marks as in the sample
+        // (`decide_list`).
+        "beslislijst": corpus.ui_spec.beslislijst,
+        // Whether an employee enters an application received on paper, and
+        // the field that then says so (`paper_intake`).
+        "papieren_invoer": corpus.ui_spec.papieren_invoer,
+        // Per prefilled field whose prefill the applicant confirms with a
+        // checkbox, how (`confirm_prefill`).
+        "bevestig_voorinvulling": corpus.ui_spec.bevestig_voorinvulling,
+        // Per field a rule checks, the rule's output and the message per
+        // value of it (`check`), for a caller that computes it as the
+        // applicant types ([`controles`]).
+        "controles": corpus.ui_spec.controles,
+        // Whether an applicant has one application at a time, per which
+        // fields, and what the portal then says (`single_open`).
+        "een_lopend": corpus.ui_spec.een_lopend,
+        // Per form the text of the row that names what a record rests on
+        // (`record_ground`).
+        "grondslag": corpus.ui_spec.grondslag,
+        // Per field the shape its value has (`format`), such as `iban`.
+        "veldvorm": corpus.ui_spec.veldvorm,
+        // Whether the application form shows what is known above its
+        // questions (`known_first`), and per prefilled field the others the
+        // applicant changes together with it (`edit_with`).
+        "bekend_eerst": corpus.ui_spec.bekend_eerst,
+        "samen_aanpassen": corpus.ui_spec.samen_aanpassen,
+        // Which message to the citizen follows from which record, with the
+        // house style of the authority ([`crate::berichten`]).
+        "berichten": corpus.berichten,
+        // The tables a screen shows beside a submission, with their columns
+        // and where a row comes from ([`crate::ui_spec::Tabel`]).
+        "tabellen": corpus.ui_spec.tabellen,
+        // The tables among them that hold the executor's data (`edit`), by
+        // name: the panel Gegevens shows those, no screen of a submission.
+        "beheertabellen": corpus.ui_spec.gegevensbeheer.iter().map(|b| &b.tabel).collect::<Vec<_>>(),
+        // Every element of the UI spec, its layers merged: who sees it, its
+        // fields and its parts ([`crate::ui_spec::Overzicht`]).
+        "elementen": corpus.ui_spec.elementen,
+        // Per regelwerk where a screen links an article of it, and on which
+        // surfaces (`law_links`, [`crate::ui_spec::Wetlink`]).
+        "wetlinks": corpus.ui_spec.wetlinks,
         "eigen_velden": std::iter::once(&cell.eigen)
             .chain(&cell.andere)
             .flat_map(|c| c.grams())
-            .map(|g| (g.id.clone(), json!(eigen_velden(&service, g))))
+            .map(|g| (g.id.clone(), json!(eigen_velden(service, g))))
             .collect::<Map<String, Value>>(),
     }))
 }
@@ -732,6 +878,7 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
 /// is no error that stops the page: the answer or field carries it as `fout`.
 fn weergaven(service: &LawExecutionService, corpus: &Corpus, on: NaiveDate) -> Vec<Value> {
     corpus
+        .ui_spec
         .weergaven
         .iter()
         .map(|w| {
@@ -839,6 +986,163 @@ fn gevraagd_veld(
     }
 }
 
+/// The findings a decision of `shape` may take of `wie` besides those its
+/// form asks: every open term judged per case that nothing fills and `wie`
+/// answers, on an article the decision reaches. Those are the deciding
+/// article, the hooks that fire at its stages, each article one of them
+/// reads an output of (`source.regulation`, in its own regelwerk without
+/// one), and each article that fills a term of one of them (`implements`),
+/// and so on. Each term once, by its name: a finding goes to every article
+/// that leaves a term of that name to the authority. Whether a case reaches
+/// a term only an execution says.
+fn bereikbare_oordelen(
+    service: &LawExecutionService,
+    shape: &decision::DecisionShape,
+    wie: &Authority,
+    on: NaiveDate,
+) -> Result<Vec<regelrecht_engine::DecisionTerm>> {
+    let resolver = service.resolver();
+    let dag = on.to_string();
+    let mut todo: Vec<(String, String)> = shape
+        .stages
+        .iter()
+        .flat_map(|stage| &stage.articles)
+        .map(|a| (a.law_id.clone(), a.article_number.clone()))
+        .collect();
+    todo.push((shape.law_id.clone(), shape.article.clone()));
+    let mut gezien: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut uit: Vec<regelrecht_engine::DecisionTerm> = Vec::new();
+    while let Some((law_id, article)) = todo.pop() {
+        if !gezien.insert((law_id.clone(), article.clone())) {
+            continue;
+        }
+        let Some(artikel) = resolver
+            .get_law_for_date(&law_id, Some(on))
+            .and_then(|law| law.find_article_by_number(&article))
+        else {
+            continue;
+        };
+        for source in artikel
+            .get_inputs()
+            .iter()
+            .filter_map(|i| i.source.as_ref())
+        {
+            let Some(output) = &source.output else {
+                continue;
+            };
+            let van = source.regulation.as_deref().unwrap_or(&law_id);
+            if let Some(a) = resolver.get_article_by_output(van, output, Some(on)) {
+                todo.push((van.to_string(), a.number.clone()));
+            }
+        }
+        for t in service.decision_terms(&law_id, &article, &dag, &Default::default())? {
+            if t.law_id != law_id || t.article != article {
+                todo.push((t.law_id, t.article));
+                continue;
+            }
+            // The articles that fill the term, also one with no open term of
+            // its own: it may read an article that has one.
+            for (wet, nummer) in t.filled_by.iter().filter_map(|f| f.split_once('#')) {
+                todo.push((wet.to_string(), nummer.to_string()));
+            }
+            if t.is_finding(wie) && !uit.iter().any(|u| u.id == t.id) {
+                uit.push(t);
+            }
+        }
+    }
+    Ok(uit)
+}
+
+/// The findings the UI spec has the form of the decision `shape` ask on a
+/// condition on the submission (`ask_when`, [`crate::ui_spec::UiSpec::vraag_als`]),
+/// each with that condition: those the decision may take of `wie`
+/// ([`bereikbare_oordelen`]), in the order of the UI spec's names. One the
+/// decision does not reach is not asked on its form.
+fn op_voorwaarde(
+    corpus: &Corpus,
+    service: &LawExecutionService,
+    shape: &decision::DecisionShape,
+    wie: &Authority,
+    on: NaiveDate,
+) -> Result<Vec<(regelrecht_engine::DecisionTerm, crate::ui_spec::Voorwaarde)>> {
+    let vraag_als = &corpus.ui_spec.vraag_als;
+    if vraag_als.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut bereikbaar = bereikbare_oordelen(service, shape, wie, on)?;
+    bereikbaar.retain(|t| vraag_als.contains_key(&t.id) && !shape.filled(&t.id));
+    Ok(bereikbaar
+        .into_iter()
+        .filter_map(|t| {
+            let als = vraag_als.get(&t.id)?.clone();
+            Some((t, als))
+        })
+        .collect())
+}
+
+/// The findings the UI spec asks on a condition (`ask_when`) that the law in
+/// force on `on` gives no ground for, each with why: a condition on a field
+/// that no submission the case's cell decides on holds, a finding that no
+/// decision on such a submission takes of that cell, or one the form of that
+/// decision asks already. Loading a source refuses the case on one
+/// ([`crate::bundel::uit_bron`]), since the screen would never ask it, or the
+/// cell would refuse the decision with it.
+///
+/// # Errors
+///
+/// When the corpus does not load, or a decision of the case does not derive.
+pub fn vragen_zonder_grond(corpus: &Corpus, cellen: &Cellen, on: NaiveDate) -> Result<Vec<String>> {
+    let vraag_als = &corpus.ui_spec.vraag_als;
+    if vraag_als.is_empty() {
+        return Ok(Vec::new());
+    }
+    let service = corpus.service()?;
+    let wie = cellen.eigen.authority();
+    // Per submission the case's own cell decides on: its fields, and the
+    // decision it asks for.
+    let mut eigen = Vec::new();
+    for i in &corpus.afleiding.indieningen {
+        if i.cel != cellen.eigen.recording_actor() {
+            continue;
+        }
+        let (law, article) = basis(&i.artikel)?;
+        let vorm = shape::derive(service, law, article, on)?;
+        let (law, article) = basis(&i.besluit)?;
+        let besluit = decision::derive(service, law, article, on)?;
+        let bereikbaar = bereikbare_oordelen(service, &besluit, wie, on)?;
+        eigen.push((vorm, besluit, bereikbaar));
+    }
+    let mut uit = Vec::new();
+    for (naam, als) in vraag_als {
+        let met_veld: Vec<_> = eigen
+            .iter()
+            .filter(|(vorm, _, _)| vraagt(vorm, &als.field))
+            .collect();
+        let fout = if met_veld.is_empty() {
+            format!(
+                "no submission {} decides on holds a field '{}'",
+                corpus.casus.cel, als.field
+            )
+        } else if met_veld
+            .iter()
+            .any(|(_, besluit, _)| eigen_oordelen(besluit, wie).any(|t| t.id == *naam))
+        {
+            "the form of the decision asks it already, as a finding of the deciding article".into()
+        } else if !met_veld.iter().any(|(_, besluit, bereikbaar)| {
+            bereikbaar.iter().any(|t| t.id == *naam) && !besluit.filled(naam)
+        }) {
+            format!(
+                "no decision on a submission with '{}' takes it as a finding of {}",
+                als.field, corpus.casus.cel
+            )
+        } else {
+            continue;
+        };
+        uit.push(format!("'{naam}' (`ask_when`): {fout}"));
+    }
+    Ok(uit)
+}
+
 /// The form of the decision under `artikel` that the cell `cel` takes, on a
 /// submission or `ex_officio`: what its authority finds, where each input
 /// comes from (`invoer`) and its outputs.
@@ -901,6 +1205,37 @@ fn besluit_vorm(
             }
         }
     }
+    // What the UI spec has the form ask on a condition on the submission
+    // (`ask_when`): a finding the decision takes that the form does not ask
+    // otherwise, such as a term with a default on an article the decision
+    // reads. Only of the case's own cell: the engine refuses a finding no
+    // article of the decision asks, and the form of another cell is asked
+    // every finding its decision may read already.
+    let op_voorwaarde: Vec<Value> = if cel == cell.eigen.recording_actor() {
+        op_voorwaarde(corpus, service, &besluit, wie, on)?
+            .into_iter()
+            .filter(|(t, _)| !bevindingen.iter().any(|v| v["naam"] == t.id))
+            .map(|(t, als)| {
+                let mut v = veld(&decision::finding_field(&t));
+                v["als"] = json!(als);
+                v
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let systeem_van_bevindingen: Map<String, Value> = if cel == cell.eigen.recording_actor() {
+        let namen: Vec<String> = bevindingen
+            .iter()
+            .filter_map(|v| v["naam"].as_str().map(str::to_string))
+            .collect();
+        bevinding_door_het_systeem(&corpus.ui_spec, &namen, on)
+            .into_iter()
+            .map(|(naam, (soort, waarde))| (naam, json!({ "soort": soort, "waarde": waarde })))
+            .collect()
+    } else {
+        Map::new()
+    };
     let mut herkomst: Vec<Value> = besluit
         .inputs
         .iter()
@@ -911,6 +1246,7 @@ fn besluit_vorm(
                     Source::Application => "aanvraag",
                     Source::Supplied => "bestuursorgaan",
                     Source::Cell => "cel",
+                    Source::Stage => "fase",
                 },
             })
         })
@@ -937,9 +1273,55 @@ fn besluit_vorm(
         "cel": cel,
         "ambtshalve": ex_officio,
         "bevindingen": bevindingen,
+        // The findings the form asks only while a field of the submission
+        // holds a value (`als`: `field`, `equals`), each as a field of the
+        // form. The preview and the decision take them as any finding.
+        "op_voorwaarde": op_voorwaarde,
         "invoer": herkomst,
         "uitvoer": besluit.outputs,
+        "uitleg": uitleg(service, artikel, on),
+        // The findings the UI spec has the system fill, with the kind of
+        // fill and the value it would record on `on`: the form does not ask
+        // them ([`besluit_systeemvelden`]).
+        "systeem": systeem_van_bevindingen,
+        // The findings the UI spec hides: filled by the system, or left
+        // empty, and not shown to the decider.
+        "verborgen": bevindingen
+            .iter()
+            .filter_map(|v| v["naam"].as_str())
+            .filter(|n| corpus.ui_spec.verborgen.contains(*n))
+            .collect::<Vec<_>>(),
     }))
+}
+
+/// Per output of the article `artikel` (`<regelwerk>#<article>`) in force on
+/// `on`, what the law says of it: its description (`beschrijving`), what a
+/// letter says of an outcome in its grounds (Awb 3:46), and its type and
+/// unit, so a letter writes an amount in eurocent as an amount. An article
+/// not in force gives nothing.
+fn uitleg(service: &LawExecutionService, artikel: &str, on: NaiveDate) -> Map<String, Value> {
+    bron_artikel(service, artikel, on)
+        .map(|art| {
+            art.get_outputs()
+                .iter()
+                .map(|o| {
+                    let beschrijving = o
+                        .description
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|d| !d.is_empty());
+                    (
+                        o.name.clone(),
+                        json!({
+                            "beschrijving": beschrijving,
+                            "type": o.output_type,
+                            "eenheid": o.type_spec.as_ref().and_then(|t| t.unit.as_deref()),
+                        }),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// What the poc reads from the UI spec a case of this crate keeps in its own
@@ -960,6 +1342,547 @@ fn eigen_ui_spec(files: &dyn Files, casus_dir: &Path, id: &str) -> Result<crate:
         |e: &dyn std::fmt::Display| Error::Setup(format!("case '{id}', {}: {e}", pad.display()));
     let tekst = files.read(&pad).map_err(|e| fout(&e))?;
     crate::ui_spec::lees(&tekst).map_err(|e| fout(&e))
+}
+
+/// Per field of the application `aanvraag` that the UI spec `spec` has the
+/// system fill ([`crate::ui_spec::Systeemvulling`]), what fills it on `on`:
+/// `{"bron": <source>}` for a source the cell computes as it prefills
+/// ([`voorinvullen`]), with `parameters` when the source takes what the
+/// system knows of the submission; `{"waarde": <value>}` for a value the
+/// system knows itself, such as the day it submits on or the article whose
+/// decision the application asks for (`requests`; `null` when the law names
+/// none); `{"soort": "inloggen"}` for the login, which fills the field with
+/// the claim of its name, and with `"inlog": <claim>` another claim. Each
+/// carries `soort`, the kind of fill, so a screen can say where the value
+/// comes from: `inloggen`, `waarde`, `datum`, `gevraagd_besluit`,
+/// `inlogmiddel` or `bron`. The means of login is known only to a system
+/// with a login of its own: here its `waarde` is `null`.
+/// The login field (`inlogveld`) is never among them: the login fills it,
+/// whatever the UI spec says ([`inloggen`]).
+fn door_het_systeem(
+    spec: &crate::ui_spec::UiSpec,
+    aanvraag: &shape::Shape,
+    inlogveld: Option<&str>,
+    on: NaiveDate,
+) -> Value {
+    use crate::ui_spec::{Indieningsgegeven, Systeemvulling};
+    let uit: Map<String, Value> = spec
+        .systeem
+        .iter()
+        .filter(|(veld, _)| vraagt(aanvraag, veld) && Some(veld.as_str()) != inlogveld)
+        .map(|(veld, vulling)| {
+            let hoe = match vulling {
+                Systeemvulling::Inloggen => json!({ "soort": "inloggen" }),
+                Systeemvulling::Inlogclaim(claim) => {
+                    json!({ "soort": "inloggen", "inlog": claim })
+                }
+                Systeemvulling::Bron { bron, parameters } if parameters.is_empty() => {
+                    json!({ "soort": "bron", "bron": bron })
+                }
+                Systeemvulling::Bron { bron, parameters } => json!({
+                    "soort": "bron",
+                    "bron": bron,
+                    "parameters": parameters
+                        .iter()
+                        .map(|(p, g)| (p.clone(), json!(g.naam())))
+                        .collect::<Map<String, Value>>(),
+                }),
+                Systeemvulling::Waarde(waarde) => json!({ "soort": "waarde", "waarde": waarde }),
+                Systeemvulling::Indiening(Indieningsgegeven::Datum) => {
+                    json!({ "soort": "datum", "waarde": on.to_string() })
+                }
+                Systeemvulling::Indiening(Indieningsgegeven::GevraagdBesluit) => {
+                    json!({ "soort": "gevraagd_besluit", "waarde": aanvraag.requests })
+                }
+                Systeemvulling::Indiening(Indieningsgegeven::Inlogmiddel) => {
+                    json!({ "soort": "inlogmiddel", "waarde": null })
+                }
+                Systeemvulling::Indiening(Indieningsgegeven::Verwezen) => {
+                    json!({ "soort": "verwezen", "waarde": null })
+                }
+            };
+            (veld.clone(), hoe)
+        })
+        .collect();
+    Value::Object(uit)
+}
+
+/// What a system with a login of its own knows of whoever submits an
+/// application, apart from what they fill in: the claims of the login, by
+/// name (the login field among them, under its own name), and the means
+/// they logged in with, such as `DigiD`.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct Indiener {
+    pub inlog: Map<String, Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inlogmiddel: Option<String>,
+}
+
+/// What the system fills in a submission under `artikel` (the case's own
+/// application, or another, such as one for a duplicate) on `on`, for the
+/// applicant `indiener`, as the UI spec says ([`crate::ui_spec::Systeemvulling`]):
+/// per field the UI spec has the system fill and the application asks, its
+/// value. A claim the login does not give leaves its field out. A source
+/// runs on what the application holds (`velden`), the values the system
+/// fills other than from a source, and what its `parameters` take of the
+/// submission; it gives its output, as a prefill does ([`voorinvullen`]),
+/// `null` when the source gives none. One source does not read another's
+/// outcome, so the order of the fields does not matter.
+///
+/// A field here is the system's: a caller that takes an application from
+/// someone refuses one that names such a field itself. `op` is the record
+/// the submission refers to, if any (`submission: referred_record`).
+///
+/// # Errors
+///
+/// Refused when `artikel` establishes no submission on `on`,
+/// or the cell refuses to run a source ([`Cell::consult`]): the application
+/// would be recorded without what the system was to fill.
+pub fn systeemvelden(
+    corpus: &Corpus,
+    cellen: &Cellen,
+    artikel: &str,
+    op: Option<&str>,
+    indiener: &Indiener,
+    velden: &Map<String, Value>,
+    on: NaiveDate,
+) -> Result<Map<String, Value>> {
+    systeemvelden_behalve(corpus, cellen, artikel, op, indiener, velden, &[], on)
+}
+
+/// [`systeemvelden`], but for the fields in `overgetypt`: those `velden` holds
+/// as someone gave them in the system's place, such as what an employee
+/// typed over from an application on paper (`typed` of `paper_intake`). The
+/// system fills none of them, and a source reads them as given. Which fields
+/// may be given so is the caller's to check.
+///
+/// # Errors
+///
+/// As [`systeemvelden`].
+#[allow(clippy::too_many_arguments)]
+pub fn systeemvelden_behalve(
+    corpus: &Corpus,
+    cellen: &Cellen,
+    artikel: &str,
+    op: Option<&str>,
+    indiener: &Indiener,
+    velden: &Map<String, Value>,
+    overgetypt: &[String],
+    on: NaiveDate,
+) -> Result<Map<String, Value>> {
+    use crate::ui_spec::{Indieningsgegeven, Systeemvulling};
+    let service = corpus.service()?;
+    let (law, article) = basis(artikel)?;
+    let aanvraag = shape::derive(service, law, article, on)?;
+    let gegeven = |g: Indieningsgegeven| match g {
+        Indieningsgegeven::Datum => json!(on.to_string()),
+        Indieningsgegeven::GevraagdBesluit => json!(aanvraag.requests),
+        Indieningsgegeven::Inlogmiddel => json!(indiener.inlogmiddel),
+        Indieningsgegeven::Verwezen => json!(op),
+    };
+    let gevuld: Vec<(&String, &Systeemvulling)> = corpus
+        .ui_spec
+        .systeem
+        .iter()
+        .filter(|(veld, _)| vraagt(&aanvraag, veld) && !overgetypt.contains(veld))
+        .collect();
+    let mut uit = Map::new();
+    for (veld, vulling) in &gevuld {
+        let waarde = match vulling {
+            Systeemvulling::Inloggen => indiener.inlog.get(veld.as_str()).cloned(),
+            Systeemvulling::Inlogclaim(claim) => indiener.inlog.get(claim).cloned(),
+            Systeemvulling::Waarde(waarde) => Some(waarde.clone()),
+            Systeemvulling::Indiening(g) => Some(gegeven(*g)),
+            Systeemvulling::Bron { .. } => continue,
+        };
+        if let Some(waarde) = waarde {
+            uit.insert((*veld).clone(), waarde);
+        }
+    }
+    // A source reads the application as the system fills it, the outcomes
+    // of the other sources included: a source that needs the outcome of
+    // another, such as an amount over a designation the system filled from
+    // a register, runs once that one has run. Each round runs the sources
+    // that can run; a round in which none can leaves the first one's reason.
+    // A field the applicant leaves empty and the law lets be absent reaches
+    // the sources as `null`, as the cell records it ([`met_lege_velden`]).
+    // The login field is in `uit` by now when the login filled it, and the
+    // other system fields go over the empty ones.
+    let sfeer = cellen.sfeer();
+    let mut basis = met_lege_velden(service, artikel, None, velden, on)?;
+    basis.extend(uit.clone());
+    let mut open: Vec<_> = gevuld
+        .iter()
+        .filter_map(|(veld, vulling)| match vulling {
+            Systeemvulling::Bron { bron, parameters } => Some((*veld, bron, parameters)),
+            _ => None,
+        })
+        .collect();
+    while !open.is_empty() {
+        let mut nog = Vec::new();
+        let mut eerste_fout = None;
+        for (veld, bron, parameters) in open.iter().copied() {
+            let mut invoer = basis.clone();
+            for (parameter, g) in parameters {
+                invoer.insert(parameter.clone(), gegeven(*g));
+            }
+            match cellen.eigen.consult(service, &sfeer, bron, &invoer, on) {
+                Ok(result) => {
+                    let gevonden = uit_bron(&result, bron)?;
+                    // A source that cannot say on this submission, such as
+                    // one that reads a field another kind of submission
+                    // lacks, leaves the field empty, as a prefill does: an
+                    // unknown value is no value to record.
+                    let waarde = match &gevonden["waarde"] {
+                        Value::Object(o) if o.contains_key("__unknown") => Value::Null,
+                        w => w.clone(),
+                    };
+                    uit.insert(veld.clone(), waarde.clone());
+                    basis.insert(veld.clone(), waarde);
+                }
+                Err(e) => {
+                    eerste_fout.get_or_insert_with(|| {
+                        Error::Refused(format!("the system cannot fill '{veld}' from {bron}: {e}"))
+                    });
+                    nog.push((veld, bron, parameters));
+                }
+            }
+        }
+        if nog.len() == open.len() {
+            return Err(eerste_fout.unwrap_or_else(|| {
+                Error::Refused("the system cannot fill the application".into())
+            }));
+        }
+        open = nog;
+    }
+    Ok(uit)
+}
+
+/// What each check of the UI spec gives on the submission under `artikel`
+/// as the form holds it now (`check`, [`crate::ui_spec::Controle`]): per
+/// field the form asks that a rule checks, the output of that rule on
+/// `velden` (what the applicant filled and what the system fills), as a
+/// prefill computes it ([`voorinvullen`]). A field the form leaves empty and
+/// the law lets be absent reaches the rule as `null`. A rule that cannot say
+/// yet, such as one that reads a field still empty, gives `null`; one the
+/// cell refuses gives `null` with the reason (`fout`). Nothing is recorded,
+/// and nothing here stops a submission: a check only says something.
+///
+/// # Errors
+///
+/// Refused when `artikel` establishes no submission on `on`, or the corpus
+/// does not load or a value the rule gave cannot be stored.
+pub fn controles(
+    corpus: &Corpus,
+    cellen: &Cellen,
+    artikel: &str,
+    velden: &Map<String, Value>,
+    on: NaiveDate,
+) -> Result<Map<String, Value>> {
+    let spec = &corpus.ui_spec;
+    if spec.controles.is_empty() {
+        return Ok(Map::new());
+    }
+    let service = corpus.service()?;
+    let (law, article) = basis(artikel)?;
+    let aanvraag = shape::derive(service, law, article, on)?;
+    let invoer = met_lege_velden(service, artikel, None, velden, on)?;
+    let sfeer = cellen.sfeer();
+    let mut uit = Map::new();
+    for (veld, c) in spec.controles.iter().filter(|(v, _)| vraagt(&aanvraag, v)) {
+        let gevonden = match cellen.eigen.consult(service, &sfeer, &c.from, &invoer, on) {
+            Ok(result) => {
+                let waarde = match uit_bron(&result, &c.from)?["waarde"].take() {
+                    Value::Object(o) if o.contains_key("__unknown") => Value::Null,
+                    w => w,
+                };
+                json!({ "bron": c.from, "waarde": waarde })
+            }
+            Err(e) => json!({ "bron": c.from, "waarde": null, "fout": e.to_string() }),
+        };
+        uit.insert(veld.clone(), gevonden);
+    }
+    Ok(uit)
+}
+
+/// What the UI spec of `corpus` asks that its law in force on the play date
+/// gives no ground for, by every check above and those of
+/// [`crate::aanvraagregels`]: a lookup the executor may not read, a table,
+/// check, condition, period or field form without its field. Empty when the
+/// UI spec holds up.
+///
+/// # Errors
+///
+/// When the corpus or the case's cell does not load.
+pub fn ui_spec_zonder_grond(corpus: &Corpus) -> Result<Vec<String>> {
+    let on = corpus.casus.speeldatum;
+    let mut uit = opzoekingen_zonder_veld(corpus, on)?;
+    uit.extend(tabellen_zonder_lijst(corpus, on)?);
+    uit.extend(controles_zonder_regel(corpus, on)?);
+    uit.extend(vragen_zonder_grond(corpus, &corpus.cell()?, on)?);
+    uit.extend(crate::aanvraagregels::perioden_zonder_veld(corpus, on)?);
+    uit.extend(crate::aanvraagregels::vormen_zonder_tekstveld(corpus, on)?);
+    Ok(uit)
+}
+
+/// The checks of the UI spec (`check`) whose rule the law in force on `on` does
+/// not hold, each with why: an article that is not there, or one without that
+/// output. Loading a source refuses the case on one
+/// ([`crate::bundel::uit_bron`]), since the form would never show its messages.
+///
+/// # Errors
+///
+/// When the corpus does not load.
+pub fn controles_zonder_regel(corpus: &Corpus, on: NaiveDate) -> Result<Vec<String>> {
+    let service = corpus.service()?;
+    Ok(corpus
+        .ui_spec
+        .controles
+        .iter()
+        .filter_map(|(veld, c)| {
+            let naam = c.from.rsplit('#').next().unwrap_or_default();
+            let fout = match bron_artikel(service, &c.from, on) {
+                Ok(art) if art.get_outputs().iter().any(|o| o.name == naam) => return None,
+                Ok(_) => format!("{} has no output '{naam}'", c.from),
+                Err(e) => e,
+            };
+            Some(format!("the check of '{veld}': {fout}"))
+        })
+        .collect())
+}
+
+/// The tables of the UI spec that make a row per item of a list (`each`,
+/// [`crate::ui_spec::Tabel::elk`]) on a field that is no list of their fact in
+/// the law in force on `on`, each with why: a fact its article does not
+/// require, a field the fact does not hold, or one that is no list. Loading a
+/// source refuses the case on one ([`crate::bundel::uit_bron`]), since the
+/// table would show no item.
+///
+/// # Errors
+///
+/// When the corpus does not load.
+pub fn tabellen_zonder_lijst(corpus: &Corpus, on: NaiveDate) -> Result<Vec<String>> {
+    let service = corpus.service()?;
+    Ok(corpus
+        .ui_spec
+        .tabellen
+        .iter()
+        .filter_map(|t| {
+            let (elk, feit) = (t.elk.as_deref()?, t.feit.as_deref()?);
+            let naam = feit.rsplit('#').next().unwrap_or_default();
+            let fout = match bron_artikel(service, feit, on) {
+                Err(e) => e,
+                Ok(art) => match art.required_fact(naam) {
+                    None => format!("{feit} is no fact its article requires"),
+                    Some(r) if !r.parameters.iter().flatten().any(|p| p == elk) => {
+                        format!("{feit} holds no field '{elk}'")
+                    }
+                    Some(_) => match art.get_parameters().iter().find(|p| p.name == elk) {
+                        Some(p) if p.param_type == ParameterType::Array => return None,
+                        _ => format!("'{elk}' of {feit} is no list"),
+                    },
+                },
+            };
+            Some(format!("the table '{}' (`each: {elk}`): {fout}", t.naam))
+        })
+        .collect())
+}
+
+/// The lookups of the UI spec (`lookup` on a column of a table, `derived` under
+/// `edit`; [`crate::ui_spec::TableLookup`]) that can find nothing in the law in
+/// force on `on`, or that the executor has no ground to read, each with why: a
+/// fact no article requires, a fact the executor does not decide under the
+/// article that requires it (whoever has a ground to need data has a right to
+/// it, and a lookup reads every cell's chronicle), an `each` that is no list of
+/// it, a field of `match` or a `value` that is no field of the fact (nor, with
+/// `each`, a column of its list), or a field of `match` the row does not hold.
+/// Loading a source refuses the case on one ([`crate::bundel::uit_bron`]),
+/// since the column would stay empty and a derived field would refuse every
+/// row.
+///
+/// A list that declares no columns is not checked on the keys of its items,
+/// and neither is a row of a fact no article requires.
+///
+/// # Errors
+///
+/// When the corpus does not load.
+pub fn opzoekingen_zonder_veld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<String>> {
+    use crate::ui_spec::TableLookup;
+    use std::collections::BTreeSet;
+
+    let service = corpus.service()?;
+    let cellen = corpus.cell()?;
+    let uitvoerder = cellen.eigen.authority();
+    let velden = |feit: &str| shape::fact_fields(service, feit, on, None);
+    // The names of the fields of a fact, and of the columns of its list
+    // `elk`; no columns when the list declares none.
+    let namen = |velden: &[shape::Field], elk: Option<&str>| {
+        let eigen: BTreeSet<String> = velden.iter().map(|f| f.name.clone()).collect();
+        let lijst = elk.map(|elk| {
+            velden
+                .iter()
+                .find(|f| f.name == elk && f.type_ == ParameterType::Array)
+                .map(|f| {
+                    f.columns
+                        .as_ref()
+                        .map(|k| k.iter().map(|k| k.name.clone()).collect::<BTreeSet<_>>())
+                })
+        });
+        (eigen, lijst)
+    };
+    let fout = |lookup: &TableLookup, rij: Option<&BTreeSet<String>>| -> Option<String> {
+        let feit = &lookup.fact;
+        let (eigen, lijst) = match velden(feit) {
+            Ok(v) => namen(&v, lookup.each.as_deref()),
+            Err(e) => return Some(e.to_string()),
+        };
+        match shape::required_by_article_of(service, feit, on, uitvoerder) {
+            Ok(true) => {}
+            Ok(false) => {
+                return Some(format!(
+                    "{feit} is required by an article the executor does not decide under, \
+                     so it has no ground to read it"
+                ));
+            }
+            Err(e) => return Some(e.to_string()),
+        }
+        // `None`: no `each`; `Some(None)`: a list that declares no columns.
+        let kolommen = match lijst {
+            None => None,
+            Some(None) => {
+                let each = lookup.each.as_deref().unwrap_or_default();
+                return Some(format!("'{each}' (`each`) is no list of {feit}"));
+            }
+            Some(Some(kolommen)) => Some(kolommen),
+        };
+        let onbekend = |veld: &String| match &kolommen {
+            _ if eigen.contains(veld) => false,
+            None => true,
+            Some(None) => false,
+            Some(Some(k)) => !k.contains(veld),
+        };
+        if let Some(veld) = lookup.on.keys().find(|k| onbekend(k)) {
+            return Some(format!("'{veld}' (`match`) is no field of {feit}"));
+        }
+        if onbekend(&lookup.value) {
+            return Some(format!(
+                "'{}' (`value`) is no field of {feit}",
+                lookup.value
+            ));
+        }
+        let rij = rij?;
+        lookup
+            .on
+            .values()
+            .find(|v| !rij.contains(*v))
+            .map(|v| format!("the row holds no field '{v}' (`match`)"))
+    };
+    let mut fouten = Vec::new();
+    for t in &corpus.ui_spec.tabellen {
+        let Some(feit) = t.feit.as_deref() else {
+            continue;
+        };
+        if !t
+            .kolommen
+            .iter()
+            .any(|k| k.lookup.is_some() || k.link.to().is_some())
+        {
+            continue;
+        }
+        // What a row holds: the fields of its fact, and with `each` the
+        // columns of an item; unknown when the law does not say.
+        let rij = velden(feit).ok().and_then(|v| {
+            let (mut eigen, lijst) = namen(&v, t.elk.as_deref());
+            match lijst {
+                None => Some(eigen),
+                Some(Some(Some(kolommen))) => {
+                    eigen.extend(kolommen);
+                    Some(eigen)
+                }
+                Some(_) => None,
+            }
+        });
+        for k in &t.kolommen {
+            // A column that links to a field of the row (`link.url`): that
+            // field, and the one that says what it leads to, are fields of
+            // the row.
+            if let (Some(to), Some(rij)) = (k.link.to(), rij.as_ref()) {
+                let velden = [("url", Some(&to.url)), ("title", to.title.as_ref())];
+                for (sleutel, veld) in velden {
+                    if let Some(veld) = veld.filter(|v| !rij.contains(*v)) {
+                        fouten.push(format!(
+                            "the column '{}' of the table '{}' (`link.{sleutel}`): the row \
+                             holds no field '{veld}'",
+                            k.name, t.naam
+                        ));
+                    }
+                }
+            }
+            if let Some(waarom) = k.lookup.as_ref().and_then(|l| fout(l, rij.as_ref())) {
+                fouten.push(format!(
+                    "the column '{}' of the table '{}' (`lookup`): {waarom}",
+                    k.name, t.naam
+                ));
+            }
+        }
+    }
+    for b in &corpus.ui_spec.gegevensbeheer {
+        let rij = velden(&b.feit).ok().map(|v| namen(&v, None).0);
+        for (veld, lookup) in &b.afgeleid {
+            if let Some(waarom) = fout(lookup, rij.as_ref()) {
+                fouten.push(format!(
+                    "the derived field '{veld}' of '{}' (`derived`): {waarom}",
+                    b.tabel
+                ));
+            }
+        }
+    }
+    Ok(fouten)
+}
+
+/// The field of the submission `vorm` that holds the last day to make it
+/// in time: the date the article that names its moment declares beside it,
+/// as Awb 6:9 names the receipt of an objection and reads it against the end
+/// of the period. A submission against a decision takes that field from the
+/// decision, so a screen reads the deadline of a decision from it. `None`
+/// when the law names no moment, or not exactly one such date.
+pub(crate) fn termijnveld(vorm: &shape::Shape) -> Option<&str> {
+    let moment = vorm.moment.as_ref()?;
+    let mut velden = vorm.fields.iter().filter(|f| {
+        f.type_ == ParameterType::Date
+            && f.declared_by.contains(&moment.declared_by)
+            && Some(&f.name) != moment.parameter.as_ref()
+    });
+    match (velden.next(), velden.next()) {
+        (Some(veld), None) => Some(veld.name.as_str()),
+        _ => None,
+    }
+}
+
+/// Per submission of the case on `on`, by its article, the field that holds
+/// the last day to make it in time ([`termijnveld`]), for those whose law
+/// names one. A decision gives that field as an output, so it says until
+/// when a submission against it can be made. An article not in force on
+/// `on` names none.
+///
+/// # Errors
+///
+/// When the corpus does not load.
+pub fn termijnvelden(corpus: &Corpus, on: NaiveDate) -> Result<BTreeMap<String, String>> {
+    let service = corpus.service()?;
+    let mut velden = BTreeMap::new();
+    for i in &corpus.afleiding.indieningen {
+        let Ok((law, article)) = basis(&i.artikel) else {
+            continue;
+        };
+        let Ok(vorm) = shape::derive(service, law, article, on) else {
+            continue;
+        };
+        if let Some(veld) = termijnveld(&vorm) {
+            velden.insert(i.artikel.clone(), veld.to_string());
+        }
+    }
+    Ok(velden)
 }
 
 /// Whether the application form of `aanvraag` asks the field `naam`: a
@@ -1174,7 +2097,7 @@ fn handelingen(
         uit.push(json!({
             "cel": cell.recording_actor(),
             "cel_naam": andere.cel_naam,
-            "handelingen": met_velden(service, feiten, on)?,
+            "handelingen": met_velden(service, &corpus.ui_spec, feiten, on)?,
         }));
     }
     Ok(uit)
@@ -1214,7 +2137,7 @@ fn eigen_handelingen(
     Ok(json!({
         "cel": eigen.recording_actor(),
         "cel_naam": corpus.casus.cel_naam,
-        "handelingen": met_velden(service, feiten, on)?,
+        "handelingen": met_velden(service, &corpus.ui_spec, feiten, on)?,
     }))
 }
 
@@ -1287,6 +2210,12 @@ fn benoemde_feiten(
 /// Whether the cell of `authority` records `feit` as the receipt of another
 /// fact of the same article ([`shape::receipt_of`]), as the municipality
 /// records the advice the GGD sent it. Such a fact arrives on its own.
+///
+/// Of two facts that hold the same parameters, the one the article lists
+/// first is sent and the later one is its receipt: the GGD's advice before
+/// the municipality's receipt, the municipality's request before the GGD's.
+/// So the case's cell records by hand a fact it sends to another cell, such
+/// as a message it forwards to the court, and never the receipt of one.
 fn is_ontvangst(
     service: &LawExecutionService,
     feit: &str,
@@ -1304,15 +2233,15 @@ fn is_ontvangst(
     else {
         return Ok(false);
     };
+    let (_, naam) = shape::split_fact(feit)?;
     for ander in article
         .get_requires()
         .iter()
         .filter_map(|r| r.fact.as_deref())
+        .take_while(|f| *f != naam)
     {
         let ander = format!("{basis}#{ander}");
-        if ander != feit
-            && shape::receipt_of(service, &ander, on, authority)?.as_deref() == Some(feit)
-        {
+        if shape::receipt_of(service, &ander, on, authority)?.as_deref() == Some(feit) {
             return Ok(true);
         }
     }
@@ -1322,19 +2251,148 @@ fn is_ontvangst(
 /// Each fact of `feiten` with the fields the article that requires it lists.
 fn met_velden(
     service: &LawExecutionService,
+    spec: &crate::ui_spec::UiSpec,
     feiten: Vec<String>,
     on: NaiveDate,
 ) -> Result<Vec<Value>> {
     feiten
         .into_iter()
         .map(|feit| {
-            let velden: Vec<Value> = shape::fact_fields(service, &feit, on, None)?
-                .iter()
-                .map(veld)
+            let velden = shape::fact_fields(service, &feit, on, None)?;
+            let systeem: Map<String, Value> = feit_door_het_systeem(spec, &velden, on)
+                .into_iter()
+                .map(|(naam, (soort, waarde))| (naam, json!({ "soort": soort, "waarde": waarde })))
                 .collect();
-            Ok(json!({ "feit": feit, "velden": velden }))
+            let velden: Vec<Value> = velden.iter().map(veld).collect();
+            Ok(json!({ "feit": feit, "velden": velden, "systeem": systeem }))
         })
         .collect()
+}
+
+/// Per field of a fact among `velden` that the UI spec `spec` has the
+/// system fill with what the system knows itself, its kind and its value on
+/// `on`: a fixed value (`waarde`), or the day the fact is recorded
+/// (`datum`, from `submission: date`). A fact is recorded by an employee,
+/// not by a citizen who logs in, so a fill from the login, from a source or
+/// from what else the system knows of a submission fills nothing here: the
+/// field stays the employee's.
+fn feit_door_het_systeem(
+    spec: &crate::ui_spec::UiSpec,
+    velden: &[shape::Field],
+    on: NaiveDate,
+) -> BTreeMap<String, (&'static str, Value)> {
+    systeemvulling(spec, velden.iter().map(|f| f.name.as_str()), on)
+}
+
+/// Per name of `namen` that the UI spec has the system fill with a fixed
+/// value or the day of submission, how (`waarde`, `datum`) and with what.
+fn systeemvulling<'n>(
+    spec: &crate::ui_spec::UiSpec,
+    namen: impl Iterator<Item = &'n str>,
+    on: NaiveDate,
+) -> BTreeMap<String, (&'static str, Value)> {
+    use crate::ui_spec::{Indieningsgegeven, Systeemvulling};
+    namen
+        .filter_map(|naam| {
+            let gevuld = match spec.systeem.get(naam)? {
+                Systeemvulling::Waarde(waarde) => ("waarde", waarde.clone()),
+                Systeemvulling::Indiening(Indieningsgegeven::Datum) => {
+                    ("datum", json!(on.to_string()))
+                }
+                _ => return None,
+            };
+            Some((naam.to_string(), gevuld))
+        })
+        .collect()
+}
+
+/// The names of the findings the decision `besluit` asks of `wie` when the
+/// case's own cell takes it, as its form asks them ([`besluit_vorm`]): the
+/// findings of its own article, and every value the authority supplies that
+/// no policy fills.
+fn bevinding_namen(besluit: &decision::DecisionShape, wie: &Authority) -> Vec<String> {
+    eigen_oordelen(besluit, wie)
+        .map(|t| decision::finding_field(t).name)
+        .chain(
+            besluit
+                .inputs
+                .iter()
+                .filter(|i| {
+                    i.source == Source::Supplied
+                        && i.field.type_ != ParameterType::Decision
+                        && !besluit.filled(&i.field.name)
+                        && besluit.finding(&i.field.name, wie).is_none()
+                })
+                .map(|i| i.field.name.clone()),
+        )
+        .collect()
+}
+
+/// Per finding in `namen` that the UI spec has the system fill with what it
+/// knows itself, a value or the day (`fill: {by: system, value: ...}` or
+/// `submission: date`): the kind of fill and its value on `on`. A finding is
+/// a judgement of the authority, so the system fills only what does not
+/// depend on the case, such as the provision a decision is taken under or on
+/// whose behalf a mandated employee signs.
+fn bevinding_door_het_systeem(
+    spec: &crate::ui_spec::UiSpec,
+    namen: &[String],
+    on: NaiveDate,
+) -> BTreeMap<String, (&'static str, Value)> {
+    systeemvulling(spec, namen.iter().map(String::as_str), on)
+}
+
+/// What the system fills among the findings of the decision on the
+/// submission `op`, taken on `on` by the case's own cell, as the UI spec
+/// says ([`bevinding_door_het_systeem`]): per finding, its value. Nothing
+/// for a submission another cell decides on, such as an appeal: what the
+/// case's UI spec fills is the executor's. A caller that takes findings from
+/// an employee refuses one that names such a finding itself.
+///
+/// # Errors
+///
+/// When `op` is no submission of this case, or its decision cannot be
+/// derived on `on`.
+pub fn besluit_systeemvelden(
+    corpus: &Corpus,
+    cellen: &Cellen,
+    op: &str,
+    on: NaiveDate,
+) -> Result<Map<String, Value>> {
+    let cel = cellen.houder(op)?;
+    if cel != cellen.eigen.recording_actor() || corpus.ui_spec.systeem.is_empty() {
+        return Ok(Map::new());
+    }
+    let (law, article) = corpus.gevraagd(cellen, op)?;
+    let service = corpus.service()?;
+    let besluit = decision::derive(service, law, article, on)?;
+    let (beslisser, _) = cellen.voor(cel)?;
+    let namen = bevinding_namen(&besluit, beslisser.authority());
+    Ok(bevinding_door_het_systeem(&corpus.ui_spec, &namen, on)
+        .into_iter()
+        .map(|(naam, (_, waarde))| (naam, waarde))
+        .collect())
+}
+
+/// What the system fills in the fact `feit` recorded on `on`, as the UI
+/// spec of the case says ([`feit_door_het_systeem`]): per field, its value.
+/// A caller that takes a fact from someone refuses one that names such a
+/// field itself.
+///
+/// # Errors
+///
+/// When no article in force on `on` requires `feit`.
+pub fn feit_systeemvelden(
+    corpus: &Corpus,
+    feit: &str,
+    on: NaiveDate,
+) -> Result<Map<String, Value>> {
+    let service = corpus.service()?;
+    let velden = shape::fact_fields(service, feit, on, None)?;
+    Ok(feit_door_het_systeem(&corpus.ui_spec, &velden, on)
+        .into_iter()
+        .map(|(naam, (_, waarde))| (naam, waarde))
+        .collect())
 }
 
 /// The facts (`<regulation>#<article>#<fact>`) whose executograms a step or
@@ -1417,9 +2475,9 @@ pub fn vastleggen_verwijzend(
     let service = corpus.service()?;
     let eigen = cel == cellen.eigen.recording_actor();
     let aangeboden = if eigen {
-        vec![eigen_handelingen(&service, corpus, cellen, on)?]
+        vec![eigen_handelingen(service, corpus, cellen, on)?]
     } else {
-        handelingen(&service, corpus, cellen, on)?
+        handelingen(service, corpus, cellen, on)?
     };
     let mag = aangeboden.iter().any(|c| {
         c["cel"] == cel
@@ -1441,7 +2499,7 @@ pub fn vastleggen_verwijzend(
     // The fact and its receipt land together or not at all: the case's cell
     // can refuse the receipt after the other cell took the fact. Try it first.
     leg_vast(
-        &service,
+        service,
         &mut cellen.sandbox(),
         cel,
         feit,
@@ -1449,7 +2507,7 @@ pub fn vastleggen_verwijzend(
         refers_to,
         on,
     )?;
-    leg_vast(&service, cellen, cel, feit, velden, refers_to, on)
+    leg_vast(service, cellen, cel, feit, velden, refers_to, on)
 }
 
 /// The id of the record of `cel` that `naar` names: a record of its
@@ -1501,10 +2559,9 @@ fn verwezen(corpus: &Corpus, cellen: &Cellen, cel: &str, naar: &str) -> Result<S
         })
 }
 
-/// The cell `cel` records `feit`. What the fact of another cell sends the
-/// case's cell arrives ([`afleveren`]); the case's own cell sends itself
-/// nothing.
-fn leg_vast(
+/// The cell `cel` records `feit`, and what that fact sends another cell
+/// arrives there ([`afleveren`]).
+pub(crate) fn leg_vast(
     service: &LawExecutionService,
     cellen: &mut Cellen,
     cel: &str,
@@ -1513,35 +2570,102 @@ fn leg_vast(
     refers_to: Option<&str>,
     on: NaiveDate,
 ) -> Result<Gram> {
-    let eigen = cel == cellen.eigen.recording_actor();
     let (cell, _) = cellen.splits_voor(cel)?;
     let gram = cell.record_executogram_referring(service, feit, velden, refers_to, on)?;
-    if !eigen {
-        afleveren(service, &mut cellen.eigen, &gram)?;
-    }
+    afleveren(service, cellen, &gram)?;
     Ok(gram)
 }
 
-/// Deliver the executogram `gram` of another cell to the case's cell: where
-/// the article of its fact requires a receipt the case's cell establishes
-/// ([`shape::receipt_of`]), that cell records it in its own chronicle on the
-/// same day, with the same values, and reads it from there. So the advice of
-/// the GGD reaches the municipality without a step of its own. The receipt
-/// holds no link to `gram`: a chronicle only keeps `received` on the receipt
-/// of a copy of a decision (RFC-053), and an advice is none.
-fn afleveren(service: &LawExecutionService, eigen: &mut Cell, gram: &Gram) -> Result<()> {
+/// A cell of the case records the fact `feit` as its own system recorded it
+/// elsewhere, on the day `on` it was recorded there, or on the day of the
+/// latest record here when that is later, since a chronicle only grows
+/// forward in time ([`Cellen::laatste_dag`]): a server that runs the
+/// case for one cell takes over what the server of another cell sends it
+/// over a link, and what the fact sends a cell arrives as for any fact
+/// ([`afleveren`]). Unlike [`vastleggen`] this does not ask whether a form
+/// offers the cell the fact: the cell's own system decided that, and this
+/// chronicle follows it. The fact and its receipts land together or not at
+/// all.
+///
+/// # Errors
+///
+/// Refused when `cel` is no cell of the case, and whatever the cells refuse
+/// to record, such as a fact no article in force on `on` requires or a
+/// value of the wrong type.
+pub fn overnemen(
+    corpus: &Corpus,
+    cellen: &mut Cellen,
+    cel: &str,
+    feit: &str,
+    velden: &Map<String, Value>,
+    on: NaiveDate,
+) -> Result<Gram> {
+    let service = corpus.service()?;
+    let on = cellen.laatste_dag().map_or(on, |last| last.max(on));
+    leg_vast(service, &mut cellen.sandbox(), cel, feit, velden, None, on)?;
+    leg_vast(service, cellen, cel, feit, velden, None, on)
+}
+
+/// The cells of the case, other than the one that recorded it, that record
+/// a receipt of the executogram `gram` ([`afleveren`]): where a server that
+/// does not hold those cells itself has to send it.
+///
+/// # Errors
+///
+/// When the article of the fact cannot be read.
+pub fn ontvangers(
+    service: &LawExecutionService,
+    cellen: &Cellen,
+    gram: &Gram,
+) -> Result<Vec<String>> {
+    let Some(fact) = &gram.fact else {
+        return Ok(Vec::new());
+    };
+    let feit = format!("{}#{fact}", gram.basis);
+    let mut cells = Vec::new();
+    for cell in std::iter::once(&cellen.eigen).chain(&cellen.andere) {
+        if cell.recording_actor() != gram.recording_actor
+            && shape::receipt_of(service, &feit, gram.recorded_on, cell.authority())?.is_some()
+        {
+            cells.push(cell.recording_actor().to_string());
+        }
+    }
+    Ok(cells)
+}
+
+/// Deliver the executogram `gram` to every other cell of the case for which
+/// the article of its fact requires a receipt ([`shape::receipt_of`]): that
+/// cell records it in its own chronicle on the same day, with the same
+/// values, and reads it from there. One mechanism carries both directions:
+/// the advice of another cell reaches the case's cell, and a fact of the
+/// case's cell reaches another, each without a step of its own. The receipt holds no link to `gram`: a
+/// chronicle only keeps `received` on the receipt of a copy of a decision
+/// (RFC-053), and neither is one.
+fn afleveren(service: &LawExecutionService, cellen: &mut Cellen, gram: &Gram) -> Result<()> {
+    for cell in std::iter::once(&mut cellen.eigen).chain(cellen.andere.iter_mut()) {
+        if cell.recording_actor() != gram.recording_actor {
+            ontvangen(service, cell, gram)?;
+        }
+    }
+    Ok(())
+}
+
+/// The cell `cell` records the receipt of the executogram `gram` of another
+/// cell, where the article of its fact requires one it establishes
+/// ([`afleveren`]).
+fn ontvangen(service: &LawExecutionService, cell: &mut Cell, gram: &Gram) -> Result<()> {
     let Some(fact) = &gram.fact else {
         return Ok(());
     };
     let feit = format!("{}#{fact}", gram.basis);
     let on = gram.recorded_on;
-    if let Some(ontvangst) = shape::receipt_of(service, &feit, on, eigen.authority())? {
+    if let Some(ontvangst) = shape::receipt_of(service, &feit, on, cell.authority())? {
         let velden: Map<String, Value> = gram
             .fields
             .iter()
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
-        eigen.record_executogram(service, &ontvangst, &velden, on)?;
+        cell.record_executogram(service, &ontvangst, &velden, on)?;
     }
     Ok(())
 }
@@ -1559,8 +2683,10 @@ fn afleveren(service: &LawExecutionService, eigen: &mut Cell, gram: &Gram) -> Re
 /// # Errors
 ///
 /// Refused when `artikel` establishes no submission a cell of the case
-/// decides on, when no cell holds `op`, and whatever the cell refuses
-/// ([`Cell::record_submission`], [`Cell::afschrift`]).
+/// decides on, when no cell holds `op`, when a field does not have the
+/// shape the UI spec gives it ([`crate::aanvraagregels::in_vorm`]), and
+/// whatever the cell refuses ([`Cell::record_submission`],
+/// [`Cell::afschrift`]).
 pub fn indienen(
     corpus: &Corpus,
     cellen: &mut Cellen,
@@ -1571,12 +2697,12 @@ pub fn indienen(
 ) -> Result<Gram> {
     let cel = corpus.indiening(artikel)?.cel.clone();
     let (law, article) = basis(artikel)?;
-    let mut service = corpus.service()?;
+    let service = corpus.service()?;
     let houder = op.map(|op| cellen.houder(op)).transpose()?;
     let afschrift = match (op, houder) {
         (Some(op), Some(houder)) if houder != cel => {
             let (cell, sfeer) = cellen.voor(houder)?;
-            Some(cell.afschrift(&mut service, &sfeer, op)?)
+            Some(cell.afschrift(service, &sfeer, op)?)
         }
         _ => None,
     };
@@ -1585,8 +2711,12 @@ pub fn indienen(
         (None, Some(op)) => Some(Reference::Local(op)),
         (None, None) => None,
     };
+    // A field of a shape (`format`) is recorded as the shape holds it, or
+    // refused.
+    let mut velden = velden.clone();
+    crate::aanvraagregels::in_vorm(corpus, &mut velden)?;
     let (cell, sfeer) = cellen.splits_voor(&cel)?;
-    cell.record_submission(&mut service, &sfeer, law, article, reference, velden, on)
+    cell.record_submission(service, &sfeer, law, article, reference, &velden, on)
 }
 
 /// What the sources give for fields of the application before it is
@@ -1629,7 +2759,7 @@ pub fn voorinvullen(
 ) -> Result<Value> {
     let service = corpus.service()?;
     let inloggen = corpus.casus.inloggen.as_ref().map(|i| i.veld.as_str());
-    let velden = met_lege_velden(&service, &corpus.casus.artikel, inloggen, velden, on)?;
+    let velden = met_lege_velden(service, &corpus.casus.artikel, inloggen, velden, on)?;
     let sfeer = cellen.sfeer();
     let mut uit = Map::new();
     for (veld, bron) in bronnen {
@@ -1638,7 +2768,7 @@ pub fn voorinvullen(
                 "the source of '{veld}' is {bron}, not '<regelwerk>#<article>#<output>'"
             )));
         };
-        let ingevuld = match cellen.eigen.consult(&service, &sfeer, bron, &velden, on) {
+        let ingevuld = match cellen.eigen.consult(service, &sfeer, bron, &velden, on) {
             Ok(result) => uit_bron(&result, bron)?,
             // This field stays empty, with the reason; the others are filled.
             Err(e) => {
@@ -1672,7 +2802,7 @@ pub fn antwoord(
 ) -> Result<Value> {
     let service = corpus.service()?;
     let (cell, sfeer) = cellen.voor(cel)?;
-    let result = cell.consult(&service, &sfeer, bron, invoer, on)?;
+    let result = cell.consult(service, &sfeer, bron, invoer, on)?;
     uit_bron(&result, bron)
 }
 
@@ -1728,7 +2858,7 @@ fn uit_bron(result: &ArticleResult, bron: &str) -> Result<Value> {
 /// Where a cell's answer comes from, as the app shows it: the cell, the
 /// answer, the reduction with its article and version, and how far the cell
 /// read its chronicle.
-fn herkomst(answer: &AnswerProvenance) -> Value {
+pub(crate) fn herkomst(answer: &AnswerProvenance) -> Value {
     json!({
         "door": answer.answerer,
         "antwoord": answer.answer,
@@ -1747,6 +2877,9 @@ fn herkomst(answer: &AnswerProvenance) -> Value {
 /// the decision used ([`Cell::findings`]).
 #[derive(Debug, serde::Serialize)]
 pub struct Waarom {
+    /// The whole trace as text; empty, and left out, when not asked
+    /// ([`waarom_met`]).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub spoor: String,
     /// The trace condensed ([`keten`]): the article the decision ran, and
     /// in it what came out, the open terms and who filled them, the
@@ -1829,8 +2962,33 @@ fn antwoorden_van(node: &PathNode) -> Vec<&PathNode> {
 
 /// Why the decision `id` came out as it did ([`Waarom`]).
 pub fn waarom(corpus: &Corpus, cellen: &Cellen, id: &str) -> Result<Waarom> {
+    waarom_met(corpus, cellen, id, Spoortekst::Met)
+}
+
+/// Whether why a decision came out so holds the whole trace as text
+/// ([`Waarom::spoor`]). For a large case that text runs to tens of
+/// megabytes, and a screen that shows the chain ([`Waarom::keten`]) does not
+/// read it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Spoortekst {
+    Met,
+    Zonder,
+}
+
+/// [`waarom`], with the whole trace as text only with [`Spoortekst::Met`].
+///
+/// # Errors
+///
+/// As [`waarom`]: refused when no cell holds `id` or it is no decision, and
+/// when taken again it does not come out as recorded.
+pub fn waarom_met(
+    corpus: &Corpus,
+    cellen: &Cellen,
+    id: &str,
+    spoortekst: Spoortekst,
+) -> Result<Waarom> {
     let (cell, sfeer) = cellen.voor(cellen.houder(id)?)?;
-    waarom_in(corpus, cell, &sfeer, id)
+    waarom_in(corpus, cell, &sfeer, id, spoortekst)
 }
 
 /// What follows from the submission `id`, in the chronicle of any cell of
@@ -1839,7 +2997,7 @@ pub fn waarom(corpus: &Corpus, cellen: &Cellen, id: &str) -> Result<Waarom> {
 /// chronolexogram holds what was submitted; the cell computes these when
 /// asked, in the law in force on the day it was recorded.
 pub fn wat_volgt(corpus: &Corpus, cellen: &Cellen, id: &str) -> Result<Value> {
-    let mut service = corpus.service()?;
+    let service = corpus.service()?;
     let houder = std::iter::once(&cellen.eigen)
         .chain(&cellen.andere)
         .find(|c| c.grams().iter().any(|g| g.id == id))
@@ -1847,19 +3005,27 @@ pub fn wat_volgt(corpus: &Corpus, cellen: &Cellen, id: &str) -> Result<Value> {
     let uitvoer = if houder.recording_actor() == cellen.eigen.recording_actor() {
         cellen
             .eigen
-            .submission_outputs(&mut service, &cellen.sfeer(), id)?
+            .submission_outputs(service, &cellen.sfeer(), id)?
     } else {
         let (cell, sfeer) = cellen.op(houder.recording_actor())?;
-        cell.submission_outputs(&mut service, &sfeer, id)?
+        cell.submission_outputs(service, &sfeer, id)?
     };
     Ok(json!(uitvoer))
 }
 
 /// [`waarom`] for the decision `id` of `cell`, with the other cells of
 /// `sfeer`: the case's cell, or another cell of the case such as the court.
-fn waarom_in(corpus: &Corpus, cell: &Cell, sfeer: &[&Cell], id: &str) -> Result<Waarom> {
-    let mut service = corpus.service()?;
-    let result = cell.explain(&mut service, sfeer, id)?;
+fn waarom_in(
+    corpus: &Corpus,
+    cell: &Cell,
+    sfeer: &[&Cell],
+    id: &str,
+    spoortekst: Spoortekst,
+) -> Result<Waarom> {
+    let service = corpus.service()?;
+    // One replay gives both: taken again twice, the first trace would still
+    // be in memory while the second is built.
+    let (result, bevindingen) = cell.explain_with_findings(service, sfeer, id)?;
     let mut antwoorden = Vec::new();
     if let Some(root) = &result.trace {
         let gevraagd = beantwoord(root);
@@ -1882,12 +3048,13 @@ fn waarom_in(corpus: &Corpus, cell: &Cell, sfeer: &[&Cell], id: &str) -> Result<
         spoor: result
             .trace
             .as_ref()
+            .filter(|_| spoortekst == Spoortekst::Met)
             .map(PathNode::render_box_drawing)
             .unwrap_or_default(),
         keten: keten(&result, cell.recording_actor())?,
         ingevuld: result.open_terms,
         antwoorden,
-        bevindingen: cell.findings(&mut service, sfeer, id)?,
+        bevindingen,
     })
 }
 
@@ -2171,7 +3338,7 @@ pub fn logboek(corpus: &Corpus, cell: &Cellen) -> Result<Vec<Handeling>> {
             .filter(|g| g.refers_to.as_deref() == Some(gram.id.as_str()))
             .map(|g| g.id.clone())
             .collect();
-        let waarom = if is_besluit(&service, gram)? {
+        let waarom = if crate::stand::is_besluit(service, gram)? {
             Some(waarom(corpus, cell, &gram.id)?)
         } else {
             None
@@ -2183,20 +3350,6 @@ pub fn logboek(corpus: &Corpus, cell: &Cellen) -> Result<Vec<Handeling>> {
         });
     }
     Ok(uit)
-}
-
-/// Whether `gram` is a decision: taken on what it refers to, of the legal
-/// character its article gives a decision. An executogram of a fact, such
-/// as the receipt of a judgment, refers to a decision and is none.
-fn is_besluit(service: &LawExecutionService, gram: &Gram) -> Result<bool> {
-    if gram.refers_to.is_none() || gram.kind == EXECUTOGRAM {
-        return Ok(false);
-    }
-    let (law_id, article) = gram
-        .basis
-        .split_once('#')
-        .ok_or_else(|| Error::Setup(format!("'{}' has no basis", gram.id)))?;
-    Ok(decision::derive(service, law_id, article, gram.recorded_on)?.kind == gram.kind)
 }
 
 /// The reductions the catalogues of `cells` name, each once, as `law`
@@ -2451,7 +3604,7 @@ fn eerste_waarden(node: &PathNode, namen: &[String], uit: &mut Map<String, Value
 /// school from the regeling), the answers the cell gave within it (such
 /// as where the school is established), and its own trace.
 pub fn hoe_beantwoord(corpus: &Corpus, cell: &Cellen, id: &str, antwoord: &str) -> Result<Value> {
-    let mut service = corpus.service()?;
+    let service = corpus.service()?;
     let mut uit = Vec::new();
     // Per nested answer, how many times the explanations before this one
     // asked it. `keer` indexes the cell's explanations of that answer, which
@@ -2459,16 +3612,16 @@ pub fn hoe_beantwoord(corpus: &Corpus, cell: &Cellen, id: &str, antwoord: &str) 
     // inside the reductions for `antwoord`, as the answers on where the
     // school is established are now.
     let mut eerder: BTreeMap<String, usize> = Default::default();
-    for result in cell.explain_answer(&mut service, &cell.sfeer(), id, antwoord)? {
+    for result in cell.explain_answer(service, &cell.sfeer(), id, antwoord)? {
         let mut uitvoer = Map::new();
         let mut gelezen = Vec::new();
         if let Some(root) = &result.trace {
             let versie = result.regulation_valid_from.as_deref();
-            let namen = uitvoer_van(&service, &result.law_id, versie);
+            let namen = uitvoer_van(service, &result.law_id, versie);
             eerste_waarden(root, &namen, &mut uitvoer)?;
             // What it read from other rulework, such as the region of the
             // school from the regeling: per input the value its call gave.
-            for (naam, regelwerk, output) in uit_regelgeving(&service, &result.law_id, versie) {
+            for (naam, regelwerk, output) in uit_regelgeving(service, &result.law_id, versie) {
                 let aanroep = format!("{regelwerk}#{output}");
                 let waarde = invoerwaarde(root, &naam, &aanroep, &output)
                     .map(stored::to_stored)
@@ -2539,7 +3692,26 @@ pub struct Besluit {
     /// the law says by its type, not the harness by its name.
     pub in_de_plaats: Map<String, Value>,
     pub niet_gevraagd: Vec<String>,
-    pub waarom: Waarom,
+    /// Why it came out so. [`beslissen`] always gives it; none when the
+    /// decision was taken without ([`Uitleg::Zonder`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waarom: Option<Waarom>,
+}
+
+/// Whether a decision is taken with why it came out so ([`Waarom`]).
+/// Explaining takes the decision again with the engine's trace, which holds
+/// every article it ran and what each read: for a large case many times the
+/// memory and time of the decision itself. A preview that only shows the
+/// outcome goes without; the explanation is asked for on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Uitleg {
+    /// Without why.
+    Zonder,
+    /// With why, without the whole trace as text ([`Waarom::spoor`]): the
+    /// chain says the same in steps.
+    Met,
+    /// With why and the whole trace as text, as the poc shows it.
+    MetSpoor,
 }
 
 /// Decide on the submission `op` under `law_id#article`, after `after` when
@@ -2549,7 +3721,7 @@ pub struct Besluit {
 #[allow(clippy::too_many_arguments)]
 fn decide(
     cell: &mut Cell,
-    service: &mut LawExecutionService,
+    service: &LawExecutionService,
     sfeer: &[&Cell],
     law_id: &str,
     article: &str,
@@ -2597,6 +3769,24 @@ pub fn beslissen(
     bevindingen: &Map<String, Value>,
     on: NaiveDate,
 ) -> Result<Besluit> {
+    beslissen_met(corpus, cellen, op, na, bevindingen, on, Uitleg::MetSpoor)
+}
+
+/// [`beslissen`], with or without why the decision came out so
+/// ([`Uitleg`]). The decision is the same either way.
+///
+/// # Errors
+///
+/// As [`beslissen`].
+pub fn beslissen_met(
+    corpus: &Corpus,
+    cellen: &mut Cellen,
+    op: &str,
+    na: Option<&str>,
+    bevindingen: &Map<String, Value>,
+    on: NaiveDate,
+    uitleg: Uitleg,
+) -> Result<Besluit> {
     let (law, article) = corpus.gevraagd(cellen, op)?;
     let cel = cellen.houder(op)?.to_string();
     let laat_weg = cel != cellen.eigen.recording_actor();
@@ -2605,7 +3795,7 @@ pub fn beslissen(
         let (cell, sfeer) = cellen.splits_voor(&cel)?;
         let genomen = decide(
             cell,
-            &mut corpus.service()?,
+            corpus.service()?,
             &sfeer,
             law,
             article,
@@ -2633,8 +3823,12 @@ pub fn beslissen(
         .filter(|k| !gegeven.contains_key(*k))
         .cloned()
         .collect();
-    let in_de_plaats = in_de_plaats(&corpus.service()?, &besluit)?;
-    let waarom = waarom(corpus, cellen, &besluit.id)?;
+    let in_de_plaats = in_de_plaats(corpus.service()?, &besluit)?;
+    let waarom = match uitleg {
+        Uitleg::Zonder => None,
+        Uitleg::Met => Some(waarom_met(corpus, cellen, &besluit.id, Spoortekst::Zonder)?),
+        Uitleg::MetSpoor => Some(waarom_met(corpus, cellen, &besluit.id, Spoortekst::Met)?),
+    };
     Ok(Besluit {
         besluit,
         in_de_plaats,
@@ -2646,7 +3840,10 @@ pub fn beslissen(
 /// The decisions `besluit` took in turn: per output its article declares of
 /// type `decision`, the decision it holds, with the day of `besluit`. One
 /// act is one record, so these are no records of their own (`Cell::decide`).
-fn in_de_plaats(service: &LawExecutionService, besluit: &Gram) -> Result<Map<String, Value>> {
+pub(crate) fn in_de_plaats(
+    service: &LawExecutionService,
+    besluit: &Gram,
+) -> Result<Map<String, Value>> {
     let (law, article) = basis(&besluit.basis)?;
     let Some(artikel) = service
         .resolver()
@@ -2706,26 +3903,19 @@ pub fn ambtshalve(
         .cel
         .clone();
     let (law, article) = basis(artikel)?;
-    let mut service = corpus.service()?;
+    let service = corpus.service()?;
     let mut gegeven = gegeven.clone();
     if let Some(over) = over {
-        for parameter in herroept(&service, law, article, on) {
+        for parameter in herroept(service, law, article, on) {
             gegeven.entry(parameter).or_insert_with(|| json!(over));
         }
     }
     let (supplied, findings) =
-        decision::derive_ex_officio(&service, law, article, on)?.split(&gegeven);
+        decision::derive_ex_officio(service, law, article, on)?.split(&gegeven);
     let (cell, sfeer) = cellen.splits_voor(&cel)?;
     Ok(cell
         .decide_ex_officio(
-            &mut service,
-            &sfeer,
-            law,
-            article,
-            over,
-            &supplied,
-            &findings,
-            on,
+            service, &sfeer, law, article, over, &supplied, &findings, on,
         )?
         .remove(0))
 }
@@ -2781,7 +3971,7 @@ pub fn voor_beslissen(
     let (law, article) = corpus.gevraagd(cellen, op)?;
     let cel = cellen.houder(op)?.to_string();
     let service = corpus.service()?;
-    let shape = decision::derive(&service, law, article, on)?;
+    let shape = decision::derive(service, law, article, on)?;
     let (beslisser, _) = cellen.voor(&cel)?;
     // A decision taken again records judgements of its own: the earlier
     // one on `op` may be annulled for just those.
@@ -2793,7 +3983,7 @@ pub fn voor_beslissen(
         let (cell, sfeer) = proef.splits_voor(&cel)?;
         decide(
             cell,
-            &mut corpus.service()?,
+            corpus.service()?,
             &sfeer,
             law,
             article,
@@ -2808,7 +3998,7 @@ pub fn voor_beslissen(
     let leest_opnieuw = match verwezen {
         Some(v) => {
             let (cell, sfeer) = proef.voor(&cel)?;
-            let result = cell.explain(&mut corpus.service()?, &sfeer, &toets.id)?;
+            let result = cell.explain(corpus.service()?, &sfeer, &toets.id)?;
             let gezocht = basis(&v.basis)?;
             result.trace.as_ref().is_some_and(|t| roept(t, gezocht))
         }
@@ -2863,7 +4053,7 @@ pub fn toetsen_en_beslissen(
     let (law, article) = corpus.gevraagd(cellen, op)?;
     let cel = cellen.houder(op)?.to_string();
     let service = corpus.service()?;
-    let shape = decision::derive(&service, law, article, on)?;
+    let shape = decision::derive(service, law, article, on)?;
     let (beslisser, _) = cellen.voor(&cel)?;
     let oordelen: Map<String, Value> = eigen_oordelen(&shape, beslisser.authority())
         .map(|t| {
@@ -2944,10 +4134,10 @@ fn opnieuw_te_vinden(
     bestreden: &Gram,
 ) -> Result<Vec<Value>> {
     let (law_id, article) = basis(&bestreden.basis)?;
-    let mut service = corpus.service()?;
-    let shape = decision::derive(&service, law_id, article, bestreden.recorded_on)?;
+    let service = corpus.service()?;
+    let shape = decision::derive(service, law_id, article, bestreden.recorded_on)?;
     let mut bevindingen = Vec::new();
-    for naam in cell.findings(&mut service, sfeer, &bestreden.id)? {
+    for naam in cell.findings(service, sfeer, &bestreden.id)? {
         let Some(term) = shape.finding(&naam, cell.authority()) else {
             continue;
         };
@@ -2968,10 +4158,20 @@ pub struct Voorvertoning<T> {
     /// What the cell refuses, in its own words: a finding not given yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub geweigerd: Option<String>,
+    /// The same refusal structured, for a screen to say in its own words
+    /// and to mark the field it is about ([`regelrecht_cel::Weigering`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weigering: Option<regelrecht_cel::Weigering>,
     /// The findings a policy leaves to the authority for this case, with an
     /// open term of its own (RFC-048 §2), as fields of the form: the
     /// authority judges them. Such a field says so (`beleid`).
     pub stil: Vec<Value>,
+    /// Every finding a policy that fills a term of the decision may leave to
+    /// the authority, whether or not this case reaches it, as fields of the
+    /// form: so a screen can say up front what may still be asked. Only an
+    /// execution says which are (`stil`); a policy that fills a term of a
+    /// regulation the decision reads is not among these.
+    pub mogelijk: Vec<Value>,
 }
 
 /// The open term that the engine says is required and has no judgement, in
@@ -3011,15 +4211,15 @@ fn voorvertonen<T>(
     gevraagd: &[String],
     on: NaiveDate,
     neem: impl Fn(&mut Cellen, &Map<String, Value>) -> Result<T>,
-) -> Result<Voorvertoning<T>> {
+) -> Result<(Voorvertoning<T>, Option<Cellen>)> {
     let service = corpus.service()?;
     // A term a policy binds to the answer of a cell of the case takes no
     // finding.
-    let beantwoord = cell.gebonden(&service, on);
+    let beantwoord = cell.gebonden(service, on);
     let van_cel = |naam: &str| beantwoord.iter().any(|b| b.term.open_term == naam);
     // The decision the application asks for must derive: its error is the
     // step's error.
-    let eigen_shape = decision::derive(&service, corpus.decision_law(), corpus.decision(), on)?;
+    let eigen_shape = decision::derive(service, corpus.decision_law(), corpus.decision(), on)?;
     // A term the policy fills takes no finding; one a policy leaves to the
     // authority is given once the case reaches it.
     let wie = cell.eigen.authority();
@@ -3039,14 +4239,15 @@ fn voorvertonen<T>(
     // policy leaves it to the authority.
     let mut stil: Vec<(String, String, bool)> = Vec::new();
     let uitkomst = loop {
-        let e = match neem(&mut cell.sandbox(), &gegeven) {
-            Ok(v) => break Ok(v),
+        let mut proef = cell.sandbox();
+        let e = match neem(&mut proef, &gegeven) {
+            Ok(v) => break Ok((v, proef)),
             Err(e) => e,
         };
         let Some((term, waar)) = zonder_oordeel(&e) else {
             break Err(e);
         };
-        let beleid = beleid_laat_oordelen(&service, &term, &waar, on).is_some();
+        let beleid = beleid_laat_oordelen(service, &term, &waar, on).is_some();
         // A judgement of the authority that shares its name with a term
         // of the cell elsewhere: give it back, as the real decision would.
         if !gegeven.contains_key(&term) && bevindingen.contains_key(&term) && !beleid {
@@ -3064,26 +4265,51 @@ fn voorvertonen<T>(
             None => break Err(e),
         }
     };
-    let (voorlopig, geweigerd) = match uitkomst {
-        Ok(v) => (Some(v), None),
-        Err(e) if toont(&e, &stil, bevindingen) => (None, Some(geweigerd_om(&e, &stil))),
+    let (voorlopig, geweigerd, weigering, proef) = match uitkomst {
+        Ok((v, proef)) => (Some(v), None, None, Some(proef)),
+        Err(e) if toont(&e, &stil, bevindingen) => (
+            None,
+            Some(geweigerd_om(&e, &stil)),
+            weigering_om(&e, &stil),
+            None,
+        ),
         Err(e) => return Err(e),
     };
     let stil = stil
         .iter()
         .map(|(term, waar, beleid)| {
-            let mut veld = stil_veld(&service, term, waar, on);
+            let mut veld = stil_veld(service, term, waar, on);
             if *beleid {
                 veld["beleid"] = json!(true);
             }
             veld
         })
         .collect();
-    Ok(Voorvertoning {
-        voorlopig,
-        geweigerd,
-        stil,
-    })
+    let mogelijk = eigen_shape
+        .terms
+        .iter()
+        .filter(|t| {
+            t.is_finding(wie)
+                && t.declared_by() != eigen_shape.basis()
+                && !gevraagd.contains(&t.id)
+                && !van_cel(&t.id)
+        })
+        .map(|t| {
+            let mut veld = veld(&decision::finding_field(t));
+            veld["beleid"] = json!(true);
+            veld
+        })
+        .collect();
+    Ok((
+        Voorvertoning {
+            voorlopig,
+            geweigerd,
+            weigering,
+            stil,
+            mogelijk,
+        },
+        proef,
+    ))
 }
 
 /// The field for the silent term `term`, open on `waar` (`<law>#<article>`),
@@ -3108,12 +4334,41 @@ fn geweigerd_om(e: &Error, stil: &[(String, String, bool)]) -> String {
     }
 }
 
+/// The refusal `e` structured: the cell's own as it gave it, and a missing
+/// judgement on a term from the engine as a finding not given, by a policy
+/// that leaves it to the authority for this case when it is one of those.
+fn weigering_om(e: &Error, stil: &[(String, String, bool)]) -> Option<regelrecht_cel::Weigering> {
+    let mut w = weigering(e)?;
+    if stil.iter().any(|(t, _, _)| *t == w.veld) {
+        w.soort = regelrecht_cel::Weigeringsoort::BeleidLaatOver;
+        w.bericht = geweigerd_om(e, stil);
+    }
+    Some(w)
+}
+
+/// The refusal `e` structured, where it is one a form can cause: the cell's
+/// own as it gave it, and the engine's missing judgement on a term the law
+/// leaves to the authority per case as a finding not judged yet.
+pub fn weigering(e: &Error) -> Option<regelrecht_cel::Weigering> {
+    use regelrecht_cel::{Weigering, Weigeringsoort};
+    if let Error::Geweigerd(w) = e {
+        return Some(w.clone());
+    }
+    let (term, waar) = zonder_oordeel(e)?;
+    Some(Weigering::new(
+        Weigeringsoort::NietBeoordeeld,
+        term,
+        waar,
+        e.to_string(),
+    ))
+}
+
 /// Whether the preview shows `e` as a refusal: the cell's own, or the
 /// engine missing the judgement on a term a policy leaves to the authority,
 /// which it has not given yet.
 fn toont(e: &Error, stil: &[(String, String, bool)], bevindingen: &Map<String, Value>) -> bool {
     match e {
-        Error::Refused(_) => true,
+        Error::Refused(_) | Error::Geweigerd(_) => true,
         e => zonder_oordeel(e).is_some_and(|(term, _)| {
             stil.iter().any(|(t, _, _)| *t == term) && !bevindingen.contains_key(&term)
         }),
@@ -3125,7 +4380,9 @@ fn toont(e: &Error, stil: &[(String, String, bool)], bevindingen: &Map<String, V
 /// [`beslissen`] on a copy of the cells ([`voorvertonen`]), so the outcome
 /// and the chain are those of the real decision. The findings the authority
 /// can give anew on a submission against a decision count as asked
-/// ([`opnieuw_gevraagd`]). Nothing is kept.
+/// ([`opnieuw_gevraagd`]), and so do those the UI spec has the form ask on
+/// a condition (`ask_when`). Nothing is kept. With [`Uitleg::Zonder`] the
+/// preview holds the outcome without why ([`Besluit::waarom`]).
 ///
 /// # Errors
 ///
@@ -3138,10 +4395,38 @@ pub fn voorvertoning(
     na: Option<&str>,
     bevindingen: &Map<String, Value>,
     on: NaiveDate,
+    uitleg: Uitleg,
 ) -> Result<Voorvertoning<Besluit>> {
-    let gevraagd = opnieuw_gevraagd(corpus, cellen, op, bevindingen)?;
+    Ok(voorvertoning_met_proef(corpus, cellen, op, na, bevindingen, on, uitleg)?.0)
+}
+
+/// [`voorvertoning`], with the copy of the cells the decision was taken on
+/// when it was ([`Cell::sandbox`]): what the system would do after it reads
+/// that copy, without taking the decision once more.
+///
+/// # Errors
+///
+/// As [`voorvertoning`].
+pub fn voorvertoning_met_proef(
+    corpus: &Corpus,
+    cellen: &Cellen,
+    op: &str,
+    na: Option<&str>,
+    bevindingen: &Map<String, Value>,
+    on: NaiveDate,
+    uitleg: Uitleg,
+) -> Result<(Voorvertoning<Besluit>, Option<Cellen>)> {
+    let mut gevraagd = opnieuw_gevraagd(corpus, cellen, op, bevindingen)?;
+    // A finding the UI spec has the form ask on a condition (`ask_when`) is
+    // asked by the form too: it goes in as given, also on a term of a
+    // policy, as the decision itself takes it.
+    for naam in corpus.ui_spec.vraag_als.keys() {
+        if bevindingen.contains_key(naam) && !gevraagd.contains(naam) {
+            gevraagd.push(naam.clone());
+        }
+    }
     voorvertonen(corpus, cellen, bevindingen, &gevraagd, on, |c, b| {
-        beslissen(corpus, c, op, na, b, on)
+        beslissen_met(corpus, c, op, na, b, on, uitleg)
     })
 }
 
@@ -3352,18 +4637,18 @@ pub fn reducties(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value>
         let mut invoer = Vec::new();
         // Only a reduction reads a chronicle (RFC-048): this one, and the
         // reductions it calls, on the same chronicle.
-        for lezing in kroniek_lezingen(&service, reduction, on) {
+        for lezing in kroniek_lezingen(service, reduction, on) {
             let (bron, rijen) = match &lezing.bron {
                 Bron::Besluiten(basis) => {
-                    let kind = reading::decision_kind(&service, basis, on)?;
+                    let kind = reading::decision_kind(service, basis, on)?;
                     (
                         json!({ "besluiten_onder": basis }),
-                        reading::rows(&service, cell.grams(), basis, &kind)?,
+                        reading::rows(service, cell.grams(), basis, &kind)?,
                     )
                 }
                 Bron::Feiten(feit) => (
                     json!({ "executogrammen_van": feit }),
-                    reading::executogram_rows(&service, cell.grams(), feit)?,
+                    reading::executogram_rows(service, cell.grams(), feit)?,
                 ),
             };
             let mut rij = object(bron)?;
@@ -3378,7 +4663,7 @@ pub fn reducties(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value>
         // The articles of policy or of a reduction it calls for a norm
         // (RFC-048), each once, with the layer of their regelwerk.
         let mut normen: Vec<Value> = Vec::new();
-        for (regelwerk, article) in beleid_van(&service, reduction) {
+        for (regelwerk, article) in beleid_van(service, reduction) {
             let norm = json!({
                 "regelwerk": regelwerk.id,
                 "laag": regelwerk.regulatory_layer.as_str(),
@@ -3410,7 +4695,7 @@ pub fn reducties(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value>
     // Per open term a policy binds to an answer of the cell: the term, the
     // answer and its reduction, and the binding (RFC-048).
     let mut antwoorden = Vec::new();
-    for binding in reading::bindings(&service, on) {
+    for binding in reading::bindings(service, on) {
         let Some(reductie) = cell.answers().get(&binding.answer) else {
             continue;
         };
@@ -3447,11 +4732,11 @@ pub fn toezenden(
     besluit: &str,
     on: NaiveDate,
 ) -> Result<Gram> {
-    let mut service = corpus.service()?;
+    let service = corpus.service()?;
     let afschrift = {
         let houder = cellen.houder(besluit)?.to_string();
         let (cell, sfeer) = cellen.voor(&houder)?;
-        cell.afschrift(&mut service, &sfeer, besluit)?
+        cell.afschrift(service, &sfeer, besluit)?
     };
     let about = afschrift.about.clone().ok_or_else(|| {
         Error::Refused(format!(
@@ -3460,10 +4745,7 @@ pub fn toezenden(
     })?;
     let feit = corpus
         .afleiding
-        .indieningen
-        .iter()
-        .find(|i| i.besluit == afschrift.gram.basis)
-        .and_then(|i| i.ontvangst.as_deref())
+        .ontvangst_van(&afschrift.gram.basis)
         .ok_or_else(|| {
             Error::Refused(format!(
                 "no regelwerk of this case requires a fact for the receipt of a copy of a \
@@ -3472,13 +4754,67 @@ pub fn toezenden(
             ))
         })?;
     let (cell, _) = cellen.splits_voor(&about.from)?;
-    cell.record_receipt(&service, feit, &afschrift, &about.id, on)
+    cell.record_receipt(service, feit, &afschrift, &about.id, on)
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    /// A submission whose moment `naam_moment` (if any) the article `door`
+    /// names, with `velden` as `(name, type, declared by)`.
+    fn indiening(
+        moment: Option<(&str, &str)>,
+        velden: &[(&str, ParameterType, &str)],
+    ) -> shape::Shape {
+        shape::Shape {
+            kind: "BEZWAAR".into(),
+            law_id: "w".into(),
+            article: "1".into(),
+            outputs: Vec::new(),
+            stage: None,
+            fields: velden
+                .iter()
+                .map(|(naam, type_, door)| shape::Field {
+                    name: (*naam).into(),
+                    type_: *type_,
+                    nullable: true,
+                    declared_by: vec![(*door).into()],
+                    columns: None,
+                })
+                .collect(),
+            moment: moment.map(|(naam, door)| shape::Moment {
+                parameter: Some(naam.into()),
+                declared_by: door.into(),
+            }),
+            requests: None,
+            given: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_deadline_of_a_submission_is_the_one_date_beside_its_moment() {
+        let date = ParameterType::Date;
+        let einde = ("termijn_einde", date, "awb#6:9");
+        // The date the article that names the moment declares beside it.
+        let vorm = indiening(
+            Some(("ontvangst", "awb#6:9")),
+            &[einde, ("gronden", ParameterType::String, "awb#6:5")],
+        );
+        assert_eq!(termijnveld(&vorm), Some("termijn_einde"));
+        // No moment: no deadline.
+        assert_eq!(termijnveld(&indiening(None, &[einde])), None);
+        // A date another article declares is no deadline.
+        let vorm = indiening(Some(("ontvangst", "awb#6:9")), &[("dag", date, "awb#6:5")]);
+        assert_eq!(termijnveld(&vorm), None);
+        // Two dates beside the moment: the law does not say which, so none.
+        let vorm = indiening(
+            Some(("ontvangst", "awb#6:9")),
+            &[einde, ("begin", date, "awb#6:9")],
+        );
+        assert_eq!(termijnveld(&vorm), None);
+    }
 
     /// `bevindingen` for a decision on an objection, with what the authority
     /// judges on admissibility (Awb 7:11) where `bevindingen` says nothing:
@@ -3502,8 +4838,8 @@ mod tests {
     fn casus(id: &str) -> Corpus {
         static ALLE: std::sync::OnceLock<Vec<Corpus>> = std::sync::OnceLock::new();
         let alle = ALLE.get_or_init(|| {
-            let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-            Corpus::alle(&dir.join("corpus"), &dir.join("corpus/casussen")).unwrap()
+            let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            crate::bundel::van_schijf(&repo).unwrap()
         });
         alle.iter().find(|c| c.casus.id == id).unwrap().clone()
     }
@@ -3526,6 +4862,40 @@ mod tests {
             .unwrap_or_else(|| panic!("no submission {soort} in {}", corpus.casus.id))
             .artikel
             .clone()
+    }
+
+    /// The case's example fields of its application.
+    fn vb_aanvraag(corpus: &Corpus) -> Map<String, Value> {
+        corpus.casus.voorbeeld.indiening(&corpus.casus.artikel)
+    }
+
+    /// The case's example findings of the decision on its application.
+    fn vb_bevindingen(corpus: &Corpus) -> Map<String, Value> {
+        let a = &corpus.afleiding;
+        corpus
+            .casus
+            .voorbeeld
+            .besluit(&format!("{}#{}", a.decision_law, a.decision))
+    }
+
+    /// The case's example fields of the submission of kind `soort`.
+    fn vb_indiening(corpus: &Corpus, soort: &str) -> Map<String, Value> {
+        corpus
+            .casus
+            .voorbeeld
+            .indiening(&artikel_van(corpus, soort))
+    }
+
+    /// The case's example findings of the decision on the submission of
+    /// kind `soort`.
+    fn vb_besluit(corpus: &Corpus, soort: &str) -> Map<String, Value> {
+        let i = corpus
+            .afleiding
+            .indieningen
+            .iter()
+            .find(|i| i.soort == soort)
+            .unwrap_or_else(|| panic!("no submission {soort} in {}", corpus.casus.id));
+        corpus.casus.voorbeeld.besluit(&i.besluit)
     }
 
     /// The forms under the names of the Awb: per submission the form of
@@ -3643,14 +5013,16 @@ mod tests {
         bevindingen: &Map<String, Value>,
         on: NaiveDate,
     ) -> Result<Voorvertoning<Besluit>> {
-        voorvertoning(corpus, cell, op, None, bevindingen, on)
+        voorvertoning(corpus, cell, op, None, bevindingen, on, Uitleg::MetSpoor)
     }
 
     fn als<T>(v: Voorvertoning<Besluit>, f: impl Fn(Besluit) -> T) -> Voorvertoning<T> {
         Voorvertoning {
             voorlopig: v.voorlopig.map(f),
             geweigerd: v.geweigerd,
+            weigering: v.weigering,
             stil: v.stil,
+            mogelijk: v.mogelijk,
         }
     }
 
@@ -3662,7 +5034,15 @@ mod tests {
         on: NaiveDate,
     ) -> Result<Voorvertoning<Value>> {
         Ok(als(
-            voorvertoning(corpus, cell, bezwaar, None, bevindingen, on)?,
+            voorvertoning(
+                corpus,
+                cell,
+                bezwaar,
+                None,
+                bevindingen,
+                on,
+                Uitleg::MetSpoor,
+            )?,
             op_bezwaar,
         ))
     }
@@ -3760,7 +5140,15 @@ mod tests {
     ) -> Result<Voorvertoning<Value>> {
         let bezwaar = na_uitspraak(cell, ontvangst)?[2].id.clone();
         Ok(als(
-            voorvertoning(corpus, cell, &bezwaar, Some(ontvangst), bevindingen, on)?,
+            voorvertoning(
+                corpus,
+                cell,
+                &bezwaar,
+                Some(ontvangst),
+                bevindingen,
+                on,
+                Uitleg::MetSpoor,
+            )?,
             op_bezwaar,
         ))
     }
@@ -3770,7 +5158,8 @@ mod tests {
     /// as `reductie_verlof` passes it from its state.
     #[test]
     fn a_later_ruling_keeps_the_leave_the_court_granted() {
-        let service = corpus().service().unwrap();
+        let corpus = corpus();
+        let service = corpus.service().unwrap();
         let params = |al: bool, dag: Option<&str>| {
             BTreeMap::from([
                 (
@@ -3921,7 +5310,7 @@ mod tests {
         let mut cell = corpus.cell().unwrap();
         let besluit = geweigerd(&corpus, &mut cell);
         assert_eq!(besluit.besluit.outputs["verlof_verleend"], json!(false));
-        let uitleg = &besluit.waarom;
+        let uitleg = besluit.waarom.as_ref().unwrap();
         assert!(uitleg.spoor.contains("verlof_verleend"), "{}", uitleg.spoor);
         // The profession already refuses the leave, so art. 13a never
         // reads the terms the cell answers; the head's finding is what the
@@ -3940,7 +5329,7 @@ mod tests {
             day("2026-11-01"),
         )
         .unwrap_err();
-        assert!(matches!(e, Error::Refused(_)), "{e}");
+        assert!(e.refusal().is_some(), "{e}");
 
         // The objection with its grounds is admissible; at the
         // heroverweging the head can find anew what it found the first time.
@@ -4331,7 +5720,9 @@ mod tests {
             namen,
             [
                 "indiener_bezwaarschrift_is_belanghebbende",
-                "indiener_bezwaarschrift_niet_in_verzuim"
+                "indiener_bezwaarschrift_niet_in_verzuim",
+                // Awb 7:12, first paragraph: the ground for not hearing.
+                "grond_afzien_van_horen"
             ]
         );
     }
@@ -4763,7 +6154,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(besluit.besluit.outputs["verlof_verleend"], json!(false));
-        assert_eq!(besluit.waarom.bevindingen, ["specifieke_aard_beroep_ouder"]);
+        assert_eq!(
+            besluit.waarom.as_ref().unwrap().bevindingen,
+            ["specifieke_aard_beroep_ouder"]
+        );
         let id = besluit.besluit.id.as_str();
 
         // Why: the cell's answer where the school is established, read up
@@ -4772,10 +6166,12 @@ mod tests {
         // from the regeling and the school's rooster (art. 3).
         let gemeente = besluit
             .waarom
+            .as_ref()
+            .unwrap()
             .antwoorden
             .iter()
             .find(|a| a["begrip"] == json!("gemeente_van_vestiging"))
-            .unwrap_or_else(|| panic!("{:?}", besluit.waarom.antwoorden));
+            .unwrap_or_else(|| panic!("{:?}", besluit.waarom.as_ref().unwrap().antwoorden));
         assert_eq!(gemeente["waarde"], json!("Utrecht"));
         assert_eq!(gemeente["door"], json!(SCHOOL));
         assert_eq!(gemeente["reductie"], json!("reductie_plaats_van_vestiging"));
@@ -4783,6 +6179,8 @@ mod tests {
         assert!(
             !besluit
                 .waarom
+                .as_ref()
+                .unwrap()
                 .antwoorden
                 .iter()
                 .any(|a| a["begrip"] == json!("verlof_valt_buiten_schoolvakanties"))
@@ -4981,6 +6379,7 @@ mod tests {
             ids,
             [
                 "algemene_wet_bestuursrecht",
+                "fictief_beleid_bekendmaking_obs_de_klimop",
                 "fictief_beleid_schooljaar_obs_de_klimop",
                 "fictief_beleid_schooljaargrenzen_obs_de_klimop",
                 ROOSTER,
@@ -4996,12 +6395,11 @@ mod tests {
 
         // The parkeerkaart: art. 49 reads the Regeling, the municipality's
         // policy fills its open term and binds the terms to the answers of
-        // the cells, and the Awb; the reductions of the cells' catalogues.
-        // The catalogue of the municipality also names the reductions of the
-        // bedrijfsparkeervergunning: a cell's answers are the cell's, not a
-        // case's. That reduction plays the decisions under article 2 of the
-        // ordinance (the article its step names), so the ordinance and what
-        // acts on it are in this case too.
+        // the cells, and the Awb; the reductions behind the answers that
+        // policy reads. The catalogue of the municipality also names the
+        // reductions of the bedrijfsparkeervergunning, but nothing in this
+        // case reads their answers, so neither they nor the regelwerken of
+        // that case are in it.
         let kaart = casus("gehandicaptenparkeerkaart");
         let a = &kaart.afleiding;
         let bezwaar = a.indiening("algemene_wet_bestuursrecht#7:11").unwrap();
@@ -5021,18 +6419,15 @@ mod tests {
             ids,
             [
                 "algemene_wet_bestuursrecht",
-                "beleid_bedrijfsparkeervergunning_gemeente_wilgendaal",
+                "beleid_bekendmaking_gemeente_wilgendaal",
                 "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal",
                 "beleid_geneeskundig_advies_gemeente_wilgendaal",
-                "beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal",
                 "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal",
                 "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw",
-                "parkeerverordening_gemeente_wilgendaal",
-                "reductie_bedrijfsparkeervergunning",
                 "reductie_geldige_gehandicaptenparkeerkaart",
                 "reductie_geneeskundig_advies",
+                "reductie_geneeskundig_onderzoek",
                 "regeling_gehandicaptenparkeerkaart",
-                "uitvoeringsbesluit_parkeren_gemeente_wilgendaal",
             ]
         );
 
@@ -5043,8 +6438,8 @@ mod tests {
         // of Commerce and of the accredited service, the policy that
         // requires the Chamber's registrations, and the Wet digitale
         // overheid, which requires the authentications. The municipality's
-        // reduction for the parking card plays the decisions under BABW art.
-        // 49, so that article and what acts on it are in this case too.
+        // reductions for the parking card are not in it: nothing in this
+        // case reads their answers.
         let vergunning = casus("bedrijfsparkeervergunning");
         let a = &vergunning.afleiding;
         assert!(a.indiening("algemene_wet_bestuursrecht#7:11").is_some());
@@ -5056,180 +6451,17 @@ mod tests {
             [
                 "algemene_wet_bestuursrecht",
                 "beleid_bedrijfsparkeervergunning_gemeente_wilgendaal",
-                "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal",
-                "beleid_geneeskundig_advies_gemeente_wilgendaal",
+                "beleid_bekendmaking_gemeente_wilgendaal",
                 "beleid_handelsregister_kamer_van_koophandel",
                 "beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal",
-                "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal",
-                "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw",
                 "parkeerverordening_gemeente_wilgendaal",
                 "reductie_authenticatie",
                 "reductie_bedrijfsparkeervergunning",
-                "reductie_geldige_gehandicaptenparkeerkaart",
-                "reductie_geneeskundig_advies",
                 "reductie_vestiging_in_handelsregister",
-                "regeling_gehandicaptenparkeerkaart",
                 "uitvoeringsbesluit_parkeren_gemeente_wilgendaal",
                 "wet_digitale_overheid",
             ]
         );
-    }
-
-    #[test]
-    fn zorgtoeslag_the_application_asks_for_the_advance_and_the_policy_its_amount() {
-        // Awir art. 15 establishes the application and asks for the
-        // decision of art. 16, the advance, which the Dienst Toeslagen takes
-        // as the article names it. Its open term, the amount the allowance
-        // is expected to come to, is filled by the Dienst's policy, which
-        // reads the Wet op de zorgtoeslag; that law reads the standard
-        // premium from its regeling, and the Awir, the Zvw and the Wet IB
-        // 2001 are read by the articles of these laws.
-        let zorg = casus("zorgtoeslag");
-        let a = &zorg.afleiding;
-        assert_eq!(
-            (a.decision_law.as_str(), a.decision.as_str()),
-            ("algemene_wet_inkomensafhankelijke_regelingen", "16")
-        );
-        assert!(a.indiening("algemene_wet_bestuursrecht#7:11").is_some());
-        // No court among the cells of this case, so no appeal it plays.
-        assert!(a.indiening("algemene_wet_bestuursrecht#8:70").is_none());
-        assert_eq!(a.rol, "Dienst Toeslagen");
-        let mut ids = a.regelwerken.clone();
-        ids.sort();
-        assert_eq!(
-            ids,
-            [
-                "algemene_wet_bestuursrecht",
-                "algemene_wet_inkomensafhankelijke_regelingen",
-                "algemene_wet_inzake_rijksbelastingen",
-                "beleid_zorgtoeslag_dienst_toeslagen",
-                "fictief_beleid_uitbetaling_voorschot_dienst_toeslagen",
-                "reductie_uitbetaling_voorschot",
-                "regeling_standaardpremie",
-                "wet_inkomstenbelasting_2001",
-                "wet_op_de_zorgtoeslag",
-                "zorgverzekeringswet",
-            ]
-        );
-    }
-
-    #[test]
-    fn zorgtoeslag_the_preview_asks_each_estimate_of_the_dienst() {
-        // The deciding article asks no finding of its own: its open term is
-        // filled by the policy, which leaves each estimate to the Dienst.
-        // The preview asks them one at a time, as the case reaches them.
-        let corpus = casus("zorgtoeslag");
-        let mut cell = corpus.cell().unwrap();
-        let op = day("2025-01-06");
-        let vormen = vormen(&corpus, &cell, op).unwrap();
-        assert_eq!(vormen["besluit"]["bevindingen"], json!([]));
-        let velden = map(json!({
-            "bsn": "999993653",
-            "berekeningsjaar": 2025,
-            "aanvraag_ondertekend": true,
-            "naam_aanvrager": "S. de Vries",
-            "adres_aanvrager": "Voorbeeldlaan 7",
-            "dagtekening": "2025-01-03",
-            "gevraagde_beschikking": "zorgtoeslag over 2025",
-        }));
-        let app = aanvragen(&corpus, &mut cell, &velden, op).unwrap();
-
-        let leeg = voorvertoning_besluit(&corpus, &cell, &app.id, &Map::new(), op).unwrap();
-        let eerste = namen(&leeg.stil);
-        assert_eq!(eerste.len(), 1);
-        assert!(eerste[0].starts_with("vermoedelijk_"), "{eerste:?}");
-        assert_eq!(
-            leeg.stil[0]["basis"],
-            json!("beleid_zorgtoeslag_dienst_toeslagen#1")
-        );
-        assert!(leeg.voorlopig.is_none());
-
-        let oordelen = map(json!({
-            "vermoedelijk_toetsingsinkomen": 2500000,
-            "vermoedelijk_heeft_toeslagpartner": false,
-            "vermoedelijk_toetsingsinkomen_toeslagpartner": 0,
-            "vermoedelijk_verzekerd": true,
-            "vermoedelijk_vermogen_onder_grens": true,
-        }));
-        let alle = voorvertoning_besluit(&corpus, &cell, &app.id, &oordelen, op).unwrap();
-        assert_eq!(alle.stil.len(), 5);
-        let besluit = alle.voorlopig.unwrap().besluit;
-        assert_eq!(besluit.outputs["voorschot_verleend"], json!(true));
-        assert_eq!(besluit.outputs["voorschotbedrag"], json!(157700));
-        assert!(cell.kronieken()[0].iter().all(|g| g.kind != "BESCHIKKING"));
-    }
-
-    /// The advance on an application for 2025 received on `ontvangen`,
-    /// with the Dienst's estimates over the defaults: a single person,
-    /// insured, with assets under the limit and an income of € 25.000.
-    fn voorschot(ontvangen: &str, verwachting: Value) -> std::collections::BTreeMap<String, Value> {
-        let corpus = casus("zorgtoeslag");
-        let mut cell = corpus.cell().unwrap();
-        let op = day(ontvangen);
-        let velden = map(json!({
-            "bsn": "999993653",
-            "berekeningsjaar": 2025,
-            "aanvraag_ondertekend": true,
-            "naam_aanvrager": "S. de Vries",
-            "adres_aanvrager": "Voorbeeldlaan 7",
-            "dagtekening": ontvangen,
-            "gevraagde_beschikking": "zorgtoeslag over 2025",
-        }));
-        let app = aanvragen(&corpus, &mut cell, &velden, op).unwrap();
-        let mut oordelen = map(json!({
-            "vermoedelijk_toetsingsinkomen": 2500000,
-            "vermoedelijk_heeft_toeslagpartner": false,
-            "vermoedelijk_toetsingsinkomen_toeslagpartner": 0,
-            "vermoedelijk_verzekerd": true,
-            "vermoedelijk_vermogen_onder_grens": true,
-        }));
-        oordelen.extend(map(verwachting));
-        besluiten(&corpus, &mut cell, &app.id, &oordelen, op)
-            .unwrap()
-            .besluit
-            .outputs
-    }
-
-    #[test]
-    fn zorgtoeslag_each_condition_of_the_advance_decides_it() {
-        let bedrag = |o: &std::collections::BTreeMap<String, Value>| o["voorschotbedrag"].clone();
-        let verleend =
-            |o: &std::collections::BTreeMap<String, Value>| o["voorschot_verleend"].clone();
-
-        // A partner: twice the standard premium, the partner percentage of
-        // the threshold, and 13,7% of the joint income above it.
-        let partner = voorschot(
-            "2025-01-06",
-            json!({
-                "vermoedelijk_heeft_toeslagpartner": true,
-                "vermoedelijk_toetsingsinkomen_toeslagpartner": 1000000,
-            }),
-        );
-        assert_eq!(bedrag(&partner), json!(208800));
-
-        // Assets above the limit: no entitlement, so no advance.
-        let vermogen = voorschot(
-            "2025-01-06",
-            json!({ "vermoedelijk_vermogen_onder_grens": false }),
-        );
-        assert_eq!(
-            (bedrag(&vermogen), verleend(&vermogen)),
-            (json!(0), json!(false))
-        );
-
-        // Awir 14 lid 5: an allowance of € 20 is under € 24.
-        let klein = voorschot(
-            "2025-01-06",
-            json!({ "vermoedelijk_toetsingsinkomen": 3956800 }),
-        );
-        assert_eq!((bedrag(&klein), verleend(&klein)), (json!(0), json!(false)));
-
-        // Awir 16 lid 1: an application from 1 April of the next year on
-        // gets no advance; the day before it does.
-        let laat = voorschot("2026-04-01", json!({}));
-        assert_eq!((bedrag(&laat), verleend(&laat)), (json!(0), json!(false)));
-        let tijdig = voorschot("2026-03-31", json!({}));
-        assert_eq!(bedrag(&tijdig), json!(157700));
     }
 
     #[test]
@@ -5262,11 +6494,29 @@ mod tests {
         assert!(zonder.stil.is_empty());
         assert_eq!(cell.grams().len(), vastgelegd);
 
+        // Without the explanation: the same outcome, and no `waarom`.
+        let kaal = voorvertoning(
+            &corpus,
+            &cell,
+            &app.id,
+            None,
+            &beroep(false),
+            op,
+            Uitleg::Zonder,
+        )
+        .unwrap()
+        .voorlopig
+        .unwrap();
+        assert_eq!(kaal.besluit.outputs, voorlopig.besluit.outputs);
+        assert!(kaal.waarom.is_none());
+        assert!(serde_json::to_value(&kaal).unwrap().get("waarom").is_none());
+        assert_eq!(cell.grams().len(), vastgelegd);
+
         let genomen = besluiten(&corpus, &mut cell, &app.id, &beroep(false), op).unwrap();
         assert_eq!(voorlopig.besluit.outputs, genomen.besluit.outputs);
         assert_eq!(
-            serde_json::to_value(&voorlopig.waarom.keten).unwrap(),
-            serde_json::to_value(&genomen.waarom.keten).unwrap()
+            serde_json::to_value(&voorlopig.waarom.unwrap().keten).unwrap(),
+            serde_json::to_value(&genomen.waarom.unwrap().keten).unwrap()
         );
         assert_eq!(cell.grams().len(), vastgelegd + 1);
     }
@@ -5369,7 +6619,14 @@ mod tests {
         // The real decision takes the judgement too, and comes out the same.
         let genomen = besluiten(&corpus, &mut cell, &app.id, &oordeel, op).unwrap();
         assert_eq!(genomen.besluit.outputs, voorlopig.besluit.outputs);
-        assert!(genomen.waarom.bevindingen.contains(&term.to_string()));
+        assert!(
+            genomen
+                .waarom
+                .as_ref()
+                .unwrap()
+                .bevindingen
+                .contains(&term.to_string())
+        );
     }
 
     /// A home care business in the city centre (the case's third
@@ -5379,7 +6636,6 @@ mod tests {
     /// cells as they stand then, and the objection.
     fn hardheid_bezwaar(corpus: &Corpus) -> (Cellen, String) {
         let mut cell = corpus.cell().unwrap();
-        let voorbeeld = &corpus.casus.voorbeeld;
         let hardheid = "toepassing_leidt_tot_onaanvaardbare_gevolgen";
         let mut besluit = None;
         for (kenteken, dag) in [
@@ -5387,7 +6643,7 @@ mod tests {
             ("ZZ-002-Z", "2026-10-22"),
             ("ZZ-003-Z", "2026-10-27"),
         ] {
-            let mut velden = voorbeeld.aanvraag.clone();
+            let mut velden = vb_aanvraag(corpus);
             velden.insert("kvk_nummer".into(), json!("99990044"));
             velden.insert("naam_aanvrager".into(), json!("Thuiszorg De Linde"));
             velden.insert("kenteken".into(), json!(kenteken));
@@ -5400,7 +6656,7 @@ mod tests {
             besluit.outputs["bedrijfsparkeervergunning_verleend"],
             json!(false)
         );
-        let mut velden = voorbeeld.bezwaar.clone();
+        let mut velden = vb_indiening(corpus, "BEZWAAR");
         velden.extend(map(json!({
             "naam_indiener": "Thuiszorg De Linde",
             "gronden_bezwaar_of_beroep": "de wijkverpleging rijdt dagelijks met drie auto's naar cliënten",
@@ -5468,7 +6724,7 @@ mod tests {
         )
         .unwrap();
         let op_bezwaar = ongegrond["beslissing"]["id"].as_str().unwrap().to_string();
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -5616,7 +6872,7 @@ mod tests {
         )
         .unwrap();
         let op_bezwaar = ongegrond["beslissing"]["id"].as_str().unwrap().to_string();
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -5690,7 +6946,7 @@ mod tests {
     /// the BSN tells their advices apart.
     fn kaart_onderzocht() -> (Corpus, Cellen) {
         let (corpus, mut cell) = kaart();
-        let voorbeeld = corpus.casus.voorbeeld.aanvraag["bsn_aanvrager"].clone();
+        let voorbeeld = vb_aanvraag(&corpus)["bsn_aanvrager"].clone();
         for (bsn, loopbeperking) in [
             (voorbeeld.as_str().unwrap(), true),
             (ZONDER_CRITERIUM, false),
@@ -5717,9 +6973,8 @@ mod tests {
         besloten: &str,
         loopbeperking: bool,
     ) -> Besluit {
-        let voorbeeld = &corpus.casus.voorbeeld;
-        let app = aanvragen(corpus, cell, &voorbeeld.aanvraag, day(aangevraagd)).unwrap();
-        let mut bevindingen = voorbeeld.bevindingen.clone();
+        let app = aanvragen(corpus, cell, &vb_aanvraag(corpus), day(aangevraagd)).unwrap();
+        let mut bevindingen = vb_bevindingen(corpus);
         bevindingen.insert(
             "langdurige_loopbeperking_volgens_college".into(),
             json!(loopbeperking),
@@ -5728,7 +6983,7 @@ mod tests {
     }
 
     fn kaart_bezwaar(corpus: &Corpus, cell: &mut Cellen, besluit: &str, op: &str) -> Gram {
-        let mut velden = corpus.casus.voorbeeld.bezwaar.clone();
+        let mut velden = vb_indiening(corpus, "BEZWAAR");
         velden.insert("dagtekening_bezwaar_of_beroepschrift".into(), json!(op));
         bezwaren(corpus, cell, besluit, &velden, day(op)).unwrap()
     }
@@ -5789,7 +7044,7 @@ mod tests {
         // The municipality's chronicle is at 20 October, the GGD's is empty:
         // only the receipt of an advice of the 16th is refused.
         let (corpus, mut cell) = kaart();
-        let voorbeeld = corpus.casus.voorbeeld.aanvraag.clone();
+        let voorbeeld = vb_aanvraag(&corpus);
         aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-20")).unwrap();
         let bsn = voorbeeld["bsn_aanvrager"].as_str().unwrap();
         let e = vastleggen(
@@ -5867,6 +7122,8 @@ mod tests {
         );
         let door = kaart
             .waarom
+            .as_ref()
+            .unwrap()
             .ingevuld
             .iter()
             .find(|f| f.term == "langdurige_loopbeperking")
@@ -5881,15 +7138,17 @@ mod tests {
         );
         let antwoord = kaart
             .waarom
+            .as_ref()
+            .unwrap()
             .antwoorden
             .iter()
             .find(|a| a["antwoord"] == json!("advies_langdurige_loopbeperking"))
-            .unwrap_or_else(|| panic!("{:#?}", kaart.waarom.antwoorden));
+            .unwrap_or_else(|| panic!("{:#?}", kaart.waarom.as_ref().unwrap().antwoorden));
         assert_eq!(antwoord["reductie"], json!("reductie_geneeskundig_advies"));
         assert_eq!(antwoord["door"], json!("gemeente_wilgendaal"));
         assert_eq!(antwoord["waarde"], json!(true));
         // The preview asks the college nothing on the criteria.
-        let mut aanvraag = corpus.casus.voorbeeld.aanvraag.clone();
+        let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("bsn_aanvrager".into(), json!(ZONDER_CRITERIUM));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2026-10-21")).unwrap();
         let voor =
@@ -5901,7 +7160,7 @@ mod tests {
             &corpus,
             &mut cell,
             &app.id,
-            &corpus.casus.voorbeeld.bevindingen,
+            &vb_bevindingen(&corpus),
             day("2026-10-21"),
         )
         .unwrap();
@@ -5912,18 +7171,19 @@ mod tests {
     }
 
     #[test]
-    fn parkeerkaart_answers_of_the_municipality_make_one_decision() {
+    fn parkeerkaart_answers_of_two_cells_make_one_decision() {
         // The decision takes the answers to different questions and makes
-        // one outcome of them. Both come from the municipality's own cell:
-        // the advice it received, and its own earlier decisions.
+        // one outcome of them. They come from two cells: the GGD answers
+        // that the examination took place, the municipality's own cell what
+        // the advice it received says and that it issued no card before.
         let (corpus, mut cell) = kaart_onderzocht();
         // The GGD and the court (RFC-053).
         assert_eq!(cell.andere.len(), 2);
-        let voorbeeld = &corpus.casus.voorbeeld;
 
-        // The example applicant: the municipality answers from the advice
-        // it received that he was examined and what it says, and from its
-        // own decisions that he holds no valid card; the card follows.
+        // The example applicant: the GGD answers from its chronicle that he
+        // was examined, the municipality from the advice it received what it
+        // says, and from its own decisions that he holds no valid card; the
+        // card follows.
         let kaart = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
         assert_eq!(
             kaart.besluit.outputs["gehandicaptenparkeerkaart_verstrekt"],
@@ -5932,16 +7192,21 @@ mod tests {
         let antwoord = |begrip: &str| {
             kaart
                 .waarom
+                .as_ref()
+                .unwrap()
                 .antwoorden
                 .iter()
                 .find(|a| a["begrip"] == json!(begrip))
                 .cloned()
-                .unwrap_or_else(|| panic!("{begrip}: {:#?}", kaart.waarom.antwoorden))
+                .unwrap_or_else(|| {
+                    panic!("{begrip}: {:#?}", kaart.waarom.as_ref().unwrap().antwoorden)
+                })
         };
-        // The municipality answers from the advice it received.
+        // Whether he was examined, the GGD answers from its own chronicle:
+        // the Regeling gives that question to whoever examines (art. 3).
         assert_eq!(
             antwoord("geneeskundig_onderzoek_heeft_plaatsgehad")["door"],
-            json!("gemeente_wilgendaal")
+            json!("ggd_wilgendaal")
         );
         assert_eq!(
             antwoord("aanvrager_heeft_geldige_gehandicaptenparkeerkaart")["door"],
@@ -5951,10 +7216,10 @@ mod tests {
         // Five years on the card has expired; the college leaves the
         // examination out under lid 2 onder a, since its own cell answers
         // that it issued a card before.
-        let mut later = voorbeeld.aanvraag.clone();
+        let mut later = vb_aanvraag(&corpus);
         later.insert("dagtekening".into(), json!("2031-10-20"));
         let app = aanvragen(&corpus, &mut cell, &later, day("2031-10-20")).unwrap();
-        let mut bevindingen = voorbeeld.bevindingen.clone();
+        let mut bevindingen = vb_bevindingen(&corpus);
         bevindingen.insert(
             "geneeskundig_onderzoek_achterwege_gelaten".into(),
             json!(true),
@@ -5971,6 +7236,8 @@ mod tests {
         );
         let FilledBy::Answer { answers, .. } = tweede
             .waarom
+            .as_ref()
+            .unwrap()
             .ingevuld
             .iter()
             .find(|f| f.term == "aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt")
@@ -5983,6 +7250,68 @@ mod tests {
             panic!("one answer: {answers:?}")
         };
         assert_eq!(by.answerer, "gemeente_wilgendaal");
+    }
+
+    /// The fact of the examination itself (art. 3 of the Regeling), which
+    /// the GGD can record without an advice.
+    const ONDERZOEK: &str = "regeling_gehandicaptenparkeerkaart#3#geneeskundig_onderzoek_verricht";
+
+    /// The parking card case where the GGD recorded only that it examined
+    /// the example applicant on `onderzocht`, and gave no advice.
+    fn kaart_onderzoek_zonder_advies(onderzocht: &str) -> (Corpus, Cellen) {
+        let (corpus, mut cell) = kaart();
+        let bsn = vb_aanvraag(&corpus)["bsn_aanvrager"].clone();
+        vastleggen(
+            &corpus,
+            &mut cell,
+            "ggd_wilgendaal",
+            ONDERZOEK,
+            &map(json!({
+                "bsn_aanvrager": bsn,
+                "datum_onderzoek": onderzocht,
+                "verricht_door": "Gemeentelijke Gezondheidsdienst",
+            })),
+            day(onderzocht),
+        )
+        .unwrap();
+        (corpus, cell)
+    }
+
+    #[test]
+    fn examination_recorded_without_advice_answers_that_it_took_place() {
+        // The GGD's reduction answers from the recorded examination alone:
+        // without an advice the policy leaves the criteria to the college
+        // (art. 6 lid 2), and the card follows from its finding.
+        let (corpus, mut cell) = kaart_onderzoek_zonder_advies("2026-10-09");
+        let kaart = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
+        assert_eq!(
+            kaart.besluit.outputs["gehandicaptenparkeerkaart_verstrekt"],
+            json!(true)
+        );
+        let antwoorden = &kaart.waarom.as_ref().unwrap().antwoorden;
+        let antwoord = antwoorden
+            .iter()
+            .find(|a| a["begrip"] == json!("geneeskundig_onderzoek_heeft_plaatsgehad"))
+            .unwrap_or_else(|| panic!("{antwoorden:#?}"));
+        assert_eq!(antwoord["door"], json!("ggd_wilgendaal"));
+        assert_eq!(
+            antwoord["reductie"],
+            json!("reductie_geneeskundig_onderzoek")
+        );
+        assert_eq!(antwoord["waarde"], json!(true));
+    }
+
+    #[test]
+    fn examination_recorded_before_the_application_does_not_count() {
+        // The example application is dated 5 October; an examination on 1
+        // October is not one for this application, so the GGD gives no
+        // answer and the policy (art. 4) refuses the card.
+        let (corpus, mut cell) = kaart_onderzoek_zonder_advies("2026-10-01");
+        let kaart = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
+        assert_eq!(
+            kaart.besluit.outputs["gehandicaptenparkeerkaart_verstrekt"],
+            json!(false)
+        );
     }
 
     #[test]
@@ -6018,6 +7347,8 @@ mod tests {
         let begrip = "aanvrager_heeft_geldige_gehandicaptenparkeerkaart";
         let antwoord = tweede
             .waarom
+            .as_ref()
+            .unwrap()
             .antwoorden
             .iter()
             .find(|a| a["begrip"] == json!(begrip))
@@ -6057,22 +7388,34 @@ mod tests {
 
     #[test]
     fn parkeerkaart_without_a_report_no_card_and_lid_2_without_a_new_one() {
-        // An applicant the GGD did not examine: no advice and the examination
-        // not left out means no examination, so the preview and the decision
-        // are a plain refusal and ask the college nothing (Regeling art. 2
-        // lid 1). The advices about the others do not count for him.
+        // An applicant the GGD did not examine: the GGD gives no answer, and
+        // the municipality's fictitious policy (art. 4) makes that no
+        // examination, so the decision is a refusal (Regeling art. 2 lid 1).
+        // The advices about the others do not count for him.
+        // The corpus BABW asks art. 2 of the Regeling only after the
+        // criteria (art. 49, letter-faithful: a missing examination stops a
+        // grant, it is no ground to refuse). Without an advice the policy
+        // leaves the criteria to the college (art. 6 lid 2), so the preview
+        // asks the college a criterion and nothing about the examination.
         let (corpus, mut cell) = kaart_onderzocht();
-        let mut aanvraag = corpus.casus.voorbeeld.aanvraag.clone();
+        let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("bsn_aanvrager".into(), json!("999990032"));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2026-10-13")).unwrap();
         let voorlopig =
             voorvertoning_besluit(&corpus, &cell, &app.id, &Map::new(), day("2026-10-20")).unwrap();
-        assert!(voorlopig.stil.is_empty(), "{:?}", voorlopig.stil);
+        assert!(!voorlopig.stil.is_empty());
+        for veld in &voorlopig.stil {
+            assert_eq!(
+                veld["basis"],
+                json!("beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#6"),
+                "{veld}"
+            );
+        }
         let besluit = besluiten(
             &corpus,
             &mut cell,
             &app.id,
-            &corpus.casus.voorbeeld.bevindingen,
+            &vb_bevindingen(&corpus),
             day("2026-10-20"),
         )
         .unwrap();
@@ -6085,10 +7428,10 @@ mod tests {
         // no card of 2026 is in the chronicle. Then nobody can say a card was
         // issued before, and the college is asked.
         let (corpus, mut cell) = kaart();
-        let mut aanvraag = corpus.casus.voorbeeld.aanvraag.clone();
+        let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("dagtekening".into(), json!("2031-10-20"));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2031-10-20")).unwrap();
-        let mut bevindingen = corpus.casus.voorbeeld.bevindingen.clone();
+        let mut bevindingen = vb_bevindingen(&corpus);
         for term in [
             "geneeskundig_onderzoek_achterwege_gelaten",
             "bekend_dat_aanvrager_nog_steeds_voldoet",
@@ -6108,10 +7451,10 @@ mod tests {
         // onder a); the cell answers that a card was issued before.
         let (corpus, mut cell) = kaart_onderzocht();
         kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
-        let mut aanvraag = corpus.casus.voorbeeld.aanvraag.clone();
+        let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("dagtekening".into(), json!("2031-10-20"));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2031-10-20")).unwrap();
-        let mut bevindingen = corpus.casus.voorbeeld.bevindingen.clone();
+        let mut bevindingen = vb_bevindingen(&corpus);
         bevindingen.insert(
             "geneeskundig_onderzoek_achterwege_gelaten".into(),
             json!(true),
@@ -6128,6 +7471,8 @@ mod tests {
         );
         let begrippen: Vec<&Value> = besluit
             .waarom
+            .as_ref()
+            .unwrap()
             .antwoorden
             .iter()
             .map(|a| &a["begrip"])
@@ -6178,6 +7523,17 @@ mod tests {
         assert!(beslist["nieuw_besluit"].is_null());
         let bewaard = cell.grams().iter().find(|g| g.id == verstrekt.id).unwrap();
         assert_eq!(bewaard.outputs["kaart_geldig_tot"], json!("2031-10-19"));
+        // The policy of the municipality sends the grant on paper. The law
+        // names an objection against the grant, with its last day, and
+        // nothing against the decision on that objection.
+        assert_eq!(verstrekt.outputs["wijze_van_toezending"], json!("papier"));
+        let op_bezwaar = beslist["beslissing"]["id"].as_str().unwrap();
+        let s = corpus.stand(cell.grams()).unwrap();
+        let middelen = &s.rechtsmiddelen[&verstrekt.id];
+        assert_eq!(middelen.len(), 1, "{middelen:?}");
+        assert_eq!(middelen[0].soort, "BEZWAAR");
+        assert!(middelen[0].termijneinde.is_some(), "{middelen:?}");
+        assert!(!s.rechtsmiddelen.contains_key(op_bezwaar));
 
         // Scenario 5: the advice of the GGD finds no criterion, and the card
         // is refused. On objection the GGD examines again and finds the
@@ -6185,14 +7541,14 @@ mod tests {
         // the refusal is revoked and a card valid from the new decision
         // takes its place.
         let (corpus, mut cell) = kaart_onderzocht();
-        let mut aanvraag = corpus.casus.voorbeeld.aanvraag.clone();
+        let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("bsn_aanvrager".into(), json!(ZONDER_CRITERIUM));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2026-10-13")).unwrap();
         let geweigerd = besluiten(
             &corpus,
             &mut cell,
             &app.id,
-            &corpus.casus.voorbeeld.bevindingen,
+            &vb_bevindingen(&corpus),
             day("2026-10-20"),
         )
         .unwrap()
@@ -6257,7 +7613,7 @@ mod tests {
     /// The court's findings from the case's example values, with `zonder`
     /// left out.
     fn uitspraak_bevindingen(corpus: &Corpus, zonder: &[&str]) -> Map<String, Value> {
-        let mut b = corpus.casus.voorbeeld.uitspraak.clone();
+        let mut b = vb_besluit(corpus, "BEROEP");
         for naam in zonder {
             b.remove(*naam);
         }
@@ -6273,8 +7629,7 @@ mod tests {
         // January the head decides on the objection again: well founded.
         let corpus = corpus();
         let mut cell = corpus.cell().unwrap();
-        let voorbeeld = &corpus.casus.voorbeeld;
-        let app = aanvragen(&corpus, &mut cell, &voorbeeld.aanvraag, day("2026-10-14")).unwrap();
+        let app = aanvragen(&corpus, &mut cell, &vb_aanvraag(&corpus), day("2026-10-14")).unwrap();
         let geweigerd = besluiten(
             &corpus,
             &mut cell,
@@ -6338,7 +7693,7 @@ mod tests {
             ]
         );
 
-        let mut velden = voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -6567,6 +7922,153 @@ mod tests {
         assert_eq!(op_bezwaar["rijen"].as_array().unwrap().len(), 2);
     }
 
+    /// What answers each submission ([`crate::stand`]) through objection,
+    /// appeal and the decision taken again: an annulled decision on the
+    /// objection leaves the objection waiting, after the receipt of the
+    /// judgment, and the decision taken again puts a new decision in the
+    /// place of the refusal.
+    #[test]
+    fn the_standing_answer_follows_revocations_through_appeal_and_deciding_again() {
+        use crate::stand::{Antwoord, Rol, stand};
+        let corpus = corpus();
+        let service = corpus.service().unwrap();
+        let mut cell = corpus.cell().unwrap();
+        let app = aanvragen(&corpus, &mut cell, &vb_aanvraag(&corpus), day("2026-10-14")).unwrap();
+        let s = stand(service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
+        assert_eq!(s.antwoorden[&app.id], Antwoord::Open);
+        assert_eq!(s.open(cell.grams()).len(), 1);
+        let geweigerd = besluiten(
+            &corpus,
+            &mut cell,
+            &app.id,
+            &beroep(false),
+            day("2026-10-14"),
+        )
+        .unwrap()
+        .besluit;
+        let bezwaar = kaart_bezwaar(&corpus, &mut cell, &geweigerd.id, "2026-11-01");
+        let ongegrond = beslissen_op_bezwaar(
+            &corpus,
+            &mut cell,
+            &bezwaar.id,
+            &ontvankelijk(&Map::new()),
+            day("2026-11-15"),
+        )
+        .unwrap();
+        let op_bezwaar = ongegrond["beslissing"]["id"].as_str().unwrap().to_string();
+        let s = stand(service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
+        assert!(s.is(&app.id, Rol::Indiening) && s.is(&bezwaar.id, Rol::Indiening));
+        assert!(s.is(&geweigerd.id, Rol::Besluit) && s.is(&op_bezwaar, Rol::Besluit));
+        let besloten = |id: &str| Antwoord::Besloten { besluit: id.into() };
+        assert_eq!(s.antwoorden[&app.id], besloten(&geweigerd.id));
+        assert_eq!(s.antwoorden[&bezwaar.id], besloten(&op_bezwaar));
+        assert!(s.open(cell.grams()).is_empty());
+        // What the law says on each decision is open against it: the hook
+        // that names the remedy at the announcement of the refusal names an
+        // objection, with the last day it gives; at the announcement of the
+        // decision on the objection it names none, since whether an appeal
+        // is open is not modelled.
+        let middelen = &s.rechtsmiddelen[&geweigerd.id];
+        assert_eq!(middelen.len(), 1, "{middelen:?}");
+        assert_eq!(middelen[0].soort, "BEZWAAR");
+        assert_eq!(middelen[0].cel, corpus.casus.cel);
+        assert!(middelen[0].termijneinde.is_some(), "{middelen:?}");
+        assert!(
+            !s.rechtsmiddelen.contains_key(&op_bezwaar),
+            "{:?}",
+            s.rechtsmiddelen
+        );
+
+        let mut velden = vb_indiening(&corpus, "BEROEP");
+        velden.insert(
+            "dagtekening_bezwaar_of_beroepschrift".into(),
+            json!("2026-12-01"),
+        );
+        let ingesteld =
+            beroep_instellen(&corpus, &mut cell, &op_bezwaar, &velden, day("2026-12-01")).unwrap();
+        let s = stand(
+            service,
+            &corpus.afleiding.indieningen,
+            rechtbank(&cell).grams(),
+        )
+        .unwrap();
+        assert_eq!(s.antwoorden[&ingesteld.id], Antwoord::Open);
+        let gedaan = uitspraak_doen(
+            &corpus,
+            &mut cell,
+            &ingesteld.id,
+            &uitspraak_bevindingen(&corpus, &[]),
+            day("2027-01-11"),
+        )
+        .unwrap();
+        let uitspraak = gedaan["uitspraak"]["id"].as_str().unwrap();
+        let s = stand(
+            service,
+            &corpus.afleiding.indieningen,
+            rechtbank(&cell).grams(),
+        )
+        .unwrap();
+        assert_eq!(s.antwoorden[&ingesteld.id], besloten(uitspraak));
+        // No hook names a remedy against the court's ruling.
+        assert!(!s.rechtsmiddelen.contains_key(uitspraak));
+        let ontvangst = toezenden(&corpus, &mut cell, uitspraak, day("2027-01-11")).unwrap();
+
+        // The receipt annuls the decision on the objection: the objection
+        // waits again, after the receipt, and the refusal stands again.
+        let s = stand(service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
+        assert!(s.is(&ontvangst.id, Rol::Vastlegging));
+        assert_eq!(s.herroepen.get(&op_bezwaar), Some(&ontvangst.id));
+        // Under the condition of the law that revoked it, which a text layer names.
+        assert_eq!(
+            s.herroepen_wegens.get(&op_bezwaar).map(String::as_str),
+            Some("rechtsgevolgen_vernietigd")
+        );
+        assert_eq!(
+            s.antwoorden[&bezwaar.id],
+            Antwoord::Vervallen {
+                besluit: op_bezwaar.clone(),
+                door: ontvangst.id.clone(),
+                na: Some(ontvangst.id.clone()),
+            }
+        );
+        assert_eq!(s.antwoorden[&app.id], besloten(&geweigerd.id));
+        let open = s.open(cell.grams());
+        assert_eq!(open.len(), 1);
+        assert_eq!(
+            (open[0].stuk.id.as_str(), open[0].na),
+            (bezwaar.id.as_str(), Some(ontvangst.id.as_str()))
+        );
+
+        // Decided again, well founded: the refusal is revoked and the new
+        // decision the decision on the objection holds is what answers the
+        // application.
+        let opnieuw = opnieuw_beslissen_op_bezwaar(
+            &corpus,
+            &mut cell,
+            &ontvangst.id,
+            &ontvankelijk(&beroep(true)),
+            day("2027-01-18"),
+        )
+        .unwrap();
+        let tweede = opnieuw["beslissing"]["id"].as_str().unwrap();
+        let s = stand(service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
+        assert_eq!(s.antwoorden[&bezwaar.id], besloten(tweede));
+        let Antwoord::InDePlaats {
+            besluit,
+            door,
+            uitvoer,
+            nieuw,
+        } = &s.antwoorden[&app.id]
+        else {
+            panic!("{:?}", s.antwoorden[&app.id]);
+        };
+        assert_eq!((besluit, door.as_str()), (&geweigerd.id, tweede));
+        assert_eq!(uitvoer, "nieuw_besluit");
+        assert_eq!(nieuw["outputs"]["verlof_verleend"], json!(true));
+        assert_eq!(nieuw["recorded_on"], json!("2027-01-18"));
+        assert!(s.open(cell.grams()).is_empty());
+    }
+
     #[test]
     fn parkeerkaart_an_unfounded_appeal_is_received_by_the_municipality() {
         // The scenario "Beroep ongegrond": the court asks nothing of 8:72,
@@ -6584,7 +8086,7 @@ mod tests {
         )
         .unwrap();
         let op_bezwaar = ongegrond["beslissing"]["id"].as_str().unwrap();
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -6628,7 +8130,7 @@ mod tests {
             day("2027-01-10"),
         )
         .unwrap_err();
-        assert!(matches!(e, Error::Refused(_)), "{e}");
+        assert!(e.refusal().is_some(), "{e}");
     }
 
     #[test]
@@ -6652,7 +8154,7 @@ mod tests {
             day("2026-11-15"),
         )
         .unwrap();
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -6751,7 +8253,7 @@ mod tests {
             json!(true)
         );
         let beslissing = op_a["beslissing"]["id"].as_str().unwrap().to_string();
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -6869,7 +8371,7 @@ mod tests {
         )
         .unwrap();
         let op_bezwaar = ongegrond["beslissing"]["id"].as_str().unwrap().to_string();
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),
@@ -7175,7 +8677,7 @@ mod tests {
             op_a["nieuw_besluit"]["outputs"]["verlof_verleend"],
             json!(false)
         );
-        let mut velden = corpus.casus.voorbeeld.beroep.clone();
+        let mut velden = vb_indiening(&corpus, "BEROEP");
         velden.insert(
             "dagtekening_bezwaar_of_beroepschrift".into(),
             json!("2026-12-01"),

@@ -457,6 +457,76 @@ describe('TasksListPane', () => {
     expect(sheetShown).toBe(false);
   });
 
+  const PUT_BACK_TASK = {
+    id: 't7',
+    task_type: 'job_review',
+    title: 'Verrijking beoordelen: test_wet artikel 4',
+    payload: {
+      law_id: 'test_wet',
+      traject_ref: 'traject-abcd1234',
+      article: '4',
+      provider: 'opencode',
+      put_back: ['3'],
+    },
+  };
+
+  it('says on a review that the run also changed an entry outside its request', async () => {
+    const wrapper = await mountPane([PUT_BACK_TASK]);
+    await mainSegment(wrapper).trigger('click');
+    await wrapper.vm.$nextTick();
+
+    const notice = found([...sheet().querySelectorAll('[data-testid="task-put-back"]')][0]);
+    expect(notice.getAttribute('text')).toBe('De verrijking wilde ook artikel 3 wijzigen');
+    expect(sheetButton('Verrijk artikelen 4 en 3 samen')).toBeTruthy();
+  });
+
+  it('asks for the articles together, with the model of the run, and closes the sheet', async () => {
+    const wrapper = await mountPane([PUT_BACK_TASK]);
+    await mainSegment(wrapper).trigger('click');
+    await wrapper.vm.$nextTick();
+    sheetButton('Verrijk artikelen 4 en 3 samen').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/api/trajects/traject-abcd1234/corpus/laws/test_wet/enrich',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ provider: 'opencode', articles: ['4', '3'] }),
+      }),
+    );
+    expect(sheetShown).toBe(false);
+  });
+
+  it('keeps the sheet open and says why when the request together is refused', async () => {
+    const wrapper = await mountPane([PUT_BACK_TASK]);
+    await mainSegment(wrapper).trigger('click');
+    await wrapper.vm.$nextTick();
+    apiFetch.mockResolvedValueOnce({ status: 409, ok: false, json: async () => ({}) });
+    sheetButton('Verrijk artikelen 4 en 3 samen').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+
+    expect(sheetShown).toBe(true);
+    expect(sheet().querySelector('nldd-inline-dialog[variant="alert"]')?.getAttribute('text')).toContain(
+      'Er loopt al een verrijking',
+    );
+  });
+
+  it('retries a failed request for an article as that request, not as the whole regelwerk', async () => {
+    const wrapper = await mountPane([
+      { ...FAILED_TASK, payload: { ...FAILED_TASK.payload, provider: 'opencode', articles: ['3'] } },
+    ]);
+    await mainSegment(wrapper).trigger('click');
+    await wrapper.vm.$nextTick();
+    const retry = found([...sheet().querySelectorAll('nldd-button')].find((b) => b.getAttribute('text') === 'Probeer opnieuw'));
+    retry.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/api/trajects/traject-abcd1234/corpus/laws/test_wet/enrich',
+      expect.objectContaining({ body: JSON.stringify({ provider: 'opencode', articles: ['3'] }) }),
+    );
+  });
+
   it('dismisses from the details sheet', async () => {
     const wrapper = await mountPane([FAILED_TASK]);
     await mainSegment(wrapper).trigger('click');
@@ -749,22 +819,63 @@ describe('TasksListPane', () => {
     expect(wrapper.emitted('cancel-job')?.[0]).toEqual([convertJob]);
   });
 
-  // Cancelling exists only for conversions, so a running enrichment has one
-  // action, and the row itself is the control.
-  it('opens the law from a running enrichment, with the row as the control', async () => {
-    const wrapper = await mountPane([], [{ job_id: 'j1', job_type: 'enrich', law_id: 'test_wet' }], {
+  // A running enrichment opens its law from the main segment, and can be
+  // stopped from its "more" menu.
+  it('opens the law from a running enrichment, and offers to stop it', async () => {
+    const wrapper = await mountPane([], [{ job_id: 'j1', job_type: 'enrich', law_id: 'test_wet', status: 'processing' }], {
       categorie: 'wachten',
     });
-    expect(wrapper.find('nldd-list-item-segment').exists()).toBe(false);
-    expect(wrapper.find('nldd-menu').exists()).toBe(false);
-    const row = wrapper.get('nldd-list-item');
-    expect(row.attributes('button')).toBeDefined();
-    await row.trigger('click');
+    click(mainSegment(wrapper));
     expect(pushMock).toHaveBeenCalledTimes(1);
     expect(appRouter.resolve(pushMock.mock.calls[0]![0]).params).toMatchObject({
       trajectRef: 'traject-abcd1234',
       lawId: 'test_wet',
     });
+    expect(itemLabels(wrapper)).toEqual(['Stop verrijking']);
+    expect(menuOf(wrapper).get('nldd-menu-item').attributes('destructive')).toBeDefined();
+  });
+
+  // Stopping asks first, like Verwerpen, and only the confirmation stops.
+  it('stops a running enrichment after the confirmation', async () => {
+    const job = { job_id: 'j1', job_type: 'enrich', law_id: 'test_wet', status: 'processing' };
+    const wrapper = await mountPane([], [job], { categorie: 'wachten' });
+    await selectItem(wrapper, 'Stop verrijking');
+    expect(confirmShown).toBe(true);
+    expect(apiFetch).not.toHaveBeenCalledWith(expect.stringContaining('/runs/'), expect.anything());
+
+    apiFetch.mockResolvedValue({ status: 200, json: async () => ({ state: 'stopping', tasks: [], running: [] }) });
+    const confirm = document.querySelector('[data-testid="confirm-stop-run"]');
+    expect(confirm?.getAttribute('text')).toBe('Stop verrijking');
+    confirm!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    expect(confirmShown).toBe(false);
+    expect(apiFetch).toHaveBeenCalledWith('/api/trajects/traject-abcd1234/runs/j1', { method: 'DELETE' });
+    // The list is refreshed, so the row shows the run winding down.
+    expect(apiFetch).toHaveBeenCalledWith('/api/tasks', expect.anything());
+  });
+
+  it('says so when stopping fails', async () => {
+    const job = { job_id: 'j1', job_type: 'enrich', law_id: 'test_wet', status: 'processing' };
+    const wrapper = await mountPane([], [job], { categorie: 'wachten' });
+    await selectItem(wrapper, 'Stop verrijking');
+    apiFetch.mockRejectedValue(new Error('403'));
+    document.querySelector('[data-testid="confirm-stop-run"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.get('nldd-inline-dialog').attributes('text')).toBe('Stoppen is mislukt. Probeer het opnieuw.');
+  });
+
+  // A run asked to stop says so, and has nothing left to stop.
+  it('shows a run that is winding down, without a second stop', async () => {
+    const job = {
+      job_id: 'j1',
+      job_type: 'enrich',
+      law_id: 'test_wet',
+      status: 'processing',
+      cancel_requested_at: '2026-12-03T10:00:00Z',
+    };
+    const wrapper = await mountPane([], [job], { categorie: 'wachten' });
+    expect(wrapper.get('nldd-list-item nldd-text-cell').attributes('supporting-text')).toBe('Wordt gestopt');
+    expect(menuOf(wrapper).get('nldd-menu-item').attributes('disabled')).toBeDefined();
   });
 
   // Both carry a law_id that names no law in the corpus: a synthetic key for a
