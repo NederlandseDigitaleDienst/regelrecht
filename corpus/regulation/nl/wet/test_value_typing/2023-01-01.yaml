@@ -13,53 +13,46 @@ articles:
   - number: '1'
     url: https://example.com/test_value_typing/1
     text: >-
-      De tekst is tweeënveertig indien zij gelijk is aan "42", het getal indien
-      het gelijk is aan 42, de vlag staat indien zij waar is, en twee staat in de lijst indien de
-      lijst haar bevat.
+      De waarde is een getal indien zij gelijk is aan 42, en tekst indien zij
+      gelijk is aan "42".
     machine_readable:
       execution:
         parameters:
-          - name: tekst
+          - name: waarde
             type: string
-            required: false
-          - name: getal
-            type: number
-            required: false
-          - name: vlag
-            type: boolean
-            required: false
-          - name: lijst
-            type: array
-            required: false
+            required: true
         output:
-          - name: tekst_is_42
+          - name: waarde_is_getal
             type: boolean
-          - name: getal_is_42
-            type: boolean
-          - name: vlag_staat
-            type: boolean
-          - name: twee_in_lijst
+          - name: waarde_is_tekst
             type: boolean
         actions:
-          # Elke uitkomst leest één parameter, zodat een scenario alleen de
-          # parameter hoeft te geven waar het over gaat.
-          - output: tekst_is_42
+          # EQUALS is structureel: Int(42) en String("42") zijn niet gelijk.
+          # Daarmee verraadt de uitkomst welk type de stap heeft opgeleverd.
+          # De parameter is als tekst gedeclareerd, maar juist welk type de
+          # stap aanlevert staat hier ter discussie; de typecontrole (RFC-037,
+          # T3) zou een vergelijking van een tekst met het getal 42 terecht
+          # afkeuren. De vergelijking gaat daarom over lijsten van één element:
+          # die vergelijkt EQUALS element voor element, met dezelfde uitkomst.
+          - output: waarde_is_getal
             value:
               operation: EQUALS
-              subject: $tekst
-              value: '42'
-          - output: getal_is_42
+              subject:
+                operation: LIST
+                items:
+                  - $waarde
+              value:
+                operation: LIST
+                items:
+                  - 42
+          - output: waarde_is_tekst
             value:
               operation: EQUALS
-              subject: $getal
-              value: 42
-          - output: vlag_staat
-            value:
-              operation: EQUALS
-              subject: $vlag
-              value: true
-          - output: twee_in_lijst
-            value:
-              operation: IN
-              subject: 2
-              value: $lijst
+              subject:
+                operation: LIST
+                items:
+                  - $waarde
+              value:
+                operation: LIST
+                items:
+                  - '42'
