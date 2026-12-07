@@ -10,6 +10,7 @@ import BreakableName from './BreakableName.vue';
 import RowActionsMenu from './RowActionsMenu.vue';
 import MachineEmptyState from './MachineEmptyState.vue';
 import RegelRijmPane from '../regelrijm/RegelRijmPane.vue';
+import { findingsAt, findingsText, type EngineDiagnostic, type RowPlace } from '../lib/engineDiagnostics';
 import type { LinkedFragment } from '../regelrijm/regelrijmLinks';
 import type { Path } from '@regelrecht/frontend-shared/regelrijm/index';
 import { useFeatureFlagsStore } from '../stores/featureFlags';
@@ -70,15 +71,15 @@ const props = withDefaults(defineProps<{
   /** An enrichment for this law is already pending or processing. The empty
    *  state then reports that instead of offering the buttons again. */
   enriching?: boolean;
-  /** Message from the most recent failed enrich request, shown in place of
-   *  the supporting text. */
-  enrichError?: string;
   /** Er staat een openstaande review-taak klaar voor deze wet. */
   reviewReady?: boolean;
   reviewArticle?: string;
   /** Anchor target for that button. Leave unset when the user isn't logged
    *  in, so the click gates on the login popover instead of the href. */
   createHref?: string;
+  /** What the engine found wrong in this article (lib/engineDiagnostics); each
+   *  is marked on the row it is about. */
+  findings?: readonly EngineDiagnostic[];
   /** Show the actions as RegelRijm readings (with flag `panel.regelrijm`).
    *  Only the editor sets it: it is the view that handles `navigate`. */
   regelrijm?: boolean;
@@ -97,17 +98,24 @@ const props = withDefaults(defineProps<{
   canEnrich: false,
   needs: '',
   enriching: false,
-  enrichError: '',
   reviewReady: false,
   reviewArticle: '',
   createHref: undefined,
   regelrijm: false,
+  findings: () => [],
   law: null,
   lawId: null,
   links: () => new Map(),
 });
 
 const { displayName: lawDisplayName } = useCorpus();
+
+/** The text for the findings on a row; undefined for a row without any. */
+function rowFindings(row: RowPlace): string | undefined {
+  // "Fout:" in the text, because the icon beside it has no name of its own.
+  const text = findingsText(findingsAt(props.findings, row));
+  return text ? `Fout: ${text}` : undefined;
+}
 
 // Provided by AppShell; see LibraryView's "Bewerken" button.
 const onLoginTriggerPointerdown = inject('onLoginTriggerPointerdown', () => {});
@@ -120,7 +128,7 @@ const emit = defineEmits<{
   'open-edit': [payload: OpenEditPayload];
   'init-mr': [];
   /** Ask for a generated proposal instead of writing one by hand. */
-  'enrich': [trigger: EventTarget | null, provider?: string];
+  'enrich': [trigger: EventTarget | null];
   /** Open the task list filtered to this law, while a run is pending. */
   'view-tasks': [];
   /** Open review-modus voor de klaarstaande taak. */
@@ -201,7 +209,7 @@ const hasDecision = computed(() => {
 //
 // That is not hypothetical: RECHTSPOSITIE was added to legal_character in
 // schema v0.5.9 (RFC-038) and this list was not updated, so the editor could
-// not set it on a law for the whole of that release. Current as of v0.8.22.
+// not set it on a law for the whole of that release. Current as of v0.8.25.
 const LEGAL_CHARACTERS = [
   'BESCHIKKING', 'TOETS', 'WAARDEBEPALING', 'BESLUIT_VAN_ALGEMENE_STREKKING', 'INFORMATIEF',
   'RECHTSPOSITIE', 'UITSPRAAK',
@@ -392,8 +400,7 @@ function addOutput() {
     :can-write-here="editable"
     :can-create="canCreate"
     :create-href="createHref"
-    :enrich-error="enrichError"
-    @enrich="(trigger: EventTarget | null, provider?: string) => emit('enrich', trigger, provider)"
+    @enrich="emit('enrich', $event)"
     @write="emit('init-mr')"
     @create="emit('create-mr', $event)"
     @view-tasks="emit('view-tasks')"
@@ -408,6 +415,7 @@ function addOutput() {
         :law-id="lawId"
         :editable="editable"
         :links="links"
+        :findings="findings"
         @open-action="(action, path) => emit('open-action', action, path)"
         @navigate="emit('navigate', $event)"
         @add-action="emit('add-action')"
@@ -475,21 +483,27 @@ function addOutput() {
       <nldd-title size="display-5" data-testid="section-definitions"><h5>Definities</h5></nldd-title>
       <nldd-spacer size="8"></nldd-spacer>
       <nldd-list appearance="box-tinted">
-        <nldd-list-item v-for="def in definitions" :key="def.name" size="md">
+        <nldd-list-item v-for="def in definitions" :key="def.name" size="md" :data-finding="rowFindings({ kind: 'definition', name: def.name }) ? '' : undefined">
+          <template v-if="rowFindings({ kind: 'definition', name: def.name })">
+            <nldd-icon-cell size="20" color="critical" icon="error"></nldd-icon-cell>
+            <nldd-spacer-cell size="8"></nldd-spacer-cell>
+          </template>
           <template v-if="editable">
-            <nldd-text-cell><BreakableName :name="def.name" /> = {{ formatValue(def.value, def.unit) }}</nldd-text-cell>
+            <nldd-text-cell :supporting-text="rowFindings({ kind: 'definition', name: def.name })"><BreakableName :name="def.name" /> = {{ formatValue(def.value, def.unit) }}</nldd-text-cell>
             <nldd-spacer-cell size="8"></nldd-spacer-cell>
           </template>
           <template v-else>
-            <nldd-text-cell min-width="120px"><BreakableName :name="def.name" /></nldd-text-cell>
+            <nldd-text-cell min-width="120px" :supporting-text="rowFindings({ kind: 'definition', name: def.name })"><BreakableName :name="def.name" /></nldd-text-cell>
             <nldd-spacer-cell size="8"></nldd-spacer-cell>
             <nldd-text-cell
               v-if="def.isList"
               horizontal-alignment="right"
-            ><template
-              v-for="(part, i) in def.parts"
-              :key="i"
-            ><span v-if="i > 0">, </span><BreakableName :name="part" /></template></nldd-text-cell>
+            >            <p>
+              <template
+                v-for="(part, i) in def.parts"
+                :key="i"
+              ><span v-if="i > 0">, </span><BreakableName :name="part" /></template>
+            </p></nldd-text-cell>
             <nldd-text-cell
               v-else
               width="fit-content"
@@ -522,7 +536,7 @@ function addOutput() {
       <nldd-spacer size="8"></nldd-spacer>
       <nldd-list appearance="box-tinted">
         <nldd-list-item v-for="(param, index) in parameters" :key="param.name" size="md">
-          <nldd-text-cell><BreakableName :name="param.name" /> <nldd-tag size="sm" :text="param.type"></nldd-tag></nldd-text-cell>
+          <nldd-text-cell><p><BreakableName :name="param.name" /> <nldd-tag size="sm" :text="param.type"></nldd-tag></p></nldd-text-cell>
           <nldd-spacer-cell v-if="editable" size="8"></nldd-spacer-cell>
           <nldd-cell v-if="editable">
             <RowActionsMenu
@@ -547,10 +561,14 @@ function addOutput() {
       <nldd-title size="display-5" data-testid="section-inputs"><h5>Inputs</h5></nldd-title>
       <nldd-spacer size="8"></nldd-spacer>
       <nldd-list appearance="box-tinted">
-        <nldd-list-item v-for="(input, index) in inputs" :key="input.name" :data-testid="`input-row-${input.name}`" size="md">
+        <nldd-list-item v-for="(input, index) in inputs" :key="input.name" :data-testid="`input-row-${input.name}`" size="md" :data-finding="rowFindings({ kind: 'input', name: input.name }) ? '' : undefined">
+          <template v-if="rowFindings({ kind: 'input', name: input.name })">
+            <nldd-icon-cell size="20" color="critical" icon="error"></nldd-icon-cell>
+            <nldd-spacer-cell size="8"></nldd-spacer-cell>
+          </template>
           <nldd-text-cell
-            :supporting-text="input.sourceRegulation ? lawDisplayName(input.sourceRegulation) : undefined"
-          ><BreakableName :name="input.name" /> <nldd-tag size="sm" :text="input.type"></nldd-tag></nldd-text-cell>
+            :supporting-text="[input.sourceRegulation ? lawDisplayName(input.sourceRegulation) : undefined, rowFindings({ kind: 'input', name: input.name })].filter(Boolean).join(' · ') || undefined"
+          ><p><BreakableName :name="input.name" /> <nldd-tag size="sm" :text="input.type"></nldd-tag></p></nldd-text-cell>
           <nldd-spacer-cell v-if="editable" size="8"></nldd-spacer-cell>
           <nldd-cell v-if="editable">
             <RowActionsMenu
@@ -577,7 +595,7 @@ function addOutput() {
       <nldd-spacer size="8"></nldd-spacer>
       <nldd-list appearance="box-tinted">
         <nldd-list-item v-for="(output, index) in outputs" :key="output.name" size="md">
-          <nldd-text-cell><BreakableName :name="output.name" /> <nldd-tag size="sm" :text="output.type"></nldd-tag></nldd-text-cell>
+          <nldd-text-cell><p><BreakableName :name="output.name" /> <nldd-tag size="sm" :text="output.type"></nldd-tag></p></nldd-text-cell>
           <nldd-spacer-cell v-if="editable" size="8"></nldd-spacer-cell>
           <nldd-cell v-if="editable">
             <RowActionsMenu
@@ -607,9 +625,14 @@ function addOutput() {
           :key="index"
           size="md"
           :button="!editable"
+          :data-finding="rowFindings({ kind: 'action', output: action.output ?? null, index: index + 1 }) ? '' : undefined"
           @click="!editable && emit('open-action', action)"
         >
-          <nldd-text-cell :text="action.output"></nldd-text-cell>
+          <template v-if="rowFindings({ kind: 'action', output: action.output ?? null, index: index + 1 })">
+            <nldd-icon-cell size="20" color="critical" icon="error"></nldd-icon-cell>
+            <nldd-spacer-cell size="8"></nldd-spacer-cell>
+          </template>
+          <nldd-text-cell :text="action.output" :supporting-text="rowFindings({ kind: 'action', output: action.output ?? null, index: index + 1 })"></nldd-text-cell>
           <nldd-spacer-cell v-if="editable" size="8"></nldd-spacer-cell>
           <nldd-cell v-if="editable">
             <RowActionsMenu

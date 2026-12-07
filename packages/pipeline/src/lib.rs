@@ -48,11 +48,13 @@ pub mod harvest;
 pub mod harvest_request;
 pub mod health;
 pub mod job_queue;
+pub mod kept_proposals;
 pub mod law_convert;
 pub mod law_migrate;
 pub mod law_status;
 pub mod markings;
 pub mod models;
+pub mod run_activity;
 pub mod tasks;
 #[cfg(feature = "test-utils")]
 pub mod test_utils;

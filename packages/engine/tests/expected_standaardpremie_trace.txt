@@ -1,5 +1,0 @@
-regeling_standaardpremie (2025-01-01 {} standaardpremie)
-╟──Evaluating rules for regeling_standaardpremie (standaardpremie)
-║   ╙──Computing standaardpremie
-║       └──Result: standaardpremie = 211200
-╙──Result: standaardpremie = 211200

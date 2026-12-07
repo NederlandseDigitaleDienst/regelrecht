@@ -1,0 +1,27 @@
+---
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.24/schema/v0.8.24/schema.json
+$id: test_override_algemeen
+name: Testwet algemene regel
+regulatory_layer: WET
+bwb_id: BWBR9999930
+publication_date: '2020-01-01'
+valid_from: '2020-01-01'
+url: https://example.com/test_override_algemeen
+
+articles:
+  - number: '1'
+    url: https://example.com/test_override_algemeen/1
+    text: >-
+      FICTIEF. Het bedrag bedraagt 100 en de toeslag bedraagt 10.
+    machine_readable:
+      execution:
+        output:
+          - name: bedrag
+            type: number
+          - name: toeslag
+            type: number
+        actions:
+          - output: bedrag
+            value: 100
+          - output: toeslag
+            value: 10

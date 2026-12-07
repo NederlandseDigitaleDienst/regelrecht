@@ -36,6 +36,7 @@ use crate::article::{
 use crate::config;
 use crate::context::{LazyInputs, RuleContext};
 use crate::data_source::{DataSource, DataSourceRegistry, DictDataSource};
+use crate::diagnostic::FlaggedFacts;
 use crate::engine::{
     ArticleEngine, ArticleResult, FilledBy, OpenTermFilled, OutputProvenance, RegulationRead,
     Unanswered,
@@ -44,9 +45,8 @@ use crate::error::{EngineError, Result};
 use crate::operations::ValueResolver;
 use crate::priority;
 use crate::resolver::{
-    DeclarationKind, DeclarationNotInForce, DeclarationsFromOtherVersion, DelegationRefusal,
-    HookEntry, LawArticleRef, ProcedureMiss, RuleResolver, SelectionReason, hook_filter_admits,
-    missing_article_reason, submission_filter_admits,
+    DeclarationKind, DeclarationNotInForce, DelegationRefusal, HookEntry, HookFiring,
+    ImplementationLookup, LawArticleRef, ProcedureMiss, RuleResolver, SelectionReason,
 };
 use crate::trace::{LegalAnchor, PathNode, TraceBuilder, ValueSource};
 use crate::types::{
@@ -60,6 +60,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
+use std::sync::Arc;
 
 // =============================================================================
 // Resolution Context
@@ -121,14 +122,11 @@ struct ResolutionContext<'a> {
     /// `anchor`, so a step can name its article without each push site having
     /// to know one. Independent of `legal_basis`, which is what the law
     /// document cites rather than where the engine was.
-    anchor: Option<LegalAnchor>,
+    anchor: Option<Arc<LegalAnchor>>,
     /// Implementations refused by the delegation gate during this execution.
     /// Collected independently of tracing so the refusal reaches the receipt
     /// even when no trace was requested.
     delegation_refusals: Vec<DelegationRefusal>,
-    /// Laws whose declarations were answered from another version than the one
-    /// in force, recorded once per execution.
-    declaration_version_notes: Vec<DeclarationsFromOtherVersion>,
     /// Hooks, overrides and implementations skipped during this execution
     /// because their law had no version in force on the reference date.
     /// Collected independently of tracing so the skip reaches the receipt.
@@ -179,10 +177,57 @@ struct ResolutionContext<'a> {
     /// The chronicle a reduction in this execution is applied to: that of
     /// the cell that runs it (RFC-048).
     chronicle: Option<&'a dyn Chronicle>,
+    /// [`Call::taken_on`]: the article of the submission the decision of this
+    /// execution is taken on.
+    taken_on: Option<String>,
     /// The answers each binding took, in the order the engine asked them
     /// ([`Bound`]): how an open term the binding fills came to its value
     /// ([`FilledBy::Answer`]).
     bound: Vec<Bound>,
+    /// The article the hook that runs now fires on, while it runs
+    /// (RFC-058). A filling of an open term of a hook on it that names that
+    /// article goes first, and reads its parameters.
+    hook_host: Option<Rc<HookHost>>,
+}
+
+/// The article hooks fire on, as their open terms see it (RFC-058): the
+/// articles that fire as hooks on it, at either hook point, the law and
+/// number of the article that fires them (the host), and the parameters that
+/// article handed the hooks. Only the open terms of those hook articles read
+/// it, wherever the hook run reaches one of them: a hook that reads the
+/// output of another hook on the same decision reads it as that decision's.
+/// An article the hook calls that is no hook on the decision is not a hook
+/// here either.
+struct HookHost {
+    hooks: BTreeSet<(String, String)>,
+    host_law: String,
+    host_article: String,
+    parameters: BTreeMap<String, Value>,
+}
+
+impl HookHost {
+    /// Whether `article` of `law` fires as a hook on the host's decision.
+    fn is_hook(&self, law: &str, article: &str) -> bool {
+        self.hooks
+            .iter()
+            .any(|(hook_law, hook_article)| hook_law == law && hook_article == article)
+    }
+
+    /// The scope the implementation at `position` of `lookup` runs in: the
+    /// host's when it names the host, else `parameters`, those of the article
+    /// whose term it fills. The lookup and the run of an implementation both
+    /// take it from here, so they cannot drift apart.
+    fn scope_for<'p>(
+        host: Option<&'p HookHost>,
+        lookup: &ImplementationLookup<'_>,
+        position: usize,
+        parameters: &'p BTreeMap<String, Value>,
+    ) -> &'p BTreeMap<String, Value> {
+        match host {
+            Some(host) if lookup.names_the_host(position) => &host.parameters,
+            _ => parameters,
+        }
+    }
 }
 
 /// The answers one input of a binding took (`source.reduction`, RFC-048):
@@ -216,42 +261,38 @@ fn outputs_at_stage<'a>(article: &'a Article, stage: &str) -> Option<Vec<&'a str
     Some(outputs)
 }
 
+/// The inputs `stage` requires that neither the caller nor an earlier stage
+/// gave: not in this call's `parameters`, not in those the run started with,
+/// and not as an output of an earlier stage. A null output is no value: a
+/// stage that requires the name still waits for it, as a cell does not take
+/// a decision on a null date either.
+fn missing_stage_inputs(
+    stage: &Stage,
+    state: &StageState,
+    parameters: &BTreeMap<String, Value>,
+) -> Vec<String> {
+    stage
+        .requires
+        .iter()
+        .flatten()
+        .map(|req| &req.name)
+        .filter(|name| {
+            !parameters.contains_key(*name)
+                && !state.parameters.contains_key(*name)
+                && state
+                    .accumulated_outputs
+                    .get(*name)
+                    .is_none_or(|v| matches!(v, Value::Null))
+        })
+        .cloned()
+        .collect()
+}
+
 /// Parse the calculation date, rejecting malformed input: an unparseable date
 /// must not silently bypass `valid_from`/`valid_to` version selection (RFC-019).
 fn parse_calculation_date(calculation_date: &str) -> Result<NaiveDate> {
     NaiveDate::parse_from_str(calculation_date, "%Y-%m-%d")
         .map_err(|e| EngineError::InvalidDate(format!("{calculation_date}: {e}")))
-}
-
-/// Why an override whose law is in force still is not applied: the version
-/// selected for the reference date has no article with the indexed number.
-///
-/// When another article of that same version declares an override of the same
-/// output, the reason says so: that is the renumbering case, where the special
-/// rule *is* in force under another number and the undated overrides index
-/// misses it. The engine does not apply it (that would change the outcome and
-/// is a separate question), but the receipt must not let it pass for a rule
-/// that does not exist yet. The wording is shared with hooks and
-/// implementations through [`missing_article_reason`].
-fn article_missing_from_version(
-    law: &ArticleBasedLaw,
-    article_number: &str,
-    target_law: &str,
-    target_article: &str,
-    output_name: &str,
-) -> String {
-    missing_article_reason(
-        law,
-        article_number,
-        "an override of the same output",
-        |candidate| {
-            candidate.get_overrides().is_some_and(|decls| {
-                decls.iter().any(|d| {
-                    d.law == target_law && d.article == target_article && d.output == output_name
-                })
-            })
-        },
-    )
 }
 
 /// Map a failed version selection to an honest engine error (RFC-019 §3):
@@ -302,7 +343,6 @@ impl<'a> ResolutionContext<'a> {
             contextual_law_id: None,
             anchor: None,
             delegation_refusals: Vec::new(),
-            declaration_version_notes: Vec::new(),
             declarations_not_in_force: Vec::new(),
             held_back: HashSet::new(),
             projection_state: None,
@@ -316,7 +356,9 @@ impl<'a> ResolutionContext<'a> {
             decides_for: None,
             sphere: Vec::new(),
             chronicle: None,
+            taken_on: None,
             bound: Vec::new(),
+            hook_host: None,
         })
     }
 
@@ -327,6 +369,7 @@ impl<'a> ResolutionContext<'a> {
         self.decides_for = call.decides_for;
         self.sphere = call.sphere;
         self.chronicle = call.chronicle;
+        self.taken_on = call.taken_on;
     }
 
     /// The caller's findings (RFC-045 §5) that apply to `article` of `law`: one
@@ -376,6 +419,16 @@ impl<'a> ResolutionContext<'a> {
             return Ok(());
         }
         Err(EngineError::FindingsNotAsked { findings })
+    }
+
+    /// The host of the hook that runs now, if `article` of `law` fires as a
+    /// hook on the host's decision (RFC-058). `None` for every other
+    /// article, also one the hook calls or one that fills a term of the hook.
+    fn host_of(&self, law: &str, article: &str) -> Option<Rc<HookHost>> {
+        self.hook_host
+            .as_ref()
+            .filter(|host| host.is_hook(law, article))
+            .map(Rc::clone)
     }
 
     /// Record that `filled_by` filled the open term `term` of `article` of
@@ -451,7 +504,7 @@ impl<'a> ResolutionContext<'a> {
     /// Enter a provision, returning the previous one so the caller can restore
     /// it. Cross-law evaluation nests, so this is a stack discipline rather
     /// than an assignment (RFC-039).
-    fn enter_anchor(&mut self, anchor: Option<LegalAnchor>) -> Option<LegalAnchor> {
+    fn enter_anchor(&mut self, anchor: Option<Arc<LegalAnchor>>) -> Option<Arc<LegalAnchor>> {
         std::mem::replace(&mut self.anchor, anchor)
     }
 
@@ -466,7 +519,7 @@ impl<'a> ResolutionContext<'a> {
             let mut tb = tb.borrow_mut();
             tb.push(name, node_type);
             if let Some(ref anchor) = self.anchor {
-                tb.set_anchor(anchor.clone());
+                tb.set_anchor(Arc::clone(anchor));
             }
         }
     }
@@ -523,7 +576,9 @@ impl<'a> ResolutionContext<'a> {
 
     /// Record a hook, override or implementation that the indexes offered but
     /// that is not in force on the reference date: its law has no version for
-    /// that date, or the version it has lacks the indexed article.
+    /// that date, or (for an implementation) the version it has lacks the
+    /// indexed article. A hook or override whose article the version in force
+    /// lacks does not exist on that date and is not recorded.
     ///
     /// It is skipped either way — a regulation that is not in force does not
     /// apply — but the skip leaves no mark on the outcome, so it is stated
@@ -842,6 +897,49 @@ fn required_parameter_for_nobody(
         })
 }
 
+/// The decision `article` of `law` takes in this execution, as a decision
+/// value for a hook that reads the decision it fires on: its
+/// article (`basis`), the article of the submission it is taken on
+/// (`taken_on`, from the caller, [`Call::taken_on`]), and the values of the
+/// parameters the article declares as its `fields`. `findings` and `outputs`
+/// are empty: a hook fires within the execution that settles them, and reads
+/// an output through the article that gives it. `None` when the caller did
+/// not say on which submission the decision is taken: a decision value
+/// without `taken_on` is none. `None` too for an article run below the top
+/// (a cross-law call, or a decision value read through its article): the
+/// caller's `taken_on` belongs to the decision of the call, and paired with
+/// another article it would name a decision nobody took.
+fn host_decision_value(
+    law: &ArticleBasedLaw,
+    article: &Article,
+    parameters: &BTreeMap<String, Value>,
+    res_ctx: &ResolutionContext<'_>,
+) -> Option<Value> {
+    if res_ctx.depth != 0 {
+        return None;
+    }
+    let taken_on = res_ctx.taken_on.as_ref()?;
+    Some(Value::Object(BTreeMap::from([
+        (
+            "basis".to_string(),
+            Value::String(format!("{}#{}", law.id, article.number)),
+        ),
+        ("taken_on".to_string(), Value::String(taken_on.clone())),
+        (
+            "fields".to_string(),
+            Value::Object(
+                article
+                    .get_parameters()
+                    .iter()
+                    .filter_map(|p| Some((p.name.clone(), parameters.get(&p.name)?.clone())))
+                    .collect(),
+            ),
+        ),
+        ("findings".to_string(), Value::Object(BTreeMap::new())),
+        ("outputs".to_string(), Value::Object(BTreeMap::new())),
+    ])))
+}
+
 /// The keys of a decision value (schema v0.8.4, RFC-045 §6).
 const DECISION_KEYS: [&str; 5] = ["basis", "taken_on", "fields", "findings", "outputs"];
 
@@ -1026,28 +1124,28 @@ enum OverrideOutcome {
     Replaced(Value, OutputProvenance),
 }
 
-/// The one override of an output that applies (RFC-007, RFC-041).
-enum SelectedOverride<'s> {
-    /// In force on this date, with the declaration that addresses the output.
-    InForce {
-        reference: &'s LawArticleRef,
-        law: &'s ArticleBasedLaw,
-        article: &'s Article,
-        declaration: Option<&'s crate::article::OverrideDeclaration>,
-    },
-    /// Addressed, but not in force on this date, and why.
-    NotInForce {
-        reference: &'s LawArticleRef,
-        reason: String,
-    },
+/// An override of an output that the version of its law in force on the
+/// date declares (RFC-007, RFC-041), with that declaration.
+struct InForceOverride<'s> {
+    reference: &'s LawArticleRef,
+    law: &'s ArticleBasedLaw,
+    article: &'s Article,
+    declaration: &'s crate::article::OverrideDeclaration,
 }
 
-impl<'s> SelectedOverride<'s> {
-    fn reference(&self) -> &'s LawArticleRef {
-        match self {
-            Self::InForce { reference, .. } | Self::NotInForce { reference, .. } => reference,
-        }
-    }
+/// An override of an output that the index offers, and why it does not
+/// apply on the date: its law has no version then.
+struct OverrideNotInForce<'s> {
+    reference: &'s LawArticleRef,
+    reason: String,
+}
+
+/// The overrides of one output on a date: those the versions in force
+/// declare, and those the index offers that do not apply, with why.
+#[derive(Default)]
+struct OverridesOnDate<'s> {
+    in_force: Vec<InForceOverride<'s>>,
+    not_in_force: Vec<OverrideNotInForce<'s>>,
 }
 
 /// Which overrides of an article's outputs apply, read before its actions
@@ -1201,6 +1299,73 @@ fn implementation_key(law_id: &str, article: &str, implemented: &str) -> String 
 /// detection.
 fn hook_key(law_id: &str, article: &str) -> String {
     format!("hook:{law_id}\0{article}")
+}
+
+/// What an article evaluation is for, which decides the hooks on it that
+/// fire.
+#[derive(Debug, Clone, Copy)]
+enum Wanted<'a> {
+    /// The article runs as such, for a request from outside, a reference to
+    /// one of its outputs, a stage, a hook, an override, or a call that takes
+    /// its decision. It computes these outputs (`None`: every output), and
+    /// every hook on what it produces fires.
+    Run(Option<&'a [&'a str]>),
+    /// The article fills an open term. Only the term and what it reads are
+    /// computed, and of the `post_actions` hooks only those that produce the
+    /// term fire; the others fire where the article runs as such. Every
+    /// `pre_actions` hook still fires: the actions may read what it produces.
+    Read(&'a [&'a str]),
+}
+
+impl<'a> Wanted<'a> {
+    /// The outputs asked for; `None` means every output.
+    fn outputs(self) -> Option<&'a [&'a str]> {
+        match self {
+            Wanted::Run(outputs) => outputs,
+            Wanted::Read(outputs) => Some(outputs),
+        }
+    }
+
+    /// The outputs a `post_actions` hook must produce to fire; `None` means
+    /// every hook fires (`HookScope::producing`).
+    fn producing(self) -> Option<&'a [&'a str]> {
+        match self {
+            Wanted::Run(_) => None,
+            Wanted::Read(outputs) => Some(outputs),
+        }
+    }
+}
+
+/// Which hooks fire on an article: those at `stage`, and when it only fills
+/// an open term ([`Wanted::Read`]), of the `post_actions` hooks only those
+/// producing one of `producing`.
+#[derive(Debug, Clone, Copy)]
+struct HookScope<'a> {
+    stage: &'a str,
+    producing: Option<&'a [&'a str]>,
+}
+
+impl HookScope<'_> {
+    /// Whether the hook `article` at `hook_point` fires in this scope, as far
+    /// as what it produces decides. A `pre_actions` hook always does: what it
+    /// produces, the actions may read.
+    fn admits(&self, hook_point: HookPoint, article: &Article) -> bool {
+        hook_point == HookPoint::PreActions
+            || self.producing.is_none_or(|wanted| {
+                article
+                    .get_outputs()
+                    .iter()
+                    .any(|output| wanted.contains(&output.name.as_str()))
+            })
+    }
+
+    /// The same stage, with every hook admitted.
+    fn every_hook(self) -> Self {
+        Self {
+            producing: None,
+            ..self
+        }
+    }
 }
 
 /// A hook that fires on an article: its entry, and its law and article in
@@ -1806,6 +1971,8 @@ struct FlaggedConstruct<'a> {
     construct: &'a str,
     /// What has to change before the article can be translated in full.
     reason: String,
+    /// The construct in the fields the article wrote it in.
+    facts: FlaggedFacts,
     /// Whether a human has reviewed and acknowledged this gap.
     accepted: bool,
 }
@@ -1817,6 +1984,7 @@ impl FlaggedConstruct<'_> {
             article: article_number.to_string(),
             construct: self.construct.to_string(),
             reason: self.reason.clone(),
+            facts: Box::new(self.facts.clone()),
         }
     }
 }
@@ -1831,6 +1999,12 @@ fn flagged_constructs(machine_readable: &MachineReadable) -> Vec<FlaggedConstruc
             label: "Untranslatable",
             construct: &entry.construct,
             reason: entry.reason.clone(),
+            facts: FlaggedFacts {
+                about: entry.construct.clone(),
+                reason: entry.reason.clone(),
+                resolution: None,
+                resolved_by: None,
+            },
             accepted: entry.accepted,
         });
     let markings = machine_readable
@@ -1841,6 +2015,12 @@ fn flagged_constructs(machine_readable: &MachineReadable) -> Vec<FlaggedConstruc
             label: "Marking",
             construct: &marking.about,
             reason: marking_reason(marking),
+            facts: FlaggedFacts {
+                about: marking.about.clone(),
+                reason: marking.reason.trim().to_string(),
+                resolution: Some(marking.resolution),
+                resolved_by: marking.resolved_by.clone(),
+            },
             accepted: marking.accepted,
         });
     untranslatables.chain(markings).collect()
@@ -1968,8 +2148,6 @@ pub struct StageReport {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub delegation_refusals: Vec<DelegationRefusal>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub declaration_version_notes: Vec<DeclarationsFromOtherVersion>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub declarations_not_in_force: Vec<DeclarationNotInForce>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub open_terms: Vec<OpenTermFilled>,
@@ -1989,10 +2167,6 @@ impl StageReport {
         }
         add(&mut self.delegation_refusals, &res_ctx.delegation_refusals);
         add(
-            &mut self.declaration_version_notes,
-            &res_ctx.declaration_version_notes,
-        );
-        add(
             &mut self.declarations_not_in_force,
             &res_ctx.declarations_not_in_force,
         );
@@ -2004,9 +2178,6 @@ impl StageReport {
         result
             .delegation_refusals
             .clone_from(&self.delegation_refusals);
-        result
-            .declaration_version_notes
-            .clone_from(&self.declaration_version_notes);
         result
             .declarations_not_in_force
             .clone_from(&self.declarations_not_in_force);
@@ -2186,6 +2357,13 @@ impl LawExecutionService {
         self.resolver.load_from_yaml(yaml)
     }
 
+    /// The couplings between hooks and their hosts in the loaded laws that
+    /// cannot work as written ([`RuleResolver::hook_coupling_warnings`]).
+    /// Loading logs them too; this lists them for a runtime or an editor.
+    pub fn hook_coupling_warnings(&self) -> Vec<crate::HookCouplingWarning> {
+        self.resolver.hook_coupling_warnings()
+    }
+
     /// Load a law struct directly.
     ///
     /// # Returns
@@ -2294,7 +2472,6 @@ impl LawExecutionService {
                 output_provenance: result.output_provenance.clone(),
                 trace: result.trace.clone(),
                 delegation_refusals: result.delegation_refusals.clone(),
-                declaration_version_notes: result.declaration_version_notes.clone(),
                 declarations_not_in_force: result.declarations_not_in_force.clone(),
                 open_terms: result.open_terms.clone(),
             },
@@ -2831,7 +3008,7 @@ impl LawExecutionService {
         };
         // In a procedure the hooks wait for the stage named after the kind;
         // a procedure without that stage would never fire them.
-        let stage = match self.procedure_of(law_id, article)? {
+        let stage = match self.procedure_of(law_id, article, ref_date)? {
             None => None,
             Some(procedure) if procedure.stages.iter().any(|s| s.name == kind) => {
                 Some(kind.clone())
@@ -2845,8 +3022,11 @@ impl LawExecutionService {
             }
         };
         let articles = self.taking_part(law, article, ref_date, |hook_point| {
-            self.resolver
-                .find_submission_hooks(hook_point, &kind, law_id, article_number)
+            let mut hooks =
+                self.resolver
+                    .find_submission_hooks(hook_point, &kind, law_id, article_number);
+            hooks.retain(|h| self.still_declared(h, hook_point, ref_date));
+            hooks
         });
         Ok(Some(Submission {
             kind,
@@ -2872,9 +3052,9 @@ impl LawExecutionService {
     ) -> Result<ProcedureStage> {
         let ref_date = Some(parse_calculation_date(calculation_date)?);
         let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
-        let (procedure, stage) = self.stage_of(law_id, article, stage_name)?;
+        let (procedure, stage) = self.stage_of(law_id, article, stage_name, ref_date)?;
         let articles = self.taking_part(law, article, ref_date, |hook_point| {
-            self.hooks_firing_on(hook_point, article, law, &stage.name, true)
+            self.hooks_firing_on(hook_point, article, law, &stage.name, true, ref_date)
         });
         Ok(ProcedureStage {
             procedure_id: procedure.id.clone(),
@@ -3034,7 +3214,8 @@ impl LawExecutionService {
         calculation_date: &'a str,
     ) -> Result<ArticleResult> {
         let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
-        let (procedure, stage) = self.stage_of(law_id, article, stage_name)?;
+        let ref_date = Some(parse_calculation_date(calculation_date)?);
+        let (procedure, stage) = self.stage_of(law_id, article, stage_name, ref_date)?;
         let missing: Vec<&str> = stage
             .requires
             .iter()
@@ -3053,7 +3234,6 @@ impl LawExecutionService {
         res_ctx.contextual_law_id = Some(law_id.to_string());
         res_ctx.staged_article = Some((law.id.clone(), article.number.clone()));
         res_ctx.take_call(call);
-        self.note_declaration_versions(&mut res_ctx);
         let outputs = outputs
             .map(<[&str]>::to_vec)
             .or_else(|| outputs_at_stage(article, &stage.name));
@@ -3061,7 +3241,7 @@ impl LawExecutionService {
             article,
             law,
             parameters,
-            outputs.as_deref(),
+            Wanted::Run(outputs.as_deref()),
             &stage.name,
             &mut res_ctx,
         )?;
@@ -3126,56 +3306,73 @@ impl LawExecutionService {
     }
 
     /// The procedure that the decision `article` of `law_id` produces
-    /// follows (RFC-008), or `None` when it has none.
+    /// follows (RFC-008) on `reference_date`, or `None` when it has none.
     ///
     /// An article that produces nothing with a legal character has no
     /// lifecycle to begin with; beyond that, only "this legal character has no
-    /// procedure in the corpus" may fall through to single-stage execution. A
+    /// procedure on this date" may fall through to single-stage execution. A
     /// procedure that was asked for by name and not found must not: dropping
     /// it would drop the stages it imposes — the hearing, the notification,
     /// the objection period — and the decision would look complete while the
     /// person it is about never got what the procedure owes them.
+    ///
+    /// # Errors
+    ///
+    /// When the procedure asked for by name is not defined on the date, or
+    /// the law that defines it has no version in force then.
     pub fn procedure_of(
         &self,
         law_id: &str,
         article: &Article,
+        reference_date: Option<NaiveDate>,
     ) -> Result<Option<&ProcedureDefinition>> {
         let produces = article.get_decision();
         let procedure_id = produces.and_then(|p| p.procedure_id());
         let Some(lc) = produces.and_then(|p| p.legal_character()) else {
             return Ok(None);
         };
-        match self.resolver.find_procedure_reported(lc, procedure_id) {
+        match self
+            .resolver
+            .find_procedure_reported(lc, procedure_id, reference_date)
+        {
             Ok(def) => Ok(Some(def)),
             Err(ProcedureMiss::NoneForCharacter) => Ok(None),
             Err(ProcedureMiss::NamedNotFound(id)) => Err(EngineError::ResolutionError(format!(
                 "{law_id} article {} asks for procedure '{id}' for legal character \
-                 '{lc}', which no loaded law defines. Executing without it would drop \
-                 the stages that procedure imposes.",
+                 '{lc}', which no law in force on this date defines. Executing without it \
+                 would drop the stages that procedure imposes.",
                 article.number
             ))),
-            Err(ProcedureMiss::DefaultDangling(id)) => Err(EngineError::ResolutionError(format!(
-                "legal character '{lc}' has '{id}' registered as its default procedure, \
-                 but no definition of '{id}' is loaded"
+            Err(ProcedureMiss::NotInForce {
+                law_id: defining,
+                reason,
+            }) => Err(EngineError::ResolutionError(format!(
+                "{law_id} article {} produces a {lc}, whose procedure {defining} defines, \
+                 but {defining} has no version in force on this date ({reason}): whether \
+                 the stages it imposes apply is not established",
+                article.number
             ))),
         }
     }
 
-    /// The procedure `article` of `law_id` follows and its stage
-    /// `stage_name`. Fails when the article follows no procedure or the
+    /// The procedure `article` of `law_id` follows on `reference_date` and its
+    /// stage `stage_name`. Fails when the article follows no procedure or the
     /// procedure has no such stage.
     fn stage_of(
         &self,
         law_id: &str,
         article: &Article,
         stage_name: &str,
+        reference_date: Option<NaiveDate>,
     ) -> Result<(&ProcedureDefinition, &Stage)> {
-        let procedure = self.procedure_of(law_id, article)?.ok_or_else(|| {
-            EngineError::InvalidOperation(format!(
-                "{law_id} article {} follows no procedure, so it has no stage '{stage_name}'",
-                article.number
-            ))
-        })?;
+        let procedure = self
+            .procedure_of(law_id, article, reference_date)?
+            .ok_or_else(|| {
+                EngineError::InvalidOperation(format!(
+                    "{law_id} article {} follows no procedure, so it has no stage '{stage_name}'",
+                    article.number
+                ))
+            })?;
         let stage = procedure
             .stages
             .iter()
@@ -3214,7 +3411,7 @@ impl LawExecutionService {
             })?;
 
         // If no procedure, fall through to normal single-stage execution
-        let Some(procedure) = self.procedure_of(law_id, article)? else {
+        let Some(procedure) = self.procedure_of(law_id, article, ref_date)? else {
             let result = if let Some(tb) = trace {
                 self.evaluate_law_output_with_shared_trace(
                     law_id,
@@ -3264,15 +3461,8 @@ impl LawExecutionService {
         let stage = &procedure.stages[stage_idx];
 
         // Check if required inputs for this stage are present
-        if let Some(requires) = &stage.requires {
-            let mut missing = Vec::new();
-            for req in requires {
-                if !parameters.contains_key(&req.name)
-                    && !stage_state.accumulated_outputs.contains_key(&req.name)
-                {
-                    missing.push(req.name.clone());
-                }
-            }
+        {
+            let missing = missing_stage_inputs(stage, &stage_state, &parameters);
             if !missing.is_empty() {
                 let outputs = stage_state.accumulated_outputs.clone();
                 return Ok(ExecutionOutcome::Yielded {
@@ -3284,6 +3474,20 @@ impl LawExecutionService {
         }
 
         // Merge accumulated outputs + new parameters for this stage's execution
+        // A null an earlier stage gave under a name this stage requires
+        // yields to what the caller passed under that name, also in the
+        // outputs the run reports.
+        for req in stage.requires.iter().flatten() {
+            let given = parameters
+                .get(&req.name)
+                .or_else(|| stage_state.parameters.get(&req.name));
+            if let (Some(v), Some(slot)) =
+                (given, stage_state.accumulated_outputs.get_mut(&req.name))
+                && matches!(slot, Value::Null)
+            {
+                *slot = v.clone();
+            }
+        }
         let mut stage_params = stage_state.parameters.clone();
         for (k, v) in &stage_state.accumulated_outputs {
             stage_params.insert(k.clone(), v.clone());
@@ -3300,7 +3504,6 @@ impl LawExecutionService {
         };
         res_ctx.contextual_law_id = Some(stage_state.contextual_law.clone());
         res_ctx.staged_article = Some((law.id.clone(), article.number.clone()));
-        self.note_declaration_versions(&mut res_ctx);
 
         // A stage accumulates the outputs it computes for the stages after
         // it: every output, or for an article that produces several things
@@ -3312,7 +3515,7 @@ impl LawExecutionService {
             article,
             law,
             stage_params,
-            stage_outputs.as_deref(),
+            Wanted::Run(stage_outputs.as_deref()),
             &stage.name,
             &mut res_ctx,
         )?;
@@ -3329,17 +3532,8 @@ impl LawExecutionService {
             stage_state.current_stage = next_stage.name.clone();
 
             // Check if next stage needs external inputs
-            if let Some(requires) = &next_stage.requires {
-                let mut missing = Vec::new();
-                for req in requires {
-                    if !stage_state.accumulated_outputs.contains_key(&req.name)
-                        && !stage_state.parameters.contains_key(&req.name)
-                        && !parameters.contains_key(&req.name)
-                    {
-                        missing.push(req.name.clone());
-                    }
-                }
-
+            {
+                let missing = missing_stage_inputs(next_stage, &stage_state, &parameters);
                 if !missing.is_empty() {
                     return Ok(ExecutionOutcome::Yielded {
                         outputs: stage_state.accumulated_outputs.clone(),
@@ -3367,37 +3561,6 @@ impl LawExecutionService {
         Ok(ExecutionOutcome::Complete(Box::new(final_result)))
     }
 
-    /// Record, once per execution, which laws had their hooks, overrides and
-    /// procedures answered from a version other than the one in force.
-    ///
-    /// The three indexes carry only the newest version of each law and their
-    /// lookups take no reference date. For a calculation on an older date that
-    /// makes "no hook, no override, no procedure" an answer about the wrong
-    /// version. The engine cannot silently pass that off as a finding, so it
-    /// says so: loudly in the log, in the trace, and on the receipt. Whoever
-    /// reads a decision that hinges on an absent motiveringsplicht can see that
-    /// its absence was not established.
-    fn note_declaration_versions(&self, res_ctx: &mut ResolutionContext<'_>) {
-        if !res_ctx.declaration_version_notes.is_empty() {
-            return; // already recorded for this execution
-        }
-        let notes = self
-            .resolver
-            .declarations_from_another_version(res_ctx.reference_date());
-        for note in &notes {
-            tracing::warn!(
-                law_id = %note.law_id,
-                indexed_version = ?note.indexed_version,
-                in_force_version = ?note.in_force_version,
-                "Hooks, overrides and procedures answered from a version that is not in force"
-            );
-            let message = note.message();
-            let _guard = res_ctx.trace_guard(&note.law_id, PathNodeType::CrossLawReference);
-            res_ctx.trace_set_message(message);
-        }
-        res_ctx.declaration_version_notes = notes;
-    }
-
     /// Internal method for multi-output evaluation.
     ///
     /// Groups requested outputs by producing article, executes each article
@@ -3415,8 +3578,6 @@ impl LawExecutionService {
             .resolver
             .get_law_for_date_reported(law_id, res_ctx.reference_date())
             .map_err(|reason| selection_error(law_id, res_ctx.calculation_date, reason))?;
-
-        self.note_declaration_versions(res_ctx);
 
         // Group outputs by their producing article number to avoid redundant evaluations
         let mut article_to_outputs: BTreeMap<String, Vec<&str>> = BTreeMap::new();
@@ -3506,8 +3667,15 @@ impl LawExecutionService {
     ) -> Result<ArticleResult> {
         let output_name = output_names.first().copied().unwrap_or_default();
         // A value computed with an override held back is not the value of
-        // that output, so it neither comes from nor goes into the cache.
-        let cacheable = output_names.len() == 1 && res_ctx.held_back.is_empty();
+        // that output, so it neither comes from nor goes into the cache. Nor
+        // is one computed while a hook runs: a call that reaches the hook
+        // article fills its terms first from the fillings that name the
+        // article the hook fires on (RFC-058), and the key does not name it.
+        // A safeguard: the corpus has one route to such a call, an
+        // implementation that reads the law it fills, and that one is held
+        // back already.
+        let cacheable =
+            output_names.len() == 1 && res_ctx.held_back.is_empty() && res_ctx.hook_host.is_none();
         // --- Cache check (before depth check: cached results don't increase depth) ---
         let key = cache_key(law_id, output_name, &parameters);
         if let Some(cached) = res_ctx.cache.get(&key).filter(|_| cacheable) {
@@ -3545,7 +3713,6 @@ impl LawExecutionService {
                     // Filled in by the outermost call from the resolution
                     // context, which outlives this cached partial result.
                     delegation_refusals: Vec::new(),
-                    declaration_version_notes: Vec::new(),
                     declarations_not_in_force: Vec::new(),
                     open_terms: Vec::new(),
                     regulations_read: Vec::new(),
@@ -3612,7 +3779,7 @@ impl LawExecutionService {
             article,
             law,
             parameters,
-            Some(output_names),
+            Wanted::Run(Some(output_names)),
             "BESLUIT",
             res_ctx,
         )?;
@@ -3657,6 +3824,7 @@ impl LawExecutionService {
         law: &ArticleBasedLaw,
         stage: &str,
         staged: bool,
+        ref_date: Option<NaiveDate>,
     ) -> Vec<&HookEntry> {
         let decision = article.get_decision();
         let mut hooks = match decision.and_then(|d| d.legal_character()) {
@@ -3665,6 +3833,7 @@ impl LawExecutionService {
                 lc,
                 decision.and_then(|d| d.decision_type()),
                 stage,
+                (&law.id, &article.number),
             ),
             None => Vec::new(),
         };
@@ -3687,7 +3856,37 @@ impl LawExecutionService {
                 }
             }
         }
+        // The hooks index spans the versions, so the version in force on
+        // this date may no longer declare a hook: then it does not fire. A
+        // hook whose law has no version on the date stays, so the caller can
+        // record why it does not.
+        hooks.retain(|h| self.still_declared(h, hook_point, ref_date));
         hooks
+    }
+
+    /// Whether the version of `entry`'s law in force on `ref_date` declares
+    /// the hook `entry` indexes at `hook_point`. False when that version
+    /// lacks the article: whether it lapsed, was renumbered or is inserted
+    /// later, the hook does not exist on this date. True when the law has no
+    /// version on the date at all: whether the hook applies is then not
+    /// established, and the caller records why.
+    fn still_declared(
+        &self,
+        entry: &HookEntry,
+        hook_point: HookPoint,
+        ref_date: Option<NaiveDate>,
+    ) -> bool {
+        let Some(law) = self.resolver.get_law_for_date(&entry.law_id, ref_date) else {
+            return true;
+        };
+        let Some(article) = law.find_article_by_number(&entry.article_number) else {
+            return false;
+        };
+        article.get_hooks().is_some_and(|decls| {
+            decls
+                .iter()
+                .any(|d| d.hook_point == hook_point && d.applies_to == *entry.filter())
+        })
     }
 
     /// The hooks at `hook_point` that fire on `article` at this stage, as
@@ -3702,15 +3901,15 @@ impl LawExecutionService {
         hook_point: HookPoint,
         article: &Article,
         law: &ArticleBasedLaw,
-        stage: &str,
+        scope: HookScope<'_>,
         res_ctx: &ResolutionContext<'_>,
     ) -> Option<(
         String,
         Vec<std::result::Result<FireableHook<'s>, DeclarationNotInForce>>,
     )> {
+        let stage = scope.stage;
         let decision = article.get_decision();
         let legal_character = decision.and_then(|p| p.legal_character());
-        let decision_type = decision.and_then(|p| p.decision_type());
         let kind = article.get_submission().and_then(|p| p.submission_kind());
         // What the hooks fire on, as the trace names it ("BESCHIKKING stage
         // BESLUIT") and as the record of a hook not in force names it
@@ -3731,11 +3930,15 @@ impl LawExecutionService {
             .staged_article
             .as_ref()
             .is_some_and(|(l, a)| *l == law.id && *a == article.number);
-        let matching_hooks = self.hooks_firing_on(hook_point, article, law, stage, staged);
+        let matching_hooks = self.hooks_firing_on(
+            hook_point,
+            article,
+            law,
+            stage,
+            staged,
+            res_ctx.reference_date(),
+        );
         let subject = format!("hook point {} on {on}", hook_point.as_str());
-        // The establishing article, for `established_by`: `law` and
-        // `article` are rebound to the hook's own below.
-        let (establishing_law, establishing_article) = (law.id.as_str(), article.number.as_str());
         let ref_date = res_ctx.reference_date();
         let hooks = matching_hooks
             .iter()
@@ -3748,7 +3951,7 @@ impl LawExecutionService {
                 }
                 !visited
             })
-            .map(|hook_entry| {
+            .filter_map(|hook_entry| {
                 let not_in_force = |reason: String| DeclarationNotInForce {
                     kind: DeclarationKind::Hook,
                     law_id: hook_entry.law_id.clone(),
@@ -3763,92 +3966,85 @@ impl LawExecutionService {
                 // case (the law is loaded, it is this date it has no version
                 // for), so the reason travels along, to the trace and to the
                 // receipt.
-                let law = self
+                let law = match self
                     .resolver
                     .get_law_for_date_reported(&hook_entry.law_id, ref_date)
-                    .map_err(|reason| not_in_force(reason.describe()))?;
-                // The law is in force, but the version selected for this date
-                // need not carry the article the hooks index points at: that
-                // index is built from the newest version. The hook still does
-                // not fire (an article inserted later is not in force yet, and
-                // a renumbered one is missed by the undated index), but the
-                // same safeguards go missing as above, so the skip is recorded
-                // the same way.
-                let article = law
-                    .find_article_by_number(&hook_entry.article_number)
-                    .ok_or_else(|| {
-                        not_in_force(missing_article_reason(
-                            law,
-                            &hook_entry.article_number,
-                            if hook_entry.filter().submission.is_none() {
-                                "a hook that fires at the same point on this decision"
-                            } else {
-                                "a hook that fires at the same point on this submission"
-                            },
-                            |candidate| {
-                                let offered = matching_hooks.iter().any(|h| {
-                                    h.law_id == hook_entry.law_id
-                                        && h.article_number == candidate.number
-                                });
-                                !offered
-                                    && candidate.get_hooks().is_some_and(|decls| {
-                                        decls.iter().any(|d| {
-                                            let f = &d.applies_to;
-                                            d.hook_point == hook_point
-                                                && match (&f.legal_character, &f.submission) {
-                                                    (Some(lc), _) => {
-                                                        legal_character == Some(lc.as_str())
-                                                            && hook_filter_admits(
-                                                                f,
-                                                                decision_type,
-                                                                stage,
-                                                            )
-                                                    }
-                                                    (None, Some(k)) => {
-                                                        kind == Some(k.as_str())
-                                                            && (!staged || k == stage)
-                                                            && submission_filter_admits(
-                                                                f,
-                                                                establishing_law,
-                                                                establishing_article,
-                                                            )
-                                                    }
-                                                    (None, None) => false,
-                                                }
-                                        })
-                                    })
-                            },
-                        ))
-                    })?;
-                Ok(FireableHook {
+                {
+                    Ok(law) => law,
+                    Err(reason) => return Some(Err(not_in_force(reason.describe()))),
+                };
+                // The law is in force, and `hooks_firing_on` kept only the
+                // hooks its version on this date declares, so the article is
+                // there.
+                let article = law.find_article_by_number(&hook_entry.article_number)?;
+                Some(Ok(FireableHook {
                     entry: hook_entry,
                     law,
                     article,
-                })
+                }))
+            })
+            // A hook not in force stays: its record does not depend on what
+            // is read.
+            .filter(|hook| {
+                hook.as_ref()
+                    .ok()
+                    .is_none_or(|hook| scope.admits(hook_point, hook.article))
             })
             .collect();
         Some((trace_label, hooks))
     }
 
     /// The parameters the hooks at `hook_point` on this article declare: the
-    /// names they receive from it (RFC-043).
+    /// names they receive from it (RFC-043). Also those a filling of an open
+    /// term of such a hook declares when it names this article as its host:
+    /// that filling reads this article's scope (RFC-058), so what it reads is
+    /// resolved before the hooks fire, also when no action of the article
+    /// reads it. That holds for every filling that names the host, not only
+    /// the one that wins, as it holds for every parameter a hook declares. The
+    /// scope is not known yet, so a filling of a regulation with a territory
+    /// other than the host's is not looked at here.
     fn hook_parameter_names(
         &self,
         hook_point: HookPoint,
         article: &Article,
         law: &ArticleBasedLaw,
-        stage: &str,
+        scope: HookScope<'_>,
         res_ctx: &ResolutionContext<'_>,
     ) -> BTreeSet<String> {
-        self.fireable_hooks(hook_point, article, law, stage, res_ctx)
-            .map(|(_, hooks)| {
-                hooks
-                    .into_iter()
-                    .flatten()
-                    .flat_map(|hook| declared_parameter_names(hook.article))
-                    .collect()
-            })
-            .unwrap_or_default()
+        let Some((_, hooks)) = self.fireable_hooks(hook_point, article, law, scope, res_ctx) else {
+            return BTreeSet::new();
+        };
+        let date = res_ctx.reference_date();
+        let no_scope = HashMap::new();
+        let mut names = BTreeSet::new();
+        for hook in hooks.into_iter().flatten() {
+            names.extend(declared_parameter_names(hook.article));
+            for term in hook.article.get_open_terms().into_iter().flatten() {
+                // A failed lookup names nothing here; resolving the term
+                // runs the same lookup and reports the error.
+                let firing = HookFiring {
+                    law: &law.id,
+                    article: &article.number,
+                    scope: &no_scope,
+                };
+                let Ok(lookup) = self.resolver.find_hook_implementations(
+                    &hook.law.id,
+                    &hook.article.number,
+                    term,
+                    date,
+                    &no_scope,
+                    firing,
+                ) else {
+                    continue;
+                };
+                for (position, (_, filling)) in lookup.implementations.iter().enumerate() {
+                    if lookup.names_the_host(position) {
+                        names.extend(declared_parameter_names(filling));
+                    }
+                }
+            }
+        }
+        names
     }
 
     /// What an execution of `article` needs, before any of its actions runs
@@ -3859,14 +4055,14 @@ impl LawExecutionService {
         article: &Article,
         law: &ArticleBasedLaw,
         requested_outputs: Option<&[&str]>,
-        stage: &str,
+        scope: HookScope<'_>,
         res_ctx: &ResolutionContext<'_>,
     ) -> Demand {
         let plan = self.override_plan(article, law, res_ctx);
         let read_before_actions =
-            self.hook_parameter_names(HookPoint::PreActions, article, law, stage, res_ctx);
+            self.hook_parameter_names(HookPoint::PreActions, article, law, scope, res_ctx);
         let post_hooks =
-            self.hook_parameter_names(HookPoint::PostActions, article, law, stage, res_ctx);
+            self.hook_parameter_names(HookPoint::PostActions, article, law, scope, res_ctx);
         // What the post hooks read, and what the replacing overrides of the
         // computed outputs read; `None` means every output is computed.
         let read_after = |computed: Option<&BTreeSet<String>>| -> BTreeSet<String> {
@@ -3932,16 +4128,21 @@ impl LawExecutionService {
         for output in crate::demand::action_outputs(article) {
             // Not in force, more than one, or none: nothing to plan for;
             // `apply_overrides` records or reports it.
-            let Ok(Some(SelectedOverride::InForce {
+            let Ok(OverridesOnDate { in_force, .. }) =
+                self.select_override(law, article, output, res_ctx)
+            else {
+                continue;
+            };
+            let Some(InForceOverride {
                 law: ovr_law,
                 article: ovr_article,
                 declaration,
                 ..
-            })) = self.select_override(law, article, output, res_ctx)
+            }) = in_force.into_iter().next()
             else {
                 continue;
             };
-            if declaration.is_some_and(|d| d.voids) {
+            if declaration.voids {
                 plan.voided.insert(output.to_string());
             } else {
                 plan.replacing.insert(
@@ -3952,8 +4153,8 @@ impl LawExecutionService {
                 // receives all its parameters, as an input or a hook would.
                 let overridden_itself = crate::demand::action_outputs(ovr_article).any(|own| {
                     !self
-                        .resolver
-                        .find_overrides(&ovr_law.id, &ovr_article.number, own)
+                        .overrides_on_date(ovr_law, ovr_article, own, res_ctx.reference_date())
+                        .in_force
                         .is_empty()
                 });
                 let reads = if overridden_itself {
@@ -3970,14 +4171,17 @@ impl LawExecutionService {
     /// Fire hooks that match the given article's `produces` annotation.
     ///
     /// For each matching hook, executes the hook article and merges its outputs.
-    /// When multiple hooks produce the same output, conflicts are resolved via
-    /// `compare_law_priority` (lex superior / lex posterior).
+    /// The hooks fire highest priority first (lex superior, then lex
+    /// posterior), so the first value an output gets is the winner's. Another
+    /// hook that gives the same value agrees; a different value from a hook
+    /// of equal priority is an error from `compare_law_priority`.
     ///
     /// # Arguments
     /// * `hook_point` - Whether to fire pre_actions or post_actions hooks
     /// * `article` - The article whose `produces` triggers hooks
     /// * `law` - The law containing the article
-    /// * `stage` - The lifecycle stage (e.g., "BESLUIT", "BEKENDMAKING")
+    /// * `scope` - The lifecycle stage (e.g., "BESLUIT", "BEKENDMAKING"), and
+    ///   for a value only read, the outputs a hook must produce to fire
     /// * `parameters` - Parameters available to hook articles
     /// * `res_ctx` - Resolution context for cycle detection and tracing
     fn fire_hooks(
@@ -3985,7 +4189,7 @@ impl LawExecutionService {
         hook_point: HookPoint,
         article: &Article,
         law: &ArticleBasedLaw,
-        stage: &str,
+        scope: HookScope<'_>,
         parameters: &BTreeMap<String, Value>,
         res_ctx: &mut ResolutionContext<'_>,
     ) -> Result<(BTreeMap<String, Value>, BTreeMap<String, OutputProvenance>)> {
@@ -3996,7 +4200,7 @@ impl LawExecutionService {
         let hook_point_str = hook_point.as_str();
 
         // Only fire hooks if the article declares what it produces
-        let Some((on, hooks)) = self.fireable_hooks(hook_point, article, law, stage, res_ctx)
+        let Some((on, hooks)) = self.fireable_hooks(hook_point, article, law, scope, res_ctx)
         else {
             return Ok((hook_outputs, hook_provenance));
         };
@@ -4011,25 +4215,96 @@ impl LawExecutionService {
             matches = hooks.len(),
             "Firing hooks"
         );
+        // The host of every hook on this decision (RFC-058): the hooks at
+        // both hook points, so a hook that reads another one's output reads
+        // it as this decision's.
+        let other_point = match hook_point {
+            HookPoint::PreActions => HookPoint::PostActions,
+            HookPoint::PostActions => HookPoint::PreActions,
+        };
+        // Every hook on it counts, also one that does not fire because the
+        // article only fills an open term.
+        let every = |point| {
+            self.fireable_hooks(point, article, law, scope.every_hook(), res_ctx)
+                .map(|(_, hooks)| hooks)
+                .unwrap_or_default()
+        };
+        let here = if scope.producing.is_some() {
+            every(hook_point)
+        } else {
+            Vec::new()
+        };
+        let others = every(other_point);
+        let host = Rc::new(HookHost {
+            hooks: if scope.producing.is_some() {
+                &here
+            } else {
+                &hooks
+            }
+            .iter()
+            .chain(&others)
+            .filter_map(|hook| hook.as_ref().ok())
+            .map(|hook| (hook.entry.law_id.clone(), hook.entry.article_number.clone()))
+            .collect(),
+            host_law: law.id.clone(),
+            host_article: article.number.clone(),
+            parameters: parameters.clone(),
+        });
 
+        // Fire the hooks highest priority first (lex superior, then lex
+        // posterior), so the first value a name gets is the winner's, and the
+        // trace and provenance name the law that wins. Every hook still runs:
+        // its other outputs, a voided output and an error stay visible.
+        let mut firing = Vec::with_capacity(hooks.len());
         for hook in hooks {
+            match hook {
+                Ok(hook) => firing.push(hook),
+                Err(not_in_force) => res_ctx.note_not_in_force(not_in_force),
+            }
+        }
+        firing.sort_by_key(|hook| priority::priority_key(hook.law));
+        // The decision the hooks on a decision read, built when the first
+        // one asks for it.
+        let mut host_decision = None;
+
+        for hook in firing {
             let FireableHook {
                 entry: hook_entry,
                 law: hook_law,
                 article: hook_article,
-            } = match hook {
-                Ok(hook) => hook,
-                Err(not_in_force) => {
-                    res_ctx.note_not_in_force(not_in_force);
-                    continue;
-                }
-            };
+            } = hook;
             let hook_law_id = &hook_entry.law_id;
             let hook_article_number = &hook_entry.article_number;
             let hook_key = hook_key(&hook_entry.law_id, &hook_entry.article_number);
 
             // Filter parameters: only pass parameters declared by the hook article (least privilege)
-            let hook_params = Self::filter_parameters_for_article(hook_article, parameters);
+            let mut hook_params = Self::filter_parameters_for_article(hook_article, parameters);
+            // A parameter of type `decision` that the host does not hand the
+            // hook by name is the decision the hook fires on. When the caller
+            // did not say on which submission it is taken, a nullable one is
+            // null (no decision) and another one stays not passed: a null its
+            // type rules out is never handed in. Only a hook filed under a
+            // decision gets it; one on a submission fires on no decision.
+            if hook_entry.filter().legal_character.is_some() {
+                for p in hook_article.get_parameters() {
+                    if p.param_type == crate::types::ParameterType::Decision
+                        && !parameters.contains_key(&p.name)
+                    {
+                        let decision = host_decision.get_or_insert_with(|| {
+                            host_decision_value(law, article, parameters, res_ctx)
+                        });
+                        match decision {
+                            Some(decision) => {
+                                hook_params.insert(p.name.clone(), decision.clone());
+                            }
+                            None if p.is_nullable() => {
+                                hook_params.insert(p.name.clone(), Value::Null);
+                            }
+                            None => {}
+                        }
+                    }
+                }
+            }
 
             // Trace the hook execution (guard auto-pops on all exit paths)
             let _guard = res_ctx.trace_guard(
@@ -4044,17 +4319,22 @@ impl LawExecutionService {
             // Enter scope for cycle detection
             res_ctx.enter(hook_key.clone());
 
+            // A filling of the hook's open terms that names this article
+            // reads the parameters it handed the hooks (RFC-058).
+            let outer_host = res_ctx.hook_host.replace(Rc::clone(&host));
+
             // Execute the hook article
             let hook_result = self.evaluate_article_with_service(
                 hook_article,
                 hook_law,
                 hook_params,
-                None,      // hooks produce all their outputs
-                "BESLUIT", // hook articles themselves are not procedure-aware
+                Wanted::Run(None), // hooks produce all their outputs
+                "BESLUIT",         // hook articles themselves are not procedure-aware
                 res_ctx,
             );
 
             // Leave scope (even on error)
+            res_ctx.hook_host = outer_host;
             res_ctx.leave(&hook_key);
 
             // If a hook fires (stage matches), it must succeed.
@@ -4066,15 +4346,17 @@ impl LawExecutionService {
             // says the output does not arise, and nothing downstream can say
             // why.
             //
-            // Before the loop over the values, which overwrites this entry with
-            // `Reactive` (or the `Override` a lex specialis left) for every name
-            // that does arrive with one. That order
-            // is what keeps a produced output's provenance correct, so asking
-            // here whether the name is absent would decide nothing — and a
-            // condition that cannot change an outcome reads as a guard while
-            // being none.
+            // A name a higher hook already gave a value keeps that hook's
+            // provenance: the hooks fire highest priority first, and a void of
+            // a lower one must not mark the winner's value as voided, nor
+            // replace the ground of a higher void. A void takes no part in
+            // priority otherwise: a lower hook that gives
+            // the name a value later replaces this entry in the loop below.
             for (name, prov) in &result.output_provenance {
-                if matches!(prov, OutputProvenance::Voided { .. }) {
+                if matches!(prov, OutputProvenance::Voided { .. })
+                    && !output_sources.contains_key(name)
+                    && !hook_provenance.contains_key(name)
+                {
                     hook_provenance.insert(name.clone(), prov.clone());
                 }
             }
@@ -4093,17 +4375,20 @@ impl LawExecutionService {
                     },
                 };
                 if let Some(existing_law) = output_sources.get(&name) {
-                    // Conflict: two hooks produce same output.
-                    // Resolve via lex superior / lex posterior.
-                    match priority::compare_law_priority(hook_law, existing_law)? {
-                        std::cmp::Ordering::Greater => {
-                            hook_outputs.insert(name.clone(), value);
-                            hook_provenance.insert(name.clone(), prov);
-                            output_sources.insert(name, hook_law);
-                        }
-                        std::cmp::Ordering::Less | std::cmp::Ordering::Equal => {
-                            // existing wins or unreachable (Equal → Err above)
-                        }
+                    // The hooks fire highest priority first, so the value
+                    // already there is the winner's. Two hooks that give the
+                    // same value under one name agree, whatever their
+                    // priority: two provisions that both require one notice
+                    // on a decision need no winner. A different value from a
+                    // hook of equal priority has no winner:
+                    // `compare_law_priority` reports that tie as an error.
+                    if hook_outputs.get(&name) != Some(&value) {
+                        let order = priority::compare_law_priority(existing_law, hook_law)?;
+                        debug_assert_ne!(
+                            order,
+                            std::cmp::Ordering::Less,
+                            "priority_key and compare_law_priority disagree"
+                        );
                     }
                 } else {
                     output_sources.insert(name.clone(), hook_law);
@@ -4187,19 +4472,76 @@ impl LawExecutionService {
         Ok(taints)
     }
 
-    /// The override of `output_name` that applies, if any, as both
-    /// [`Self::override_plan`] and [`Self::apply_overrides`] read it. An
-    /// error when more than one applies.
+    /// The overrides of `output_name` on the reference date, as any version
+    /// of their law declares them in the index, sorted by whether the version
+    /// in force on the date declares them. An override that version does not
+    /// declare, also because it lacks the article, is in neither list: it
+    /// does not exist on this date, and that is established. Only one whose
+    /// law has no version on the date is recorded as not in force: whether
+    /// it applies is then not established.
+    fn overrides_on_date<'s>(
+        &'s self,
+        law: &ArticleBasedLaw,
+        article: &Article,
+        output_name: &str,
+        ref_date: Option<NaiveDate>,
+    ) -> OverridesOnDate<'s> {
+        let mut found = OverridesOnDate::default();
+        for reference in self
+            .resolver
+            .find_overrides(&law.id, &article.number, output_name)
+        {
+            let ovr_law = match self
+                .resolver
+                .get_law_for_date_reported(&reference.law_id, ref_date)
+            {
+                Ok(ovr_law) => ovr_law,
+                Err(reason) => {
+                    found.not_in_force.push(OverrideNotInForce {
+                        reference,
+                        reason: reason.describe(),
+                    });
+                    continue;
+                }
+            };
+            // A version in force that lacks the article does not have the
+            // override on this date, whether the article lapsed, was
+            // renumbered or is inserted later.
+            let Some(ovr_article) = ovr_law.find_article_by_number(&reference.article_number)
+            else {
+                continue;
+            };
+            // The declaration itself says whether this override replaces the
+            // value or removes it, so it is read from the version in force.
+            let declaration = ovr_article.get_overrides().and_then(|decls| {
+                decls.iter().find(|d| {
+                    d.law == law.id && d.article == article.number && d.output == output_name
+                })
+            });
+            if let Some(declaration) = declaration {
+                found.in_force.push(InForceOverride {
+                    reference,
+                    law: ovr_law,
+                    article: ovr_article,
+                    declaration,
+                });
+            }
+        }
+        found
+    }
+
+    /// The overrides of `output_name` that bear on this execution, as both
+    /// [`Self::override_plan`] and [`Self::apply_overrides`] read them: at
+    /// most one in force, which applies, and those offered that are not in
+    /// force on the date. An error when more than one applies.
     fn select_override(
         &self,
         law: &ArticleBasedLaw,
         article: &Article,
         output_name: &str,
         res_ctx: &ResolutionContext<'_>,
-    ) -> Result<Option<SelectedOverride<'_>>> {
-        let overrides = self
-            .resolver
-            .find_overrides(&law.id, &article.number, output_name);
+    ) -> Result<OverridesOnDate<'_>> {
+        let mut found = self.overrides_on_date(law, article, output_name, res_ctx.reference_date());
 
         // An override from another law applies only within the execution
         // that law started: a Vreemdelingenwet exclusion on Awb 6:7 is not
@@ -4214,102 +4556,49 @@ impl LawExecutionService {
         // voiding article 2 of the same law is exactly that shape, and it
         // is the case RFC-027 works out, and RFC-041 records the
         // amendment to RFC-007's contextual-law rule that this is.
-        let applicable: Vec<_> = overrides
-            .iter()
-            .filter(|ovr| {
-                ovr.law_id == law.id || Some(&ovr.law_id) == res_ctx.contextual_law_id.as_ref()
-            })
-            .collect();
+        let applies = |reference: &LawArticleRef| {
+            reference.law_id == law.id
+                || Some(&reference.law_id) == res_ctx.contextual_law_id.as_ref()
+        };
+        found.in_force.retain(|o| applies(o.reference));
+        // Skipping one that is not in force is right, staying silent about
+        // it is not: the output then carries the general rule's value and
+        // neither the provenance nor the trace mentions that a special rule
+        // addresses exactly this output. Same ground as the `voids` branch of
+        // `apply_overrides`, where an absence with a ground stays
+        // distinguishable from an absence nobody asked about.
+        found.not_in_force.retain(|skip| applies(skip.reference));
 
-        let [reference] = applicable.as_slice() else {
-            if applicable.is_empty() {
-                return Ok(None);
-            }
+        if found.in_force.len() > 1 {
             return Err(EngineError::InvalidOperation(format!(
                 "Multiple overrides for output '{}' on '{}:{}' (from {})",
                 output_name,
                 law.id,
                 article.number,
-                applicable
+                found
+                    .in_force
                     .iter()
-                    .map(|o| o.law_id.as_str())
+                    .map(|o| o.reference.law_id.as_str())
                     .collect::<Vec<_>>()
                     .join(", ")
             )));
-        };
-        let reference = *reference;
+        }
 
         // An override that is already executing does not apply again, and
         // one that is reading its own base value does not apply to that read.
-        let key = override_key(&reference.law_id, &reference.article_number);
-        if res_ctx.is_visited(&key) || res_ctx.held_back.contains(&key) {
-            tracing::debug!(
-                law = %reference.law_id,
-                article = %reference.article_number,
-                "Skipping override: cycle detected"
-            );
-            return Ok(None);
-        }
-
-        // Look up overriding article
-        let ref_date = res_ctx.reference_date();
-        // The overrides index is built from the newest version of each law,
-        // so it offers a lex specialis that may not be in force on this
-        // date. Skipping it is right, staying silent about it is not: the
-        // output then carries the general rule's value and neither the
-        // provenance nor the trace mentions that a special rule addresses
-        // exactly this output. Same ground as the `voids` branch of
-        // `apply_overrides`, where an absence with a ground stays
-        // distinguishable from an absence nobody asked about.
-        let ovr_law = match self
-            .resolver
-            .get_law_for_date_reported(&reference.law_id, ref_date)
-        {
-            Ok(law) => law,
-            Err(reason) => {
-                return Ok(Some(SelectedOverride::NotInForce {
-                    reference,
-                    reason: reason.describe(),
-                }));
+        found.in_force.retain(|o| {
+            let key = override_key(&o.reference.law_id, &o.reference.article_number);
+            let held = res_ctx.is_visited(&key) || res_ctx.held_back.contains(&key);
+            if held {
+                tracing::debug!(
+                    law = %o.reference.law_id,
+                    article = %o.reference.article_number,
+                    "Skipping override: cycle detected"
+                );
             }
-        };
-        // The law is in force, but the version selected for this date need
-        // not carry the article the index points at: the index is built
-        // from the newest version. An article inserted later is genuinely
-        // not in force today. A renumbering is a known limitation of that
-        // undated index: the special rule is in force under another number
-        // and is still not applied. Either way the general rule's value
-        // stands, unchanged from before; what changes is that the skip is
-        // recorded like the one above, so "no lex specialis" never reads as
-        // a finding about the case (and the reason names a renumbered
-        // declaration when that version has one).
-        let Some(ovr_article) = ovr_law.find_article_by_number(&reference.article_number) else {
-            return Ok(Some(SelectedOverride::NotInForce {
-                reference,
-                reason: article_missing_from_version(
-                    ovr_law,
-                    &reference.article_number,
-                    &law.id,
-                    &article.number,
-                    output_name,
-                ),
-            }));
-        };
-
-        // The declaration itself says whether this override replaces the value
-        // or removes it. Read it from the overriding article rather than from
-        // the index, which carries only the addressing.
-        let declaration = ovr_article.get_overrides().and_then(|decls| {
-            decls
-                .iter()
-                .find(|d| d.law == law.id && d.article == article.number && d.output == output_name)
+            !held
         });
-        Ok(Some(SelectedOverride::InForce {
-            reference,
-            law: ovr_law,
-            article: ovr_article,
-            declaration,
-        }))
+        Ok(found)
     }
 
     /// Apply lex specialis overrides to an article's outputs.
@@ -4393,34 +4682,34 @@ impl LawExecutionService {
         parameters: &BTreeMap<String, Value>,
         res_ctx: &mut ResolutionContext<'_>,
     ) -> Result<OverrideOutcome> {
-        let Some(selected) = self.select_override(law, article, output_name, res_ctx)? else {
+        let OverridesOnDate {
+            in_force,
+            not_in_force,
+        } = self.select_override(law, article, output_name, res_ctx)?;
+        for skip in not_in_force {
+            res_ctx.note_not_in_force(DeclarationNotInForce {
+                kind: DeclarationKind::Override,
+                law_id: skip.reference.law_id.clone(),
+                article: skip.reference.article_number.clone(),
+                subject: format!(
+                    "output '{}' of {} article {}",
+                    output_name, law.id, article.number
+                ),
+                reason: skip.reason,
+            });
+        }
+        let Some(InForceOverride {
+            reference,
+            law: ovr_law,
+            article: ovr_article,
+            declaration,
+        }) = in_force.into_iter().next()
+        else {
             return Ok(OverrideOutcome::NotApplied);
         };
-        let ovr_law_id = &selected.reference().law_id;
-        let ovr_article_number = &selected.reference().article_number;
+        let ovr_law_id = &reference.law_id;
+        let ovr_article_number = &reference.article_number;
         let ovr_key = override_key(ovr_law_id, ovr_article_number);
-
-        let (ovr_law, ovr_article, declaration) = match selected {
-            SelectedOverride::InForce {
-                law,
-                article,
-                declaration,
-                ..
-            } => (law, article, declaration),
-            SelectedOverride::NotInForce { reason, .. } => {
-                res_ctx.note_not_in_force(DeclarationNotInForce {
-                    kind: DeclarationKind::Override,
-                    law_id: ovr_law_id.clone(),
-                    article: ovr_article_number.clone(),
-                    subject: format!(
-                        "output '{}' of {} article {}",
-                        output_name, law.id, article.number
-                    ),
-                    reason,
-                });
-                return Ok(OverrideOutcome::NotApplied);
-            }
-        };
 
         // Trace (guard auto-pops on all exit paths)
         let _guard = res_ctx.trace_guard(
@@ -4432,7 +4721,7 @@ impl LawExecutionService {
             ovr_law_id, ovr_article_number, law.id, article.number, output_name
         ));
 
-        if let Some(decl) = declaration.filter(|d| d.voids) {
+        if declaration.voids {
             res_ctx.trace_set_message(format!(
                 "Lex specialis: {}:{} voids {}:{}.{}",
                 ovr_law_id, ovr_article_number, law.id, article.number, output_name
@@ -4440,7 +4729,7 @@ impl LawExecutionService {
             return Ok(OverrideOutcome::Voided(OutputProvenance::Voided {
                 law_id: ovr_law_id.to_string(),
                 article: ovr_article_number.to_string(),
-                grounds: decl.legal_text_excerpt.clone(),
+                grounds: declaration.legal_text_excerpt.clone(),
             }));
         }
 
@@ -4451,7 +4740,7 @@ impl LawExecutionService {
             ovr_article,
             ovr_law,
             ovr_params,
-            Some(&[output_name]),
+            Wanted::Run(Some(&[output_name])),
             "BESLUIT", // override articles are not procedure-aware
             res_ctx,
         );
@@ -4500,7 +4789,7 @@ impl LawExecutionService {
         article: &Article,
         law: &ArticleBasedLaw,
         parameters: BTreeMap<String, Value>,
-        requested_outputs: Option<&[&str]>,
+        wanted: Wanted<'_>,
         stage: &str,
         res_ctx: &mut ResolutionContext<'_>,
     ) -> Result<ArticleResult> {
@@ -4509,9 +4798,9 @@ impl LawExecutionService {
         if !res_ctx.regulations_read.contains(&read) {
             res_ctx.regulations_read.push(read);
         }
-        let outer_anchor = res_ctx.enter_anchor(Some(LegalAnchor::from_article(law, article)));
-        let result =
-            self.evaluate_article_body(article, law, parameters, requested_outputs, stage, res_ctx);
+        let outer_anchor =
+            res_ctx.enter_anchor(Some(Arc::new(LegalAnchor::from_article(law, article))));
+        let result = self.evaluate_article_body(article, law, parameters, wanted, stage, res_ctx);
         // Restored before the `?`: an error must not leave the caller anchored
         // to the article that failed.
         res_ctx.enter_anchor(outer_anchor);
@@ -4523,10 +4812,15 @@ impl LawExecutionService {
         article: &Article,
         law: &ArticleBasedLaw,
         parameters: BTreeMap<String, Value>,
-        requested_outputs: Option<&[&str]>,
+        wanted: Wanted<'_>,
         stage: &str,
         res_ctx: &mut ResolutionContext<'_>,
     ) -> Result<ArticleResult> {
+        let requested_outputs = wanted.outputs();
+        let scope = HookScope {
+            stage,
+            producing: wanted.producing(),
+        };
         // RFC-012: check what the article flags as beyond its expression —
         // `untranslatables` (v0.5.x) and `markings` (v0.7.0) alike.
         let taints = match article.machine_readable.as_ref() {
@@ -4550,7 +4844,7 @@ impl LawExecutionService {
         let filled = if res_ctx.findings.is_empty() {
             BTreeSet::new()
         } else {
-            self.filled_terms(law, article, &parameters, res_ctx.reference_date())?
+            self.filled_terms(law, article, &parameters, res_ctx)?
         };
         for (id, finding) in res_ctx.findings_for(law, article, &filled)? {
             if res_ctx.depth == 0 && parameters.contains_key(&id) {
@@ -4581,7 +4875,7 @@ impl LawExecutionService {
         let parameters = admit_passed_values(law, article, parameters)?;
 
         // What this execution needs, settled before any action runs (RFC-043).
-        let demand = self.plan_demand(article, law, requested_outputs, stage, res_ctx);
+        let demand = self.plan_demand(article, law, requested_outputs, scope, res_ctx);
 
         // Inputs and open terms are resolved when they are first read: by an
         // action, or by a hook or override that declares them as parameters.
@@ -4598,7 +4892,7 @@ impl LawExecutionService {
                 HookPoint::PreActions,
                 article,
                 law,
-                stage,
+                scope,
                 &hook_params,
                 res_ctx,
             )
@@ -4729,7 +5023,7 @@ impl LawExecutionService {
             HookPoint::PostActions,
             article,
             law,
-            stage,
+            scope,
             &post_params,
             res_ctx,
         )?;
@@ -5077,20 +5371,23 @@ impl LawExecutionService {
         law: &ArticleBasedLaw,
         article: &Article,
         parameters: &BTreeMap<String, Value>,
-        date: Option<NaiveDate>,
+        res_ctx: &ResolutionContext<'_>,
     ) -> Result<BTreeSet<String>> {
-        let scope: HashMap<String, Value> = parameters
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
+        let host = res_ctx.host_of(&law.id, &article.number);
+        let date = res_ctx.reference_date();
         let mut filled = BTreeSet::new();
         for term in article.get_open_terms().into_iter().flatten() {
             if term.decided_per_case_by.is_none() {
                 continue;
             }
-            let lookup =
-                self.resolver
-                    .find_implementations(&law.id, &article.number, term, date, &scope)?;
+            let lookup = self.implementations_of(
+                &law.id,
+                &article.number,
+                term,
+                date,
+                parameters,
+                host.as_deref(),
+            )?;
             if !lookup.implementations.is_empty() {
                 filled.insert(term.id.clone());
             }
@@ -5118,14 +5415,16 @@ impl LawExecutionService {
         if res_ctx.findings.is_empty() {
             return Ok(());
         }
-        let scope: HashMap<String, Value> = parameters
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
+        // Only the first article can run as the hook; its own terms are looked
+        // up as the hook's are (RFC-058). A policy further down runs with
+        // parameters chosen from the scope of the filling that reaches it:
+        // the host's for one that names the host, else the caller's.
+        let host = res_ctx.host_of(&law.id, &article.number);
         let date = res_ctx.reference_date();
-        let mut todo: Vec<(String, String)> = vec![(law.id.clone(), article.number.clone())];
+        let mut todo: Vec<(String, String, &BTreeMap<String, Value>)> =
+            vec![(law.id.clone(), article.number.clone(), parameters)];
         let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
-        while let Some((law_id, number)) = todo.pop() {
+        while let Some((law_id, number, parameters)) = todo.pop() {
             if !seen.insert((law_id.clone(), number.clone())) {
                 continue;
             }
@@ -5136,11 +5435,21 @@ impl LawExecutionService {
             else {
                 continue;
             };
+            let hook_host = host
+                .as_deref()
+                .filter(|host| host.is_hook(&law_id, &number));
             for term in found.get_open_terms().into_iter().flatten() {
-                let lookup = self
-                    .resolver
-                    .find_implementations(&law_id, &number, term, date, &scope)?;
-                for (impl_law, impl_article) in &lookup.implementations {
+                let lookup =
+                    self.implementations_of(&law_id, &number, term, date, parameters, hook_host)?;
+                for (position, (impl_law, impl_article)) in
+                    lookup.implementations.iter().enumerate()
+                {
+                    let impl_parameters =
+                        HookHost::scope_for(hook_host, &lookup, position, parameters);
+                    let scope: HashMap<String, Value> = impl_parameters
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect();
                     for own in impl_article.get_open_terms().into_iter().flatten() {
                         if own.decided_per_case_by.is_none() {
                             continue;
@@ -5166,11 +5475,54 @@ impl LawExecutionService {
                         check_finding(&impl_law.id, &impl_article.number, own, value)?;
                         res_ctx.findings_noted.insert(own.id.clone());
                     }
-                    todo.push((impl_law.id.clone(), impl_article.number.clone()));
+                    todo.push((
+                        impl_law.id.clone(),
+                        impl_article.number.clone(),
+                        impl_parameters,
+                    ));
                 }
             }
         }
         Ok(())
+    }
+
+    /// The implementations of `term` of article `article` of `law_id` that
+    /// apply with `parameters` as scope. When that article runs as a hook on
+    /// the article `host` names, first those that name that article, in its
+    /// scope, then those that name none (RFC-058).
+    fn implementations_of(
+        &self,
+        law_id: &str,
+        article: &str,
+        term: &crate::article::OpenTerm,
+        date: Option<NaiveDate>,
+        parameters: &BTreeMap<String, Value>,
+        host: Option<&HookHost>,
+    ) -> Result<ImplementationLookup<'_>> {
+        let to_scope = |parameters: &BTreeMap<String, Value>| -> HashMap<String, Value> {
+            parameters
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect()
+        };
+        let scope = to_scope(parameters);
+        match host {
+            Some(host) => self.resolver.find_hook_implementations(
+                law_id,
+                article,
+                term,
+                date,
+                &scope,
+                HookFiring {
+                    law: &host.host_law,
+                    article: &host.host_article,
+                    scope: &to_scope(&host.parameters),
+                },
+            ),
+            None => self
+                .resolver
+                .find_implementations(law_id, article, term, date, &scope),
+        }
     }
 
     /// Resolve one open term declared on an article via IoC (implements index),
@@ -5243,18 +5595,17 @@ impl LawExecutionService {
         let _guard = res_ctx.trace_guard(&term.id, PathNodeType::OpenTermResolution);
         res_ctx.trace_set_resolve_type(ResolveType::OpenTerm);
 
-        // Look up implementations (filtered by execution scope)
-        // Convert BTreeMap to HashMap at the resolver boundary
-        let scope: HashMap<String, Value> = parameters
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        let lookup = match self.resolver.find_implementations(
+        // Look up implementations (filtered by execution scope). Of an
+        // article that fires as a hook, a filling that names the article the
+        // hook fires on goes first, in that article's scope (RFC-058).
+        let host = res_ctx.host_of(&law.id, &article.number);
+        let mut lookup = match self.implementations_of(
             &law.id,
             &article.number,
             term,
             res_ctx.reference_date(),
-            &scope,
+            parameters,
+            host.as_deref(),
         ) {
             Ok(lookup) => lookup,
             Err(e) => {
@@ -5266,6 +5617,17 @@ impl LawExecutionService {
                 return Err(e);
             }
         };
+        if let Some(host) = host.as_deref().filter(|_| lookup.names_the_host(0)) {
+            let _host_guard = res_ctx.trace_guard(
+                format!("{}#{}", host.host_law, host.host_article),
+                PathNodeType::OpenTermResolution,
+            );
+            res_ctx.trace_set_message(format!(
+                "Open term '{}': {} article {} fires as a hook on {} article {}; a filling that \
+                 names that article goes first, with its parameters (RFC-058)",
+                term.id, law.id, article.number, host.host_law, host.host_article
+            ));
+        }
 
         // A regulation that arrogates a term the law delegates elsewhere is
         // skipped, so a competent regulation lower in the ranking can still
@@ -5299,7 +5661,7 @@ impl LawExecutionService {
         // date is no candidate either. Without a record the branches below
         // report "no implementation, using the default" or "resolved as
         // null" — the same sentences they print when nobody ever wrote one.
-        for note in lookup.not_in_force {
+        for note in std::mem::take(&mut lookup.not_in_force) {
             res_ctx.note_not_in_force(note);
         }
 
@@ -5317,7 +5679,7 @@ impl LawExecutionService {
         // the next, so a filling implementation wins over a silent one
         // whatever their order.
         let mut filled: Option<(Value, FilledBy)> = None;
-        for (impl_law, impl_article) in &lookup.implementations {
+        for (position, (impl_law, impl_article)) in lookup.implementations.iter().enumerate() {
             // The implementing article is reading the output it fills in:
             // that read gets the law without this filling.
             if res_ctx.held_back.contains(&implementation_key(
@@ -5340,15 +5702,20 @@ impl LawExecutionService {
 
             // Execute the implementing article to get the value.
             // Only forward parameters that the implementing article declares
-            // in its execution.parameters — principle of least privilege.
-            let impl_params = Self::filter_parameters_for_article(impl_article, parameters);
+            // in its execution.parameters — principle of least privilege. A
+            // filling that names the article the hook fires on chooses from
+            // that article's parameters; one that names no host from those of
+            // the article whose term it fills, so a parameter only the host
+            // has is missing there, not filled in (RFC-058).
+            let impl_scope = HookHost::scope_for(host.as_deref(), &lookup, position, parameters);
+            let impl_params = Self::filter_parameters_for_article(impl_article, impl_scope);
             // The answers a binding takes while it runs (`source.reduction`).
             let bound_from = res_ctx.bound.len();
             let result = match self.evaluate_article_with_service(
                 impl_article,
                 impl_law,
                 impl_params,
-                Some(&[term.id.as_str()]),
+                Wanted::Read(&[term.id.as_str()]),
                 "BESLUIT",
                 res_ctx,
             ) {
@@ -5514,7 +5881,14 @@ impl LawExecutionService {
             if let Some(ref actions) = default.actions {
                 // Build a synthetic article from the default actions and evaluate
                 // it through ArticleEngine — this correctly handles action.output,
-                // intermediate variables, and all operation patterns.
+                // intermediate variables, and all operation patterns. It
+                // declares the parameters of the article the term belongs to,
+                // so the default reads them as the article does: an optional
+                // one the caller left out is unknown, not a missing variable
+                // (RFC-036).
+                let declared_parameters = article
+                    .get_execution_spec()
+                    .and_then(|exec| exec.parameters.clone());
                 let synthetic_article = Article {
                     number: format!("default:{}", term.id),
                     text: String::new(),
@@ -5523,7 +5897,7 @@ impl LawExecutionService {
                     machine_readable: Some(MachineReadable {
                         execution: Some(Execution {
                             produces: None,
-                            parameters: None,
+                            parameters: declared_parameters,
                             input: None,
                             output: None,
                             actions: Some(actions.clone()),
@@ -6079,7 +6453,7 @@ impl LawExecutionService {
                 ref_article,
                 law,
                 ref_params,
-                Some(std::slice::from_ref(&output_name)),
+                Wanted::Run(Some(std::slice::from_ref(&output_name))),
                 "BESLUIT",
                 res_ctx,
             );
@@ -6572,7 +6946,7 @@ impl LawExecutionService {
         let declared = Self::filter_parameters_for_article(article, &passed);
         let mut findings: BTreeMap<String, Value> = BTreeMap::new();
         let mut now_filled: Vec<String> = Vec::new();
-        let filled = self.filled_terms(target_law, article, &passed, res_ctx.reference_date())?;
+        let filled = self.filled_terms(target_law, article, &passed, res_ctx)?;
         for term in article.get_open_terms().into_iter().flatten() {
             if term.decided_per_case_by.is_none() || declared.contains_key(&term.id) {
                 continue;
@@ -6733,7 +7107,7 @@ impl LawExecutionService {
                 article,
                 target_law,
                 passed_on,
-                Some(&computed),
+                Wanted::Run(Some(&computed)),
                 "BESLUIT",
                 res_ctx,
             );
@@ -9830,56 +10204,48 @@ articles:
     }
 
     // -------------------------------------------------------------------------
-    // Integration Tests with Real Regulation Files
+    // Tests on the fictional chain the trace tests read
     // -------------------------------------------------------------------------
 
     mod integration {
         use super::*;
         use std::path::PathBuf;
 
+        /// The fictional chain the trace tests read (`tests/fixtures/trace`),
+        /// in the layout of the corpus.
         fn get_regulation_path() -> PathBuf {
-            std::env::var("REGULATION_PATH")
-                .map(PathBuf::from)
-                .unwrap_or_else(|_| {
-                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                        .join("..")
-                        .join("..")
-                        .join("corpus")
-                        .join("regulation")
-                })
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/trace")
         }
 
         #[test]
-        fn test_service_resolve_with_real_files() {
-            // Integration test: load real wet_op_de_zorgtoeslag + regeling_standaardpremie
-            // and verify resolve action works end-to-end
+        fn test_a_cross_law_output_resolves_through_the_regulation_it_names() {
+            // Load the allowance act and the regulation that fills its open
+            // term, and check that the resolve action works end-to-end.
             let regulation_path = get_regulation_path();
 
-            let wet_op_de_zorgtoeslag_path =
-                regulation_path.join("nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml");
-            let regeling_path = regulation_path
-                .join("nl/ministeriele_regeling/regeling_standaardpremie/2025-01-01.yaml");
+            let act_path = regulation_path.join("nl/wet/test_allowance_act/2025-01-01.yaml");
+            let regulation = regulation_path
+                .join("nl/ministeriele_regeling/test_premium_regulation/2025-01-01.yaml");
 
-            let wet_op_de_zorgtoeslag_law =
-                ArticleBasedLaw::from_yaml_file(&wet_op_de_zorgtoeslag_path).unwrap();
-            let rsp_law = ArticleBasedLaw::from_yaml_file(&regeling_path).unwrap();
+            let act = ArticleBasedLaw::from_yaml_file(&act_path).unwrap();
+            let premium = ArticleBasedLaw::from_yaml_file(&regulation).unwrap();
 
             let mut service = LawExecutionService::new();
-            service.load_law_struct(wet_op_de_zorgtoeslag_law).unwrap();
-            service.load_law_struct(rsp_law).unwrap();
+            service.load_law_struct(act).unwrap();
+            service.load_law_struct(premium).unwrap();
 
-            // Execute wet_op_de_zorgtoeslag standaardpremie output
-            // This should resolve the regeling_standaardpremie via legal_basis
+            // The act's standaardpremie output resolves through the
+            // regulation that implements its open term.
             let result = service
                 .evaluate_law_output(
-                    "wet_op_de_zorgtoeslag",
+                    "test_allowance_act",
                     "standaardpremie",
                     BTreeMap::new(),
                     "2025-01-01",
                 )
                 .unwrap();
 
-            // standaardpremie for 2025 = 211200 eurocent (€2112)
+            // The regulation sets it at 211200 eurocent (€2112).
             assert_eq!(
                 result.outputs.get("standaardpremie"),
                 Some(&Value::Int(211200)),
@@ -9888,16 +10254,16 @@ articles:
         }
 
         #[test]
-        fn test_get_law_info_real() {
+        fn test_law_info_names_id_layer_and_outputs() {
             let regulation_path = get_regulation_path();
-            let path = regulation_path.join("nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml");
+            let path = regulation_path.join("nl/wet/test_allowance_act/2025-01-01.yaml");
             let law = ArticleBasedLaw::from_yaml_file(&path).unwrap();
 
             let mut service = LawExecutionService::new();
             service.load_law_struct(law).unwrap();
 
-            let info = service.get_law_info("wet_op_de_zorgtoeslag").unwrap();
-            assert_eq!(info.id, "wet_op_de_zorgtoeslag");
+            let info = service.get_law_info("test_allowance_act").unwrap();
+            assert_eq!(info.id, "test_allowance_act");
             assert_eq!(info.regulatory_layer, RegulatoryLayer::Wet);
             assert!(info.article_count > 0);
             assert!(!info.outputs.is_empty());
@@ -12451,6 +12817,796 @@ articles:
         }
     }
 
+    /// A hook with a parameter of type `decision` that the host does not
+    /// hand it gets the decision it fires on: the deciding article
+    /// as `basis`, the article of the submission the caller says it is taken
+    /// on as `taken_on`, and the host's parameters as `fields`. Without
+    /// `taken_on` from the caller it gets none.
+    #[test]
+    fn a_hook_reads_the_decision_it_fires_on() {
+        let deciding = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: hook_decision_deciding_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        parameters: [{name: aantal, type: number}]
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let hook = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: hook_decision_hook_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Bij een besluit op een herziening wordt dat vermeld.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {legal_character: BESCHIKKING}
+      execution:
+        parameters:
+          - {name: besluit, type: decision, required: false, nullable: true}
+        output:
+          - {name: op_herziening, type: boolean, nullable: true}
+          - {name: grondslag, type: string, nullable: true}
+          - {name: aantal_in_besluit, type: number, nullable: true}
+        actions:
+          - output: op_herziening
+            value: {operation: EQUALS, subject: $besluit.taken_on, value: 'hook_decision_deciding_law#9'}
+          - {output: grondslag, value: $besluit.basis}
+          - {output: aantal_in_besluit, value: $besluit.fields.aantal}
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        service.load_law(hook).unwrap();
+        let params = BTreeMap::from([("aantal".to_string(), Value::Int(3))]);
+        let call = Call {
+            taken_on: Some("hook_decision_deciding_law#9".into()),
+            ..Call::default()
+        };
+        let with = service
+            .evaluate_law_with_trace_in(
+                "hook_decision_deciding_law",
+                &["toegekend"],
+                params.clone(),
+                call,
+                "2025-06-01",
+            )
+            .unwrap();
+        assert_eq!(
+            with.outputs.get("op_herziening"),
+            Some(&Value::Bool(true)),
+            "{:?}",
+            with.outputs
+        );
+        assert_eq!(
+            with.outputs.get("grondslag"),
+            Some(&Value::String("hook_decision_deciding_law#1".into()))
+        );
+        assert_eq!(with.outputs.get("aantal_in_besluit"), Some(&Value::Int(3)));
+        let without = service
+            .evaluate_law(
+                "hook_decision_deciding_law",
+                &["toegekend"],
+                params,
+                "2025-06-01",
+            )
+            .unwrap();
+        // Without `taken_on` the hook fires with no decision: what it reads
+        // of it is null, and a comparison with it does not hold.
+        for name in ["grondslag", "aantal_in_besluit"] {
+            assert_eq!(
+                without.outputs.get(name),
+                Some(&Value::Null),
+                "{name}: {:?}",
+                without.outputs
+            );
+        }
+        assert_eq!(
+            without.outputs.get("op_herziening"),
+            Some(&Value::Bool(false))
+        );
+    }
+
+    /// A hook that a later version of its regelwerk no longer declares, or
+    /// declares on something else, still fires on a date its own version is
+    /// in force on, and not after.
+    #[test]
+    fn a_hook_dropped_by_a_later_version_fires_while_its_version_is_in_force() {
+        let deciding = r#"
+$id: hook_versions_deciding_law
+regulatory_layer: WET
+publication_date: '2020-01-01'
+valid_from: '2020-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let version = |from: &str, hook: &str| {
+            format!(
+                r#"
+$id: hook_versions_hook_law
+regulatory_layer: WET
+publication_date: '{from}'
+valid_from: '{from}'
+articles:
+  - number: '1'
+    text: Een eis.
+    machine_readable:
+{hook}      execution:
+        output: [{{name: vermeld, type: boolean}}]
+        actions: [{{output: vermeld, value: true}}]
+"#
+            )
+        };
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        service
+            .load_law(&version(
+                "2021-01-01",
+                "      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]\n",
+            ))
+            .unwrap();
+        service
+            .load_law(&version(
+                "2026-01-01",
+                "      hooks: [{hook_point: post_actions, applies_to: {legal_character: TOETS}}]\n",
+            ))
+            .unwrap();
+        let on = |date: &str| {
+            service
+                .evaluate_law(
+                    "hook_versions_deciding_law",
+                    &["toegekend"],
+                    BTreeMap::new(),
+                    date,
+                )
+                .unwrap()
+                .outputs
+                .contains_key("vermeld")
+        };
+        assert!(on("2025-06-01"));
+        assert!(!on("2026-06-01"));
+    }
+
+    /// The mirror case: a hook that a later version of its regelwerk adds
+    /// does not fire before that version is in force, and leaves no note
+    /// there either, because the regelwerk does have a version on the date.
+    /// From the version that adds it, it fires.
+    #[test]
+    fn a_hook_added_by_a_later_version_fires_only_from_that_version() {
+        let deciding = r#"
+$id: hook_added_deciding_law
+regulatory_layer: WET
+publication_date: '2020-01-01'
+valid_from: '2020-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let version = |from: &str, hook: &str| {
+            format!(
+                r#"
+$id: hook_added_hook_law
+regulatory_layer: WET
+publication_date: '{from}'
+valid_from: '{from}'
+articles:
+  - number: '1'
+    text: Een eis.
+    machine_readable:
+{hook}      execution:
+        output: [{{name: vermeld, type: boolean}}]
+        actions: [{{output: vermeld, value: true}}]
+"#
+            )
+        };
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        service.load_law(&version("2021-01-01", "")).unwrap();
+        service
+            .load_law(&version(
+                "2026-01-01",
+                "      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]\n",
+            ))
+            .unwrap();
+        let on = |date: &str| {
+            service
+                .evaluate_law(
+                    "hook_added_deciding_law",
+                    &["toegekend"],
+                    BTreeMap::new(),
+                    date,
+                )
+                .unwrap()
+        };
+        let before = on("2025-06-01");
+        assert!(!before.outputs.contains_key("vermeld"));
+        assert!(
+            before.declarations_not_in_force.is_empty(),
+            "{:?}",
+            before.declarations_not_in_force
+        );
+        assert_eq!(
+            on("2026-06-01").outputs.get("vermeld"),
+            Some(&Value::Bool(true))
+        );
+    }
+
+    /// A decision the host hands the hook by name is the one the hook reads,
+    /// not the decision it fires on: a decision on an objection that passes
+    /// the contested decision as `besluit` gives the hook that one.
+    #[test]
+    fn a_hook_reads_a_decision_the_host_passes_by_name() {
+        let law = r#"
+$id: hook_named_decision_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit op het bezwaar.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        parameters: [{name: besluit, type: decision}]
+        output: [{name: herroepen, type: boolean}]
+        actions: [{output: herroepen, value: true}]
+  - number: '2'
+    text: Bij een besluit wordt vermeld waarop het berust.
+    machine_readable:
+      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]
+      execution:
+        parameters: [{name: besluit, type: decision, required: false, nullable: true}]
+        output: [{name: grondslag, type: string, nullable: true}]
+        actions: [{output: grondslag, value: $besluit.basis}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(law).unwrap();
+        let contested = Value::Object(BTreeMap::from([
+            (
+                "basis".to_string(),
+                Value::String("hook_named_decision_law#7".into()),
+            ),
+            (
+                "taken_on".to_string(),
+                Value::String("hook_named_decision_law#6".into()),
+            ),
+            ("fields".to_string(), Value::Object(BTreeMap::new())),
+            ("findings".to_string(), Value::Object(BTreeMap::new())),
+            ("outputs".to_string(), Value::Object(BTreeMap::new())),
+        ]));
+        let call = Call {
+            taken_on: Some("hook_named_decision_law#5".into()),
+            ..Call::default()
+        };
+        let result = service
+            .evaluate_law_with_trace_in(
+                "hook_named_decision_law",
+                &["herroepen"],
+                BTreeMap::from([("besluit".to_string(), contested)]),
+                call,
+                "2025-06-01",
+            )
+            .unwrap();
+        assert_eq!(
+            result.outputs.get("grondslag"),
+            Some(&Value::String("hook_named_decision_law#7".into())),
+            "{:?}",
+            result.outputs
+        );
+    }
+
+    /// Without `taken_on` a parameter of type `decision` that is not
+    /// nullable is not handed a null its type rules out: it stays not
+    /// passed, and what the hook reads of it is unknown.
+    #[test]
+    fn a_hook_with_a_non_nullable_decision_parameter_gets_no_null() {
+        let law = r#"
+$id: hook_non_nullable_decision_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+  - number: '2'
+    text: Een eis bij het besluit.
+    machine_readable:
+      hooks: [{hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}]
+      execution:
+        parameters: [{name: besluit, type: decision, required: false}]
+        output: [{name: grondslag, type: string, nullable: true}]
+        actions: [{output: grondslag, value: $besluit.basis}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(law).unwrap();
+        let result = service
+            .evaluate_law(
+                "hook_non_nullable_decision_law",
+                &["toegekend"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+            .unwrap();
+        assert!(
+            matches!(result.outputs.get("grondslag"), Some(Value::Unknown(_))),
+            "{:?}",
+            result.outputs
+        );
+    }
+
+    /// The caller's `taken_on` belongs to the decision of the call: an
+    /// article run below the top, such as one a cross-law call reaches, gets
+    /// no decision value from it.
+    #[test]
+    fn a_decision_below_the_top_is_not_paired_with_the_callers_submission() {
+        let deciding = r#"
+$id: nested_decision_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        parameters: [{name: aantal, type: number}]
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        let law = service.resolver().get_law("nested_decision_law").unwrap();
+        let article = law.find_article_by_number("1").unwrap();
+        let params = BTreeMap::from([("aantal".to_string(), Value::Int(3))]);
+        let mut ctx = ResolutionContext::new("2025-06-01").unwrap();
+        ctx.taken_on = Some("nested_decision_law#9".into());
+        assert!(host_decision_value(law, article, &params, &ctx).is_some());
+        ctx.enter("outer".into());
+        assert_eq!(host_decision_value(law, article, &params, &ctx), None);
+    }
+
+    /// A hook on a submission does not get the decision of the article: only
+    /// a hook on a decision reads the decision it fires on, also when the
+    /// hook article declares a hook on a decision as well. Its parameter of
+    /// type `decision` stays a value not passed, which a nullable output
+    /// leaves unknown rather than null.
+    #[test]
+    fn a_hook_on_a_submission_gets_no_decision() {
+        let law = r#"
+$id: hook_submission_decision_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: De aanvraag.
+    machine_readable:
+      execution:
+        produces:
+          submission: {kind: AANVRAAG}
+        output: [{name: ontvangen, type: boolean}]
+        actions: [{output: ontvangen, value: true}]
+  - number: '2'
+    text: Een eis bij de aanvraag.
+    machine_readable:
+      hooks:
+        - {hook_point: post_actions, applies_to: {submission: AANVRAAG}}
+        - {hook_point: post_actions, applies_to: {legal_character: BESCHIKKING}}
+      execution:
+        parameters: [{name: besluit, type: decision, required: false}]
+        output: [{name: grondslag, type: string, nullable: true}]
+        actions: [{output: grondslag, value: $besluit.basis}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(law).unwrap();
+        let call = Call {
+            taken_on: Some("hook_submission_decision_law#1".into()),
+            ..Call::default()
+        };
+        let result = service
+            .evaluate_law_with_trace_in(
+                "hook_submission_decision_law",
+                &["ontvangen"],
+                BTreeMap::new(),
+                call,
+                "2025-06-01",
+            )
+            .unwrap();
+        // The hook fired, and what it read of the decision is unknown: the
+        // hook on the decision this article also declares does not make
+        // the submission a decision.
+        assert!(
+            matches!(result.outputs.get("grondslag"), Some(Value::Unknown(_))),
+            "{:?}",
+            result.outputs
+        );
+    }
+
+    /// Two hooks of one regelwerk that give the same output agree when the
+    /// values are equal; with different values the priority rule still has
+    /// no winner and the execution fails.
+    #[test]
+    fn two_hooks_giving_one_output_agree_on_an_equal_value() {
+        let law = |second: &str| {
+            format!(
+                r#"
+$id: hook_same_output_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {{legal_character: BESCHIKKING}}
+        output: [{{name: toegekend, type: boolean}}]
+        actions: [{{output: toegekend, value: true}}]
+  - number: '2'
+    text: Eerste eis.
+    machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {{legal_character: BESCHIKKING}}}}]
+      execution:
+        output: [{{name: vermelden, type: string}}]
+        actions: [{{output: vermelden, value: BEROEP}}]
+  - number: '3'
+    text: Tweede eis.
+    machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {{legal_character: BESCHIKKING}}}}]
+      execution:
+        output: [{{name: vermelden, type: string}}]
+        actions: [{{output: vermelden, value: {second}}}]
+"#
+            )
+        };
+        let run = |second: &str| {
+            let mut service = LawExecutionService::new();
+            service.load_law(&law(second)).unwrap();
+            service.evaluate_law(
+                "hook_same_output_law",
+                &["toegekend"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+        };
+        let agreed = run("BEROEP").unwrap();
+        assert_eq!(
+            agreed.outputs.get("vermelden"),
+            Some(&Value::String("BEROEP".into()))
+        );
+        let conflict = run("BEZWAAR").unwrap_err().to_string();
+        assert!(conflict.contains("Ambiguous priority"), "{conflict}");
+    }
+
+    /// Two hooks of different ruleworks that give one output the same value
+    /// agree, and the value is the one of the higher rulework: its provenance
+    /// names it, whichever hook the index offers first.
+    #[test]
+    fn two_hooks_agreeing_on_an_output_credit_the_higher_rulework() {
+        // The lower rulework is loaded, and so offered, first.
+        let (value, prov) = ranked_hooks(&[
+            ranked_hook_law("hook_rank_amvb", "AMVB", "BEROEP", false),
+            ranked_hook_law("hook_rank_wet", "WET", "BEROEP", false),
+        ]);
+        assert_eq!(value, Some(Value::String("BEROEP".into())));
+        assert!(
+            matches!(&prov, Some(OutputProvenance::Reactive { law_id, .. }) if law_id == "hook_rank_wet"),
+            "{prov:?}"
+        );
+    }
+
+    /// A rulework with a hook on a BESCHIKKING that gives `vermelden` the
+    /// value `value`, and when `voided` an article that voids it again.
+    fn ranked_hook_law(id: &str, layer: &str, value: &str, voided: bool) -> String {
+        let mut law = format!(
+            r#"
+$id: {id}
+regulatory_layer: {layer}
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Een eis.
+    machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {{legal_character: BESCHIKKING}}}}]
+      execution:
+        output: [{{name: vermelden, type: string}}]
+        actions: [{{output: vermelden, value: {value}}}]
+"#
+        );
+        if voided {
+            law.push_str(&format!(
+                r#"  - number: '2'
+    text: In afwijking van artikel 1 wordt niets vermeld.
+    machine_readable:
+      overrides:
+        - law: {id}
+          article: '1'
+          output: vermelden
+          voids: true
+          legal_text_excerpt: wordt niets vermeld
+"#
+            ));
+        }
+        law
+    }
+
+    /// The value and provenance of `vermelden` when the decision of
+    /// `hook_rank_deciding_law` is taken with `laws` loaded in this order.
+    fn ranked_hooks(laws: &[String]) -> (Option<Value>, Option<OutputProvenance>) {
+        let deciding = r#"
+$id: hook_rank_deciding_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        for law in laws {
+            service.load_law(law).unwrap();
+        }
+        let result = service
+            .evaluate_law(
+                "hook_rank_deciding_law",
+                &["toegekend"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+            .unwrap();
+        (
+            result.outputs.get("vermelden").cloned(),
+            result.output_provenance.get("vermelden").cloned(),
+        )
+    }
+
+    /// With different values the higher rulework wins, also when the index
+    /// offers the lower one first.
+    #[test]
+    fn the_higher_rulework_wins_a_hook_output_whichever_fires_first_in_the_index() {
+        let (value, prov) = ranked_hooks(&[
+            ranked_hook_law("hook_rank_amvb", "AMVB", "BEZWAAR", false),
+            ranked_hook_law("hook_rank_wet", "WET", "BEROEP", false),
+        ]);
+        assert_eq!(value, Some(Value::String("BEROEP".into())));
+        assert!(
+            matches!(&prov, Some(OutputProvenance::Reactive { law_id, .. }) if law_id == "hook_rank_wet"),
+            "{prov:?}"
+        );
+    }
+
+    /// A lower rulework that voids the output does not mark the value of the
+    /// higher one as voided, nor replace the ground of a higher void.
+    #[test]
+    fn a_lower_hook_voiding_an_output_leaves_the_winners_provenance() {
+        let (value, prov) = ranked_hooks(&[
+            ranked_hook_law("hook_rank_amvb", "AMVB", "BEZWAAR", true),
+            ranked_hook_law("hook_rank_wet", "WET", "BEROEP", true),
+        ]);
+        assert_eq!(value, None);
+        assert!(
+            matches!(&prov, Some(OutputProvenance::Voided { law_id, .. }) if law_id == "hook_rank_wet"),
+            "a lower void must not replace the ground of a higher one: {prov:?}"
+        );
+
+        let (value, prov) = ranked_hooks(&[
+            ranked_hook_law("hook_rank_amvb", "AMVB", "BEZWAAR", true),
+            ranked_hook_law("hook_rank_wet", "WET", "BEROEP", false),
+        ]);
+        assert_eq!(value, Some(Value::String("BEROEP".into())));
+        assert!(
+            matches!(&prov, Some(OutputProvenance::Reactive { law_id, .. }) if law_id == "hook_rank_wet"),
+            "{prov:?}"
+        );
+    }
+
+    /// A hook narrowed to the decision of one article (`applies_to.basis`,
+    /// schema v0.8.25) fires on that article's decision and not on another
+    /// of the same legal character.
+    #[test]
+    fn a_hook_with_a_basis_fires_on_the_decision_of_that_article_only() {
+        let deciding = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: hook_basis_deciding_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Eerste besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: een, type: boolean}]
+        actions: [{output: een, value: true}]
+  - number: '2'
+    text: Tweede besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: twee, type: boolean}]
+        actions: [{output: twee, value: true}]
+"#;
+        let hook = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: hook_basis_hook_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Bij het tweede besluit wordt iets vermeld.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {legal_character: BESCHIKKING, basis: 'hook_basis_deciding_law#2'}
+      execution:
+        output: [{name: vermeld, type: boolean}]
+        actions: [{output: vermeld, value: true}]
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        service.load_law(hook).unwrap();
+        let een = service
+            .evaluate_law(
+                "hook_basis_deciding_law",
+                &["een"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+            .unwrap();
+        assert!(!een.outputs.contains_key("vermeld"), "{:?}", een.outputs);
+        let twee = service
+            .evaluate_law(
+                "hook_basis_deciding_law",
+                &["twee"],
+                BTreeMap::new(),
+                "2025-06-01",
+            )
+            .unwrap();
+        assert_eq!(
+            twee.outputs.get("vermeld"),
+            Some(&Value::Bool(true)),
+            "{:?}",
+            twee.outputs
+        );
+        // On a hook on a submission the loader refuses `basis`.
+        let on_submission = hook
+            .replace(
+                "legal_character: BESCHIKKING, basis",
+                "submission: AANVRAAG, basis",
+            )
+            .replace("hook_basis_hook_law", "hook_basis_on_submission");
+        let refused = LawExecutionService::new()
+            .load_law(&on_submission)
+            .unwrap_err();
+        assert!(
+            refused.to_string().contains("basis only narrows"),
+            "{refused}"
+        );
+        // Before v0.8.25 the loader refuses `basis`.
+        let early = hook
+            .replace("v0.8.25", "v0.8.24")
+            .replace("hook_basis_hook_law", "hook_basis_early");
+        let early = LawExecutionService::new()
+            .load_law(&early)
+            .unwrap_err()
+            .to_string();
+        assert!(early.contains("declare v0.8.25"), "{early}");
+    }
+
+    /// The hooks index spans the versions and keeps a hook per filter, so
+    /// two versions whose hook differs only in `applies_to.basis` are two
+    /// entries. On a date the hook fires as the version in force declares
+    /// it, and once: the other version's entry is not still declared.
+    #[test]
+    fn a_hook_whose_basis_differs_per_version_fires_once_as_its_version_declares() {
+        let deciding = r#"
+$id: hook_basis_versions_deciding_law
+regulatory_layer: WET
+publication_date: '2020-01-01'
+valid_from: '2020-01-01'
+articles:
+  - number: '1'
+    text: Eerste besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: een, type: boolean}]
+        actions: [{output: een, value: true}]
+  - number: '2'
+    text: Tweede besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: twee, type: boolean}]
+        actions: [{output: twee, value: true}]
+"#;
+        let version = |from: &str, applies_to: &str| {
+            format!(
+                r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: hook_basis_versions_hook_law
+regulatory_layer: WET
+publication_date: '{from}'
+valid_from: '{from}'
+articles:
+  - number: '1'
+    text: Bij het besluit wordt iets vermeld.
+    machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {applies_to}}}]
+      execution:
+        output: [{{name: vermeld, type: boolean}}]
+        actions: [{{output: vermeld, value: true}}]
+"#
+            )
+        };
+        let mut service = LawExecutionService::new();
+        service.load_law(deciding).unwrap();
+        service
+            .load_law(&version("2021-01-01", "{legal_character: BESCHIKKING}"))
+            .unwrap();
+        service
+            .load_law(&version(
+                "2026-01-01",
+                "{legal_character: BESCHIKKING, basis: 'hook_basis_versions_deciding_law#2'}",
+            ))
+            .unwrap();
+        let firing = |article: &str, date: &str| {
+            let ref_date = NaiveDate::parse_from_str(date, "%Y-%m-%d").ok();
+            let law = service
+                .resolver
+                .get_law_for_date("hook_basis_versions_deciding_law", ref_date)
+                .unwrap();
+            let article = law.find_article_by_number(article).unwrap();
+            service
+                .hooks_firing_on(
+                    HookPoint::PostActions,
+                    article,
+                    law,
+                    "BESLUIT",
+                    false,
+                    ref_date,
+                )
+                .len()
+        };
+        assert_eq!(firing("1", "2025-06-01"), 1);
+        assert_eq!(firing("2", "2025-06-01"), 1);
+        assert_eq!(firing("1", "2026-06-01"), 0);
+        assert_eq!(
+            firing("2", "2026-06-01"),
+            1,
+            "both versions' entries admit article 2; only the one in force fires"
+        );
+    }
+
     /// A hook's voided co-product keeps its ground on the way out.
     ///
     /// A hook fires inside another law's evaluation and its outputs are merged
@@ -13599,96 +14755,435 @@ articles: []
         }
     }
 
-    /// When the version in force on the calculation date is not the version the
-    /// hooks/overrides/procedure indexes were built from, the execution says so
-    /// — in the trace and on the receipt. Without that, "no motiveringsplicht"
-    /// reads as a finding while it is an answer about another version.
+    /// The general rule: article 1 gives `bedrag` 100 and `toeslag` 10.
+    const GENERAL_RULE: &str = r#"
+$id: wet_algemene_regel
+regulatory_layer: WET
+publication_date: '2020-01-01'
+valid_from: '2020-01-01'
+articles:
+  - number: '1'
+    text: Het bedrag is 100 en de toeslag 10
+    machine_readable:
+      execution:
+        output:
+          - name: bedrag
+            type: number
+          - name: toeslag
+            type: number
+        actions:
+          - output: bedrag
+            value: 100
+          - output: toeslag
+            value: 10
+"#;
+
+    /// A version of a special rule whose article 1 reads `bedrag` and
+    /// `toeslag` of the general rule, and whose articles 2 and 3 override
+    /// them with 250 and 20 when the version declares it.
+    fn special_rule_version(
+        valid_from: &str,
+        overrides_bedrag: bool,
+        overrides_toeslag: bool,
+    ) -> String {
+        // The text says "in afwijking" only where the version declares the
+        // override, so the model carries what its own text says.
+        let text_of = |rule: &str, declared: bool| {
+            if declared {
+                format!("In afwijking van de algemene regel is {rule}")
+            } else {
+                format!("Volgens deze regeling is {rule}")
+            }
+        };
+        let override_of = |output: &str, declared: bool| {
+            if declared {
+                format!(
+                    "      overrides:\n        - law: wet_algemene_regel\n          \
+                     article: '1'\n          output: {output}\n"
+                )
+            } else {
+                String::new()
+            }
+        };
+        format!(
+            r#"
+$id: wet_bijzondere_regel
+regulatory_layer: WET
+publication_date: '{valid_from}'
+valid_from: '{valid_from}'
+articles:
+  - number: '1'
+    text: Het bedrag en de toeslag volgens de algemene regel
+    machine_readable:
+      execution:
+        input:
+          - name: algemeen_bedrag
+            type: number
+            source:
+              regulation: wet_algemene_regel
+              output: bedrag
+          - name: algemene_toeslag
+            type: number
+            source:
+              regulation: wet_algemene_regel
+              output: toeslag
+        output:
+          - name: uitkomst_bedrag
+            type: number
+          - name: uitkomst_toeslag
+            type: number
+        actions:
+          - output: uitkomst_bedrag
+            value: $algemeen_bedrag
+          - output: uitkomst_toeslag
+            value: $algemene_toeslag
+  - number: '2'
+    text: {bedrag_text}
+    machine_readable:
+{bedrag}      execution:
+        output:
+          - name: bedrag
+            type: number
+        actions:
+          - output: bedrag
+            value: 250
+  - number: '3'
+    text: {toeslag_text}
+    machine_readable:
+{toeslag}      execution:
+        output:
+          - name: toeslag
+            type: number
+        actions:
+          - output: toeslag
+            value: 20
+"#,
+            bedrag = override_of("bedrag", overrides_bedrag),
+            toeslag = override_of("toeslag", overrides_toeslag),
+            bedrag_text = text_of("het bedrag is 250", overrides_bedrag),
+            toeslag_text = text_of("de toeslag is 20", overrides_toeslag),
+        )
+    }
+
+    /// The overrides index spans the versions, and an override applies on a
+    /// date only when the version in force then declares it: one a later
+    /// version drops still applies to the dates before, one a later version
+    /// adds does not apply to them. Neither is a skip worth recording: the
+    /// version in force answers, so the absence is established.
     #[test]
-    fn test_declarations_from_another_version_reach_the_receipt() {
+    fn an_override_applies_while_the_version_in_force_declares_it() {
         let mut service = LawExecutionService::new();
+        service.load_law(GENERAL_RULE).unwrap();
         service
-            .load_law(
+            .load_law(&special_rule_version("2024-01-01", true, false))
+            .unwrap();
+        service
+            .load_law(&special_rule_version("2026-01-01", false, true))
+            .unwrap();
+
+        let on = |date: &str| {
+            let read = |output: &str| {
+                let result = service
+                    .evaluate_law_output("wet_bijzondere_regel", output, BTreeMap::new(), date)
+                    .unwrap();
+                assert!(result.declarations_not_in_force.is_empty(), "{date}");
+                result.outputs.get(output).cloned()
+            };
+            (read("uitkomst_bedrag"), read("uitkomst_toeslag"))
+        };
+        assert_eq!(
+            on("2025-06-01"),
+            (Some(Value::Int(250)), Some(Value::Int(10))),
+            "on a date of the first version its override of bedrag applies, \
+             and the override of toeslag the second version adds does not"
+        );
+        assert_eq!(
+            on("2026-06-01"),
+            (Some(Value::Int(100)), Some(Value::Int(20))),
+            "on a date of the second version only its own override applies"
+        );
+    }
+
+    /// A later version that moves an override to another article has
+    /// renumbered it. On a date of the earlier version the number only the
+    /// later one has is no skip worth recording: the version in force
+    /// declares the override under its own number, and it applies.
+    #[test]
+    fn a_renumbered_override_applies_under_the_number_of_the_version_in_force() {
+        let moved = special_rule_version("2026-01-01", false, false)
+            + r#"  - number: '5'
+    text: In afwijking van de algemene regel is het bedrag 250
+    machine_readable:
+      overrides:
+        - law: wet_algemene_regel
+          article: '1'
+          output: bedrag
+      execution:
+        output:
+          - name: bedrag
+            type: number
+        actions:
+          - output: bedrag
+            value: 250
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(GENERAL_RULE).unwrap();
+        service
+            .load_law(&special_rule_version("2024-01-01", true, false))
+            .unwrap();
+        service.load_law(&moved).unwrap();
+
+        for date in ["2025-06-01", "2026-06-01"] {
+            let result = service
+                .evaluate_law_output(
+                    "wet_bijzondere_regel",
+                    "uitkomst_bedrag",
+                    BTreeMap::new(),
+                    date,
+                )
+                .unwrap();
+            assert_eq!(
+                result.outputs.get("uitkomst_bedrag"),
+                Some(&Value::Int(250)),
+                "{date}"
+            );
+            assert!(
+                result.declarations_not_in_force.is_empty(),
+                "{date}: {:?}",
+                result.declarations_not_in_force
+            );
+        }
+    }
+
+    /// The amount and the overrides recorded as not in force for
+    /// `uitkomst_bedrag` of the special rule on `date`.
+    fn override_on(service: &LawExecutionService, date: &str) -> (Option<Value>, Vec<String>) {
+        let result = service
+            .evaluate_law_output(
+                "wet_bijzondere_regel",
+                "uitkomst_bedrag",
+                BTreeMap::new(),
+                date,
+            )
+            .unwrap();
+        let noted = result
+            .declarations_not_in_force
+            .iter()
+            .map(|d| format!("{}#{}", d.law_id, d.article))
+            .collect();
+        (result.outputs.get("uitkomst_bedrag").cloned(), noted)
+    }
+
+    /// `special_rule_version` without overrides, plus an article `number`
+    /// that overrides `bedrag` of the general rule with 300.
+    fn special_rule_with_override_in(valid_from: &str, number: &str) -> String {
+        special_rule_version(valid_from, false, false)
+            + &format!(
+                r#"  - number: '{number}'
+    text: In afwijking van de algemene regel is het bedrag 300
+    machine_readable:
+      overrides:
+        - law: wet_algemene_regel
+          article: '1'
+          output: bedrag
+      execution:
+        output:
+          - name: bedrag
+            type: number
+        actions:
+          - output: bedrag
+            value: 300
+"#
+            )
+    }
+
+    /// An override renumbered from article 6 to 7 applies under the number of
+    /// the version in force, and the other number leaves no note.
+    #[test]
+    fn a_renumbered_override_leaves_no_note() {
+        let mut service = LawExecutionService::new();
+        service.load_law(GENERAL_RULE).unwrap();
+        service
+            .load_law(&special_rule_with_override_in("2024-01-01", "6"))
+            .unwrap();
+        service
+            .load_law(&special_rule_with_override_in("2026-01-01", "7"))
+            .unwrap();
+        for date in ["2025-06-01", "2026-06-01"] {
+            assert_eq!(
+                override_on(&service, date),
+                (Some(Value::Int(300)), vec![]),
+                "{date}"
+            );
+        }
+    }
+
+    /// An override article that lapses with a later version does not apply
+    /// after it, and leaves no note: the general rule stands.
+    #[test]
+    fn a_lapsed_override_article_leaves_no_note() {
+        let mut service = LawExecutionService::new();
+        service.load_law(GENERAL_RULE).unwrap();
+        service
+            .load_law(&special_rule_with_override_in("2024-01-01", "6"))
+            .unwrap();
+        service
+            .load_law(&special_rule_version("2026-01-01", false, false))
+            .unwrap();
+        assert_eq!(
+            override_on(&service, "2025-06-01"),
+            (Some(Value::Int(300)), vec![])
+        );
+        assert_eq!(
+            override_on(&service, "2026-06-01"),
+            (Some(Value::Int(100)), vec![])
+        );
+    }
+
+    /// The law that starts a chain, the law that overrides one of its outputs,
+    /// and the open term of that override which the first law fills: on one
+    /// date each is read in the version in force then. Law 1 is not read in
+    /// its newest version halfway through a chain on an older date.
+    #[test]
+    fn a_chain_through_an_override_reads_each_law_in_the_version_of_the_date() {
+        let starting_law = |valid_from: &str, tarief: i32| {
+            format!(
                 r#"
-$id: wet_versies
+$id: wet_keten_begin
+regulatory_layer: WET
+publication_date: '{valid_from}'
+valid_from: '{valid_from}'
+articles:
+  - number: '1'
+    text: Het bedrag is 100
+    machine_readable:
+      execution:
+        output:
+          - name: bedrag
+            type: number
+        actions:
+          - output: bedrag
+            value: 100
+  - number: '2'
+    text: Het tarief is {tarief}
+    machine_readable:
+      implements:
+        - law: wet_keten_afwijking
+          article: '1'
+          open_term: tarief
+      execution:
+        output:
+          - name: tarief
+            type: number
+        actions:
+          - output: tarief
+            value: {tarief}
+"#
+            )
+        };
+        let overriding_law = r#"
+$id: wet_keten_afwijking
 regulatory_layer: WET
 publication_date: '2024-01-01'
 valid_from: '2024-01-01'
 articles:
   - number: '1'
-    text: Oude versie met een hook
+    text: In afwijking van de wet keten begin is het bedrag het tarief
     machine_readable:
-      hooks:
-        - hook_point: post_actions
-          applies_to:
-            legal_character: BESCHIKKING
-            stage: BESLUIT
+      overrides:
+        - law: wet_keten_begin
+          article: '1'
+          output: bedrag
+      open_terms:
+        - id: tarief
+          type: amount
+          required: true
       execution:
         output:
           - name: bedrag
             type: number
         actions:
           - output: bedrag
-            value: 1
-"#,
-            )
-            .unwrap();
-        service
-            .load_law(
-                r#"
-$id: wet_versies
+            value: $tarief
+  - number: '2'
+    text: De uitkomst is het bedrag van de wet keten begin
+    machine_readable:
+      execution:
+        input:
+          - name: bedrag_begin
+            type: number
+            source:
+              regulation: wet_keten_begin
+              output: bedrag
+        output:
+          - name: uitkomst
+            type: number
+        actions:
+          - output: uitkomst
+            value: $bedrag_begin
+"#;
+        let mut service = LawExecutionService::new();
+        service.load_law(&starting_law("2024-01-01", 10)).unwrap();
+        service.load_law(&starting_law("2026-01-01", 20)).unwrap();
+        service.load_law(overriding_law).unwrap();
+
+        for (date, expected) in [("2025-06-01", 10), ("2026-06-01", 20)] {
+            let result = service
+                .evaluate_law_output("wet_keten_afwijking", "uitkomst", BTreeMap::new(), date)
+                .unwrap();
+            assert_eq!(
+                result.outputs.get("uitkomst"),
+                Some(&Value::Int(expected)),
+                "on {date} the override fills its term from the version of the \
+                 starting law in force then"
+            );
+        }
+    }
+
+    /// A procedure whose law has no version in force on the date does not
+    /// fall away: executing a decision under it fails and says why, rather
+    /// than taking the decision in one go without the stages it imposes.
+    #[test]
+    fn a_procedure_not_in_force_on_the_date_is_refused() {
+        let law = make_stage_law("stage_law_later", &[("BESLUIT", &[])], &["toekenning"]).replace(
+            "publication_date: '2025-01-01'",
+            "publication_date: '2025-01-01'\nvalid_from: '2025-01-01'",
+        );
+        let mut service = LawExecutionService::new();
+        service.load_law(&law).unwrap();
+        let decision = r#"
+$id: wet_eerder_besluit
 regulatory_layer: WET
-publication_date: '2025-01-01'
-valid_from: '2025-01-01'
+publication_date: '2024-01-01'
+valid_from: '2024-01-01'
 articles:
   - number: '1'
-    text: Nieuwe versie zonder hook
+    text: Het besluit
     machine_readable:
       execution:
+        produces:
+          legal_character: TEST_BESCHIKKING
         output:
-          - name: bedrag
+          - name: toekenning
             type: number
         actions:
-          - output: bedrag
-            value: 2
-"#,
+          - output: toekenning
+            value: 1
+"#;
+        service.load_law(decision).unwrap();
+        let err = service
+            .execute_stage(
+                "wet_eerder_besluit",
+                "toekenning",
+                None,
+                BTreeMap::new(),
+                "2024-06-01",
             )
-            .unwrap();
-
-        // On a date the indexed version covers, nothing is noted.
-        let current = service
-            .evaluate_law_output("wet_versies", "bedrag", BTreeMap::new(), "2025-06-01")
-            .unwrap();
-        assert!(current.declaration_version_notes.is_empty());
-
-        // On a date the older version covers, the answer is flagged.
-        let historic = service
-            .evaluate_law_output("wet_versies", "bedrag", BTreeMap::new(), "2024-06-01")
-            .unwrap();
-        assert_eq!(historic.outputs.get("bedrag"), Some(&Value::Int(1)));
-        assert_eq!(historic.declaration_version_notes.len(), 1);
-        let note = &historic.declaration_version_notes[0];
-        assert_eq!(note.law_id, "wet_versies");
-        assert_eq!(note.indexed_version.as_deref(), Some("2025-01-01"));
-        assert_eq!(note.in_force_version.as_deref(), Some("2024-01-01"));
-
-        let receipt =
-            service.build_receipt_with_outputs(&historic, &BTreeMap::new(), "2024-06-01", &[]);
-        assert_eq!(
-            receipt.results.declaration_version_notes, historic.declaration_version_notes,
-            "the note belongs on the receipt, not only in the log"
-        );
-
-        let traced = service
-            .evaluate_law_output_with_trace("wet_versies", "bedrag", BTreeMap::new(), "2024-06-01")
-            .unwrap();
-        let rendered = traced
-            .trace
-            .as_ref()
-            .expect("a traced run has a trace")
-            .render_box_drawing();
+            .unwrap_err()
+            .to_string();
         assert!(
-            rendered.contains("wet_versies") && rendered.contains("not established"),
-            "the trace must carry the note:\n{rendered}"
+            err.contains("stage_law_later") && err.contains("not established"),
+            "the refusal names the procedural law and says what is unknown: {err}"
         );
     }
 
@@ -13855,256 +15350,6 @@ articles:
             }
             other => panic!("expected a completed execution, got: {other:?}"),
         }
-    }
-
-    /// The special rule is in force, but the version in force today does not
-    /// yet carry the article the overrides index points at: it arrives with a
-    /// later version (or the article was renumbered). The general rule stands,
-    /// and it used to stand with a trace that showed nothing else: the skip was
-    /// a bare `continue`, before the trace node was even pushed.
-    #[test]
-    fn test_an_override_whose_article_is_missing_on_the_date_is_recorded() {
-        let kaderwet = r#"
-$id: kaderwet_bedrag
-regulatory_layer: WET
-publication_date: '2020-01-01'
-valid_from: '2020-01-01'
-procedure:
-  - id: beschikking_procedure
-    default: true
-    applies_to:
-      legal_character: TEST_BESCHIKKING
-    stages:
-      - name: BESLUIT
-articles:
-  - number: '1'
-    text: Het bedrag bedraagt 100
-    machine_readable:
-      execution:
-        produces:
-          legal_character: TEST_BESCHIKKING
-        output:
-          - name: bedrag
-            type: number
-        actions:
-          - output: bedrag
-            value: 100
-"#;
-        let bijzondere_oud = r#"
-$id: bijzondere_regeling
-regulatory_layer: WET
-publication_date: '2024-01-01'
-valid_from: '2024-01-01'
-articles:
-  - number: '2'
-    text: Deze regeling treedt in werking op 1 januari 2024
-"#;
-        let bijzondere_nieuw = r#"
-$id: bijzondere_regeling
-regulatory_layer: WET
-publication_date: '2026-01-01'
-valid_from: '2027-01-01'
-articles:
-  - number: '1'
-    text: In afwijking van artikel 1 van de kaderwet bedraagt het bedrag 250
-    machine_readable:
-      overrides:
-        - law: kaderwet_bedrag
-          article: '1'
-          output: bedrag
-      execution:
-        output:
-          - name: bedrag
-            type: number
-        actions:
-          - output: bedrag
-            value: 250
-  - number: '2'
-    text: Deze regeling treedt in werking op 1 januari 2024
-"#;
-        let mut service = LawExecutionService::new();
-        service.load_law(kaderwet).unwrap();
-        service.load_law(bijzondere_oud).unwrap();
-        service.load_law(bijzondere_nieuw).unwrap();
-
-        let state = || StageState {
-            procedure_id: "beschikking_procedure".to_string(),
-            contextual_law: "bijzondere_regeling".to_string(),
-            current_stage: "BESLUIT".to_string(),
-            accumulated_outputs: BTreeMap::new(),
-            parameters: BTreeMap::new(),
-            report: Box::default(),
-        };
-
-        let outcome = service
-            .execute_stage(
-                "kaderwet_bedrag",
-                "bedrag",
-                Some(state()),
-                BTreeMap::new(),
-                "2025-06-01",
-            )
-            .expect("the general rule is in force and executes");
-        let result = match outcome {
-            ExecutionOutcome::Complete(result) => result,
-            other => panic!("expected a completed execution, got: {other:?}"),
-        };
-        assert_eq!(
-            result.outputs.get("bedrag"),
-            Some(&Value::Int(100)),
-            "the article is not there on this date, so the general rule stands"
-        );
-        assert_eq!(
-            result.declarations_not_in_force,
-            vec![DeclarationNotInForce {
-                kind: DeclarationKind::Override,
-                law_id: "bijzondere_regeling".to_string(),
-                article: "1".to_string(),
-                subject: "output 'bedrag' of kaderwet_bedrag article 1".to_string(),
-                reason: "the version of bijzondere_regeling in force on this date (valid_from 2024-01-01) \
-                         has no article 1"
-                    .to_string(),
-            }],
-            "the skipped lex specialis must leave a mark naming the version that lacks it"
-        );
-        assert!(
-            result
-                .declaration_version_notes
-                .iter()
-                .any(|n| n.law_id == "bijzondere_regeling"),
-            "the receipt also says the indexes read another version of the special rule: {:?}",
-            result.declaration_version_notes
-        );
-
-        let trace = Rc::new(RefCell::new(TraceBuilder::new()));
-        trace
-            .borrow_mut()
-            .push("test harness".to_string(), PathNodeType::Article);
-        service
-            .execute_stage_internal(
-                "kaderwet_bedrag",
-                "bedrag",
-                Some(state()),
-                BTreeMap::new(),
-                "2025-06-01",
-                Some(Rc::clone(&trace)),
-            )
-            .unwrap();
-        let root = trace.borrow_mut().pop().expect("a traced run has a trace");
-        fn find_override(node: &crate::trace::PathNode) -> Option<&crate::trace::PathNode> {
-            if node.node_type == PathNodeType::OverrideResolution {
-                return Some(node);
-            }
-            node.children.iter().find_map(find_override)
-        }
-        let node = find_override(&root).unwrap_or_else(|| {
-            panic!(
-                "the trace must carry the skipped override:\n{}",
-                root.render_box_drawing()
-            )
-        });
-        assert_eq!(node.name, "bijzondere_regeling:1");
-        assert_eq!(
-            node.message.as_deref(),
-            Some(
-                "Not applied: override bijzondere_regeling article 1 would have applied to \
-                 output 'bedrag' of kaderwet_bedrag article 1, but the version of bijzondere_regeling in \
-                 force on this date (valid_from 2024-01-01) has no article 1"
-            )
-        );
-
-        // Once the version carrying the article is in force, it applies.
-        match service
-            .execute_stage(
-                "kaderwet_bedrag",
-                "bedrag",
-                Some(state()),
-                BTreeMap::new(),
-                "2027-06-01",
-            )
-            .unwrap()
-        {
-            ExecutionOutcome::Complete(result) => {
-                assert_eq!(result.outputs.get("bedrag"), Some(&Value::Int(250)));
-                assert!(result.declarations_not_in_force.is_empty());
-            }
-            other => panic!("expected a completed execution, got: {other:?}"),
-        }
-    }
-
-    /// After a renumbering the special rule is in force under another number.
-    /// The engine still does not apply it, but the reason must not let it pass
-    /// for a rule that does not exist yet: it names the article that carries
-    /// the declaration now. Only a declaration of exactly the same output of
-    /// exactly the same article counts.
-    #[test]
-    fn test_article_missing_from_version_names_a_renumbered_declaration() {
-        let law = ArticleBasedLaw::from_yaml_str(
-            r#"
-$id: bijzondere_regeling
-regulatory_layer: WET
-publication_date: '2024-01-01'
-valid_from: '2024-01-01'
-articles:
-  - number: '3'
-    text: Hernummerd
-    machine_readable:
-      overrides:
-        - law: kaderwet_bedrag
-          article: '1'
-          output: bedrag
-  - number: '4'
-    text: Ander output
-    machine_readable:
-      overrides:
-        - law: kaderwet_bedrag
-          article: '1'
-          output: iets_anders
-  - number: '5'
-    text: Ander artikel
-    machine_readable:
-      overrides:
-        - law: kaderwet_bedrag
-          article: '2'
-          output: bedrag
-  - number: '6'
-    text: Andere wet
-    machine_readable:
-      overrides:
-        - law: andere_wet
-          article: '1'
-          output: bedrag
-  - number: '7'
-    text: Geen machine_readable
-"#,
-        )
-        .unwrap();
-        assert_eq!(
-            article_missing_from_version(&law, "1", "kaderwet_bedrag", "1", "bedrag"),
-            "the version of bijzondere_regeling in force on this date (valid_from 2024-01-01) has no \
-             article 1; article 3 of that version declares an override of the same output"
-        );
-    }
-
-    /// A law without a `valid_from` is in force on any date; the note then
-    /// names no version date rather than an empty one.
-    #[test]
-    fn test_article_missing_from_version_without_valid_from() {
-        let law = ArticleBasedLaw::from_yaml_str(
-            r#"
-$id: zonder_datum
-regulatory_layer: WET
-publication_date: '2024-01-01'
-articles:
-  - number: '2'
-    text: Tekst
-"#,
-        )
-        .unwrap();
-        assert_eq!(
-            article_missing_from_version(&law, "1", "kaderwet", "1", "bedrag"),
-            "the version of zonder_datum in force on this date has no article 1"
-        );
     }
 
     /// A hook produces two values and a lex specialis replaces one of them, as
@@ -14531,263 +15776,158 @@ articles:
         assert!(after.declarations_not_in_force.is_empty());
     }
 
-    /// The hook law is in force, but the motiveringsplicht is an article that a
-    /// later version inserts. Today the beschikking comes out without a
-    /// motivering, and the skip used to leave a log line and nothing else: no
-    /// trace node, no note, nothing on the receipt.
-    #[test]
-    fn test_a_hook_whose_article_is_missing_on_the_date_is_recorded() {
-        let besluit = r#"
-$id: wet_beschikking
-regulatory_layer: WET
-publication_date: '2025-01-01'
-valid_from: '2025-01-01'
-articles:
-  - number: '1'
-    text: Het bestuursorgaan stelt het bedrag vast
+    /// A version of a fictional rulework whose articles in `hooked` carry a
+    /// hook on the decision of `hook_rule_deciding_law`, each with an output
+    /// named after its number.
+    fn hook_rule_version(valid_from: &str, hooked: &[&str]) -> String {
+        let mut law = format!(
+            "$id: hook_rule_law\nregulatory_layer: WET\npublication_date: '{valid_from}'\n\
+             valid_from: '{valid_from}'\narticles:\n  - number: '1'\n    text: Begrip\n"
+        );
+        for number in hooked {
+            law.push_str(&format!(
+                r#"  - number: '{number}'
+    text: Een eis bij het besluit
     machine_readable:
+      hooks: [{{hook_point: post_actions, applies_to: {{legal_character: BESCHIKKING}}}}]
       execution:
-        produces:
-          legal_character: TEST_BESCHIKKING
-        output:
-          - name: bedrag
-            type: number
-        actions:
-          - output: bedrag
-            value: 100
-"#;
-        let motivering_oud = r#"
-$id: wet_motiveringsplicht
-regulatory_layer: WET
-publication_date: '2024-01-01'
-valid_from: '2024-01-01'
-articles:
-  - number: '2'
-    text: Deze wet treedt in werking op 1 januari 2024
-"#;
-        let motivering_nieuw = r#"
-$id: wet_motiveringsplicht
-regulatory_layer: WET
-publication_date: '2026-06-01'
-valid_from: '2027-01-01'
-articles:
-  - number: '2'
-    text: Deze wet treedt in werking op 1 januari 2024
-  - number: '3'
-    text: Een beschikking wordt gemotiveerd
-    machine_readable:
-      hooks:
-        - hook_point: post_actions
-          applies_to:
-            legal_character: TEST_BESCHIKKING
-            stage: BESLUIT
-      execution:
-        output:
-          - name: motivering
-            type: string
-        actions:
-          - output: motivering
-            value: "gemotiveerd"
-"#;
-        let mut service = LawExecutionService::new();
-        service.load_law(besluit).unwrap();
-        service.load_law(motivering_oud).unwrap();
-        service.load_law(motivering_nieuw).unwrap();
-
-        let before = service
-            .evaluate_law_output("wet_beschikking", "bedrag", BTreeMap::new(), "2025-06-01")
-            .unwrap();
-        assert_eq!(before.outputs.get("bedrag"), Some(&Value::Int(100)));
-        assert!(
-            !before.outputs.contains_key("motivering"),
-            "the article is not in the version in force, so the hook does not fire"
-        );
-        assert_eq!(
-            before.declarations_not_in_force,
-            vec![DeclarationNotInForce {
-                kind: DeclarationKind::Hook,
-                law_id: "wet_motiveringsplicht".to_string(),
-                article: "3".to_string(),
-                subject: "hook point post_actions on TEST_BESCHIKKING at stage BESLUIT".to_string(),
-                reason: "the version of wet_motiveringsplicht in force on this date (valid_from 2024-01-01) \
-                         has no article 3"
-                    .to_string(),
-            }],
-            "the hook that did not fire must leave a note naming the version that lacks it"
-        );
-
-        let receipt =
-            service.build_receipt_with_outputs(&before, &BTreeMap::new(), "2025-06-01", &[]);
-        assert_eq!(
-            receipt.results.declarations_not_in_force, before.declarations_not_in_force,
-            "a beschikking without its motivering must say so on the receipt"
-        );
-
-        let traced = service
-            .evaluate_law_output_with_trace(
-                "wet_beschikking",
-                "bedrag",
-                BTreeMap::new(),
-                "2025-06-01",
-            )
-            .unwrap();
-        let root = traced.trace.as_ref().expect("a traced run has a trace");
-        fn find_hook(node: &crate::trace::PathNode) -> Option<&crate::trace::PathNode> {
-            if node.node_type == PathNodeType::HookResolution {
-                return Some(node);
-            }
-            node.children.iter().find_map(find_hook)
-        }
-        let node = find_hook(root).unwrap_or_else(|| {
-            panic!(
-                "the trace must carry the hook that did not fire:\n{}",
-                root.render_box_drawing()
-            )
-        });
-        assert_eq!(node.name, "wet_motiveringsplicht:3");
-        assert_eq!(
-            node.message.as_deref(),
-            Some(
-                "Not applied: hook wet_motiveringsplicht article 3 would have applied to \
-                 hook point post_actions on TEST_BESCHIKKING at stage BESLUIT, but the \
-                 version of wet_motiveringsplicht in force on this date (valid_from 2024-01-01) has no article 3"
-            )
-        );
-
-        // Once the version carrying the article is in force, the hook fires.
-        let after = service
-            .evaluate_law_output("wet_beschikking", "bedrag", BTreeMap::new(), "2027-06-01")
-            .unwrap();
-        assert_eq!(
-            after.outputs.get("motivering"),
-            Some(&Value::String("gemotiveerd".to_string()))
-        );
-        assert!(after.declarations_not_in_force.is_empty());
-    }
-
-    /// After a renumbering the hook exists on this date under another number.
-    /// It still does not fire (the undated index misses it, a separate
-    /// question), but the reason names the article that carries it, so the skip
-    /// does not pass for a safeguard that does not exist yet. What counts is a
-    /// hook that would fire on this decision by the rules `find_hooks` applies
-    /// (an absent stage is BESLUIT), and not an article the index offered
-    /// itself, which was tried on its own and fired.
-    #[test]
-    fn test_a_renumbered_hook_is_named_in_the_reason() {
-        let besluit = r#"
-$id: wet_beschikking
-regulatory_layer: WET
-publication_date: '2025-01-01'
-valid_from: '2025-01-01'
-articles:
-  - number: '1'
-    text: Het bestuursorgaan stelt het bedrag vast
-    machine_readable:
-      execution:
-        produces:
-          legal_character: TEST_BESCHIKKING
-        output:
-          - name: bedrag
-            type: number
-        actions:
-          - output: bedrag
-            value: 100
-"#;
-        let hook = |number: &str, hook_point: &str, filter: &str| {
-            format!(
-                r#"
-  - number: '{number}'
-    text: Een beschikking wordt gemotiveerd
-    machine_readable:
-      hooks:
-        - hook_point: {hook_point}
-          applies_to:
-            {filter}
-      execution:
-        output:
-          - name: motivering_{number}
-            type: string
-        actions:
-          - output: motivering_{number}
-            value: "gemotiveerd"
+        output: [{{name: eis_{number}, type: boolean}}]
+        actions: [{{output: eis_{number}, value: true}}]
 "#
-            )
-        };
-        let header = |valid_from: &str| {
-            format!(
-                "$id: wet_motiveringsplicht\nregulatory_layer: WET\n\
-                 publication_date: '{valid_from}'\nvalid_from: '{valid_from}'\narticles:"
-            )
-        };
-        let besluit_filter = "legal_character: TEST_BESCHIKKING\n            stage: BESLUIT";
-        let oud = [
-            header("2024-01-01"),
-            // Offered by the index itself, and fires: no renumbering.
-            hook("4", "post_actions", besluit_filter),
-            // Stage left out, which means BESLUIT: this one would fire here.
-            hook("5", "post_actions", "legal_character: TEST_BESCHIKKING"),
-            hook("6", "pre_actions", besluit_filter),
-            hook(
-                "7",
-                "post_actions",
-                "legal_character: TEST_BESCHIKKING\n            stage: BEKENDMAKING",
-            ),
-            hook(
-                "8",
-                "post_actions",
-                "legal_character: ANDERE_BESCHIKKING\n            stage: BESLUIT",
-            ),
-            hook(
-                "9",
-                "post_actions",
-                "legal_character: TEST_BESCHIKKING\n            decision_type: AFWIJZING",
-            ),
-        ]
-        .concat();
-        let nieuw = [
-            header("2027-01-01"),
-            hook("3", "post_actions", besluit_filter),
-            hook("4", "post_actions", besluit_filter),
-        ]
-        .concat();
-        let mut service = LawExecutionService::new();
-        service.load_law(besluit).unwrap();
-        service.load_law(&oud).unwrap();
-        service.load_law(&nieuw).unwrap();
+            ));
+        }
+        law
+    }
 
+    const HOOK_RULE_DECIDING_LAW: &str = r#"
+$id: hook_rule_deciding_law
+regulatory_layer: WET
+publication_date: '2020-01-01'
+valid_from: '2020-01-01'
+articles:
+  - number: '1'
+    text: Het besluit.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING}
+        output: [{name: toegekend, type: boolean}]
+        actions: [{output: toegekend, value: true}]
+"#;
+
+    /// The outputs and the hooks recorded as not in force when the decision
+    /// of `hook_rule_deciding_law` is taken on `date`.
+    fn hooks_on(service: &LawExecutionService, date: &str) -> (Vec<String>, Vec<String>) {
         let result = service
-            .evaluate_law_output("wet_beschikking", "bedrag", BTreeMap::new(), "2025-06-01")
+            .evaluate_law(
+                "hook_rule_deciding_law",
+                &["toegekend"],
+                BTreeMap::new(),
+                date,
+            )
             .unwrap();
-        assert!(!result.outputs.contains_key("motivering_3"));
+        let fired = result
+            .outputs
+            .keys()
+            .filter(|name| name.starts_with("eis_"))
+            .cloned()
+            .collect();
+        let noted = result
+            .declarations_not_in_force
+            .iter()
+            .map(|d| format!("{}#{}", d.law_id, d.article))
+            .collect();
+        (fired, noted)
+    }
+
+    /// A hook renumbered from article 6 to 7 fires under the number of the
+    /// version in force, and the other number leaves no note: on that date
+    /// the article does not exist.
+    #[test]
+    fn a_renumbered_hook_fires_under_its_number_and_leaves_no_note() {
+        let mut service = LawExecutionService::new();
+        service.load_law(HOOK_RULE_DECIDING_LAW).unwrap();
+        service
+            .load_law(&hook_rule_version("2024-01-01", &["6"]))
+            .unwrap();
+        service
+            .load_law(&hook_rule_version("2026-01-01", &["7"]))
+            .unwrap();
         assert_eq!(
-            result.outputs.get("motivering_4"),
-            Some(&Value::String("gemotiveerd".to_string())),
-            "the article both versions carry fires as before"
+            hooks_on(&service, "2025-06-01"),
+            (vec!["eis_6".to_string()], vec![])
         );
         assert_eq!(
-            result
-                .declarations_not_in_force
-                .iter()
-                .map(|n| (n.article.as_str(), n.reason.as_str()))
-                .collect::<Vec<_>>(),
-            vec![(
-                "3",
-                "the version of wet_motiveringsplicht in force on this date (valid_from \
-                 2024-01-01) has no article 3; article 5 of that version declares a hook \
-                 that fires at the same point on this decision"
-            )]
+            hooks_on(&service, "2026-06-01"),
+            (vec!["eis_7".to_string()], vec![])
         );
     }
 
-    /// The same renumbering, of a hook on a submission (RFC-045), with the
-    /// application taken in a procedure (RFC-045). Staged at AANVRAAG, the
-    /// hook on the application would fire, so the reason names the article
-    /// that carries it. Staged at BESLUIT, the application's own hooks wait,
-    /// but another article that establishes an AANVRAAG is not the staged
-    /// one, even with the same number: its hooks fire on every run, and the
-    /// renumbered one is recorded there too.
+    /// A hook article that lapses with a later version does not fire after
+    /// it, and leaves no note.
     #[test]
-    fn test_a_renumbered_hook_on_a_staged_submission_is_named_in_the_reason() {
+    fn a_lapsed_hook_article_leaves_no_note() {
+        let mut service = LawExecutionService::new();
+        service.load_law(HOOK_RULE_DECIDING_LAW).unwrap();
+        service
+            .load_law(&hook_rule_version("2024-01-01", &["6"]))
+            .unwrap();
+        service
+            .load_law(&hook_rule_version("2026-01-01", &[]))
+            .unwrap();
+        assert_eq!(
+            hooks_on(&service, "2025-06-01"),
+            (vec!["eis_6".to_string()], vec![])
+        );
+        assert_eq!(hooks_on(&service, "2026-06-01"), (vec![], vec![]));
+    }
+
+    /// A hook whose rulework has no version on the date is recorded: whether
+    /// it applies is then not established.
+    #[test]
+    fn a_hook_whose_rulework_has_no_version_on_the_date_is_recorded() {
+        let mut service = LawExecutionService::new();
+        service.load_law(HOOK_RULE_DECIDING_LAW).unwrap();
+        service
+            .load_law(&hook_rule_version("2024-01-01", &["6"]))
+            .unwrap();
+        assert_eq!(
+            hooks_on(&service, "2023-06-01"),
+            (vec![], vec!["hook_rule_law#6".to_string()])
+        );
+    }
+
+    /// An article that changes the filter of its hook between versions is
+    /// filed once per filter, and is still recorded once when its law has
+    /// no version on the date: the result keeps one copy of equal notes.
+    #[test]
+    fn a_hook_with_two_filters_is_recorded_once() {
+        let mut service = LawExecutionService::new();
+        service.load_law(HOOK_RULE_DECIDING_LAW).unwrap();
+        service
+            .load_law(&hook_rule_version("2024-01-01", &["6"]))
+            .unwrap();
+        service
+            .load_law(&hook_rule_version("2026-01-01", &["6"]).replace(
+                "applies_to: {legal_character: BESCHIKKING}",
+                "applies_to: {legal_character: BESCHIKKING, stage: BESLUIT}",
+            ))
+            .unwrap();
+        assert_eq!(
+            hooks_on(&service, "2023-06-01"),
+            (vec![], vec!["hook_rule_law#6".to_string()])
+        );
+    }
+
+    /// A hook on a submission (RFC-045) renumbered from article 5 to 3, with
+    /// the application taken in a procedure. On a date of the version with
+    /// article 5, that article fires at AANVRAAG, and article 3, which that
+    /// version lacks, does not exist yet: no note, at either stage. A hook of
+    /// a law with no version on the date is recorded. Staged at BESLUIT, the
+    /// application's own hooks wait, but another article that establishes an
+    /// AANVRAAG is not the staged one, even with the same number: its hooks
+    /// are tried on every run, so the record is there too.
+    #[test]
+    fn a_renumbered_hook_on_a_staged_submission_leaves_no_note() {
         let aanvraag = r#"
 $id: wet_aanvraag
 regulatory_layer: WET
@@ -14876,14 +16016,17 @@ articles:
         service.load_law(register).unwrap();
         service.load_law(&vereisten("2024-01-01", "5")).unwrap();
         service.load_law(&vereisten("2027-01-01", "3")).unwrap();
-        let reason = "the version of wet_aanvraagvereisten in force on this date \
-                      (valid_from 2024-01-01) has no article 3; article 5 of that version \
-                      declares a hook that fires at the same point on this submission";
+        service
+            .load_law(
+                &vereisten("2027-01-01", "1")
+                    .replace("wet_aanvraagvereisten", "wet_latere_vereisten"),
+            )
+            .unwrap();
         let recorded = |result: &ArticleResult| {
             result
                 .declarations_not_in_force
                 .iter()
-                .map(|n| (n.article.clone(), n.subject.clone(), n.reason.clone()))
+                .map(|n| format!("{}#{}", n.law_id, n.article))
                 .collect::<Vec<_>>()
         };
 
@@ -14897,15 +16040,10 @@ articles:
                 "2025-06-01",
             )
             .unwrap();
+        assert_eq!(recorded(&at_aanvraag), ["wet_latere_vereisten#1"]);
         assert_eq!(
-            recorded(&at_aanvraag),
-            vec![(
-                "3".to_string(),
-                "hook point pre_actions on TEST_BESCHIKKING at stage AANVRAAG, \
-                 submission AANVRAAG"
-                    .to_string(),
-                reason.to_string()
-            )]
+            at_aanvraag.outputs.get("ondertekend_5"),
+            Some(&Value::Bool(true))
         );
 
         let at_besluit = service
@@ -14919,25 +16057,16 @@ articles:
             )
             .unwrap();
         assert_eq!(at_besluit.outputs.get("bedrag"), Some(&Value::Int(100)));
-        assert_eq!(
-            recorded(&at_besluit),
-            vec![(
-                "3".to_string(),
-                "hook point pre_actions on submission AANVRAAG".to_string(),
-                reason.to_string()
-            )]
-        );
+        assert_eq!(recorded(&at_besluit), ["wet_latere_vereisten#1"]);
     }
 
     /// The regeling fills the open term in both versions, but the newest one
-    /// renumbered the article. The implements index is built from the newest
-    /// version, so on an earlier date it points at an article that version does
-    /// not have and the term falls through to its default. That outcome is
-    /// unchanged (applying the renumbered article is a separate question); the
-    /// skip used to be a log line, and now stands in the record naming the
-    /// article that carries the filling on this date.
+    /// renumbered the article. The implements index spans the versions, so on
+    /// each date the filling of the version in force applies under its own
+    /// number. The number only the other version carries does not exist on
+    /// that date and leaves no note, as a renumbered hook leaves none.
     #[test]
-    fn test_an_implementation_whose_article_is_missing_on_the_date_is_recorded() {
+    fn a_renumbered_filling_applies_under_its_number_and_leaves_no_note() {
         let wet = r#"
 $id: wet_met_open_term
 regulatory_layer: WET
@@ -14968,34 +16097,7 @@ articles:
                   then: $afwijkende_afstand
               default: 200
 "#;
-        // Only an article that fills exactly this open term of exactly this
-        // article counts as the renumbered filling; the others are decoys.
-        let decoys = r#"
-  - number: '5'
-    text: Andere wet
-    machine_readable:
-      implements:
-        - law: andere_wet
-          article: '2'
-          open_term: afwijkende_afstand
-  - number: '6'
-    text: Ander artikel
-    machine_readable:
-      implements:
-        - law: wet_met_open_term
-          article: '3'
-          open_term: afwijkende_afstand
-  - number: '7'
-    text: Andere open term
-    machine_readable:
-      implements:
-        - law: wet_met_open_term
-          article: '2'
-          open_term: andere_term
-  - number: '8'
-    text: Geen machine_readable
-"#;
-        let regeling = |valid_from: &str, number: &str, extra: &str| {
+        let regeling = |valid_from: &str, number: &str, value: i64| {
             format!(
                 r#"
 $id: regeling_afstand
@@ -15004,7 +16106,7 @@ publication_date: '{valid_from}'
 valid_from: '{valid_from}'
 articles:
   - number: '{number}'
-    text: De afwijkende afstand bedraagt 50
+    text: De afwijkende afstand bedraagt {value}
     machine_readable:
       implements:
         - law: wet_met_open_term
@@ -15016,123 +16118,30 @@ articles:
             type: number
         actions:
           - output: afwijkende_afstand
-            value: 50
-{extra}"#
+            value: {value}
+"#
             )
         };
         let mut service = LawExecutionService::new();
         service.load_law(wet).unwrap();
-        service
-            .load_law(&regeling("2025-01-01", "4", decoys))
-            .unwrap();
-        service.load_law(&regeling("2027-01-01", "1", "")).unwrap();
-        // Another regeling, scoped to a gemeente this execution is not about,
-        // fills the same term under the renumbered article's number. It is
-        // offered by the index but is another law, so it does not hide
-        // article 4 of regeling_afstand from the reason.
-        service
-            .load_law(
-                r#"
-$id: regeling_elders
-regulatory_layer: MINISTERIELE_REGELING
-publication_date: '2025-01-01'
-valid_from: '2025-01-01'
-gemeente_code: GM0363
-articles:
-  - number: '4'
-    text: De afwijkende afstand bedraagt 75
-    machine_readable:
-      implements:
-        - law: wet_met_open_term
-          article: '2'
-          open_term: afwijkende_afstand
-      execution:
-        output:
-          - name: afwijkende_afstand
-            type: number
-        actions:
-          - output: afwijkende_afstand
-            value: 75
-"#,
-            )
-            .unwrap();
+        service.load_law(&regeling("2025-01-01", "4", 50)).unwrap();
+        service.load_law(&regeling("2027-01-01", "1", 60)).unwrap();
 
-        let before = service
-            .evaluate_law_output(
-                "wet_met_open_term",
-                "afstand",
-                BTreeMap::new(),
-                "2025-06-01",
-            )
-            .unwrap();
-        assert_eq!(
-            before.outputs.get("afstand"),
-            Some(&Value::Int(200)),
-            "the outcome is unchanged: the indexed article is not in this version"
-        );
-        assert_eq!(
-            before.declarations_not_in_force,
-            vec![DeclarationNotInForce {
-                kind: DeclarationKind::Implementation,
-                law_id: "regeling_afstand".to_string(),
-                article: "1".to_string(),
-                subject: "open term 'afwijkende_afstand' of wet_met_open_term article 2"
-                    .to_string(),
-                reason:
-                    "the version of regeling_afstand in force on this date (valid_from 2025-01-01) \
-                         has no article 1; article 4 of that version declares an \
-                         implementation of the same open term"
-                        .to_string(),
-            }],
-            "the skipped filling must be recorded, naming the renumbered article"
-        );
-
-        let receipt =
-            service.build_receipt_with_outputs(&before, &BTreeMap::new(), "2025-06-01", &[]);
-        assert_eq!(
-            receipt.results.declarations_not_in_force,
-            before.declarations_not_in_force
-        );
-
-        let traced = service
-            .evaluate_law_output_with_trace(
-                "wet_met_open_term",
-                "afstand",
-                BTreeMap::new(),
-                "2025-06-01",
-            )
-            .unwrap();
-        let root = traced.trace.as_ref().expect("a traced run has a trace");
-        fn find_named<'a>(
-            node: &'a crate::trace::PathNode,
-            name: &str,
-        ) -> Option<&'a crate::trace::PathNode> {
-            if node.node_type == PathNodeType::OpenTermResolution && node.name == name {
-                return Some(node);
-            }
-            node.children.iter().find_map(|c| find_named(c, name))
+        for (date, expected) in [("2025-06-01", 50), ("2027-06-01", 60)] {
+            let result = service
+                .evaluate_law_output("wet_met_open_term", "afstand", BTreeMap::new(), date)
+                .unwrap();
+            assert_eq!(
+                result.outputs.get("afstand"),
+                Some(&Value::Int(expected)),
+                "{date}: the filling of the version in force applies under its own number"
+            );
+            assert_eq!(
+                result.declarations_not_in_force,
+                Vec::<DeclarationNotInForce>::new(),
+                "{date}: the number of the other version leaves no note"
+            );
         }
-        let node = find_named(root, "regeling_afstand:1").unwrap_or_else(|| {
-            panic!(
-                "the trace must carry the skipped filling:\n{}",
-                root.render_box_drawing()
-            )
-        });
-        assert_eq!(
-            node.message.as_deref(),
-            Some(before.declarations_not_in_force[0].message().as_str())
-        );
-
-        let after = service
-            .evaluate_law_output(
-                "wet_met_open_term",
-                "afstand",
-                BTreeMap::new(),
-                "2027-06-01",
-            )
-            .unwrap();
-        assert_eq!(after.outputs.get("afstand"), Some(&Value::Int(50)));
-        assert!(after.declarations_not_in_force.is_empty());
     }
 
     /// A default whose actions never produce the term itself yielded null under
@@ -15406,6 +16415,27 @@ articles:
                 if construct == "afronden op hele euro's"),
             "an unaccepted marking must stop execution: {unaccepted:?}"
         );
+        // The record gives the marking in its own fields, next to the sentence.
+        if let Err(refusal) = &unaccepted {
+            let diagnostics = refusal.diagnostics();
+            assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+            let diagnostic = &diagnostics[0];
+            assert_eq!(diagnostic.kind, crate::diagnostic::DiagnosticKind::Marking);
+            assert_eq!(diagnostic.law_id.as_deref(), Some("wet_met_markeringen"));
+            assert_eq!(diagnostic.article.as_deref(), Some("2"));
+            assert_eq!(diagnostic.message, refusal.to_string());
+            let flagged = diagnostic.flagged.as_ref().unwrap();
+            assert_eq!(flagged.about, "afronden op hele euro's");
+            assert_eq!(
+                flagged.reason,
+                "de motor kent geen wettelijke afronding op eurocenten"
+            );
+            assert_eq!(
+                flagged.resolution,
+                Some(crate::article::MarkingResolution::Operation)
+            );
+            assert!(flagged.resolved_by.is_some());
+        }
 
         // Propagate mode taints the outputs of a marked article, exactly as it
         // does for an untranslatable.

@@ -1,0 +1,82 @@
+---
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: voorbeeld_bekendmaking_vergunning
+regulatory_layer: UITVOERINGSBELEID
+name: Voorbeeldbeleid bekendmaking (het vergunningloket)
+publication_date: '2025-12-01'
+valid_from: '2026-01-01'
+url: https://example.com/voorbeeld_bekendmaking_vergunning
+# FICTIEF. Testbron. Het vergunningloket maakt een besluit bekend op de dag dat het het
+# neemt: de vulling van het open begrip van Awb 3:41 voor het besluit van
+# voorbeeld_vergunning_inlogstap artikel 1 en de beslissing op
+# bezwaar (`host`, RFC-058). Artikel 2 kiest papier als weg van toezending.
+legal_basis:
+  - law_id: algemene_wet_bestuursrecht
+    article: '3:41'
+
+articles:
+  - number: '1'
+    text: >-
+      FICTIEF. Een besluit op een aanvraag of een bezwaar maakt het
+      vergunningloket bekend op de dag dat
+      het het besluit neemt.
+    url: https://example.com/voorbeeld_bekendmaking_vergunning/1
+    machine_readable:
+      implements:
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: dag_van_bekendmaking
+          host:
+            law: voorbeeld_vergunning_inlogstap
+            article: '1'
+        - law: algemene_wet_bestuursrecht
+          article: '3:41'
+          open_term: dag_van_bekendmaking
+          host:
+            law: algemene_wet_bestuursrecht
+            article: '7:11'
+      execution:
+        parameters:
+          - name: besluit_datum
+            type: date
+            required: false
+        output:
+          - name: dag_van_bekendmaking
+            type: date
+        actions:
+          - output: dag_van_bekendmaking
+            value: $besluit_datum
+
+  - number: '2'
+    text: >-
+      FICTIEF. Het vergunningloket zendt een besluit als bedoeld in
+      artikel 1 op papier toe.
+    url: https://example.com/voorbeeld_bekendmaking_vergunning/2
+    machine_readable:
+      # Langs welke weg het vergunningloket een besluit toezendt, kiest dit
+      # beleid zelf. Artikel 3:41, eerste lid, van de Awb zegt alleen dat de bekendmaking
+      # geschiedt "door toezending of uitreiking"; papier of een portaal
+      # noemt het niet. Op papier: elektronisch verzenden mag alleen aan wie
+      # uitdrukkelijk kenbaar maakte zo bereikbaar te zijn (artikel 2:8), en
+      # dat feit legt de aanvraag niet vast. De hook vuurt na elk besluit
+      # dat artikel 1 noemt, zoals de hook van 3:41; het template van het
+      # bericht leest de weg uit `wijze_van_toezending` (`kanaal`).
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: voorbeeld_vergunning_inlogstap#1
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: algemene_wet_bestuursrecht#7:11
+      execution:
+        output:
+          - name: wijze_van_toezending
+            type: string
+            description: Langs welke weg het besluit wordt toegezonden.
+        actions:
+          - output: wijze_van_toezending
+            value: papier

@@ -14,8 +14,8 @@ export interface CorpusTransport {
   /** Every version's YAML text, newest first. */
   versions(trajectRef: TrajectRef, lawId: string): Promise<string[]>;
   outputs(trajectRef: TrajectRef, lawId: string): Promise<LawOutput[]>;
-  /** Ids of the ruleworks that implement an open term of `lawId`. */
-  implementors(trajectRef: TrajectRef, lawId: string): Promise<string[]>;
+  /** Ids of the ruleworks in the traject that implement an open term of `lawId`. */
+  implementors(trajectRef: string, lawId: string): Promise<string[]>;
   list(trajectRef: TrajectRef, query: LawListQuery): Promise<LawListPage>;
   /** Ids of the ruleworks edited on the traject's branch. */
   changedLaws(trajectRef: string): Promise<string[]>;

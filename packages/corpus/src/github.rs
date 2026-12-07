@@ -22,7 +22,12 @@ use crate::models::GitHubSource;
 #[derive(Debug)]
 pub enum FetchResult {
     /// New or updated content was fetched.
-    Fetched(Vec<FetchedFile>),
+    Fetched {
+        files: Vec<FetchedFile>,
+        /// The laws that are in the tree but whose file could not be fetched,
+        /// by directory name.
+        failed: Vec<String>,
+    },
     /// Content has not changed since last fetch (HTTP 304).
     NotModified,
 }
@@ -130,7 +135,10 @@ pub async fn fetch_source_filtered(
     today: &str,
 ) -> Result<FetchResult> {
     if law_ids.is_some_and(HashSet::is_empty) {
-        return Ok(FetchResult::Fetched(Vec::new()));
+        return Ok(FetchResult::Fetched {
+            files: Vec::new(),
+            failed: Vec::new(),
+        });
     }
 
     let base_path = source.path.as_deref().unwrap_or("");
@@ -156,7 +164,8 @@ pub async fn fetch_source_filtered(
     );
 
     let mut files = Vec::new();
-    for file in best_per_law.values() {
+    let mut failed = Vec::new();
+    for (law_id, file) in &best_per_law {
         match client
             .fetch_file_raw(
                 &source.full_repo(),
@@ -172,11 +181,12 @@ pub async fn fetch_source_filtered(
             }),
             Err(e) => {
                 tracing::warn!(path = %file.path, error = %e, "Failed to fetch file, skipping");
+                failed.push(law_id.clone());
             }
         }
     }
 
-    Ok(FetchResult::Fetched(files))
+    Ok(FetchResult::Fetched { files, failed })
 }
 
 /// What one Trees call says about a GitHub source: its laws, and which of
@@ -257,18 +267,47 @@ fn sidecar_law_ids(all_paths: &[TreeFile], base_path: &str) -> HashSet<String> {
 /// list — `(repo-relative path, implements)` pairs for `.yaml`/`.yml` files,
 /// the archive's top-level `{owner}-{repo}-{sha}/` component stripped.
 ///
-/// Bodies are parsed and DISCARDED one at a time during extraction (see
-/// [`extract_implements_from_tar_gz`]) so a large corpus archive never
-/// materialises in memory at once. gunzip + untar + parse are synchronous and
-/// CPU-bound, so they run on a blocking thread off the async runtime.
+/// [`fetch_archive_law_links`] with the bindings dropped.
+///
+/// # Errors
+///
+/// As [`fetch_archive_law_links`].
 pub async fn fetch_archive_implements(
     client: &GithubClient,
     repo: &str,
     git_ref: &str,
     token: Option<&str>,
 ) -> Result<Vec<(String, Vec<String>)>> {
+    Ok(fetch_archive_law_links(client, repo, git_ref, token)
+        .await?
+        .into_iter()
+        .map(|law| (law.path, law.implements))
+        .collect())
+}
+
+/// Bulk scan via the repo archive: download the tarball in one request
+/// (through the shared client) and return each YAML law's `implements` list
+/// and per-article bindings, by repo-relative path for `.yaml`/`.yml` files,
+/// the archive's top-level `{owner}-{repo}-{sha}/` component stripped.
+///
+/// Bodies are parsed and DISCARDED one at a time during extraction (see
+/// [`extract_law_links_from_tar_gz`]) so a large corpus archive never
+/// materialises in memory at once. gunzip + untar + parse are synchronous and
+/// CPU-bound, so they run on a blocking thread off the async runtime.
+///
+/// # Errors
+///
+/// When the tarball download fails, the archive cannot be read, or the
+/// extraction task does not complete. A body that does not parse is not an
+/// error; it yields no links.
+pub async fn fetch_archive_law_links(
+    client: &GithubClient,
+    repo: &str,
+    git_ref: &str,
+    token: Option<&str>,
+) -> Result<Vec<crate::implements_index::IndexedLaw>> {
     let bytes = client.fetch_tarball(repo, git_ref, token).await?;
-    let files = tokio::task::spawn_blocking(move || extract_implements_from_tar_gz(bytes.as_ref()))
+    let files = tokio::task::spawn_blocking(move || extract_law_links_from_tar_gz(bytes.as_ref()))
         .await
         .map_err(|e| CorpusError::Config(format!("archive extract task panicked: {e}")))??;
     Ok(files)
@@ -416,18 +455,23 @@ fn group_best_versions(
     best_per_law
 }
 
-/// Stream a gzipped tar produced by GitHub's tarball endpoint and return
-/// `(repo-relative path, implements list)` for every `.yaml`/`.yml` file
+/// Stream a gzipped tar produced by GitHub's tarball endpoint and return the
+/// links of every `.yaml`/`.yml` file by repo-relative path
 /// ([`each_yaml_in_tar_gz`]).
 ///
-/// Each body is parsed for `implements` and dropped before the next entry —
-/// so peak memory is one law body plus the (tiny) implements result, never
-/// the whole decompressed corpus.
-fn extract_implements_from_tar_gz(bytes: &[u8]) -> Result<Vec<(String, Vec<String>)>> {
+/// Each body is parsed once for its `implements` list and bindings and
+/// dropped before the next entry — so peak memory is one law body plus the
+/// (small) parsed result, never the whole decompressed corpus. A body that
+/// does not parse yields no links, as on every per-request read path.
+fn extract_law_links_from_tar_gz(bytes: &[u8]) -> Result<Vec<crate::implements_index::IndexedLaw>> {
     let mut out = Vec::new();
     each_yaml_in_tar_gz(bytes, |rel, content| {
-        let implements = crate::source_map::collect_law_implements(&content);
-        out.push((rel.to_string(), implements));
+        let links = crate::source_map::collect_law_links(&content);
+        out.push(crate::implements_index::IndexedLaw {
+            path: rel.to_string(),
+            implements: links.implements,
+            bindings: links.bindings,
+        });
         // `content` dropped here — bodies never accumulate.
     })?;
     Ok(out)

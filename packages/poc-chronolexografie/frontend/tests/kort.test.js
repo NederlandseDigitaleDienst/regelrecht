@@ -48,7 +48,7 @@ describe('the short page', () => {
     const files = [
       file,
       join(corpus, 'cells/gemeente_wilgendaal/cel.yaml'),
-      join(corpus, 'regulation/nl/uitvoeringsbeleid/beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal/2026-01-01.yaml'),
+      join(corpus, 'casussen/gehandicaptenparkeerkaart/regulation/nl/uitvoeringsbeleid/beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal/2026-01-01.yaml'),
       join(corpus, 'cells/gemeente_wilgendaal/reductions/reductie_geldige_gehandicaptenparkeerkaart/2026-01-01.yaml'),
     ];
     const all = files.map((f) => readFileSync(f, 'utf8')).join('\n');

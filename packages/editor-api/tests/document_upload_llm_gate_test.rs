@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 use regelrecht_editor_api::accounts::AccountRecord;
 use regelrecht_editor_api::corpus_handlers::{UploadDocumentQuery, upload_traject_document};
+use regelrecht_editor_api::error::HandlerError;
 use regelrecht_editor_api::state::AppState;
 
 use regelrecht_pipeline::test_utils::TestDb;
@@ -81,7 +82,7 @@ async fn upload(
     filename: &str,
     content_type: &str,
     llm: Option<&str>,
-) -> Result<StatusCode, (StatusCode, String)> {
+) -> Result<StatusCode, HandlerError> {
     let (status, _body) = upload_traject_document(
         State(state),
         Extension(account(account_id)),
@@ -118,11 +119,11 @@ async fn upload_without_llm_permission_rejects_llm_only_format() {
     .await
     .expect_err("een .doc zonder AI-toestemming moet geweigerd worden");
 
-    assert_eq!(err.0, StatusCode::BAD_REQUEST);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
     assert!(
-        err.1.contains("alleen met AI"),
+        err.message.contains("alleen met AI"),
         "de weigering legt uit waarom, kreeg: {}",
-        err.1
+        err.message
     );
 
     let (jobs, uploads): (i64, i64) = sqlx::query_as(
@@ -223,5 +224,5 @@ async fn missing_llm_parameter_counts_as_no_permission() {
     )
     .await
     .expect_err("zonder parameter is er geen toestemming");
-    assert_eq!(err.0, StatusCode::BAD_REQUEST);
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
 }

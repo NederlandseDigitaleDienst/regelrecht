@@ -46,7 +46,14 @@ test('1) /library toont de wettenlijst tegen de echte corpus', async ({ page }) 
 
   // The corpus law list is served by the real editor-api. Assert the known
   // fixture law is in it - this is the data behind the wettenlijst.
-  const res = await page.request.get('/api/corpus/laws?limit=1000');
+  // A backend that just started can still be loading its corpus, and says so.
+  let res;
+  await expect
+    .poll(async () => {
+      res = await page.request.get('/api/corpus/laws?limit=1000');
+      return res.headers()['x-error-code'] ?? null;
+    }, { timeout: 60_000 })
+    .not.toBe('corpus_loading');
   expect(res.ok()).toBeTruthy();
   const laws = await res.json();
   expect(Array.isArray(laws)).toBeTruthy();
@@ -134,7 +141,7 @@ test('5) lichte edit -> opslaan -> reload -> persisteert', async ({ page }) => {
   await initBtn.first().click();
   await expect(machineReadablePane(page).first()).toBeVisible();
 
-  const changesBar = page.locator('nldd-split-view-pane[slot="changes-bar"]');
+  const changesBar = page.locator('[slot="changes-bar"]');
   const saveBtn = changesBar.locator('nldd-button[text="Opslaan"]').first();
   await expect(saveBtn).toBeVisible();
 

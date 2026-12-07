@@ -88,7 +88,7 @@ fn clamped_offset(offset: Option<i64>) -> i64 {
 
 /// SQL ORDER BY expression for a validated job sort column. For `status` we
 /// substitute a CASE expression that orders by relevance (failed → pending →
-/// processing → completed) instead of alphabetical, since that's the order
+/// processing → completed → cancelled) instead of alphabetical, since that's the order
 /// operators actually scan for issues. Higher number = higher relevance, so a
 /// DESC sort surfaces failed first.
 fn job_sort_expression(col: &str) -> String {
@@ -98,6 +98,7 @@ fn job_sort_expression(col: &str) -> String {
             WHEN 'pending' THEN 3 \
             WHEN 'processing' THEN 2 \
             WHEN 'completed' THEN 1 \
+            WHEN 'cancelled' THEN 0 \
             ELSE 0 END"
             .to_string(),
         other => other.to_string(),
@@ -194,7 +195,7 @@ pub async fn list_law_entries(
     };
 
     let data: Vec<LawEntry> = if let Some(ref status) = params.status {
-        sqlx::query_as::<_, LawEntry>(&query_str)
+        sqlx::query_as::<_, LawEntry>(sqlx::AssertSqlSafe(query_str))
             .bind(status)
             .bind(limit)
             .bind(offset)
@@ -202,7 +203,7 @@ pub async fn list_law_entries(
             .await
             .map_err(db_err("data query failed"))?
     } else {
-        sqlx::query_as::<_, LawEntry>(&query_str)
+        sqlx::query_as::<_, LawEntry>(sqlx::AssertSqlSafe(query_str))
             .bind(limit)
             .bind(offset)
             .fetch_all(pool)
@@ -331,7 +332,7 @@ pub async fn list_markings(
     let (where_sql, binds) = markings_where(&params);
 
     let count_sql = format!("SELECT COUNT(*) FROM markings m {where_sql}");
-    let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql);
+    let mut count_query = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql));
     for bind in &binds {
         count_query = match bind {
             Bind::Text(v) => count_query.bind(v.clone()),
@@ -359,7 +360,7 @@ pub async fn list_markings(
          ORDER BY m.{sort_column} {order} LIMIT ${limit_idx} OFFSET ${offset_idx}"
     );
 
-    let mut data_query = sqlx::query_as::<_, Marking>(&data_sql);
+    let mut data_query = sqlx::query_as::<_, Marking>(sqlx::AssertSqlSafe(data_sql));
     for bind in &binds {
         data_query = match bind {
             Bind::Text(v) => data_query.bind(v.clone()),
@@ -426,7 +427,7 @@ pub async fn list_marking_clusters(
          ORDER BY laws DESC, markings DESC"
     );
 
-    let mut query = sqlx::query_as::<_, MarkingCluster>(&sql);
+    let mut query = sqlx::query_as::<_, MarkingCluster>(sqlx::AssertSqlSafe(sql));
     for bind in &binds {
         query = match bind {
             Bind::Text(v) => query.bind(v.clone()),
@@ -527,7 +528,7 @@ pub async fn list_untranslatables(
     // Count query (no join needed — filters are all on the untranslatables table).
     // Filter values are bound in the same order for the count and data queries.
     let count_sql = format!("SELECT COUNT(*) FROM untranslatables u {where_sql}");
-    let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql);
+    let mut count_query = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql));
     if let Some(ref law_id) = params.law_id {
         count_query = count_query.bind(format!("%{}%", like_escape(law_id)));
     }
@@ -561,7 +562,7 @@ pub async fn list_untranslatables(
          ORDER BY u.{sort_column} {order} LIMIT ${limit_idx} OFFSET ${offset_idx}"
     );
 
-    let mut data_query = sqlx::query_as::<_, Untranslatable>(&data_sql);
+    let mut data_query = sqlx::query_as::<_, Untranslatable>(sqlx::AssertSqlSafe(data_sql));
     if let Some(ref law_id) = params.law_id {
         data_query = data_query.bind(format!("%{}%", like_escape(law_id)));
     }
@@ -620,6 +621,7 @@ pub struct JobSummary {
     pub processing: i64,
     pub completed: i64,
     pub failed: i64,
+    pub cancelled: i64,
     pub latest_created_at: chrono::DateTime<chrono::Utc>,
 }
 
@@ -686,7 +688,7 @@ pub async fn list_jobs(
     // Count query
     let count_sql = format!("SELECT COUNT(*) FROM jobs {where_sql}");
 
-    let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql);
+    let mut count_query = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql));
     if let Some(ref status) = params.status {
         count_query = count_query.bind(status);
     }
@@ -715,7 +717,7 @@ pub async fn list_jobs(
          ORDER BY {sort_expr} {order} LIMIT ${limit_idx} OFFSET ${offset_idx}"
     );
 
-    let mut data_query = sqlx::query_as::<_, Job>(&data_sql);
+    let mut data_query = sqlx::query_as::<_, Job>(sqlx::AssertSqlSafe(data_sql));
     if let Some(ref status) = params.status {
         data_query = data_query.bind(status);
     }
@@ -787,7 +789,7 @@ pub async fn list_jobs_summary(
     // Count query (distinct law_ids matching filters)
     let count_sql = format!("SELECT COUNT(DISTINCT law_id) FROM jobs {where_sql}");
 
-    let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql);
+    let mut count_query = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql));
     if let Some(ref status) = params.status {
         count_query = count_query.bind(status);
     }
@@ -835,6 +837,7 @@ pub async fn list_jobs_summary(
             COUNT(*) FILTER (WHERE status = 'processing') as processing, \
             COUNT(*) FILTER (WHERE status = 'completed') as completed, \
             COUNT(*) FILTER (WHERE status = 'failed') as failed, \
+            COUNT(*) FILTER (WHERE status = 'cancelled') as cancelled, \
             MAX(created_at) as latest_created_at \
             FROM jobs {where_sql} \
             GROUP BY law_id \
@@ -842,7 +845,7 @@ pub async fn list_jobs_summary(
          ORDER BY {order_by_clause} LIMIT ${limit_idx} OFFSET ${offset_idx}"
     );
 
-    let mut data_query = sqlx::query_as::<_, JobSummary>(&data_sql);
+    let mut data_query = sqlx::query_as::<_, JobSummary>(sqlx::AssertSqlSafe(data_sql));
     if let Some(ref status) = params.status {
         data_query = data_query.bind(status);
     }
@@ -866,7 +869,7 @@ pub async fn list_jobs_summary(
 
 // --- Dashboard stats ---
 
-/// Job counts per status. The four fields are the full `job_status` enum; an
+/// Job counts per status. The five fields are the full `job_status` enum; an
 /// unrecognised status (e.g. a future migration) is logged and dropped rather
 /// than surfaced, so the dashboard never shows a mystery bucket.
 #[derive(Serialize, Default)]
@@ -875,6 +878,8 @@ pub struct StatusCounts {
     pub processing: i64,
     pub completed: i64,
     pub failed: i64,
+    /// Stopped by a member of the job's traject.
+    pub cancelled: i64,
 }
 
 impl StatusCounts {
@@ -884,12 +889,13 @@ impl StatusCounts {
             "processing" => self.processing += count,
             "completed" => self.completed += count,
             "failed" => self.failed += count,
+            "cancelled" => self.cancelled += count,
             other => tracing::warn!(status = other, "unknown job status in dashboard stats"),
         }
     }
 
     fn total(&self) -> i64 {
-        self.pending + self.processing + self.completed + self.failed
+        self.pending + self.processing + self.completed + self.failed + self.cancelled
     }
 
     fn merge(a: &Self, b: &Self) -> Self {
@@ -898,6 +904,7 @@ impl StatusCounts {
             processing: a.processing + b.processing,
             completed: a.completed + b.completed,
             failed: a.failed + b.failed,
+            cancelled: a.cancelled + b.cancelled,
         }
     }
 }
@@ -1358,6 +1365,7 @@ pub async fn create_enrich_jobs(
 
     for provider_name in ENRICH_PROVIDERS {
         let enrich_payload = EnrichPayload {
+            request: Default::default(),
             pass: Default::default(),
             law_id: law_id.clone(),
             yaml_path: yaml_path.clone(),

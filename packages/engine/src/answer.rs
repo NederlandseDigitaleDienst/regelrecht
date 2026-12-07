@@ -244,6 +244,14 @@ pub struct Call<'a> {
     /// `competent_authority` (RFC-048 §4), or where the binding's policy
     /// names them as its holder.
     pub sphere: Vec<&'a dyn OpenTermAnswerer>,
+    /// The article of the submission the decision of this execution is taken
+    /// on (`<law>#<article>`), as the runtime that records the decision knows
+    /// it. A hook that reads the decision it fires on gets it as the
+    /// `taken_on` of that decision value. `None` when the caller
+    /// does not say; such a hook then gets no decision. It pairs with every
+    /// deciding article the call runs at the top, so a call that asks the
+    /// outputs of two such articles gives both the same `taken_on`.
+    pub taken_on: Option<String>,
 }
 
 impl Call<'_> {

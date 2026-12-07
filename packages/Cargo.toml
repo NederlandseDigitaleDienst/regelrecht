@@ -15,6 +15,7 @@ members = [
     "poc-chronolexografie",
     "poc-napp",
     "poc-portal",
+    "poc-wetsgeschiedenis",
     "shared",
     "tui",
 ]
@@ -46,7 +47,7 @@ chrono-tz = "0.10"
 # The default features (`resolve-http`, `resolve-file`, `tls-aws-lc-rs`) drag
 # in reqwest, rustls and aws-lc-rs - roughly a hundred crates of HTTP stack
 # that is compiled but never called.
-jsonschema = { version = "0.59", default-features = false }
+jsonschema = { version = "0.63", default-features = false }
 # default-features = false drops `rustls-tls`, which would hand
 # oauth2/reqwest 0.12 the ring provider and put a second crypto backend in
 # every image. TLS comes from our own reqwest declaration instead, which picks
@@ -65,16 +66,17 @@ num-traits = "0.2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde_yaml_ng = "0.10"
+sha1 = "0.10"
 sha2 = "0.10"
-sqlx = "0.8"
+sqlx = "0.9"
 strum = { version = "0.28", features = ["derive"] }
 subtle = "2"
 thiserror = "2.0"
 time = "0.3"
 tokio = "1"
 tower-http = "0.7"
-tower-sessions = "0.14"
-tower-sessions-sqlx-store = { version = "0.15", features = ["postgres"] }
+tower-sessions = "0.15"
+tower-sessions-sqlx-store = { version = "0.16", features = ["postgres"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 url = "2"
@@ -88,7 +90,7 @@ tempfile = "3"
 testcontainers = "0.27"
 testcontainers-modules = { version = "0.15", features = ["postgres"] }
 tower = "0.5"
-tower-sessions-memory-store = "0.14"
+tower-sessions-memory-store = "0.15"
 wiremock = "0.6"
 
 # Dev builds: trim debuginfo to speed up codegen and (especially) linking.

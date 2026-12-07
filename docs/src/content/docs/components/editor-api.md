@@ -14,7 +14,7 @@ The editor API is the HTTP server behind the law editor. It serves the compiled 
 
 ## Authorization model
 
-Every route sits in one router group, and each group carries one role gate. The roles are Keycloak realm roles: `editor-reader`, `editor-writer`, `editor-admin`, plus `harvester-reader` for the harvester proxy. Keycloak composite roles make a writer also a reader. See [Auth and roles](/auth-and-roles/) for the role model.
+Every route sits in one router group, and each group carries one role gate. The groups and their gates are put together in one place, `router()` in `packages/editor-api/src/router.rs`; the binary serves that router behind its session layer, and tests send requests through the same function. The roles are Keycloak realm roles: `editor-reader`, `editor-writer`, `editor-admin`, plus `harvester-reader` for the harvester proxy. Keycloak composite roles make a writer also a reader. See [Auth and roles](/auth-and-roles/) for the role model.
 
 | Gate | What it checks |
 |------|----------------|
@@ -29,15 +29,17 @@ A missing session answers 401, a missing role 403. When OIDC is not configured, 
 
 The login itself has a separate gate: `OIDC_REQUIRED_ROLE` is the minimum role needed to complete a login at all.
 
+`tests/router_gates_test.rs` holds the gate of every route as a table and checks it through the router, with a memory session store and no database: 401 without a session, 403 with every role except the required one, and past the gate with that role. A second test reads the methods each `.route(..)` call in `router.rs` and `github_oauth.rs` mounts and compares them with the table, so a new route, or a new method on an existing path, fails the tests until it has a row. That check reads the source because HTTP cannot tell: a gate runs before the method is matched, so an unmounted method answers like a mounted one.
+
 ## Endpoints
 
-Derived from the router in `packages/editor-api/src/main.rs` (and `github_oauth.rs` for `/auth/github/*`). That file is the authority; this list is a map of it.
+Derived from the router in `packages/editor-api/src/router.rs` (and `github_oauth.rs` for `/auth/github/*`). That file is the authority, and `tests/router_gates_test.rs` holds its gates as a table; this list is a map of it.
 
 ### Service and session
 
 | Method | Path | Gate |
 |--------|------|------|
-| GET | `/health` | Public |
+| GET | `/health`, `/health/ready` | Public (liveness and readiness; see [Health checks](/operations/deployment#health-checks)) |
 | GET | `/auth/login`, `/auth/callback`, `/auth/logout`, `/auth/status` | Public (OIDC flow from `regelrecht-auth`) |
 | GET | `/api/feature-flags` | Public |
 | PUT | `/api/feature-flags/{key}` | Admin |
@@ -47,7 +49,7 @@ Any other path falls through to the single-page app in `STATIC_DIR`.
 
 ### Global corpus (read-only)
 
-All public. These serve the corpus as loaded at startup, without any traject overlay.
+All public. These serve the global corpus, without any traject overlay.
 
 | Method | Path |
 |--------|------|
@@ -56,15 +58,33 @@ All public. These serve the corpus as loaded at startup, without any traject ove
 | GET | `/api/corpus/laws/{law_id}` |
 | GET | `/api/corpus/laws/{law_id}/versions` |
 | GET | `/api/corpus/laws/{law_id}/outputs` |
-| GET | `/api/corpus/laws/{law_id}/implementors` |
 | GET | `/api/corpus/laws/{law_id}/scenarios` |
 | GET | `/api/corpus/laws/{law_id}/scenarios/{filename}` |
 | GET | `/api/corpus/laws/{law_id}/annotations` |
 | POST | `/api/corpus/reload` (Admin) |
 
-At startup the global corpus loads every local source, the laws listed in `favorites.json` from the GitHub sources, and every law of a source marked `load_all`. The other laws of each GitHub source are indexed by path from one tree listing, so search finds them; their bodies are fetched from GitHub when someone opens one, and kept in a cache of at most 1024 bodies that a reload empties. Until then such a law has no name and never counts as enriched, so search matches it on its `$id` only. Anyone can open a law without an account, and each uncached body costs a call on the service token that trajecten also read with, so the global scope fetches at most 1000 bodies an hour (`GLOBAL_FETCHES_PER_HOUR`); past that an uncached law answers 503 until the hour is over. A GitHub source that fails to list is reported as `index_error` on `/api/sources`. A reload fetches again only the bodies that were loaded up front, plus any law it is asked for, and lists the sources again. The current version of a law is the one in force today among the versions loaded, across sources (see [Federated Corpus](/concepts/federated-corpus#how-it-works)).
+Startup reads only the source registry and the GitHub settings, so it does not wait for GitHub, and a traject created at that moment gets its sources. The global corpus loads in the background (`corpus_load.rs`). Until it is in, the global law, scenario and annotation routes answer 503 with `X-Error-Code: corpus_loading` and a `Retry-After` header. `/api/sources` does answer, with `loading: true` on every source. Traject routes and `/health/ready` do not depend on the global corpus.
+
+A load first sets up the backends that are still missing. It then loads every local source and every law of a GitHub source marked `load_all`, and indexes the other laws of each GitHub source by path from one tree listing, so search finds them. The laws and their backends become visible in one step. The sources load independently: one that fails is reported as `index_error` and does not hold up the others. That includes a GitHub source whose backend is not ready, which is left out, and a `load_all` source of which some files could not be fetched or were refused because another source at the same priority supplies that law.
+
+While there is nothing to serve, the load is tried again after 5 seconds, doubling to at most 60. Once the corpus is available, the bodies of the laws listed in `favorites.json` are fetched; until they are in, a favourite is read like any other indexed law. If a source failed or a favourite has no body yet, the load is tried again at most five times. A corpus that is available is replaced only when nothing is lost by it. The current corpus stays when a source newly fails, or when a law would lose its version or body because something could not be read. That is tracked per source and per law: the source that supplied the law was not read, or its file for that law could not be fetched. Another source does not replace it then, unless it has priority for the same version. A law that moved to another source also counts when its body could not be fetched there. A change that was read, such as a law that was removed or moved, is an update, even while the same source fails on another law. This also holds for `POST /api/corpus/reload`, which then answers 500. A request works on the corpus as it was when the request came in and holds no lock while it waits for GitHub. All loads hold one lock, so a reload requested during another load answers 429. The bodies of the indexed laws are fetched from GitHub when someone opens one, and kept in a cache of at most 1024 bodies that a reload empties. Until then such a law has no name and never counts as enriched, so search matches it on its `$id` only. Anyone can open a law without an account, and each uncached body costs a call on the service token that trajecten also read with, so the global scope fetches at most 1000 bodies an hour (`GLOBAL_FETCHES_PER_HOUR`); past that an uncached law answers 503 with `X-Error-Code: fetch_limit_reached` until the hour is over. A GitHub source that fails to list is reported as `index_error` on `/api/sources`. A reload fetches again only the bodies that were loaded up front, plus any law it is asked for, and lists the sources again. The current version of a law is the one in force today among the versions loaded, across sources (see [Federated Corpus](/concepts/federated-corpus#how-it-works)).
 
 `/api/corpus/laws` (and its traject variant) filters with `q` (search: every word of the query must occur in the law's id or name, in any order, ignoring case and accents; a query without letters or digits finds nothing, and only its first 200 characters and 10 distinct words count), `ids` (exact ids), `source` (one source), `enriched=true` (only laws whose current version is enriched) and `loaded=true` (only laws whose body is loaded, the ones that carry a name; the editor asks for these to show display names). A search returns the best matches first, within each source in priority order: a law whose id or name is the query, then one that starts with it (as characters, so *wetboek* counts for *wet*), then one where every word sits at the start or end of a word (a Dutch compound such as *zorgverzekeringswet* ends in its head), then any other match. Laws whose body is loaded go before the rest of the same rank, then the shorter id. The total before the cap is in `X-Total-Count`. Each entry carries `enriched`, and, when the current version is not enriched but another version is, `enriched_version` with that version's date. A law from a source marked `enriched: false` never counts as enriched. A law from a GitHub source carries `source_url`, the folder of its current version on GitHub at the ref the source reads (inside a traject, the traject's branch for its own repository).
+
+#### Error codes
+
+The status 503 has several causes, so every 503 that the editor API produces itself names its cause in the `X-Error-Code` header (`error.rs`). Only the readiness probe `/health/ready` answers 503 without a code. Two tests guard this. One scans the source and fails when another file names the status or passes a literal `503` to a call. The other requests every route on a server without a database and fails on a 503 without a code. A 503 without the header can come from the ingress, for example during a deploy, or from a service behind `/api/harvest/*` or `/api/harvest-admin/*`, whose status is passed on. The code does not change the body: plain text, JSON for the feature flags, or empty. Not every message is written for a user, so the frontend shows one only for the codes it lists as such.
+
+| Code | Meaning |
+|------|---------|
+| `corpus_loading` | The global corpus has not been loaded yet. Try again after `Retry-After` seconds. |
+| `fetch_limit_reached` | This hour's fetches for the global scope are used up. Trying again soon does not help. |
+| `database_unavailable` | The request needs a database, and the server has no database pool, as when OIDC is off. |
+| `account_unavailable` | The route needs an account, and the session has no user to find one for. |
+| `source_unavailable` | The source that the traject reads from or writes to has no backend. |
+| `service_not_configured` | A setting is missing: the URL of the pipeline API or the harvester-admin API, or the token for a repository. |
+| `github_unreachable` | GitHub could not be reached, or its rate limit is used up. |
+| `github_client_failed` | The GitHub client could not be built. |
 
 ### Trajects
 
@@ -72,10 +92,10 @@ Reader + account for reads, Writer + account for changes. Membership is checked 
 
 | Method | Path | Notes |
 |--------|------|-------|
-| GET | `/api/trajects` | Trajects you are a member of |
+| GET | `/api/trajects` | Trajects you are a member of, each with its `enrich_provider` (see below) |
 | POST | `/api/trajects` | Creator becomes owner |
 | GET | `/api/trajects/{id}` | |
-| PATCH, DELETE | `/api/trajects/{id}` | Owner only |
+| PATCH, DELETE | `/api/trajects/{id}` | Owner only. A PATCH may set `enrich_provider`, the traject's default model for enrichment: one of the pipeline's providers (`opencode`, `claude`), or `""` to follow `TASK_ENRICH_PROVIDER` again. An unknown name returns 400; a PATCH without the field leaves it as it is |
 | POST | `/api/trajects/{id}/leave` | |
 | POST | `/api/trajects/{id}/members` | Owner only; adds a member or an invite |
 | PATCH, DELETE | `/api/trajects/{id}/members/{account_id}` | Owner only |
@@ -83,12 +103,13 @@ Reader + account for reads, Writer + account for changes. Membership is checked 
 | GET | `/api/trajects/{traject_ref}/integrity` | Integrity report over the traject's corpus repo |
 | GET | `/api/trajects/{traject_ref}/sources` | |
 | GET | `/api/trajects/{traject_ref}/runs` | The traject's harvests, enrichments and conversions, running or finished, newest first (at most 200), from every member. `?law_id=` narrows them to one law, `&bwb_id=` adds the harvest that fetched it. See below |
+| DELETE | `/api/trajects/{traject_ref}/runs/{job_id}` | Writer; stop an enrichment or a document conversion of the traject, whoever requested it. Answers `{"state": "cancelled"}` for a run that had not started, `"stopping"` for one the worker ends within one heartbeat (30 seconds), and `"done"` when there was nothing to stop. See [Pipeline: Stopping a job](/components/pipeline#stopping-a-job) |
 | GET | `/api/trajects/{traject_ref}/favorites` | |
 | PUT, DELETE | `/api/trajects/{traject_ref}/favorites/{law_id}` | |
 
 Member roles are `owner` and `contributor`.
 
-A run belongs to a traject through the ref it was requested under, matched on the id part at its end, so the runs of a renamed traject stay with it. Each run carries its state, its timestamps, the name of the member who requested it, the last error, and for an enrichment the provider, the article counts from its result and how its review tasks were resolved, with a separate count of the open ones assigned to the member asking. The worker's progress note comes along only while a run is processing.
+A run belongs to a traject through the ref it was requested under, matched on the id part at its end, so the runs of a renamed traject stay with it. Each run carries its state, its timestamps, the name of the member who requested it, the last error, and for an enrichment the provider, the article counts from its result and how its review tasks were resolved, with a separate count of the open ones assigned to the member asking. While a run is processing it also carries `activity`: the step it is in and how many of the law's articles are executable. A run a member asked to stop carries `cancel_requested_at`; it stays `processing` until its worker ends it, and is `cancelled` after. That is all the editor gets of the worker's progress (see [Pipeline: Progress and stalls](/components/pipeline#progress-and-stalls)). The running jobs in `/api/tasks` carry the same `activity`, with `attempts` and `max_attempts`.
 
 With `law_id`, the list holds the runs whose `law_id` is that law's `$id` (its enrichments), plus, with `bwb_id`, the traject harvest that carries that BWB id: a harvest is requested before the law has an `$id`. The filter is applied in the query, so the cap of 200 counts that law's runs only.
 
@@ -106,16 +127,17 @@ The traject-scoped view of the corpus: the global corpus with the traject's own 
 | GET | `.../corpus/laws/{law_id}/versions` | Reader |
 | GET | `.../corpus/laws/{law_id}/outputs` | Reader |
 | GET | `.../corpus/laws/{law_id}/implementors` | Reader |
+| GET | `.../corpus/laws/{law_id}/consumers` | Reader; the articles of other laws that bind to this one (`source`, `implements`, `overrides`), from the same index as the implementors, as `{consumers, complete}` |
 | GET | `.../corpus/laws/{law_id}/scenarios` | Reader |
 | GET, PUT, DELETE | `.../corpus/laws/{law_id}/scenarios/{filename}` | Reader / Writer (1 MiB) |
 | GET, PUT | `.../corpus/laws/{law_id}/annotations` | Reader / Writer (1 MiB) |
 | POST | `.../corpus/laws/{law_id}/promote` | Writer; copy a law from the central corpus into the traject repo |
-| POST | `.../corpus/laws/{law_id}/enrich` | Writer; request an enrichment task. An optional body `{"provider": "opencode"}` picks the provider; without it `TASK_ENRICH_PROVIDER` decides, and an unknown name returns 400 |
+| POST | `.../corpus/laws/{law_id}/enrich` | Writer; request an enrichment task. An optional body `{"provider": "opencode"}` picks the provider; without it the traject's `enrich_provider` decides, and without that `TASK_ENRICH_PROVIDER`. An unknown name in the body returns 400; a traject default the pipeline no longer knows is skipped with a warning in the log. With `"articles": ["3"]` in the body only those articles are enriched; an article the regelwerk does not have, an empty list and more than 15 articles return 400. With `"recipe": "verify"` the run only checks the model of those articles against the text (see [Requests and scope](/components/pipeline#requests-and-scope)); it returns 400 without `articles` and for an article without a model, and 422 for an unknown recipe. A regelwerk has one enrichment at a time in a traject, whichever provider runs it: a second request returns 409. The request also hands the worker the articles elsewhere in the traject that read this regelwerk, when that lookup answers within five seconds (see [Readers in other laws](/components/pipeline#readers-in-other-laws)), and the proposals earlier runs wrote for entries of this regelwerk outside their request (see [Kept proposals](/components/pipeline#kept-proposals)) |
 | POST | `/api/trajects/{traject_ref}/corpus/harvest` | Writer; harvest a law into the traject via a task |
 | GET | `/api/trajects/{traject_ref}/corpus/documents` | Reader |
 | POST | `.../corpus/documents/upload` | Writer; PDF or Word, converted to markdown asynchronously (25 MiB) |
 | GET | `.../corpus/documents/jobs` | Reader; running conversions |
-| DELETE | `.../corpus/documents/jobs/{job_id}` | Reader; any member may cancel a conversion |
+| DELETE | `.../corpus/documents/jobs/{job_id}` | Reader; any member may cancel a conversion. The same stop as `DELETE .../runs/{job_id}`, limited to conversions and answered with 204 |
 | GET, PUT, DELETE | `.../corpus/documents/{*doc_path}` | Reader / Writer (1 MiB) |
 
 `...` stands for `/api/trajects/{traject_ref}`.
@@ -123,6 +145,8 @@ The traject-scoped view of the corpus: the global corpus with the traject's own 
 The first request to a traject after a restart builds its index, and every request waits for that build. After that the index is served from memory and refreshed in the background once it is a minute old. A later request waits only when the traject's own repository could not be listed and its own GitHub token can repair the index. The list of changed laws works the same way: when only a member's own GitHub token can read the traject repository, the first member past the minute lends that token to the background refresh and gets the previous list meanwhile.
 
 A build or a refresh lists the tree of each source, all sources at the same time and while the backends check their branches. A listing is kept per repository branch together with the commit it was taken at, and reused as long as the branch still points at that commit, so GitHub is only asked for the commit. The global corpus lists the central corpus at startup, which leaves a traject build only its own repository to list, and a refresh fetches a tree only after a new commit. Reusing a listing takes the commit, which GitHub shows only to someone who can read the repository.
+
+The index of a traject holds the laws of a GitHub source by path, and a law's body is fetched when someone opens it. A fetched body is kept, per version file and at most 1024 per traject, together with the git blob sha of its text. A refresh keeps the bodies whose file the new listing reports with that same sha and drops the others, so an unchanged law is fetched once and a changed one is fetched again within a minute. A save through the editor drops the kept body of that law; the saved text is served from then on.
 
 A law without notes gets an empty notes document (`annotations: []`) with status 200; a 404 means the law is not in the traject. Whether a law has notes comes from the tree listing of the index, at the repository root or at the older location under the source's subpath, so a law without notes costs no call to GitHub. A note saved through the editor counts at once; a notes file added to the repository some other way shows up with the next refresh.
 
@@ -195,7 +219,7 @@ From `main.rs`, `config.rs` and `packages/shared/src/telemetry.rs`.
 | `HOSTNAME` | set by the platform | Pod hostname. When it names a ZAD deployment, the proxy targets are derived from it and win over the two variables below. |
 | `PIPELINE_API_URL` | none | Pipeline-api base URL when `HOSTNAME` does not yield one (`http://<deployment>-pipelineapi:8000`) |
 | `HARVEST_ADMIN_URL` | none | Harvester-admin base URL when `HOSTNAME` does not yield one (`http://<deployment>-harvester-admin:8000`) |
-| `TASK_ENRICH_PROVIDER` | `claude` | Default LLM provider for enrichment tasks requested from a traject; a request may name another. Must be one of the pipeline's providers (`opencode`, `claude`); any other value stops startup. |
+| `TASK_ENRICH_PROVIDER` | `claude` | Default LLM provider for enrichment tasks requested from a traject; the traject's own `enrich_provider` and a request may name another, in that order of precedence. The enrichment that a harvest or a law upload in a traject chains follows the traject's default too. Must be one of the pipeline's providers (`opencode`, `claude`); any other value stops startup. |
 | `RUST_LOG` | `info` | Log filter |
 | `LOG_FORMAT` | text | `json` for one JSON object per log line |
 | `LOG_SPAN_EVENTS` | on for this service | Span-close timing lines; `none` turns them off |
@@ -215,7 +239,7 @@ From `packages/auth/src/config.rs`, shared with harvester-admin. Leaving `OIDC_C
 
 ### Corpus
 
-From `init_corpus` in `main.rs`, `packages/corpus/src/auth.rs` and, for `GITHUB_API_BASE`, `packages/github/src/client.rs`.
+From `read_corpus_config` in `main.rs`, `packages/corpus/src/auth.rs` and, for `GITHUB_API_BASE`, `packages/github/src/client.rs`.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|

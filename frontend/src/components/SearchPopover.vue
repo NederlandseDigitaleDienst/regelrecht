@@ -8,7 +8,12 @@ import { useAuth } from '../composables/useAuth';
 import { homeTarget } from '../composables/useLastVisitedRoute';
 import { groupBySource, otherSourceLabel, pickSuggestions, officialTextUrl } from '../lib/searchResults';
 import { useLatest } from '../lib/useLatest';
-import { SEARCH_PLACEHOLDER, SEARCH_ACCESSIBLE_LABEL } from '../constants';
+import {
+  CORPUS_LOADING_SUPPORTING_TEXT,
+  CORPUS_LOADING_TEXT,
+  SEARCH_ACCESSIBLE_LABEL,
+  SEARCH_PLACEHOLDER,
+} from '../constants';
 
 // Override the list's built-in search-field placeholder (i18n default "Zoeken")
 // so this popover stays in sync with the main search-field in AppShell.
@@ -567,8 +572,10 @@ defineExpose({ show });
           @click="selectLaw(law.law_id)"
         >
           <nldd-text-cell>
-            {{ displayName(law) }}
-            <nldd-tag v-if="law.enriched" size="sm" color="accent">Machine</nldd-tag>
+            <p>
+              {{ displayName(law) }}
+              <nldd-tag v-if="law.enriched" size="sm" color="accent">Machine</nldd-tag>
+            </p>
           </nldd-text-cell>
         </nldd-list-item>
 
@@ -615,7 +622,13 @@ defineExpose({ show });
              laden / te kort / geen resultaten. -->
         <div slot="empty">
           <nldd-inline-dialog
-            v-if="searching"
+            v-if="searching && corpus.loading"
+            variant="loading"
+            :text="CORPUS_LOADING_TEXT"
+            :supporting-text="CORPUS_LOADING_SUPPORTING_TEXT"
+          ></nldd-inline-dialog>
+          <nldd-inline-dialog
+            v-else-if="searching"
             text="Zoeken in de regelwerken…"
           ></nldd-inline-dialog>
           <nldd-inline-dialog

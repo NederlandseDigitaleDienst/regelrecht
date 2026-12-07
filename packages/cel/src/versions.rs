@@ -89,9 +89,8 @@ impl fmt::Display for LawSince {
 /// A version is compared with itself first: gone from the corpus, or
 /// with other content. Then with the day: another, later version of the
 /// regelwerk now in force on the day of the record, which the record could
-/// not have run. A version that was not in force on that day, such as the
-/// newest version of a law whose hooks the engine reads, is no change by
-/// itself.
+/// not have run. A version that was not in force on that day is no change
+/// by itself.
 pub fn since(service: &LawExecutionService, gram: &Gram) -> LawSince {
     if gram.law_versions.is_empty() {
         return LawSince::NotRecorded;

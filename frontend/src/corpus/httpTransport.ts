@@ -34,7 +34,7 @@ export function createHttpTransport(): CorpusTransport {
       return Array.isArray(outputs) ? (outputs as LawOutput[]) : [];
     },
 
-    async implementors(trajectRef: TrajectRef, lawId: string) {
+    async implementors(trajectRef: string, lawId: string) {
       const ids = await apiFetchJson<unknown>(`${lawUrl(trajectRef, lawId)}/implementors`);
       return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
     },

@@ -8,25 +8,31 @@
 cel: gemeente_wilgendaal
 artikel: parkeerverordening_gemeente_wilgendaal#2
 # Het corpus van deze casus: alleen deze regelwerken gelden. Hieronder de
-# gedeelde, elk een map onder het corpus van de poc; de eigen regelwerken
-# van de casus, in casussen/bedrijfsparkeervergunning/regulation/nl, gelden zonder dat ze hier
-# staan. De reducties van de cellen van de casus komen met die cellen mee.
+# gedeelde, elk een map onder het corpus van de poc of, voor de wetten en
+# regelingen van het Rijk, onder het regelrecht-corpus (UIT_REGELRECHT in
+# src/bundel.rs); de eigen regelwerken van de casus, in
+# casussen/bedrijfsparkeervergunning/regulation/nl, gelden zonder dat ze
+# hier staan.
+# De reducties van de cellen komen mee voor zover de regelwerken van de
+# casus hun antwoorden lezen.
 corpus:
-  - regulation/nl/gemeentelijke_verordening/wilgendaal/parkeerverordening_gemeente_wilgendaal
   - regulation/nl/wet/algemene_wet_bestuursrecht
-  - regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
-  - regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart
-  - regulation/nl/uitvoeringsbeleid/beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_geneeskundig_advies_gemeente_wilgendaal
-  - regulation/nl/gemeentelijke_verordening/wilgendaal/uitvoeringsbesluit_parkeren_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_bedrijfsparkeervergunning_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal
-  - regulation/nl/uitvoeringsbeleid/beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
+  - regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal
   - regulation/nl/wet/wet_digitale_overheid
 # De uitvoer die zegt of het besluit het gevraagde toewijst. De verordening
 # merkt die niet aan: decision_type TOEKENNING zegt wat voor besluit het is,
 # niet welke van zijn uitvoer de toewijzing is.
 uitkomst: bedrijfsparkeervergunning_verleend
+# Welke uitvoer van de beslissing op bezwaar zegt of het bezwaar ontvankelijk
+# en gegrond was (Awb 7:11): de wet merkt ze niet aan, net als `uitkomst`.
+oordelen:
+  algemene_wet_bestuursrecht#7:11:
+    ontvankelijk: bezwaar_ontvankelijk
+    gegrond: bestreden_besluit_herroepen
+# De dagtekening van een bezwaar- of beroepschrift (Awb 6:5, eerste lid,
+# onder b): het formulier vult haar met de dag waarop het wordt ingediend.
+dag_van_indienen:
+  - dagtekening_bezwaar_of_beroepschrift
 
 # Wat de bezoeker leest.
 titel: Bedrijfsparkeervergunning
@@ -52,40 +58,42 @@ inloggen:
 # formulier vooraf in uit het handelsregister (ui_spec.yaml in
 # casussen/bedrijfsparkeervergunning), bij het KvK-nummer van wie inlogt.
 voorbeeld:
-  aanvraag:
-    kvk_nummer: '99990011'
-    kenteken: ZZ-001-Z
-    aanvraag_ondertekend: true
-    naam_aanvrager: Bakkerij De Wilg
-    adres_aanvrager: Kerkstraat 1, 7711 AB Wilgendaal
-    dagtekening: '2026-10-05'
-    gevraagde_beschikking: bedrijfsparkeervergunning
-  bevindingen:
-    toepassing_leidt_tot_onaanvaardbare_gevolgen: false
-  bezwaar:
-    bezwaar_of_beroepschrift_ondertekend: true
-    naam_indiener: Fietsenmakerij Kade
-    adres_indiener: Kade 3, 7713 AA Wilgendaal
-    omschrijving_bestreden_besluit: weigering van een bedrijfsparkeervergunning
-    gronden_bezwaar_of_beroep: er werken nu twee mensen in het bedrijf
-  # Wat het bestuursorgaan oordeelt over de ontvankelijkheid van het
-  # bezwaar (Awb 7:11): de indiener is belanghebbende (1:2, 7:1 en 8:1),
-  # en was bij een te laat bezwaarschrift in verzuim (6:11).
-  beslissing_op_bezwaar:
-    indiener_bezwaarschrift_is_belanghebbende: true
-    indiener_bezwaarschrift_niet_in_verzuim: false
-  # Het beroepschrift (Awb 6:5): dezelfde velden als het bezwaarschrift.
-  beroep:
-    bezwaar_of_beroepschrift_ondertekend: true
-    naam_indiener: Fietsenmakerij Kade
-    adres_indiener: Kade 3, 7713 AA Wilgendaal
-    omschrijving_bestreden_besluit: beslissing op bezwaar over de bedrijfsparkeervergunning
-    gronden_bezwaar_of_beroep: het maximum hoort het aantal werknemers te volgen
-  # Wat de rechter vindt (Awb 8:70): de gemeente schond geen rechtsregel.
-  uitspraak:
-    indiener_is_belanghebbende: true
-    indiener_beroepschrift_niet_in_verzuim: false
-    rechtsregel_geschonden: false
+  indieningen:
+    parkeerverordening_gemeente_wilgendaal#2:
+      kvk_nummer: '99990011'
+      kenteken: ZZ-001-Z
+      aanvraag_ondertekend: true
+      naam_aanvrager: Bakkerij De Wilg
+      adres_aanvrager: Kerkstraat 1, 7711 AB Wilgendaal
+      dagtekening: '2026-10-05'
+      gevraagde_beschikking: bedrijfsparkeervergunning
+    algemene_wet_bestuursrecht#7:11:
+      bezwaar_of_beroepschrift_ondertekend: true
+      naam_indiener: Fietsenmakerij Kade
+      adres_indiener: Kade 3, 7713 AA Wilgendaal
+      omschrijving_bestreden_besluit: weigering van een bedrijfsparkeervergunning
+      gronden_bezwaar_of_beroep: er werken nu twee mensen in het bedrijf
+    # Het beroepschrift (Awb 6:5): dezelfde velden als het bezwaarschrift.
+    algemene_wet_bestuursrecht#8:70:
+      bezwaar_of_beroepschrift_ondertekend: true
+      naam_indiener: Fietsenmakerij Kade
+      adres_indiener: Kade 3, 7713 AA Wilgendaal
+      omschrijving_bestreden_besluit: beslissing op bezwaar over de bedrijfsparkeervergunning
+      gronden_bezwaar_of_beroep: het maximum hoort het aantal werknemers te volgen
+  besluiten:
+    parkeerverordening_gemeente_wilgendaal#2:
+      toepassing_leidt_tot_onaanvaardbare_gevolgen: false
+    # Wat het bestuursorgaan oordeelt over de ontvankelijkheid van het
+    # bezwaar (Awb 7:11): de indiener is belanghebbende (1:2, 7:1 en 8:1),
+    # en was bij een te laat bezwaarschrift in verzuim (6:11).
+    algemene_wet_bestuursrecht#7:11:
+      indiener_bezwaarschrift_is_belanghebbende: true
+      indiener_bezwaarschrift_niet_in_verzuim: false
+    # Wat de rechter vindt (Awb 8:70): de gemeente schond geen rechtsregel.
+    algemene_wet_bestuursrecht#8:70:
+      indiener_is_belanghebbende: true
+      indiener_beroepschrift_niet_in_verzuim: false
+      rechtsregel_geschonden: false
 
 # De andere cellen van de sfeer (RFC-048). Het open begrip zegt wie bevoegd
 # is: de Kamer van Koophandel voor wat het handelsregister vermeldt (artikel 2
@@ -265,22 +273,19 @@ andere_cellen:
   - cel: rechtbank_wilgendaal
     cel_naam: Rechtbank Wilgendaal
 
-# The scenarios, step by step. Each step says what the visitor does
-# (`stap`), on which play date, with which values (`invoer`, over the
-# example values above) and what it comes to (`uitkomst`), with the text of
-# the guide (`tekst`, `gezien`). The guide beside the page and the forms read
-# them from here (frontend/src/scenarioGuides.js, scenarioInvoer.js), and
-# tests/scenarios/ plays every scenario with exactly these values.
 scenarios:
   - naam: Een bedrijf in de binnenstad krijgt een vergunning
     samenvatting: >-
       Een bakkerij in de binnenstad vraagt een vergunning, en het college
       verleent haar.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag
         verhaal: >-
           Een bakkerij in de binnenstad vraagt een bedrijfsparkeervergunning.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag van de bakkerij.
         datum: 2026-10-20
@@ -318,21 +323,26 @@ scenarios:
           ingeschreven" op Vastleggen.
         gezien: >-
           De inschrijving staat in de kroniek van de Kamer.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag
         verhaal: >-
           Het koeriersbedrijf vraagt een bedrijfsparkeervergunning.
         invoer:
           kvk_nummer: '99990055'
           naam_aanvrager: Koeriersbedrijf De Singel
           adres_aanvrager: Singel 5, 7713 AB Wilgendaal
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de eerste aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
         gezien: >-
           Toegewezen: er werkt één persoon, dus één vergunning past.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag_2
         verhaal: >-
           Het koeriersbedrijf vraagt een tweede vergunning.
         datum: 2026-10-21
@@ -341,7 +351,8 @@ scenarios:
           naam_aanvrager: Koeriersbedrijf De Singel
           adres_aanvrager: Singel 5, 7713 AB Wilgendaal
           kenteken: ZZ-002-Z
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag_2
         verhaal: >-
           Het college beslist op de tweede aanvraag.
         datum: 2026-10-22
@@ -371,7 +382,9 @@ scenarios:
         gezien: >-
           De nieuwe inschrijving staat in de kroniek van de Kamer, naast de
           oude.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag_3
         verhaal: >-
           Het koeriersbedrijf vraagt opnieuw een tweede vergunning, in een
           derde aanvraag.
@@ -384,7 +397,8 @@ scenarios:
           kenteken: ZZ-002-Z
         gezien: >-
           De derde aanvraag staat onder Mijn aanvragen op In behandeling.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag_3
         verhaal: >-
           Het college beslist op de derde aanvraag.
         titel: Besluiten op de derde aanvraag
@@ -394,7 +408,9 @@ scenarios:
           Klik bij de derde aanvraag op Besluit nemen.
         gezien: >-
           Toegewezen: de Kamer vermeldt nu twee werkzame personen.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag_4
         verhaal: >-
           Het koeriersbedrijf vraagt een derde vergunning, in een vierde
           aanvraag.
@@ -407,7 +423,9 @@ scenarios:
           kenteken: ZZ-003-Z
         gezien: >-
           De vierde aanvraag staat onder Mijn aanvragen op In behandeling.
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag_4
         verhaal: >-
           Het college beslist op de vierde aanvraag.
         titel: Besluiten op de vierde aanvraag
@@ -418,7 +436,10 @@ scenarios:
         gezien: >-
           Afgewezen: het bedrijf heeft al twee vergunningen, en er werken twee
           mensen.
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: >-
           Het koeriersbedrijf maakt bezwaar: zonder derde vergunning kan het
           zijn ritten niet rijden.
@@ -430,7 +451,8 @@ scenarios:
         tekst: >-
           Klik bij het besluit over de vierde aanvraag op Bezwaar maken en dan
           op Bezwaar indienen.
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         verhaal: >-
           Bij de heroverweging vindt het college de gevolgen van het maximum
           onaanvaardbaar.
@@ -449,12 +471,15 @@ scenarios:
       Een bedrijf buiten de vergunninggebieden krijgt geen vergunning, en na
       zijn verhuizing naar de binnenstad wel.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag
         verhaal: >-
           Een adviesbureau buiten de vergunninggebieden vraagt een vergunning.
         invoer:
           kvk_nummer: '99990033'
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag van het adviesbureau.
         datum: 2026-10-20
@@ -481,13 +506,16 @@ scenarios:
         gezien: >-
           De nieuwe inschrijving staat in de kroniek van de Kamer, naast de
           oude.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag_2
         verhaal: >-
           Het adviesbureau vraagt opnieuw een vergunning.
         datum: 2026-11-02
         invoer:
           kvk_nummer: '99990033'
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag_2
         verhaal: >-
           Het college beslist op de tweede aanvraag.
         uitkomst: toegewezen
@@ -502,27 +530,33 @@ scenarios:
       past het college de hardheidsclausule toe: een oordeel van een mens, dat
       het nieuwe besluit vastlegt.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag
         verhaal: >-
           Een thuiszorgbedrijf in de binnenstad vraagt een vergunning voor
           zijn wijkverpleging.
         invoer:
           kvk_nummer: '99990044'
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de eerste aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
         gezien: >-
           Toegewezen: de vergunning is verleend.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag_2
         verhaal: >-
           Het thuiszorgbedrijf vraagt een tweede vergunning.
         datum: 2026-10-21
         invoer:
           kvk_nummer: '99990044'
           kenteken: ZZ-002-Z
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag_2
         verhaal: >-
           Het college beslist op de tweede aanvraag.
         datum: 2026-10-22
@@ -531,7 +565,9 @@ scenarios:
           Klik bij de tweede aanvraag op Besluit nemen.
         gezien: >-
           Toegewezen: ook de tweede vergunning is verleend.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag_3
         verhaal: >-
           Het thuiszorgbedrijf vraagt een derde vergunning.
         titel: Een derde aanvraag indienen
@@ -541,7 +577,9 @@ scenarios:
           kenteken: ZZ-003-Z
         gezien: >-
           De derde aanvraag staat onder Mijn aanvragen op In behandeling.
-      - stap: besluit
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag_3
         verhaal: >-
           Het college vindt dat het maximum hier geen onaanvaardbare gevolgen
           heeft.
@@ -552,7 +590,10 @@ scenarios:
         uitkomst: afgewezen
         gezien: >-
           Afgewezen: het bedrijf zit op het maximum van twee vergunningen.
-      - stap: bezwaar
+      - stap: indienen
+        artikel: algemene_wet_bestuursrecht#7:11
+        kenmerk: bezwaar
+        verwijst_naar: besluit
         verhaal: >-
           Het thuiszorgbedrijf maakt bezwaar, omdat de wijkverpleging
           dagelijks met drie auto's rijdt.
@@ -562,7 +603,8 @@ scenarios:
         tekst: >-
           Klik bij het besluit over de derde aanvraag op Bezwaar maken en dan
           op Bezwaar indienen.
-      - stap: beslissing_op_bezwaar
+      - stap: beslissen
+        verwijst_naar: bezwaar
         verhaal: >-
           Bij de heroverweging vindt het college de gevolgen van het maximum
           nu wel onaanvaardbaar.
@@ -576,7 +618,9 @@ scenarios:
         gezien: >-
           Gegrond: de weigering is herroepen (Awb 7:11), en de vergunning is
           verleend.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag_4
         verhaal: >-
           Het thuiszorgbedrijf vraagt een vierde vergunning.
         titel: Een vierde aanvraag indienen
@@ -586,7 +630,8 @@ scenarios:
           kenteken: ZZ-004-Z
         gezien: >-
           De vierde aanvraag staat onder Mijn aanvragen op In behandeling.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag_4
         verhaal: >-
           Het college vindt de gevolgen van het maximum bij deze aanvraag niet
           onaanvaardbaar.
@@ -607,19 +652,24 @@ scenarios:
       Een drukkerij in de schil krijgt meer vergunningen nadat de Kamer van
       Koophandel het aantal werkzame personen in haar inschrijving verbetert.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag
         verhaal: >-
           Een drukkerij in de schil vraagt een bedrijfsparkeervergunning.
         invoer:
           kvk_nummer: '99990066'
           naam_aanvrager: Drukkerij De Pers
           adres_aanvrager: Singel 9, 7713 AB Wilgendaal
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de eerste aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag_2
         verhaal: >-
           De drukkerij vraagt een tweede vergunning.
         datum: 2026-10-21
@@ -628,7 +678,8 @@ scenarios:
           naam_aanvrager: Drukkerij De Pers
           adres_aanvrager: Singel 9, 7713 AB Wilgendaal
           kenteken: ZZ-002-Z
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag_2
         verhaal: >-
           Het college beslist op de tweede aanvraag.
         datum: 2026-10-22
@@ -638,7 +689,9 @@ scenarios:
         gezien: >-
           Toegewezen: de inschrijving noemt één werkzame persoon, maar de
           correctie die ernaar verwijst, maakt er twee van.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag_3
         verhaal: >-
           De drukkerij vraagt een derde vergunning.
         titel: Een derde aanvraag indienen
@@ -650,7 +703,8 @@ scenarios:
           kenteken: ZZ-003-Z
         gezien: >-
           De derde aanvraag staat onder Mijn aanvragen op In behandeling.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag_3
         verhaal: >-
           Het college beslist op de derde aanvraag.
         titel: Besluiten op de derde aanvraag
@@ -679,7 +733,9 @@ scenarios:
         gezien: >-
           De correctie staat in de kroniek van de Kamer en verwijst naar de
           inschrijving van de drukkerij.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag_4
         verhaal: >-
           De drukkerij vraagt opnieuw een derde vergunning, in een vierde
           aanvraag.
@@ -692,7 +748,8 @@ scenarios:
           kenteken: ZZ-003-Z
         gezien: >-
           De vierde aanvraag staat onder Mijn aanvragen op In behandeling.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag_4
         verhaal: >-
           Het college beslist op de vierde aanvraag.
         titel: Besluiten op de vierde aanvraag
@@ -737,7 +794,9 @@ scenarios:
           "Vastleggen: Authenticatie verricht" op Vastleggen.
         gezien: >-
           De authenticatie staat in de kroniek van de erkende dienst.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag
         verhaal: >-
           De kapsalon vraagt een bedrijfsparkeervergunning.
         invoer:
@@ -748,7 +807,8 @@ scenarios:
           Kies bij "Ingelogd als" 99990077 en klik op Aanvraag indienen.
         gezien: >-
           Het formulier nam de naam en het adres over uit het handelsregister.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag van de kapsalon.
         datum: 2026-10-20
@@ -764,7 +824,9 @@ scenarios:
       Een medewerker van een kapsalon logt in met een machtiging voor een
       andere dienst van de gemeente, en het college weigert de vergunning.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag
         verhaal: >-
           De kapsalon vraagt een bedrijfsparkeervergunning, maar wie inlogt,
           is alleen gemachtigd voor een andere dienst van de gemeente.
@@ -774,7 +836,8 @@ scenarios:
           adres_aanvrager: Kerkstraat 5, 7711 AB Wilgendaal
         tekst: >-
           Kies bij "Ingelogd als" 99990077 en klik op Aanvraag indienen.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag van de kapsalon.
         datum: 2026-10-20
@@ -794,7 +857,9 @@ scenarios:
       latere inlog op niveau substantieel verandert dat besluit niet, maar
       een nieuwe aanvraag slaagt wel.
     stappen:
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag
         verhaal: >-
           De bloemist vraagt een bedrijfsparkeervergunning, ingelogd op
           niveau laag (EH2+).
@@ -824,7 +889,8 @@ scenarios:
         gezien: >-
           De nieuwe authenticatie staat in de kroniek van de erkende dienst,
           naast de oude.
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de eerste aanvraag.
         datum: 2026-10-20
@@ -832,7 +898,9 @@ scenarios:
         gezien: >-
           Afgewezen: de aanvraag kwam binnen op 13 oktober, toen de erkende
           dienst alleen de inlog op niveau laag kende.
-      - stap: aanvraag
+      - stap: indienen
+        artikel: parkeerverordening_gemeente_wilgendaal#2
+        kenmerk: aanvraag_2
         verhaal: >-
           De bloemist vraagt opnieuw een vergunning.
         datum: 2026-10-21
@@ -840,7 +908,8 @@ scenarios:
           kvk_nummer: '99990088'
           naam_aanvrager: Bloemist Het Veld
           adres_aanvrager: Markt 3, 7711 AC Wilgendaal
-      - stap: besluit
+      - stap: beslissen
+        verwijst_naar: aanvraag_2
         verhaal: >-
           Het college beslist op de tweede aanvraag.
         datum: 2026-10-22
