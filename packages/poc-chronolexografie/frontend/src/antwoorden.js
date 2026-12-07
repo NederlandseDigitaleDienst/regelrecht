@@ -7,13 +7,42 @@
  * recorded.
  */
 import { api } from './api.js';
-import { isDecimaal } from './state.js';
+import { decimaalTekst, isDecimaal } from './state.js';
 
-// A value as the comparison sees it: a decimal by its value, whatever its
-// scale, and still apart from a plain number; a record whatever the order of
-// its keys.
+const ggd = (a, b) => (b === 0n ? a : ggd(b, a % b));
+
+/**
+ * A stored number exactly, as a fraction in lowest terms (`"25/2"` for
+ * `12.50`, `"1/3"` for one third), so two of them are compared by value as
+ * `stored::same` does and not through the nearest double. A text in another
+ * notation is left as it stands.
+ */
+function exact(v) {
+  const tekst = String(decimaalTekst(v));
+  const breuk = /^(-?\d+)\/(\d+)$/.exec(tekst);
+  const decimaal = /^(-?)(\d+)(?:\.(\d+))?$/.exec(tekst);
+  let teller;
+  let noemer;
+  if (breuk) {
+    teller = BigInt(breuk[1]);
+    noemer = BigInt(breuk[2]);
+  } else if (decimaal) {
+    const [, teken, heel, deel = ''] = decimaal;
+    teller = BigInt(`${teken}${heel}${deel}`);
+    noemer = 10n ** BigInt(deel.length);
+  } else {
+    return tekst;
+  }
+  if (noemer === 0n) return tekst;
+  const deler = ggd(teller < 0n ? -teller : teller, noemer) || 1n;
+  return `${teller / deler}/${noemer / deler}`;
+}
+
+// A value as the comparison sees it: a decimal by its exact value, whatever
+// its scale or notation, and still apart from a plain number; a record
+// whatever the order of its keys.
 const vergelijkbaar = (v) => {
-  if (isDecimaal(v)) return { __decimal: Number(v.__decimal) };
+  if (isDecimaal(v)) return { __decimal: exact(v) };
   if (Array.isArray(v)) return v.map(vergelijkbaar);
   if (v !== null && typeof v === 'object') {
     return Object.fromEntries(

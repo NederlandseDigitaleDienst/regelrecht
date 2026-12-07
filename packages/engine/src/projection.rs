@@ -547,6 +547,54 @@ impl LawExecutionService {
         Ok(played)
     }
 
+    /// The records among `records` that do not count, because a later
+    /// record that itself counts revokes them (`produces[].effects`,
+    /// `requires[].effects`), each with the records that revoke it, in the
+    /// order recorded. `records` are a chronicle in the order the cell
+    /// recorded them; whether a record counts follows from the records
+    /// alone, without a reduction or a day asked about.
+    ///
+    /// # Errors
+    ///
+    /// When a record's article is not loaded, or it records what its article
+    /// does not produce or require.
+    pub fn undone_records(
+        &self,
+        records: &[ChronicleRecord],
+    ) -> Result<BTreeMap<String, Vec<String>>> {
+        Ok(self
+            .undone_by(records, &Partition::default())?
+            .into_iter()
+            .map(|(id, by)| (id.to_string(), by.into_iter().rev().collect()))
+            .collect())
+    }
+
+    /// Per record of `partition` that a later record that counts revokes,
+    /// those records, found from the last record back. A record that does
+    /// not count revokes nothing, so its effects are not even read.
+    fn undone_by<'r>(
+        &self,
+        records: &'r [ChronicleRecord],
+        partition: &Partition,
+    ) -> Result<BTreeMap<&'r str, Vec<String>>> {
+        let mut undone_by: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for (i, record) in records.iter().enumerate().rev() {
+            if !partition.holds(&record.id) || undone_by.contains_key(record.id.as_str()) {
+                continue;
+            }
+            // An effect on a record of another partition is that
+            // partition's business.
+            for target in self
+                .holding_effects(record, &records[..i])?
+                .into_iter()
+                .filter(|t| partition.holds(t))
+            {
+                undone_by.entry(target).or_default().push(record.id.clone());
+            }
+        }
+        Ok(undone_by)
+    }
+
     /// Play the chronicle in two phases. First, which records count: a
     /// record counts unless a later record that itself counts revokes it
     /// (`produces[].effects`, `requires[].effects`). Effects only point back,
@@ -566,24 +614,8 @@ impl LawExecutionService {
         own_id: bool,
         trace: bool,
     ) -> Result<Played> {
-        // Phase 1: per record, the records that count and revoke it, found
-        // from the last record back. A record that does not count revokes
-        // nothing, so its effects are not even read.
-        let mut undone_by: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-        for (i, record) in records.iter().enumerate().rev() {
-            if !partition.holds(&record.id) || undone_by.contains_key(record.id.as_str()) {
-                continue;
-            }
-            // An effect on a record of another partition is that
-            // partition's business.
-            for target in self
-                .holding_effects(record, &records[..i])?
-                .into_iter()
-                .filter(|t| partition.holds(t))
-            {
-                undone_by.entry(target).or_default().push(record.id.clone());
-            }
-        }
+        // Phase 1: which records count.
+        let undone_by = self.undone_by(records, partition)?;
 
         // Phase 2: fold over the records that count.
         let mut state: BTreeMap<String, Value> = projection
@@ -966,7 +998,10 @@ impl LawExecutionService {
                 // A key that holds null is no key.
                 .filter(|value| !matches!(value, Value::Null))
                 .map(|value| {
-                    (value == key)
+                    // As EQUALS compares: a key computed by a date
+                    // operation is a date while a record holds its text,
+                    // and numbers are equal by value (`2` and `2.0`).
+                    crate::operations::values_equal(value, key)
                         .then_some(())
                         .ok_or_else(|| format!("key differs: {key_parameter}"))
                 })
@@ -2142,6 +2177,9 @@ pub(crate) fn fits_state_type(ty: &ParameterType, value: &Value) -> bool {
         | (ParameterType::Number, Value::Int(_) | Value::Decimal(_))
         | (ParameterType::Amount, Value::Int(_))
         | (ParameterType::String, Value::String(_)) => true,
+        // A date still fits a `string`, as it did when a date operation
+        // returned its text. RFC-055 separates the two with the type rules.
+        (ParameterType::String | ParameterType::Date, Value::Date(_)) => true,
         (ParameterType::Date, Value::String(s)) => NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok(),
         _ => false,
     }
@@ -2246,6 +2284,7 @@ pub fn describe_applied(article: Option<&str>, changes: &[StateChange]) -> Strin
 fn show(value: &Value) -> String {
     match value {
         Value::String(s) => s.clone(),
+        Value::Date(d) => d.to_string(),
         Value::Null => "null".to_string(),
         other => serde_json::to_string(other).unwrap_or_else(|_| format!("{other:?}")),
     }
@@ -2256,6 +2295,18 @@ fn show(value: &Value) -> String {
 mod tests {
     use super::*;
     use crate::LawLoad;
+
+    #[test]
+    fn a_date_fits_a_date_and_a_string_property() {
+        // A date operation returned text before dates were a type of their
+        // own, so a `string` property still takes its result.
+        let day = Value::Date("2025-03-15".parse().unwrap());
+        assert!(fits_state_type(&ParameterType::Date, &day));
+        assert!(fits_state_type(&ParameterType::String, &day));
+        assert!(!fits_state_type(&ParameterType::Number, &day));
+        assert!(!fits_state_type(&ParameterType::Boolean, &day));
+        assert_eq!(show(&day), "2025-03-15");
+    }
 
     /// Article 1 grants (`verleend`), article 2 revokes `bestreden` when
     /// `herroepen`, article 3 takes a decision in the place of `bestreden`
@@ -2705,6 +2756,28 @@ articles:
         }
     }
 
+    /// Which records count follows from the records alone: a revoked
+    /// revocation revives its target, and the remaining undoer is named.
+    #[test]
+    fn the_undone_records_follow_from_the_records_alone() {
+        let records = [
+            grant("a"),
+            revoke("h1", "a", true),
+            revoke("h2", "a", true),
+            revoke("h3", "h1", true),
+            grant("b"),
+            revoke("h4", "b", false),
+        ];
+        let undone = service().undone_records(&records).unwrap();
+        assert_eq!(
+            undone,
+            BTreeMap::from([
+                ("a".to_string(), vec!["h2".to_string()]),
+                ("h1".to_string(), vec!["h3".to_string()]),
+            ])
+        );
+    }
+
     #[test]
     fn a_long_chain_of_undoings_settles() {
         // A grant, then eight revocations, each revoking the one before:
@@ -3112,6 +3185,24 @@ articles:
         assert_eq!(x.result.outputs["heeft_kaart"], Value::Bool(true));
         let y = play_for("y", &records).unwrap();
         assert_eq!(records_in(&y), ["b"]);
+    }
+
+    #[test]
+    fn a_key_computed_as_a_date_plays_the_records_that_hold_its_day_as_text() {
+        // A date operation gives a date; a record holds the day as text.
+        let records = [of(grant("a"), "2025-01-01"), of(grant("b"), "2025-02-01")];
+        let day = Value::Date("2025-01-01".parse().expect("a date"));
+        let outcome = keyed()
+            .evaluate_projection(
+                "reductie_per_wie",
+                &["heeft_kaart"],
+                &records,
+                BTreeMap::from([("wie".to_string(), day)]),
+                "2025-03-01",
+                false,
+            )
+            .unwrap();
+        assert_eq!(records_in(&outcome), ["a"]);
     }
 
     #[test]
@@ -4673,7 +4764,7 @@ articles:
                 .unwrap()
         };
         assert_eq!(
-            rows(Value::Decimal(rust_decimal::Decimal::new(20, 1))),
+            rows(Value::Decimal(crate::types::dec("2.0"))),
             Value::Array(vec![row("a", true, "x")])
         );
         assert_eq!(rows(Value::Int(3)), Value::Array(Vec::new()));

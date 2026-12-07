@@ -48,6 +48,7 @@ pub mod harvest;
 pub mod harvest_request;
 pub mod health;
 pub mod job_queue;
+pub mod kept_proposals;
 pub mod law_convert;
 pub mod law_migrate;
 pub mod law_status;

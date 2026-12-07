@@ -13,6 +13,7 @@ import YamlView from './components/YamlView.vue';
 import ActionSheet from './components/ActionSheet.vue';
 import SearchPopover from './components/SearchPopover.vue';
 import AddLawSheet from './components/AddLawSheet.vue';
+import EnrichSheet from './components/EnrichSheet.vue';
 import { useLawPromote } from './composables/useLawPromote';
 import DocumentList from './components/DocumentList.vue';
 import DocumentEditor from './components/DocumentEditor.vue';
@@ -206,9 +207,12 @@ const enrichNeeds = computed(() => {
   return '';
 });
 
-const enrichError = ref('');
 
-async function enrichSelectedLaw(anchorEl: EventTarget | null, provider?: string) {
+// The sheet asks what to enrich and with which model, sends the request and
+// reports a refusal itself. requestEnrich refreshes the task list, so after a
+// request the pane shows the busy state without anything said here.
+const enrichSheetRef = ref<InstanceType<typeof EnrichSheet> | null>(null);
+function enrichSelectedLaw(anchorEl: EventTarget | null) {
   if (!selectedLawId.value) return;
   if (!authenticated.value || !activeTrajectRef.value) {
     // openEditor regelt beide: login-popover op deze knop, of de editor-route
@@ -216,17 +220,7 @@ async function enrichSelectedLaw(anchorEl: EventTarget | null, provider?: string
     openEditor(anchorEl);
     return;
   }
-  enrichError.value = '';
-  try {
-    // requestEnrich ververst zelf de takenlijst, dus de pane staat daarna in de
-    // bezig-staat. alreadyRunning heeft daarom geen eigen melding nodig: dat is
-    // precies wat de pane dan toont.
-    const { alreadyRunning, tooMany } = await requestEnrich(provider);
-    if (tooMany) enrichError.value = 'Je hebt te veel verrijkingen tegelijk lopen.';
-    else if (!alreadyRunning) enrichError.value = '';
-  } catch {
-    enrichError.value = 'Verrijking aanvragen mislukt.';
-  }
+  enrichSheetRef.value?.show();
 }
 
 const docsMgr = useDocumentsManager(
@@ -1112,6 +1106,7 @@ const {
   openReviewForLaw,
   openTasksForLaw,
   requestEnrich,
+  loadReaders,
   refreshTasks,
 } = useEnrichState({
   trajectRef: activeTrajectRef,
@@ -3336,6 +3331,7 @@ watch(activeTrajectRef, () => {
               <RunDetailSheet
                 :job-id="openRunId"
                 :law-name="lawName"
+                :traject-ref="activeTrajectRef"
                 @close="openRunId = null"
                 @open-tasks="goToRunTasks"
               ></RunDetailSheet>
@@ -3407,8 +3403,8 @@ watch(activeTrajectRef, () => {
                 <nldd-spacer size="24"></nldd-spacer>
                 <KeepAlive>
                   <ArticleText v-if="shownDetailView === 'tekst'" :article="selectedArticle" centered />
-                  <MachineReadable v-else-if="shownDetailView === 'machine'" :article="selectedArticle" :can-create="!!selectedLawId" :can-enrich="canEnrich" :needs="enrichNeeds" :enriching="isEnriching" :review-ready="reviewReady" :review-article="reviewArticleForPane" :enrich-error="enrichError" :create-href="authenticated ? editLawHref : undefined" @create-mr="openEditor" @enrich="enrichSelectedLaw" @view-tasks="openTasksForLaw" @review="openReviewForLaw" @open-action="activeAction = $event" />
-                  <YamlView v-else-if="shownDetailView === 'yaml'" :article="selectedArticle" :can-create="!!selectedLawId" :can-enrich="canEnrich" :needs="enrichNeeds" :enriching="isEnriching" :review-ready="reviewReady" :review-article="reviewArticleForPane" :enrich-error="enrichError" :create-href="authenticated ? editLawHref : undefined" @create-mr="openEditor" @enrich="enrichSelectedLaw" @view-tasks="openTasksForLaw" @review="openReviewForLaw" />
+                  <MachineReadable v-else-if="shownDetailView === 'machine'" :article="selectedArticle" :can-create="!!selectedLawId" :can-enrich="canEnrich" :needs="enrichNeeds" :enriching="isEnriching" :review-ready="reviewReady" :review-article="reviewArticleForPane" :create-href="authenticated ? editLawHref : undefined" @create-mr="openEditor" @enrich="enrichSelectedLaw" @view-tasks="openTasksForLaw" @review="openReviewForLaw" @open-action="activeAction = $event" />
+                  <YamlView v-else-if="shownDetailView === 'yaml'" :article="selectedArticle" :can-create="!!selectedLawId" :can-enrich="canEnrich" :needs="enrichNeeds" :enriching="isEnriching" :review-ready="reviewReady" :review-article="reviewArticleForPane" :create-href="authenticated ? editLawHref : undefined" @create-mr="openEditor" @enrich="enrichSelectedLaw" @view-tasks="openTasksForLaw" @review="openReviewForLaw" />
                 </KeepAlive>
               </nldd-simple-section>
             </template>
@@ -3434,6 +3430,14 @@ watch(activeTrajectRef, () => {
       @upload-requested="onLawUpload"
     />
     <InviteMembersSheet ref="inviteMembersSheetRef" :traject-id="activeTraject?.id" />
+    <EnrichSheet
+      ref="enrichSheetRef"
+      :article-number="isLawPage ? null : selectedArticleNumber"
+      :request="requestEnrich"
+      :article-model="isLawPage ? undefined : selectedArticle?.machine_readable"
+      :load-readers="loadReaders"
+      :traject-provider="activeTraject?.enrich_provider"
+    />
     <TrajectStructureSheet
       :traject-ref="activeTrajectRef"
       :open="isStructureCheck"

@@ -53,6 +53,13 @@ describe('klopt', () => {
     expect(klopt({ __decimal: '12.50' }, { __decimal: '12.5' })).toBe(true);
     expect(klopt({ __decimal: '5' }, 5)).toBe(false);
   });
+
+  it('compares a fraction exactly, not through the nearest double', () => {
+    expect(klopt({ __fraction: '1/3' }, { __fraction: '1/3' })).toBe(true);
+    expect(klopt({ __fraction: '1/2' }, { __decimal: '0.50' })).toBe(true);
+    expect(klopt({ __fraction: '-1/4' }, { __decimal: '-0.25' })).toBe(true);
+    expect(klopt({ __fraction: '1/3' }, { __decimal: '0.3333333333333333' })).toBe(false);
+  });
 });
 
 describe('metRecords', () => {

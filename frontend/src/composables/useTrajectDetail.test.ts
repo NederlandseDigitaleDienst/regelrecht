@@ -31,6 +31,7 @@ const DETAIL: TrajectDetail = {
   scope: 'zorgtoeslag',
   status: 'bezig',
   role: 'owner',
+  enrich_provider: null,
   ref: 'tariefswijziging-2026-11111111',
   members: [],
   pending_invites: [],

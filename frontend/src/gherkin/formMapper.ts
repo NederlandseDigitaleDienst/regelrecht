@@ -125,6 +125,7 @@ type GrammarId =
   | 'set_parameter_string'
   | 'set_parameter_number'
   | 'set_parameter_collection'
+  | 'set_parameters_table'
   | 'set_data_source'
   | 'set_data_source_for_law'
   | 'evaluate'
@@ -509,7 +510,9 @@ function parameterValuesEqual(a: unknown, b: unknown): boolean {
   if (isCollectionValue(a) || isCollectionValue(b)) {
     return isCollectionValue(a) && isCollectionValue(b) && JSON.stringify(a) === JSON.stringify(b);
   }
-  return String(a) === String(b);
+  // The type counts: the text `42` written in quotes is not the number 42,
+  // and an override that says so must not collapse into the background.
+  return typeof a === typeof b && String(a) === String(b);
 }
 
 /** Deep equality check for two state-format data sources. */
@@ -676,6 +679,34 @@ function formatCell(value: unknown): string {
   return String(value).replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 }
 
+// A cell that holds a typed value, as a parameter and a collection record do
+// (a data-source row holds the cell text as read, and goes through
+// `formatCell` unchanged). A text that would read as another type gets its
+// quotes back.
+function formatTypedCell(value: unknown): string {
+  return formatCell(needsQuotes(value) ? `"${value}"` : value);
+}
+
+// A text that a runner would read as something else when written bare: the
+// string `42` is the number 42 without quotes, `true` a boolean, and a text
+// that is itself in double quotes would lose them. A table cell in double
+// quotes is that text (bdd/grammar.yaml, `value_typing`), so such a value is
+// written so, or a save would change its type. The empty text is one of
+// them: a blank cell is no value, and `""` is the text with nothing in it.
+function needsQuotes(value: unknown): value is string {
+  return typeof value === 'string' && tableCellValue(value) !== value;
+}
+
+/**
+ * A typed value as a form control shows it: as a cell would write it, so a
+ * text that reads as another type keeps its quotes. An edit types the
+ * control's text again ([`syncEditedValues`]), and without the quotes the
+ * text `42` would come back as the number 42.
+ */
+export function asWritten(value: unknown): unknown {
+  return needsQuotes(value) ? `"${value}"` : value;
+}
+
 function formatValue(value: unknown): unknown {
   if (value === true) return 'true';
   if (value === false) return 'false';
@@ -742,18 +773,26 @@ function writeSetupSteps(lines: string[], setup: FormSetup, indent: string): voi
 
   for (const param of setup.parameters || []) {
     // A parameter without a value is not passed; there is no step for that
-    // (RFC-036), and `parameter "x" is ""` would pass an absence instead.
-    if (param.value === undefined || param.value === '') continue;
+    // (RFC-036). An empty text is a value: a blank control never reaches the
+    // setup (`syncEditedValues` drops it), so it is text the file stated in
+    // quotes, and it is written so.
+    if (param.value === undefined) continue;
     if (isCollectionValue(param.value)) {
       lines.push(`${indent}${KW.set_parameter_collection} ${TPL.set_parameter_collection([param.name])}`);
       const columns = collectionColumns(param);
       lines.push(`${indent}  | ${columns.map(formatCell).join(' | ')} |`);
       for (const record of param.value) {
-        const cells = columns.map((c) => formatCell(record[c]));
+        const cells = columns.map((c) => formatTypedCell(record[c]));
         lines.push(`${indent}  | ${cells.join(' | ')} |`);
       }
     } else if (typeof param.value === 'number') {
       lines.push(`${indent}${KW.set_parameter_number} ${TPL.set_parameter_number([param.name, formatValue(param.value)])}`);
+    } else if (needsQuotes(param.value)) {
+      // The step `parameter "x" is "42"` reads its capture by content, and
+      // the capture cannot hold a quote. A parameter table can say that a
+      // value is text.
+      lines.push(`${indent}${KW.set_parameters_table} ${TPL.set_parameters_table([])}`);
+      lines.push(`${indent}  | ${formatCell(param.name)} | ${formatTypedCell(param.value)} |`);
     } else {
       lines.push(`${indent}${KW.set_parameter_string} ${TPL.set_parameter_string([param.name, formatValue(param.value)])}`);
     }

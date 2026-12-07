@@ -2,14 +2,15 @@
 //!
 //! Converts string values from feature files to engine Value types.
 
+use regelrecht_engine::Number;
 use regelrecht_engine::Value;
-use rust_decimal::Decimal;
 
 /// Convert a Gherkin table cell value to an engine Value.
 ///
 /// Supports:
 /// - `true` / `false` -> Bool
 /// - `null` -> Null
+/// - A value in double quotes (`"56102"`) -> String, without the quotes
 /// - A JSON array or object literal (`[...]` / `{...}`) -> Array / Object
 /// - Digits behind a leading zero (`014`) -> String, see [`is_zero_led_code`]
 /// - Integer literals -> Int
@@ -21,8 +22,22 @@ use rust_decimal::Decimal;
 /// has no other way into a data-source table. A cell that starts like JSON but
 /// does not parse stays a string, so a stray bracket cannot turn into a
 /// silent Null.
+///
+/// The quoted form is how a table cell says "this is text": an identifier
+/// that looks like a number (a BSN, an SBI code with a leading zero) is read
+/// as a number otherwise, and RFC-055 no longer lets a number pass for a
+/// string.
 pub fn convert_gherkin_value(val: &str) -> Value {
     let trimmed = val.trim();
+
+    // Text, written in double quotes: read as it stands, whatever it looks like.
+    if trimmed.len() >= 2
+        && let Some(text) = trimmed
+            .strip_prefix('"')
+            .and_then(|rest| rest.strip_suffix('"'))
+    {
+        return Value::String(text.to_string());
+    }
 
     // Boolean
     if trimmed == "true" {
@@ -54,7 +69,12 @@ pub fn convert_gherkin_value(val: &str) -> Value {
     }
 
     // Try decimal
-    if let Ok(d) = trimmed.parse::<Decimal>() {
+    // Plain decimal notation only: `Number` also reads `1/3` and `1e3`, which
+    // in a feature file are text.
+    let plain = trimmed
+        .bytes()
+        .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'+'));
+    if let Some(d) = plain.then(|| trimmed.parse::<Number>().ok()).flatten() {
         return Value::Decimal(d);
     }
 
@@ -79,6 +99,13 @@ fn is_zero_led_code(val: &str) -> bool {
     digits.next() == Some('0') && digits.next().is_some_and(|c| c.is_ascii_digit())
 }
 
+/// The tolerance two numbers may differ by and still compare equal: 1e-9.
+fn tolerance() -> Number {
+    Number::one()
+        .checked_div(&Number::from(1_000_000_000_i64))
+        .unwrap_or_else(Number::zero)
+}
+
 /// Compare two Values with a small numeric tolerance.
 ///
 /// For numeric values (Int/Decimal), uses an exact-decimal tolerance of 1e-9 to
@@ -87,9 +114,15 @@ fn is_zero_led_code(val: &str) -> bool {
 /// the float imprecision the engine deliberately avoids.
 pub fn values_equal_with_tolerance(a: &Value, b: &Value) -> bool {
     match (a.as_decimal(), b.as_decimal()) {
-        // Decimal::new(1, 9) == 1e-9
-        (Some(da), Some(db)) => (da - db).abs() < Decimal::new(1, 9),
-        _ => a == b,
+        (Some(da), Some(db)) => (&da - &db).abs() < tolerance(),
+        // A feature file writes a date as text; the engine answers with a
+        // date. The same day is the same value.
+        _ => match (a, b) {
+            (Value::Date(date), Value::String(text)) | (Value::String(text), Value::Date(date)) => {
+                date.as_str() == text
+            }
+            _ => a == b,
+        },
     }
 }
 
@@ -98,7 +131,33 @@ pub fn values_equal_with_tolerance(a: &Value, b: &Value) -> bool {
 mod tests {
     use super::{convert_gherkin_value, values_equal_with_tolerance};
     use regelrecht_engine::Value;
-    use rust_decimal_macros::dec;
+    // The cucumber runner (`harness = false`) compiles this module without
+    // its `#[test]` functions, so there the helper has no caller.
+    #[allow(dead_code)]
+    fn dec(text: &str) -> regelrecht_engine::Number {
+        text.parse().expect("test literal should be a number")
+    }
+
+    #[test]
+    fn a_value_in_double_quotes_is_text_whatever_it_looks_like() {
+        for (cell, text) in [
+            ("\"56102\"", "56102"),
+            ("\"0111\"", "0111"),
+            ("\"true\"", "true"),
+            ("\"null\"", "null"),
+            ("\"\"", ""),
+            ("  \"2.5\"  ", "2.5"),
+            ("\"[1]\"", "[1]"),
+        ] {
+            assert_eq!(
+                convert_gherkin_value(cell),
+                Value::String(text.to_string()),
+                "{cell}"
+            );
+        }
+        // One quote is no pair: the cell stays as written.
+        assert_eq!(convert_gherkin_value("\""), Value::String("\"".to_string()));
+    }
 
     #[test]
     fn test_convert_bool() {
@@ -122,9 +181,9 @@ mod tests {
 
     #[test]
     fn test_convert_float() {
-        assert_eq!(convert_gherkin_value("3.14"), Value::Decimal(dec!(3.14)));
-        assert_eq!(convert_gherkin_value("-1.5"), Value::Decimal(dec!(-1.5)));
-        assert_eq!(convert_gherkin_value("0.5"), Value::Decimal(dec!(0.5)));
+        assert_eq!(convert_gherkin_value("3.14"), Value::Decimal(dec("3.14")));
+        assert_eq!(convert_gherkin_value("-1.5"), Value::Decimal(dec("-1.5")));
+        assert_eq!(convert_gherkin_value("0.5"), Value::Decimal(dec("0.5")));
     }
 
     #[test]
@@ -134,7 +193,7 @@ mod tests {
         }
         // A zero and a fraction below one are numbers.
         assert_eq!(convert_gherkin_value("0"), Value::Int(0));
-        assert_eq!(convert_gherkin_value("-0.5"), Value::Decimal(dec!(-0.5)));
+        assert_eq!(convert_gherkin_value("-0.5"), Value::Decimal(dec("-0.5")));
         assert_eq!(convert_gherkin_value("100"), Value::Int(100));
     }
 
@@ -188,14 +247,14 @@ mod tests {
 
         // Decimal tolerance
         assert!(values_equal_with_tolerance(
-            &Value::Decimal(dec!(1.0)),
-            &Value::Decimal(dec!(1.0000000001))
+            &Value::Decimal(dec("1.0")),
+            &Value::Decimal(dec("1.0000000001"))
         ));
 
         // Int vs Decimal
         assert!(values_equal_with_tolerance(
             &Value::Int(100),
-            &Value::Decimal(dec!(100.0))
+            &Value::Decimal(dec("100.0"))
         ));
 
         // Different values

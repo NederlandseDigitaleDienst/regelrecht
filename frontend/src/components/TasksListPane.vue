@@ -16,7 +16,9 @@
  * arrived, what the run behind it came to, and the actions that settle it
  * (Beoordelen and Verwerpen for a review, Probeer opnieuw and Markeer als
  * gedaan for a failure). A running job opens what it is working on. Whatever
- * else a row offers sits in a separate "more" segment next to it. The two are
+ * else a row offers sits in a separate "more" segment next to it: for a
+ * running enrichment that is Stop verrijking, which asks first
+ * (StopRunDialog). The two are
  * segments of the row (nldd-list-item-segment), because a row that is itself a
  * control cannot hold a second one.
  *
@@ -47,7 +49,9 @@ import {
 } from '../lib/taskTitle';
 import { groupTasks, listByAge } from '../lib/taskGroups';
 import { taskDetailRows } from '../lib/taskDetails';
-import { runningStateText } from '../lib/trajectRuns';
+import { putBackNotice, togetherLabel, togetherRequest } from '../lib/putBack';
+import { canStop, runningStateText } from '../lib/trajectRuns';
+import StopRunDialog from './StopRunDialog.vue';
 import { useTrajectRunsStore } from '../stores/trajectRuns';
 import type { TaskGroup } from '../lib/taskGroups';
 import {
@@ -204,7 +208,9 @@ async function confirmReject(): Promise<void> {
 // "Probeer opnieuw" on a failed task. Two mechanisms behind one intent: a
 // conversion can only run again through a new upload (the job runs with
 // max_attempts=1 on purpose, see corpus_handlers.rs), an enrichment you simply
-// request again.
+// request again. Again means the same request: the model, the articles and the
+// recipe of the one that failed, which the failure task carries. Without them a failed
+// request for one article would come back as one for the whole regelwerk.
 async function retry(task: TaskRecord): Promise<void> {
   closeDetails();
   if (taskContext(task) === WERKDOCUMENTEN) {
@@ -213,8 +219,51 @@ async function retry(task: TaskRecord): Promise<void> {
   }
   const lawId = taskLawId(task);
   if (!lawId || !props.trajectRef) return;
-  await requestEnrich(props.trajectRef, lawId);
+  const articles = task.payload?.articles;
+  await requestEnrich(
+    props.trajectRef,
+    lawId,
+    task.payload?.provider || undefined,
+    Array.isArray(articles) && articles.length > 0 ? articles : undefined,
+    task.payload?.recipe || undefined,
+  );
   await refresh();
+}
+
+// "Verrijk artikel 3 en 4 samen" on a review whose run also changed entries
+// outside its request. One run for all of them is how a disagreement between
+// the articles gets resolved in one proposal. With the model of the run that
+// produced the task. A refusal is reported in the sheet: closing it would take
+// the task away from the message about it.
+const detailPutBack = computed(() => putBackNotice(detailTask.value));
+const detailTogether = computed(() => (props.trajectRef ? togetherRequest(detailTask.value) : null));
+const togetherBusy = ref(false);
+async function enrichTogether(task: TaskRecord): Promise<void> {
+  const lawId = taskLawId(task);
+  const articles = togetherRequest(task);
+  if (!lawId || !props.trajectRef || !articles || togetherBusy.value) return;
+  togetherBusy.value = true;
+  detailError.value = null;
+  try {
+    const { alreadyRunning, tooMany } = await requestEnrich(
+      props.trajectRef,
+      lawId,
+      task.payload?.provider || undefined,
+      articles,
+    );
+    if (alreadyRunning) {
+      detailError.value = 'Er loopt al een verrijking voor dit regelwerk. Wacht tot die klaar is.';
+    } else if (tooMany) {
+      detailError.value = 'Je hebt te veel verrijkingen tegelijk lopen. Wacht tot er een klaar is.';
+    } else {
+      closeDetails();
+      await refresh();
+    }
+  } catch {
+    detailError.value = 'De verrijking kon niet worden aangevraagd. Probeer het opnieuw.';
+  } finally {
+    togetherBusy.value = false;
+  }
 }
 
 // Two icons, by action: a filled exclamation circle means something broke
@@ -262,8 +311,8 @@ function viewDocument(job: RunningTaskJob): void {
   emit('view-job', job.target_path);
 }
 
-// A running enrichment cannot be cancelled (that endpoint exists only for
-// conversions), but the law itself exists, so the row opens it in the library.
+// A running enrichment opens the law it works on, in the library; the law
+// exists already.
 function viewLaw(job: RunningTaskJob): void {
   const lawId = jobLawId(job);
   if (!lawId) return;
@@ -276,6 +325,25 @@ function jobDestination(job: RunningTaskJob): boolean {
   return jobContext(job) === WERKDOCUMENTEN ? Boolean(job.target_path) : Boolean(jobLawId(job));
 }
 
+// A running enrichment can be stopped from its row, in the same "more" menu
+// where a conversion is cancelled. Conversions keep their own action, which
+// LibraryView wires to the werkdocumenten view.
+function stoppable(job: RunningTaskJob): boolean {
+  return job.job_type === 'enrich';
+}
+function hasMenu(job: RunningTaskJob): boolean {
+  return jobContext(job) === WERKDOCUMENTEN || stoppable(job);
+}
+
+// Stopping asks first, like Verwerpen: what the run did so far is lost.
+const stopDialog = ref<InstanceType<typeof StopRunDialog> | null>(null);
+const stopError = ref<string | null>(null);
+function askStop(job: RunningTaskJob): void {
+  if (!props.trajectRef) return;
+  stopError.value = null;
+  stopDialog.value?.ask(props.trajectRef, job);
+}
+
 function openJob(job: RunningTaskJob): void {
   if (!jobDestination(job)) return;
   if (jobContext(job) === WERKDOCUMENTEN) viewDocument(job);
@@ -284,6 +352,10 @@ function openJob(job: RunningTaskJob): void {
 </script>
 
 <template>
+  <template v-if="stopError">
+    <nldd-inline-dialog variant="alert" :text="stopError"></nldd-inline-dialog>
+    <nldd-spacer size="16"></nldd-spacer>
+  </template>
   <template v-if="!isEmpty">
     <template v-for="(group, index) in groups" :key="group.key">
       <template v-if="showHeadings">
@@ -327,11 +399,12 @@ function openJob(job: RunningTaskJob): void {
 
         <!-- A running job has at most one thing to open. With only that, the
              row itself is the control (the design system's rule for a single
-             action); a conversion can also be cancelled, so it gets segments.
+             action); a conversion can also be cancelled and an enrichment
+             stopped, so those get segments.
              A job with nothing to open (a law conversion, a harvest) is a
              plain row: a chevron there would promise a destination. -->
         <template v-for="job in group.running" :key="job.job_id">
-          <nldd-list-item v-if="jobContext(job) === WERKDOCUMENTEN" size="md">
+          <nldd-list-item v-if="hasMenu(job)" size="md">
             <nldd-list-item-segment
               width="full"
               button
@@ -413,6 +486,16 @@ function openJob(job: RunningTaskJob): void {
             @select="emit('cancel-job', job)"
           ></nldd-menu-item>
         </nldd-menu>
+        <nldd-menu v-else-if="stoppable(job)" :id="jobMenuId(job)">
+          <!-- Stopping ends the run without a proposal; a run that is already
+               winding down has nothing left to stop. -->
+          <nldd-menu-item
+            destructive
+            text="Stop verrijking"
+            :disabled="!canStop(job) || undefined"
+            @select="askStop(job)"
+          ></nldd-menu-item>
+        </nldd-menu>
       </template>
     </template>
   </template>
@@ -458,6 +541,23 @@ function openJob(job: RunningTaskJob): void {
               <nldd-text-cell :text="row.value" horizontal-alignment="right"></nldd-text-cell>
             </nldd-list-item>
           </nldd-list>
+          <template v-if="detailPutBack">
+            <nldd-spacer size="24"></nldd-spacer>
+            <nldd-banner
+              data-testid="task-put-back"
+              :text="detailPutBack.text"
+              :supporting-text="detailPutBack.supportingText"
+            >
+              <nldd-button
+                v-if="detailTogether"
+                slot="actions"
+                appearance="secondary"
+                :text="togetherBusy ? 'Bezig…' : togetherLabel(detailTogether)"
+                :disabled="togetherBusy || undefined"
+                @click="enrichTogether(detailTask)"
+              ></nldd-button>
+            </nldd-banner>
+          </template>
           <template v-if="detailTask.payload?.error">
             <nldd-spacer size="24"></nldd-spacer>
             <nldd-rich-text>
@@ -509,6 +609,8 @@ function openJob(job: RunningTaskJob): void {
         </nldd-container>
       </nldd-page>
     </nldd-sheet>
+
+    <StopRunDialog ref="stopDialog" @failed="stopError = $event"></StopRunDialog>
 
     <!-- Same question as Verwerp voorstel in the editor (AppShell). -->
     <nldd-modal-dialog

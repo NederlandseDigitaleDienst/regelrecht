@@ -9,6 +9,12 @@ use regelrecht_engine::Value;
 
 /// Parse a Gherkin table cell into a typed engine value.
 fn parse_value(s: &str) -> Value {
+    // Text in double quotes is that text, as in the engine's own harness.
+    if s.len() >= 2
+        && let Some(text) = s.strip_prefix('"').and_then(|rest| rest.strip_suffix('"'))
+    {
+        return Value::String(text.to_string());
+    }
     match s {
         "true" => Value::Bool(true),
         "false" => Value::Bool(false),
@@ -16,9 +22,15 @@ fn parse_value(s: &str) -> Value {
         _ => {
             if let Ok(n) = s.parse::<i64>() {
                 Value::Int(n)
-            } else if let Ok(d) = s.parse::<rust_decimal::Decimal>() {
-                // Decimal en niet f64: de engine rekent met exacte decimalen,
-                // en een scenario dat "0.10" schrijft bedoelt tien cent.
+            } else if let Some(d) = s
+                .bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'-'))
+                .then(|| s.parse::<regelrecht_engine::Number>().ok())
+                .flatten()
+            {
+                // Exact, not through f64: the engine computes with exact
+                // numbers, and a scenario that writes "0.10" means ten cents.
+                // Plain decimal notation only: `1/3` stays text.
                 Value::Decimal(d)
             } else {
                 Value::String(s.to_string())

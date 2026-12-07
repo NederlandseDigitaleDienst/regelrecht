@@ -9,6 +9,7 @@ import { useAuth } from './composables/useAuth';
 import { useTrajectsStore } from './stores/trajects';
 import { useFeatureFlagsStore } from './stores/featureFlags';
 import { useEnrichState } from './composables/useEnrichState';
+import EnrichSheet, { type EnrichRequested } from './components/EnrichSheet.vue';
 import { useProposalReview } from './composables/useProposalReview';
 import { useNotes, useResolvedDraftNotes } from './composables/useNotes';
 import { useDraftNotes } from './composables/useDraftNotes';
@@ -1849,6 +1850,7 @@ const {
   openReviewForLaw,
   openTasksForLaw,
   requestEnrich,
+  loadReaders,
 } = useEnrichState({
   trajectRef: activeTrajectRef,
   lawId,
@@ -1872,23 +1874,21 @@ const canEnrichLaw = computed(
 // open, en de pane die je wél ziet moet je verder kunnen helpen.
 const isEnrichPane = (view: string) => view === 'machine' || view === 'yaml';
 
-async function enrichLaw(_trigger?: EventTarget | null, provider?: string) {
+// The choices (this article or the whole regelwerk, and the model) are made
+// in the sheet, which also sends the request and reports a refusal. What is
+// left for the page is saying that it started.
+const enrichSheetRef = ref<InstanceType<typeof EnrichSheet> | null>(null);
+function enrichLaw() {
   if (!activeTrajectRef.value || !lawId.value) return;
-  try {
-    const { alreadyRunning, tooMany } = await requestEnrich(provider);
-    if (alreadyRunning) {
-      enrichFeedback.value = { variant: 'warning', text: 'Er loopt al een verrijking voor dit regelwerk.' };
-    } else if (tooMany) {
-      enrichFeedback.value = { variant: 'warning', text: 'Je hebt te veel verrijkingen tegelijk lopen.' };
-    } else {
-      enrichFeedback.value = {
-        variant: 'success',
-        text: 'Verrijking van alle artikelen gestart - je krijgt een taak per gewijzigd artikel zodra het resultaat klaarstaat.',
-      };
-    }
-  } catch (e) {
-    enrichFeedback.value = { variant: 'critical', text: 'Verrijking aanvragen mislukt.' };
-  }
+  enrichSheetRef.value?.show();
+}
+function onEnrichRequested({ article }: EnrichRequested) {
+  enrichFeedback.value = {
+    variant: 'success',
+    text: article
+      ? `Verrijking van artikel ${article} gestart - je krijgt een taak zodra het voorstel klaarstaat.`
+      : 'Verrijking van alle artikelen gestart - je krijgt een taak per gewijzigd artikel zodra het resultaat klaarstaat.',
+  };
 }
 function dismissEnrichFeedback() {
   enrichFeedback.value = null;
@@ -2570,7 +2570,7 @@ async function handleActionSave() {
                   v-if="canEnrichLaw && isEnrichPane(view) && hasMachineReadable"
                   slot="overflow"
                   icon="ai"
-                  text="Verrijk dit regelwerk opnieuw"
+                  text="Opnieuw verrijken"
                   @select="enrichLaw"
                 ></nldd-menu-item>
               </nldd-toolbar>
@@ -2909,6 +2909,15 @@ async function handleActionSave() {
   <Teleport to="body">
     <ActionSheet regelrijm :action="activeAction" :article="editedArticle" :editable="canEdit" :is-new="activeActionIsNew" :law="law" :law-id="lawId" :focus-path="activeActionPath" @close="handleActionClose" @save="handleActionSave" @navigate="handleSheetNavigate" @open-output="handleSheetOpenOutput" />
     <EditSheet :item="activeEditItem" :article="editedArticle" @save="handleSave" @close="activeEditItem = null" />
+    <EnrichSheet
+      ref="enrichSheetRef"
+      :article-number="selectedArticleNumber == null ? null : String(selectedArticleNumber)"
+      :request="requestEnrich"
+      :article-model="selectedArticle?.machine_readable"
+      :load-readers="loadReaders"
+      :traject-provider="activeTraject?.enrich_provider"
+      @requested="onEnrichRequested"
+    />
     <SearchPopover
       ref="searchPopoverRef"
       @select-law="onSearchSelectLaw"

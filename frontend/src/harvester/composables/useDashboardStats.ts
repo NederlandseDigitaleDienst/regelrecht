@@ -10,6 +10,8 @@ export type StatusCounts = {
   processing: number;
   completed: number;
   failed: number;
+  /** Stopped by a member of the job's traject. */
+  cancelled: number;
 };
 
 /** Per-type counts in a window, flattened next to `total` (`WindowCounts`). */

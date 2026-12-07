@@ -82,6 +82,10 @@ pub enum EngineError {
         right: String,
     },
 
+    /// Operand types that match no signature of the operation (RFC-055).
+    #[error("{operation} is not defined for ({operands})")]
+    UnsupportedOperation { operation: String, operands: String },
+
     /// Division by zero
     #[error("Division by zero")]
     DivisionByZero,
@@ -233,8 +237,8 @@ pub enum EngineError {
     #[error("Data source error: {0}")]
     DataSourceError(String),
 
-    /// Invalid date format
-    #[error("Invalid date format: {0}")]
+    /// A date that does not exist, or a string that is no date (RFC-055)
+    #[error("Invalid date: {0}")]
     InvalidDate(String),
 
     /// Article contains untranslatable constructs (RFC-012)
@@ -441,6 +445,10 @@ pub enum ExternalError {
         right: String,
     },
 
+    /// Operand types that match no signature of the operation (RFC-055).
+    #[error("{operation} is not defined for ({operands})")]
+    UnsupportedOperation { operation: String, operands: String },
+
     /// Division by zero
     #[error("Division by zero")]
     DivisionByZero,
@@ -540,8 +548,8 @@ pub enum ExternalError {
     #[error("Data source error")]
     DataSourceError,
 
-    /// Invalid date format
-    #[error("Invalid date format")]
+    /// A date that does not exist, or a string that is no date (RFC-055)
+    #[error("Invalid date")]
     InvalidDate,
 
     /// Article contains untranslatable constructs (RFC-012)
@@ -578,6 +586,13 @@ impl From<EngineError> for ExternalError {
                 operation,
                 left,
                 right,
+            },
+            EngineError::UnsupportedOperation {
+                operation,
+                operands,
+            } => ExternalError::UnsupportedOperation {
+                operation,
+                operands,
             },
             EngineError::DivisionByZero => ExternalError::DivisionByZero,
             EngineError::AbsentOperand { operation } => ExternalError::AbsentOperand { operation },

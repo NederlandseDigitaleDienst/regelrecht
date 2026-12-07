@@ -16,7 +16,7 @@
  * says, and every other column (text, a date, yes or no) is what it is about.
  * That holds without naming any column of any law.
  */
-import { isDecimaal, leesbaar, toon } from './waarden';
+import { decimaalGetal, isDecimaal, leesbaar, toon } from './waarden';
 
 /** A column of a table, as the law declares it. */
 export interface Kolom {
@@ -37,7 +37,7 @@ export const sleutelKolommen = (kolommen: Kolom[]): string[] =>
 /** A cell as it is compared: absent is null, a decimal is its number. */
 const celWaarde = (v: unknown): unknown => {
   if (v === undefined) return null;
-  return isDecimaal(v) ? Number(v.__decimal) : v;
+  return isDecimaal(v) ? decimaalGetal(v) : v;
 };
 
 /** The values of `rij` in the columns `namen`, as one text to compare. */
@@ -93,7 +93,7 @@ export function zelfdeTabel(a: unknown, b: unknown, kolommen: Kolom[]): boolean 
 export const alsInvoer = (tabel: unknown): unknown =>
   Array.isArray(tabel)
     ? tabel.map((rij: Rij | null) =>
-        Object.fromEntries(Object.entries(rij ?? {}).map(([k, v]) => [k, isDecimaal(v) ? Number(v.__decimal) : v])),
+        Object.fromEntries(Object.entries(rij ?? {}).map(([k, v]) => [k, isDecimaal(v) ? decimaalGetal(v) : v])),
       )
     : tabel;
 

@@ -12,7 +12,8 @@ use std::sync::Arc;
 
 use chrono::NaiveDate;
 use regelrecht_cel::{
-    Cell, Disk, EXECUTOGRAM, Error, Files, Gram, Reference, Source, decision, reading, shape,
+    Cell, Disk, EXECUTOGRAM, Error, Files, Gram, Reference, Simulated, Source, decision, reading,
+    shape,
 };
 use regelrecht_engine::{
     AnswerProvenance, ArticleResult, Authority, EngineError, FilledBy, LawExecutionService,
@@ -2775,12 +2776,47 @@ pub fn indienen_volgens_beleid(
         } else {
             Vec::new()
         };
+        systeemfeiten_vastleggen(service, cellen, &cel, on)?;
         Ok((gram, beleid))
     };
     if volgens_beleid {
         stap(&mut cellen.sandbox())?;
     }
     stap(cellen)
+}
+
+/// The cell `cel` records every pending fact it gives to a system
+/// (`requires[].when`, `executors`, RFC-060), through a simulated system that
+/// lets each succeed at once: the poc has no real coupling. Each fact it
+/// records goes to the other cells of the case as any recorded fact does
+/// ([`afleveren`]). A fact for a person stays pending until that person
+/// records it.
+///
+/// # Errors
+///
+/// Whatever the cell refuses ([`Cell::record_system_facts`]), and a pending
+/// fact the cell could not record with what the simulated system returned:
+/// under a simulation that is an error in the rulework or the case.
+pub fn systeemfeiten_vastleggen(
+    service: &LawExecutionService,
+    cellen: &mut Cellen,
+    cel: &str,
+    on: NaiveDate,
+) -> Result<Vec<Gram>> {
+    let (cell, sfeer) = cellen.splits_voor(cel)?;
+    let run = cell.record_system_facts(service, &sfeer, &mut Simulated, on)?;
+    // Deliver what is recorded first: it is no longer pending, so no later
+    // run would deliver it.
+    for gram in &run.recorded {
+        afleveren(service, cellen, gram)?;
+    }
+    if let Some((pending, _, why)) = run.unrecorded.first() {
+        return Err(Error::Refused(format!(
+            "the system did the work for {} on '{}', but the fact is not recorded: {why}",
+            pending.fact, pending.refers_to
+        )));
+    }
+    Ok(run.recorded)
 }
 
 /// What the sources give for fields of the application before it is
@@ -3869,7 +3905,10 @@ pub fn beslissen_met(
             on,
         );
         match genomen {
-            Ok(mut genomen) => break genomen.remove(0),
+            Ok(mut genomen) => {
+                systeemfeiten_vastleggen(corpus.service()?, cellen, &cel, on)?;
+                break genomen.remove(0);
+            }
             Err(Error::Engine(EngineError::FindingsNotAsked { findings })) if laat_weg => {
                 let voor = gegeven.len();
                 for k in &findings {
@@ -3977,11 +4016,13 @@ pub fn ambtshalve(
     let (supplied, findings) =
         decision::derive_ex_officio(service, law, article, on)?.split(&gegeven);
     let (cell, sfeer) = cellen.splits_voor(&cel)?;
-    Ok(cell
+    let besluit = cell
         .decide_ex_officio(
             service, &sfeer, law, article, over, &supplied, &findings, on,
         )?
-        .remove(0))
+        .remove(0);
+    systeemfeiten_vastleggen(service, cellen, &cel, on)?;
+    Ok(besluit)
 }
 
 /// The parameters whose record the decision of `law#article` revokes

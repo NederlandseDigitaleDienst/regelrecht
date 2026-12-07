@@ -679,6 +679,7 @@ async fn update_rejects_contributor_and_accepts_owner() {
         scope: None,
         status: None,
         repo_path: None,
+        enrich_provider: None,
     };
 
     // contributor → 403
@@ -692,6 +693,7 @@ async fn update_rejects_contributor_and_accepts_owner() {
             scope: None,
             status: None,
             repo_path: None,
+            enrich_provider: None,
         }),
     )
     .await
@@ -734,11 +736,143 @@ async fn update_validates_status_enum() {
             scope: None,
             status: Some("klaar".to_string()),
             repo_path: None,
+            enrich_provider: None,
         }),
     )
     .await
     .unwrap_err();
     assert_eq!(err.status, StatusCode::BAD_REQUEST);
+}
+
+// ---------------------------------------------------------------------------
+// `update` — the traject's default enrichment provider
+// ---------------------------------------------------------------------------
+
+fn enrich_provider_req(provider: Option<&str>) -> UpdateTrajectRequest {
+    UpdateTrajectRequest {
+        name: None,
+        description: None,
+        scope: None,
+        status: None,
+        repo_path: None,
+        enrich_provider: provider.map(str::to_string),
+    }
+}
+
+async fn patch_enrich_provider(
+    state: &AppState,
+    who: &AccountRecord,
+    traject_id: Uuid,
+    provider: Option<&str>,
+) -> Result<StatusCode, HandlerError> {
+    trajects::update(
+        State(state.clone()),
+        Extension(who.clone()),
+        Path(traject_id),
+        Json(enrich_provider_req(provider)),
+    )
+    .await
+}
+
+async fn shown_enrich_provider(
+    state: &AppState,
+    who: &AccountRecord,
+    traject_id: Uuid,
+) -> Option<String> {
+    let Json(detail) = trajects::get(
+        State(state.clone()),
+        Extension(who.clone()),
+        Path(traject_id),
+    )
+    .await
+    .unwrap();
+    detail.summary.enrich_provider
+}
+
+#[tokio::test]
+async fn update_sets_and_clears_the_enrich_provider_and_get_and_list_show_it() {
+    let db = TestDb::new().await;
+    let state = empty_state(db.pool.clone());
+    let alice = seed_account_record(&db.pool, "alice@test.local", "Alice").await;
+    let traject_id = create_traject(&state, &alice, "Tarief").await;
+    assert_eq!(
+        shown_enrich_provider(&state, &alice, traject_id).await,
+        None
+    );
+
+    let status = patch_enrich_provider(&state, &alice, traject_id, Some("opencode"))
+        .await
+        .unwrap();
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        shown_enrich_provider(&state, &alice, traject_id)
+            .await
+            .as_deref(),
+        Some("opencode")
+    );
+    let Json(list) = trajects::list(State(state.clone()), Extension(alice.clone()))
+        .await
+        .unwrap();
+    assert_eq!(list[0].enrich_provider.as_deref(), Some("opencode"));
+
+    // A PATCH without the field leaves it alone.
+    patch_enrich_provider(&state, &alice, traject_id, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        shown_enrich_provider(&state, &alice, traject_id)
+            .await
+            .as_deref(),
+        Some("opencode")
+    );
+
+    // A blank value clears it: the traject follows the deployment again.
+    patch_enrich_provider(&state, &alice, traject_id, Some(""))
+        .await
+        .unwrap();
+    assert_eq!(
+        shown_enrich_provider(&state, &alice, traject_id).await,
+        None
+    );
+}
+
+#[tokio::test]
+async fn update_rejects_an_unknown_enrich_provider() {
+    let db = TestDb::new().await;
+    let state = empty_state(db.pool.clone());
+    let alice = seed_account_record(&db.pool, "alice@test.local", "Alice").await;
+    let traject_id = create_traject(&state, &alice, "Tarief").await;
+
+    let err = patch_enrich_provider(&state, &alice, traject_id, Some("vlam"))
+        .await
+        .unwrap_err();
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        shown_enrich_provider(&state, &alice, traject_id).await,
+        None
+    );
+}
+
+#[tokio::test]
+async fn update_enrich_provider_is_owner_only() {
+    let db = TestDb::new().await;
+    let state = empty_state(db.pool.clone());
+    let alice = seed_account_record(&db.pool, "alice@test.local", "Alice").await;
+    let bob = seed_account_record(&db.pool, "bob@test.local", "Bob").await;
+    let traject_id = create_traject(&state, &alice, "Tarief").await;
+    assert_eq!(
+        add_member(&state, &alice, traject_id, &bob.email, "contributor").await,
+        Ok("active")
+    );
+
+    let err = patch_enrich_provider(&state, &bob, traject_id, Some("opencode"))
+        .await
+        .unwrap_err();
+    assert_eq!(err.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        shown_enrich_provider(&state, &alice, traject_id).await,
+        None
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -804,6 +938,7 @@ fn repo_path_req(repo_path: &str) -> UpdateTrajectRequest {
         scope: None,
         status: None,
         repo_path: Some(repo_path.to_string()),
+        enrich_provider: None,
     }
 }
 
@@ -851,6 +986,7 @@ async fn update_sets_own_repo_path_and_reports_it_back() {
             scope: None,
             status: None,
             repo_path: None,
+            enrich_provider: None,
         }),
     )
     .await
@@ -1098,6 +1234,7 @@ async fn update_refuses_a_repo_path_without_an_own_source() {
             scope: None,
             status: None,
             repo_path: None,
+            enrich_provider: None,
         }),
     )
     .await

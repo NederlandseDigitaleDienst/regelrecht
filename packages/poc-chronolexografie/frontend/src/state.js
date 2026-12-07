@@ -381,6 +381,8 @@ export const longDate = (iso) =>
 // Names, yes-or-no, decimals, decisions held as a value and their words are
 // shared with RegelHet (@regelrecht/frontend-shared/chronolex).
 export {
+  decimaalGetal,
+  decimaalTekst,
   hoofdletter,
   isBesluitwaarde,
   isDecimaal,
@@ -448,12 +450,16 @@ export function hoofdvelden(gram) {
   return eigen.map((naam) => `${naam}: ${typeof waarden[naam] === 'string' ? waarden[naam] : waarde(waarden[naam])}`);
 }
 
-/** JSON zoals de kroniek het bewaart, met elk decimaal als het getal zelf. */
+/**
+ * JSON zoals de kroniek het bewaart, met elk decimaal als het getal zelf. Een
+ * breuk heeft geen JSON-getal en blijft staan zoals de kroniek hem bewaart
+ * (`{"__fraction": "1/3"}`).
+ */
 export function alsJson(v) {
   const merk = '\u0000';
   const tekst = JSON.stringify(
     v,
-    (_k, x) => (isDecimaal(x) ? `${merk}${x.__decimal}${merk}` : x),
+    (_k, x) => (isDecimaal(x) && '__decimal' in x ? `${merk}${x.__decimal}${merk}` : x),
     2,
   );
   return tekst.replace(/"\\u0000(.*?)\\u0000"/g, '$1');
