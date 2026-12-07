@@ -2506,11 +2506,15 @@ fn date_of(op_name: &str, value: &Value) -> Result<NaiveDate> {
     match (kind_where_a_date_is_required(value), value) {
         (Some(Kind::Date), _) => parse_date(value),
         // A string in the right form for a day outside the calendar says
-        // so; any other string is no date in the form the format knows.
+        // so, and so does one for a day that does not exist (`2023-02-29`);
+        // any other string is no date in the form the format knows.
         (_, Value::String(text)) => Err(match parse_iso_date(text) {
             Err(EngineError::InvalidDate(reason)) => {
                 EngineError::InvalidDate(format!("{op_name} takes a date, and {reason}"))
             }
+            _ if has_the_form_of_a_date(text) => EngineError::InvalidDate(format!(
+                "{op_name} takes a date, and '{text}' is no day that exists"
+            )),
             _ => EngineError::InvalidDate(format!(
                 "{op_name} takes a date, and '{text}' is not a date in the form YYYY-MM-DD"
             )),
@@ -2520,6 +2524,16 @@ fn date_of(op_name: &str, value: &Value) -> Result<NaiveDate> {
             &kind.into_iter().collect::<Vec<_>>(),
         )),
     }
+}
+
+/// Whether `text` is written as `YYYY-MM-DD`, digits and dashes in their
+/// places, whether or not that day exists.
+fn has_the_form_of_a_date(text: &str) -> bool {
+    text.len() == 10
+        && text.bytes().enumerate().all(|(i, byte)| match i {
+            4 | 7 => byte == b'-',
+            _ => byte.is_ascii_digit(),
+        })
 }
 
 /// The days the operands are, where `name` requires each to be a date.
@@ -2577,9 +2591,11 @@ fn whole_number(op_name: &str, part: &str, value: &Value) -> Result<i64> {
         }
     };
     number.to_i64().ok_or_else(|| {
+        // A whole number this large counts past every day of the calendar,
+        // as a large integer does.
         if number.is_integer() {
-            EngineError::ArithmeticOverflow(format!(
-                "{op_name} '{part}' is too large a number: {number}"
+            EngineError::InvalidDate(format!(
+                "{op_name} '{part}' {number} leaves the years 0001 to 9999"
             ))
         } else {
             EngineError::InvalidOperation(format!(
@@ -6260,8 +6276,8 @@ body:
                 let err = execute_operation(&op, &resolver, 0).unwrap_err();
                 assert!(matches!(err, EngineError::InvalidDate(_)), "{err}");
             }
-            // A whole number too large to count with is an overflow, not a
-            // fraction.
+            // A whole number too large to count with leaves the calendar,
+            // as a large integer does; it is no fraction.
             let huge = ActionOperation::DateAdd {
                 date: lit("2025-01-15"),
                 years: None,
@@ -6270,7 +6286,7 @@ body:
                 days: None,
             };
             let err = execute_operation(&huge, &resolver, 0).unwrap_err();
-            assert!(matches!(err, EngineError::ArithmeticOverflow(_)), "{err}");
+            assert!(matches!(err, EngineError::InvalidDate(_)), "{err}");
         }
 
         #[test]

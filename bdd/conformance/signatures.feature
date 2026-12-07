@@ -1096,6 +1096,13 @@ Feature: Operations are defined per type — RFC-055
     When I evaluate "verschoven" of "test_signaturen"
     Then the execution fails with "'morgen' is not a date in the form YYYY-MM-DD"
 
+  Scenario: DATE_ADD refuses a day that does not exist
+    Given the following "register" data with key "bsn" for law "test_signaturen":
+      | bsn       | rij                         |
+      | 999993653 | {"a": "2023-02-29", "b": 1} |
+    When I evaluate "verschoven" of "test_signaturen"
+    Then the execution fails with "DATE_ADD takes a date, and '2023-02-29' is no day that exists"
+
   Scenario: DATE_ADD refuses a date that is not in canonical form
     Given the following "register" data with key "bsn" for law "test_signaturen":
       | bsn       | rij                        |
