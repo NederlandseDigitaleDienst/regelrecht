@@ -1874,11 +1874,11 @@ fn combine_and(results: &[Value]) -> Result<Value> {
     combine_verdicts(results, CombineOp::And, "FOREACH combine AND", false)
 }
 
-/// Reduce verdicts as `OR` (`decisive` is `true`) or `AND` (`false`) does: a
-/// decisive element settles the answer whatever else is there. Without one,
-/// an untranslatable element makes the result untranslatable, failing that an
-/// unknown one makes it unknown, and otherwise the answer is the other
-/// boolean (RFC-055).
+/// Reduce verdicts as `OR` (`decisive` is `true`) or `AND` (`false`) does,
+/// once no element settled the answer: the FOREACH stops at an element that
+/// does ([`settles`]), so none of `results` is `decisive`. An untranslatable
+/// element makes the result untranslatable, failing that an unknown one makes
+/// it unknown, and otherwise the answer is the other boolean (RFC-055).
 fn combine_verdicts(
     results: &[Value],
     combine: CombineOp,
@@ -1889,9 +1889,6 @@ fn combine_verdicts(
     let mut unknowns: Vec<Value> = Vec::new();
     for value in results {
         match verdict_of_element(value, combine, name)? {
-            ElementVerdict::Decided(verdict) if verdict == decisive => {
-                return Ok(Value::Bool(decisive));
-            }
             ElementVerdict::Decided(_) => {}
             ElementVerdict::Untranslatable => {
                 taint.get_or_insert(value);
@@ -4149,6 +4146,23 @@ mod tests {
                     .unwrap(),
                 Value::Bool(true)
             );
+        }
+
+        #[test]
+        fn test_in_over_an_untranslatable_list_is_untranslatable() {
+            // A list the law cannot express leaves the question as open as
+            // the list, whatever the subject (RFC-012, RFC-055).
+            let taint = Value::Untranslatable {
+                article: "3".to_string(),
+                construct: "de bij regeling aangewezen landen".to_string(),
+            };
+            let resolver = TestResolver::new().with_var("landen", taint.clone());
+            let op = ActionOperation::In {
+                subject: lit("NL"),
+                value: Some(var("landen")),
+                values: None,
+            };
+            assert_eq!(execute_operation(&op, &resolver, 0).unwrap(), taint);
         }
 
         #[test]
@@ -6419,6 +6433,38 @@ body:
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
             assert_eq!(result, Value::Int(20));
+        }
+
+        #[test]
+        fn test_a_date_operation_says_whether_a_text_is_no_day_or_no_date_at_all() {
+            // A text in the form YYYY-MM-DD names a day that does not exist;
+            // any other text is no date in the form the format knows.
+            let resolver = TestResolver::new();
+            let message = |text: &str| {
+                let op = ActionOperation::DateAdd {
+                    date: lit(text),
+                    years: None,
+                    months: None,
+                    days: Some(lit(1i64)),
+                    weeks: None,
+                };
+                match execute_operation(&op, &resolver, 0) {
+                    Err(EngineError::InvalidDate(message)) => message,
+                    other => panic!("{text}: {other:?}"),
+                }
+            };
+            assert!(
+                message("2023-02-29").ends_with("'2023-02-29' is no day that exists"),
+                "{}",
+                message("2023-02-29")
+            );
+            for no_date in ["1 maart 2025", "2023/02/28", "20230-2-28"] {
+                assert!(
+                    message(no_date).ends_with("is not a date in the form YYYY-MM-DD"),
+                    "{no_date}: {}",
+                    message(no_date)
+                );
+            }
         }
 
         #[test]
