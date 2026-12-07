@@ -23,10 +23,9 @@ use regelrecht_engine::Value;
 /// does not parse stays a string, so a stray bracket cannot turn into a
 /// silent Null.
 ///
-/// The quoted form is how a table cell says "this is text": an identifier
-/// that looks like a number (a BSN, an SBI code with a leading zero) is read
-/// as a number otherwise, and RFC-055 no longer lets a number pass for a
-/// string.
+/// The quoted form is how a table cell says "this is text", whatever it looks
+/// like. An identifier made of digits needs no quotes: the engine turns an
+/// integer into its text where it enters a field declared `string` (RFC-055).
 pub fn convert_gherkin_value(val: &str) -> Value {
     let trimmed = val.trim();
 
@@ -89,11 +88,10 @@ pub fn convert_gherkin_value(val: &str) -> Value {
 /// one as a number drops the zero, so `014` would reach the law as 14 and miss
 /// an `IN ['011', ..., '016']` without any error. `0` and `0.5` are numbers.
 ///
-/// A workaround for this one case. A code without a leading zero (`6201`)
-/// still becomes a number; what a scenario value is follows from the type the
-/// law declares, which is RFC-055. Mirrors `isZeroLedCode` in the JS runner.
-/// The open pull requests that change the same rule are listed at
-/// `value_typing` in bdd/grammar.yaml.
+/// A code without a leading zero (`6201`) becomes a number here and its text
+/// again where it enters a field declared `string` (RFC-055); a leading zero
+/// would not survive that. Mirrors `isZeroLedCode` in the JS runner; the rule
+/// is described at `value_typing` in bdd/grammar.yaml.
 fn is_zero_led_code(val: &str) -> bool {
     let mut digits = val.strip_prefix('-').unwrap_or(val).chars();
     digits.next() == Some('0') && digits.next().is_some_and(|c| c.is_ascii_digit())

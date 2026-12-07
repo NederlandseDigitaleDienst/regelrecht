@@ -1775,7 +1775,9 @@ fn check_finding(
 /// A value without a kind (`null`, unknown, untranslatable) passes; whether
 /// an absence is allowed is the nullability check's business (RFC-036). A
 /// string in the form `YYYY-MM-DD` and a reference date become a date when
-/// they enter a field declared `date`.
+/// they enter a field declared `date`. An integer and a date become their text
+/// when they enter a field declared `string`: a BSN or an SBI code written
+/// without quotes by whatever wrote the data is still the code it denotes.
 ///
 /// # Errors
 ///
@@ -1814,6 +1816,11 @@ fn admit(
         // field declares a string: a date parameter passed on to such a
         // field arrives as the caller wrote it.
         Value::Date(day) if declared == T::String => Ok(Value::String(day.to_string())),
+        // An identifier made of digits (a BSN, a KvK number) arrives as a
+        // number from every writer that does not quote it: YAML, JSON, a
+        // scenario. A decimal does not, because its notation (`1.50`) is gone
+        // by now and its text would not be what was written.
+        Value::Int(number) if declared == T::String => Ok(Value::String(number.to_string())),
         other => Err(EngineError::TypeMismatch {
             expected: format!("{declared_name} for {role} '{name}' of {}", law.id),
             actual: kind_name(&other).to_string(),

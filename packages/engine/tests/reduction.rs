@@ -1701,15 +1701,11 @@ fn a_parameter_that_names_no_article_is_an_error_not_a_read() {
             )
             .unwrap_err();
         // A string that names no article is refused where the chronicle is
-        // read; a number never gets that far, because `basis` is declared a
-        // string (RFC-055).
+        // read. So is a number: `basis` is declared a string, so the integer
+        // enters as its text `"7"`, which names no article either (RFC-055).
         assert!(
             matches!(&e, EngineError::TypeMismatch { expected, .. }
-            if expected.contains(if not_an_article.is_string() {
-                "an article reference in $basis"
-            } else {
-                "string for parameter 'basis'"
-            })),
+            if expected.contains("an article reference in $basis")),
             "{not_an_article}: {e}"
         );
     }

@@ -1,7 +1,8 @@
 //! A value that enters a declared field is held against the type the field
 //! declares (RFC-055, "Where a value meets a declaration"): a parameter when
 //! the article is called, an input when it is first read. A string in the
-//! form `YYYY-MM-DD` becomes a date in a field declared `date`.
+//! form `YYYY-MM-DD` becomes a date in a field declared `date`, and an integer
+//! becomes its text in a field declared `string`.
 //!
 //! The law here is a toy, written for the engine.
 
@@ -45,6 +46,9 @@ articles:
           - name: leeftijd
             type: number
             source: {}
+          - name: registratienummer
+            type: string
+            source: {}
         output:
           - name: dag_terug
             type: date
@@ -58,6 +62,8 @@ articles:
           - name: namen_terug
             type: array
           - name: code_terug
+            type: string
+          - name: registratienummer_terug
             type: string
         actions:
           - output: dag_terug
@@ -75,6 +81,8 @@ articles:
             value: $namen
           - output: code_terug
             value: $code
+          - output: registratienummer_terug
+            value: $registratienummer
 "#;
 
 fn params(value: serde_json::Value) -> BTreeMap<String, Value> {
@@ -136,7 +144,7 @@ fn text_that_is_no_calendar_day_is_refused_in_a_date_parameter() {
 fn a_value_of_another_type_is_refused_in_a_parameter() {
     let service = service(json!({ "leeftijd": 30 }));
     for (parameters, expected, actual) in [
-        (json!({ "bsn": 1 }), "string for parameter 'bsn'", "number"),
+        (json!({ "bsn": 1.5 }), "string for parameter 'bsn'", "number"),
         (
             json!({ "bsn": "1", "dag": 20250301 }),
             "date for parameter 'dag'",
@@ -289,4 +297,37 @@ fn a_date_enters_a_string_parameter_as_its_text() {
         .outputs["code_terug"]
         .clone();
     assert_eq!(code, Value::String("2025-03-01".to_string()));
+}
+
+#[test]
+fn an_integer_enters_a_string_parameter_as_its_text() {
+    let service = service(json!({ "leeftijd": 30 }));
+    let code = output(
+        &service,
+        "code_terug",
+        json!({ "bsn": 999993653, "code": 6201 }),
+    )
+    .unwrap();
+    assert_eq!(code, Value::String("6201".to_string()));
+}
+
+#[test]
+fn an_integer_a_source_delivers_for_a_string_input_is_its_text_once_read() {
+    let service = service(json!({ "leeftijd": 30, "registratienummer": 12345 }));
+    let nummer = output(&service, "registratienummer_terug", json!({ "bsn": "1" })).unwrap();
+    assert_eq!(nummer, Value::String("12345".to_string()));
+}
+
+#[test]
+fn a_decimal_is_refused_in_a_string_input() {
+    // Its notation is gone once it is a number: `1.50` would come back as
+    // `1.5`, which is not what was written.
+    let service = service(json!({ "leeftijd": 30, "registratienummer": 1.5 }));
+    let error = output(&service, "registratienummer_terug", json!({ "bsn": "1" })).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("expected string for input 'registratienummer' of wet_velden, got number"),
+        "{error}"
+    );
 }

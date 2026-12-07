@@ -103,21 +103,13 @@ Laws that need source data (BRP, Belastingdienst, and the like) provide it with 
 
 ```gherkin
     Given the following "personal_data" data with key "bsn":
-      | bsn         | geboortedatum | verblijfsadres |
-      | "999993653" | 2005-01-01    | Amsterdam      |
+      | bsn       | geboortedatum | verblijfsadres |
+      | 999993653 | 2005-01-01    | Amsterdam      |
 ```
 
-A value is typed by what it looks like: `42` is a number, `true` a boolean, `2005-01-01` a string that becomes a date in a field declared `date`. Digits in double quotes are text, in a table cell and in a step: `parameter "bsn" is "999993653"` passes the text and `parameter "inkomen" is 30000` the number. A table cell in double quotes is text whatever it holds. In a step, what has no bare form keeps its meaning inside the quotes: `"true"` is a boolean, `"null"` an absence and `"[]"` an empty list.
+A value is typed by what it looks like: `42` is a number, `true` a boolean, `2005-01-01` a string that becomes a date in a field declared `date`. The engine then holds the value against the type its field declares when it enters ([RFC-055](/rfcs/rfc-055)), and an integer that enters a field declared `string` becomes its text there. A BSN or a KvK number needs no quotes: `999993653` above reaches a `bsn` declared `string` as the text `"999993653"`. Digits behind a leading zero (`014`, an SBI code) stay text in the scenario itself, because as a number they would lose the zero. A table cell in double quotes is text whatever it holds.
 
-The engine holds a value against the type its field declares when it enters ([RFC-055](/rfcs/rfc-055)), so an identifier that consists of digits needs its quotes wherever the law declares it a `string`:
-
-```gherkin
-    Given the following "KVK" data with key "kvk_nummer":
-      | kvk_nummer | sbi_code |
-      | "85234567" | "56102"  |
-```
-
-Without the quotes the engine says which field refused the value: `Type mismatch: expected string for input 'sbi_code' of …, got number`.
+A decimal does not become text, and text does not become a number: a field declared `string` that receives `1.5`, or a field declared `number` that receives `dertig`, is refused with the field that refused it, as in `Type mismatch: expected number for input 'leeftijd' of …, got string`.
 
 See `corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/scenarios/eligibility.feature` for a complete, data-driven example.
 

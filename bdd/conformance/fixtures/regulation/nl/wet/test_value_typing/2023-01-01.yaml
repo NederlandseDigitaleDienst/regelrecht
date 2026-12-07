@@ -13,75 +13,54 @@ articles:
   - number: '1'
     url: https://example.com/test_value_typing/1
     text: >-
-      De waarde is een getal indien zij gelijk is aan 42, en tekst indien zij
-      gelijk is aan "42". De waarde is een code indien zij gelijk is aan "014",
-      en het getal veertien indien zij gelijk is aan 14.
+      Het getal is 42 of 14. De tekst is "42", "14" of de code "014".
     machine_readable:
       execution:
+        # Het getal is als getal gedeclareerd en de tekst als tekst. Een
+        # getal-parameter verraadt welk type de stap aanlevert, omdat de engine
+        # er tekst weigert; een tekst-parameter laat zien wat de engine van een
+        # geheel getal maakt dat er binnenkomt (RFC-055).
         parameters:
-          - name: waarde
+          - name: getal
+            type: number
+          - name: tekst
             type: string
-            required: true
         output:
-          - name: waarde_is_getal
+          - name: getal_is_42
             type: boolean
-          - name: waarde_is_tekst
+          - name: getal_is_14
             type: boolean
-          - name: waarde_is_code
+          - name: tekst_is_42
             type: boolean
-          - name: waarde_is_veertien
+          - name: tekst_is_14
+            type: boolean
+          - name: tekst_is_code
             type: boolean
         actions:
-          # EQUALS is structureel: Int(42) en String("42") zijn niet gelijk.
-          # Daarmee verraadt de uitkomst welk type de stap heeft opgeleverd.
-          # De parameter is als tekst gedeclareerd, maar juist welk type de
-          # stap aanlevert staat hier ter discussie; de typecontrole (RFC-037,
-          # T3) zou een vergelijking van een tekst met het getal 42 terecht
-          # afkeuren. De vergelijking gaat daarom over lijsten van één element:
-          # die vergelijkt EQUALS element voor element, met dezelfde uitkomst.
-          - output: waarde_is_getal
+          - output: getal_is_42
             value:
               operation: EQUALS
-              subject:
-                operation: LIST
-                items:
-                  - $waarde
-              value:
-                operation: LIST
-                items:
-                  - 42
-          - output: waarde_is_tekst
+              subject: $getal
+              value: 42
+          - output: getal_is_14
             value:
               operation: EQUALS
-              subject:
-                operation: LIST
-                items:
-                  - $waarde
-              value:
-                operation: LIST
-                items:
-                  - '42'
+              subject: $getal
+              value: 14
+          - output: tekst_is_42
+            value:
+              operation: EQUALS
+              subject: $tekst
+              value: '42'
+          - output: tekst_is_14
+            value:
+              operation: EQUALS
+              subject: $tekst
+              value: '14'
           # Een code met een voorloopnul: als getal gelezen zou 014 het getal
           # 14 zijn en de nul kwijt zijn.
-          - output: waarde_is_code
+          - output: tekst_is_code
             value:
               operation: EQUALS
-              subject:
-                operation: LIST
-                items:
-                  - $waarde
-              value:
-                operation: LIST
-                items:
-                  - '014'
-          - output: waarde_is_veertien
-            value:
-              operation: EQUALS
-              subject:
-                operation: LIST
-                items:
-                  - $waarde
-              value:
-                operation: LIST
-                items:
-                  - 14
+              subject: $tekst
+              value: '014'
