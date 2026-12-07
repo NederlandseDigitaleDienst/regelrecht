@@ -1597,7 +1597,7 @@ pub struct HookDeclaration {
 }
 
 /// An order an article gives when it fires as a hook (schema v0.8.26,
-/// RFC-059): something that must now be done, such as asking another body
+/// RFC-060): something that must now be done, such as asking another body
 /// for advice or sending a card to the printer. The article records nothing
 /// itself. Whoever carries the order out, a person or a system the cell
 /// configures, records `fact` once it succeeded, referring to the record the
@@ -1948,7 +1948,7 @@ pub struct MachineReadable {
     #[serde(default)]
     pub hooks: Option<Vec<HookDeclaration>>,
     /// What this article, firing as a hook, orders to be done (schema
-    /// v0.8.26, RFC-059): per order the fact that follows once it is carried
+    /// v0.8.26, RFC-060): per order the fact that follows once it is carried
     /// out, and the output that says whether it stands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orders: Option<Vec<OrderDeclaration>>,
@@ -2317,7 +2317,7 @@ impl Article {
     }
 
     /// The orders this article gives when it fires as a hook (schema
-    /// v0.8.26, RFC-059); empty when it gives none.
+    /// v0.8.26, RFC-060); empty when it gives none.
     pub fn get_orders(&self) -> &[OrderDeclaration] {
         self.machine_readable
             .as_ref()

@@ -24,7 +24,7 @@
 //!   beleid_kaarten_fictief#7#kaart_besteld_bij_drukker: system
 //! ```
 //!
-//! Who carries out an order a hook gives (`orders`, RFC-059) is the cell's
+//! Who carries out an order a hook gives (`orders`, RFC-060) is the cell's
 //! to say, not the law's: per fact that closes an order, `executors` names
 //! a system the cell couples (`system`) or a person (`person`). A fact it
 //! does not name is carried out by a person ([`crate::orders`]).
@@ -76,7 +76,7 @@ pub struct Identity {
     pub answers: BTreeMap<String, String>,
     pub reductions: BTreeSet<String>,
     /// Per fact that closes an order (`<regulation>#<article>#<fact>`), who
-    /// carries the order out (RFC-059).
+    /// carries the order out (RFC-060).
     pub executors: BTreeMap<String, Executor>,
 }
 

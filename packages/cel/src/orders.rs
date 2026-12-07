@@ -1,5 +1,5 @@
 //! Orders: what an article that fires as a hook says must now be done
-//! (`orders`, schema v0.8.26, RFC-059), and who carries it out.
+//! (`orders`, schema v0.8.26, RFC-060), and who carries it out.
 //!
 //! An article on an application or a decision may say that something must
 //! happen because of it: ask another body for advice, send a card to the
@@ -118,7 +118,7 @@ struct Fired<'g> {
 
 impl Cell {
     /// The orders that stand for a record of this cell and that no fact
-    /// closes yet, in the order of the records (RFC-059). For each
+    /// closes yet, in the order of the records (RFC-060). For each
     /// application and decision in the chronicle, every hook that fired on
     /// it and gives orders is executed again as the record ran it (for an
     /// application [`Cell::submission_outputs`], asking the cells of

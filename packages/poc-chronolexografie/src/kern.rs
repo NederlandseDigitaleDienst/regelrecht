@@ -2716,7 +2716,7 @@ pub fn indienen(
 }
 
 /// The cell `cel` carries out every open order it gives to a system
-/// (`orders`, `executors`, RFC-059), through a simulated system that lets
+/// (`orders`, `executors`, RFC-060), through a simulated system that lets
 /// each succeed at once: the poc has no real coupling. What each order's
 /// fact sends another cell arrives there ([`afleveren`]). An order for a
 /// person stays open until that person records its fact.

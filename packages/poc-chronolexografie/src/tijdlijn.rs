@@ -31,7 +31,7 @@ use serde_json::Value;
 /// it received from another cell, what it refers to, what it was taken
 /// after, what `onder` hangs it under, and for an executogram the text
 /// values of its fields. The receipt of a fact that answers a record of its
-/// own cell (RFC-059) prefers that record to the fact it received.
+/// own cell (RFC-060) prefers that record to the fact it received.
 /// Which of them name a record, the caller checks.
 fn links<'a>(gram: &'a Gram, onder: &'a BTreeMap<String, String>) -> impl Iterator<Item = &'a str> {
     let answers = gram

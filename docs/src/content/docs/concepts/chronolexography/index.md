@@ -36,7 +36,7 @@ The law names a role, not an organization ([Competent Authority](/concepts/compe
 
 `answers` is the cell's catalogue. It lists the answers the cell gives, and for each one the reduction of its own that computes it. The catalogue holds no logic. When the catalogue names a reduction that the cell does not keep, the cell refuses to open.
 
-`executors` says who carries out an order that a hook gives ([RFC-059](/rfcs/rfc-059)), per fact that closes it: `system` for a coupling the cell holds, `person` for someone who records the fact by hand. A fact it does not name is for a person. `Cell::open_orders` derives the open orders from the chronicle, `Cell::carry_out` records the fact of one, and `Cell::run_system_orders` asks a coupling to carry out every system order and records the fact of each that succeeded. `Simulated` is a coupling that lets every order succeed; the PoC uses it.
+`executors` says who carries out an order that a hook gives ([RFC-060](/rfcs/rfc-060)), per fact that closes it: `system` for a coupling the cell holds, `person` for someone who records the fact by hand. A fact it does not name is for a person. `Cell::open_orders` derives the open orders from the chronicle, `Cell::carry_out` records the fact of one, and `Cell::run_system_orders` asks a coupling to carry out every system order and records the fact of each that succeeded. `Simulated` is a coupling that lets every order succeed; the PoC uses it.
 
 ## What a chronicle holds
 
@@ -269,7 +269,7 @@ Each actor keeps its own chronicle. The law sends documents from one actor to an
 - `Cell::afschrift` makes a copy of one of the cell's own decisions. The copy holds the chronolexogram, the decision value from a replay in that cell, and `about`: what the submission behind the decision had received. When a field of type `decision` holds an id, the copy holds the value of that decision instead, nested in the same way. Only the cell that took the decision makes a copy of it.
 - `record_submission` with `Reference::Received(&copy)` records a submission against a decision of another cell. The chronolexogram then holds `received: {from, id}` instead of `refers_to`. Its field of type `decision` holds the decision value itself, because this cell cannot replay the other cell's decision.
 - `Cell::record_receipt` records that the cell received a copy. It does so as an executogram of the fact that the law requires for it. The receipt refers to the cell's own decision that the copy is about.
-- `Cell::receive_fact` records that the cell received a fact another cell recorded, where the article of the fact requires a receipt of this cell ([RFC-059](/rfcs/rfc-059)). The receipt holds `received: {from, id, fact}`. When the fact refers to that cell's receipt of a record of this cell, such as an advice that answers a request, this receipt refers to that record.
+- `Cell::receive_fact` records that the cell received a fact another cell recorded, where the article of the fact requires a receipt of this cell ([RFC-060](/rfcs/rfc-060)). The receipt holds `received: {from, id, fact}`. When the fact refers to that cell's receipt of a record of this cell, such as an advice that answers a request, this receipt refers to that record.
 - `Cell::decide_after` decides on a submission again. It needs a later chronolexogram, such as a receipt, that refers to the last decision on that submission. The new decision holds that chronolexogram as `after`. This rule names no article. Whether the earlier decision still counts is up to whoever reads the chronicle.
 
 The cell refuses these:

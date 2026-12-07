@@ -228,7 +228,7 @@ pub fn derive(
     }
     // Nor is a date its stage requires: the cell fills it with the day it
     // records the application, so a hook gets the day of the record it
-    // fires on by declaring a parameter of that name (RFC-059).
+    // fires on by declaring a parameter of that name (RFC-060).
     if let Some(stage) = &shape.stage {
         let dated = stage_dates(service, law_id, article, stage, day)?;
         shape.fields.retain(|f| !dated.contains(&f.name));

@@ -59,7 +59,7 @@ A hook can also apply to an application instead of a decision: `applies_to.submi
 
 ## Orders: what must be done next
 
-An article that fires as a hook can say that something must now happen because of the record it fires on: ask another body for advice, order a card from the printer. It does so with `orders` (schema v0.8.26, [RFC-059](/rfcs/rfc-059)). Each order names a fact of the article's own `requires` and the boolean output that says whether the order stands.
+An article that fires as a hook can say that something must now happen because of the record it fires on: ask another body for advice, order a card from the printer. It does so with `orders` (schema v0.8.26, [RFC-060](/rfcs/rfc-060)). Each order names a fact of the article's own `requires` and the boolean output that says whether the order stands.
 
 ```yaml
 machine_readable:

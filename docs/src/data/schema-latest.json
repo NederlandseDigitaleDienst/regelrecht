@@ -3354,7 +3354,7 @@
         "orders": {
           "type": "array",
           "minItems": 1,
-          "description": "Since v0.8.26 (RFC-059): what this article, firing as a hook, orders to be done. Each entry names a fact of this article's `requires` that follows once the order is carried out, and the boolean output that says whether the order stands. The article records nothing itself: whoever carries the order out, a person or a system the cell configures, records the fact, referring to the record the hook fired on. An order is open while no instance of its fact refers to that record. Requires `hooks`.",
+          "description": "Since v0.8.26 (RFC-060): what this article, firing as a hook, orders to be done. Each entry names a fact of this article's `requires` that follows once the order is carried out, and the boolean output that says whether the order stands. The article records nothing itself: whoever carries the order out, a person or a system the cell configures, records the fact, referring to the record the hook fired on. An order is open while no instance of its fact refers to that record. Requires `hooks`.",
           "items": {
             "type": "object",
             "additionalProperties": false,

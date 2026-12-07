@@ -1,5 +1,5 @@
 //! An article that fires as a hook gives an order (`orders`, schema v0.8.26,
-//! RFC-059): it says that something must now be done and names the fact that
+//! RFC-060): it says that something must now be done and names the fact that
 //! follows once it is. The cell derives the open orders from its chronicle;
 //! whoever carries one out records the fact, referring to the record the
 //! hook fired on. A fact another cell must receive reaches it as a receipt

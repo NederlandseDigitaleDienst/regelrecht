@@ -51,7 +51,7 @@ pub struct Cell {
     /// The `$id`s of the reductions the cell keeps (`reductions`).
     reductions: BTreeSet<String>,
     /// Per fact that closes an order, who carries it out (`cel.yaml`,
-    /// `executors`, RFC-059).
+    /// `executors`, RFC-060).
     executors: BTreeMap<String, Executor>,
     chronicle: Chronicle,
 }
@@ -223,7 +223,7 @@ impl Cell {
             // The receipt of a copy refers to a chronolexogram before it that
             // is no executogram. Whether that is a decision needs the law,
             // which `Cell::record_receipt` has and opening does not. The
-            // receipt of a fact (RFC-059) may refer to an executogram: the
+            // receipt of a fact (RFC-060) may refer to an executogram: the
             // record of this cell the fact answers, such as the request an
             // advice answers.
             if let (Some(received), Some(on)) = (gram.received.as_ref(), gram.refers_to.as_deref())
@@ -273,7 +273,7 @@ impl Cell {
     }
 
     /// Who carries out the order that `fact` (`<regulation>#<article>#<fact>`)
-    /// closes (`cel.yaml`, `executors`, RFC-059): a person where the cell
+    /// closes (`cel.yaml`, `executors`, RFC-060): a person where the cell
     /// names no one.
     pub fn executor(&self, fact: &str) -> Executor {
         self.executors.get(fact).copied().unwrap_or_default()
@@ -969,7 +969,7 @@ impl Cell {
     }
 
     /// Record that this cell received `gram`, a fact another cell recorded,
-    /// on `on` (RFC-059): the receipt that the article of the fact requires
+    /// on `on` (RFC-060): the receipt that the article of the fact requires
     /// of this cell ([`shape::receipt_of`]), with the same values. The
     /// receipt holds what it received (`received`, with the fact), so the
     /// two records stay linked. Where `gram` refers to a receipt in
@@ -2382,7 +2382,7 @@ fn refuse_decision_recorded_in_turn(
 
 /// The decisions taken on the submission `id` in `grams`, in their order:
 /// those that refer to it. An executogram that refers to it, such as the
-/// fact that closes an order a hook on the submission gave (RFC-059), is no
+/// fact that closes an order a hook on the submission gave (RFC-060), is no
 /// decision on it.
 fn decisions_on<'g>(grams: &'g [Gram], id: &str) -> Vec<&'g Gram> {
     grams
@@ -2979,7 +2979,7 @@ fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
     // The receipt of a copy refers to the decision of the cell it concerns
     // and holds what it received (RFC-053). The receipt of a fact of another
     // cell holds what it received too, and refers to a record of this cell
-    // only where the fact answers one (RFC-059). Since schema v0.8.15 a fact with
+    // only where the fact answers one (RFC-060). Since schema v0.8.15 a fact with
     // effects may refer to the record they revoke; that it has effects needs
     // the law, which `Cell::record_executogram_referring` has and opening
     // does not, so opening checks only that the record is earlier.

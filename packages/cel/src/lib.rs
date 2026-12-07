@@ -27,7 +27,7 @@
 //! does this.
 //!
 //! An article that fires as a hook on an application or a decision may give
-//! an order (`orders`, RFC-059): the fact that follows once something is
+//! an order (`orders`, RFC-060): the fact that follows once something is
 //! done. The cell derives the open orders from its chronicle and records the
 //! fact once a person or a coupled system carried the order out
 //! ([`orders`]).

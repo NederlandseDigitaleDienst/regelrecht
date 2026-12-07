@@ -190,7 +190,7 @@ pub(crate) fn reject_basis_before_its_version(law: &ArticleBasedLaw) -> Result<(
     Ok(())
 }
 
-/// Refuse an order (`orders`, schema v0.8.26, RFC-059) the article cannot
+/// Refuse an order (`orders`, schema v0.8.26, RFC-060) the article cannot
 /// give: one in a document on v0.8.25 or earlier, one on an article that
 /// fires as no hook, one whose fact the article does not require, and one
 /// whose `when` names no boolean output of the article. Two orders of one
