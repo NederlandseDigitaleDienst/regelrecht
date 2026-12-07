@@ -84,6 +84,10 @@ pub struct TrajectRun {
     /// to whoever requested the run, and the task list shows a member only
     /// their own, so this is what the viewer can actually pick up.
     pub tasks_open_mine: i64,
+    /// When a member asked to stop the run. Set on a processing run that is
+    /// still winding down ("Wordt gestopt") and kept on the cancelled run
+    /// after.
+    pub cancel_requested_at: Option<DateTime<Utc>>,
 }
 
 /// The id part of a traject's refs: the first eight hex characters of its id.
@@ -139,7 +143,8 @@ pub async fn list_traject_runs(
                 COALESCE(t.approved, 0) AS tasks_approved, \
                 COALESCE(t.rejected, 0) AS tasks_rejected, \
                 COALESCE(t.dismissed, 0) AS tasks_dismissed, \
-                COALESCE(t.open_mine, 0) AS tasks_open_mine \
+                COALESCE(t.open_mine, 0) AS tasks_open_mine, \
+                j.cancel_requested_at \
          FROM jobs j \
          LEFT JOIN accounts a ON a.id::text = j.payload->>'requested_by' \
          LEFT JOIN LATERAL ( \
@@ -167,6 +172,135 @@ pub async fn list_traject_runs(
     .fetch_all(pool)
     .await?;
     Ok(runs)
+}
+
+/// What a request to stop a run did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StopOutcome {
+    /// The run had not started: it is cancelled now, and its input is gone.
+    Cancelled,
+    /// The run is processing: the request is recorded, and the worker ends
+    /// it at its next heartbeat (see [`crate::job_queue::HEARTBEAT_INTERVAL`]).
+    Stopping,
+    /// Nothing to stop: the run already ended, or it is not a run of this
+    /// traject that a member can stop.
+    Done,
+}
+
+/// Which runs a stop request may reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StopScope {
+    /// Every kind a member can stop: an enrichment delivered as review tasks,
+    /// and a document conversion.
+    Any,
+    /// Document conversions only, for the older conversion route, which
+    /// stays at the reader tier.
+    Conversions,
+}
+
+impl StopScope {
+    fn job_type(self) -> Option<JobType> {
+        match self {
+            StopScope::Any => None,
+            StopScope::Conversions => Some(JobType::DocumentConvert),
+        }
+    }
+}
+
+/// Stop the run `job_id` of the traject `traject_id`, on behalf of a member
+/// (the caller checks membership and the role it requires).
+///
+/// Two kinds of run can be stopped: an enrichment delivered as review tasks,
+/// and a document conversion. The corpus-wide runs, the law conversions and
+/// the traject harvests have a life cycle of their own; `scope` narrows the
+/// kinds further. A pending run becomes
+/// [`JobStatus::Cancelled`] at once and its input goes (the input blobs of an
+/// enrichment, the upload of a conversion); a processing one gets
+/// `cancel_requested_at`, which the worker's heartbeat reads.
+///
+/// One UPDATE decides, so the row is judged as it is when the statement holds
+/// its lock. A worker claiming the run at that moment either claimed it first
+/// (this records a stop) or finds it cancelled. A worker delivering the result
+/// at that moment holds the row lock from
+/// [`crate::job_queue::stop_requested_for_update`] until it commits; this
+/// then finds the run done and stops nothing.
+///
+/// Idempotent: a second request for a run that is winding down is
+/// `Stopping` again, and one for a run that ended is `Done`.
+///
+/// # Errors
+///
+/// Returns an error when a query fails; nothing changed then.
+pub async fn stop_traject_run(
+    pool: &PgPool,
+    traject_id: Uuid,
+    job_id: Uuid,
+    scope: StopScope,
+) -> Result<StopOutcome> {
+    let mut tx = pool.begin().await?;
+    // The traject match is the one idx_jobs_traject_key indexes (see
+    // list_traject_runs), narrowed by the full traject id in the payload: two
+    // trajects can share the eight hex characters of the ref.
+    let stopped: Option<(JobStatus, JobType, Option<String>)> = sqlx::query_as(
+        "UPDATE jobs \
+         SET status = CASE WHEN status = 'pending' THEN 'cancelled'::job_status ELSE status END, \
+             completed_at = CASE WHEN status = 'pending' THEN now() ELSE completed_at END, \
+             scheduled_at = CASE WHEN status = 'pending' THEN NULL ELSE scheduled_at END, \
+             cancel_requested_at = COALESCE(cancel_requested_at, now()) \
+         WHERE id = $1 \
+           AND status IN ('pending', 'processing') \
+           AND traject_ref IS NOT NULL \
+           AND right(traject_ref, 9) = '-' || $2 \
+           AND payload->>'traject_id' = $3 \
+           AND ((job_type = 'enrich' AND payload->>'deliver' = 'task') \
+                OR job_type = 'document_convert') \
+           AND ($4::job_type IS NULL OR job_type = $4) \
+         RETURNING status, job_type, payload->>'upload_id'",
+    )
+    .bind(job_id)
+    .bind(traject_key(traject_id))
+    .bind(traject_id.to_string())
+    .bind(scope.job_type())
+    .fetch_optional(&mut *tx)
+    .await?;
+    // The UPDATE leaves a matched row either cancelled or processing.
+    let outcome = match stopped {
+        Some((JobStatus::Cancelled, job_type, upload_id)) => {
+            drop_unstarted_input(&mut tx, job_id, job_type, upload_id.as_deref()).await?;
+            StopOutcome::Cancelled
+        }
+        Some((JobStatus::Processing, _, _)) => StopOutcome::Stopping,
+        Some((JobStatus::Pending | JobStatus::Completed | JobStatus::Failed, _, _)) | None => {
+            StopOutcome::Done
+        }
+    };
+    tx.commit().await?;
+    if outcome != StopOutcome::Done {
+        tracing::info!(job_id = %job_id, outcome = ?outcome, "stop requested for traject run");
+    }
+    Ok(outcome)
+}
+
+/// The input of a run that was cancelled before it started: nothing will read
+/// it again.
+async fn drop_unstarted_input(
+    tx: &mut sqlx::PgConnection,
+    job_id: Uuid,
+    job_type: JobType,
+    upload_id: Option<&str>,
+) -> Result<()> {
+    crate::tasks::delete_blobs_for_job(&mut *tx, job_id).await?;
+    let upload = upload_id.and_then(|id| Uuid::parse_str(id).ok());
+    if job_type == JobType::DocumentConvert
+        && let Some(upload) = upload
+    {
+        sqlx::query("DELETE FROM document_uploads WHERE id = $1")
+            .bind(upload)
+            .execute(&mut *tx)
+            .await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

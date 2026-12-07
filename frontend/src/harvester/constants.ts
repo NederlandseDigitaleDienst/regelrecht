@@ -58,7 +58,7 @@ export const LAW_STATUSES = [
 /** The `law_status` enum (`LawStatusValue` in packages/pipeline/src/models.rs). */
 export type LawStatus = (typeof LAW_STATUSES)[number];
 
-export const JOB_STATUSES = ['pending', 'processing', 'completed', 'failed'] as const;
+export const JOB_STATUSES = ['pending', 'processing', 'completed', 'failed', 'cancelled'] as const;
 
 /** The `job_status` enum (`JobStatus` in packages/pipeline/src/models.rs). */
 export type JobStatus = (typeof JOB_STATUSES)[number];
@@ -348,6 +348,8 @@ export const STATUS_BADGE_MAP: Record<string, StatusBadgeColor> = {
   harvesting: 'accent',
   enriching: 'accent',
   pending: 'neutral',
+  // Stopped by a member of the job's traject: terminal, not a failure.
+  cancelled: 'neutral',
   unknown: 'neutral',
   queued: 'neutral',
   // No consolidated text to harvest - informational, terminal, not a failure.

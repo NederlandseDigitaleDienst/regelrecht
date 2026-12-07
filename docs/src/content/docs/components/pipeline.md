@@ -87,6 +87,8 @@ stateDiagram-v2
     Processing --> Failed: fail_job (max attempts reached)
     Processing --> Pending: reap_orphaned_jobs (heartbeat stale)
     Processing --> Failed: reap_orphaned_jobs (no retries)
+    Pending --> Cancelled: stop requested
+    Processing --> Cancelled: stop seen at a heartbeat
 ```
 
 Workers claim jobs atomically using PostgreSQL's `FOR UPDATE SKIP LOCKED`, so multiple workers can safely process jobs concurrently without blocking each other.
@@ -112,6 +114,44 @@ the orphan timeout also costs the jobs in flight, because no heartbeat lands
 while the database is down. Before the heartbeat, the
 reaper measured from `started_at`, so a run still working past the orphan
 timeout was put back to `Pending` and its result refused when it finished.
+
+### Stopping a job
+
+A member of a traject can stop two kinds of run in it: an enrichment delivered
+as review tasks, and a document conversion. Both routes in the editor API
+(`DELETE /api/trajects/{ref}/runs/{job_id}`, and the older
+`DELETE .../corpus/documents/jobs/{job_id}` for conversions) call
+`traject_runs::stop_traject_run`. The corpus-wide runs, law conversions and
+traject harvests cannot be stopped this way.
+
+A pending job becomes `Cancelled` at once, and its input goes: the input blobs
+of an enrichment, the upload of a conversion. A processing job gets
+`cancel_requested_at`. The worker's heartbeat reads that column on every beat
+and fires a token; the worker drops the run, which kills the agent's whole
+process group, and marks the job `Cancelled`. The worker therefore stops within
+one heartbeat interval, 30 seconds, plus the time it takes to kill the agent.
+The heartbeat keeps beating while the worker winds down, so the reaper leaves
+the job alone.
+
+A stopped job delivers nothing: no result blobs, no review tasks, no proposals
+kept for a later run, and no continuation job. It gets no failure task either,
+since nothing failed, and no retry. A job that fails or is reaped after a stop
+was requested also ends as `Cancelled` (`fail_job`, `fail_job_terminal` and
+`reap_orphaned_jobs` read the column), and the reaper's aftercare drops its
+blobs without creating a task.
+
+A stop can arrive while the worker delivers the result. The delivering
+transaction locks the job's row first (`stop_requested_for_update`) and checks
+for a stop under that lock, and the stop is one `UPDATE` that only touches a
+`Pending` or `Processing` row. Whichever takes the lock first decides: a stop
+that came first discards the result and cancels the job; a stop that waited
+finds the job `Completed` and changes nothing. A job never ends both completed
+and stopped. A run that finished just before the stop may already have queued
+its continuation job; that is a new run, and is stopped on its own.
+
+`Cancelled` is a terminal status. It does not count as active, so it blocks
+neither a new request for the same law (`idx_unique_active_enrich_job`,
+`traject_enrich_active`) nor the target name of a new upload.
 
 ## Law Status Tracking
 
