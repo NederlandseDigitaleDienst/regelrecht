@@ -43,7 +43,8 @@ fn last_day_of_grant(policy: &str) -> Option<Value> {
 /// warning says so. With article '1' the grant gets the policy rule's ten.
 #[test]
 fn a_filling_for_a_host_that_does_not_exist_never_applies() {
-    let date = |d: &str| Some(Value::String(d.to_string()));
+    // The last day is computed by a date operation, so it is a date value.
+    let date = |d: &str| Some(Value::Date(d.parse().expect("a date")));
     assert_eq!(last_day_of_grant(POLICY), date("2026-03-02"));
     let fixed = POLICY.replace("article: '11'", "article: '1'");
     assert_eq!(last_day_of_grant(&fixed), date("2026-03-16"));
