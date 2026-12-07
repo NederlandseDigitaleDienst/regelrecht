@@ -2756,6 +2756,26 @@ mod tests {
         }
 
         #[test]
+        fn test_an_ordering_of_two_texts_with_one_day_reads_both_as_dates() {
+            // Once one of two texts is a day, the other is held to being one
+            // too, whichever side it is on: it is reported as no day that
+            // exists, not as an ordering of strings (RFC-055).
+            let resolver = TestResolver::new();
+            for (subject, value) in [("2025-03-01", "2025-02-30"), ("2025-02-30", "2025-03-01")] {
+                let op = ActionOperation::GreaterThan {
+                    subject: lit(subject),
+                    value: lit(value),
+                };
+                let err = execute_operation(&op, &resolver, 0).unwrap_err();
+                assert!(
+                    matches!(&err, EngineError::InvalidDate(message)
+                        if message.contains("'2025-02-30'")),
+                    "{subject} > {value}: {err}"
+                );
+            }
+        }
+
+        #[test]
         fn test_greater_than() {
             let resolver = TestResolver::new();
             let op = ActionOperation::GreaterThan {
