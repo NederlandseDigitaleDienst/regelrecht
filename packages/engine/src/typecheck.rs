@@ -220,8 +220,8 @@ impl Ty {
 
     /// Whether two known types may meet in a comparison or an assignment:
     /// `number` and `amount` are both numbers, a `date` arrives as an ISO
-    /// string from data and from `$referencedate.iso`, and a `decision` is an
-    /// object at run time.
+    /// string from data and still meets the same day as text, and a
+    /// `decision` is an object at run time.
     fn compatible(self, other: Ty) -> bool {
         self == other
             || (self.is_numeric() && other.is_numeric())

@@ -5662,6 +5662,22 @@ body:
         }
 
         #[test]
+        fn a_date_before_the_year_1_is_no_date() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::DateAdd {
+                date: lit(day("0001-01-01")),
+                years: None,
+                months: None,
+                weeks: None,
+                days: Some(lit(-1i64)),
+            };
+            assert!(matches!(
+                execute_operation(&op, &resolver, 0),
+                Err(EngineError::InvalidOperation(_))
+            ));
+        }
+
+        #[test]
         fn date_builds_no_day_in_the_year_0_or_10000() {
             let resolver = TestResolver::new();
             for year in [0i64, 10000] {
