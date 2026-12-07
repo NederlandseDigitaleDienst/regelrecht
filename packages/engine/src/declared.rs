@@ -19,7 +19,8 @@ use crate::types::{ParameterType, Value};
 
 /// A value where it enters a field of the rulework `law_id`, held against the
 /// type the field declares: what the value shows has to be that type. `role`
-/// says what the field is (`parameter`, `input`), for the error.
+/// says what the field is (`parameter`, `input`, `finding for open term`),
+/// for the error.
 ///
 /// A value without a kind (`null`, unknown, untranslatable) passes; whether
 /// an absence is allowed is the nullability check's business (RFC-036). A

@@ -953,14 +953,18 @@ impl LawExecutionService {
         })?;
         // A key of another type than the parameter declares would match no
         // record and give the initial state without a word.
+        // An absent or unknown key is no key of any type either.
         let key = match key_type {
-            Some(declared) => {
-                &crate::declared::admitted(*declared, key.clone()).ok_or_else(|| {
-                    EngineError::InvalidOperation(format!(
-                        "'{key_parameter}' is passed as {key:?}, which is no {declared:?}"
-                    ))
-                })?
-            }
+            Some(declared) => &(if key.is_null() || lacks_a_kind(key) {
+                None
+            } else {
+                crate::declared::admitted(*declared, key.clone())
+            })
+            .ok_or_else(|| {
+                EngineError::InvalidOperation(format!(
+                    "'{key_parameter}' is passed as {key:?}, which is no {declared:?}"
+                ))
+            })?,
             None => key,
         };
         self.gather(records, true, |record| {
@@ -3285,6 +3289,49 @@ articles:
             )
             .unwrap();
         assert_eq!(records_in(&outcome), ["a"]);
+    }
+
+    #[test]
+    fn an_absent_or_unknown_key_is_refused_and_not_read_as_nobody() {
+        // A key that may be left out, passed as null or unknown, would match
+        // no record and give the initial state as a definite answer.
+        let service = {
+            let mut service = service();
+            service
+                .load_law(
+                    &REDUCTION
+                        .replace("$id: reductie", "$id: reductie_per_wie")
+                        .replace(
+                            "      projection:\n        state:",
+                            "      projection:\n        key: wie\n        state:",
+                        )
+                        .replace(
+                            "      execution:\n        output: [{name: heeft_kaart",
+                            "      execution:\n        parameters: [{name: wie, type: string, nullable: true}]\n        output: [{name: heeft_kaart",
+                        ),
+                )
+                .unwrap();
+            service
+        };
+        for key in [
+            Value::Null,
+            Value::unknown("wet", "wie", crate::types::MissingKind::NoData),
+        ] {
+            let err = service
+                .evaluate_projection(
+                    "reductie_per_wie",
+                    &["heeft_kaart"],
+                    &[of(grant("a"), "x")],
+                    BTreeMap::from([("wie".to_string(), key.clone())]),
+                    "2025-03-01",
+                    false,
+                )
+                .expect_err("no key");
+            assert!(
+                err.to_string().contains("which is no String"),
+                "{key:?}: {err}"
+            );
+        }
     }
 
     #[test]

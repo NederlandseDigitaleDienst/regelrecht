@@ -1725,7 +1725,7 @@ fn decision_parts(
 /// A finding `value` on the open term `term` of `article` of `law_id`, held
 /// against the term's type as a caller's parameter is (RFC-045 §5, RFC-055):
 /// it comes back converted ([`admit`]). `null` fits only a term that is not
-/// required.
+/// required, and an unknown or untranslatable value fits none.
 ///
 /// # Errors
 ///
@@ -1751,11 +1751,22 @@ fn check_finding(
         ),
         actual: value.to_string(),
     };
-    if value.is_null() && term.required {
+    // A finding is what the authority judged, so it is never unknown or
+    // untranslatable; an absence only for a term that is not required.
+    let lacks_a_kind = matches!(value, Value::Unknown(_) | Value::Untranslatable { .. });
+    if lacks_a_kind || (value.is_null() && term.required) {
         return Err(misfit());
     }
-    match admit(law_id, "finding", &term.id, term.term_type, value.clone()) {
-        Err(EngineError::TypeMismatch { .. }) => Err(misfit()),
+    match admit(
+        law_id,
+        "finding for open term",
+        &term.id,
+        term.term_type,
+        value.clone(),
+    ) {
+        // A text that is no date misfits a date term as any other value does,
+        // so every refused finding names its article the same way.
+        Err(EngineError::TypeMismatch { .. } | EngineError::InvalidDate(_)) => Err(misfit()),
         other => other,
     }
 }
@@ -13376,7 +13387,8 @@ articles:
         ));
         assert!(matches!(
             finding("date", Value::String("2025-02-30".into())),
-            Err(EngineError::InvalidDate(_))
+            Err(EngineError::TypeMismatch { expected, .. })
+                if expected.contains("a date for the finding 'dag' on wet#1")
         ));
     }
 

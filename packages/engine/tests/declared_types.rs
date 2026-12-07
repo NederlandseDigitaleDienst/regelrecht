@@ -748,3 +748,40 @@ articles:
         Value::String("6201".to_string())
     );
 }
+
+#[test]
+fn a_date_the_law_computes_for_a_string_output_is_refused() {
+    // A date becomes its text only where it enters a `string` field
+    // (conversion 6), not where the law computes it.
+    let law = r#"
+$id: wet_berekend
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: De einddatum is een maand na de ingangsdatum.
+    machine_readable:
+      execution:
+        output:
+          - name: einddatum
+            type: string
+        actions:
+          - output: einddatum
+            value:
+              operation: DATE_ADD
+              date: '2025-01-31'
+              months: 1
+"#;
+    let mut service = LawExecutionService::new();
+    service.load_law(law).unwrap();
+    let error = service
+        .evaluate_law_output("wet_berekend", "einddatum", BTreeMap::new(), DATE)
+        .unwrap_err();
+    assert!(
+        matches!(&error, EngineError::TypeMismatch { expected, actual }
+            if expected.contains("string for output 'einddatum' of wet_berekend")
+                && actual == "date"),
+        "{error}"
+    );
+}

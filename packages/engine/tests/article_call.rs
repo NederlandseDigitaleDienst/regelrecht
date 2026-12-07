@@ -1903,7 +1903,15 @@ fn a_finding_fits_the_type_of_its_term() {
         ("number", true, json!(1.5), json!("1")),
         ("amount", true, json!(100), json!("100")),
         ("string", true, json!("x"), json!(1.5)),
+        ("date", true, json!("2025-01-01"), json!("1 januari 2025")),
         ("date", true, json!("2025-01-01"), json!(20250101)),
+        // A finding is what an authority judged, never an unknown fact.
+        (
+            "boolean",
+            false,
+            json!(true),
+            json!({"__unknown": true, "missing": [{"law": "wet_soort", "name": "x", "kind": "no_data"}]}),
+        ),
         ("array", true, json!([1]), json!({})),
         ("object", true, json!({}), json!([])),
         ("boolean", false, json!(null), json!(0)),
