@@ -168,6 +168,20 @@ fn a_value_of_another_type_is_refused_in_a_parameter() {
             "{parameters}: {error}"
         );
     }
+    // A date becomes its text only in a string field.
+    let mut parameters = params(json!({ "bsn": "1" }));
+    parameters.insert(
+        "namen".to_string(),
+        Value::Date("2025-03-01".parse().unwrap()),
+    );
+    let error = service
+        .evaluate_law_output("wet_velden", "leeftijd_terug", parameters, DATE)
+        .unwrap_err();
+    assert!(
+        matches!(&error, EngineError::TypeMismatch { expected: e, actual: a }
+            if e.contains("array for parameter 'namen'") && a == "date"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -275,6 +289,21 @@ fn the_reference_date_enters_a_date_parameter_as_its_day() {
         json!({ "bsn": "1", "dag": reference }),
     )
     .unwrap();
+    assert_eq!(dag, Value::Date("2025-06-01".parse().unwrap()));
+    // The reference date the engine builds holds its day as a date.
+    let mut parameters = params(json!({ "bsn": "1" }));
+    parameters.insert(
+        "dag".to_string(),
+        Value::from(json!({ "year": 2025, "month": 6, "day": 1 })),
+    );
+    if let Some(Value::Object(reference)) = parameters.get_mut("dag") {
+        reference.insert("iso".to_string(), Value::Date("2025-06-01".parse().unwrap()));
+    }
+    let dag = service
+        .evaluate_law_output("wet_velden", "dag_terug", parameters, DATE)
+        .unwrap()
+        .outputs["dag_terug"]
+        .clone();
     assert_eq!(dag, Value::Date("2025-06-01".parse().unwrap()));
     // A record without a day is no date.
     let error = output(
