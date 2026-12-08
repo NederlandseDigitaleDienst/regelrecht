@@ -76,6 +76,20 @@ machine_readable:
 
 The article records nothing. Whoever does the work, a person or a system the cell couples, records the fact once it has succeeded, referring to the record the hook fired on. Until then the cell shows the fact as pending. Because the fact names that record, it is recorded once per record. A pending fact lapses when that record is revoked, or when the record it refers to is revoked by another record. A fact without `when` is only declared and never pending. Who records which fact is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
 
+A fact whose declaration names another `competent_authority` is not this cell's work. It is pending at the cell of that authority, which finds it among its requests and records it in its own chronicle, holding the record it answers as `received`. The cell that holds the record waits for it and reads it there ([RFC-061](/rfcs/rfc-061)). Such a fact is often declared by another regulation, which says what it holds and who establishes it. The hook article then requires it by reference and says only when:
+
+```yaml
+requires:
+  - fact: 'regeling_onderzoek_fictief#3#onderzoek_verricht'
+    when: $onderzoek_vragen
+  - fact: kaart_uitgereikt
+    parameters: [aanvraag_datum]
+    when: $onderzoek_vragen
+    after: 'regeling_onderzoek_fictief#3#onderzoek_verricht'
+```
+
+`after` makes a fact wait for another fact of the same article, recorded for the same record (schema v0.8.27).
+
 A hook on an application can declare a parameter named after the date its procedure stage requires, such as `aanvraag_datum` under the Awb stage AANVRAAG. The cell fills it with the day it records the application. The applicant does not supply it.
 
 ## When two hooks give one output
