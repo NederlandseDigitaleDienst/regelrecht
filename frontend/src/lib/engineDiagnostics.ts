@@ -84,7 +84,8 @@ export function placeLabel(place: DiagnosticPlace | null): string | null {
 
 /**
  * What each rule of the type check is about, for an author (RFC-036 for the
- * N rules, RFC-037 for the T rules; the rules themselves are in
+ * N rules, RFC-037 for T4 and T5, RFC-055 for T6, which replaces RFC-037's T1
+ * to T3; the rules themselves are in
  * packages/engine/src/typecheck.rs). The engine's message says what exactly
  * is wrong; this says what kind of mistake it is.
  */
@@ -94,11 +95,9 @@ const RULE_TEXT: Record<string, string> = {
   N3: 'Een IF zonder default kan leeg uitkomen, en de uitkomst mag niet leeg zijn.',
   N4: 'Een waarde die leeg kan zijn, wordt gebruikt zonder eerst te toetsen of ze er is.',
   N5: 'Een waarde die leeg kan zijn, komt binnen op een plek die niet leeg mag zijn.',
-  T1: 'Een rekenkundige bewerking of vergelijking krijgt iets dat geen getal is.',
-  T2: 'Een logische bewerking of IF-voorwaarde krijgt iets dat geen ja/nee-waarde is.',
-  T3: 'Er worden waarden van verschillend type met elkaar vergeleken.',
   T4: 'De waarde heeft een ander type dan de uitkomst.',
   T5: 'De aanroep van een artikel past niet bij wat dat artikel oplevert.',
+  T6: 'Een bewerking krijgt een waarde van een type waarvoor ze niet gedefinieerd is.',
 };
 
 /** The kind of mistake, in Dutch; null for a problem the editor has no words for yet. */
