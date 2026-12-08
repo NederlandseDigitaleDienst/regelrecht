@@ -193,7 +193,12 @@ fn logged<T>(run: impl FnOnce() -> T) -> (T, String) {
         .with_writer(log.clone())
         .with_ansi(false)
         .finish();
-    let result = tracing::subscriber::with_default(subscriber, run);
+    let result = tracing::subscriber::with_default(subscriber, || {
+        // Another test thread may have reached the warning first, without a
+        // subscriber, and left its callsite cached as of no interest.
+        tracing::callsite::rebuild_interest_cache();
+        run()
+    });
     let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
     (result, text)
 }
@@ -632,6 +637,10 @@ articles:
 /// A hook on every decision that produces `value` under `output`, before
 /// or after the actions of its host (`pre_actions`, `post_actions`).
 fn fee_hook(hook_point: &str, output: &str, value: &str) -> String {
+    typed_fee_hook(hook_point, output, "number", value)
+}
+
+fn typed_fee_hook(hook_point: &str, output: &str, ty: &str, value: &str) -> String {
     format!(
         r#"
 $id: wet_tarief
@@ -650,7 +659,7 @@ articles:
       execution:
         output:
           - name: {output}
-            type: number
+            type: {ty}
         actions:
           - output: {output}
             value: {value}
@@ -693,4 +702,16 @@ fn what_a_pre_hook_gives_for_an_input_of_its_host_is_held_against_its_precision(
         "input 'grondslag' of wet_leges declares precision 0 and received 20.5",
         "41",
     );
+}
+
+#[test]
+fn a_hook_value_of_another_type_than_declared_passes_as_it_is() {
+    // Only the precision of a hook value is held; its type is not, and the
+    // value is not converted to the declared one.
+    for hook_point in ["post_actions", "pre_actions"] {
+        let hook = typed_fee_hook(hook_point, "leges", "string", "veertig");
+        let (result, log) = logged(|| fee_output(&hook, "leges"));
+        assert_eq!(result.unwrap(), Value::String("veertig".to_string()));
+        assert!(!log.contains("declares precision"), "{log}");
+    }
 }
