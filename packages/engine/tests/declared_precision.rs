@@ -1,17 +1,25 @@
 //! A number that crosses a field with a declared `precision` has no more
 //! decimals than that (RFC-055, "Precision"): a parameter and an input where
 //! they enter, and every output where it is computed, one only another action
-//! reads included. The engine refuses such a number and never rounds it; a
-//! rulework that rounds says so with `ROUND`, `CEIL` or `FLOOR`.
+//! reads included. The engine reports such a number and never rounds it; a
+//! rulework that rounds says so with `ROUND`, `CEIL` or `FLOOR`. While the
+//! rules of RFC-055 are reported (`typecheck::REPORTED`) the report is a
+//! warning in the log and the value goes on as it is; once they refuse, it
+//! is the error `PrecisionExceeded`. The tests hold for both.
 //!
 //! The laws here are toys, written for the engine.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeMap;
+use std::io;
+use std::sync::{Arc, Mutex};
 
+use regelrecht_engine::diagnostic::Severity;
+use regelrecht_engine::typecheck::REPORTED;
 use regelrecht_engine::{EngineError, LawExecutionService, Value};
 use serde_json::json;
+use tracing_subscriber::fmt::MakeWriter;
 
 const DATE: &str = "2025-06-01";
 
@@ -155,34 +163,99 @@ fn output(name: &str, parameters: serde_json::Value) -> Result<Value, EngineErro
         .map(|result| result.outputs[name].clone())
 }
 
-/// The error is a `PrecisionExceeded` whose message is `message`.
-fn assert_exceeded(error: &EngineError, message: &str) {
-    assert!(
-        matches!(error, EngineError::PrecisionExceeded { .. }),
-        "{error:?}"
-    );
-    assert_eq!(error.to_string(), message);
+/// What the engine logs, for a test to read.
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> MakeWriter<'a> for Log {
+    type Writer = Log;
+
+    fn make_writer(&'a self) -> Log {
+        self.clone()
+    }
+}
+
+/// What `run` gives, with what the engine logged while it ran.
+fn logged<T>(run: impl FnOnce() -> T) -> (T, String) {
+    let log = Log::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(log.clone())
+        .with_ansi(false)
+        .finish();
+    let result = tracing::subscriber::with_default(subscriber, run);
+    let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    (result, text)
+}
+
+/// `run` meets a number with more decimals than its field declares, and the
+/// engine reports it with `message`. While RFC-055's rules are reported the
+/// engine logs the message as a warning and computes on with the value as
+/// it is, which makes the result `unrounded`; once they refuse, the message
+/// is that of the `PrecisionExceeded` the run fails with.
+fn assert_exceeded(
+    run: impl FnOnce() -> Result<Value, EngineError>,
+    message: &str,
+    unrounded: &str,
+) {
+    let (result, log) = logged(run);
+    match result {
+        Ok(value) => {
+            assert_eq!(REPORTED, Severity::Warning, "let through: {value:?}");
+            assert!(log.contains("WARN"), "{log}");
+            assert!(log.contains(message), "{log}");
+            assert_eq!(written(&value), unrounded);
+        }
+        Err(error) => {
+            assert_eq!(REPORTED, Severity::Error, "refused: {error}");
+            assert!(
+                matches!(error, EngineError::PrecisionExceeded { .. }),
+                "{error:?}"
+            );
+            assert_eq!(error.to_string(), message);
+        }
+    }
+}
+
+/// `run` meets no number with more decimals than declared: the engine logs
+/// nothing about precision, and the result is `expected`.
+fn assert_kept(run: impl FnOnce() -> Result<Value, EngineError>, expected: &str) {
+    let (result, log) = logged(run);
+    assert_eq!(written(&result.unwrap()), expected);
+    assert!(!log.contains("declares precision"), "{log}");
 }
 
 #[test]
-fn a_parameter_with_more_decimals_than_declared_is_refused_where_it_enters() {
-    let error = output(
-        "vrij_deel",
-        json!({ "bsn": "1", "bedrag": 1000.5, "aandeel": 0.25 }),
-    )
-    .unwrap_err();
+fn a_parameter_with_more_decimals_than_declared_is_reported_where_it_enters() {
     assert_exceeded(
-        &error,
+        || {
+            output(
+                "vrij_deel",
+                json!({ "bsn": "1", "bedrag": 1000.5, "aandeel": 0.25 }),
+            )
+        },
         "parameter 'bedrag' of wet_toeslag declares precision 0 and received 1000.5",
+        "250.125",
     );
-    let error = output(
-        "vrij_deel",
-        json!({ "bsn": "1", "bedrag": 1000, "aandeel": 0.125 }),
-    )
-    .unwrap_err();
     assert_exceeded(
-        &error,
+        || {
+            output(
+                "vrij_deel",
+                json!({ "bsn": "1", "bedrag": 1000, "aandeel": 0.125 }),
+            )
+        },
         "parameter 'aandeel' of wet_toeslag declares precision 2 and received 0.125",
+        "125",
     );
 }
 
@@ -205,7 +278,7 @@ fn a_parameter_with_no_more_decimals_than_declared_enters_as_it_is() {
 }
 
 #[test]
-fn an_input_with_more_decimals_than_declared_is_refused_when_it_is_read() {
+fn an_input_with_more_decimals_than_declared_is_reported_when_it_is_read() {
     let evaluate = |korting: serde_json::Value, name: &str| {
         service(&korting)
             .evaluate_law_output(
@@ -217,10 +290,10 @@ fn an_input_with_more_decimals_than_declared_is_refused_when_it_is_read() {
             .map(|result| result.outputs[name].clone())
     };
     assert_eq!(written(&evaluate(json!(100), "na_korting").unwrap()), "900");
-    let error = evaluate(json!(99.5), "na_korting").unwrap_err();
     assert_exceeded(
-        &error,
+        || evaluate(json!(99.5), "na_korting"),
         "input 'korting' of wet_toeslag declares precision 0 and received 99.5",
+        "900.5",
     );
     // An input no action reads is not held against anything (RFC-043).
     assert_eq!(written(&evaluate(json!(99.5), "vrij_deel").unwrap()), "500");
@@ -235,23 +308,24 @@ fn a_value_passed_under_the_name_of_an_input_is_held_against_its_precision() {
         )
     };
     assert_eq!(written(&with_opslag(json!(25)).unwrap()), "1025");
-    let error = with_opslag(json!(25.75)).unwrap_err();
     assert_exceeded(
-        &error,
+        || with_opslag(json!(25.75)),
         "input 'opslag' of wet_toeslag declares precision 0 and received 25.75",
+        "1025.75",
     );
 }
 
 #[test]
-fn an_output_with_more_decimals_than_declared_is_refused_and_not_rounded() {
-    let error = output(
-        "deel",
-        json!({ "bsn": "1", "bedrag": 1001, "aandeel": 0.25 }),
-    )
-    .unwrap_err();
+fn an_output_with_more_decimals_than_declared_is_reported_and_not_rounded() {
     assert_exceeded(
-        &error,
+        || {
+            output(
+                "deel",
+                json!({ "bsn": "1", "bedrag": 1001, "aandeel": 0.25 }),
+            )
+        },
         "output 'deel' of wet_toeslag declares precision 0 and received 250.25",
+        "250.25",
     );
     // The same value in an output that declares one decimal: two is one too
     // many, and a value with one decimal fits.
@@ -262,8 +336,9 @@ fn an_output_with_more_decimals_than_declared_is_refused_and_not_rounded() {
         )
     };
     assert_exceeded(
-        &tenths(1001).unwrap_err(),
+        || tenths(1001),
         "output 'deel_in_tienden' of wet_toeslag declares precision 1 and received 250.25",
+        "250.25",
     );
     assert_eq!(written(&tenths(1002).unwrap()), "250.5");
     // Where the value fits, the output is what was computed.
@@ -279,14 +354,15 @@ fn an_output_with_more_decimals_than_declared_is_refused_and_not_rounded() {
 fn an_intermediate_output_is_held_against_its_precision_too() {
     // `toeslag_via_deel` rounds, but reads `deel`, which declares whole cents
     // and is not whole: the engine refuses where `deel` is computed.
-    let error = output(
-        "toeslag_via_deel",
-        json!({ "bsn": "1", "bedrag": 1001, "aandeel": 0.25 }),
-    )
-    .unwrap_err();
     assert_exceeded(
-        &error,
+        || {
+            output(
+                "toeslag_via_deel",
+                json!({ "bsn": "1", "bedrag": 1001, "aandeel": 0.25 }),
+            )
+        },
         "output 'deel' of wet_toeslag declares precision 0 and received 250.25",
+        "250",
     );
     let toeslag = output(
         "toeslag_via_deel",
@@ -393,11 +469,11 @@ articles:
             .evaluate_law_output("wet_bijzonder", "gevolg", BTreeMap::new(), DATE)
             .map(|result| result.outputs["gevolg"].clone())
     };
-    assert_eq!(written(&gevolg(&special("15")).unwrap()), "15");
-    let error = gevolg(&special("15.5")).unwrap_err();
+    assert_kept(|| gevolg(&special("15")), "15");
     assert_exceeded(
-        &error,
+        || gevolg(&special("15.5")),
         "override of output 'tarief' of wet_algemeen declares precision 0 and received 15.5",
+        "15.5",
     );
 }
 
@@ -505,9 +581,116 @@ articles:
             .map(|result| result.outputs["gevolg"].clone())
     };
     assert_eq!(written(&gevolg(&special("4")).unwrap()), "4");
-    let error = gevolg(&special("4.5")).unwrap_err();
     assert_exceeded(
-        &error,
+        || gevolg(&special("4.5")),
         "override of output 'termijn_weken' of wet_gastheer declares precision 0 and received 4.5",
+        "4.5",
+    );
+}
+
+/// A decision with a fee the article declares in whole numbers: the output
+/// `leges`, which no action computes, and the input `grondslag`, which the
+/// action for `dubbel` reads.
+const FEE_HOST: &str = r#"
+$id: wet_leges
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit op de aanvraag.
+    machine_readable:
+      execution:
+        produces:
+          legal_character: BESCHIKKING
+        input:
+          - name: grondslag
+            type: number
+            type_spec:
+              precision: 0
+            source: {}
+        output:
+          - name: toegekend
+            type: boolean
+          - name: leges
+            type: number
+            type_spec:
+              precision: 0
+          - name: dubbel
+            type: number
+        actions:
+          - output: toegekend
+            value: true
+          - output: dubbel
+            value:
+              operation: MULTIPLY
+              values:
+                - $grondslag
+                - 2
+"#;
+
+/// A hook on every decision that produces `value` under `output`, before
+/// or after the actions of its host (`pre_actions`, `post_actions`).
+fn fee_hook(hook_point: &str, output: &str, value: &str) -> String {
+    format!(
+        r#"
+$id: wet_tarief
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Bij een besluit gelden leges.
+    machine_readable:
+      hooks:
+        - hook_point: {hook_point}
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+      execution:
+        output:
+          - name: {output}
+            type: number
+        actions:
+          - output: {output}
+            value: {value}
+"#
+    )
+}
+
+fn fee_output(hook: &str, name: &str) -> Result<Value, EngineError> {
+    let mut service = LawExecutionService::new();
+    service.load_law(FEE_HOST).unwrap();
+    service.load_law(hook).unwrap();
+    service
+        .evaluate_law("wet_leges", &["toegekend", name], BTreeMap::new(), DATE)
+        .map(|result| result.outputs[name].clone())
+}
+
+#[test]
+fn what_a_hook_fills_into_an_output_of_its_host_is_held_against_its_precision() {
+    for hook_point in ["post_actions", "pre_actions"] {
+        assert_kept(
+            || fee_output(&fee_hook(hook_point, "leges", "40"), "leges"),
+            "40",
+        );
+        assert_exceeded(
+            || fee_output(&fee_hook(hook_point, "leges", "40.5"), "leges"),
+            "output 'leges' of wet_leges declares precision 0 and received 40.5",
+            "40.5",
+        );
+    }
+}
+
+#[test]
+fn what_a_pre_hook_gives_for_an_input_of_its_host_is_held_against_its_precision() {
+    assert_kept(
+        || fee_output(&fee_hook("pre_actions", "grondslag", "20"), "dubbel"),
+        "40",
+    );
+    assert_exceeded(
+        || fee_output(&fee_hook("pre_actions", "grondslag", "20.5"), "dubbel"),
+        "input 'grondslag' of wet_leges declares precision 0 and received 20.5",
+        "41",
     );
 }

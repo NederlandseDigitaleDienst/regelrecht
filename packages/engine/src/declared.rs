@@ -15,10 +15,14 @@
 //! value does not show; that is the checker's business at load.
 //!
 //! A field that declares a `precision` takes no number with more decimals
-//! ([`keep_precision`]). The value is refused and never rounded to fit:
-//! every rounding is one the rulework writes (RFC-055, "Precision").
+//! ([`keep_precision`]). Such a value is never rounded to fit: every rounding
+//! is one the rulework writes (RFC-055, "Precision"). While the corpora are
+//! brought along it is reported and let through as it is, and
+//! [`crate::typecheck::REPORTED`] is the switch that makes it a refusal.
 
+use crate::diagnostic::Severity;
 use crate::error::{EngineError, Result};
+use crate::typecheck::REPORTED;
 use crate::types::{ParameterType, Value};
 use regelrecht_law_model::{Number, Rounding, TypeSpec};
 
@@ -92,10 +96,14 @@ pub(crate) fn hold(
 /// number has no more decimals than that. A field that declares none, and a
 /// value that is no number, pass. `role` and `name` are as for [`admit`].
 ///
+/// A number with more decimals is reported under [`REPORTED`]: logged and
+/// let through as it is while that is a warning, and refused once it is an
+/// error. It is never rounded.
+///
 /// # Errors
 ///
 /// [`EngineError::PrecisionExceeded`] for a number with more decimals than
-/// declared.
+/// declared, when [`REPORTED`] refuses.
 pub(crate) fn keep_precision(
     law_id: &str,
     role: &str,
@@ -103,26 +111,54 @@ pub(crate) fn keep_precision(
     type_spec: Option<&TypeSpec>,
     value: &Value,
 ) -> Result<()> {
-    let Some(precision) = type_spec.and_then(|spec| spec.precision) else {
-        return Ok(());
-    };
+    match precision_excess(law_id, role, name, type_spec, value) {
+        Some(excess) => settle(excess, REPORTED),
+        None => Ok(()),
+    }
+}
+
+/// The error for `value` when it has more decimals than the field declares
+/// in `type_spec`, and `None` when it fits, the field declares no
+/// `precision`, or the value is no number.
+fn precision_excess(
+    law_id: &str,
+    role: &str,
+    name: &str,
+    type_spec: Option<&TypeSpec>,
+    value: &Value,
+) -> Option<EngineError> {
+    let precision = type_spec.and_then(|spec| spec.precision)?;
     let number = match value {
         Value::Int(number) => Number::from(*number),
         Value::Decimal(number) => number.clone(),
-        _ => return Ok(()),
+        _ => return None,
     };
     if fits(&number, precision) {
-        return Ok(());
+        return None;
     }
-    Err(EngineError::PrecisionExceeded {
+    Some(EngineError::PrecisionExceeded {
         field: format!("{role} '{name}' of {law_id}"),
         precision,
         received: abbreviated(&number, precision),
     })
 }
 
+/// What becomes of a value that exceeds its declared precision, under
+/// `severity`: an error refuses it, a warning logs it and lets it through.
+fn settle(excess: EngineError, severity: Severity) -> Result<()> {
+    match severity {
+        Severity::Error => Err(excess),
+        Severity::Warning => {
+            tracing::warn!("precision: {excess}");
+            Ok(())
+        }
+    }
+}
+
 /// Whether `number` is written exactly with `precision` decimals. A negative
-/// `precision` counts in tens: `-2` takes whole hundreds.
+/// `precision` counts in tens: `-2` takes whole hundreds. The schema admits
+/// none below zero, but the engine also loads a rulework that was never held
+/// against the schema, and the model keeps the field as a signed integer.
 fn fits(number: &Number, precision: i64) -> bool {
     if precision >= 0 {
         return number
@@ -264,14 +300,31 @@ mod tests {
         }
     }
 
+    /// Whether `value` fits a field of `decimals` decimals: `Err` with what
+    /// the engine reports when it does not, whether or not it refuses yet.
     fn kept(decimals: i64, value: &Value) -> Result<()> {
-        keep_precision(
-            "wet",
-            "output",
-            "toeslag",
-            Some(&precision(decimals)),
-            value,
-        )
+        let spec = precision(decimals);
+        match precision_excess("wet", "output", "toeslag", Some(&spec), value) {
+            Some(excess) => Err(excess),
+            None => Ok(()),
+        }
+    }
+
+    #[test]
+    fn an_excess_is_refused_under_an_error_and_let_through_under_a_warning() {
+        let excess = || kept(0, &number("0.5")).unwrap_err();
+        let refused = settle(excess(), Severity::Error).unwrap_err();
+        assert!(matches!(refused, EngineError::PrecisionExceeded { .. }));
+        assert!(settle(excess(), Severity::Warning).is_ok());
+    }
+
+    #[test]
+    fn keep_precision_follows_the_switch_of_the_type_check() {
+        let spec = precision(0);
+        let kept = keep_precision("wet", "output", "toeslag", Some(&spec), &number("0.5"));
+        assert_eq!(kept.is_err(), REPORTED == Severity::Error);
+        let whole = keep_precision("wet", "output", "toeslag", Some(&spec), &Value::Int(5));
+        assert!(whole.is_ok());
     }
 
     #[test]
@@ -320,12 +373,12 @@ mod tests {
     #[test]
     fn a_field_without_precision_and_a_value_that_is_no_number_pass() {
         let third = number("1/3");
-        assert!(keep_precision("wet", "input", "x", None, &third).is_ok());
+        assert!(precision_excess("wet", "input", "x", None, &third).is_none());
         let unit_only = TypeSpec {
             unit: Some("days".to_string()),
             ..TypeSpec::default()
         };
-        assert!(keep_precision("wet", "input", "x", Some(&unit_only), &third).is_ok());
+        assert!(precision_excess("wet", "input", "x", Some(&unit_only), &third).is_none());
         for value in [Value::Null, Value::Bool(true), Value::String("1.5".into())] {
             assert!(kept(0, &value).is_ok(), "{value:?}");
         }
