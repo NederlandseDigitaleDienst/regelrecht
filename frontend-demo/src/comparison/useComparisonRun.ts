@@ -57,9 +57,37 @@ function reveal(step: LayerKey): void {
 /** A passage as the slide showed it, and what the presenter made of it. */
 export type Edit = { from: string; to: string };
 
+/**
+ * Every occurrence of one shown passage replaced by its edit. The slide shows
+ * a passage with its common indentation stripped (`cut` in layer-sources), so
+ * a passage from inside a YAML article does not occur in the file as shown:
+ * it is matched at whatever indentation it has there, and the edit is put back
+ * at that indentation.
+ */
+function spliceOne(source: string, { from, to }: Edit): string {
+  const want = from.split('\n');
+  const lines = source.split('\n');
+  const out: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const indent = (lines[i] ?? '').match(/^[ \t]*/)?.[0] ?? '';
+    const matches =
+      i + want.length <= lines.length &&
+      want.every((w, j) => (w === '' ? (lines[i + j] ?? '').trim() === '' : lines[i + j] === indent + w));
+    if (matches) {
+      out.push(...to.split('\n').map((l) => (l === '' ? '' : indent + l)));
+      i += want.length;
+    } else {
+      out.push(lines[i] ?? '');
+      i += 1;
+    }
+  }
+  return out.join('\n');
+}
+
 /** Every occurrence of each shown passage replaced by its edit, in one source. */
-function splice(source: string, edits: Edit[]): string {
-  return edits.reduce((s, e) => s.split(e.from).join(e.to), source);
+export function splice(source: string, edits: Edit[]): string {
+  return edits.reduce(spliceOne, source);
 }
 
 /**

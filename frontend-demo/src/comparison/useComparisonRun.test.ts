@@ -85,4 +85,23 @@ describe('a run on edited code', () => {
     expect(run.regelrecht.files).toEqual({ wet: 'a\nvalue: 2\nb', regeling: 'other' });
     expect(run.catala.steps[0]?.zorgtoeslag).toBe('value: 2');
   });
+
+  it('finds a passage the slide showed without its indentation, and puts the edit back at that indentation', async () => {
+    vi.resetModules();
+    const seen: unknown[] = [];
+    vi.doMock('../../../docs/src/comparison/layer-runners', () => ({
+      KEYS: ['regelrecht', 'catala', 'openfisca'],
+      RUNNERS: { regelrecht: async (run: unknown) => (seen.push(run), []) },
+    }));
+    const wet = ['articles:', "  - number: '4'", '    actions:', '      - output: premium', '', '        value: 211200', '    url: x'].join('\n');
+    vi.doMock('../../../docs/src/comparison/layer-sources', () => ({
+      LAYER_RUN: { regelrecht: { files: { wet }, steps: [] }, openfisca: { files: {}, steps: [] }, catala: { steps: [] } },
+    }));
+    const { useComparisonRun } = await import('./useComparisonRun');
+    await useComparisonRun().runEdited('regelrecht', [
+      { from: 'actions:\n  - output: premium\n\n    value: 211200', to: 'actions:\n  - output: premium\n\n    value: 300000' },
+    ]);
+    const run = seen[0] as { regelrecht: { files: Record<string, string> } };
+    expect(run.regelrecht.files.wet).toBe(wet.replace('211200', '300000'));
+  });
 });
