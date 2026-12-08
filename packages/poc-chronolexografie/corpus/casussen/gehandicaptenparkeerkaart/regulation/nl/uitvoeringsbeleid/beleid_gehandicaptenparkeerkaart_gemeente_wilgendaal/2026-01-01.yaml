@@ -922,7 +922,7 @@ articles:
       die de aanvrager elektronisch indient nadat hij zich met DigiD heeft
       aangemeld, geldt als ondertekend.
       Het college acht die methode van ondertekening voldoende betrouwbaar.
-    url: https://wetten.overheid.nl/BWBR0005537/2021-07-01#Artikel2:16
+    url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel218
     machine_readable:
       # Een gewone uitvoer, geen invulling van een open begrip: artikel 4:2
       # van de Awb vraagt een ondertekende aanvraag, en dit artikel zegt hoe
@@ -948,9 +948,9 @@ articles:
             legal_basis:
               law: Algemene wet bestuursrecht
               bwb_id: BWBR0005537
-              article: '2:16'
-              url: https://wetten.overheid.nl/BWBR0005537/2021-07-01#Artikel2:16
-              juriconnect: jci1.3:c:BWBR0005537&artikel=2:16&z=2021-07-01&g=2021-07-01
+              article: '2:18'
+              url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel218
+              juriconnect: jci1.3:c:BWBR0005537&artikel=2:18&z=2026-01-01&g=2026-01-01
               explanation: >-
                 Het college legt vast welke methode van elektronisch
                 ondertekenen het voldoende betrouwbaar acht.

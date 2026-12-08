@@ -18,6 +18,9 @@ use regelrecht_regelhet::config::DEFAULT_MANIFEST;
 
 const BINARY: &str = env!("CARGO_BIN_EXE_regelrecht-regelhet");
 
+/// The manifest of the crate's fictional test source.
+const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixture/bron.yaml");
+
 #[tokio::test]
 async fn the_parking_card_starts_and_says_what_it_is() {
     let summary = check(Path::new(DEFAULT_MANIFEST), None).await.unwrap();
@@ -121,13 +124,13 @@ async fn a_ui_spec_the_server_refuses_fails_the_check() {
 #[test]
 fn the_binary_exits_0_on_a_case_that_starts_and_1_on_one_that_does_not() {
     let ok = Command::new(BINARY)
-        .args(["check", DEFAULT_MANIFEST])
+        .args(["check", FIXTURE])
         .output()
         .unwrap();
     assert_eq!(ok.status.code(), Some(0), "{ok:?}");
     let stdout = String::from_utf8(ok.stdout).unwrap();
     assert!(stdout.contains("ok: "), "{stdout}");
-    assert!(stdout.contains("gehandicaptenparkeerkaart"), "{stdout}");
+    assert!(stdout.contains("fictieve_kaart"), "{stdout}");
 
     let missing = Command::new(BINARY)
         .args(["check", "/nonexistent/bron.yaml"])

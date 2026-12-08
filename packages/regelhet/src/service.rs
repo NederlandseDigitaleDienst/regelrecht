@@ -156,6 +156,10 @@ pub const KEPT_CLAIMS: [&str; 1] = [NAME_CLAIM];
 /// The claim of the login that holds the name of who logged in.
 pub const NAME_CLAIM: &str = "naam";
 
+/// What a caller reads of a failure the service cannot blame on the
+/// request; the cause goes to the log only.
+pub const INTERNAL_FAILURE: &str = "the server failed on this request; the cause is in its log";
+
 impl From<regelrecht_cel::Error> for ServiceError {
     fn from(e: regelrecht_cel::Error) -> Self {
         use regelrecht_cel::Error;
@@ -454,7 +458,15 @@ impl Service {
                 Err(e) if corpus.ui_spec.controles.is_empty() => return Err(e.into()),
                 Err(e) => {
                     uit.insert("systeem".into(), Value::Object(Map::new()));
-                    uit.insert("systeem_fout".into(), Value::from(e.to_string()));
+                    // A fault of the setup reaches the log, not the applicant.
+                    let message = match ServiceError::from(e) {
+                        ServiceError::Internal(cause) => {
+                            tracing::error!(error = %cause, "the preview of what the system fills failed");
+                            INTERNAL_FAILURE.to_owned()
+                        }
+                        e => e.to_string(),
+                    };
+                    uit.insert("systeem_fout".into(), Value::from(message));
                 }
             }
             uit.insert("controles".into(), Value::Object(controles));
@@ -1155,19 +1167,19 @@ pub(crate) mod tests {
         let before = head().await;
 
         let refused = s
-            .log_in("kapper", "welkom", None, &Service::step_actor("kapper"))
+            .log_in("kapper", "welkom", &Service::step_actor("kapper"))
             .await
             .unwrap();
         assert_eq!(refused, LoginOutcome::NotAuthorized);
         let wrong = s
-            .log_in("bakker", "verkeerd", None, &Service::step_actor("bakker"))
+            .log_in("bakker", "verkeerd", &Service::step_actor("bakker"))
             .await
             .unwrap();
         assert_eq!(wrong, LoginOutcome::WrongPassword);
         assert_eq!(head().await, before, "a refused login records nothing");
 
         let LoginOutcome::LoggedIn(claims) = s
-            .log_in("bakker", "welkom", None, &Service::step_actor("bakker"))
+            .log_in("bakker", "welkom", &Service::step_actor("bakker"))
             .await
             .unwrap()
         else {
@@ -1187,7 +1199,7 @@ pub(crate) mod tests {
     async fn a_login_through_the_step_keeps_the_account_and_channel_that_asked() {
         let s = login_step_service().await;
         let cell = "voorbeeld_erkende_dienst";
-        let outcome = s.log_in("bakker", "welkom", None, &actor()).await.unwrap();
+        let outcome = s.log_in("bakker", "welkom", &actor()).await.unwrap();
         assert!(matches!(outcome, LoginOutcome::LoggedIn(_)));
         let stored = s.store.load(cell).await.unwrap();
         let last = stored.grams.last().unwrap();

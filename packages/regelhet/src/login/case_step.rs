@@ -6,7 +6,6 @@ use serde_json::Value;
 
 use crate::api::{ApiError, AppState};
 use crate::service::LoginOutcome;
-use crate::store::IdempotencyKey;
 
 use super::Host;
 
@@ -29,7 +28,6 @@ pub async fn process_step_log_in(
     state: &AppState,
     user: &str,
     password: &str,
-    key: Option<IdempotencyKey>,
     actor: &crate::store::Actor,
 ) -> Result<(String, String), ApiError> {
     let bad = |message: &str| ApiError::new(StatusCode::BAD_REQUEST, message);
@@ -38,7 +36,7 @@ pub async fn process_step_log_in(
         return Err(bad("Deze casus heeft geen inlogstap."));
     };
     let claims = match service
-        .log_in(user, password, key, actor)
+        .log_in(user, password, actor)
         .await
         .map_err(ApiError::from)?
     {

@@ -5,7 +5,7 @@ description: "A server that runs one legal process on the cells of chronolexogra
 
 RegelHet is a server that runs one legal process for everyone who uses it: a citizen applies, and an employee of the organization that runs the process decides. The steps are those of the chronolexography PoC, whose kern this server uses as a library. What the component adds is what a shared server needs on top of those steps: a store for the chronicles, sessions, roles, and an API for two kinds of users.
 
-This build goes as far as the decision. Steps after it, requests to other parties and the admin panel are not part of it yet.
+This build stops at the decision. What follows it, such as requests to other parties and the admin panel, comes in a later build.
 
 ## Overview
 
@@ -30,7 +30,7 @@ One cell is the executor: the organization this server runs the process for, and
 
 Each step loads the chronicles of all cells of the case from the store at one moment, runs the step of the kern (`packages/poc-chronolexografie/src/kern.rs`), and writes what it recorded back in one commit. The store (`ChronicleStore` in `src/store.rs`) appends to several cells at once, all or nothing. Each cell in a commit names the head it was read at. When another request appended in between, the commit is refused and the server runs the step again on the new state; after three runs it answers `409`.
 
-A writing request may carry an `Idempotency-Key` header. Sent again by the same account with the same request, it gets the first answer and nothing is recorded twice. The same key from another account, or with another request, is refused with `409`.
+A writing request may carry an `Idempotency-Key` header. Sent again by the same account with the same request, it gets the first answer and nothing is recorded twice. The same key from another account, or with another request, is refused with `409`. A login through the case's login step takes no key: the stored request leaves out the password, so a replay would skip its check.
 
 The day of a step comes from a clock (`src/clock.rs`) that starts on the case's `speeldatum` and that an admin sets with `PUT /api/backoffice/klok`. The day an admin set is kept in the store, so every instance on one database runs on the same day.
 
@@ -40,7 +40,7 @@ The store in memory starts empty and is gone when the server stops. The PostgreS
 
 | Table | Holds |
 |---|---|
-| `grams` | One row per record: the cell, its sequence number, the record as `jsonb`, and `recorded_by` and `recorded_via`, the account whose request recorded it and the channel, which in this build is always `testlogin` |
+| `grams` | One row per record: the cell, its sequence number, the record as `jsonb`, and `recorded_by` and `recorded_via`, the account whose request recorded it and the channel, `testlogin` in this build. Both are empty for what the server records itself, such as the beginning of the case |
 | `heads` | Per cell its head |
 | `receipts` | Per idempotency key the request, the account and the answer |
 | `sessions` | The login sessions, each with the surface it was made on |
@@ -56,7 +56,14 @@ Citizens and employees can each have an instance of their own on one database. `
 
 ## Login
 
-This build has the test login only. `POST /auth/testlogin` gives a session with the roles and claims in its body; the citizens' screen sends a number and a name instead, as a simulated DigiD, and takes only a number from the test range that starts with `99999`. `GET /auth/testpersonen` lists the accounts to try, `GET /auth/simulatie` tells the screen what the simulated login asks, `GET /auth/status` whether a session is logged in, and `GET /auth/logout` ends the session. Because anyone can log in as anyone, the server refuses to start when an OIDC variable is set.
+This build has the test login only. `POST /auth/testlogin` gives a session with the roles and claims in its body; the citizens' screen sends a number and a name instead, as a simulated DigiD, and takes only a number from the test range that starts with `99999`. Four more routes support the login:
+
+- `GET /auth/testpersonen` lists the accounts to try.
+- `GET /auth/simulatie` tells the screen what the simulated login asks.
+- `GET /auth/status` says whether a session is logged in.
+- `GET /auth/logout` ends the session.
+
+Because anyone can log in as anyone, the server refuses to start when an OIDC variable is set.
 
 A case can log in through a login step of its own (`inloggen.inlogstap`), as a simulated eHerkenning does: the step's cell checks the user name and password and records the authentication.
 

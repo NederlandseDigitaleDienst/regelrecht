@@ -46,7 +46,7 @@ impl ApiError {
         tracing::error!(error = %e, "{context}");
         Self::new(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "the server failed on this request; the cause is in its log",
+            crate::service::INTERNAL_FAILURE,
         )
     }
 
