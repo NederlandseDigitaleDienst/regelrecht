@@ -22,6 +22,7 @@ describe('placeLabel', () => {
     expect(placeLabel({ kind: 'output', name: 'hoogte' })).toBe('Uitkomst hoogte');
     expect(placeLabel({ kind: 'input', name: 'inkomen' })).toBe('Invoer inkomen');
     expect(placeLabel({ kind: 'definition', name: 'GRENS' })).toBe('Definitie GRENS');
+    expect(placeLabel({ kind: 'parameter', name: 'dosis' })).toBe('Parameter dosis');
     expect(placeLabel({ kind: 'action', index: 3 })).toBe('Actie 3');
   });
 
@@ -33,7 +34,7 @@ describe('placeLabel', () => {
 
 describe('ruleText', () => {
   it('has a sentence for every rule of the type check', () => {
-    for (const rule of ['N1', 'N2', 'N3', 'N4', 'N5', 'T4', 'T5', 'T6', 'U1', 'U2']) {
+    for (const rule of ['N1', 'N2', 'N3', 'N4', 'N5', 'T4', 'T5', 'T6', 'U1', 'U2', 'P1', 'P2']) {
       expect(ruleText({ ...base, rule }), rule).toBeTruthy();
     }
   });
