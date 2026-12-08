@@ -69,7 +69,7 @@ function saveName(e: Event) {
             <h1 class="title title-hero">{{ p.current.value.title }}</h1>
             <p v-if="p.current.value.subtitle" class="lead lead-hero">{{ p.current.value.subtitle }}</p>
             <div class="title-meta">
-              <input class="presenter" :value="state.presenterName" :placeholder="t('deck.presenter_name')" :aria-label="t('deck.presenter_name')" @change="saveName" />
+              <input class="presenter" :size="Math.max(24, (state.presenterName ?? '').length + 2)" :value="state.presenterName" :placeholder="t('deck.presenter_name')" :aria-label="t('deck.presenter_name')" @change="saveName" />
               <span v-if="p.current.value.footer" class="affiliation">{{ p.current.value.footer }}</span>
             </div>
           </template>
@@ -459,7 +459,9 @@ function saveName(e: Event) {
   border: 0;
   border-bottom: 1px solid var(--ink-35);
   padding: 0.1rem 0;
-  width: min(24ch, 100%);
+  /* The size attribute follows the names typed in, so two presenters fit. */
+  width: auto;
+  max-width: 100%;
   outline: none;
 }
 .presenter::placeholder {
