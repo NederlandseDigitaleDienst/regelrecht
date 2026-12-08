@@ -11,8 +11,10 @@
 //! at load where the expression already shows that the value can have more:
 //! a division, or a product with a number such as `0.3693`, with no `ROUND`,
 //! `CEIL` or `FLOOR` after it. It follows what the rulework writes out and
-//! claims nothing about a field: `$inkomen` shows no decimals, whatever it
-//! holds when the rulework runs. Nor about the result of a `FOREACH`.
+//! claims nothing about a field a caller or a data source fills: `$inkomen`
+//! shows no decimals, whatever it holds when the rulework runs. An output
+//! computed earlier in the article shows what its expression showed, and so
+//! does an input that reads an output of another article. Nor about the result of a `FOREACH`.
 //!
 //! A written number is followed by how often two and five divide it, the
 //! primes of ten, because that is what decides the decimals of a product:
@@ -20,11 +22,12 @@
 //! two decimals, and `MULTIPLY [ROUND(x, 2), 100]` has none.
 
 use super::measures::Target;
-use super::{ArticleChecker, Info, Rule};
+use super::{ArticleChecker, Info, REPORTED, Rule};
 use crate::article::{ActionOperation, ActionValue};
 use crate::diagnostic::Severity;
 use crate::types::{Operation, Value};
 use regelrecht_law_model::Number;
+use std::collections::BTreeMap;
 
 /// What to do about a value that does not keep the declared precision, for
 /// the end of a message.
@@ -159,6 +162,20 @@ impl Shown {
         }
     }
 
+    /// This value as a field that declares `precision` holds it: the engine
+    /// reports a value with more decimals where it crosses that field, so
+    /// what reads the field counts with the declared ones. One excess is one
+    /// finding, at the field that declares too little.
+    pub(super) fn within(self, precision: Option<i64>) -> Shown {
+        match precision {
+            Some(precision) => self.rounded(precision),
+            None => Shown {
+                divides_evenly: false,
+                ..self
+            },
+        }
+    }
+
     /// What the result of `operation` over `operands` shows. An operation
     /// that is no arithmetic shows nothing.
     pub(super) fn of_operation(operation: Operation, operands: &[Shown]) -> Shown {
@@ -244,12 +261,59 @@ impl Shown {
     }
 }
 
+impl<'l> ArticleChecker<'l, '_> {
+    /// Record what the expression of the output `name` shows. An output
+    /// assigned twice shows the most of the two.
+    pub(super) fn note_shown(&mut self, name: &str, shown: Shown) {
+        let shown = match self.shown.get(name) {
+            Some(earlier) => Shown::either(&[*earlier, shown]),
+            None => shown,
+        };
+        self.shown.insert(name.to_string(), shown);
+    }
+
+    /// Give each input that reads an output of another article what the
+    /// expression of that output shows about its decimals, held within the
+    /// precision the input itself declares. The other article is checked on
+    /// its own for it, and its findings are its own business.
+    pub(super) fn read_source_decimals(&mut self) {
+        if !self.follows_sources {
+            return;
+        }
+        let mut looked_up: BTreeMap<(String, String), BTreeMap<String, Shown>> = BTreeMap::new();
+        let article = self.article;
+        for input in article.get_inputs() {
+            let Some((law, output_name)) = self.source_output(input) else {
+                continue;
+            };
+            let Some(source) = law.find_article_by_output(output_name) else {
+                continue;
+            };
+            let key = (law.id.clone(), source.number.clone());
+            let shown = looked_up.entry(key).or_insert_with(|| {
+                let mut findings = Vec::new();
+                let mut checker = ArticleChecker::new(law, source, self.lookup, &mut findings);
+                checker.follows_sources = false;
+                checker.check_article();
+                checker.shown
+            });
+            let Some(shown) = shown.get(output_name).copied() else {
+                continue;
+            };
+            let precision = input.type_spec.as_ref().and_then(|spec| spec.precision);
+            if let Some(symbol) = self.symbols.get_mut(&input.name) {
+                symbol.measured = symbol.measured.showing(shown.within(precision));
+            }
+        }
+    }
+}
+
 impl ArticleChecker<'_, '_> {
     /// P1 and P2 for `value`, the result of `expr`, assigned to an output
     /// that declares `target`.
     ///
-    /// P1 refuses the rulework: the engine would refuse the value when it
-    /// runs, for every case in which the decimals are there. P2 is a
+    /// P1 is reported under [`REPORTED`], as the engine reports the value
+    /// when it runs, for every case in which the decimals are there. P2 is a
     /// warning whatever the output declares, for a division whose result
     /// can have any number of decimals, and is left out where P1 already
     /// names the same division.
@@ -261,12 +325,24 @@ impl ArticleChecker<'_, '_> {
         if let Some(precision) = target.precision
             && let Some(reason) = shown.exceeds(precision)
         {
-            let describe = &value.describe;
-            self.record(
-                Severity::Error,
-                Rule::P1,
-                format!("output declares precision {precision} and {describe} {reason}; {REMEDY}"),
-            );
+            // One finding for an output, however many branches of its `IF`
+            // exceed the precision.
+            let reported = self.findings.iter().any(|finding| {
+                finding.rule == Rule::P1
+                    && finding.location == self.location
+                    && finding.article == self.article.number
+                    && finding.law_id == self.law.id
+            });
+            if !reported {
+                let describe = &value.describe;
+                self.record(
+                    REPORTED,
+                    Rule::P1,
+                    format!(
+                        "output declares precision {precision} and {describe} {reason}; {REMEDY}"
+                    ),
+                );
+            }
             return;
         }
         let ends_in_division = matches!(
@@ -373,10 +449,10 @@ actions:
             assert_one(
                 &found,
                 Rule::P1,
-                Severity::Error,
+                REPORTED,
                 "the DIVIDE divides with no ROUND",
             );
-            assert!(found[0].refuses());
+            assert_eq!(found[0].refuses(), REPORTED == Severity::Error);
             let declares = declared.replace(':', "");
             assert!(
                 found[0]
@@ -389,7 +465,7 @@ actions:
         assert_one(
             &findings("precision: 2", &twelfth),
             Rule::P1,
-            Severity::Error,
+            REPORTED,
             "any number of decimals",
         );
     }
@@ -400,13 +476,13 @@ actions:
         assert_one(
             &findings("precision: 0", &product),
             Rule::P1,
-            Severity::Error,
+            REPORTED,
             "the MULTIPLY can have 4 decimals, with no ROUND, CEIL or FLOOR after it",
         );
         assert_one(
             &findings("precision: 3", &product),
             Rule::P1,
-            Severity::Error,
+            REPORTED,
             "can have 4 decimals",
         );
         assert_clean("precision: 4", &product);
@@ -415,7 +491,7 @@ actions:
         assert_one(
             &findings("precision: 2", &twice),
             Rule::P1,
-            Severity::Error,
+            REPORTED,
             "can have 3 decimals",
         );
     }
@@ -427,7 +503,7 @@ actions:
             "TARIEF:\n  value: 0.3693\n",
             &execution("precision: 0", &product),
         );
-        assert_one(&found, Rule::P1, Severity::Error, "can have 4 decimals");
+        assert_one(&found, Rule::P1, REPORTED, "can have 4 decimals");
     }
 
     #[test]
@@ -458,7 +534,7 @@ actions:
                     &rounded(rounding, 2, "DIVIDE", &["$inkomen", "$maanden"]),
                 ),
                 Rule::P1,
-                Severity::Error,
+                REPORTED,
                 &format!("the {rounding} can have 2 decimals"),
             );
         }
@@ -481,7 +557,7 @@ actions:
         assert_one(
             &findings("precision: 0", action),
             Rule::P1,
-            Severity::Error,
+            REPORTED,
             "the MULTIPLY can have 1 decimal,",
         );
     }
@@ -503,14 +579,14 @@ actions:
             assert_one(
                 &findings("precision: 0", &action),
                 Rule::P1,
-                Severity::Error,
+                REPORTED,
                 &format!("the {operation} divides with no ROUND"),
             );
             let literal = values(operation, &["$inkomen", "0.25"]);
             assert_one(
                 &findings("precision: 1", &literal),
                 Rule::P1,
-                Severity::Error,
+                REPORTED,
                 "can have 2 decimals",
             );
             assert_clean("precision: 2", &literal);
@@ -522,7 +598,7 @@ actions:
         assert_one(
             &findings("precision: 0", "    value: 12.5\n"),
             Rule::P1,
-            Severity::Error,
+            REPORTED,
             "the literal can have 1 decimal,",
         );
         assert_clean("precision: 1", "    value: 12.5\n");
@@ -548,10 +624,285 @@ actions:
         assert_one(
             &findings("precision: 0", action),
             Rule::P1,
-            Severity::Error,
+            REPORTED,
             "the MULTIPLY can have 2 decimals",
         );
         assert_clean("precision: 2", action);
+    }
+
+    /// An article of `wet_keten` with the outputs `tussen` and `eind`, each
+    /// declared as given (`type_spec` lines, or nothing) and computed by
+    /// the action given, which is indented as the value of an action.
+    fn chain(tussen: (&str, &str), eind: (&str, &str)) -> String {
+        let declare = |name: &str, declared: &str| {
+            let type_spec = if declared.is_empty() {
+                String::new()
+            } else {
+                format!("\n    type_spec:\n      {declared}")
+            };
+            format!("  - name: {name}\n    type: number{type_spec}\n")
+        };
+        format!(
+            "input:\n  - name: bedrag\n    type: number\n    source: {{}}\noutput:\n{}{}actions:\n  \
+             - output: eind\n{}  - output: tussen\n{}",
+            declare("tussen", tussen.0),
+            declare("eind", eind.0),
+            eind.1,
+            tussen.1
+        )
+    }
+
+    #[test]
+    fn p1_an_output_computed_earlier_shows_what_its_expression_showed() {
+        let share = values("MULTIPLY", &["$bedrag", "0.06"]);
+        let sum = values("ADD", &["$bedrag", "$tussen"]);
+        // Written after the action that reads it: the engine's order counts.
+        let found = check(&chain(("", &share), ("precision: 0", &sum)));
+        assert_eq!(rules(&found), vec![Rule::P1], "{found:#?}");
+        assert_eq!(found[0].location.to_string(), "output 'eind'");
+        assert!(found[0].message.contains("the ADD can have 2 decimals"));
+        // Read as it is, the reference is what the message names.
+        let found = check(&chain(
+            ("", &share),
+            ("precision: 0", "    value: $tussen\n"),
+        ));
+        assert_eq!(rules(&found), vec![Rule::P1], "{found:#?}");
+        assert!(found[0].message.contains("'tussen' can have 2 decimals"));
+        // An unrounded division reaches the output that reads it.
+        let division = values("DIVIDE", &["$bedrag", "12"]);
+        let found = check(&chain(("", &division), ("precision: 2", &sum)));
+        assert_eq!(rules(&found), vec![Rule::P2, Rule::P1], "{found:#?}");
+        assert!(found[1].message.contains("the ADD divides with no ROUND"));
+        // A division by an output is open, whatever the output holds.
+        let over = values("DIVIDE", &["$bedrag", "$tussen"]);
+        let found = check(&chain(("", "    value: 100\n"), ("precision: 2", &over)));
+        assert_eq!(rules(&found), vec![Rule::P1], "{found:#?}");
+    }
+
+    #[test]
+    fn p1_a_rounding_in_an_earlier_output_counts_for_the_one_that_reads_it() {
+        // Rounded to hundreds and halved: whole, as the inline form is.
+        let hundreds = rounded("ROUND", -2, "ADD", &["$bedrag", "0"]);
+        let half = values("MULTIPLY", &["$tussen", "0.5"]);
+        let found = check(&chain(("", &hundreds), ("precision: 0", &half)));
+        assert!(found.is_empty(), "{found:#?}");
+        let cents = rounded("ROUND", 2, "DIVIDE", &["$bedrag", "12"]);
+        let whole = values("MULTIPLY", &["$tussen", "100"]);
+        let found = check(&chain(("", &cents), ("precision: 0", &whole)));
+        assert!(found.is_empty(), "{found:#?}");
+    }
+
+    #[test]
+    fn p1_an_excess_is_one_finding_at_the_output_that_declares_too_little() {
+        // `tussen` declares whole numbers and is not: that is its finding.
+        // What reads it counts with the declared precision.
+        let share = values("MULTIPLY", &["$bedrag", "0.06"]);
+        let sum = values("ADD", &["$bedrag", "$tussen"]);
+        let found = check(&chain(("precision: 0", &share), ("precision: 0", &sum)));
+        assert_eq!(rules(&found), vec![Rule::P1], "{found:#?}");
+        assert_eq!(found[0].location.to_string(), "output 'tussen'");
+        // A declared precision the expression keeps does not hide decimals
+        // from an output that declares fewer.
+        let found = check(&chain(("precision: 2", &share), ("precision: 0", &sum)));
+        assert_eq!(rules(&found), vec![Rule::P1], "{found:#?}");
+        assert_eq!(found[0].location.to_string(), "output 'eind'");
+    }
+
+    #[test]
+    fn p1_an_output_assigned_twice_shows_the_most_of_its_values() {
+        let execution = "input:
+  - name: bedrag
+    type: number
+    source: {}
+output:
+  - name: tussen
+    type: number
+  - name: eind
+    type: number
+    type_spec:
+      precision: 0
+actions:
+  - output: tussen
+    value: $bedrag
+  - output: tussen
+    value:
+      operation: MULTIPLY
+      values:
+        - $bedrag
+        - 0.5
+  - output: eind
+    value: $tussen
+";
+        let found = check(execution);
+        assert_eq!(rules(&found), vec![Rule::P1], "{found:#?}");
+        assert!(found[0].message.contains("'tussen' can have 1 decimal,"));
+    }
+
+    /// `wet_bron`, whose article 1 computes `aandeel` as six hundredths of
+    /// a field, and `wet_lezer`, whose input `aandeel` reads it into an
+    /// output of `precision` decimals. The input declares `input_spec`.
+    fn reader_and_source(input_spec: &str, precision: i64) -> (ArticleBasedLaw, ArticleBasedLaw) {
+        let source = "$id: wet_bron
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: t
+    machine_readable:
+      execution:
+        input:
+          - name: bezit
+            type: number
+            source: {}
+        output:
+          - name: aandeel
+            type: number
+        actions:
+          - output: aandeel
+            value:
+              operation: MULTIPLY
+              values:
+                - $bezit
+                - 0.06
+";
+        let reader = format!(
+            "$id: wet_lezer
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: t
+    machine_readable:
+      execution:
+        input:
+          - name: aandeel
+            type: number{input_spec}
+            source:
+              regulation: wet_bron
+              output: aandeel
+        output:
+          - name: som
+            type: number
+            type_spec:
+              precision: {precision}
+        actions:
+          - output: som
+            value:
+              operation: ADD
+              values:
+                - $aandeel
+                - 1
+"
+        );
+        (
+            ArticleBasedLaw::from_yaml_str(&reader).unwrap(),
+            ArticleBasedLaw::from_yaml_str(source).unwrap(),
+        )
+    }
+
+    #[test]
+    fn p1_an_input_that_reads_an_output_shows_what_that_output_showed() {
+        let (reader, source) = reader_and_source("", 0);
+        let lookup = |id: &str| (id == "wet_bron").then_some(&source);
+        let found = check_law(&reader, &lookup);
+        assert_eq!(rules(&found), vec![Rule::P1], "{found:#?}");
+        assert_eq!(found[0].law_id, "wet_lezer");
+        assert!(found[0].message.contains("the ADD can have 2 decimals"));
+        // Enough decimals declared, or a source the checker cannot consult.
+        let (fitting, _) = reader_and_source("", 2);
+        assert!(check_law(&fitting, &lookup).is_empty());
+        assert!(check_law(&reader, &|_| None).is_empty());
+        // An input that declares a precision is held to it where the value
+        // enters, so what reads the input counts with the declared one.
+        let (declared, _) =
+            reader_and_source("\n            type_spec:\n              precision: 0", 0);
+        assert!(check_law(&declared, &lookup).is_empty());
+    }
+
+    #[test]
+    fn p1_an_input_that_reads_an_output_of_its_own_law_shows_it_too() {
+        let law = "$id: wet_eigen
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: t
+    machine_readable:
+      execution:
+        input:
+          - name: bezit
+            type: number
+            source: {}
+        output:
+          - name: aandeel
+            type: number
+        actions:
+          - output: aandeel
+            value:
+              operation: DIVIDE
+              values:
+                - $bezit
+                - 3
+  - number: '2'
+    text: t
+    machine_readable:
+      execution:
+        input:
+          - name: deel
+            type: number
+            source:
+              output: aandeel
+        output:
+          - name: som
+            type: number
+            type_spec:
+              precision: 2
+        actions:
+          - output: som
+            value: $deel
+";
+        let law = ArticleBasedLaw::from_yaml_str(law).unwrap();
+        let found = check_law(&law, &|_| None);
+        assert_eq!(rules(&found), vec![Rule::P2, Rule::P1], "{found:#?}");
+        assert_eq!(found[1].article, "2");
+        assert!(found[1].message.contains("'deel' divides with no ROUND"));
+    }
+
+    #[test]
+    fn p1_is_one_finding_for_an_output_whose_if_exceeds_in_two_branches() {
+        let action = "    value:
+      operation: IF
+      cases:
+        - when:
+            operation: GREATER_THAN
+            subject: $maanden
+            value: 0
+          then:
+            operation: MULTIPLY
+            values:
+              - $inkomen
+              - 0.05
+        - when:
+            operation: GREATER_THAN
+            subject: $inkomen
+            value: 0
+          then:
+            operation: MULTIPLY
+            values:
+              - $inkomen
+              - 0.125
+      default:
+        operation: DIVIDE
+        values:
+          - $inkomen
+          - $maanden
+";
+        assert_one(
+            &findings("precision: 0", action),
+            Rule::P1,
+            REPORTED,
+            "the MULTIPLY can have 2 decimals",
+        );
     }
 
     #[test]
@@ -602,7 +953,7 @@ actions:
         assert_one(
             &findings("precision: 1", &metres),
             Rule::P1,
-            Severity::Error,
+            REPORTED,
             "the DIVIDE can have 2 decimals",
         );
         assert_clean("precision: 0", &values("DIVIDE", &["$inkomen", "0.5"]));
@@ -685,7 +1036,7 @@ actions:
     }
 
     #[test]
-    fn a_law_with_p1_does_not_load_and_one_with_only_p2_does() {
+    fn a_law_with_p1_loads_while_it_is_reported_and_one_with_only_p2_always() {
         let law = |declared: &str| {
             let execution = execution(declared, &values("DIVIDE", &["$inkomen", "$maanden"]));
             let indented: String = execution
@@ -699,8 +1050,14 @@ actions:
             )
         };
         let mut service = crate::service::LawExecutionService::new();
-        let refused = service.load_law(&law("precision: 0")).unwrap_err();
-        assert!(refused.to_string().contains("[P1]"), "{refused}");
+        // P1 follows the switch: the law loads while the rule is reported.
+        match service.load_law(&law("precision: 0")) {
+            Ok(_) => assert_eq!(REPORTED, Severity::Warning),
+            Err(refused) => {
+                assert_eq!(REPORTED, Severity::Error);
+                assert!(refused.to_string().contains("[P1]"), "{refused}");
+            }
+        }
         service.load_law(&law("")).unwrap();
         // The checker sees the same in a law parsed on its own.
         let parsed = ArticleBasedLaw::from_yaml_str(&law("")).unwrap();

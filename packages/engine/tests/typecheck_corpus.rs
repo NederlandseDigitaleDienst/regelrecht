@@ -5,7 +5,8 @@
 //!
 //! What RFC-055 adds (T6, U1, U2, and T4 for every value) is reported and
 //! does not refuse a law yet, until the corpora are brought along (RFC-055,
-//! Migration). Rule P1 refuses a law, and P2 is a warning that never does.
+//! Migration). Rule P1 is reported with them, and P2 is a warning that never
+//! refuses.
 //! Every one of them counts here all the same: a finding that is only reported
 //! fails the test unless it is one of the findings listed as known
 //! ([`KNOWN_IN_REGULATION`], [`KNOWN_IN_DEMO`]), so a corpus gains no new

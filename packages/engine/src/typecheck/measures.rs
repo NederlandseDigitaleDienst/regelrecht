@@ -12,6 +12,7 @@
 
 use super::precision::Shown;
 use super::{ArticleChecker, Info, REPORTED, Rule, Ty};
+use crate::article::ArticleBasedLaw;
 use crate::diagnostic::{Place, Severity};
 use crate::error::EngineError;
 use crate::signatures::{self, Measure, Measures, Quantity, Unit};
@@ -501,28 +502,39 @@ impl ArticleChecker<'_, '_> {
     }
 }
 
+impl<'l> ArticleChecker<'l, '_> {
+    /// The law and the name of the output `input` reads, when its source
+    /// names an output of this law or of a law the checker can consult. A
+    /// call to an article as a whole reads no single output.
+    pub(super) fn source_output(
+        &self,
+        input: &'l crate::article::Input,
+    ) -> Option<(&'l ArticleBasedLaw, &'l str)> {
+        let source = input.source.as_ref()?;
+        if source.article.is_some() {
+            return None;
+        }
+        match (&source.regulation, &source.output) {
+            (Some(regulation), output) => {
+                let law = self.law_named(regulation)?;
+                Some((law, output.as_deref().unwrap_or(&input.name)))
+            }
+            (None, Some(output)) => Some((self.law, output.as_str())),
+            (None, None) => None,
+        }
+    }
+}
+
 impl ArticleChecker<'_, '_> {
     /// T4 and U1 for an input that reads another article's output: it has
     /// that output's type, where `amount` and `number` are two types, and
     /// the same unit when both declare one. Neither RFC-037 nor RFC-023's
     /// pass held an input against its source, so a mismatch is reported.
     pub(super) fn check_source_measures(&mut self) {
-        for input in self.article.get_inputs() {
-            let Some(source) = &input.source else {
+        let article = self.article;
+        for input in article.get_inputs() {
+            let Some((target_law, output_name)) = self.source_output(input) else {
                 continue;
-            };
-            if source.article.is_some() {
-                continue;
-            }
-            let (target_law, output_name) = match (&source.regulation, &source.output) {
-                (Some(regulation), output) => {
-                    let Some(law) = self.law_named(regulation) else {
-                        continue;
-                    };
-                    (law, output.as_deref().unwrap_or(&input.name))
-                }
-                (None, Some(output)) => (self.law, output.as_str()),
-                (None, None) => continue,
             };
             let Some(output) = target_law
                 .find_article_by_output(output_name)

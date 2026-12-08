@@ -93,9 +93,11 @@
 //! - **P1** An output that declares a `precision` has an expression that
 //!   can keep it: no division, and no product with a number of more
 //!   decimals, without `ROUND`, `CEIL` or `FLOOR` after it. The engine
-//!   refuses such a value when it runs; the checker says so at load where
-//!   the expression shows it, and is silent about what a field holds. The
-//!   submodule `precision` holds the rule.
+//!   holds such a value against the precision when it runs; the checker
+//!   says so at load where the expression shows it, also through an output
+//!   computed earlier or read from another article, and is silent about
+//!   what a caller or a data source fills. The submodule `precision` holds
+//!   the rule.
 //! - **P2** An output that ends in a division with no rounding after it. A
 //!   warning: the legal text usually prescribes a rounding.
 //!
@@ -105,9 +107,12 @@
 //! is T6 where T1 to T3 made no claim (a date against a string, the operands
 //! of `IN` and of the date operations, the outcomes of an `IF`, a decision
 //! as a whole), T4 where it keeps `date` and `string` apart and for every
-//! value that is no literal, and U1 where RFC-023's pass saw no mismatch.
+//! value that is no literal, U1 where RFC-023's pass saw no mismatch, and
+//! P1. The engine follows the same switch for a value that exceeds its
+//! declared precision when the rulework runs ([`crate::declared`]).
 //! Operands T1 to T3 refused still refuse the rulework under T6, and units
-//! the pass of RFC-023 refused to combine still refuse it under U1.
+//! the pass of RFC-023 refused to combine still refuse it under U1. U2 and
+//! P2 are warnings whatever the switch says.
 
 use crate::article::{
     Action, ActionOperation, ActionValue, Article, ArticleBasedLaw, CombineOp, Source,
@@ -127,8 +132,10 @@ mod precision;
 
 /// The severity of a finding under a rule RFC-055 adds or tightens: reported,
 /// and no refusal, while the corpora are brought along (RFC-055, Migration,
-/// step 1). The change that lands those fixes sets this to
-/// [`Severity::Error`].
+/// step 1). The engine reads it too, for a value that exceeds its declared
+/// precision when the rulework runs: under a warning the value is logged and
+/// let through as it is. The change that lands those fixes sets this to
+/// [`Severity::Error`], and both refuse from then on.
 pub const REPORTED: Severity = Severity::Warning;
 
 /// The rule a finding violates. The N rules are RFC-036's nullability rules,
@@ -640,6 +647,13 @@ struct ArticleChecker<'l, 'f> {
     assigned: BTreeSet<String>,
     /// The output the current action assigns, if it declares one.
     output: Option<String>,
+    /// What the expression of each output computed so far shows about its
+    /// decimals (rule P1), for an action that reads the output.
+    shown: BTreeMap<String, Shown>,
+    /// Whether an input that reads an output of another article takes what
+    /// that output's expression shows. Off in the checker that looks an
+    /// output up for another one, so the lookup goes one article deep.
+    follows_sources: bool,
     location: Place,
     findings: &'f mut Vec<Finding>,
 }
@@ -660,6 +674,8 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             derived: BTreeMap::new(),
             assigned: BTreeSet::new(),
             output: None,
+            shown: BTreeMap::new(),
+            follows_sources: true,
             location: Place::Article,
             findings,
         }
@@ -702,6 +718,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     }
 
     fn check_article(&mut self) {
+        self.read_source_decimals();
         self.check_definitions();
         self.check_declared_units();
         self.check_source_measures();
@@ -1131,7 +1148,13 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 .unwrap_or(ActionValue::Literal(Value::Null)),
         };
 
-        self.check_expr(&expression, &facts, slot);
+        let info = self.check_expr(&expression, &facts, slot);
+        if let Some(name) = &action.output {
+            let precision = output
+                .and_then(|o| o.type_spec.as_ref())
+                .and_then(|spec| spec.precision);
+            self.note_shown(name, info.measured.shown.within(precision));
+        }
         if let Some(columns) = output.and_then(|o| o.columns.as_deref()) {
             self.check_table_rows(&expression, columns);
         }
@@ -1473,13 +1496,18 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 measured: Measured::default(),
             };
         }
+        // An output an earlier action computed shows what its expression
+        // showed.
+        let computed = (path == root)
+            .then(|| self.shown.get(root).copied())
+            .flatten();
         let Some(symbol) = self.symbols.get(root).copied() else {
             return Info {
                 ty: None,
                 nullness: Nullness::Unknown,
                 describe,
                 written: None,
-                measured: Measured::default(),
+                measured: Measured::default().showing(computed.unwrap_or_default()),
             };
         };
         let nullness = if facts.absent.contains(path) {
@@ -1503,7 +1531,11 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             Nullness::Present
         };
         let (ty, written, measured) = if path == root {
-            (symbol.ty, symbol.written, symbol.measured)
+            let measured = match computed {
+                Some(shown) => symbol.measured.showing(shown),
+                None => symbol.measured,
+            };
+            (symbol.ty, symbol.written, measured)
         } else {
             (None, None, symbol.measured.field())
         };
