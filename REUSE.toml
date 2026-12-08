@@ -105,15 +105,17 @@ SPDX-License-Identifier = "CC-BY-4.0"
 
 # De JURIX 2026-papers "From Rules as Executed to Citizen Explanation" en
 # "Testing the Rules as Executed against the Rules as Promised", en de
-# bestanden die eruit gegenereerd zijn. De proceedings verschijnen bij IOS
-# Press (Frontiers in Artificial Intelligence and Applications) open access
-# onder CC BY-NC 4.0; zo staat het in de camera-ready-instructies van JURIX
-# 2026.
+# bestanden die eruit gegenereerd zijn, plus de gezette PDF's uit de
+# proceedings. Die zijn bij IOS Press verschenen (Frontiers in Artificial
+# Intelligence and Applications 436) open access onder CC BY-NC 4.0, met
+# "© 2026 The Authors" op de eerste pagina.
 [[annotations]]
 path = [
   "docs/src/research/citizen-explanation.*",
   "docs/public/research/citizen-explanation-approaches.svg",
+  "docs/public/research/citizen-explanation.pdf",
   "docs/src/research/rules-as-promised.*",
+  "docs/public/research/rules-as-promised.pdf",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "De auteurs van elk paper, zie de bijbehorende .meta.json in docs/src/research/"
