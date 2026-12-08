@@ -601,6 +601,30 @@ impl<'a> ArticleEngine<'a> {
                 return Err(err);
             }
 
+            // What the article computes for a declared output has the type
+            // the output declares (RFC-055; RFC-037's T4 said so for a
+            // literal). So has what an override puts in its place.
+            let declared = self
+                .article
+                .find_output(output_name)
+                .map(|output| output.output_type);
+            let held = |role: &str, value: Value| match declared {
+                Some(declared) => {
+                    crate::declared::hold(&self.law.id, role, output_name, declared, value)
+                }
+                None => Ok(value),
+            };
+            let value = match held("output", value) {
+                Ok(value) => value,
+                Err(err) => {
+                    if tracing_active {
+                        context.trace_set_message(format!("Action failed: {err}"));
+                        context.trace_pop();
+                    }
+                    return Err(err);
+                }
+            };
+
             // A replacing override takes effect where the output is set, so
             // every action reading it, which runs after it, reads the value
             // the special rule gives, the same value every other article
@@ -615,6 +639,8 @@ impl<'a> ArticleEngine<'a> {
             } else {
                 None
             };
+            let replaced = replaced
+                .map(|replaced| replaced.and_then(|replaced| held("override of output", replaced)));
             let value = match replaced {
                 None => value,
                 Some(Ok(replaced)) => {

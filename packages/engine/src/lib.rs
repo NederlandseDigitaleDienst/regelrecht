@@ -32,6 +32,7 @@ pub mod article;
 pub mod config;
 pub mod context;
 pub mod data_source;
+mod declared;
 mod demand;
 pub mod diagnostic;
 pub mod engine;
