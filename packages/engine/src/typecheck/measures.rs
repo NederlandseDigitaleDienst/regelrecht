@@ -48,18 +48,13 @@ pub(super) struct Measured {
 impl Measured {
     /// A number the rulework writes out in an operation: plain.
     pub(super) fn literal(value: &Value) -> Measured {
-        let (zero, large) = match value {
-            Value::Int(number) => (*number == 0, *number > LARGEST_LIKELY_RATIO),
-            Value::Decimal(number) => (
-                number.is_zero(),
-                *number > Number::from(LARGEST_LIKELY_RATIO),
-            ),
-            _ => return Measured::default(),
+        let Some(number) = value.as_decimal() else {
+            return Measured::default();
         };
         Measured {
             measure: Some(Measure::Plain),
-            zero,
-            large,
+            zero: number.is_zero(),
+            large: number > Number::from(LARGEST_LIKELY_RATIO),
             label: None,
         }
     }
@@ -1322,8 +1317,12 @@ actions:
             found("number ratio", "    value: 21\n"),
             "the literal is a ratio above 10",
         );
-        // Ten itself is not above ten.
+        // Ten itself is not above ten; a fraction above it is.
         assert_clean("boolean", &compared("GREATER_THAN", "$aandeel", "10"));
+        warned(
+            found("boolean", &compared("GREATER_THAN", "$aandeel", "10.5")),
+            "the literal is a ratio above 10",
+        );
         // A plain number that scales a ratio is not read as one.
         assert_clean("number", &values("MULTIPLY", &["$aandeel", "100"]));
         assert_clean("boolean", &compared("GREATER_THAN", "$procent", "50"));
