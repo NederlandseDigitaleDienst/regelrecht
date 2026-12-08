@@ -28,7 +28,7 @@ export type ComparisonContent =
   | { type: 'method' }
   /** A gap the language marked, and the construct that closed it. */
   | { type: 'growth' }
-  /** Constructs that came in because a law needed them, and the ones still open. */
+  /** Constructs that came in because a law needed them. */
   | { type: 'features' }
   /** The three ways the regulations connect, one per step. */
   | { type: 'case' }
@@ -178,13 +178,6 @@ export const ADDED: { key: string; construct: string; rfc: string }[] = [
   { key: 'absent', construct: 'absent · unknown', rfc: 'RFC-036' },
 ];
 
-/** What we think the language still needs: an RFC exists, the construct does not yet. */
-export const OPEN: { key: string; rfc: string }[] = [
-  { key: 'types', rfc: 'RFC-055' },
-  { key: 'sources', rfc: 'RFC-017' },
-  { key: 'authority', rfc: 'RFC-042' },
-  { key: 'organizations', rfc: 'RFC-009' },
-];
 
 
 const comparison = (t: Translate, key: string, content: ComparisonContent, overline = t(`vgl.${key}.overline`), lead = true): SlideConfig => ({
@@ -257,9 +250,9 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
     comparison(t, 'features', { type: 'features' }, undefined, false),
     // 4. The test: three ways regulations connect, added one step at a time
     //    to one small corpus, in three languages.
-    comparison(t, 'case', { type: 'case' }),
+    comparison(t, 'case', { type: 'case' }, undefined, false),
     ...steps,
-    comparison(t, 'tally', { type: 'tally' }),
+    comparison(t, 'tally', { type: 'tally' }, undefined, false),
     // 5. From four regulations to all of them (the corpus as a graph, every
     //    article a dot), and what we stake on that.
     { kind: 'film', title: t('vgl.film.title'), film: { src: FILM } },

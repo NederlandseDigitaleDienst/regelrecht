@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADDED, OPEN, STAGES, STATUTE, comparisonSlides, enrichment, growth } from './slides';
+import { ADDED, STAGES, STATUTE, comparisonSlides, enrichment, growth } from './slides';
 import { LAYER_ORDER } from '../../../docs/src/comparison/layer-sources';
 import { DEFAULT_LOCALE, adoptLocale, t } from '../i18n/index.js';
 
@@ -21,7 +21,6 @@ function keysTheSlidesAsk(): string[] {
     STATUTE[step].forEach((_, n) => keys.push(`vgl.law.${step}.${n}.gloss`));
   }
   for (const a of ADDED) keys.push(`vgl.features.added.${a.key}`);
-  for (const o of OPEN) keys.push(`vgl.features.open.${o.key}`);
   for (const lang of LANGS) keys.push(`vgl.tally.gives.${lang}`);
   for (const step of LAYER_ORDER) keys.push(`vgl.tally.adds.${step}`);
   for (const n of [1, 2, 3]) keys.push(`vgl.invite.line.${n}`);

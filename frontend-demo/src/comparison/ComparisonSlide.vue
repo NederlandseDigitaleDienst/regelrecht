@@ -5,7 +5,7 @@ import { intlLocale } from '../data/format';
 import { DEFAULT_LOCALE, useI18n } from '../i18n/index.js';
 import { LAYER_CODE, LAYER_ORDER, LAYER_RUNS, LAYER_TOTALS, type RunnableKey } from '../../../docs/src/comparison/layer-sources';
 import type { Step } from '../../../docs/src/comparison/layer-runners';
-import { ADDED, enrichment, growth, INTRODUCED, LANGUAGES, NAMES, OPEN, STAGES, SITE, STATUTE, type ComparisonContent } from './slides';
+import { ADDED, enrichment, growth, INTRODUCED, LANGUAGES, NAMES, STAGES, SITE, STATUTE, type ComparisonContent } from './slides';
 import { useComparisonRun, type Outcome } from './useComparisonRun';
 
 // The body of a comparison slide. The deck renders the overline, the title and
@@ -210,7 +210,7 @@ function total(lang: RunnableKey): string {
     </section>
   </div>
 
-  <!-- What laws made us add, and what we think is still missing -->
+  <!-- What laws made us add -->
   <div v-else-if="content.type === 'features'" class="cmp-columns cmp-columns--features">
     <section class="cmp-column">
       <h2 class="cmp-heading">{{ t('vgl.features.added') }}</h2>
@@ -218,15 +218,6 @@ function total(lang: RunnableKey): string {
         <li v-for="f in ADDED" :key="f.key">
           <code class="cmp-construct">{{ f.construct }}</code>
           <span>{{ t(`vgl.features.added.${f.key}`) }}</span>
-          <span class="cmp-rfc">{{ f.rfc }}</span>
-        </li>
-      </ul>
-    </section>
-    <section class="cmp-column">
-      <h2 class="cmp-heading">{{ t('vgl.features.open') }}</h2>
-      <ul class="cmp-list cmp-list--plain">
-        <li v-for="f in OPEN" :key="f.key">
-          <span>{{ t(`vgl.features.open.${f.key}`) }}</span>
           <span class="cmp-rfc">{{ f.rfc }}</span>
         </li>
       </ul>
