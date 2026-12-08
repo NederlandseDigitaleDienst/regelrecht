@@ -12,20 +12,31 @@
 //!
 //! The parts:
 //!
-//! - [`config`]: the surface, the store, the manifest, the port and the
-//!   look of the screens, from the environment;
+//! - [`config`]: the mode (`test` or `stable`), the surface, the manifest,
+//!   the port and the login, from the environment;
 //! - [`theme`]: the accent colour of the screens, a theme of the NLDD
 //!   design system;
 //! - [`surface`]: which side of the process an instance serves, citizens or
 //!   the back office, and what differs between them;
 //! - [`access`]: the roles, and who a request comes from;
-//! - [`login`]: the test login, and the sessions ([`sessions`]);
-//! - [`identity`]: what identifies an applicant, and how the simulated
-//!   login checks it;
-//! - [`clock`]: the clock trait, with a clock the API can set;
-//! - [`store`]: the chronicle store trait, with the store in memory;
+//! - [`login`]: the login through Keycloak or, in test mode, the test
+//!   login, and the sessions;
+//! - [`fsc4b`]: the citizen's routes for an app, after FSC voor Burgers,
+//!   when configured;
+//! - [`link`]: the exchange of records with the server of another cell of
+//!   the case, when that cell runs on a server of its own;
+//! - [`clock`]: the clock trait, with a clock the API can set and the real
+//!   date in the Netherlands;
+//! - [`store`]: the chronicle store trait, with the store in memory and the
+//!   one in Postgres;
 //! - [`dossier`]: which records are about one person;
-//! - [`visibility`]: what a reader may see of what explains a decision;
+//! - [`external`]: what the admin panel shows of an external party;
+//! - [`timeline`]: what happened about one application, and what comes next;
+//! - [`managed`]: the executor's own data that the role
+//!   `gegevensbeheerder` keeps, as it stands now;
+//! - [`organisatie`]: the front of an organisation before several
+//!   processes (`REGELHET_ROL=organisatie`), and the statements it signs
+//!   for them;
 //! - [`case`]: the one case, from the manifest;
 //! - [`check`]: whether a case starts, for `regelrecht-regelhet check`;
 //! - [`service`]: the steps, against a store and a clock;
@@ -40,12 +51,20 @@ pub mod check;
 pub mod clock;
 pub mod config;
 pub mod dossier;
+pub mod external;
 mod frontend;
+pub mod fsc4b;
 pub mod identity;
+pub mod link;
 pub mod login;
+pub mod managed;
+pub mod organisatie;
 pub mod service;
 pub mod sessions;
 pub mod store;
 pub mod surface;
+pub mod table;
 pub mod theme;
+pub mod timeline;
 pub mod visibility;
+pub mod vlam;

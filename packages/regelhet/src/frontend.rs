@@ -41,7 +41,13 @@ pub(crate) fn with_frontend(app: Router, dir: &Path) -> Router {
         let assets = assets.clone();
         async move {
             let path = request.uri().path();
-            if path.starts_with("/api/") || path.starts_with("/auth/") {
+            // `/fsc4b/` too: a route of FSC voor Burgers that does not exist,
+            // or a channel that is off, answers 404 to an app, not the screens.
+            if path.starts_with("/api/")
+                || path.starts_with("/auth/")
+                || path.starts_with("/fsc4b/")
+                || path.starts_with("/organisatie/")
+            {
                 return ApiError::new(StatusCode::NOT_FOUND, "there is no such route")
                     .into_response();
             }

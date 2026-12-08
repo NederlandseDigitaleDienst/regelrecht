@@ -13,7 +13,7 @@
 #   `date` de dag van indiening volgens de klok van de server (in test mode de
 #   testklok), `requested_decision` het artikel waarvan de aanvraag het
 #   besluit vraagt (`requests` in de wet), `login_method` het middel waarmee
-#   de burger inlogde (in deze server de gesimuleerde DigiD);
+#   de burger inlogde (DigiD, Keycloak of FSC voor Burgers);
 # - `{by: system, value: ...}`: een vaste waarde;
 # - `{by: system, from: <regelwerk>#<artikel>#<uitvoer>}`: de uitkomst van
 #   een machine-uitvoerbaar artikel, dat de server uitvoert met wat hij van
@@ -45,7 +45,8 @@
 # nee in woorden: "Aangevraagd" zegt waar het antwoord over gaat, "ja" niet.
 #
 # Een bericht aan de burger, zoals het besluit of de ontvangstbevestiging,
-# is geen element van deze beschrijving.
+# is geen element van deze beschrijving: berichten.yaml ernaast zegt welk
+# bericht uit welke vastlegging volgt (BERICHTEN.md).
 elements:
   - id: UI1
     element: aanvraagformulier
@@ -164,6 +165,64 @@ elements:
         label: Duur van die termijn in weken
       - name: motivering_vereist
         label: Het besluit moet gemotiveerd worden
+  # Wat de gemeente na een toekenning vastlegt over de kaart (artikel 5 van
+  # het fictieve beleid over verstrekte kaarten). De dag van elke handeling
+  # is de dag van de klok van de server (in test mode de testklok), en de
+  # ontvangst stelt altijd de postkamer vast: die velden vult het systeem.
+  # Alleen de wijze van uitreiken kiest de medewerker.
+  - id: UI3
+    element: kaart na toekenning
+    fields:
+      - name: datum_bestelling
+        group: De bestelling
+        visibility: shown
+        fill: {by: system, submission: date}
+        label: Besteld op
+        help: De dag waarop de gemeente de drukker opdracht gaf de kaart te drukken.
+      - name: datum_ontvangst
+        group: De ontvangst
+        visibility: shown
+        fill: {by: system, submission: date}
+        label: Ontvangen op
+        help: De dag waarop de gedrukte kaart bij de gemeente binnenkwam.
+      - name: ontvangst_vastgesteld_door
+        group: De ontvangst
+        visibility: shown
+        fill: {by: system, value: postkamer}
+        label: Vastgesteld door
+        help: De afdeling die de ontvangst vaststelt; dat is altijd de postkamer.
+      - name: datum_uitreiking
+        group: De uitreiking
+        visibility: shown
+        fill: {by: system, submission: date}
+        label: Uitgereikt op
+        help: De dag waarop de gemeente de kaart uitreikte of verstuurde.
+      - name: per_post_verzonden
+        group: De uitreiking
+        label: Per post verzonden
+        help: >-
+          Zet dit aan als de gemeente de kaart per post verstuurt. Uit
+          betekent dat de aanvrager haar aan de balie heeft afgehaald.
+        record:
+          help: >-
+            Nee betekent dat de aanvrager de kaart aan de balie heeft
+            afgehaald.
+  # Het verzoek van de gemeente aan de GGD om een geneeskundig onderzoek
+  # (artikel 9 van het fictieve beleid). Het systeem legt het vast bij een
+  # aanvraag; dossier, werkvoorraad en beheerpaneel tonen deze velden.
+  - id: UI4
+    element: verzoek_geneeskundig_onderzoek
+    fields:
+      - name: datum_verzoek
+        group: Het verzoek
+        label: Dag van het verzoek
+        help: De dag waarop de aanvraag binnenkwam en de gemeente de GGD om een onderzoek vroeg.
+        record: {summary: true}
+      - name: aanvraag
+        group: Het verzoek
+        label: Bij de aanvraag
+        help: De aanvraag waarvoor de gemeente het onderzoek vroeg.
+        record: {summary: true}
   # De aanvraag om een duplicaat van een kaart die kwijt is (artikel 52 van
   # het BABW). Burgerservicenummer, naam, dagtekening en ondertekening vult
   # het systeem zoals bij de aanvraag (UI1); de burger vult de rest.
@@ -194,8 +253,18 @@ elements:
         group: Wat er gebeurde
         label: Ik verklaar dat de kaart kwijt is en dat ik dit naar waarheid heb ingevuld
         record: {label: Verklaard naar waarheid}
-  # De oordelen die het recht aan een cel laat, zoals de beslisser van de
-  # gemeente ze invult. Het label blijft het begrip uit het regelwerk; `when_true` en
+  # Wat een medewerker vastlegt over een bericht of een verzoek aan de
+  # burger: de tekst ervan beslaat een paar zinnen, dus het veld ook.
+  - id: UI7
+    element: berichten en verzoeken
+    fields:
+      - name: ontbrekende_gegevens
+        lines: 3
+      - name: inhoud
+        lines: 6
+  # De oordelen die het recht aan een cel laat: wat de beslisser van de
+  # gemeente invult, en wat de GGD en de rechtbank via het beheerpaneel
+  # invullen. Het label blijft het begrip uit het regelwerk; `when_true` en
   # `when_false` zeggen het antwoord als een uitspraak, zodat wie de
   # bevindingen scant het antwoord leest zonder de vraag. Zonder die twee
   # staat er ja of nee.

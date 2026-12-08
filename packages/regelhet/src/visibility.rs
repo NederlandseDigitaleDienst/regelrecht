@@ -11,6 +11,10 @@
 //! another cell read its chronicle, and any record id outside what the reader
 //! may see. The chain, the answers themselves and their values stay: an
 //! answer is what the other cell gave the deciding cell.
+//!
+//! The admin panel's routes, through which an admin acts for an external
+//! party, are not read this way: the admin enters that party's decisions
+//! and sees its records.
 
 use std::collections::BTreeSet;
 

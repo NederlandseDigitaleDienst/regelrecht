@@ -9,19 +9,8 @@
 //! the eleven test, a KvK number is eight digits. Another claim takes any
 //! short text.
 
+use regelrecht_fsc4b::wire::is_test_bsn;
 use serde_json::{Value, json};
-
-/// What a test BSN starts with: the range of numbers made for testing,
-/// which no person holds.
-pub const TEST_BSN_PREFIX: &str = "99999";
-
-/// The made-up citizens of the test login, from the test range.
-pub const TEST_CITIZENS: [&str; 2] = ["999990032", "999990020"];
-
-/// Whether `bsn` is nine digits of the test range ([`TEST_BSN_PREFIX`]).
-pub fn is_test_bsn(bsn: &str) -> bool {
-    bsn.len() == 9 && bsn.starts_with(TEST_BSN_PREFIX) && bsn.bytes().all(|b| b.is_ascii_digit())
-}
 
 /// The claim of a citizen service number.
 pub const BSN: &str = "bsn";
@@ -168,6 +157,7 @@ fn passes_eleven_test(digits: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use regelrecht_fsc4b::wire::TEST_CITIZENS;
 
     #[test]
     fn a_bsn_is_nine_digits_that_pass_the_eleven_test_in_the_test_range() {

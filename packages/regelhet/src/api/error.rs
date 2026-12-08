@@ -72,20 +72,30 @@ impl From<ServiceError> for ApiError {
             }
             ServiceError::UnknownCell(_) => StatusCode::NOT_FOUND,
             ServiceError::KeyReused(_) | ServiceError::Busy => StatusCode::CONFLICT,
+            // Not the request's fault and not a failure: the same request
+            // goes through once a heavy evaluation before it is done.
+            ServiceError::AtCapacity => StatusCode::SERVICE_UNAVAILABLE,
             ServiceError::Store(StoreError::Conflict { .. } | StoreError::Reset { .. }) => {
                 StatusCode::CONFLICT
             }
-            ServiceError::Store(StoreError::Backend(_) | StoreError::DuplicateGram { .. })
+            ServiceError::Store(
+                StoreError::Backend(_)
+                | StoreError::UnknownFormat { .. }
+                | StoreError::DuplicateGram { .. },
+            )
             | ServiceError::Internal(_)
             | ServiceError::LoginField(_)
             | ServiceError::Prefill(_)
             | ServiceError::LoginClaim(_)
+            | ServiceError::Handout(_)
+            | ServiceError::ManagedData(_)
             | ServiceError::Check(_)
             | ServiceError::Table(_)
             | ServiceError::Lookup(_)
             | ServiceError::AskWhen(_)
-            | ServiceError::ApplicationRule(_) => {
-                // The full error, with what the store said, goes to the
+            | ServiceError::ApplicationRule(_)
+            | ServiceError::PaperTyped(_) => {
+                // The full error, with what the database said, goes to the
                 // log only.
                 return Self::internal("request failed", e);
             }
@@ -124,6 +134,19 @@ mod tests {
             body["fout"]
                 .as_str()
                 .is_some_and(|f| f.starts_with("refused: "))
+        );
+    }
+
+    #[test]
+    fn a_full_server_answers_503_with_its_reason() {
+        let e = ApiError::from(ServiceError::AtCapacity);
+        assert_eq!(e.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert!(
+            e.body()["fout"]
+                .as_str()
+                .is_some_and(|f| f.contains("try again")),
+            "{}",
+            e.body()
         );
     }
 }

@@ -1,13 +1,31 @@
 //! What the service knows about one person: their dossier across the cells,
-//! and which cell holds a record, which the API asks to decide who may see
-//! what.
+//! the source data handed out to them, and which cell holds a record, which
+//! the API asks to decide who may see what.
 
-use std::collections::BTreeSet;
+use std::sync::Arc;
 
+use chrono::NaiveDate;
 use regelrecht_cel::Gram;
+use regelrecht_poc_chronolexografie::brongegevens::{self, Brongegevens};
 use regelrecht_poc_chronolexografie::stand::Stand;
 
-use super::{Read, Service, ServiceError};
+use super::{Read, Service, ServiceError, blocking, restore};
+
+/// What the executor hands out to one person on one day
+/// ([`Service::source_data`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SourceData {
+    /// The day the answers are computed on, by the service's clock.
+    pub day: NaiveDate,
+    /// The id of the case.
+    pub case: String,
+    /// The executor's cell, which gives the answers.
+    pub cell: String,
+    pub answers: Brongegevens,
+    /// The records of the person's dossier, per cell in the order of the
+    /// case and in chronicle order within it.
+    pub records: Vec<Gram>,
+}
 
 /// The records of every cell that are about one person, as
 /// [`Service::dossier`] gives them.
@@ -25,6 +43,46 @@ impl Dossier {
 }
 
 impl Service {
+    /// What the executor hands out to the person `subject` identifies in
+    /// the login field, today: the answers of its cell that it gives on the
+    /// login field alone ([`brongegevens::brongegevens`]), and the records
+    /// of their dossier, read from the same state of the chronicles.
+    /// Nothing is recorded. The records are those up to and including
+    /// today, as the answers read them: with the test clock set back, a
+    /// later record is no part of what the answers rest on.
+    ///
+    /// # Errors
+    ///
+    /// When the store fails. An answer the engine does not give is
+    /// [`ServiceError::Internal`]: the request asks nothing of its own, so a
+    /// refusal is the server's fault and not the citizen's to correct.
+    pub async fn source_data(&self, subject: &str) -> Result<SourceData, ServiceError> {
+        let read = self.read().await?;
+        let today = self.today().await?;
+        let records = self
+            .dossier_grams(&read, subject)
+            .into_iter()
+            .filter(|g| g.recorded_on <= today)
+            .collect();
+        let corpus = Arc::clone(&self.corpus);
+        let field = self.login_field.clone();
+        let subject = subject.to_string();
+        let answers = blocking(move || {
+            let cellen = restore(&corpus, read)?;
+            // The API logs an internal error and answers without its text.
+            brongegevens::brongegevens(&corpus, &cellen, &field, &subject, today)
+                .map_err(|e| ServiceError::Internal(format!("the source data: {e}")))
+        })
+        .await?;
+        Ok(SourceData {
+            day: today,
+            case: self.corpus.casus.id.clone(),
+            cell: self.executor().to_string(),
+            answers,
+            records,
+        })
+    }
+
     /// The records of every cell about the person `subject` identifies in
     /// the login field ([`crate::dossier`]), derived from the chronicles as
     /// they are now.
@@ -96,13 +154,11 @@ impl Service {
     /// # Errors
     ///
     /// When the store fails.
-    pub async fn seen_by_executor(&self) -> Result<BTreeSet<String>, ServiceError> {
+    pub async fn seen_by_executor(
+        &self,
+    ) -> Result<std::collections::BTreeSet<String>, ServiceError> {
         let stored = self.store.load(self.executor()).await?;
-        Ok(stored
-            .into_grams()
-            .into_iter()
-            .flat_map(|g| std::iter::once(g.id).chain(g.received.map(|r| r.id)))
-            .collect())
+        Ok(seen(&stored.into_grams()))
     }
 
     /// The ids of every record in the cells for which `include` holds.
@@ -113,7 +169,7 @@ impl Service {
     pub async fn record_ids(
         &self,
         include: impl Fn(&str) -> bool,
-    ) -> Result<BTreeSet<String>, ServiceError> {
+    ) -> Result<std::collections::BTreeSet<String>, ServiceError> {
         let read = self.read().await?;
         Ok(self
             .cells
@@ -139,3 +195,7 @@ impl Service {
             .map(|(cell, _)| cell.clone()))
     }
 }
+
+/// The ids an employee may see in `grams`, the executor's chronicle
+/// ([`crate::table::seen`]).
+pub(super) use crate::table::seen;

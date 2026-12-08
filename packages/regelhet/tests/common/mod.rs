@@ -11,7 +11,9 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use http_body_util::BodyExt;
 use regelrecht_regelhet::app;
-use regelrecht_regelhet::config::{Config, DEFAULT_PORT};
+use regelrecht_regelhet::config::{
+    Config, DEFAULT_PORT, Fsc4bChoice, LoginChoice, Mode, StoreChoice,
+};
 use regelrecht_regelhet::surface::Surface;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -31,6 +33,9 @@ pub const BRAM: &str = "999990020";
 
 /// The configuration on `surface`, on the store in memory, on the fixture.
 pub fn config_on(surface: Surface) -> Config {
+    // The fields after `https` are this branch's own (store, login, FSC
+    // voor Burgers, link and stable mode); they keep the server on the
+    // store in memory with the test login, as main runs it.
     Config {
         surface,
         manifest: PathBuf::from(FIXTURE),
@@ -41,6 +46,15 @@ pub fn config_on(surface: Surface) -> Config {
         accent: None,
         title: None,
         https: false,
+        mode: Mode::Test,
+        store: StoreChoice::Memory,
+        login: LoginChoice::TestLogin,
+        fsc4b: Fsc4bChoice::Off,
+        fsc4b_origins: Default::default(),
+        vlam: None,
+        link: Default::default(),
+        heavy: Default::default(),
+        role: regelrecht_regelhet::config::Role::Process(None),
     }
 }
 

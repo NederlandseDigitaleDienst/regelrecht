@@ -26,7 +26,9 @@ path = [
   "**.rs",
   "**.sh",
   "**.sql",
+  "**.template",
   "**.toml",
+  "**.tpl",
   "**.ts",
   "**.txt",
   "**.vue",
@@ -38,6 +40,7 @@ path = [
   "**Justfile",
   "**.dockerignore",
   "**.gitignore",
+  "**.helmignore",
   "**.npmrc",
   "**.skill-path-exceptions",
   "**.yamllint",
@@ -142,6 +145,8 @@ path = [
   "frontend-demo/public/logos/SZW.png",
   "frontend-demo/public/logos/TOESLAGEN.png",
   "frontend-demo/public/logos/VWS.png",
+  "frontend-regelhet/public/favicon.svg",
+  "frontend-regelhet/public/touch-icon.png",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "Staat der Nederlanden"
@@ -203,6 +208,16 @@ precedence = "override"
 SPDX-FileCopyrightText = "Staat der Nederlanden (Logius)"
 SPDX-License-Identifier = "LicenseRef-Trademark"
 
+# De Fundament-plugin is afgeleid van de Haven+-plugin
+# (gitlab.com/commonground/haven/havenplus/plugin-fundament), ook onder de
+# EUPL-1.2: de opzet, de statusrapportage en de tests komen daarvandaan.
+[[annotations]]
+path = "packages/fundament-plugin/**"
+SPDX-FileCopyrightText = [
+  "Staat der Nederlanden (Ministerie van Binnenlandse Zaken en Koninkrijksrelaties)",
+  "De auteurs van Haven+ plugin-fundament (https://gitlab.com/commonground/haven/havenplus/plugin-fundament)",
+]
+SPDX-License-Identifier = "EUPL-1.2"
 # Catala's eigen web-interpreter, ongewijzigd gebouwd uit de broncode van
 # Catala 1.3.2 (zie docs/src/comparison/README.md). js_of_ocaml bundelt alles
 # wat de interpreter linkt in dit ene bestand. De licenties hieronder zijn die

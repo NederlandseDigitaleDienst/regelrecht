@@ -2,7 +2,7 @@
 $schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.0/schema/v0.5.0/schema.json
 $id: regeling_standaardpremie
 regulatory_layer: MINISTERIELE_REGELING
-publication_date: '2023-11-20'
+publication_date: '2023-11-27'
 valid_from: '2024-01-01'
 bwb_id: BWBR0049005
 url: https://wetten.overheid.nl/BWBR0049005/2024-01-01

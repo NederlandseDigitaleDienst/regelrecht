@@ -1,9 +1,9 @@
 //! What day it is, for the service: every step runs on the day the
 //! [`Clock`] gives, and records it as the day the cell recorded it.
 //!
-//! The clock is a [`ControllableClock`], which the API sets in test mode so
-//! a process can be played over weeks in minutes. The service asks the
-//! trait, so another clock can take its place.
+//! Two clocks: [`ControllableClock`], which the API sets in test mode so a
+//! process can be played over weeks in minutes, and [`RealClock`], the date
+//! in the Netherlands (`Europe/Amsterdam`) for stable mode.
 //!
 //! The controllable clock keeps its day in the chronicle store
 //! ([`ChronicleStore::test_day`]), not in the process. Two instances on one
@@ -11,7 +11,8 @@
 //! ([`crate::surface`]), then run their steps on the same day: the admin
 //! sets it on the back office, and a citizen's submission a moment later
 //! carries that date. On the store in memory the day lives as long as the
-//! process, as the chronicles do.
+//! process, as before; on Postgres it survives a restart, as the chronicles
+//! do.
 
 use std::sync::Arc;
 
@@ -31,6 +32,17 @@ pub trait Clock: Send + Sync + std::fmt::Debug {
     async fn today(&self) -> Result<NaiveDate, StoreError>;
 }
 
+/// The calendar date in the Netherlands, from the system clock.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct RealClock;
+
+#[async_trait]
+impl Clock for RealClock {
+    async fn today(&self) -> Result<NaiveDate, StoreError> {
+        Ok(regelrecht_shared::dates::today())
+    }
+}
+
 /// A clock that stands still on the day it was last set to, kept in a
 /// store, and on the day it starts on until it is first set.
 #[derive(Debug)]
@@ -45,7 +57,7 @@ impl ControllableClock {
         Self { store, start }
     }
 
-    /// Set the clock to `day`, for every step on its store. It may go
+    /// Set the clock to `day`, for every instance on its store. It may go
     /// back as well as forward: the cell refuses a record dated before its
     /// last one, so going back in time cannot rewrite a chronicle.
     ///
@@ -92,5 +104,13 @@ mod tests {
         let backoffice = ControllableClock::new(store, day("2026-10-13"));
         backoffice.set(day("2026-11-01")).await.unwrap();
         assert_eq!(citizens.today().await.unwrap(), day("2026-11-01"));
+    }
+
+    #[tokio::test]
+    async fn the_real_clock_gives_the_date_in_the_netherlands() {
+        assert_eq!(
+            RealClock.today().await.unwrap(),
+            regelrecht_shared::dates::today()
+        );
     }
 }

@@ -1,11 +1,9 @@
 //! Which side of the process an instance of the server serves: the citizens,
 //! the employees of the back office, or both ([`Surface`]).
 //!
-//! Citizens and employees can each get an environment of their own: an
-//! address, a login and a deployment of their own, from the same image. In
-//! this build the chronicles live in the memory of one instance, so two
-//! instances do not share them; run one process with [`Surface::All`].
-//! `REGELHET_SURFACE` ([`crate::config`]) says which one an
+//! Citizens and employees each get an environment of their own: an address,
+//! a login and a deployment of their own, from the same image and on the
+//! same database. `REGELHET_SURFACE` ([`crate::config`]) says which one an
 //! instance is. Everything that differs between them is decided here, so
 //! no other module asks for the surface by name:
 //!
@@ -19,14 +17,15 @@
 //!   request once more when it reads one;
 //! - the name of the session cookie, and the mark a session carries of the
 //!   surface it was made on ([`crate::sessions::SurfaceSessions`]), so that a
-//!   session of one side is no session on the other, also when the two
-//!   share a session store;
+//!   session of one side is no session on the other although both live in
+//!   the table `wetsproces.sessions`;
 //! - which accounts the test login offers: those of the sides it serves;
 //! - which build of the screens the instance serves ([`Surface::name`], a
 //!   directory under `REGELHET_FRONTEND`).
 //!
-//! [`Surface::All`] serves both sides, as one server did before the split,
-//! for trying the process out on one machine.
+//! [`Surface::All`] serves both sides, as one server did before the split.
+//! It is for trying the process out on one machine, so stable mode refuses
+//! it ([`crate::config`]).
 
 use std::collections::BTreeSet;
 
@@ -35,12 +34,13 @@ use crate::access::CITIZEN;
 /// The side of the process an instance serves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Surface {
-    /// Citizens: the case, the forms, their own dossier and submissions.
+    /// Citizens: the case, the forms, their own dossier and submissions,
+    /// and FSC voor Burgers when it is configured.
     Citizen,
-    /// Employees: the executor's chronicle, the work queue, decisions and
-    /// the clock.
+    /// Employees: the chronicles, the work queue, decisions and, in test
+    /// mode, the clock.
     Backoffice,
-    /// Both, on one address.
+    /// Both, on one address; test mode only.
     All,
 }
 

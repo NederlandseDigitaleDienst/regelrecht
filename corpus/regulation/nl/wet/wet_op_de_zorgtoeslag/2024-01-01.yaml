@@ -2,7 +2,7 @@
 $schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
 $id: wet_op_de_zorgtoeslag
 regulatory_layer: WET
-publication_date: '2023-12-20'
+publication_date: '2023-12-27'
 valid_from: '2024-01-01'
 bwb_id: BWBR0018451
 url: https://wetten.overheid.nl/BWBR0018451/2024-01-01
@@ -72,9 +72,10 @@ articles:
         percentage_toetsingsinkomen:
           value: 0.1367
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        # Geen produces: dit artikel zegt of de verzekerde aanspraak heeft op
+        # een zorgtoeslag en hoe hoog die is. De beschikking erover geeft de
+        # Dienst Toeslagen op grond van de Awir: het voorschot (artikel 16) en
+        # de toekenning (artikel 14).
         parameters:
           - name: bsn
             type: string

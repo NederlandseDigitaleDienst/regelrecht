@@ -67,7 +67,8 @@ async fn the_appearance_is_open_and_names_the_accent_colour_and_title() {
         anonymous(&plain).get("/api/uiterlijk").await,
         (
             StatusCode::OK,
-            json!({ "accentkleur": null, "titel": "Fictieve kaart" })
+            // `organisatie` is #2051's own: null outside an organisation.
+            json!({ "accentkleur": null, "organisatie": null, "titel": "Fictieve kaart" })
         )
     );
     let mut c = config();
@@ -78,7 +79,7 @@ async fn the_appearance_is_open_and_names_the_accent_colour_and_title() {
         anonymous(&themed).get("/api/uiterlijk").await,
         (
             StatusCode::OK,
-            json!({ "accentkleur": "paars", "titel": "Een kaart in de gemeente" })
+            json!({ "accentkleur": "paars", "organisatie": null, "titel": "Een kaart in de gemeente" })
         )
     );
 }
@@ -156,7 +157,17 @@ async fn an_application_is_decided_and_lands_in_the_dossier_and_out_of_the_work_
     assert_eq!(dossier["grammen"].as_array().unwrap().len(), 2, "{dossier}");
     assert!(dossier["stand"].is_object(), "{dossier}");
     let keys: Vec<&String> = dossier.as_object().unwrap().keys().collect();
-    assert_eq!(keys, ["grammen", "stand"]);
+    // `door_het_systeem`, `vervolg` and `verzoeken` are #2051's own.
+    assert_eq!(
+        keys,
+        [
+            "door_het_systeem",
+            "grammen",
+            "stand",
+            "vervolg",
+            "verzoeken"
+        ]
+    );
     // Bram has applied for nothing: his dossier is empty.
     let (status, dossier) = citizen(&app, "bram", BRAM).await.get("/api/dossier").await;
     assert_eq!(status, StatusCode::OK);
@@ -397,8 +408,9 @@ async fn me_says_what_the_account_may_do_and_nothing_of_other_cells() {
     // The executor only: nobody works for an external party here.
     assert_eq!(
         ik["cellen"],
+        // `gegevens_beheren` is #2051's own.
         json!([{ "cel": GEMEENTE, "cel_naam": "Fictieve gemeente", "lezen": true,
-                 "behandelen": true, "beslissen": true }])
+                 "behandelen": true, "beslissen": true, "gegevens_beheren": false }])
     );
 
     let (_, ik) = admin(&app).await.get("/api/ik").await;

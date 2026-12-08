@@ -1,6 +1,8 @@
-//! The clock of test mode: what day it is, and an admin sets it.
+//! What only test mode offers: setting the clock and emptying the test
+//! environment.
 
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::{Extension, Json};
 use chrono::NaiveDate;
 use serde::Deserialize;
@@ -11,17 +13,14 @@ use crate::service::ServiceError;
 
 use super::{ApiError, ApiResult, AppState};
 
-/// Today, in test mode, on a clock an admin can set. The screens read
-/// `modus` and `bestuurbaar` to offer the clock.
 async fn clock_state(state: &AppState) -> ApiResult {
     Ok(Json(json!({
         "datum": state.service.today().await?,
-        "modus": "test",
-        "bestuurbaar": true,
+        "modus": state.mode.to_string(),
+        "bestuurbaar": state.clock.is_some(),
     })))
 }
 
-/// `GET /api/klok`.
 pub(super) async fn clock(State(state): State<AppState>) -> ApiResult {
     clock_state(&state).await
 }
@@ -32,7 +31,6 @@ pub(super) struct SetClock {
     datum: NaiveDate,
 }
 
-/// `PUT /api/backoffice/klok`: set the clock, for an admin.
 pub(super) async fn set_clock(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -41,11 +39,45 @@ pub(super) async fn set_clock(
     if !principal.has(Level::Admin) {
         return Err(access::forbidden());
     }
-    state
-        .clock
+    let Some(clock) = &state.clock else {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            format!(
+                "the clock follows the real date in {} mode and cannot be set",
+                state.mode
+            ),
+        ));
+    };
+    clock
         .set(body.datum)
         .await
         .map_err(|e| ApiError::from(ServiceError::from(e)))?;
     tracing::info!(sub = %principal.sub(), day = %body.datum, "clock set");
+    clock_state(&state).await
+}
+
+/// `POST /api/backoffice/testomgeving/leegmaken`: empty the test setup, for
+/// the admin, only in test mode. Every chronicle goes, with what the admin
+/// panel entered for external parties, the answers kept under idempotency
+/// keys and the test clock, which stands on the case's start again. The
+/// sessions stay, so the admin is not logged out and a citizen still in
+/// sees an empty dossier. The log keeps who did it.
+pub(super) async fn reset_test_environment(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+) -> ApiResult {
+    if !principal.has(Level::Admin) {
+        return Err(access::forbidden());
+    }
+    // Registered only with a settable clock; checked again, so a stable
+    // instance can never empty a chronicle.
+    if state.clock.is_none() {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "there is no such route",
+        ));
+    }
+    state.service.reset().await?;
+    tracing::warn!(sub = %principal.sub(), "the test environment was emptied");
     clock_state(&state).await
 }

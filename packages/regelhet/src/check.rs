@@ -1,10 +1,11 @@
 //! `regelrecht-regelhet check <manifest> [case]`: whether a case starts,
 //! without starting a server.
 //!
-//! The check takes the path the server takes at start ([`app::build`]),
-//! with the store in memory and the test login, so it fails on what a start
-//! fails on. It reads no environment: a `REGELHET_STORE` or `OIDC_*` on the
-//! machine does not change the verdict.
+//! The check takes the path the server takes at start ([`app::build_with`]),
+//! in test mode with the store in memory and the test login, so it fails on
+//! what a start in test mode fails on. What only stable mode refuses, such
+//! as a login the case needs, it does not see. It reads no environment: a
+//! `REGELHET_STORE` or `OIDC_*` on the machine does not change the verdict.
 
 use std::path::Path;
 
@@ -13,6 +14,7 @@ use chrono::NaiveDate;
 use crate::app::{self, StartupError};
 use crate::case;
 use crate::config::{Config, ConfigError};
+use crate::login::Login;
 
 /// What a case that starts is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,7 +61,7 @@ pub enum CheckError {
 ///
 /// When the manifest does not make that case, or without a choice not
 /// exactly one, when the case does not load, when the server does not
-/// start on it, or when its templates are refused
+/// start on it in test mode, or when its templates are refused
 /// ([`regelrecht_poc_chronolexografie::berichten::controleer`]): a decision
 /// made known without a template, an output it must show without a place,
 /// a place for an output the law does not have.
@@ -70,12 +72,13 @@ pub async fn check(manifest: &Path, chosen: Option<&str>) -> Result<Summary, Che
     }
     let manifest = manifest.to_string_lossy().into_owned();
     let config = Config::from_env(|key| match key {
+        "REGELHET_MODE" => Some("test".to_string()),
         "REGELHET_MANIFEST" => Some(manifest.clone()),
         "REGELHET_CASUS" => chosen.map(str::to_string),
         _ => None,
     })?;
     // Building the router is the check; nothing serves it.
-    let _router = app::build(&config).await?;
+    let _router = app::build_with(&config, Login::TestLogin).await?;
     let casus = &corpus.casus;
     Ok(Summary {
         cells: corpus.cellen().map(str::to_string).collect(),

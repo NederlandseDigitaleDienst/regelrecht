@@ -72,7 +72,8 @@ pub fn load_chosen(
 }
 
 /// The files of the source the manifest at `manifest` makes, by their path
-/// in the source: what [`from_files`] loads.
+/// in the source: what [`from_files`] loads, and what the FSC voor Burgers
+/// channel hands an app to compute on (`crate::fsc4b::REGELWERKEN`).
 ///
 /// # Errors
 ///
@@ -154,6 +155,30 @@ mod tests {
                 "rechtbank_wilgendaal"
             ]
         );
+    }
+
+    /// A name under `uitgeven` that is no answer of the case's cell stops
+    /// the load: a typo would hand out nothing without saying so.
+    #[test]
+    fn uitgeven_names_only_answers_of_the_cell() {
+        const CASE: &str = "casussen/gehandicaptenparkeerkaart.yaml";
+        let base = files(Path::new(DEFAULT_MANIFEST)).unwrap();
+        let (corpus, _) = from_files(base.clone(), None).unwrap();
+        assert_eq!(
+            corpus.casus.uitgeven,
+            [
+                "aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt",
+                "verzoek_om_geneeskundig_onderzoek_staat_open"
+            ]
+        );
+        let mut files = base;
+        let case = files.get_mut(CASE).unwrap();
+        *case = case.replace(
+            "  - verzoek_om_geneeskundig_onderzoek_staat_open\n",
+            "  - geen_antwoord_van_de_cel\n",
+        );
+        let e = from_files(files, None).unwrap_err().to_string();
+        assert!(e.contains("geen_antwoord_van_de_cel"), "{e}");
     }
 
     #[test]

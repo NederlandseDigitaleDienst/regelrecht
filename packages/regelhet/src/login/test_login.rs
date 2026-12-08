@@ -1,5 +1,6 @@
-//! The test login: it writes the session keys of `regelrecht_auth`, with
-//! whatever roles and claims it is sent, or for the simulated DigiD a citizen with the number and name it is
+//! The test login, in test mode without OIDC: it writes the same session
+//! keys as a login through Keycloak, with whatever roles and claims it is
+//! sent, or for the simulated DigiD a citizen with the number and name it is
 //! sent. With it the made-up accounts the login screen offers (personas).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,13 +9,15 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Redirect;
+// The made-up citizen numbers of the BSN test range, shared with the app.
+use regelrecht_fsc4b::wire::TEST_CITIZENS;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tower_sessions::Session;
 
-use crate::access::{CITIZEN, Level};
+use crate::access::{CITIZEN, DATA_MANAGER, Level, ROLE_PREFIX};
 use crate::api::{ApiError, AppState};
-use crate::identity::{Identifier, Kind, TEST_CITIZENS};
+use crate::identity::{Identifier, Kind};
 
 use super::{Host, SessionAccount, write_session};
 
@@ -69,6 +72,9 @@ const _: () = assert!(TEST_CITIZEN_NAMES.len() == TEST_CITIZENS.len());
 const TEST_HANDLER_NAME: &str = "Bas Bedacht";
 const TEST_DECIDER_NAME: &str = "Carla Fictief";
 const TEST_ADMIN_NAME: &str = "Daan Verzonnen";
+/// The made-up name of the data manager of the test login, where the UI spec
+/// has data to keep.
+const TEST_DATA_MANAGER_NAME: &str = "Eva Gedicht";
 
 /// A test login: the account, its realm roles and its claims.
 #[derive(Debug, Deserialize)]
@@ -84,8 +90,9 @@ pub struct TestLogin {
 }
 
 /// `POST /auth/testlogin`: a session for the account in the body, as the
-/// OIDC callback of `regelrecht_auth` would have made it, or for a citizen
-/// of the simulated DigiD.
+/// OIDC callback would have made it, or for a citizen of the simulated
+/// DigiD. There only in test mode without OIDC configuration
+/// ([`Login::routes`](super::Login::routes)).
 pub(super) async fn test_login<S: Host>(
     State(state): State<S>,
     session: Session,
@@ -129,6 +136,7 @@ pub(super) async fn test_login<S: Host>(
             claims: &login.claims,
             name: login.naam.as_deref().unwrap_or(&login.sub),
         },
+        None,
     )
     .await?;
     tracing::info!(sub = %login.sub, roles = ?login.rollen, "test login");
@@ -157,8 +165,9 @@ fn simulated_citizen(state: &impl Host, simulated: &SimulatedLogin) -> Result<Te
 /// carries under an identifying claim checked as the simulated login checks
 /// a typed one ([`Identifier::parse`]): a BSN of the test range, a KvK
 /// number of eight digits. That covers the instance's own claim and every
-/// claim of a known kind, so no claim of a session holds a number the
-/// simulated login would refuse. Without the check the account form would let a real BSN into a session
+/// claim of a known kind, because an organisation's front hands all of an
+/// account's claims on to a process whose claim may differ from its own.
+/// Without the check the account form would let a real BSN into a session
 /// under such a claim. An account without one, such as an employee's,
 /// passes unchanged. The `sub` stays free text: it is the account, not a
 /// number this check knows the kind of.
@@ -252,7 +261,7 @@ pub(super) async fn simulation<S: Host>(State(state): State<S>) -> Result<Json<V
 /// the start, where a screen to get in waits. The shared handler of
 /// `regelrecht_auth` sends a server without `BASE_URL` to `//`, which a
 /// browser reads as a host and cannot open; the test login has no `BASE_URL`
-/// and nowhere else to send anyone to.
+/// and no Keycloak to send anyone to.
 pub(super) async fn test_logout(session: Session) -> Result<Redirect, ApiError> {
     session
         .flush()
@@ -345,34 +354,63 @@ fn applicant_personas(state: &AppState) -> Vec<Value> {
 
 /// The employees of the test login, each with a made-up name: a handler and
 /// a decider of the executor, each with their step of the ladder and nothing
-/// else, and an admin.
+/// else, and an admin. Where the UI spec gives the role `gegevensbeheerder`
+/// data to keep (`edit`), also a data manager, with that role alone.
+///
+/// On the server of an external party they are that party's own: its staff
+/// log in there, not the executor's, and `partij` says so, so the login
+/// screen words them as the party's. There is no handler: the party's staff
+/// enter what it does from the decider up ([`crate::api`]), so a handler
+/// would have nothing to open.
 fn employee_personas(state: &AppState) -> Vec<Value> {
     let service = state.service();
-    let cell = service.executor();
+    let party = service.party();
+    let cell = service.own_cell();
     let cell_name = service.cell_name(cell);
-    let mut personas: Vec<Value> = [
-        (Level::Handler, TEST_HANDLER_NAME),
-        (Level::Decider, TEST_DECIDER_NAME),
-    ]
-    .into_iter()
-    .map(|(level, name)| {
-        json!({
+    let staff: &[(Level, &str)] = if party.is_some() {
+        &[(Level::Decider, TEST_DECIDER_NAME)]
+    } else {
+        &[
+            (Level::Handler, TEST_HANDLER_NAME),
+            (Level::Decider, TEST_DECIDER_NAME),
+        ]
+    };
+    let mut personas: Vec<Value> = staff
+        .iter()
+        .map(|&(level, name)| {
+            json!({
+                "soort": "medewerker",
+                "sub": format!("{}-{cell}", level.name()),
+                "rollen": [level.role()],
+                "niveau": level.name(),
+                "naam": name,
+                "cel": cell,
+                "cel_naam": cell_name,
+                "partij": party.is_some(),
+            })
+        })
+        .collect();
+    if party.is_none() && !service.managed_data().is_empty() {
+        personas.push(json!({
             "soort": "medewerker",
-            "sub": format!("{}-{cell}", level.name()),
-            "rollen": [level.role()],
-            "niveau": level.name(),
-            "naam": name,
+            "sub": format!("gegevensbeheerder-{cell}"),
+            "rollen": [DATA_MANAGER],
+            "niveau": DATA_MANAGER.strip_prefix(ROLE_PREFIX).unwrap_or(DATA_MANAGER),
+            "naam": TEST_DATA_MANAGER_NAME,
             "cel": cell,
             "cel_naam": cell_name,
-        })
-    })
-    .collect();
+            "partij": false,
+        }));
+    }
     personas.push(json!({
         "soort": "beheerder",
         "sub": "beheerder",
         "rollen": [Level::Admin.role()],
         "niveau": Level::Admin.name(),
         "naam": TEST_ADMIN_NAME,
+        "cel": party,
+        "cel_naam": party.map(|p| service.cell_name(p)),
+        "partij": party.is_some(),
     }));
     personas
 }
@@ -415,7 +453,7 @@ mod tests {
         assert!(checked_account(&kvk, account(&json!({ "kvk_nummer": "1234" }))).is_err());
         assert!(checked_account(&kvk, account(&json!({ "kvk_nummer": "90123456" }))).is_ok());
         // A claim of a known kind is checked on an instance with another
-        // claim too.
+        // claim too: a front hands every claim on to its processes.
         assert!(checked_account(&bsn, account(&json!({ "kvk_nummer": "x" }))).is_err());
         assert!(checked_account(&kvk, account(&json!({ "bsn": "123456782" }))).is_err());
         // The instance's own claim of no known kind is still checked.

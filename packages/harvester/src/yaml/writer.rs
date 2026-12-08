@@ -347,6 +347,10 @@ fn needs_yaml_quoting(value: &str) -> bool {
         }
     }
 
+    if is_yaml11_sexagesimal(num_part) {
+        return true;
+    }
+
     // Date: YYYY-MM-DD
     let date_parts: Vec<&str> = value.split('-').collect();
     if date_parts.len() == 3
@@ -361,6 +365,35 @@ fn needs_yaml_quoting(value: &str) -> bool {
     }
 
     false
+}
+
+/// Whether YAML 1.1 reads `value` (without its sign) as a base-60 number:
+/// an integer such as `3:41` (`[1-9][0-9_]*(:[0-5]?[0-9])+`) or a float such
+/// as `1:30.5` (the same with a fraction). serde_yaml_ng follows YAML 1.2 and
+/// reads both as strings, but yamllint, PyYAML and other YAML 1.1 readers turn
+/// the Awb's article `3:41` into the integer 221, so the harvester quotes it.
+/// A segment above 59, as in `4:60`, is no base-60 digit and stays bare.
+fn is_yaml11_sexagesimal(value: &str) -> bool {
+    let (whole, fraction) = match value.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (value, None),
+    };
+    let Some((head, tail)) = whole.split_once(':') else {
+        return false;
+    };
+    // An integer starts with 1-9; a float may start with 0 (`0:30.5`).
+    let head_ok = match head.as_bytes().first() {
+        Some(b'0') => fraction.is_some(),
+        Some(first) => first.is_ascii_digit(),
+        None => false,
+    } && head.bytes().all(|b| b.is_ascii_digit() || b == b'_');
+    let base_60_digit = |seg: &str| match seg.as_bytes() {
+        [d] => d.is_ascii_digit(),
+        [tens, d] => (b'0'..=b'5').contains(tens) && d.is_ascii_digit(),
+        _ => false,
+    };
+    let fraction_ok = fraction.is_none_or(|f| f.bytes().all(|b| b.is_ascii_digit() || b == b'_'));
+    head_ok && tail.split(':').all(base_60_digit) && fraction_ok
 }
 
 /// Fix YAML scalar quoting to match yamllint's `quoted-strings: {required: only-when-needed}`.
@@ -746,6 +779,27 @@ mod tests {
         let parsed: serde_yaml_ng::Value =
             serde_yaml_ng::from_str(&fix_yaml_quoting("number: 24e1")).unwrap();
         assert_eq!(parsed.get("number").and_then(|v| v.as_str()), Some("24e1"));
+    }
+
+    #[test]
+    fn test_fix_yaml_quoting_yaml11_sexagesimal_article_number() {
+        // YAML 1.1 reads an Awb article number like "3:41" as the base-60
+        // integer 221 (yamllint, PyYAML); the harvester quotes it, as it
+        // quotes "24e1".
+        for number in ["3:41", "1:1", "10:59", "1:2:3", "0:30.5", "1:30.", "-3:41"] {
+            assert_eq!(
+                fix_yaml_quoting(&format!("number: {number}")),
+                format!("number: '{number}'"),
+                "{number}"
+            );
+        }
+        // Not a base-60 number: a segment above 59, a three-digit segment, a
+        // letter, an integer with a leading zero, or no colon at all.
+        for number in ["4:60", "3:410", "3:41a", "0:5", "8:1.a", "1:2.3.4"] {
+            assert!(!needs_yaml_quoting(number), "{number}");
+        }
+        // A quoted base-60 number keeps its quotes.
+        assert_eq!(fix_yaml_quoting("number: '3:41'"), "number: '3:41'");
     }
 
     /// A CVDR (local-regulation) law that exercises the writer-only projection

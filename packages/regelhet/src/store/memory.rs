@@ -9,8 +9,8 @@ use chrono::NaiveDate;
 use regelrecht_cel::Gram;
 
 use crate::store::{
-    Actor, Appended, CellAppend, ChronicleStore, Commit, IdempotencyKey, Receipt, StoreError,
-    StoredChronicle, StoredGram,
+    Actor, Appended, CellAppend, ChronicleStore, Commit, IdempotencyKey, Note, Receipt, StoreError,
+    StoredChronicle, StoredGram, StoredNote,
 };
 
 #[derive(Debug, Default)]
@@ -23,6 +23,13 @@ struct State {
     test_day: Option<NaiveDate>,
     /// How often the store was reset.
     generation: u64,
+    /// Per cell a link leads to, the records delivered to its server.
+    delivered: BTreeMap<String, BTreeSet<String>>,
+    /// Every note, in the order kept.
+    notes: Vec<StoredNote>,
+    /// The number the last note was kept under; a reset does not start it
+    /// again, as a sequence in a database does not.
+    note_number: u64,
 }
 
 impl State {
@@ -131,11 +138,46 @@ impl ChronicleStore for InMemoryStore {
         let mut state = self.state()?;
         *state = State {
             generation: state.generation + 1,
+            note_number: state.note_number,
             ..State::default()
         };
         state.write(begin, |_| None);
         drop(state);
         Ok(())
+    }
+
+    async fn delivered(&self, to: &str) -> Result<BTreeSet<String>, StoreError> {
+        Ok(self.state()?.delivered.get(to).cloned().unwrap_or_default())
+    }
+
+    async fn mark_delivered(&self, gram: &str, to: &str) -> Result<(), StoreError> {
+        self.state()?
+            .delivered
+            .entry(to.to_string())
+            .or_default()
+            .insert(gram.to_string());
+        Ok(())
+    }
+
+    async fn notes(&self, cell: &str) -> Result<Vec<StoredNote>, StoreError> {
+        Ok(self
+            .state()?
+            .notes
+            .iter()
+            .filter(|n| n.note.cell == cell)
+            .cloned()
+            .collect())
+    }
+
+    async fn add_note(&self, note: Note) -> Result<StoredNote, StoreError> {
+        let mut state = self.state()?;
+        state.note_number += 1;
+        let stored = StoredNote {
+            number: state.note_number,
+            note,
+        };
+        state.notes.push(stored.clone());
+        Ok(stored)
     }
 }
 

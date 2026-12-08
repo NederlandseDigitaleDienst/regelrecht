@@ -1,7 +1,7 @@
 //! The behaviour every [`ChronicleStore`] owes the service, as tests that
 //! take the store to check. Each implementation runs all of them through
-//! [`contract_tests!`]: the store in memory does now, and a store in a
-//! database runs the same set, so the two cannot drift apart.
+//! [`contract_tests!`], so the store in memory and the one in Postgres
+//! cannot drift apart.
 
 #![allow(clippy::unwrap_used)]
 
@@ -12,12 +12,12 @@ use regelrecht_cel::Gram;
 use serde_json::json;
 
 use crate::store::{
-    Actor, Appended, CellAppend, Channel, ChronicleStore, Commit, IdempotencyKey, Keyed, Receipt,
-    StoreError, StoredChronicle,
+    Actor, Appended, CellAppend, Channel, ChronicleStore, Commit, IdempotencyKey, Keyed, Note,
+    Receipt, StoreError, StoredChronicle,
 };
 
-/// How many commits the concurrency tests send at once: enough to make
-/// them race.
+/// How many requests the concurrency tests send at once: more than one
+/// connection's worth, fewer than a pool holds.
 const CONCURRENT: usize = 8;
 
 /// The account a keyed test commit is made by: a made-up `sub`.
@@ -384,6 +384,57 @@ pub async fn a_commit_read_before_a_reset_is_refused_though_its_heads_match(
     assert_eq!(ids(&store.load("a").await.unwrap()), ["begin-a"]);
 }
 
+pub async fn deliveries_over_a_link_are_kept_per_cell_until_a_reset(store: &dyn ChronicleStore) {
+    assert!(store.delivered("ggd").await.unwrap().is_empty());
+    store.mark_delivered("1", "ggd").await.unwrap();
+    // A second confirmation of the same record changes nothing.
+    store.mark_delivered("1", "ggd").await.unwrap();
+    store.mark_delivered("2", "rechtbank").await.unwrap();
+    assert_eq!(
+        store.delivered("ggd").await.unwrap(),
+        BTreeSet::from(["1".to_string()])
+    );
+    assert_eq!(
+        store.delivered("rechtbank").await.unwrap(),
+        BTreeSet::from(["2".to_string()])
+    );
+    store.reset(Vec::new()).await.unwrap();
+    assert!(store.delivered("ggd").await.unwrap().is_empty());
+}
+
+pub fn note(cell: &str, about: &str, text: &str) -> Note {
+    Note {
+        cell: cell.into(),
+        about: about.into(),
+        kind: "notitie".into(),
+        text: text.into(),
+        author: ACCOUNT.into(),
+        author_name: Some("A. de Vries".into()),
+        written_at: "2026-10-13T09:30:00+00:00".into(),
+        day: "2026-10-13".parse().unwrap(),
+    }
+}
+
+pub async fn notes_are_kept_per_cell_in_order_until_a_reset(store: &dyn ChronicleStore) {
+    assert!(store.notes("a").await.unwrap().is_empty());
+    let first = store
+        .add_note(note("a", "1", "Eerst bellen"))
+        .await
+        .unwrap();
+    store.add_note(note("b", "2", "Elders")).await.unwrap();
+    let second = store.add_note(note("a", "1", "Gebeld")).await.unwrap();
+    assert!(first.number < second.number);
+    let kept = store.notes("a").await.unwrap();
+    assert_eq!(kept, vec![first.clone(), second]);
+    assert_eq!(kept[0].note, note("a", "1", "Eerst bellen"));
+    // A note is no record: the chronicle does not hold it.
+    assert_eq!(store.load("a").await.unwrap().head(), 0);
+    store.reset(Vec::new()).await.unwrap();
+    assert!(store.notes("a").await.unwrap().is_empty());
+    let after = store.add_note(note("a", "1", "Opnieuw")).await.unwrap();
+    assert!(after.number > first.number);
+}
+
 /// One `#[tokio::test]` per contract test, each on a fresh store from
 /// `$fixture`, an async expression whose value has a `store()` method.
 macro_rules! contract_tests {
@@ -402,6 +453,8 @@ macro_rules! contract_tests {
             a_reset_empties_the_chronicles_the_answers_and_the_clock,
             a_reset_records_the_beginning_it_is_given,
             a_commit_read_before_a_reset_is_refused_though_its_heads_match,
+            deliveries_over_a_link_are_kept_per_cell_until_a_reset,
+            notes_are_kept_per_cell_in_order_until_a_reset,
         );
     };
     (@each $fixture:expr; $($name:ident,)*) => {

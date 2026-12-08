@@ -1,5 +1,7 @@
-//! What a citizen sees and does: the case, the forms as they may see them,
-//! their dossier, and a submission. The handlers under `/api` call these.
+//! What a citizen sees and does, independent of the route it comes in by:
+//! the case, the forms as they may see them, their dossier, why a decision
+//! came out so, the timeline, and a submission. The handlers under `/api`
+//! and those of FSC voor Burgers ([`crate::fsc4b`]) both call these.
 
 use std::collections::BTreeSet;
 
@@ -9,10 +11,11 @@ use serde_json::{Map, Value, json};
 
 use crate::access::{self, Citizen, Level, Principal};
 use crate::login::Host;
-use crate::service::{ServiceError, Step, Submit};
+use crate::service::{Dossier, Service, ServiceError, Step, Submit};
 use crate::store::Channel;
+use crate::visibility;
 
-use super::{ApiError, AppState, perform};
+use super::{ApiError, AppState, perform, to_value};
 
 /// What a handler of the citizen's routes answers, before a channel wraps it.
 pub(crate) type CitizenResult = Result<Value, ApiError>;
@@ -29,6 +32,7 @@ pub(crate) async fn forms_for(state: &AppState, principal: &Principal) -> Citize
     with_login_field_by_system(&mut forms, state.service.login_field());
     let visible = visible_records(state, principal).await?;
     only_visible_records(&mut forms, &visible);
+    with_managed_facts(&mut forms, &state.service);
     if let Ok(citizen) = principal.citizen(&state.subject_claim) {
         // What the form of the case's application starts with, per field the
         // UI spec prefills: the applicant may change it (`voorgevuld`). The
@@ -187,6 +191,35 @@ fn without_login_offer(forms: &mut Value) {
 /// [`without_login_offer`] drops; without this, a screen would ask the
 /// applicant for the number the login already carries, and the submission
 /// would refuse it.
+/// Mark each fact the executor records (`eigen.handelingen` of `forms`) that
+/// is of the executor's data the role `gegevensbeheerder` keeps
+/// (`gegevensbeheer: true`): the panel Gegevens records it, and no handler
+/// ([`super::backoffice::may_record`]).
+fn with_managed_facts(forms: &mut Value, service: &Service) {
+    let Some(acts) = forms
+        .get_mut("eigen")
+        .and_then(|e| e.get_mut("handelingen"))
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    for act in acts {
+        let managed = act["feit"]
+            .as_str()
+            .is_some_and(|f| service.is_managed_fact(f));
+        if let (true, Some(act)) = (managed, act.as_object_mut()) {
+            act.insert("gegevensbeheer".into(), Value::Bool(true));
+        }
+    }
+}
+
+/// Mark the login field `field` in every submission whose form asks it as
+/// filled by the login (`{"soort": "inloggen"}`), where the kern did not.
+/// A case with a login of its own (`inloggen`) leaves its login field out of
+/// what the system fills and offers it in `inloggen` instead, which
+/// [`without_login_offer`] drops; without this, a screen would ask the
+/// applicant for the number the login already carries, and the submission
+/// would refuse it.
 fn with_login_field_by_system(forms: &mut Value, field: &str) {
     let Some(submissions) = forms.get_mut("indieningen").and_then(Value::as_object_mut) else {
         return;
@@ -211,15 +244,136 @@ fn with_login_field_by_system(forms: &mut Value, field: &str) {
     }
 }
 
-/// The dossier of the citizen `principal`: their records, in every cell,
-/// with what the kern says of them (`stand`).
+/// The dossier of the citizen `principal`.
 pub(crate) async fn dossier_of(state: &AppState, principal: &Principal) -> CitizenResult {
     let citizen = principal.citizen(&state.subject_claim)?;
     let (dossier, stand) = state.service.dossier_with_stand(citizen.subject()).await?;
+    // How far the acts after a grant are, for the grants in this dossier only.
+    // It plays the aggregate over every grant and keeps this citizen's; when
+    // that fails, the dossier still loads, without it.
+    let standen: Vec<_> = match state.service.standen().await {
+        Ok(standen) => standen
+            .into_iter()
+            // Both records a row names must be the citizen's: the grant and
+            // the decision whose aggregate it is.
+            .filter(|s| dossier.holds(&s.toekenning) && dossier.holds(&s.besluit))
+            .collect(),
+        Err(e) => {
+            tracing::warn!(error = %e, "how far the acts after a grant are does not play");
+            Vec::new()
+        }
+    };
+    // Which of its records the system made by an article of the policy.
+    let door_het_systeem = door_het_systeem(state, |id| dossier.holds(id)).await?;
+    let verzoeken = requests_in(state, &dossier).await;
     Ok(json!({
         "grammen": dossier.grams,
         "stand": stand,
+        "vervolg": standen,
+        "door_het_systeem": door_het_systeem,
+        "verzoeken": verzoeken,
     }))
+}
+
+/// The requests of the executor's policy in `dossier`, each by the ids of
+/// its records that are in it: the request (`verzoek`), its receipt by the
+/// other party (`ontvangen`), the answer (`antwoord`) and the executor's
+/// receipt of that (`antwoord_ontvangen`). Only ids, and only of records in
+/// the dossier, so a screen can hang each under its request and learns
+/// nothing else. When the requests do not read, the dossier loads without.
+async fn requests_in(state: &AppState, dossier: &crate::service::Dossier) -> Vec<Value> {
+    let requests = match state.service.requests().await {
+        Ok(requests) => requests,
+        Err(e) => {
+            tracing::warn!(error = %e, "the requests of the policy do not read");
+            return Vec::new();
+        }
+    };
+    let held = |g: Option<&regelrecht_cel::Gram>| {
+        g.map(|g| g.id.clone())
+            .filter(|id| dossier.holds(id))
+            .map_or(Value::Null, Value::String)
+    };
+    requests
+        .iter()
+        .filter(|r| dossier.holds(&r.verzoek.id))
+        .map(|r| {
+            json!({
+                "verzoek": r.verzoek.id,
+                "ontvangen": held(r.ontvangen.as_ref()),
+                "antwoord": held(r.antwoord.as_ref()),
+                "antwoord_ontvangen": held(r.antwoord_ontvangen.as_ref()),
+            })
+        })
+        .collect()
+}
+
+/// Per record for which `include` holds that the system made by an article
+/// of the executor's policy, without a person, that article
+/// (`Service::by_policy`).
+pub(super) async fn door_het_systeem(
+    state: &AppState,
+    include: impl Fn(&str) -> bool,
+) -> Result<Map<String, Value>, ApiError> {
+    Ok(state
+        .service
+        .by_policy()
+        .await?
+        .into_iter()
+        .filter(|(id, _)| include(id))
+        .map(|(id, artikel)| (id, Value::String(artikel)))
+        .collect())
+}
+
+/// The dossier of the citizen `principal`, when it holds the record `id`;
+/// otherwise the answer for a `what` the caller may not see.
+pub(super) async fn own_dossier(
+    state: &AppState,
+    principal: &Principal,
+    id: &str,
+    what: &str,
+) -> Result<Dossier, ApiError> {
+    let citizen = principal.citizen(&state.subject_claim)?;
+    let dossier = state.service.dossier(citizen.subject()).await?;
+    if dossier.holds(id) {
+        Ok(dossier)
+    } else {
+        Err(ApiError::not_yours(what))
+    }
+}
+
+/// Why the decision `id` of the dossier of the citizen `principal` came out
+/// so.
+pub(crate) async fn explain_for(
+    state: &AppState,
+    principal: &Principal,
+    id: &str,
+) -> CitizenResult {
+    let dossier = own_dossier(state, principal, id, "decision in your dossier").await?;
+    // A citizen works for no cell: no cell's reading of its chronicle, and
+    // no record outside their dossier.
+    let visible = dossier.grams.into_iter().map(|g| g.id).collect();
+    Ok(visibility::for_reader(
+        state.service.explain(id).await?,
+        None,
+        &visible,
+    ))
+}
+
+/// [`dossier_timeline`](super::dossier_timeline) for the citizen `principal`.
+pub(crate) async fn timeline_for(
+    state: &AppState,
+    principal: &Principal,
+    id: &str,
+) -> CitizenResult {
+    let dossier = own_dossier(state, principal, id, "record in your dossier").await?;
+    let timeline = state
+        .service
+        .timeline(id)
+        .await?
+        .ok_or_else(|| ApiError::not_yours("record in your dossier"))?
+        .within(|x| dossier.holds(x), |x| dossier.holds(x));
+    to_value(&timeline)
 }
 
 /// The submission `s` of the citizen `principal`.
@@ -229,13 +383,13 @@ pub(crate) async fn submit_for(
     headers: &HeaderMap,
     mut s: Submit,
 ) -> CitizenResult {
-    // The checks read the chronicles apart from the step. That is safe
-    // because a chronicle only grows and a record never changes cell: what
-    // was in the dossier or a readable cell when checked still is when the
-    // step runs. A reset of the test setup, which no route of this build
-    // makes yet, can empty the chronicles in between; the checks then held on records that are gone,
-    // and the step runs on what the reset left (`Service::perform` runs it
-    // again when the store was reset since its read).
+    // The checks read the chronicles apart from the step. In stable mode
+    // that is safe because a chronicle only grows and a record never changes
+    // cell: what was in the dossier or a readable cell when checked still is
+    // when the step runs. In test mode a reset may empty the chronicles in
+    // between; the checks then held on records that are gone, and the step
+    // runs on what the reset left (`Service::perform` runs it again when the
+    // store was reset since its read).
     let citizen = principal.citizen(&state.subject_claim)?;
     let field = state.service.login_field();
     if s.fields.contains_key(field) {
@@ -274,7 +428,10 @@ pub(crate) async fn submit_for(
 
 /// Refuse `fields` of a submission that name a field the system fills: the
 /// login field, and what the UI spec has the system fill.
-fn no_system_fields(state: &AppState, fields: &Map<String, Value>) -> Result<(), ApiError> {
+pub(super) fn no_system_fields(
+    state: &AppState,
+    fields: &Map<String, Value>,
+) -> Result<(), ApiError> {
     match state
         .service
         .system_fields()
@@ -293,7 +450,7 @@ fn no_system_fields(state: &AppState, fields: &Map<String, Value>) -> Result<(),
 /// the channel ([`access::login_method`]). The test login of a business
 /// simulates eHerkenning, not DigiD.
 pub(super) fn submitter(state: &AppState, principal: &Principal, citizen: &Citizen) -> Indiener {
-    let channel = principal.channel();
+    let channel = principal.login_channel();
     let business = state.identifier().kind() == crate::identity::Kind::Kvk;
     let method = match channel {
         Channel::TestLogin if business => Some("eHerkenning"),

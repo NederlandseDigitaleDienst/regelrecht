@@ -433,6 +433,15 @@ impl Cell {
         // The terms this cell answers count only for a decision of its own:
         // for a copy they are the other cell's, which this cell does not
         // hold.
+        // Only a submission that holds the decision it refers to as a field
+        // of type `decision`, such as an objection that contests it, takes
+        // over what that decision holds. Another submission that refers to a
+        // decision, such as an application for a duplicate of what the
+        // decision granted, is about it but is no part of it: it holds its
+        // own values under its own day.
+        if decisions.is_empty() {
+            return Ok((filled, Vec::new()));
+        }
         let taken_on = referred.recorded_on;
         let referred_shape = decision_shape_of(service, referred, taken_on)?;
         let gives = gives(service, &referred_shape, taken_on);
@@ -752,12 +761,7 @@ impl Cell {
         if let Some(referred) = refers_to {
             // Up to schema v0.8.16 only a fact with effects refers to a
             // record: the record they revoke.
-            let (_, required) = shape::required_fact(service, fact, on)?;
-            let (basis, _) = shape::split_fact(fact)?;
-            let law = basis
-                .split_once('#')
-                .and_then(|(law_id, _)| service.resolver().get_law_for_date(law_id, Some(on)));
-            if required.effects().is_empty() && !law.is_none_or(|l| from_version(l, (0, 8, 17))) {
+            if !fact_may_refer(service, fact, on)? {
                 return Err(refused(format!(
                     "the fact {fact} refers to '{referred}', but declares no effects; up to \
                      schema v0.8.16 only a fact with effects refers to the record they revoke"
@@ -2352,6 +2356,7 @@ impl<'r> Answerers<'r> {
     fn call(&self, findings: BTreeMap<String, Value>) -> Call<'r> {
         Call {
             taken_on: self.taken_on.clone(),
+            hypothetical: false,
             findings,
             answerer: Some(self.own),
             decides_for: self.decides_for,
@@ -3076,6 +3081,23 @@ pub(crate) fn refuse_decimal_key(name: &str, value: &serde_json::Value) -> Resul
         )));
     }
     Ok(())
+}
+
+/// Whether a record of `fact` (`<regelwerk>#<article>#<fact>`) may refer to
+/// another record of its chronicle on `on` (`refers_to`): any fact of a law
+/// on schema v0.8.17 or later, and before that only a fact that declares
+/// effects, which refers to the record they revoke.
+///
+/// # Errors
+///
+/// When the law requires no such fact on `on`.
+pub fn fact_may_refer(service: &LawExecutionService, fact: &str, on: NaiveDate) -> Result<bool> {
+    let (_, required) = shape::required_fact(service, fact, on)?;
+    let (basis, _) = shape::split_fact(fact)?;
+    let law = basis
+        .split_once('#')
+        .and_then(|(law_id, _)| service.resolver().get_law_for_date(law_id, Some(on)));
+    Ok(!required.effects().is_empty() || law.is_none_or(|l| from_version(l, (0, 8, 17))))
 }
 
 /// Whether `law` declares schema `version` or later, or names no version

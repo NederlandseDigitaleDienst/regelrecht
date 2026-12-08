@@ -8,7 +8,7 @@ use regelrecht_poc_chronolexografie::kern::Corpus;
 use regelrecht_poc_chronolexografie::ui_spec::Systeemvulling;
 use serde_json::{Map, Value};
 
-use crate::store::{Actor, Channel};
+use crate::store::{Actor, Channel, IdempotencyKey};
 
 use super::{LogIn, NAME_CLAIM, Service, ServiceError, Step, blocking, restore};
 
@@ -233,8 +233,8 @@ impl Service {
     /// of the case's login, in a commit of its own
     /// (`inlogstap::inloggen`). A login takes no idempotency key: the stored
     /// request leaves out the password, so a replay would skip its check.
-    /// `actor` is who logged in and how, as the record keeps it
-    /// ([`Service::step_actor`]).
+    /// `actor` is who logged in and how, as the record keeps it: the test
+    /// login's form, or an account of Keycloak ([`Service::step_actor`]).
     ///
     /// # Errors
     ///
@@ -246,11 +246,31 @@ impl Service {
         wachtwoord: &str,
         actor: &Actor,
     ) -> Result<LoginOutcome, ServiceError> {
+        self.log_in_once(gebruikersnaam, wachtwoord, None, actor)
+            .await
+    }
+
+    /// [`Service::log_in`] under `key`: a second login under the same key
+    /// gives the first one's outcome and records nothing. Only for a login
+    /// through Keycloak, where the server itself gives the password of the
+    /// simulation and the key names the session and the account, so a
+    /// replay skips no check the caller could have failed.
+    ///
+    /// # Errors
+    ///
+    /// As [`Service::log_in`].
+    pub(crate) async fn log_in_once(
+        &self,
+        gebruikersnaam: &str,
+        wachtwoord: &str,
+        key: Option<IdempotencyKey>,
+        actor: &Actor,
+    ) -> Result<LoginOutcome, ServiceError> {
         let step = Step::LogIn(LogIn {
             gebruikersnaam: gebruikersnaam.to_owned(),
             wachtwoord: wachtwoord.to_owned(),
         });
-        LoginOutcome::from_answer(&self.perform(None, step, actor).await?)
+        LoginOutcome::from_answer(&self.perform(key, step, actor).await?)
     }
 
     /// Who logs in at the login step through the test login's form, with

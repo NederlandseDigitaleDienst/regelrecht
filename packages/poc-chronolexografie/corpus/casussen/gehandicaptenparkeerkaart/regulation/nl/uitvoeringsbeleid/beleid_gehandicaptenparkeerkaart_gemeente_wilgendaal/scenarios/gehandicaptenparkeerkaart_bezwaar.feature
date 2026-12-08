@@ -14,7 +14,8 @@ Feature: Het bezwaar tegen een besluit op een gehandicaptenparkeerkaart
   artikel 7:11 toetst dat de outputs erbij passen: niet-ontvankelijk
   (`bezwaar_ontvankelijk` false, niets herroepen), ongegrond (ontvankelijk,
   de heroverweging geeft geen aanleiding, niets herroepen) en gegrond (de
-  heroverweging geeft aanleiding, het besluit wordt herroepen).
+  heroverweging geeft aanleiding, het besluit wordt herroepen). Dat toetste
+  eerder een invariant in de berichtenspec.
 
   Background:
     Given the calculation date is "2026-11-20"

@@ -42,8 +42,9 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env(|k| std::env::var(k).ok())?;
-    // The span names the path, not the whole URI: a query has no place in
-    // a log.
+    // The span names the path, not the whole URI: the query of
+    // `/auth/organisatie` carries a statement (`?token=`) that has no place
+    // in a log.
     let router = app::build(&config)
         .await?
         .layer(TraceLayer::new_for_http().make_span_with(
@@ -57,7 +58,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         ));
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", config.port)).await?;
     tracing::info!(
+        mode = %config.mode,
         surface = %config.surface,
+        login = config.login.name(),
+        store = config.store.name(),
+        db_max_connections = config
+            .store
+            .max_connections()
+            .map_or_else(|| "none".to_string(), |n| n.to_string()),
         "listening on 0.0.0.0:{}",
         config.port
     );

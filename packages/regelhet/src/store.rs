@@ -15,10 +15,9 @@
 //!   the new state. A cell the step only read is in the commit too, with no
 //!   records, so a decision on a stale view of another cell is refused as
 //!   well. A commit also names the generation it was read in
-//!   ([`Commit::generation`]): a reset of the test setup starts a new one,
-//!   so a step read before it is refused ([`StoreError::Reset`]) even when
-//!   the heads happen to stand where they stood. No route of this build
-//!   resets ([`ChronicleStore::reset`]); the contract tests do;
+//!   ([`Commit::generation`]): a reset of test mode starts a new one, so a
+//!   step read before it is refused ([`StoreError::Reset`]) even when the
+//!   heads happen to stand where they stood;
 //! - **idempotent**: a commit may carry an [`IdempotencyKey`] and the
 //!   request it answered. A second commit under a key already used is not
 //!   applied; the store hands back the first one's [`Receipt`] instead;
@@ -30,19 +29,28 @@
 //!   keeps both beside every record it appends, never inside the record: a
 //!   gram says what the law made happen, the store says which account asked
 //!   for it and how it was logged in;
+//! - **notes beside the chronicles**: an employee may keep a note beside a
+//!   record of their own cell ([`Note`]). A note is no record: no law made
+//!   it happen, no cell reads it and no decision rests on it. The store keeps
+//!   it apart from the chronicles, with who wrote it and when, and only adds:
+//!   a later note corrects an earlier one. A reset of test mode empties them;
 //! - **the test clock**: in test mode the day an admin set the clock to
 //!   ([`ChronicleStore::test_day`]) lives beside the chronicles, so every
-//!   step on that store runs on the same day.
+//!   instance on one store runs its steps on the same day. An instance for
+//!   citizens and one for the back office ([`crate::surface`]) tell the
+//!   same date without talking to each other.
 //!
-//! This build has one store, [`memory::InMemoryStore`], which holds it all
-//! in memory: empty at every start, and gone when the server stops. The
-//! contract tests (`contract`) take any store, so a store that keeps the
-//! chronicles in a database is held to the same behaviour by running the
-//! same tests.
+//! Two stores implement it, with the same behaviour, held to it by one set
+//! of contract tests (`contract`):
+//!
+//! - [`memory::InMemoryStore`] holds it all in memory, empty at every start;
+//! - [`postgres::PostgresStore`] keeps it in PostgreSQL, in the schema
+//!   `regelhet`, append-only.
 
 #[cfg(test)]
 mod contract;
 pub mod memory;
+pub mod postgres;
 
 use std::collections::BTreeSet;
 
@@ -51,47 +59,86 @@ use chrono::NaiveDate;
 use regelrecht_cel::Gram;
 use serde_json::Value;
 
+/// The format a stored record is in: a `regelrecht_cel::Gram` as serde
+/// writes it. A store that keeps records outside the process tags each
+/// with it and refuses a record in any other format when it reads it
+/// ([`StoreError::UnknownFormat`]); a change to the gram that an older
+/// reader would misread raises this number.
+pub const FORMAT_VERSION: i32 = 1;
+
 /// One record as the store holds it: the gram, and who asked for the step
 /// that recorded it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoredGram {
     pub gram: Gram,
-    /// The account (its subject, `sub`) whose request recorded it; `None` for
+    /// The account (its OIDC `sub`) whose request recorded it; `None` for
     /// what the server recorded itself, such as the case's beginning.
     pub recorded_by: Option<String>,
-    /// The channel that account came in by; `None` beside `None`.
+    /// The channel that account came in by; `None` beside `None`, and for
+    /// what was stored before the channel was kept.
     pub recorded_via: Option<Channel>,
 }
 
+/// A note an employee keeps beside a record of their own cell, such as an
+/// application: no fact of the law, read by no cell and by no decision, and
+/// seen only by employees. `kind` says what the note is to the screens that
+/// write it, such as a plain note (`notitie`); the store keeps it as given.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Note {
+    /// The cell whose record it is about.
+    pub cell: String,
+    /// The id of that record.
+    pub about: String,
+    pub kind: String,
+    pub text: String,
+    /// The account (its `sub`) that wrote it.
+    pub author: String,
+    /// The name the login gave that account, if it gave one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_name: Option<String>,
+    /// When it was written, by the wall clock, in RFC 3339.
+    pub written_at: String,
+    /// The day of the case's clock it was written on, which in test mode is
+    /// the day the clock was set to.
+    pub day: NaiveDate,
+}
+
+/// A note as the store holds it, with the number it was kept under: the
+/// notes of a cell in that order are the order they were written in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoredNote {
+    pub number: u64,
+    pub note: Note,
+}
+
 /// How an account was logged in when it asked for a step.
-///
-/// This build writes only [`Channel::TestLogin`]. The others are the
-/// channels a record of a later build may name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
-    /// A browser session after a login through Keycloak. Not written by
-    /// this build, which has no such login.
+    /// A browser session after the login through Keycloak.
     Keycloak,
     /// A browser session after the test login of test mode.
     TestLogin,
-    /// A session of the FSC voor Burgers channel. Not written by this build.
+    /// A session of the FSC voor Burgers channel ([`crate::fsc4b`]).
     Fsc4b,
     /// The admin panel of the back office, through which an admin records
     /// what an external party of the case did (the GGD's advice, the court's
-    /// judgment). The record itself names the party (its
-    /// `recording_actor`); the account beside it is the admin's. Not written
-    /// by this build.
+    /// judgment), until a real link with that party replaces it. The record
+    /// itself names the party (its `recording_actor`); the account beside it
+    /// is the admin's.
     AdminPanel,
     /// The server itself, by an article of the executor's own policy that
-    /// runs when a step comes in. No account asked for it: the account
-    /// beside the record is that article, `<regelwerk>#<article>`. Not
-    /// written by this build.
+    /// runs when an application comes in, such as the request to the GGD
+    /// for an examination ([`regelrecht_poc_chronolexografie::verzoek`]).
+    /// No account asked for it: the account beside the record is that
+    /// article, `<regelwerk>#<article>`.
     Policy,
     /// A link with the server of another cell of the case: the record is
-    /// one that cell's own server made and sent. Not written by this build.
+    /// one that cell's own server made and sent ([`crate::link`]). The
+    /// account beside it names that cell.
     Link,
-    /// A session or a call handed over by the front of an organisation.
-    /// Not written by this build.
+    /// A session or a call handed over by the front of the organisation the
+    /// process belongs to ([`crate::organisatie`]), which logged the account
+    /// in. The account beside the record is `<organisation id>:<sub>`.
     Organisation,
 }
 
@@ -118,6 +165,11 @@ impl Channel {
             Self::Link => "koppeling",
             Self::Organisation => "organisatie",
         }
+    }
+
+    /// The channel the store kept as `name`.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.as_str() == name)
     }
 }
 
@@ -292,6 +344,18 @@ pub enum StoreError {
     /// gone, whatever the heads say. Nothing was applied.
     #[error("the store was reset since the step read it (generation {actual}, not {expected})")]
     Reset { expected: u64, actual: u64 },
+    /// A stored record is in a format this build does not read. Nothing
+    /// is guessed: the chronicle is refused as a whole.
+    #[error(
+        "record {seq} of '{cell}' is stored in format {version}, and this build reads only format \
+         {current}",
+        current = FORMAT_VERSION
+    )]
+    UnknownFormat {
+        cell: String,
+        seq: u64,
+        version: i32,
+    },
     /// A record in the commit has the id of a stored record, or of another
     /// record in the same commit: nothing was applied. Ids are made by the
     /// cell, so this is a fault in the server, not in the request.
@@ -309,7 +373,8 @@ pub trait ChronicleStore: Send + Sync + std::fmt::Debug {
     ///
     /// # Errors
     ///
-    /// [`StoreError::Backend`] when the store fails.
+    /// [`StoreError::UnknownFormat`] when a record is in a format this
+    /// build does not read; [`StoreError::Backend`] when the store fails.
     async fn load(&self, cell: &str) -> Result<StoredChronicle, StoreError>;
 
     /// The chronicles of `cells`, in that order, as they stood at one
@@ -318,7 +383,8 @@ pub trait ChronicleStore: Send + Sync + std::fmt::Debug {
     ///
     /// # Errors
     ///
-    /// [`StoreError::Backend`] when the store fails.
+    /// [`StoreError::UnknownFormat`] when a record is in a format this
+    /// build does not read; [`StoreError::Backend`] when the store fails.
     async fn load_all(&self, cells: &[&str]) -> Result<Vec<StoredChronicle>, StoreError>;
 
     /// What the commit under `key` answered, if one was applied.
@@ -351,25 +417,55 @@ pub trait ChronicleStore: Send + Sync + std::fmt::Debug {
     /// [`StoreError::Backend`] when the store fails.
     async fn test_day(&self) -> Result<Option<NaiveDate>, StoreError>;
 
-    /// Set the test clock to `day`, for every step on this store.
+    /// Set the test clock to `day`, for every instance on this store.
     ///
     /// # Errors
     ///
     /// [`StoreError::Backend`] when the store fails.
     async fn set_test_day(&self, day: NaiveDate) -> Result<(), StoreError>;
 
-    /// Empty a test setup: the chronicles of every cell, the answers kept
-    /// under idempotency keys, and the test clock, which then stands on the
+    /// Empty a test setup: the chronicles of every cell, the notes beside
+    /// them, the answers kept under idempotency keys, and the test clock, which then stands on the
     /// case's start again. Then append `begin`, what the case begins with,
     /// each after a head of 0, so no request sees the store empty. All in one
     /// go, waiting for a commit that is under way, and starting a new
     /// generation, so a commit read before it is refused
-    /// ([`StoreError::Reset`]). The sessions of the login stay. No route of
-    /// this build calls it; the contract tests do.
+    /// ([`StoreError::Reset`]). The sessions of the login and of FSC voor
+    /// Burgers stay. Only the reset of test mode calls it ([`crate::api`]).
     ///
     /// # Errors
     ///
-    /// [`StoreError::Backend`] when the store fails; nothing is emptied
-    /// then.
+    /// [`StoreError::Backend`] when the store fails, or refuses a reset
+    /// because a server in stable mode used it; nothing is emptied then.
     async fn reset(&self, begin: Vec<CellAppend>) -> Result<(), StoreError>;
+
+    /// The ids of the records this server delivered to the server of the
+    /// cell `to` over a link ([`crate::link`]).
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Backend`] when the store fails.
+    async fn delivered(&self, to: &str) -> Result<BTreeSet<String>, StoreError>;
+
+    /// Keep that the record `gram` reached the server of the cell `to`. A
+    /// second call for the same record changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Backend`] when the store fails.
+    async fn mark_delivered(&self, gram: &str, to: &str) -> Result<(), StoreError>;
+
+    /// The notes beside the records of `cell`, in the order they were kept.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Backend`] when the store fails.
+    async fn notes(&self, cell: &str) -> Result<Vec<StoredNote>, StoreError>;
+
+    /// Keep `note`, after every note kept before it.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Backend`] when the store fails.
+    async fn add_note(&self, note: Note) -> Result<StoredNote, StoreError>;
 }

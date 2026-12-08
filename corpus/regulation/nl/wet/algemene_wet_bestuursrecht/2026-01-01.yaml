@@ -391,6 +391,9 @@ articles:
       # geadresseerde ("slechts ... voor zover"): is het niet zo (`false` of
       # `null`), dan mag het bestuursorgaan niet elektronisch verzenden. Wie
       # het feit niet meegeeft, krijgt een onbekende uitkomst.
+      # Het uitvoeringsbeleid dat de wijze van toezending van artikel 3:41
+      # vult, houdt zich eraan; het beleid in dit corpus zendt op papier,
+      # omdat de aanvraag dat kenbaar maken niet vastlegt.
       execution:
         parameters:
           - name: elektronisch_bereikbaar_kenbaar_gemaakt
@@ -1686,8 +1689,8 @@ articles:
     machine_readable:
       # Lid 1: "De motivering wordt vermeld bij de bekendmaking van het
       # besluit." Dat is een plicht, geen waarde, en daarom geen `output`.
-      # De inhoud van de motivering is de keten van het besluit, de
-      # uitvoering die tot zijn uitkomst leidde.
+      # De inhoud van de motivering is de keten van het besluit; het
+      # template van elk besluit toont haar in een deel met `uit: keten`.
       # Lid 2: het wettelijk voorschrift waarop het besluit berust, het
       # artikel van het besluit. Vereenvoudiging: "zo mogelijk" is niet
       # gemodelleerd; de hook vuurt op een besluit en geeft dus altijd het
@@ -1757,9 +1760,9 @@ articles:
       waarover hij redelijkerwijs de beschikking kan krijgen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel42
     machine_readable:
-      # Lid 1: wat elke aanvraag ten minste bevat. Het artikel haakt op elke
+      # Lid 1: wat elke aanvraag ten minste bevat. Het artikel is een hook op elke
       # aanvraag (RFC-045). Afdeling 4.1.1 gaat over de aanvraag om een
-      # beschikking; dat onderscheid kent een haak nog niet, dus een aanvraag
+      # beschikking; dat onderscheid kent een hook nog niet, dus een aanvraag
       # om een ander besluit krijgt dit artikel nu ook. Lid 2 hangt af van de
       # beslissing op de aanvraag en is niet gemodelleerd.
       hooks:
@@ -2083,8 +2086,8 @@ articles:
               bwb_id: BWBR0005537
               article: '4:13'
               paragraph: '1'
-              url: https://wetten.overheid.nl/BWBR0005537/2024-01-01#Artikel4:13
-              juriconnect: jci1.3:c:BWBR0005537&artikel=4:13&lid=1&z=2024-01-01&g=2024-01-01
+              url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel4:13
+              juriconnect: jci1.3:c:BWBR0005537&artikel=4:13&lid=1&z=2026-01-01&g=2026-01-01
         parameters:
           - name: datum_ontvangst
             type: date
@@ -4954,7 +4957,7 @@ articles:
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel65
     machine_readable:
       # Lid 1, voor het bezwaarschrift en voor het beroepschrift bij de
-      # bestuursrechter: het artikel haakt op elk bezwaar en elk beroep. Lid 2
+      # bestuursrechter: het artikel is een hook op elk bezwaar en elk beroep. Lid 2
       # ("zo mogelijk" een afschrift van het besluit) stelt geen eis, en de
       # vertaling (lid 3) is niet gemodelleerd. Wat volgt als het bezwaar- of
       # beroepschrift niet voldoet, regelt artikel 6:6; dat is niet
@@ -5164,8 +5167,8 @@ articles:
               bwb_id: BWBR0005537
               article: '6:9'
               paragraph: '1'
-              url: https://wetten.overheid.nl/BWBR0005537/2024-01-01#Artikel6:9
-              juriconnect: jci1.3:c:BWBR0005537&artikel=6:9&lid=1&z=2024-01-01&g=2024-01-01
+              url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel6:9
+              juriconnect: jci1.3:c:BWBR0005537&artikel=6:9&lid=1&z=2021-07-01&g=2021-07-01
         parameters:
           - name: datum_ontvangst_bezwaar_of_beroepschrift
             type: date
@@ -6020,7 +6023,8 @@ articles:
     machine_readable:
       # Lid 1, bij de bekendmaking van de beslissing op het bezwaar (`basis`
       # 7:11): de motivering "wordt vermeld". Dat is een plicht, geen
-      # waarde, en daarom geen `output`, als bij artikel 3:47. Wel een
+      # waarde, en daarom geen `output`; het template van de beslissing toont
+      # de keten in een deel met `uit: keten`, als bij artikel 3:47. Wel een
       # `output` is de grond voor het afzien van horen (artikel 7:3), als
       # daarvan is afgezien. Die grond stelt het bestuursorgaan vast; zonder
       # is de `output` `null`. Lid 2 tot en met 4 (bekendmaking en mededeling)
@@ -8766,7 +8770,7 @@ articles:
             rechtsbeginsel geschonden wordt geoordeeld.
       execution:
         # Dit artikel brengt twee dingen voort, zoals artikel 7:11 (RFC-045 §1
-        # en §7). Het beroep, waar de Awb op haakt (6:5, 6:9), met het
+        # en §7). Het beroep, waarop de Awb hooks heeft (6:5, 6:9), met het
         # bestreden besluit. En de uitspraak erop, met wat zij inhoudt. De
         # uitspraak is geen besluit: een orgaan dat met rechtspraak is
         # belast, is geen bestuursorgaan (artikel 1:1, tweede lid, onder c).
@@ -9798,9 +9802,6 @@ articles:
         hoofdstuk: '8'
         afdeling: 8.2.5
   - number: 8:84
-    # De spatie in "8:75a ," in lid 5 staat zo in de tekst op
-    # wetten.overheid.nl (toestanden 2021-07-01 en 2026-08-15) en is
-    # overgenomen.
     text: |-
       1 De voorzieningenrechter doet zo spoedig mogelijk schriftelijk of mondeling uitspraak.
 
@@ -9895,6 +9896,9 @@ articles:
         artikel: 8:80
         hoofdstuk: '8'
         afdeling: 8.2.6
+    # De spatie in "8:75a ," in lid 5 staat zo in de tekst op
+    # wetten.overheid.nl (toestanden 2021-07-01 en 2026-08-15) en is
+    # overgenomen.
     machine_readable:
       # Lid 4: de griffier zendt het afschrift aan partijen, ook aan het
       # bestuursorgaan dat het besluit nam. Dat is de grondslag waarop de

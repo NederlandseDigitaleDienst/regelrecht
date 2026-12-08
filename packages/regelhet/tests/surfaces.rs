@@ -84,30 +84,9 @@ async fn each_surface_registers_its_own_routes_and_no_route_of_the_other_side() 
     }
 }
 
-#[test]
-fn every_back_office_route_of_the_api_is_in_the_table() {
-    // The router in api.rs names each route once, as a string literal, on
-    // the line of `.route(` or, once rustfmt wraps the call, on the next.
-    let api = include_str!("../src/api.rs");
-    let declared: BTreeSet<&str> = api
-        .split(".route(")
-        .skip(1)
-        .filter_map(|rest| rest.trim_start().strip_prefix('"'))
-        .filter_map(|rest| rest.split('"').next())
-        .filter(|path| path.starts_with("/api/backoffice/"))
-        .collect();
-    assert!(declared.len() >= 4, "{declared:?}");
-    // The table names a path with its parameters filled in.
-    let fill = |path: &str| path.replace("{cel}", GEMEENTE).replace("{id}", "x");
-    let table: BTreeSet<String> = ROUTES
-        .iter()
-        .filter(|(group, _, _)| *group == Group::Backoffice)
-        .map(|(_, _, path)| (*path).to_string())
-        .collect();
-    for path in declared {
-        assert!(table.contains(&fill(path)), "{path} is not in ROUTES");
-    }
-}
+// `every_back_office_route_of_the_api_is_in_the_table` runs in
+// `wilgendaal_surfaces.rs` on this branch: the router here has the routes of
+// #2051 that main does not have yet.
 
 #[tokio::test]
 async fn a_route_of_the_other_side_is_a_404_also_with_a_session() {
