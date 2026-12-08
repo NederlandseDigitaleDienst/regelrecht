@@ -111,6 +111,7 @@ fn product_crates_present() {
         "poc-wetsgeschiedenis",
         "shared",
         "tui",
+        "regelhet",
     ]
     .iter()
     .map(|s| s.to_string())

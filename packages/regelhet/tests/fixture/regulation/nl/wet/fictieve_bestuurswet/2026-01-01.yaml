@@ -1,0 +1,44 @@
+---
+# FICTIEF. Een uitgeklede wet in de trant van de Awb: wat elke aanvraag
+# bevat. Geen tekst van een wet.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.17/schema/v0.8.17/schema.json
+$id: fictieve_bestuurswet
+name: Fictieve bestuurswet
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/fictieve_bestuurswet
+
+articles:
+  - number: '2'
+    url: https://example.invalid/fictieve_bestuurswet#2
+    text: >-
+      FICTIEF. Een aanvraag bevat ten minste de naam en het adres van de
+      aanvrager.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to:
+            submission: AANVRAAG
+      execution:
+        parameters:
+          - name: naam_aanvrager
+            type: string
+            nullable: true
+            required: false
+          - name: adres_aanvrager
+            type: string
+            nullable: true
+            required: false
+        output:
+          - name: aanvraag_volledig
+            type: boolean
+        actions:
+          - output: aanvraag_volledig
+            value:
+              operation: AND
+              conditions:
+                - operation: NOT
+                  value: {operation: EQUALS, subject: $naam_aanvrager, value: null}
+                - operation: NOT
+                  value: {operation: EQUALS, subject: $adres_aanvrager, value: null}

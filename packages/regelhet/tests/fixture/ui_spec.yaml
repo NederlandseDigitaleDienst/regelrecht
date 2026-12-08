@@ -1,0 +1,24 @@
+---
+# FICTIEF. De UI-beschrijving van de testbron: het inloggen vult het
+# burgerservicenummer en de naam, en het adres krijgt een controle uit de
+# fictieve bestuurswet.
+elements:
+  - id: UI1
+    element: aanvraagformulier
+    fields:
+      - name: naam_aanvrager
+        visibility: shown
+        fill: {by: system, login: naam}
+        label: Naam
+      - name: bsn_aanvrager
+        visibility: shown
+        fill: {by: system}
+        label: Burgerservicenummer
+      - name: adres_aanvrager
+        label: Adres
+        check:
+          from: fictieve_bestuurswet#2#aanvraag_volledig
+          messages:
+            'false': {tone: warning, text: Vul uw adres in.}
+      - name: woont_in_gemeente
+        label: Ik woon in de gemeente
