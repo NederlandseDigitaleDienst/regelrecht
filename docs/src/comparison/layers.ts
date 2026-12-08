@@ -1,6 +1,6 @@
 /*
- * The layered comparison on /concepts/other-languages: one decision, built up
- * from four regulations, in four languages.
+ * The layered comparison on /concepts/other-languages: delegation, a general
+ * act and a deviation, added to a corpus of four regulations, in four languages.
  *
  * Each step adds one regulation. Per language the page shows the lines that
  * regulation becomes, what had to change outside its file (an earlier file, or

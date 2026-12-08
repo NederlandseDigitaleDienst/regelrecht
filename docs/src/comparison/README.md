@@ -1,7 +1,7 @@
 # Language comparison sources
 
-The programs and runtimes behind `/concepts/other-languages` (one decision
-built from four regulations, see "The layered comparison" below) and
+The programs and runtimes behind `/concepts/other-languages` (three steps
+over four regulations, see "The layered comparison" below) and
 `/concepts/other-languages-line-by-line`, which runs one article of the Wet op
 de zorgtoeslag in three languages in the reader's browser.
 
@@ -56,7 +56,7 @@ exposes `interpret({ files, scope, language })` on the global object.
 
 ## The layered comparison
 
-`layers/` holds one decision built from four regulations (the Wet op de
+`layers/` holds a small corpus of four regulations (the Wet op de
 zorgtoeslag, the Regeling standaardpremie, article 6:7 of the Algemene wet
 bestuursrecht and article 69 of the Vreemdelingenwet 2000), once per language.
 `layer-sources.ts` reads those files: which file each step adds, what has to
