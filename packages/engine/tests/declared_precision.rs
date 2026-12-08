@@ -1,0 +1,402 @@
+//! A number that crosses a field with a declared `precision` has no more
+//! decimals than that (RFC-055, "Precision"): a parameter and an input where
+//! they enter, and every output where it is computed, one only another action
+//! reads included. The engine refuses such a number and never rounds it; a
+//! rulework that rounds says so with `ROUND`, `CEIL` or `FLOOR`.
+//!
+//! The laws here are toys, written for the engine.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+
+use regelrecht_engine::{EngineError, LawExecutionService, Value};
+use serde_json::json;
+
+const DATE: &str = "2025-06-01";
+
+/// An allowance of a share of an amount. The checker sees no decimals in a
+/// product of two fields, so what the fields hold decides at run time.
+const LAW: &str = r#"
+$id: wet_toeslag
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: De toeslag is een aandeel van het bedrag, afgerond op hele centen.
+    machine_readable:
+      execution:
+        parameters:
+          - name: bsn
+            type: string
+            required: true
+          - name: bedrag
+            type: amount
+            type_spec:
+              precision: 0
+          - name: aandeel
+            type: number
+            type_spec:
+              unit: ratio
+              precision: 2
+        input:
+          - name: korting
+            type: amount
+            type_spec:
+              precision: 0
+            source: {}
+          - name: opslag
+            type: amount
+            type_spec:
+              precision: 0
+            source: {}
+        output:
+          - name: deel
+            type: amount
+            type_spec:
+              precision: 0
+          - name: toeslag
+            type: amount
+            type_spec:
+              precision: 0
+          - name: toeslag_via_deel
+            type: amount
+            type_spec:
+              precision: 0
+          - name: deel_in_tienden
+            type: amount
+            type_spec:
+              precision: 1
+          - name: vrij_deel
+            type: amount
+          - name: na_korting
+            type: amount
+          - name: met_opslag
+            type: amount
+        actions:
+          - output: deel
+            value:
+              operation: MULTIPLY
+              values:
+                - $bedrag
+                - $aandeel
+          - output: toeslag
+            value:
+              operation: ROUND
+              precision: 0
+              value:
+                operation: MULTIPLY
+                values:
+                  - $bedrag
+                  - $aandeel
+          - output: toeslag_via_deel
+            value:
+              operation: ROUND
+              precision: 0
+              value: $deel
+          - output: deel_in_tienden
+            value:
+              operation: MULTIPLY
+              values:
+                - $bedrag
+                - $aandeel
+          - output: vrij_deel
+            value:
+              operation: MULTIPLY
+              values:
+                - $bedrag
+                - $aandeel
+          - output: na_korting
+            value:
+              operation: SUBTRACT
+              values:
+                - $bedrag
+                - $korting
+          - output: met_opslag
+            value:
+              operation: ADD
+              values:
+                - $bedrag
+                - $opslag
+"#;
+
+fn params(value: serde_json::Value) -> BTreeMap<String, Value> {
+    match Value::from(value) {
+        Value::Object(map) => map,
+        other => panic!("not an object: {other:?}"),
+    }
+}
+
+/// A number as it is written, whether the engine holds it as an integer or
+/// as a fraction.
+fn written(value: &Value) -> String {
+    match value {
+        Value::Int(number) => number.to_string(),
+        Value::Decimal(number) => number.to_string(),
+        other => panic!("not a number: {other:?}"),
+    }
+}
+
+/// A service whose register holds `korting` for person `1`.
+fn service(korting: &serde_json::Value) -> LawExecutionService {
+    let mut service = LawExecutionService::new();
+    service.load_law(LAW).unwrap();
+    let row = params(json!({ "bsn": "1", "korting": korting }));
+    service
+        .register_dict_source_for_law("wet_toeslag", "register", "bsn", vec![row], 10)
+        .unwrap();
+    service
+}
+
+fn output(name: &str, parameters: serde_json::Value) -> Result<Value, EngineError> {
+    service(&json!(100))
+        .evaluate_law_output("wet_toeslag", name, params(parameters), DATE)
+        .map(|result| result.outputs[name].clone())
+}
+
+/// The error is a `PrecisionExceeded` whose message is `message`.
+fn assert_exceeded(error: &EngineError, message: &str) {
+    assert!(
+        matches!(error, EngineError::PrecisionExceeded { .. }),
+        "{error:?}"
+    );
+    assert_eq!(error.to_string(), message);
+}
+
+#[test]
+fn a_parameter_with_more_decimals_than_declared_is_refused_where_it_enters() {
+    let error = output(
+        "vrij_deel",
+        json!({ "bsn": "1", "bedrag": 1000.5, "aandeel": 0.25 }),
+    )
+    .unwrap_err();
+    assert_exceeded(
+        &error,
+        "parameter 'bedrag' of wet_toeslag declares precision 0 and received 1000.5",
+    );
+    let error = output(
+        "vrij_deel",
+        json!({ "bsn": "1", "bedrag": 1000, "aandeel": 0.125 }),
+    )
+    .unwrap_err();
+    assert_exceeded(
+        &error,
+        "parameter 'aandeel' of wet_toeslag declares precision 2 and received 0.125",
+    );
+}
+
+#[test]
+fn a_parameter_with_no_more_decimals_than_declared_enters_as_it_is() {
+    let deel = output(
+        "vrij_deel",
+        json!({ "bsn": "1", "bedrag": 1001, "aandeel": 0.25 }),
+    )
+    .unwrap();
+    // Not rounded on the way in or out: a quarter of 1001.
+    assert_eq!(written(&deel), "250.25");
+    // A whole number written with a decimal point is a whole number.
+    let deel = output(
+        "vrij_deel",
+        json!({ "bsn": "1", "bedrag": 1000.0, "aandeel": 0.5 }),
+    )
+    .unwrap();
+    assert_eq!(written(&deel), "500");
+}
+
+#[test]
+fn an_input_with_more_decimals_than_declared_is_refused_when_it_is_read() {
+    let evaluate = |korting: serde_json::Value, name: &str| {
+        service(&korting)
+            .evaluate_law_output(
+                "wet_toeslag",
+                name,
+                params(json!({ "bsn": "1", "bedrag": 1000, "aandeel": 0.5 })),
+                DATE,
+            )
+            .map(|result| result.outputs[name].clone())
+    };
+    assert_eq!(written(&evaluate(json!(100), "na_korting").unwrap()), "900");
+    let error = evaluate(json!(99.5), "na_korting").unwrap_err();
+    assert_exceeded(
+        &error,
+        "input 'korting' of wet_toeslag declares precision 0 and received 99.5",
+    );
+    // An input no action reads is not held against anything (RFC-043).
+    assert_eq!(written(&evaluate(json!(99.5), "vrij_deel").unwrap()), "500");
+}
+
+#[test]
+fn a_value_passed_under_the_name_of_an_input_is_held_against_its_precision() {
+    let with_opslag = |opslag: serde_json::Value| {
+        output(
+            "met_opslag",
+            json!({ "bsn": "1", "bedrag": 1000, "aandeel": 0.5, "opslag": opslag }),
+        )
+    };
+    assert_eq!(written(&with_opslag(json!(25)).unwrap()), "1025");
+    let error = with_opslag(json!(25.75)).unwrap_err();
+    assert_exceeded(
+        &error,
+        "input 'opslag' of wet_toeslag declares precision 0 and received 25.75",
+    );
+}
+
+#[test]
+fn an_output_with_more_decimals_than_declared_is_refused_and_not_rounded() {
+    let error = output(
+        "deel",
+        json!({ "bsn": "1", "bedrag": 1001, "aandeel": 0.25 }),
+    )
+    .unwrap_err();
+    assert_exceeded(
+        &error,
+        "output 'deel' of wet_toeslag declares precision 0 and received 250.25",
+    );
+    // The same value in an output that declares one decimal: two is one too
+    // many, and a value with one decimal fits.
+    let tenths = |bedrag: i64| {
+        output(
+            "deel_in_tienden",
+            json!({ "bsn": "1", "bedrag": bedrag, "aandeel": 0.25 }),
+        )
+    };
+    assert_exceeded(
+        &tenths(1001).unwrap_err(),
+        "output 'deel_in_tienden' of wet_toeslag declares precision 1 and received 250.25",
+    );
+    assert_eq!(written(&tenths(1002).unwrap()), "250.5");
+    // Where the value fits, the output is what was computed.
+    let deel = output(
+        "deel",
+        json!({ "bsn": "1", "bedrag": 1000, "aandeel": 0.25 }),
+    )
+    .unwrap();
+    assert_eq!(written(&deel), "250");
+}
+
+#[test]
+fn an_intermediate_output_is_held_against_its_precision_too() {
+    // `toeslag_via_deel` rounds, but reads `deel`, which declares whole cents
+    // and is not whole: the engine refuses where `deel` is computed.
+    let error = output(
+        "toeslag_via_deel",
+        json!({ "bsn": "1", "bedrag": 1001, "aandeel": 0.25 }),
+    )
+    .unwrap_err();
+    assert_exceeded(
+        &error,
+        "output 'deel' of wet_toeslag declares precision 0 and received 250.25",
+    );
+    let toeslag = output(
+        "toeslag_via_deel",
+        json!({ "bsn": "1", "bedrag": 1000, "aandeel": 0.25 }),
+    )
+    .unwrap();
+    assert_eq!(written(&toeslag), "250");
+}
+
+#[test]
+fn a_rounding_makes_the_value_fit_its_output() {
+    let toeslag = output(
+        "toeslag",
+        json!({ "bsn": "1", "bedrag": 1001, "aandeel": 0.25 }),
+    )
+    .unwrap();
+    assert_eq!(written(&toeslag), "250");
+    // A tie goes away from zero, as the rulework's ROUND says, not the field.
+    let toeslag = output(
+        "toeslag",
+        json!({ "bsn": "1", "bedrag": 1002, "aandeel": 0.25 }),
+    )
+    .unwrap();
+    assert_eq!(written(&toeslag), "251");
+}
+
+#[test]
+fn an_output_without_precision_takes_any_number_of_decimals() {
+    let deel = output(
+        "vrij_deel",
+        json!({ "bsn": "1", "bedrag": 1001, "aandeel": 0.25 }),
+    )
+    .unwrap();
+    assert_eq!(written(&deel), "250.25");
+}
+
+#[test]
+fn an_override_is_held_against_the_precision_of_the_output_it_replaces() {
+    let general = r#"
+$id: wet_algemeen
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het tarief is 12.
+    machine_readable:
+      execution:
+        output:
+          - name: tarief
+            type: number
+            type_spec:
+              precision: 0
+        actions:
+          - output: tarief
+            value: 12
+"#;
+    let special = |value: &str| {
+        format!(
+            r#"
+$id: wet_bijzonder
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: In afwijking daarvan is het tarief anders.
+    machine_readable:
+      overrides:
+        - law: wet_algemeen
+          article: '1'
+          output: tarief
+      execution:
+        output:
+          - name: tarief
+            type: number
+        actions:
+          - output: tarief
+            value: {value}
+  - number: '2'
+    text: Het gevolg is het tarief.
+    machine_readable:
+      execution:
+        input:
+          - name: tarief
+            type: number
+            source:
+              regulation: wet_algemeen
+              output: tarief
+        output:
+          - name: gevolg
+            type: number
+        actions:
+          - output: gevolg
+            value: $tarief
+"#
+        )
+    };
+    let gevolg = |special: &str| {
+        let mut service = LawExecutionService::new();
+        service.load_law(general).unwrap();
+        service.load_law(special).unwrap();
+        service
+            .evaluate_law_output("wet_bijzonder", "gevolg", BTreeMap::new(), DATE)
+            .map(|result| result.outputs["gevolg"].clone())
+    };
+    assert_eq!(written(&gevolg(&special("15")).unwrap()), "15");
+    let error = gevolg(&special("15.5")).unwrap_err();
+    assert_exceeded(
+        &error,
+        "override of output 'tarief' of wet_algemeen declares precision 0 and received 15.5",
+    );
+}

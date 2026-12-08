@@ -281,6 +281,10 @@ pub struct Parameter {
     pub name: String,
     #[serde(rename = "type")]
     pub param_type: ParameterType,
+    /// The unit and precision of the value, as for an input (RFC-055): a
+    /// caller's value is held against the precision where it enters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_spec: Option<TypeSpec>,
     #[serde(default)]
     pub required: Option<bool>,
     /// Whether `null` (absence) is a legitimate value of this field (RFC-036).

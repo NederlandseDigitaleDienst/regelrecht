@@ -596,13 +596,22 @@ impl<'a> ArticleEngine<'a> {
             // What the article computes for a declared output has the type
             // the output declares (RFC-055; RFC-037's T4 said so for a
             // literal). So has what an override puts in its place.
-            let declared = self
-                .article
-                .find_output(output_name)
-                .map(|output| output.output_type);
+            // A number has no more decimals than the output declares, on
+            // an output only another action reads as well (RFC-055).
+            let declared = self.article.find_output(output_name);
             let held = |role: &str, value: Value| match declared {
                 Some(declared) => {
-                    crate::declared::hold(&self.law.id, role, output_name, declared, value)
+                    let law_id = &self.law.id;
+                    let value = crate::declared::hold(
+                        law_id,
+                        role,
+                        output_name,
+                        declared.output_type,
+                        value,
+                    )?;
+                    let type_spec = declared.type_spec.as_ref();
+                    crate::declared::keep_precision(law_id, role, output_name, type_spec, &value)?;
+                    Ok(value)
                 }
                 None => Ok(value),
             };
