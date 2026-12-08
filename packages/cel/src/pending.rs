@@ -71,7 +71,9 @@ pub struct PendingFact {
     pub fact: String,
     /// The record the hook fired on, which the fact will refer to.
     pub refers_to: String,
-    /// The day that record was recorded.
+    /// The first day the fact can be recorded: the day that record was
+    /// recorded, or, for a fact required `after` another, the day that
+    /// other fact was recorded, if that is later.
     pub since: NaiveDate,
     /// The values the fact will hold, per field: from the outputs of the
     /// record, its fields, and the day of the record for its moment and the
@@ -252,14 +254,19 @@ impl Cell {
             for (required, fact) in required_when(article, law_id) {
                 let when = required.when_output().unwrap_or_default();
                 if fired.outputs.get(when) != Some(&Value::Bool(true))
-                    || self.recorded_for(sphere, &fact, &gram.id)
+                    || self.recorded_for(sphere, &fact, &gram.id).is_some()
                 {
                     continue;
                 }
+                // A fact required after another is due from the day that
+                // other fact was recorded, which another cell may have done
+                // later than the record.
+                let mut since = gram.recorded_on;
                 if let Some(after) = required.after.as_deref() {
                     let earlier = earlier_fact(article, law_id, after)?;
-                    if !self.recorded_for(sphere, &earlier, &gram.id) {
-                        continue;
+                    match self.recorded_for(sphere, &earlier, &gram.id) {
+                        Some(day) => since = since.max(day),
+                        None => continue,
                     }
                 }
                 // Who records it is asked only of a fact still open: a fact
@@ -269,7 +276,7 @@ impl Cell {
                     fields: pending_fields(service, &fact, fired)?,
                     recorded_by,
                     refers_to: gram.id.clone(),
-                    since: gram.recorded_on,
+                    since,
                     fact,
                 });
             }
@@ -378,7 +385,8 @@ impl Cell {
     ///
     /// Refused when this cell recorded the fact for that record already, so
     /// that a request is answered once, when the record does not (or no
-    /// longer) request it of this cell, and on a day before that record. Refused too for what
+    /// longer) request it of this cell, and on a day before the fact is
+    /// required ([`PendingFact::since`]). Refused too for what
     /// [`Cell::record_pending_fact`] refuses in `supplied`, and what
     /// [`Cell::record_executogram`] refuses.
     pub fn record_requested_fact(
@@ -409,13 +417,6 @@ impl Cell {
                     self.recording_actor()
                 ))
             })?;
-        if on < due.pending.since {
-            return Err(refused(format!(
-                "{fact} for '{record}' of '{}' cannot be recorded on {on}, before that record \
-                 ({})",
-                request.from, due.pending.since
-            )));
-        }
         let received = Received {
             from: due.from,
             id: due.pending.refers_to.clone(),
@@ -436,8 +437,9 @@ impl Cell {
     /// the record, so it is recorded once, or the record does not require it.
     /// Refused when another authority establishes the fact: the cell waits
     /// for it, and that authority's cell records it
-    /// ([`Cell::record_requested_fact`]). Refused too when `supplied` holds a
-    /// field the pending fact derives, and whatever
+    /// ([`Cell::record_requested_fact`]). Refused on a day before the fact
+    /// is required ([`PendingFact::since`]). Refused too when `supplied`
+    /// holds a field the pending fact derives, and whatever
     /// [`Cell::record_executogram_referring`] refuses.
     pub fn record_pending_fact(
         &mut self,
@@ -485,6 +487,12 @@ impl Cell {
         received: Option<Received>,
         on: NaiveDate,
     ) -> Result<Gram> {
+        if on < pending.since {
+            return Err(refused(format!(
+                "{} for '{}' cannot be recorded on {on}, before it is required ({})",
+                pending.fact, pending.refers_to, pending.since
+            )));
+        }
         if let Some(name) = supplied.keys().find(|k| pending.fields.contains_key(*k)) {
             return Err(refused(format!(
                 "'{name}' of {} comes from the record it refers to; it is not supplied",
@@ -508,8 +516,10 @@ impl Cell {
     }
 
     /// Record on `on`, through `system`, every pending fact the cell gives
-    /// to a system (`executors`). Work that succeeds gets its fact; work that
-    /// fails leaves the fact pending and is reported.
+    /// to a system (`executors`) and that is required by `on`
+    /// ([`PendingFact::since`]); a fact not yet required is not given to the
+    /// system. Work that succeeds gets its fact; work that fails leaves the
+    /// fact pending and is reported.
     ///
     /// # Errors
     ///
@@ -525,7 +535,7 @@ impl Cell {
         let pending: Vec<PendingFact> = self
             .pending_facts(service, sphere)?
             .into_iter()
-            .filter(|p| p.recorded_by == RecordedBy::Here(Executor::System))
+            .filter(|p| p.recorded_by == RecordedBy::Here(Executor::System) && p.since <= on)
             .collect();
         // Each fact was just derived as pending, and none is derived again
         // after one is recorded. A fact whose requirement has `effects`
@@ -545,20 +555,20 @@ impl Cell {
         Ok(run)
     }
 
-    /// Whether `fact` is recorded for `record` of this cell: by this cell,
+    /// The day `fact` is recorded for `record` of this cell, if it is: by this cell,
     /// referring to it, or by another cell of `sphere`, holding it as
     /// `received`. Only a cell the fact names as competent records it so
     /// ([`Cell::record_requested_fact`]), and the answer does not depend on
     /// which cell that is, so it holds also when the sphere changes.
-    fn recorded_for(&self, sphere: &[&Cell], fact: &str, record: &str) -> bool {
-        self.referring_to(fact, record).is_some()
-            || sphere
+    fn recorded_for(&self, sphere: &[&Cell], fact: &str, record: &str) -> Option<NaiveDate> {
+        let here = self.referring_to(fact, record);
+        let elsewhere = || {
+            sphere
                 .iter()
                 .filter(|c| c.recording_actor() != self.recording_actor())
-                .any(|c| {
-                    c.received_for(fact, self.recording_actor(), record)
-                        .is_some()
-                })
+                .find_map(|c| c.received_for(fact, self.recording_actor(), record))
+        };
+        here.or_else(elsewhere).map(|g| g.recorded_on)
     }
 
     /// The executogram of `fact` that refers to `record`, if any: the fact
@@ -571,9 +581,12 @@ impl Cell {
     /// cell `from` (`received`), if any.
     fn received_for(&self, fact: &str, from: &str, record: &str) -> Option<&Gram> {
         self.executogram_of(fact, |g| {
-            g.received
-                .as_ref()
-                .is_some_and(|r| r.from == from && r.id == record)
+            // A receipt of a copy refers to a decision of this cell; an
+            // answer to a request refers to nothing here.
+            g.refers_to.is_none()
+                && g.received
+                    .as_ref()
+                    .is_some_and(|r| r.from == from && r.id == record)
         })
     }
 

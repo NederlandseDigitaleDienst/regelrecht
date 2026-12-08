@@ -24,7 +24,9 @@ mod common;
 use common::{assert_refused, cell_tempdir, object_map, service_of, write_identity};
 
 use chrono::NaiveDate;
-use regelrecht_cel::{Awaited, Cell, Executor, Gram, Received, RecordedBy, Simulated};
+use regelrecht_cel::{
+    Awaited, Cell, Executor, Gram, PendingFact, Received, RecordedBy, Simulated, System,
+};
 use regelrecht_engine::LawExecutionService;
 use serde_json::{Map, json};
 
@@ -588,7 +590,7 @@ fn fact_required_of_another_authority_is_not_recorded_before_its_record() {
             day("2026-03-01"),
         )
         .unwrap_err();
-    assert_refused(&e, "before that record");
+    assert_refused(&e, "before it is required");
     assert!(ggd.grams().is_empty());
 }
 
@@ -663,6 +665,100 @@ fn fact_after_another_waits_for_it_on_the_same_record() {
             (EXAMINATION.to_string(), second.id),
         ]
     );
+}
+
+/// A fact with `after` is required from the day the fact it names was
+/// recorded, also when another cell recorded that fact after the record.
+#[test]
+fn fact_after_another_is_not_recorded_before_it() {
+    let service = service();
+    let (mut gemeente, _g) = municipality();
+    let (mut ggd, _o) = examiners(EXAMINERS);
+    apply(&service, &mut gemeente, false);
+    let request = ggd.requests_due(&service, &[&gemeente]).unwrap().remove(0);
+    ggd.record_requested_fact(
+        &service,
+        &[&gemeente],
+        &request,
+        &report(),
+        day("2026-03-05"),
+    )
+    .unwrap();
+    let processed = gemeente
+        .pending_facts(&service, &[&ggd])
+        .unwrap()
+        .into_iter()
+        .find(|p| p.fact == PROCESSED)
+        .unwrap();
+    assert_eq!(processed.since, day("2026-03-05"));
+    let e = gemeente
+        .record_pending_fact(
+            &service,
+            &[&ggd],
+            &processed,
+            &Map::new(),
+            day("2026-03-03"),
+        )
+        .unwrap_err();
+    assert_refused(&e, "before it is required");
+    gemeente
+        .record_pending_fact(
+            &service,
+            &[&ggd],
+            &processed,
+            &Map::new(),
+            day("2026-03-05"),
+        )
+        .unwrap();
+}
+
+/// A system that counts the work it is given, and lets it succeed.
+#[derive(Default)]
+struct Counting(usize);
+
+impl System for Counting {
+    fn do_work(
+        &mut self,
+        _pending: &PendingFact,
+    ) -> Result<Map<String, serde_json::Value>, String> {
+        self.0 += 1;
+        Ok(Map::new())
+    }
+}
+
+/// A system is not given a fact with `after` before the day the fact it
+/// names was recorded: it would do the work, and the cell could not record
+/// it.
+#[test]
+fn fact_after_another_is_not_given_to_a_system_before_it() {
+    let service = service();
+    let (mut gemeente, _g) = cell(
+        MUNICIPALITY,
+        "college",
+        &format!("executors:\n  '{EXAMINATION}': system\n  '{PROCESSED}': system\n"),
+    );
+    let (mut ggd, _o) = examiners(EXAMINERS);
+    apply(&service, &mut gemeente, false);
+    let request = ggd.requests_due(&service, &[&gemeente]).unwrap().remove(0);
+    ggd.record_requested_fact(
+        &service,
+        &[&gemeente],
+        &request,
+        &report(),
+        day("2026-03-05"),
+    )
+    .unwrap();
+    let mut system = Counting::default();
+    let early = gemeente
+        .record_system_facts(&service, &[&ggd], &mut system, day("2026-03-03"))
+        .unwrap();
+    assert_eq!(system.0, 0);
+    assert!(early.recorded.is_empty() && early.unrecorded.is_empty());
+    let due = gemeente
+        .record_system_facts(&service, &[&ggd], &mut system, day("2026-03-05"))
+        .unwrap();
+    assert_eq!(system.0, 1);
+    assert_eq!(due.recorded.len(), 1);
 }
 
 /// A fact with `after` is pending only once the fact it names is recorded

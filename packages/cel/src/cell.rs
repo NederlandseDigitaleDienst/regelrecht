@@ -917,8 +917,12 @@ impl Cell {
         on: NaiveDate,
     ) -> Result<Gram> {
         let received = self.received_decision(service, copy)?;
+        // A receipt refers to a decision of this cell; an executogram that
+        // holds `received` and refers to nothing answers a request of the
+        // other cell (`record_requested_fact`), and is no copy.
         if let Some(earlier) = self.chronicle.grams().iter().find(|g| {
             g.kind == EXECUTOGRAM
+                && g.refers_to.is_some()
                 && g.received
                     .as_ref()
                     .is_some_and(|r| r.from == copy.from && r.id == received.id)

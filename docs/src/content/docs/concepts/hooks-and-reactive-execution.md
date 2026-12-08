@@ -88,7 +88,7 @@ requires:
     after: 'regeling_onderzoek_fictief#3#onderzoek_verricht'
 ```
 
-`after` makes a fact wait for another fact of the same article, recorded for the same record (schema v0.8.27).
+With `after`, a fact is required for a record only once the other fact it names, which the same article requires, is recorded for that record (schema v0.8.27).
 
 A hook on an application can declare a parameter named after the date its procedure stage requires, such as `aanvraag_datum` under the Awb stage AANVRAAG. The cell fills it with the day it records the application. The applicant does not supply it.
 
