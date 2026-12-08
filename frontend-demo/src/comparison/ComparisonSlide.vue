@@ -468,6 +468,10 @@ function total(lang: RunnableKey): string {
   grid-column: 2;
   grid-row: 1 / span 2;
 }
+/* Room for the two answers before they come, so the slide does not move when they do. */
+.cmp-solo .cmp-answer {
+  min-height: calc(6.8 * var(--slide-unit));
+}
 .cmp-solo {
   grid-column: 1;
   grid-row: 2;
