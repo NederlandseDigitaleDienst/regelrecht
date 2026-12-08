@@ -12,7 +12,7 @@ const values: Record<string, string> = table.values;
 const prose: Record<string, string> = table.prose;
 // Longest first, so "Algemene wet bestuursrecht" wins over a shorter match.
 const PROSE = new RegExp(
-  `(?<![\\p{L}-])(${Object.keys(prose).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}])`,
+  `(?<![\\p{L}-])(${Object.keys(prose).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}])(?! \\()`,
   'gu',
 );
 const IDENTIFIER = /^(\$?)([a-z][a-z0-9_]*)$/;
@@ -69,5 +69,6 @@ export function corpusProse(text: string): string {
   if (!englishCorpus()) return text;
   return text
     .replace(PROSE, (w) => prose[w] ?? w)
-    .replace(/[a-z][a-z0-9_]{6,}/g, (w) => (names[w] ? names[w].replaceAll('_', ' ') : w));
+    // A word already glossed in parentheses, "zorgtoeslag (healthcare allowance)", stays.
+    .replace(/[a-z][a-z0-9_]{6,}(?! \()/g, (w) => (names[w] ? names[w].replaceAll('_', ' ') : w));
 }
