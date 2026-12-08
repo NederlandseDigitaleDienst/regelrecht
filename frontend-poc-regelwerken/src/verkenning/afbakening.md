@@ -1,4 +1,4 @@
-Voorstel voor de stap "scope" in de keten van #2180: welke artikelen doen mee. Dit voorstel noemt die stap **afbakening** en maakt er een checklist van, die mensen en AI samen doorlopen. Het is een voorstel ter bespreking; er is nog niets van gebouwd.
+Voorstel voor de stap "scope" in de keten van #2180: welke artikelen doen mee. Dit voorstel noemt die stap **afbakening** en maakt er een checklist van, die mensen en AI samen doorlopen. De afbakening begint bij scenario's uit de toelichting bij de wet; de checklist controleert wat die opleveren. Het is een voorstel ter bespreking; er is nog niets van gebouwd.
 
 ## Waarom een checklist
 
@@ -13,6 +13,74 @@ Welke artikelen meedoen, is deels af te leiden uit het model en deels een juridi
 **Financieel CV.** Daar is de scope voorbereid in een werkblad met een wegkruistabel voor de jurist. Het vertrekpunt waren de outputs van de regelingen die de regelhulp levert; die waren niet weg te kruisen. Alles wat die outputs raken of zouden kunnen raken, stond eerst op de lijst, ook wat nog niet geoogst of gemodelleerd was, ingedeeld naar de soort verwijzing. De besluiten van de jurist zijn elders vastgelegd. Een ervan is een scopecriterium: wat een mens beoordeelt, wordt niet verder uitgewerkt en blijft een aangeleverd feit met een vindplaats; rekenregels op aangeleverde feiten worden wel gemodelleerd. Vier besluiten staan daarom alleen als tekst in het corpus.
 
 **Twee casussen in een eigen corpusrepo.** De ene legt de scope vast in een handgeschreven manifest: een lijst regelwerken met per regelwerk een laag en een vlag voor wat onmisbaar is. Een ontbrekend regelwerk slaat de loader over met een waarschuwing. In de toelichting staat bij een regelwerk dat het model het nog niet leest; de lijst loopt voor op het model. De andere legt per ontwerpronde vast wat buiten de scope valt, en vond een regeling waarvan geen ander regelwerk de uitkomsten leest. Beide laten zien dat een lijst per regelwerk niet zegt waarom een regelwerk meedoet, en dat de lijst en het model uit elkaar kunnen lopen.
+
+## Eerst scenario's uit de toelichting
+
+De checklist begint bij het model. Een snellere route naar de randen van een casus begint bij de toelichting: de memorie van toelichting bij een wet, de nota van toelichting bij een AMvB of regeling, en de toelichting bij latere wijzigingen. De wetgever beschrijft daarin situaties en voorbeelden. Een scenario dat daaruit komt, toetst wat de wetgever bedoelde, en laat meteen zien welke artikelen een situatie raakt, ook buiten de regelvoorstellen. Dezelfde werkwijze zet `law-mvt-research` al in voor rekenvoorbeelden (#1430); hier gaat het ook om situaties zonder bedrag.
+
+1. **Bronnen zoeken.** De toelichting bij elk regelwerk in de regelvoorstellen, via het dossiernummer (SRU op `repository.overheid.nl`). De nota van toelichting bij een AMvB staat in het Staatsblad, en soms als bijlage bij het Kamerdossier van de wet.
+2. **Situaties uitschrijven.** Per passage een scenario, met de vindplaats en het citaat. Het citaat moet woordelijk in de bron staan (spelregel 2).
+3. **Toetsen aan de wet zoals die op de peildatum geldt.** Een toelichting beschrijft de tekst van toen. Wat sindsdien is gewijzigd of vervallen, valt af of krijgt een nieuwe bron.
+4. **Geraakte artikelen vastleggen.** Eerst uit de tekst: welke artikelen het scenario nodig heeft. Na het draaien uit het spoor van de engine. Wat de scenario's raken en niet in de regelvoorstellen staat, is de rand van de afbakening.
+5. **De checklist als controle.** De scenario's geven startpunten, grondslag, oordeelsruimte en randen. De checklist vangt wat een toelichting niet beschrijft: overgangsrecht, samenloop, verwijzingen die geen situatie hebben.
+
+### Uitgewerkt: KVK-kandidaten
+
+Bronnen, alle drie gelezen op 8 december 2026:
+
+- memorie van toelichting Handelsregisterwet 200. (Kamerstukken II 2005/06, 30 656, nr. 3), bij artikel 11 en 14;
+- nota van toelichting Handelsregisterbesluit 2008 (Stb. 2008, 240), bij artikel 3, 4 en 5;
+- nota naar aanleiding van het verslag (Kamerstukken II 2006/07, 30 656, nr. 6) en amendement nr. 14, dat artikel 39 onder f in de wet bracht ("de criteria om een inschrijving te weigeren").
+
+Peildatum voor de scenario's: op of na 2025-07-16, de versie van de Handelsregisterwet met logica. Tekst van het Handelsregisterbesluit: versie 2024-10-01.
+
+| # | Situatie | Herkomst | Raakt (regelvoorstellen vet) |
+|---|---|---|---|
+| 1 | Een onderneming geeft op het formulier een eerste vestiging op; de opgave is van een bevoegd persoon en juist. De Kamer schrijft in en kent een vestigingsnummer toe. | MvT art. 11: "Een onderneming zal altijd ten minste één vestiging hebben." en "Aan elke vestiging wordt een nummer toegekend." NvT art. 4: "Indien de kamer geen reden heeft om te twijfelen aan de bevoegdheid van de persoon en de juistheid van de inschrijving, wordt overgegaan tot inschrijving." | **Hrw 11 lid 1**, **Hrb 3 lid 1**, **Hrb 4 lid 1 en 3**, **Hrb 35**; Hrw 18 (wie opgave doet), Hrw 19 lid 1 (opgaven die de Kamer nodig heeft); Awb (inschrijving is een besluit) |
+| 2 | De Kamer ontvangt een verhuisbericht en aanvaardt dat als opgave van het nieuwe adres. | NvT art. 3: "Een voorbeeld hiervan is een ontvangen verhuisbericht van een onderneming." en "dit is een discretionaire bevoegdheid van de kamer en de opgave dient uiteraard wel volledig en ondertekend te zijn door een opgaveplichtige." | **Hrb 3 lid 2** (kan-bepaling), **Hrw 11 lid 1 onder c**; Hrw 18 (opgaveplichtige) |
+| 3 | Een onderneming met een tweede vestiging wijst een hoofdvestiging aan. | MvT art. 11: "Indien er meerdere vestigingen zijn, wordt van de onderneming gevraagd één hoofdvestiging te kiezen." | **Hrw 11 lid 2** |
+| 4 | Een stichting zonder onderneming geeft een vestiging op; opgenomen wordt de naam in plaats van een handelsnaam. | MvT art. 9–15: "Artikel 12 geeft aan welke authentieke gegevens over rechtspersonen in het register ingeschreven moeten worden, en 14 welke gegevens over de vestiging van een rechtspersoon worden opgenomen." | **Hrw 14**; Hrw 6 (welke rechtspersonen), Hrw 18 lid 1 (bestuurders doen opgave) |
+| 5 | De opgave komt van iemand die niet bevoegd is. De Kamer weigert. | NvT art. 5: "De kamer moet in een dergelijk geval de inschrijving weigeren." | **Hrb 4 lid 1**, **Hrb 5 lid 1**; Hrw 18 lid 1 tot en met 6 (wie verplicht of bevoegd is); Awb |
+| 6 | Een gegeven in de opgave wijkt af van een ander basisregister. De Kamer kan weigeren; het andere register is leidend. | NvT art. 5: "Wanneer een gegeven, bijvoorbeeld een op een bepaalde manier gespelde persoonsnaam, daarvan afwijkt, is de wijze waarop het gegeven in de gemeentelijke basisadministratie staat leidend." | **Hrb 5 lid 2 onder d** (kan-bepaling); de Wet BRP, opvolger van de gemeentelijke basisadministratie. Voor een vestigingsadres zou dat de Wet BAG zijn; daar geeft de NvT geen voorbeeld van. |
+| 7 | De opgave is onvolledig of ondertekend door een ander dan op het formulier staat. De Kamer stelt in de gelegenheid aan te vullen, of weigert. | NvT art. 5: "bijvoorbeeld de handtekening ontbreekt" (onder a) en "indien de oprichtingsovereenkomst van een vennootschap andere vennoten noemt dan degenen die opgegeven zijn op het formulier" (onder b). | **Hrb 5 lid 2 onder a en b**, **Hrb 5 lid 3** |
+| 8 | Een opgave tot wijziging botst met wat al is ingeschreven. | NvT art. 5 onder c: "een opgave wordt ingediend betreffende de uittreding van een bestuurder met een ingangsdatum die blijkens de bestaande inschrijving ligt vóór de datum van diens benoeming." | **Hrb 5 lid 2 onder c**; voor een vestiging **Hrw 11 lid 1 onder d** (ingebruikname en beëindiging). Dat is een eigen variant van het voorbeeld. |
+| 9 | De Kamer twijfelt aan de juistheid, vraagt bewijsstukken, en krijgt die niet. | NvT art. 4: "Voor dit onderzoek kan de kamer vragen om nadere bewijsstukken." NvT art. 5: "Indien dit bewijs achterwege blijft of niet overtuigend is, kan dit onderdeel worden ingeroepen." | **Hrb 4 lid 2**, **Hrb 5 lid 2 onder e** (kan-bepaling) |
+| 10 | Tegen een weigering wordt bezwaar gemaakt. | NvT art. 5: "Een dergelijke weigering is een besluit in de zin van de Algemene wet bestuursrecht, waartegen bezwaar en beroep openstaan." | **Hrb 5**; Awb (bezwaar, motivering, bekendmaking) |
+
+Scenario 5 als schets in Gherkin. De stappen volgen nog niet de grammatica van `bdd/grammar.yaml`:
+
+```gherkin
+# Herkomst: Stb. 2008, 240, nota van toelichting bij artikel 5:
+#   "De kamer moet in een dergelijk geval de inschrijving weigeren."
+# Raakt: handelsregisterbesluit_2008 art. 4 lid 1, art. 5 lid 1;
+#        handelsregisterwet_2007 art. 18; algemene_wet_bestuursrecht (besluit)
+Scenario: opgave van een vestiging door iemand die niet bevoegd is
+  Gegeven de rekendatum is 2026-01-01
+  En een opgave ter inschrijving van een vestiging
+  En de Kamer is er niet van overtuigd dat de opgave afkomstig is van een tot opgave bevoegd persoon
+  Als de Kamer beslist op de opgave
+  Dan weigert de Kamer om tot inschrijving over te gaan
+  En is de weigering een besluit waartegen bezwaar openstaat
+```
+
+**Wat de scenario's laten zien.**
+
+| Wat | Gevonden via | Checklistvraag |
+|---|---|---|
+| Startpunten: de inschrijving (Hrb 4 lid 3) en de weigering (Hrb 5) zijn besluiten. | scenario 1, 5, 10 | 2 |
+| Hrw 18: wie verplicht of bevoegd is tot opgave. Het artikel staat niet in de regelvoorstellen; elke opgave leunt erop. | scenario 1, 2, 4, 5 | 3, 6 |
+| Hrw 19 lid 1 en, via lid 3, de Dienstenwet: de opgaven die de Kamer nodig heeft en het elektronische berichtenverkeer. Hrb 3 lid 3 noemt beide. | scenario 1 | 3, 6 |
+| Grondslag van de weigeringsgronden: Hrw 39 onder f, ingevoegd bij amendement nr. 14. | NvT art. 5 | 5 |
+| Oordeelsruimte: Hrb 3 lid 2, Hrb 5 lid 2 en "ervan overtuigd" in Hrb 4 lid 3 en Hrb 5 lid 1. | scenario 2, 5, 6, 9 | 8 |
+| Andere basisregisters (Wet BRP; voor adressen mogelijk de Wet BAG). | scenario 6 | 3 of naar datakoppelingen |
+| De Awb op inschrijving en weigering: zie PDR 01 op de trajectbranch; op een actuele rekendatum schaduwt een geoogste Awb-versie zonder procedure. | scenario 1, 5, 10 | 4 |
+| De NvT bij art. 3 noemt een kosteloze bevestiging van de inschrijving. Die staat niet in de tekst van art. 3, toen en nu; de grondslag is nog niet gevonden. | NvT art. 3 | 6 |
+
+**Wat afvalt of opnieuw een bron nodig heeft.**
+
+- De MvT zegt dat een onderneming wordt ingeschreven "bij de kamer waar zij haar hoofdvestiging heeft". De wet kent nu één Kamer; dat deel van scenario 3 valt af.
+- Hrb 4 lid 1 heeft nu een uitzondering voor onderzoek in een andere lidstaat, en Hrb 5 lid 3 en Hrb 3 lid 3 en 4 luiden anders dan in 2008. De toelichting bij die wijzigingen is nog niet gezocht.
+- Hrb 51 lid 3 en 4 (Stb. 2024, 210) schermen het bezoekadres van een eenmanszaak en het telefoonnummer van een vestiging af tegen inzage. Dat gaat over inzage en ligt buiten de opname van gegevens; een kandidaat om buiten de afbakening te leggen.
 
 ## Spelregels
 
@@ -148,4 +216,5 @@ De tooling van de checklist is een functie over een verzameling regelwerken uit 
 - Is de vaste set Awb-artikelen bij vraag 4 voor elke afbakening gelijk, of hangt die af van het soort besluit?
 - Hoe gaat de afbakening om met een periode waarin een regeling verandert?
 - Wie beslist bij vraag 5, 6 en 9 als er geen jurist bij het traject is?
+- Wat als de toelichting geen situaties beschrijft, of alleen voor een deel van de artikelen?
 - Mag een uitvoerder de afbakening van een andere uitvoerder overnemen, en welke vragen moet die dan opnieuw doorlopen?
