@@ -236,7 +236,22 @@ const manifestOpen = ref(null);
           <nldd-tag :text="`${r.relations.derived.length} afgeleid uit het model`"></nldd-tag>
           <nldd-tag :text="`${r.relations.matched.length} bevestigd door de tekst`"></nldd-tag>
           <nldd-tag :text="`${r.relations.findings.length} ${r.relations.findings.length === 1 ? 'bevinding' : 'bevindingen'}`"></nldd-tag>
+          <nldd-tag :text="`${r.relations.readings.length} ${r.relations.readings.length === 1 ? 'lezing' : 'lezingen'} uit de Aanwijzingen`"></nldd-tag>
         </nldd-container>
+        <template v-if="r.relations.readings.length">
+          <nldd-spacer size="8"></nldd-spacer>
+          <nldd-list appearance="box-base" accessible-label="Lezingen uit de Aanwijzingen voor de regelgeving">
+            <nldd-list-item v-for="(x, i) in r.relations.readings" :key="i">
+              <nldd-icon-cell :icon="x.zekerheid === 'onbeslist' ? 'question' : 'info'" :color="x.zekerheid === 'onbeslist' ? 'accent' : 'secondary'" vertical-alignment="top"></nldd-icon-cell>
+              <nldd-spacer-cell size="12"></nldd-spacer-cell>
+              <nldd-text-cell
+                :overline="`${x.positie ?? 'onbeslist'} · aanwijzing ${x.bron} · ${x.regelwerk}, artikel ${x.artikel}`"
+                :text="x.zin"
+                :supporting-text="x.zekerheid === 'onbeslist' ? 'Een losse &quot;kan&quot;: bevoegdheid, vrijheid of alleen een mogelijkheid. Dat beslist een jurist, niet de grammatica.' : `Vaste formule; houder: ${x.houder}`"
+              ></nldd-text-cell>
+            </nldd-list-item>
+          </nldd-list>
+        </template>
       </template>
 
       <nldd-spacer size="16"></nldd-spacer>

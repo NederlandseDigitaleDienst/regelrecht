@@ -94,7 +94,8 @@ export function readTexts(files, grammar) {
   for (const f of files) {
     const doc = yaml.load(f.content) ?? {};
     for (const article of doc.articles ?? []) {
-      for (const zin of sentencesOf(article.text)) {
+      // The bold title some article texts open with is no part of a sentence.
+      for (const zin of sentencesOf(String(article.text ?? '').replace(/^\s*\*\*[^*]+\*\*\s*/u, ''))) {
         for (const p of grammar.patterns) {
           const hit = readSentence(p, zin);
           if (!hit) continue;
@@ -114,6 +115,12 @@ export function readTexts(files, grammar) {
         }
       }
     }
+  }
+  // A decided reading of a sentence supersedes an undecided one of the same sentence: the
+  // fixed formula is the better reading of its words.
+  const decided = new Set([...out.values()].filter((r) => r.zekerheid !== 'onbeslist').map((r) => `${r.regelwerk}#${r.artikel}#${r.zin}`));
+  for (const [key, r] of out) {
+    if (r.zekerheid === 'onbeslist' && decided.has(`${r.regelwerk}#${r.artikel}#${r.zin}`)) out.delete(key);
   }
   return [...out.values()].sort(
     (a, b) => byKey(a.regelwerk, b.regelwerk) || byKey(a.artikel, b.artikel) || byKey(a.zin, b.zin) || byKey(a.patroon, b.patroon),

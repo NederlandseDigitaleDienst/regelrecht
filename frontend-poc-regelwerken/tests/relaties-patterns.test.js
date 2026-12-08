@@ -3,6 +3,7 @@
 // Aanwijzingen voor de regelgeving.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import * as yaml from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 import { compileForm, loadGrammar, readTexts, sentencesOf, unfoundedPatterns, grammarDigest } from '../src/relaties/patterns.js';
 
@@ -90,5 +91,27 @@ describe('the pattern grammar', () => {
     for (const word of ['aanvraag', 'beschikking', 'belanghebbende', 'bezwaar', 'awb', 'orgaan', 'bevoegd tot', "'kan'"]) {
       expect(code, word).not.toContain(word);
     }
+  });
+});
+
+describe('the grammar for Dutch regulation, on the Aanwijzingen voor de regelgeving', () => {
+  const root = resolve(import.meta.dirname, '../..');
+  const grammar = loadGrammar(readFileSync(resolve(import.meta.dirname, '../src/relaties/patronen-nl.yaml'), 'utf8'));
+  const source = yaml.load(readFileSync(resolve(root, 'corpus-poc/bronnen/aanwijzingen-voor-de-regelgeving/2024-07-01.yaml'), 'utf8'));
+  const one = (sentence) => ({ content: `$id: t\narticles:\n  - number: '1'\n    text: ${JSON.stringify(sentence)}\n` });
+
+  it('rests every pattern on words its aanwijzing actually says', () => {
+    expect(unfoundedPatterns(grammar, source)).toEqual([]);
+  });
+
+  it.each(grammar.patterns.map((p) => [p.id, p]))('pattern %s reads its example and not its counterexample', (_, p) => {
+    const own = readTexts([one(p.voorbeeld)], grammar).filter((r) => r.patroon === p.id);
+    expect(own, p.voorbeeld).toHaveLength(1);
+    expect(readTexts([one(p.tegenvoorbeeld)], grammar).filter((r) => r.patroon === p.id), p.tegenvoorbeeld).toEqual([]);
+  });
+
+  it('lets a fixed formula supersede a loose "kan" in the same sentence', () => {
+    const readings = readTexts([one('Het college kan nadere regels stellen over de wijze van indienen.')], grammar);
+    expect(readings.map((r) => r.patroon)).toEqual(['nadere-regels-stellen']);
   });
 });

@@ -20,9 +20,10 @@ import { createEngine, loadEngineModule } from '../testbaan/engine.js';
 import { driveAgain, driveRound, pinsFiles } from '../testbaan/round.js';
 import { acceptedOf } from '../testbaan/accepted.js';
 import profileText from '../relaties/profiel-awb.yaml?raw';
+import grammarText from '../relaties/patronen-nl.yaml?raw';
 
 /** What the relational layer compares for a package: the profile and its pinned annotations. */
-const relationsOf = (v) => ({ profileText, annotationsText: v.relaties });
+const relationsOf = (v) => ({ profileText, annotationsText: v.relaties, grammarText });
 
 // The person using the demo: the bestuurder of Gemeente Vlietdorp. Mandaat is named by
 // function, never by person (RFC-042).

@@ -7,17 +7,22 @@ import { sha256Hex, utf8 } from '../lib/attestation/bytes.js';
 import { deriveRelations, loadProfile, relationsDigest } from './derive.js';
 import { annotationsDigest, loadAnnotations } from './annotations.js';
 import { compareRelations, findingsDigest } from './compare.js';
+import { grammarDigest, loadGrammar, readTexts } from './patterns.js';
 
 /**
- * relations = { profileText, annotationsText? } → { derived, unresolved, annotations,
- * findings, matched, manifest }. Without annotations the text side is empty: the layer then
+ * relations = { profileText, annotationsText?, grammarText? } → { derived, unresolved,
+ * annotations, readings, findings, matched, manifest }. Without annotations the text side is empty: the layer then
  * only reports what the model itself says.
  */
-export async function relationsOfRound(files, { profileText, annotationsText = null }) {
+export async function relationsOfRound(files, { profileText, annotationsText = null, grammarText = null }) {
   const profile = loadProfile(profileText);
   const { relations: derived, unresolved = [] } = deriveRelations(files, profile);
   const annotations = annotationsText ? loadAnnotations(annotationsText) : { entries: [], relations: [], anchors: [] };
   const { findings, matched } = compareRelations(derived, annotations.relations);
+  // What the fixed formulations of the text say, by the pattern grammar: readings, not yet
+  // compared, since a reading names its holder in the words of the text.
+  const grammar = grammarText ? loadGrammar(grammarText) : null;
+  const readings = grammar ? readTexts(files, grammar) : [];
   const manifest = {
     profiel_sha256: await sha256Hex(utf8(profileText)),
     kaart_sha256: await relationsDigest(derived),
@@ -28,8 +33,25 @@ export async function relationsOfRound(files, { profileText, annotationsText = n
     overeenkomsten: matched.length,
     bevindingen: findings.map((f) => ({ gewicht: f.weight, soort: f.kind, anker: f.anchor, tekst: f.text })),
     bevindingen_sha256: await findingsDigest(findings),
+    ...(grammar
+      ? {
+          patronen: {
+            bron: grammar.bron,
+            grammatica_sha256: await grammarDigest(grammar),
+            lezingen: readings.map((r) => ({
+              regelwerk: r.regelwerk,
+              artikel: r.artikel,
+              patroon: r.patroon,
+              aanwijzing: r.bron,
+              positie: r.positie,
+              zekerheid: r.zekerheid,
+              houder: r.houder,
+            })),
+          },
+        }
+      : {}),
   };
-  return { derived, unresolved, annotations, findings, matched, manifest };
+  return { derived, unresolved, annotations, readings, findings, matched, manifest };
 }
 
 /** The digest of the relational part of a manifest, for tests and the UI. */
