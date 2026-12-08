@@ -130,6 +130,11 @@ fn cases_ids(cases: &[Corpus]) -> Vec<String> {
     ids
 }
 
+/// The manifest of the crate's own fictional test source
+/// (`tests/fixture/`), which the unit tests run on.
+#[cfg(test)]
+pub(crate) const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixture/bron.yaml");
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -178,44 +183,34 @@ mod tests {
 
     #[test]
     fn the_only_case_may_also_be_chosen_by_its_id() {
-        let (corpus, _) = load_chosen(
-            Path::new(DEFAULT_MANIFEST),
-            Some("gehandicaptenparkeerkaart"),
-        )
-        .unwrap();
-        assert_eq!(corpus.casus.id, "gehandicaptenparkeerkaart");
-        let e = load_chosen(Path::new(DEFAULT_MANIFEST), Some("zorgtoeslag")).unwrap_err();
+        let (corpus, _) = load_chosen(Path::new(FIXTURE), Some("fictieve_kaart")).unwrap();
+        assert_eq!(corpus.casus.id, "fictieve_kaart");
+        let e = load_chosen(Path::new(FIXTURE), Some("zorgtoeslag")).unwrap_err();
         assert!(
-            matches!(&e, CaseError::UnknownCase { chosen, ids } if chosen == "zorgtoeslag" && ids == &["gehandicaptenparkeerkaart"]),
+            matches!(&e, CaseError::UnknownCase { chosen, ids } if chosen == "zorgtoeslag" && ids == &["fictieve_kaart"]),
             "{e}"
         );
     }
 
-    /// A manifest with every case of the chronolexografie poc.
-    const SEVERAL: &str = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/meerdere-casussen/bron.yaml"
-    );
-
     #[test]
     fn a_manifest_of_several_cases_runs_the_one_chosen_and_refuses_no_choice() {
-        let e = load(Path::new(SEVERAL)).unwrap_err();
+        let mut several = files(Path::new(FIXTURE)).unwrap();
+        let second = several["casussen/fictieve_kaart.yaml"]
+            .replace("titel: Fictieve kaart", "titel: Tweede kaart");
+        several.insert("casussen/tweede_kaart.yaml".into(), second);
+
+        let e = from_files(several.clone(), None).unwrap_err();
         let CaseError::NoChoice(ids) = &e else {
             unreachable!("no choice among several: {e}");
         };
-        assert!(ids.len() > 1, "{ids:?}");
-        assert!(
-            ids.iter().any(|i| i == "bedrijfsparkeervergunning"),
-            "{ids:?}"
-        );
+        assert_eq!(ids, &["fictieve_kaart", "tweede_kaart"]);
         assert!(e.to_string().contains("REGELHET_CASUS"), "{e}");
 
-        let (corpus, _) =
-            load_chosen(Path::new(SEVERAL), Some("bedrijfsparkeervergunning")).unwrap();
-        assert_eq!(corpus.casus.id, "bedrijfsparkeervergunning");
-        assert_eq!(corpus.casus.titel, "Bedrijfsparkeervergunning");
+        let (corpus, _) = from_files(several.clone(), Some("tweede_kaart")).unwrap();
+        assert_eq!(corpus.casus.id, "tweede_kaart");
+        assert_eq!(corpus.casus.titel, "Tweede kaart");
 
-        let e = load_chosen(Path::new(SEVERAL), Some("parkeren")).unwrap_err();
+        let e = from_files(several, Some("kaart")).unwrap_err();
         assert!(matches!(e, CaseError::UnknownCase { .. }), "{e}");
     }
 

@@ -521,7 +521,8 @@ mod tests {
     use regelrecht_shared::postgres::test_utils::TestDatabase;
 
     use super::*;
-    use crate::config::{DEFAULT_MANIFEST, DEFAULT_PORT, LoginChoice};
+    use crate::case::FIXTURE;
+    use crate::config::{DEFAULT_PORT, LoginChoice};
     use crate::store::postgres::SCHEMA;
 
     fn config(mode: Mode) -> Config {
@@ -529,7 +530,7 @@ mod tests {
             mode,
             surface: Surface::All,
             store: StoreChoice::Memory,
-            manifest: PathBuf::from(DEFAULT_MANIFEST),
+            manifest: PathBuf::from(FIXTURE),
             case: None,
             frontend: PathBuf::from("/nonexistent/frontend"),
             port: DEFAULT_PORT,

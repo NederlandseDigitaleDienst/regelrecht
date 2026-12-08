@@ -147,7 +147,9 @@ impl Service {
 
     /// The ids of the records an employee of the executor may see: those
     /// of its chronicle, and those of another cell that reached it, as what
-    /// a record of its received (`received`).
+    /// a record of its received (`received`). This is the back office's one
+    /// rule of visibility; a record another cell made and never sent is not
+    /// among them.
     ///
     /// # Errors
     ///

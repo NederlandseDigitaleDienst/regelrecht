@@ -1,71 +1,66 @@
 //! What the integration tests of the HTTP API share: a server in test mode
-//! with the test login, an account's session on it, and the requests of the
-//! parking card process.
+//! with the test login on the crate's fictional case (`tests/fixture`), an
+//! account's session on it, and the requests of its process.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use http_body_util::BodyExt;
-use regelrecht_auth::OidcConfig;
 use regelrecht_regelhet::app;
 use regelrecht_regelhet::config::{
-    Config, DEFAULT_MANIFEST, DEFAULT_PORT, DEFAULT_SUBJECT_CLAIM, Fsc4bChoice, LoginChoice, Mode,
-    StoreChoice,
+    Config, DEFAULT_PORT, Fsc4bChoice, LoginChoice, Mode, StoreChoice,
 };
-use regelrecht_regelhet::login::{Login, OidcLogin};
 use regelrecht_regelhet::surface::Surface;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-pub const ADVICE: &str =
-    "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht";
-pub const GEMEENTE: &str = "gemeente_wilgendaal";
-pub const GGD: &str = "ggd_wilgendaal";
-pub const RECHTBANK: &str = "rechtbank_wilgendaal";
+/// The manifest of the crate's fictional case.
+pub const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixture/bron.yaml");
+/// The cell of the fixture that runs the process.
+pub const GEMEENTE: &str = "fictieve_gemeente";
+/// The other cell of the fixture, an external party.
+pub const KEURINGSDIENST: &str = "fictieve_keuringsdienst";
+/// The article of the fixture's application.
+pub const AANVRAAG: &str = "fictieve_kaartwet#1";
 
 /// Made-up citizen numbers of the BSN test range.
 pub const ANNA: &str = "999990032";
 pub const BRAM: &str = "999990020";
 
-/// The configuration of `mode` on the store in memory with the test login:
-/// in test mode on both surfaces, as `just regelhet` runs; in stable mode,
-/// which serves one side, on the citizens'.
-pub fn config(mode: Mode) -> Config {
-    let surface = match mode {
-        Mode::Test => Surface::All,
-        Mode::Stable => Surface::Citizen,
-    };
-    config_on(mode, surface)
-}
-
-/// The configuration of `mode` on `surface`, on the store in memory with
-/// the test login.
-pub fn config_on(mode: Mode, surface: Surface) -> Config {
+/// The configuration on `surface`, on the store in memory, on the fixture.
+pub fn config_on(surface: Surface) -> Config {
+    // The fields after `https` are this branch's own (store, login, FSC
+    // voor Burgers, link and stable mode); they keep the server on the
+    // store in memory with the test login, as main runs it.
     Config {
-        mode,
         surface,
-        store: StoreChoice::Memory,
-        manifest: PathBuf::from(DEFAULT_MANIFEST),
+        manifest: PathBuf::from(FIXTURE),
         case: None,
         frontend: PathBuf::from("/nonexistent/frontend"),
         port: DEFAULT_PORT,
-        login: LoginChoice::TestLogin,
         subject_claim: None,
+        accent: None,
+        title: None,
+        https: false,
+        mode: Mode::Test,
+        store: StoreChoice::Memory,
+        login: LoginChoice::TestLogin,
         fsc4b: Fsc4bChoice::Off,
         fsc4b_origins: Default::default(),
-        accent: None,
         vlam: None,
-        title: None,
         link: Default::default(),
-        https: false,
         heavy: Default::default(),
         role: regelrecht_regelhet::config::Role::Process(None),
     }
+}
+
+/// The configuration on both surfaces, as `just regelhet` runs.
+pub fn config() -> Config {
+    config_on(Surface::All)
 }
 
 /// A listener on a free port of the loopback, and its base URL, for a
@@ -83,28 +78,14 @@ pub async fn serve_on_loopback(app: Router) -> String {
     base
 }
 
-pub async fn server() -> Router {
-    app::build_with(&config(Mode::Test), Login::TestLogin)
-        .await
-        .unwrap()
+/// The server on `config`.
+pub async fn build(config: &Config) -> Router {
+    app::build(config).await.unwrap()
 }
 
-/// A login through Keycloak whose client was made without discovery; the
-/// hosts are made up.
-pub fn offline_login() -> Login {
-    let issuer = "https://login.example.org/realms/voorbeeld";
-    Login::Oidc(Arc::new(OidcLogin {
-        config: OidcConfig {
-            client_id: "regelhet".into(),
-            client_secret: "secret".into(),
-            issuer_url: issuer.into(),
-            required_role: "regelhet-toegang".into(),
-            extra_claims: vec![DEFAULT_SUBJECT_CLAIM.into()],
-        },
-        base_url: Some("https://regelhet.example.org".into()),
-        client: Arc::new(regelrecht_auth::test_utils::offline_client(issuer)),
-        end_session_url: None,
-    }))
+/// The server on both surfaces, on the fixture.
+pub async fn server() -> Router {
+    build(&config()).await
 }
 
 /// One account's session on the server.
@@ -196,6 +177,7 @@ async fn login_with(app: &Router, body: Value) -> As<'_> {
     }
 }
 
+/// A citizen with the number `bsn`, through the account form.
 pub async fn citizen<'a>(app: &'a Router, sub: &str, bsn: &str) -> As<'a> {
     login(app, sub, &["regelhet-burger"], json!({ "bsn": bsn })).await
 }
@@ -235,83 +217,20 @@ pub async fn head(app: &Router) -> u64 {
 }
 
 /// An application as a citizen sends it: only what the citizen fills in.
-/// The UI spec has the system fill the rest (the citizen number, the name,
-/// the date, the requested decision and the means of signing), and the
+/// The UI spec has the system fill the citizen number and the name, and the
 /// server refuses those from a request.
 pub fn application() -> Value {
     json!({
         "velden": {
-            "kaart_als_bestuurder": true,
-            "kaart_als_passagier": false,
+            "woont_in_gemeente": true,
             "adres_aanvrager": "Voorbeeldlaan 2",
         }
     })
 }
 
+/// The findings of a decision: the fixture's law asks none.
 pub fn findings() -> Value {
-    json!({
-        "langdurige_loopbeperking_volgens_college": true,
-        "continu_afhankelijk_van_hulp_bestuurder_volgens_college": false,
-        "permanent_rolstoelgebonden_volgens_college": false,
-        "ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_college": false,
-        "geneeskundig_onderzoek_achterwege_gelaten": false,
-        "bekend_dat_aanvrager_nog_steeds_voldoet": false,
-        "keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet": false,
-    })
-}
-
-pub fn advice(bsn: &str) -> Value {
-    json!({
-        "cel": GGD,
-        "feit": ADVICE,
-        "velden": {
-            "bsn_aanvrager": bsn,
-            "datum_onderzoek": "2026-10-16",
-            "langdurige_loopbeperking": true,
-            "continu_afhankelijk_van_hulp_bestuurder": false,
-            "permanent_rolstoelgebonden": false,
-            "ernstige_beperkingen_andere_dan_loopbeperkingen": false,
-        },
-    })
-}
-
-/// The open request of the municipality to the GGD about `bsn`, as the
-/// admin panel lists it: its receipt in the GGD's chronicle.
-pub async fn open_request(app: &Router, bsn: &str) -> Option<Value> {
-    let (status, panel) = admin(app)
-        .await
-        .get("/api/backoffice/beheer/partijen")
-        .await;
-    assert_eq!(status, StatusCode::OK, "{panel}");
-    panel["partijen"]
-        .as_array()?
-        .iter()
-        .find(|p| p["cel"] == json!(GGD))?["verzoeken"]
-        .as_array()?
-        .iter()
-        .map(|r| r["verzoek"].clone())
-        .find(|v| v["fields"]["bsn_aanvrager"] == json!(bsn))
-}
-
-/// The GGD's advice on `bsn`, entered by an admin in the admin panel from
-/// the open request about `bsn`: the request says for whom it is, so the
-/// form leaves the citizen number out. The answer is the record in the
-/// GGD's chronicle.
-pub async fn ggd_advises(app: &Router, bsn: &str) -> Value {
-    let verzoek = open_request(app, bsn)
-        .await
-        .expect("an open request about the applicant");
-    let mut body = advice(bsn);
-    body["verzoek"] = verzoek["id"].clone();
-    if let Some(velden) = body["velden"].as_object_mut() {
-        velden.remove("bsn_aanvrager");
-    }
-    let (status, advies) = admin(app)
-        .await
-        .post("/api/backoffice/beheer/vastleggingen", body)
-        .await;
-    assert_eq!(status, StatusCode::OK, "{advies}");
-    advies
+    json!({})
 }
 
 /// Anna applies; the answer is her application.
@@ -324,18 +243,12 @@ pub async fn anna_applies(app: &Router) -> Value {
     aanvraag
 }
 
-/// A fact `feit` of the executor about the record `about`, with `fields`.
-pub fn fact(feit: &str, about: &Value, fields: &Value) -> Value {
-    json!({ "cel": GEMEENTE, "feit": feit, "velden": fields, "verwijst_naar": about })
-}
-
-/// The decision on the application `aanvraag`, with the findings that grant.
+/// The decision on the application `aanvraag`.
 pub fn granting(aanvraag: &Value) -> Value {
     json!({ "op": aanvraag["id"], "bevindingen": findings() })
 }
 
-/// The municipality's decider decides with `body`; the answer is the
-/// decision.
+/// The executor's decider decides with `body`; the answer is the decision.
 pub async fn decide(app: &Router, body: Value) -> Value {
     let (status, besluit) = employee(app, "gemeente-1", "regelhet-beslisser")
         .await
@@ -343,47 +256,6 @@ pub async fn decide(app: &Router, body: Value) -> Value {
         .await;
     assert_eq!(status, StatusCode::OK, "{besluit}");
     besluit["besluit"].clone()
-}
-
-/// A decider records `body`; the answer is the status and the record or the
-/// reason.
-pub async fn decider_records(app: &Router, body: Value) -> (StatusCode, Value) {
-    employee(app, "beslisser-1", "regelhet-beslisser")
-        .await
-        .post("/api/backoffice/vastleggingen", body)
-        .await
-}
-
-/// Anna applies and the GGD advises; the answer is the application, and the
-/// clock stands on 2026-10-20.
-pub async fn anna_is_advised(app: &Router) -> Value {
-    let aanvraag = anna_applies(app).await;
-    set_clock(app, "2026-10-16").await;
-    ggd_advises(app, ANNA).await;
-    set_clock(app, "2026-10-20").await;
-    aanvraag
-}
-
-/// Anna applies, the GGD advises, and the municipality grants the card on
-/// 2026-10-20; the answer is the decision.
-pub async fn anna_is_granted(app: &Router) -> Value {
-    let aanvraag = anna_is_advised(app).await;
-    let besluit = decide(app, granting(&aanvraag)).await;
-    assert_eq!(
-        besluit["outputs"]["gehandicaptenparkeerkaart_verstrekt"],
-        json!(true)
-    );
-    besluit
-}
-
-/// The grants and how far each is, as a reader sees them.
-pub async fn grants(app: &Router) -> Vec<Value> {
-    let (status, vervolg) = employee(app, "lezer-1", "regelhet-lezer")
-        .await
-        .get("/api/backoffice/vervolg")
-        .await;
-    assert_eq!(status, StatusCode::OK, "{vervolg}");
-    vervolg["vervolg"].as_array().unwrap().clone()
 }
 
 /// Every record id anywhere in `v`, also inside a longer string: the
@@ -420,19 +292,7 @@ pub fn ids_in(v: &Value) -> std::collections::BTreeSet<String> {
     ids
 }
 
-/// An objection or an appeal as Anna fills it in, on `grounds`.
-pub fn notice_of(grounds: &str) -> Value {
-    json!({
-        "bezwaar_of_beroepschrift_ondertekend": true,
-        "naam_indiener": "A. de Vries",
-        "adres_indiener": "Voorbeeldlaan 2",
-        "dagtekening_bezwaar_of_beroepschrift": "2026-10-21",
-        "omschrijving_bestreden_besluit": "het besluit op de aanvraag",
-        "gronden_bezwaar_of_beroep": grounds,
-    })
-}
-
-/// The root of the repository, where the crate's manifest points.
+/// The root of the repository, where the fixture's manifest points.
 pub fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -450,11 +310,11 @@ pub fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-/// A copy of the crate's case under `root`, with the manifest at the top as
+/// A copy of the fixture's case under `root`, with the manifest at the top as
 /// in a manifest repository: the manifest's own text, with its directories
 /// copied beside it. Returns the path of the manifest.
 pub fn copy_case(root: &Path) -> PathBuf {
-    let text = std::fs::read_to_string(DEFAULT_MANIFEST).unwrap();
+    let text = std::fs::read_to_string(FIXTURE).unwrap();
     let manifest: serde_yaml_ng::Value = serde_yaml_ng::from_str(&text).unwrap();
     // Every file the manifest names at its top (the UI spec, the message
     // spec and whatever it names later), and each of its directories.
@@ -478,25 +338,29 @@ pub fn copy_case(root: &Path) -> PathBuf {
         }
     }
     let target = root.join("bron.yaml");
-    std::fs::write(&target, text.replace("repo_root: ../..", "repo_root: .")).unwrap();
+    std::fs::write(
+        &target,
+        text.replace("repo_root: ../../../..", "repo_root: ."),
+    )
+    .unwrap();
     target
 }
 
-/// The crate's case copied under `root`, with `element` (the YAML of one
+/// The fixture's case copied under `root`, with `element` (the YAML of one
 /// element, without its dash) added to the end of the elements of its UI
 /// spec. Returns the path of the manifest.
 pub fn case_with_element(root: &Path, element: &str) -> PathBuf {
     let manifest = copy_case(root);
-    let ui_spec = root.join("packages/regelhet/ui_spec.yaml");
+    let ui_spec = root.join("packages/regelhet/tests/fixture/ui_spec.yaml");
     let mut text = std::fs::read_to_string(&ui_spec).unwrap();
     text.push_str(&format!("  - {element}\n"));
     std::fs::write(&ui_spec, text).unwrap();
     manifest
 }
 
-/// A server in test mode on the case of `manifest`.
+/// A server on the case of `manifest`.
 pub async fn server_on(manifest: &Path) -> Router {
-    let mut config = config(Mode::Test);
+    let mut config = config();
     config.manifest = manifest.to_path_buf();
-    app::build_with(&config, Login::TestLogin).await.unwrap()
+    build(&config).await
 }

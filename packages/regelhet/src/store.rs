@@ -286,6 +286,10 @@ impl Commit {
     /// ([`StoreError::Reset`], before any head is compared), or else at the
     /// first append in its order whose head moved ([`StoreError::Conflict`]).
     /// `generation` is the store's now and `head_of` gives a cell's head now.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Reset`] or [`StoreError::Conflict`], as above.
     pub fn check(&self, generation: u64, head_of: impl Fn(&str) -> u64) -> Result<(), StoreError> {
         if generation != self.generation {
             return Err(StoreError::Reset {

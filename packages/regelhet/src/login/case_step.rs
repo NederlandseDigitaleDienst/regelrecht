@@ -32,6 +32,17 @@ pub async fn process_step_log_in(
     state: &AppState,
     user: &str,
     password: &str,
+    actor: &crate::store::Actor,
+) -> Result<(String, String), ApiError> {
+    step_log_in_once(state, user, password, None, actor).await
+}
+
+/// [`process_step_log_in`] under `key`, for a login through Keycloak
+/// ([`crate::service::Service::log_in_once`]).
+async fn step_log_in_once(
+    state: &AppState,
+    user: &str,
+    password: &str,
     key: Option<IdempotencyKey>,
     actor: &crate::store::Actor,
 ) -> Result<(String, String), ApiError> {
@@ -41,7 +52,7 @@ pub async fn process_step_log_in(
         return Err(bad("Deze casus heeft geen inlogstap."));
     };
     let claims = match service
-        .log_in(user, password, key, actor)
+        .log_in_once(user, password, key, actor)
         .await
         .map_err(ApiError::from)?
     {
@@ -198,7 +209,7 @@ pub async fn record_step_login(
     let outcome = match (user, number) {
         (Some(user), Some(number)) => match compare_step_number(state, user, number).await? {
             Some(noted) => noted,
-            None => match process_step_log_in(
+            None => match step_log_in_once(
                 state,
                 user,
                 regelrecht_poc_chronolexografie::inlogstap::WACHTWOORD,

@@ -4,6 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "wilgendaal/mod.rs"]
 mod common;
 
 use std::time::Duration;

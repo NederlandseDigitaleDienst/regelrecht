@@ -5,6 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "wilgendaal/mod.rs"]
 mod common;
 
 use common::{ANNA, BRAM, application, loopback, offline_login};

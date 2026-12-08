@@ -231,16 +231,35 @@ impl Service {
     /// `wachtwoord`, on today's date: the cell of the step answers whether
     /// that user may act for the service, and when it may, records the fact
     /// of the case's login, in a commit of its own
-    /// (`inlogstap::inloggen`). With `key` a second login under the same key
-    /// gives the first one's outcome and records nothing. `actor` is who
-    /// logged in and how, as the record keeps it: the test login's form, or
-    /// an account of Keycloak ([`Service::step_actor`]).
+    /// (`inlogstap::inloggen`). A login takes no idempotency key: the stored
+    /// request leaves out the password, so a replay would skip its check.
+    /// `actor` is who logged in and how, as the record keeps it: the test
+    /// login's form, or an account of Keycloak ([`Service::step_actor`]).
     ///
     /// # Errors
     ///
     /// What [`Service::perform`] refuses, such as a case without a login
     /// step.
     pub async fn log_in(
+        &self,
+        gebruikersnaam: &str,
+        wachtwoord: &str,
+        actor: &Actor,
+    ) -> Result<LoginOutcome, ServiceError> {
+        self.log_in_once(gebruikersnaam, wachtwoord, None, actor)
+            .await
+    }
+
+    /// [`Service::log_in`] under `key`: a second login under the same key
+    /// gives the first one's outcome and records nothing. Only for a login
+    /// through Keycloak, where the server itself gives the password of the
+    /// simulation and the key names the session and the account, so a
+    /// replay skips no check the caller could have failed.
+    ///
+    /// # Errors
+    ///
+    /// As [`Service::log_in`].
+    pub(crate) async fn log_in_once(
         &self,
         gebruikersnaam: &str,
         wachtwoord: &str,

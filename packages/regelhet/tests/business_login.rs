@@ -12,18 +12,21 @@ use std::path::PathBuf;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use common::{anonymous, config, digid, offline_login};
+use common::{anonymous, config, digid};
 use regelrecht_regelhet::app;
-use regelrecht_regelhet::config::{Mode, StoreChoice};
-use regelrecht_regelhet::login::Login;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+/// The manifest of the poc's test source with a login step.
+fn login_step_manifest() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../poc-chronolexografie/tests/bron-inlogstap/bron.yaml")
+}
+
 async fn server() -> Router {
-    let mut c = config(Mode::Test);
-    c.manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../poc-chronolexografie/tests/bron-inlogstap/bron.yaml");
-    app::build_with(&c, Login::TestLogin).await.unwrap()
+    let mut c = config();
+    c.manifest = login_step_manifest();
+    app::build(&c).await.unwrap()
 }
 
 /// Log in through the login step; the status, and the session cookie on
@@ -156,11 +159,10 @@ async fn a_case_on_bsn_keeps_the_simulated_digid() {
 
 #[tokio::test]
 async fn a_claim_setting_other_than_the_case_key_does_not_start() {
-    let mut c = config(Mode::Test);
-    c.manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../poc-chronolexografie/tests/bron-inlogstap/bron.yaml");
+    let mut c = config();
+    c.manifest = login_step_manifest();
     c.subject_claim = Some("bsn".into());
-    let e = app::build_with(&c, Login::TestLogin).await.unwrap_err();
+    let e = app::build(&c).await.unwrap_err();
     assert!(e.to_string().contains("kvk_nummer"), "{e}");
 }
 
@@ -184,21 +186,5 @@ async fn the_form_fills_the_kvk_number_from_the_login_and_does_not_ask_it() {
     assert_eq!(
         application["systeem"]["kvk_nummer"]["soort"], "inloggen",
         "{application}"
-    );
-}
-
-#[tokio::test]
-async fn stable_mode_refuses_a_case_with_the_simulated_login_step() {
-    let mut c = config(Mode::Stable);
-    c.manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../poc-chronolexografie/tests/bron-inlogstap/bron.yaml");
-    c.subject_claim = Some("kvk_nummer".to_owned());
-    // Refused before the store is opened, so no database is reached.
-    c.store = StoreChoice::postgres("postgres://unused@localhost:1/none");
-    let refused = app::build_with(&c, offline_login()).await;
-    assert!(
-        matches!(refused, Err(app::StartupError::StableSimulatedLoginStep)),
-        "{:?}",
-        refused.err()
     );
 }

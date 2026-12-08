@@ -118,8 +118,10 @@ fn with_system_values(
     let values = match preview {
         Ok(values) => values,
         Err(e) => {
-            tracing::warn!(error = %e, "the preview of what the system fills failed");
-            application.insert("systeem_fout".into(), Value::from(e.to_string()));
+            // Through the API's own mapping, so a store or internal error
+            // reaches the log and not the applicant.
+            let message = ApiError::from(e).message;
+            application.insert("systeem_fout".into(), Value::from(message));
             return;
         }
     };
@@ -211,6 +213,13 @@ fn with_managed_facts(forms: &mut Value, service: &Service) {
     }
 }
 
+/// Mark the login field `field` in every submission whose form asks it as
+/// filled by the login (`{"soort": "inloggen"}`), where the kern did not.
+/// A case with a login of its own (`inloggen`) leaves its login field out of
+/// what the system fills and offers it in `inloggen` instead, which
+/// [`without_login_offer`] drops; without this, a screen would ask the
+/// applicant for the number the login already carries, and the submission
+/// would refuse it.
 fn with_login_field_by_system(forms: &mut Value, field: &str) {
     let Some(submissions) = forms.get_mut("indieningen").and_then(Value::as_object_mut) else {
         return;
@@ -523,8 +532,7 @@ mod tests {
     async fn a_case_without_a_login_of_its_own_keeps_its_forms_as_the_kern_gives_them() {
         use crate::clock::ControllableClock;
         use crate::store::memory::InMemoryStore;
-        let (corpus, _) =
-            crate::case::load(std::path::Path::new(crate::config::DEFAULT_MANIFEST)).unwrap();
+        let (corpus, _) = crate::case::load(std::path::Path::new(crate::case::FIXTURE)).unwrap();
         assert!(corpus.casus.inloggen.is_none());
         let store = Arc::new(InMemoryStore::new());
         let clock = Arc::new(ControllableClock::new(

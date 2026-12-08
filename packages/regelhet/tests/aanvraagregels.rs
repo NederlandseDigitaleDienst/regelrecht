@@ -6,6 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+#[path = "wilgendaal/mod.rs"]
 mod common;
 
 use std::path::{Path, PathBuf};

@@ -17,6 +17,7 @@ members = [
     "poc-napp",
     "poc-portal",
     "poc-wetsgeschiedenis",
+    "regelhet",
     "shared",
     "tui",
     "regelhet",

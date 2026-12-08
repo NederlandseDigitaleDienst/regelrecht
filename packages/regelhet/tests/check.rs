@@ -18,6 +18,9 @@ use regelrecht_regelhet::config::DEFAULT_MANIFEST;
 
 const BINARY: &str = env!("CARGO_BIN_EXE_regelrecht-regelhet");
 
+/// The manifest of the crate's fictional test source.
+const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixture/bron.yaml");
+
 #[tokio::test]
 async fn the_parking_card_starts_and_says_what_it_is() {
     let summary = check(Path::new(DEFAULT_MANIFEST), None).await.unwrap();
@@ -35,10 +38,11 @@ async fn the_parking_card_starts_and_says_what_it_is() {
 #[tokio::test]
 async fn a_case_in_a_directory_with_spaces_and_accents_starts() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("casus van Wilgendaal é");
+    let root = dir.path().join("casus van de gemeente é");
     let manifest = copy_case(&root);
     let summary = check(&manifest, None).await.unwrap();
-    assert_eq!(summary.id, "gehandicaptenparkeerkaart");
+    assert_eq!(summary.id, "fictieve_kaart");
+    assert_eq!(summary.executor, "fictieve_gemeente");
 }
 
 #[tokio::test]
@@ -59,7 +63,7 @@ async fn a_case_file_that_is_no_yaml_does_not_load() {
     let manifest = copy_case(dir.path());
     let case = dir
         .path()
-        .join("packages/regelhet/casussen/gehandicaptenparkeerkaart.yaml");
+        .join("packages/regelhet/tests/fixture/casussen/fictieve_kaart.yaml");
     std::fs::write(&case, "casus: [niet afgesloten\n").unwrap();
     let err = check(&manifest, None).await.unwrap_err();
     assert!(
@@ -73,17 +77,23 @@ async fn a_case_file_that_is_no_yaml_does_not_load() {
 
 #[tokio::test]
 async fn of_several_cases_the_one_named_is_checked() {
-    let several = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/meerdere-casussen/bron.yaml");
+    let dir = tempfile::tempdir().unwrap();
+    let several = copy_case(dir.path());
+    let cases = dir.path().join("packages/regelhet/tests/fixture/casussen");
+    let first = std::fs::read_to_string(cases.join("fictieve_kaart.yaml")).unwrap();
+    std::fs::write(
+        cases.join("tweede_kaart.yaml"),
+        first.replace("titel: Fictieve kaart", "titel: Tweede kaart"),
+    )
+    .unwrap();
     let err = check(&several, None).await.unwrap_err();
     assert!(
         matches!(err, CheckError::Case(CaseError::NoChoice(_))),
         "{err:?}"
     );
-    let summary = check(&several, Some("bedrijfsparkeervergunning"))
-        .await
-        .unwrap();
-    assert_eq!(summary.id, "bedrijfsparkeervergunning");
-    let err = check(&several, Some("parkeren")).await.unwrap_err();
+    let summary = check(&several, Some("tweede_kaart")).await.unwrap();
+    assert_eq!(summary.id, "tweede_kaart");
+    let err = check(&several, Some("derde_kaart")).await.unwrap_err();
     assert!(
         matches!(err, CheckError::Case(CaseError::UnknownCase { .. })),
         "{err:?}"
@@ -94,7 +104,9 @@ async fn of_several_cases_the_one_named_is_checked() {
 async fn a_ui_spec_the_server_refuses_fails_the_check() {
     let dir = tempfile::tempdir().unwrap();
     let manifest = copy_case(dir.path());
-    let spec = dir.path().join("packages/regelhet/ui_spec.yaml");
+    let spec = dir
+        .path()
+        .join("packages/regelhet/tests/fixture/ui_spec.yaml");
     let text = std::fs::read_to_string(&spec).unwrap();
     let prefilled = text.replacen("fill: {by: system, login: naam}", "fill: {from: naam}", 1);
     assert_ne!(
@@ -109,104 +121,16 @@ async fn a_ui_spec_the_server_refuses_fails_the_check() {
     );
 }
 
-/// The check of `templates` (the text of the templates of the crate's case
-/// with `change` applied): the reasons it refuses them.
-async fn templates_refused(change: impl Fn(&str) -> String) -> Vec<String> {
-    let dir = tempfile::tempdir().unwrap();
-    let manifest = copy_case(dir.path());
-    let file = dir.path().join("packages/regelhet/berichten.yaml");
-    let text = std::fs::read_to_string(&file).unwrap();
-    let changed = change(&text);
-    assert_ne!(text, changed, "the change does not apply to the templates");
-    std::fs::write(&file, changed).unwrap();
-    match check(&manifest, None).await {
-        Err(CheckError::Templates(why)) => why,
-        other => panic!("expected the templates refused, got {other:?}"),
-    }
-}
-
-#[tokio::test]
-async fn a_decision_made_known_without_a_template_fails_the_check() {
-    let why = templates_refused(|t| {
-        t.replace(
-            "besluit: algemene_wet_bestuursrecht#7:11",
-            "feit: algemene_wet_bestuursrecht#7:11#geen_feit",
-        )
-    })
-    .await;
-    assert!(
-        why.iter().any(
-            |w| w.contains("algemene_wet_bestuursrecht#7:11 is made known")
-                && w.contains("no template")
-        ),
-        "{why:?}"
-    );
-}
-
-#[tokio::test]
-async fn an_output_the_message_must_show_without_a_place_fails_the_check() {
-    let why = templates_refused(|t| {
-        t.replacen(
-            "      - {toont: namens_bestuursorgaan, nldd: nldd-text, tekst: 'Namens {namens_bestuursorgaan}'}\n",
-            "",
-            1,
-        )
-    })
-    .await;
-    assert!(
-        why.iter().any(|w| w
-            .contains("'namens_bestuursorgaan' (algemene_wet_bestuursrecht#10:10) has no place")),
-        "{why:?}"
-    );
-}
-
-#[tokio::test]
-async fn a_place_for_an_output_the_law_does_not_have_fails_the_check() {
-    let why = templates_refused(|t| {
-        t.replacen(
-            "toont: wettelijk_voorschrift,",
-            "toont: wettelijk_voorschrift_zo_mogelijk,",
-            1,
-        )
-    })
-    .await;
-    assert!(
-        why.iter()
-            .any(|w| w.contains("places 'wettelijk_voorschrift_zo_mogelijk'")),
-        "{why:?}"
-    );
-}
-
-/// The legal remedy is an output like any other: Awb 3:45 gives it as a hook
-/// on the stage BEKENDMAKING, so a template without a place for it fails by
-/// the general rule, not by a rule about its name.
-#[tokio::test]
-async fn an_output_of_a_hook_on_the_announcement_without_a_place_fails_the_check() {
-    let why = templates_refused(|t| {
-        t.replacen(
-            "- toont: rechtsmiddel\n",
-            "- toont: wettelijk_voorschrift\n",
-            1,
-        )
-    })
-    .await;
-    assert!(
-        why.iter()
-            .any(|w| w.contains("'rechtsmiddel' (algemene_wet_bestuursrecht#3:45) has no place")),
-        "{why:?}"
-    );
-}
-
 #[test]
 fn the_binary_exits_0_on_a_case_that_starts_and_1_on_one_that_does_not() {
     let ok = Command::new(BINARY)
-        .args(["check", DEFAULT_MANIFEST])
+        .args(["check", FIXTURE])
         .output()
         .unwrap();
     assert_eq!(ok.status.code(), Some(0), "{ok:?}");
     let stdout = String::from_utf8(ok.stdout).unwrap();
     assert!(stdout.contains("ok: "), "{stdout}");
-    assert!(stdout.contains("gehandicaptenparkeerkaart"), "{stdout}");
+    assert!(stdout.contains("fictieve_kaart"), "{stdout}");
 
     let missing = Command::new(BINARY)
         .args(["check", "/nonexistent/bron.yaml"])

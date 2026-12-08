@@ -16,7 +16,7 @@ Feature: Wanneer een elektronische aanvraag als ondertekend geldt
 
   Scenario: Na een aanmelding met een ander middel geldt zij niet als ondertekend
     Given the following parameters:
-      | inlogmiddel | FSC voor Burgers |
+      | inlogmiddel | eHerkenning      |
     When I evaluate "aanvraag_geldt_als_ondertekend" of "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal"
     Then the execution succeeds
     Then output "aanvraag_geldt_als_ondertekend" is false
