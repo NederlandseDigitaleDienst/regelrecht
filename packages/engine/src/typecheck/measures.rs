@@ -659,7 +659,7 @@ input:
   - name: tekst
     type: string
     source: {{}}
-  - name: termijn
+  - name: periode
     type: object
     type_spec:
       unit: days
@@ -789,10 +789,10 @@ actions:
         // any number. The old pass read the unit of the record for it and
         // refused it beside another one.
         assert_clean("number days", &values("ADD", &["$rij.duur", "$dagen"]));
-        assert_clean("number days", &values("ADD", &["$termijn.duur", "$dagen"]));
+        assert_clean("number days", &values("ADD", &["$periode.duur", "$dagen"]));
         refused(
             "amount",
-            &values("ADD", &["$toeslag", "$termijn.duur"]),
+            &values("ADD", &["$toeslag", "$periode.duur"]),
             "Unit mismatch in ADD: cannot combine eurocent and days",
         );
     }
