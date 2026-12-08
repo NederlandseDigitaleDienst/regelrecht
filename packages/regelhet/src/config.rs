@@ -1,9 +1,7 @@
 //! The configuration of the server, from the environment.
 //!
 //! The server runs in test mode: a clock the API sets, and the test login
-//! ([`crate::login`]), which lets anyone log in as any account. A mode in
-//! which the clock is real and people log in through Keycloak is not part
-//! of this build.
+//! ([`crate::login`]), which lets anyone log in as any account.
 //!
 //! - `REGELHET_MODE`: `test`, or not set. Any other value stops the
 //!   server, so a deployment that asks for another mode does not run on a
@@ -11,13 +9,11 @@
 //! - `REGELHET_SURFACE`: which side the instance serves
 //!   ([`crate::surface::Surface`]): `burger`, `backoffice` or `all`, by
 //!   default `all`, so one command runs the whole process on a machine.
-//! - `REGELHET_STORE`: where the chronicles live, `memory` (the default)
-//!   or `postgres`.
-//! - `DATABASE_URL`, or else `DATABASE_SERVER_FULL` as ZAD sets it: the
-//!   database of the `postgres` store, required with it.
-//! - `REGELHET_DB_MAX_CONNECTIONS`: how many connections the instance
-//!   holds to that database at most, in its one pool; by default 5, at
-//!   least 2 ([`PoolSize`]). Read only for the `postgres` store.
+//! - `REGELHET_STORE`: `memory`, or not set. This build keeps the
+//!   chronicles in memory only, so they do not survive a restart. Any other
+//!   value, `postgres` included, stops the server: a deployment that asks
+//!   for a database would otherwise lose its chronicles at every restart
+//!   without noticing.
 //! - `REGELHET_MANIFEST`: the source manifest to run, by default
 //!   `packages/regelhet/bron.yaml` of this checkout.
 //! - `REGELHET_PORT`: the port, by default 8000.
@@ -50,7 +46,6 @@
 
 use std::path::PathBuf;
 
-use crate::store::postgres::PoolSize;
 use crate::surface::Surface;
 use crate::theme::{AccentColor, Title};
 
@@ -64,63 +59,6 @@ const OIDC_VARIABLES: [&str; 6] = [
     "KEYCLOAK_REALM",
     "OIDC_REQUIRED_ROLE",
 ];
-
-/// Where the chronicles live.
-#[derive(Clone, PartialEq, Eq)]
-pub enum StoreChoice {
-    /// In memory, empty at every start.
-    Memory,
-    /// In PostgreSQL at `url`, in the schema of the store, with at most
-    /// `max_connections` connections.
-    Postgres {
-        url: String,
-        max_connections: PoolSize,
-    },
-}
-
-impl StoreChoice {
-    /// The postgres store at `url` with the default pool.
-    pub fn postgres(url: impl Into<String>) -> Self {
-        Self::Postgres {
-            url: url.into(),
-            max_connections: PoolSize::default(),
-        }
-    }
-
-    /// How many connections the store holds at most; none in memory.
-    pub fn max_connections(&self) -> Option<u32> {
-        match self {
-            Self::Memory => None,
-            Self::Postgres {
-                max_connections, ..
-            } => Some(max_connections.get()),
-        }
-    }
-
-    /// Its name, as `REGELHET_STORE` takes it.
-    pub fn name(&self) -> &'static str {
-        match self {
-            Self::Memory => "memory",
-            Self::Postgres { .. } => "postgres",
-        }
-    }
-}
-
-impl std::fmt::Debug for StoreChoice {
-    // The URL holds the database password.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Memory => f.write_str("Memory"),
-            Self::Postgres {
-                max_connections, ..
-            } => write!(
-                f,
-                "Postgres {{ url: <redacted>, max_connections: {} }}",
-                max_connections.get()
-            ),
-        }
-    }
-}
 
 /// The claim that identifies a citizen when `REGELHET_SUBJECT_CLAIM` is
 /// not set.
@@ -142,7 +80,6 @@ pub const DEFAULT_FRONTEND: &str =
 pub struct Config {
     /// The side of the process this instance serves.
     pub surface: Surface,
-    pub store: StoreChoice,
     pub manifest: PathBuf,
     /// The case of the manifest to run, by its id; none runs its only case.
     pub case: Option<String>,
@@ -187,12 +124,11 @@ pub enum ConfigError {
     BadTitle(#[from] crate::theme::BadTitle),
     #[error("REGELHET_PORT is `{0}`, which is no port")]
     BadPort(String),
-    #[error("REGELHET_STORE is `{0}`: it is `memory` or `postgres`")]
+    #[error(
+        "REGELHET_STORE is `{0}`: this build keeps the chronicles in memory only; set it to \
+         `memory` or leave it out"
+    )]
     UnknownStore(String),
-    #[error("the postgres store needs DATABASE_URL or DATABASE_SERVER_FULL, and neither is set")]
-    NoDatabase,
-    #[error("REGELHET_DB_MAX_CONNECTIONS: {0}")]
-    BadPoolSize(String),
     #[error("BASE_URL: {0}")]
     BadBaseUrl(String),
 }
@@ -204,9 +140,9 @@ impl Config {
     /// # Errors
     ///
     /// When the mode is not test mode, the login is not the test login or an
-    /// OIDC variable is set, the port is no number, the store is unknown,
-    /// the postgres store has no database, `BASE_URL` is no URL, or the
-    /// accent colour is no theme of the design system.
+    /// OIDC variable is set, the port is no number, the store is not
+    /// `memory`, `BASE_URL` is no URL, or the accent colour is no theme of
+    /// the design system.
     pub fn from_env(env: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         let set = |k: &str| env(k).filter(|v| !v.trim().is_empty());
         if let Some(mode) = set("REGELHET_MODE").filter(|m| m.trim() != "test") {
@@ -222,11 +158,9 @@ impl Config {
             Some(name) => name.parse().map_err(ConfigError::UnknownSurface)?,
             None => Surface::All,
         };
-        let store = store_choice(
-            set("REGELHET_STORE").as_deref(),
-            || regelrecht_shared::postgres::database_url(&env),
-            set("REGELHET_DB_MAX_CONNECTIONS").as_deref(),
-        )?;
+        if let Some(store) = set("REGELHET_STORE").filter(|s| s.trim() != "memory") {
+            return Err(ConfigError::UnknownStore(store.trim().to_string()));
+        }
         let manifest =
             set("REGELHET_MANIFEST").map_or_else(|| PathBuf::from(DEFAULT_MANIFEST), PathBuf::from);
         let case = set("REGELHET_CASUS").map(|c| c.trim().to_string());
@@ -248,7 +182,6 @@ impl Config {
             .is_some_and(|u| u.starts_with("https://"));
         Ok(Self {
             surface,
-            store,
             manifest,
             case,
             frontend,
@@ -270,31 +203,6 @@ impl Config {
             .unwrap_or(DEFAULT_SUBJECT_CLAIM)
             .to_owned()
     }
-}
-
-/// The store `REGELHET_STORE` names, or the store in memory when it names
-/// none; `database_url` and the pool size `max_connections` count only for
-/// the postgres store.
-fn store_choice(
-    named: Option<&str>,
-    database_url: impl FnOnce() -> Option<String>,
-    max_connections: Option<&str>,
-) -> Result<StoreChoice, ConfigError> {
-    match named.map(str::trim) {
-        None | Some("memory") => return Ok(StoreChoice::Memory),
-        Some("postgres") => {}
-        Some(other) => return Err(ConfigError::UnknownStore(other.to_string())),
-    }
-    let url = database_url().ok_or(ConfigError::NoDatabase)?;
-    let max_connections = max_connections
-        .map(str::parse)
-        .transpose()
-        .map_err(ConfigError::BadPoolSize)?
-        .unwrap_or_default();
-    Ok(StoreChoice::Postgres {
-        url,
-        max_connections,
-    })
 }
 
 #[cfg(test)]
@@ -321,10 +229,9 @@ mod tests {
     }
 
     #[test]
-    fn the_defaults_run_both_sides_in_memory() {
+    fn the_defaults_run_both_sides() {
         let c = Config::from_env(env(&[])).unwrap();
         assert_eq!(c.surface, Surface::All);
-        assert_eq!(c.store, StoreChoice::Memory);
         assert_eq!(c.manifest, PathBuf::from(DEFAULT_MANIFEST));
         assert_eq!(c.port, DEFAULT_PORT);
         assert_eq!(c.case, None);
@@ -340,8 +247,8 @@ mod tests {
     #[test]
     fn another_mode_or_login_does_not_start() {
         assert_eq!(
-            error(&[&[("REGELHET_MODE", "stable")]]),
-            ConfigError::NotTestMode("stable".into())
+            error(&[&[("REGELHET_MODE", "productie")]]),
+            ConfigError::NotTestMode("productie".into())
         );
         assert_eq!(
             error(&[&[("REGELHET_LOGIN", "oidc")]]),
@@ -415,41 +322,16 @@ mod tests {
     }
 
     #[test]
-    fn the_store_is_memory_or_postgres_with_a_database() {
-        let c = Config::from_env(env(&[&[
-            ("REGELHET_STORE", "postgres"),
-            ("DATABASE_SERVER_FULL", "postgres://zad/regelrecht"),
-        ]]))
-        .unwrap();
-        assert_eq!(c.store, StoreChoice::postgres("postgres://zad/regelrecht"));
+    fn the_store_is_memory_and_nothing_else() {
+        assert!(Config::from_env(env(&[&[("REGELHET_STORE", "memory")]])).is_ok());
+        assert_eq!(
+            error(&[&[("REGELHET_STORE", "postgres")]]),
+            ConfigError::UnknownStore("postgres".into())
+        );
         assert_eq!(
             error(&[&[("REGELHET_STORE", "file")]]),
             ConfigError::UnknownStore("file".into())
         );
-        assert_eq!(
-            error(&[&[("REGELHET_STORE", "postgres")]]),
-            ConfigError::NoDatabase
-        );
-    }
-
-    #[test]
-    fn the_pool_size_comes_from_the_environment_with_a_low_default() {
-        let postgres: Pairs = &[
-            ("REGELHET_STORE", "postgres"),
-            ("DATABASE_URL", "postgres://db/regelrecht"),
-        ];
-        let c = Config::from_env(env(&[postgres])).unwrap();
-        assert_eq!(c.store.max_connections(), Some(PoolSize::default().get()));
-        let c =
-            Config::from_env(env(&[postgres, &[("REGELHET_DB_MAX_CONNECTIONS", "8")]])).unwrap();
-        assert_eq!(c.store.max_connections(), Some(8));
-        assert!(matches!(
-            error(&[postgres, &[("REGELHET_DB_MAX_CONNECTIONS", "1")]]),
-            ConfigError::BadPoolSize(_)
-        ));
-        // Without the postgres store the variable is not read.
-        let c = Config::from_env(env(&[&[("REGELHET_DB_MAX_CONNECTIONS", "1")]])).unwrap();
-        assert_eq!(c.store.max_connections(), None);
     }
 
     #[test]
@@ -471,11 +353,5 @@ mod tests {
         assert_eq!(c.subject_claim_for(Some("kvk_nummer")), "kvk_nummer");
         let c = Config::from_env(env(&[&[("REGELHET_SUBJECT_CLAIM", "kvk_nummer")]])).unwrap();
         assert_eq!(c.subject_claim_for(Some("bsn")), "kvk_nummer");
-    }
-
-    #[test]
-    fn the_database_url_stays_out_of_debug_output() {
-        let s = format!("{:?}", StoreChoice::postgres("postgres://u:geheim@db/r"));
-        assert!(!s.contains("geheim"), "{s}");
     }
 }

@@ -18,8 +18,7 @@
 //!   ([`Commit::generation`]): a reset of the test setup starts a new one,
 //!   so a step read before it is refused ([`StoreError::Reset`]) even when
 //!   the heads happen to stand where they stood. No route of this build
-//!   resets ([`ChronicleStore::reset`]), but another build on the same
-//!   database may;
+//!   resets ([`ChronicleStore::reset`]); the contract tests do;
 //! - **idempotent**: a commit may carry an [`IdempotencyKey`] and the
 //!   request it answered. A second commit under a key already used is not
 //!   applied; the store hands back the first one's [`Receipt`] instead;
@@ -37,17 +36,15 @@
 //!   citizens and one for the back office ([`crate::surface`]) tell the
 //!   same date without talking to each other.
 //!
-//! Two stores implement it, with the same behaviour, held to it by one set
-//! of contract tests (`contract`):
-//!
-//! - [`memory::InMemoryStore`] holds it all in memory, empty at every start;
-//! - [`postgres::PostgresStore`] keeps it in PostgreSQL, in the schema
-//!   `wetsproces`, append-only.
+//! This build has one store, [`memory::InMemoryStore`], which holds it all
+//! in memory: empty at every start, and gone when the server stops. The
+//! contract tests (`contract`) take any store, so a store that keeps the
+//! chronicles in a database is held to the same behaviour by running the
+//! same tests.
 
 #[cfg(test)]
 mod contract;
 pub mod memory;
-pub mod postgres;
 
 use std::collections::BTreeSet;
 
@@ -78,10 +75,9 @@ pub struct StoredGram {
 
 /// How an account was logged in when it asked for a step.
 ///
-/// The column `recorded_via` of the Postgres store admits every value
-/// below (its migrations stay as they are). This build writes only
-/// [`Channel::TestLogin`]; the others are read, so a database another build
-/// wrote still loads.
+/// This build writes only [`Channel::TestLogin`]. The others are the
+/// channels a record of a later build may name; a store that keeps records
+/// outside the process reads them by name ([`Channel::from_name`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
     /// A browser session after a login through Keycloak. Not written by
@@ -403,8 +399,7 @@ pub trait ChronicleStore: Send + Sync + std::fmt::Debug {
     ///
     /// # Errors
     ///
-    /// [`StoreError::Backend`] when the store fails, or refuses a reset
-    /// because a database is marked as used by a stable deployment; nothing
-    /// is emptied then.
+    /// [`StoreError::Backend`] when the store fails; nothing is emptied
+    /// then.
     async fn reset(&self, begin: Vec<CellAppend>) -> Result<(), StoreError>;
 }

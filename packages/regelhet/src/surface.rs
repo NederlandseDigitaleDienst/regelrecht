@@ -1,9 +1,11 @@
 //! Which side of the process an instance of the server serves: the citizens,
 //! the employees of the back office, or both ([`Surface`]).
 //!
-//! Citizens and employees each get an environment of their own: an address,
-//! a login and a deployment of their own, from the same image and on the
-//! same database. `REGELHET_SURFACE` ([`crate::config`]) says which one an
+//! Citizens and employees can each get an environment of their own: an
+//! address, a login and a deployment of their own, from the same image. In
+//! this build the chronicles live in the memory of one instance, so two
+//! instances do not share them; run one process with [`Surface::All`].
+//! `REGELHET_SURFACE` ([`crate::config`]) says which one an
 //! instance is. Everything that differs between them is decided here, so
 //! no other module asks for the surface by name:
 //!
@@ -17,8 +19,8 @@
 //!   request once more when it reads one;
 //! - the name of the session cookie, and the mark a session carries of the
 //!   surface it was made on ([`crate::sessions::SurfaceSessions`]), so that a
-//!   session of one side is no session on the other although both live in
-//!   the table `wetsproces.sessions`;
+//!   session of one side is no session on the other, also when the two
+//!   share a session store;
 //! - which accounts the test login offers: those of the sides it serves;
 //! - which build of the screens the instance serves ([`Surface::name`], a
 //!   directory under `REGELHET_FRONTEND`).

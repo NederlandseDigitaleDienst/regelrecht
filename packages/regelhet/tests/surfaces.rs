@@ -1,7 +1,6 @@
 //! Citizens and employees each on an instance of their own: which routes
-//! each surface registers, which roles and sessions it admits, which test
-//! accounts it offers, and that two instances on one database run one
-//! process, with one chronicle and one clock.
+//! each surface registers, which roles and sessions it admits, and which
+//! test accounts it offers.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -12,9 +11,7 @@ use std::collections::BTreeSet;
 use axum::Router;
 use axum::http::{Method, StatusCode};
 use common::*;
-use regelrecht_regelhet::config::{Config, StoreChoice};
 use regelrecht_regelhet::surface::Surface;
-use regelrecht_shared::postgres::test_utils::TestDatabase;
 use serde_json::{Value, json};
 
 /// Which group a route belongs to.
@@ -305,148 +302,4 @@ async fn the_simulated_digid_refuses_a_number_it_cannot_take() {
             "{bsn}: {fout}"
         );
     }
-}
-
-/// Two configurations on the database at `url`: the instance
-/// for citizens and the one for the back office, as two deployments run.
-fn pair(url: &str) -> (Config, Config) {
-    let store = StoreChoice::postgres(url);
-    let mut citizens = config_on(Surface::Citizen);
-    citizens.store = store.clone();
-    let mut backoffice = config_on(Surface::Backoffice);
-    backoffice.store = store;
-    (citizens, backoffice)
-}
-
-/// The session cookie of `who`, under the name `name`.
-fn cookie_as(who: &As<'_>, name: &str) -> String {
-    let cookie = who.cookie.as_deref().unwrap();
-    let (_, value) = cookie.split_once('=').unwrap();
-    format!("{name}={value}")
-}
-
-#[tokio::test]
-async fn a_session_of_one_side_is_no_session_on_the_other() {
-    let database = TestDatabase::create().await;
-    let (c, b) = pair(database.url());
-    let citizens = build(&c).await;
-    let backoffice = build(&b).await;
-
-    let admin = admin(&backoffice).await;
-    assert!(
-        admin
-            .cookie
-            .as_deref()
-            .unwrap()
-            .starts_with("regelhet_backoffice_session=")
-    );
-    let anna = citizen(&citizens, "anna", ANNA).await;
-    assert!(
-        anna.cookie
-            .as_deref()
-            .unwrap()
-            .starts_with("regelhet_burger_session=")
-    );
-    // Both sessions are in `wetsproces.sessions`; each is valid on its own
-    // instance only, also under the other's cookie name.
-    let stolen = As {
-        app: &citizens,
-        cookie: Some(cookie_as(&admin, "regelhet_burger_session")),
-    };
-    assert_eq!(stolen.get("/api/klok").await.0, StatusCode::UNAUTHORIZED);
-    let stolen = As {
-        app: &backoffice,
-        cookie: Some(cookie_as(&anna, "regelhet_backoffice_session")),
-    };
-    assert_eq!(stolen.get("/api/klok").await.0, StatusCode::UNAUTHORIZED);
-    assert_eq!(admin.get("/api/klok").await.0, StatusCode::OK);
-    assert_eq!(anna.get("/api/klok").await.0, StatusCode::OK);
-}
-
-#[tokio::test]
-async fn a_submission_on_the_citizens_instance_is_decided_on_the_back_office() {
-    let database = TestDatabase::create().await;
-    let (c, b) = pair(database.url());
-    let citizens = build(&c).await;
-    let backoffice = build(&b).await;
-    let anna = citizen(&citizens, "anna", ANNA).await;
-    let admin = admin(&backoffice).await;
-    let set_clock = |day: &'static str| {
-        let admin = &admin;
-        async move {
-            let (status, klok) = admin
-                .call(
-                    Method::PUT,
-                    "/api/backoffice/klok",
-                    Some(json!({ "datum": day })),
-                    None,
-                )
-                .await;
-            assert_eq!(status, StatusCode::OK, "{klok}");
-        }
-    };
-
-    // Anna applies on her own instance.
-    let (status, aanvraag) = anna.post("/api/indieningen", application()).await;
-    assert_eq!(status, StatusCode::OK, "{aanvraag}");
-    assert_eq!(aanvraag["recorded_on"], json!("2026-03-02"));
-    let op = aanvraag["id"].as_str().unwrap().to_string();
-
-    // The back office sees it in the executor's chronicle.
-    let reader = employee(&backoffice, "lezer-1", "regelhet-lezer").await;
-    let (status, kroniek) = reader
-        .get(&format!("/api/backoffice/cellen/{GEMEENTE}/kroniek"))
-        .await;
-    assert_eq!(status, StatusCode::OK, "{kroniek}");
-    assert!(
-        kroniek["grammen"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|g| g["id"] == json!(op)),
-        "{kroniek}"
-    );
-
-    // The admin moves the clock on the back office; the citizens' instance
-    // tells the same day, because the day lives in the shared store.
-    set_clock("2026-03-09").await;
-    assert_eq!(anna.get("/api/klok").await.1["datum"], json!("2026-03-09"));
-    // The store keeps beside the application Anna's own login.
-    let pool = sqlx::PgPool::connect(database.url()).await.unwrap();
-    let rows: Vec<(String, Option<String>, Option<String>)> =
-        sqlx::query_as("SELECT cell, recorded_by, recorded_via FROM wetsproces.grams")
-            .fetch_all(&pool)
-            .await
-            .unwrap();
-    assert_eq!(
-        rows,
-        [(
-            GEMEENTE.to_string(),
-            Some("anna".to_string()),
-            Some("testlogin".to_string()),
-        )]
-    );
-
-    let decider = employee(&backoffice, "gemeente-1", "regelhet-beslisser").await;
-    let (status, besluit) = decider
-        .post(
-            "/api/backoffice/besluiten",
-            json!({ "op": op, "bevindingen": findings() }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{besluit}");
-    let besluit_id = besluit["besluit"]["id"].as_str().unwrap().to_string();
-    assert_eq!(besluit["besluit"]["recorded_on"], json!("2026-03-09"));
-
-    // Anna sees the decision in her dossier on her own instance.
-    let (status, dossier) = anna.get("/api/dossier").await;
-    assert_eq!(status, StatusCode::OK, "{dossier}");
-    assert!(
-        dossier["grammen"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|g| g["id"] == json!(besluit_id)),
-        "{dossier}"
-    );
 }

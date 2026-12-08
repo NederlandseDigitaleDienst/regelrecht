@@ -1,7 +1,7 @@
 //! The behaviour every [`ChronicleStore`] owes the service, as tests that
 //! take the store to check. Each implementation runs all of them through
-//! [`contract_tests!`], so the store in memory and the one in Postgres
-//! cannot drift apart.
+//! [`contract_tests!`]: the store in memory does now, and a store in a
+//! database runs the same set, so the two cannot drift apart.
 
 #![allow(clippy::unwrap_used)]
 

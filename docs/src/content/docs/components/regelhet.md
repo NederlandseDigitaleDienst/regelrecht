@@ -1,6 +1,6 @@
 ---
 title: "RegelHet"
-description: "A server that runs one legal process on the cells of chronolexography for many users at once, from the application to the decision, with its chronicles in memory or in PostgreSQL."
+description: "A server that runs one legal process on the cells of chronolexography for many users at once, from the application to the decision, with its chronicles in memory."
 ---
 
 RegelHet is a server that runs one legal process for everyone who uses it: a citizen applies, and an employee of the organization that runs the process decides. The steps are those of the chronolexography PoC, whose kern this server uses as a library. What the component adds is what a shared server needs on top of those steps: a store for the chronicles, sessions, roles, and an API for two kinds of users.
@@ -32,27 +32,21 @@ Each step loads the chronicles of all cells of the case from the store at one mo
 
 A writing request may carry an `Idempotency-Key` header. Sent again by the same account with the same request, it gets the first answer and nothing is recorded twice. The same key from another account, or with another request, is refused with `409`. A login through the case's login step takes no key: the stored request leaves out the password, so a replay would skip its check.
 
-The day of a step comes from a clock (`src/clock.rs`) that starts on the case's `speeldatum` and that an admin sets with `PUT /api/backoffice/klok`. The day an admin set is kept in the store, so every instance on one database runs on the same day.
+The day of a step comes from a clock (`src/clock.rs`) that starts on the case's `speeldatum` and that an admin sets with `PUT /api/backoffice/klok`. The day an admin set is kept in the store, beside the chronicles.
 
 ## Storage
 
-The store in memory starts empty and is gone when the server stops. The PostgreSQL store (`src/store/postgres.rs`) keeps the chronicles in the schema `wetsproces`, with its own migrations in `packages/regelhet/migrations/`. Those migrations came over unchanged from the larger build this one was cut from, so the schema has tables this build does not write yet, such as those of the link between servers and of notes.
+This build keeps the chronicles in memory only (`InMemoryStore` in `src/store/memory.rs`). The store starts empty and is gone when the server stops, so the chronicles do not survive a restart. The sessions of the login live in memory as well. A store in PostgreSQL follows in a pull request of its own.
 
-| Table | Holds |
-|---|---|
-| `grams` | One row per record: the cell, its sequence number, the record as `jsonb`, and `recorded_by` and `recorded_via`, the account whose request recorded it and the channel, `testlogin` in this build. Both are empty for what the server records itself, such as the beginning of the case |
-| `heads` | Per cell its head |
-| `receipts` | Per idempotency key the request, the account and the answer |
-| `sessions` | The login sessions, each with the surface it was made on |
-| `test_clock` | The day an admin set the clock to |
+`REGELHET_STORE` takes `memory` or nothing. Any other value stops the server, `postgres` included, so a deployment that expects a database does not run on memory without noticing.
 
-`grams` is append-only: a trigger refuses every `UPDATE`, `DELETE` and `TRUNCATE`. A request that holds the character U+0000 is refused with `422` in both stores, because `jsonb` cannot store it. Both stores pass one shared set of contract tests (`src/store/contract.rs`).
+For each record the store keeps the account whose request recorded it (`recorded_by`) and the channel that account logged in by (`recorded_via`), `testlogin` in this build. Both are empty for what the server records itself, such as the beginning of the case. Beside the chronicles the store keeps, per idempotency key, the request, the account and the answer, and the day an admin set the clock to.
 
-`receipts` has no retention period yet. A row keeps the whole request, a citizen's number included, for as long as the database exists.
+A request that holds the character U+0000 is refused with `422`. A store in PostgreSQL cannot keep that character in `jsonb`, and refusing it now keeps the behavior the same when that store arrives. The contract tests in `src/store/contract.rs` take any `ChronicleStore`; the store in memory passes them, and a later store runs the same set.
 
 ## Surfaces
 
-Citizens and employees can each have an instance of their own on one database. `REGELHET_SURFACE` says which: `burger`, `backoffice`, or `all` for both on one address, the default. A route of the other side is not registered, so it answers `404`. On the instance for citizens a session never keeps an employee's role, and on the back office a session with only the citizen's role holds no role at all. Each surface has its own session cookie, and a session made on one surface is no session on the other.
+Citizens and employees can each have an instance of their own. `REGELHET_SURFACE` says which: `burger`, `backoffice`, or `all` for both on one address, the default. With the chronicles in memory two instances share nothing, so in this build only `all` runs one process for both sides. A route of the other side is not registered, so it answers `404`. On the instance for citizens a session never keeps an employee's role, and on the back office a session with only the citizen's role holds no role at all. Each surface has its own session cookie, and a session made on one surface is no session on the other.
 
 ## Login
 
@@ -96,10 +90,10 @@ The server serves the built screens of its surface from `REGELHET_FRONTEND`, and
 ## Running it locally
 
 ```bash
-just regelhet                 # both sides on http://localhost:7180, store in memory
+just regelhet                 # both sides on http://localhost:7180
 just regelhet-check           # does the case of the manifest start?
 ```
 
-With `REGELHET_STORE=postgres` and `DATABASE_URL` the chronicles stay in PostgreSQL. `just regelhet-check-all` checks every manifest under `packages/regelhet`.
+`just regelhet-check-all` checks every manifest under `packages/regelhet`.
 
 Most tests run on a fictitious case of the crate itself, `packages/regelhet/tests/fixture`: a card that a fictitious municipality grants to whoever lives there. The tests of the login step use the PoC's test source `tests/bron-inlogstap`.

@@ -233,8 +233,7 @@ pub(crate) async fn submit_for(
     // because a chronicle only grows and a record never changes cell: what
     // was in the dossier or a readable cell when checked still is when the
     // step runs. A reset of the test setup, which no route of this build
-    // makes but another build on the same database may, can empty the
-    // chronicles in between; the checks then held on records that are gone,
+    // makes yet, can empty the chronicles in between; the checks then held on records that are gone,
     // and the step runs on what the reset left (`Service::perform` runs it
     // again when the store was reset since its read).
     let citizen = principal.citizen(&state.subject_claim)?;

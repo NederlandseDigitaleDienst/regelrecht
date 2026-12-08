@@ -4384,7 +4384,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml_ng",
- "sqlx",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -4392,7 +4391,6 @@ dependencies = [
  "tower-http 0.7.1",
  "tower-sessions",
  "tower-sessions-memory-store",
- "tower-sessions-sqlx-store",
  "tracing",
 ]
 

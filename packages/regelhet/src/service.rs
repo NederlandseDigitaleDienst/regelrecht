@@ -602,9 +602,8 @@ impl Service {
             .map_err(|e| ServiceError::Internal(format!("the request does not serialize: {e}")))?;
         let request = json!({ "door": actor.account, "verzoek": step_value });
         if holds_nul(&request) {
-            // PostgreSQL's jsonb cannot hold U+0000; refused for every store
-            // alike, so the store in memory does not accept what Postgres
-            // would fail on.
+            // PostgreSQL's jsonb cannot hold U+0000. Refused now, so the
+            // behaviour does not change when a store in a database follows.
             return Err(ServiceError::Refused(
                 "the request holds a NUL character (U+0000), which is not stored".into(),
             ));
