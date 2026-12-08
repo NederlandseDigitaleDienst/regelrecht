@@ -1340,6 +1340,11 @@ pub struct ArticleRequirement {
     /// happen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
+    /// With `fact` and `when` (schema v0.8.27, RFC-061): another fact of the
+    /// same article, as its `fact` names it. The fact is required for a
+    /// record only once that other fact is recorded for the same record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
 }
 
 impl ArticleRequirement {
@@ -1355,6 +1360,27 @@ impl ArticleRequirement {
         self.when
             .as_deref()
             .map(|w| w.strip_prefix('$').unwrap_or(w))
+    }
+
+    /// Whether `fact` names a fact another article declares,
+    /// `<regulation>#<article>#<fact>` (schema v0.8.27, RFC-061), rather than
+    /// declaring one by its own name. What such a fact holds and who
+    /// establishes it come from that declaration.
+    pub fn names_declared_fact(&self) -> bool {
+        self.fact.as_deref().is_some_and(is_fact_reference)
+    }
+
+    /// The fact this entry requires as `<regulation>#<article>#<fact>`, for
+    /// an entry of article `article` of `law_id`: the reference itself where
+    /// `fact` is one, else the fact this entry declares. `None` without
+    /// `fact`.
+    pub fn fact_reference(&self, law_id: &str, article: &str) -> Option<String> {
+        let fact = self.fact.as_deref()?;
+        Some(if is_fact_reference(fact) {
+            fact.to_string()
+        } else {
+            format!("{law_id}#{article}#{fact}")
+        })
     }
 }
 

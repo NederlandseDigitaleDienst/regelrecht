@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.26/schema/v0.8.26/schema.json",
-  "title": "Machine-Readable Dutch Law Schema v0.8.26",
+  "$id": "https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json",
+  "title": "Machine-Readable Dutch Law Schema v0.8.27",
   "description": "Article-based schema for machine-readable representation of Dutch laws and regulations.",
   "type": "object",
   "required": [
@@ -2495,7 +2495,7 @@
         },
         "requires": {
           "type": "array",
-          "description": "Other provisions this article depends on, and the facts it requires (since v0.8.7). A fact entry says that this article requires the fact to be established, and who establishes it; since v0.8.26 (RFC-060) an entry with `when` also says when the requirement arises. The Rust law-model reads the structure below; the engine does not act on it at runtime.",
+          "description": "Other provisions this article depends on, and the facts it requires (since v0.8.7). A fact entry says that this article requires the fact to be established, and who establishes it; since v0.8.26 (RFC-060) an entry with `when` also says when the requirement arises. Since v0.8.27 (RFC-061) an entry may require a fact another article declares, by reference, and may wait for another fact of the same article (`after`). The Rust law-model reads the structure below; the engine does not act on it at runtime.",
           "items": {
             "type": "object",
             "properties": {
@@ -2524,8 +2524,8 @@
               },
               "fact": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_]*$",
-                "description": "Since v0.8.7: a fact this article requires to exist, by a name unique within the article, such as `geneeskundig_onderzoek` for 'een geneeskundig onderzoek heeft plaatsgehad'. The law says what the fact holds (`parameters`), who establishes it (`competent_authority`) and, since v0.8.26, when an article that fires as a hook requires it (`when`). It never says who in a cell carries it out. An entry with `fact` names no other provision."
+                "pattern": "^([a-z][a-z0-9_]*|[a-z0-9_]+#[A-Za-z0-9]([A-Za-z0-9:._ -]*[A-Za-z0-9])?#[a-z][a-z0-9_]*)$",
+                "description": "Since v0.8.7: a fact this article requires to exist, by a name unique within the article, such as `geneeskundig_onderzoek` for 'een geneeskundig onderzoek heeft plaatsgehad'. The law says what the fact holds (`parameters`), who establishes it (`competent_authority`) and, since v0.8.26, when an article that fires as a hook requires it (`when`). It never says who in a cell carries it out. An entry with `fact` names no other provision. Since v0.8.27 (RFC-061) `fact` may instead name a fact another article declares, as `<regulation>#<article>#<fact>`: what the fact holds, who establishes it and what it does to other records then come from that declaration, so the entry takes `when` and gives no `parameters`, `competent_authority` or `effects`. The loader refuses a reference to an article that does not declare the fact, as far as that regulation is loaded."
               },
               "parameters": {
                 "type": "array",
@@ -2582,6 +2582,11 @@
               "when": {
                 "$ref": "#/definitions/variableReference",
                 "description": "Since v0.8.26 (RFC-060), only with `fact`, on an article that fires as a hook: a `$`-reference to a boolean output of this article. When the hook fires on a record and the output is true, the fact is required for that record: it stands open until the cell that establishes it records the fact, referring to that record. Without `when` the entry declares the fact and requires nothing to happen."
+              },
+              "after": {
+                "type": "string",
+                "pattern": "^([a-z][a-z0-9_]*|[a-z0-9_]+#[A-Za-z0-9]([A-Za-z0-9:._ -]*[A-Za-z0-9])?#[a-z][a-z0-9_]*)$",
+                "description": "Since v0.8.27 (RFC-061), only with `fact` and `when`: another fact of this article that is required `when`, as its `fact` names it. The fact is required for a record only once that other fact is recorded for the same record, such as handing out a card after it was ordered. The loader refuses a name that is no such fact and a cycle of `after`s."
               }
             },
             "additionalProperties": false,
@@ -2593,9 +2598,6 @@
                   ]
                 },
                 "then": {
-                  "required": [
-                    "parameters"
-                  ],
                   "not": {
                     "anyOf": [
                       {
@@ -2653,9 +2655,74 @@
                         "required": [
                           "when"
                         ]
+                      },
+                      {
+                        "required": [
+                          "after"
+                        ]
                       }
                     ]
                   }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "fact"
+                  ],
+                  "properties": {
+                    "fact": {
+                      "pattern": "#"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "when"
+                  ],
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "parameters"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "competent_authority"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "effects"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "else": {
+                  "if": {
+                    "required": [
+                      "fact"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "parameters"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "after"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "when"
+                  ]
                 }
               }
             ]

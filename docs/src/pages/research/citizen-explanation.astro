@@ -7,9 +7,11 @@
  * paper's own repository: the body HTML, the outline headings, and the meta
  * JSON with title, authors and abstract that this page, the research index and
  * the landing tile read. This page only supplies the byline; ResearchPaper is
- * the shell. The text is the camera-ready version. There is no PDF button yet:
- * the typeset paper appears in the proceedings, and pdfHref can link there
- * once they are out.
+ * the shell. The text is the camera-ready version. The PDF button serves the
+ * typeset version from the proceedings (public/research/citizen-explanation.pdf,
+ * CC BY-NC 4.0, as IOS Press published it); the byline cites that version
+ * instead of meta.status, which still says "to appear" because the converter
+ * wrote it before publication.
  */
 import Base from '~/layouts/Base.astro';
 import ResearchPaper from '~/components/ResearchPaper.astro';
@@ -19,6 +21,8 @@ import headings from '~/research/citizen-explanation.headings.json';
 import meta from '~/research/citizen-explanation.meta.json';
 
 const pathname = '/research/citizen-explanation';
+const proceedingsDoi = '10.3233/FAIA261381';
+const proceedingsPages = '101–113';
 const title = `${meta.title} · RegelRecht`;
 const authors = joinAuthors(meta.authors.map((a) => a.name));
 const description =
@@ -37,6 +41,8 @@ const description =
     title={meta.title}
     subtitle={meta.subtitle}
     headings={headings}
+    pdfHref="/research/citizen-explanation.pdf"
+    pdfLabel="PDF (proceedings)"
     html={paperHtml}
   >
     <p>
@@ -49,8 +55,12 @@ const description =
           </Fragment>
         ))
       }
-      {meta.kind}, {meta.venue}, {meta.date_display}<br />
-      {meta.status}
+      {meta.kind}, {meta.venue}<br />
+      In H. Westermann and J.-G. Mailly (Eds.),{' '}
+      <em>Legal Knowledge and Information Systems</em>, Frontiers in Artificial
+      Intelligence and Applications 436, IOS Press, 2026, pp.{' '}
+      {proceedingsPages}.{' '}
+      <a href={`https://doi.org/${proceedingsDoi}`}>doi:{proceedingsDoi}</a>
     </p>
     <p>
       <small>

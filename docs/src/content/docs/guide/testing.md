@@ -107,15 +107,9 @@ Laws that need source data (BRP, Belastingdienst, and the like) provide it with 
       | 999993653 | 2005-01-01    | Amsterdam      |
 ```
 
-A value is typed by what it looks like: `42` is a number, `true` a boolean, `2005-01-01` a string the law reads as a date. A table cell in double quotes is text, whatever it looks like. Write an identifier that consists of digits that way where a law compares it with text, because a number does not pass for a string ([RFC-055](/rfcs/rfc-055)):
+A value is typed by what it looks like: `42` is a number, `true` a boolean, `2005-01-01` a string that becomes a date in a field declared `date`. The engine then holds the value against the type its field declares when it enters ([RFC-055](/rfcs/rfc-055)), and an integer that enters a field declared `string` becomes its text there. A BSN or a KvK number needs no quotes: `999993653` above reaches a `bsn` declared `string` as the text `"999993653"`. Digits behind a leading zero (`014`, an SBI code) stay text in the scenario itself, because as a number they would lose the zero. A table cell in double quotes is text whatever it holds.
 
-```gherkin
-    Given the following "KVK" data with key "kvk_nummer":
-      | kvk_nummer | sbi_code |
-      | 85234567   | "56102"  |
-```
-
-Without the quotes the engine says so: `IN is not defined for (number, string)`.
+A decimal does not become text, and text does not become a number: a field declared `string` that receives `1.5`, or a field declared `number` that receives `dertig`, is refused with the field that refused it, as in `Type mismatch: expected number for input 'leeftijd' of …, got string`.
 
 See `corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/scenarios/eligibility.feature` for a complete, data-driven example.
 
@@ -199,7 +193,7 @@ Each crate's tests read their own fixtures. Those of `packages/cel` are in `pack
 
 ### The corpus type check
 
-`packages/engine/tests/typecheck_corpus.rs` runs the static type check over the corpus, the demo corpus and the corpus of the chronolexografie PoC, and fails on any finding. Unlike the trace test it reads the live corpora on purpose, because it guards the corpus.
+`packages/engine/tests/typecheck_corpus.rs` runs the static type check over the corpus, the demo corpus and the corpus of the chronolexografie PoC, and fails on any finding. That includes a finding the checker only reports, as it does for what only rule T6 of RFC-055 finds, until the corpora are fixed. The findings T6 has today are listed in the test as known, each with its fix, and a new one fails the test. Unlike the trace test it reads the live corpora on purpose, because it guards the corpus.
 
 ## Schema conformance
 

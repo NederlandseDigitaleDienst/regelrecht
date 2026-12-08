@@ -1893,16 +1893,25 @@ fn a_finding_of_another_type_is_an_error_that_names_it() {
     }
 }
 
-/// A finding fits its term by kind: a number for a number or an amount, a
-/// string for a string or a date, a list, an object for an object or a
-/// decision, and null only for a term that is not required.
+/// A finding fits its term as a caller's parameter fits its declaration
+/// (RFC-055): a number for a number or an amount, a string for a string, a
+/// day in the form `YYYY-MM-DD` for a date, a list, an object for an object
+/// or a decision, and null only for a term that is not required.
 #[test]
 fn a_finding_fits_the_type_of_its_term() {
     for (ty, required, fits, misfits) in [
         ("number", true, json!(1.5), json!("1")),
-        ("amount", true, json!(100), json!(1.5)),
-        ("string", true, json!("x"), json!(1)),
+        ("amount", true, json!(100), json!("100")),
+        ("string", true, json!("x"), json!(1.5)),
         ("date", true, json!("2025-01-01"), json!("1 januari 2025")),
+        ("date", true, json!("2025-01-01"), json!(20250101)),
+        // A finding is what an authority judged, never an unknown fact.
+        (
+            "boolean",
+            false,
+            json!(true),
+            json!({"__unknown": true, "missing": [{"law": "wet_soort", "name": "x", "kind": "no_data"}]}),
+        ),
         ("array", true, json!([1]), json!({})),
         ("object", true, json!({}), json!([])),
         ("boolean", false, json!(null), json!(0)),
@@ -2072,7 +2081,9 @@ fn a_decision_value_passed_on_without_an_article_reference_is_refused_at_the_cal
         message.contains("a decision value {basis, fields, findings, outputs} in $besluit"),
         "{message}"
     );
-    // A value that is no object is refused at the call too, not before.
+    // A value that is no object never reaches the call: the parameter is
+    // declared an object, and the value is held against that where it enters
+    // (RFC-055).
     let message = service
         .evaluate_law_output(
             "wet_doorgeef",
@@ -2083,7 +2094,7 @@ fn a_decision_value_passed_on_without_an_article_reference_is_refused_at_the_cal
         .unwrap_err()
         .to_string();
     assert!(
-        message.contains("expected an article reference or a decision value in $besluit"),
+        message.contains("expected object for parameter 'waarde' of wet_doorgeef"),
         "{message}"
     );
 }

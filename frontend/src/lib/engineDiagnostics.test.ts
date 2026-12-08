@@ -33,7 +33,7 @@ describe('placeLabel', () => {
 
 describe('ruleText', () => {
   it('has a sentence for every rule of the type check', () => {
-    for (const rule of ['N1', 'N2', 'N3', 'N4', 'N5', 'T1', 'T2', 'T3', 'T4', 'T5']) {
+    for (const rule of ['N1', 'N2', 'N3', 'N4', 'N5', 'T4', 'T5', 'T6']) {
       expect(ruleText({ ...base, rule }), rule).toBeTruthy();
     }
   });
@@ -74,8 +74,8 @@ describe('findingsAt', () => {
 
 describe('findingsText', () => {
   it('says each kind of mistake once', () => {
-    expect(findingsText([{ ...base, rule: 'T1' }, { ...base, rule: 'T1' }, { ...base, rule: 'T3' }])).toBe(
-      'Een rekenkundige bewerking of vergelijking krijgt iets dat geen getal is. Er worden waarden van verschillend type met elkaar vergeleken.',
+    expect(findingsText([{ ...base, rule: 'T6' }, { ...base, rule: 'T6' }, { ...base, rule: 'T4' }])).toBe(
+      'Een bewerking krijgt een waarde van een type waarvoor ze niet gedefinieerd is. De waarde heeft een ander type dan de uitkomst.',
     );
   });
 
@@ -89,7 +89,7 @@ describe('findingsText', () => {
 
 describe('findingsByArticle', () => {
   it('groups per article and leaves out a finding without one', () => {
-    const groups = findingsByArticle([base, { ...base, article: '3' }, { ...base, rule: 'T1' }, { ...base, article: null }]);
+    const groups = findingsByArticle([base, { ...base, article: '3' }, { ...base, rule: 'T6' }, { ...base, article: null }]);
     expect(groups.map((g) => [g.heading, g.findings.length])).toEqual([['Artikel 2', 2], ['Artikel 3', 1]]);
   });
 

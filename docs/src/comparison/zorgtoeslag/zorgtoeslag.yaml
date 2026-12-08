@@ -1,0 +1,106 @@
+---
+# Wet op de zorgtoeslag, article 2, for a single person, as a regelwerk.
+#
+# Written for the comparison on /concepts/other-languages, with the same scope as
+# the Catala and OpenFisca versions next to it: no partner, no vermogenstoets, no
+# check that the person is insured. The regelwerk in the corpus,
+# corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml, models the
+# whole article and is the one CI tests; comparing that one with a single-person
+# Catala program would make the format look longer for a reason that has nothing
+# to do with the format.
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+$id: zorgtoeslag_vergelijking
+regulatory_layer: WET
+publication_date: '2024-12-20'
+valid_from: '2025-01-01'
+bwb_id: BWBR0018451
+url: https://wetten.overheid.nl/BWBR0018451/2025-01-01
+name: Wet op de zorgtoeslag, artikel 2, voor een alleenstaande
+articles:
+  - number: '2'
+    # The statute's words, with the sentences about partners left out and the
+    # cuts marked […].
+    text: >-
+      1. Indien de normpremie voor een verzekerde in het berekeningsjaar minder bedraagt dan de standaardpremie in dat
+      jaar, heeft de verzekerde aanspraak op een zorgtoeslag ter grootte van dat verschil. […]
+
+      2. De normpremie bedraagt een percentage van het drempelinkomen in het berekeningsjaar, vermeerderd met een
+      percentage van het toetsingsinkomen van de verzekerde in dat jaar voorzover dat toetsingsinkomen het
+      drempelinkomen te boven gaat. […]
+
+      3. De percentages worden […] voor een verzekerde zonder partner op 1,896% van het drempelinkomen, vermeerderd met
+      13,700% van het toetsingsinkomen voor zover dat boven het drempelinkomen uitgaat. […]
+    url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel2
+    machine_readable:
+      definitions:
+        # Article 1(f). The value the practice reproduces, 205 euro below what
+        # the letter gives (regelrecht issue #1429).
+        drempelinkomen:
+          value: 2820096
+          type: amount
+          type_spec:
+            unit: eurocent
+        # Article 2(3).
+        percentage_drempelinkomen:
+          value: 0.01896
+          type: number
+          type_spec:
+            unit: ratio
+        percentage_toetsingsinkomen:
+          value: 0.137
+          type: number
+          type_spec:
+            unit: ratio
+        # Article 4: set each year by ministerial regulation.
+        standaardpremie:
+          value: 211200
+          type: amount
+          type_spec:
+            unit: eurocent
+      execution:
+        parameters:
+          - name: toetsingsinkomen
+            type: amount
+            type_spec:
+              unit: eurocent
+        output:
+          - name: normpremie
+            type: amount
+            type_spec:
+              unit: eurocent
+          - name: hoogte_zorgtoeslag
+            type: amount
+            type_spec:
+              unit: eurocent
+        actions:
+          # Article 2(2) and (3).
+          - output: normpremie
+            value:
+              operation: ADD
+              values:
+                - operation: MULTIPLY
+                  values:
+                    - $percentage_drempelinkomen
+                    - $drempelinkomen
+                - operation: MULTIPLY
+                  values:
+                    - $percentage_toetsingsinkomen
+                    - operation: MAX
+                      values:
+                        - 0
+                        - operation: SUBTRACT
+                          values:
+                            - $toetsingsinkomen
+                            - $drempelinkomen
+          # Article 2(1).
+          - output: hoogte_zorgtoeslag
+            operation: ROUND
+            precision: 0
+            value:
+              operation: MAX
+              values:
+                - 0
+                - operation: SUBTRACT
+                  values:
+                    - $standaardpremie
+                    - $normpremie

@@ -1561,29 +1561,38 @@ fn a_new_decision_that_takes_a_decision_in_turn_is_refused() {
 }
 
 /// An output of type `decision` that holds no decision value is a defect
-/// in the law, not a decision the cell records.
+/// in the law, not a decision the cell records. A record of another shape
+/// passes the engine, which sees only that it is a record, and the cell
+/// refuses it; a value that is no record the engine refuses as the output's
+/// type (RFC-055).
 #[test]
 fn an_output_of_type_decision_that_is_no_decision_value_is_refused() {
-    let broken = HEROVERWEGING.replace("then: $heroverweging", "then: $tijdig");
-    assert_ne!(broken, HEROVERWEGING);
-    let service = service_with(&broken);
-    let (mut cell, _dir) = cell();
-    let Granted { granted, .. } = grant_then_refuse(&mut cell, &service);
-    let bezwaar = object_to(
-        &mut cell,
-        &service,
-        &granted.id,
-        json!({"nieuwe_gegevens": {"dagen": 20}}),
-        "2026-03-10",
-    )
-    .unwrap();
-    let before = cell.grams().len();
-    let e = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap_err();
-    assert!(
-        matches!(&e, Error::Setup(m) if m.contains("'nieuw_besluit'") && m.contains("no decision value")),
-        "{e}"
-    );
-    assert_eq!(cell.grams().len(), before);
+    for (then, refused) in [
+        ("$nieuwe_gegevens", "no decision value"),
+        ("$tijdig", "expected decision for output 'nieuw_besluit'"),
+    ] {
+        let broken = HEROVERWEGING.replace("then: $heroverweging", &format!("then: {then}"));
+        assert_ne!(broken, HEROVERWEGING);
+        let service = service_with(&broken);
+        let (mut cell, _dir) = cell();
+        let Granted { granted, .. } = grant_then_refuse(&mut cell, &service);
+        let bezwaar = object_to(
+            &mut cell,
+            &service,
+            &granted.id,
+            json!({"nieuwe_gegevens": {"dagen": 20}}),
+            "2026-03-10",
+        )
+        .unwrap();
+        let before = cell.grams().len();
+        let e = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap_err();
+        let message = e.to_string();
+        assert!(
+            message.contains("'nieuw_besluit'") && message.contains(refused),
+            "{then}: {e}"
+        );
+        assert_eq!(cell.grams().len(), before, "{then}");
+    }
 }
 
 /// A decision the deciding article asks besides the one the submission

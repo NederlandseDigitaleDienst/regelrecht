@@ -846,7 +846,7 @@ fn the_answerer_fills_the_bound_term() {
     );
     assert_eq!(
         asked[0].1["eerste_verlofdag"],
-        Value::String("2027-05-10".into())
+        Value::Date("2027-05-10".parse().unwrap())
     );
     let filled = result
         .open_terms
@@ -1703,9 +1703,12 @@ fn a_parameter_that_names_no_article_is_an_error_not_a_read() {
                 "2027-03-01",
             )
             .unwrap_err();
+        // A string that names no article is refused where the chronicle is
+        // read. So is a number: `basis` is declared a string, so the integer
+        // enters as its text `"7"`, which names no article either (RFC-055).
         assert!(
             matches!(&e, EngineError::TypeMismatch { expected, .. }
-                if expected.contains("an article reference in $basis")),
+            if expected.contains("an article reference in $basis")),
             "{not_an_article}: {e}"
         );
     }

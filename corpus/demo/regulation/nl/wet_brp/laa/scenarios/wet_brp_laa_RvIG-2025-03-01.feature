@@ -13,8 +13,8 @@ Feature: Landelijke Aanpak Adreskwaliteit (LAA)
   Scenario: Belastingdienst meldt twijfel over adres - genereert signaal type MELDING
     Given parameter "bsn" is "999993653"
     And the following "KADASTER" data with key "adres" for law "wet_bag":
-      | adres                                   | verblijfsobject |
-      | {"postcode":"1234AB","huisnummer":"10"} | null            |
+      | adres  | verblijfsobject |
+      | 1234AB | null            |
     And the following "RvIG" data with key "adres" for law "wet_brp/laa":
       | adres                                   | aantal_bewoners |
       | {"postcode":"1234AB","huisnummer":"10"} | 0               |
@@ -38,8 +38,8 @@ Feature: Landelijke Aanpak Adreskwaliteit (LAA)
   Scenario: Toeslagen meldt twijfel over adres - genereert signaal type MELDING
     Given parameter "bsn" is "999993654"
     And the following "KADASTER" data with key "adres" for law "wet_bag":
-      | adres                                   | verblijfsobject |
-      | {"postcode":"5678CD","huisnummer":"25"} | null            |
+      | adres  | verblijfsobject |
+      | 5678CD | null            |
     And the following "RvIG" data with key "adres" for law "wet_brp/laa":
       | adres                                   | aantal_bewoners |
       | {"postcode":"5678CD","huisnummer":"25"} | 0               |
@@ -61,8 +61,8 @@ Feature: Landelijke Aanpak Adreskwaliteit (LAA)
   Scenario: CJIB meldt twijfel over adres - genereert signaal type MELDING
     Given parameter "bsn" is "999993655"
     And the following "KADASTER" data with key "adres" for law "wet_bag":
-      | adres                                   | verblijfsobject |
-      | {"postcode":"9012EF","huisnummer":"42"} | null            |
+      | adres  | verblijfsobject |
+      | 9012EF | null            |
     And the following "RvIG" data with key "adres" for law "wet_brp/laa":
       | adres                                   | aantal_bewoners |
       | {"postcode":"9012EF","huisnummer":"42"} | 0               |
@@ -84,8 +84,8 @@ Feature: Landelijke Aanpak Adreskwaliteit (LAA)
   Scenario: Profiel "Overbewoning" - hoog aantal bewoners op adres zonder woonfunctie
     Given parameter "bsn" is "999993657"
     And the following "KADASTER" data with key "adres" for law "wet_bag":
-      | adres                                    | verblijfsobject                                                                 |
-      | {"postcode":"3456GH","huisnummer":"100"} | {"gebruiksdoel":"kantoorfunctie","oppervlakte":0,"status":null,"bouwjaar":null} |
+      | adres  | verblijfsobject                                                                 |
+      | 3456GH | {"gebruiksdoel":"kantoorfunctie","oppervlakte":0,"status":null,"bouwjaar":null} |
     And the following "RvIG" data with key "adres" for law "wet_brp/laa":
       | adres                                    | aantal_bewoners |
       | {"postcode":"3456GH","huisnummer":"100"} | 8               |
@@ -109,8 +109,8 @@ Feature: Landelijke Aanpak Adreskwaliteit (LAA)
   Scenario: Normaal adres zonder meldingen of profielen - geen signaal
     Given parameter "bsn" is "999993658"
     And the following "KADASTER" data with key "adres" for law "wet_bag":
-      | adres                                   | verblijfsobject |
-      | {"postcode":"7890IJ","huisnummer":"15"} | null            |
+      | adres  | verblijfsobject |
+      | 7890IJ | null            |
     And the following "RvIG" data with key "adres" for law "wet_brp/laa":
       | adres                                   | aantal_bewoners |
       | {"postcode":"7890IJ","huisnummer":"15"} | 3               |
@@ -131,8 +131,8 @@ Feature: Landelijke Aanpak Adreskwaliteit (LAA)
   Scenario: Hoog aantal bewoners maar met woonfunctie - geen signaal
     Given parameter "bsn" is "999993659"
     And the following "KADASTER" data with key "adres" for law "wet_bag":
-      | adres                                    | verblijfsobject                                                              |
-      | {"postcode":"2345KL","huisnummer":"200"} | {"gebruiksdoel":"woonfunctie","oppervlakte":0,"status":null,"bouwjaar":null} |
+      | adres  | verblijfsobject                                                              |
+      | 2345KL | {"gebruiksdoel":"woonfunctie","oppervlakte":0,"status":null,"bouwjaar":null} |
     And the following "RvIG" data with key "adres" for law "wet_brp/laa":
       | adres                                    | aantal_bewoners |
       | {"postcode":"2345KL","huisnummer":"200"} | 8               |
@@ -153,8 +153,8 @@ Feature: Landelijke Aanpak Adreskwaliteit (LAA)
   Scenario: Adres zonder woonfunctie maar met laag aantal bewoners - geen signaal
     Given parameter "bsn" is "999993660"
     And the following "KADASTER" data with key "adres" for law "wet_bag":
-      | adres                                   | verblijfsobject |
-      | {"postcode":"6789MN","huisnummer":"50"} | null            |
+      | adres  | verblijfsobject |
+      | 6789MN | null            |
     And the following "RvIG" data with key "adres" for law "wet_brp/laa":
       | adres                                   | aantal_bewoners |
       | {"postcode":"6789MN","huisnummer":"50"} | 2               |
@@ -175,8 +175,8 @@ Feature: Landelijke Aanpak Adreskwaliteit (LAA)
   Scenario: Combinatie van melding en profiel - signaal type blijft MELDING
     Given parameter "bsn" is "999993656"
     And the following "KADASTER" data with key "adres" for law "wet_bag":
-      | adres                                   | verblijfsobject |
-      | {"postcode":"4567OP","huisnummer":"75"} | null            |
+      | adres  | verblijfsobject |
+      | 4567OP | null            |
     And the following "RvIG" data with key "adres" for law "wet_brp/laa":
       | adres                                   | aantal_bewoners |
       | {"postcode":"4567OP","huisnummer":"75"} | 10              |

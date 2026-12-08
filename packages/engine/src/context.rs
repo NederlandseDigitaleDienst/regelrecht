@@ -472,7 +472,8 @@ impl<'l> RuleContext<'l> {
 
         // 5. An input or open term of this article, resolved on its first
         // read (RFC-043). Where a value was passed under the input's name the
-        // hook answers `None`, and the parameter below wins.
+        // hook answers with that value, held against the input's declared
+        // type (RFC-055), so the raw parameter below is not read for it.
         if let Some(LazyHook(lazy)) = self.lazy
             && let Some(result) = lazy.resolve_input(path)
         {

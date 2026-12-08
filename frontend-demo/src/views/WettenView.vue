@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, provide, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useLocalePath } from '../i18n/useLocalePath';
 import { useI18n } from '../i18n/index.js';
 import YamlNode from '@regelrecht/frontend-shared/components/YamlNode.vue';
+import { YAML_TREE_LABELS } from '@regelrecht/frontend-shared/yamlTreeLabels';
 import OrgLogo from '../components/OrgLogo.vue';
 import LawGroupTree from '../components/LawGroupTree.vue';
 import { useDemo } from '../store/demoStore';
@@ -23,6 +24,21 @@ const router = useRouter();
 // in duwen.
 const { localePath } = useLocalePath();
 const { t, locale } = useI18n();
+
+// The tree's own words ("6 fields", "more"), in the visitor's language. The
+// document inside stays what the file says.
+provide(YAML_TREE_LABELS, {
+  items: (n) => t.plural(n, 'format.items'),
+  fields: (n) => t.plural(n, 'wet.yaml.fields'),
+  article: (number) => t('wet.yaml.article', { number }),
+  open: (law) => t('wet.yaml.open', { law }),
+  get more() {
+    return t('wet.yaml.more');
+  },
+  get less() {
+    return t('wet.yaml.less');
+  },
+});
 const { corpus, profile, profileKey } = useDemo();
 // The law list is a sheet (primary-sidebar-as-sheet): closed by default so the
 // law itself has the room, opened from the toolbar.

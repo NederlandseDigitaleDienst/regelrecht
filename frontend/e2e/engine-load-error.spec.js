@@ -104,7 +104,7 @@ test.describe('A regelwerk the engine refuses', () => {
     await expect(marked.locator('nldd-text-cell').first()).toHaveAttribute('text', 'heeft_recht_op_zorgtoeslag');
     await expect(marked.locator('nldd-text-cell').first()).toHaveAttribute(
       'supporting-text',
-      'Fout: Een rekenkundige bewerking of vergelijking krijgt iets dat geen getal is.',
+      'Fout: Een bewerking krijgt een waarde van een type waarvoor ze niet gedefinieerd is.',
     );
     await expect(page.locator('nldd-document-tab-bar-item[selected]')).toHaveAttribute('supporting-text', /bevat een fout/);
 
@@ -129,7 +129,7 @@ test.describe('A regelwerk the engine refuses', () => {
     await expect(notification(page)).toBeVisible({ timeout: 30_000 });
     const finding = page.locator('[data-testid="regelrijm-pane-finding-heeft_recht_op_zorgtoeslag"]');
     await expect(finding).toBeVisible();
-    await expect(finding).toHaveAttribute('text', 'Een rekenkundige bewerking of vergelijking krijgt iets dat geen getal is.');
+    await expect(finding).toHaveAttribute('text', 'Een bewerking krijgt een waarde van een type waarvoor ze niet gedefinieerd is.');
     await expect(page.locator('[data-testid^="regelrijm-pane-finding-"]')).toHaveCount(1);
   });
 

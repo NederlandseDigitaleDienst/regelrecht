@@ -874,7 +874,13 @@ fn findings_under_a_hook_follow_the_filling_that_applies() {
             "2026-01-05",
         )
         .unwrap();
-    assert_eq!(last_day(&result), Some(&date("2026-05-01")), "the finding");
+    // The finding is given as text; the output it reaches is declared a
+    // date, so it comes back as one (RFC-055).
+    assert_eq!(
+        last_day(&result),
+        Some(&Value::Date("2026-05-01".parse().unwrap())),
+        "the finding"
+    );
 
     let policy = r#"
 $id: bijzonder_beleid_voorbeeld

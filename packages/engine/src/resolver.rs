@@ -492,7 +492,12 @@ impl RuleResolver {
                 self.get_law(id)
             }
         };
-        let findings = crate::typecheck::check_law(&law, &lookup);
+        // RFC-055: a finding the checker only reports does not refuse the
+        // law, because the corpora are still being brought along. It is
+        // logged below, once the law is in.
+        let (findings, reported): (Vec<_>, Vec<_>) = crate::typecheck::check_law(&law, &lookup)
+            .into_iter()
+            .partition(crate::typecheck::Finding::refuses);
         if !findings.is_empty() {
             return Err(EngineError::TypeCheck {
                 law_id: law.id.clone(),
@@ -509,18 +514,28 @@ impl RuleResolver {
         // law in force on the calculation date.
         crate::load_check::check_projection_wiring(&law, &lookup)
             .map_err(|why| EngineError::LoadError(format!("law '{}' {why}", law.id)))?;
+        // Schema v0.8.27: a fact required by reference is declared where it
+        // points, as far as that regulation is loaded (RFC-061).
+        crate::load_check::check_required_fact_references(&law, &lookup)
+            .map_err(|why| EngineError::LoadError(format!("law '{}' {why}", law.id)))?;
 
         // RFC-037: the loaded set is well-typed whatever the order the laws
         // arrived in. A law already loaded that reads this one (an input with
         // `source.regulation`, or an `implements` of one of its terms) could
         // not be held against it before; it is checked again now, and a
-        // finding refuses this law and names the consumer.
+        // finding refuses this law and names the consumer. What the checker
+        // only reports about a consumer was logged when that one loaded, and
+        // none of the rules that report reads another law.
         let mut consumer_findings = Vec::new();
         for consumer in self
             .all_law_versions()
             .filter(|consumer| consumer.id != law.id && references_law(consumer, &law.id))
         {
-            consumer_findings.extend(crate::typecheck::check_law(consumer, &lookup));
+            consumer_findings.extend(
+                crate::typecheck::check_law(consumer, &lookup)
+                    .into_iter()
+                    .filter(crate::typecheck::Finding::refuses),
+            );
         }
         if !consumer_findings.is_empty() {
             return Err(EngineError::TypeCheck {
@@ -535,6 +550,9 @@ impl RuleResolver {
         // [`Self::hook_coupling_warnings`].
         let law_id = law.id.clone();
         self.insert_law(law)?;
+        for finding in reported {
+            tracing::warn!(law_id = %law_id, "type check: {finding}");
+        }
         for warning in self.hook_coupling_warnings_touching(Some(&law_id)) {
             tracing::warn!(law_id = %law_id, "{warning}");
         }

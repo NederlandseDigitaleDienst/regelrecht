@@ -7,8 +7,10 @@
  * (jurix-testsuite/): the body HTML, the outline headings, and the meta JSON
  * with title, authors and abstract that this page, the research index and the
  * landing tile read. This page only supplies the byline; ResearchPaper is the
- * shell. There is no PDF button yet: the typeset paper appears in the
- * proceedings, and pdfHref can link there once they are out.
+ * shell. The PDF button serves the typeset version from the proceedings
+ * (public/research/rules-as-promised.pdf, CC BY-NC 4.0, as IOS Press
+ * published it); the byline cites that version instead of meta.status, which
+ * still says "to appear" because the converter wrote it before publication.
  */
 import Base from '~/layouts/Base.astro';
 import ResearchPaper from '~/components/ResearchPaper.astro';
@@ -18,6 +20,8 @@ import headings from '~/research/rules-as-promised.headings.json';
 import meta from '~/research/rules-as-promised.meta.json';
 
 const pathname = '/research/rules-as-promised';
+const proceedingsDoi = '10.3233/FAIA261432';
+const proceedingsPages = '657–668';
 const title = `${meta.title} · RegelRecht`;
 const authors = joinAuthors(meta.authors.map((a) => a.name));
 const description =
@@ -32,7 +36,13 @@ const description =
   title={title}
   description={description}
 >
-  <ResearchPaper title={meta.title} headings={headings} html={paperHtml}>
+  <ResearchPaper
+    title={meta.title}
+    headings={headings}
+    pdfHref="/research/rules-as-promised.pdf"
+    pdfLabel="PDF (proceedings)"
+    html={paperHtml}
+  >
     <p>
       {
         meta.authors.map((author) => (
@@ -43,8 +53,12 @@ const description =
           </Fragment>
         ))
       }
-      {meta.kind}, {meta.venue}, {meta.date_display}<br />
-      {meta.status}
+      {meta.kind}, {meta.venue}<br />
+      In H. Westermann and J.-G. Mailly (Eds.),{' '}
+      <em>Legal Knowledge and Information Systems</em>, Frontiers in Artificial
+      Intelligence and Applications 436, IOS Press, 2026, pp.{' '}
+      {proceedingsPages}.{' '}
+      <a href={`https://doi.org/${proceedingsDoi}`}>doi:{proceedingsDoi}</a>
     </p>
     <p>
       <small>

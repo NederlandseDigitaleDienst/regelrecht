@@ -14,6 +14,13 @@
 .github
 .claude
 docs
+# The comparison slides read the docs site's comparison module, and the build
+# fetches the runtimes with the docs site's script (see the Dockerfile).
+!docs/src/comparison
+!docs/scripts/comparison-assets.mjs
+!docs/public/comparison/catala
+# Fetched by that script, checksummed, never taken from a laptop.
+frontend-demo/public/comparison
 corpus/regulation
 corpus/annotations
 frontend-demo/public/data

@@ -36,6 +36,7 @@ use crate::article::{
 use crate::config;
 use crate::context::{LazyInputs, RuleContext};
 use crate::data_source::{DataSource, DataSourceRegistry, DictDataSource};
+use crate::declared::{admit, hold};
 use crate::diagnostic::FlaggedFacts;
 use crate::engine::{
     ArticleEngine, ArticleResult, FilledBy, OpenTermFilled, OutputProvenance, RegulationRead,
@@ -403,6 +404,8 @@ impl<'a> ResolutionContext<'a> {
             let Some(value) = self.findings.get(&term.id) else {
                 continue;
             };
+            // Checked here, so a misfit fails whether or not the case reads
+            // the term; each reader converts it as it enters (RFC-055).
             check_finding(&law.id, &article.number, term, value)?;
             self.findings_asked.insert(term.id.clone());
             applied.insert(term.id.clone(), value.clone());
@@ -1000,7 +1003,8 @@ fn check_decision_parameters(
             None | Some(Value::Null | Value::Unknown(_) | Value::Untranslatable { .. }) => {
                 continue;
             }
-            // In a nested call the value is read where the call needs it.
+            // In a nested call an object is read where the call needs it; a
+            // value that is no object was refused on entry (RFC-055).
             Some(_) if !at_top => continue,
             Some(other) => {
                 return Err(decision_parameter_error(
@@ -1556,8 +1560,10 @@ impl<'a, 'r, 'c> LazyArticleInputs<'a, 'r, 'c> {
             // not its declaration: a null for an input that is never absent is
             // refused like a null cell would be, whoever passed it (a caller,
             // a scenario, an editor form). Otherwise it would surface later as
-            // an absent operand without an origin (RFC-036). The value itself
-            // is read from the parameters.
+            // an absent operand without an origin (RFC-036). The value is
+            // held against the type the input declares here, when the input
+            // is read, and not when the article is called: a caller may pass
+            // a value the article never reads (RFC-055, RFC-043).
             LazyName::Passed(input) => {
                 if self.parameters.get(&input.name).is_some_and(Value::is_null)
                     && !input.is_nullable()
@@ -1568,7 +1574,19 @@ impl<'a, 'r, 'c> LazyArticleInputs<'a, 'r, 'c> {
                         "parameter from caller".to_string(),
                     ));
                 }
-                Ok(None)
+                self.parameters
+                    .get(&input.name)
+                    .map(|value| {
+                        let admitted = admit(
+                            &self.law.id,
+                            "input",
+                            &input.name,
+                            input.input_type,
+                            value.clone(),
+                        )?;
+                        Ok((admitted, ResolveType::Parameter))
+                    })
+                    .transpose()
             }
             LazyName::Input(input) => {
                 let context = self.article_context();
@@ -1666,6 +1684,16 @@ impl<'a, 'r, 'c> LazyArticleInputs<'a, 'r, 'c> {
 impl LazyInputs for LazyArticleInputs<'_, '_, '_> {
     fn resolve_input(&self, name: &str) -> Option<Result<(Value, ResolveType)>> {
         self.memoized(name, || match self.owner(name) {
+            // What a source delivers is held against the type the input
+            // declares, where it enters (RFC-055).
+            Some(LazyName::Input(input)) => self
+                .resolve_owned(LazyName::Input(input))?
+                .map(|(value, how)| {
+                    let admitted =
+                        admit(&self.law.id, "input", &input.name, input.input_type, value)?;
+                    Ok((admitted, how))
+                })
+                .transpose(),
             Some(owned) => self.resolve_owned(owned),
             None => Ok(None),
         })
@@ -1705,41 +1733,23 @@ fn decision_parts(
     }
 }
 
-/// Whether `value` fits the type of the open term `term`, as a finding for
-/// it (RFC-045 §5): a boolean, a number for a number, a whole number for an
-/// amount (in eurocent), a string for a string, a `YYYY-MM-DD` date for a
-/// date, a list, or an object for an object or a decision.
-/// `null` fits only a term that is not required.
-fn finding_fits(term: &crate::article::OpenTerm, value: &Value) -> bool {
-    use crate::types::ParameterType as T;
-    match (term.term_type, value) {
-        (_, Value::Null) => !term.required,
-        // A date still fits a `string` (see `fits_state_type`).
-        (T::Date | T::String, Value::Date(_)) => true,
-        (T::Date, Value::String(day)) => NaiveDate::parse_from_str(day, "%Y-%m-%d")
-            .is_ok_and(|d| d.format("%Y-%m-%d").to_string() == *day),
-        (T::Boolean, Value::Bool(_))
-        | (T::Number, Value::Int(_) | Value::Decimal(_))
-        | (T::Amount, Value::Int(_))
-        | (T::String, Value::String(_))
-        | (T::Array, Value::Array(_))
-        | (T::Object | T::Decision, Value::Object(_)) => true,
-        _ => false,
-    }
-}
-
 /// Refuse a finding `value` on the open term `term` of `article` of `law_id`
-/// that does not fit the term ([`finding_fits`]), naming it.
+/// that does not fit the term as a caller's parameter fits its field
+/// (RFC-045 §5, RFC-055): after the conversions on entry ([`admit`]), which
+/// each reader of the finding makes when it enters the term. `null` fits only
+/// a term that is not required, and an unknown or untranslatable value fits
+/// none.
+///
+/// # Errors
+///
+/// [`EngineError::TypeMismatch`] naming the finding and its article.
 fn check_finding(
     law_id: &str,
     article: &str,
     term: &crate::article::OpenTerm,
     value: &Value,
 ) -> Result<()> {
-    if finding_fits(term, value) {
-        return Ok(());
-    }
-    Err(EngineError::TypeMismatch {
+    let misfit = || EngineError::TypeMismatch {
         expected: format!(
             "a {} for the finding '{}' on {law_id}#{article}{}",
             format!("{:?}", term.term_type).to_lowercase(),
@@ -1751,7 +1761,50 @@ fn check_finding(
             }
         ),
         actual: value.to_string(),
-    })
+    };
+    // A finding is what the authority judged, so it is never unknown or
+    // untranslatable; an absence only for a term that is not required.
+    let lacks_a_kind = matches!(value, Value::Unknown(_) | Value::Untranslatable { .. });
+    if lacks_a_kind || (value.is_null() && term.required) {
+        return Err(misfit());
+    }
+    match admit(
+        law_id,
+        "finding for open term",
+        &term.id,
+        term.term_type,
+        value.clone(),
+    ) {
+        // A text that is no date misfits a date term as any other value does,
+        // so every refused finding names its article the same way.
+        Err(EngineError::TypeMismatch { .. } | EngineError::InvalidDate(_)) => Err(misfit()),
+        other => other.map(drop),
+    }
+}
+
+/// The values passed to `article`, each held against the declaration of the
+/// parameter it is passed for ([`admit`]). A value passed under the name of
+/// an input is held against that when the input is read, and one passed
+/// under a name the article declares nothing for is left as it is.
+fn admit_passed_values(
+    law: &ArticleBasedLaw,
+    article: &Article,
+    parameters: BTreeMap<String, Value>,
+) -> Result<BTreeMap<String, Value>> {
+    parameters
+        .into_iter()
+        .map(|(name, value)| {
+            let declared = article
+                .get_parameters()
+                .iter()
+                .find(|parameter| parameter.name == name);
+            let value = match declared {
+                Some(parameter) => admit(&law.id, "parameter", &name, parameter.param_type, value)?,
+                None => value,
+            };
+            Ok((name, value))
+        })
+        .collect()
 }
 
 /// `value` as the value of `input` of `law`, unless it is a `null` the input
@@ -4523,6 +4576,20 @@ impl LawExecutionService {
                     result.output_provenance.insert(output_name, provenance);
                 }
                 OverrideOutcome::Replaced(value, provenance) => {
+                    // What the override puts in place of an output the
+                    // article declares has the declared type, as in the
+                    // action loop: here the output was filled by a hook
+                    // rather than by an action of the article (RFC-055).
+                    let value = match article.find_output(&output_name) {
+                        Some(declared) => hold(
+                            &law.id,
+                            "override of output",
+                            &output_name,
+                            declared.output_type,
+                            value,
+                        )?,
+                        None => value,
+                    };
                     result.outputs.insert(output_name.clone(), value);
                     result.output_provenance.insert(output_name, provenance);
                 }
@@ -4752,6 +4819,7 @@ impl LawExecutionService {
             });
         }
         check_decision_parameters(law, article, &parameters, res_ctx.depth == 0)?;
+        let parameters = admit_passed_values(law, article, parameters)?;
 
         // What this execution needs, settled before any action runs (RFC-043).
         let demand = self.plan_demand(article, law, requested_outputs, scope, res_ctx);
@@ -5714,6 +5782,16 @@ impl LawExecutionService {
             }
         }
         if let Some((value, by)) = filled {
+            // The implementing output fills a term the delegating law
+            // declares, and has the type the term declares (RFC-055).
+            let value = match hold(&law.id, "open term", &term.id, term.term_type, value) {
+                Ok(value) => value,
+                Err(e) => {
+                    res_ctx.trace_set_message(e.to_string());
+                    res_ctx.leave(&ot_key);
+                    return Err(e);
+                }
+            };
             res_ctx.note_open_term(&law.id, &article.number, &term.id, by);
             res_ctx.leave(&ot_key);
             return Ok(value);
@@ -5741,6 +5819,26 @@ impl LawExecutionService {
                 res_ctx.leave(&ot_key);
                 return Err(EngineError::InvalidOperation(message));
             }
+            // A finding is given by whoever records the decision, as a
+            // caller's parameter is, and is held against the term's type
+            // the same way (RFC-055), by the same rule as a caller's finding
+            // whichever way it came: a decision value, `parameters_from`.
+            let value = match check_finding(&law.id, &article.number, term, value).and_then(|()| {
+                admit(
+                    &law.id,
+                    "finding for open term",
+                    &term.id,
+                    term.term_type,
+                    value.clone(),
+                )
+            }) {
+                Ok(value) => value,
+                Err(e) => {
+                    res_ctx.trace_set_message(e.to_string());
+                    res_ctx.leave(&ot_key);
+                    return Err(e);
+                }
+            };
             res_ctx.trace_set_result(value.clone());
             res_ctx.trace_set_message(format!(
                 "Open term '{}' decided in this case by {by}",
@@ -5748,7 +5846,7 @@ impl LawExecutionService {
             ));
             res_ctx.note_open_term(&law.id, &article.number, &term.id, FilledBy::Finding);
             res_ctx.leave(&ot_key);
-            return Ok(value.clone());
+            return Ok(value);
         }
         let value = if let Some(ref default) = term.default {
             // No implementation found, or a silent one — execute default actions
@@ -5918,7 +6016,10 @@ impl LawExecutionService {
         };
 
         res_ctx.leave(&ot_key);
-        Ok(value)
+        // A default gives the term a value of the type the term declares.
+        hold(&law.id, "open term", &term.id, term.term_type, value).inspect_err(|e| {
+            res_ctx.trace_set_message(e.to_string());
+        })
     }
 
     /// Why no implementation filled an open term, for its trace: none was
@@ -13424,18 +13525,44 @@ articles:
         assert!(conflict.contains("Ambiguous priority"), "{conflict}");
     }
 
-    /// A finding for an open term may be a date: for a `date` term, and for
-    /// a `string` term as any date result still fits a string field.
+    /// A finding fits its term after the conversions a caller's parameter
+    /// gets (RFC-055): a date or its text for a `date` term, a date or an
+    /// integer for a `string` term, an amount with decimals.
     #[test]
-    fn a_date_finding_fits_a_date_and_a_string_term() {
+    fn a_finding_fits_its_term_as_a_parameter_fits_its_field() {
         let term = |term_type: &str| -> crate::article::OpenTerm {
             serde_yaml_ng::from_str(&format!("{{id: dag, type: {term_type}}}")).unwrap()
         };
+        let finding =
+            |term_type: &str, value: Value| check_finding("wet", "1", &term(term_type), &value);
         let day = Value::Date("2025-03-15".parse().unwrap());
-        assert!(finding_fits(&term("date"), &day));
-        assert!(finding_fits(&term("string"), &day));
-        assert!(!finding_fits(&term("number"), &day));
-        assert!(!finding_fits(&term("boolean"), &day));
+        // After conversions 1, 6 and 7, as on any entry.
+        for (term_type, value) in [
+            ("date", day.clone()),
+            ("date", Value::String("2025-03-15".into())),
+            ("string", day.clone()),
+            ("string", Value::Int(6201)),
+            // An amount may have decimals in a finding (RFC-055 on RFC-045).
+            ("amount", Value::Decimal("1250.5".parse().unwrap())),
+        ] {
+            assert!(
+                finding(term_type, value.clone()).is_ok(),
+                "{term_type} {value:?}"
+            );
+        }
+        assert!(matches!(
+            finding("number", day.clone()),
+            Err(EngineError::TypeMismatch { .. })
+        ));
+        assert!(matches!(
+            finding("boolean", day),
+            Err(EngineError::TypeMismatch { .. })
+        ));
+        assert!(matches!(
+            finding("date", Value::String("2025-02-30".into())),
+            Err(EngineError::TypeMismatch { expected, .. })
+                if expected.contains("a date for the finding 'dag' on wet#1")
+        ));
     }
 
     /// Two hooks of different ruleworks that give one output the same value

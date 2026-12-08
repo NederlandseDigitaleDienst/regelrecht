@@ -985,11 +985,20 @@ impl LawExecutionService {
         })?;
         // A key of another type than the parameter declares would match no
         // record and give the initial state without a word.
-        if let Some(declared) = key_type.filter(|t| !fits_state_type(t, key)) {
-            return Err(EngineError::InvalidOperation(format!(
-                "'{key_parameter}' is passed as {key:?}, which is no {declared:?}"
-            )));
-        }
+        // An absent or unknown key is no key of any type either.
+        let key = match key_type {
+            Some(declared) => &(if key.is_null() || lacks_a_kind(key) {
+                None
+            } else {
+                crate::declared::admitted(*declared, key.clone())
+            })
+            .ok_or_else(|| {
+                EngineError::InvalidOperation(format!(
+                    "'{key_parameter}' is passed as {key:?}, which is no {declared:?}"
+                ))
+            })?,
+            None => key,
+        };
         self.gather(records, true, |record| {
             record
                 .fields
@@ -1798,6 +1807,9 @@ fn facts_of(article: &Article) -> Vec<&str> {
     article
         .get_requires()
         .iter()
+        // A fact required by reference (schema v0.8.27) is recorded under
+        // the article that declares it, not under this one.
+        .filter(|r| !r.names_declared_fact())
         .filter_map(|r| r.fact.as_deref())
         .collect()
 }
@@ -1836,10 +1848,8 @@ fn kinds_of(article: &Article) -> Vec<String> {
             .or(p.legal_character())
             .map(str::to_string)
     });
-    let facts = article
-        .get_requires()
-        .iter()
-        .filter(|r| r.fact.is_some())
+    let facts = facts_of(article)
+        .into_iter()
         .map(|_| EXECUTOGRAM.to_string());
     produced.chain(facts).collect()
 }
@@ -2128,6 +2138,7 @@ pub(crate) fn conform(
 ) -> std::result::Result<Value, String> {
     match (property.property_type, value) {
         (_, Value::Null) if property.is_nullable() => Ok(Value::Null),
+        (ty, Value::Null) => Err(format!("to Null, which is no {ty:?}")),
         (ParameterType::Array, Value::Array(rows)) => {
             let columns = property.columns.as_deref().unwrap_or_default();
             rows.into_iter()
@@ -2138,9 +2149,18 @@ pub(crate) fn conform(
                 .collect::<std::result::Result<Vec<_>, _>>()
                 .map(Value::Array)
         }
-        (ty, value) if fits_state_type(&ty, &value) => Ok(value),
-        (ty, value) => Err(format!("to {value:?}, which is no {ty:?}")),
+        (ty, value) if lacks_a_kind(&value) => Err(format!("to {value:?}, which is no {ty:?}")),
+        (ty, value) => crate::declared::admitted(ty, value.clone())
+            .ok_or_else(|| format!("to {value:?}, which is no {ty:?}")),
     }
+}
+
+/// Whether `value` is unknown or untranslatable. The state holds what the
+/// records established, so neither enters it: a caller's parameter that is
+/// unknown is left to the article's own absence rules (RFC-036), and a state
+/// has none.
+fn lacks_a_kind(value: &Value) -> bool {
+    matches!(value, Value::Unknown(_) | Value::Untranslatable { .. })
 }
 
 /// One row of an array with columns, with every column of `columns`
@@ -2152,12 +2172,17 @@ fn conform_row(columns: &[Column], row: Value) -> std::result::Result<Value, Str
     let mut conformed = BTreeMap::new();
     for column in columns {
         let cell = cells.remove(&column.name).unwrap_or(Value::Null);
-        if !cell.is_null() && !fits_state_type(&column.column_type, &cell) {
-            return Err(format!(
+        let admitted = if lacks_a_kind(&cell) {
+            None
+        } else {
+            crate::declared::admitted(column.column_type, cell.clone())
+        };
+        let cell = admitted.ok_or_else(|| {
+            format!(
                 "column '{}' holds {cell:?}, which is no {:?}",
                 column.name, column.column_type
-            ));
-        }
+            )
+        })?;
         conformed.insert(column.name.clone(), cell);
     }
     match cells.keys().next() {
@@ -2165,23 +2190,6 @@ fn conform_row(columns: &[Column], row: Value) -> std::result::Result<Value, Str
             "it holds '{extra}', which is no column of the array"
         )),
         None => Ok(Value::Object(conformed)),
-    }
-}
-
-/// Whether `value` is a value of `ty`, one of the types a property of a
-/// projection's state may have: boolean, number, string, amount (whole
-/// eurocents) or date.
-pub(crate) fn fits_state_type(ty: &ParameterType, value: &Value) -> bool {
-    match (ty, value) {
-        (ParameterType::Boolean, Value::Bool(_))
-        | (ParameterType::Number, Value::Int(_) | Value::Decimal(_))
-        | (ParameterType::Amount, Value::Int(_))
-        | (ParameterType::String, Value::String(_)) => true,
-        // A date still fits a `string`, as it did when a date operation
-        // returned its text. RFC-055 separates the two with the type rules.
-        (ParameterType::String | ParameterType::Date, Value::Date(_)) => true,
-        (ParameterType::Date, Value::String(s)) => NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok(),
-        _ => false,
     }
 }
 
@@ -2297,14 +2305,20 @@ mod tests {
     use crate::LawLoad;
 
     #[test]
-    fn a_date_fits_a_date_and_a_string_property() {
-        // A date operation returned text before dates were a type of their
-        // own, so a `string` property still takes its result.
+    fn a_date_fits_a_date_property_and_becomes_its_text_in_a_string_property() {
+        // A value set into the state enters it as a caller's parameter
+        // enters an article (RFC-055).
+        let property = |ty: &str| -> StateProperty {
+            serde_yaml_ng::from_str(&format!("{{name: p, type: {ty}}}")).unwrap()
+        };
         let day = Value::Date("2025-03-15".parse().unwrap());
-        assert!(fits_state_type(&ParameterType::Date, &day));
-        assert!(fits_state_type(&ParameterType::String, &day));
-        assert!(!fits_state_type(&ParameterType::Number, &day));
-        assert!(!fits_state_type(&ParameterType::Boolean, &day));
+        assert_eq!(conform(&property("date"), day.clone()).unwrap(), day);
+        assert_eq!(
+            conform(&property("string"), day.clone()).unwrap(),
+            Value::String("2025-03-15".into())
+        );
+        assert!(conform(&property("number"), day.clone()).is_err());
+        assert!(conform(&property("boolean"), day.clone()).is_err());
         assert_eq!(show(&day), "2025-03-15");
     }
 
@@ -2980,7 +2994,12 @@ articles:
         // `verleend` holds a string here, and `kaart` is a boolean.
         let odd = record("a", "1", &[], &[("verleend", Value::String("ja".into()))]);
         let err = play(&[odd]).expect_err("a string in a boolean");
-        assert!(err.to_string().contains("which is no Boolean"), "{err}");
+        // Refused where the value enters the step's article (RFC-055).
+        assert!(
+            err.to_string()
+                .contains("expected boolean for parameter 'verleend'"),
+            "{err}"
+        );
     }
 
     #[test]
@@ -3310,17 +3329,78 @@ articles:
     }
 
     #[test]
+    fn an_integer_key_finds_the_records_that_hold_its_text() {
+        // A key declared `string` passed as a number is its text, as on any
+        // entry (RFC-055, conversion 7), so it selects the records that hold
+        // that text and not none of them.
+        let outcome = keyed()
+            .evaluate_projection(
+                "reductie_per_wie",
+                &["heeft_kaart", "aantal"],
+                &[of(grant("a"), "6201"), of(grant("b"), "x")],
+                BTreeMap::from([("wie".to_string(), Value::Int(6201))]),
+                "2025-03-01",
+                false,
+            )
+            .unwrap();
+        assert_eq!(records_in(&outcome), ["a"]);
+    }
+
+    #[test]
+    fn an_absent_or_unknown_key_is_refused_and_not_read_as_nobody() {
+        // A key that may be left out, passed as null or unknown, would match
+        // no record and give the initial state as a definite answer.
+        let service = {
+            let mut service = service();
+            service
+                .load_law(
+                    &REDUCTION
+                        .replace("$id: reductie", "$id: reductie_per_wie")
+                        .replace(
+                            "      projection:\n        state:",
+                            "      projection:\n        key: wie\n        state:",
+                        )
+                        .replace(
+                            "      execution:\n        output: [{name: heeft_kaart",
+                            "      execution:\n        parameters: [{name: wie, type: string, nullable: true}]\n        output: [{name: heeft_kaart",
+                        ),
+                )
+                .unwrap();
+            service
+        };
+        for key in [
+            Value::Null,
+            Value::unknown("wet", "wie", crate::types::MissingKind::NoData),
+        ] {
+            let err = service
+                .evaluate_projection(
+                    "reductie_per_wie",
+                    &["heeft_kaart"],
+                    &[of(grant("a"), "x")],
+                    BTreeMap::from([("wie".to_string(), key.clone())]),
+                    "2025-03-01",
+                    false,
+                )
+                .expect_err("no key");
+            assert!(
+                err.to_string().contains("which is no String"),
+                "{key:?}: {err}"
+            );
+        }
+    }
+
+    #[test]
     fn a_key_of_another_type_is_refused() {
         let err = keyed()
             .evaluate_projection(
                 "reductie_per_wie",
                 &["heeft_kaart"],
                 &[],
-                BTreeMap::from([("wie".to_string(), Value::Int(1))]),
+                BTreeMap::from([("wie".to_string(), Value::Bool(true))]),
                 "2025-03-01",
                 false,
             )
-            .expect_err("a number for a string key");
+            .expect_err("a boolean for a string key");
         assert!(err.to_string().contains("which is no String"), "{err}");
     }
 
@@ -3447,6 +3527,39 @@ articles:
         assert!(conform(&table, Value::Null).is_err());
     }
 
+    #[test]
+    fn a_state_holds_values_of_its_types_and_no_unknown() {
+        let property = |ty: &str| -> StateProperty {
+            serde_yaml_ng::from_str(&format!("{{name: p, type: {ty}}}")).unwrap()
+        };
+        // An amount may have decimals (RFC-055).
+        let rate = Value::Decimal("12.5".parse().unwrap());
+        assert_eq!(conform(&property("amount"), rate.clone()).unwrap(), rate);
+        // The state holds what the records established: an unknown or an
+        // untranslatable value is no value of any of its types, in a
+        // property or in a cell of a table.
+        let unknown = Value::unknown("wet", "x", crate::types::MissingKind::NoData);
+        let untranslatable = Value::Untranslatable {
+            article: "1".to_string(),
+            construct: "naar redelijkheid".to_string(),
+        };
+        for ty in ["boolean", "number", "amount", "string", "date"] {
+            assert!(conform(&property(ty), unknown.clone()).is_err(), "{ty}");
+            assert!(
+                conform(&property(ty), untranslatable.clone()).is_err(),
+                "{ty}"
+            );
+        }
+        let table: StateProperty =
+            serde_yaml_ng::from_str("{name: t, type: array, columns: [{name: a, type: string}]}")
+                .unwrap();
+        let rows = Value::Array(vec![Value::Object(BTreeMap::from([(
+            "a".to_string(),
+            unknown,
+        )]))]);
+        assert!(conform(&table, rows).is_err());
+    }
+
     /// A row of a table holds every declared column, null where the value
     /// lacks one; a row with another column, a cell of another type or a
     /// value that is no list of rows does not fit (schema v0.8.20).
@@ -3469,6 +3582,16 @@ articles:
             conform(&table, given).unwrap(),
             Value::Array(vec![row(&[
                 ("a", Value::String("x".into())),
+                ("n", Value::Null)
+            ])])
+        );
+        // A cell enters its column as a parameter enters its field: an
+        // integer in a `string` column is its text (RFC-055, conversion 7).
+        let coded = Value::Array(vec![row(&[("a", Value::Int(6201))])]);
+        assert_eq!(
+            conform(&table, coded).unwrap(),
+            Value::Array(vec![row(&[
+                ("a", Value::String("6201".into())),
                 ("n", Value::Null)
             ])])
         );
@@ -4884,6 +5007,10 @@ articles:
         Value::String(day.to_string())
     }
 
+    fn day(text: &str) -> Value {
+        Value::Date(text.parse().unwrap())
+    }
+
     /// One aggregate per card reported lost, with the card it is about in
     /// the state, from `$record.refers_to`.
     const PER_LOSS: &str = r#"
@@ -5016,8 +5143,10 @@ articles:
         let row = |id: &str, op: &str, verloren: Option<&str>| {
             Value::Object(BTreeMap::from([
                 ("id".to_string(), Value::String(id.to_string())),
-                ("ingeleverd_op".to_string(), on(op)),
-                ("verloren_op".to_string(), verloren.map_or(Value::Null, on)),
+                // A date column holds a date, whatever text the record
+                // gave it (RFC-055, conversion 1).
+                ("ingeleverd_op".to_string(), day(op)),
+                ("verloren_op".to_string(), verloren.map_or(Value::Null, day)),
             ]))
         };
         assert_eq!(
@@ -5275,7 +5404,7 @@ articles:
             rows("gemengd#inlevering"),
             Value::Array(vec![Value::Object(BTreeMap::from([
                 ("id".to_string(), Value::String("i".to_string())),
-                ("op".to_string(), op),
+                ("op".to_string(), day("2025-02-01")),
             ]))])
         );
         // The read model in the same file reads the aggregate it names.
