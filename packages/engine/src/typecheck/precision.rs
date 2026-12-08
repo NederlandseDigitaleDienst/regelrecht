@@ -12,9 +12,22 @@
 //! a division, or a product with a number such as `0.3693`, with no `ROUND`,
 //! `CEIL` or `FLOOR` after it. It follows what the rulework writes out and
 //! claims nothing about a field a caller or a data source fills: `$inkomen`
-//! shows no decimals, whatever it holds when the rulework runs. An output
-//! computed earlier in the article shows what its expression showed, and so
-//! does an input that reads an output of another article. Nor about the result of a `FOREACH`.
+//! shows no decimals, whatever it holds when the rulework runs, and neither
+//! does the result of a `FOREACH`.
+//!
+//! An output computed earlier in the article shows what its expression
+//! showed, the last one when it is assigned more than once, and so does an
+//! input that reads an output of another article. That lookup goes one
+//! article deep: the other article is read without what its own inputs take
+//! from a third.
+//!
+//! One excess is one finding, at the first declaration that is too small
+//! for what reaches it. A field that declares a `precision` passes on no
+//! more decimals than that, because the engine holds its value there: an
+//! output that declares too little has the finding, and an input or output
+//! that reads it counts with the declared number. An input that declares
+//! fewer decimals than the output it reads shows, within what that output
+//! declares, has the finding itself.
 //!
 //! A written number is followed by how often two and five divide it, the
 //! primes of ten, because that is what decides the decimals of a product:
@@ -24,7 +37,7 @@
 use super::measures::Target;
 use super::{ArticleChecker, Info, REPORTED, Rule};
 use crate::article::{ActionOperation, ActionValue};
-use crate::diagnostic::Severity;
+use crate::diagnostic::{Place, Severity};
 use crate::types::{Operation, Value};
 use regelrecht_law_model::Number;
 use std::collections::BTreeMap;
@@ -263,19 +276,21 @@ impl Shown {
 
 impl<'l> ArticleChecker<'l, '_> {
     /// Record what the expression of the output `name` shows. An output
-    /// assigned twice shows the most of the two.
+    /// assigned more than once shows what its last assignment shows: the
+    /// engine runs the assignments of one output together, in the order of
+    /// the file, and every other action reads the output after the last
+    /// ([`crate::demand::execution_order`]).
     pub(super) fn note_shown(&mut self, name: &str, shown: Shown) {
-        let shown = match self.shown.get(name) {
-            Some(earlier) => Shown::either(&[*earlier, shown]),
-            None => shown,
-        };
         self.shown.insert(name.to_string(), shown);
     }
 
     /// Give each input that reads an output of another article what the
-    /// expression of that output shows about its decimals, held within the
-    /// precision the input itself declares. The other article is checked on
-    /// its own for it, and its findings are its own business.
+    /// expression of that output shows about its decimals, and report P1 at
+    /// an input that declares fewer. What the output shows is held within
+    /// the precision that output declares, and what the input passes on
+    /// within its own, so one excess is one finding. The other article is
+    /// checked on its own for it, without following its own sources, and its
+    /// findings are its own business.
     pub(super) fn read_source_decimals(&mut self) {
         if !self.follows_sources {
             return;
@@ -301,6 +316,22 @@ impl<'l> ArticleChecker<'l, '_> {
                 continue;
             };
             let precision = input.type_spec.as_ref().and_then(|spec| spec.precision);
+            if let Some(precision) = precision
+                && let Some(reason) = shown.exceeds(precision)
+            {
+                self.location = Place::Input {
+                    name: input.name.clone(),
+                };
+                let from = &law.id;
+                self.record(
+                    REPORTED,
+                    Rule::P1,
+                    format!(
+                        "input declares precision {precision} and '{output_name}' from {from} \
+                         {reason}; {REMEDY}"
+                    ),
+                );
+            }
             if let Some(symbol) = self.symbols.get_mut(&input.name) {
                 symbol.measured = symbol.measured.showing(shown.within(precision));
             }
@@ -680,6 +711,20 @@ actions:
     }
 
     #[test]
+    fn p1_holds_an_undeclared_output_that_is_assigned_as_it_is() {
+        // `tussen` is declared nowhere, so its type is unknown; what its
+        // expression showed still reaches the output that takes it over.
+        let execution = "input:\n  - name: bedrag\n    type: number\n    source: {}\noutput:\n  - \
+                         name: eind\n    type: number\n    type_spec:\n      precision: \
+                         0\nactions:\n  - output: tussen\n    value:\n      operation: \
+                         MULTIPLY\n      values:\n        - $bedrag\n        - 0.06\n  - output: \
+                         eind\n    value: $tussen\n";
+        let found = check(execution);
+        assert_eq!(rules(&found), vec![Rule::P1], "{found:#?}");
+        assert!(found[0].message.contains("'tussen' can have 2 decimals"));
+    }
+
+    #[test]
     fn p1_a_rounding_in_an_earlier_output_counts_for_the_one_that_reads_it() {
         // Rounded to hundreds and halved: whole, as the inline form is.
         let hundreds = rounded("ROUND", -2, "ADD", &["$bedrag", "0"]);
@@ -720,34 +765,34 @@ actions:
         assert_eq!(places, ["output 'eind'", "output 'tussen'"]);
     }
 
+    /// `tussen` assigned twice, first `first` and then `last`, and `eind`
+    /// with whole numbers that reads it.
+    fn assigned_twice(first: &str, last: &str) -> String {
+        format!(
+            "input:\n  - name: bedrag\n    type: number\n    source: {{}}\noutput:\n  - name: \
+             tussen\n    type: number\n  - name: eind\n    type: number\n    type_spec:\n      \
+             precision: 0\nactions:\n  - output: eind\n    value: $tussen\n  - output: \
+             tussen\n{first}  - output: tussen\n{last}"
+        )
+    }
+
     #[test]
-    fn p1_an_output_assigned_twice_shows_the_most_of_its_values() {
-        let execution = "input:
-  - name: bedrag
-    type: number
-    source: {}
-output:
-  - name: tussen
-    type: number
-  - name: eind
-    type: number
-    type_spec:
-      precision: 0
-actions:
-  - output: tussen
-    value: $bedrag
-  - output: tussen
-    value:
-      operation: MULTIPLY
-      values:
-        - $bedrag
-        - 0.5
-  - output: eind
-    value: $tussen
-";
-        let found = check(execution);
+    fn p1_an_output_assigned_twice_shows_what_its_last_assignment_shows() {
+        let third = values("DIVIDE", &["$bedrag", "3"]);
+        let half = values("MULTIPLY", &["$bedrag", "0.5"]);
+        let whole = rounded("ROUND", 0, "ADD", &["$tussen", "0"]);
+        // The engine runs both assignments before the reader, and the
+        // reader sees the last: a rounding of the first.
+        let found = check(&assigned_twice(&third, &whole));
+        assert_eq!(rules(&found), vec![Rule::P2], "{found:#?}");
+        assert_eq!(found[0].location.to_string(), "output 'tussen'");
+        // The last assignment is the one with decimals.
+        let found = check(&assigned_twice("    value: $bedrag\n", &half));
         assert_eq!(rules(&found), vec![Rule::P1], "{found:#?}");
         assert!(found[0].message.contains("'tussen' can have 1 decimal,"));
+        // Decimals in the first assignment only do not reach the reader.
+        let found = check(&assigned_twice(&half, "    value: $bedrag\n"));
+        assert!(found.is_empty(), "{found:#?}");
     }
 
     /// `wet_bron`, whose article 1 computes `aandeel` as six hundredths of
@@ -824,11 +869,35 @@ articles:
         let (fitting, _) = reader_and_source("", 2);
         assert!(check_law(&fitting, &lookup).is_empty());
         assert!(check_law(&reader, &|_| None).is_empty());
-        // An input that declares a precision is held to it where the value
-        // enters, so what reads the input counts with the declared one.
-        let (declared, _) =
-            reader_and_source("\n            type_spec:\n              precision: 0", 0);
-        assert!(check_law(&declared, &lookup).is_empty());
+    }
+
+    #[test]
+    fn p1_an_input_that_declares_fewer_decimals_than_its_source_shows_is_the_finding() {
+        let spec = |precision: i64| {
+            format!("\n            type_spec:\n              precision: {precision}")
+        };
+        let (reader, source) = reader_and_source(&spec(0), 0);
+        let lookup = |id: &str| (id == "wet_bron").then_some(&source);
+        // The engine holds the value where it enters, so the input has the
+        // finding and what reads it counts with the declared precision.
+        let found = check_law(&reader, &lookup);
+        assert_eq!(rules(&found), vec![Rule::P1], "{found:#?}");
+        assert_eq!(found[0].severity, REPORTED);
+        assert_eq!(found[0].location.to_string(), "input 'aandeel'");
+        assert!(
+            found[0].message.contains(
+                "input declares precision 0 and 'aandeel' from wet_bron can have 2 decimals"
+            ),
+            "{found:#?}"
+        );
+        // An input that declares as many as its source shows has none; the
+        // output that declares fewer than the input does.
+        let (fitting, _) = reader_and_source(&spec(2), 2);
+        assert!(check_law(&fitting, &lookup).is_empty());
+        let (narrowing, _) = reader_and_source(&spec(2), 0);
+        let found = check_law(&narrowing, &lookup);
+        assert_eq!(rules(&found), vec![Rule::P1], "{found:#?}");
+        assert_eq!(found[0].location.to_string(), "output 'som'");
     }
 
     #[test]

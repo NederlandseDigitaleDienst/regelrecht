@@ -1182,6 +1182,12 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     /// since RFC-055, and a mismatch is reported ([`REPORTED`]).
     fn check_stored(&mut self, expr: &ActionValue, info: &Info, target: Target) {
         let Some(actual) = info.ty else {
+            // A reference to a name of no known type, as an output the
+            // article does not declare, still shows its decimals. An
+            // operation without a type has its own finding already.
+            if matches!(expr, ActionValue::Literal(_)) {
+                self.check_precision(expr, target, info);
+            }
             return;
         };
         let declared = target.ty;
