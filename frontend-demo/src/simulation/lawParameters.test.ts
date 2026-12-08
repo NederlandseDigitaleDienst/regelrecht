@@ -24,6 +24,38 @@ describe('overridableDefinitions', () => {
   });
 });
 
+describe('a structured definition', () => {
+  const STRUCTURED = {
+    $id: 'test',
+    articles: [
+      {
+        number: '1',
+        machine_readable: {
+          definitions: { maximum: { value: 29067, type: 'amount' }, tekst: { value: 'x', type: 'string' }, factor: 0.5 },
+        },
+      },
+    ],
+  };
+
+  it('is listed with the number it holds', () => {
+    expect(overridableDefinitions(STRUCTURED)).toEqual([
+      { key: 'maximum', value: 29067, article: '1' },
+      { key: 'factor', value: 0.5, article: '1' },
+    ]);
+  });
+
+  it('keeps its type when its value is overridden', () => {
+    const out = yaml.load(applyOverrides(STRUCTURED, { maximum: 30000, tekst: 5, factor: 0.25 })) as typeof STRUCTURED;
+    expect(out.articles[0]?.machine_readable.definitions).toEqual({
+      maximum: { value: 30000, type: 'amount' },
+      tekst: { value: 'x', type: 'string' },
+      factor: 0.25,
+    });
+    expect(STRUCTURED.articles[0]?.machine_readable.definitions.maximum.value).toBe(29067);
+    expect(effectiveOverrides(STRUCTURED, { maximum: 29067, factor: 0.25 })).toEqual({ factor: 0.25 });
+  });
+});
+
 describe('applyOverrides', () => {
   it('rewrites the definition in every article that has it and leaves the original alone', () => {
     const text = applyOverrides(DOC, { drempelinkomen: 4000000, onbekend: 1, naam: 5, percentage_alleenstaand: 'x' });

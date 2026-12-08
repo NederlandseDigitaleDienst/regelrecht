@@ -29,6 +29,20 @@ export type DefinitionOverrides = Record<string, number>;
 /** How a definition is displayed; see `definitionKind`. */
 export type DefinitionKind = 'percentage' | 'eurocent' | 'number';
 
+/** The structured form of a definition: its value with a `type` and `type_spec` beside it. */
+function isStructured(definition: unknown): definition is { value: unknown } {
+  return typeof definition === 'object' && definition !== null && !Array.isArray(definition) && 'value' in definition;
+}
+
+/**
+ * The number a definition holds, written bare (`grens: 5000`) or as the
+ * `value` of the structured form (`grens: { value: 5000, type: amount }`).
+ */
+function numericValue(definition: unknown): number | undefined {
+  const value = isStructured(definition) ? definition.value : definition;
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
 /**
  * @param doc parsed law YAML
  */
@@ -37,8 +51,9 @@ export function overridableDefinitions(doc: DefinitionsDoc | null | undefined): 
   const seen = new Set<string>();
   for (const article of doc?.articles ?? []) {
     const defs = article.machine_readable?.definitions ?? {};
-    for (const [key, value] of Object.entries(defs)) {
-      if (typeof value !== 'number' || !Number.isFinite(value) || seen.has(key)) continue;
+    for (const [key, definition] of Object.entries(defs)) {
+      const value = numericValue(definition);
+      if (value === undefined || seen.has(key)) continue;
       seen.add(key);
       out.push({ key, value, article: String(article.number ?? '') });
     }
@@ -57,7 +72,11 @@ export function applyOverrides(doc: DefinitionsDoc, overrides: Record<string, un
     const defs = article.machine_readable?.definitions;
     if (!defs) continue;
     for (const [key, value] of Object.entries(overrides ?? {})) {
-      if (key in defs && typeof defs[key] === 'number' && typeof value === 'number' && Number.isFinite(value)) defs[key] = value;
+      if (!(key in defs) || numericValue(defs[key]) === undefined || typeof value !== 'number' || !Number.isFinite(value)) continue;
+      // A structured definition keeps its type and unit; only the value changes.
+      const definition = defs[key];
+      if (isStructured(definition)) definition.value = value;
+      else defs[key] = value;
     }
   }
   return yaml.dump(copy, { lineWidth: -1, noRefs: true });
