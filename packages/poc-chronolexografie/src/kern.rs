@@ -2628,10 +2628,11 @@ impl Recorded {
 ///
 /// Refused when the address is no article or fact, when a cell or a later
 /// record is given where the law leaves no room for one, and as the record
-/// itself is refused: a fact as [`record_as_fact`] or [`record_requested`],
-/// a submission as [`record_as_submission`], a decision on a submission as
-/// [`record_as_decision`], and one taken ex officio as
-/// [`record_as_ex_officio`].
+/// itself is refused: a fact as the cell refuses it
+/// ([`Cell::record_executogram_referring`], [`Cell::record_requested_fact`]),
+/// a submission as [`Cell::record_submission`] does, a decision on a
+/// submission as [`Cell::decide`] or [`Cell::decide_after`] does, and one
+/// taken ex officio as [`Cell::decide_ex_officio`] does.
 pub fn record(
     corpus: &Corpus,
     cells: &mut Cellen,

@@ -44,7 +44,7 @@ const artikelVan = (feit) => feit.split('#').slice(0, 2).join('#');
 // van het scenario naar een eerder record, zoals een correctie naar de
 // inschrijving die ze verbetert of een betaling naar het besluit, dan gaat
 // dat record mee.
-async function record(handeling) {
+async function vastleggen(handeling) {
   const feit = handeling.feit;
   const ingevuld = velden(feit);
   const gegeven = Object.fromEntries(

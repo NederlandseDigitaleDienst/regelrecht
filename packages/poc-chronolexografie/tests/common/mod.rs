@@ -1,6 +1,6 @@
 //! The steps of the Awb procedure as these tests name them, each played
-//! through the generic steps of the game ([`Spel::indienen`],
-//! [`Spel::beslissen`], [`Spel::voor_beslissen`], [`Spel::voorvertoning`]),
+//! through the generic steps of the game ([`Spel::record`],
+//! [`Spel::voor_beslissen`], [`Spel::voorvertoning`]),
 //! which name none. The tests are about cases under the Awb, so they may
 //! speak of an objection; the harness does not. The articles come from what
 //! the game derived from the law (`indieningen` of the case), by the kind of

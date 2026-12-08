@@ -540,7 +540,7 @@ impl Speler<'_> {
     /// takes (`Spel::toetsen_en_beslissen`): first whether the submission
     /// can be heard, then the decision. Any other decision, on an
     /// application or by another cell such as a court, it takes in one
-    /// (`Spel::beslissen`). The findings start from the case's example for
+    /// (`Spel::record`). The findings start from the case's example for
     /// the article that decides on that submission.
     /// On an application, a finding the form asks and the step leaves out is
     /// noted in `leeg_gelaten`, not filled: the page leaves an empty finding
