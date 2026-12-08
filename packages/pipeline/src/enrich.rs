@@ -643,7 +643,7 @@ impl AgentSession {
             (_, Pass::Translate) => true,
             (SessionReuse::Window, Pass::Feedback(_)) => true,
             (SessionReuse::Repair, Pass::Feedback(f)) => {
-                matches!(f.gate, Gate::Schema | Gate::Binding)
+                matches!(f.gate, Gate::Schema | Gate::Types | Gate::Binding)
             }
         };
         if !shareable {
@@ -961,6 +961,17 @@ pub enum Gate {
     /// A fact about the artefact that must hold: the YAML validates. Not
     /// open to interpretation, so the only answers are repair or stop.
     Schema,
+    /// A fact about the model that must hold: the law passes the engine's type
+    /// check (nullability N1-N5 of RFC-036, typing T1-T5 of RFC-037). The
+    /// engine runs that check when it loads a law and refuses the whole law on
+    /// one finding, every article of it, so a law that is schema-valid and
+    /// fails here opens nowhere: not in the editor and not at run time. Hard
+    /// like [`Gate::Schema`], because a marking does not make a law load.
+    ///
+    /// The law is checked alone. The cross-law half of N5 needs the laws this
+    /// one reads, and those are not in the checkout a window runs in; within
+    /// the law every rule applies.
+    Types,
     /// A question the statutory text raises: this lid says "in afwijking
     /// van" and the model has no branch; this article computes over a
     /// berekeningsjaar and no binding carries a period. The answer may be a
@@ -1005,6 +1016,7 @@ impl Gate {
     pub fn label(self) -> &'static str {
         match self {
             Gate::Schema => "schema",
+            Gate::Types => "types",
             Gate::Checks => "checks",
             Gate::Marking => "marking",
             Gate::Reconcile => "reconcile",
@@ -1015,14 +1027,18 @@ impl Gate {
     /// The gates in the order the worker runs them for one window. The
     /// closing gates are not among them: they run once, over the whole law,
     /// after the last window.
-    pub const ALL: [Gate; 3] = [Gate::Schema, Gate::Checks, Gate::Marking];
+    ///
+    /// The type check follows the schema gate and precedes the soft ones: it
+    /// reads the law through the engine's model, which a schema-invalid file
+    /// may not fit, and what the soft gates ask is about a model that loads.
+    pub const ALL: [Gate; 4] = [Gate::Schema, Gate::Types, Gate::Checks, Gate::Marking];
 }
 
 /// The most agent calls one enrichment run can make, end to end.
 ///
 /// One translation pass, one feedback round per gate, the closing pass, the
-/// final binding gate and the final schema gate, with the default one round
-/// per gate; the worker sizes the per-call timeouts from
+/// final binding gate and the final schema and type gates, with the default
+/// one round per gate; the worker sizes the per-call timeouts from
 /// [`FeedbackRounds::max_calls`], which follows the configured rounds.
 /// Bounding one call against the whole job budget assumes a run is
 /// one call, which it stopped being when the gates gained a feedback round.
@@ -1032,7 +1048,7 @@ impl Gate {
 ///
 /// A ceiling, not a reservation: a clean gate spends no round at all, and
 /// most runs make far fewer calls than this.
-pub const MAX_AGENT_CALLS_PER_RUN: u32 = 1 + Gate::ALL.len() as u32 + 1 + 1 + 1;
+pub const MAX_AGENT_CALLS_PER_RUN: u32 = 1 + Gate::ALL.len() as u32 + 1 + 1 + 1 + 1;
 
 /// How many feedback rounds each gate may run.
 ///
@@ -1044,6 +1060,7 @@ pub const MAX_AGENT_CALLS_PER_RUN: u32 = 1 + Gate::ALL.len() as u32 + 1 + 1 + 1;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FeedbackRounds {
     pub schema: usize,
+    pub types: usize,
     pub checks: usize,
     pub marking: usize,
     pub reconcile: usize,
@@ -1062,6 +1079,7 @@ impl FeedbackRounds {
     pub fn uniform(rounds: usize) -> Self {
         Self {
             schema: rounds,
+            types: rounds,
             checks: rounds,
             marking: rounds,
             reconcile: rounds,
@@ -1070,14 +1088,15 @@ impl FeedbackRounds {
     }
 
     /// The most feedback rounds one run can spend over all gates: each window
-    /// gate, the closing pass, the binding gate, and the schema gate a second
-    /// time after the closing pass. With one round per gate this is
+    /// gate, the closing pass, the binding gate, and the schema and type gates
+    /// a second time after the closing pass. With one round per gate this is
     /// [`MAX_AGENT_CALLS_PER_RUN`] minus the translation.
     #[must_use]
     pub fn max_calls(self) -> u32 {
         let total = self
             .schema
             .saturating_mul(2)
+            .saturating_add(self.types.saturating_mul(2))
             .saturating_add(self.checks)
             .saturating_add(self.marking)
             .saturating_add(self.reconcile)
@@ -1090,6 +1109,7 @@ impl FeedbackRounds {
     pub fn for_gate(self, gate: Gate) -> usize {
         match gate {
             Gate::Schema => self.schema,
+            Gate::Types => self.types,
             Gate::Checks => self.checks,
             Gate::Marking => self.marking,
             Gate::Reconcile => self.reconcile,
@@ -1118,6 +1138,7 @@ impl FeedbackRounds {
                         .map_err(|_| format!("not a number of rounds: {value}"))?;
                     match gate.trim() {
                         "schema" => rounds.schema = n,
+                        "types" => rounds.types = n,
                         "checks" => rounds.checks = n,
                         "marking" => rounds.marking = n,
                         "reconcile" => rounds.reconcile = n,
@@ -1175,7 +1196,7 @@ pub struct FeedbackRoundRecord {
 /// gate had nothing to say and no agent was asked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateFeedback {
-    /// `schema`, `checks` or `marking` — see [`Gate::label`].
+    /// `schema`, `types`, `checks` or `marking` — see [`Gate::label`].
     pub gate: String,
     /// Findings when the gate was first evaluated, before any round.
     pub findings_initial: usize,
@@ -1190,6 +1211,13 @@ pub struct GateFeedback {
     /// an interpretation elsewhere, and recorded here because it is still work.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outside_corpus: Vec<String>,
+    /// Why the gate could not look at the law at all, when it could not. Not
+    /// a finding and not put to the agent: the type gate reads the law through
+    /// the engine, and a law the engine cannot read for another reason than
+    /// its types is not something a type repair answers. Recorded so that
+    /// "nothing found" and "not looked" stay apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unmeasured: Option<String>,
 }
 
 /// Payload for an enrich job, stored as JSON in the job queue.
@@ -2315,6 +2343,39 @@ fn with_vocabulary_note(prompt: String, vocabulary: Vocabulary) -> String {
     }
 }
 
+/// How to answer a finding of the engine's type check (RFC-036, RFC-037).
+///
+/// The finding names its rule; this says what each rule asks, because the
+/// usual wrong answer is to make the finding go away rather than to make the
+/// model say what the article says: an output declared nullable so that a
+/// missing `default` passes, where the article gives a main rule.
+const TYPE_REPAIR: &str = "\
+The engine checks every law against its own declarations when it loads it, and one finding \
+refuses the whole law, every article of it. Each finding names the article, the place in it \
+and the rule it breaks.\n\n\
+**Absence (the N rules).** A fact that exists only in some cases (\"if the minister sets a \
+new date\", \"where applicable\") is a parameter or input with `nullable: true`.\n\
+- N1: `EQUALS ... null` only against a field that may be absent.\n\
+- N2, N3: a literal `null`, or an IF without `default`, only as the value of a nullable \
+output. Make an output nullable only when \"none\" is an outcome the article gives; a \
+deadline or an entitlement almost never is. Otherwise give the IF the `default` that is the \
+rule the article applies when no exception occurs.\n\
+- N4: a value that may be absent is not used in arithmetic, ordering, AND/OR/NOT, an IF \
+condition or a date operation, and not assigned to an output that is never absent, until \
+the path has established it is present. Test for presence first: an IF with a case for \
+the value being there (a `NOT` around an `EQUALS` with `subject: $x` and `value: null`) that \
+uses it, and the main rule of the text as `default`.\n\
+- N5: an input whose `source` is a nullable output is itself nullable. The same holds for an \
+input whose call is skipped because a required parameter it passes may be absent. An output \
+that fills in a required open term is the other way round: it may not be nullable.\n\n\
+**Types (the T rules).** An operation gets operands of the type it works on, and an output \
+gets a value of the type it declares. Where the two disagree, read the article again to see \
+which declaration is wrong, and correct that one. T5 is about an input that calls an article \
+(`source.article`): without `output` it is of type `decision`, and the article it names \
+exists and produces what the input asks of it.\n\n\
+**A marking or an open term is not an answer here.** Neither makes the law load.\n\n\
+Touch only the entries the findings name, and change in them only what the finding asks.";
+
 /// The names a law file may use to record what its model does not do.
 ///
 /// Schema v0.7.0 folded four fields into two and set
@@ -2461,6 +2522,10 @@ fn build_feedback_prompt(yaml_path: &str, feedback: &Feedback, vocabulary: Vocab
         (Gate::Schema, _) => (
             "does not validate against the regelrecht JSON schema",
             "Fix it in place so it validates. Change as little as possible.".to_string(),
+        ),
+        (Gate::Types, _) => (
+            "does not pass the engine's type check, so the engine refuses to load it",
+            TYPE_REPAIR.to_string(),
         ),
         (Gate::Marking, Vocabulary::Markings) => (
             "records things in the wrong drawer, or names a source it cannot have read",
@@ -3172,6 +3237,7 @@ async fn run_feedback_rounds(
         findings_final: findings.len(),
         rounds: Vec::new(),
         outside_corpus: reading.outside_corpus,
+        unmeasured: reading.unmeasured,
     };
     let budget = config.feedback_rounds.for_gate(gate);
     if findings.is_empty() || budget == 0 {
@@ -3224,6 +3290,16 @@ async fn run_feedback_rounds(
         let reading = read_gate(gate, yaml_abs, corpus_root, guard).await?;
         findings = reading.answerable;
         progress.outside_corpus = reading.outside_corpus;
+        // A gate that could look before the round and cannot after it has not
+        // been cleared: the round is what made the law unreadable to it. Left
+        // out, the empty list would read as a clean gate.
+        if let Some(why) = &reading.unmeasured
+            && progress.unmeasured.is_none()
+        {
+            findings.push(format!(
+                "[load] the engine can no longer read the law after this round: {why}"
+            ));
+        }
         let findings_after = findings.len();
         let markings_after = marking_count(yaml_abs).await;
         let file_changed = file_digest(yaml_abs).await != digest_before;
@@ -3297,7 +3373,8 @@ fn settle_gate(gate: Gate, findings: &[String], progress: GateFeedback) -> Resul
     // worker only pushes on `Ok`.
     let what = match gate {
         Gate::Binding => "reference(s) to nothing",
-        _ => "schema error(s)",
+        Gate::Types => "type finding(s)",
+        Gate::Schema | Gate::Checks | Gate::Marking | Gate::Reconcile => "schema error(s)",
     };
     Err(PipelineError::Enrich(format!(
         "enriched law still has {} {what} after {} feedback round(s): {}",
@@ -3675,6 +3752,8 @@ struct GateReading {
     /// Findings whose resolution lies outside this file entirely: the law it
     /// binds to is not in the corpus, or is there and carries no model yet.
     outside_corpus: Vec<String>,
+    /// Why the gate could not look at the law, when it could not.
+    unmeasured: Option<String>,
 }
 
 /// What a gate says about the law as it stands.
@@ -3691,33 +3770,6 @@ struct GateReading {
 /// They still have to be recorded — a binding onto a law nobody has harvested
 /// is work, just not this agent's — so they leave the loop and land in the run
 /// result instead.
-/// Whether a finding about `article` falls inside the window this run owns.
-///
-/// The prompt tells the agent to leave every article outside its list
-/// completely untouched, and the gate ran over the whole file, so a finding
-/// about article 3 in a window of 1 and 2 is an instruction to break the one
-/// rule the chunking rests on. Round 5 measured both halves of that: under the
-/// checks gate the agent declared four such findings out of scope and they came
-/// back unchanged twice, and under the marking gate's wording it modelled six
-/// out-of-window articles instead — correct work, done by the run that did not
-/// own it, on a file another run may be editing.
-///
-/// So the window filters the findings rather than the prompt explaining the
-/// contradiction away. Every article reaches a window eventually; the finding
-/// belongs to that run.
-///
-/// Matched in both directions because window and finding may be at different
-/// granularities: a window entry `3.2` is inside article `3`, and a finding
-/// about entry `3.2` is inside a window of `3`.
-/// The article number a schema error is about, when it is about one.
-///
-/// Validation errors are formatted `"{instance_path}: {message}"`, and the
-/// path of anything inside an article starts `/articles/{index}`. The index is
-/// a position in the sequence, so it has to be resolved against the file to
-/// become the number an agent knows the article by.
-///
-/// `None` for an error about the document as a whole, which stays in every
-/// window: a missing `$schema` is nobody's article and everybody's problem.
 /// The numbers of the entries that carry a model. Empty for a file that does
 /// not parse.
 ///
@@ -3842,6 +3894,77 @@ async fn read_gate(
     evaluate_gate(gate, yaml_abs, corpus_root, guard.map(ScopeGuard::window)).await
 }
 
+/// What the engine's type check says about the law, as lines for the agent.
+///
+/// The law is checked alone ([`regelrecht_engine::typecheck::check_law_alone`]),
+/// so the cross-law half of N5 stays with `just validate`, which has the corpus.
+///
+/// A window leaves out one kind of finding about its own articles: a call to
+/// an article of this law (`source.article`) that lies outside the window and
+/// has no model yet. The checker reports that the article takes no decision,
+/// which is true today and says nothing: a later window has yet to write it.
+/// The window cannot repair it and the job would fail on every attempt, the
+/// reason the binding gate is soft while the walk is under way. The gate over
+/// the whole law, after the walk, reports it.
+///
+/// # Errors
+///
+/// Returns the engine's message when it cannot read the law into its model at
+/// all. That is not a type finding: the file may be over the size the engine
+/// takes, or hold a construct the engine refuses when loading, and neither is
+/// answered by a type repair.
+fn type_findings(raw: &str, window: Option<&[String]>) -> std::result::Result<Vec<String>, String> {
+    use regelrecht_engine::LawLoad as _;
+    let law = ArticleBasedLaw::from_yaml_str(raw).map_err(|e| e.to_string())?;
+    // The calls a later window may still make good, as the checker names
+    // their target: `<law>#<article>`.
+    let pending: Vec<String> = window
+        .map(|window| {
+            law.articles
+                .iter()
+                .filter(|article| article.machine_readable.is_none())
+                .filter(|article| !in_window(Some(window), Some(article.number.as_str())))
+                .map(|article| format!("{}#{}", law.id, article.number))
+                .collect()
+        })
+        .unwrap_or_default();
+    let awaits_a_later_window = |finding: &regelrecht_engine::typecheck::Finding| {
+        finding.rule == regelrecht_engine::typecheck::Rule::T5
+            && pending.iter().any(|target| {
+                finding
+                    .message
+                    .match_indices(target.as_str())
+                    .any(|(at, _)| {
+                        // `wet#1` must not match inside `wet#12`.
+                        finding.message[at + target.len()..]
+                            .chars()
+                            .next()
+                            .is_none_or(|next| !next.is_alphanumeric() && next != '.')
+                    })
+            })
+    };
+    Ok(regelrecht_engine::typecheck::check_law_alone(&law)
+        .into_iter()
+        .filter(|finding| in_window(window, Some(finding.article.as_str())))
+        .filter(|finding| !awaits_a_later_window(finding))
+        .map(|finding| {
+            format!(
+                "[{}] art. {} {}: {}",
+                finding.rule, finding.article, finding.location, finding.message
+            )
+        })
+        .collect())
+}
+
+/// The article number a schema error is about, when it is about one.
+///
+/// Validation errors are formatted `"{instance_path}: {message}"`, and the
+/// path of anything inside an article starts `/articles/{index}`. The index is
+/// a position in the sequence, so it has to be resolved against the file to
+/// become the number an agent knows the article by.
+///
+/// `None` for an error about the document as a whole, which stays in every
+/// window: a missing `$schema` is nobody's article and everybody's problem.
 fn schema_error_article(raw: &str, error: &str) -> Option<String> {
     let index: usize = error
         .strip_prefix("/articles/")?
@@ -4067,6 +4190,24 @@ impl ScopeGuard {
     }
 }
 
+/// Whether a finding about `article` falls inside the window this run owns.
+///
+/// The prompt tells the agent to leave every article outside its list
+/// completely untouched, and the gate ran over the whole file, so a finding
+/// about article 3 in a window of 1 and 2 is an instruction to break the one
+/// rule the chunking rests on. Round 5 measured both halves of that: under the
+/// checks gate the agent declared four such findings out of scope and they came
+/// back unchanged twice, and under the marking gate's wording it modelled six
+/// out-of-window articles instead — correct work, done by the run that did not
+/// own it, on a file another run may be editing.
+///
+/// So the window filters the findings rather than the prompt explaining the
+/// contradiction away. Every article reaches a window eventually; the finding
+/// belongs to that run.
+///
+/// Matched in both directions because window and finding may be at different
+/// granularities: a window entry `3.2` is inside article `3`, and a finding
+/// about entry `3.2` is inside a window of `3`.
 fn in_window(window: Option<&[String]>, article: Option<&str>) -> bool {
     let (Some(window), Some(article)) = (window, article) else {
         return true;
@@ -4093,6 +4234,16 @@ async fn evaluate_gate(
                 .filter(|error| in_window(window, schema_error_article(&raw, error).as_deref()))
                 .collect();
         }
+        Gate::Types => match type_findings(&raw, window) {
+            Ok(findings) => reading.answerable = findings,
+            Err(why) => {
+                tracing::warn!(
+                    error = %why,
+                    "type gate not measured: the engine cannot read the law into its model"
+                );
+                reading.unmeasured = Some(why);
+            }
+        },
         // After a walk the closing gate reads the whole law and is handed no
         // window: the whole point is that it looks at what every earlier
         // window left. A request for articles hands it those articles, and it
@@ -4559,6 +4710,7 @@ pub async fn execute_enrich_with_runner(
                     findings_final: 0,
                     rounds: Vec::new(),
                     outside_corpus: Vec::new(),
+                    unmeasured: None,
                 }
             } else {
                 run_feedback_rounds(
@@ -4712,6 +4864,66 @@ pub async fn execute_enrich_with_runner(
         feedback.push(closing);
     }
 
+    // The type check after the last writer as well, for the same reason: the
+    // closing pass connects an input to an output, and an input that now
+    // reads a nullable output has to say so (N5). The schema repair just
+    // above is a writer too.
+    //
+    // Over the whole law once the walk is over, like the binding gate and for
+    // its reason: a later window can declare an output nullable that an
+    // earlier one reads, and a call to an article no window had written yet
+    // was left for this moment. That run declares the law finished, so the
+    // gate runs whether or not this run wrote. Until then it keeps to the
+    // window, and a request for articles keeps to its articles throughout.
+    // The binding repair is not named here: it only runs once the walk is
+    // finished or this run has written.
+    if walk_finished || file_changed_this_run || closing_pass_wrote {
+        let types_guard = if walk_finished && !targeted {
+            None
+        } else {
+            final_guard
+        };
+        let before_types = tokio::fs::read_to_string(&yaml_abs).await?;
+        let mut types = run_feedback_rounds(
+            Gate::Types,
+            &yaml_abs,
+            repo_path,
+            payload,
+            types_guard,
+            config,
+            runner,
+        )
+        .await?;
+        types.gate = "types-final".to_string();
+        feedback.push(types);
+
+        // That repair is now the last writer, behind the last schema gate. No
+        // agent round for what it may have broken: the check costs one read,
+        // and a law that fails it fails the job rather than landing. It looks
+        // where the schema gate looked and at what the repair touched.
+        let after_types = tokio::fs::read_to_string(&yaml_abs).await?;
+        if after_types != before_types {
+            let window = final_guard.map(|guard| {
+                let mut window = guard.window().to_vec();
+                for number in changed_entries(&before_types, &after_types) {
+                    if !window.contains(&number) {
+                        window.push(number);
+                    }
+                }
+                window
+            });
+            let reading =
+                evaluate_gate(Gate::Schema, &yaml_abs, repo_path, window.as_deref()).await?;
+            if !reading.answerable.is_empty() {
+                return Err(PipelineError::Enrich(format!(
+                    "enriched law has {} schema error(s) after the final type repair: {}",
+                    reading.answerable.len(),
+                    reading.answerable.join("; ")
+                )));
+            }
+        }
+    }
+
     // The last writer is done, so a gate that ended on an unreadable file is
     // measured now. Still unreadable means the parse error again. Without an agent round: the calls a run can make are
     // counted into its timeouts, and these findings are recorded, not fatal.
@@ -4729,10 +4941,11 @@ pub async fn execute_enrich_with_runner(
                 None => record.findings_initial = record.findings_final,
             }
             record.outside_corpus = reading.outside_corpus;
+            record.unmeasured = reading.unmeasured;
         }
     }
 
-    // The schema repair above is the last writer, and it may rename what the
+    // The repairs above are the last writers, and one may rename what the
     // binding gate just saw resolve. No agent round for that: the check is
     // deterministic and costs one read, and a law that fails it now fails
     // the job rather than landing.
@@ -4741,7 +4954,7 @@ pub async fn execute_enrich_with_runner(
         if !reading.answerable.is_empty() {
             return Err(PipelineError::Enrich(format!(
                 "enriched law still has {} reference(s) to nothing after the \
-                 final schema repair: {}",
+                 last repair of the run: {}",
                 reading.answerable.len(),
                 reading.answerable.join("; ")
             )));
@@ -5202,10 +5415,16 @@ mod tests {
         use crate::run_activity::RunStep;
 
         let listed = |gate: Gate| match gate {
-            Gate::Schema | Gate::Checks | Gate::Marking | Gate::Reconcile | Gate::Binding => gate,
+            Gate::Schema
+            | Gate::Types
+            | Gate::Checks
+            | Gate::Marking
+            | Gate::Reconcile
+            | Gate::Binding => gate,
         };
         let gates = [
             Gate::Schema,
+            Gate::Types,
             Gate::Checks,
             Gate::Marking,
             Gate::Reconcile,
@@ -7437,7 +7656,7 @@ articles:
             FeedbackRounds::default().max_calls(),
             MAX_AGENT_CALLS_PER_RUN - 1
         );
-        assert_eq!(FeedbackRounds::uniform(2).max_calls(), 12);
+        assert_eq!(FeedbackRounds::uniform(2).max_calls(), 16);
         // The schema budget counts twice: per window and after the closing pass.
         let schema_only = FeedbackRounds {
             schema: 3,
@@ -7448,7 +7667,13 @@ articles:
             schema: 0,
             ..FeedbackRounds::uniform(1)
         };
-        assert_eq!(rest.max_calls(), 4);
+        assert_eq!(rest.max_calls(), 6);
+        // So does the type budget, for the same reason.
+        let types_only = FeedbackRounds {
+            types: 2,
+            ..FeedbackRounds::uniform(0)
+        };
+        assert_eq!(types_only.max_calls(), 4);
     }
 
     #[test]
@@ -7469,6 +7694,7 @@ articles:
             FeedbackRounds::parse("checks=2,marking=3,binding=4").unwrap(),
             FeedbackRounds {
                 schema: 1,
+                types: 1,
                 checks: 2,
                 marking: 3,
                 reconcile: 1,
@@ -7481,6 +7707,7 @@ articles:
             FeedbackRounds::parse("2, schema=1").unwrap(),
             FeedbackRounds {
                 schema: 1,
+                types: 2,
                 checks: 2,
                 marking: 2,
                 reconcile: 2,
@@ -7657,6 +7884,7 @@ articles:
                     Pass::Translate => "translate",
                     Pass::Feedback(f) => match f.gate {
                         Gate::Schema => "schema",
+                        Gate::Types => "types",
                         Gate::Checks => "checks",
                         Gate::Marking => "marking",
                         Gate::Reconcile => "reconcile",
@@ -9320,7 +9548,14 @@ articles:
         let gates: Vec<&str> = result.feedback.iter().map(|g| g.gate.as_str()).collect();
         assert_eq!(
             gates,
-            vec!["schema", "checks", "marking", "schema-final"],
+            vec![
+                "schema",
+                "types",
+                "checks",
+                "marking",
+                "schema-final",
+                "types-final"
+            ],
             "gate order changed"
         );
 
@@ -9354,11 +9589,13 @@ articles:
             gates,
             vec![
                 "schema",
+                "types",
                 "checks",
                 "marking",
                 "reconcile",
                 "binding-final",
-                "schema-final"
+                "schema-final",
+                "types-final"
             ],
             "de harde poort staat achter elke schrijver, ook achter de afrondende pass"
         );
@@ -9439,6 +9676,8 @@ articles:
         binding_fix: Option<(&'static str, &'static str)>,
         /// Text replacements applied when the schema gate asks for a repair.
         schema_fix: Vec<(&'static str, &'static str)>,
+        /// Text replacements applied when the type gate asks for a repair.
+        types_fix: Vec<(&'static str, &'static str)>,
         passes: std::sync::Mutex<Vec<String>>,
         /// The ceiling each call ran under, in call order.
         ceilings: std::sync::Mutex<Vec<Duration>>,
@@ -9452,6 +9691,7 @@ articles:
                 models,
                 binding_fix: None,
                 schema_fix: Vec::new(),
+                types_fix: Vec::new(),
                 breaks_in: None,
                 passes: std::sync::Mutex::new(Vec::new()),
                 ceilings: std::sync::Mutex::new(Vec::new()),
@@ -9491,6 +9731,11 @@ articles:
                     }
                     if f.gate == Gate::Schema {
                         for (from, to) in &self.schema_fix {
+                            text = text.replace(from, to);
+                        }
+                    }
+                    if f.gate == Gate::Types {
+                        for (from, to) in &self.types_fix {
                             text = text.replace(from, to);
                         }
                     }
@@ -9646,7 +9891,7 @@ articles:
         assert_eq!(binding.findings_initial, 1);
         assert_eq!(binding.findings_final, 0);
         let gates: Vec<&str> = result.feedback.iter().map(|g| g.gate.as_str()).collect();
-        assert_eq!(gates.last(), Some(&"schema-final"));
+        assert_eq!(gates[gates.len() - 2..], ["schema-final", "types-final"]);
     }
 
     /// Walk [`four_article_law`] in two windows with a dangling reference in
@@ -9726,7 +9971,7 @@ articles:
             .expect_err("the schema repair left a reference to nothing");
         assert!(
             err.to_string()
-                .contains("after the final schema repair: [binding] art. 1: $weg"),
+                .contains("after the last repair of the run: [binding] art. 1: $weg"),
             "{err}"
         );
     }
@@ -9940,9 +10185,10 @@ articles:
     /// The ceiling the worker divides the job budget by is the number of agent
     /// calls a run really makes when every gate has something to say, with the
     /// default one round per gate. Measured by driving a run through every
-    /// gate: a translation that leaves a schema error, a checks and a marking
-    /// question, a reconcile lead and a dangling reference, and a binding
-    /// repair that breaks the schema again for the final schema gate.
+    /// gate: a translation that leaves a schema error, a type finding, a
+    /// checks and a marking question, a reconcile lead and a dangling
+    /// reference, and a binding repair that breaks the schema and the types
+    /// again for the two final gates.
     #[tokio::test]
     async fn the_agent_call_ceiling_is_what_a_run_through_every_gate_makes() {
         const BROKEN: &str = "\n            onbekend_veld: true";
@@ -9958,12 +10204,13 @@ articles:
             model: None,
         });
         assert_eq!(config.feedback_rounds, FeedbackRounds::default());
-        config.timeout = Duration::from_secs(1290);
-        config.feedback_timeout = Duration::from_secs(430);
+        config.timeout = Duration::from_secs(1050);
+        config.feedback_timeout = Duration::from_secs(350);
         let payload = chunk_test_payload(yaml_path);
         // Entry 1 reads a name nothing defines, and leaves open a term that
         // entry 3 produces (a reconcile lead). Entry 3 carries a schema error
-        // that the first schema round repairs.
+        // that the first schema round repairs, and a word where its amount
+        // belongs, which the first type round repairs.
         let reads = READS_OWN_OUTPUT
             .replace("value: $premie", "value: $onbekend")
             .replace(
@@ -9973,14 +10220,20 @@ articles:
             );
         let produces = PRODUCES_PREMIUM.replace(
             "            value: 1000",
-            &format!("            value: 1000{BROKEN}"),
+            &format!("            value: veel{BROKEN}"),
         );
         let mut runner = ScriptedRunner::new(vec![("1", reads), ("3", produces)]);
+        // The binding repair writes an absence where the output promised an
+        // amount, beside the key the schema refuses.
         runner.binding_fix = Some((
             "value: $onbekend",
-            "value: $premie\n            onbekend_veld: true",
+            "value: null\n            onbekend_veld: true",
         ));
         runner.schema_fix = vec![(BROKEN, "")];
+        runner.types_fix = vec![
+            ("value: veel", "value: 1000"),
+            ("value: null", "value: $premie"),
+        ];
 
         let (result, _) = execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
             .await
@@ -9994,11 +10247,13 @@ articles:
             asked,
             vec![
                 ("schema".to_string(), 1),
+                ("types".to_string(), 1),
                 ("checks".to_string(), 1),
                 ("marking".to_string(), 1),
                 ("reconcile".to_string(), 1),
                 ("binding-final".to_string(), 1),
                 ("schema-final".to_string(), 1),
+                ("types-final".to_string(), 1),
             ],
             "elke poort moet een ronde draaien, anders meet deze test het plafond niet"
         );
@@ -10007,9 +10262,382 @@ articles:
         // The translation runs under its own ceiling, every round under the
         // smaller one.
         let ceilings = runner.ceilings.lock().unwrap().clone();
-        let mut expected = vec![Duration::from_secs(1290)];
-        expected.extend(std::iter::repeat_n(Duration::from_secs(430), calls - 1));
+        let mut expected = vec![Duration::from_secs(1050)];
+        expected.extend(std::iter::repeat_n(Duration::from_secs(350), calls - 1));
         assert_eq!(ceilings, expected);
+    }
+
+    /// Two entries that each assign a word to an output declared an amount
+    /// (T4): schema-valid, and a law the engine refuses to load.
+    const MISTYPED_LAW: &str = r#"---
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.7.0/schema/v0.7.0/schema.json
+$id: test_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+bwb_id: BWBR0000001
+url: https://wetten.overheid.nl/BWBR0000001/2025-01-01
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Article one.
+    url: https://wetten.overheid.nl/BWBR0000001/2025-01-01#Artikel1
+    machine_readable:
+      execution:
+        output:
+          - name: hoogte
+            type: amount
+        actions:
+          - output: hoogte
+            value: veel
+  - number: '2'
+    text: Article two.
+    url: https://wetten.overheid.nl/BWBR0000001/2025-01-01#Artikel2
+    machine_readable:
+      execution:
+        output:
+          - name: bedrag
+            type: amount
+        actions:
+          - output: bedrag
+            value: veel
+"#;
+
+    async fn mistyped_law_on_disk() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("2025-01-01.yaml");
+        tokio::fs::write(&path, MISTYPED_LAW).await.unwrap();
+        (dir, path)
+    }
+
+    async fn type_rounds(
+        path: &Path,
+        root: &Path,
+        window: Option<&[String]>,
+        rounds: FeedbackRounds,
+        runner: &ScriptedRunner,
+    ) -> Result<GateFeedback> {
+        let payload = chunk_test_payload("2025-01-01.yaml");
+        let config = rounds_config(rounds);
+        let base = tokio::fs::read_to_string(path).await?;
+        let guard = window.map(|window| ScopeGuard::new(base, window.to_vec()));
+        run_feedback_rounds(
+            Gate::Types,
+            path,
+            root,
+            &payload,
+            guard.as_ref(),
+            &config,
+            runner,
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn the_fixture_of_the_type_gate_is_schema_valid() {
+        // Otherwise these tests would pass on a file the schema gate stops
+        // first, and prove nothing about the gate after it.
+        assert_eq!(
+            crate::enrich_v2::checks::schema_errors(MISTYPED_LAW),
+            Vec::<String>::new()
+        );
+    }
+
+    #[tokio::test]
+    async fn the_type_gate_names_the_rule_and_stays_inside_the_window() {
+        let (dir, path) = mistyped_law_on_disk().await;
+
+        let whole = evaluate_gate(Gate::Types, &path, dir.path(), None)
+            .await
+            .unwrap();
+        let window = ["2".to_string()];
+        let windowed = evaluate_gate(Gate::Types, &path, dir.path(), Some(&window))
+            .await
+            .unwrap();
+
+        assert_eq!(whole.answerable.len(), 2, "{:?}", whole.answerable);
+        assert_eq!(windowed.answerable.len(), 1, "{:?}", windowed.answerable);
+        let finding = &windowed.answerable[0];
+        assert!(finding.starts_with("[T4] art. 2 "), "{finding}");
+        assert!(finding.contains("bedrag"), "{finding}");
+    }
+
+    #[tokio::test]
+    async fn a_type_finding_the_agent_repairs_clears_the_gate() {
+        let (dir, path) = mistyped_law_on_disk().await;
+        let mut runner = ScriptedRunner::new(Vec::new());
+        runner.types_fix = vec![("value: veel", "value: 1000")];
+
+        let progress = type_rounds(&path, dir.path(), None, FeedbackRounds::default(), &runner)
+            .await
+            .unwrap();
+
+        assert_eq!(progress.findings_initial, 2);
+        assert_eq!(progress.findings_final, 0);
+        assert_eq!(*runner.passes.lock().unwrap(), vec!["types".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn a_type_finding_that_survives_its_round_fails_the_run() {
+        let (dir, path) = mistyped_law_on_disk().await;
+        let runner = ScriptedRunner::new(Vec::new());
+
+        let failed = type_rounds(&path, dir.path(), None, FeedbackRounds::default(), &runner)
+            .await
+            .unwrap_err()
+            .to_string();
+
+        assert!(failed.contains("2 type finding(s)"), "{failed}");
+        assert!(failed.contains("[T4] art. 1 "), "{failed}");
+    }
+
+    /// `types=0` is the switch that turns the gate into a measurement: what
+    /// it finds is in the record and no round runs, so nothing fails.
+    #[tokio::test]
+    async fn without_a_round_the_type_gate_measures_and_does_not_fail() {
+        let (dir, path) = mistyped_law_on_disk().await;
+        let runner = ScriptedRunner::new(Vec::new());
+        let rounds = FeedbackRounds::parse("types=0").unwrap();
+
+        let progress = type_rounds(&path, dir.path(), None, rounds, &runner)
+            .await
+            .unwrap();
+
+        assert_eq!(progress.findings_final, 2);
+        assert!(runner.passes.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_law_the_engine_cannot_read_is_unmeasured_and_not_clean() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("2025-01-01.yaml");
+        let unsupported = MISTYPED_LAW.replace("v0.7.0", "v99.0.0");
+        tokio::fs::write(&path, unsupported).await.unwrap();
+        let runner = ScriptedRunner::new(Vec::new());
+
+        let progress = type_rounds(&path, dir.path(), None, FeedbackRounds::default(), &runner)
+            .await
+            .unwrap();
+
+        assert_eq!(progress.findings_final, 0);
+        assert!(progress.unmeasured.is_some(), "the gate did not look");
+        assert!(
+            runner.passes.lock().unwrap().is_empty(),
+            "no type repair answers a law the engine cannot read"
+        );
+    }
+
+    /// Entry 1 calls the decision of entry 2, which no window has written yet.
+    const CALLS_A_LATER_ARTICLE: &str = r#"---
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.8.9/schema/v0.8.9/schema.json
+$id: test_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+bwb_id: BWBR0000001
+url: https://wetten.overheid.nl/BWBR0000001/2025-01-01
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Article one.
+    url: https://wetten.overheid.nl/BWBR0000001/2025-01-01#Artikel1
+    machine_readable:
+      execution:
+        input:
+          - name: besluit
+            type: decision
+            source:
+              article: test_law#2
+        output:
+          - name: hoogte
+            type: amount
+        actions:
+          - output: hoogte
+            value: 1000
+  - number: '2'
+    text: Article two.
+    url: https://wetten.overheid.nl/BWBR0000001/2025-01-01#Artikel2
+  - number: '21'
+    text: Article twenty-one.
+    url: https://wetten.overheid.nl/BWBR0000001/2025-01-01#Artikel21
+"#;
+
+    /// A window cannot answer for an article a later window has yet to write,
+    /// and a job that fails on it fails on every attempt. Over the whole law
+    /// the same call is a finding: nothing is still to come.
+    #[tokio::test]
+    async fn a_call_to_an_article_a_later_window_writes_waits_for_the_whole_law() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("2025-01-01.yaml");
+        tokio::fs::write(&path, CALLS_A_LATER_ARTICLE)
+            .await
+            .unwrap();
+        let window = ["1".to_string()];
+
+        let windowed = evaluate_gate(Gate::Types, &path, dir.path(), Some(&window))
+            .await
+            .unwrap();
+        let whole = evaluate_gate(Gate::Types, &path, dir.path(), None)
+            .await
+            .unwrap();
+
+        assert_eq!(windowed.unmeasured, None);
+        assert_eq!(windowed.answerable, Vec::<String>::new());
+        assert_eq!(whole.answerable.len(), 1, "{:?}", whole.answerable);
+        assert!(whole.answerable[0].starts_with("[T5] art. 1 "));
+    }
+
+    /// The article number is matched whole: a call to article 21 is not
+    /// excused by article 2 being unwritten.
+    #[tokio::test]
+    async fn a_call_to_an_article_inside_the_window_is_not_left_waiting() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("2025-01-01.yaml");
+        let calls_21 =
+            CALLS_A_LATER_ARTICLE.replace("article: test_law#2\n", "article: test_law#21\n");
+        assert_ne!(calls_21, CALLS_A_LATER_ARTICLE);
+        tokio::fs::write(&path, calls_21).await.unwrap();
+        let window = ["1".to_string(), "21".to_string()];
+
+        let windowed = evaluate_gate(Gate::Types, &path, dir.path(), Some(&window))
+            .await
+            .unwrap();
+
+        assert_eq!(windowed.answerable.len(), 1, "{:?}", windowed.answerable);
+    }
+
+    /// A round that leaves the law unreadable to the engine has not cleared
+    /// the gate, though the gate then has no finding of its own to count.
+    #[tokio::test]
+    async fn a_type_round_that_breaks_the_law_fails_the_run() {
+        let (dir, path) = mistyped_law_on_disk().await;
+        let mut runner = ScriptedRunner::new(Vec::new());
+        runner.types_fix = vec![("value: veel", "value: 1000")];
+        runner.breaks_in = Some(Gate::Types);
+
+        let failed = type_rounds(&path, dir.path(), None, FeedbackRounds::default(), &runner)
+            .await
+            .unwrap_err()
+            .to_string();
+
+        assert!(failed.contains("can no longer read the law"), "{failed}");
+    }
+
+    /// Entry 1 of [`four_article_law`] with a word where its amount belongs.
+    fn mistyped_model() -> String {
+        PRODUCES_PREMIUM.replace("value: 1000", "value: veel")
+    }
+
+    #[tokio::test]
+    async fn a_type_finding_nobody_repairs_fails_the_job() {
+        let (dir, config, payload) = two_window_walk().await;
+        let runner = ScriptedRunner::new(vec![("1", mistyped_model())]);
+
+        let failed = execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
+            .await
+            .expect_err("the engine would refuse this law")
+            .to_string();
+
+        assert!(failed.contains("1 type finding(s)"), "{failed}");
+    }
+
+    /// The run that ends the walk checks the whole law, not its own window:
+    /// what an earlier window left is what the engine will refuse.
+    #[tokio::test]
+    async fn the_run_that_ends_the_walk_checks_the_types_of_the_whole_law() {
+        let (dir, config, payload) = two_window_walk().await;
+        let mut runner = ScriptedRunner::new(vec![("1", mistyped_model())]);
+        // The first window only measures, so its finding stays in the file.
+        let mut measuring = config.clone();
+        measuring.feedback_rounds = FeedbackRounds::parse("types=0").unwrap();
+        let (first, _) = execute_enrich_with_runner(&payload, dir.path(), &measuring, "", &runner)
+            .await
+            .unwrap();
+        assert!(!first.law_complete);
+        runner.types_fix = vec![("value: veel", "value: 1000")];
+
+        let (last, _) = execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
+            .await
+            .unwrap();
+
+        assert!(last.law_complete);
+        let window_gate = last.feedback.iter().find(|g| g.gate == "types").unwrap();
+        assert_eq!(
+            window_gate.findings_initial, 0,
+            "entry 1 is not in this window"
+        );
+        let closing = last
+            .feedback
+            .iter()
+            .find(|g| g.gate == "types-final")
+            .unwrap();
+        assert_eq!(closing.findings_initial, 1);
+        assert_eq!(closing.findings_final, 0);
+    }
+
+    /// A request for articles on a law whose walk has finished keeps to its
+    /// articles: a finding an earlier window left elsewhere is not its to
+    /// repair, and the scope would put the repair back.
+    #[tokio::test]
+    async fn a_request_on_a_finished_law_checks_the_types_of_its_articles_only() {
+        let (dir, config, payload) = two_window_walk().await;
+        let runner = ScriptedRunner::new(vec![("1", mistyped_model())]);
+        let mut measuring = config.clone();
+        measuring.feedback_rounds = FeedbackRounds::parse("types=0").unwrap();
+        execute_enrich_with_runner(&payload, dir.path(), &measuring, "", &runner)
+            .await
+            .unwrap();
+        let (walked, _) = execute_enrich_with_runner(&payload, dir.path(), &measuring, "", &runner)
+            .await
+            .unwrap();
+        assert!(walked.law_complete);
+        // The scripted runner adds a model, so entry 4 gives its own up first.
+        let law_path = dir.path().join(&payload.yaml_path);
+        let walked_law = tokio::fs::read_to_string(&law_path).await.unwrap();
+        let without_4 = walked_law.replace("#Artikel4\n    machine_readable: {}\n", "#Artikel4\n");
+        assert_ne!(without_4, walked_law);
+        tokio::fs::write(&law_path, without_4).await.unwrap();
+        let request = EnrichPayload {
+            request: EnrichRequest::for_articles(vec!["4".into()]),
+            ..payload.clone()
+        };
+        let runner = ScriptedRunner::new(vec![(
+            "4",
+            PRODUCES_PREMIUM.replace("standaardpremie", "eigen_bijdrage"),
+        )]);
+
+        let (result, _) = execute_enrich_with_runner(&request, dir.path(), &config, "", &runner)
+            .await
+            .unwrap();
+
+        let closing = result
+            .feedback
+            .iter()
+            .find(|g| g.gate == "types-final")
+            .unwrap();
+        assert_eq!(closing.findings_initial, 0, "entry 1 is not requested");
+    }
+
+    /// The final type repair writes behind the last schema gate, so what it
+    /// leaves is held to the schema once more, without another agent round.
+    #[tokio::test]
+    async fn a_final_type_repair_that_breaks_the_schema_fails_the_job() {
+        let (dir, config, payload) = two_window_walk().await;
+        let mut runner = ScriptedRunner::new(vec![("1", mistyped_model())]);
+        let mut measuring = config.clone();
+        measuring.feedback_rounds = FeedbackRounds::parse("types=0").unwrap();
+        execute_enrich_with_runner(&payload, dir.path(), &measuring, "", &runner)
+            .await
+            .unwrap();
+        runner.types_fix = vec![(
+            "value: veel",
+            "value: 1000\n            onbekend_veld: true",
+        )];
+
+        let failed = execute_enrich_with_runner(&payload, dir.path(), &config, "", &runner)
+            .await
+            .expect_err("the repair wrote a key the schema refuses")
+            .to_string();
+
+        assert!(failed.contains("after the final type repair"), "{failed}");
     }
 
     #[test]

@@ -1,0 +1,26 @@
+---
+# Het manifest van wat dit RegelHet uitvoert: één casus, de
+# gehandicaptenparkeerkaart bij de fictieve gemeente Wilgendaal, met de
+# regelwerken en cellen die zij draait. Links de plek in de bron, rechts het
+# pad vanaf `repo_root`, de root van de repository. De server leest het bij
+# het starten met dezelfde code als het poc-portaal
+# (packages/corpus/src/source_manifest.rs).
+#
+# De casus is die van de chronolexografie-poc: het casusbestand en de eigen
+# regelwerken van de casus komen uit het corpus van de poc, zonder kopie. Uit
+# de map met casussen komt alleen deze ene. De wetten en regelingen van het
+# Rijk komen uit het regelrecht-corpus, het beleid van Wilgendaal en de
+# cellen uit het corpus van de poc. Alleen de UI-beschrijving is van dit
+# component zelf.
+repo_root: ../..
+ui_spec: packages/regelhet/ui_spec.yaml
+directories:
+  casussen/gehandicaptenparkeerkaart.yaml: packages/poc-chronolexografie/corpus/casussen/gehandicaptenparkeerkaart.yaml
+  casussen/gehandicaptenparkeerkaart: packages/poc-chronolexografie/corpus/casussen/gehandicaptenparkeerkaart
+  regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw: corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
+  regulation/nl/wet/algemene_wet_bestuursrecht: corpus/regulation/nl/wet/algemene_wet_bestuursrecht
+  regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart: corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart
+  regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal: packages/poc-chronolexografie/corpus/regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal
+  cells/gemeente_wilgendaal: packages/poc-chronolexografie/corpus/cells/gemeente_wilgendaal
+  cells/ggd_wilgendaal: packages/poc-chronolexografie/corpus/cells/ggd_wilgendaal
+  cells/rechtbank_wilgendaal: packages/poc-chronolexografie/corpus/cells/rechtbank_wilgendaal

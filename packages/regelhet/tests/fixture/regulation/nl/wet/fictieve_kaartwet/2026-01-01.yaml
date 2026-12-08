@@ -1,0 +1,94 @@
+---
+# FICTIEF. Een kaart op aanvraag, voor wie in de gemeente woont. Geen tekst
+# van een wet.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.17/schema/v0.8.17/schema.json
+$id: fictieve_kaartwet
+name: Fictieve kaartwet
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/fictieve_kaartwet
+competent_authority: Fictieve gemeente
+
+procedure:
+  - id: kaart
+    default: true
+    applies_to:
+      legal_character: BESCHIKKING
+    stages:
+      - name: AANVRAAG
+        description: De aanvrager dient een aanvraag in.
+        requires:
+          - name: aanvraag_datum
+            type: date
+      - name: BESLUIT
+        description: De gemeente beslist.
+        requires:
+          - name: besluit_datum
+            type: date
+      - name: BEKENDMAKING
+        description: De gemeente maakt het besluit bekend.
+        requires:
+          - name: bekendmaking_datum
+            type: date
+
+articles:
+  - number: '1'
+    url: https://example.invalid/fictieve_kaartwet#1
+    text: >-
+      FICTIEF. Op aanvraag verstrekt de gemeente een kaart aan wie in de
+      gemeente woont.
+    machine_readable:
+      execution:
+        produces:
+          - type: AANVRAAG
+            requests: fictieve_kaartwet#1
+            parameters:
+              - bsn_aanvrager
+              - naam_aanvrager
+              - adres_aanvrager
+              - woont_in_gemeente
+              - ingediend_op_papier
+          - type: BESCHIKKING
+            outputs:
+              - kaart_verstrekt
+        parameters:
+          - name: bsn_aanvrager
+            type: string
+          - name: naam_aanvrager
+            type: string
+          - name: adres_aanvrager
+            type: string
+            nullable: true
+            required: false
+          - name: woont_in_gemeente
+            type: boolean
+          - name: ingediend_op_papier
+            type: boolean
+            nullable: true
+            required: false
+        output:
+          - name: kaart_verstrekt
+            type: boolean
+        actions:
+          - output: kaart_verstrekt
+            value: $woont_in_gemeente
+
+  - number: '2'
+    url: https://example.invalid/fictieve_kaartwet#2
+    text: >-
+      FICTIEF. De gemeente legt vast dat zij een verstrekte kaart heeft
+      uitgereikt.
+    machine_readable:
+      requires:
+        - fact: kaart_uitgereikt
+          description: Dat de gemeente de kaart waarnaar het feit verwijst, heeft uitgereikt.
+          competent_authority:
+            - name: Fictieve gemeente
+          parameters:
+            - balie
+      execution:
+        parameters:
+          - name: balie
+            type: string
+            description: De balie waar de kaart is uitgereikt.

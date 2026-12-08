@@ -25,6 +25,12 @@
 //! decision, such as an objection, is decided like any other: the law says
 //! what it holds and how it is decided, and the cell knows no article that
 //! does this.
+//!
+//! An article that fires as a hook on an application or a decision may
+//! require a fact `when` an output is true (`requires[].when`, RFC-060): the
+//! fact that is recorded once something is done. The cell derives the
+//! pending facts from its chronicle and records each once a person or a
+//! coupled system did the work ([`pending`]).
 
 pub mod cell;
 pub mod chronicle;
@@ -32,6 +38,7 @@ pub mod decision;
 pub mod error;
 pub mod files;
 pub mod identity;
+pub mod pending;
 pub mod reading;
 pub mod shape;
 pub mod versions;
@@ -41,6 +48,7 @@ pub use chronicle::{Afschrift, Chronicle, EXECUTOGRAM, Gram, GramMoment, Receive
 pub use decision::{DecisionShape, Input, Source};
 pub use error::{Error, Result, Weigering, Weigeringsoort};
 pub use files::{Bundle, Disk, Files};
+pub use pending::{Executor, PendingFact, Simulated, System, SystemRun};
 pub use reading::{AnswerParameter, Binding, GivenAnswer, Term};
 pub use shape::{Field, Moment, Shape};
 pub use versions::{LawChange, LawSince};
