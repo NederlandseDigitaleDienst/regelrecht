@@ -1839,10 +1839,8 @@ fn kinds_of(article: &Article) -> Vec<String> {
             .or(p.legal_character())
             .map(str::to_string)
     });
-    let facts = article
-        .get_requires()
-        .iter()
-        .filter(|r| r.fact.is_some() && !r.names_declared_fact())
+    let facts = facts_of(article)
+        .into_iter()
         .map(|_| EXECUTOGRAM.to_string());
     produced.chain(facts).collect()
 }

@@ -620,6 +620,18 @@ fn fact_required_of_another_authority_is_answered_once_in_the_chronicle() {
     let e = opens(vec![answer.clone(), again]).unwrap_err();
     assert!(e.to_string().contains("again"), "{e}");
 
+    // Another fact for the same record is another answer, whether the
+    // same article requires it or another article requires a fact of the
+    // same name.
+    let mut other_fact = answer.clone();
+    other_fact.id = "0190a5a0-0000-7000-8000-00000000000c".to_string();
+    other_fact.fact = Some("ander_feit".to_string());
+    assert!(opens(vec![answer.clone(), other_fact]).is_ok());
+    let mut other_article = answer.clone();
+    other_article.id = "0190a5a0-0000-7000-8000-00000000000d".to_string();
+    other_article.basis = "regeling_onderzoek_fictief#4".to_string();
+    assert!(opens(vec![answer.clone(), other_article]).is_ok());
+
     let mut own = answer;
     own.received = Some(Received {
         from: EXAMINERS.to_string(),
