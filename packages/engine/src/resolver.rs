@@ -1798,22 +1798,14 @@ impl RuleResolver {
     /// RFC-061), in any version of the law that declares them: the caller
     /// checks the version in force. The engine never fires these; a cell
     /// does, when an instance of the fact is recorded. Each hook article comes
-    /// back once.
+    /// back once: a filter on a fact holds the fact alone, so the index keeps
+    /// one entry for it across versions (`push_once`).
     pub fn find_fact_hooks(&self, fact: &str) -> Vec<&HookEntry> {
         let key = (HookPoint::PostActions, HookTarget::Fact(fact.to_string()));
-        let Some(entries) = self.hooks_index.get(&key) else {
-            return Vec::new();
-        };
-        let mut hooks: Vec<&HookEntry> = Vec::new();
-        for e in entries {
-            if !hooks
-                .iter()
-                .any(|h| h.law_id == e.law_id && h.article_number == e.article_number)
-            {
-                hooks.push(e);
-            }
-        }
-        hooks
+        self.hooks_index
+            .get(&key)
+            .map(|entries| entries.iter().collect())
+            .unwrap_or_default()
     }
 
     /// Find overrides for a specific article output, as any version of the
