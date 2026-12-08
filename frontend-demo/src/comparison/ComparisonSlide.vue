@@ -69,9 +69,10 @@ const drafts = reactive<Record<string, string>>({});
 const edited = ref<Outcome | 'computing' | null>(null);
 const edits = computed(() => {
   if (!only.value || !code.value) return [];
-  return code.value[only.value].files
-    .filter((f) => drafts[f.file] !== undefined && drafts[f.file] !== f.code)
-    .map((f) => ({ from: f.code, to: drafts[f.file] }));
+  return code.value[only.value].files.flatMap((f) => {
+    const to = drafts[f.file];
+    return to !== undefined && to !== f.code ? [{ from: f.code, to }] : [];
+  });
 });
 
 function onEdit(file: string, e: Event) {

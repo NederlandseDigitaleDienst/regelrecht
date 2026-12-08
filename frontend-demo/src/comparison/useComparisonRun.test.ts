@@ -83,6 +83,6 @@ describe('a run on edited code', () => {
     expect(outcome).toEqual({ steps: [] });
     const run = seen[0] as { regelrecht: { files: Record<string, string> }; catala: { steps: { zorgtoeslag: string }[] } };
     expect(run.regelrecht.files).toEqual({ wet: 'a\nvalue: 2\nb', regeling: 'other' });
-    expect(run.catala.steps[0].zorgtoeslag).toBe('value: 2');
+    expect(run.catala.steps[0]?.zorgtoeslag).toBe('value: 2');
   });
 });
