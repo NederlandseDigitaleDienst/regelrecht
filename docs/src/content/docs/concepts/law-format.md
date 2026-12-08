@@ -264,13 +264,13 @@ definitions:
     type: amount
 ```
 
-The literal `0` is the exception, as in `MAX [0, $bedrag]`. A comparison does take a plain number beside an amount and reads it as eurocent. A number the type check has no declaration for, such as a field of a record or a parameter declared `number`, fits everywhere.
+The literal `0` is the exception, as in `MAX [0, $bedrag]`. A comparison does take a plain number beside an amount and reads it as eurocent. A number the type check has no declaration for, such as a field of a record, fits everywhere. A parameter declares its unit under `type_spec` as an input does.
 
 The same check holds a value against the output it is assigned to. An amount does not go into an output declared `number`, and an output whose value has a known unit declares that unit: an `AGE` is in `years`, a `DATE_DIFF` in the unit it counts in. An input that reads an output of another article has that output's type and unit.
 
 What the engine refused for its units before RFC-055 still refuses the rulework: two different units added or compared, among them `euro` beside `eurocent`. What only RFC-055 finds is a warning for now, like the findings of T6 under [Operations](#operations): a bare number added to an amount, an output without the unit of its value, an amount in a `number` output, and the unit `euro`, which is no longer read. A ratio above `10` written in a rulework is probably a percentage and gets a warning that stays a warning (rule U2). Units are checked at load only. The engine cannot read from a value at run time whether it is an amount or in a unit.
 
-`type_spec` also accepts `precision`, `min` and `max`. The engine parses these as metadata and does not enforce them, so `type_spec.precision` rounds nothing. A law that rounds says so with an operation, described next.
+`type_spec` also accepts `precision`, `min` and `max`. A `precision` is held against every value of the field and rounds nothing, as [Rounding and precision](#rounding-and-precision) describes. `min` and `max` are metadata the engine does not enforce.
 
 ## Rounding and precision
 
@@ -298,6 +298,40 @@ Half-up is the default because the Hoge Raad applies it where a law says "afrond
 ```
 
 The operand rules are in [Rounding](/reference/schema#rounding) in the reference.
+
+### A declared precision
+
+`type_spec.precision` is the number of decimals a field holds, in the value's own unit: `0` on an `amount` is whole eurocent. It is a claim the rulework makes, and the engine holds every value against it ([RFC-055](/rfcs/rfc-055#precision)). A number with more decimals is refused with `PrecisionExceeded`, and never rounded to fit:
+
+```
+output 'toeslag' of wet_toeslag declares precision 0 and received 83.33…
+```
+
+That holds for a parameter and an input where the value enters, and for every output where it is computed, also one that only another action reads. An input is checked when it is first read. A field without a `precision` takes any number of decimals, so an output may be one third.
+
+The rulework rounds where the legal text says how. Where the text prescribes no rounding, the field declares no `precision`.
+
+The type check reports the same at load where the expression already shows it, as rule P1, and that refuses the rulework. It follows the numbers a rulework writes out, in an operation or a definition. A division can have any number of decimals, and a product with `0.3693` four more than its other factors, unless a `ROUND`, `CEIL` or `FLOOR` comes after it:
+
+```yaml
+output:
+  - name: toeslag
+    type: amount
+    type_spec:
+      precision: 0
+actions:
+  # P1: the product can have 4 decimals
+  - output: toeslag
+    value:
+      operation: MULTIPLY
+      values:
+        - $inkomen
+        - 0.3693
+```
+
+A field such as `$inkomen` shows nothing about its decimals, so what it holds is checked when the rulework runs. Dividing by a written number that divides evenly, such as `100` or `4`, keeps count: `DIVIDE [$centimeters, 100]` can have two decimals and fits `precision: 2`. A product with an unrounded division makes no claim, because twelve twelfths are the whole again.
+
+An output that ends in a division with no rounding after it gets a warning, rule P2, whatever it declares, because the legal text usually prescribes a rounding there. Like U2 it stays a warning. A division by a written number that divides evenly is left alone.
 
 ## Absent and unknown values
 
