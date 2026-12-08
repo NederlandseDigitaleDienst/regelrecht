@@ -54,6 +54,34 @@ function reveal(step: LayerKey): void {
   load();
 }
 
+/** A passage as the slide showed it, and what the presenter made of it. */
+export type Edit = { from: string; to: string };
+
+/** Every occurrence of each shown passage replaced by its edit, in one source. */
+function splice(source: string, edits: Edit[]): string {
+  return edits.reduce((s, e) => s.split(e.from).join(e.to), source);
+}
+
+/**
+ * The run of one runtime on its full sources with the edited passages put
+ * back in. The slide shows a passage cut from a file; the runtime still gets
+ * every file, and only the lines the presenter changed differ.
+ */
+async function runEdited(key: Key, edits: Edit[]): Promise<Outcome> {
+  const files = (f: Record<string, string>) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, splice(v, edits)]));
+  const run = {
+    ...LAYER_RUN,
+    regelrecht: { ...LAYER_RUN.regelrecht, files: files(LAYER_RUN.regelrecht.files) },
+    openfisca: { ...LAYER_RUN.openfisca, files: files(LAYER_RUN.openfisca.files) },
+    catala: { steps: LAYER_RUN.catala.steps.map((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, splice(v, edits)])) as typeof p) },
+  };
+  try {
+    return { steps: await RUNNERS[key](run) };
+  } catch (err) {
+    return { failed: message(err) };
+  }
+}
+
 export function useComparisonRun() {
-  return { outcomes, revealed, load, reveal };
+  return { outcomes, revealed, load, reveal, runEdited };
 }

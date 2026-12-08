@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import QrCode from '../components/QrCode.vue';
 import { intlLocale } from '../data/format';
 import { DEFAULT_LOCALE, useI18n } from '../i18n/index.js';
 import { LAYER_CODE, LAYER_ORDER, LAYER_RUNS, LAYER_TOTALS, type RunnableKey } from '../../../docs/src/comparison/layer-sources';
 import type { Step } from '../../../docs/src/comparison/layer-runners';
 import { ADDED, COMPARISON_PAGE, growth, LANGUAGES, NAMES, OPEN, REGULATIONS, STAGES, STATUTE, type ComparisonContent } from './slides';
-import { useComparisonRun } from './useComparisonRun';
+import { useComparisonRun, type Outcome } from './useComparisonRun';
 
 // The body of a comparison slide. The deck renders the overline, the title and
 // the lead itself (they are plain slide fields); this component adds what is
@@ -15,7 +15,7 @@ import { useComparisonRun } from './useComparisonRun';
 
 const props = defineProps<{ content: ComparisonContent }>();
 const { t, locale } = useI18n();
-const { outcomes, revealed, reveal } = useComparisonRun();
+const { outcomes, revealed, reveal, runEdited } = useComparisonRun();
 
 const LANGS = LANGUAGES;
 // Names of languages, not words: the same in every dictionary.
@@ -28,7 +28,7 @@ const step = computed(() => (props.content.type === 'law' || props.content.type 
 const code = computed(() => (step.value ? LAYER_CODE[step.value] : null));
 /** A step in which no language changed anything outside its file shows two files per column, and has no room for a sentence under each. */
 const tight = computed(() => !!code.value && LANGS.every((l) => code.value![l].outside.kind === 'none'));
-/** One language on its own (`only`): its code, large, without the tags and the run. */
+/** One language on its own (`only`): its code, large and editable, without the tags. */
 const only = computed(() => (props.content.type === 'code' ? props.content.only : undefined));
 const columns = computed(() => (only.value ? [only.value] : LANGS));
 const shown = computed(() => !!step.value && revealed.has(step.value));
@@ -50,13 +50,46 @@ function answer(s: Step | undefined): { text: string; words?: string } {
   return { text: z.weeks === undefined ? amount : t('vgl.run.amount_weeks', { amount, weeks: weeks(z.weeks) }) };
 }
 
+/*
+ * On a slide of one language the code is editable. `drafts` holds what the
+ * presenter typed, per file; `edited` the run on it, which replaces the shared
+ * run for this slide only. Both go when the slide does.
+ */
+const drafts = reactive<Record<string, string>>({});
+const edited = ref<Outcome | 'computing' | null>(null);
+const edits = computed(() => {
+  if (!only.value || !code.value) return [];
+  return code.value[only.value].files
+    .filter((f) => drafts[f.file] !== undefined && drafts[f.file] !== f.code)
+    .map((f) => ({ from: f.code, to: drafts[f.file] }));
+});
+
+function onEdit(file: string, e: Event) {
+  const value = (e as CustomEvent<{ value?: string }>).detail?.value ?? (e.target as HTMLTextAreaElement | null)?.value;
+  if (typeof value === 'string') drafts[file] = value;
+}
+
+/** Run the step: the shared run, or this language on the edited code. */
+async function run() {
+  if (!step.value) return;
+  reveal(step.value);
+  const lang = only.value;
+  if (!lang || !edits.value.length) {
+    edited.value = null;
+    return;
+  }
+  edited.value = 'computing';
+  edited.value = await runEdited(lang, edits.value);
+}
+
 /** Per language the lines under its column: one per run of the step. */
 const answers = computed(() => {
   if (!step.value) return null;
   const runs = LAYER_RUNS[step.value];
   return Object.fromEntries(
     LANGS.map((lang) => {
-      const o = outcomes[lang];
+      const mine = lang === only.value ? edited.value : null;
+      const o = mine === 'computing' ? undefined : (mine ?? outcomes[lang]);
       if (!o) return [lang, { state: 'computing' as const, lines: [] }];
       if ('failed' in o) return [lang, { state: 'failed' as const, lines: [], error: o.failed }];
       return [
@@ -78,15 +111,30 @@ const agree = computed(() => {
   return LANGS.every((l) => told(l) === told('regelrecht'));
 });
 
+/** Typing in a field: the editors keep their text in a shadow root, so look along the composed path. */
+function typing(e: Event): boolean {
+  return e.composedPath().some((n) => (n as Element).matches?.('input, textarea, select, [contenteditable]'));
+}
+
 function onKey(e: KeyboardEvent) {
-  if (props.content.type !== 'code' || !step.value || only.value) return;
+  if (props.content.type !== 'code' || !step.value) return;
   if (e.key !== 'r' && e.key !== 'R') return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) return;
-  reveal(step.value);
+  if (typing(e)) return;
+  void run();
 }
-onMounted(() => window.addEventListener('keydown', onKey));
-onUnmounted(() => window.removeEventListener('keydown', onKey));
+
+/** A slide of one language runs by itself, a second after it comes up. */
+const AUTO_RUN_MS = 1000;
+let timer: ReturnType<typeof setTimeout> | undefined;
+onMounted(() => {
+  window.addEventListener('keydown', onKey);
+  if (only.value && step.value) timer = setTimeout(() => void run(), AUTO_RUN_MS);
+});
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKey);
+  clearTimeout(timer);
+});
 
 /** The tag under a column: what the step asked outside the regulation's own file. */
 function outsideTag(lang: RunnableKey): string {
@@ -151,7 +199,7 @@ function total(lang: RunnableKey): string {
   </div>
 
   <!-- How a rulework is made: a language model per stage, a gate after each -->
-  <ol v-else-if="content.type === 'method'" class="cmp-case">
+  <ol v-else-if="content.type === 'method'" class="cmp-case cmp-method">
     <li v-for="stage in STAGES" :key="stage">
       <strong>{{ t(`vgl.method.${stage}.name`) }}</strong>
       <span>{{ t(`vgl.method.${stage}.does`) }}</span>
@@ -180,7 +228,7 @@ function total(lang: RunnableKey): string {
         <blockquote>{{ t(`vgl.law.${step}.${i}.gloss`) }}</blockquote>
         <p class="cmp-original"><span>{{ t('vgl.law.original') }}</span> <span lang="nl">{{ q.text }}</span></p>
       </template>
-      <figcaption><a :href="q.url" target="_blank" rel="noopener noreferrer" lang="nl">{{ q.cite }}</a></figcaption>
+      <figcaption><a :href="q.url" target="_blank" rel="noopener noreferrer">{{ t(`vgl.law.${step}.${i}.cite`) }}</a></figcaption>
     </figure>
   </div>
 
@@ -192,8 +240,37 @@ function total(lang: RunnableKey): string {
         <div class="cmp-files">
           <div v-for="f in code[lang].files" :key="f.file" class="cmp-file">
             <span class="cmp-filename">{{ f.file }}</span>
+            <!-- Alone, the whole passage, editable; it runs with the full files around it. -->
+            <nldd-code-editor
+              v-if="only"
+              class="cmp-code"
+              :language="f.grammar"
+              :value="f.code"
+              :accessible-label="f.file"
+              wrap
+              @input="onEdit(f.file, $event)"
+            ></nldd-code-editor>
             <!-- `brief` where the whole passage does not fit a slide; the docs page shows all of it. -->
-            <nldd-code-viewer class="cmp-code" appearance="box-tinted" :language="f.grammar" wrap no-copy>{{ f.brief ?? f.code }}</nldd-code-viewer>
+            <nldd-code-viewer v-else class="cmp-code" appearance="box-tinted" :language="f.grammar" wrap no-copy>{{ f.brief ?? f.code }}</nldd-code-viewer>
+          </div>
+          <!-- Alone, the answers and the button go under the first file, which is the short one, beside the second. -->
+          <div v-if="only && answers" class="cmp-solo">
+            <div class="cmp-answer" :class="{ 'cmp-answer--waiting': !shown }" aria-live="polite">
+          <template v-if="!shown"></template>
+          <span v-else-if="answers[lang].state === 'computing'">{{ t('vgl.run.computing') }}</span>
+          <span v-else-if="answers[lang].state === 'failed'">{{ t('vgl.run.failed', { error: answers[lang].error }) }}</span>
+          <template v-else>
+            <p v-for="(line, i) in answers[lang].lines" :key="i">
+              <span v-if="line.label" class="cmp-answer-label">{{ line.label }}</span>
+              <strong>{{ line.text }}</strong>
+              <code v-if="line.words" class="cmp-words">{{ line.words }}</code>
+            </p>
+          </template>
+            </div>
+            <div class="cmp-run">
+              <nldd-button appearance="content-tinted" start-icon="play" :text="t(edits.length ? 'vgl.run.button_edit' : 'vgl.run.button')" @click="run()"></nldd-button>
+              <span v-if="shown" class="cmp-run-hint">{{ t('vgl.run.edit_hint') }}</span>
+            </div>
           </div>
         </div>
         <div v-if="!only" class="cmp-outside" :class="`cmp-outside--${code[lang].outside.kind}`">
@@ -217,7 +294,7 @@ function total(lang: RunnableKey): string {
       </section>
     </div>
     <div v-if="!only" class="cmp-run">
-      <nldd-button v-if="!shown" appearance="content-tinted" start-icon="play" :text="t('vgl.run.button')" @click="reveal(step)"></nldd-button>
+      <nldd-button v-if="!shown" appearance="content-tinted" start-icon="play" :text="t('vgl.run.button')" @click="run()"></nldd-button>
       <span v-if="shown && agree" class="cmp-agree">{{ t('vgl.run.agree') }}</span>
       <span v-else-if="shown" class="cmp-run-hint">{{ t('vgl.run.live') }}</span>
     </div>
@@ -345,6 +422,19 @@ function total(lang: RunnableKey): string {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: calc(1.6 * var(--slide-unit));
   align-items: start;
+}
+/* The second file runs down the right; the answers and the button fill the left under the first. */
+.cmp-columns--one .cmp-file:nth-child(2) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.cmp-solo {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.8 * var(--slide-unit));
+  min-width: 0;
 }
 .cmp-note {
   margin: 0;
@@ -508,6 +598,19 @@ function total(lang: RunnableKey): string {
 .cmp-case strong {
   color: var(--ink);
   font-size: 1.1em;
+}
+/*
+ * The method: the four columns share their rows (number, name, what it does,
+ * gate), so the gates line up however long the text above them runs.
+ */
+.cmp-method {
+  row-gap: calc(0.5 * var(--slide-unit));
+}
+.cmp-method li {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  align-content: start;
 }
 /* What a stage has to pass, set apart from what it does. */
 .cmp-gate {

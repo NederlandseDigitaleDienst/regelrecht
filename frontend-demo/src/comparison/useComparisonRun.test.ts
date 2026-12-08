@@ -62,3 +62,27 @@ describe('the run behind the comparison slides', () => {
     expect(run.outcomes.catala).toEqual({ steps: [] });
   });
 });
+
+describe('a run on edited code', () => {
+  it('runs every file, with the shown passage replaced wherever it occurs', async () => {
+    vi.resetModules();
+    const seen: unknown[] = [];
+    vi.doMock('../../../docs/src/comparison/layer-runners', () => ({
+      KEYS: ['regelrecht', 'catala', 'openfisca'],
+      RUNNERS: { regelrecht: async (run: unknown) => (seen.push(run), []) },
+    }));
+    vi.doMock('../../../docs/src/comparison/layer-sources', () => ({
+      LAYER_RUN: {
+        regelrecht: { files: { wet: 'a\nvalue: 1\nb', regeling: 'other' }, steps: [] },
+        openfisca: { files: {}, steps: [] },
+        catala: { steps: [{ zorgtoeslag: 'value: 1' }] },
+      },
+    }));
+    const { useComparisonRun } = await import('./useComparisonRun');
+    const outcome = await useComparisonRun().runEdited('regelrecht', [{ from: 'value: 1', to: 'value: 2' }]);
+    expect(outcome).toEqual({ steps: [] });
+    const run = seen[0] as { regelrecht: { files: Record<string, string> }; catala: { steps: { zorgtoeslag: string }[] } };
+    expect(run.regelrecht.files).toEqual({ wet: 'a\nvalue: 2\nb', regeling: 'other' });
+    expect(run.catala.steps[0].zorgtoeslag).toBe('value: 2');
+  });
+});
