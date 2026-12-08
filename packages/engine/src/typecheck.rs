@@ -2389,6 +2389,17 @@ mod tests {
         assert!(findings.is_empty(), "unexpected findings: {findings:#?}");
     }
 
+    #[test]
+    fn a_reference_is_no_text_the_rulework_writes_out() {
+        let written = |text: &str| Written::of(&Value::String(text.to_string()));
+        assert_eq!(written("2025-01-01"), Some(Written::Day));
+        assert_eq!(written("binnenkort"), Some(Written::Text));
+        // `$` names a field, whose type the checker takes from its
+        // declaration; it is neither a day nor text that is no day.
+        assert_eq!(written("$peildatum"), None);
+        assert_eq!(written("$2025"), None);
+    }
+
     /// As [`check`], for an article that also has `definitions`.
     fn check_defined(definitions: &str, execution: &str) -> Vec<Finding> {
         let indent = |text: &str| -> String {
@@ -4002,6 +4013,13 @@ actions:
         );
         assert_eq!(finding.location.to_string(), "definition 'PEILDATUM'");
         assert!(!finding.refuses());
+        // That finding is the only one: where the definition is used as a
+        // date, it makes no second claim.
+        let used = check_defined(
+            "PEILDATUM:\n  value: binnenkort\n  type: date",
+            "output:\n  - name: later\n    type: date\nactions:\n  - output: later\n    value:\n      operation: DATE_ADD\n      date: $PEILDATUM\n      days: 1\n",
+        );
+        assert_eq!(rules(&used), vec![Rule::T4], "{used:#?}");
         // A number declared an amount is an amount.
         only(
             against("PEILDATUM:\n  value: 100\n  type: amount", "$tekst"),
@@ -4773,6 +4791,9 @@ actions:
             &choice("$datum", "$naam"),
             "IF is not defined for (date, string)",
         );
+        // A day written out is a date only beside a date: beside text it is
+        // text, and the outcomes agree.
+        assert_clean(&t6_law("string", &choice("$naam", "'2025-01-01'")));
     }
 
     #[test]
@@ -5063,6 +5084,34 @@ actions:
 "#,
             Rule::N4,
             "'klasse' may be absent and is used in MULTIPLY",
+        );
+    }
+
+    #[test]
+    fn the_only_element_of_a_collection_makes_no_claim_about_absence() {
+        // The filter may leave no element, so testing the result for null
+        // decides something: no N1.
+        assert_clean(
+            r#"
+input:
+  - name: namen
+    type: array
+    source: {}
+output:
+  - name: geen_naam
+    type: boolean
+actions:
+  - output: geen_naam
+    value:
+      operation: EQUALS
+      subject:
+        operation: FOREACH
+        collection: $namen
+        as: n
+        body: $n
+        combine: ONLY
+      value: null
+"#,
         );
     }
 
