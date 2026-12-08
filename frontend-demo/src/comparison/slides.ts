@@ -15,11 +15,14 @@
  */
 import type { SlideConfig } from '../data/loadCorpus';
 import { LAYER_ORDER, type LayerKey, type RunnableKey } from '../../../docs/src/comparison/layer-sources';
+import healthcareAllowanceAct from '../../../docs/src/comparison/layers/regelrecht/healthcare_allowance_act.yaml?raw';
 
 /** The languages by their own names, as the columns head them. */
 export const NAMES: Record<RunnableKey, string> = { regelrecht: 'RegelRecht', catala: 'Catala', openfisca: 'OpenFisca' };
 
 export type ComparisonContent =
+  /** One article as harvested (text only) and as enriched (with its machine-readable part). */
+  | { type: 'enrich' }
   /** How a rulework is made: the stages a language model works through, each with its gate. */
   | { type: 'method' }
   /** A gap the language marked, and the construct that closed it. */
@@ -64,8 +67,11 @@ export const LAW_WITHOUT_LEAD: LayerKey[] = ['open'];
 /** The step whose code is first shown one language per slide, so the audience learns to read each before they stand side by side. */
 export const INTRODUCED: LayerKey = 'open';
 
-/** The page on the docs site the slides follow; the slide after the tally points there. */
+/** The page on the docs site the slides follow; the comparison tab links to it. */
 export const COMPARISON_PAGE = 'https://docs.regelrecht.rijks.app/concepts/other-languages';
+
+/** Where the QR code on the slide after the tally points: the project's front door, not one docs page. */
+export const SITE = 'https://regelrecht.rijks.app';
 
 /**
  * The statute's words per step. They are law and stay Dutch in every language
@@ -130,6 +136,29 @@ body:
         - $${id('exemption')}
 combine: ADD`,
   };
+}
+
+/**
+ * Article 4 of the healthcare allowance act as the comparison has it, twice:
+ * as harvested, and as enriched. Cut from the rulework the steps below run, so
+ * the slide cannot show an article the runtimes never see. Article 4 is the
+ * file's last, so the block runs to the end.
+ */
+export function enrichment(): { harvested: string; enriched: string } {
+  const start = healthcareAllowanceAct.indexOf("  - number: '4'");
+  if (start < 0) throw new Error('article 4 not found in healthcare_allowance_act.yaml');
+  const enriched = healthcareAllowanceAct
+    .slice(start)
+    .trimEnd()
+    .split('\n')
+    .map((line) => line.slice(2))
+    .join('\n');
+  const cut = enriched.indexOf('  machine_readable:');
+  // The open term is what the article adds; its execution block only passes
+  // the value on and would push the slide past its height.
+  const execution = enriched.indexOf('    execution:');
+  if (cut < 0 || execution < 0) throw new Error('article 4 lost its machine_readable or execution block');
+  return { harvested: enriched.slice(0, cut).trimEnd(), enriched: `${enriched.slice(0, execution)}    execution: …` };
 }
 
 /**
@@ -203,8 +232,8 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
       title: t('vgl.plan.title'),
       lines: [t('vgl.plan.line.0'), t('vgl.plan.line.1')],
     },
-    // 2. The claim: the code follows the law the way the law is built. A
-    //    rulework is a model too, with the law's own joints.
+    // 2. The question: can code mirror the structure of the law, between acts
+    //    as well as within one. Isomorphism is the name the field gave it.
     {
       kind: 'statement',
       overline: t('vgl.question.overline'),
@@ -212,8 +241,8 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
     },
     {
       kind: 'statement',
-      overline: t('vgl.joints.overline'),
-      lines: [t('vgl.joints.line.0'), t('vgl.joints.line.1')],
+      overline: t('vgl.isomorphism.overline'),
+      lines: [t('vgl.isomorphism.line.0'), t('vgl.isomorphism.line.1')],
     },
     // 3. What that asks of a language: it takes its constructs from the law,
     //    a method notices what is missing, and the gap is closed. The last of
@@ -221,9 +250,13 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
     {
       kind: 'statement',
       overline: t('vgl.why.overline'),
-      lines: [t('vgl.why.line.0')],
+      lines: [t('vgl.why.line.0'), t('vgl.why.line.1')],
     },
-    comparison(t, 'method', { type: 'method' }),
+    // The articles go in verbatim before the LLM writes anything, which is
+    // how the rulework keeps the structure slide 3 asks for.
+    comparison(t, 'enrich', { type: 'enrich' }),
+    // No lead: the title says it, and the stages say the rest.
+    comparison(t, 'method', { type: 'method' }, undefined, false),
     comparison(t, 'growth', { type: 'growth' }),
     // No lead: the slide before says why each construct is there.
     comparison(t, 'features', { type: 'features' }, undefined, false),
@@ -240,13 +273,14 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
       lines: [t('vgl.bet.line.0'), t('vgl.bet.line.1')],
     },
     // 6. Into the discussion: we wrote the other languages' versions
-    //    ourselves, so correct us; then the question once more, which stays
-    //    up while the room talks.
+    //    ourselves, so correct us; then the question once more, as a choice
+    //    between two positions, which stays up while the room talks.
     comparison(t, 'invite', { type: 'invite' }, undefined, false),
     {
       kind: 'statement',
       overline: t('vgl.again.overline'),
-      lines: [t('vgl.again.line.0'), t('vgl.again.line.1')],
+      lines: [t('vgl.again.line.0')],
+      bullets: [t('vgl.again.choice.0'), t('vgl.again.choice.1')],
     },
   ];
 }

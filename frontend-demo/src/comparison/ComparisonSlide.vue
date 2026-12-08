@@ -5,7 +5,7 @@ import { intlLocale } from '../data/format';
 import { DEFAULT_LOCALE, useI18n } from '../i18n/index.js';
 import { LAYER_CODE, LAYER_ORDER, LAYER_RUNS, LAYER_TOTALS, type RunnableKey } from '../../../docs/src/comparison/layer-sources';
 import type { Step } from '../../../docs/src/comparison/layer-runners';
-import { ADDED, COMPARISON_PAGE, growth, INTRODUCED, LANGUAGES, NAMES, OPEN, REGULATIONS, STAGES, STATUTE, type ComparisonContent } from './slides';
+import { ADDED, enrichment, growth, INTRODUCED, LANGUAGES, NAMES, OPEN, REGULATIONS, STAGES, SITE, STATUTE, type ComparisonContent } from './slides';
 import { useComparisonRun, type Outcome } from './useComparisonRun';
 
 // The body of a comparison slide. The deck renders the overline, the title and
@@ -182,8 +182,22 @@ function total(lang: RunnableKey): string {
 </script>
 
 <template>
+  <!-- One article as harvested and as enriched -->
+  <div v-if="content.type === 'enrich'" class="cmp-columns cmp-columns--two">
+    <section class="cmp-column">
+      <h2 class="cmp-heading">{{ t('vgl.enrich.harvested') }}</h2>
+      <nldd-code-viewer class="cmp-code" appearance="box-tinted" language="yaml" wrap no-copy>{{ enrichment().harvested }}</nldd-code-viewer>
+      <p class="cmp-note">{{ t('vgl.enrich.harvested.note') }}</p>
+    </section>
+    <section class="cmp-column">
+      <h2 class="cmp-heading">{{ t('vgl.enrich.enriched') }}</h2>
+      <nldd-code-viewer class="cmp-code" appearance="box-tinted" language="yaml" wrap no-copy>{{ enrichment().enriched }}</nldd-code-viewer>
+      <p class="cmp-note">{{ t('vgl.enrich.enriched.note') }}</p>
+    </section>
+  </div>
+
   <!-- A gap the language marked, and the construct that closed it -->
-  <div v-if="content.type === 'growth'" class="cmp-columns cmp-columns--two">
+  <div v-else-if="content.type === 'growth'" class="cmp-columns cmp-columns--two">
     <section class="cmp-column">
       <h2 class="cmp-heading">{{ t('vgl.growth.before') }}</h2>
       <nldd-code-viewer class="cmp-code" appearance="box-tinted" language="yaml" wrap no-copy>{{ growth(t).before }}</nldd-code-viewer>
@@ -363,12 +377,12 @@ function total(lang: RunnableKey): string {
 
   <!-- Where to read on and correct us -->
   <div v-else-if="content.type === 'invite'" class="cmp-invite">
-    <QrCode class="cmp-qr" :value="COMPARISON_PAGE" :accessible-label="t('vgl.invite.qr')" />
+    <QrCode class="cmp-qr" :value="SITE" :accessible-label="t('vgl.invite.qr')" />
     <div class="cmp-invite-text">
       <ul class="cmp-list cmp-list--plain">
         <li v-for="n in 2" :key="n">{{ t(`vgl.invite.line.${n}`) }}</li>
       </ul>
-      <a class="cmp-link" :href="COMPARISON_PAGE" target="_blank" rel="noopener noreferrer">{{ COMPARISON_PAGE.replace('https://', '') }}</a>
+      <a class="cmp-link" :href="SITE" target="_blank" rel="noopener noreferrer">{{ SITE.replace('https://', '') }}</a>
     </div>
   </div>
 </template>

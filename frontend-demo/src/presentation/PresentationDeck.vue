@@ -80,6 +80,9 @@ function saveName(e: Event) {
             <h1 class="title statement">
               <span v-for="(line, j) in p.current.value.lines" :key="j" class="statement-line" v-html="emphasize(line)"></span>
             </h1>
+            <ul v-if="p.current.value.bullets?.length" class="bullets bullets-statement">
+              <li v-for="(b, j) in p.current.value.bullets" :key="j" v-html="emphasize(b)"></li>
+            </ul>
           </template>
 
           <!-- Section or closing slide: a big title with a few plain lines -->
@@ -434,6 +437,16 @@ function saveName(e: Event) {
 }
 .bullets li::marker {
   color: var(--ink-72);
+}
+/* The choices under a statement (the closing question): as large as the
+ * statement, so the two positions read as its continuation. */
+.bullets-statement {
+  font-family: 'RijksoverheidSerif', Georgia, serif;
+  font-size: max(1.1rem, calc(5.2 * var(--slide-unit)));
+  line-height: 1.18;
+  margin-top: calc(1.5 * var(--slide-unit));
+  gap: calc(0.6 * var(--slide-unit));
+  color: var(--ink);
 }
 .bullets-plain {
   list-style: none;
