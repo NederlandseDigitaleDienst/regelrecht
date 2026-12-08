@@ -252,6 +252,97 @@ pub(crate) fn reject_malformed_required_when(law: &ArticleBasedLaw) -> Result<()
     Ok(())
 }
 
+/// Refuse a hook on a recorded fact (`applies_to.fact`, schema v0.8.27,
+/// RFC-061) that cannot work as written: in a document on v0.8.26 or
+/// earlier; at `pre_actions`, since a fact has no actions to run before; on
+/// an article that requires no fact `when`, since a fact carries no outputs
+/// and such a hook would leave no trace; on the article's own required fact,
+/// which would require a next instance of it for each one recorded; and on
+/// an article that `produces` a decision or a submission, since the cell does
+/// not take a decision because a fact arose. A loop over several articles is
+/// allowed: a further request after an advice is ordinary law.
+pub(crate) fn reject_malformed_fact_hooks(law: &ArticleBasedLaw) -> Result<()> {
+    for (where_, section) in sections(law) {
+        let on_facts: Vec<(&HookDeclaration, &str)> = section
+            .hooks
+            .iter()
+            .flatten()
+            .filter_map(|hook| hook.applies_to.fact.as_deref().map(|fact| (hook, fact)))
+            .collect();
+        let Some(&(_, first)) = on_facts.first() else {
+            continue;
+        };
+        let refuse = |why: String| {
+            Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)))
+        };
+        if !from_version(law, (0, 8, 27)) {
+            return refuse(format!(
+                "a hook on the fact '{first}' (applies_to.fact), which schema v0.8.27 \
+                 introduced; declare v0.8.27 or later"
+            ));
+        }
+        if let Some((_, fact)) = on_facts.iter().find(|(hook, _)| {
+            let f = &hook.applies_to;
+            f.legal_character.is_some()
+                || f.submission.is_some()
+                || f.established_by.is_some()
+                || f.basis.is_some()
+                || f.stage.is_some()
+                || f.decision_type.is_some()
+        }) {
+            return refuse(format!(
+                "a hook on the fact '{fact}' names something else in applies_to too; a hook \
+                 on a fact names the fact alone"
+            ));
+        }
+        if let Some((_, fact)) = on_facts
+            .iter()
+            .find(|(hook, _)| hook.hook_point != HookPoint::PostActions)
+        {
+            return refuse(format!(
+                "a hook on the fact '{fact}' fires at post_actions; a fact has no actions to \
+                 run before"
+            ));
+        }
+        let required: Vec<&str> = section
+            .requires
+            .iter()
+            .flatten()
+            .filter(|r| r.when.is_some())
+            .filter_map(|r| r.fact.as_deref())
+            .collect();
+        if required.is_empty() {
+            return refuse(format!(
+                "a hook on the fact '{first}' requires no fact `when`; a recorded fact \
+                 carries no outputs, so the hook would leave no trace"
+            ));
+        }
+        if let Scope::Article(number) = where_
+            && let Some((_, fact)) = on_facts.iter().find(|(_, fact)| {
+                required
+                    .iter()
+                    .any(|own| *fact == format!("{}#{number}#{own}", law.id))
+            })
+        {
+            return refuse(format!(
+                "a hook on '{fact}', a fact this article requires itself; each instance would \
+                 require the next"
+            ));
+        }
+        if section
+            .execution
+            .as_ref()
+            .is_some_and(|e| e.produces.is_some())
+        {
+            return refuse(format!(
+                "a hook on the fact '{first}' on an article that produces a decision or a \
+                 submission; a cell takes no decision because a fact was recorded"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Refuse a FOREACH `combine` that the declared schema version does not
 /// know yet: `DISTINCT` arrived with v0.8.21. The schema refuses it there
 /// too, and the loader repeats that because a document can reach the engine
@@ -1941,6 +2032,7 @@ fn hook_target(decl: &HookDeclaration) -> String {
         .legal_character
         .as_deref()
         .or(f.submission.as_deref())
+        .or(f.fact.as_deref())
         .unwrap_or("?");
     format!("{} on {on}", decl.hook_point.as_str())
 }
@@ -2085,12 +2177,93 @@ pub(crate) fn hook_coupling_warnings_touching(
         if own {
             input_warnings(hook, &mut warnings);
         }
+        fact_hook_warnings(&set, hook, touching, &mut warnings);
         for (host_law, host, matching) in &hosts {
             host_warnings(hook, (host_law, host), matching, &mut warnings);
         }
     }
     filling_warnings(&set, touching, &mut warnings);
     warnings
+}
+
+/// The hooks of `hook` on a recorded fact (`applies_to.fact`, RFC-061) that
+/// cannot work as written, where the law of the fact is in the set: the
+/// article it names requires no such fact, or the hook article has a
+/// parameter that neither that fact holds nor one of its own required facts
+/// holds (nobody can give it), or one the fact holds with another type. The
+/// cell fills the parameters of the hook article from the fact by name.
+fn fact_hook_warnings(
+    set: &CouplingSet<'_>,
+    hook: &HookArticle<'_>,
+    touching: Option<&str>,
+    warnings: &mut Vec<HookCouplingWarning>,
+) {
+    for fact in hook
+        .decls
+        .iter()
+        .filter_map(|d| d.applies_to.fact.as_deref())
+    {
+        let Some((basis, name)) = fact.rsplit_once('#') else {
+            continue;
+        };
+        let Some((law_id, number)) = basis.split_once('#') else {
+            continue;
+        };
+        if !touching.is_none_or(|id| id == hook.law.id || id == law_id) {
+            continue;
+        }
+        let Some(law) = set.by_id.get(law_id) else {
+            continue;
+        };
+        let source = law.find_article_by_number(number);
+        let Some((source, required)) = source.and_then(|a| a.required_fact(name).map(|r| (a, r)))
+        else {
+            warnings.push(coupling_warning(
+                hook,
+                None,
+                format!("hooks on the fact '{fact}', which article {number} of '{law_id}' does not require"),
+            ));
+            continue;
+        };
+        let held: Vec<&regelrecht_law_model::Parameter> = required
+            .parameters
+            .iter()
+            .flatten()
+            .filter_map(|field| source.get_parameters().iter().find(|p| &p.name == field))
+            .collect();
+        let supplied: Vec<&str> = hook
+            .article
+            .get_requires()
+            .iter()
+            .filter(|r| r.fact.is_some())
+            .flat_map(|r| r.parameters.iter().flatten().map(String::as_str))
+            .collect();
+        for parameter in hook.article.get_parameters() {
+            match held.iter().find(|p| p.name == parameter.name) {
+                Some(p) if p.param_type != parameter.param_type => {
+                    warnings.push(coupling_warning(
+                        hook,
+                        None,
+                        format!(
+                            "takes '{}' from the fact '{fact}', which holds it with another type",
+                            parameter.name
+                        ),
+                    ));
+                }
+                Some(_) => {}
+                None if supplied.contains(&parameter.name.as_str()) => {}
+                None => warnings.push(coupling_warning(
+                    hook,
+                    None,
+                    format!(
+                        "has the parameter '{}', which the fact '{fact}' it hooks on does not \
+                         hold and no fact it requires holds",
+                        parameter.name
+                    ),
+                )),
+            }
+        }
+    }
 }
 
 fn coupling_warning(

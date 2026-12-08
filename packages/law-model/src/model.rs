@@ -1450,6 +1450,16 @@ pub struct HookFilter {
         deserialize_with = "optional_article_reference"
     )]
     pub basis: Option<String>,
+    /// Since schema v0.8.27 (RFC-061): the hook fires on each recorded
+    /// instance of this fact, `<regulation>#<article>#<fact>`. Only a cell
+    /// fires it, never the engine. A hook names this, `legal_character` or
+    /// `submission`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_fact_reference"
+    )]
+    pub fact: Option<String>,
 }
 
 /// Whether `s` is an article reference of the schema (`articleReference`):

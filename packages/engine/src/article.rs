@@ -125,6 +125,7 @@ impl LawLoad for ArticleBasedLaw {
         crate::load_check::reject_host_before_its_version(&law)?;
         crate::load_check::reject_basis_before_its_version(&law)?;
         crate::load_check::reject_malformed_required_when(&law)?;
+        crate::load_check::reject_malformed_fact_hooks(&law)?;
         crate::load_check::reject_malformed_records(&law)?;
         crate::load_check::reject_misplaced_reduction(&law)?;
         crate::load_check::reject_misplaced_article_call(&law)?;

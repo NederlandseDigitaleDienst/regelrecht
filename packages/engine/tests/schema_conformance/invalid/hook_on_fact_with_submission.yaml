@@ -1,0 +1,57 @@
+---
+# A hook on a fact names the fact alone in applies_to.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$id: test_conformance_hook_on_fact_with_submission
+regulatory_layer: WET
+bwb_id: BWBR9999977
+publication_date: '2026-12-08'
+valid_from: '2026-12-08'
+url: https://example.invalid/hook-on-fact
+articles:
+  - number: '1'
+    url: https://example.invalid/hook-on-fact/1
+    text: Komt een aanvraag binnen, dan vraagt het bestuursorgaan advies.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            submission: AANVRAAG
+      requires:
+        - fact: advies_gevraagd
+          parameters:
+            - aanvraag_datum
+          when: $advies_vragen
+      execution:
+        parameters:
+          - name: aanvraag_datum
+            type: date
+        output:
+          - name: advies_vragen
+            type: boolean
+        actions:
+          - output: advies_vragen
+            value: true
+  - number: '2'
+    url: https://example.invalid/hook-on-fact/2
+    text: Is advies gevraagd, dan legt de adviseur de ontvangst van het verzoek vast.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            fact: test_conformance_hook_on_fact_with_submission#1#advies_gevraagd
+            submission: AANVRAAG
+      requires:
+        - fact: verzoek_ontvangen
+          parameters:
+            - aanvraag_datum
+          when: $ontvangst_vastleggen
+      execution:
+        parameters:
+          - name: aanvraag_datum
+            type: date
+        output:
+          - name: ontvangst_vastleggen
+            type: boolean
+        actions:
+          - output: ontvangst_vastleggen
+            value: true

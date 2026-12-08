@@ -343,11 +343,13 @@ impl HookEntry {
 }
 
 /// What a hook is filed under in the hooks index: the legal character of a
-/// decision (RFC-007) or the kind of a submission (RFC-045).
+/// decision (RFC-007), the kind of a submission (RFC-045) or a recorded fact,
+/// `<regulation>#<article>#<fact>` (RFC-061).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum HookTarget {
     Decision(String),
     Submission(String),
+    Fact(String),
 }
 
 /// Resolves cross-law references and provides law registry functionality.
@@ -691,10 +693,22 @@ impl RuleResolver {
             };
             for decl in hooks {
                 let f = &decl.applies_to;
+                let on_fact_too = f.fact.is_some()
+                    && (f.legal_character.is_some()
+                        || f.submission.is_some()
+                        || f.established_by.is_some()
+                        || f.basis.is_some()
+                        || f.stage.is_some()
+                        || f.decision_type.is_some());
                 let problem = match (&f.legal_character, &f.submission) {
+                    _ if on_fact_too => Some(
+                        "hook declares applies_to.fact beside another field of applies_to; a \
+                         hook on a fact names the fact alone (RFC-061)",
+                    ),
+                    (None, None) if f.fact.is_some() => None,
                     (None, None) => Some(
-                        "hook declares neither applies_to.legal_character nor \
-                         applies_to.submission, so it can never fire",
+                        "hook declares neither applies_to.legal_character, \
+                         applies_to.submission nor applies_to.fact, so it can never fire",
                     ),
                     (Some(_), Some(_)) => Some(
                         "hook declares both applies_to.legal_character and applies_to.submission; \
@@ -1668,10 +1682,11 @@ impl RuleResolver {
     ) {
         for decl in article.get_hooks().into_iter().flatten() {
             let f = &decl.applies_to;
-            let target = match (&f.legal_character, &f.submission) {
-                (Some(lc), _) => HookTarget::Decision(lc.clone()),
-                (None, Some(kind)) => HookTarget::Submission(kind.clone()),
-                (None, None) => continue,
+            let target = match (&f.legal_character, &f.submission, &f.fact) {
+                (Some(lc), _, _) => HookTarget::Decision(lc.clone()),
+                (None, Some(kind), _) => HookTarget::Submission(kind.clone()),
+                (None, None, Some(fact)) => HookTarget::Fact(fact.clone()),
+                (None, None, None) => continue,
             };
             push_once(
                 hooks_index.entry((decl.hook_point, target)).or_default(),
@@ -1774,6 +1789,29 @@ impl RuleResolver {
         {
             // An article with two matching hooks at this point (one on every
             // application, one on this article's) fires once.
+            if !hooks
+                .iter()
+                .any(|h| h.law_id == e.law_id && h.article_number == e.article_number)
+            {
+                hooks.push(e);
+            }
+        }
+        hooks
+    }
+
+    /// Find the hooks on the recorded fact `fact`,
+    /// `<regulation>#<article>#<fact>` (`applies_to.fact`, schema v0.8.27,
+    /// RFC-061), in any version of the law that declares them: the caller
+    /// checks the version in force. The engine never fires these; a cell
+    /// does, when an instance of the fact is recorded. Each hook article comes
+    /// back once.
+    pub fn find_fact_hooks(&self, fact: &str) -> Vec<&HookEntry> {
+        let key = (HookPoint::PostActions, HookTarget::Fact(fact.to_string()));
+        let Some(entries) = self.hooks_index.get(&key) else {
+            return Vec::new();
+        };
+        let mut hooks: Vec<&HookEntry> = Vec::new();
+        for e in entries {
             if !hooks
                 .iter()
                 .any(|h| h.law_id == e.law_id && h.article_number == e.article_number)
@@ -5781,6 +5819,7 @@ articles:
             submission: None,
             established_by: None,
             basis: basis.map(str::to_string),
+            fact: None,
         }
     }
 
