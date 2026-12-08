@@ -66,7 +66,7 @@ const EURO_FORMATTER = new Intl.NumberFormat('nl-NL', {
  * Euro rendering of a value, or '' when the field isn't money.
  *
  * The declared `type_spec.unit` is the only signal, matching the engine
- * (`packages/engine/src/units.rs`): a unit labels the value, it never states a
+ * (`packages/engine/src/signatures/measure.rs`): a unit labels the value, it never states a
  * conversion the engine performs. `eurocent` stores cents so display divides by
  * 100; `euro` already stores euros. An unannotated or unknown unit gets no
  * currency form at all — guessing from the field name used to hand
