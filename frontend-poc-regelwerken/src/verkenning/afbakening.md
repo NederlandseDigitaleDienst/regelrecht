@@ -117,22 +117,15 @@ Punt 2 tot en met 4 levert de tooling (checklistvraag 3, 4 en 1). Een taalmodel 
 
 ## Wie beslist
 
-Wie een punt beslist, volgt uit het soort vraag. Een traject kent minstens deze rollen. Eén persoon kan meer rollen hebben; elke rol hoort wel ingevuld te zijn.
+Drie rollen beslissen. Elk besluit legt vast welke rol het nam (zie de spelregels). Eén persoon kan meer rollen hebben.
 
-- **Eindverantwoordelijke.** Het bestuursorgaan dat de besluiten neemt en het regelwerk vaststelt (`bron_vastgesteld_door` in #2180), in de praktijk vaak via mandaat. Tekent de afbakening (checklistvraag 11), aanvaardt wat buiten valt en welke rechtsvragen open meegaan, en beslist als adviseurs het oneens zijn. Kan de afbakening terugsturen.
-- **Beleidsmedewerker van het ministerie dat verantwoordelijk is voor de wet.** Kent het doel van de wet en wat de wetgever met een situatie bedoelde. Ontvangt een signaal als de wettekst een gat, een verouderde verwijzing of een onuitvoerbare bepaling heeft. Beslist niet over de uitvoering; beslist wel of het ministerie iets met zo'n signaal doet, zoals een wijziging van een AMvB.
-- **Beleidsmedewerker van de uitvoerder.** Stelt voor hoe de uitvoerder kan-bepalingen en open normen invult: uitvoeringsbeleid, beleidsregels, werkinstructies. Een beleidsregel stelt het bestuursorgaan vast (Awb 4:81), dus de eindverantwoordelijke.
-- **Jurist.** Beslist over wat de wet zegt: welke lezing geldt, of iets een besluit is in de zin van de Awb, waar de grondslag ligt, of iets een open norm of oordeelsruimte is, en of een verwijzing ertoe doet. Dat advies is bindend. Laat de tekst twee lezingen toe, dan kiest niemand anders er een.
-- **Uitvoeringsdeskundige.** Iemand die de besluiten in de praktijk neemt of voorbereidt. Weet welke situaties voorkomen, welke feiten de uitvoerder registreert en hoe een kan-bepaling nu wordt toegepast. Toetst de scenario's; beslist niet over de afbakening.
-- **Team (analist, modelleur, trajectleider).** Beslist over hoe het traject werkt: wat wordt gemodelleerd en wat een aangeleverd feit blijft, wat naar de datakoppelingen gaat, de volgorde, de ronde en de peildatum.
-- **Privacyfunctionaris**, als een koppeling persoonsgegevens raakt. Adviseert bij de datakoppelingen.
+- **Bestuurder (bevoegd gezag).** Het bestuursorgaan dat de besluiten neemt en de regelwerken vaststelt, vaak via mandaat. Tekent de afbakening (checklistvraag 11), aanvaardt wat buiten valt en welke rechtsvragen open meegaan, en kan de afbakening terugsturen. Dit is de ondertekenaar met een functie in de keuring van #2180, en het `competent_authority` in het wetformaat.
+- **Jurist.** Beslist over wat de wet zegt: welke lezing geldt, of iets een besluit is, waar de grondslag ligt, of iets een open norm of oordeelsruimte is, en of een verwijzing ertoe doet. Dit advies is bindend. Dit is de legal expert uit de validatiemethode.
+- **Team.** Beslist over hoe het traject werkt: wat wordt gemodelleerd en wat een aangeleverd feit blijft, wat naar de datakoppelingen gaat, de volgorde, de ronde en de peildatum. In de editor zijn dat de beheerders en bijdragers van het traject; de editor legt nog niet vast wie een besluit nam.
 
-Hoe een punt wordt beslist:
+Adviseurs brengen in wat de drie rollen nodig hebben. Welke er zijn, verschilt per traject. Gebruikelijk zijn de beleidsmedewerker van het ministerie dat voor de wet verantwoordelijk is (doel van de wet, signalen over gaten en verouderde verwijzingen), de beleidsmedewerker van de uitvoerder (invulling van kan-bepalingen en open normen; een beleidsregel stelt de bestuurder vast, Awb 4:81), een uitvoeringsdeskundige (welke situaties voorkomen en welke feiten worden vastgelegd; toetst de scenario's) en, bij koppelingen met persoonsgegevens, de privacyfunctionaris.
 
-- Een punt dat meer rollen raakt, wordt gesplitst. Bij Hrw 18 in de KVK-casus koos het team voor een aangeleverd feit; of elke verplichte ook bevoegd is, ligt bij de jurist.
-- Verschillen jurist en beleidsmedewerker van mening, dan beslist de eindverantwoordelijke. Beide adviezen worden vastgelegd.
-- Een open lezing kiest niemand. De eindverantwoordelijke aanvaardt dat ze open meegaat, of vraagt het ministerie om duidelijkheid.
-- Elk besluit krijgt een rol, een datum en de vingerafdruk van het artikel (zie de spelregels).
+Een punt dat meer rollen raakt, wordt gesplitst: de keuze bij het team, de rechtsvraag bij de jurist. Zijn adviseurs en jurist het oneens, dan beslist de bestuurder, en worden beide adviezen vastgelegd. Een open lezing kiest niemand; de bestuurder aanvaardt dat ze open meegaat, of vraagt het ministerie om duidelijkheid.
 
 ## De checklist
 
