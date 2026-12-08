@@ -6,8 +6,9 @@
 //! operation receives against it, for every operation of the schema: a row
 //! that gives its operands by position through [`matching`], and a row that
 //! names them another way (`IF`, `IN`, `FOREACH`, `DATE_ADD` and the like)
-//! through the checks in the handler of that operation. The
-//! type checker is to hold declared types against the same list (rule T6).
+//! through the checks in the handler of that operation. Holding declared
+//! types against the same list when a rulework loads (rule T6) is not built
+//! yet; the type checker still applies RFC-037's rules T1 to T3.
 //!
 //! A [`Kind`] is what a value shows at run time. Whether a number is an
 //! `amount` or carries a unit, and whether an object is a `decision`, follows

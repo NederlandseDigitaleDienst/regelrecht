@@ -62,9 +62,7 @@ export function parseValue(str: unknown): unknown {
   if (typeof str !== 'string') return str;
 
   // Text, written in double quotes: read as it stands, whatever it looks
-  // like. Mirrors the Rust helper; an identifier that looks like a number
-  // (a BSN, an SBI code with a leading zero) is a number otherwise, and
-  // RFC-055 no longer lets a number pass for a string.
+  // like. Mirrors the Rust helper.
   const trimmed = str.trim();
   if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
     return trimmed.slice(1, -1);
@@ -107,11 +105,10 @@ export function parseValue(str: unknown): unknown {
  * drops the zero, so `014` would reach the law as 14 and miss an
  * `IN ['011', ..., '016']` without any error. `0` and `0.5` are numbers.
  *
- * A workaround for this one case. A code without a leading zero (`6201`) still
- * becomes a number; what a scenario value is follows from the type the law
- * declares, which is RFC-055. Mirrors `is_zero_led_code` in the Rust runner.
- * The open pull requests that change the same rule are listed at
- * `value_typing` in bdd/grammar.yaml.
+ * A code without a leading zero (`6201`) becomes a number here and its text
+ * again where it enters a field declared `string` (RFC-055); a leading zero
+ * would not survive that. Mirrors `is_zero_led_code` in the Rust runner; the
+ * rule is described at `value_typing` in bdd/grammar.yaml.
  */
 function isZeroLedCode(str: string): boolean {
   return /^-?0\d/.test(str);
