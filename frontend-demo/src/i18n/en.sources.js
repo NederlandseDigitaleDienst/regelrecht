@@ -714,7 +714,7 @@ export default {
   "vgl.invite.line.3": "b5d2",
   "vgl.invite.overline": "a45c",
   "vgl.invite.qr": "fe53",
-  "vgl.invite.title": "768a",
+  "vgl.invite.title": "f0f3",
   "vgl.isomorphism.line.0": "de6c",
   "vgl.isomorphism.line.1": "51a9",
   "vgl.isomorphism.overline": "9f79",

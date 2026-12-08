@@ -51,8 +51,10 @@ const IDENTICAL_BY_DESIGN = new Set([
   'wet.tile.outcome.missing',
   // "Open" is in beide talen dezelfde gebiedende wijs, en de rest is een wet-id.
   'wet.yaml.open',
-  // De naam van het project, als kopje boven de slotdia.
+  // De naam van het project en de titel van de tutorial, op de slotdia; die
+  // titel staat ook op de titeldia in het Engels, in elke taal.
   'vgl.invite.overline',
+  'vgl.invite.title',
 ]);
 
 /** The `{placeholder}` names in a string, sorted. */

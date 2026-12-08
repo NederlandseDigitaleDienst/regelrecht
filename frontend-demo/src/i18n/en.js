@@ -1150,7 +1150,7 @@ export default {
   'vgl.bet.line.0': 'A change in the law should be **the same change** in the code',
   'vgl.bet.line.1': 'so that all of the law can stay current',
   'vgl.invite.overline': 'RegelRecht',
-  'vgl.invite.title': 'From law to digital effect',
+  'vgl.invite.title': 'Rules as Executed',
   'vgl.invite.line.1': 'A complete story, not a finished product',
   'vgl.invite.line.2': 'We make policy by doing',
   'vgl.invite.line.3': 'We wrote the Catala, OpenFisca and LegalRuleML versions ourselves: correct us',

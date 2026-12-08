@@ -1172,7 +1172,7 @@ export default {
   'vgl.bet.line.0': 'Een wijziging in de wet hoort **dezelfde wijziging** in de code te zijn',
   'vgl.bet.line.1': 'zodat al het recht actueel kan blijven',
   'vgl.invite.overline': 'RegelRecht',
-  'vgl.invite.title': 'Van wet naar digitale werking',
+  'vgl.invite.title': 'Rules as Executed',
   'vgl.invite.line.1': 'Compleet verhaal, geen eindproduct',
   'vgl.invite.line.2': 'We maken beleid door te doen',
   'vgl.invite.line.3': 'De versies in Catala, OpenFisca en LegalRuleML schreven wij zelf: verbeter ons',

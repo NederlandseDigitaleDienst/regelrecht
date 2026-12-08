@@ -1045,7 +1045,7 @@ export default {
   "vgl.bet.line.0": "In wiziging yn de wet heart **deselde wiziging** yn de koade te wêzen",
   "vgl.bet.line.1": "sadat al it rjocht aktueel bliuwe kin",
   "vgl.invite.overline": "RegelRecht",
-  "vgl.invite.title": "Fan wet nei digitale wurking",
+  "vgl.invite.title": "Rules as Executed",
   "vgl.invite.line.1": "Folslein ferhaal, gjin einprodukt",
   "vgl.invite.line.2": "Wy meitsje belied troch te dwaan",
   "vgl.invite.line.3": "De ferzjes yn Catala, OpenFisca en LegalRuleML skreaunen wy sels: ferbetterje ús",
