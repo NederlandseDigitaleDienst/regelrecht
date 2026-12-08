@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use chrono::NaiveDate;
 use regelrecht_cel::{
-    Cell, Disk, EXECUTOGRAM, Error, Files, Gram, Reference, Simulated, Source, decision, reading,
-    shape,
+    Cell, Disk, EXECUTOGRAM, Error, Files, Gram, Reference, Request, Simulated, Source, decision,
+    reading, shape,
 };
 use regelrecht_engine::{
     AnswerProvenance, ArticleResult, Authority, EngineError, FilledBy, LawExecutionService,
@@ -2508,9 +2508,10 @@ impl<'a> Vastlegging<'a> {
 
     /// About the earlier record `naar`: the decision a submission refers to
     /// (RFC-045 §7), the submission a decision decides on, the record a
-    /// decision taken ex officio is about, or the record of the recording
-    /// cell a fact is about (`refers_to`), by its id or by its kenmerk in
-    /// the begin of that cell.
+    /// decision taken ex officio is about, the record of the recording cell
+    /// a fact is about (`refers_to`), by its id or by its kenmerk in the
+    /// begin of that cell, or the record of another cell that requests the
+    /// fact (`received`, RFC-061).
     #[must_use]
     pub fn verwijzend(self, naar: Option<&'a str>) -> Self {
         Self {
@@ -2607,9 +2608,11 @@ impl Vastgelegd {
 /// A cell of the case records what an article establishes, on `on`: the
 /// caller names the address and gives the values, and the regelwerk says
 /// what is recorded there and by which cell. An address with a fact
-/// (`<regelwerk>#<article>#<fact>`) is that fact (RFC-051). An article that
-/// establishes a submission a cell of the case decides on (`produces`) is
-/// that submission, unless the record [`Vastlegging::verwijzend`] names is a
+/// (`<regelwerk>#<article>#<fact>`) is that fact (RFC-051); when the record
+/// [`Vastlegging::verwijzend`] names is a record of another cell that
+/// requests that fact of the recording cell (RFC-061), the fact answers it.
+/// An article that establishes a submission a cell of the case decides on
+/// (`produces`) is that submission, unless the record [`Vastlegging::verwijzend`] names is a
 /// submission that asks for the decision of the same article: then it is
 /// that decision. An article whose decision a cell takes ex officio is that
 /// decision. Any other article, or no address, is the decision the record
@@ -2664,7 +2667,13 @@ pub fn vastleggen(
         Vaststelling::Feit => {
             geen_later_record(adres, na)?;
             let cel = cel.unwrap_or(cellen.eigen.recording_actor()).to_string();
-            let gram = leg_feit_vast(corpus, cellen, &cel, adres, velden, verwijst_naar, on)?;
+            let service = corpus.service()?;
+            let gram = match verzoek(service, cellen, &cel, adres, verwijst_naar)? {
+                Some(verzoek) => {
+                    leg_gevraagd_feit_vast(service, cellen, &cel, &verzoek, velden, on)?
+                }
+                None => leg_feit_vast(corpus, cellen, &cel, adres, velden, verwijst_naar, on)?,
+            };
             Ok(Vastgelegd::Gram(gram))
         }
         Vaststelling::Indiening => {
@@ -2721,6 +2730,58 @@ fn besluit_op_verwijzing(
     dezelfde_cel(wat.cel, cellen.houder(op)?, op)?;
     let besluit = leg_besluit_vast(corpus, cellen, op, wat.na, wat.velden, on, wat.uitleg)?;
     Ok(Vastgelegd::Besluit(besluit))
+}
+
+/// The request of another cell that `cel` records `feit` for its record
+/// `naar` ([`Cell::requests_due`], RFC-061): a fact that cell's record
+/// requires and that `cel` establishes. None when `naar` names a record of
+/// `cel` itself or none, and the fact is then recorded as any other.
+///
+/// # Errors
+///
+/// Refused when `naar` names a record of another cell that does not request
+/// `feit` of `cel`, such as one answered already.
+fn verzoek(
+    service: &LawExecutionService,
+    cellen: &Cellen,
+    cel: &str,
+    feit: &str,
+    naar: Option<&str>,
+) -> Result<Option<Request>> {
+    let Some(naar) = naar else {
+        return Ok(None);
+    };
+    let (cell, sfeer) = cellen.voor(cel)?;
+    let verzoek = cell
+        .requests_due(service, &sfeer)?
+        .into_iter()
+        .find(|r| r.pending.fact == feit && r.pending.refers_to == naar);
+    // A record of another cell that requests nothing (any more) of `cel`:
+    // answered already, or never asked.
+    match cellen.houder(naar) {
+        Ok(houder) if verzoek.is_none() && houder != cel => Err(Error::Refused(format!(
+            "'{naar}' of '{houder}' does not request {feit} of '{cel}': it is recorded \
+             already, or the law does not ask it of that cell"
+        ))),
+        _ => Ok(verzoek),
+    }
+}
+
+/// The cell `cel` records the fact another cell requests of it (`verzoek`),
+/// holding that cell's record as `received` ([`Cell::record_requested_fact`]),
+/// and what the fact sends another cell arrives there ([`afleveren`]).
+fn leg_gevraagd_feit_vast(
+    service: &LawExecutionService,
+    cellen: &mut Cellen,
+    cel: &str,
+    verzoek: &Request,
+    velden: &Map<String, Value>,
+    on: NaiveDate,
+) -> Result<Gram> {
+    let (cell, sfeer) = cellen.splits_voor(cel)?;
+    let gram = cell.record_requested_fact(service, &sfeer, verzoek, velden, on)?;
+    afleveren(service, cellen, &gram)?;
+    Ok(gram)
 }
 
 /// Whether `op` names a submission that asks for the decision of the

@@ -1,0 +1,84 @@
+---
+# FICTIEF. A synthetic law for the test of a fact another authority records
+# on request (RFC-061, tests/scenarios/). None of it is the text of a law.
+# Article 1 establishes an application for a card and decides on it, article
+# 2 declares an examination that the examining body carries out, and article
+# 3 asks for that examination when an application comes in.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$id: fictieve_kaartwet
+name: Fictieve kaartwet
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/fictieve_kaartwet
+competent_authority: Fictieve gemeente
+
+procedure:
+  - id: kaart
+    default: true
+    applies_to:
+      legal_character: BESCHIKKING
+    stages:
+      - name: AANVRAAG
+        requires:
+          - name: aanvraag_datum
+            type: date
+      - name: BESLUIT
+        requires:
+          - name: besluit_datum
+            type: date
+
+articles:
+  - number: '1'
+    url: https://example.invalid/fictieve_kaartwet#1
+    text: >-
+      FICTIEF. Op aanvraag verstrekt de gemeente een kaart aan wie ernstig
+      beperkt is.
+    machine_readable:
+      execution:
+        produces:
+          - type: AANVRAAG
+            requests: fictieve_kaartwet#1
+            parameters: [bsn, ernstig_beperkt]
+          - type: BESCHIKKING
+            outputs: [kaart_verstrekt]
+        parameters:
+          - {name: bsn, type: string}
+          - {name: ernstig_beperkt, type: boolean}
+        output:
+          - {name: kaart_verstrekt, type: boolean}
+        actions:
+          - {output: kaart_verstrekt, value: $ernstig_beperkt}
+  - number: '2'
+    url: https://example.invalid/fictieve_kaartwet#2
+    text: FICTIEF. Het onderzoek wordt verricht door de onderzoeksdienst.
+    machine_readable:
+      requires:
+        - fact: onderzoek_verricht
+          parameters: [bsn, datum_onderzoek]
+          competent_authority:
+            - name: Fictieve onderzoeksdienst
+              type: INSTANCE
+      execution:
+        parameters:
+          - {name: bsn, type: string}
+          - {name: datum_onderzoek, type: date}
+  - number: '3'
+    url: https://example.invalid/fictieve_kaartwet#3
+    text: >-
+      FICTIEF. Komt een aanvraag binnen, dan vraagt de gemeente om een
+      onderzoek.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {submission: AANVRAAG, established_by: fictieve_kaartwet#1}
+      requires:
+        - fact: fictieve_kaartwet#2#onderzoek_verricht
+          when: $onderzoek_vragen
+      execution:
+        parameters:
+          - {name: bsn, type: string}
+        output:
+          - {name: onderzoek_vragen, type: boolean}
+        actions:
+          - {output: onderzoek_vragen, value: true}

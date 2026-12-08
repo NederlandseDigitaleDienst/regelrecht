@@ -56,6 +56,11 @@ fn spel() -> Spel {
 /// decision taken ex officio (`tests/procedure-zonder-awb`).
 const ZONDER_AWB: &str = "tests/procedure-zonder-awb";
 
+/// A fictional case in which an application asks another cell for a fact
+/// (RFC-061): the examining body records the examination for it
+/// (`tests/gevraagd-feit`).
+const GEVRAAGD_FEIT: &str = "tests/gevraagd-feit";
+
 /// The game on the corpus at `root` (relative to this crate), with its
 /// cases under `casussen/`.
 fn spel_in(root: &str) -> Spel {
@@ -1063,4 +1068,39 @@ fn an_answer_names_a_record_by_the_kenmerk_of_a_step_made_by_then() {
             "{kenmerk}: {fouten:?}"
         );
     }
+}
+
+/// A fact another cell requests is recorded through the same operation as any
+/// fact: the competent cell names the fact and the record that requests it,
+/// and records it once, holding that record as `received`.
+#[test]
+fn a_requested_fact_is_recorded_for_the_record_that_requests_it() {
+    let mut spel = spel_in(GEVRAAGD_FEIT);
+    spel.kiezen("fictieve_kaart").unwrap();
+    let dag = "2026-02-02".parse().unwrap();
+    let velden = json!({ "bsn": "999990011", "ernstig_beperkt": true });
+    let aanvraag = spel
+        .vastleggen(
+            Vastlegging::van("fictieve_kaartwet#1", velden.as_object().unwrap()),
+            dag,
+        )
+        .unwrap();
+    let aanvraag = aanvraag["id"].as_str().unwrap();
+    let feit = "fictieve_kaartwet#2#onderzoek_verricht";
+    let onderzoek = json!({ "datum_onderzoek": "2026-02-03" });
+    let wat = Vastlegging::van(feit, onderzoek.as_object().unwrap())
+        .door(Some("fictieve_onderzoeksdienst"))
+        .verwijzend(Some(aanvraag))
+        .alleen(Vaststelling::Feit);
+    let gram = spel.vastleggen(wat, "2026-02-03".parse().unwrap()).unwrap();
+    assert_eq!(gram["recording_actor"], "fictieve_onderzoeksdienst");
+    assert_eq!(gram["received"]["id"], aanvraag, "{gram}");
+    assert_eq!(gram["fields"]["bsn"], "999990011", "{gram}");
+    // A request is answered once.
+    let e = spel
+        .vastleggen(wat, "2026-02-04".parse().unwrap())
+        .unwrap_err();
+    assert!(e.to_string().contains("recorded already"), "{e}");
+    let kroniek = spel.kroniek().unwrap();
+    assert_eq!(kroniek["andere"][0]["grammen"].as_array().unwrap().len(), 1);
 }
