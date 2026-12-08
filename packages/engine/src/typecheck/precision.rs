@@ -709,6 +709,18 @@ actions:
     }
 
     #[test]
+    fn p1_is_a_finding_for_each_output_that_exceeds_its_own_precision() {
+        // Two outputs of one article, each with its own product: the finding
+        // of the first does not stand in for the second.
+        let share = values("MULTIPLY", &["$bedrag", "0.06"]);
+        let found = check(&chain(("precision: 0", &share), ("precision: 0", &share)));
+        assert_eq!(rules(&found), vec![Rule::P1, Rule::P1], "{found:#?}");
+        let mut places: Vec<String> = found.iter().map(|f| f.location.to_string()).collect();
+        places.sort();
+        assert_eq!(places, ["output 'eind'", "output 'tussen'"]);
+    }
+
+    #[test]
     fn p1_an_output_assigned_twice_shows_the_most_of_its_values() {
         let execution = "input:
   - name: bedrag
