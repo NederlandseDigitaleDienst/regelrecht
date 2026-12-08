@@ -13,8 +13,6 @@
 //! any measure would, and the result is known only when it is the same for
 //! everything the operand could be.
 
-use std::fmt;
-
 use crate::article::CombineOp;
 use crate::error::EngineError;
 use crate::types::Operation;
@@ -105,12 +103,6 @@ impl Measure {
     }
 }
 
-impl fmt::Display for Measure {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.name())
-    }
-}
-
 /// One numeric operand as the rules see it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Quantity {
@@ -137,11 +129,6 @@ impl Quantity {
             measure: Some(Measure::Plain),
             zero: true,
         }
-    }
-
-    /// The measure of the operand, when it is known.
-    pub fn measure(self) -> Option<Measure> {
-        self.measure
     }
 
     /// What the operand can be: its measure, or any when it is not known.
@@ -735,5 +722,20 @@ mod tests {
         assert_eq!(Unit::parse("eurocent"), None);
         assert_eq!(Unit::parse("euro"), None);
         assert_eq!(Unit::parse("ratio"), Some(Unit::Ratio));
+    }
+
+    #[test]
+    fn a_unit_is_parsed_from_the_name_a_rulework_declares_it_by() {
+        for unit in [
+            Unit::Years,
+            Unit::Months,
+            Unit::Weeks,
+            Unit::Days,
+            Unit::Ratio,
+            Unit::Percentage,
+        ] {
+            assert_eq!(Unit::parse(unit.name()), Some(unit));
+        }
+        assert_eq!(Unit::parse("Days"), None);
     }
 }
