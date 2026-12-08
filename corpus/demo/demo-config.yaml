@@ -591,9 +591,9 @@ folded_paths:
 # The deck is picked when the presentation starts, from the chosen persona.
 slides:
   - kind: title
-    title: RegelRecht
-    subtitle: van wet naar digitale werking
-    footer: Nederlandse Digitale Dienst
+    title: Rules as Executed
+    subtitle: Als machine-uitvoerbare wetten worden gepubliceerd
+    footer: JURIX 2026 · Nederlandse Digitale Dienst
   - kind: statement
     overline: Huidige situatie
     lines:

@@ -135,9 +135,9 @@ simulation.disposable_income.11.label: Bbz
 simulation.disposable_income.12.label: Unemployment benefit
 
 # ---- het presentatiedeck ----------------------------------------------------
-slides.0.title: RegelRecht
-slides.0.subtitle: from law to digital effect
-slides.0.footer: Netherlands Digital Service
+slides.0.title: Rules as Executed
+slides.0.subtitle: When machine-executable laws are published
+slides.0.footer: JURIX 2026 · Netherlands Digital Service
 
 slides.1.overline: Today
 slides.1.lines.0: Every organisation
