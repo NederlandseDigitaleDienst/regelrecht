@@ -78,7 +78,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: participatiewet/bijstand
@@ -155,13 +154,11 @@ articles:
             nullable: true
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: woonkostentoeslag
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: startkapitaal
             type: amount
@@ -169,7 +166,6 @@ articles:
             nullable: true
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
         actions:
           - output: voldoet_aan_voorwaarden

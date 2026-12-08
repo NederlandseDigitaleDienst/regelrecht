@@ -120,7 +120,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 2
             source:
               regulation: wet_op_het_centraal_bureau_voor_de_statistiek
               output: levensverwachting_65

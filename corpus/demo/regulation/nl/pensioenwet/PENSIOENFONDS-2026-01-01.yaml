@@ -307,7 +307,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 0
               min: 0
             source:
               regulation: wet_brp
@@ -351,7 +350,6 @@ articles:
             nullable: true
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: pensioen_uitkering_bruto
             type: amount
@@ -369,7 +367,6 @@ articles:
             nullable: true
             type_spec:
               unit: years
-              precision: 0
               min: 60
         actions:
           - output: voldoet_aan_voorwaarden

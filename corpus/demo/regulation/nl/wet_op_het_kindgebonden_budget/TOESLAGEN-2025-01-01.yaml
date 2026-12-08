@@ -150,7 +150,6 @@ articles:
           - name: aantal_kinderen
             type: number
             type_spec:
-              precision: 0
               min: 0
             source:
               regulation: algemene_kinderbijslagwet
@@ -188,7 +187,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: uwv_toetsingsinkomen
@@ -204,7 +202,6 @@ articles:
             nullable: true
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: uwv_toetsingsinkomen
@@ -219,7 +216,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: belastingdienst_vermogen
@@ -237,7 +233,6 @@ articles:
             nullable: true
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: belastingdienst_vermogen
@@ -261,7 +256,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: woonlandfactor
             type: number

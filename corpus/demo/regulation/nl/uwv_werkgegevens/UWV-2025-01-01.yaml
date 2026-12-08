@@ -141,25 +141,21 @@ articles:
           - name: gemiddeld_uren_per_week
             type: number
             type_spec:
-              precision: 1
               min: 0
               max: 80
           - name: huidige_uren_per_week
             type: number
             type_spec:
-              precision: 1
               min: 0
               max: 80
           - name: gewerkte_weken_36
             type: number
             type_spec:
-              precision: 0
               min: 0
               max: 36
           - name: arbeidsverleden_jaren
             type: number
             type_spec:
-              precision: 0
               min: 0
           - name: jaarloon
             type: amount

@@ -60,7 +60,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 0
               min: 0
             source:
               regulation: wet_brp
@@ -97,7 +96,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -149,7 +147,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: inkomenskorting
             type: amount
@@ -160,7 +157,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
         actions:
           # Art. 14 lid 1 onder a Anw: "een ongehuwd kind heeft, dat jonger is dan 18

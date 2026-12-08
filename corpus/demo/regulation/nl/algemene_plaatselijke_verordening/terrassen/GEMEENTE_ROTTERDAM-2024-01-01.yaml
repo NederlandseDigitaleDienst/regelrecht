@@ -73,13 +73,11 @@ articles:
             type: number
             required: false
             type_spec:
-              precision: 2
               min: 0
           - name: obstakelvrije_ruimte
             type: number
             required: false
             type_spec:
-              precision: 2
               min: 0
           - name: seizoen
             type: string

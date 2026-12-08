@@ -44,7 +44,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 2
               min: 0
         actions:
           - output: levensverwachting_65

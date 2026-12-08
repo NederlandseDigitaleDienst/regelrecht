@@ -242,7 +242,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: box1_belasting
             type: amount
             type_spec:
@@ -252,7 +251,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: box2_belasting
             type: amount
             type_spec:
@@ -292,32 +290,26 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: buitenlands_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: vermogen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: partner_box1_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: partner_box2_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: partner_box3_inkomen
             type: amount
             type_spec:
@@ -327,22 +319,18 @@ articles:
             nullable: true
             type_spec:
               unit: eurocent
-              precision: 0
           - name: partner_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: gezamenlijk_vermogen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: bezittingen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: bedrijfsinkomen
             type: amount
             type_spec:
