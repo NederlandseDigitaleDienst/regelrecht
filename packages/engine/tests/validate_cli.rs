@@ -118,6 +118,25 @@ fn a_type_error_in_a_valid_file_fails() {
     assert!(err.contains("OK:"), "stderr: {err}");
 }
 
+/// A finding the type check only reports (RFC-055, rule T6 while the corpora
+/// are brought along) is a WARN that names the article, the output and the
+/// rule, and does not count in the exit code.
+#[test]
+fn a_reported_type_finding_in_a_valid_file_is_a_warning() {
+    let output = run(&[fixture("type_warning.yaml")]);
+    let err = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "stderr: {err}");
+    assert!(
+        err.contains("typecheck: article 1 output 'leeftijd': [T6] AGE is not defined for"),
+        "stderr: {err}"
+    );
+    assert!(
+        err.lines().any(|line| line.starts_with("WARN:")),
+        "stderr: {err}"
+    );
+    assert!(!err.contains("FAIL"), "stderr: {err}");
+}
+
 /// Een host die niet klopt (RFC-058) is een WARN, geen FAIL: het regelwerk
 /// draait nog. Elke waarschuwing noemt artikel en host; een host in een wet
 /// die niet in de set zit (`onbekende_wet_voorbeeld`) en een host die klopt

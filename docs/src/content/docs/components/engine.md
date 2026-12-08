@@ -39,7 +39,7 @@ flowchart TD
 | `trace.rs` | Execution tracing with box-drawing visualization |
 | `priority.rs` | Lex superior / lex posterior resolution for competing implementations |
 | `data_source.rs` | External data registry for non-law data lookups |
-| `typecheck.rs` | Static type and nullability check of a law against its own declarations (RFC-036, RFC-037), run on every law load, so also by `just validate` and the editor |
+| `typecheck.rs` | Static type and nullability check of a law against its own declarations (RFC-036, RFC-037), run on every law load, so also by `just validate` and the editor. Rule T6 holds the operands of each operation against the table in `signatures.rs` (RFC-055); what RFC-037's rules already refused still refuses, and what only T6 finds is a warning until the corpora are fixed |
 | `units.rs` | Unit-of-measurement model and algebra (RFC-023), shared by the static check and the runtime |
 | `load_check.rs` | Load-time checks the schema cannot express, such as refusing a law that writes the Unknown sentinel into its own literals |
 | `diagnostic.rs` | A problem found while loading a law as a record (severity, kind, law, article, place, rule, message), next to the error sentence |

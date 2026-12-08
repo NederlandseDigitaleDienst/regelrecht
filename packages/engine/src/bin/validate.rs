@@ -150,19 +150,24 @@ fn main() {
             }
         }
 
-        // Step 4: static type check (RFC-036 nullability, RFC-037 typing).
-        // Every finding is a FAIL: a rule that fires on a correct law is a bug
-        // in the rule, and the corpus is kept typed by this gate.
+        // Step 4: static type check (RFC-036 nullability, RFC-037 and
+        // RFC-055 typing). A finding that refuses the law is a FAIL: a rule
+        // that fires on a correct law is a bug in the rule, and the corpus is
+        // kept typed by this gate. What RFC-055 adds is a WARN while the
+        // corpora are brought along (RFC-055, Migration).
         for finding in regelrecht_engine::typecheck::check_law(law, &lookup) {
+            let kind = if finding.refuses() { "FAIL" } else { "WARN" };
             eprintln!(
-                "FAIL: {}: typecheck: article {} {}: [{}] {}",
+                "{kind}: {}: typecheck: article {} {}: [{}] {}",
                 path.display(),
                 finding.article,
                 finding.location,
                 finding.rule,
                 finding.message
             );
-            failed = true;
+            if finding.refuses() {
+                failed = true;
+            }
         }
     }
 

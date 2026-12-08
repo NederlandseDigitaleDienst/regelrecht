@@ -3899,6 +3899,12 @@ async fn read_gate(
 /// The law is checked alone ([`regelrecht_engine::typecheck::check_law_alone`]),
 /// so the cross-law half of N5 stays with `just validate`, which has the corpus.
 ///
+/// Only a finding that refuses the law counts. One the checker reports without
+/// refusing (RFC-055's rules before the switch to refusing) loads, runs, and
+/// passes `just validate`, so the gate does not hold the job on it either: the
+/// agent would spend its rounds on a repair that may only come with the
+/// migration of the corpus.
+///
 /// A window leaves out one kind of finding about its own articles: a call to
 /// an article of this law (`source.article`) that lies outside the window and
 /// has no model yet. The checker reports that the article takes no decision,
@@ -3945,6 +3951,7 @@ fn type_findings(raw: &str, window: Option<&[String]>) -> std::result::Result<Ve
     };
     Ok(regelrecht_engine::typecheck::check_law_alone(&law)
         .into_iter()
+        .filter(regelrecht_engine::typecheck::Finding::refuses)
         .filter(|finding| in_window(window, Some(finding.article.as_str())))
         .filter(|finding| !awaits_a_later_window(finding))
         .map(|finding| {
@@ -10359,6 +10366,53 @@ articles:
         let finding = &windowed.answerable[0];
         assert!(finding.starts_with("[T4] art. 2 "), "{finding}");
         assert!(finding.contains("bedrag"), "{finding}");
+    }
+
+    /// A comparison of two strings: RFC-055's rule T6 reports it, and does not
+    /// refuse the law yet.
+    const REPORTED_ONLY_LAW: &str = r#"---
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.7.0/schema/v0.7.0/schema.json
+$id: test_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+bwb_id: BWBR0000001
+url: https://wetten.overheid.nl/BWBR0000001/2025-01-01
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Article one.
+    url: https://wetten.overheid.nl/BWBR0000001/2025-01-01#Artikel1
+    machine_readable:
+      execution:
+        output:
+          - name: eerder
+            type: boolean
+        actions:
+          - output: eerder
+            value:
+              operation: LESS_THAN
+              subject: aap
+              value: noot
+"#;
+
+    #[tokio::test]
+    async fn a_finding_the_checker_only_reports_does_not_hold_the_type_gate() {
+        use regelrecht_engine::LawLoad as _;
+        let law = ArticleBasedLaw::from_yaml_str(REPORTED_ONLY_LAW).unwrap();
+        let findings = regelrecht_engine::typecheck::check_law_alone(&law);
+        assert!(
+            !findings.is_empty() && findings.iter().all(|f| !f.refuses()),
+            "the fixture must hold only findings that do not refuse: {findings:?}"
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("2025-01-01.yaml");
+        tokio::fs::write(&path, REPORTED_ONLY_LAW).await.unwrap();
+        let gate = evaluate_gate(Gate::Types, &path, dir.path(), None)
+            .await
+            .unwrap();
+
+        assert!(gate.answerable.is_empty(), "{:?}", gate.answerable);
     }
 
     #[tokio::test]

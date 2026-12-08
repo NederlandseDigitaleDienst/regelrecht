@@ -193,7 +193,7 @@ Each crate's tests read their own fixtures. Those of `packages/cel` are in `pack
 
 ### The corpus type check
 
-`packages/engine/tests/typecheck_corpus.rs` runs the static type check over the corpus, the demo corpus and the corpus of the chronolexografie PoC, and fails on any finding. Unlike the trace test it reads the live corpora on purpose, because it guards the corpus.
+`packages/engine/tests/typecheck_corpus.rs` runs the static type check over the corpus, the demo corpus and the corpus of the chronolexografie PoC, and fails on any finding. That includes a finding the checker only reports, as it does for what only rule T6 of RFC-055 finds, until the corpora are fixed. The findings T6 has today are listed in the test as known, each with its fix, and a new one fails the test. Unlike the trace test it reads the live corpora on purpose, because it guards the corpus.
 
 ## Schema conformance
 

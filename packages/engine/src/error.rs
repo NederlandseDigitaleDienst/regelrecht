@@ -12,9 +12,7 @@
 //! errors to external callers (API responses, WASM, etc.) to prevent
 //! information disclosure.
 
-use crate::diagnostic::{
-    Diagnostic, DiagnosticKind, FlaggedFacts, Place, Severity, SourcePosition,
-};
+use crate::diagnostic::{Diagnostic, DiagnosticKind, FlaggedFacts, Place, SourcePosition};
 use crate::trace::PathNode;
 use crate::typecheck::Finding;
 use std::collections::BTreeSet;
@@ -306,7 +304,7 @@ impl EngineError {
             EngineError::TypeCheck { law_id, findings } => findings
                 .iter()
                 .map(|finding| Diagnostic {
-                    severity: Severity::Error,
+                    severity: finding.severity,
                     kind: if finding.law_id == *law_id {
                         DiagnosticKind::TypeCheck
                     } else {
