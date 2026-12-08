@@ -5,7 +5,7 @@ import { useLocalePath } from '../i18n/useLocalePath';
 import { useI18n } from '../i18n/index.js';
 import YamlNode from '@regelrecht/frontend-shared/components/YamlNode.vue';
 import { YAML_TREE_LABELS } from '@regelrecht/frontend-shared/yamlTreeLabels';
-import yaml from 'js-yaml';
+import * as yaml from 'js-yaml';
 import { corpusDoc, englishCorpus } from '../i18n/corpusEn';
 import OrgLogo from '../components/OrgLogo.vue';
 import LawGroupTree from '../components/LawGroupTree.vue';
