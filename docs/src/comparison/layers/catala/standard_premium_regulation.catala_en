@@ -4,6 +4,6 @@ Article 1: the standaardpremie of article 4 of the Wet op de zorgtoeslag is
 2,112 euro for 2025.
 
 ```catala
-scope Zorgtoeslag:
-  definition standaardpremie equals $2,112
+scope HealthcareAllowance:
+  definition standard_premium equals $2,112
 ```

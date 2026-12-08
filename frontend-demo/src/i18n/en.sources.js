@@ -761,7 +761,7 @@ export default {
   "vgl.plan.line.0": "1c01",
   "vgl.plan.line.1": "c729",
   "vgl.plan.overline": "5d5e",
-  "vgl.plan.title": "fe74",
+  "vgl.plan.title": "4fc5",
   "vgl.question.line.0": "b0b4",
   "vgl.question.line.1": "2c34",
   "vgl.question.overline": "0bb1",

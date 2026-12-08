@@ -3,7 +3,7 @@
 # 6:7 of the Algemene wet bestuursrecht for decisions under this act, and says
 # so itself with an override; the Awb's regelwerk is not touched.
 $schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
-$id: vreemdelingenwet_2000
+$id: aliens_act_2000
 regulatory_layer: WET
 publication_date: '2024-12-20'
 valid_from: '2025-01-01'
@@ -21,10 +21,10 @@ articles:
         produces:
           legal_character: BESCHIKKING
         output:
-          - name: minister_is_bevoegd
+          - name: minister_is_competent
             type: boolean
         actions:
-          - output: minister_is_bevoegd
+          - output: minister_is_competent
             value: true
   - number: '69'
     text: >-
@@ -33,13 +33,13 @@ articles:
     url: https://wetten.overheid.nl/BWBR0011823/2025-01-01#Artikel69
     machine_readable:
       overrides:
-        - law: algemene_wet_bestuursrecht
+        - law: general_administrative_law_act
           article: '6:7'
-          output: termijn_weken
+          output: objection_weeks
       execution:
         output:
-          - name: termijn_weken
+          - name: objection_weeks
             type: number
         actions:
-          - output: termijn_weken
+          - output: objection_weeks
             value: 4

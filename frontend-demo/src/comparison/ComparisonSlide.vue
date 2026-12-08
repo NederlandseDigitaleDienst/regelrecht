@@ -15,7 +15,7 @@ import { useComparisonRun, type Outcome } from './useComparisonRun';
 
 const props = defineProps<{ content: ComparisonContent }>();
 const { t, locale } = useI18n();
-const { outcomes, revealed, reveal, runEdited } = useComparisonRun();
+const { outcomes, revealed, load, reveal, runEdited } = useComparisonRun();
 
 const LANGS = LANGUAGES;
 // Names of languages, not words: the same in every dictionary.
@@ -38,7 +38,12 @@ const tight = computed(() => !!code.value && LANGS.every((l) => code.value![l].o
 /** One language on its own (`only`): its code, large and editable, without the tags. */
 const only = computed(() => (props.content.type === 'code' ? props.content.only : undefined));
 const columns = computed(() => (only.value ? [only.value] : LANGS));
-const shown = computed(() => !!step.value && revealed.has(step.value));
+/*
+ * A slide of one language shows its own run and does not reveal the step: the
+ * slide with all three still waits for its own Run.
+ */
+const soloShown = ref(false);
+const shown = computed(() => !!step.value && (only.value ? soloShown.value : revealed.has(step.value)));
 
 // A new formatter per call: one made at module level would keep the language it was made in.
 const euro = (n: number) => new Intl.NumberFormat(intlLocale(), { style: 'currency', currency: 'EUR' }).format(n);
@@ -83,8 +88,13 @@ function onEdit(file: string, e: Event) {
 /** Run the step: the shared run, or this language on the edited code. */
 async function run() {
   if (!step.value) return;
-  reveal(step.value);
   const lang = only.value;
+  if (lang) {
+    load();
+    soloShown.value = true;
+  } else {
+    reveal(step.value);
+  }
   if (!lang || !edits.value.length) {
     edited.value = null;
     return;
@@ -441,12 +451,17 @@ function total(lang: RunnableKey): string {
   --primitives-space-16: calc(0.6 * var(--slide-unit));
   min-width: 0;
 }
-/* One language on its own: its files side by side, over the whole slide. */
+/*
+ * One language on its own: its files side by side, over the whole slide. The
+ * editors draw their focus ring outside their box; the padding keeps it on the
+ * slide instead of clipped at its edge.
+ */
 .cmp-columns--one .cmp-files {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: calc(1.6 * var(--slide-unit));
   align-items: start;
+  padding: 6px;
 }
 /* The second file runs down the right; the answers and the button fill the left under the first. */
 .cmp-columns--one .cmp-file:nth-child(2) {

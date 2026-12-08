@@ -7,7 +7,7 @@
 # the regelwerk declares an open term and stops there. It names neither the
 # regulation that fills the term nor the Algemene wet bestuursrecht.
 $schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
-$id: wet_op_de_zorgtoeslag
+$id: healthcare_allowance_act
 regulatory_layer: WET
 publication_date: '2024-12-20'
 valid_from: '2025-01-01'
@@ -29,17 +29,17 @@ articles:
     url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel2
     machine_readable:
       definitions:
-        drempelinkomen:
+        threshold_income:
           value: 2820096
           type: amount
           type_spec:
             unit: eurocent
-        percentage_drempelinkomen:
+        threshold_income_rate:
           value: 0.01896
           type: number
           type_spec:
             unit: ratio
-        percentage_toetsingsinkomen:
+        assessed_income_rate:
           value: 0.137
           type: number
           type_spec:
@@ -51,24 +51,24 @@ articles:
           legal_character: BESCHIKKING
           decision_type: TOEKENNING
         parameters:
-          - name: toetsingsinkomen
+          - name: assessed_income
             type: amount
             type_spec:
               unit: eurocent
         input:
-          - name: standaardpremie
+          - name: standard_premium
             type: amount
             source:
-              output: standaardpremie
+              output: standard_premium
             type_spec:
               unit: eurocent
         output:
-          - name: hoogte_zorgtoeslag
+          - name: allowance_amount
             type: amount
             type_spec:
               unit: eurocent
         actions:
-          - output: hoogte_zorgtoeslag
+          - output: allowance_amount
             operation: ROUND
             precision: 0
             value:
@@ -77,23 +77,23 @@ articles:
                 - 0
                 - operation: SUBTRACT
                   values:
-                    - $standaardpremie
+                    - $standard_premium
                     - operation: ADD
                       values:
                         - operation: MULTIPLY
                           values:
-                            - $percentage_drempelinkomen
-                            - $drempelinkomen
+                            - $threshold_income_rate
+                            - $threshold_income
                         - operation: MULTIPLY
                           values:
-                            - $percentage_toetsingsinkomen
+                            - $assessed_income_rate
                             - operation: MAX
                               values:
                                 - 0
                                 - operation: SUBTRACT
                                   values:
-                                    - $toetsingsinkomen
-                                    - $drempelinkomen
+                                    - $assessed_income
+                                    - $threshold_income
   - number: '4'
     text: >-
       Onze Minister stelt uiterlijk 22 dagen voorafgaande aan het berekeningsjaar bij regeling de standaardpremie voor
@@ -101,18 +101,18 @@ articles:
     url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel4
     machine_readable:
       open_terms:
-        - id: standaardpremie
+        - id: standard_premium
           type: amount
           required: true
           delegated_to: minister
           delegation_type: MINISTERIELE_REGELING
-          legal_basis: artikel 4 Wet op de zorgtoeslag
+          legal_basis: article 4 Healthcare Allowance Act
       execution:
         output:
-          - name: standaardpremie
+          - name: standard_premium
             type: amount
             type_spec:
               unit: eurocent
         actions:
-          - output: standaardpremie
-            value: $standaardpremie
+          - output: standard_premium
+            value: $standard_premium

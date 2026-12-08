@@ -5,8 +5,8 @@ Article 1: the standaardpremie of article 4 of the Wet op de zorgtoeslag is
 """
 
 PARAMETERS = {
-    "zorgtoeslag": {
-        "standaardpremie": {
+    "healthcare_allowance": {
+        "standard_premium": {
             "values": {"2025-01-01": 2112.00},
         },
     }

@@ -7,7 +7,7 @@
       <ruleml:if><ruleml:Atom><ruleml:Rel iri="#beschikking"/><ruleml:Var>b</ruleml:Var></ruleml:Atom></ruleml:if>
       <ruleml:then>
         <ruleml:Atom>
-          <ruleml:Rel iri="#termijn_weken"/><ruleml:Var>b</ruleml:Var>
+          <ruleml:Rel iri="#objection_weeks"/><ruleml:Var>b</ruleml:Var>
           <ruleml:Data xsi:type="xsd:integer">6</ruleml:Data>
         </ruleml:Atom>
       </ruleml:then>

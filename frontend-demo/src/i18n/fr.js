@@ -1009,7 +1009,7 @@ export default {
   'vgl.page.overline': 'Langages de règles côte à côte',
   'vgl.page.title': 'Une décision, quatre textes, quatre langages',
   'vgl.plan.overline': 'Cette partie',
-  'vgl.plan.title': 'Trois langages, une décision',
+  'vgl.plan.title': 'Comparer les langages',
   'vgl.plan.line.0': 'Calculée en direct en OpenFisca, Catala et RegelRecht',
   'vgl.plan.line.1': 'Ensuite, la discussion',
   'vgl.page.subtitle':

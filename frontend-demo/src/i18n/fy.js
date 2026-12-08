@@ -892,7 +892,7 @@ export default {
   "vgl.page.overline": "Regeltalen neist inoar",
   "vgl.page.title": "Ien beslút, fjouwer regelingen, fjouwer talen",
   "vgl.plan.overline": "Dit ûnderdiel",
-  "vgl.plan.title": "Trije talen, ien beslút",
+  "vgl.plan.title": "Talen ferlykje",
   "vgl.plan.line.0": "Live útrekkene yn OpenFisca, Catala en RegelRecht",
   "vgl.plan.line.1": "Dêrnei de diskusje",
   "vgl.page.subtitle": "Dia's oer wêrom't RegelRecht in eigen taal hat, en wat dy docht neist Catala, OpenFisca en LegalRuleML.",

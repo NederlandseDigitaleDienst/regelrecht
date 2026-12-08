@@ -10,7 +10,7 @@ from openfisca_core.parameters import ParameterNode
 from openfisca_core.simulations import SimulationBuilder
 from openfisca_core.taxbenefitsystems import TaxBenefitSystem
 
-Persoon = build_entity(key="persoon", plural="personen", label="Persoon", is_person=True)
+Person = build_entity(key="person", plural="persons", label="Person", is_person=True)
 
 
 def _merge(into: dict, other: dict) -> dict:
@@ -24,7 +24,7 @@ def _merge(into: dict, other: dict) -> dict:
 
 def build_system(names: list[str]) -> TaxBenefitSystem:
     modules = [importlib.import_module(name) for name in names]
-    system = TaxBenefitSystem([Persoon])
+    system = TaxBenefitSystem([Person])
     parameters: dict = {}
     for module in modules:
         _merge(parameters, getattr(module, "PARAMETERS", {}))

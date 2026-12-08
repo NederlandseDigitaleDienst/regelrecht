@@ -50,15 +50,15 @@ export async function runEngine(data: Run): Promise<Step[]> {
       for (const law of laws) engine.loadLaw(data.regelrecht.files[law]);
       const step: Step = {
         zorgtoeslag: await attempt(() => {
-          const o = engine.execute('wet_op_de_zorgtoeslag', 'hoogte_zorgtoeslag', { toetsingsinkomen: data.income * 100 }, DATE)?.outputs;
-          const cents = number(o?.hoogte_zorgtoeslag);
-          return { amount: cents === undefined ? undefined : cents / 100, weeks: number(o?.termijn_weken) };
+          const o = engine.execute('healthcare_allowance_act', 'allowance_amount', { assessed_income: data.income * 100 }, DATE)?.outputs;
+          const cents = number(o?.allowance_amount);
+          return { amount: cents === undefined ? undefined : cents / 100, weeks: number(o?.objection_weeks) };
         }),
       };
-      if (laws.includes('vreemdelingenwet_2000')) {
+      if (laws.includes('aliens_act_2000')) {
         step.verblijfsvergunning = await attempt(() => {
-          const o = engine.execute('vreemdelingenwet_2000', 'minister_is_bevoegd', {}, DATE)?.outputs;
-          return { weeks: number(o?.termijn_weken) };
+          const o = engine.execute('aliens_act_2000', 'minister_is_competent', {}, DATE)?.outputs;
+          return { weeks: number(o?.objection_weeks) };
         });
       }
       out.push(step);
@@ -88,8 +88,8 @@ function catalaAnswer(r: CatalaResult): Answer {
     return { error: words.slice(start, end < 0 ? undefined : end).join(' ') };
   }
   const text = plain(r.output);
-  const amount = text.match(/hoogte_zorgtoeslag\W+\$([\d,]+\.\d{2})/)?.[1];
-  const weeks = text.match(/termijn_weken\W+(\d+)/)?.[1];
+  const amount = text.match(/allowance_amount\W+\$([\d,]+\.\d{2})/)?.[1];
+  const weeks = text.match(/objection_weeks\W+(\d+)/)?.[1];
   return {
     amount: amount === undefined ? undefined : Number(amount.replace(/,/g, '')),
     weeks: weeks === undefined ? undefined : Number(weeks),
@@ -135,19 +135,19 @@ stelsel.decide(list(NAMES.to_py()), list(ASK.to_py()), INPUTS.to_py())
 `);
       const o = proxy.toJs({ dict_converter: Object.fromEntries }) as Record<string, unknown>;
       proxy.destroy();
-      return { amount: number(o.hoogte_zorgtoeslag), weeks: number(o.bezwaartermijn_weken) };
+      return { amount: number(o.allowance_amount), weeks: number(o.objection_weeks) };
     });
   const out: Step[] = [];
   for (const names of data.openfisca.steps) {
     // The caller asks for the objection period once a module that defines it is loaded.
-    const awb = names.includes('algemene_wet_bestuursrecht');
+    const awb = names.includes('general_administrative_law_act');
     const step: Step = {
-      zorgtoeslag: await decide(names, ['hoogte_zorgtoeslag', ...(awb ? ['bezwaartermijn_weken'] : [])], {
-        toetsingsinkomen: data.income,
+      zorgtoeslag: await decide(names, ['allowance_amount', ...(awb ? ['objection_weeks'] : [])], {
+        assessed_income: data.income,
       }),
     };
-    if (names.includes('vreemdelingenwet_2000')) {
-      step.verblijfsvergunning = await decide(names, ['bezwaartermijn_weken'], { besluit_onder_vreemdelingenwet: true });
+    if (names.includes('aliens_act_2000')) {
+      step.verblijfsvergunning = await decide(names, ['objection_weeks'], { decision_under_aliens_act: true });
     }
     out.push(step);
   }

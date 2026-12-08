@@ -15,28 +15,28 @@
  * It is imported from outside docs/ (the demo), so it uses relative imports
  * only, no `~` alias, and nothing from Astro.
  */
-import rrWet from './layers/regelrecht/wet_op_de_zorgtoeslag.yaml?raw';
-import rrRegeling from './layers/regelrecht/regeling_standaardpremie.yaml?raw';
-import rrAwb from './layers/regelrecht/algemene_wet_bestuursrecht.yaml?raw';
-import rrVw from './layers/regelrecht/vreemdelingenwet_2000.yaml?raw';
+import rrWet from './layers/regelrecht/healthcare_allowance_act.yaml?raw';
+import rrRegeling from './layers/regelrecht/standard_premium_regulation.yaml?raw';
+import rrAwb from './layers/regelrecht/general_administrative_law_act.yaml?raw';
+import rrVw from './layers/regelrecht/aliens_act_2000.yaml?raw';
 
-import caWet from './layers/catala/wet_op_de_zorgtoeslag.catala_en?raw';
-import caWetAwb from './layers/catala/wet_op_de_zorgtoeslag.with_awb.catala_en?raw';
-import caRegeling from './layers/catala/regeling_standaardpremie.catala_en?raw';
-import caAwb from './layers/catala/algemene_wet_bestuursrecht.catala_en?raw';
-import caAwbVw from './layers/catala/algemene_wet_bestuursrecht.with_vreemdelingenwet.catala_en?raw';
-import caVw from './layers/catala/vreemdelingenwet_2000.catala_en?raw';
+import caWet from './layers/catala/healthcare_allowance_act.catala_en?raw';
+import caWetAwb from './layers/catala/healthcare_allowance_act.with_general_act.catala_en?raw';
+import caRegeling from './layers/catala/standard_premium_regulation.catala_en?raw';
+import caAwb from './layers/catala/general_administrative_law_act.catala_en?raw';
+import caAwbVw from './layers/catala/general_administrative_law_act.with_aliens_act.catala_en?raw';
+import caVw from './layers/catala/aliens_act_2000.catala_en?raw';
 
 import ofStelsel from './layers/openfisca/stelsel.py?raw';
-import ofWet from './layers/openfisca/wet_op_de_zorgtoeslag.py?raw';
-import ofRegeling from './layers/openfisca/regeling_standaardpremie.py?raw';
-import ofAwb from './layers/openfisca/algemene_wet_bestuursrecht.py?raw';
-import ofVw from './layers/openfisca/vreemdelingenwet_2000.py?raw';
+import ofWet from './layers/openfisca/healthcare_allowance_act.py?raw';
+import ofRegeling from './layers/openfisca/standard_premium_regulation.py?raw';
+import ofAwb from './layers/openfisca/general_administrative_law_act.py?raw';
+import ofVw from './layers/openfisca/aliens_act_2000.py?raw';
 
-import lrWet from './layers/legalruleml/wet_op_de_zorgtoeslag.lrml.xml?raw';
-import lrRegeling from './layers/legalruleml/regeling_standaardpremie.lrml.xml?raw';
-import lrAwb from './layers/legalruleml/algemene_wet_bestuursrecht.lrml.xml?raw';
-import lrVw from './layers/legalruleml/vreemdelingenwet_2000.lrml.xml?raw';
+import lrWet from './layers/legalruleml/healthcare_allowance_act.lrml.xml?raw';
+import lrRegeling from './layers/legalruleml/standard_premium_regulation.lrml.xml?raw';
+import lrAwb from './layers/legalruleml/general_administrative_law_act.lrml.xml?raw';
+import lrVw from './layers/legalruleml/aliens_act_2000.lrml.xml?raw';
 
 /** The lines from the first that contains `from` to the first after it that contains `to`. */
 function cut(source: string, from: string, to: string): string {
@@ -125,57 +125,57 @@ export const LAYER_CODE: Record<LayerKey, LayerCode> = {
   open: {
     regelrecht: {
       files: [
-        yaml('wet_op_de_zorgtoeslag.yaml', cut(rrWet, 'open_terms:', 'legal_basis:')),
+        yaml('healthcare_allowance_act.yaml', cut(rrWet, 'open_terms:', 'legal_basis:')),
         {
-          ...yaml('regeling_standaardpremie.yaml', cut(rrRegeling, 'implements:', 'value: 211200')),
-          brief: elided('# …', cut(rrRegeling, 'implements:', 'open_term: standaardpremie'), cut(rrRegeling, 'actions:', 'value: 211200')),
+          ...yaml('standard_premium_regulation.yaml', cut(rrRegeling, 'implements:', 'value: 211200')),
+          brief: elided('# …', cut(rrRegeling, 'implements:', 'open_term: standard_premium'), cut(rrRegeling, 'actions:', 'value: 211200')),
         },
       ],
       outside: none,
     },
     catala: {
       files: [
-        catala('wet_op_de_zorgtoeslag.catala_en', cut(caWet, 'declaration scope Zorgtoeslag', 'output hoogte_zorgtoeslag')),
-        catala('regeling_standaardpremie.catala_en', cut(caRegeling, 'scope Zorgtoeslag:', 'equals $2,112')),
+        catala('healthcare_allowance_act.catala_en', cut(caWet, 'declaration scope HealthcareAllowance', 'output allowance_amount')),
+        catala('standard_premium_regulation.catala_en', cut(caRegeling, 'scope HealthcareAllowance:', 'equals $2,112')),
       ],
       outside: none,
     },
     openfisca: {
       files: [
-        python('wet_op_de_zorgtoeslag.py', cut(ofWet, 'return (p.standaardpremie', 'return (p.standaardpremie')),
-        python('regeling_standaardpremie.py', ofRegeling.slice(ofRegeling.indexOf('PARAMETERS')).trimEnd()),
+        python('healthcare_allowance_act.py', cut(ofWet, 'return (p.standard_premium', 'return (p.standard_premium')),
+        python('standard_premium_regulation.py', ofRegeling.slice(ofRegeling.indexOf('PARAMETERS')).trimEnd()),
       ],
       outside: none,
     },
     legalruleml: {
       files: [
-        xml('wet_op_de_zorgtoeslag.lrml.xml', cut(lrWet, '<lrml:ConstitutiveStatement key="wzt-art2">', '</lrml:ConstitutiveStatement>')),
-        xml('regeling_standaardpremie.lrml.xml', cut(lrRegeling, '<lrml:FactualStatement', '</lrml:FactualStatement>')),
+        xml('healthcare_allowance_act.lrml.xml', cut(lrWet, '<lrml:ConstitutiveStatement key="wzt-art2">', '</lrml:ConstitutiveStatement>')),
+        xml('standard_premium_regulation.lrml.xml', cut(lrRegeling, '<lrml:FactualStatement', '</lrml:FactualStatement>')),
       ],
     },
   },
   awb: {
     regelrecht: {
-      files: [yaml('algemene_wet_bestuursrecht.yaml', cut(rrAwb, 'hooks:', 'value: 6'))],
+      files: [yaml('general_administrative_law_act.yaml', cut(rrAwb, 'hooks:', 'value: 6'))],
       outside: { kind: 'none', code: cut(rrWet, 'produces:', 'decision_type'), grammar: 'yaml', lines: 0 },
     },
     catala: {
-      files: [catala('algemene_wet_bestuursrecht.catala_en', cut(caAwb, 'declaration enumeration', 'equals 6'))],
+      files: [catala('general_administrative_law_act.catala_en', cut(caAwb, 'declaration enumeration', 'equals 6'))],
       outside: { kind: 'edit', code: plus(catalaWetEdit), grammar: '', lines: catalaWetEdit.length },
     },
     openfisca: {
-      files: [python('algemene_wet_bestuursrecht.py', cut(ofAwb, 'class bezwaartermijn_weken', 'return full'))],
+      files: [python('general_administrative_law_act.py', cut(ofAwb, 'class objection_weeks', 'return full'))],
       outside: {
         kind: 'caller',
-        code: '- ask = ["hoogte_zorgtoeslag"]\n+ ask = ["hoogte_zorgtoeslag", "bezwaartermijn_weken"]',
+        code: '- ask = ["allowance_amount"]\n+ ask = ["allowance_amount", "objection_weeks"]',
         grammar: 'python',
         lines: 0,
       },
     },
     legalruleml: {
       files: [
-        xml('algemene_wet_bestuursrecht.lrml.xml', cut(lrAwb, '<lrml:ConstitutiveStatement', '</lrml:ConstitutiveStatement>')),
-        xml('wet_op_de_zorgtoeslag.lrml.xml', cut(lrWet, '<lrml:ConstitutiveStatement key="wzt-besluit">', '</lrml:ConstitutiveStatement>')),
+        xml('general_administrative_law_act.lrml.xml', cut(lrAwb, '<lrml:ConstitutiveStatement', '</lrml:ConstitutiveStatement>')),
+        xml('healthcare_allowance_act.lrml.xml', cut(lrWet, '<lrml:ConstitutiveStatement key="wzt-besluit">', '</lrml:ConstitutiveStatement>')),
       ],
     },
   },
@@ -183,30 +183,30 @@ export const LAYER_CODE: Record<LayerKey, LayerCode> = {
     regelrecht: {
       files: [
         {
-          ...yaml('vreemdelingenwet_2000.yaml', cut(rrVw, 'overrides:', 'value: 4')),
-          brief: elided('# …', cut(rrVw, 'overrides:', 'output: termijn_weken'), cut(from(rrVw, 'overrides:'), 'actions:', 'value: 4')),
+          ...yaml('aliens_act_2000.yaml', cut(rrVw, 'overrides:', 'value: 4')),
+          brief: elided('# …', cut(rrVw, 'overrides:', 'output: objection_weeks'), cut(from(rrVw, 'overrides:'), 'actions:', 'value: 4')),
         },
       ],
       outside: none,
     },
     catala: {
-      files: [catala('vreemdelingenwet_2000.catala_en', cut(caVw, 'scope Bezwaartermijn:', 'consequence equals 4'))],
+      files: [catala('aliens_act_2000.catala_en', cut(caVw, 'scope ObjectionPeriod:', 'consequence equals 4'))],
       outside: { kind: 'edit', code: plus(catalaAwbEdit), grammar: '', lines: catalaAwbEdit.length },
     },
     openfisca: {
       files: [
         {
-          ...python('vreemdelingenwet_2000.py', cut(ofVw, 'class bezwaartermijn_weken', 'self.update_variable')),
+          ...python('aliens_act_2000.py', cut(ofVw, 'class objection_weeks', 'self.update_variable')),
           brief: [
-            cut(ofVw, 'class bezwaartermijn_weken', 'return where').replace(/^ +label = .*\n\n/m, '    # …\n'),
-            cut(ofVw, 'class artikel_69', 'self.update_variable'),
+            cut(ofVw, 'class objection_weeks', 'return where').replace(/^ +label = .*\n\n/m, '    # …\n'),
+            cut(ofVw, 'class article_69', 'self.update_variable'),
           ].join('\n\n'),
         },
       ],
-      outside: { kind: 'caller', code: '+ inputs = {"besluit_onder_vreemdelingenwet": True}', grammar: 'python', lines: 0 },
+      outside: { kind: 'caller', code: '+ inputs = {"decision_under_aliens_act": True}', grammar: 'python', lines: 0 },
     },
     legalruleml: {
-      files: [xml('vreemdelingenwet_2000.lrml.xml', cut(lrVw, '<lrml:ConstitutiveStatement key="vw-69">', '</lrml:OverrideStatement>'))],
+      files: [xml('aliens_act_2000.lrml.xml', cut(lrVw, '<lrml:ConstitutiveStatement key="vw-69">', '</lrml:OverrideStatement>'))],
     },
   },
 };
@@ -235,10 +235,10 @@ export const LAYER_TOTALS = Object.fromEntries(
 
 // ------------------------------------------------------------ what the page runs
 
-const W = 'wet_op_de_zorgtoeslag';
-const R = 'regeling_standaardpremie';
-const A = 'algemene_wet_bestuursrecht';
-const V = 'vreemdelingenwet_2000';
+const W = 'healthcare_allowance_act';
+const R = 'standard_premium_regulation';
+const A = 'general_administrative_law_act';
+const V = 'aliens_act_2000';
 
 /*
  * Catala interprets one scope. The decision is a scope that calls the act's
@@ -254,8 +254,8 @@ scope Case:
   definition besluit equals output of ${scope}${input}
 \`\`\`
 `;
-const ZORGTOESLAG = catalaCase('Zorgtoeslag', ' with { -- toetsingsinkomen: $32,000 }');
-const VERBLIJF = catalaCase('Verblijfsvergunning', '');
+const ZORGTOESLAG = catalaCase('HealthcareAllowance', ' with { -- assessed_income: $32,000 }');
+const VERBLIJF = catalaCase('ResidencePermit', '');
 
 export type Decision = 'zorgtoeslag' | 'verblijfsvergunning';
 

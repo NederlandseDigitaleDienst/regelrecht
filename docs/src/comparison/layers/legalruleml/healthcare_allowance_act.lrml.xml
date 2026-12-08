@@ -7,13 +7,13 @@
     <ruleml:Rule closure="universal">
       <ruleml:if>
         <ruleml:And>
-          <ruleml:Atom><ruleml:Rel iri="#standaardpremie"/><ruleml:Var>s</ruleml:Var></ruleml:Atom>
-          <ruleml:Atom><ruleml:Rel iri="#normpremie"/><ruleml:Var>p</ruleml:Var><ruleml:Var>n</ruleml:Var></ruleml:Atom>
+          <ruleml:Atom><ruleml:Rel iri="#standard_premium"/><ruleml:Var>s</ruleml:Var></ruleml:Atom>
+          <ruleml:Atom><ruleml:Rel iri="#norm_premium"/><ruleml:Var>p</ruleml:Var><ruleml:Var>n</ruleml:Var></ruleml:Atom>
         </ruleml:And>
       </ruleml:if>
       <ruleml:then>
         <ruleml:Atom>
-          <ruleml:Rel iri="#hoogte_zorgtoeslag"/><ruleml:Var>p</ruleml:Var>
+          <ruleml:Rel iri="#allowance_amount"/><ruleml:Var>p</ruleml:Var>
           <ruleml:Expr><ruleml:Fun iri="#max0"/>
             <ruleml:Expr><ruleml:Fun iri="#subtract"/><ruleml:Var>s</ruleml:Var><ruleml:Var>n</ruleml:Var></ruleml:Expr>
           </ruleml:Expr>

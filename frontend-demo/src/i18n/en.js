@@ -997,7 +997,7 @@ export default {
   'vgl.page.overline': 'Rule languages side by side',
   'vgl.page.title': 'One decision, four regulations, four languages',
   'vgl.plan.overline': 'This part',
-  'vgl.plan.title': 'Three languages, one decision',
+  'vgl.plan.title': 'Comparing languages',
   'vgl.plan.line.0': 'Run live in OpenFisca, Catala and RegelRecht',
   'vgl.plan.line.1': 'Then the discussion',
   'vgl.page.subtitle': 'Slides on why RegelRecht has a language of its own, and what it does next to Catala, OpenFisca and LegalRuleML.',

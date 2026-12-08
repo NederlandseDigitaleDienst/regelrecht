@@ -3,7 +3,7 @@
 # Wet op de zorgtoeslag asks for. It says itself which article it rests on; the
 # act's regelwerk is not touched.
 $schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
-$id: regeling_standaardpremie
+$id: standard_premium_regulation
 regulatory_layer: MINISTERIELE_REGELING
 publication_date: '2024-11-19'
 valid_from: '2025-01-01'
@@ -18,16 +18,16 @@ articles:
     url: https://wetten.overheid.nl/BWBR0050536/2025-01-01#Artikel1
     machine_readable:
       implements:
-        - law: wet_op_de_zorgtoeslag
+        - law: healthcare_allowance_act
           article: '4'
-          open_term: standaardpremie
-          gelet_op: Gelet op artikel 4 van de Wet op de zorgtoeslag
+          open_term: standard_premium
+          gelet_op: Having regard to article 4 of the Healthcare Allowance Act
       execution:
         output:
-          - name: standaardpremie
+          - name: standard_premium
             type: amount
             type_spec:
               unit: eurocent
         actions:
-          - output: standaardpremie
+          - output: standard_premium
             value: 211200

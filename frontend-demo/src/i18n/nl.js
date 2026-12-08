@@ -1018,7 +1018,7 @@ export default {
   'vgl.page.overline': 'Regeltalen naast elkaar',
   'vgl.page.title': 'Eén besluit, vier regelingen, vier talen',
   'vgl.plan.overline': 'Dit onderdeel',
-  'vgl.plan.title': 'Drie talen, één besluit',
+  'vgl.plan.title': 'Talen vergelijken',
   'vgl.plan.line.0': 'Live uitgerekend in OpenFisca, Catala en RegelRecht',
   'vgl.plan.line.1': 'Daarna de discussie',
   'vgl.page.subtitle': 'Dia\'s over waarom RegelRecht een eigen taal heeft, en wat die doet naast Catala, OpenFisca en LegalRuleML.',

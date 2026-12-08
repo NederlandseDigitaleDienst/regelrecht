@@ -2,7 +2,7 @@
 # Algemene wet bestuursrecht, article 6:7. It applies to every beschikking, and
 # says so itself with a hook; no act that produces a beschikking refers to it.
 $schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
-$id: algemene_wet_bestuursrecht
+$id: general_administrative_law_act
 regulatory_layer: WET
 publication_date: '2024-12-20'
 valid_from: '2025-01-01'
@@ -21,8 +21,8 @@ articles:
             stage: BESLUIT
       execution:
         output:
-          - name: termijn_weken
+          - name: objection_weeks
             type: number
         actions:
-          - output: termijn_weken
+          - output: objection_weeks
             value: 6

@@ -7,17 +7,17 @@ from numpy import full
 from openfisca_core.periods import DateUnit
 from openfisca_core.variables import Variable
 
-from stelsel import Persoon
+from stelsel import Person
 
 
-class bezwaartermijn_weken(Variable):
+class objection_weeks(Variable):
     value_type = int
-    entity = Persoon
+    entity = Person
     definition_period = DateUnit.YEAR
-    label = "Bezwaartermijn in weken, article 6:7"
+    label = "Objection period in weeks, article 6:7"
 
-    def formula(persoon, period, parameters):
-        return full(persoon.count, 6)
+    def formula(person, period, parameters):
+        return full(person.count, 6)
 
 
-VARIABLES = [bezwaartermijn_weken]
+VARIABLES = [objection_weeks]
