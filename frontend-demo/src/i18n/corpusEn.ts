@@ -59,7 +59,11 @@ export function corpusWords(text: string): string {
   return text.replace(/[A-Za-z][A-Za-z0-9_/]*/g, (w) => {
     if (laws[w]) return laws[w];
     if (values[w]) return values[w];
-    if (names[w] && (w.includes('_') || w.length >= 7)) return names[w];
+    const long = w.includes('_') || w.length >= 7;
+    if (names[w] && long) return names[w];
+    // The engine trace writes a variable in capitals ($GEBOORTEDATUM).
+    const lower = w.toLowerCase();
+    if (w === w.toUpperCase() && names[lower] && long) return names[lower].toUpperCase();
     return w;
   });
 }
