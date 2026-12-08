@@ -129,32 +129,16 @@ fn main() {
             }
         };
 
-        // Step 3: RFC-023 static unit check — only when the schema validated, so
-        // unit findings aren't interleaved with (and possibly artefacts of) a
-        // schema error. Mismatches between declared units (e.g. eurocent + days)
-        // are FAILs; an `amount` output with no declared unit is a WARN.
-        if !schema_ok {
-            continue;
-        }
-        for finding in regelrecht_engine::units::check_law(law) {
-            let kind = if finding.is_error { "FAIL" } else { "WARN" };
-            eprintln!(
-                "{kind}: {}: units: article {} output '{}': {}",
-                path.display(),
-                finding.article,
-                finding.output,
-                finding.message
-            );
-            if finding.is_error {
-                failed = true;
-            }
-        }
-
-        // Step 4: static type check (RFC-036 nullability, RFC-037 and
-        // RFC-055 typing). A finding that refuses the law is a FAIL: a rule
+        // Step 3: static type check (RFC-036 nullability, RFC-037 and
+        // RFC-055 typing, units included), only when the schema validated, so
+        // its findings aren't interleaved with (and possibly artefacts of) a
+        // schema error. A finding that refuses the law is a FAIL: a rule
         // that fires on a correct law is a bug in the rule, and the corpus is
         // kept typed by this gate. What RFC-055 adds is a WARN while the
         // corpora are brought along (RFC-055, Migration).
+        if !schema_ok {
+            continue;
+        }
         for finding in regelrecht_engine::typecheck::check_law(law, &lookup) {
             let kind = if finding.refuses() { "FAIL" } else { "WARN" };
             eprintln!(
@@ -171,7 +155,7 @@ fn main() {
         }
     }
 
-    // Step 5: couplings between hooks and their hosts in the set that
+    // Step 4: couplings between hooks and their hosts in the set that
     // cannot work as written, hosts (RFC-058) the hook never reaches, and
     // fillings that ask for a parameter their host does not hand on. A
     // WARN: the regulation still runs, and a host may be outside the set.
