@@ -49,10 +49,11 @@ export function corpusDoc<T>(doc: T): T {
 /**
  * The corpus texts this table shows in English, as [Dutch, English] pairs, for
  * the walkthrough: its recordings name elements by their Dutch text (a law's
- * title, an enum value), and the replay finds them again through these pairs.
+ * title, an enum value, a field or law id), and the replay finds them again
+ * through these pairs.
  */
 export function corpusTextPairs(code: string): [string, string][] {
-  return code === 'en' ? [...Object.entries(strings), ...Object.entries(values)] : [];
+  return code === 'en' ? [...Object.entries(strings), ...Object.entries(values), ...Object.entries(laws), ...Object.entries(names)] : [];
 }
 
 export function englishName(id: string): string | undefined {
