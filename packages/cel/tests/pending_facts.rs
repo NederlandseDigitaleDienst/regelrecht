@@ -20,7 +20,7 @@ use common::{assert_refused, cell_tempdir, object_map, service_of, write_identit
 
 use chrono::NaiveDate;
 use regelrecht_cel::{
-    Cell, EXECUTOGRAM, Executor, Gram, PendingFact, Reference, Simulated, System,
+    Cell, EXECUTOGRAM, Executor, Gram, PendingFact, RecordedBy, Reference, Simulated, System,
 };
 use regelrecht_engine::LawExecutionService;
 use serde_json::{Map, Value, json};
@@ -251,7 +251,7 @@ fn a_fact_is_pending_while_its_condition_holds() {
     let pending = &found[0];
     assert_eq!(pending.fact, ASK);
     assert_eq!(pending.refers_to, app.id);
-    assert_eq!(pending.executor, Executor::System);
+    assert_eq!(pending.recorded_by, RecordedBy::Here(Executor::System));
     // The day of the record reaches the hook through the date its stage
     // requires; the application does not hold it as a field.
     assert_eq!(pending.fields["aanvraag_datum"], json!("2026-03-02"));
@@ -289,7 +289,7 @@ fn a_pending_fact_is_recorded_once_per_record() {
         refers_to: app.id.clone(),
         since: app.recorded_on,
         fields: Map::new(),
-        executor: Executor::System,
+        recorded_by: RecordedBy::Here(Executor::System),
     };
     let e = gemeente
         .record_pending_fact(&service, &[], &done, &Map::new(), day("2026-03-03"))
@@ -327,7 +327,7 @@ fn a_pending_fact_for_a_person_waits_for_that_person() {
         .unwrap();
     assert!(run.recorded.is_empty());
     let found = gemeente.pending_facts(&service, &[]).unwrap();
-    assert_eq!(found[0].executor, Executor::Person);
+    assert_eq!(found[0].recorded_by, RecordedBy::Here(Executor::Person));
     gemeente
         .record_pending_fact(&service, &[], &found[0], &Map::new(), day("2026-03-04"))
         .unwrap();
@@ -399,7 +399,7 @@ fn only_a_pending_fact_is_recorded() {
         refers_to: examined.id.clone(),
         since: examined.recorded_on,
         fields: Map::new(),
-        executor: Executor::Person,
+        recorded_by: RecordedBy::Here(Executor::Person),
     };
     let e = gemeente
         .record_pending_fact(&service, &[], &not_required, &Map::new(), day("2026-03-02"))

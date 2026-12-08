@@ -514,6 +514,10 @@ impl RuleResolver {
         // law in force on the calculation date.
         crate::load_check::check_projection_wiring(&law, &lookup)
             .map_err(|why| EngineError::LoadError(format!("law '{}' {why}", law.id)))?;
+        // Schema v0.8.27: a fact required by reference is declared where it
+        // points, as far as that regulation is loaded (RFC-061).
+        crate::load_check::check_required_fact_references(&law, &lookup)
+            .map_err(|why| EngineError::LoadError(format!("law '{}' {why}", law.id)))?;
 
         // RFC-037: the loaded set is well-typed whatever the order the laws
         // arrived in. A law already loaded that reads this one (an input with

@@ -1,0 +1,38 @@
+---
+# A requirement may name a fact another article declares, by reference, and
+# a fact may wait for another fact of the article (`after`); schema v0.8.27,
+# RFC-061.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$id: test_conformance_v0_8_27_required_fact_reference
+regulatory_layer: WET
+bwb_id: BWBR9999959
+publication_date: '2026-12-08'
+valid_from: '2026-12-08'
+url: https://example.invalid/required-fact-reference
+articles:
+  - number: '1'
+    url: https://example.invalid/required-fact-reference/1
+    text: Komt een aanvraag binnen, dan vraagt het bestuursorgaan om onderzoek en reikt het daarna een kaart uit.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            submission: AANVRAAG
+      requires:
+        - fact: regeling_onderzoek_fictief#3#onderzoek_verricht
+          when: $onderzoek_vragen
+        - fact: kaart_uitgereikt
+          parameters:
+            - aanvraag_datum
+          when: $onderzoek_vragen
+          after: regeling_onderzoek_fictief#3#onderzoek_verricht
+      execution:
+        parameters:
+          - name: aanvraag_datum
+            type: date
+        output:
+          - name: onderzoek_vragen
+            type: boolean
+        actions:
+          - output: onderzoek_vragen
+            value: true

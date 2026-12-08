@@ -1013,11 +1013,9 @@ fn a_chronicle_whose_decision_taken_again_or_receipt_is_out_of_place_does_not_op
             ),
             "names `after`",
         ),
-        // A receipt for nothing.
-        (
-            text.replace(&format!("{},", refers_to(&decisions[0].id)), ""),
-            "refers to no decision",
-        ),
+        // A receipt for nothing opens since RFC-061: a fact recorded for a
+        // record of another cell holds that record as `received` and refers
+        // to nothing of its own. Recording a receipt still refuses it.
     ] {
         let e = opens(tampered).unwrap_err();
         assert!(matches!(&e, Error::Setup(m) if m.contains(says)), "{e}");
