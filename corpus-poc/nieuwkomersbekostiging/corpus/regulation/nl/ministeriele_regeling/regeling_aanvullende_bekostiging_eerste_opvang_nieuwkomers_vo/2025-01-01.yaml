@@ -115,6 +115,8 @@ articles:
               nieuwkomer al in Nederland was
           - name: jaren_in_nederland
             type: number
+            type_spec:
+              unit: years
             description: >-
               Gehele jaren tussen de datum van vestiging in Nederland en de
               peildatum

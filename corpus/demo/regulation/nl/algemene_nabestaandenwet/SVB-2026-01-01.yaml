@@ -42,7 +42,9 @@ articles:
     machine_readable:
       definitions:
         bruto_uitkering: 146500
-        vrijlating_maandelijks: 77000
+        vrijlating_maandelijks:
+          value: 77000
+          type: amount
         ao_drempel: 45
         maanden_per_jaar: 12
       execution:

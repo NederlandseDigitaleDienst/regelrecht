@@ -20,39 +20,71 @@ articles:
     url: https://wetten.overheid.nl/BWBR0011353/2001-01-01#Artikel2.1
     machine_readable:
       definitions:
-        box1_schijf1_grens: 7457300
-        box1_schijf2_grens: 11932700
+        box1_schijf1_grens:
+          value: 7457300
+          type: amount
+        box1_schijf2_grens:
+          value: 11932700
+          type: amount
         box1_tarief1: 0.3693
         box1_tarief2: 0.4953
         box1_tarief1_aow: 0.1975
         box1_tarief2_aow: 0.4953
-        box2_schijf1_grens: 6700000
+        box2_schijf1_grens:
+          value: 6700000
+          type: amount
         box2_tarief1: 0.245
         box2_tarief2: 0.33
-        box3_heffingsvrije_voet_alleenstaand: 5772900
-        box3_heffingsvrije_voet_partners: 11545800
+        box3_heffingsvrije_voet_alleenstaand:
+          value: 5772900
+          type: amount
+        box3_heffingsvrije_voet_partners:
+          value: 11545800
+          type: amount
         box3_forfaitair_rendement: 0.06
         box3_belastingtarief: 0.34
         box3_rendement: 0.0674
         # heffingsvrij_vermogen verwijderd: gaf een dubbele vrijstelling in partner_box3_inkomen naast
         # de partnervoet die box3_bezittingen al toepast (audit: AUDIT_GETROUWHEID.md § Wet IB
         # Belastingdienst). Overal elders ongebruikt.
-        algemene_heffingskorting_max: 310400
-        algemene_heffingskorting_afbouw_start: 2466800
+        algemene_heffingskorting_max:
+          value: 310400
+          type: amount
+        algemene_heffingskorting_afbouw_start:
+          value: 2466800
+          type: amount
         algemene_heffingskorting_afbouw: 0.06578
-        algemene_heffingskorting_nulpunt: 7243000
-        algemene_heffingskorting_max_aow: 165800
+        algemene_heffingskorting_nulpunt:
+          value: 7243000
+          type: amount
+        algemene_heffingskorting_max_aow:
+          value: 165800
+          type: amount
         algemene_heffingskorting_afbouw_aow: 0.03427
-        arbeidskorting_max: 446400
-        arbeidskorting_afbouw_start: 4081200
+        arbeidskorting_max:
+          value: 446400
+          type: amount
+        arbeidskorting_afbouw_start:
+          value: 4081200
+          type: amount
         arbeidskorting_afbouw: 0.0651
-        arbeidskorting_nulpunt: 11932700
-        arbeidskorting_max_aow: 238500
+        arbeidskorting_nulpunt:
+          value: 11932700
+          type: amount
+        arbeidskorting_max_aow:
+          value: 238500
+          type: amount
         arbeidskorting_afbouw_aow: 0.034
-        inkomensafhankelijke_combinatiekorting_basis: 88800
+        inkomensafhankelijke_combinatiekorting_basis:
+          value: 88800
+          type: amount
         inkomensafhankelijke_combinatiekorting_percentage: 0.11213
-        inkomensafhankelijke_combinatiekorting_min_inkomen: 550300
-        inkomensafhankelijke_combinatiekorting_max: 265000
+        inkomensafhankelijke_combinatiekorting_min_inkomen:
+          value: 550300
+          type: amount
+        inkomensafhankelijke_combinatiekorting_max:
+          value: 265000
+          type: amount
         min_personal_income: 0
       execution:
         produces:

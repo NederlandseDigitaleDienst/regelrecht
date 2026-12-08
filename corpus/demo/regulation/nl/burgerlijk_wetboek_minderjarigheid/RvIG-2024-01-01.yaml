@@ -48,6 +48,8 @@ articles:
             type: boolean
           - name: leeftijd
             type: number
+            type_spec:
+              unit: years
           - name: base_permissions
             type: array
           - name: heeft_handlichting

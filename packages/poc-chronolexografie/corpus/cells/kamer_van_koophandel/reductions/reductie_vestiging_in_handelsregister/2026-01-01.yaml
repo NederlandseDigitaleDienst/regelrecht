@@ -106,6 +106,8 @@ articles:
         output:
           - name: dagen_sinds_inschrijving
             type: number
+            type_spec:
+              unit: days
             nullable: true
             description: >-
               Hoeveel dagen de laatste inschrijving van de onderneming op de

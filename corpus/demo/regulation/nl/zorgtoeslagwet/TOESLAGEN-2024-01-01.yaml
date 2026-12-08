@@ -44,8 +44,12 @@ articles:
         percentage_drempelinkomen_alleenstaand: 0.01879
         afbouwpercentage_minimum: 0.1367
         afbouwpercentage_boven_drempel: 0.0387
-        drempelinkomen_alleenstaande: 3749600
-        drempelinkomen_toeslagpartner: 4821800
+        drempelinkomen_alleenstaande:
+          value: 3749600
+          type: amount
+        drempelinkomen_toeslagpartner:
+          value: 4821800
+          type: amount
         vermogensgrens_alleenstaande: 14193900
         vermogensgrens_toeslagpartner: 17942900
       execution:

@@ -59,7 +59,9 @@ articles:
         minimum_gewerkte_weken: 26
         referentieperiode_weken: 36
         minimum_urenvermindering: 5
-        maximum_dagloon: 29067
+        maximum_dagloon:
+          value: 29067
+          type: amount
         percentage_eerste_2_maanden: 0.75
         percentage_daarna: 0.7
         werkdagen_per_jaar: 261

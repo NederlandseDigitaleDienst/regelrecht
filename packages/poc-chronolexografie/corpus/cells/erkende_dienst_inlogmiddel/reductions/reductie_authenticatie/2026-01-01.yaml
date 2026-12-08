@@ -83,6 +83,8 @@ articles:
         output:
           - name: dagen_sinds_authenticatie
             type: number
+            type_spec:
+              unit: days
             nullable: true
             description: >-
               Hoeveel dagen de laatste authenticatie op de peildatum geleden

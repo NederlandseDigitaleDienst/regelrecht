@@ -38,7 +38,9 @@ articles:
         # omdat er geen brontekst is om de vervanging op te baseren (RFC-012: geen getal
         # verzinnen); zodra een minimumloonwet als source: {} beschikbaar is, kan dit naar
         # de getrouwe vorm uit de audit.
-        inkomensgrens_partner: 280000
+        inkomensgrens_partner:
+          value: 280000
+          type: amount
         kortingsdeler:
           value: 50
           type: amount
