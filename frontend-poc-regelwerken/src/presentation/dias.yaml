@@ -1,3 +1,4 @@
+---
 # De presentatie: validatie en attestatie, van achteren naar voren.
 #
 # Dezelfde soorten dia's als de RegelRecht-demo (frontend-demo, `slides:` in
@@ -42,7 +43,9 @@
 - kind: demo
   overline: De testbaan
   title: Overgenomen, en toch fout
-  lead: Vlietdorp neemt de kwijtschelding van Ommerkerk over. Ronde 1 laadt die bouwstand in de echte engine en rijdt alle scenario's.
+  lead: >-
+    Vlietdorp neemt de kwijtschelding van Ommerkerk over. Ronde 1 laadt die bouwstand in de echte engine en rijdt alle
+    scenario's.
   bullets:
     - Het voorbeeld uit de analyse geeft **geen** kwijtschelding, waar € 188 verwacht wordt.
     - De tekst van artikel 3 zegt **100 procent** van de norm; de bouwstand rekent nog met de **95** van Ommerkerk.
@@ -86,9 +89,13 @@
 - kind: demo
   overline: De keten
   title: Register of aanvraag?
-  lead: Bij het schrijven van deze scenario's ging het aantal honden eerst mee als gegeven uit de aanvraag. De ontheffing gaf toen geen bedrag, maar **onbekend**.
+  lead: >-
+    Bij het schrijven van deze scenario's ging het aantal honden eerst mee als gegeven uit de aanvraag. De ontheffing
+    gaf toen geen bedrag, maar **onbekend**.
   bullets:
-    - De ontheffing vraagt de belasting op bij de verordening, en die verwijzing neemt de aanvraag niet mee. De engine **gokt niet**; wat niemand aanlevert, is onbekend, en geen nul.
+    - >-
+      De ontheffing vraagt de belasting op bij de verordening, en die verwijzing neemt de aanvraag niet mee. De engine
+      **gokt niet**; wat niemand aanlevert, is onbekend, en geen nul.
     - In de scenario's hier komt het aantal uit de hondenregistratie, als **register**. Dan klopt het: € 42 ontheffing.
     - Vroeg in de keten dringt zich al een rechtsvraag op. Wat haalt het college zelf op, en wat vraagt het?
   route: /testbaan/vlietdorp-hondenbelasting
@@ -99,7 +106,9 @@
   title: De keurmeester keurt een gesloten ronde
   lead: De bestuurder ziet eerst wat de testbaan heeft **nagerekend**, en daaronder wat de analist **verklaart**.
   bullets:
-    - Een fout of een open blinde vlek houdt de keuring **tegen**. Een rechtsvraag niet: die gaat **open mee** in wat wordt ondertekend.
+    - >-
+      Een fout of een open blinde vlek houdt de keuring **tegen**. Een rechtsvraag niet: die gaat **open mee** in wat
+      wordt ondertekend.
     - De ronde moet precies de bouwstand gereden hebben die wordt ondertekend.
     - Verklaren is iets anders dan nagerekend. Dat verschil is hier zichtbaar.
   route: /vaststellen/vlietdorp-kwijtschelding
@@ -108,7 +117,9 @@
 - kind: demo
   overline: De keuring
   title: De handshake
-  lead: Vaststellen is onomkeerbaar. Je ziet letterlijk wat je ondertekent, en daarna ontstaat elke laag. Onderteken hier echt; de volgende twee dia's tonen het resultaat in de winkel.
+  lead: >-
+    Vaststellen is onomkeerbaar. Je ziet letterlijk wat je ondertekent, en daarna ontstaat elke laag. Onderteken hier
+    echt; de volgende twee dia's tonen het resultaat in de winkel.
   bullets:
     - Eerst de **gesloten ronde**, dan de vingerafdrukken, het manifest en de verklaring.
     - Dan de handtekening, het certificaat, het tijdstempel en het openbare **log**.
@@ -153,12 +164,14 @@
   title: Waar het naartoe gaat
   lines:
     - Een corpus valideren vraagt **drie** soorten dekking
-    - Voortgekomen uit **PR #2181** van Ravi
+    - 'Voortgekomen uit **PR #2181** van Ravi'
 
 - kind: demo
   overline: Verkenning
   title: Drie lagen, drie gewichten
-  lead: De testbaan kijkt nu alleen of de regels goed **rekenen**. Ook de **aansluiting** en de **rechtsverhoudingen** moeten gedekt zijn.
+  lead: >-
+    De testbaan kijkt nu alleen of de regels goed **rekenen**. Ook de **aansluiting** en de **rechtsverhoudingen**
+    moeten gedekt zijn.
   bullets:
     - '**Dynamisch**: rekent het goed, en is het getoetst? Een gat is een fout.'
     - '**Structureel**: hoe is het aangesloten? Een gat is een ontbrekende leiding.'
@@ -190,12 +203,20 @@
 - kind: demo
   overline: Verkenning
   title: Zes vragen voor de keurmeester
-  lead: Dit moet validatie kunnen beantwoorden voordat iemand tekent. De vragen zijn generiek; een profiel per rechtsgebied vult ze in.
+  lead: >-
+    Dit moet validatie kunnen beantwoorden voordat iemand tekent. De vragen zijn generiek; een profiel per rechtsgebied
+    vult ze in.
   bullets:
     - Is deze actor **bevoegd** tot deze handeling? Welke handeling zet het in gang, en welke **gebondenheid** ontstaat dan?
-    - Welk gegeven komt van wie, en mag die actor het gebruiken? Wat moet de wederpartij leveren dat de actor **al kan weten**?
-    - Waar heeft de actor **vrijheid**, en hoe is die ingevuld? Welke **bevoegdheden** krijgt de wederpartij, en weet zij dat?
-    - Elke vraag loopt over wet, beleid, datalaag, UI-spec en berichten. Daar is **tooling** voor nodig, en de methode moet ze herbergen.
+    - >-
+      Welk gegeven komt van wie, en mag die actor het gebruiken? Wat moet de wederpartij leveren dat de actor **al kan
+      weten**?
+    - >-
+      Waar heeft de actor **vrijheid**, en hoe is die ingevuld? Welke **bevoegdheden** krijgt de wederpartij, en weet
+      zij dat?
+    - >-
+      Elke vraag loopt over wet, beleid, datalaag, UI-spec en berichten. Daar is **tooling** voor nodig, en de methode
+      moet ze herbergen.
   route: /verkenning
   highlight: '[data-highlight="zes-vragen-voor-de-keurmeester"]'
 
@@ -206,7 +227,9 @@
   bullets:
     - '**Dynamisch**: groen, alle uitkomsten getoetst.'
     - '**Structureel**: geen handeling vraagt om de beschikking.'
-    - '**Relationeel**: een bevoegdheid zonder beslisplicht ertegenover. Een **vraag** voor een jurist, en het antwoord gaat mee in de keuring.'
+    - >-
+      **Relationeel**: een bevoegdheid zonder beslisplicht ertegenover. Een **vraag** voor een jurist, en het antwoord
+      gaat mee in de keuring.
   route: /verkenning
   highlight: '[data-highlight="ravi-s-kwestie-uitgewerkt"]'
 

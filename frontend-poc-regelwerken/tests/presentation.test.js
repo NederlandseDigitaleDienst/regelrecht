@@ -43,6 +43,14 @@ describe('the presentation', () => {
     expect(slides.at(-1).kind).toBe('closing');
   });
 
+  it.each(slides.map((s, i) => [i + 1, s]))('slide %i closes every bold it opens', (_, s) => {
+    // An odd number of ** means a line was cut short: in YAML, " #" starts a comment, so
+    // "PR #2181" unquoted loses everything from the #.
+    for (const line of [s.title, s.subtitle, s.lead, ...(s.lines ?? []), ...(s.bullets ?? [])].filter(Boolean)) {
+      expect((String(line).match(/\*\*/g) ?? []).length % 2, line).toBe(0);
+    }
+  });
+
   it.each(slides.map((s, i) => [i + 1, s]))('slide %i is a kind the deck renders', (_, s) => {
     expect(KINDS).toContain(s.kind);
     if (s.kind === 'demo') expect(s.route, 'a demo slide opens a screen').toBeTruthy();
