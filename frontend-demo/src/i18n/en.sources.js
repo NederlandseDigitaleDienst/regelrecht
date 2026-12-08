@@ -753,7 +753,7 @@ export default {
   "vgl.page.subtitle": "9332",
   "vgl.page.title": "29fb",
   "vgl.plan.line.0": "1c01",
-  "vgl.plan.line.1": "c729",
+  "vgl.plan.line.1": "03cc",
   "vgl.plan.overline": "5d5e",
   "vgl.plan.title": "4fc5",
   "vgl.question.line.0": "ee70",

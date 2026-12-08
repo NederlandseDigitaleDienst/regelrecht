@@ -1021,7 +1021,7 @@ export default {
   'vgl.plan.overline': 'Cette partie',
   'vgl.plan.title': 'Comparer les langages',
   'vgl.plan.line.0': 'Calculée en direct en OpenFisca, Catala et RegelRecht',
-  'vgl.plan.line.1': 'Ensuite, la discussion',
+  'vgl.plan.line.1': 'Vos remarques sont les bienvenues',
   'vgl.page.subtitle':
     'Des diapositives sur les raisons pour lesquelles RegelRecht a son propre langage, et sur ce qu\'il fait à côté de Catala, OpenFisca et LegalRuleML.',
   'vgl.page.start': 'Lancer les diapositives',

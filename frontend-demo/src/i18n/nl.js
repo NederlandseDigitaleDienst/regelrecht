@@ -1030,7 +1030,7 @@ export default {
   'vgl.plan.overline': 'Dit onderdeel',
   'vgl.plan.title': 'Talen vergelijken',
   'vgl.plan.line.0': 'Live uitgerekend in OpenFisca, Catala en RegelRecht',
-  'vgl.plan.line.1': 'Daarna de discussie',
+  'vgl.plan.line.1': 'We horen graag uw inzichten',
   'vgl.page.subtitle': 'Dia\'s over waarom RegelRecht een eigen taal heeft, en wat die doet naast Catala, OpenFisca en LegalRuleML.',
   'vgl.page.start': 'Start de dia\'s',
   'vgl.page.docs': 'De dia\'s volgen de pagina in de documentatie, waar alle code staat en alles te draaien is:',

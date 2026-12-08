@@ -1009,7 +1009,7 @@ export default {
   'vgl.plan.overline': 'This part',
   'vgl.plan.title': 'Comparing languages',
   'vgl.plan.line.0': 'Run live in OpenFisca, Catala and RegelRecht',
-  'vgl.plan.line.1': 'Then the discussion',
+  'vgl.plan.line.1': 'We welcome your insights',
   'vgl.page.subtitle': 'Slides on why RegelRecht has a language of its own, and what it does next to Catala, OpenFisca and LegalRuleML.',
   'vgl.page.start': 'Start the slides',
   'vgl.page.docs': 'The slides follow the page in the documentation, which has all the code and runs all of it:',
