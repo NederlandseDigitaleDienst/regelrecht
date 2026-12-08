@@ -137,7 +137,7 @@ pub fn aanbod(corpus: &Corpus, cellen: &Cellen, on: NaiveDate) -> Result<Value> 
 /// Refused when the case has no login step; when the cell refuses to answer
 /// ([`regelrecht_cel::Cell::consult`]); when the claims miss a field of the
 /// fact of the login; and whatever the cell refuses when it records it
-/// ([`kern::vastleggen`]).
+/// ([`kern::record`]).
 pub fn inloggen(
     corpus: &Corpus,
     cellen: &mut Cellen,
@@ -169,8 +169,8 @@ pub fn inloggen(
         })?;
         velden.insert(veld.name, waarde.clone());
     }
-    let wat = kern::Vastlegging::van(&login.feit, &velden).door(Some(&stap.cel));
-    let gram = kern::vastleggen(corpus, cellen, wat, on)?.into_gram();
+    let recording = kern::Recording::of(&login.feit, &velden).by(Some(&stap.cel));
+    let gram = kern::record(corpus, cellen, recording, on)?.into_gram();
     Ok(Inlog::Ingelogd(Assertie {
         gebruikersnaam: gebruikersnaam.to_string(),
         dienst: dienst.to_string(),

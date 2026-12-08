@@ -3,7 +3,7 @@
 //! ([`crate::ui_spec::EenLopend`], `single_open`), and that a field holds a
 //! value of a shape ([`crate::ui_spec::Veldvorm`], `format`). A submission
 //! in this poc holds its fields to their shape ([`in_vorm`], from
-//! [`crate::kern::vastleggen`]). Loading a source refuses a case whose UI spec
+//! [`crate::kern::record`]). Loading a source refuses a case whose UI spec
 //! names a field the law does not ask so ([`perioden_zonder_veld`],
 //! [`vormen_zonder_tekstveld`]).
 //!

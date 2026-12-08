@@ -121,21 +121,21 @@ const artikelVan = (soort) => {
 };
 
 export const awb = {
-  aanvragen: (velden, datum) => api.vastleggen(state.casus.artikel, velden, datum),
-  besluiten: (op, bevindingen, datum) => api.vastleggen(null, bevindingen, datum, { verwijstNaar: op }),
+  aanvragen: (velden, datum) => api.record(state.casus.artikel, velden, datum),
+  besluiten: (op, bevindingen, datum) => api.record(null, bevindingen, datum, { refersTo: op }),
   voorvertoningBesluit: (op, bevindingen, datum) => api.voorvertoning(op, bevindingen, datum),
   bezwaren: (besluit, velden, datum) =>
-    api.vastleggen(artikelVan('BEZWAAR'), velden, datum, { verwijstNaar: besluit }),
+    api.record(artikelVan('BEZWAAR'), velden, datum, { refersTo: besluit }),
   heroverweging: async (bezwaar, ontvankelijkheid, datum) =>
     heroverweging(bezwaar)(await api.voorBeslissen(bezwaar, ontvankelijkheid, datum)),
   beslissenOpBezwaar: async (op, bevindingen, datum) =>
-    opBezwaar(await api.vastleggen(null, bevindingen, datum, { verwijstNaar: op })),
+    opBezwaar(await api.record(null, bevindingen, datum, { refersTo: op })),
   voorvertoningOpBezwaar: async (op, bevindingen, datum) =>
     als(opBezwaar)(await api.voorvertoning(op, bevindingen, datum)),
   beroepInstellen: (besluit, velden, datum) =>
-    api.vastleggen(artikelVan('BEROEP'), velden, datum, { verwijstNaar: besluit }),
+    api.record(artikelVan('BEROEP'), velden, datum, { refersTo: besluit }),
   uitspraakDoen: async (op, bevindingen, datum) =>
-    uitspraak(await api.vastleggen(null, bevindingen, datum, { verwijstNaar: op })),
+    uitspraak(await api.record(null, bevindingen, datum, { refersTo: op })),
   voorvertoningUitspraak: async (op, bevindingen, datum) =>
     als(uitspraak)(await api.voorvertoning(op, bevindingen, datum)),
   toezenden: (uitspraakId, datum) => api.toezenden(uitspraakId, datum),
@@ -155,9 +155,9 @@ export const awb = {
   },
   opnieuwBeslissenOpBezwaar: async (ontvangst, bevindingen, datum) =>
     opBezwaar(
-      await api.vastleggen(null, bevindingen, datum, {
-        verwijstNaar: (await naUitspraak(ontvangst)).bezwaar.id,
-        na: ontvangst,
+      await api.record(null, bevindingen, datum, {
+        refersTo: (await naUitspraak(ontvangst)).bezwaar.id,
+        after: ontvangst,
       }),
     ),
   voorvertoningNaUitspraak: async (ontvangst, bevindingen, datum) =>

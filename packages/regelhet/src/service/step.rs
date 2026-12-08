@@ -5,7 +5,7 @@ use chrono::NaiveDate;
 use regelrecht_poc_chronolexografie::aanvraagregels;
 use regelrecht_poc_chronolexografie::inlogstap;
 use regelrecht_poc_chronolexografie::kern::{
-    self, Cellen, Corpus, Indiener, Vastlegging, Vaststelling,
+    self, Cellen, Corpus, Establishes, Indiener, Recording,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -14,7 +14,7 @@ use super::login::login_field;
 use super::to_value;
 
 /// A submission under `artikel` (the case's own article when absent),
-/// referring to the decision `op` if given (`kern::vastleggen`).
+/// referring to the decision `op` if given (`kern::record`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Submit {
@@ -38,7 +38,7 @@ pub struct Submit {
 }
 
 /// A decision on the submission `op`, after the record `na` if given, with
-/// the deciding authority's findings (`kern::vastleggen`).
+/// the deciding authority's findings (`kern::record`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Decide {
@@ -51,7 +51,7 @@ pub struct Decide {
 }
 
 /// The cell `cel` records the fact `feit` (`<regelwerk>#<article>#<fact>`),
-/// about the record `verwijst_naar` if given (`kern::vastleggen`).
+/// about the record `verwijst_naar` if given (`kern::record`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Record {
@@ -162,10 +162,10 @@ impl Submit {
             aanvraagregels::een_tegelijk(corpus, cellen, article, &applicant, &fields)?;
         }
         // A step keeps its kind: who may take it depends on it.
-        let what = Vastlegging::van(article, &fields)
-            .verwijzend(self.refers_to.as_deref())
-            .alleen(Vaststelling::Indiening);
-        to_value(&kern::vastleggen(corpus, cellen, what, on)?).map(Applied::only)
+        let what = Recording::of(article, &fields)
+            .referring_to(self.refers_to.as_deref())
+            .only(Establishes::Submission);
+        to_value(&kern::record(corpus, cellen, what, on)?).map(Applied::only)
     }
 }
 
@@ -189,11 +189,11 @@ impl Record {
         }
         let mut fields = self.fields.clone();
         fields.extend(filled);
-        let what = Vastlegging::van(&self.fact, &fields)
-            .door(Some(&self.cell))
-            .verwijzend(self.refers_to.as_deref())
-            .alleen(Vaststelling::Feit);
-        to_value(&kern::vastleggen(corpus, cellen, what, on)?).map(Applied::only)
+        let what = Recording::of(&self.fact, &fields)
+            .by(Some(&self.cell))
+            .referring_to(self.refers_to.as_deref())
+            .only(Establishes::Fact);
+        to_value(&kern::record(corpus, cellen, what, on)?).map(Applied::only)
     }
 }
 
@@ -211,10 +211,10 @@ impl Step {
                 let findings = with_system_findings(corpus, cellen, d, on)?;
                 // Why, without the whole trace as text: no screen of this
                 // server reads it ([`crate::visibility`] drops it).
-                let what = Vastlegging::gevraagd(Some(&d.submission), &findings)
-                    .na(d.after.as_deref())
-                    .uitleg(kern::Uitleg::Met);
-                to_value(&kern::vastleggen(corpus, cellen, what, on)?).map(Applied::only)
+                let what = Recording::requested(Some(&d.submission), &findings)
+                    .after(d.after.as_deref())
+                    .explanation(kern::Uitleg::Met);
+                to_value(&kern::record(corpus, cellen, what, on)?).map(Applied::only)
             }
             Self::Record(r) => r.apply(corpus, cellen, on),
             Self::SendCopy(s) => {

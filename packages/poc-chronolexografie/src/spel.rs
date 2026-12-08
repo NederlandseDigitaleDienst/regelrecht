@@ -184,14 +184,14 @@ impl Spel {
     }
 
     /// A cell of the case records what the article at an address
-    /// establishes ([`kern::vastleggen`]): a submission, a fact, or a
+    /// establishes ([`kern::record`]): a submission, a fact, or a
     /// decision, as the regelwerk says.
     ///
     /// # Errors
     ///
-    /// As [`kern::vastleggen`], and when no case is chosen.
-    pub fn vastleggen(&mut self, wat: kern::Vastlegging<'_>, datum: NaiveDate) -> Antwoord {
-        ok(self.met(|c, cell| kern::vastleggen(c, cell, wat, datum))?)
+    /// As [`kern::record`], and when no case is chosen.
+    pub fn record(&mut self, recording: kern::Recording<'_>, date: NaiveDate) -> Antwoord {
+        ok(self.met(|c, cell| kern::record(c, cell, recording, date))?)
     }
 
     /// What deciding on the submission `op` would come to with what the

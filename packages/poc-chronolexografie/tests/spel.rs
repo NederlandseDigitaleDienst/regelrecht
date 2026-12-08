@@ -6,7 +6,7 @@
 
 use chrono::NaiveDate;
 use regelrecht_poc_chronolexografie::bundel::van_schijf;
-use regelrecht_poc_chronolexografie::kern::Vastlegging;
+use regelrecht_poc_chronolexografie::kern::Recording;
 use regelrecht_poc_chronolexografie::spel::{Fout, Spel};
 use serde_json::{Map, Value, json};
 
@@ -44,9 +44,9 @@ fn soorten(k: &Value) -> Vec<String> {
 /// The GGD examines `bsn` on `onderzocht` and records its advice, which
 /// finds a long-term walking limitation or none.
 fn advies(spel: &mut Spel, bsn: &str, onderzocht: &str, loopbeperking: bool) {
-    let feit =
+    let fact =
         "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht";
-    let velden = map(&json!({
+    let fields = map(&json!({
         "bsn_aanvrager": bsn,
         "datum_onderzoek": onderzocht,
         "langdurige_loopbeperking": loopbeperking,
@@ -54,8 +54,8 @@ fn advies(spel: &mut Spel, bsn: &str, onderzocht: &str, loopbeperking: bool) {
         "permanent_rolstoelgebonden": false,
         "ernstige_beperkingen_andere_dan_loopbeperkingen": false,
     }));
-    let wat = Vastlegging::van(feit, &velden).door(Some("ggd_wilgendaal"));
-    spel.vastleggen(wat, dag(onderzocht)).unwrap();
+    let recording = Recording::of(fact, &fields).by(Some("ggd_wilgendaal"));
+    spel.record(recording, dag(onderzocht)).unwrap();
 }
 
 /// The BSN of the example application of `casus`.
@@ -493,7 +493,7 @@ fn the_ggd_records_an_examination_and_the_card_follows() {
         .map(|h| &h["feit"])
         .collect();
     assert!(feiten.contains(&&json!(feit)), "{feiten:?}");
-    let velden = map(&json!({
+    let fields = map(&json!({
         "bsn_aanvrager": "999990032",
         "datum_onderzoek": "2026-10-16",
         "langdurige_loopbeperking": true,
@@ -501,8 +501,8 @@ fn the_ggd_records_an_examination_and_the_card_follows() {
         "permanent_rolstoelgebonden": false,
         "ernstige_beperkingen_andere_dan_loopbeperkingen": false,
     }));
-    let wat = Vastlegging::van(feit, &velden).door(Some("ggd_wilgendaal"));
-    spel.vastleggen(wat, dag("2026-10-16")).unwrap();
+    let recording = Recording::of(feit, &fields).by(Some("ggd_wilgendaal"));
+    spel.record(recording, dag("2026-10-16")).unwrap();
     let genomen = spel
         .besluiten(&op, &bevindingen, dag("2026-10-20"))
         .unwrap();
@@ -724,7 +724,7 @@ const INSCHRIJVING: &str = "beleid_handelsregister_kamer_van_koophandel#1#vestig
 /// The Chamber of Commerce registers the establishment of `kvk` anew on
 /// `datum`, under a trade name and a visiting address made up from them.
 fn kvk_schrijft_in(spel: &mut Spel, kvk: &str, postcode: &str, personen: u32, datum: &str) {
-    let velden = map(&json!({
+    let fields = map(&json!({
         "kvk_nummer": kvk,
         "handelsnaam": format!("Bedrijf {kvk}"),
         "bezoekadres": format!("Singel 1, {postcode} Wilgendaal"),
@@ -732,8 +732,8 @@ fn kvk_schrijft_in(spel: &mut Spel, kvk: &str, postcode: &str, personen: u32, da
         "aantal_werkzame_personen": personen,
         "datum_inschrijving": datum,
     }));
-    let wat = Vastlegging::van(INSCHRIJVING, &velden).door(Some("kamer_van_koophandel"));
-    spel.vastleggen(wat, dag(datum)).unwrap();
+    let recording = Recording::of(INSCHRIJVING, &fields).by(Some("kamer_van_koophandel"));
+    spel.record(recording, dag(datum)).unwrap();
 }
 
 #[test]
@@ -1318,18 +1318,18 @@ fn a_fact_refers_to_a_record_of_the_begin_by_its_kenmerk() {
     assert_eq!(begin["refers_to"], inschrijving["id"]);
     let velden = map(&json!({ "postcode": "7713 AB", "aantal_werkzame_personen": 3 }));
     let gram = spel
-        .vastleggen(
-            Vastlegging::van(CORRECTIE, &velden)
-                .door(Some(KVK))
-                .verwijzend(Some("inschrijving_drukkerij")),
+        .record(
+            Recording::of(CORRECTIE, &velden)
+                .by(Some(KVK))
+                .referring_to(Some("inschrijving_drukkerij")),
             dag("2026-11-02"),
         )
         .unwrap();
     assert_eq!(gram["refers_to"], inschrijving["id"]);
     // Without a kenmerk the fact refers to nothing, as before.
     let gram = spel
-        .vastleggen(
-            Vastlegging::van(CORRECTIE, &velden).door(Some(KVK)),
+        .record(
+            Recording::of(CORRECTIE, &velden).by(Some(KVK)),
             dag("2026-11-03"),
         )
         .unwrap();
@@ -1341,10 +1341,10 @@ fn a_fact_that_refers_to_an_unknown_kenmerk_is_refused() {
     let mut spel = spel_met("bedrijfsparkeervergunning");
     let velden = map(&json!({ "postcode": "7713 AB", "aantal_werkzame_personen": 3 }));
     let e = spel
-        .vastleggen(
-            Vastlegging::van(CORRECTIE, &velden)
-                .door(Some(KVK))
-                .verwijzend(Some("onbekend")),
+        .record(
+            Recording::of(CORRECTIE, &velden)
+                .by(Some(KVK))
+                .referring_to(Some("onbekend")),
             dag("2026-11-02"),
         )
         .unwrap_err();
@@ -1363,10 +1363,10 @@ fn a_reference_survives_a_saved_game() {
     terug.herstellen(bewaard).unwrap();
     let velden = map(&json!({ "postcode": "7713 AB", "aantal_werkzame_personen": 3 }));
     let gram = terug
-        .vastleggen(
-            Vastlegging::van(CORRECTIE, &velden)
-                .door(Some(KVK))
-                .verwijzend(Some("inschrijving_drukkerij")),
+        .record(
+            Recording::of(CORRECTIE, &velden)
+                .by(Some(KVK))
+                .referring_to(Some("inschrijving_drukkerij")),
             dag("2026-11-02"),
         )
         .unwrap();
@@ -1395,10 +1395,10 @@ fn a_reference_into_a_chronicle_of_another_begin_is_refused() {
     terug.herstellen(bewaard).unwrap();
     let velden = map(&json!({ "postcode": "7713 AB", "aantal_werkzame_personen": 3 }));
     let e = terug
-        .vastleggen(
-            Vastlegging::van(CORRECTIE, &velden)
-                .door(Some(KVK))
-                .verwijzend(Some("inschrijving_drukkerij")),
+        .record(
+            Recording::of(CORRECTIE, &velden)
+                .by(Some(KVK))
+                .referring_to(Some("inschrijving_drukkerij")),
             dag("2026-11-02"),
         )
         .unwrap_err();

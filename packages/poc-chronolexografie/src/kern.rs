@@ -427,26 +427,28 @@ impl Corpus {
         basis(&indiening.besluit)
     }
 
-    /// What the article at `adres` establishes in this case
-    /// ([`Vaststelling`]): `<regelwerk>#<article>`, or
+    /// What the article at `address` establishes in this case
+    /// ([`Establishes`]): `<regelwerk>#<article>`, or
     /// `<regelwerk>#<article>#<fact>` for a fact. An article that
     /// establishes a submission and also takes the decision on it is a
-    /// submission here; [`vastleggen`] takes its decision when the record it
+    /// submission here; [`record`] takes its decision when the record it
     /// refers to is a submission that asks for it.
     ///
     /// # Errors
     ///
-    /// Refused when `adres` is neither.
-    pub fn stelt_vast(&self, adres: &str) -> Result<Vaststelling> {
-        let a = &self.afleiding;
-        Ok(match adres.split('#').count() {
-            3 => Vaststelling::Feit,
-            2 if a.indiening(adres).is_some() => Vaststelling::Indiening,
-            2 if a.ambtshalve.iter().any(|x| x.artikel == adres) => Vaststelling::AmbtshalveBesluit,
-            2 => Vaststelling::Besluit,
+    /// Refused when `address` is neither.
+    pub fn establishes(&self, address: &str) -> Result<Establishes> {
+        let derived = &self.afleiding;
+        Ok(match address.split('#').count() {
+            3 => Establishes::Fact,
+            2 if derived.indiening(address).is_some() => Establishes::Submission,
+            2 if derived.ambtshalve.iter().any(|x| x.artikel == address) => {
+                Establishes::ExOfficioDecision
+            }
+            2 => Establishes::Decision,
             _ => {
                 return Err(Error::Refused(format!(
-                    "'{adres}' is no address of an article (<regelwerk>#<article>) or of a \
+                    "'{address}' is no address of an article (<regelwerk>#<article>) or of a \
                      fact (<regelwerk>#<article>#<fact>)"
                 )));
             }
@@ -2454,152 +2456,155 @@ fn feiten_van_record(
     )
 }
 
-/// What a cell records with [`vastleggen`]: what the article at an address
+/// What a cell records with [`record`]: what the article at an address
 /// establishes, with the values the caller gives. Built with
-/// [`Vastlegging::van`] or [`Vastlegging::gevraagd`], and narrowed with the
+/// [`Recording::of`] or [`Recording::requested`], and narrowed with the
 /// other methods.
 #[derive(Debug, Clone, Copy)]
-pub struct Vastlegging<'a> {
-    adres: Option<&'a str>,
-    cel: Option<&'a str>,
-    velden: &'a Map<String, Value>,
-    verwijst_naar: Option<&'a str>,
-    na: Option<&'a str>,
-    uitleg: Uitleg,
-    alleen: Option<Vaststelling>,
+pub struct Recording<'a> {
+    address: Option<&'a str>,
+    cell: Option<&'a str>,
+    fields: &'a Map<String, Value>,
+    refers_to: Option<&'a str>,
+    after: Option<&'a str>,
+    explanation: Uitleg,
+    only: Option<Establishes>,
 }
 
-impl<'a> Vastlegging<'a> {
-    /// What the article at `adres` establishes: `<regelwerk>#<article>` for
-    /// a submission it establishes or a decision it takes, and
-    /// `<regelwerk>#<article>#<fact>` for a fact it requires. `velden` are
+impl<'a> Recording<'a> {
+    /// What the article at `address` establishes: `<regelwerk>#<article>`
+    /// for a submission it establishes or a decision it takes, and
+    /// `<regelwerk>#<article>#<fact>` for a fact it requires. `fields` are
     /// the values the caller gives: the fields of a submission or a fact,
     /// or the findings of a decision, whose outcome the engine computes.
-    pub fn van(adres: &'a str, velden: &'a Map<String, Value>) -> Self {
+    pub fn of(address: &'a str, fields: &'a Map<String, Value>) -> Self {
         Self {
-            adres: Some(adres),
-            ..Self::gevraagd(None, velden)
+            address: Some(address),
+            ..Self::requested(None, fields)
         }
     }
 
-    /// What the record `verwijst_naar` asks for, at no address of its own:
-    /// the decision a submission asks for (`requests`), under the article
-    /// that takes it. `velden` are its findings.
-    pub fn gevraagd(verwijst_naar: Option<&'a str>, velden: &'a Map<String, Value>) -> Self {
+    /// What the record `refers_to` asks for, at no address of its own: the
+    /// decision a submission asks for (`requests`), under the article that
+    /// takes it. `fields` are its findings.
+    pub fn requested(refers_to: Option<&'a str>, fields: &'a Map<String, Value>) -> Self {
         Self {
-            adres: None,
-            cel: None,
-            velden,
-            verwijst_naar,
-            na: None,
-            uitleg: Uitleg::MetSpoor,
-            alleen: None,
+            address: None,
+            cell: None,
+            fields,
+            refers_to,
+            after: None,
+            explanation: Uitleg::MetSpoor,
+            only: None,
         }
     }
 
-    /// Recorded by the cell `cel`. For a fact it is the cell that records
+    /// Recorded by the cell `cell`. For a fact it is the cell that records
     /// it, the case's own when none is given. For a submission or a
     /// decision the law says which cell records it; a cell given there has
     /// to be that one.
     #[must_use]
-    pub fn door(self, cel: Option<&'a str>) -> Self {
-        Self { cel, ..self }
+    pub fn by(self, cell: Option<&'a str>) -> Self {
+        Self { cell, ..self }
     }
 
-    /// About the earlier record `naar`: the decision a submission refers to
-    /// (RFC-045 §7), the submission a decision decides on, the record a
+    /// About the earlier record `record`: the decision a submission refers
+    /// to (RFC-045 §7), the submission a decision decides on, the record a
     /// decision taken ex officio is about, the record of the recording cell
     /// a fact is about (`refers_to`), by its id or by its kenmerk in the
     /// begin of that cell, or the record of another cell that requests the
     /// fact (`received`, RFC-061), by its id.
     #[must_use]
-    pub fn verwijzend(self, naar: Option<&'a str>) -> Self {
+    pub fn referring_to(self, record: Option<&'a str>) -> Self {
         Self {
-            verwijst_naar: naar,
+            refers_to: record,
             ..self
         }
     }
 
-    /// For a decision only: taken once more, after the later record `na`
+    /// For a decision only: taken once more, after the later record `after`
     /// that refers to the last decision on the same submission, such as the
     /// receipt of a judgment that annulled it ([`Cell::decide_after`]).
     #[must_use]
-    pub fn na(self, na: Option<&'a str>) -> Self {
-        Self { na, ..self }
+    pub fn after(self, after: Option<&'a str>) -> Self {
+        Self { after, ..self }
     }
 
     /// For a decision on a submission only: with or without why it came out
     /// so ([`Uitleg`]); [`Uitleg::MetSpoor`] unless set. Any other record has
     /// no explanation, so there it changes nothing.
     #[must_use]
-    pub fn uitleg(self, uitleg: Uitleg) -> Self {
-        Self { uitleg, ..self }
+    pub fn explanation(self, explanation: Uitleg) -> Self {
+        Self {
+            explanation,
+            ..self
+        }
     }
 
-    /// Only when the address establishes `soort`, and refused otherwise: for
+    /// Only when the address establishes `kind`, and refused otherwise: for
     /// a caller whose step has a kind of its own, such as a server that
     /// lets a person take some kinds and not others.
     #[must_use]
-    pub fn alleen(self, soort: Vaststelling) -> Self {
+    pub fn only(self, kind: Establishes) -> Self {
         Self {
-            alleen: Some(soort),
+            only: Some(kind),
             ..self
         }
     }
 }
 
 /// What the article at an address establishes in a case, and so what
-/// [`vastleggen`] records there ([`Corpus::stelt_vast`]).
+/// [`record`] records there ([`Corpus::establishes`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Vaststelling {
+pub enum Establishes {
     /// A fact the article requires: the address names it
     /// (`<regelwerk>#<article>#<fact>`).
-    Feit,
+    Fact,
     /// A submission the article establishes (`produces`) that a cell of the
     /// case decides on.
-    Indiening,
+    Submission,
     /// A decision a cell of the case takes ex officio under the article.
-    AmbtshalveBesluit,
+    ExOfficioDecision,
     /// Any other article: the decision a submission asks for, under that
     /// article. Which submission, the record it refers to says.
-    Besluit,
+    Decision,
 }
 
-impl std::fmt::Display for Vaststelling {
+impl std::fmt::Display for Establishes {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::Feit => "a fact",
-            Self::Indiening => "a submission",
-            Self::AmbtshalveBesluit => "a decision taken ex officio",
-            Self::Besluit => "a decision on a submission",
+            Self::Fact => "a fact",
+            Self::Submission => "a submission",
+            Self::ExOfficioDecision => "a decision taken ex officio",
+            Self::Decision => "a decision on a submission",
         })
     }
 }
 
-/// What [`vastleggen`] recorded. Serialized as the record itself, or for a
+/// What [`record`] recorded. Serialized as the record itself, or for a
 /// decision on a submission as the [`Besluit`] with why it came out so.
 #[derive(Debug, serde::Serialize)]
 #[serde(untagged)]
-pub enum Vastgelegd {
+pub enum Recorded {
     /// A submission, a fact, or a decision taken ex officio.
     Gram(Gram),
     /// A decision on a submission.
-    Besluit(Besluit),
+    Decision(Besluit),
 }
 
-impl Vastgelegd {
+impl Recorded {
     /// The record the cell made.
     pub fn into_gram(self) -> Gram {
         match self {
             Self::Gram(gram) => gram,
-            Self::Besluit(besluit) => besluit.besluit,
+            Self::Decision(decision) => decision.besluit,
         }
     }
 
     /// The decision on a submission, with why; none for any other record.
-    pub fn into_besluit(self) -> Option<Besluit> {
+    pub fn into_decision(self) -> Option<Besluit> {
         match self {
-            Self::Besluit(besluit) => Some(besluit),
+            Self::Decision(decision) => Some(decision),
             Self::Gram(_) => None,
         }
     }
@@ -2609,226 +2614,238 @@ impl Vastgelegd {
 /// caller names the address and gives the values, and the regelwerk says
 /// what is recorded there and by which cell. An address with a fact
 /// (`<regelwerk>#<article>#<fact>`) is that fact (RFC-051); when the record
-/// [`Vastlegging::verwijzend`] names is a record of another cell that
+/// [`Recording::referring_to`] names is a record of another cell that
 /// requests that fact of the recording cell (RFC-061), the fact answers it.
 /// An article that establishes a submission a cell of the case decides on
 /// (`produces`) is that submission, unless the record
-/// [`Vastlegging::verwijzend`] names is a submission that asks for the
+/// [`Recording::referring_to`] names is a submission that asks for the
 /// decision of the same article: then it is that decision. An article
 /// whose decision a cell takes ex officio is that decision. Any other
 /// article, or no address, is the decision the record
-/// [`Vastlegging::verwijzend`] names asks for.
+/// [`Recording::referring_to`] names asks for.
 ///
 /// # Errors
 ///
 /// Refused when the address is no article or fact, when a cell or a later
 /// record is given where the law leaves no room for one, and as the record
-/// itself is refused: a fact as [`leg_feit_vast`], a submission as
-/// [`leg_indiening_vast`], a decision on a submission as
-/// [`leg_besluit_vast`], and one taken ex officio as
-/// [`leg_ambtshalve_vast`].
-pub fn vastleggen(
+/// itself is refused: a fact as [`record_as_fact`] or [`record_requested`],
+/// a submission as [`record_as_submission`], a decision on a submission as
+/// [`record_as_decision`], and one taken ex officio as
+/// [`record_as_ex_officio`].
+pub fn record(
     corpus: &Corpus,
-    cellen: &mut Cellen,
-    wat: Vastlegging<'_>,
+    cells: &mut Cellen,
+    recording: Recording<'_>,
     on: NaiveDate,
-) -> Result<Vastgelegd> {
-    let Vastlegging {
-        adres,
-        cel,
-        velden,
-        verwijst_naar,
-        na,
-        alleen,
+) -> Result<Recorded> {
+    let Recording {
+        address,
+        cell,
+        fields,
+        refers_to,
+        after,
+        only,
         ..
-    } = wat;
-    let soort = match adres {
+    } = recording;
+    let kind = match address {
         // An article that establishes a submission may also take the
         // decision on it; a record about a submission that asks for its
         // decision is that decision, since a submission refers to a
         // decision, never to another submission.
-        Some(adres) => match corpus.stelt_vast(adres)? {
-            Vaststelling::Indiening if vraagt_besluit_van(corpus, cellen, verwijst_naar, adres) => {
-                Vaststelling::Besluit
+        Some(address) => match corpus.establishes(address)? {
+            Establishes::Submission if requests_decision_of(corpus, cells, refers_to, address) => {
+                Establishes::Decision
             }
-            soort => soort,
+            kind => kind,
         },
-        None => Vaststelling::Besluit,
+        None => Establishes::Decision,
     };
-    if let Some(alleen) = alleen.filter(|a| *a != soort) {
+    if let Some(only) = only.filter(|o| *o != kind) {
         return Err(Error::Refused(format!(
-            "{} records {soort}, not {alleen}",
-            adres.unwrap_or("no address")
+            "{} records {kind}, not {only}",
+            address.unwrap_or("no address")
         )));
     }
-    let Some(adres) = adres else {
-        return besluit_op_verwijzing(corpus, cellen, wat, on);
+    let Some(address) = address else {
+        return decide_on_reference(corpus, cells, recording, on);
     };
-    match soort {
-        Vaststelling::Feit => {
-            geen_later_record(adres, na)?;
-            let cel = cel.unwrap_or(cellen.eigen.recording_actor()).to_string();
+    match kind {
+        Establishes::Fact => {
+            no_later_record(address, after)?;
+            let cell = cell.unwrap_or(cells.eigen.recording_actor()).to_string();
             let service = corpus.service()?;
-            let gram = match verzoek(service, cellen, &cel, adres, verwijst_naar)? {
-                Some(verzoek) => {
-                    leg_gevraagd_feit_vast(service, cellen, &cel, &verzoek, velden, on)?
-                }
-                None => leg_feit_vast(corpus, cellen, &cel, adres, velden, verwijst_naar, on)?,
+            let gram = match request_for(service, cells, &cell, address, refers_to)? {
+                Some(request) => record_requested(service, cells, &cell, &request, fields, on)?,
+                None => record_as_fact(corpus, cells, &cell, address, fields, refers_to, on)?,
             };
-            Ok(Vastgelegd::Gram(gram))
+            Ok(Recorded::Gram(gram))
         }
-        Vaststelling::Indiening => {
-            geen_later_record(adres, na)?;
-            dezelfde_cel(cel, &corpus.indiening(adres)?.cel, adres)?;
-            let gram = leg_indiening_vast(corpus, cellen, adres, verwijst_naar, velden, on)?;
-            Ok(Vastgelegd::Gram(gram))
+        Establishes::Submission => {
+            no_later_record(address, after)?;
+            same_cell(cell, &corpus.indiening(address)?.cel, address)?;
+            let gram = record_as_submission(corpus, cells, address, refers_to, fields, on)?;
+            Ok(Recorded::Gram(gram))
         }
-        Vaststelling::AmbtshalveBesluit => {
-            geen_later_record(adres, na)?;
+        Establishes::ExOfficioDecision => {
+            no_later_record(address, after)?;
             if let Some(a) = corpus
                 .afleiding
                 .ambtshalve
                 .iter()
-                .find(|a| a.artikel == adres)
+                .find(|a| a.artikel == address)
             {
-                dezelfde_cel(cel, &a.cel, adres)?;
+                same_cell(cell, &a.cel, address)?;
             }
-            let gram = leg_ambtshalve_vast(corpus, cellen, adres, verwijst_naar, velden, on)?;
-            Ok(Vastgelegd::Gram(gram))
+            let gram = record_as_ex_officio(corpus, cells, address, refers_to, fields, on)?;
+            Ok(Recorded::Gram(gram))
         }
-        Vaststelling::Besluit => {
-            let op = verwijst_naar.ok_or_else(|| {
+        Establishes::Decision => {
+            let submission = refers_to.ok_or_else(|| {
                 Error::Refused(format!(
-                    "{adres} establishes no submission, fact or decision taken ex officio in \
+                    "{address} establishes no submission, fact or decision taken ex officio in \
                      the case '{}', and no record is named whose decision it could take",
                     corpus.casus.id
                 ))
             })?;
-            let (law, article) = corpus.gevraagd(cellen, op)?;
-            if adres != format!("{law}#{article}") {
+            let (law, article) = corpus.gevraagd(cells, submission)?;
+            if address != format!("{law}#{article}") {
                 return Err(Error::Refused(format!(
-                    "'{op}' asks for the decision of {law}#{article}, not of {adres}"
+                    "'{submission}' asks for the decision of {law}#{article}, not of {address}"
                 )));
             }
-            besluit_op_verwijzing(corpus, cellen, wat, on)
+            decide_on_reference(corpus, cells, recording, on)
         }
     }
 }
 
-/// The decision on the submission [`Vastlegging::verwijzend`] names, as
-/// [`vastleggen`] takes it.
-fn besluit_op_verwijzing(
+/// The decision on the submission [`Recording::referring_to`] names, as
+/// [`record`] takes it.
+fn decide_on_reference(
     corpus: &Corpus,
-    cellen: &mut Cellen,
-    wat: Vastlegging<'_>,
+    cells: &mut Cellen,
+    recording: Recording<'_>,
     on: NaiveDate,
-) -> Result<Vastgelegd> {
-    let op = wat.verwijst_naar.ok_or_else(|| {
+) -> Result<Recorded> {
+    let submission = recording.refers_to.ok_or_else(|| {
         Error::Refused(
             "neither an address nor a record is given: there is nothing to record".to_string(),
         )
     })?;
-    dezelfde_cel(wat.cel, cellen.houder(op)?, op)?;
-    let besluit = leg_besluit_vast(corpus, cellen, op, wat.na, wat.velden, on, wat.uitleg)?;
-    Ok(Vastgelegd::Besluit(besluit))
+    same_cell(recording.cell, cells.houder(submission)?, submission)?;
+    let decision = record_as_decision(
+        corpus,
+        cells,
+        submission,
+        recording.after,
+        recording.fields,
+        on,
+        recording.explanation,
+    )?;
+    Ok(Recorded::Decision(decision))
 }
 
-/// The request of another cell that `cel` records `feit` for its record
-/// `naar`, by its id ([`Cell::requests_due`], RFC-061): a fact that cell's
-/// record requires and that `cel` establishes. None when `naar` names a
-/// record of `cel` itself or none, and the fact is then recorded as any
+/// The request of another cell that `cell` records `fact` for its record
+/// `record`, by its id ([`Cell::requests_due`], RFC-061): a fact that cell's
+/// record requires and that `cell` establishes. None when `record` names a
+/// record of `cell` itself or none, and the fact is then recorded as any
 /// other.
 ///
 /// # Errors
 ///
-/// Refused when `naar` names a record of another cell that does not request
-/// `feit` of `cel`, such as one answered already.
-fn verzoek(
+/// Refused when `record` names a record of another cell that does not
+/// request `fact` of `cell`, such as one answered already.
+fn request_for(
     service: &LawExecutionService,
-    cellen: &Cellen,
-    cel: &str,
-    feit: &str,
-    naar: Option<&str>,
+    cells: &Cellen,
+    cell: &str,
+    fact: &str,
+    record: Option<&str>,
 ) -> Result<Option<Request>> {
-    let Some(naar) = naar else {
+    let Some(record) = record else {
         return Ok(None);
     };
-    let (cell, sfeer) = cellen.voor(cel)?;
-    let verzoek = cell
-        .requests_due(service, &sfeer)?
+    let (recording_cell, sphere) = cells.voor(cell)?;
+    let request = recording_cell
+        .requests_due(service, &sphere)?
         .into_iter()
-        .find(|r| r.pending.fact == feit && r.pending.refers_to == naar);
-    // A record of another cell that requests nothing (any more) of `cel`:
+        .find(|r| r.pending.fact == fact && r.pending.refers_to == record);
+    // A record of another cell that requests nothing (any more) of `cell`:
     // answered already, or never asked.
-    match cellen.houder(naar) {
-        Ok(houder) if verzoek.is_none() && houder != cel => Err(Error::Refused(format!(
-            "'{naar}' of '{houder}' does not request {feit} of '{cel}': it is recorded \
+    match cells.houder(record) {
+        Ok(holder) if request.is_none() && holder != cell => Err(Error::Refused(format!(
+            "'{record}' of '{holder}' does not request {fact} of '{cell}': it is recorded \
              already, or the law does not ask it of that cell"
         ))),
-        _ => Ok(verzoek),
+        _ => Ok(request),
     }
 }
 
-/// The cell `cel` records the fact another cell requests of it (`verzoek`),
+/// The cell `cell` records the fact another cell requests of it (`request`),
 /// holding that cell's record as `received` ([`Cell::record_requested_fact`]),
 /// and what the fact sends another cell arrives there ([`afleveren`]).
-fn leg_gevraagd_feit_vast(
+fn record_requested(
     service: &LawExecutionService,
-    cellen: &mut Cellen,
-    cel: &str,
-    verzoek: &Request,
-    velden: &Map<String, Value>,
+    cells: &mut Cellen,
+    cell: &str,
+    request: &Request,
+    fields: &Map<String, Value>,
     on: NaiveDate,
 ) -> Result<Gram> {
     // The fact and its receipts land together or not at all, as for any
-    // fact ([`leg_feit_vast`]): try it first.
-    let mut proef = cellen.sandbox();
-    let (cell, sfeer) = proef.splits_voor(cel)?;
-    let gram = cell.record_requested_fact(service, &sfeer, verzoek, velden, on)?;
-    afleveren(service, &mut proef, &gram)?;
-    let (cell, sfeer) = cellen.splits_voor(cel)?;
-    let gram = cell.record_requested_fact(service, &sfeer, verzoek, velden, on)?;
-    afleveren(service, cellen, &gram)?;
+    // fact ([`record_as_fact`]): try it first.
+    let mut trial = cells.sandbox();
+    let (recording_cell, sphere) = trial.splits_voor(cell)?;
+    let gram = recording_cell.record_requested_fact(service, &sphere, request, fields, on)?;
+    afleveren(service, &mut trial, &gram)?;
+    let (recording_cell, sphere) = cells.splits_voor(cell)?;
+    let gram = recording_cell.record_requested_fact(service, &sphere, request, fields, on)?;
+    afleveren(service, cells, &gram)?;
     Ok(gram)
 }
 
-/// Whether `op` names a submission that asks for the decision of the
-/// article `adres` (`requests`): a record of the kind its article
+/// Whether `record` names a submission that asks for the decision of the
+/// article `address` (`requests`): a record of the kind its article
 /// establishes, not a decision under that same article.
-fn vraagt_besluit_van(corpus: &Corpus, cellen: &Cellen, op: Option<&str>, adres: &str) -> bool {
-    let Some(gram) = op.and_then(|op| cellen.gram(op).ok()) else {
+fn requests_decision_of(
+    corpus: &Corpus,
+    cells: &Cellen,
+    record: Option<&str>,
+    address: &str,
+) -> bool {
+    let Some(gram) = record.and_then(|id| cells.gram(id).ok()) else {
         return false;
     };
     corpus
         .afleiding
         .indiening(&gram.basis)
-        .is_some_and(|i| i.soort == gram.kind && i.besluit == adres)
+        .is_some_and(|i| i.soort == gram.kind && i.besluit == address)
 }
 
-/// Refused when a later record `na` is given for what `adres` records: only a
-/// decision on a submission is taken once more after one.
-fn geen_later_record(adres: &str, na: Option<&str>) -> Result<()> {
-    match na {
-        Some(na) => Err(Error::Refused(format!(
-            "{adres} records no decision on a submission, so nothing is taken anew after '{na}'"
+/// Refused when a later record `after` is given for what `address` records:
+/// only a decision on a submission is taken once more after one.
+fn no_later_record(address: &str, after: Option<&str>) -> Result<()> {
+    match after {
+        Some(after) => Err(Error::Refused(format!(
+            "{address} records no decision on a submission, so nothing is taken anew after \
+             '{after}'"
         ))),
         None => Ok(()),
     }
 }
 
-/// Refused when the caller names a cell `gegeven` other than the cell `cel`
-/// that the law has record `wat`.
-fn dezelfde_cel(gegeven: Option<&str>, cel: &str, wat: &str) -> Result<()> {
-    match gegeven {
-        Some(gegeven) if gegeven != cel => Err(Error::Refused(format!(
-            "'{gegeven}' does not record {wat}: the law has '{cel}' record it"
+/// Refused when the caller names a cell `given` other than the cell `cell`
+/// that the law has record `what`.
+fn same_cell(given: Option<&str>, cell: &str, what: &str) -> Result<()> {
+    match given {
+        Some(given) if given != cell => Err(Error::Refused(format!(
+            "'{given}' does not record {what}: the law has '{cell}' record it"
         ))),
         _ => Ok(()),
     }
 }
 
 /// The cell `cel` of the case records an executogram of the fact `feit`
-/// (`<regulation>#<article>#<fact>`) on `on` (RFC-051), for [`vastleggen`]:
+/// (`<regulation>#<article>#<fact>`) on `on` (RFC-051), for [`record`]:
 /// another cell of the sphere, such as the GGD recording its advice, or the
 /// case's own cell while it handles the case, such as a payment on its
 /// decision. What the fact of another cell sends the case's cell arrives on
@@ -2845,7 +2862,7 @@ fn dezelfde_cel(gegeven: Option<&str>, cel: &str, wat: &str) -> Result<()> {
 /// own cell a fact that names no one or that it records as a receipt. Also
 /// when `verwijst_naar` names no record of `cel`, or names a submission, and
 /// whatever the cell refuses ([`Cell::record_executogram_referring`]).
-fn leg_feit_vast(
+fn record_as_fact(
     corpus: &Corpus,
     cellen: &mut Cellen,
     cel: &str,
@@ -2965,7 +2982,7 @@ pub(crate) fn leg_vast(
 /// forward in time ([`Cellen::laatste_dag`]): a server that runs the
 /// case for one cell takes over what the server of another cell sends it
 /// over a link, and what the fact sends a cell arrives as for any fact
-/// ([`afleveren`]). Unlike [`vastleggen`] this does not ask whether a form
+/// ([`afleveren`]). Unlike [`record`] this does not ask whether a form
 /// offers the cell the fact: the cell's own system decided that, and this
 /// chronicle follows it. The fact and its receipts land together or not at
 /// all.
@@ -3070,7 +3087,7 @@ fn ontvangen(service: &LawExecutionService, cell: &mut Cell, gram: &Gram) -> Res
 /// shape the UI spec gives it ([`crate::aanvraagregels::in_vorm`]), and
 /// whatever the cell refuses ([`Cell::record_submission`],
 /// [`Cell::afschrift`]).
-fn leg_indiening_vast(
+fn record_as_submission(
     corpus: &Corpus,
     cellen: &mut Cellen,
     artikel: &str,
@@ -4111,7 +4128,7 @@ pub struct Besluit {
     /// the law says by its type, not the harness by its name.
     pub in_de_plaats: Map<String, Value>,
     pub niet_gevraagd: Vec<String>,
-    /// Why it came out so. [`vastleggen`] gives it unless the decision was
+    /// Why it came out so. [`record`] gives it unless the decision was
     /// taken without ([`Uitleg::Zonder`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waarom: Option<Waarom>,
@@ -4182,7 +4199,7 @@ fn decide(
 ///
 /// Refused when no cell holds `op` or it is no submission of this case, and
 /// whatever the cell refuses ([`Cell::decide`], [`Cell::decide_after`]).
-fn leg_besluit_vast(
+fn record_as_decision(
     corpus: &Corpus,
     cellen: &mut Cellen,
     op: &str,
@@ -4288,7 +4305,7 @@ pub(crate) fn in_de_plaats(
 ///
 /// Refused when no cell of the case takes `artikel` ex officio, and whatever
 /// the cell refuses ([`Cell::decide_ex_officio`]).
-fn leg_ambtshalve_vast(
+fn record_as_ex_officio(
     corpus: &Corpus,
     cellen: &mut Cellen,
     artikel: &str,
@@ -4366,7 +4383,7 @@ fn herroept(service: &LawExecutionService, law: &str, article: &str, on: NaiveDa
 ///
 /// # Errors
 ///
-/// As [`vastleggen`]: the trial is that decision, on a copy, so the cell
+/// As [`record`]: the trial is that decision, on a copy, so the cell
 /// refuses it for a finding of the deciding article that `oordeel` leaves
 /// out.
 pub fn voor_beslissen(
@@ -4433,13 +4450,13 @@ pub fn voor_beslissen(
 
 /// The cell that holds the submission `op` decides on it, after `na` when
 /// given, in the two steps the page takes ([`voor_beslissen`], then
-/// [`vastleggen`]). The authority judges every open term of the deciding
+/// [`record`]). The authority judges every open term of the deciding
 /// article itself, with its value in `gegeven` and `false` where `gegeven`
 /// has none or `null`: a switch left off says no, so a late objection never
 /// turns excused by silence. The rest of `gegeven` goes in, except when `op`
 /// refers to a decision that the decision does not read anew (`verwezen`
 /// without `leest_opnieuw`), as for an objection that is not admissible:
-/// then there is nothing to find anew. The answer is that of [`vastleggen`],
+/// then there is nothing to find anew. The answer is that of [`record`],
 /// with the check under `toets`.
 ///
 /// This mirrors `toets` and `beslisOpBezwaar` in
@@ -4450,7 +4467,7 @@ pub fn voor_beslissen(
 ///
 /// # Errors
 ///
-/// As [`voor_beslissen`] and [`vastleggen`].
+/// As [`voor_beslissen`] and [`record`].
 pub fn toetsen_en_beslissen(
     corpus: &Corpus,
     cellen: &mut Cellen,
@@ -4482,8 +4499,8 @@ pub fn toetsen_en_beslissen(
         gegeven.clone()
     };
     bevindingen.extend(oordelen);
-    let besluit = leg_besluit_vast(corpus, cellen, op, na, &bevindingen, on, Uitleg::MetSpoor)?;
-    let mut genomen = serde_json::to_value(&besluit).map_err(|e| Error::Setup(e.to_string()))?;
+    let decision = record_as_decision(corpus, cellen, op, na, &bevindingen, on, Uitleg::MetSpoor)?;
+    let mut genomen = serde_json::to_value(&decision).map_err(|e| Error::Setup(e.to_string()))?;
     genomen["toets"] = toets;
     Ok(genomen)
 }
@@ -4786,7 +4803,7 @@ fn toont(e: &Error, stil: &[(String, String, bool)], bevindingen: &Map<String, V
 
 /// What the decision on the submission `op` would be with these findings
 /// on `on`, after `na` when given, before the authority takes it:
-/// [`vastleggen`] on a copy of the cells ([`voorvertonen`]), so the outcome
+/// [`record`] on a copy of the cells ([`voorvertonen`]), so the outcome
 /// and the chain are those of the real decision. The findings the authority
 /// can give anew on a submission against a decision count as asked
 /// ([`opnieuw_gevraagd`]), and so do those the UI spec has the form ask on
@@ -4795,7 +4812,7 @@ fn toont(e: &Error, stil: &[(String, String, bool)], bevindingen: &Map<String, V
 ///
 /// # Errors
 ///
-/// What [`vastleggen`] fails on besides a refusal of the cell, which the
+/// What [`record`] fails on besides a refusal of the cell, which the
 /// preview returns as `geweigerd`.
 pub fn voorvertoning(
     corpus: &Corpus,
@@ -4835,7 +4852,7 @@ pub fn voorvertoning_met_proef(
         }
     }
     voorvertonen(corpus, cellen, bevindingen, &gevraagd, on, |c, b| {
-        leg_besluit_vast(corpus, c, op, na, b, on, uitleg)
+        record_as_decision(corpus, c, op, na, b, on, uitleg)
     })
 }
 
@@ -5171,23 +5188,23 @@ pub fn toezenden(
 mod tests {
     use super::*;
 
-    /// The cell `cel` records the fact `feit` through [`vastleggen`].
-    fn feit_vastleggen(
+    /// The cell `cell` records the fact `fact` through [`record`].
+    fn record_fact(
         corpus: &Corpus,
-        cellen: &mut Cellen,
-        cel: &str,
-        feit: &str,
-        velden: &Map<String, Value>,
+        cells: &mut Cellen,
+        cell: &str,
+        fact: &str,
+        fields: &Map<String, Value>,
         on: NaiveDate,
     ) -> Result<Gram> {
-        let wat = Vastlegging::van(feit, velden).door(Some(cel));
-        vastleggen(corpus, cellen, wat, on).map(Vastgelegd::into_gram)
+        let recording = Recording::of(fact, fields).by(Some(cell));
+        record(corpus, cells, recording, on).map(Recorded::into_gram)
     }
 
-    /// The decision on a submission that [`vastleggen`] took.
-    fn als_besluit(vastgelegd: Vastgelegd) -> Besluit {
-        vastgelegd
-            .into_besluit()
+    /// The decision on a submission that [`record`] took.
+    fn as_decision(recorded: Recorded) -> Besluit {
+        recorded
+            .into_decision()
             .expect("a decision on a submission")
     }
 
@@ -5354,13 +5371,13 @@ mod tests {
         velden: &Map<String, Value>,
         on: NaiveDate,
     ) -> Result<Gram> {
-        vastleggen(
+        record(
             corpus,
             cell,
-            Vastlegging::van(&corpus.casus.artikel, velden),
+            Recording::of(&corpus.casus.artikel, velden),
             on,
         )
-        .map(Vastgelegd::into_gram)
+        .map(Recorded::into_gram)
     }
 
     fn besluiten(
@@ -5370,13 +5387,13 @@ mod tests {
         bevindingen: &Map<String, Value>,
         on: NaiveDate,
     ) -> Result<Besluit> {
-        vastleggen(
+        record(
             corpus,
             cell,
-            Vastlegging::gevraagd(Some(op), bevindingen),
+            Recording::requested(Some(op), bevindingen),
             on,
         )
-        .map(als_besluit)
+        .map(as_decision)
     }
 
     fn bezwaren(
@@ -5387,13 +5404,13 @@ mod tests {
         on: NaiveDate,
     ) -> Result<Gram> {
         let artikel = artikel_van(corpus, "BEZWAAR");
-        vastleggen(
+        record(
             corpus,
             cell,
-            Vastlegging::van(&artikel, velden).verwijzend(Some(besluit)),
+            Recording::of(&artikel, velden).referring_to(Some(besluit)),
             on,
         )
-        .map(Vastgelegd::into_gram)
+        .map(Recorded::into_gram)
     }
 
     /// What `voor_beslissen` says before a decision on the objection
@@ -5450,13 +5467,13 @@ mod tests {
         bevindingen: &Map<String, Value>,
         on: NaiveDate,
     ) -> Result<Value> {
-        vastleggen(
+        record(
             corpus,
             cell,
-            Vastlegging::gevraagd(Some(bezwaar), bevindingen),
+            Recording::requested(Some(bezwaar), bevindingen),
             on,
         )
-        .map(als_besluit)
+        .map(as_decision)
         .map(op_bezwaar)
     }
 
@@ -5509,13 +5526,13 @@ mod tests {
         on: NaiveDate,
     ) -> Result<Gram> {
         let artikel = artikel_van(corpus, "BEROEP");
-        vastleggen(
+        record(
             corpus,
             cellen,
-            Vastlegging::van(&artikel, velden).verwijzend(Some(besluit)),
+            Recording::of(&artikel, velden).referring_to(Some(besluit)),
             on,
         )
-        .map(Vastgelegd::into_gram)
+        .map(Recorded::into_gram)
     }
 
     /// A judgment under the names of the Awb.
@@ -5534,13 +5551,13 @@ mod tests {
         bevindingen: &Map<String, Value>,
         on: NaiveDate,
     ) -> Result<Value> {
-        vastleggen(
+        record(
             corpus,
             cellen,
-            Vastlegging::gevraagd(Some(beroep), bevindingen),
+            Recording::requested(Some(beroep), bevindingen),
             on,
         )
-        .map(als_besluit)
+        .map(as_decision)
         .map(uitspraak)
     }
 
@@ -5595,9 +5612,9 @@ mod tests {
         on: NaiveDate,
     ) -> Result<Value> {
         let bezwaar = na_uitspraak(cellen, ontvangst)?[2].id.clone();
-        let wat = Vastlegging::gevraagd(Some(&bezwaar), bevindingen).na(Some(ontvangst));
-        vastleggen(corpus, cellen, wat, on)
-            .map(als_besluit)
+        let recording = Recording::requested(Some(&bezwaar), bevindingen).after(Some(ontvangst));
+        record(corpus, cellen, recording, on)
+            .map(as_decision)
             .map(op_bezwaar)
     }
 
@@ -7421,7 +7438,7 @@ mod tests {
             (voorbeeld.as_str().unwrap(), true),
             (ZONDER_CRITERIUM, false),
         ] {
-            feit_vastleggen(
+            record_fact(
                 &corpus,
                 &mut cell,
                 "ggd_wilgendaal",
@@ -7517,7 +7534,7 @@ mod tests {
         let voorbeeld = vb_aanvraag(&corpus);
         aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-20")).unwrap();
         let bsn = voorbeeld["bsn_aanvrager"].as_str().unwrap();
-        let e = feit_vastleggen(
+        let e = record_fact(
             &corpus,
             &mut cell,
             "ggd_wilgendaal",
@@ -7535,7 +7552,7 @@ mod tests {
     fn parkeerkaart_an_advice_reaches_the_municipality_without_a_step() {
         let (corpus, mut cell) = kaart();
         let vooraf = cell.grams().len();
-        let gram = feit_vastleggen(
+        let gram = record_fact(
             &corpus,
             &mut cell,
             "ggd_wilgendaal",
@@ -7731,7 +7748,7 @@ mod tests {
     fn kaart_onderzoek_zonder_advies(onderzocht: &str) -> (Corpus, Cellen) {
         let (corpus, mut cell) = kaart();
         let bsn = vb_aanvraag(&corpus)["bsn_aanvrager"].clone();
-        feit_vastleggen(
+        record_fact(
             &corpus,
             &mut cell,
             "ggd_wilgendaal",
@@ -8028,7 +8045,7 @@ mod tests {
             json!(false)
         );
         let bezwaar = kaart_bezwaar(&corpus, &mut cell, &geweigerd.id, "2026-11-01");
-        feit_vastleggen(
+        record_fact(
             &corpus,
             &mut cell,
             "ggd_wilgendaal",
@@ -8654,9 +8671,10 @@ mod tests {
         // The objection is decided on again only after a record that refers
         // to the last decision on it, such as the receipt of a judgment: the
         // cell refuses it after another.
-        let leeg = Map::new();
-        let wat = Vastlegging::gevraagd(Some(&bezwaar.id), &leeg).na(Some(&geweigerd.besluit.id));
-        let e = vastleggen(&corpus, &mut cell, wat, day("2027-01-11")).unwrap_err();
+        let empty = Map::new();
+        let recording =
+            Recording::requested(Some(&bezwaar.id), &empty).after(Some(&geweigerd.besluit.id));
+        let e = record(&corpus, &mut cell, recording, day("2027-01-11")).unwrap_err();
         assert!(e.to_string().contains("the last decision on"), "{e}");
     }
 
@@ -9203,93 +9221,94 @@ mod tests {
     /// cell records it. What the address leaves no room for is refused, and
     /// a refusal records nothing.
     #[test]
-    fn vastleggen_records_what_the_address_establishes() {
+    fn record_dispatches_on_what_the_address_establishes() {
         let corpus = corpus();
-        let mut cell = corpus.cell().unwrap();
-        let artikel = corpus.casus.artikel.clone();
-        let a = &corpus.afleiding;
-        let beslissend = format!("{}#{}", a.decision_law, a.decision);
-        let eigen = cell.eigen.recording_actor().to_string();
-        let velden = aanvraag("2027-02-05");
-        let refused = |e: Error, deel: &str| assert!(e.to_string().contains(deel), "{e}");
-        let vooraf = cell.grams().len();
+        let mut cells = corpus.cell().unwrap();
+        let article = corpus.casus.artikel.clone();
+        let derived = &corpus.afleiding;
+        let deciding = format!("{}#{}", derived.decision_law, derived.decision);
+        let own = cells.eigen.recording_actor().to_string();
+        let fields = aanvraag("2027-02-05");
+        let refused = |e: Error, part: &str| assert!(e.to_string().contains(part), "{e}");
+        let before = cells.grams().len();
 
         assert_eq!(
-            corpus.stelt_vast(&artikel).unwrap(),
-            Vaststelling::Indiening
+            corpus.establishes(&article).unwrap(),
+            Establishes::Submission
         );
         assert_eq!(
-            corpus.stelt_vast("elders#1").unwrap(),
-            Vaststelling::Besluit
+            corpus.establishes("elsewhere#1").unwrap(),
+            Establishes::Decision
         );
-        refused(corpus.stelt_vast("geen_adres").unwrap_err(), "no address");
+        refused(corpus.establishes("no_address").unwrap_err(), "no address");
 
         // What the address leaves no room for.
-        let na = Vastlegging::van(&artikel, &velden).na(Some("later"));
+        let after = Recording::of(&article, &fields).after(Some("later"));
         refused(
-            vastleggen(&corpus, &mut cell, na, day("2026-10-13")).unwrap_err(),
+            record(&corpus, &mut cells, after, day("2026-10-13")).unwrap_err(),
             "nothing is taken anew",
         );
-        let ander = Vastlegging::van(&artikel, &velden).door(Some("een_andere_cel"));
+        let other = Recording::of(&article, &fields).by(Some("another_cell"));
         refused(
-            vastleggen(&corpus, &mut cell, ander, day("2026-10-13")).unwrap_err(),
+            record(&corpus, &mut cells, other, day("2026-10-13")).unwrap_err(),
             "does not record",
         );
-        let alleen = Vastlegging::van(&artikel, &velden).alleen(Vaststelling::Feit);
+        let only = Recording::of(&article, &fields).only(Establishes::Fact);
         refused(
-            vastleggen(&corpus, &mut cell, alleen, day("2026-10-13")).unwrap_err(),
+            record(&corpus, &mut cells, only, day("2026-10-13")).unwrap_err(),
             "records a submission, not a fact",
         );
-        assert_eq!(cell.grams().len(), vooraf);
+        assert_eq!(cells.grams().len(), before);
 
         // A submission, and the decision it asks for under the article that
         // takes it, by its address or by the submission alone.
-        let wat = Vastlegging::van(&artikel, &velden).door(Some(&eigen));
-        let app = vastleggen(&corpus, &mut cell, wat, day("2026-10-13"))
+        let recording = Recording::of(&article, &fields).by(Some(&own));
+        let app = record(&corpus, &mut cells, recording, day("2026-10-13"))
             .unwrap()
             .into_gram();
-        let gevonden = bevindingen();
-        let elders = Vastlegging::van("elders#1", &gevonden).verwijzend(Some(&app.id));
+        let findings = bevindingen();
+        let elsewhere = Recording::of("elsewhere#1", &findings).referring_to(Some(&app.id));
         refused(
-            vastleggen(&corpus, &mut cell, elders, day("2026-10-20")).unwrap_err(),
+            record(&corpus, &mut cells, elsewhere, day("2026-10-20")).unwrap_err(),
             "asks for the decision of",
         );
-        let wat = Vastlegging::van(&beslissend, &gevonden)
-            .verwijzend(Some(&app.id))
-            .uitleg(Uitleg::Zonder);
-        let besluit = vastleggen(&corpus, &mut cell, wat, day("2026-10-20"))
+        let recording = Recording::of(&deciding, &findings)
+            .referring_to(Some(&app.id))
+            .explanation(Uitleg::Zonder);
+        let decision = record(&corpus, &mut cells, recording, day("2026-10-20"))
             .unwrap()
-            .into_besluit()
+            .into_decision()
             .unwrap();
-        assert_eq!(besluit.besluit.refers_to.as_deref(), Some(app.id.as_str()));
-        assert!(besluit.waarom.is_none());
+        assert_eq!(decision.besluit.refers_to.as_deref(), Some(app.id.as_str()));
+        assert!(decision.waarom.is_none());
 
         // An article that establishes an objection also decides on it: the
         // same address is the objection when it refers to a decision, and
         // the decision on it when it refers to an objection.
-        let bezwaar_artikel = artikel_van(&corpus, "BEZWAAR");
-        let velden = bezwaar_velden("2026-11-01");
-        let wat = Vastlegging::van(&bezwaar_artikel, &velden).verwijzend(Some(&besluit.besluit.id));
-        let bezwaar = vastleggen(&corpus, &mut cell, wat, day("2026-11-01"))
+        let objection_article = artikel_van(&corpus, "BEZWAAR");
+        let fields = bezwaar_velden("2026-11-01");
+        let recording =
+            Recording::of(&objection_article, &fields).referring_to(Some(&decision.besluit.id));
+        let objection = record(&corpus, &mut cells, recording, day("2026-11-01"))
             .unwrap()
             .into_gram();
-        assert_eq!(bezwaar.kind, "BEZWAAR");
-        let gegeven = ontvankelijk(&Map::new());
-        let alleen = Vastlegging::van(&bezwaar_artikel, &gegeven)
-            .verwijzend(Some(&bezwaar.id))
-            .alleen(Vaststelling::Indiening);
+        assert_eq!(objection.kind, "BEZWAAR");
+        let given = ontvankelijk(&Map::new());
+        let only = Recording::of(&objection_article, &given)
+            .referring_to(Some(&objection.id))
+            .only(Establishes::Submission);
         refused(
-            vastleggen(&corpus, &mut cell, alleen, day("2026-11-10")).unwrap_err(),
+            record(&corpus, &mut cells, only, day("2026-11-10")).unwrap_err(),
             "records a decision on a submission, not a submission",
         );
-        let wat = Vastlegging::van(&bezwaar_artikel, &gegeven).verwijzend(Some(&bezwaar.id));
-        let beslist = vastleggen(&corpus, &mut cell, wat, day("2026-11-10"))
+        let recording = Recording::of(&objection_article, &given).referring_to(Some(&objection.id));
+        let decided = record(&corpus, &mut cells, recording, day("2026-11-10"))
             .unwrap()
-            .into_besluit()
+            .into_decision()
             .unwrap();
         assert_eq!(
-            beslist.besluit.refers_to.as_deref(),
-            Some(bezwaar.id.as_str())
+            decided.besluit.refers_to.as_deref(),
+            Some(objection.id.as_str())
         );
     }
 }

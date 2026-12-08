@@ -391,7 +391,7 @@ pub fn mappen(alle: &[Corpus]) -> BTreeSet<String> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::kern::Vastlegging;
+    use crate::kern::Recording;
 
     fn repo() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -625,8 +625,8 @@ mod tests {
         let dag = casus["speeldatum"].as_str().unwrap().parse().unwrap();
         let artikel = casus["artikel"].as_str().unwrap();
         let gram = spel
-            .vastleggen(
-                Vastlegging::van(
+            .record(
+                Recording::of(
                     artikel,
                     &map(&casus["voorbeeld"]["indieningen"][casus["artikel"].as_str().unwrap()]),
                 ),
@@ -634,8 +634,8 @@ mod tests {
             )
             .unwrap();
         let besluit = spel
-            .vastleggen(
-                Vastlegging::gevraagd(
+            .record(
+                Recording::requested(
                     Some(gram["id"].as_str().unwrap()),
                     &map(&casus["voorbeeld"]["besluiten"][casus["besluit"].as_str().unwrap()]),
                 ),
@@ -740,12 +740,12 @@ mod tests {
         let mut aanvraag = invoer.clone();
         aanvraag.insert("bestuur".into(), ingevuld["bestuur"]["waarde"].clone());
         let artikel = casus["artikel"].as_str().unwrap().to_string();
-        spel.vastleggen(Vastlegging::van(&artikel, &aanvraag), dag)
+        spel.record(Recording::of(&artikel, &aanvraag), dag)
             .unwrap();
         // A row with a column the law does not declare is refused.
         aanvraag.insert("bestuur".into(), serde_json::json!([{ "onbekend": 1 }]));
         let e = spel
-            .vastleggen(Vastlegging::van(&artikel, &aanvraag), dag)
+            .record(Recording::of(&artikel, &aanvraag), dag)
             .unwrap_err();
         assert!(
             e.to_string().contains("bestuur") && e.to_string().contains("onbekend"),
@@ -946,7 +946,7 @@ mod tests {
         aanvraag.insert("kenmerk".into(), serde_json::json!("K-1"));
         let artikel = casus["artikel"].as_str().unwrap().to_string();
         let gram = spel
-            .vastleggen(Vastlegging::van(&artikel, &aanvraag), dag)
+            .record(Recording::of(&artikel, &aanvraag), dag)
             .unwrap();
         assert_eq!(gram["fields"]["kenmerk"], "K-1");
     }
@@ -1039,11 +1039,9 @@ mod tests {
             .unwrap()
             .clone();
         let artikel = casus["artikel"].as_str().unwrap().to_string();
-        let gram = serde_json::to_value(
-            spel.vastleggen(Vastlegging::van(&artikel, &invoer), dag)
-                .unwrap(),
-        )
-        .unwrap();
+        let gram =
+            serde_json::to_value(spel.record(Recording::of(&artikel, &invoer), dag).unwrap())
+                .unwrap();
         assert_eq!(gram["fields"]["afkorting"], serde_json::Value::Null);
         assert!(
             gram["fields"]
@@ -1245,12 +1243,12 @@ mod tests {
                     "betrouwbaarheidsniveau": niveau,
                     "datum_authenticatie": casus["speeldatum"],
                 });
-                spel.vastleggen(
-                    Vastlegging::van(
+                spel.record(
+                    Recording::of(
                         "wet_digitale_overheid#15#authenticatie_verricht",
                         velden.as_object().unwrap(),
                     )
-                    .door(Some("erkende_dienst_inlogmiddel")),
+                    .by(Some("erkende_dienst_inlogmiddel")),
                     dag,
                 )
                 .unwrap();
@@ -1260,12 +1258,10 @@ mod tests {
                 .unwrap()
                 .clone();
             let artikel = casus["artikel"].as_str().unwrap();
-            let gram = spel
-                .vastleggen(Vastlegging::van(artikel, &aanvraag), dag)
-                .unwrap();
+            let gram = spel.record(Recording::of(artikel, &aanvraag), dag).unwrap();
             let besluit = spel
-                .vastleggen(
-                    Vastlegging::gevraagd(
+                .record(
+                    Recording::requested(
                         Some(gram["id"].as_str().unwrap()),
                         &serde_json::Map::new(),
                     ),
@@ -1303,13 +1299,11 @@ mod tests {
             .clone();
         aanvraag.insert("kvk_nummer".into(), "99990077".into());
         let artikel = casus["artikel"].as_str().unwrap();
-        let gram = spel
-            .vastleggen(Vastlegging::van(artikel, &aanvraag), dag)
-            .unwrap();
+        let gram = spel.record(Recording::of(artikel, &aanvraag), dag).unwrap();
         let id = gram["id"].as_str().unwrap().to_string();
         let besluit = spel
-            .vastleggen(
-                Vastlegging::gevraagd(Some(&id), &serde_json::Map::new()),
+            .record(
+                Recording::requested(Some(&id), &serde_json::Map::new()),
                 dag,
             )
             .unwrap();
@@ -1770,14 +1764,12 @@ articles:
             .cloned()
             .unwrap();
         let artikel = casus["artikel"].as_str().unwrap();
-        let gram = spel
-            .vastleggen(Vastlegging::van(artikel, &aanvraag), dag)
-            .unwrap();
+        let gram = spel.record(Recording::of(artikel, &aanvraag), dag).unwrap();
         let gegeven =
             serde_json::json!({"partij_geregistreerd": true, "motivering": "geregistreerd"});
         let besluit = spel
-            .vastleggen(
-                Vastlegging::gevraagd(
+            .record(
+                Recording::requested(
                     Some(gram["id"].as_str().unwrap()),
                     gegeven.as_object().unwrap(),
                 ),
@@ -2241,10 +2233,7 @@ articles:
             "kanaal": "papier",
         }));
         let gram = spel
-            .vastleggen(
-                Vastlegging::van("voorbeeld_bron_subsidie#1", &aanvraag),
-                dag,
-            )
+            .record(Recording::of("voorbeeld_bron_subsidie#1", &aanvraag), dag)
             .unwrap();
         let id = gram["id"].as_str().unwrap();
         // Without the finding the term keeps its default: the engine misses
@@ -2267,15 +2256,15 @@ articles:
             serde_json::json!(true),
             "{voor}"
         );
-        let besluit = spel
-            .vastleggen(Vastlegging::gevraagd(Some(id), &met), dag)
+        let decision = spel
+            .record(Recording::requested(Some(id), &met), dag)
             .unwrap();
         assert_eq!(
-            besluit["besluit"]["outputs"]["subsidie_verleend"],
+            decision["besluit"]["outputs"]["subsidie_verleend"],
             serde_json::json!(true)
         );
         assert_eq!(
-            besluit["besluit"]["fields"]["identiteit_gezien"],
+            decision["besluit"]["fields"]["identiteit_gezien"],
             serde_json::json!(true)
         );
     }
@@ -2399,10 +2388,7 @@ articles:
             "kanaal": "papier",
         }));
         let gram = spel
-            .vastleggen(
-                Vastlegging::van("voorbeeld_bron_subsidie#1", &aanvraag),
-                dag,
-            )
+            .record(Recording::of("voorbeeld_bron_subsidie#1", &aanvraag), dag)
             .unwrap();
         let id = gram["id"].as_str().unwrap();
         let verleend = |spel: &mut crate::spel::Spel, gezien: Option<bool>| {
@@ -2419,11 +2405,11 @@ articles:
             "partij_geregistreerd": true,
             "identiteit_gezien": true,
         }));
-        let besluit = spel
-            .vastleggen(Vastlegging::gevraagd(Some(id), &met), dag)
+        let decision = spel
+            .record(Recording::requested(Some(id), &met), dag)
             .unwrap();
         assert_eq!(
-            besluit["besluit"]["outputs"]["subsidie_verleend"],
+            decision["besluit"]["outputs"]["subsidie_verleend"],
             serde_json::json!(true)
         );
     }

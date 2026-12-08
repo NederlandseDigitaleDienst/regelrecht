@@ -115,18 +115,18 @@ export const api = {
   // `<regelwerk>#<article>#<output>`. Nothing is recorded.
   voorinvullen: (bronnen, velden, datum) =>
     roep((p) => p.voorinvullen(json(bronnen), json(velden), datum)),
-  // De generieke stap: het spel noemt geen stap van een procedure. Een cel
-  // legt vast wat het artikel op `adres` vaststelt, en de wet zegt wat dat
-  // is: een indiening (`<regelwerk>#<artikel>`), een feit
-  // (`<regelwerk>#<artikel>#<feit>`), of een besluit. Zonder adres is het het
-  // besluit waar record `verwijstNaar` om vraagt. `velden` zijn de velden of
-  // de bevindingen. `cel` is de cel die een feit vastlegt (de eigen cel bij
-  // null); `verwijstNaar` het record waar het over gaat (bij een feit zijn
-  // id of zijn kenmerk in het begin van de cel); `na` een later record
-  // waarna opnieuw wordt beslist, zoals de ontvangst van een uitspraak.
-  // awb.js speelt er de stappen van de Awb mee zoals de pagina ze toont.
-  vastleggen: (adres, velden, datum, { cel = null, verwijstNaar = null, na = null } = {}) =>
-    roep((p) => p.vastleggen(adres ?? undefined, json(velden), datum, json({ cel, verwijst_naar: verwijstNaar, na }))),
+  // The generic step: the game names no step of a procedure. A cell records
+  // what the article at `address` establishes, and the law says what that
+  // is: a submission (`<regelwerk>#<article>`), a fact
+  // (`<regelwerk>#<article>#<fact>`), or a decision. Without an address it is
+  // the decision the record `refersTo` asks for. `fields` are the fields or
+  // the findings. `cell` is the cell that records a fact (the case's own when
+  // null); `refersTo` the record it is about (for a fact its id or its
+  // kenmerk in the begin of the cell); `after` a later record after which the
+  // decision is taken once more, such as the receipt of a judgment. awb.js
+  // plays the steps of the Awb with it as the page shows them.
+  record: (address, fields, date, { cell = null, refersTo = null, after = null } = {}) =>
+    roep((p) => p.record(address ?? undefined, json(fields), date, json({ cell, refers_to: refersTo, after }))),
   // Wat beslissen op `op` zou geven met wat het bestuursorgaan over het
   // beslissende artikel zelf oordeelt (`oordeel`) en zonder nieuwe
   // bevindingen, en wat het opnieuw kan vinden.

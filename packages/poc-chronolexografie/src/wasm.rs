@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use wasm_bindgen::prelude::*;
 
-use crate::kern::Vastlegging;
+use crate::kern::Recording;
 use crate::spel::{Antwoord, Spel};
 
 #[wasm_bindgen]
@@ -75,15 +75,15 @@ fn kaart(naam: &str, json: &str) -> Result<Map<String, Value>, JsError> {
     serde_json::from_str(json).map_err(|e| fout(format!("{naam}: {e}")))
 }
 
-/// What [`Poc::vastleggen`] takes besides the address and the values: the
+/// What [`Poc::record`] takes besides the address and the values: the
 /// cell that records, the record it refers to, and the later record after
-/// which a decision is taken once more ([`Vastlegging`]).
+/// which a decision is taken once more ([`Recording`]).
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Opties {
-    cel: Option<String>,
-    verwijst_naar: Option<String>,
-    na: Option<String>,
+struct RecordOptions {
+    cell: Option<String>,
+    refers_to: Option<String>,
+    after: Option<String>,
 }
 
 #[wasm_bindgen]
@@ -132,37 +132,37 @@ impl Poc {
         antwoord(self.spel.kroniek())
     }
 
-    /// A cell of the case records what the article at `adres` establishes
-    /// ([`crate::kern::vastleggen`]): `<regelwerk>#<article>` or
+    /// A cell of the case records what the article at `address` establishes
+    /// ([`crate::kern::record`]): `<regelwerk>#<article>` or
     /// `<regelwerk>#<article>#<fact>`, or none for the decision the record
-    /// `verwijst_naar` asks for. `velden` are the fields or the findings.
-    /// `opties`, if given, is the JSON object `{ "cel", "verwijst_naar",
-    /// "na" }`, each optional ([`Opties`]).
+    /// `refers_to` asks for. `fields` are the fields or the findings.
+    /// `options`, if given, is the JSON object `{ "cell", "refers_to",
+    /// "after" }`, each optional ([`RecordOptions`]).
     ///
     /// # Errors
     ///
-    /// When `velden`, `datum` or `opties` do not read, and whatever the step
-    /// refuses ([`Spel::vastleggen`]).
-    pub fn vastleggen(
+    /// When `fields`, `date` or `options` do not read, and whatever the step
+    /// refuses ([`Spel::record`]).
+    pub fn record(
         &mut self,
-        adres: Option<String>,
-        velden: &str,
-        datum: &str,
-        opties: Option<String>,
+        address: Option<String>,
+        fields: &str,
+        date: &str,
+        options: Option<String>,
     ) -> Result<String, JsError> {
-        let opties: Opties = match opties.as_deref() {
-            Some(json) => serde_json::from_str(json).map_err(|e| fout(format!("opties: {e}")))?,
-            None => Opties::default(),
+        let options: RecordOptions = match options.as_deref() {
+            Some(json) => serde_json::from_str(json).map_err(|e| fout(format!("options: {e}")))?,
+            None => RecordOptions::default(),
         };
-        let velden = kaart("velden", velden)?;
-        let wat = match adres.as_deref() {
-            Some(adres) => Vastlegging::van(adres, &velden),
-            None => Vastlegging::gevraagd(None, &velden),
+        let fields = kaart("fields", fields)?;
+        let recording = match address.as_deref() {
+            Some(address) => Recording::of(address, &fields),
+            None => Recording::requested(None, &fields),
         }
-        .door(opties.cel.as_deref())
-        .verwijzend(opties.verwijst_naar.as_deref())
-        .na(opties.na.as_deref());
-        antwoord(self.spel.vastleggen(wat, dag(datum)?))
+        .by(options.cell.as_deref())
+        .referring_to(options.refers_to.as_deref())
+        .after(options.after.as_deref());
+        antwoord(self.spel.record(recording, dag(date)?))
     }
 
     /// What the sources give for fields of the application before it is

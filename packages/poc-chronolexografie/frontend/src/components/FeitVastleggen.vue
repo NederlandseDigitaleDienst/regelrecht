@@ -44,7 +44,7 @@ const artikelVan = (feit) => feit.split('#').slice(0, 2).join('#');
 // van het scenario naar een eerder record, zoals een correctie naar de
 // inschrijving die ze verbetert of een betaling naar het besluit, dan gaat
 // dat record mee.
-async function vastleggen(handeling) {
+async function record(handeling) {
   const feit = handeling.feit;
   const ingevuld = velden(feit);
   const gegeven = Object.fromEntries(
@@ -53,7 +53,7 @@ async function vastleggen(handeling) {
       .filter(([, v]) => v !== undefined),
   );
   const verwijstNaar = scenarioVerwijzing(props.cel, feit);
-  const ok = await stap(() => api.vastleggen(feit, gegeven, state.datum, { cel: props.cel, verwijstNaar }));
+  const ok = await stap(() => api.record(feit, gegeven, state.datum, { cell: props.cel, refersTo: verwijstNaar }));
   if (ok) vorm.wis(feit);
 }
 </script>

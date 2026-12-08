@@ -26,7 +26,7 @@ use chrono::NaiveDate;
 use regelrecht_law_model::stored;
 use regelrecht_poc_chronolexografie::casus::kenmerk_van;
 use regelrecht_poc_chronolexografie::inlogstap::WACHTWOORD;
-use regelrecht_poc_chronolexografie::kern::{Vastlegging, Vaststelling};
+use regelrecht_poc_chronolexografie::kern::{Establishes, Recording};
 use regelrecht_poc_chronolexografie::spel::Spel;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -442,11 +442,11 @@ impl Speler<'_> {
             .map(|k| self.stand.kenmerken.get(k).map_or(k, String::as_str));
         let gram = self
             .spel
-            .vastleggen(
-                Vastlegging::van(feit, &velden)
-                    .door(Some(cel))
-                    .verwijzend(verwijst_naar)
-                    .alleen(Vaststelling::Feit),
+            .record(
+                Recording::of(feit, &velden)
+                    .by(Some(cel))
+                    .referring_to(verwijst_naar)
+                    .only(Establishes::Fact),
                 datum,
             )
             .map_err(|e| e.to_string())?;
@@ -513,13 +513,13 @@ impl Speler<'_> {
             }
         };
         rij["leeg_gelaten"] = json!(vul_leeg(&gevraagd, &mut velden));
-        let ingediend = self.spel.vastleggen(
-            Vastlegging::van(artikel, &velden)
-                .verwijzend(op.as_deref())
-                .alleen(Vaststelling::Indiening),
+        let submitted = self.spel.record(
+            Recording::of(artikel, &velden)
+                .referring_to(op.as_deref())
+                .only(Establishes::Submission),
             datum,
         );
-        let Some(gram) = geweigerd_of_genomen(ingediend, stap, &[], rij)? else {
+        let Some(gram) = geweigerd_of_genomen(submitted, stap, &[], rij)? else {
             return Ok(());
         };
         let id = id(&gram)?;
@@ -575,8 +575,8 @@ impl Speler<'_> {
             self.spel
                 .toetsen_en_beslissen(&op, na.as_deref(), &gegeven, datum)
         } else {
-            self.spel.vastleggen(
-                Vastlegging::gevraagd(Some(&op), &gegeven).na(na.as_deref()),
+            self.spel.record(
+                Recording::requested(Some(&op), &gegeven).after(na.as_deref()),
                 datum,
             )
         };
@@ -630,10 +630,10 @@ impl Speler<'_> {
                 .as_str()
                 .ok_or("a step 'ambtshalve' without 'artikel'")?;
             let gegeven = met(&self.voorbeeld["besluiten"][artikel], &stap["invoer"]);
-            self.spel.vastleggen(
-                Vastlegging::van(artikel, &gegeven)
-                    .verwijzend(op.as_deref())
-                    .alleen(Vaststelling::AmbtshalveBesluit),
+            self.spel.record(
+                Recording::of(artikel, &gegeven)
+                    .referring_to(op.as_deref())
+                    .only(Establishes::ExOfficioDecision),
                 datum,
             )
         } else {
