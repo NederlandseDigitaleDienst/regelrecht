@@ -115,6 +115,16 @@ Punt 2 tot en met 4 levert de tooling (checklistvraag 3, 4 en 1). Een taalmodel 
 - **De afleiding draait opnieuw** na elk besluit dat de startpunten of het model wijzigt. Een besluit verderop in de lijst kan zo een eerdere vraag opnieuw openen.
 - **Elk open punt heeft een gewicht**, zoals de bevindingen in #2180: een *fout* houdt de keuring tegen, een *gat* wordt gedicht of met een reden vastgelegd, een *rechtsvraag* gaat open mee in wat wordt ondertekend.
 
+## Wie beslist
+
+Wie een punt beslist, volgt uit het soort vraag.
+
+- **De jurist beslist over wat de wet zegt.** Welke lezing geldt, of iets een besluit is in de zin van de Awb, waar de grondslag ligt, of iets een open norm of oordeelsruimte is, en of een verwijzing ertoe doet. Feedback van de jurist is bindend. Laat de tekst twee lezingen toe, dan kiest niemand anders er een.
+- **Het team (analist en uitvoerder) beslist over hoe het traject werkt.** Wat wordt gemodelleerd en wat een aangeleverd feit blijft, wat naar de datakoppelingen gaat, de volgorde en de peildatum. Een teamkeuze kan op een rechtsvraag rusten; die rechtsvraag blijft bij de jurist.
+- **Het bestuursorgaan stelt vast.** Het aanvaardt de afbakening door te tekenen, na juridisch advies, of stuurt haar terug (checklistvraag 11).
+
+Een punt dat beide raakt, wordt gesplitst: de keuze bij het team, de rechtsvraag bij de jurist. Bij Hrw 18 in de KVK-casus koos het team voor een aangeleverd feit; of elke verplichte ook bevoegd is, ligt bij de jurist.
+
 ## De checklist
 
 **1. Periode en overgangsrecht**
@@ -240,6 +250,6 @@ De tooling van de checklist is een functie over een verzameling regelwerken uit 
 
 - Is de vaste set Awb-artikelen bij vraag 4 voor elke afbakening gelijk, of hangt die af van het soort besluit?
 - Hoe gaat de afbakening om met een periode waarin een regeling verandert?
-- Wie beslist bij vraag 5, 6 en 9 als er geen jurist bij het traject is?
+- Wie beslist bij vraag 5, 6 en 9 als er geen jurist bij het traject is, en wie is in een traject "het team"?
 - Wat als de toelichting geen situaties beschrijft, of alleen voor een deel van de artikelen?
 - Mag een uitvoerder de afbakening van een andere uitvoerder overnemen, en welke vragen moet die dan opnieuw doorlopen?
