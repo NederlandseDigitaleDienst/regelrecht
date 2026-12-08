@@ -20,7 +20,14 @@
 //! category: college van burgemeester en wethouders
 //! answers:
 //!   aanvrager_heeft_geldige_gehandicaptenparkeerkaart: reductie_geldige_gehandicaptenparkeerkaart
+//! executors:
+//!   beleid_kaarten_fictief#7#kaart_besteld_bij_drukker: system
 //! ```
+//!
+//! Who records a fact an article firing as a hook requires (`requires[].when`,
+//! RFC-060) is the cell's to say, not the law's: per such fact, `executors` names
+//! a system the cell couples (`system`) or a person (`person`). A fact it
+//! does not name is carried out by a person ([`crate::pending`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -30,6 +37,7 @@ use serde::Deserialize;
 
 use crate::error::{Result, setup};
 use crate::files::Files;
+use crate::pending::Executor;
 
 /// The file in a cell directory that holds its identity.
 pub const FILE: &str = "cel.yaml";
@@ -55,6 +63,8 @@ struct File {
     category: Option<String>,
     #[serde(default)]
     answers: BTreeMap<String, String>,
+    #[serde(default)]
+    executors: BTreeMap<String, Executor>,
 }
 
 /// What the cell directory says: who the cell is, per answer it gives the
@@ -65,6 +75,9 @@ pub struct Identity {
     pub authority: Authority,
     pub answers: BTreeMap<String, String>,
     pub reductions: BTreeSet<String>,
+    /// Per fact an article firing as a hook requires
+    /// (`<regulation>#<article>#<fact>`), who records it (RFC-060).
+    pub executors: BTreeMap<String, Executor>,
 }
 
 /// The identity of the cell in `dir`, read through `files`. A cell without
@@ -99,6 +112,16 @@ pub fn read(files: &dyn Files, dir: &Path) -> Result<Identity> {
             path.display()
         )));
     }
+    if let Some(fact) = file
+        .executors
+        .keys()
+        .find(|f| !regelrecht_law_model::is_fact_reference(f))
+    {
+        return Err(setup(format!(
+            "{}: the executor of '{fact}' names no fact <regulation>#<article>#<fact>",
+            path.display()
+        )));
+    }
     let reductions = reductions(files, &dir.join(REDUCTIONS))?;
     if let Some((answer, reduction)) = file
         .answers
@@ -119,6 +142,7 @@ pub fn read(files: &dyn Files, dir: &Path) -> Result<Identity> {
         },
         answers: file.answers,
         reductions,
+        executors: file.executors,
     })
 }
 

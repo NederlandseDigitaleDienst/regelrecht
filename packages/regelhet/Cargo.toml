@@ -1,0 +1,59 @@
+[package]
+name = "regelrecht-regelhet"
+version = "0.1.0"
+edition.workspace = true
+authors = ["MinBZK <noreply@minbzk.nl>"]
+description = "A RegelHet: a server that runs one legal process on the cells of the regelrecht method, from one source manifest"
+license = "EUPL-1.2"
+repository = "https://github.com/NederlandseDigitaleDienst/regelrecht"
+publish = false
+
+[lib]
+name = "regelrecht_regelhet"
+path = "src/lib.rs"
+
+[[bin]]
+name = "regelrecht-regelhet"
+path = "src/main.rs"
+
+[dependencies]
+# The process steps and the case loading of the chronolexografie poc, as a
+# library: without the `wasm` feature it is plain native Rust.
+regelrecht-poc-chronolexografie = { path = "../poc-chronolexografie" }
+regelrecht-cel = { path = "../cel" }
+# The source manifest reader the poc-portal uses too (src/source_manifest.rs);
+# no GitHub: the manifest ships with the server.
+regelrecht-corpus = { path = "../corpus", default-features = false }
+# Telemetry, as the other services set it up.
+regelrecht-shared = { path = "../shared", features = ["telemetry"] }
+# The session keys, the security headers and `/auth/status`, shared with the
+# editor and the admin (src/login.rs).
+regelrecht-auth = { path = "../auth" }
+async-trait.workspace = true
+axum.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
+tower-http = { workspace = true, features = ["trace", "fs"] }
+# `oneshot` on the service of the built frontend (src/frontend.rs).
+tower = { workspace = true, features = ["util"] }
+tracing.workspace = true
+# The sessions of the login, in memory.
+tower-sessions.workspace = true
+tower-sessions-memory-store.workspace = true
+# The HTTP client `regelrecht_auth::OidcAppState` asks for; the version and
+# features regelrecht-auth uses.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider", "json"] }
+
+[dev-dependencies]
+# `join_all` for the concurrent commits in the store contract tests.
+futures = "0.3"
+http-body-util.workspace = true
+# A copy of a case to change in a test.
+serde_yaml_ng.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

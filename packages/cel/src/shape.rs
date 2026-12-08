@@ -226,6 +226,13 @@ pub fn derive(
     if let Some(name) = shape.moment.as_ref().and_then(|m| m.parameter.clone()) {
         shape.fields.retain(|f| f.name != name);
     }
+    // Nor is a date its stage requires: the cell fills it with the day it
+    // records the application, so a hook gets the day of the record it
+    // fires on by declaring a parameter of that name (RFC-060).
+    if let Some(stage) = &shape.stage {
+        let dated = stage_dates(service, law_id, article, stage, day)?;
+        shape.fields.retain(|f| !dated.contains(&f.name));
+    }
     let given = std::mem::take(&mut shape.given);
     shape.fields.retain(|f| !given.contains(&f.name));
     shape.given = given;
@@ -235,6 +242,39 @@ pub fn derive(
         )));
     }
     Ok(shape)
+}
+
+/// The names of the dates that stage `stage` of the procedure of article
+/// `article` of `law_id` requires on `day`: what the cell fills with the day
+/// it records a submission in that stage.
+///
+/// # Errors
+///
+/// When the stage cannot be read, and when it requires anything but a date:
+/// the cell fills only a date (the day of recording).
+pub(crate) fn stage_dates(
+    service: &LawExecutionService,
+    law_id: &str,
+    article: &str,
+    stage: &str,
+    day: NaiveDate,
+) -> Result<Vec<String>> {
+    service
+        .procedure_stage(law_id, article, stage, &day.to_string())?
+        .requires
+        .into_iter()
+        .map(|req| {
+            if req.req_type == ParameterType::Date {
+                Ok(req.name)
+            } else {
+                Err(setup(format!(
+                    "stage {stage} of {law_id}#{article} requires '{}', a {:?}; the cell \
+                     fills only a date (the day of recording)",
+                    req.name, req.req_type
+                )))
+            }
+        })
+        .collect()
 }
 
 /// Add `field` to `fields`. Two articles that ask the same datum make one
