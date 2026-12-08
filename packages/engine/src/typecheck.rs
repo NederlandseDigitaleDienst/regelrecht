@@ -1720,7 +1720,9 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     ) -> Info {
         let info = self.positional(operation, &[value], facts, false);
         Info {
-            measured: info.measured.showing(Shown::rounded_to(precision)),
+            measured: info
+                .measured
+                .showing(info.measured.shown.rounded(precision)),
             ..info
         }
     }

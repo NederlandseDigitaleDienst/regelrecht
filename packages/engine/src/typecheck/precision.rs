@@ -12,7 +12,7 @@
 //! a division, or a product with a number such as `0.3693`, with no `ROUND`,
 //! `CEIL` or `FLOOR` after it. It follows what the rulework writes out and
 //! claims nothing about a field: `$inkomen` shows no decimals, whatever it
-//! holds when the rulework runs.
+//! holds when the rulework runs. Nor about the result of a `FOREACH`.
 //!
 //! A written number is followed by how often two and five divide it, the
 //! primes of ten, because that is what decides the decimals of a product:
@@ -129,9 +129,20 @@ impl Shown {
         }
     }
 
-    /// The result of `ROUND`, `CEIL` or `FLOOR` to `precision` decimals.
-    pub(super) fn rounded_to(precision: i64) -> Shown {
-        Shown::counted(Powers::rounded_to(precision))
+    /// This value after `ROUND`, `CEIL` or `FLOOR` to `precision` decimals.
+    /// A value that already shows no more decimals than that is left as it
+    /// is, so the rounding adds none: `ROUND` of a half to two decimals has
+    /// one.
+    pub(super) fn rounded(self, precision: i64) -> Shown {
+        let rounded = Powers::rounded_to(precision);
+        match self.decimals {
+            Decimals::Counted(powers)
+                if powers.twos >= rounded.twos && powers.fives >= rounded.fives =>
+            {
+                Shown::counted(powers)
+            }
+            _ => Shown::counted(rounded),
+        }
     }
 
     fn counted(powers: Powers) -> Shown {
@@ -157,6 +168,8 @@ impl Shown {
             }
             Operation::Multiply => Shown::product(operands),
             Operation::Divide => Shown::quotient(operands),
+            // What the operand shows, for [`Shown::rounded`] to round.
+            Operation::Round | Operation::Ceil | Operation::Floor => Shown::either(operands),
             _ => Shown::default(),
         }
     }
@@ -432,6 +445,11 @@ actions:
             assert_clean(
                 "precision: 0",
                 &rounded(rounding, -2, "DIVIDE", &["$inkomen", "$maanden"]),
+            );
+            // To more decimals than the value shows: the rounding adds none.
+            assert_clean(
+                "precision: 1",
+                &rounded(rounding, 2, "MULTIPLY", &["$inkomen", "0.5"]),
             );
             // Rounded, but to more decimals than declared.
             assert_one(
@@ -720,12 +738,34 @@ actions:
             |factors: &[Shown]| decimals(Shown::of_operation(Operation::Multiply, factors));
         assert_eq!(product(&[field, written("0.3693")]), Some(4));
         assert_eq!(product(&[written("0.25"), written("0.5")]), Some(3));
-        assert_eq!(product(&[Shown::rounded_to(2), written("100")]), Some(0));
+        assert_eq!(
+            product(&[Shown::unbounded().rounded(2), written("100")]),
+            Some(0)
+        );
         assert_eq!(product(&[written("0.25"), written("4")]), Some(0));
         assert_eq!(product(&[written("0.25"), written("10")]), Some(1));
         // Rounded to hundreds and taken times a hundredth: whole again.
-        assert_eq!(product(&[Shown::rounded_to(-2), written("0.01")]), Some(0));
+        assert_eq!(
+            product(&[Shown::unbounded().rounded(-2), written("0.01")]),
+            Some(0)
+        );
         assert_eq!(product(&[Shown::unbounded(), written("12")]), Some(0));
+    }
+
+    #[test]
+    fn a_rounding_adds_no_decimals_to_a_value_that_shows_fewer() {
+        let half = Shown::of_operation(Operation::Multiply, &[Shown::default(), written("0.5")]);
+        assert_eq!(decimals(half.rounded(2)), Some(1));
+        assert_eq!(decimals(Shown::default().rounded(2)), Some(0));
+        assert_eq!(decimals(written("0.3693").rounded(2)), Some(2));
+        assert_eq!(decimals(Shown::unbounded().rounded(2)), Some(2));
+        assert_eq!(decimals(Shown::unbounded().rounded(0)), Some(0));
+        // Five twentieths have two decimals, and rounding to one changes them.
+        assert_eq!(decimals(written("0.25").rounded(1)), Some(1));
+        // Rounded to hundreds, a field is no longer just any whole number.
+        let hundreds = Shown::default().rounded(-2);
+        let cents = Shown::of_operation(Operation::Multiply, &[hundreds, written("0.01")]);
+        assert_eq!(decimals(cents), Some(0));
     }
 
     #[test]
@@ -772,8 +812,8 @@ actions:
     fn a_declared_precision_is_exceeded_by_more_decimals_and_by_an_open_division() {
         assert!(written("0.5").exceeds(0).is_some());
         assert!(written("0.5").exceeds(1).is_none());
-        assert!(Shown::rounded_to(2).exceeds(2).is_none());
-        assert!(Shown::rounded_to(3).exceeds(2).is_some());
+        assert!(Shown::unbounded().rounded(2).exceeds(2).is_none());
+        assert!(Shown::unbounded().rounded(3).exceeds(2).is_some());
         assert!(Shown::unbounded().exceeds(6).is_some());
         assert!(Shown::unbounded().exceeds(-2).is_some());
         assert!(Shown::default().exceeds(-2).is_none());
