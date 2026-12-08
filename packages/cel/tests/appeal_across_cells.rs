@@ -1000,10 +1000,13 @@ fn a_chronicle_whose_decision_taken_again_or_receipt_is_out_of_place_does_not_op
             text.replace(&after(first), &after(second)),
             "is taken after",
         ),
-        // A receipt for an executogram.
+        // A receipt for a record that is not before it. Since RFC-061 a
+        // receipt may refer to a fact (the request a received fact answers)
+        // or to nothing (the first request a cell receives); whether it is
+        // the right record needs the law, which recording checks.
         (
-            text.replace(&refers_to(&decisions[1].id), &refers_to(first)),
-            "or is an executogram",
+            text.replace(&refers_to(&decisions[0].id), &refers_to(second)),
+            "not a chronolexogram before it",
         ),
         // A receipt taken after something, as only a decision is.
         (
@@ -1012,11 +1015,6 @@ fn a_chronicle_whose_decision_taken_again_or_receipt_is_out_of_place_does_not_op
                 &format!("\"id\":\"{first}\",{}", after(objection)),
             ),
             "names `after`",
-        ),
-        // A receipt for nothing.
-        (
-            text.replace(&format!("{},", refers_to(&decisions[0].id)), ""),
-            "refers to no decision",
         ),
     ] {
         let e = opens(tampered).unwrap_err();

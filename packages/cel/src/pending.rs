@@ -131,12 +131,20 @@ impl Cell {
     /// `when` is executed again as the record ran it (for an application
     /// [`Cell::submission_outputs`], asking the cells of `sphere`; for a
     /// decision what it holds); the fact is required when its `when` output
-    /// is `true`. It is pending while no executogram of the fact refers to
-    /// the record. A record a later record revoked requires nothing, and
-    /// neither does a record that refers to a revoked one, such as an
-    /// objection to a decision that is withdrawn: the pending fact lapses
-    /// with what it rests on. A record that itself revokes the one it refers
-    /// to, such as a withdrawal, keeps its pending facts.
+    /// is `true`. For each recorded fact that counts, every article with a
+    /// hook on that fact (`applies_to.fact`, RFC-061) is executed on the
+    /// values the fact holds, and requires the facts it requires `when` that
+    /// this cell establishes (or that name no one); a fact another cell
+    /// establishes goes there as a copy ([`Cell::copies_due`]). A fact is
+    /// pending while no executogram of it refers to the record.
+    ///
+    /// A record a later record revoked requires nothing, and neither does a
+    /// record that rests on a revoked one through its `refers_to`, at any
+    /// depth, such as the receipt of a card ordered for a decision that is
+    /// withdrawn: the pending fact lapses with what it rests on. A revocation
+    /// made by a record on the way down does not count: a withdrawal refers
+    /// to the decision it revokes itself, and it and the facts that rest on it
+    /// keep their pending facts.
     ///
     /// The hook runs under the corpus as it is now, in the version in force
     /// on the day of the record, not under the versions the record keeps
@@ -154,25 +162,14 @@ impl Cell {
     ) -> Result<Vec<PendingFact>> {
         let grams = self.grams();
         let undone = service.undone_records(&reading::chronicle_records(grams)?)?;
-        // A record lapses when it does not count, or when the record it
-        // rests on, the one it refers to, does not count because of another
-        // record: a withdrawal refers to the decision it revokes itself, and
-        // keeps its own pending facts.
-        let lapsed = |gram: &Gram| {
-            undone.contains_key(&gram.id)
-                || gram
-                    .refers_to
-                    .as_ref()
-                    .and_then(|on| undone.get(on))
-                    .is_some_and(|by| !by.contains(&gram.id))
-        };
         let mut pending = Vec::new();
-        for gram in self
-            .grams()
-            .iter()
-            .filter(|g| g.kind != EXECUTOGRAM && !lapsed(g))
-        {
-            let Some(fired) = self.fired_on(service, sphere, gram)? else {
+        for gram in grams.iter().filter(|g| !lapses(grams, &undone, g)) {
+            let fired = if gram.kind == EXECUTOGRAM {
+                self.fired_on_fact(service, sphere, gram)?
+            } else {
+                self.fired_on(service, sphere, gram)?
+            };
+            let Some(fired) = fired else {
                 continue;
             };
             for (law_id, number) in &fired.hooks {
@@ -182,6 +179,16 @@ impl Cell {
                 };
                 for (name, when) in required_when(article) {
                     if fired.outputs.get(when) != Some(&Value::Bool(true)) {
+                        continue;
+                    }
+                    // On a fact, a fact another cell establishes goes to that
+                    // cell as a copy ([`Cell::copies_due`]); it is not pending
+                    // here.
+                    if gram.kind == EXECUTOGRAM
+                        && !article
+                            .required_fact(name)
+                            .is_some_and(|r| establishes(r, self.authority()))
+                    {
                         continue;
                     }
                     let fact = format!("{law_id}#{number}#{name}");
@@ -371,6 +378,43 @@ impl Cell {
         }))
     }
 
+    /// The hooks that require a fact `when` on `gram`, an executogram of this
+    /// chronicle (`applies_to.fact`, RFC-061), with what each gives when it
+    /// runs on the values the fact holds, in the law in force on the day the
+    /// fact was recorded. `None` when no such hook is in force.
+    fn fired_on_fact<'g>(
+        &self,
+        service: &LawExecutionService,
+        sphere: &[&Cell],
+        gram: &'g Gram,
+    ) -> Result<Option<Fired<'g>>> {
+        let Some(name) = gram.fact.as_deref() else {
+            return Ok(None);
+        };
+        let fact = format!("{}#{name}", gram.basis);
+        let hooks = hooks_on_fact(service, &fact, gram.recorded_on);
+        if hooks.is_empty() {
+            return Ok(None);
+        }
+        let mut outputs = BTreeMap::new();
+        for (law_id, number) in &hooks {
+            outputs.extend(self.hook_outputs(
+                service,
+                sphere,
+                (law_id, number),
+                &gram.fields,
+                gram.recorded_on,
+                self.grams_before(&gram.id),
+            )?);
+        }
+        Ok(Some(Fired {
+            gram,
+            hooks,
+            outputs,
+            dates: Vec::new(),
+        }))
+    }
+
     /// The hooks that require a fact `when` on `gram`, a decision of article
     /// `article` of `law_id`, with what the decision gives them.
     fn fired_on_decision<'g>(
@@ -422,9 +466,77 @@ impl Cell {
     }
 }
 
+/// Whether `gram` no longer counts for what it requires: a later record
+/// revoked it, or it rests through its `refers_to` chain on a record that
+/// another record revoked. A revocation by `gram` itself, or by a record on
+/// the chain between it and the revoked one, does not count: a withdrawal
+/// refers to the decision it revokes, and keeps its own pending facts and
+/// those of the facts that rest on it.
+pub(crate) fn lapses(grams: &[Gram], undone: &BTreeMap<String, Vec<String>>, gram: &Gram) -> bool {
+    if undone.contains_key(&gram.id) {
+        return true;
+    }
+    let mut below: Vec<&str> = vec![gram.id.as_str()];
+    let mut on = gram.refers_to.as_deref();
+    // A record refers to an earlier one, so the chain ends; the bound keeps
+    // a malformed chronicle from looping.
+    while let Some(id) = on.filter(|_| below.len() <= grams.len()) {
+        if undone
+            .get(id)
+            .is_some_and(|by| !by.iter().any(|b| below.contains(&b.as_str())))
+        {
+            return true;
+        }
+        below.push(id);
+        on = grams
+            .iter()
+            .find(|g| g.id == id)
+            .and_then(|g| g.refers_to.as_deref());
+    }
+    false
+}
+
+/// Whether `authority` establishes the fact of `required`: the entry names
+/// it, or names no one, so that any cell may.
+pub(crate) fn establishes(
+    required: &regelrecht_law_model::ArticleRequirement,
+    authority: &regelrecht_engine::Authority,
+) -> bool {
+    required.competent_authority.is_none() || shape::names(required, authority)
+}
+
+/// The articles with a hook on the recorded fact `fact`
+/// (`<regulation>#<article>#<fact>`, `applies_to.fact`, RFC-061) that are in
+/// force on `on`, still declare that hook and require a fact `when`, as
+/// `(law_id, article)`, each once.
+pub(crate) fn hooks_on_fact(
+    service: &LawExecutionService,
+    fact: &str,
+    on: NaiveDate,
+) -> Vec<(String, String)> {
+    let entries = service.resolver().find_fact_hooks(fact);
+    hooks_with_required_facts(
+        service,
+        on,
+        entries
+            .iter()
+            .map(|e| (e.law_id(), e.article_number()))
+            .filter(|(law, number)| {
+                shape::article_on(service, law, number, on).is_some_and(|a| {
+                    a.get_hooks()
+                        .into_iter()
+                        .flatten()
+                        .any(|h| h.applies_to.fact.as_deref() == Some(fact))
+                })
+            }),
+    )
+}
+
 /// The facts `article` requires `when` an output is true (schema v0.8.26):
 /// per fact its name and the name of that output.
-fn required_when(article: &regelrecht_engine::Article) -> impl Iterator<Item = (&str, &str)> {
+pub(crate) fn required_when(
+    article: &regelrecht_engine::Article,
+) -> impl Iterator<Item = (&str, &str)> {
     article
         .get_requires()
         .iter()

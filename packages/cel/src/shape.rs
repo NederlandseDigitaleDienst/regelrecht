@@ -491,7 +491,7 @@ pub fn receipt_of(
 
 /// Whether the `requires` entry `required` names `authority` as who
 /// establishes its fact.
-fn names(required: &ArticleRequirement, authority: &Authority) -> bool {
+pub(crate) fn names(required: &ArticleRequirement, authority: &Authority) -> bool {
     required
         .competent_authority
         .as_ref()

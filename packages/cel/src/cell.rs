@@ -220,15 +220,17 @@ impl Cell {
                     )));
                 }
             }
-            // The receipt of a copy refers to a chronolexogram before it that
-            // is no executogram. Whether that is a decision needs the law,
-            // which `Cell::record_receipt` has and opening does not.
+            // The receipt of a copy refers to a chronolexogram before it: the
+            // decision the copy concerns (RFC-053), or the record a received
+            // fact answers, which may be a fact (RFC-061). Whether it is the
+            // right one needs the law, which recording has and opening does
+            // not.
             if let (Some(_), Some(on)) = (gram.received.as_ref(), gram.refers_to.as_deref())
-                && !before.iter().any(|g| g.id == on && g.kind != EXECUTOGRAM)
+                && !before.iter().any(|g| g.id == on)
             {
                 return Err(setup(format!(
                     "the receipt '{}' in the chronicle of '{recording_actor}' refers to \
-                         '{on}', which is not a chronolexogram before it or is an executogram",
+                         '{on}', which is not a chronolexogram before it",
                     gram.id
                 )));
             }
@@ -647,6 +649,93 @@ impl Cell {
         Ok(output_values)
     }
 
+    /// What article `article` of `law_id` gives when it fires as a hook on a
+    /// recorded fact (`applies_to.fact`, RFC-061): its outputs, executed on
+    /// `fields`, the values the fact holds, by name, in the law in force on
+    /// `on`. This cell answers the engine from `own`, and the cells of
+    /// `sphere` as they knew it that day, as for a submission. An article
+    /// without outputs gives nothing.
+    pub(crate) fn hook_outputs(
+        &self,
+        service: &LawExecutionService,
+        sphere: &[&Cell],
+        (law_id, article): (&str, &str),
+        fields: &BTreeMap<String, serde_json::Value>,
+        on: NaiveDate,
+        own: Vec<Gram>,
+    ) -> Result<Values> {
+        let outputs: Vec<&str> = shape::article_on(service, law_id, article, on)
+            .map(|a| a.get_output_names())
+            .unwrap_or_default();
+        if outputs.is_empty() {
+            return Ok(Values::new());
+        }
+        let parameters: BTreeMap<String, Value> = fields
+            .iter()
+            .map(|(k, v)| Ok((k.clone(), stored::from_stored(v)?)))
+            .collect::<Result<_>>()?;
+        let date = on.to_string();
+        let reader = self.reader(own, None);
+        let others = known_on(sphere, on);
+        let call = Answerers::new(&reader, &others).call(BTreeMap::new());
+        let result = service.evaluate_law_in(law_id, &outputs, parameters, call, &date)?;
+        let mut values = Values::new();
+        collect_outputs(&result, &mut values)?;
+        Ok(values)
+    }
+
+    /// Record on `on` the fact `fact` that this cell establishes on receipt of
+    /// a record of another cell (RFC-061): an executogram that holds
+    /// `received`, with `supplied` as its values, made whole against the
+    /// fact's fields, and `refers_to` the record of this chronicle it answers,
+    /// if any.
+    ///
+    /// # Errors
+    ///
+    /// Refused as [`Cell::record_executogram`] refuses: a fact the cell does
+    /// not establish, a value that does not fit, a field that cannot be absent
+    /// and is left out. Refused too when `refers_to` names no record of this
+    /// chronicle.
+    pub(crate) fn record_received_fact(
+        &mut self,
+        service: &LawExecutionService,
+        fact: &str,
+        supplied: &Map<String, serde_json::Value>,
+        refers_to: Option<&str>,
+        received: Received,
+        on: NaiveDate,
+    ) -> Result<Gram> {
+        if let Some(id) = refers_to
+            && !self.grams().iter().any(|g| g.id == id)
+        {
+            return Err(refused(format!(
+                "the receipt of {fact} refers to '{id}', which is no chronolexogram in the \
+                 chronicle of '{}'",
+                self.recording_actor
+            )));
+        }
+        let declared = shape::fact_fields(service, fact, on, Some(&self.authority))?;
+        let fields = whole(&declared, supplied, &format!("receipt of {fact}"))?;
+        let (basis, name) = shape::split_fact(fact)?;
+        let gram = Gram {
+            id: uuid::Uuid::now_v7().to_string(),
+            kind: EXECUTOGRAM.to_string(),
+            basis: basis.to_string(),
+            fact: Some(name.to_string()),
+            refers_to: refers_to.map(str::to_string),
+            received: Some(received),
+            after: None,
+            recording_actor: self.recording_actor.clone(),
+            recorded_on: on,
+            moment: None,
+            fields,
+            missing: Vec::new(),
+            outputs: BTreeMap::new(),
+            law_versions: Vec::new(),
+        };
+        Ok(self.chronicle.append(gram)?.clone())
+    }
+
     /// What the article that established the submission `id` gives on it,
     /// with the hooks on it: executed again on what the submission holds, in
     /// the law in force on the day it was recorded, with the answers this
@@ -797,13 +886,22 @@ impl Cell {
     /// ([`Cell::decision_value`]), and what the submission it was taken on
     /// had received from another cell. Only the cell that took a decision
     /// can build its value; the replay asks the cells of `sphere` as the
-    /// decision did. Refused for what is no decision.
+    /// decision did. For a recorded fact of this cell (RFC-061), the copy
+    /// of the fact instead, with its fields as its value. Refused for anything
+    /// else.
     pub fn afschrift(
         &self,
         service: &LawExecutionService,
         sphere: &[&Cell],
         id: &str,
     ) -> Result<Afschrift> {
+        if let Some(fact) = self
+            .grams()
+            .iter()
+            .find(|g| g.id == id && g.kind == EXECUTOGRAM)
+        {
+            return Ok(self.copy_of_fact(fact));
+        }
         let gram = self.decision_gram(service, id)?.clone();
         let value = self.nested_value(service, sphere, &gram)?;
         let about = gram
@@ -1886,7 +1984,7 @@ impl Cell {
     /// chronicle: both callers of [`Cell::outputs_of_submission`] take it
     /// from [`Cell::grams`]. An id outside the chronicle would yield the
     /// whole of it.
-    fn grams_before(&self, id: &str) -> Vec<Gram> {
+    pub(crate) fn grams_before(&self, id: &str) -> Vec<Gram> {
         self.grams()
             .iter()
             .take_while(|g| g.id != id)
@@ -2858,8 +2956,10 @@ fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
         }
         return Ok(());
     }
-    // The receipt of a copy refers to the decision of the cell it concerns
-    // and holds what it received (RFC-053). Since schema v0.8.15 a fact with
+    // The receipt of a copy holds what it received (RFC-053). It refers to
+    // the decision of the cell it concerns, or, for a fact of another cell
+    // (RFC-061), to the record it answers, if any: the first request a cell
+    // receives answers nothing of its own. Since schema v0.8.15 a fact with
     // effects may refer to the record they revoke; that it has effects needs
     // the law, which `Cell::record_executogram_referring` has and opening
     // does not, so opening checks only that the record is earlier.
@@ -2870,12 +2970,6 @@ fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
             gram.id
         )))
     };
-    if gram.received.is_some() && gram.refers_to.is_none() {
-        return refused_as(
-            "holds what it received but refers to no decision (the receipt of a copy \
-             refers to the decision it concerns)",
-        );
-    }
     if gram.after.is_some() {
         return refused_as("names `after`, which only a decision taken again does");
     }

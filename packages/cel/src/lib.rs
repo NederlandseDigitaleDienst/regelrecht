@@ -34,6 +34,7 @@
 
 pub mod cell;
 pub mod chronicle;
+pub mod copies;
 pub mod decision;
 pub mod error;
 pub mod files;
@@ -45,6 +46,7 @@ pub mod versions;
 
 pub use cell::{Cell, Reference};
 pub use chronicle::{Afschrift, Chronicle, EXECUTOGRAM, Gram, GramMoment, Received};
+pub use copies::{CopiesDue, CopyDue, NoCell};
 pub use decision::{DecisionShape, Input, Source};
 pub use error::{Error, Result, Weigering, Weigeringsoort};
 pub use files::{Bundle, Disk, Files};

@@ -134,18 +134,24 @@ pub struct Received {
 /// submission it was taken on had received, if anything. Only the source
 /// makes one ([`crate::Cell::afschrift`]); the receiving cell cannot replay
 /// the decision and keeps the copy as the document it got.
+///
+/// Since RFC-061 a cell also copies a fact it recorded, when an article of
+/// another cell hooks on that fact ([`crate::Cell::copies_due`]). Its value
+/// is the article, the fact and its fields; a fact is not taken again.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Afschrift {
-    /// The cell that made the copy, which recorded the decision.
+    /// The cell that made the copy, which recorded the decision or the fact.
     pub from: String,
-    /// The decision as recorded.
+    /// The decision or the fact as recorded.
     pub gram: Gram,
     /// Its decision value `{basis, taken_on, fields, findings,
     /// outputs}` (RFC-045 §6).
     pub value: Value,
-    /// The decision of another cell that the submission it was taken on
-    /// contests, as that submission received it: for a judgment, the
-    /// decision of the administrative body the appeal was against.
+    /// For a decision: the decision of another cell that the submission it
+    /// was taken on contests, as that submission received it; for a
+    /// judgment, the decision of the administrative body the appeal was
+    /// against. For a fact (RFC-061): what the fact refers to, as the
+    /// receiving cell knows it, so that its receipt refers to its own record.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<Received>,
 }
