@@ -334,6 +334,9 @@ export default {
   'wet.tree.empty.body': 'Adjust your search term',
 
   // ---- graph ---------------------------------------------------------------
+  'wet.graph.box.sources': 'Sources',
+  'wet.graph.box.inputs': 'Inputs',
+  'wet.graph.box.outputs': 'Outputs',
   'wet.graph.sidebar.label': 'Ruleworks in the graph',
   'wet.graph.inspector.label': 'Selected rulework',
   'wet.graph.selection': '{chosen} selected, {shown} in view',
@@ -890,6 +893,12 @@ export default {
     'it is not the law, and putting one here would suggest something nobody could rely on. The text therefore stands ' +
     'as it was published. The model built on it, and everything around it, is translated.',
   'wet.dutch_only.published': 'Read the published text',
+  'wet.yaml.fields.one': '{n} field',
+  'wet.yaml.fields.other': '{n} fields',
+  'wet.yaml.article': 'article {number}',
+  'wet.yaml.open': 'Open {law}',
+  'wet.yaml.more': 'more',
+  'wet.yaml.less': 'less',
   'scenario.files.label': 'Test files',
   'scenario.view.file': 'File',
   'scenario.run_all': 'Run all',

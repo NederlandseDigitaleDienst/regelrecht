@@ -6,6 +6,7 @@
  * vue-flow.
  */
 import { MarkerType, Position } from '@vue-flow/core';
+import { t } from '../i18n/index.js';
 
 export const ITEM_H = 30;
 export const ITEM_GAP = 6;
@@ -356,10 +357,10 @@ export function buildGraph<L extends GraphLaw>(
       return h;
     };
     let y = HEADER_H;
-    const sourcesH = box('sources', 'Bronnen', shape.sources, LAW_PAD, y);
+    const sourcesH = box('sources', t('wet.graph.box.sources'), shape.sources, LAW_PAD, y);
     if (sourcesH) y += sourcesH + LAW_PAD;
-    box('inputs', 'Invoer', shape.inputs, LAW_PAD, y);
-    box('outputs', 'Uitvoer', shape.outputs, LAW_PAD * 2 + COL_W, HEADER_H);
+    box('inputs', t('wet.graph.box.inputs'), shape.inputs, LAW_PAD, y);
+    box('outputs', t('wet.graph.box.outputs'), shape.outputs, LAW_PAD * 2 + COL_W, HEADER_H);
   }
   return { nodes, edges };
 }

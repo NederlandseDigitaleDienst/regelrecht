@@ -340,6 +340,9 @@ export default {
   'wet.tree.empty.body': 'Modifiez votre recherche',
 
   // ---- graph ---------------------------------------------------------------
+  'wet.graph.box.sources': 'Sources',
+  'wet.graph.box.inputs': 'Entrées',
+  'wet.graph.box.outputs': 'Sorties',
   'wet.graph.sidebar.label': 'Réglementations dans le graphe',
   'wet.graph.inspector.label': 'Réglementation sélectionnée',
   'wet.graph.selection': '{chosen} sélectionnées, {shown} affichées',
@@ -900,6 +903,12 @@ export default {
     "Une traduction n'est pas la loi, et en afficher une ici donnerait l'impression d'un texte dont personne ne peut se prévaloir. Le " +
     "texte est donc reproduit tel qu'il a été publié. Le modèle construit sur cette base, et tout ce qui l'entoure, est en revanche traduit.",
   'wet.dutch_only.published': 'Lire le texte publié',
+  'wet.yaml.fields.one': '{n} champ',
+  'wet.yaml.fields.other': '{n} champs',
+  'wet.yaml.article': 'article {number}',
+  'wet.yaml.open': 'Ouvrir {law}',
+  'wet.yaml.more': 'plus',
+  'wet.yaml.less': 'moins',
   'scenario.files.label': 'Fichiers de test',
   'scenario.view.file': 'Fichier',
   'scenario.run_all': 'Tout exécuter',

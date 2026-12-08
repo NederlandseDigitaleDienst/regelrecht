@@ -49,6 +49,8 @@ const IDENTICAL_BY_DESIGN = new Set([
   // sjabloon zelf. Er valt hier niets te vertalen.
   'wet.tree.law_state',
   'wet.tile.outcome.missing',
+  // "Open" is in beide talen dezelfde gebiedende wijs, en de rest is een wet-id.
+  'wet.yaml.open',
 ]);
 
 /** The `{placeholder}` names in a string, sorted. */

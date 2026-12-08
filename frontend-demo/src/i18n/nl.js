@@ -337,6 +337,9 @@ export default {
   'wet.tree.empty.body': 'Pas je zoekterm aan',
 
   // ---- graaf ---------------------------------------------------------------
+  'wet.graph.box.sources': 'Bronnen',
+  'wet.graph.box.inputs': 'Invoer',
+  'wet.graph.box.outputs': 'Uitvoer',
   'wet.graph.sidebar.label': 'Regelwerken in de graaf',
   'wet.graph.inspector.label': 'Geselecteerd regelwerk',
   'wet.graph.selection': '{chosen} gekozen, {shown} in beeld',
@@ -908,6 +911,12 @@ export default {
     'Een vertaling ervan is de wet niet, en zou hier de indruk wekken van iets waar niemand zich op kan beroepen. De ' +
     'tekst staat er daarom zoals hij is bekendgemaakt. Het model dat erop gebouwd is, en alles eromheen, is wel vertaald.',
   'wet.dutch_only.published': 'Lees de bekendgemaakte tekst',
+  'wet.yaml.fields.one': '{n} veld',
+  'wet.yaml.fields.other': '{n} velden',
+  'wet.yaml.article': 'artikel {number}',
+  'wet.yaml.open': 'Open {law}',
+  'wet.yaml.more': 'meer',
+  'wet.yaml.less': 'minder',
   'scenario.files.label': 'Testbestanden',
   'scenario.view.file': 'Bestand',
   'scenario.run_all': 'Alles uitvoeren',

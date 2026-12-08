@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, provide, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useLocalePath } from '../i18n/useLocalePath';
 import { useI18n } from '../i18n/index.js';
 import YamlNode from '@regelrecht/frontend-shared/components/YamlNode.vue';
+import { YAML_TREE_LABELS } from '@regelrecht/frontend-shared/yamlTreeLabels';
+import yaml from 'js-yaml';
+import { corpusDoc, englishCorpus } from '../i18n/corpusEn';
 import OrgLogo from '../components/OrgLogo.vue';
 import LawGroupTree from '../components/LawGroupTree.vue';
 import { useDemo } from '../store/demoStore';
@@ -23,7 +26,28 @@ const router = useRouter();
 // in duwen.
 const { localePath } = useLocalePath();
 const { t, locale } = useI18n();
+
+// The tree's own words ("6 fields", "more"), in the visitor's language. The
+// document inside stays what the file says.
+provide(YAML_TREE_LABELS, {
+  items: (n) => t.plural(n, 'format.items'),
+  fields: (n) => t.plural(n, 'wet.yaml.fields'),
+  article: (number) => t('wet.yaml.article', { number }),
+  open: (law) => t('wet.yaml.open', { law }),
+  get more() {
+    return t('wet.yaml.more');
+  },
+  get less() {
+    return t('wet.yaml.less');
+  },
+});
 const { corpus, profile, profileKey } = useDemo();
+// In English the tree and the raw view show the law with English names and
+// prose (i18n/corpusEn.ts); the engine still runs the Dutch file.
+const shownDoc = computed(() => (activeLaw.value ? corpusDoc(activeLaw.value.doc) : null));
+const shownText = computed(() =>
+  activeLaw.value ? (englishCorpus() ? yaml.dump(shownDoc.value, { lineWidth: 100, noRefs: true }) : activeLaw.value.text) : '',
+);
 // The law list is a sheet (primary-sidebar-as-sheet): closed by default so the
 // law itself has the room, opened from the toolbar.
 const splitView = ref<NLDDNavigationSplitView | null>(null);
@@ -235,7 +259,7 @@ const referencedBy = computed(() => {
         <!-- De wettekst blijft Nederlands, en dat hoort uitgelegd te worden
              waar hij staat. Alleen in het Engels: voor een Nederlandse lezer
              valt er niets te verklaren. -->
-        <template v-if="locale !== 'nl'">
+        <template v-if="locale !== 'nl' && !englishCorpus()">
           <nldd-banner variant="neutral" :text="t('wet.dutch_only.title')" :supporting-text="t('wet.dutch_only.body')">
             <nldd-button
               slot="actions"
@@ -252,11 +276,11 @@ const referencedBy = computed(() => {
         <!-- `lang="nl"` op het paneel zelf, ook als de pagina op Engels staat.
              Geen decoratie: een schermlezer kiest hierop zijn stem, en de
              tekst eronder is Nederlands. Het is de eerlijke opmaak. -->
-        <nldd-code-viewer v-if="showRaw" lang="nl" language="yaml" wrap>{{ activeLaw.text }}</nldd-code-viewer>
+        <nldd-code-viewer v-if="showRaw" :lang="englishCorpus() ? 'en' : 'nl'" language="yaml" wrap>{{ shownText }}</nldd-code-viewer>
         <nldd-box v-else>
           <nldd-container padding="12">
-            <div class="yaml-tree" lang="nl">
-              <YamlNode :key="activeLaw.id" :value="activeLaw.doc" :expanded="expandState" :law-ids="lawIds" @open-law="openLaw" />
+            <div class="yaml-tree" :lang="englishCorpus() ? 'en' : 'nl'">
+              <YamlNode :key="`${activeLaw.id}-${locale}`" :value="shownDoc" :expanded="expandState" :law-ids="lawIds" @open-law="openLaw" />
             </div>
           </nldd-container>
         </nldd-box>
