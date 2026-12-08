@@ -44,8 +44,18 @@ fn soorten(k: &Value) -> Vec<String> {
 /// The GGD examines `bsn` on `onderzocht` and records its advice, which
 /// finds a long-term walking limitation or none.
 fn advies(spel: &mut Spel, bsn: &str, onderzocht: &str, loopbeperking: bool) {
-    spel.vastleggen(Vastlegging::van("beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht", &map(&json!({ "bsn_aanvrager": bsn, "datum_onderzoek": onderzocht, "langdurige_loopbeperking": loopbeperking, "continu_afhankelijk_van_hulp_bestuurder": false, "permanent_rolstoelgebonden": false, "ernstige_beperkingen_andere_dan_loopbeperkingen": false, }))).door(Some("ggd_wilgendaal")), dag(onderzocht))
-    .unwrap();
+    let feit =
+        "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht";
+    let velden = map(&json!({
+        "bsn_aanvrager": bsn,
+        "datum_onderzoek": onderzocht,
+        "langdurige_loopbeperking": loopbeperking,
+        "continu_afhankelijk_van_hulp_bestuurder": false,
+        "permanent_rolstoelgebonden": false,
+        "ernstige_beperkingen_andere_dan_loopbeperkingen": false,
+    }));
+    let wat = Vastlegging::van(feit, &velden).door(Some("ggd_wilgendaal"));
+    spel.vastleggen(wat, dag(onderzocht)).unwrap();
 }
 
 /// The BSN of the example application of `casus`.
@@ -483,8 +493,16 @@ fn the_ggd_records_an_examination_and_the_card_follows() {
         .map(|h| &h["feit"])
         .collect();
     assert!(feiten.contains(&&json!(feit)), "{feiten:?}");
-    spel.vastleggen(Vastlegging::van(feit, &map(&json!({ "bsn_aanvrager": "999990032", "datum_onderzoek": "2026-10-16", "langdurige_loopbeperking": true, "continu_afhankelijk_van_hulp_bestuurder": false, "permanent_rolstoelgebonden": false, "ernstige_beperkingen_andere_dan_loopbeperkingen": false, }))).door(Some("ggd_wilgendaal")), dag("2026-10-16"))
-    .unwrap();
+    let velden = map(&json!({
+        "bsn_aanvrager": "999990032",
+        "datum_onderzoek": "2026-10-16",
+        "langdurige_loopbeperking": true,
+        "continu_afhankelijk_van_hulp_bestuurder": false,
+        "permanent_rolstoelgebonden": false,
+        "ernstige_beperkingen_andere_dan_loopbeperkingen": false,
+    }));
+    let wat = Vastlegging::van(feit, &velden).door(Some("ggd_wilgendaal"));
+    spel.vastleggen(wat, dag("2026-10-16")).unwrap();
     let genomen = spel
         .besluiten(&op, &bevindingen, dag("2026-10-20"))
         .unwrap();
@@ -706,8 +724,16 @@ const INSCHRIJVING: &str = "beleid_handelsregister_kamer_van_koophandel#1#vestig
 /// The Chamber of Commerce registers the establishment of `kvk` anew on
 /// `datum`, under a trade name and a visiting address made up from them.
 fn kvk_schrijft_in(spel: &mut Spel, kvk: &str, postcode: &str, personen: u32, datum: &str) {
-    spel.vastleggen(Vastlegging::van(INSCHRIJVING, &map(&json!({ "kvk_nummer": kvk, "handelsnaam": format!("Bedrijf {kvk}"), "bezoekadres": format!("Singel 1, {postcode} Wilgendaal"), "postcode": postcode, "aantal_werkzame_personen": personen, "datum_inschrijving": datum, }))).door(Some("kamer_van_koophandel")), dag(datum))
-    .unwrap();
+    let velden = map(&json!({
+        "kvk_nummer": kvk,
+        "handelsnaam": format!("Bedrijf {kvk}"),
+        "bezoekadres": format!("Singel 1, {postcode} Wilgendaal"),
+        "postcode": postcode,
+        "aantal_werkzame_personen": personen,
+        "datum_inschrijving": datum,
+    }));
+    let wat = Vastlegging::van(INSCHRIJVING, &velden).door(Some("kamer_van_koophandel"));
+    spel.vastleggen(wat, dag(datum)).unwrap();
 }
 
 #[test]

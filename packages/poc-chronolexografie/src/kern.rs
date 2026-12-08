@@ -2528,7 +2528,8 @@ impl<'a> Vastlegging<'a> {
     }
 
     /// For a decision on a submission only: with or without why it came out
-    /// so ([`Uitleg`]); [`Uitleg::MetSpoor`] unless set.
+    /// so ([`Uitleg`]); [`Uitleg::MetSpoor`] unless set. Any other record has
+    /// no explanation, so there it changes nothing.
     #[must_use]
     pub fn uitleg(self, uitleg: Uitleg) -> Self {
         Self { uitleg, ..self }
@@ -2640,7 +2641,8 @@ pub fn vastleggen(
     let soort = match adres {
         // An article that establishes a submission may also take the
         // decision on it; a record about a submission that asks for its
-        // decision is that decision, since a submission refers to none.
+        // decision is that decision, since a submission refers to a
+        // decision, never to another submission.
         Some(adres) => match corpus.stelt_vast(adres)? {
             Vaststelling::Indiening if vraagt_besluit_van(corpus, cellen, verwijst_naar, adres) => {
                 Vaststelling::Besluit
@@ -2746,7 +2748,7 @@ fn geen_later_record(adres: &str, na: Option<&str>) -> Result<()> {
 }
 
 /// Refused when the caller names a cell `gegeven` other than the cell `cel`
-/// the law has record what `wat` names.
+/// that the law has record `wat`.
 fn dezelfde_cel(gegeven: Option<&str>, cel: &str, wat: &str) -> Result<()> {
     match gegeven {
         Some(gegeven) if gegeven != cel => Err(Error::Refused(format!(
@@ -4111,7 +4113,6 @@ fn decide(
 ///
 /// Refused when no cell holds `op` or it is no submission of this case, and
 /// whatever the cell refuses ([`Cell::decide`], [`Cell::decide_after`]).
-#[allow(clippy::too_many_arguments)]
 fn leg_besluit_vast(
     corpus: &Corpus,
     cellen: &mut Cellen,
@@ -9193,5 +9194,33 @@ mod tests {
             .unwrap();
         assert_eq!(besluit.besluit.refers_to.as_deref(), Some(app.id.as_str()));
         assert!(besluit.waarom.is_none());
+
+        // An article that establishes an objection also decides on it: the
+        // same address is the objection when it refers to a decision, and
+        // the decision on it when it refers to an objection.
+        let bezwaar_artikel = artikel_van(&corpus, "BEZWAAR");
+        let velden = bezwaar_velden("2026-11-01");
+        let wat = Vastlegging::van(&bezwaar_artikel, &velden).verwijzend(Some(&besluit.besluit.id));
+        let bezwaar = vastleggen(&corpus, &mut cell, wat, day("2026-11-01"))
+            .unwrap()
+            .into_gram();
+        assert_eq!(bezwaar.kind, "BEZWAAR");
+        let gegeven = ontvankelijk(&Map::new());
+        let alleen = Vastlegging::van(&bezwaar_artikel, &gegeven)
+            .verwijzend(Some(&bezwaar.id))
+            .alleen(Vaststelling::Indiening);
+        refused(
+            vastleggen(&corpus, &mut cell, alleen, day("2026-11-10")).unwrap_err(),
+            "records a decision on a submission, not a submission",
+        );
+        let wat = Vastlegging::van(&bezwaar_artikel, &gegeven).verwijzend(Some(&bezwaar.id));
+        let beslist = vastleggen(&corpus, &mut cell, wat, day("2026-11-10"))
+            .unwrap()
+            .into_besluit()
+            .unwrap();
+        assert_eq!(
+            beslist.besluit.refers_to.as_deref(),
+            Some(bezwaar.id.as_str())
+        );
     }
 }
