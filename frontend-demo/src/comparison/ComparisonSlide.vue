@@ -5,7 +5,7 @@ import { intlLocale } from '../data/format';
 import { DEFAULT_LOCALE, useI18n } from '../i18n/index.js';
 import { LAYER_CODE, LAYER_ORDER, LAYER_RUNS, LAYER_TOTALS, type RunnableKey } from '../../../docs/src/comparison/layer-sources';
 import type { Step } from '../../../docs/src/comparison/layer-runners';
-import { ADDED, COMPARISON_PAGE, growth, LANGUAGES, NAMES, OPEN, REGULATIONS, STAGES, STATUTE, type ComparisonContent } from './slides';
+import { ADDED, COMPARISON_PAGE, growth, INTRODUCED, LANGUAGES, NAMES, OPEN, REGULATIONS, STAGES, STATUTE, type ComparisonContent } from './slides';
 import { useComparisonRun, type Outcome } from './useComparisonRun';
 
 // The body of a comparison slide. The deck renders the overline, the title and
@@ -273,7 +273,8 @@ function total(lang: RunnableKey): string {
             </div>
           </div>
         </div>
-        <div v-if="!only" class="cmp-outside" :class="`cmp-outside--${code[lang].outside.kind}`">
+        <!-- In the first step every file is new, so there is nothing outside it to change yet: no tag. -->
+        <div v-if="!only && step !== INTRODUCED" class="cmp-outside" :class="`cmp-outside--${code[lang].outside.kind}`">
           <span class="cmp-tag">{{ outsideTag(lang) }}</span>
           <!-- Where nothing changed the tag says it all, and the slide needs the height for code. -->
           <span v-if="code[lang].outside.kind !== 'none' || !tight" class="cmp-says">{{ t(`vgl.code.${step}.${lang}`) }}</span>

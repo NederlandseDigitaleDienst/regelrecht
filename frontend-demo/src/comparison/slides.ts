@@ -62,7 +62,7 @@ export const LANGUAGES: RunnableKey[] = ['openfisca', 'catala', 'regelrecht'];
 export const LAW_WITHOUT_LEAD: LayerKey[] = ['open'];
 
 /** The step whose code is first shown one language per slide, so the audience learns to read each before they stand side by side. */
-const INTRODUCED: LayerKey = 'open';
+export const INTRODUCED: LayerKey = 'open';
 
 /** The page on the docs site the slides follow; the slide after the tally points there. */
 export const COMPARISON_PAGE = 'https://docs.regelrecht.rijks.app/concepts/other-languages';
