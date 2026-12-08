@@ -205,14 +205,47 @@ fn clash_message(name: &str, clash: units::Clash) -> String {
     .to_string()
 }
 
+/// The message for operands RFC-023's pass refused with `clash`, or `None`
+/// where RFC-055 takes those operands on purpose. The old pass held only the
+/// operands with a declared unit against each other, so only those are named.
+fn old_refusal(
+    rule: Measures,
+    name: &str,
+    operands: &[&Info],
+    clash: units::Clash,
+) -> Option<String> {
+    let declared: Vec<&Info> = operands
+        .iter()
+        .copied()
+        .filter(|operand| operand.measured.label.is_some())
+        .collect();
+    let quantities: Vec<Quantity> = declared
+        .iter()
+        .map(|operand| operand.measured.quantity())
+        .collect();
+    match signatures::measured(rule, name, &quantities) {
+        Err(mismatch) => Some(format!("{mismatch}{}", measures_of(&declared))),
+        // The tables take them. That is RFC-055's decision where it knows
+        // what each is measured in; where it does not (a number in `euro`,
+        // the result of an operation that was refused), the old refusal
+        // stands.
+        Ok(_) => declared
+            .iter()
+            .any(|operand| operand.measured.measure.is_none())
+            .then(|| clash_message(name, clash)),
+    }
+}
+
 impl ArticleChecker<'_, '_> {
     /// U1 for the numbers of an operation: `operands` held against `rule`,
     /// where `name` is how a message names the operation. What comes back
     /// is what the result is measured in.
     ///
-    /// Operands of which one is known to be no number are not held: they
-    /// are T6's, and have no measure. A mismatch refuses the rulework when
-    /// RFC-023's pass refused the same operands, and is reported otherwise.
+    /// Operands of which one is known to be no number are not held against
+    /// the tables: they are T6's, and have no measure. A mismatch refuses the
+    /// rulework when RFC-023's pass refused the same operands, and is
+    /// reported otherwise. That pass looked at declared units only, whatever
+    /// the types beside them, so its refusal stands beside a non-number too.
     pub(super) fn measure(
         &mut self,
         rule: Option<Measures>,
@@ -222,18 +255,23 @@ impl ArticleChecker<'_, '_> {
         let Some(rule) = rule else {
             return Measured::default();
         };
+        let labelled = units::labelled(rule, operands.iter().map(|o| o.measured.label));
         if !matches!(rule, Measures::Gives(_))
             && operands
                 .iter()
                 .any(|operand| operand.ty.is_some_and(|ty| !ty.is_numeric()))
         {
+            if let Err(clash) = labelled
+                && let Some(message) = old_refusal(rule, name, operands, clash)
+            {
+                self.record(Severity::Error, Rule::U1, message);
+            }
             return Measured::default();
         }
         let quantities: Vec<Quantity> = operands
             .iter()
             .map(|operand| operand.measured.quantity())
             .collect();
-        let labelled = units::labelled(rule, operands.iter().map(|o| o.measured.label));
         let label = labelled.ok().flatten();
         match signatures::measured(rule, name, &quantities) {
             Ok(measure) => {
@@ -242,13 +280,10 @@ impl ArticleChecker<'_, '_> {
                 // is measured in (a daily amount times a number of days).
                 // Where it does not (the result of an operation it refused
                 // itself, a number in `euro`), the old refusal stands.
-                let unmeasured = operands
-                    .iter()
-                    .any(|o| o.measured.label.is_some() && o.measured.measure.is_none());
                 if let Err(clash) = labelled
-                    && unmeasured
+                    && let Some(message) = old_refusal(rule, name, operands, clash)
                 {
-                    self.record(Severity::Error, Rule::U1, clash_message(name, clash));
+                    self.record(Severity::Error, Rule::U1, message);
                     return Measured::default();
                 }
                 if measure == Some(Measure::Unit(Unit::Ratio)) {
@@ -261,6 +296,19 @@ impl ArticleChecker<'_, '_> {
                 }
             }
             Err(mismatch) => {
+                // A refusal names the units the old pass refused, which are
+                // not always the first two the tables refuse: in `ADD [$c,
+                // 100, $d]` the literal beside the amount is only reported,
+                // and the days beside it refuse the rulework.
+                if let Err(clash) = labelled
+                    && let Some(message) = old_refusal(rule, name, operands, clash)
+                {
+                    self.record(Severity::Error, Rule::U1, message);
+                    return Measured {
+                        label,
+                        ..Measured::default()
+                    };
+                }
                 let severity = if labelled.is_err() {
                     Severity::Error
                 } else {
@@ -525,8 +573,8 @@ mod tests {
     use crate::article::{ArticleBasedLaw, LawLoad};
     use crate::diagnostic::Severity;
 
-    /// A number of every measure, a date and a record, around one action for
-    /// the output `x`, which is declared as `output` says: a type, and a
+    /// A number of every measure, a date, a record and a string, around one
+    /// action for the output `x`, which is declared as `output` says: a type, and a
     /// unit after a space (`number days`). `toeslag`, `dagen`, `maanden`,
     /// `aandeel` and `procent` declare a unit RFC-023 read as well.
     fn execution(output: &str, action: &str) -> String {
@@ -576,6 +624,9 @@ input:
     source: {{}}
   - name: rij
     type: object
+    source: {{}}
+  - name: tekst
+    type: string
     source: {{}}
 output:
   - name: x
@@ -745,6 +796,51 @@ actions:
         // Nested, the old pass carried the unit up past a plain literal.
         let nested = "    value:\n      operation: ADD\n      values:\n        - operation: MULTIPLY\n          values:\n            - $toeslag\n            - 2\n        - $dagen\n";
         refused("amount", nested, "cannot combine amount and days");
+        // It held the declared units against each other whatever stood
+        // beside them, so a string among the outcomes of an IF does not
+        // turn its refusal into a report.
+        let outcomes = "    value:\n      operation: IF\n      cases:\n        - when: {operation: GREATER_THAN, subject: $aantal, value: 1}\n          then: $dagen\n        - when: {operation: GREATER_THAN, subject: $aantal, value: 0}\n          then: $toeslag\n      default: $tekst\n";
+        let findings = found("amount", outcomes);
+        let refusals: Vec<&Finding> = findings.iter().filter(|f| f.refuses()).collect();
+        assert_eq!(refusals.len(), 1, "{findings:#?}");
+        assert_eq!(refusals[0].rule, Rule::U1);
+        assert!(
+            refusals[0]
+                .message
+                .contains("Unit mismatch in IF: cannot combine days and amount"),
+            "{findings:#?}"
+        );
+    }
+
+    #[test]
+    fn u1_a_refusal_names_the_units_that_refuse() {
+        // The literal beside the amount is only reported; the days refuse.
+        let finding = only(
+            "amount",
+            &values("ADD", &["$toeslag", "100", "$dagen"]),
+            Rule::U1,
+            "Unit mismatch in ADD: cannot combine amount and days: 'toeslag' is an amount, \
+             'dagen' is in days",
+        );
+        assert!(finding.refuses());
+        assert!(!finding.message.contains("literal"), "{}", finding.message);
+    }
+
+    #[test]
+    fn u1_dividing_amounts_and_an_amount_by_a_duration_load_where_rfc_023_refused() {
+        // RFC-023 made a ratio of an amount divided by an amount and refused
+        // it beside days or a percentage. By the tables of RFC-055 it is a
+        // plain number, which is read in the unit beside it.
+        let share = "        - operation: DIVIDE\n          values:\n            - $toeslag\n            - $toeslag\n";
+        let added = |unit: &str| {
+            format!("    value:\n      operation: ADD\n      values:\n{share}        - {unit}\n")
+        };
+        assert_clean("number days", &added("$dagen"));
+        assert_clean("number percentage", &added("$procent"));
+        // An amount divided by a duration is an amount, as an amount times
+        // one is.
+        assert_clean("amount", &values("DIVIDE", &["$toeslag", "$dagen"]));
+        assert_clean("amount", &values("MULTIPLY", &["$toeslag", "$dagen"]));
     }
 
     #[test]
