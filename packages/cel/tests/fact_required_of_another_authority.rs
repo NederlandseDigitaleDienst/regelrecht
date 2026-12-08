@@ -113,7 +113,8 @@ articles:
 "#;
 
 /// Article 9 asks for the examination of article 3 of the regulation when an
-/// application comes in, unless the applicant was examined before. Article
+/// application comes in, unless the applicant was examined before, and
+/// processes the outcome once the examination is recorded. Article
 /// 6 has a granted card printed by the printing house; article 7 orders it
 /// and hands it out after the order, both by the college itself.
 const POLICY: &str = r#"
@@ -186,6 +187,11 @@ articles:
       requires:
         - fact: 'regeling_onderzoek_fictief#3#onderzoek_verricht'
           when: $onderzoek_vragen
+        - fact: uitslag_verwerkt
+          parameters: [bsn]
+          competent_authority: {name: college, type: CATEGORY}
+          when: $onderzoek_vragen
+          after: 'regeling_onderzoek_fictief#3#onderzoek_verricht'
       execution:
         parameters:
           - {name: bsn, type: string}
@@ -202,6 +208,7 @@ const EXAMINATION: &str = "regeling_onderzoek_fictief#3#onderzoek_verricht";
 const PRINTED: &str = "beleid_kaart_fictief#6#kaart_gedrukt";
 const ORDERED: &str = "beleid_kaart_fictief#7#kaart_besteld";
 const HANDED_OUT: &str = "beleid_kaart_fictief#7#kaart_uitgereikt";
+const PROCESSED: &str = "beleid_kaart_fictief#9#uitslag_verwerkt";
 const MUNICIPALITY: &str = "gemeente_fictief";
 const EXAMINERS: &str = "onderzoeksdienst_fictief";
 
@@ -368,20 +375,29 @@ fn fact_required_of_another_authority_is_recorded_by_that_authority() {
         recorded.received,
         Some(Received {
             from: MUNICIPALITY.to_string(),
-            id: app.id,
+            id: app.id.clone(),
         })
     );
     assert_eq!(recorded.fields["bsn"], json!("999990019"));
     assert_eq!(recorded.fields["verricht_door"], json!("arts"));
 
-    // Fulfilled: no longer pending at the municipality, no longer due.
-    assert!(
-        gemeente
-            .pending_facts(&service, &[&ggd])
-            .unwrap()
-            .is_empty()
-    );
+    // Fulfilled: no longer pending at the municipality, no longer due. The
+    // fact that waits for it (`after`) is pending now, for the same record.
+    let pending: Vec<(String, String)> = gemeente
+        .pending_facts(&service, &[&ggd])
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.fact, p.refers_to))
+        .collect();
+    assert_eq!(pending, [(PROCESSED.to_string(), app.id)]);
     assert!(ggd.requests_due(&service, &[&gemeente]).unwrap().is_empty());
+
+    // A fact recorded stays recorded when a second cell of the authority
+    // joins the sphere.
+    let (other, _x) = examiners("onderzoeksdienst_fictief_twee");
+    let pending = gemeente.pending_facts(&service, &[&ggd, &other]).unwrap();
+    assert_eq!(pending.len(), 1, "{pending:?}");
+    assert_eq!(pending[0].fact, PROCESSED);
 
     // The same request is answered once.
     let e = ggd
@@ -543,7 +559,110 @@ fn fact_required_of_another_authority_lapses_with_its_record() {
             day("2026-03-17"),
         )
         .unwrap();
-    assert_eq!(printer.grams(), [printed]);
+    // The revocation does not bring the request back, and the printing
+    // house's chronicle keeps what it recorded.
+    assert!(
+        printer
+            .requests_due(&service, &[&gemeente])
+            .unwrap()
+            .is_empty()
+    );
+    assert!(printer.grams().iter().any(|g| g.id == printed.id));
+}
+
+/// A request is answered on or after the day of the record that requests
+/// it, not before.
+#[test]
+fn fact_required_of_another_authority_is_not_recorded_before_its_record() {
+    let service = service();
+    let (mut gemeente, _g) = municipality();
+    let (mut ggd, _o) = examiners(EXAMINERS);
+    apply(&service, &mut gemeente, false);
+    let request = ggd.requests_due(&service, &[&gemeente]).unwrap().remove(0);
+    let e = ggd
+        .record_requested_fact(
+            &service,
+            &[&gemeente],
+            &request,
+            &report(),
+            day("2026-03-01"),
+        )
+        .unwrap_err();
+    assert_refused(&e, "before that record");
+    assert!(ggd.grams().is_empty());
+}
+
+/// A chronicle that answers one request twice, or that answers its own
+/// record as a request of another cell, does not open.
+#[test]
+fn fact_required_of_another_authority_is_answered_once_in_the_chronicle() {
+    let service = service();
+    let (mut gemeente, _g) = municipality();
+    let (mut ggd, dir) = examiners(EXAMINERS);
+    apply(&service, &mut gemeente, false);
+    let request = ggd.requests_due(&service, &[&gemeente]).unwrap().remove(0);
+    let answer = ggd
+        .record_requested_fact(
+            &service,
+            &[&gemeente],
+            &request,
+            &report(),
+            day("2026-03-05"),
+        )
+        .unwrap();
+    let opens =
+        |grams: Vec<Gram>| Cell::restore(&regelrecht_cel::Disk, EXAMINERS, dir.path(), grams);
+
+    let mut again = answer.clone();
+    again.id = "0190a5a0-0000-7000-8000-00000000000a".to_string();
+    let e = opens(vec![answer.clone(), again]).unwrap_err();
+    assert!(e.to_string().contains("again"), "{e}");
+
+    let mut own = answer;
+    own.received = Some(Received {
+        from: EXAMINERS.to_string(),
+        id: "0190a5a0-0000-7000-8000-00000000000b".to_string(),
+    });
+    let e = opens(vec![own]).unwrap_err();
+    assert!(e.to_string().contains("its own record"), "{e}");
+}
+
+/// A fact recorded for one record does not let a fact with `after` go
+/// ahead for another.
+#[test]
+fn fact_after_another_waits_for_it_on_the_same_record() {
+    let service = service();
+    let (mut gemeente, _g) = municipality();
+    let (mut ggd, _o) = examiners(EXAMINERS);
+    let first = apply(&service, &mut gemeente, false);
+    let second = apply(&service, &mut gemeente, false);
+    let request = ggd
+        .requests_due(&service, &[&gemeente])
+        .unwrap()
+        .into_iter()
+        .find(|r| r.pending.refers_to == first.id)
+        .unwrap();
+    ggd.record_requested_fact(
+        &service,
+        &[&gemeente],
+        &request,
+        &report(),
+        day("2026-03-05"),
+    )
+    .unwrap();
+    let pending: Vec<(String, String)> = gemeente
+        .pending_facts(&service, &[&ggd])
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.fact, p.refers_to))
+        .collect();
+    assert_eq!(
+        pending,
+        [
+            (PROCESSED.to_string(), first.id),
+            (EXAMINATION.to_string(), second.id),
+        ]
+    );
 }
 
 /// A fact with `after` is pending only once the fact it names is recorded

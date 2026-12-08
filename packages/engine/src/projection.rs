@@ -1798,6 +1798,9 @@ fn facts_of(article: &Article) -> Vec<&str> {
     article
         .get_requires()
         .iter()
+        // A fact required by reference (schema v0.8.27) is recorded under
+        // the article that declares it, not under this one.
+        .filter(|r| !r.names_declared_fact())
         .filter_map(|r| r.fact.as_deref())
         .collect()
 }
@@ -1839,7 +1842,7 @@ fn kinds_of(article: &Article) -> Vec<String> {
     let facts = article
         .get_requires()
         .iter()
-        .filter(|r| r.fact.is_some())
+        .filter(|r| r.fact.is_some() && !r.names_declared_fact())
         .map(|_| EXECUTOGRAM.to_string());
     produced.chain(facts).collect()
 }

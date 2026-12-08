@@ -269,8 +269,20 @@ fn reject_malformed_after(
     let requires = section.requires.as_deref().unwrap_or_default();
     for requirement in requires {
         let Some(fact) = requirement.fact.as_deref() else {
+            if requirement.after.is_some() {
+                return Err(
+                    "`after` on a requirement that names no fact; only a fact waits for another"
+                        .to_string(),
+                );
+            }
             continue;
         };
+        if fact.contains('#') && !requirement.names_declared_fact() {
+            return Err(format!(
+                "the fact '{fact}' is neither a name nor a reference \
+                 <regulation>#<article>#<fact>"
+            ));
+        }
         let new_here = requirement.names_declared_fact() || requirement.after.is_some();
         if new_here && !from_version(law, (0, 8, 27)) {
             return Err(format!(
@@ -301,20 +313,19 @@ fn reject_malformed_after(
         }
     }
     // Every `after` names another fact required `when`, so following them
-    // from any fact either ends or comes back: a chain longer than the list
-    // has come back.
+    // from any fact either ends or comes back to a fact it passed: that fact
+    // is in a cycle.
     for requirement in requires {
+        let mut passed: Vec<&str> = requirement.fact.as_deref().into_iter().collect();
         let mut next = requirement.after.as_deref();
-        let mut steps = 0;
         while let Some(after) = next {
-            steps += 1;
-            if steps > requires.len() {
+            if passed.contains(&after) {
                 return Err(format!(
-                    "the fact '{}' is required after a fact that is, in turn, required after \
-                     it; no fact in that cycle would ever be required",
-                    requirement.fact.as_deref().unwrap_or_default()
+                    "the fact '{after}' is required after a fact that is, in turn, required \
+                     after it; no fact in that cycle would ever be required"
                 ));
             }
+            passed.push(after);
             next = requires
                 .iter()
                 .find(|r| r.fact.as_deref() == Some(after))
@@ -4479,6 +4490,23 @@ articles:
             .unwrap_err()
             .to_string();
         assert!(e.contains("schema v0.8.27"), "{e}");
+
+        // A chain that runs into a cycle names a fact in the cycle.
+        let chain = "        - {fact: a, parameters: [dag], when: $vragen, after: b}\n        - {fact: b, parameters: [dag], when: $vragen, after: c}\n        - {fact: c, parameters: [dag], when: $vragen, after: b}";
+        let e = load(&requiring_law(chain, "v0.8.27"))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("cycle") && !e.contains("'a'"), "{e}");
+        let without_fact = "        - {article: '2', after: besteld}";
+        let e = load(&requiring_law(without_fact, "v0.8.27"))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("names no fact"), "{e}");
+        let malformed = "        - {fact: 'regeling#3 lid 2#onderzoek', when: $vragen}";
+        let e = load(&requiring_law(malformed, "v0.8.27"))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("neither a name nor a reference"), "{e}");
     }
 
     /// A hook narrowed by `applies_to.basis` applies, for the coupling

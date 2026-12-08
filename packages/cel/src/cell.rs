@@ -186,6 +186,7 @@ impl Cell {
             check_executogram(gram, &recording_actor)?;
             refuse_decision_recorded_in_turn(gram, chronicle.grams(), &recording_actor)?;
             let before = &chronicle.grams()[..position];
+            refuse_request_answered_twice(gram, before, &recording_actor)?;
             // A fact that refers to a record without having received a copy
             // (schema v0.8.15) refers to one before it.
             if let (EXECUTOGRAM, None, Some(on)) = (
@@ -2917,6 +2918,47 @@ fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
         )));
     }
     Ok(())
+}
+
+/// Refuse `gram` when it is a fact recorded on request of another cell
+/// (RFC-061), holding a record as `received` and referring to nothing of its
+/// own, and that record is of this cell itself, or an executogram before it
+/// already answers the same record with the same fact: a request is answered
+/// once.
+fn refuse_request_answered_twice(
+    gram: &Gram,
+    before: &[Gram],
+    recording_actor: &str,
+) -> Result<()> {
+    let (EXECUTOGRAM, Some(received), None) = (
+        gram.kind.as_str(),
+        gram.received.as_ref(),
+        gram.refers_to.as_deref(),
+    ) else {
+        return Ok(());
+    };
+    if received.from == recording_actor {
+        return Err(setup(format!(
+            "executogram '{}' in the chronicle of '{recording_actor}' answers its own record \
+             '{}' as if another cell requested it",
+            gram.id, received.id
+        )));
+    }
+    let twice = before.iter().find(|g| {
+        g.kind == EXECUTOGRAM
+            && g.basis == gram.basis
+            && g.fact == gram.fact
+            && g.refers_to.is_none()
+            && g.received.as_ref() == Some(received)
+    });
+    match twice {
+        Some(first) => Err(setup(format!(
+            "executogram '{}' in the chronicle of '{recording_actor}' answers '{}' of '{}' \
+             again; '{}' answered it",
+            gram.id, received.id, received.from, first.id
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// The values `supplied` for `fields`, whole: every name is a field, every

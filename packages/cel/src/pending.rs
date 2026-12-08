@@ -249,25 +249,22 @@ impl Cell {
             let Some(article) = shape::article_on(service, law_id, number, gram.recorded_on) else {
                 continue;
             };
-            for required in required_when(article) {
+            for (required, fact) in required_when(article, law_id) {
                 let when = required.when_output().unwrap_or_default();
-                if fired.outputs.get(when) != Some(&Value::Bool(true)) {
-                    continue;
-                }
-                let Some(fact) = required.fact_reference(law_id, number) else {
-                    continue;
-                };
-                let recorded_by = self.recorded_by(service, sphere, &fact, gram.recorded_on)?;
-                if self.recorded_for(sphere, &fact, &recorded_by, &gram.id) {
+                if fired.outputs.get(when) != Some(&Value::Bool(true))
+                    || self.recorded_for(sphere, &fact, &gram.id)
+                {
                     continue;
                 }
                 if let Some(after) = required.after.as_deref() {
                     let earlier = earlier_fact(article, law_id, after)?;
-                    let by = self.recorded_by(service, sphere, &earlier, gram.recorded_on)?;
-                    if !self.recorded_for(sphere, &earlier, &by, &gram.id) {
+                    if !self.recorded_for(sphere, &earlier, &gram.id) {
                         continue;
                     }
                 }
+                // Who records it is asked only of a fact still open: a fact
+                // recorded stays readable when the sphere changes.
+                let recorded_by = self.recorded_by(service, sphere, &fact, gram.recorded_on)?;
                 pending.push(PendingFact {
                     fields: pending_fields(service, &fact, fired)?,
                     recorded_by,
@@ -311,12 +308,12 @@ impl Cell {
             .filter(|cell| cell.recording_actor() != self.recording_actor())
             .filter(|cell| cell.authority().is_named_by(named));
         let cell = competent.next();
-        if let Some(second) = competent.next() {
+        if let (Some(first), Some(second)) = (cell, competent.next()) {
             return Err(setup(format!(
                 "{fact} is established by {}, and both '{}' and '{}' are; one cell records \
                  it",
                 regelrecht_engine::authorities(named),
-                cell.map(|c| c.recording_actor()).unwrap_or_default(),
+                first.recording_actor(),
                 second.recording_actor()
             )));
         }
@@ -380,8 +377,8 @@ impl Cell {
     /// # Errors
     ///
     /// Refused when this cell recorded the fact for that record already, so
-    /// that a request is answered once, and when the record does not (or no
-    /// longer) request it of this cell. Refused too for what
+    /// that a request is answered once, when the record does not (or no
+    /// longer) request it of this cell, and on a day before that record. Refused too for what
     /// [`Cell::record_pending_fact`] refuses in `supplied`, and what
     /// [`Cell::record_executogram`] refuses.
     pub fn record_requested_fact(
@@ -412,6 +409,13 @@ impl Cell {
                     self.recording_actor()
                 ))
             })?;
+        if on < due.pending.since {
+            return Err(refused(format!(
+                "{fact} for '{record}' of '{}' cannot be recorded on {on}, before that record \
+                 ({})",
+                request.from, due.pending.since
+            )));
+        }
         let received = Received {
             from: due.from,
             id: due.pending.refers_to.clone(),
@@ -542,25 +546,19 @@ impl Cell {
     }
 
     /// Whether `fact` is recorded for `record` of this cell: by this cell,
-    /// referring to it, or, when the fact waits for the cell of another
-    /// authority in `sphere`, by that cell, holding it as `received`.
-    fn recorded_for(
-        &self,
-        sphere: &[&Cell],
-        fact: &str,
-        recorded_by: &RecordedBy,
-        record: &str,
-    ) -> bool {
-        match recorded_by {
-            RecordedBy::Here(_) => self.referring_to(fact, record).is_some(),
-            RecordedBy::Elsewhere(awaited) => sphere
+    /// referring to it, or by another cell of `sphere`, holding it as
+    /// `received`. Only a cell the fact names as competent records it so
+    /// ([`Cell::record_requested_fact`]), and the answer does not depend on
+    /// which cell that is, so it holds also when the sphere changes.
+    fn recorded_for(&self, sphere: &[&Cell], fact: &str, record: &str) -> bool {
+        self.referring_to(fact, record).is_some()
+            || sphere
                 .iter()
-                .find(|c| awaited.cell.as_deref() == Some(c.recording_actor()))
-                .is_some_and(|c| {
+                .filter(|c| c.recording_actor() != self.recording_actor())
+                .any(|c| {
                     c.received_for(fact, self.recording_actor(), record)
                         .is_some()
-                }),
-        }
+                })
     }
 
     /// The executogram of `fact` that refers to `record`, if any: the fact
@@ -687,13 +685,18 @@ impl Cell {
     }
 }
 
-/// The entries of `article` that require a fact `when` an output is true
-/// (schema v0.8.26).
-fn required_when(article: &Article) -> impl Iterator<Item = &ArticleRequirement> {
+/// The entries of `article` of `law_id` that require a fact `when` an
+/// output is true (schema v0.8.26), each with that fact as
+/// `<regulation>#<article>#<fact>`.
+fn required_when<'a>(
+    article: &'a Article,
+    law_id: &'a str,
+) -> impl Iterator<Item = (&'a ArticleRequirement, String)> {
     article
         .get_requires()
         .iter()
-        .filter(|r| r.fact.is_some() && r.when.is_some())
+        .filter(|r| r.when.is_some())
+        .filter_map(move |r| Some((r, r.fact_reference(law_id, &article.number)?)))
 }
 
 /// The fact `after` names (schema v0.8.27, RFC-061): the entry of `article`
@@ -728,7 +731,7 @@ fn hooks_with_required_facts<'a>(
     hooks
         .filter(|(law, number)| {
             shape::article_on(service, law, number, on)
-                .is_some_and(|a| required_when(a).next().is_some())
+                .is_some_and(|a| required_when(a, law).next().is_some())
         })
         .map(|(law, number)| (law.to_string(), number.to_string()))
         .collect::<BTreeSet<_>>()
