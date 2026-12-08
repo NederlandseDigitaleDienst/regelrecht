@@ -772,14 +772,43 @@ impl Cell {
         }
         let what = format!("executogram of {fact}");
         let fields = whole(&declared, supplied, &what)?;
+        self.append_executogram(fact, fields, refers_to.map(str::to_string), None, on)
+    }
+
+    /// [`Cell::record_executogram`], for a fact this cell establishes because
+    /// a record of another cell requires it (RFC-061): the executogram holds
+    /// that record as `received` and refers to nothing in this chronicle.
+    /// [`Cell::record_requested_fact`] checks that the record requests it.
+    pub(crate) fn record_received_executogram(
+        &mut self,
+        service: &LawExecutionService,
+        fact: &str,
+        supplied: &Map<String, serde_json::Value>,
+        received: Received,
+        on: NaiveDate,
+    ) -> Result<Gram> {
+        let declared = shape::fact_fields(service, fact, on, Some(&self.authority))?;
+        let fields = whole(&declared, supplied, &format!("executogram of {fact}"))?;
+        self.append_executogram(fact, fields, None, Some(received), on)
+    }
+
+    /// Append an executogram of `fact` with `fields`, already whole.
+    fn append_executogram(
+        &mut self,
+        fact: &str,
+        fields: Values,
+        refers_to: Option<String>,
+        received: Option<Received>,
+        on: NaiveDate,
+    ) -> Result<Gram> {
         let (basis, name) = shape::split_fact(fact)?;
         let gram = Gram {
             id: uuid::Uuid::now_v7().to_string(),
             kind: EXECUTOGRAM.to_string(),
             basis: basis.to_string(),
             fact: Some(name.to_string()),
-            refers_to: refers_to.map(str::to_string),
-            received: None,
+            refers_to,
+            received,
             after: None,
             recording_actor: self.recording_actor.clone(),
             recorded_on: on,
@@ -2859,7 +2888,9 @@ fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
         return Ok(());
     }
     // The receipt of a copy refers to the decision of the cell it concerns
-    // and holds what it received (RFC-053). Since schema v0.8.15 a fact with
+    // and holds what it received (RFC-053). A fact a record of another cell
+    // requested holds that record as `received` and refers to nothing of
+    // its own (RFC-061). Since schema v0.8.15 a fact with
     // effects may refer to the record they revoke; that it has effects needs
     // the law, which `Cell::record_executogram_referring` has and opening
     // does not, so opening checks only that the record is earlier.
@@ -2870,12 +2901,6 @@ fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
             gram.id
         )))
     };
-    if gram.received.is_some() && gram.refers_to.is_none() {
-        return refused_as(
-            "holds what it received but refers to no decision (the receipt of a copy \
-             refers to the decision it concerns)",
-        );
-    }
     if gram.after.is_some() {
         return refused_as("names `after`, which only a decision taken again does");
     }

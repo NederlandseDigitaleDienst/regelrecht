@@ -48,7 +48,9 @@ pub use chronicle::{Afschrift, Chronicle, EXECUTOGRAM, Gram, GramMoment, Receive
 pub use decision::{DecisionShape, Input, Source};
 pub use error::{Error, Result, Weigering, Weigeringsoort};
 pub use files::{Bundle, Disk, Files};
-pub use pending::{Executor, PendingFact, Simulated, System, SystemRun};
+pub use pending::{
+    Awaited, Executor, PendingFact, RecordedBy, Request, Simulated, System, SystemRun,
+};
 pub use reading::{AnswerParameter, Binding, GivenAnswer, Term};
 pub use shape::{Field, Moment, Shape};
 pub use versions::{LawChange, LawSince};
