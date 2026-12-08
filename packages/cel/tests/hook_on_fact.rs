@@ -118,7 +118,9 @@ articles:
         actions:
           - {output: kaart_bestellen, value: $kaart_verstrekt}
   - number: '8'
-    text: Heeft de drukker een bestelde kaart geleverd, dan legt het college de ontvangst vast.
+    text: >-
+      Heeft de drukker een bestelde kaart geleverd, dan legt het college de
+      ontvangst vast en bevestigt de drukker de levering.
     machine_readable:
       hooks:
         - hook_point: post_actions
@@ -128,6 +130,10 @@ articles:
         - fact: kaart_ontvangen
           parameters: [besluit_datum]
           competent_authority: {name: college, type: CATEGORY}
+          when: $ontvangst_vastleggen
+        - fact: levering_bevestigd
+          parameters: [besluit_datum]
+          competent_authority: {name: drukkerij, type: CATEGORY}
           when: $ontvangst_vastleggen
       execution:
         parameters:
@@ -412,7 +418,9 @@ fn record_all(
 
 /// A fact follows on a fact in one chronicle: the order of the card makes
 /// its receipt pending, and the receipt makes handing it out pending, each
-/// referring to the fact before it and taking its values by name.
+/// referring to the fact before it and taking its values by name. The
+/// printer's confirmation, which the same article requires of another
+/// authority, is not pending here.
 #[test]
 fn a_hook_on_a_fact_of_the_own_cell_makes_the_next_fact_pending() {
     let service = service();
@@ -639,9 +647,13 @@ fn a_copy_of_a_fact_is_received_once() {
         .copies
         .remove(0)
         .copy;
-    ggd.receive(&service, &[], &copy, day("2026-03-03"))
+    // Received on the day the fact was recorded.
+    ggd.receive(&service, &[], &copy, day("2026-03-02"))
         .unwrap();
     assert!(ggd.has_received("gemeente_fictief", &copy.gram.id));
+    // What a cell received is no longer due to it.
+    let due = gemeente.copies_due(&service, &[&ggd]).unwrap();
+    assert!(due.copies.is_empty(), "{due:?}");
     let e = ggd
         .receive(&service, &[], &copy, day("2026-03-04"))
         .unwrap_err();

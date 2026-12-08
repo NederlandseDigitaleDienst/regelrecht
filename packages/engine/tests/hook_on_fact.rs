@@ -10,11 +10,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use regelrecht_engine::{
-    ArticleBasedLaw, LawExecutionService, LawLoad, Value, hook_coupling_warnings,
+    ArticleBasedLaw, LawExecutionService, LawLoad, RuleResolver, Value, hook_coupling_warnings,
 };
 
-/// Article 1 hooks on every application and requires a fact `when`; article 2 hooks on that fact and
-/// requires the next one. `{hook}` and `{rest}` let a test change article 2.
+/// Article 1 hooks on every application and requires a fact `when`;
+/// article 2 hooks on that fact and requires the next one. The placeholders
+/// in braces let a test change article 2 ([`Article2`]).
 const LAW: &str = r#"
 $id: regeling_fictief
 regulatory_layer: UITVOERINGSBELEID
@@ -215,14 +216,65 @@ fn a_parameter_the_fact_holds_with_another_type_is_warned_about() {
 
 #[test]
 fn a_parameter_nothing_holds_is_warned_about() {
-    let yaml = law(&Article2::default()).replace(
-        "          - {name: bsn, type: string}\n        output:\n          - {name: vastleggen",
-        "          - {name: bsn, type: string}\n          - {name: ras, type: string}\n        output:\n          - {name: vastleggen",
-    );
+    // `kenmerk` is held by the fact article 2 requires itself, so whoever
+    // records that fact supplies it; `ras` nothing holds.
+    let yaml = law(&Article2::default())
+        .replace(
+            "          - {name: bsn, type: string}\n        output:\n          - {name: vastleggen",
+            "          - {name: bsn, type: string}\n          - {name: kenmerk, type: string}\n          - {name: ras, type: string}\n        output:\n          - {name: vastleggen",
+        )
+        .replace(
+            "          parameters: [bsn]\n          when: $vastleggen",
+            "          parameters: [bsn, kenmerk]\n          when: $vastleggen",
+        );
     let w = warnings_for(&yaml);
     assert!(
         w.iter()
             .any(|m| m.contains("'ras'") && m.contains("does not hold")),
         "{w:?}"
     );
+    assert!(!w.iter().any(|m| m.contains("'kenmerk'")), "{w:?}");
+}
+
+/// Each hook article comes back once: two versions of a law declare the
+/// same hook, and an article of another law with the same number is
+/// another hook.
+#[test]
+fn a_hook_on_a_fact_is_found_once_per_article() {
+    let mut service = LawExecutionService::new();
+    let first = law(&Article2::default());
+    service.load_law(&first).unwrap();
+    service
+        .load_law(&first.replace("valid_from: '2026-01-01'", "valid_from: '2026-06-01'"))
+        .unwrap();
+    let other = first
+        .replace("$id: regeling_fictief", "$id: regeling_ander")
+        .replace("fact: verzoek_ontvangen", "fact: verzoek_elders_ontvangen");
+    service.load_law(&other).unwrap();
+    let found: Vec<(String, String)> = service
+        .resolver()
+        .find_fact_hooks(FACT)
+        .into_iter()
+        .map(|h| (h.law_id().to_string(), h.article_number().to_string()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("regeling_fictief".to_string(), "2".to_string()),
+            ("regeling_ander".to_string(), "2".to_string()),
+        ]
+    );
+}
+
+/// The resolver refuses a hook that names a fact and something else even
+/// when the law reaches it without the loader's checks.
+#[test]
+fn the_resolver_refuses_a_fact_hook_that_names_more() {
+    let yaml = law(&Article2 {
+        applies_to: Some(&format!("{{fact: {FACT}, legal_character: BESCHIKKING}}")),
+        ..Article2::default()
+    });
+    let law: ArticleBasedLaw = serde_yaml_ng::from_str(&yaml).unwrap();
+    let e = RuleResolver::new().load_law(law).unwrap_err();
+    assert!(e.to_string().contains("names the fact alone"), "{e}");
 }

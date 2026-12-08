@@ -4442,4 +4442,70 @@ articles:
         assert_eq!(offered(false), ["datum"]);
         assert_eq!(offered(true), ["datum", "verleend", "voor_vuurt"]);
     }
+
+    /// A hook on a fact is judged when the hook's law or the law that
+    /// requires the fact is touched, and only then.
+    #[test]
+    fn a_fact_hook_warning_concerns_both_laws_and_no_other() {
+        let source = r#"
+$id: regeling_bron
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.org/bron
+articles:
+  - number: '1'
+    text: Komt een aanvraag binnen, dan vraagt het bestuur advies.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {submission: AANVRAAG}
+      requires:
+        - fact: advies_gevraagd
+          parameters: [bsn]
+          when: $vragen
+      execution:
+        parameters:
+          - {name: bsn, type: string}
+        output:
+          - {name: vragen, type: boolean}
+        actions:
+          - {output: vragen, value: true}
+"#;
+        // Hooks on a fact the source article does not require.
+        let hook = r#"
+$id: regeling_haak
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.org/haak
+articles:
+  - number: '1'
+    text: Op een gevraagd advies legt de dienst de ontvangst vast.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            fact: regeling_bron#1#iets_anders
+      requires:
+        - fact: ontvangen
+          parameters: [bsn]
+          when: $vastleggen
+      execution:
+        parameters:
+          - {name: bsn, type: string}
+        output:
+          - {name: vastleggen, type: boolean}
+        actions:
+          - {output: vastleggen, value: true}
+"#;
+        let load =
+            |yaml: &str| <ArticleBasedLaw as crate::article::LawLoad>::from_yaml_str(yaml).unwrap();
+        let (source, hook) = (load(source), load(hook));
+        let laws = [&source, &hook];
+        let count = |touching: &str| hook_coupling_warnings_touching(&laws, Some(touching)).len();
+        assert_eq!(count("regeling_haak"), 1);
+        assert_eq!(count("regeling_bron"), 1);
+        assert_eq!(count("regeling_derde"), 0);
+    }
 }

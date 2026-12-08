@@ -71,7 +71,8 @@ impl Cell {
     /// refers to and that cell holds no record the copy answers yet, as
     /// [`Cell::receive`] would refuse it. Whether that
     /// fact is required is for the receiving cell to say; this cell does not
-    /// run its articles. Each record goes to a cell once. Nothing is
+    /// run its articles. Each record goes to a cell once, and not to a cell
+    /// that already received it. Nothing is
     /// recorded, so this can be asked as often as needed; a copy a cell
     /// already received, it refuses ([`Cell::has_received`]). A copy on
     /// which the receiving cell required nothing leaves no trace there, so
@@ -124,7 +125,9 @@ impl Cell {
                         }),
                         [cell] => {
                             let actor = cell.recording_actor();
-                            if self.has_nothing_to_affect(required, gram, cell) {
+                            if cell.has_received(self.recording_actor(), &gram.id) {
+                                // Received already: nothing is due.
+                            } else if self.has_nothing_to_affect(required, gram, cell) {
                                 held.push(actor);
                             } else if !to.contains(&actor) {
                                 to.push(actor);
@@ -353,11 +356,8 @@ impl Cell {
     fn answered(&self, about: Option<&Received>) -> Option<String> {
         let about = about?;
         if about.from == self.recording_actor() {
-            return self
-                .grams()
-                .iter()
-                .any(|g| g.id == about.id)
-                .then(|| about.id.clone());
+            // Recording refuses an id this chronicle does not hold.
+            return Some(about.id.clone());
         }
         self.grams()
             .iter()
