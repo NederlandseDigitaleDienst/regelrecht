@@ -2511,7 +2511,7 @@ impl<'a> Vastlegging<'a> {
     /// decision taken ex officio is about, the record of the recording cell
     /// a fact is about (`refers_to`), by its id or by its kenmerk in the
     /// begin of that cell, or the record of another cell that requests the
-    /// fact (`received`, RFC-061).
+    /// fact (`received`, RFC-061), by its id.
     #[must_use]
     pub fn verwijzend(self, naar: Option<&'a str>) -> Self {
         Self {
@@ -2612,10 +2612,11 @@ impl Vastgelegd {
 /// [`Vastlegging::verwijzend`] names is a record of another cell that
 /// requests that fact of the recording cell (RFC-061), the fact answers it.
 /// An article that establishes a submission a cell of the case decides on
-/// (`produces`) is that submission, unless the record [`Vastlegging::verwijzend`] names is a
-/// submission that asks for the decision of the same article: then it is
-/// that decision. An article whose decision a cell takes ex officio is that
-/// decision. Any other article, or no address, is the decision the record
+/// (`produces`) is that submission, unless the record
+/// [`Vastlegging::verwijzend`] names is a submission that asks for the
+/// decision of the same article: then it is that decision. An article
+/// whose decision a cell takes ex officio is that decision. Any other
+/// article, or no address, is the decision the record
 /// [`Vastlegging::verwijzend`] names asks for.
 ///
 /// # Errors
@@ -2733,9 +2734,10 @@ fn besluit_op_verwijzing(
 }
 
 /// The request of another cell that `cel` records `feit` for its record
-/// `naar` ([`Cell::requests_due`], RFC-061): a fact that cell's record
-/// requires and that `cel` establishes. None when `naar` names a record of
-/// `cel` itself or none, and the fact is then recorded as any other.
+/// `naar`, by its id ([`Cell::requests_due`], RFC-061): a fact that cell's
+/// record requires and that `cel` establishes. None when `naar` names a
+/// record of `cel` itself or none, and the fact is then recorded as any
+/// other.
 ///
 /// # Errors
 ///
@@ -2778,6 +2780,12 @@ fn leg_gevraagd_feit_vast(
     velden: &Map<String, Value>,
     on: NaiveDate,
 ) -> Result<Gram> {
+    // The fact and its receipts land together or not at all, as for any
+    // fact ([`leg_feit_vast`]): try it first.
+    let mut proef = cellen.sandbox();
+    let (cell, sfeer) = proef.splits_voor(cel)?;
+    let gram = cell.record_requested_fact(service, &sfeer, verzoek, velden, on)?;
+    afleveren(service, &mut proef, &gram)?;
     let (cell, sfeer) = cellen.splits_voor(cel)?;
     let gram = cell.record_requested_fact(service, &sfeer, verzoek, velden, on)?;
     afleveren(service, cellen, &gram)?;

@@ -1086,6 +1086,13 @@ fn a_requested_fact_is_recorded_for_the_record_that_requests_it() {
         )
         .unwrap();
     let aanvraag = aanvraag["id"].as_str().unwrap();
+    // A fact the application does not ask for is refused, with that reason.
+    let geen = serde_json::Map::new();
+    let herhaling = Vastlegging::van("fictieve_kaartwet#2#onderzoek_herhaald", &geen)
+        .door(Some("fictieve_onderzoeksdienst"))
+        .verwijzend(Some(aanvraag));
+    let e = spel.vastleggen(herhaling, dag).unwrap_err();
+    assert!(e.to_string().contains("does not request"), "{e}");
     let feit = "fictieve_kaartwet#2#onderzoek_verricht";
     let onderzoek = json!({ "datum_onderzoek": "2026-02-03" });
     let wat = Vastlegging::van(feit, onderzoek.as_object().unwrap())
@@ -1100,7 +1107,7 @@ fn a_requested_fact_is_recorded_for_the_record_that_requests_it() {
     let e = spel
         .vastleggen(wat, "2026-02-04".parse().unwrap())
         .unwrap_err();
-    assert!(e.to_string().contains("recorded already"), "{e}");
+    assert!(e.to_string().contains("does not request"), "{e}");
     let kroniek = spel.kroniek().unwrap();
     assert_eq!(kroniek["andere"][0]["grammen"].as_array().unwrap().len(), 1);
 }
