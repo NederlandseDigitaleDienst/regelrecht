@@ -547,6 +547,54 @@ impl LawExecutionService {
         Ok(played)
     }
 
+    /// The records among `records` that do not count, because a later
+    /// record that itself counts revokes them (`produces[].effects`,
+    /// `requires[].effects`), each with the records that revoke it, in the
+    /// order recorded. `records` are a chronicle in the order the cell
+    /// recorded them; whether a record counts follows from the records
+    /// alone, without a reduction or a day asked about.
+    ///
+    /// # Errors
+    ///
+    /// When a record's article is not loaded, or it records what its article
+    /// does not produce or require.
+    pub fn undone_records(
+        &self,
+        records: &[ChronicleRecord],
+    ) -> Result<BTreeMap<String, Vec<String>>> {
+        Ok(self
+            .undone_by(records, &Partition::default())?
+            .into_iter()
+            .map(|(id, by)| (id.to_string(), by.into_iter().rev().collect()))
+            .collect())
+    }
+
+    /// Per record of `partition` that a later record that counts revokes,
+    /// those records, found from the last record back. A record that does
+    /// not count revokes nothing, so its effects are not even read.
+    fn undone_by<'r>(
+        &self,
+        records: &'r [ChronicleRecord],
+        partition: &Partition,
+    ) -> Result<BTreeMap<&'r str, Vec<String>>> {
+        let mut undone_by: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for (i, record) in records.iter().enumerate().rev() {
+            if !partition.holds(&record.id) || undone_by.contains_key(record.id.as_str()) {
+                continue;
+            }
+            // An effect on a record of another partition is that
+            // partition's business.
+            for target in self
+                .holding_effects(record, &records[..i])?
+                .into_iter()
+                .filter(|t| partition.holds(t))
+            {
+                undone_by.entry(target).or_default().push(record.id.clone());
+            }
+        }
+        Ok(undone_by)
+    }
+
     /// Play the chronicle in two phases. First, which records count: a
     /// record counts unless a later record that itself counts revokes it
     /// (`produces[].effects`, `requires[].effects`). Effects only point back,
@@ -566,24 +614,8 @@ impl LawExecutionService {
         own_id: bool,
         trace: bool,
     ) -> Result<Played> {
-        // Phase 1: per record, the records that count and revoke it, found
-        // from the last record back. A record that does not count revokes
-        // nothing, so its effects are not even read.
-        let mut undone_by: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-        for (i, record) in records.iter().enumerate().rev() {
-            if !partition.holds(&record.id) || undone_by.contains_key(record.id.as_str()) {
-                continue;
-            }
-            // An effect on a record of another partition is that
-            // partition's business.
-            for target in self
-                .holding_effects(record, &records[..i])?
-                .into_iter()
-                .filter(|t| partition.holds(t))
-            {
-                undone_by.entry(target).or_default().push(record.id.clone());
-            }
-        }
+        // Phase 1: which records count.
+        let undone_by = self.undone_by(records, partition)?;
 
         // Phase 2: fold over the records that count.
         let mut state: BTreeMap<String, Value> = projection
@@ -2722,6 +2754,28 @@ articles:
                 "{err}"
             );
         }
+    }
+
+    /// Which records count follows from the records alone: a revoked
+    /// revocation revives its target, and the remaining undoer is named.
+    #[test]
+    fn the_undone_records_follow_from_the_records_alone() {
+        let records = [
+            grant("a"),
+            revoke("h1", "a", true),
+            revoke("h2", "a", true),
+            revoke("h3", "h1", true),
+            grant("b"),
+            revoke("h4", "b", false),
+        ];
+        let undone = service().undone_records(&records).unwrap();
+        assert_eq!(
+            undone,
+            BTreeMap::from([
+                ("a".to_string(), vec!["h2".to_string()]),
+                ("h1".to_string(), vec!["h3".to_string()]),
+            ])
+        );
     }
 
     #[test]

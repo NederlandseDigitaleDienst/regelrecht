@@ -1,0 +1,11 @@
+---
+# FICTIEF. Het manifest van de testbron van RegelHet: een fictieve kaart bij
+# een fictieve gemeente, op twee fictieve regelwerken. De ene geeft de kaart,
+# de andere is een uitgeklede wet in de trant van de Awb: wat een aanvraag
+# bevat. Geen van beide is de tekst van een wet.
+repo_root: ../../../..
+ui_spec: packages/regelhet/tests/fixture/ui_spec.yaml
+directories:
+  casussen: packages/regelhet/tests/fixture/casussen
+  regulation: packages/regelhet/tests/fixture/regulation
+  cells: packages/regelhet/tests/fixture/cells

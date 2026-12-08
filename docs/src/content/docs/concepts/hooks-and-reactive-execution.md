@@ -57,6 +57,27 @@ A hook on a decision can read the decision it fires on. Give the hook a paramete
 
 A hook can also apply to an application instead of a decision: `applies_to.submission: AANVRAAG` fires on every article whose `produces` says it establishes one ([RFC-045](/rfcs/rfc-045)). Awb 4:2 and 4:13 work this way. When that article also decides on the application, `produces` lists the two, and a hook matches the item whose `type` it names. A staged run then fires the hooks on the application at the stage named after the kind, AANVRAAG, and the hooks on the decision at their own stages ([RFC-045](/rfcs/rfc-045)).
 
+## A fact the hook requires
+
+An article that fires as a hook can require that something happens because of the record it fires on: ask another body for advice, send a card to the printer. It does so with `when` on a fact in its `requires` (schema v0.8.26, [RFC-060](/rfcs/rfc-060)), a `$`-reference to a boolean output of the article.
+
+```yaml
+machine_readable:
+  hooks:
+    - hook_point: post_actions
+      applies_to:
+        submission: AANVRAAG
+        established_by: 'besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49'
+  requires:
+    - fact: verzoek_om_onderzoek_verstuurd
+      parameters: [bsn_aanvrager, aanvraag_datum]
+      when: $onderzoek_nodig
+```
+
+The article records nothing. Whoever does the work, a person or a system the cell couples, records the fact once it has succeeded, referring to the record the hook fired on. Until then the cell shows the fact as pending. Because the fact names that record, it is recorded once per record. A pending fact lapses when that record is revoked, or when the record it refers to is revoked by another record. A fact without `when` is only declared and never pending. Who records which fact is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
+
+A hook on an application can declare a parameter named after the date its procedure stage requires, such as `aanvraag_datum` under the Awb stage AANVRAAG. The cell fills it with the day it records the application. The applicant does not supply it.
+
 ## When two hooks give one output
 
 Several hooks can fire on one decision and set the same output. The engine fires them highest priority first: lex superior (a WET before an AMVB), then lex posterior (the latest `valid_from`; a rulework without one comes last in its layer). The first value an output gets is the winner's, and its provenance and trace name that rulework, also when the index lists a lower hook first. A lower hook still runs, so its other outputs and its errors stay visible, but it cannot replace the winner's value, and a void it declares does not mark that value as voided. A void takes no part in the ranking: when a higher hook voids an output and a lower one gives it a value, the value stands.
