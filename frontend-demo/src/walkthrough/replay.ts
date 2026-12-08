@@ -24,6 +24,7 @@ import type { Router } from 'vue-router';
 import { adoptLocale, currentLocale, localeDef, setViewerLocale, t } from '../i18n/index.js';
 import scenarioTitles from '../i18n/scenarioTitles.generated.js';
 import { humanize } from '../data/format';
+import { corpusTextPairs } from '../i18n/corpusEn';
 import { loadCorpus } from '../data/loadCorpus';
 import { stepTemplatePairs } from '../data/gherkinNl';
 import { emphasiseArguments } from '../data/scenarioSteps';
@@ -201,6 +202,8 @@ async function translatorFor(code: string): Promise<Translator | null> {
       ...parallelPairs(corpus?.profilesByLocale?.[SOURCE_LOCALE], corpus?.profilesByLocale?.[code]),
       // The generated module's inferred type has one key per language it carries.
       ...Object.entries((scenarioTitles as Record<string, Record<string, string>>)[code] ?? {}),
+      // The corpus as the English demo shows it: law titles, enum values.
+      ...corpusTextPairs(code),
     ],
     // A scenario's steps, as its text cells show them.
     // map() keeps the pair a pair.

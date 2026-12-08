@@ -46,6 +46,15 @@ export function corpusDoc<T>(doc: T): T {
 }
 
 /** The English identifier for a Dutch one, if there is one. */
+/**
+ * The corpus texts this table shows in English, as [Dutch, English] pairs, for
+ * the walkthrough: its recordings name elements by their Dutch text (a law's
+ * title, an enum value), and the replay finds them again through these pairs.
+ */
+export function corpusTextPairs(code: string): [string, string][] {
+  return code === 'en' ? [...Object.entries(strings), ...Object.entries(values)] : [];
+}
+
 export function englishName(id: string): string | undefined {
   return englishCorpus() ? names[id] : undefined;
 }
