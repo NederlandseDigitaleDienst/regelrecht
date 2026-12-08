@@ -966,6 +966,7 @@ export default {
   "vgl.concept.awb": "Algemiene wet",
   "vgl.concept.vw": "Ôfwiking",
   "vgl.law.original": "Nederlânsk:",
+  "vgl.law.show_original": "Nederlânske tekst",
   "vgl.law.open.title": "De wet lit in bedrach iepen, en de minister follet it yn",
   "vgl.law.open.0.gloss": "Us Minister stelt uterlik 22 dagen foarôfgeand oan it berekkeningsjier by regeling de standertpreemje foar it berekkeningsjier fêst […].",
   "vgl.law.open.0.cite": "Wet op de soarchtaslach, artikel 4",

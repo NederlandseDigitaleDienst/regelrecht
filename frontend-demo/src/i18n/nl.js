@@ -1092,6 +1092,7 @@ export default {
   'vgl.concept.awb': 'Algemene wet',
   'vgl.concept.vw': 'Afwijking',
   'vgl.law.original': 'De wet zegt:',
+  'vgl.law.show_original': 'Nederlandse tekst',
   'vgl.law.open.title': 'De wet laat een bedrag open, de minister vult het in',
   'vgl.law.open.0.gloss': 'Onze Minister stelt uiterlijk 22 dagen voorafgaande aan het berekeningsjaar bij regeling de standaardpremie voor het berekeningsjaar vast […].',
   'vgl.law.open.0.cite': 'Wet op de zorgtoeslag, artikel 4',

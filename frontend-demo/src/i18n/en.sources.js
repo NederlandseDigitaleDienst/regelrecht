@@ -728,6 +728,7 @@ export default {
   "vgl.law.open.1.gloss": "44d7",
   "vgl.law.open.title": "b2df",
   "vgl.law.original": "795d",
+  "vgl.law.show_original": "0893",
   "vgl.law.vw.0.cite": "4f9a",
   "vgl.law.vw.0.gloss": "f3d8",
   "vgl.law.vw.lead": "dee9",

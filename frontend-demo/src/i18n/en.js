@@ -1071,6 +1071,7 @@ export default {
   'vgl.concept.awb': 'General act',
   'vgl.concept.vw': 'Deviation',
   'vgl.law.original': 'Dutch:',
+  'vgl.law.show_original': 'Dutch text',
   'vgl.law.open.title': 'The act leaves an amount open, and the minister fills it in',
   'vgl.law.open.0.gloss': 'The Minister sets the standard premium for each year, by regulation […].',
   'vgl.law.open.0.cite': 'Healthcare Allowance Act, article 4',

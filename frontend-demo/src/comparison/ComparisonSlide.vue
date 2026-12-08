@@ -24,6 +24,13 @@ const LANGS = LANGUAGES;
 // Dutch it stands alone, elsewhere the reader's own words come first.
 const dutch = computed(() => locale.value === DEFAULT_LOCALE);
 
+/** The quotes whose Dutch text is shown under the translation. */
+const original = reactive(new Set<number>());
+function toggleOriginal(i: number) {
+  if (original.has(i)) original.delete(i);
+  else original.add(i);
+}
+
 const step = computed(() => (props.content.type === 'law' || props.content.type === 'code' ? props.content.step : null));
 const code = computed(() => (step.value ? LAYER_CODE[step.value] : null));
 /** A step in which no language changed anything outside its file shows two files per column, and has no room for a sentence under each. */
@@ -55,6 +62,9 @@ function answer(s: Step | undefined): { text: string; words?: string } {
  * presenter typed, per file; `edited` the run on it, which replaces the shared
  * run for this slide only. Both go when the slide does.
  */
+// Vue sets `value` on every render of an element, changed or not, so the
+// editor is bound to the draft: bound to `f.code` it snapped back to the
+// original as soon as anything on the slide redrew.
 const drafts = reactive<Record<string, string>>({});
 const edited = ref<Outcome | 'computing' | null>(null);
 const edits = computed(() => {
@@ -226,9 +236,22 @@ function total(lang: RunnableKey): string {
       </template>
       <template v-else>
         <blockquote>{{ t(`vgl.law.${step}.${i}.gloss`) }}</blockquote>
-        <p class="cmp-original"><span>{{ t('vgl.law.original') }}</span> <span lang="nl">{{ q.text }}</span></p>
+        <p v-if="original.has(i)" :id="`cmp-original-${i}`" class="cmp-original">
+          <span>{{ t('vgl.law.original') }}</span> <span lang="nl">{{ q.text }}</span>
+        </p>
       </template>
-      <figcaption><a :href="q.url" target="_blank" rel="noopener noreferrer">{{ t(`vgl.law.${step}.${i}.cite`) }}</a></figcaption>
+      <figcaption>
+        <a :href="q.url" target="_blank" rel="noopener noreferrer">{{ t(`vgl.law.${step}.${i}.cite`) }}</a>
+        <!-- The Dutch text is there on a click, so the slide reads in the audience's language first. -->
+        <nldd-button
+          v-if="!dutch"
+          appearance="content-tinted"
+          size="xs"
+          :text="t('vgl.law.show_original')"
+          :expanded="original.has(i)"
+          @click="toggleOriginal(i)"
+        ></nldd-button>
+      </figcaption>
     </figure>
   </div>
 
@@ -245,7 +268,7 @@ function total(lang: RunnableKey): string {
               v-if="only"
               class="cmp-code"
               :language="f.grammar"
-              :value="f.code"
+              :value="drafts[f.file] ?? f.code"
               :accessible-label="f.file"
               wrap
               @input="onEdit(f.file, $event)"
@@ -660,6 +683,9 @@ function total(lang: RunnableKey): string {
 .cmp-quote figcaption {
   font-size: max(0.7rem, calc(1.3 * var(--slide-unit)));
   color: var(--ink-72);
+  display: flex;
+  align-items: center;
+  gap: calc(1 * var(--slide-unit));
 }
 .cmp-quote a,
 .cmp-link {

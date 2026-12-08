@@ -1084,6 +1084,7 @@ export default {
   'vgl.concept.awb': 'Loi générale',
   'vgl.concept.vw': 'Dérogation',
   'vgl.law.original': 'En néerlandais :',
+  'vgl.law.show_original': 'Texte néerlandais',
   'vgl.law.open.title': 'La loi laisse un montant ouvert, et le ministre le fixe',
   'vgl.law.open.0.gloss': 'Au plus tard 22 jours avant l\'année de calcul, Notre Ministre fixe par arrêté la standaardpremie (prime standard) pour cette année […].',
   'vgl.law.open.0.cite': 'Loi sur l\'allocation de soins, article 4',
