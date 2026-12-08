@@ -251,7 +251,7 @@ Every output of an article belongs to at most one item, under `outputs` or `deri
 
 ## Type Specifications
 
-A field's `type` says what kind of value it is; `type_spec.unit` says what an amount is counted in. Units exist because a law mixes euros, eurocent, fractions, percentages and durations, and adding a number of days to an amount of money is a mistake a type system can catch ([RFC-023](/rfcs/rfc-023)).
+A field's `type` says what kind of value it is; `type_spec.unit` says what a number that is not money is counted in. Units exist because a law mixes euros, eurocent, fractions, percentages and durations, and adding a number of days to an amount of money is a mistake a type system can catch ([RFC-023](/rfcs/rfc-023)).
 
 A unit is a **label, never a computational constraint**: tagging a value never changes it. In particular, a `percentage` is not silently divided by 100; any `… / 100` is an explicit operation written where the value is applied. `ratio` and `percentage` are distinct labels for the same dimension, and the corpus keeps both so that a law saying "1,896" and a law saying "30 procent" are each transcribed as written. The available units are listed under [unit](/reference/schema#unit).
 
