@@ -6,7 +6,7 @@ import { useI18n } from '../i18n/index.js';
 import YamlNode from '@regelrecht/frontend-shared/components/YamlNode.vue';
 import { YAML_TREE_LABELS } from '@regelrecht/frontend-shared/yamlTreeLabels';
 import * as yaml from 'js-yaml';
-import { corpusDoc, englishCorpus } from '../i18n/corpusEn';
+import { corpusDoc, corpusText, englishCorpus } from '../i18n/corpusEn';
 import OrgLogo from '../components/OrgLogo.vue';
 import LawGroupTree from '../components/LawGroupTree.vue';
 import { useDemo } from '../store/demoStore';
@@ -89,8 +89,13 @@ const activeLaw = computed(() => (activeId.value ? corpus.value?.lawById(activeI
 
 function configFor(key: 'expanded_paths' | 'folded_paths', law: LawEntry): string[] {
   const cfg = corpus.value?.config?.[key] ?? {};
-  return cfg[law.id] ?? cfg[law.law_path] ?? [];
+  const paths: string[] = cfg[law.id] ?? cfg[law.law_path] ?? [];
+  // A list item is addressed by its output name, and in English the tree
+  // shows the English one; the configured path names the Dutch.
+  return paths.map((path) => path.split('.').map(corpusText).join('.'));
 }
+// The tree remounts on a language switch; its open state has to follow.
+watch(locale, () => resetExpansion());
 
 function openLaw(lawId: string, { replaceRoute = false }: { replaceRoute?: boolean } = {}) {
   if (!lawIds.value.has(lawId)) return;
