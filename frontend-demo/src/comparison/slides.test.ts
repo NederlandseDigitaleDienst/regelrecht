@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADDED, LAW_WITHOUT_LEAD, OPEN, REGULATIONS, STAGES, STATUTE, comparisonSlides, enrichment, growth } from './slides';
+import { ADDED, OPEN, STAGES, STATUTE, comparisonSlides, enrichment, growth } from './slides';
 import { LAYER_ORDER } from '../../../docs/src/comparison/layer-sources';
 import { DEFAULT_LOCALE, adoptLocale, t } from '../i18n/index.js';
 
@@ -15,17 +15,16 @@ function keysTheSlidesAsk(): string[] {
   const keys = ['vgl.start', 'vgl.run.button', 'vgl.run.agree', 'vgl.run.live', 'vgl.run.computing', 'vgl.outside.none', 'vgl.outside.edit', 'vgl.outside.caller'];
   for (const step of LAYER_ORDER) {
     keys.push(`vgl.law.${step}.title`);
-    if (!LAW_WITHOUT_LEAD.includes(step)) keys.push(`vgl.law.${step}.lead`);
+    keys.push(`vgl.law.${step}.lead`, `vgl.case.${step}.does`, `vgl.concept.${step}`);
     keys.push(`vgl.code.${step}.title`);
     for (const lang of LANGS) keys.push(`vgl.code.${step}.${lang}`);
     STATUTE[step].forEach((_, n) => keys.push(`vgl.law.${step}.${n}.gloss`));
   }
   for (const a of ADDED) keys.push(`vgl.features.added.${a.key}`);
   for (const o of OPEN) keys.push(`vgl.features.open.${o.key}`);
-  REGULATIONS.forEach((_, n) => keys.push(`vgl.case.${n + 1}.does`));
   for (const lang of LANGS) keys.push(`vgl.tally.gives.${lang}`);
   for (const step of LAYER_ORDER) keys.push(`vgl.tally.adds.${step}`);
-  for (const n of [1, 2]) keys.push(`vgl.invite.line.${n}`);
+  for (const n of [1, 2, 3]) keys.push(`vgl.invite.line.${n}`);
   for (const part of ['harvested', 'harvested.note', 'enriched', 'enriched.note']) keys.push(`vgl.enrich.${part}`);
   for (const stage of STAGES) for (const part of ['name', 'does', 'gate']) keys.push(`vgl.method.${stage}.${part}`);
   return keys;
@@ -45,7 +44,7 @@ describe('the comparison slides', () => {
 
   it('walk each step as the law first and the code after it', () => {
     const kinds = comparisonSlides((key: string) => key).map((s) => (s.comparison ? `${s.comparison.type}${'step' in s.comparison ? `:${s.comparison.step}` : ''}` : s.kind));
-    expect(kinds).toEqual(['section', 'statement', 'statement', 'statement', 'enrich', 'method', 'growth', 'features', 'case', 'law:open', 'code:open', 'code:open', 'code:open', 'code:open', 'law:awb', 'code:awb', 'law:vw', 'code:vw', 'tally', 'film', 'statement', 'invite', 'statement']);
+    expect(kinds).toEqual(['section', 'statement', 'statement', 'statement', 'enrich', 'method', 'growth', 'features', 'case', 'law:open', 'code:open', 'code:open', 'code:open', 'code:open', 'law:awb', 'code:awb', 'law:vw', 'code:vw', 'tally', 'film', 'statement', 'invite']);
   });
 
   it('quote the statute in Dutch: the Dutch gloss is the statute itself', () => {

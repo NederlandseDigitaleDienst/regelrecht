@@ -227,9 +227,9 @@ slides.14.bullets.2: >-
   overview, without having to ask each other anything.
 
 slides.18.overline: Detour
-slides.18.title: The same decision, four languages
-slides.18.lines.0: One decision from four regulations, in our rulework, **Catala**, **OpenFisca** and **LegalRuleML**
-slides.18.lines.1: Three of them compute right here in the browser, on the same income
+slides.18.title: A few concepts in three languages
+slides.18.lines.0: In **OpenFisca**, **Catala** and our rulework, with **LegalRuleML** beside them
+slides.18.lines.1: All three compute right here in the browser
 slides.18.link.label: docs.regelrecht.rijks.app/concepts/other-languages
 
 slides.19.overline: RegelRecht demo

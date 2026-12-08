@@ -5,7 +5,7 @@ import { intlLocale } from '../data/format';
 import { DEFAULT_LOCALE, useI18n } from '../i18n/index.js';
 import { LAYER_CODE, LAYER_ORDER, LAYER_RUNS, LAYER_TOTALS, type RunnableKey } from '../../../docs/src/comparison/layer-sources';
 import type { Step } from '../../../docs/src/comparison/layer-runners';
-import { ADDED, enrichment, growth, INTRODUCED, LANGUAGES, NAMES, OPEN, REGULATIONS, STAGES, SITE, STATUTE, type ComparisonContent } from './slides';
+import { ADDED, enrichment, growth, INTRODUCED, LANGUAGES, NAMES, OPEN, STAGES, SITE, STATUTE, type ComparisonContent } from './slides';
 import { useComparisonRun, type Outcome } from './useComparisonRun';
 
 // The body of a comparison slide. The deck renders the overline, the title and
@@ -245,11 +245,11 @@ function total(lang: RunnableKey): string {
     </li>
   </ol>
 
-  <!-- The four regulations of the decision -->
+  <!-- The three ways the regulations connect, one row per step -->
   <ol v-else-if="content.type === 'case'" class="cmp-case">
-    <li v-for="(name, i) in REGULATIONS" :key="name">
-      <strong>{{ t(`vgl.case.${i + 1}.name`) }}</strong>
-      <span>{{ t(`vgl.case.${i + 1}.does`) }}</span>
+    <li v-for="step in LAYER_ORDER" :key="step">
+      <strong>{{ t(`vgl.concept.${step}`) }}</strong>
+      <span>{{ t(`vgl.case.${step}.does`) }}</span>
     </li>
   </ol>
 
@@ -375,12 +375,12 @@ function total(lang: RunnableKey): string {
     <p class="cmp-note">{{ t('vgl.tally.legalruleml') }}</p>
   </div>
 
-  <!-- Where to read on and correct us -->
+  <!-- The close of the whole talk, the demo and the comparison both -->
   <div v-else-if="content.type === 'invite'" class="cmp-invite">
     <QrCode class="cmp-qr" :value="SITE" :accessible-label="t('vgl.invite.qr')" />
     <div class="cmp-invite-text">
       <ul class="cmp-list cmp-list--plain">
-        <li v-for="n in 2" :key="n">{{ t(`vgl.invite.line.${n}`) }}</li>
+        <li v-for="n in 3" :key="n">{{ t(`vgl.invite.line.${n}`) }}</li>
       </ul>
       <a class="cmp-link" :href="SITE" target="_blank" rel="noopener noreferrer">{{ SITE.replace('https://', '') }}</a>
     </div>

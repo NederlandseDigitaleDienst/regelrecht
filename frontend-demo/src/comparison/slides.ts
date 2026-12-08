@@ -1,8 +1,9 @@
 /*
  * The slides of the language comparison (tab "Vergelijking"): why RegelRecht
- * has a language of its own and how it grows, and then one decision built up
- * from four regulations, in RegelRecht, Catala and OpenFisca, with LegalRuleML
- * beside them.
+ * has a language of its own and how it grows, and then three ways regulations
+ * connect (delegation, a general act, a deviation), added one step at a time to
+ * one small corpus, in RegelRecht, Catala and OpenFisca, with LegalRuleML in the
+ * tally.
  *
  * The deck (presentation/PresentationDeck.vue) plays them as a detour. The
  * plain kinds (statement, section) are the deck's own; a slide of kind
@@ -29,7 +30,7 @@ export type ComparisonContent =
   | { type: 'growth' }
   /** Constructs that came in because a law needed them, and the ones still open. */
   | { type: 'features' }
-  /** The four regulations of the decision. */
+  /** The three ways the regulations connect, one per step. */
   | { type: 'case' }
   /** What the statute says in this step. */
   | { type: 'law'; step: LayerKey }
@@ -41,7 +42,7 @@ export type ComparisonContent =
   | { type: 'code'; step: LayerKey; only?: RunnableKey }
   /** What the three steps came to, per language. */
   | { type: 'tally' }
-  /** Where to read on and correct us. */
+  /** The close of the whole talk, with the QR code to the site. */
   | { type: 'invite' };
 
 type Translate = (key: string, vars?: Record<string, unknown>) => string;
@@ -60,9 +61,6 @@ export const FILM = '/film/gaswolk.mp4';
  * one language at a time all follow it.
  */
 export const LANGUAGES: RunnableKey[] = ['openfisca', 'catala', 'regelrecht'];
-
-/** Steps whose law slide has no lead: the two quotes of the first step already say that the act leaves the amount open and the regulation fills it in. */
-export const LAW_WITHOUT_LEAD: LayerKey[] = ['open'];
 
 /** The step whose code is first shown one language per slide, so the audience learns to read each before they stand side by side. */
 export const INTRODUCED: LayerKey = 'open';
@@ -188,9 +186,6 @@ export const OPEN: { key: string; rfc: string }[] = [
   { key: 'organizations', rfc: 'RFC-009' },
 ];
 
-/** The four regulations of the decision, by their own names; the dictionary says what each does (`vgl.case.<n>.does`). */
-/** The four regulations of the case, by their Dutch titles; the dictionary names them per language (`vgl.case.<n>.name`). */
-export const REGULATIONS = ['Wet op de zorgtoeslag', 'Regeling vaststelling standaardpremie 2025', 'Algemene wet bestuursrecht', 'Vreemdelingenwet 2000'];
 
 const comparison = (t: Translate, key: string, content: ComparisonContent, overline = t(`vgl.${key}.overline`), lead = true): SlideConfig => ({
   kind: 'comparison',
@@ -217,7 +212,7 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
           )
         : [];
     return [
-      comparison(t, `law.${step}`, { type: 'law', step }, t('vgl.step.law', vars), !LAW_WITHOUT_LEAD.includes(step)),
+      comparison(t, `law.${step}`, { type: 'law', step }, t('vgl.step.law', vars)),
       ...singles,
       // No lead: the three columns say it, and the slide needs the height for code.
       comparison(t, `code.${step}`, { type: 'code', step }, t('vgl.step.code', vars), false),
@@ -260,7 +255,8 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
     comparison(t, 'growth', { type: 'growth' }),
     // No lead: the slide before says why each construct is there.
     comparison(t, 'features', { type: 'features' }, undefined, false),
-    // 4. The test: one decision from four regulations, in three languages.
+    // 4. The test: three ways regulations connect, added one step at a time
+    //    to one small corpus, in three languages.
     comparison(t, 'case', { type: 'case' }),
     ...steps,
     comparison(t, 'tally', { type: 'tally' }),
@@ -272,15 +268,9 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
       overline: t('vgl.bet.overline'),
       lines: [t('vgl.bet.line.0'), t('vgl.bet.line.1')],
     },
-    // 6. Into the discussion: we wrote the other languages' versions
-    //    ourselves, so correct us; then the question once more, as a choice
-    //    between two positions, which stays up while the room talks.
+    // 6. The close of the whole talk: at a conference the comparison follows
+    //    the full demo, so this slide closes both, with the demo's own closing
+    //    words, and stays up while the room talks.
     comparison(t, 'invite', { type: 'invite' }, undefined, false),
-    {
-      kind: 'statement',
-      overline: t('vgl.again.overline'),
-      lines: [t('vgl.again.line.0')],
-      bullets: [t('vgl.again.choice.0'), t('vgl.again.choice.1')],
-    },
   ];
 }

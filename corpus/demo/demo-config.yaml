@@ -753,14 +753,15 @@ slides:
     route: /portaal
     highlight: nldd-card[accessible-label^="Verordening Precariobelasting"]
     decks: [claudia]
-  # Een uitstapje voor wie de taal wil vergelijken: hetzelfde besluit in Catala,
-  # OpenFisca en LegalRuleML, draaiend in de browser op de docs-site.
+  # Een uitstapje voor wie de taal wil vergelijken: delegatie, een algemene wet
+  # en een afwijking, in Catala, OpenFisca en ons regelwerk, draaiend in de
+  # browser.
   - kind: section
     overline: Uitstapje
-    title: Hetzelfde besluit, vier talen
+    title: Een paar begrippen in drie talen
     lines:
-      - Eén besluit uit vier regelingen, in ons regelwerk, **Catala**, **OpenFisca** en **LegalRuleML**
-      - Drie ervan rekenen hier in de browser, op hetzelfde inkomen
+      - In **OpenFisca**, **Catala** en ons regelwerk, met **LegalRuleML** ernaast
+      - Alle drie rekenen hier in de browser
     # Met de feature LANGUAGE_COMPARISON aan staat hier ook een knop die de
     # dia's van het tabblad Vergelijking afspeelt en daarna op deze dia terugkomt.
     detour: vergelijking
