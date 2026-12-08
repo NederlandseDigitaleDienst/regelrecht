@@ -53,7 +53,7 @@ async function vastleggen(handeling) {
       .filter(([, v]) => v !== undefined),
   );
   const verwijstNaar = scenarioVerwijzing(props.cel, feit);
-  const ok = await stap(() => api.vastleggen(props.cel, feit, gegeven, state.datum, verwijstNaar));
+  const ok = await stap(() => api.vastleggen(feit, gegeven, state.datum, { cel: props.cel, verwijstNaar }));
   if (ok) vorm.wis(feit);
 }
 </script>

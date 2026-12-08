@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const voorBeslissen = vi.fn(async () => ({ bevindingen: [] }));
-const beslissen = vi.fn(async () => ({ besluit: {}, in_de_plaats: {}, waarom: {} }));
+const vastleggen = vi.fn(async () => ({ besluit: {}, in_de_plaats: {}, waarom: {} }));
 const grammen = [];
 vi.mock('./api.js', () => ({
-  api: { voorBeslissen, beslissen, kroniek: async () => ({ grammen }) },
+  api: { voorBeslissen, vastleggen, kroniek: async () => ({ grammen }) },
 }));
 
 // state.js first, as the app loads it: awb.js and beroep.js import each
@@ -36,7 +36,7 @@ const ontvangst = { id: id('00001111'), kind: 'EXECUTOGRAM', refers_to: vernieti
 beforeEach(() => {
   grammen.splice(0, grammen.length, bestreden, bezwaar, vernietigd, ontvangst);
   voorBeslissen.mockClear();
-  beslissen.mockClear();
+  vastleggen.mockClear();
 });
 
 describe('the judgements the deciding article asks itself', () => {
@@ -74,6 +74,9 @@ describe('the judgements the deciding article asks itself', () => {
     await awb.heroverwegingNaUitspraak(ontvangst.id, oordeel);
     expect(voorBeslissen).toHaveBeenCalledWith(bezwaar.id, oordeel, '2027-01-11', ontvangst.id);
     await awb.opnieuwBeslissenOpBezwaar(ontvangst.id, oordeel, '2027-01-18');
-    expect(beslissen).toHaveBeenCalledWith(bezwaar.id, oordeel, '2027-01-18', ontvangst.id);
+    expect(vastleggen).toHaveBeenCalledWith(null, oordeel, '2027-01-18', {
+      verwijstNaar: bezwaar.id,
+      na: ontvangst.id,
+    });
   });
 });

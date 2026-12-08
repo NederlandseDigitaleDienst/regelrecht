@@ -115,23 +115,18 @@ export const api = {
   // `<regelwerk>#<article>#<output>`. Nothing is recorded.
   voorinvullen: (bronnen, velden, datum) =>
     roep((p) => p.voorinvullen(json(bronnen), json(velden), datum)),
-  // De generieke stappen: het spel noemt geen stap van een procedure. Welke
-  // indieningen er zijn en wie erop beslist, leidt het af uit de wet
-  // (`casus.indieningen`, `casus.ambtshalve`); awb.js speelt er de stappen
-  // van de Awb mee zoals de pagina ze toont.
-  // Een indiening onder `artikel`, die verwijst naar besluit `op`, of geen.
-  indienen: (artikel, velden, datum, op = null) =>
-    roep((p) => p.indienen(artikel, json(velden), datum, op ?? undefined)),
-  // Een cel van de casus legt een feit vast: een andere cel, zoals de GGD een
-  // geneeskundig onderzoek (RFC-048), of de eigen cel, zoals een betaling op
-  // haar besluit. `verwijstNaar` is het record van die cel waarover het feit
-  // gaat (zijn id, of zijn kenmerk in het begin van de cel), of null.
-  vastleggen: (cel, feit, velden, datum, verwijstNaar = null) =>
-    roep((p) => p.vastleggen(cel, feit, json(velden), datum, verwijstNaar ?? undefined)),
-  // Beslissen op indiening `op`; `na` is een later record waarna opnieuw
-  // wordt beslist, zoals de ontvangst van een uitspraak.
-  beslissen: (op, bevindingen, datum, na = null) =>
-    roep((p) => p.beslissen(op, json(bevindingen), datum, na ?? undefined)),
+  // De generieke stap: het spel noemt geen stap van een procedure. Een cel
+  // legt vast wat het artikel op `adres` vaststelt, en de wet zegt wat dat
+  // is: een indiening (`<regelwerk>#<artikel>`), een feit
+  // (`<regelwerk>#<artikel>#<feit>`), of een besluit. Zonder adres is het het
+  // besluit waar record `verwijstNaar` om vraagt. `velden` zijn de velden of
+  // de bevindingen. `cel` is de cel die een feit vastlegt (de eigen cel bij
+  // null); `verwijstNaar` het record waar het over gaat (bij een feit zijn
+  // id of zijn kenmerk in het begin van de cel); `na` een later record
+  // waarna opnieuw wordt beslist, zoals de ontvangst van een uitspraak.
+  // awb.js speelt er de stappen van de Awb mee zoals de pagina ze toont.
+  vastleggen: (adres, velden, datum, { cel = null, verwijstNaar = null, na = null } = {}) =>
+    roep((p) => p.vastleggen(adres ?? undefined, json(velden), datum, json({ cel, verwijst_naar: verwijstNaar, na }))),
   // Wat beslissen op `op` zou geven met wat het bestuursorgaan over het
   // beslissende artikel zelf oordeelt (`oordeel`) en zonder nieuwe
   // bevindingen, en wat het opnieuw kan vinden.
@@ -141,10 +136,6 @@ export const api = {
   // vastgelegd. Een weigering van de cel komt terug als `{ geweigerd }`.
   voorvertoning: (op, bevindingen, datum, na = null) =>
     roep((p) => p.voorvertoning(op, json(bevindingen), datum, na ?? undefined)),
-  // Een besluit dat een cel ambtshalve neemt onder `artikel`, over record
-  // `over` of geen.
-  ambtshalve: (artikel, gegeven, datum, over = null) =>
-    roep((p) => p.ambtshalve(artikel, json(gegeven), datum, over ?? undefined)),
   // De cel die besluit `besluit` nam, zendt er een afschrift van naar de cel
   // over wier besluit het gaat.
   toezenden: (besluit, datum) => roep((p) => p.toezenden(besluit, datum)),

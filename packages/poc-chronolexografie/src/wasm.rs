@@ -11,9 +11,11 @@
 use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
+use serde::Deserialize;
 use serde_json::{Map, Value};
 use wasm_bindgen::prelude::*;
 
+use crate::kern::Vastlegging;
 use crate::spel::{Antwoord, Spel};
 
 #[wasm_bindgen]
@@ -73,6 +75,17 @@ fn kaart(naam: &str, json: &str) -> Result<Map<String, Value>, JsError> {
     serde_json::from_str(json).map_err(|e| fout(format!("{naam}: {e}")))
 }
 
+/// What [`Poc::vastleggen`] takes besides the address and the values: the
+/// cell that records, the record it refers to, and the later record after
+/// which a decision is taken once more ([`Vastlegging`]).
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Opties {
+    cel: Option<String>,
+    verwijst_naar: Option<String>,
+    na: Option<String>,
+}
+
 #[wasm_bindgen]
 impl Poc {
     /// The game on `bundel`, the JSON object `{ "<path>": "<text>" }` the
@@ -119,58 +132,37 @@ impl Poc {
         antwoord(self.spel.kroniek())
     }
 
-    /// A submission under `artikel`; `op`: the decision it refers to, or
-    /// none.
-    pub fn indienen(
-        &mut self,
-        artikel: &str,
-        velden: &str,
-        datum: &str,
-        op: Option<String>,
-    ) -> Result<String, JsError> {
-        antwoord(self.spel.indienen(
-            artikel,
-            op.as_deref(),
-            &kaart("velden", velden)?,
-            dag(datum)?,
-        ))
-    }
-
-    /// The cell `cel` of the case, another or its own, records `feit`.
-    /// `verwijst_naar`: the record of `cel` the fact is about, by its id or
-    /// by its kenmerk in the begin of `cel`, or none.
+    /// A cell of the case records what the article at `adres` establishes
+    /// ([`crate::kern::vastleggen`]): `<regelwerk>#<article>` or
+    /// `<regelwerk>#<article>#<fact>`, or none for the decision the record
+    /// `verwijst_naar` asks for. `velden` are the fields or the findings.
+    /// `opties`, if given, is the JSON object `{ "cel", "verwijst_naar",
+    /// "na" }`, each optional ([`Opties`]).
+    ///
+    /// # Errors
+    ///
+    /// When `velden`, `datum` or `opties` do not read, and whatever the step
+    /// refuses ([`Spel::vastleggen`]).
     pub fn vastleggen(
         &mut self,
-        cel: &str,
-        feit: &str,
+        adres: Option<String>,
         velden: &str,
         datum: &str,
-        verwijst_naar: Option<String>,
+        opties: Option<String>,
     ) -> Result<String, JsError> {
-        antwoord(self.spel.vastleggen_verwijzend(
-            cel,
-            feit,
-            &kaart("velden", velden)?,
-            verwijst_naar.as_deref(),
-            dag(datum)?,
-        ))
-    }
-
-    /// Decide on the submission `op`; `na`: a later record after which it
-    /// is decided once more, or none.
-    pub fn beslissen(
-        &mut self,
-        op: &str,
-        bevindingen: &str,
-        datum: &str,
-        na: Option<String>,
-    ) -> Result<String, JsError> {
-        antwoord(self.spel.beslissen(
-            op,
-            na.as_deref(),
-            &kaart("bevindingen", bevindingen)?,
-            dag(datum)?,
-        ))
+        let opties: Opties = match opties.as_deref() {
+            Some(json) => serde_json::from_str(json).map_err(|e| fout(format!("opties: {e}")))?,
+            None => Opties::default(),
+        };
+        let velden = kaart("velden", velden)?;
+        let wat = match adres.as_deref() {
+            Some(adres) => Vastlegging::van(adres, &velden),
+            None => Vastlegging::gevraagd(None, &velden),
+        }
+        .door(opties.cel.as_deref())
+        .verwijzend(opties.verwijst_naar.as_deref())
+        .na(opties.na.as_deref());
+        antwoord(self.spel.vastleggen(wat, dag(datum)?))
     }
 
     /// What the sources give for fields of the application before it is
@@ -217,23 +209,6 @@ impl Poc {
             op,
             na.as_deref(),
             &kaart("bevindingen", bevindingen)?,
-            dag(datum)?,
-        ))
-    }
-
-    /// A decision under `artikel` taken ex officio; `over`: the record it
-    /// is about, or none.
-    pub fn ambtshalve(
-        &mut self,
-        artikel: &str,
-        gegeven: &str,
-        datum: &str,
-        over: Option<String>,
-    ) -> Result<String, JsError> {
-        antwoord(self.spel.ambtshalve(
-            artikel,
-            over.as_deref(),
-            &kaart("gegeven", gegeven)?,
             dag(datum)?,
         ))
     }

@@ -27,7 +27,7 @@ use regelrecht_poc_chronolexografie::bundel::{
     Bron, BronStand, bestanden_van_schijf, met_bronnen, van_schijf,
 };
 use regelrecht_poc_chronolexografie::inlogstap::WACHTWOORD;
-use regelrecht_poc_chronolexografie::kern::Corpus;
+use regelrecht_poc_chronolexografie::kern::{Corpus, Vastlegging, Vaststelling};
 use regelrecht_poc_chronolexografie::spel::Spel;
 use regelrecht_poc_chronolexografie::stand::Antwoord;
 use serde_json::{Value, json};
@@ -715,23 +715,23 @@ fn every_scenario_of_a_procedure_without_the_awb_plays_with_its_own_values() {
     let dag0 = "2026-02-02".parse().unwrap();
     let velden = json!({ "aanvrager": "C. Voorbeeld", "meerderjarig": true });
     let aanvraag = spel
-        .indienen(
-            "fictieve_vergunningwet#1",
-            None,
-            velden.as_object().unwrap(),
+        .vastleggen(
+            Vastlegging::van("fictieve_vergunningwet#1", velden.as_object().unwrap()),
             dag0,
         )
         .unwrap();
     let id = |g: &Value| g["id"].as_str().unwrap().to_string();
     let besluit = spel
-        .beslissen(&id(&aanvraag), None, &serde_json::Map::new(), dag0)
+        .vastleggen(
+            Vastlegging::gevraagd(Some(&id(&aanvraag)), &serde_json::Map::new()),
+            dag0,
+        )
         .unwrap()["besluit"]
         .clone();
     let intrekking = spel
-        .ambtshalve(
-            "fictieve_vergunningwet#3",
-            Some(&id(&besluit)),
-            &serde_json::Map::new(),
+        .vastleggen(
+            Vastlegging::van("fictieve_vergunningwet#3", &serde_json::Map::new())
+                .verwijzend(Some(&id(&besluit))),
             dag0,
         )
         .unwrap();
@@ -770,10 +770,9 @@ fn every_scenario_of_a_procedure_without_the_awb_plays_with_its_own_values() {
     // The refusal the second scenario expects: article 2 is taken on an
     // application, so no cell takes it ex officio.
     let e = spel
-        .ambtshalve(
-            "fictieve_vergunningwet#2",
-            None,
-            &serde_json::Map::new(),
+        .vastleggen(
+            Vastlegging::van("fictieve_vergunningwet#2", &serde_json::Map::new())
+                .alleen(Vaststelling::AmbtshalveBesluit),
             "2026-03-02".parse().unwrap(),
         )
         .unwrap_err();
@@ -844,26 +843,27 @@ fn the_case_s_own_cell_records_a_fact_about_its_decision() {
         ),
     ] {
         let e = spel
-            .vastleggen("fictieve_dienst", feit, bedrag, dag)
+            .vastleggen(
+                Vastlegging::van(feit, bedrag).door(Some("fictieve_dienst")),
+                dag,
+            )
             .unwrap_err();
         assert!(e.to_string().contains(reden), "{feit}: {e}");
     }
     let e = spel
-        .vastleggen_verwijzend(
-            "fictieve_dienst",
-            "fictieve_vergunningwet#4#leges_betaald",
-            bedrag,
-            aanvraag["id"].as_str(),
+        .vastleggen(
+            Vastlegging::van("fictieve_vergunningwet#4#leges_betaald", bedrag)
+                .door(Some("fictieve_dienst"))
+                .verwijzend(aanvraag["id"].as_str()),
             dag,
         )
         .unwrap_err();
     assert!(e.to_string().contains("is a submission"), "{e}");
     let e = spel
-        .vastleggen_verwijzend(
-            "fictieve_dienst",
-            "fictieve_vergunningwet#4#leges_betaald",
-            bedrag,
-            Some("onbekend"),
+        .vastleggen(
+            Vastlegging::van("fictieve_vergunningwet#4#leges_betaald", bedrag)
+                .door(Some("fictieve_dienst"))
+                .verwijzend(Some("onbekend")),
             dag,
         )
         .unwrap_err();

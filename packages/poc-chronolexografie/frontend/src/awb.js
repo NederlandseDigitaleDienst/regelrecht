@@ -121,17 +121,21 @@ const artikelVan = (soort) => {
 };
 
 export const awb = {
-  aanvragen: (velden, datum) => api.indienen(state.casus.artikel, velden, datum),
-  besluiten: (op, bevindingen, datum) => api.beslissen(op, bevindingen, datum),
+  aanvragen: (velden, datum) => api.vastleggen(state.casus.artikel, velden, datum),
+  besluiten: (op, bevindingen, datum) => api.vastleggen(null, bevindingen, datum, { verwijstNaar: op }),
   voorvertoningBesluit: (op, bevindingen, datum) => api.voorvertoning(op, bevindingen, datum),
-  bezwaren: (besluit, velden, datum) => api.indienen(artikelVan('BEZWAAR'), velden, datum, besluit),
+  bezwaren: (besluit, velden, datum) =>
+    api.vastleggen(artikelVan('BEZWAAR'), velden, datum, { verwijstNaar: besluit }),
   heroverweging: async (bezwaar, ontvankelijkheid, datum) =>
     heroverweging(bezwaar)(await api.voorBeslissen(bezwaar, ontvankelijkheid, datum)),
-  beslissenOpBezwaar: async (op, bevindingen, datum) => opBezwaar(await api.beslissen(op, bevindingen, datum)),
+  beslissenOpBezwaar: async (op, bevindingen, datum) =>
+    opBezwaar(await api.vastleggen(null, bevindingen, datum, { verwijstNaar: op })),
   voorvertoningOpBezwaar: async (op, bevindingen, datum) =>
     als(opBezwaar)(await api.voorvertoning(op, bevindingen, datum)),
-  beroepInstellen: (besluit, velden, datum) => api.indienen(artikelVan('BEROEP'), velden, datum, besluit),
-  uitspraakDoen: async (op, bevindingen, datum) => uitspraak(await api.beslissen(op, bevindingen, datum)),
+  beroepInstellen: (besluit, velden, datum) =>
+    api.vastleggen(artikelVan('BEROEP'), velden, datum, { verwijstNaar: besluit }),
+  uitspraakDoen: async (op, bevindingen, datum) =>
+    uitspraak(await api.vastleggen(null, bevindingen, datum, { verwijstNaar: op })),
   voorvertoningUitspraak: async (op, bevindingen, datum) =>
     als(uitspraak)(await api.voorvertoning(op, bevindingen, datum)),
   toezenden: (uitspraakId, datum) => api.toezenden(uitspraakId, datum),
@@ -150,7 +154,12 @@ export const awb = {
     };
   },
   opnieuwBeslissenOpBezwaar: async (ontvangst, bevindingen, datum) =>
-    opBezwaar(await api.beslissen((await naUitspraak(ontvangst)).bezwaar.id, bevindingen, datum, ontvangst)),
+    opBezwaar(
+      await api.vastleggen(null, bevindingen, datum, {
+        verwijstNaar: (await naUitspraak(ontvangst)).bezwaar.id,
+        na: ontvangst,
+      }),
+    ),
   voorvertoningNaUitspraak: async (ontvangst, bevindingen, datum) =>
     als(opBezwaar)(
       await api.voorvertoning((await naUitspraak(ontvangst)).bezwaar.id, bevindingen, datum, ontvangst),

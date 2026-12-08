@@ -10,6 +10,7 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use chrono::NaiveDate;
+use regelrecht_poc_chronolexografie::kern::Vastlegging;
 use regelrecht_poc_chronolexografie::spel::{Antwoord, Spel};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
@@ -257,7 +258,7 @@ pub trait Awb {
 impl Awb for Spel {
     fn aanvragen(&mut self, velden: &Map<String, Value>, datum: NaiveDate) -> Antwoord {
         let artikel = self.casus()?["artikel"].as_str().unwrap().to_string();
-        self.indienen(&artikel, None, velden, datum)
+        self.vastleggen(Vastlegging::van(&artikel, velden), datum)
     }
 
     fn besluiten(
@@ -266,7 +267,7 @@ impl Awb for Spel {
         bevindingen: &Map<String, Value>,
         datum: NaiveDate,
     ) -> Antwoord {
-        self.beslissen(op, None, bevindingen, datum)
+        self.vastleggen(Vastlegging::gevraagd(Some(op), bevindingen), datum)
     }
 
     fn voorvertoning_besluit(
@@ -285,7 +286,10 @@ impl Awb for Spel {
         datum: NaiveDate,
     ) -> Antwoord {
         let artikel = artikel_van(self, "BEZWAAR");
-        self.indienen(&artikel, Some(besluit), velden, datum)
+        self.vastleggen(
+            Vastlegging::van(&artikel, velden).verwijzend(Some(besluit)),
+            datum,
+        )
     }
 
     fn heroverweging(
@@ -311,7 +315,8 @@ impl Awb for Spel {
         bevindingen: &Map<String, Value>,
         datum: NaiveDate,
     ) -> Antwoord {
-        self.beslissen(op, None, bevindingen, datum).map(op_bezwaar)
+        self.vastleggen(Vastlegging::gevraagd(Some(op), bevindingen), datum)
+            .map(op_bezwaar)
     }
 
     fn voorvertoning_op_bezwaar(
@@ -333,7 +338,10 @@ impl Awb for Spel {
         datum: NaiveDate,
     ) -> Antwoord {
         let artikel = artikel_van(self, "BEROEP");
-        self.indienen(&artikel, Some(besluit), velden, datum)
+        self.vastleggen(
+            Vastlegging::van(&artikel, velden).verwijzend(Some(besluit)),
+            datum,
+        )
     }
 
     fn uitspraak_doen(
@@ -342,7 +350,8 @@ impl Awb for Spel {
         bevindingen: &Map<String, Value>,
         datum: NaiveDate,
     ) -> Antwoord {
-        self.beslissen(op, None, bevindingen, datum).map(uitspraak)
+        self.vastleggen(Vastlegging::gevraagd(Some(op), bevindingen), datum)
+            .map(uitspraak)
     }
 
     fn voorvertoning_uitspraak(
@@ -402,8 +411,11 @@ impl Awb for Spel {
             .as_str()
             .unwrap()
             .to_string();
-        self.beslissen(&bezwaar, Some(ontvangst), bevindingen, datum)
-            .map(op_bezwaar)
+        self.vastleggen(
+            Vastlegging::gevraagd(Some(&bezwaar), bevindingen).na(Some(ontvangst)),
+            datum,
+        )
+        .map(op_bezwaar)
     }
 
     fn voorvertoning_na_uitspraak(

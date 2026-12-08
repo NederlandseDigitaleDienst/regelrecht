@@ -169,7 +169,8 @@ pub fn inloggen(
         })?;
         velden.insert(veld.name, waarde.clone());
     }
-    let gram = kern::vastleggen(corpus, cellen, &stap.cel, &login.feit, &velden, on)?;
+    let wat = kern::Vastlegging::van(&login.feit, &velden).door(Some(&stap.cel));
+    let gram = kern::vastleggen(corpus, cellen, wat, on)?.into_gram();
     Ok(Inlog::Ingelogd(Assertie {
         gebruikersnaam: gebruikersnaam.to_string(),
         dienst: dienst.to_string(),
