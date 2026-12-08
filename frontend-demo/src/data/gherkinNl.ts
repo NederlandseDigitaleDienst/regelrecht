@@ -18,7 +18,6 @@
  * staat, het is waar, en het is beter dan een half vertaalde zin. Het Engels
  * heeft om diezelfde reden geen ingang.
  */
-import { corpusProse } from '../i18n/corpusEn';
 import { GRAMMAR, matchStep } from '@regelrecht/frontend-shared/gherkin';
 import type { GrammarEntry, Step } from '@regelrecht/frontend-shared/gherkin';
 import { DEFAULT_LOCALE, currentLocale } from '../i18n/index.js';
@@ -217,5 +216,5 @@ export const FEATURE_KEYWORDS_NL = FEATURE_KEYWORDS.nl;
  */
 export function scenarioTitle(title: string | null | undefined): string {
   if (!title || currentLocale() === DEFAULT_LOCALE) return title ?? '';
-  return corpusProse(titles[currentLocale()]?.[title] ?? title);
+  return titles[currentLocale()]?.[title] ?? title;
 }

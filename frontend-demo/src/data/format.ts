@@ -10,7 +10,6 @@
  * component around them, which is why it reads the locale through
  * `currentLocale()` rather than through `useI18n()`.
  */
-import { englishName } from '../i18n/corpusEn';
 import { isUnknown, missingFacts } from '@regelrecht/frontend-shared';
 import { DEFAULT_LOCALE, currentLocale, localeDef, t } from '../i18n/index.js';
 import generatedGlossary from '../i18n/glossary.generated.js';
@@ -268,10 +267,6 @@ export function humanize(
   // een bug, waar een Nederlands label leest als iets dat nog niet vertaald is.
   const parts = words.map((w) => g.words?.[w] ?? ABBREVIATIONS.get(w.toLowerCase()) ?? null);
   if (parts.every(Boolean)) return capitalise(parts.join(' ').split(/\s+/));
-
-  // No glossary entry: the English identifier from the corpus translation.
-  const english = englishName(String(name));
-  if (english) return capitalise(english.replaceAll('_', ' ').split(/\s+/));
 
   if (import.meta.env?.DEV && report) untranslated.add(name);
   return dutch;

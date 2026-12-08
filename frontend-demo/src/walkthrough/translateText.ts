@@ -246,11 +246,9 @@ function spells(want: string, parts: Iterable<readonly string[]>, cut = false) {
 /**
  * Where a text put together in code splits into its parts: a label, a colon,
  * an amount, an arrow, bold. `${label}: ${old} → **${new}**` has no
- * translation as a whole, but each of its parts may. A euro amount after a
- * label ("Standaardpremie 2025 € 4.112,00") splits off too, without a part of
- * its own for the space: `flat` drops spaces anyway.
+ * translation as a whole, but each of its parts may.
  */
-const SEPARATORS = /(\*\*|: | → | · |\s\|\s)|\s(?=€\s?-?\d)/;
+const SEPARATORS = /(\*\*|: | → | · |\s\|\s)/;
 
 /** Whether `have` (on screen) is `recorded` in the other language. */
 export function matchesTranslated(have: string | null | undefined, recorded: string, translate: Translator) {

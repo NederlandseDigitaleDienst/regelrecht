@@ -146,9 +146,9 @@ simulation.disposable_income.11.label: Bbz
 simulation.disposable_income.12.label: Allocation chômage
 
 # ---- het presentatiedeck ----------------------------------------------------
-slides.0.title: Rules as Executed
-slides.0.subtitle: Quand des lois exécutables par machine sont publiées
-slides.0.footer: JURIX 2026 · Service numérique néerlandais
+slides.0.title: RegelRecht
+slides.0.subtitle: de la loi à sa mise en œuvre numérique
+slides.0.footer: Service numérique néerlandais
 
 slides.1.overline: Aujourd'hui
 slides.1.lines.0: Chaque organisation

@@ -5,8 +5,6 @@ import { useLocalePath } from '../i18n/useLocalePath';
 import { useI18n } from '../i18n/index.js';
 import YamlNode from '@regelrecht/frontend-shared/components/YamlNode.vue';
 import { YAML_TREE_LABELS } from '@regelrecht/frontend-shared/yamlTreeLabels';
-import * as yaml from 'js-yaml';
-import { corpusDoc, corpusText, englishCorpus } from '../i18n/corpusEn';
 import OrgLogo from '../components/OrgLogo.vue';
 import LawGroupTree from '../components/LawGroupTree.vue';
 import { useDemo } from '../store/demoStore';
@@ -42,12 +40,6 @@ provide(YAML_TREE_LABELS, {
   },
 });
 const { corpus, profile, profileKey } = useDemo();
-// In English the tree and the raw view show the law with English names and
-// prose (i18n/corpusEn.ts); the engine still runs the Dutch file.
-const shownDoc = computed(() => (activeLaw.value ? corpusDoc(activeLaw.value.doc) : null));
-const shownText = computed(() =>
-  activeLaw.value ? (englishCorpus() ? yaml.dump(shownDoc.value, { lineWidth: 100, noRefs: true }) : activeLaw.value.text) : '',
-);
 // The law list is a sheet (primary-sidebar-as-sheet): closed by default so the
 // law itself has the room, opened from the toolbar.
 const splitView = ref<NLDDNavigationSplitView | null>(null);
@@ -89,13 +81,8 @@ const activeLaw = computed(() => (activeId.value ? corpus.value?.lawById(activeI
 
 function configFor(key: 'expanded_paths' | 'folded_paths', law: LawEntry): string[] {
   const cfg = corpus.value?.config?.[key] ?? {};
-  const paths: string[] = cfg[law.id] ?? cfg[law.law_path] ?? [];
-  // A list item is addressed by its output name, and in English the tree
-  // shows the English one; the configured path names the Dutch.
-  return paths.map((path) => path.split('.').map(corpusText).join('.'));
+  return cfg[law.id] ?? cfg[law.law_path] ?? [];
 }
-// The tree remounts on a language switch; its open state has to follow.
-watch(locale, () => resetExpansion());
 
 function openLaw(lawId: string, { replaceRoute = false }: { replaceRoute?: boolean } = {}) {
   if (!lawIds.value.has(lawId)) return;
@@ -264,7 +251,7 @@ const referencedBy = computed(() => {
         <!-- De wettekst blijft Nederlands, en dat hoort uitgelegd te worden
              waar hij staat. Alleen in het Engels: voor een Nederlandse lezer
              valt er niets te verklaren. -->
-        <template v-if="locale !== 'nl' && !englishCorpus()">
+        <template v-if="locale !== 'nl'">
           <nldd-banner variant="neutral" :text="t('wet.dutch_only.title')" :supporting-text="t('wet.dutch_only.body')">
             <nldd-button
               slot="actions"
@@ -281,11 +268,11 @@ const referencedBy = computed(() => {
         <!-- `lang="nl"` op het paneel zelf, ook als de pagina op Engels staat.
              Geen decoratie: een schermlezer kiest hierop zijn stem, en de
              tekst eronder is Nederlands. Het is de eerlijke opmaak. -->
-        <nldd-code-viewer v-if="showRaw" :lang="englishCorpus() ? 'en' : 'nl'" language="yaml" wrap>{{ shownText }}</nldd-code-viewer>
+        <nldd-code-viewer v-if="showRaw" lang="nl" language="yaml" wrap>{{ activeLaw.text }}</nldd-code-viewer>
         <nldd-box v-else>
           <nldd-container padding="12">
-            <div class="yaml-tree" :lang="englishCorpus() ? 'en' : 'nl'">
-              <YamlNode :key="`${activeLaw.id}-${locale}`" :value="shownDoc" :expanded="expandState" :law-ids="lawIds" @open-law="openLaw" />
+            <div class="yaml-tree" lang="nl">
+              <YamlNode :key="activeLaw.id" :value="activeLaw.doc" :expanded="expandState" :law-ids="lawIds" @open-law="openLaw" />
             </div>
           </nldd-container>
         </nldd-box>

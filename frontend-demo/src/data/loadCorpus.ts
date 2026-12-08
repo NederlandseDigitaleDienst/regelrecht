@@ -6,7 +6,6 @@
  * Everything is fetched once and kept in a module-level promise, so any view
  * that needs the corpus awaits the same load.
  */
-import { corpusText } from '../i18n/corpusEn';
 import * as yaml from 'js-yaml';
 import type { Produces } from '@regelrecht/frontend-shared/produces';
 import { DEFAULT_LOCALE, LOCALES } from '../i18n/index.js';
@@ -331,11 +330,6 @@ export function loadCorpus(): Promise<Corpus> {
         return { ...entry, text, doc: yaml.load(text) as LawDocument };
       }),
     );
-    // The name a visitor reads follows the language; the entry keeps the Dutch.
-    for (const law of laws) {
-      const dutch = law.name;
-      Object.defineProperty(law, 'name', { get: () => corpusText(dutch), enumerable: true });
-    }
     // Latest version per law id, for the UI (the engine keeps every version and
     // picks by calculation date itself).
     const latestById = new Map<string, LawEntry>();
@@ -414,7 +408,7 @@ export function serviceInfo(corpus: Pick<Corpus, 'services'>, code: string): Ser
   const entry: ServiceEntry = corpus.services[code] ?? {};
   return {
     code,
-    name: entry.name ? corpusText(entry.name) : code,
+    name: entry.name ?? code,
     logo: entry.logo ? `/logos/${entry.logo}.png` : null,
   };
 }

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { corpusWords } from '../i18n/corpusEn';
 import { computed, nextTick, ref, watch } from 'vue';
 import { traceLaws } from '../data/traceLaws';
 import { paletteColor } from '../data/palette';
@@ -93,7 +92,7 @@ const currentLine = computed(() => (current.value < 0 ? -1 : parsed.value.sectio
         :ref="(el) => (lineEls[i] = el as HTMLElement | null)"
         :class="['trace-view__line', { 'trace-view__line--start': line.start, 'trace-view__line--current': i === currentLine }]"
         :style="line.law ? colorOf(line.law) : undefined"
-      >{{ corpusWords(line.text) }}<span v-if="line.start" class="trace-view__badge">{{ nameOf(line.law!) }}</span></div>
+      >{{ line.text }}<span v-if="line.start" class="trace-view__badge">{{ nameOf(line.law!) }}</span></div>
     </div>
   </div>
 </template>
