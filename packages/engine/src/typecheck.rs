@@ -470,11 +470,8 @@ impl Info {
     /// measure is known it says whether the number is an amount.
     fn measured_in(self, measured: Measured) -> Info {
         let ty = match (self.ty, measured.measure) {
-            (Some(ty), Some(measure)) if ty.is_numeric() => Some(if measure == Measure::Amount {
-                Ty::Amount
-            } else {
-                Ty::Number
-            }),
+            (Some(Ty::Number | Ty::Amount), Some(Measure::Amount)) => Some(Ty::Amount),
+            (Some(Ty::Number | Ty::Amount), Some(_)) => Some(Ty::Number),
             (ty, _) => ty,
         };
         Info {

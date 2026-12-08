@@ -304,10 +304,8 @@ impl ArticleChecker<'_, '_> {
                     && let Some(message) = old_refusal(rule, name, operands, clash)
                 {
                     self.record(Severity::Error, Rule::U1, message);
-                    return Measured {
-                        label,
-                        ..Measured::default()
-                    };
+                    // The old pass gave no unit to what it refused.
+                    return Measured::default();
                 }
                 let severity = if labelled.is_err() {
                     Severity::Error
@@ -587,6 +585,8 @@ mod tests {
 parameters:
   - name: gegeven
     type: number
+  - name: betaald
+    type: amount
 input:
   - name: bedrag
     type: amount
@@ -627,6 +627,11 @@ input:
     source: {{}}
   - name: tekst
     type: string
+    source: {{}}
+  - name: termijn
+    type: object
+    type_spec:
+      unit: days
     source: {{}}
 output:
   - name: x
@@ -714,12 +719,65 @@ actions:
         );
         // The old pass knew no unit for an amount that declares none, so it
         // let it pass beside a duration.
-        reported(
+        let mixed = only(
             "amount",
             &values("ADD", &["$bedrag", "$dagen"]),
             Rule::U1,
             "'bedrag' is an amount, 'dagen' is in days",
         );
+        assert_eq!(mixed.severity, REPORTED);
+        // The remedy for a bare number beside an amount is none for days.
+        assert!(!mixed.message.contains("literal 0"), "{}", mixed.message);
+        let scaled = only(
+            "amount",
+            &values("MULTIPLY", &["$bedrag", "$procent", "2"]),
+            Rule::U1,
+            "Unit mismatch in MULTIPLY",
+        );
+        assert!(!scaled.message.contains("literal 0"), "{}", scaled.message);
+    }
+
+    #[test]
+    fn u1_a_parameter_declared_amount_is_an_amount() {
+        assert_clean("amount", &values("ADD", &["$betaald", "$bedrag"]));
+        reported(
+            "amount",
+            &values("ADD", &["$betaald", "$aantal"]),
+            Rule::U1,
+            "'betaald' is an amount, 'aantal' is a plain number",
+        );
+    }
+
+    #[test]
+    fn u1_a_field_of_a_record_has_the_unit_rfc_023_read_for_it() {
+        // Nothing declares what a field is measured in, so it fits beside
+        // any number. The old pass read the unit of the record for it and
+        // refused it beside another one.
+        assert_clean("number days", &values("ADD", &["$rij.duur", "$dagen"]));
+        assert_clean("number days", &values("ADD", &["$termijn.duur", "$dagen"]));
+        refused(
+            "amount",
+            &values("ADD", &["$toeslag", "$termijn.duur"]),
+            "Unit mismatch in ADD: cannot combine eurocent and days",
+        );
+    }
+
+    #[test]
+    fn what_an_operation_gives_is_an_amount_or_a_number_by_its_measure() {
+        // The message of T6 says of each operand what it is.
+        let beside_text = |number: &str| {
+            let action = format!(
+                "    value:\n      operation: ADD\n      values:\n        - operation: {number}\n          values:\n            - $bedrag\n            - $bedrag\n        - $tekst\n"
+            );
+            let findings = found("string", &action);
+            assert_eq!(rules(&findings), vec![Rule::T6], "{findings:#?}");
+            findings[0].message.clone()
+        };
+        let sum = beside_text("ADD");
+        assert!(sum.contains("the ADD is an amount"), "{sum}");
+        // An amount divided by an amount is a plain number.
+        let share = beside_text("DIVIDE");
+        assert!(share.contains("the DIVIDE is a number"), "{share}");
     }
 
     #[test]
@@ -1073,6 +1131,13 @@ actions:
         };
         assert_clean("date", &date("$referencedate.year"));
         assert_clean("date", &date("$aantal"));
+        // A part of the reference date is one too, and no amount.
+        reported(
+            "amount",
+            &values("ADD", &["$bedrag", "$referencedate.year"]),
+            Rule::U1,
+            "'referencedate.year' is a plain number",
+        );
         reported(
             "date",
             &date("$bedrag"),
@@ -1183,11 +1248,12 @@ actions:
 
     #[test]
     fn u1_eurocent_on_a_number_is_an_amount_and_euro_is_reported() {
-        let law = |unit: &str| {
+        let law_of = |ty: &str, unit: &str| {
             format!(
-                "input:\n  - name: prijs\n    type: number\n    type_spec:\n      unit: {unit}\n    source: {{}}\n  - name: bedrag\n    type: amount\n    type_spec:\n      unit: eurocent\n    source: {{}}\noutput:\n  - name: x\n    type: amount\nactions:\n  - output: x\n    operation: ADD\n    values:\n      - $prijs\n      - $bedrag\n"
+                "input:\n  - name: prijs\n    type: {ty}\n    type_spec:\n      unit: {unit}\n    source: {{}}\n  - name: bedrag\n    type: amount\n    type_spec:\n      unit: eurocent\n    source: {{}}\noutput:\n  - name: x\n    type: amount\nactions:\n  - output: x\n    operation: ADD\n    values:\n      - $prijs\n      - $bedrag\n"
             )
         };
+        let law = |unit: &str| law_of("number", unit);
         assert!(check(&law("eurocent")).is_empty());
         // The old pass refused euro beside eurocent, and so does this one.
         let findings = check(&law("euro"));
@@ -1195,6 +1261,16 @@ actions:
         assert_eq!(findings[0].location.to_string(), "input 'prijs'");
         assert!(findings[0].message.contains("the unit euro is not read"));
         assert!(!findings[0].refuses());
+        assert!(
+            findings[1]
+                .message
+                .contains("Unit mismatch in ADD: cannot combine euro and eurocent")
+        );
+        assert!(findings[1].refuses());
+        // On an amount `euro` says the same: a hundred times fewer than the
+        // eurocents beside it.
+        let findings = check(&law_of("amount", "euro"));
+        assert_eq!(rules(&findings), vec![Rule::U1, Rule::U1], "{findings:#?}");
         assert!(
             findings[1]
                 .message
@@ -1246,6 +1322,8 @@ actions:
             found("number ratio", "    value: 21\n"),
             "the literal is a ratio above 10",
         );
+        // Ten itself is not above ten.
+        assert_clean("boolean", &compared("GREATER_THAN", "$aandeel", "10"));
         // A plain number that scales a ratio is not read as one.
         assert_clean("number", &values("MULTIPLY", &["$aandeel", "100"]));
         assert_clean("boolean", &compared("GREATER_THAN", "$procent", "50"));
