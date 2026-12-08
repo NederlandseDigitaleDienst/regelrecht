@@ -74,9 +74,27 @@ machine_readable:
       when: $onderzoek_nodig
 ```
 
-The article records nothing. Whoever does the work, a person or a system the cell couples, records the fact once it has succeeded, referring to the record the hook fired on. Until then the cell shows the fact as pending. Because the fact names that record, it is recorded once per record. A pending fact lapses when that record is revoked, or when the record it refers to is revoked by another record. A fact without `when` is only declared and never pending. Who records which fact is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
+The article records nothing. Whoever does the work, a person or a system the cell couples, records the fact once it has succeeded, referring to the record the hook fired on. Until then the cell shows the fact as pending. Because the fact names that record, it is recorded once per record. A pending fact lapses when that record is revoked, or when a record further up its `refers_to` chain is revoked by a record that is not on that chain. A fact without `when` is only declared and never pending. Who records which fact is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
 
 A hook on an application can declare a parameter named after the date its procedure stage requires, such as `aanvraag_datum` under the Awb stage AANVRAAG. The cell fills it with the day it records the application. The applicant does not supply it.
+
+### A hook on a recorded fact
+
+A hook can also fire on a fact another article requires (schema v0.8.27, [RFC-061](/rfcs/rfc-061)). `applies_to.fact` names it as `<regulation>#<article>#<fact>`, and the article runs on the values each recorded instance holds:
+
+```yaml
+machine_readable:
+  hooks:
+    - hook_point: post_actions
+      applies_to:
+        fact: beleid_kaart_fictief#7#kaart_besteld
+  requires:
+    - fact: kaart_ontvangen
+      parameters: [besluit_datum]
+      when: $ontvangst_vastleggen
+```
+
+The engine never fires such a hook, also not in a scenario or the sandbox, where the article only computes when you call it. The cell fires it when it derives its pending facts. A fact the article requires `when` is pending in the cell that establishes it; when another cell establishes it, that cell receives a copy of the record and records the fact on receipt ([Chronolexography](/concepts/chronolexography#documents-between-cells)). `hook_point` must be `post_actions`, and the article requires at least one fact `when`, since a recorded fact carries no outputs.
 
 ## When two hooks give one output
 
