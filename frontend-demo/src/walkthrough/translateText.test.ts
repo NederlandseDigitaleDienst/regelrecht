@@ -76,6 +76,12 @@ describe('text put together in code', () => {
     expect(matchesTranslated('Business profit: €25,000.00 → **€1.00**', 'Winst uit onderneming: € 25.000,00 → **€ 0,00**', t)).toBe(false);
   });
 
+  it('splits an amount off the label before it', () => {
+    const t = makeTranslator({ humanize: (name) => ({ standaardpremie_2025: 'Standard premium 2025' } as Record<string, string>)[name] ?? null });
+    expect(matchesTranslated('2 · Standard premium 2025 €4,112.00', '2 · Standaardpremie 2025 € 4.112,00', t)).toBe(true);
+    expect(matchesTranslated('2 · Standard premium 2025 €4,113.00', '2 · Standaardpremie 2025 € 4.112,00', t)).toBe(false);
+  });
+
   it('knows a Gherkin step by its templates, arguments moved around', () => {
     const t = makeTranslator({ templates: [['**{1}** wordt uitgevoerd voor **{0}**', 'I evaluate **{0}** of **{1}**']] });
     expect(t('**zorgtoeslagwet** wordt uitgevoerd voor **hoogte_toeslag**')).toContain('I evaluate **hoogte_toeslag** of **zorgtoeslagwet**');
