@@ -45,7 +45,7 @@ impl ControllableClock {
         Self { store, start }
     }
 
-    /// Set the clock to `day`, for every instance on its store. It may go
+    /// Set the clock to `day`, for every step on its store. It may go
     /// back as well as forward: the cell refuses a record dated before its
     /// last one, so going back in time cannot rewrite a chronicle.
     ///

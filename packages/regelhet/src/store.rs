@@ -32,9 +32,7 @@
 //!   for it and how it was logged in;
 //! - **the test clock**: in test mode the day an admin set the clock to
 //!   ([`ChronicleStore::test_day`]) lives beside the chronicles, so every
-//!   instance on one store runs its steps on the same day. An instance for
-//!   citizens and one for the back office ([`crate::surface`]) tell the
-//!   same date without talking to each other.
+//!   step on that store runs on the same day.
 //!
 //! This build has one store, [`memory::InMemoryStore`], which holds it all
 //! in memory: empty at every start, and gone when the server stops. The
@@ -53,13 +51,6 @@ use chrono::NaiveDate;
 use regelrecht_cel::Gram;
 use serde_json::Value;
 
-/// The format a stored record is in: a `regelrecht_cel::Gram` as serde
-/// writes it. A store that keeps records outside the process tags each
-/// with it and refuses a record in any other format when it reads it
-/// ([`StoreError::UnknownFormat`]); a change to the gram that an older
-/// reader would misread raises this number.
-pub const FORMAT_VERSION: i32 = 1;
-
 /// One record as the store holds it: the gram, and who asked for the step
 /// that recorded it.
 #[derive(Debug, Clone, PartialEq)]
@@ -68,16 +59,14 @@ pub struct StoredGram {
     /// The account (its subject, `sub`) whose request recorded it; `None` for
     /// what the server recorded itself, such as the case's beginning.
     pub recorded_by: Option<String>,
-    /// The channel that account came in by; `None` beside `None`, and for
-    /// what was stored before the channel was kept.
+    /// The channel that account came in by; `None` beside `None`.
     pub recorded_via: Option<Channel>,
 }
 
 /// How an account was logged in when it asked for a step.
 ///
 /// This build writes only [`Channel::TestLogin`]. The others are the
-/// channels a record of a later build may name; a store that keeps records
-/// outside the process reads them by name ([`Channel::from_name`]).
+/// channels a record of a later build may name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
     /// A browser session after a login through Keycloak. Not written by
@@ -129,11 +118,6 @@ impl Channel {
             Self::Link => "koppeling",
             Self::Organisation => "organisatie",
         }
-    }
-
-    /// The channel the store kept as `name`.
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|c| c.as_str() == name)
     }
 }
 
@@ -308,18 +292,6 @@ pub enum StoreError {
     /// gone, whatever the heads say. Nothing was applied.
     #[error("the store was reset since the step read it (generation {actual}, not {expected})")]
     Reset { expected: u64, actual: u64 },
-    /// A stored record is in a format this build does not read. Nothing
-    /// is guessed: the chronicle is refused as a whole.
-    #[error(
-        "record {seq} of '{cell}' is stored in format {version}, and this build reads only format \
-         {current}",
-        current = FORMAT_VERSION
-    )]
-    UnknownFormat {
-        cell: String,
-        seq: u64,
-        version: i32,
-    },
     /// A record in the commit has the id of a stored record, or of another
     /// record in the same commit: nothing was applied. Ids are made by the
     /// cell, so this is a fault in the server, not in the request.
@@ -337,8 +309,7 @@ pub trait ChronicleStore: Send + Sync + std::fmt::Debug {
     ///
     /// # Errors
     ///
-    /// [`StoreError::UnknownFormat`] when a record is in a format this
-    /// build does not read; [`StoreError::Backend`] when the store fails.
+    /// [`StoreError::Backend`] when the store fails.
     async fn load(&self, cell: &str) -> Result<StoredChronicle, StoreError>;
 
     /// The chronicles of `cells`, in that order, as they stood at one
@@ -347,8 +318,7 @@ pub trait ChronicleStore: Send + Sync + std::fmt::Debug {
     ///
     /// # Errors
     ///
-    /// [`StoreError::UnknownFormat`] when a record is in a format this
-    /// build does not read; [`StoreError::Backend`] when the store fails.
+    /// [`StoreError::Backend`] when the store fails.
     async fn load_all(&self, cells: &[&str]) -> Result<Vec<StoredChronicle>, StoreError>;
 
     /// What the commit under `key` answered, if one was applied.
@@ -381,7 +351,7 @@ pub trait ChronicleStore: Send + Sync + std::fmt::Debug {
     /// [`StoreError::Backend`] when the store fails.
     async fn test_day(&self) -> Result<Option<NaiveDate>, StoreError>;
 
-    /// Set the test clock to `day`, for every instance on this store.
+    /// Set the test clock to `day`, for every step on this store.
     ///
     /// # Errors
     ///

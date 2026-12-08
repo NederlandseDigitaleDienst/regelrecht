@@ -223,7 +223,7 @@ pub struct Service {
 impl Service {
     /// The service for `corpus` on `store` and `clock`. When no cell of the
     /// case has a record yet, what the case begins with (its `begin`) is
-    /// committed first, once, whichever instance gets there first.
+    /// committed first, once, whichever request gets there first.
     ///
     /// # Errors
     ///
@@ -323,7 +323,7 @@ impl Service {
             return Ok(());
         }
         // No key: the expected heads of 0 already make sure the beginning is
-        // recorded once, whichever instance gets there first.
+        // recorded once, whichever request gets there first.
         let commit = Commit {
             appends,
             keyed: None,
@@ -332,7 +332,7 @@ impl Service {
             generation: read.generation(),
         };
         match self.store.append(commit).await {
-            // Another instance began first, or a reset recorded the
+            // Another request began first, or a reset recorded the
             // beginning itself: what is there counts.
             Ok(_) | Err(StoreError::Conflict { .. } | StoreError::Reset { .. }) => Ok(()),
             Err(e) => Err(e.into()),

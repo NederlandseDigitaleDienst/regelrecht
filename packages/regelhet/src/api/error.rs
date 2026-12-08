@@ -75,11 +75,7 @@ impl From<ServiceError> for ApiError {
             ServiceError::Store(StoreError::Conflict { .. } | StoreError::Reset { .. }) => {
                 StatusCode::CONFLICT
             }
-            ServiceError::Store(
-                StoreError::Backend(_)
-                | StoreError::UnknownFormat { .. }
-                | StoreError::DuplicateGram { .. },
-            )
+            ServiceError::Store(StoreError::Backend(_) | StoreError::DuplicateGram { .. })
             | ServiceError::Internal(_)
             | ServiceError::LoginField(_)
             | ServiceError::Prefill(_)
@@ -89,7 +85,7 @@ impl From<ServiceError> for ApiError {
             | ServiceError::Lookup(_)
             | ServiceError::AskWhen(_)
             | ServiceError::ApplicationRule(_) => {
-                // The full error, with what the database said, goes to the
+                // The full error, with what the store said, goes to the
                 // log only.
                 return Self::internal("request failed", e);
             }

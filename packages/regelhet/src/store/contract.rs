@@ -16,8 +16,8 @@ use crate::store::{
     StoreError, StoredChronicle,
 };
 
-/// How many requests the concurrency tests send at once: more than one
-/// connection's worth, fewer than a pool holds.
+/// How many commits the concurrency tests send at once: enough to make
+/// them race.
 const CONCURRENT: usize = 8;
 
 /// The account a keyed test commit is made by: a made-up `sub`.
