@@ -4,6 +4,7 @@ import { renderStep, stepKeywords } from '../data/gherkinNl';
 import { displayCell, emphasiseArguments, hasHeaderRow, isExpectation, keywordColumnWidth, stepMark, type StepResult } from '../data/scenarioSteps';
 import type { Step } from '@regelrecht/frontend-shared/gherkin';
 import { activeLocale, useI18n } from '../i18n/index.js';
+import { corpusText, corpusWords } from '../i18n/corpusEn';
 
 // The steps of a scenario (or of the background) as Gherkin: in order, keyword
 // first, data tables as tables. It shows what the file says and nothing it
@@ -66,7 +67,7 @@ function columns(table: string[][]) {
         <nldd-text-cell :width="keywordWidth" vertical-alignment="top" color="accent" :text="`**${renderStep(step).keyword}**`"></nldd-text-cell>
         <!-- The supporting text goes through the slot, line by line: the
              attribute collapses the line breaks in an engine error. -->
-        <nldd-text-cell vertical-alignment="top" :text="emphasiseArguments(renderStep(step).text)">
+        <nldd-text-cell vertical-alignment="top" :text="emphasiseArguments(corpusWords(renderStep(step).text))">
           <p v-if="supportingLines(step, i).length" slot="supporting-text"
             ><template v-for="(line, li) in supportingLines(step, i)" :key="li"><br v-if="li" />{{ line }}</template></p>
         </nldd-text-cell>
@@ -80,7 +81,7 @@ function columns(table: string[][]) {
         <nldd-cell width="full">
         <nldd-table :columns="columns(step.dataTable)" :accessible-label="t('scenario.table_for', { step: renderStep(step).text })">
           <nldd-table-row v-if="hasHeaderRow(step)" slot="header">
-            <nldd-text-cell v-for="(cell, ci) in step.dataTable[0]" :key="ci" size="sm" :text="cell.trim()"></nldd-text-cell>
+            <nldd-text-cell v-for="(cell, ci) in step.dataTable[0]" :key="ci" size="sm" :text="corpusText(cell.trim())"></nldd-text-cell>
           </nldd-table-row>
           <nldd-table-row v-for="(row, ri) in step.dataTable.slice(hasHeaderRow(step) ? 1 : 0)" :key="ri">
             <nldd-text-cell
@@ -88,7 +89,7 @@ function columns(table: string[][]) {
               :key="ci"
               size="sm"
               :color="displayCell(cell).quiet ? 'secondary' : undefined"
-              :text="displayCell(cell).text"
+              :text="corpusText(displayCell(cell).text)"
             ></nldd-text-cell>
           </nldd-table-row>
         </nldd-table>

@@ -7,6 +7,8 @@ import { currentLocale } from './index.js';
 
 const names: Record<string, string> = table.names;
 const strings: Record<string, string> = table.strings;
+const laws: Record<string, string> = table.laws;
+const values: Record<string, string> = table.values;
 const IDENTIFIER = /^(\$?)([a-z][a-z0-9_]*)$/;
 // Values that identify something outside the document; a translation would
 // break a link or say something false.
@@ -17,6 +19,8 @@ export const englishCorpus = () => currentLocale() === 'en';
 /** A name or prose string in English, or unchanged where there is none. */
 export function corpusText(s: string): string {
   if (!englishCorpus()) return s;
+  if (laws[s]) return laws[s];
+  if (values[s]) return values[s];
   const id = IDENTIFIER.exec(s);
   if (id) return (id[1] ?? '') + (names[id[2] ?? ''] ?? id[2] ?? '');
   return strings[s] ?? s;
@@ -33,4 +37,29 @@ export function corpusDoc<T>(doc: T): T {
     return v;
   };
   return walk(doc, '') as T;
+}
+
+/** The English identifier for a Dutch one, if there is one. */
+export function englishName(id: string): string | undefined {
+  return englishCorpus() ? names[id] : undefined;
+}
+
+/**
+ * Identifiers, law ids and enum values inside a sentence (a Gherkin step) in
+ * English. Short plain words are left alone: "is" or "voor" can be English.
+ */
+export function corpusWords(text: string): string {
+  if (!englishCorpus()) return text;
+  return text.replace(/[A-Za-z][A-Za-z0-9_/]*/g, (w) => {
+    if (laws[w]) return laws[w];
+    if (values[w]) return values[w];
+    if (names[w] && (w.includes('_') || w.length >= 7)) return names[w];
+    return w;
+  });
+}
+
+/** Leftover Dutch words in a title ("entitled to zorgtoeslag"), as English words. */
+export function corpusProse(text: string): string {
+  if (!englishCorpus()) return text;
+  return text.replace(/[a-z][a-z0-9_]{6,}/g, (w) => (names[w] ? names[w].replaceAll('_', ' ') : w));
 }
