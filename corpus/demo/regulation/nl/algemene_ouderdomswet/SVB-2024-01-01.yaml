@@ -170,7 +170,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 2
               min: 65
             source:
               regulation: algemene_ouderdomswet/leeftijdsbepaling
@@ -185,7 +184,6 @@ articles:
             nullable: true
             type_spec:
               unit: years
-              precision: 2
               min: 65
             source:
               regulation: algemene_ouderdomswet/leeftijdsbepaling

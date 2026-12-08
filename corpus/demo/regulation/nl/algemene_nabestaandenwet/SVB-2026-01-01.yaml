@@ -84,7 +84,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 2
               min: 65
             source:
               regulation: algemene_ouderdomswet/leeftijdsbepaling
@@ -156,7 +155,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: netto_uitkering
             type: amount

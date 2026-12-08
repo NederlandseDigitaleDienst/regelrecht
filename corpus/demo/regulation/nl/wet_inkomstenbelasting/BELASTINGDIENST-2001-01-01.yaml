@@ -247,7 +247,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: box2_inkomen
             type: amount
@@ -258,36 +257,30 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: box3_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: box3_belasting
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: algemene_heffingskorting
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: arbeidskorting
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: inkomensafhankelijke_combinatiekorting
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: totale_heffingskortingen
             type: amount
@@ -329,7 +322,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: partner_buitenlands_inkomen
             type: amount
             nullable: true
@@ -355,12 +347,10 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: maandelijks_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
         actions:
           - output: box1_inkomen
             value:

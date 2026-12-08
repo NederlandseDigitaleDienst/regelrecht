@@ -357,7 +357,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: pensioen_uitkering_maandelijks
             type: amount
