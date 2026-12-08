@@ -191,15 +191,19 @@ vertaald en door geen Friestalige gelezen. Wat het eerst aandacht vraagt:
   binne it iens`), `de oanropper` staat voor de aanroepende code (`caller`),
   `konstruksje` voor een taalconstructie, `bestân` voor een bestand. Het
   Nederlands heeft hier zelf geen vaste woorden; het Fries dus zeker niet.
-- **`vgl.why.line.2`** "Oant dy tiid is it gat markearre, net benadere": of
-  `benadere` als voltooid deelwoord zo gebruikt wordt, is niet zeker.
-
-- **`vgl.joints.line.1`** "It hat deselde opbou as de wet": het Nederlands zegt
-  `geledingen` (Engels `joints`). Een Fries woord daarvoor is niet gevonden;
-  `opbou` is vlakker dan het origineel.
+- **`vgl.joints.line.1`**: het Nederlands zegt `geledingen` (Engels
+  `joints`). Een Fries woord daarvoor is niet gevonden.
 - **`vgl.method.*`**: `poarte` voor de poort na elke stap, `weromliede` voor
-  terugleiden naar het artikel (`wurdt weromlaat`), `befining` voor bevinding.
-  Geen van drie is nagekeken.
+  terugleiden naar het artikel. Geen van beide is nagekeken.
+- **`vgl.case.<n>.name`**: de Friese namen van de vier regelingen (`Wet op de
+  soarchtaslach`, `Algemiene wet bestjoersrjocht`, `Frjemdelingewet 2000`) zijn
+  door een taalmodel gemaakt. Deze wetten hebben geen authentieke Friese tekst,
+  dus er is geen officiële naam om tegen te toetsen. Misschien hoort hier
+  gewoon de Nederlandse titel.
+- **`vgl.growth.id.*`**: de namen in het YAML-voorbeeld (`meiwenners`,
+  `toetsingsynkommen`, `frijstelling`) staan in het corpus in het Nederlands.
+  Of een Friese lezer hier liever de echte, Nederlandse namen ziet, is een
+  vraag voor de revisor.
 
 ## Hoe je een correctie doorvoert
 

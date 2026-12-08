@@ -5,7 +5,7 @@ import { intlLocale } from '../data/format';
 import { DEFAULT_LOCALE, useI18n } from '../i18n/index.js';
 import { LAYER_CODE, LAYER_ORDER, LAYER_RUNS, LAYER_TOTALS, type RunnableKey } from '../../../docs/src/comparison/layer-sources';
 import type { Step } from '../../../docs/src/comparison/layer-runners';
-import { ADDED, COMPARISON_PAGE, GROWTH, LANGUAGES, NAMES, OPEN, REGULATIONS, STAGES, STATUTE, type ComparisonContent } from './slides';
+import { ADDED, COMPARISON_PAGE, growth, LANGUAGES, NAMES, OPEN, REGULATIONS, STAGES, STATUTE, type ComparisonContent } from './slides';
 import { useComparisonRun } from './useComparisonRun';
 
 // The body of a comparison slide. The deck renders the overline, the title and
@@ -117,12 +117,12 @@ function total(lang: RunnableKey): string {
   <div v-if="content.type === 'growth'" class="cmp-columns cmp-columns--two">
     <section class="cmp-column">
       <h2 class="cmp-heading">{{ t('vgl.growth.before') }}</h2>
-      <nldd-code-viewer class="cmp-code" appearance="box-tinted" language="yaml" wrap no-copy>{{ GROWTH.before }}</nldd-code-viewer>
+      <nldd-code-viewer class="cmp-code" appearance="box-tinted" language="yaml" wrap no-copy>{{ growth(t).before }}</nldd-code-viewer>
       <p class="cmp-note">{{ t('vgl.growth.before.note') }}</p>
     </section>
     <section class="cmp-column">
       <h2 class="cmp-heading">{{ t('vgl.growth.after') }}</h2>
-      <nldd-code-viewer class="cmp-code" appearance="box-tinted" language="yaml" wrap no-copy>{{ GROWTH.after }}</nldd-code-viewer>
+      <nldd-code-viewer class="cmp-code" appearance="box-tinted" language="yaml" wrap no-copy>{{ growth(t).after }}</nldd-code-viewer>
       <p class="cmp-note">{{ t('vgl.growth.after.note') }}</p>
     </section>
   </div>
@@ -165,7 +165,7 @@ function total(lang: RunnableKey): string {
   <!-- The four regulations of the decision -->
   <ol v-else-if="content.type === 'case'" class="cmp-case">
     <li v-for="(name, i) in REGULATIONS" :key="name">
-      <strong lang="nl">{{ name }}</strong>
+      <strong>{{ t(`vgl.case.${i + 1}.name`) }}</strong>
       <span>{{ t(`vgl.case.${i + 1}.does`) }}</span>
     </li>
   </ol>

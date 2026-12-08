@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADDED, LAW_WITHOUT_LEAD, OPEN, REGULATIONS, STAGES, STATUTE, comparisonSlides } from './slides';
+import { ADDED, LAW_WITHOUT_LEAD, OPEN, REGULATIONS, STAGES, STATUTE, comparisonSlides, growth } from './slides';
 import { LAYER_ORDER } from '../../../docs/src/comparison/layer-sources';
 import { DEFAULT_LOCALE, adoptLocale, t } from '../i18n/index.js';
 
@@ -54,5 +54,16 @@ describe('the comparison slides', () => {
         expect(t(`vgl.law.${step}.${n}.gloss`)).toBe(quote.text);
       });
     }
+  });
+});
+
+describe('growth', () => {
+  it('puts the translated names into the yaml and keeps the operations', () => {
+    const t = (key: string) => `<${key}>`;
+    const { before, after } = growth(t);
+    expect(before).toContain('construct: <vgl.growth.construct>');
+    expect(after).toContain('collection: $<vgl.growth.id.collection>');
+    expect(after).toContain('- $<vgl.growth.id.item>.<vgl.growth.id.income>');
+    expect(after).toMatch(/combine: ADD$/);
   });
 });

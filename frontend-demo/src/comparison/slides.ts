@@ -104,28 +104,33 @@ export const STATUTE: Record<LayerKey, { cite: string; url: string; text: string
 /**
  * A gap as the language recorded it, and what closed it. The marking is the
  * entry RFC-016 quotes from the corpus as it stood; the FOREACH is the example
- * from the docs page on collections (AWIR article 7 lid 5).
+ * from the docs page on collections (AWIR article 7 lid 5). The corpus names
+ * are Dutch; the dictionary gives them in the reader's language
+ * (`vgl.growth.construct`, `vgl.growth.id.*`).
  */
-export const GROWTH = {
-  before: `untranslatables:
-  - construct: som van alle deeltoeslagen
+export function growth(t: Translate): { before: string; after: string } {
+  const id = (k: string) => t(`vgl.growth.id.${k}`);
+  return {
+    before: `untranslatables:
+  - construct: ${t('vgl.growth.construct')}
     reason: Aggregation over variable-length
       collections is not supported
     suggestion: Add SUM/FOREACH operation to engine
     accepted: true`,
-  after: `operation: FOREACH
-collection: $medebewoners
-as: medebewoner
+    after: `operation: FOREACH
+collection: $${id('collection')}
+as: ${id('item')}
 body:
   operation: MAX
   values:
     - 0
     - operation: SUBTRACT
       values:
-        - $medebewoner.toetsingsinkomen
-        - $vrijstelling
+        - $${id('item')}.${id('income')}
+        - $${id('exemption')}
 combine: ADD`,
-};
+  };
+}
 
 /**
  * The stages in which a rulework is made, as the docs page on the method has
@@ -155,6 +160,7 @@ export const OPEN: { key: string; rfc: string }[] = [
 ];
 
 /** The four regulations of the decision, by their own names; the dictionary says what each does (`vgl.case.<n>.does`). */
+/** The four regulations of the case, by their Dutch titles; the dictionary names them per language (`vgl.case.<n>.name`). */
 export const REGULATIONS = ['Wet op de zorgtoeslag', 'Regeling vaststelling standaardpremie 2025', 'Algemene wet bestuursrecht', 'Vreemdelingenwet 2000'];
 
 const comparison = (t: Translate, key: string, content: ComparisonContent, overline = t(`vgl.${key}.overline`), lead = true): SlideConfig => ({
@@ -195,7 +201,7 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
       kind: 'section',
       overline: t('vgl.plan.overline'),
       title: t('vgl.plan.title'),
-      lines: [t('vgl.plan.line.0'), t('vgl.plan.line.1'), t('vgl.plan.line.2')],
+      lines: [t('vgl.plan.line.0'), t('vgl.plan.line.1')],
     },
     // 2. The claim: the code follows the law the way the law is built. A
     //    rulework is a model too, with the law's own joints.
@@ -215,7 +221,7 @@ export function comparisonSlides(t: Translate): SlideConfig[] {
     {
       kind: 'statement',
       overline: t('vgl.why.overline'),
-      lines: [t('vgl.why.line.0'), t('vgl.why.line.1')],
+      lines: [t('vgl.why.line.0')],
     },
     comparison(t, 'method', { type: 'method' }),
     comparison(t, 'growth', { type: 'growth' }),
