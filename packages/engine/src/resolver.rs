@@ -693,13 +693,7 @@ impl RuleResolver {
             };
             for decl in hooks {
                 let f = &decl.applies_to;
-                let on_fact_too = f.fact.is_some()
-                    && (f.legal_character.is_some()
-                        || f.submission.is_some()
-                        || f.established_by.is_some()
-                        || f.basis.is_some()
-                        || f.stage.is_some()
-                        || f.decision_type.is_some());
+                let on_fact_too = f.names_fact_and_more();
                 let problem = match (&f.legal_character, &f.submission) {
                     _ if on_fact_too => Some(
                         "hook declares applies_to.fact beside another field of applies_to; a \

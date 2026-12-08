@@ -66,11 +66,16 @@ impl Cell {
     /// receive (RFC-061). For each executogram that counts, every article
     /// with a hook on its fact, in force on the day it was recorded, that
     /// requires a fact `when` which another authority establishes: the copy
-    /// goes to the one cell of `sphere` that authority names. Whether that
+    /// goes to the one cell of `sphere` that authority names. A copy waits
+    /// while a receipt it requires there has effects on the record it
+    /// refers to and that cell holds no record the copy answers yet, as
+    /// [`Cell::receive`] would refuse it. Whether that
     /// fact is required is for the receiving cell to say; this cell does not
     /// run its articles. Each record goes to a cell once. Nothing is
     /// recorded, so this can be asked as often as needed; a copy a cell
-    /// already received, it refuses ([`Cell::has_received`]).
+    /// already received, it refuses ([`Cell::has_received`]). A copy on
+    /// which the receiving cell required nothing leaves no trace there, so
+    /// it is offered again each time.
     ///
     /// # Errors
     ///
@@ -90,6 +95,9 @@ impl Cell {
             };
             let fact = format!("{}#{name}", gram.basis);
             let mut to: Vec<&str> = Vec::new();
+            // A cell `receive` would refuse the copy for: it records all the
+            // facts of one copy or none, so one such receipt holds it back.
+            let mut held: Vec<&str> = Vec::new();
             for (law_id, number) in hooks_on_fact(service, &fact, gram.recorded_on) {
                 let Some(article) = shape::article_on(service, &law_id, &number, gram.recorded_on)
                 else {
@@ -103,11 +111,11 @@ impl Cell {
                         continue;
                     }
                     let receipt = format!("{law_id}#{number}#{required_name}");
-                    let cells: Vec<&str> = sphere
+                    let cells: Vec<&Cell> = sphere
                         .iter()
+                        .copied()
                         .filter(|c| c.recording_actor() != self.recording_actor())
                         .filter(|c| shape::names(required, c.authority()))
-                        .map(|c| c.recording_actor())
                         .collect();
                     match cells.as_slice() {
                         [] => due.without_cell.push(NoCell {
@@ -115,23 +123,28 @@ impl Cell {
                             fact: receipt,
                         }),
                         [cell] => {
-                            if !to.contains(cell) {
-                                to.push(cell);
+                            let actor = cell.recording_actor();
+                            if self.has_nothing_to_affect(required, gram, cell) {
+                                held.push(actor);
+                            } else if !to.contains(&actor) {
+                                to.push(actor);
                             }
                         }
                         several => {
+                            let names: Vec<&str> =
+                                several.iter().map(|c| c.recording_actor()).collect();
                             return Err(refused(format!(
                                 "the fact '{}' ({fact}) goes to the cell that records {receipt}, \
                                  and {} cells do: {}; one record goes to one cell",
                                 gram.id,
-                                several.len(),
-                                several.join(", ")
+                                names.len(),
+                                names.join(", ")
                             )));
                         }
                     }
                 }
             }
-            for cell in to {
+            for cell in to.into_iter().filter(|c| !held.contains(c)) {
                 due.copies.push(CopyDue {
                     to: cell.to_string(),
                     copy: self.copy_of_fact(gram),
@@ -141,6 +154,21 @@ impl Cell {
         Ok(due)
     }
 
+    /// Whether the receipt `required` that `cell` would record of `gram` has
+    /// effects on the record it refers to, while `cell` holds no record the
+    /// copy answers ([`Cell::answered`]). `receive` refuses such a receipt,
+    /// so the copy waits until the record it answers is there: a withdrawal
+    /// of a request that never reached that cell, or that left no trace
+    /// there, is not offered.
+    fn has_nothing_to_affect(
+        &self,
+        required: &regelrecht_law_model::ArticleRequirement,
+        gram: &Gram,
+        cell: &Cell,
+    ) -> bool {
+        required.effects.is_some() && cell.answered(self.about_of(gram).as_ref()).is_none()
+    }
+
     /// A copy of `gram`, a fact this cell recorded, for another cell
     /// (RFC-061). Its value holds the article, the fact and the fields: a
     /// fact is not taken again, so the receiving cell keeps what it gets.
@@ -148,7 +176,19 @@ impl Cell {
     /// what that record received, when it came from another cell, or else
     /// the record itself in this chronicle.
     pub(crate) fn copy_of_fact(&self, gram: &Gram) -> Afschrift {
-        let about = gram.refers_to.as_deref().map(|on| {
+        Afschrift {
+            from: self.recording_actor().to_string(),
+            gram: gram.clone(),
+            value: json!({ "basis": gram.basis, "fact": gram.fact, "fields": gram.fields }),
+            about: self.about_of(gram),
+        }
+    }
+
+    /// What `gram` refers to, as another cell knows it: what that record
+    /// received, when it came from another cell, or else the record itself
+    /// in this chronicle. `None` when it refers to nothing.
+    fn about_of(&self, gram: &Gram) -> Option<Received> {
+        gram.refers_to.as_deref().map(|on| {
             self.grams()
                 .iter()
                 .find(|g| g.id == on)
@@ -157,13 +197,7 @@ impl Cell {
                     from: self.recording_actor().to_string(),
                     id: on.to_string(),
                 })
-        });
-        Afschrift {
-            from: self.recording_actor().to_string(),
-            gram: gram.clone(),
-            value: json!({ "basis": gram.basis, "fact": gram.fact, "fields": gram.fields }),
-            about,
-        }
+        })
     }
 
     /// Whether this cell already received the record `id` of the cell
@@ -182,15 +216,21 @@ impl Cell {
     /// names this cell as who establishes it is recorded at once, with its
     /// fields by name from the article's outputs and the copy, holding
     /// `received`. It refers to the record of this chronicle that the copy
-    /// answers, if there is one (see the module). Returns what it recorded:
-    /// nothing when no article requires a fact of this cell.
+    /// answers, if there is one (see the module). The facts one copy requires
+    /// are recorded together, or none of them. Returns what it recorded:
+    /// nothing when no article requires a fact of this cell. Such a copy
+    /// leaves no trace, so [`Cell::copies_due`] offers it again; receiving it
+    /// again runs the articles again and changes nothing.
     ///
     /// # Errors
     ///
     /// Refused: a copy of what is no fact, a copy this cell made itself, a
     /// copy it already received, a day before the fact was recorded, and what
     /// recording the fact refuses, such as a field that cannot be absent and
-    /// that neither the copy nor the article gives.
+    /// that neither the copy nor the article gives. Refused too when a fact
+    /// with effects on the record it refers to would refer to nothing: the
+    /// copy it answers has not arrived yet, such as a withdrawal before the
+    /// request it withdraws.
     pub fn receive(
         &mut self,
         service: &LawExecutionService,
@@ -232,8 +272,11 @@ impl Cell {
         let refers_to = self.answered(copy.about.as_ref());
         let own = self.grams().to_vec();
         let mut recorded = Vec::new();
-        for (law_id, number) in hooks_on_fact(service, &fact, on) {
-            let Some(article) = shape::article_on(service, &law_id, &number, on) else {
+        // The articles as in force when the fact was recorded, as
+        // `copies_due` chose them; the receipt itself is recorded on `on`.
+        let law_on = gram.recorded_on;
+        for (law_id, number) in hooks_on_fact(service, &fact, law_on) {
+            let Some(article) = shape::article_on(service, &law_id, &number, law_on) else {
                 continue;
             };
             let mine: Vec<(String, String)> = required_when(article)
@@ -252,7 +295,7 @@ impl Cell {
                 sphere,
                 (&law_id, &number),
                 &gram.fields,
-                on,
+                law_on,
                 own.clone(),
             )?;
             for (required_name, when) in mine {
@@ -267,7 +310,28 @@ impl Cell {
                         value.cloned().map(|v| (f.name, v))
                     })
                     .collect();
-                recorded.push(self.record_received_fact(
+                let required = article.required_fact(&required_name);
+                if refers_to.is_none()
+                    && copy.about.is_none()
+                    && required.is_some_and(|r| r.effects.is_some())
+                {
+                    return Err(refused(format!(
+                        "the receipt {receipt} of '{}' has effects on the record it refers to, \
+                         and the copied fact refers to no record; its receipt has nothing to \
+                         revoke",
+                        gram.id
+                    )));
+                }
+                if refers_to.is_none() && required.is_some_and(|r| r.effects.is_some()) {
+                    return Err(refused(format!(
+                        "the receipt {receipt} of '{}' has effects on the record it refers to, \
+                         and the cell of '{}' holds no record the copy answers; receive the \
+                         copy of that record first",
+                        gram.id,
+                        self.recording_actor()
+                    )));
+                }
+                recorded.push(self.received_fact(
                     service,
                     &receipt,
                     &supplied,
@@ -280,7 +344,7 @@ impl Cell {
                 )?);
             }
         }
-        Ok(recorded)
+        self.append_all(recorded)
     }
 
     /// The record of this chronicle that a copy about `about` answers: the

@@ -684,11 +684,12 @@ impl Cell {
         Ok(values)
     }
 
-    /// Record on `on` the fact `fact` that this cell establishes on receipt of
-    /// a record of another cell (RFC-061): an executogram that holds
-    /// `received`, with `supplied` as its values, made whole against the
-    /// fact's fields, and `refers_to` the record of this chronicle it answers,
-    /// if any.
+    /// The executogram of the fact `fact` that this cell establishes on
+    /// receipt of a record of another cell (RFC-061), not yet recorded: it
+    /// holds `received`, with `supplied` as its values, made whole against
+    /// the fact's fields, and `refers_to` the record of this chronicle it
+    /// answers, if any. [`Cell::receive`] records all the facts one copy
+    /// requires together.
     ///
     /// # Errors
     ///
@@ -696,8 +697,8 @@ impl Cell {
     /// not establish, a value that does not fit, a field that cannot be absent
     /// and is left out. Refused too when `refers_to` names no record of this
     /// chronicle.
-    pub(crate) fn record_received_fact(
-        &mut self,
+    pub(crate) fn received_fact(
+        &self,
         service: &LawExecutionService,
         fact: &str,
         supplied: &Map<String, serde_json::Value>,
@@ -733,7 +734,12 @@ impl Cell {
             outputs: BTreeMap::new(),
             law_versions: Vec::new(),
         };
-        Ok(self.chronicle.append(gram)?.clone())
+        Ok(gram)
+    }
+
+    /// Record `grams` at once: all of them, or none when one is refused.
+    pub(crate) fn append_all(&mut self, grams: Vec<Gram>) -> Result<Vec<Gram>> {
+        Ok(self.chronicle.append_all(grams)?.to_vec())
     }
 
     /// What the article that established the submission `id` gives on it,

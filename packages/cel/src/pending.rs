@@ -392,7 +392,20 @@ impl Cell {
             return Ok(None);
         };
         let fact = format!("{}#{name}", gram.basis);
-        let hooks = hooks_on_fact(service, &fact, gram.recorded_on);
+        // Only the articles that require a fact of this cell run here; a fact
+        // another cell establishes goes there as a copy, and that cell runs
+        // the article.
+        let hooks: Vec<(String, String)> = hooks_on_fact(service, &fact, gram.recorded_on)
+            .into_iter()
+            .filter(|(law, number)| {
+                shape::article_on(service, law, number, gram.recorded_on).is_some_and(|a| {
+                    required_when(a).any(|(name, _)| {
+                        a.required_fact(name)
+                            .is_some_and(|r| establishes(r, self.authority()))
+                    })
+                })
+            })
+            .collect();
         if hooks.is_empty() {
             return Ok(None);
         }

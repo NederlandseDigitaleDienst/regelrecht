@@ -1462,6 +1462,20 @@ pub struct HookFilter {
     pub fact: Option<String>,
 }
 
+impl HookFilter {
+    /// Whether the filter names a fact (`fact`, schema v0.8.27, RFC-061)
+    /// and another field beside it. A hook on a fact names the fact alone.
+    pub fn names_fact_and_more(&self) -> bool {
+        self.fact.is_some()
+            && (self.legal_character.is_some()
+                || self.submission.is_some()
+                || self.established_by.is_some()
+                || self.basis.is_some()
+                || self.stage.is_some()
+                || self.decision_type.is_some())
+    }
+}
+
 /// Whether `s` is an article reference of the schema (`articleReference`):
 /// `<regulation>#<article>` with no ` lid <n>` (schema pattern
 /// `^[a-z0-9_]+#[A-Za-z0-9]([A-Za-z0-9:._ -]*[A-Za-z0-9])?$`, `not` the

@@ -273,14 +273,14 @@ Each actor keeps its own chronicle. The law sends documents from one actor to an
 
 The cell refuses these:
 
-- a copy of something that is neither a decision nor a fact the cell recorded;
+- a copy of something that is neither a decision nor a fact another cell recorded;
 - a copy of its own decision, offered back to it;
 - a receipt for a decision that the copy is not about, or a receipt dated before the decision in the copy;
 - a second receipt of the same copy, so a copy sent twice is recorded once;
 - a decision taken again without such a later chronolexogram;
 - a fact that refers to a record not in the chronicle.
 
-A recorded fact travels the same way when an article of another cell hooks on it ([RFC-061](/rfcs/rfc-061)). `Cell::copies_due` derives which of the cell's facts go to which cell, from the `competent_authority` of the fact that article requires; one fact goes to one cell. `Cell::receive` runs the receiving cell's articles on the copy and records each fact they require of it at once, holding `received`. The receipt refers to the receiving cell's own record that the copy answers, such as the request an advice is about, or to nothing. Nothing lapses across cells by itself: a withdrawal is a fact of its own that reaches the other cell as a copy.
+A recorded fact travels the same way when an article of another cell hooks on it ([RFC-061](/rfcs/rfc-061)). `Cell::copies_due` derives which of the cell's facts go to which cell, from the `competent_authority` of the fact the hooking article requires; one fact goes to one cell. `Cell::receive` runs the receiving cell's articles on the copy and records at once each fact they require of it. That record holds `received`: which cell sent the copy, and which record it was. The receipt refers to the receiving cell's own record that the copy answers, such as the request an advice is about, or to nothing. Nothing lapses across cells by itself: a withdrawal is a fact of its own that reaches the other cell as a copy.
 
 When it opens a chronicle, the cell checks `after` and every receipt in the same way, and that a fact that refers to a record without having received a copy refers to one before it. A reduction reads receipts like any other recorded fact. The row of a receipt also gives the decision it is about, under `refers_to`. [RFC-053](/rfcs/rfc-053) gives the design, for the appeal to the administrative court.
 

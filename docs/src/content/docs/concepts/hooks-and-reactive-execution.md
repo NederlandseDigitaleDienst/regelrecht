@@ -94,7 +94,7 @@ machine_readable:
       when: $ontvangst_vastleggen
 ```
 
-The engine never fires such a hook, also not in a scenario or the sandbox, where the article only computes when you call it. The cell fires it when it derives its pending facts. A fact the article requires `when` is pending in the cell that establishes it; when another cell establishes it, that cell receives a copy of the record and records the fact on receipt ([Chronolexography](/concepts/chronolexography#documents-between-cells)). `hook_point` must be `post_actions`, and the article requires at least one fact `when`, since a recorded fact carries no outputs.
+The engine never fires such a hook, not even in a scenario or the sandbox. There the article only computes when you call it. The cell fires it when it derives its pending facts. A fact the article requires `when` is pending in the cell that establishes it; when another cell establishes it, that cell receives a copy of the record and records the fact on receipt ([Chronolexography](/concepts/chronolexography#documents-between-cells)). `hook_point` must be `post_actions`, and the article requires at least one fact `when`, since a recorded fact carries no outputs.
 
 ## When two hooks give one output
 

@@ -194,6 +194,25 @@ articles:
           - {name: advies_aannemen, type: boolean}
         actions:
           - {output: advies_aannemen, value: true}
+  - number: '13'
+    text: Het college legt vast dat de onderzoeksdienst een verzoek heeft teruggestuurd.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            fact: protocol_onderzoek_fictief#4#verzoek_teruggestuurd
+      requires:
+        - fact: verzoek_terug_ontvangen
+          parameters: [bsn]
+          competent_authority: {name: college, type: CATEGORY}
+          when: $terug_vastleggen
+      execution:
+        parameters:
+          - {name: bsn, type: string}
+        output:
+          - {name: terug_vastleggen, type: boolean}
+        actions:
+          - {output: terug_vastleggen, value: true}
   - number: '12'
     text: Het college kan een verzoek om advies intrekken.
     machine_readable:
@@ -278,6 +297,18 @@ articles:
           - {name: intrekking_vastleggen, type: boolean}
         actions:
           - {output: intrekking_vastleggen, value: true}
+  - number: '4'
+    text: De onderzoeksdienst kan een ontvangen verzoek terugsturen, waarmee de behandeling vervalt.
+    machine_readable:
+      requires:
+        - fact: verzoek_teruggestuurd
+          parameters: [bsn]
+          competent_authority: {name: onderzoeksdienst, type: CATEGORY}
+          effects:
+            - revokes: refers_to
+      execution:
+        parameters:
+          - {name: bsn, type: string}
 "#;
 
 const LAW: &str = "wet_kaart_fictief";
@@ -289,6 +320,7 @@ const ADVICE_RECEIVED: &str = "beleid_kaart_fictief#11#advies_ontvangen";
 const WITHDRAW: &str = "beleid_kaart_fictief#12#verzoek_ingetrokken";
 const REQUEST_RECEIVED: &str = "protocol_onderzoek_fictief#1#verzoek_ontvangen";
 const ADVICE: &str = "protocol_onderzoek_fictief#2#advies_uitgebracht";
+const SEND_BACK: &str = "protocol_onderzoek_fictief#4#verzoek_teruggestuurd";
 
 fn day(on: &str) -> NaiveDate {
     common::day(on)
@@ -699,4 +731,244 @@ fn a_withdrawal_across_cells_is_a_fact_of_its_own() {
         .remove(0);
     assert_eq!(lapse.refers_to.as_deref(), Some(receipt.id.as_str()));
     assert!(pending(&service, &ggd, &[]).is_empty());
+}
+
+/// A copy of a fact is what `Cell::afschrift` gives for that fact, and a
+/// copy of a decision does not come in through `receive`.
+#[test]
+fn a_copy_of_a_fact_is_an_afschrift_and_a_decision_is_not_received_this_way() {
+    let service = service();
+    let (mut gemeente, _gdir) = municipality();
+    let (mut ggd, _odir) = examining_body("onderzoeksdienst_fictief");
+    let app = apply(&service, &mut gemeente);
+    let asked = gemeente
+        .record_system_facts(&service, &[], &mut Simulated, day("2026-03-02"))
+        .unwrap()
+        .recorded
+        .remove(0);
+    let due = gemeente
+        .copies_due(&service, &[&ggd])
+        .unwrap()
+        .copies
+        .remove(0)
+        .copy;
+    let copy = gemeente.afschrift(&service, &[], &asked.id).unwrap();
+    assert_eq!(copy, due);
+    assert_eq!(copy.value["fields"]["bsn"], json!("999990019"));
+
+    let granted = grant(&service, &mut gemeente, &app);
+    let decision = gemeente.afschrift(&service, &[], &granted.id).unwrap();
+    let e = ggd
+        .receive(&service, &[], &decision, day("2026-03-17"))
+        .unwrap_err();
+    assert_refused(&e, "a cell receives a fact of another cell this way");
+}
+
+/// A withdrawal that arrives before the request it withdraws would revoke
+/// nothing; it is refused, and received once the request is.
+#[test]
+fn a_receipt_with_effects_waits_for_the_record_it_answers() {
+    let service = service();
+    let (mut gemeente, _gdir) = municipality();
+    let (mut ggd, _odir) = examining_body("onderzoeksdienst_fictief");
+    apply(&service, &mut gemeente);
+    let asked = gemeente
+        .record_system_facts(&service, &[], &mut Simulated, day("2026-03-02"))
+        .unwrap()
+        .recorded
+        .remove(0);
+    let withdrawn = gemeente
+        .record_executogram_referring(
+            &service,
+            WITHDRAW,
+            &object_map(json!({"bsn": "999990019"})),
+            Some(&asked.id),
+            day("2026-03-05"),
+        )
+        .unwrap();
+    // Not offered while the request has not reached the examining body, and
+    // refused when delivered anyway.
+    let copies = gemeente.copies_due(&service, &[&ggd]).unwrap().copies;
+    assert_eq!(copies.len(), 1, "{copies:?}");
+    assert_eq!(copies[0].copy.gram.id, asked.id);
+    let early = gemeente.afschrift(&service, &[], &withdrawn.id).unwrap();
+    let e = ggd
+        .receive(&service, &[], &early, day("2026-03-06"))
+        .unwrap_err();
+    assert_refused(&e, "receive the copy of that record first");
+    assert!(ggd.grams().is_empty());
+
+    let receipt = ggd
+        .receive(&service, &[], &copies[0].copy, day("2026-03-06"))
+        .unwrap()
+        .remove(0);
+    let copies = gemeente.copies_due(&service, &[&ggd]).unwrap().copies;
+    let late = copies
+        .iter()
+        .find(|c| c.copy.gram.id == withdrawn.id)
+        .unwrap();
+    let lapse = ggd
+        .receive(&service, &[], &late.copy, day("2026-03-06"))
+        .unwrap()
+        .remove(0);
+    assert_eq!(lapse.refers_to.as_deref(), Some(receipt.id.as_str()));
+    assert!(pending(&service, &ggd, &[]).is_empty());
+}
+
+/// A withdrawal that revokes the request at the source goes only to a cell
+/// that received the request: a cell that never got it has nothing to
+/// withdraw, and the request's own copy lapsed with it.
+#[test]
+fn a_withdrawal_that_revokes_at_the_source_goes_only_where_the_request_went() {
+    let policy = POLICY.replace(
+        "        - fact: verzoek_ingetrokken\n          parameters: [bsn]\n          competent_authority: {name: college, type: CATEGORY}\n",
+        "        - fact: verzoek_ingetrokken\n          parameters: [bsn]\n          competent_authority: {name: college, type: CATEGORY}\n          effects:\n            - revokes: refers_to\n",
+    );
+    assert_ne!(policy, POLICY);
+    let service = service_of(&[GENERAL_LAW, CARD_LAW, &policy, PROTOCOL]);
+    let withdraw = |gemeente: &mut Cell, asked: &Gram| {
+        gemeente
+            .record_executogram_referring(
+                &service,
+                WITHDRAW,
+                &object_map(json!({"bsn": "999990019"})),
+                Some(&asked.id),
+                day("2026-03-05"),
+            )
+            .unwrap()
+    };
+    let ask = |gemeente: &mut Cell| {
+        apply(&service, gemeente);
+        gemeente
+            .record_system_facts(&service, &[], &mut Simulated, day("2026-03-02"))
+            .unwrap()
+            .recorded
+            .remove(0)
+    };
+
+    // Never sent: nothing goes out.
+    let (mut gemeente, _gdir) = municipality();
+    let (ggd, _odir) = examining_body("onderzoeksdienst_fictief");
+    let asked = ask(&mut gemeente);
+    withdraw(&mut gemeente, &asked);
+    let due = gemeente.copies_due(&service, &[&ggd]).unwrap();
+    assert!(due.copies.is_empty(), "{due:?}");
+
+    // Sent and received: the withdrawal follows, and revokes the receipt.
+    let (mut gemeente, _gdir) = municipality();
+    let (mut ggd, _odir) = examining_body("onderzoeksdienst_fictief");
+    let asked = ask(&mut gemeente);
+    let copy = gemeente
+        .copies_due(&service, &[&ggd])
+        .unwrap()
+        .copies
+        .remove(0)
+        .copy;
+    ggd.receive(&service, &[], &copy, day("2026-03-03"))
+        .unwrap();
+    let withdrawn = withdraw(&mut gemeente, &asked);
+    let due = gemeente.copies_due(&service, &[&ggd]).unwrap();
+    assert_eq!(due.copies.len(), 1, "{due:?}");
+    assert_eq!(due.copies[0].copy.gram.id, withdrawn.id);
+    ggd.receive(&service, &[], &due.copies[0].copy, day("2026-03-06"))
+        .unwrap();
+    assert!(pending(&service, &ggd, &[]).is_empty());
+}
+
+/// A fact that revokes a receipt goes back to the cell the receipt came
+/// from: that cell knows the record through its own request.
+#[test]
+fn a_fact_that_revokes_a_receipt_goes_to_the_cell_it_came_from() {
+    let service = service();
+    let (mut gemeente, _gdir) = municipality();
+    let (mut ggd, _odir) = examining_body("onderzoeksdienst_fictief");
+    apply(&service, &mut gemeente);
+    let asked = gemeente
+        .record_system_facts(&service, &[], &mut Simulated, day("2026-03-02"))
+        .unwrap()
+        .recorded
+        .remove(0);
+    let copy = gemeente
+        .copies_due(&service, &[&ggd])
+        .unwrap()
+        .copies
+        .remove(0)
+        .copy;
+    let receipt = ggd
+        .receive(&service, &[], &copy, day("2026-03-03"))
+        .unwrap()
+        .remove(0);
+    ggd.record_executogram_referring(
+        &service,
+        SEND_BACK,
+        &object_map(json!({"bsn": "999990019"})),
+        Some(&receipt.id),
+        day("2026-03-04"),
+    )
+    .unwrap();
+    assert!(pending(&service, &ggd, &[]).is_empty());
+    let back = ggd.copies_due(&service, &[&gemeente]).unwrap();
+    assert_eq!(back.copies.len(), 1, "{back:?}");
+    let returned = gemeente
+        .receive(&service, &[], &back.copies[0].copy, day("2026-03-05"))
+        .unwrap()
+        .remove(0);
+    assert_eq!(returned.refers_to.as_deref(), Some(asked.id.as_str()));
+}
+
+/// A receipt that revokes what it refers to cannot be recorded for a copied
+/// fact that refers to nothing: there is nothing to revoke. `copies_due`
+/// does not offer it, and `receive` refuses it.
+#[test]
+fn a_receipt_with_effects_on_a_fact_about_nothing_is_refused() {
+    let service = service();
+    let (mut gemeente, _gdir) = municipality();
+    let (mut ggd, _odir) = examining_body("onderzoeksdienst_fictief");
+    let withdrawn = gemeente
+        .record_executogram_referring(
+            &service,
+            WITHDRAW,
+            &object_map(json!({"bsn": "999990019"})),
+            None,
+            day("2026-03-05"),
+        )
+        .unwrap();
+    let due = gemeente.copies_due(&service, &[&ggd]).unwrap();
+    assert!(due.copies.is_empty(), "{due:?}");
+    let copy = gemeente.afschrift(&service, &[], &withdrawn.id).unwrap();
+    assert_eq!(copy.about, None);
+    let e = ggd
+        .receive(&service, &[], &copy, day("2026-03-06"))
+        .unwrap_err();
+    assert_refused(&e, "the copied fact refers to no record");
+}
+
+/// The receiving cell runs its articles as in force on the day the fact was
+/// recorded, as `copies_due` chose them, not on the day it receives it.
+#[test]
+fn a_copy_is_received_under_the_law_of_the_day_the_fact_was_recorded() {
+    let later = PROTOCOL
+        .replace("valid_from: '2026-01-01'", "valid_from: '2026-03-04'")
+        .replace(
+            "          - {output: in_behandeling, value: true}",
+            "          - {output: in_behandeling, value: false}",
+        );
+    assert_ne!(later, PROTOCOL);
+    let service = service_of(&[GENERAL_LAW, CARD_LAW, POLICY, PROTOCOL, &later]);
+    let (mut gemeente, _gdir) = municipality();
+    let (mut ggd, _odir) = examining_body("onderzoeksdienst_fictief");
+    apply(&service, &mut gemeente);
+    gemeente
+        .record_system_facts(&service, &[], &mut Simulated, day("2026-03-02"))
+        .unwrap();
+    let copy = gemeente
+        .copies_due(&service, &[&ggd])
+        .unwrap()
+        .copies
+        .remove(0)
+        .copy;
+    let received = ggd
+        .receive(&service, &[], &copy, day("2026-03-05"))
+        .unwrap();
+    assert_eq!(received.len(), 1, "{received:?}");
 }

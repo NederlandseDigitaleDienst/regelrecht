@@ -281,15 +281,10 @@ pub(crate) fn reject_malformed_fact_hooks(law: &ArticleBasedLaw) -> Result<()> {
                  introduced; declare v0.8.27 or later"
             ));
         }
-        if let Some((_, fact)) = on_facts.iter().find(|(hook, _)| {
-            let f = &hook.applies_to;
-            f.legal_character.is_some()
-                || f.submission.is_some()
-                || f.established_by.is_some()
-                || f.basis.is_some()
-                || f.stage.is_some()
-                || f.decision_type.is_some()
-        }) {
+        if let Some((_, fact)) = on_facts
+            .iter()
+            .find(|(hook, _)| hook.applies_to.names_fact_and_more())
+        {
             return refuse(format!(
                 "a hook on the fact '{fact}' names something else in applies_to too; a hook \
                  on a fact names the fact alone"
