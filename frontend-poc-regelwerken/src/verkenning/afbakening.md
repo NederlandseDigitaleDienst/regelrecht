@@ -22,7 +22,8 @@ De checklist begint bij het model. Een snellere route naar de randen van een cas
 2. **Situaties uitschrijven.** Per passage een scenario, met de vindplaats en het citaat. Het citaat moet woordelijk in de bron staan (spelregel 2).
 3. **Toetsen aan de wet zoals die op de peildatum geldt.** Een toelichting beschrijft de tekst van toen. Wat sindsdien is gewijzigd of vervallen, valt af of krijgt een nieuwe bron.
 4. **Geraakte artikelen vastleggen.** Eerst uit de tekst: welke artikelen het scenario nodig heeft. Na het draaien uit het spoor van de engine. Wat de scenario's raken en niet in de regelvoorstellen staat, is de rand van de afbakening.
-5. **De checklist als controle.** De scenario's geven startpunten, grondslag, oordeelsruimte en randen. De checklist vangt wat een toelichting niet beschrijft: overgangsrecht, samenloop, verwijzingen die geen situatie hebben.
+5. **Impact van de randen beschrijven.** Voor elk artikel op de rand: wat het meebrengt als het binnenkomt, en wat ontbreekt als het buiten blijft (zie hieronder).
+6. **De checklist als controle.** De scenario's geven startpunten, grondslag, oordeelsruimte en randen. De checklist vangt wat een toelichting niet beschrijft: overgangsrecht, samenloop, verwijzingen die geen situatie hebben.
 
 ### Uitgewerkt: KVK-kandidaten
 
@@ -81,6 +82,30 @@ Scenario: opgave van een vestiging door iemand die niet bevoegd is
 - De MvT zegt dat een onderneming wordt ingeschreven "bij de kamer waar zij haar hoofdvestiging heeft". De wet kent nu één Kamer; dat deel van scenario 3 valt af.
 - Hrb 4 lid 1 heeft nu een uitzondering voor onderzoek in een andere lidstaat, en Hrb 5 lid 3 en Hrb 3 lid 3 en 4 luiden anders dan in 2008. De toelichting bij die wijzigingen is nog niet gezocht.
 - Hrb 51 lid 3 en 4 (Stb. 2024, 210) schermen het bezoekadres van een eenmanszaak en het telefoonnummer van een vestiging af tegen inzage. Dat gaat over inzage en ligt buiten de opname van gegevens; een kandidaat om buiten de afbakening te leggen.
+
+### De impact van een artikel binnenhalen of buiten laten
+
+Een artikel op de rand van de afbakening, zoals Hrw 18 in de KVK-casus, krijgt een impactbeschrijving vóór iemand beslist. Die beschrijving zegt wat er meekomt als het artikel binnenkomt, en wat er ontbreekt als het buiten blijft.
+
+1. **Wat het artikel regelt**, per lid.
+2. **Wat het leest.** Verwijzingen in de tekst en in het model, en delegaties ("bij algemene maatregel van bestuur") met het regelwerk dat eraan voldoet. Dit komt mee als het artikel wordt gemodelleerd.
+3. **Wat erop inwerkt.** Andere artikelen en andere wetten die ernaar verwijzen, in de hele bron: wie de uitkomst leest, termijnen, handhaving.
+4. **Versies.** Wanneer de tekst veranderde, en welke verwijzingen elders daardoor verouderd zijn.
+5. **De keuzes, elk met gevolg.**
+   - *Uit*: met reden. De testbaan toont wat dan onbeantwoord blijft.
+   - *In als aangeleverd feit*: het model leest het oordeel als feit met een vindplaats in het artikel. Er komen geen regelwerken bij.
+   - *In als model*: wat er dan meekomt (punt 2 en 3), welke open normen en rechtsvragen ontstaan, en welke scenario's erbij komen.
+6. **Advies en wie beslist.**
+
+Punt 2 tot en met 4 levert de tooling (checklistvraag 3, 4 en 1). Een taalmodel draagt delegaties zonder link en passages uit de toelichting aan, met citaat. De keuze ligt bij de jurist of het team.
+
+**Voorbeeld: Hrw 18 (wie verplicht is tot opgave).** Hrb 4 lid 1 en Hrb 5 lid 1 vragen of de opgave van een bevoegd persoon komt; Hrw 18 zegt wie verplicht is.
+
+- *Leest*: Hrw 5 en 6 (welke ondernemingen en rechtspersonen), Hrb 6 via lid 6 (extra verplichten, en via Hrb 6 lid 2 BW Boek 1, de Wft en de Faillissementswet), Hrb 12 (gevolmachtigde handelsagent), en drie open begrippen: "toebehoort", "gevestigd" en "dagelijkse leiding".
+- *Werkt erop in*: Hrw 19 lid 1 ("De daartoe verplichte personen doen"), Hrw 20 (termijnen), Hrw 47 (verbod, via de Wet op de economische delicten een economisch delict), Hrb 50 (opname zonder opgave door een bevoegd persoon).
+- *Versies*: in 2008 acht leden, waarvan lid 6 en 7 de bevoegde Kamer regelden; sinds 2014 zes. De aanhef van het Hrb noemt nog "18, achtste lid". BW Boek 2 art. 77 en 188 verwezen in de versie van 2013 naar het vervallen lid 6 en 7. In de nieuwste versie staat die verwijzing niet meer als link; een zoektocht op links alleen mist zulke verwijzingen.
+- *In als model*: Hrw 5 en 6, Hrb 6 en Hrb 12 komen binnen. Er ontstaan drie rechtsvragen: is elke verplichte ook bevoegd; hoe gaat het met een gemachtigde (Awb 2:1, dat niet in de Awb van het traject zit); wie heeft de dagelijkse leiding, wat volgens de MvT "van geval tot geval moeten worden bepaald". Nieuwe scenario's komen uit de MvT: de voorzitter van een stichting, en scholen waarvan OCW de gegevens aanlevert.
+- *Advies*: in als aangeleverd feit; de drie rechtsvragen naar de jurist; handhaving (Hrw 20, 47) buiten de afbakening.
 
 ## Spelregels
 
