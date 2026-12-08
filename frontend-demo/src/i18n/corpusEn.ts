@@ -9,6 +9,12 @@ const names: Record<string, string> = table.names;
 const strings: Record<string, string> = table.strings;
 const laws: Record<string, string> = table.laws;
 const values: Record<string, string> = table.values;
+const prose: Record<string, string> = table.prose;
+// Longest first, so "Algemene wet bestuursrecht" wins over a shorter match.
+const PROSE = new RegExp(
+  `(?<![\\p{L}-])(${Object.keys(prose).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}])`,
+  'gu',
+);
 const IDENTIFIER = /^(\$?)([a-z][a-z0-9_]*)$/;
 // Values that identify something outside the document; a translation would
 // break a link or say something false.
@@ -61,5 +67,7 @@ export function corpusWords(text: string): string {
 /** Leftover Dutch words in a title ("entitled to zorgtoeslag"), as English words. */
 export function corpusProse(text: string): string {
   if (!englishCorpus()) return text;
-  return text.replace(/[a-z][a-z0-9_]{6,}/g, (w) => (names[w] ? names[w].replaceAll('_', ' ') : w));
+  return text
+    .replace(PROSE, (w) => prose[w] ?? w)
+    .replace(/[a-z][a-z0-9_]{6,}/g, (w) => (names[w] ? names[w].replaceAll('_', ' ') : w));
 }
