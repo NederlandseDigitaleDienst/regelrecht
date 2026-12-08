@@ -1,0 +1,28 @@
+---
+# Algemene wet bestuursrecht, article 6:7. It applies to every beschikking, and
+# says so itself with a hook; no act that produces a beschikking refers to it.
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+$id: general_administrative_law_act
+regulatory_layer: WET
+publication_date: '2024-12-20'
+valid_from: '2025-01-01'
+bwb_id: BWBR0005537
+url: https://wetten.overheid.nl/BWBR0005537/2025-01-01
+name: Algemene wet bestuursrecht, artikel 6:7
+articles:
+  - number: '6:7'
+    text: De termijn voor het indienen van een bezwaar- of beroepschrift bedraagt zes weken.
+    url: https://wetten.overheid.nl/BWBR0005537/2025-01-01
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+      execution:
+        output:
+          - name: objection_weeks
+            type: number
+        actions:
+          - output: objection_weeks
+            value: 6

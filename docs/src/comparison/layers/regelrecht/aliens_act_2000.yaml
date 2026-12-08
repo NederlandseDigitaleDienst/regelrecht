@@ -1,0 +1,45 @@
+---
+# Vreemdelingenwet 2000, articles 14 and 69. Article 69 deviates from article
+# 6:7 of the Algemene wet bestuursrecht for decisions under this act, and says
+# so itself with an override; the Awb's regelwerk is not touched.
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+$id: aliens_act_2000
+regulatory_layer: WET
+publication_date: '2024-12-20'
+valid_from: '2025-01-01'
+bwb_id: BWBR0011823
+url: https://wetten.overheid.nl/BWBR0011823/2025-01-01
+name: Vreemdelingenwet 2000, artikel 14 en 69
+articles:
+  - number: '14'
+    text: >-
+      1. Onze Minister is bevoegd: a. de aanvraag tot het verlenen van een verblijfsvergunning voor bepaalde tijd in te
+      willigen, af te wijzen dan wel niet in behandeling te nemen; […]
+    url: https://wetten.overheid.nl/BWBR0011823/2025-01-01#Artikel14
+    machine_readable:
+      execution:
+        produces:
+          legal_character: BESCHIKKING
+        output:
+          - name: minister_is_competent
+            type: boolean
+        actions:
+          - output: minister_is_competent
+            value: true
+  - number: '69'
+    text: >-
+      1. In afwijking van artikel 6:7 van de Algemene wet bestuursrecht bedraagt de termijn voor het indienen van een
+      bezwaar- of beroepschrift vier weken. […]
+    url: https://wetten.overheid.nl/BWBR0011823/2025-01-01#Artikel69
+    machine_readable:
+      overrides:
+        - law: general_administrative_law_act
+          article: '6:7'
+          output: objection_weeks
+      execution:
+        output:
+          - name: objection_weeks
+            type: number
+        actions:
+          - output: objection_weeks
+            value: 4

@@ -37,6 +37,7 @@ profiles:
       AUTO_APPROVE_CLAIMS: false
       CHANGE_WIZARD: false
       HARMONIZE: false
+      LANGUAGE_COMPARISON: false
     sidebar_laws: null
     disabled_laws:
       BELASTINGDIENST: [zorgverzekeringswet/bijdrage, zvw, zvw/werkgeversbijdrage]
@@ -104,6 +105,7 @@ profiles:
       AUTO_APPROVE_CLAIMS: false
       CHANGE_WIZARD: false
       HARMONIZE: false
+      LANGUAGE_COMPARISON: false
     sidebar_laws: [verordening_precariobelasting/gemeenten]
     # Wat Café Noon in zijn accijnsaangifte opgaf: het huisbier dat de eigen
     # brouwerij verliet. De accijnswet vraagt dat als parameters; hiermee rekent
@@ -751,6 +753,21 @@ slides:
     route: /portaal
     highlight: nldd-card[accessible-label^="Verordening Precariobelasting"]
     decks: [claudia]
+  # Een uitstapje voor wie de taal wil vergelijken: delegatie, een algemene wet
+  # en een afwijking, in Catala, OpenFisca en ons regelwerk, draaiend in de
+  # browser.
+  - kind: section
+    overline: Uitstapje
+    title: Een paar begrippen in drie talen
+    lines:
+      - In **OpenFisca**, **Catala** en ons regelwerk, met **LegalRuleML** ernaast
+      - Alle drie rekenen hier in de browser
+    # Met de feature LANGUAGE_COMPARISON aan staat hier ook een knop die de
+    # dia's van het tabblad Vergelijking afspeelt en daarna op deze dia terugkomt.
+    detour: vergelijking
+    link:
+      href: https://docs.regelrecht.rijks.app/concepts/other-languages
+      label: docs.regelrecht.rijks.app/concepts/other-languages
   - kind: closing
     overline: Demo RegelRecht
     title: Van wet naar digitale werking

@@ -1,0 +1,240 @@
+/*
+ * Styles for the language comparison (/concepts/other-languages).
+ *
+ * The page sets `wide: true`, so it has no outline sidebar, and the component
+ * asks nldd-rich-text for its `full` span (data-rich-text-width). `display:
+ * block` and a definite width keep a custom element from collapsing to zero
+ * width as an inline grid item, as rr-scenario-runner in scenario.css does.
+ */
+rr-language-comparison {
+  display: block;
+  inline-size: 100%;
+}
+
+/*
+ * The differences that matter: one row per question, one column per language.
+ * Every row shares three tracks across its cells (subgrid): the tag, what the
+ * language does, and the quoted line, so the quotes of a row start at the same
+ * height however long the sentence above them is. nldd-table cannot do this:
+ * each of its rows is one grid track, and a cell stacks its content on its own.
+ * Below 900px the rows stack and each cell names its language.
+ */
+.rr-diff {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.1fr) repeat(4, minmax(0, 1fr));
+  column-gap: var(--primitives-space-24, 24px);
+}
+
+.rr-diff__row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: var(--primitives-space-8, 8px);
+  padding-block: var(--primitives-space-24, 24px);
+  border-block-end: 1px solid var(--semantics-tables-border-color, var(--primitives-color-coolgray-200));
+}
+
+.rr-diff__row:last-child {
+  border-block-end: none;
+}
+
+.rr-diff__head {
+  grid-row: auto;
+  grid-template-rows: auto;
+  padding-block: var(--primitives-space-8, 8px);
+}
+
+.rr-diff__question {
+  grid-row: 1 / -1;
+}
+
+.rr-diff__cell {
+  grid-row: 1 / -1;
+  display: grid;
+  grid-template-rows: subgrid;
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.rr-diff__tag {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--primitives-space-8, 8px);
+}
+
+/* The column heads name the language on a wide screen. */
+.rr-diff__lang {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .rr-diff,
+  .rr-diff__row,
+  .rr-diff__cell {
+    display: block;
+  }
+
+  .rr-diff__head {
+    display: none;
+  }
+
+  .rr-diff__cell {
+    margin-block-start: var(--primitives-space-16, 16px);
+  }
+
+  .rr-diff__cell > * + * {
+    margin-block-start: var(--primitives-space-8, 8px);
+  }
+
+  .rr-diff__lang {
+    display: block;
+  }
+}
+
+/*
+ * The walk: per step of the article the statute's words across the full
+ * width, and under them the four languages side by side, so that a step reads
+ * across. The design system has no grid of fixed columns that keeps rows
+ * aligned across a whole section; nldd-table sizes its rows and would squeeze
+ * code, and nldd-container's wrap layout gives each cell its content's width.
+ * Below 1100px the four languages go two by two.
+ */
+.rr-rosetta {
+  display: grid;
+  gap: var(--primitives-space-48, 48px);
+}
+
+.rr-rosetta__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--primitives-space-16, 16px);
+  align-items: start;
+}
+
+@media (min-width: 1100px) {
+  .rr-rosetta__row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.rr-rosetta__law {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+/*
+ * A cell is the code and, on a step that computes, the runtime's answer. The
+ * two share their tracks across the step (subgrid), so the four answers stand
+ * on one line however long each language's code is.
+ */
+.rr-rosetta__cell {
+  grid-row: span 2;
+  display: grid;
+  grid-template-rows: subgrid;
+  min-inline-size: 0;
+}
+
+.rr-walk {
+  display: grid;
+  gap: var(--primitives-space-24, 24px);
+}
+
+/* The slider and the language names stay in view while the reader scrolls down the steps. */
+.rr-walk__bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: grid;
+  gap: var(--primitives-space-12, 12px);
+  padding-block: var(--primitives-space-12, 12px);
+  background: var(--semantics-surfaces-base-background-color, Canvas);
+  border-block-end: 1px solid var(--primitives-color-coolgray-200);
+}
+
+.rr-walk__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--primitives-space-24, 24px);
+}
+
+.rr-walk__value[hidden],
+.rr-walk__controls[hidden],
+.rr-walk__answer[hidden],
+.rr-walk__verdict[hidden] {
+  display: none;
+}
+
+.rr-walk__slider {
+  flex: 1 1 320px;
+}
+
+.rr-walk__language {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.rr-walk__answer {
+  display: grid;
+  gap: var(--primitives-space-4, 4px);
+  align-content: start;
+  padding-block-start: var(--primitives-space-8, 8px);
+  border-block-start: 2px solid var(--semantics-content-color, currentColor);
+}
+
+.rr-walk__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--primitives-space-8, 8px);
+}
+
+.rr-walk__verdict {
+  display: grid;
+  gap: var(--primitives-space-8, 8px);
+  padding-block: var(--primitives-space-16, 16px);
+}
+
+/*
+ * The layered comparison: per step three languages side by side. A cell is the
+ * lines the regulation becomes and, under them, what changed outside its file;
+ * the two share their tracks across the step (subgrid), so the three changes
+ * start on one line however long each language's code is. Below 900px the
+ * languages stack.
+ */
+rr-layer-comparison {
+  display: block;
+  inline-size: 100%;
+}
+
+.rr-layers__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--primitives-space-16, 16px) var(--primitives-space-24, 24px);
+  align-items: start;
+}
+
+.rr-layers__wide {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.rr-layers__cell {
+  display: grid;
+  gap: var(--primitives-space-16, 16px);
+  min-inline-size: 0;
+}
+
+@media (min-width: 900px) {
+  .rr-layers__row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .rr-layers__cell {
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+  }
+}

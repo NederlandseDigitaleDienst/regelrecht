@@ -1,0 +1,17 @@
+# Algemene wet bestuursrecht, article 6:7
+
+The period for an objection or an appeal is six weeks.
+
+```catala
+declaration enumeration Act:
+  -- HealthcareAllowanceAct
+  -- AliensAct2000
+
+declaration scope ObjectionPeriod:
+  input act content Act
+  output objection_weeks content integer
+
+scope ObjectionPeriod:
+  label article_6_7
+  definition objection_weeks equals 6
+```

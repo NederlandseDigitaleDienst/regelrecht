@@ -176,6 +176,35 @@ anders in de vertaling voor, dus er is ook geen eerdere keuze om op te leunen.
   terugzet). Of `weromsette` hier het gangbare werkwoord is, is niet
   nagekeken.
 
+## 9. De dia's van de taalvergelijking (`vgl.*`)
+
+Het tabblad Vergelijking (`/fy/ferliking`) is in één keer door een taalmodel
+vertaald en door geen Friestalige gelezen. Wat het eerst aandacht vraagt:
+
+- **De wetscitaten** (`vgl.law.open.0.gloss`, `vgl.law.open.1.gloss`,
+  `vgl.law.awb.0.gloss`, `vgl.law.vw.0.gloss`) zijn een Friese weergave van
+  wettekst, met de Nederlandse tekst eronder. Dit zijn juridische zinnen:
+  `beswier- of beropskrift`, `by regeling ... fêststelle`, `yn ôfwiking fan`.
+  Of dit de termen zijn die een Friese jurist gebruikt, is niet nagekeken.
+  `standertpreemje` volgt de keuze uit punt 2.
+- **Programmeertermen**: `runtimes` is onvertaald gelaten (`De trije runtimes
+  binne it iens`), `de oanropper` staat voor de aanroepende code (`caller`),
+  `konstruksje` voor een taalconstructie, `bestân` voor een bestand. Het
+  Nederlands heeft hier zelf geen vaste woorden; het Fries dus zeker niet.
+- **`vgl.joints.line.1`**: het Nederlands zegt `geledingen` (Engels
+  `joints`). Een Fries woord daarvoor is niet gevonden.
+- **`vgl.method.*`**: `poarte` voor de poort na elke stap, `weromliede` voor
+  terugleiden naar het artikel. Geen van beide is nagekeken.
+- **`vgl.case.<n>.name`**: de Friese namen van de vier regelingen (`Wet op de
+  soarchtaslach`, `Algemiene wet bestjoersrjocht`, `Frjemdelingewet 2000`) zijn
+  door een taalmodel gemaakt. Deze wetten hebben geen authentieke Friese tekst,
+  dus er is geen officiële naam om tegen te toetsen. Misschien hoort hier
+  gewoon de Nederlandse titel.
+- **`vgl.growth.id.*`**: de namen in het YAML-voorbeeld (`meiwenners`,
+  `toetsingsynkommen`, `frijstelling`) staan in het corpus in het Nederlands.
+  Of een Friese lezer hier liever de echte, Nederlandse namen ziet, is een
+  vraag voor de revisor.
+
 ## Hoe je een correctie doorvoert
 
 De schermteksten staan in `frontend-demo/src/i18n/fy.js`, één sleutel per regel.
