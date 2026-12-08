@@ -90,6 +90,14 @@
 //!   RFC-023, which ran with every action.
 //! - **U2** A ratio above 10 written in the rulework is probably a
 //!   percentage. A warning: it never refuses the rulework.
+//! - **P1** An output that declares a `precision` has an expression that
+//!   can keep it: no division, and no product with a number of more
+//!   decimals, without `ROUND`, `CEIL` or `FLOOR` after it. The engine
+//!   refuses such a value when it runs; the checker says so at load where
+//!   the expression shows it, and is silent about what a field holds. The
+//!   submodule `precision` holds the rule.
+//! - **P2** An output that ends in a division with no rounding after it. A
+//!   warning: the legal text usually prescribes a rounding.
 //!
 //! What RFC-055 adds or tightens is reported and does not refuse the rulework
 //! yet: such a finding has [`Severity::Warning`] until the corpora are
@@ -109,11 +117,13 @@ use crate::diagnostic::{Place, Severity};
 use crate::signatures::{self, Gives, Kind, Measure, Signature, Unit};
 use crate::types::{Operation, ParameterType, Value};
 use measures::{Measured, Target};
+use precision::Shown;
 use regelrecht_law_model::{Column, Date, Definition};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 mod measures;
+mod precision;
 
 /// The severity of a finding under a rule RFC-055 adds or tightens: reported,
 /// and no refusal, while the corpora are brought along (RFC-055, Migration,
@@ -124,7 +134,7 @@ pub const REPORTED: Severity = Severity::Warning;
 /// The rule a finding violates. The N rules are RFC-036's nullability rules,
 /// the T rules RFC-037's general typing rules; T6 is RFC-055's, and replaces
 /// RFC-037's T1 to T3. The U rules are RFC-055's rules for what a number is
-/// measured in.
+/// measured in, and the P rules its rules for the decimals of a number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Rule {
     N1,
@@ -137,6 +147,8 @@ pub enum Rule {
     T6,
     U1,
     U2,
+    P1,
+    P2,
 }
 
 impl Rule {
@@ -153,6 +165,8 @@ impl Rule {
             Rule::T6 => "T6",
             Rule::U1 => "U1",
             Rule::U2 => "U2",
+            Rule::P1 => "P1",
+            Rule::P2 => "P2",
         }
     }
 }
@@ -1193,6 +1207,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         }
         if fit == Fit::Yes {
             self.stored(target, info);
+            self.check_precision(expr, target, info);
         }
     }
 
@@ -1683,12 +1698,31 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         // and no operand of an operation that takes dates.
         let standing = if dates { Standing::New } else { Standing::Held };
         let gives = self.hold(signatures::signatures(operation), name, &operands, standing);
-        let measured = self.measure(
-            signatures::measures(operation),
-            name,
-            &infos.iter().collect::<Vec<_>>(),
-        );
+        let shown: Vec<Shown> = infos.iter().map(|info| info.measured.shown).collect();
+        let measured = self
+            .measure(
+                signatures::measures(operation),
+                name,
+                &infos.iter().collect::<Vec<_>>(),
+            )
+            .showing(Shown::of_operation(operation, &shown));
         Info::present(result_type(gives, &infos), &format!("the {name}")).measured_in(measured)
+    }
+
+    /// `ROUND`, `CEIL` or `FLOOR` of `value` to `precision` decimals: a
+    /// number that has no more decimals than that, whatever `value` had.
+    fn rounding(
+        &mut self,
+        operation: Operation,
+        value: &ActionValue,
+        precision: i64,
+        facts: &Facts,
+    ) -> Info {
+        let info = self.positional(operation, &[value], facts, false);
+        Info {
+            measured: info.measured.showing(Shown::rounded_to(precision)),
+            ..info
+        }
     }
 
     /// An ordering (T6, N4): two numbers or two dates.
@@ -1922,14 +1956,14 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             ActionOperation::Min { values } => {
                 self.positional(Operation::Min, &each(values), facts, false)
             }
-            ActionOperation::Round { value, .. } => {
-                self.positional(Operation::Round, &[value], facts, false)
+            ActionOperation::Round { value, precision } => {
+                self.rounding(Operation::Round, value, *precision, facts)
             }
-            ActionOperation::Ceil { value, .. } => {
-                self.positional(Operation::Ceil, &[value], facts, false)
+            ActionOperation::Ceil { value, precision } => {
+                self.rounding(Operation::Ceil, value, *precision, facts)
             }
-            ActionOperation::Floor { value, .. } => {
-                self.positional(Operation::Floor, &[value], facts, false)
+            ActionOperation::Floor { value, precision } => {
+                self.rounding(Operation::Floor, value, *precision, facts)
             }
             ActionOperation::GreaterThan { subject, value } => {
                 self.ordering(Operation::GreaterThan, subject, value, facts)
@@ -2213,7 +2247,10 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             .iter()
             .filter(|branch| branch.nullness != Nullness::Absent)
             .collect();
-        let measured = self.measure(signatures::measures(Operation::If), "IF", &chosen);
+        let shown: Vec<Shown> = chosen.iter().map(|branch| branch.measured.shown).collect();
+        let measured = self
+            .measure(signatures::measures(Operation::If), "IF", &chosen)
+            .showing(Shown::either(&shown));
         let mut describe = "the IF".to_string();
         for branch in &branches {
             match branch.nullness {
@@ -2440,7 +2477,7 @@ fn environment(article: &Article) -> BTreeMap<String, Symbol> {
             declared(
                 parameter.param_type,
                 parameter.is_nullable(),
-                Measured::without_type_spec(parameter.param_type),
+                Measured::parameter(parameter.param_type, parameter.type_spec.as_ref()),
             ),
         );
     }

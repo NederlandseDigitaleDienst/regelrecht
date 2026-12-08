@@ -5,7 +5,8 @@
 //!
 //! What RFC-055 adds (T6, U1, U2, and T4 for every value) is reported and
 //! does not refuse a law yet, until the corpora are brought along (RFC-055,
-//! Migration). It counts here all the same: a finding that is only reported
+//! Migration). Rule P1 refuses a law, and P2 is a warning that never does.
+//! Every one of them counts here all the same: a finding that is only reported
 //! fails the test unless it is one of the findings listed as known
 //! ([`KNOWN_IN_REGULATION`], [`KNOWN_IN_DEMO`]), so a corpus gains no new
 //! one while the known ones wait for their fix.
@@ -83,7 +84,26 @@ const KNOWN_IN_REGULATION: &[&str] = &[
 ///   hours in a working day. The product is in `days` by the table for
 ///   multiplying, and hours are no unit: RFC-055 has no conversion between
 ///   units yet (its open question on that).
+///
+/// Rule P2 warns and never refuses: these outputs end in a division with no
+/// rounding after it. Whether the legal text prescribes one there is for the
+/// author of the rulework, so they stay listed until someone decides.
+///
+/// - Omgevingswet, werkgebonden personenmobiliteit, article 18.14: the two
+///   emissions per kilometre, grams over kilometres.
+/// - Wet inkomstenbelasting 2001, article 2.1: `bedrijfsinkomen` and
+///   `maandelijks_inkomen`, a yearly amount over twelve.
 const KNOWN_IN_DEMO: &[&str] = &[
+    "corpus/demo/regulation/nl/omgevingswet/werkgebonden_personenmobiliteit/gegevens/\
+     RVO-2024-07-01.yaml: omgevingswet/werkgebonden_personenmobiliteit/gegevens article 18.14 \
+     output 'emissie_per_reizigerskilometer_woon_werk': [P2]",
+    "corpus/demo/regulation/nl/omgevingswet/werkgebonden_personenmobiliteit/gegevens/\
+     RVO-2024-07-01.yaml: omgevingswet/werkgebonden_personenmobiliteit/gegevens article 18.14 \
+     output 'emissie_per_reizigerskilometer_zakelijk': [P2]",
+    "corpus/demo/regulation/nl/wet_inkomstenbelasting/BELASTINGDIENST-2001-01-01.yaml: \
+     wet_inkomstenbelasting article 2.1 output 'bedrijfsinkomen': [P2]",
+    "corpus/demo/regulation/nl/wet_inkomstenbelasting/BELASTINGDIENST-2001-01-01.yaml: \
+     wet_inkomstenbelasting article 2.1 output 'maandelijks_inkomen': [P2]",
     "corpus/demo/regulation/nl/burgerlijk_wetboek_handelingsonbekwaamheid/\
      RECHTSPRAAK-2024-01-01.yaml: burgerlijk_wetboek_handelingsonbekwaamheid article 381 output \
      'curator_bsn': [T4] output is declared string but a branch assigns the FOREACH, which gives \

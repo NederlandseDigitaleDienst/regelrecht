@@ -10,6 +10,7 @@
 //! every action, and one only RFC-055 makes is reported
 //! ([`super::REPORTED`]).
 
+use super::precision::Shown;
 use super::{ArticleChecker, Info, REPORTED, Rule, Ty};
 use crate::diagnostic::{Place, Severity};
 use crate::error::EngineError;
@@ -43,6 +44,8 @@ pub(super) struct Measured {
     large: bool,
     /// The unit RFC-023's pass saw.
     label: Option<Label>,
+    /// What the expression shows about its decimals (rule P1).
+    pub(super) shown: Shown,
 }
 
 impl Measured {
@@ -56,7 +59,14 @@ impl Measured {
             zero: number.is_zero(),
             large: number > Number::from(LARGEST_LIKELY_RATIO),
             label: None,
+            shown: Shown::literal(value),
         }
+    }
+
+    /// The same number, of which the expression shows `shown` about its
+    /// decimals.
+    pub(super) fn showing(self, shown: Shown) -> Measured {
+        Measured { shown, ..self }
     }
 
     /// A number measured in `measure`, or of unknown measure for `None`.
@@ -94,8 +104,18 @@ impl Measured {
         }
     }
 
-    /// A field whose `type_spec` the model does not keep: a parameter and an
-    /// open term. An `amount` is one; of a `number` the unit is not known.
+    /// A parameter, which declares a unit as an input does. RFC-023's pass
+    /// did not see that unit, so a mismatch with it is one only RFC-055
+    /// finds.
+    pub(super) fn parameter(ty: ParameterType, type_spec: Option<&TypeSpec>) -> Measured {
+        Measured {
+            label: None,
+            ..Measured::declared(ty, type_spec)
+        }
+    }
+
+    /// A field whose `type_spec` the model does not keep: an open term. An
+    /// `amount` is one; of a `number` the unit is not known.
     pub(super) fn without_type_spec(ty: ParameterType) -> Measured {
         Measured {
             measure: (ty == ParameterType::Amount).then_some(Measure::Amount),
@@ -124,6 +144,7 @@ impl Measured {
         };
         Measured {
             large: written.large,
+            shown: written.shown,
             ..declared
         }
     }
@@ -167,6 +188,8 @@ pub(super) struct Target {
     pub(super) ty: Ty,
     /// What the output is measured in, when its declaration says.
     measure: Option<Measure>,
+    /// The `precision` the output declares (rule P1).
+    pub(super) precision: Option<i64>,
     /// Whether the value is a branch of the `IF` that is the output's value.
     pub(super) branch: bool,
 }
@@ -184,6 +207,7 @@ impl Target {
         Target {
             ty: Ty::of(ty),
             measure: Measured::declared(ty, type_spec).measure,
+            precision: type_spec.and_then(|spec| spec.precision),
             branch: false,
         }
     }
@@ -438,6 +462,12 @@ impl ArticleChecker<'_, '_> {
             };
             declared.push((place, unit_of(output.type_spec.as_ref())));
         }
+        for parameter in self.article.get_parameters() {
+            let place = Place::Parameter {
+                name: parameter.name.clone(),
+            };
+            declared.push((place, unit_of(parameter.type_spec.as_ref())));
+        }
         let mut large_ratios: Vec<String> = Vec::new();
         if let Some(definitions) = self.article.get_definitions() {
             let mut names: Vec<&String> = definitions.keys().collect();
@@ -580,6 +610,12 @@ mod tests {
 parameters:
   - name: gegeven
     type: number
+  - name: termijn
+    type: number
+    type_spec:
+      unit: days
+  - name: vergoeding
+    type: amount
   - name: betaald
     type: amount
 input:
@@ -653,8 +689,12 @@ actions:
         )
     }
 
+    /// The findings in `action`, without the warning about an output that
+    /// ends in a division (P2), which is the precision rules' business.
     fn found(output: &str, action: &str) -> Vec<Finding> {
-        check(&execution(output, action))
+        let mut findings = check(&execution(output, action));
+        findings.retain(|finding| finding.rule != Rule::P2);
+        findings
     }
 
     fn assert_clean(output: &str, action: &str) {
@@ -799,11 +839,9 @@ actions:
 
     #[test]
     fn u1_an_operand_of_unknown_measure_fits_every_row() {
-        // A field of a record, and a parameter, whose `type_spec` the model
-        // does not keep.
+        // A field of a record: nothing declares its measure.
         assert_clean("amount", &values("ADD", &["$bedrag", "$rij.bedrag"]));
-        assert_clean("amount", &values("ADD", &["$bedrag", "$gegeven"]));
-        assert_clean("number days", &values("ADD", &["$dagen", "$gegeven"]));
+        assert_clean("number days", &values("ADD", &["$dagen", "$rij.dagen"]));
         // It hides no mismatch among the others.
         reported(
             "amount",
@@ -1237,6 +1275,40 @@ actions:
         );
         // A value whose type is not known makes no claim.
         assert_clean("boolean", "    value: $rij.veld\n");
+    }
+
+    #[test]
+    fn u1_a_parameter_is_measured_in_what_it_declares_as_an_input_is() {
+        assert_clean("number days", &values("ADD", &["$dagen", "$termijn"]));
+        assert_clean("amount", &values("ADD", &["$bedrag", "$vergoeding"]));
+        // Without a unit it is a plain number, read in the unit beside it.
+        assert_clean("number days", &values("ADD", &["$dagen", "$gegeven"]));
+        // RFC-023's pass did not see the unit of a parameter, so a mismatch
+        // with it is reported and does not refuse the rulework.
+        reported(
+            "number days",
+            &values("ADD", &["$maanden", "$termijn"]),
+            Rule::U1,
+            "Unit mismatch in ADD",
+        );
+        reported(
+            "amount",
+            &values("ADD", &["$bedrag", "$termijn"]),
+            Rule::U1,
+            "Unit mismatch in ADD",
+        );
+    }
+
+    #[test]
+    fn u1_the_unit_euro_on_a_parameter_is_reported() {
+        let findings = check(
+            "parameters:\n  - name: prijs\n    type: number\n    type_spec:\n      unit: euro\n\
+             output:\n  - name: x\n    type: number\nactions:\n  - output: x\n    value: 1\n",
+        );
+        assert_eq!(rules(&findings), vec![Rule::U1], "{findings:#?}");
+        assert_eq!(findings[0].location.to_string(), "parameter 'prijs'");
+        assert!(findings[0].message.contains("the unit euro is not read"));
+        assert!(!findings[0].refuses());
     }
 
     // -- units of the released schemas -------------------------------------------

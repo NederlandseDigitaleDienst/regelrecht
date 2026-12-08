@@ -178,6 +178,27 @@ impl Number {
         rest.is_one().then_some(twos.max(fives))
     }
 
+    /// How often `prime` divides the number: the count for the numerator,
+    /// and a negative count for the denominator, so `0.125` holds the prime
+    /// `2` minus three times and `40` holds it three times. `None` for zero,
+    /// which every prime divides without end, and for a `prime` below two.
+    pub fn factors_of(&self, prime: u32) -> Option<i64> {
+        if self.0.is_zero() || prime < 2 {
+            return None;
+        }
+        let prime = BigInt::from(prime);
+        let count = |of: &BigInt| {
+            let mut rest = of.clone();
+            let mut count = 0i64;
+            while (&rest % &prime).is_zero() {
+                rest /= &prime;
+                count += 1;
+            }
+            count
+        };
+        Some(count(self.0.numer()) - count(self.0.denom()))
+    }
+
     /// The size of the number in bits: the larger of its numerator and its
     /// denominator. The engine holds this against its resource limit.
     pub fn bits(&self) -> u64 {
@@ -477,6 +498,21 @@ mod tests {
         assert_eq!(num("1/40").decimal_places(), Some(3));
         assert_eq!(num("1/3").decimal_places(), None);
         assert_eq!(num("5/12").decimal_places(), None);
+    }
+
+    #[test]
+    fn factors_of_counts_a_prime_in_the_numerator_and_the_denominator() {
+        assert_eq!(num("40").factors_of(2), Some(3));
+        assert_eq!(num("40").factors_of(5), Some(1));
+        assert_eq!(num("0.125").factors_of(2), Some(-3));
+        assert_eq!(num("0.125").factors_of(5), Some(0));
+        assert_eq!(num("0.3693").factors_of(2), Some(-4));
+        assert_eq!(num("0.3693").factors_of(5), Some(-4));
+        assert_eq!(num("-2/3").factors_of(2), Some(1));
+        assert_eq!(num("7").factors_of(2), Some(0));
+        assert_eq!(num("0").factors_of(2), None);
+        assert_eq!(num("8").factors_of(1), None);
+        assert_eq!(num("8").factors_of(0), None);
     }
 
     #[test]
