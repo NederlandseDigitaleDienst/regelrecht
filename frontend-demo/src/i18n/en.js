@@ -377,6 +377,7 @@ export default {
   'wet.tile.need_fact.title': 'One more fact needed',
   'wet.tile.need_fact.body': 'The law has been run with what the government knows and stops at {field}: no register holds it, only you can supply it.',
   'wet.tile.error.title': 'This regulation could not be computed',
+  'wet.drift.sentence': 'You applied for {was} earlier. Since then, data has changed and this scheme now comes to {now}. Your decision stays in force until you amend your application.',
   'wet.tile.drift.title': 'Your application is out of date',
   'wet.tile.undecidable.title': 'Cannot be determined yet',
   'wet.tile.undecidable.body': 'The law cannot reach an outcome with the known facts; {missing}.',

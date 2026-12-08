@@ -380,6 +380,7 @@ export default {
   'wet.tile.need_fact.title': 'Nog een gegeven nodig',
   'wet.tile.need_fact.body': 'De wet is doorgerekend met wat de overheid weet en loopt vast op {field}: dat staat in geen register, alleen jij kunt het opgeven.',
   'wet.tile.error.title': 'Kon deze regeling niet berekenen',
+  'wet.drift.sentence': 'Je vroeg eerder {was} aan. Sindsdien zijn er gegevens gewijzigd waarmee deze regeling nu uitkomt op {now}. Je besluit blijft gelden totdat je je aanvraag wijzigt.',
   'wet.tile.drift.title': 'Je aanvraag klopt niet meer',
   'wet.tile.undecidable.title': 'Nog niet te bepalen',
   'wet.tile.undecidable.body': 'De wet kan met de bekende gegevens geen uitkomst geven; {missing}.',

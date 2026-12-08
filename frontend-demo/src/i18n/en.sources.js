@@ -845,6 +845,7 @@ export default {
   "wet.back": "9a2b",
   "wet.back.fallback": "069e",
   "wet.collapse.all": "3421",
+  "wet.drift.sentence": "8620",
   "wet.dutch_only.body": "354b",
   "wet.dutch_only.published": "d9f9",
   "wet.dutch_only.title": "450e",

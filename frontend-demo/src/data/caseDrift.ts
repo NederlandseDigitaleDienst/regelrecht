@@ -21,6 +21,7 @@
  */
 
 import { fieldSpec, formatValue, isUnknown } from './format';
+import { t } from '../i18n/index.js';
 import type { DeclaredField, LawDocLike } from './format';
 
 /** A case (zaak), as far as this module reads it. */
@@ -126,5 +127,5 @@ export function driftRows(drift: Pick<Drift, 'changed'> | null | undefined, lawD
 export function driftSentence(drift: Pick<Drift, 'changed'> | null | undefined, lawDoc: LawDocLike | null | undefined): string {
   const row = driftRows(drift, lawDoc)[0];
   if (!row) return '';
-  return `Je vroeg eerder ${row.was} aan. Sindsdien zijn er gegevens gewijzigd waarmee deze regeling nu uitkomt op ${row.now}. Je besluit blijft gelden totdat je je aanvraag wijzigt.`;
+  return t('wet.drift.sentence', { was: row.was, now: row.now });
 }

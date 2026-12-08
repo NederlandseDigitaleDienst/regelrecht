@@ -318,6 +318,7 @@ export default {
   "wet.tile.need_fact.title": "Noch in gegeven nedich",
   "wet.tile.need_fact.body": "De wet is trochrekkene mei wat de oerheid wit en rint fêst op {field}: dat stiet yn gjin inkeld register, allinnich do kinst it opjaan.",
   "wet.tile.error.title": "Koe dizze regeling net berekkenje",
+  "wet.drift.sentence": "Do frege earder {was} oan. Sûnt binne der gegevens feroare wêrtroch dizze regeling no útkomt op {now}. Dyn beslút bliuwt jilden oant do dyn oanfraach wizigest.",
   "wet.tile.drift.title": "Dyn oanfraach kloppet net mear",
   "wet.tile.undecidable.title": "Noch net te bepalen",
   "wet.tile.undecidable.body": "De wet kin mei de bekende gegevens gjin útkomst jaan; {missing}.",

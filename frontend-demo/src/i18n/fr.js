@@ -383,6 +383,7 @@ export default {
   'wet.tile.need_fact.title': 'Encore une donnée nécessaire',
   'wet.tile.need_fact.body': "La loi a été calculée avec ce que l'administration sait et bute sur {field} : aucun registre ne contient cette donnée, vous seul pouvez la fournir.",
   'wet.tile.error.title': 'Impossible de calculer ce dispositif',
+  "wet.drift.sentence": "Vous avez demandé {was} auparavant. Depuis, des données ont changé et ce régime aboutit désormais à {now}. Votre décision reste en vigueur jusqu'à ce que vous modifiiez votre demande.",
   'wet.tile.drift.title': "Votre demande n'est plus exacte",
   'wet.tile.undecidable.title': 'Pas encore déterminable',
   'wet.tile.undecidable.body': 'La loi ne peut pas donner de résultat avec les données connues ; {missing}.',
