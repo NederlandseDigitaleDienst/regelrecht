@@ -401,11 +401,8 @@ articles:
     );
 }
 
-#[test]
-fn an_override_of_an_output_a_hook_filled_is_held_against_its_precision() {
-    // The host computes the term in no action of its own: a hook fills it,
-    // and the override replaces what the hook gave.
-    let host = r#"
+/// A decision whose term of weeks no action of its own computes.
+const HOOK_HOST: &str = r#"
 $id: wet_gastheer
 regulatory_layer: WET
 publication_date: '2025-01-01'
@@ -428,7 +425,9 @@ articles:
           - output: toegekend
             value: true
 "#;
-    let hook = r#"
+
+/// The hook that fills the term of [`HOOK_HOST`].
+const HOOK: &str = r#"
 $id: wet_termijn
 regulatory_layer: WET
 publication_date: '2025-01-01'
@@ -450,6 +449,11 @@ articles:
           - output: termijn_weken
             value: 6
 "#;
+
+#[test]
+fn an_override_of_an_output_a_hook_filled_is_held_against_its_precision() {
+    // The host computes the term in no action of its own: a hook fills it,
+    // and the override replaces what the hook gave.
     let special = |value: &str| {
         format!(
             r#"
@@ -493,8 +497,8 @@ articles:
     };
     let gevolg = |special: &str| {
         let mut service = LawExecutionService::new();
-        service.load_law(host).unwrap();
-        service.load_law(hook).unwrap();
+        service.load_law(HOOK_HOST).unwrap();
+        service.load_law(HOOK).unwrap();
         service.load_law(special).unwrap();
         service
             .evaluate_law_output("wet_afwijkend", "gevolg", BTreeMap::new(), DATE)
