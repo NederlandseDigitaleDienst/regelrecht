@@ -104,7 +104,7 @@ const RULE_TEXT: Record<string, string> = {
   T6: 'Een bewerking krijgt een waarde van een type waarvoor ze niet gedefinieerd is.',
   U1: 'Getallen die niet bij elkaar passen worden gecombineerd, zoals een bedrag en een gewoon getal, of maanden en dagen.',
   U2: 'Een verhouding is groter dan 10. Staat hier een percentage waar een deel van het geheel bedoeld is (0,21 in plaats van 21)?',
-  P1: 'De uitkomst kan meer decimalen hebben dan haar precisie toelaat. Rond af waar de wettekst dat voorschrijft, of laat de precisie weg.',
+  P1: 'De waarde kan meer decimalen hebben dan de gedeclareerde precisie toelaat. Rond af waar de wettekst dat voorschrijft, of laat de precisie weg.',
   P2: 'De uitkomst eindigt in een deling zonder afronding. Schrijft de wettekst hier een afronding voor?',
 };
 

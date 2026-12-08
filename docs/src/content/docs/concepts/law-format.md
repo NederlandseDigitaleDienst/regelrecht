@@ -309,11 +309,13 @@ output 'toeslag' of wet_toeslag declares precision 0 and received 83.33…
 
 For now the engine reports it: it logs that message as a warning and lets the value through as it is. Once the corpora are fixed it refuses the value instead, on the same switch as the rules of the type check that only report today.
 
-That holds for a parameter and an input where the value enters, and for every output where it is computed, also one that only another action reads or that a hook fills in. An input is checked when it is first read. A field without a `precision` takes any number of decimals, so an output may be one third.
+That holds for a parameter and an input where the value enters, and for every output where it is computed, also one that only another action reads or that a hook fills in. Of a hook's value only the precision is held for now, not its type. An input is checked when it is first read. A field without a `precision` takes any number of decimals, so an output may be one third.
 
 The rulework rounds where the legal text says how. Where the text prescribes no rounding, the field declares no `precision`.
 
-The type check reports the same at load where the expression already shows it, as rule P1: a warning for now, and a refusal of the rulework after that same switch. It follows the numbers a rulework writes out, in an operation or a definition, also through an output computed earlier in the article and an input that reads an output of another article. A rounding in that earlier output counts for the one that reads it. A division can have any number of decimals, and a product with `0.3693` four more than its other factors, unless a `ROUND`, `CEIL` or `FLOOR` comes after it:
+The type check reports the same at load where the expression already shows it, as rule P1: a warning for now, and a refusal of the rulework after that same switch. It follows the numbers a rulework writes out, in an operation or a definition, also through an output computed earlier in the article and an input that reads an output of another article. That lookup goes one article deep: what the other article's own inputs take from a third is not followed. A rounding in that earlier output counts for the one that reads it, and an output assigned more than once shows what its last assignment shows.
+
+One excess is one finding, at the first declaration that is too small for what reaches it. An input that declares fewer decimals than the output it reads can have gets the finding itself. A field that declares a `precision` passes on no more decimals than that, so what reads it is not reported a second time. A division can have any number of decimals, and a product with `0.3693` four more than its other factors, unless a `ROUND`, `CEIL` or `FLOOR` comes after it:
 
 ```yaml
 output:
@@ -331,7 +333,7 @@ actions:
         - 0.3693
 ```
 
-A field such as `$inkomen` shows nothing about its decimals, so what it holds is checked when the rulework runs. Dividing by a written number whose reciprocal is a finite decimal, one with no prime factor but 2 and 5 such as `100` or `4`, keeps count: `DIVIDE [$centimeters, 100]` can have two decimals and fits `precision: 2`. A product with an unrounded division makes no claim, because twelve twelfths are the whole again.
+A field such as `$inkomen` shows nothing about its decimals, so what it holds is checked when the rulework runs. Dividing by a written number whose reciprocal is a finite decimal, one with no prime factor but 2 and 5 such as `100` or `4`, keeps count: `DIVIDE [$centimeters, 100]` can have two decimals and fits `precision: 2`. A product with an unrounded division makes no claim, because twelve twelfths are the whole again. That gap is general: whenever a factor is a division the check cannot count, the product is left to the run-time check, whatever the other factors are.
 
 An output that ends in a division with no rounding after it gets a warning, rule P2, whatever it declares, because the legal text usually prescribes a rounding there. Like U2 it stays a warning. A division by such a written number is left alone.
 
