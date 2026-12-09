@@ -43,7 +43,9 @@ An operation that takes or gives numbers has one rule for their kinds:
 
 <KindRules />
 
-A number the type check has no declaration for, such as a field of a record or a `FOREACH` element, has no known kind and fits wherever some kind would.
+A number the type check has no declaration for, such as a field of a record or a `FOREACH` element, has no known kind and fits wherever some kind would. The result of an operation over such a number is one of the kinds the table gives for it. Days times a field of a record are in days or an amount, and that product beside a number of months is refused, because neither adds to months.
+
+Only a number has a unit. A unit declared on a field of another type, such as a `string` or an `object`, is refused when the rulework loads.
 
 In the four tables below a row is the kind of the first operand and a column the kind of the second. A cell holds the kind of the result, and reads error where the pair is refused. An operation with more than two operands goes through them from the first on, with the result so far as the first operand.
 

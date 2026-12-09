@@ -26,8 +26,8 @@ mod measure;
 use std::fmt;
 
 pub use measure::{
-    Measure, Measures, Quantity, Unit, combine_measures, count_fits, field_admits, measured,
-    measures, named_unit,
+    Measure, Measures, Possible, Quantity, Unit, combine_measures, count_fits, field_admits,
+    measured, measures, named_unit, possible,
 };
 
 use crate::article::CombineOp;
