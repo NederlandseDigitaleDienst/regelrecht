@@ -1792,6 +1792,9 @@ fn a_request_for_a_record_already_decided_is_no_longer_open() {
             dag("2026-10-13"),
         )
         .unwrap();
+    let forms = spel.vormen(dag("2026-10-13")).unwrap();
+    assert_eq!(forms["eigen"]["waiting_for"].as_array().unwrap().len(), 1);
+    assert_eq!(open_work(&forms, "ggd_wilgendaal").len(), 1);
     // The college decides without the advice it asked for.
     spel.besluiten(
         submitted["id"].as_str().unwrap(),

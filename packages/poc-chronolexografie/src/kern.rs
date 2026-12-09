@@ -2172,7 +2172,7 @@ fn eigen_handelingen(
         "cel_naam": corpus.casus.cel_naam,
         "handelingen": met_velden(service, &corpus.ui_spec, feiten, on)?,
         "open_work": open_work_forms(service, corpus, cellen, cell, on)?,
-        "waiting_for": crate::open_work::waiting_for(service, cellen, cell)?,
+        "waiting_for": crate::open_work::waiting_for(corpus, cellen, cell)?,
     }))
 }
 
@@ -2186,7 +2186,7 @@ fn open_work_forms(
     cell: &str,
     on: NaiveDate,
 ) -> Result<Vec<Value>> {
-    crate::open_work::open_work(service, cells, cell)?
+    crate::open_work::open_work(corpus, cells, cell)?
         .into_iter()
         .map(|open| {
             let mut form = met_velden(service, &corpus.ui_spec, vec![open.fact.clone()], on)?
@@ -2742,7 +2742,7 @@ pub fn record(
             let refers_to = match refers_to {
                 Some(record) => Some(record.to_string()),
                 None => {
-                    crate::open_work::answered_record(service, cells, &cell, reference, fields, on)?
+                    crate::open_work::answered_record(corpus, cells, &cell, reference, fields, on)?
                 }
             };
             let refers_to = refers_to.as_deref();
