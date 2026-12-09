@@ -336,13 +336,14 @@ articles:
       # één handeling kunnen zijn. De GGD kan het onderzoek ook los vastleggen,
       # bij artikel 3 van de regeling.
       # Wie onderzocht, legt geneeskundig_advies_uitgebracht vast in haar
-      # eigen kroniek, en het college legt het niet over. Een stap schrijft
-      # in één kroniek, en een reductie leest alleen de kroniek van haar
-      # eigen cel. Het besluit vraagt dus de cel van wie het advies uitbracht
-      # wat het advies zegt (artikel 7).
-      # Welk advies telt (lid 3), voert het college uit met zijn fictieve
-      # beleid beleid_geneeskundig_advies_gemeente_wilgendaal, dat zijn
-      # reductie aanroept. Dat beleid volgt lid 3 en stelt zelf geen norm.
+      # eigen kroniek, en het college neemt het niet over in de zijne. Een
+      # stap schrijft in één kroniek, en een reductie leest alleen de kroniek
+      # van haar eigen cel. Het besluit vraagt dus de cel van wie het advies
+      # uitbracht wat het advies zegt (artikel 7).
+      # Welk advies telt (lid 3), zegt het fictieve beleid
+      # beleid_geneeskundig_advies_gemeente_wilgendaal, dat de reductie van de
+      # GGD aanroept als het college haar vraagt wat het advies zegt. Dat
+      # beleid volgt lid 3 en stelt zelf geen norm.
       open_terms:
         - id: advies_langdurige_loopbeperking
           competent_authority:

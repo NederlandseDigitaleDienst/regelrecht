@@ -3,11 +3,10 @@
 # chronicle (tests/scenarios/). None of it is the text of a law.
 # Article 1 establishes an application for a pass and decides on it.
 # Article 2 declares the advice that the advisory body gives, and beside it a
-# fact with the same parameters that the municipality establishes: the shape
-# the poc used to read as a receipt, recorded in the municipality's chronicle
-# in the same step as the advice. Article 3 asks for the advice when an
-# application comes in, and article 4 has the municipality order a pass it
-# grants, which its system does (cel.yaml, executors).
+# fact with the same parameters that the municipality establishes, which a
+# step of the advisory body does not record. Article 3 asks for the advice
+# when an application comes in, and article 4 has the municipality order a
+# pass it grants, which its system does (cel.yaml, executors).
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
 $id: fictieve_adviespasje
 name: Fictieve adviespasjeswet

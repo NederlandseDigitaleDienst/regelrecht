@@ -161,7 +161,11 @@ pub fn speel(
             rij["fout"] = json!(fout);
         }
         if let Some(fout) = written_to_several(&voor, &lengths(speler.spel)?) {
-            rij["fout"] = json!(fout);
+            // A step's own error comes first; this one follows it.
+            rij["fout"] = match rij.get("fout").and_then(Value::as_str) {
+                Some(eigen) => json!(format!("{eigen}; {fout}")),
+                None => json!(fout),
+            };
         }
         if let Some(fout) = uitvoer_wijkt_af(&rij) {
             rij["fout"] = json!(fout);

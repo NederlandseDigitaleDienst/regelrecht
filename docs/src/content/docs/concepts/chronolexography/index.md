@@ -70,7 +70,7 @@ A submission and a decision do name the law they rest on. `law_versions` lists, 
 
 A cell in `packages/cel` keeps one chronicle. The position paper lets a cell keep several chronicles (chronolexokronieken), and building that is on [the open questions page](/concepts/chronolexography/open-questions).
 
-A step records in exactly one chronicle. The position paper puts it this way: "Elke vastlegging gebeurt dus in exact één chronolexogram", and a recording is atomic only within that chronicle. Order does not exist across chronicles either. So a step never writes a copy or a receipt into the chronicle of another cell. A cell that needs what another cell recorded asks that cell, which reduces its own chronicle and answers ([RFC-048](/rfcs/rfc-048)). In the PoC, the scenario player in `packages/poc-chronolexografie/tests/scenarios/` checks this after every step it plays, and `a_step_records_in_one_chronicle` checks it on a fictional case built for the purpose.
+A step records in exactly one chronicle. The position paper says that "elke vastlegging gebeurt dus in exact één chronolexogram", and a recording is atomic only within that chronicle. Order does not exist across chronicles either. So a step never writes a copy or a receipt into the chronicle of another cell. A cell that needs what another cell recorded asks that cell, which reduces its own chronicle and answers ([RFC-048](/rfcs/rfc-048)). In the PoC, the scenario player in `packages/poc-chronolexografie/tests/scenarios/` checks this after every step it plays, and `a_step_records_in_one_chronicle` checks it on a fictional case built for the purpose.
 
 ## Recording and deciding
 

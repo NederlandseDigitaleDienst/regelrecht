@@ -2935,11 +2935,12 @@ fn same_cell(given: Option<&str>, cell: &str, what: &str) -> Result<()> {
 /// (`<regulation>#<article>#<fact>`) on `on` (RFC-051), for [`record`]:
 /// another cell of the sphere, such as the GGD recording its advice, or the
 /// case's own cell while it handles the case, such as a payment on its
-/// decision. Only the chronicle of `cel` changes. `verwijst_naar` is the earlier record in the
-/// chronicle of `cel` the fact is about (`refers_to`, schema v0.8.17), as a
-/// correction refers to the registration it corrects and a payment to the
-/// decision it is made on: by its id, or by the kenmerk the case gives it in
-/// the begin of `cel` ([`crate::casus::BeginExecutogram::kenmerk`]).
+/// decision. Only the chronicle of `cel` changes. `verwijst_naar` is the
+/// earlier record in the chronicle of `cel` the fact is about (`refers_to`,
+/// schema v0.8.17), as a correction refers to the registration it corrects
+/// and a payment to the decision it is made on: by its id, or by the kenmerk
+/// the case gives it in the begin of `cel`
+/// ([`crate::casus::BeginExecutogram::kenmerk`]).
 ///
 /// # Errors
 ///
