@@ -240,6 +240,15 @@ describe('RegelRijm covers the schema', () => {
     expect(f.signature).toMatch(/^bedrag uit /);
   });
 
+  it('signs a percentage of a plain number as a number, and of a duration as that duration', () => {
+    const c: ArticleContext = { declared: new Map<string, Unit>([['dagen', 'days']]), vocab: makeVocabulary(), constants: new Set() };
+    const sign = (of: unknown) => renderFocus({ output: 'u', value: { operation: 'PERCENTAGE_OF', percentage: '$p', of } }, ['value'], { ctx: c }).signature;
+    expect(sign('$aantal')).toMatch(/^getal uit /);
+    expect(sign(1000)).toMatch(/^getal uit /);
+    expect(sign({ operation: 'ADD', values: ['$a', '$b'] })).toMatch(/^getal uit /);
+    expect(sign('$dagen')).toMatch(/^aantal dagen uit /);
+  });
+
   it('folds a part into its signature: what it gives and what it reads', () => {
     const c: ArticleContext = { declared: new Map([['premie', 'eurocent'], ['inkomen', 'eurocent']]), vocab: makeVocabulary(), constants: new Set(['drempel']) };
     const premie = { operation: 'IF', cases: [{ when: { operation: 'EQUALS', subject: '$heeft_partner', value: true }, then: { operation: 'MULTIPLY', values: [2, '$premie'] } }], default: '$premie' };
