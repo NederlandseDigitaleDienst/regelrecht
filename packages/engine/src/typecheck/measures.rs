@@ -451,7 +451,9 @@ impl ArticleChecker<'_, '_> {
                 Rule::U1,
                 format!(
                     "{describe} is in {unit} and the output declares no unit; declare \
-                     `type_spec.unit: {unit}`",
+                     `type_spec.unit: {unit}`, or, when the output counts something else, make \
+                     the value a plain number first: a number in {unit} divided by a number in \
+                     {unit} is plain",
                     unit = unit.name()
                 ),
             ),
