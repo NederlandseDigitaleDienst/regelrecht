@@ -335,6 +335,7 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
             regel.replace(SLEUTEL, (heel, naam: string) => (naam in eerste ? (zegtIets(eerste[naam]) ? inWoorden(naam, eerste[naam]) : '') : vul(heel))),
           )
         : [zegtIets(eerste[groep]) ? inWoorden(groep, eerste[groep]) : ''];
+    // `!`: a block exists only once a row was added to it, so it is never empty.
     tabel.blokken = [...blokken.values()].map((b) => ({ kop: kopVanBlok(b[0]!), rijen: b.map(cellen) }));
     return tabel;
   };
@@ -343,6 +344,7 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
     const geldt = Object.keys(d.kop_bij ?? {})
       .sort()
       .find((als) => waarde(als) === true);
+    // `!`: `geldt` is a key found in `kop_bij`, so both exist.
     return geldt ? vul(d.kop_bij![geldt]!) : d.kop;
   };
 
@@ -415,6 +417,7 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
   const plekken = (): Berichtonderdeel[] => {
     const delen = new Map(template.delen.map((d, i) => [d.id ?? `#${i}`, d] as const));
     const standaard = [...delen.keys(), 'slot', 'ondertekening', 'slotregel'];
+    // `!`: inside the branch where `template.volgorde` is set.
     const orde = template.volgorde ? [...template.volgorde, ...standaard.filter((n) => !template.volgorde!.includes(n))] : standaard;
     return orde.flatMap((n): Berichtonderdeel[] => {
       const d = delen.get(n);

@@ -71,6 +71,7 @@ const breedtes = computed(() => kolombreedtes(kolomTeksten(kols.value, props.rij
           <!-- A cell that names an article shows it as a link; a web address (such as the source of a record) only in a column the UI spec marks `link: true`. -->
           <!-- A value looked up in another record, with the record it comes from. -->
           <nldd-cell v-if="k.lookup">
+            <!-- `!` in :link: after the `&&` that checks it. -->
             <OpgezochtCel
               compact
               :tekst="celRegels(r.waarden[k.name], k).join(' · ')"

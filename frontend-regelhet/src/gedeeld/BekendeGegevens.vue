@@ -105,6 +105,7 @@ function aanpassen(namen: string[]) {
       <nldd-spacer size="16"></nldd-spacer>
       <TabelUitKroniek :tabel="{ ...tabelVan(r.veld), label: r.veld.label, help: onder(r.veld) }" :rijen="alsTabel(r.veld) ?? []" />
     </template>
+    <!-- `!` below: the loop keeps only fields with a message. -->
     <template v-for="r in l.velden.filter((x) => meldingen[x.veld.veld.naam])" :key="`melding-${r.veld.veld.naam}`">
       <nldd-spacer size="8"></nldd-spacer>
       <nldd-banner size="sm" :variant="meldingVariant(meldingen[r.veld.veld.naam]!.toon)" :text="meldingen[r.veld.veld.naam]!.tekst" :data-veld="r.veld.veld.naam"></nldd-banner>

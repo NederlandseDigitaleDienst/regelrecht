@@ -122,6 +122,7 @@ const groepsArtikel = (g: Veldgroep) => {
           </nldd-checkbox-group>
           <nldd-form-field-help-text v-if="artikelen && groepsArtikel(g)">Volgens <Verwezen :tekst="groepsArtikel(g)" />.</nldd-form-field-help-text>
         </nldd-form-field>
+        <!-- `!` below: the loop keeps only fields with a message. -->
         <template v-for="v in g.velden.filter((x) => melding(x))" :key="`melding-${v.veld.naam}`">
           <nldd-spacer size="8"></nldd-spacer>
           <nldd-banner size="sm" :variant="variant(melding(v)!.toon)" :text="melding(v)!.tekst" :data-veld="staatVoor(v)"></nldd-banner>
@@ -142,6 +143,7 @@ const groepsArtikel = (g: Veldgroep) => {
             :model-value="waarden[v.veld.naam]"
             @update:model-value="emit('zet', v.veld.naam, $event)"
           />
+          <!-- `!` below: inside `v-if="melding(v)"`. -->
           <template v-if="melding(v)">
             <nldd-spacer size="8"></nldd-spacer>
             <nldd-banner size="sm" :variant="variant(melding(v)!.toon)" :text="melding(v)!.tekst" :data-veld="staatVoor(v)"></nldd-banner>

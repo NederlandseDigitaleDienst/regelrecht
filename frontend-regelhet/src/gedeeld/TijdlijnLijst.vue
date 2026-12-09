@@ -62,6 +62,7 @@ const lijn = computed((): Lijnrij[] => {
   ];
 });
 const eersteOpen = computed(() => lijn.value.findIndex((r) => !r.gedaan));
+// `!`: `i` is the index of a row of `lijn`, as the template passes it.
 const status = (i: number) => (lijn.value[i]!.gedaan ? 'past' : i === eersteOpen.value ? 'current' : 'future');
 /** Where row `i` stands, for the track of the step cells. */
 function positie(i: number): 'first' | 'between' | 'last' | 'only' {

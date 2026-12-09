@@ -913,7 +913,7 @@ jobs:
         run: npm run build -w frontend-demo
 
       # De drie webbuilds van RegelHet: gecombineerd (all), burgers en
-      # backoffice. De server die ze serveert volgt later.
+      # backoffice.
       - name: Build regelhet bundles
         run: npm run build -w frontend-regelhet
 

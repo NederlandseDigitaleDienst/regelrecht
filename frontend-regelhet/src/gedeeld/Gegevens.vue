@@ -102,6 +102,7 @@ const groepen = computed(() => {
   // Without such a group, what is no field of the record leads as a group of its own.
   const over = groepen.findIndex((g) => g.samenvatting);
   const bij = (props.bij ?? []).map((b) => ({ ...b, uitleg: [] as string[], icoon: undefined, tabel: undefined, bij: true, samenvatting: false }));
+  // `!`: `over` is a findIndex on `groepen`, and -1 is handled.
   const rijen = over < 0 ? [] : groepen[over]!.rijen;
   const leidend = { titel: '', rijen: [...rijen.filter((r) => r.samenvatting), ...bij, ...rijen.filter((r) => !r.samenvatting)] };
   const overige = groepen.filter((_, i) => i !== over);
