@@ -93,12 +93,16 @@ articles:
         output:
           - name: dagen_sinds_vestiging_op_eerste_verlofdag
             type: number
+            type_spec:
+              unit: days
             nullable: true
             description: >-
               Hoeveel dagen de vestiging op de eerste verlofdag al geldt;
               afwezig zonder vestiging op of vóór die dag.
           - name: dagen_sinds_vestiging_op_laatste_verlofdag
             type: number
+            type_spec:
+              unit: days
             nullable: true
             description: Hetzelfde voor de laatste verlofdag.
           - name: vestiging

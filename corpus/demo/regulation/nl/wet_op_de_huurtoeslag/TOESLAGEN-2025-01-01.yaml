@@ -49,27 +49,59 @@ articles:
     machine_readable:
       definitions:
         minimum_leeftijd: 18
-        kwaliteitskortingsgrens: 47720
-        aftoppingsgrens_1_2: 68296
-        aftoppingsgrens_3_plus: 73193
-        maximale_huurgrens: 90007
-        vermogensgrens_alleenstaande: 3695200
-        vermogensgrens_partners: 7390400
-        inkomensgrens_alleenstaande: 4400000
-        inkomensgrens_partners: 5400000
+        kwaliteitskortingsgrens:
+          value: 47720
+          type: amount
+        aftoppingsgrens_1_2:
+          value: 68296
+          type: amount
+        aftoppingsgrens_3_plus:
+          value: 73193
+          type: amount
+        maximale_huurgrens:
+          value: 90007
+          type: amount
+        vermogensgrens_alleenstaande:
+          value: 3695200
+          type: amount
+        vermogensgrens_partners:
+          value: 7390400
+          type: amount
+        inkomensgrens_alleenstaande:
+          value: 4400000
+          type: amount
+        inkomensgrens_partners:
+          value: 5400000
+          type: amount
         subsidiepercentage_onder_kwaliteitskortingsgrens: 1.0
         subsidiepercentage_tussen_kwaliteit_aftop: 0.65
         subsidiepercentage_boven_aftop: 0.4
         minimum_basishuur_percentage: 0.0486
-        maximale_servicekosten: 4800
-        kind_vrijstelling: 543200
+        maximale_servicekosten:
+          value: 4800
+          type: amount
+        kind_vrijstelling:
+          value: 543200
+          type: amount
         leeftijdsgrens_kind_inkomen: 23
-        minimum_inkomensijkpunt_alleenstaande: 1800000
-        minimum_inkomensijkpunt_partners: 2400000
-        referentie_inkomensijkpunt_alleenstaande: 3262500
-        referentie_inkomensijkpunt_partners: 4247500
-        normhuur_bij_minimum_inkomen: 23801
-        normhuur_bij_referentie_inkomen: 48378
+        minimum_inkomensijkpunt_alleenstaande:
+          value: 1800000
+          type: amount
+        minimum_inkomensijkpunt_partners:
+          value: 2400000
+          type: amount
+        referentie_inkomensijkpunt_alleenstaande:
+          value: 3262500
+          type: amount
+        referentie_inkomensijkpunt_partners:
+          value: 4247500
+          type: amount
+        normhuur_bij_minimum_inkomen:
+          value: 23801
+          type: amount
+        normhuur_bij_referentie_inkomen:
+          value: 48378
+          type: amount
       execution:
         produces:
           legal_character: BESCHIKKING

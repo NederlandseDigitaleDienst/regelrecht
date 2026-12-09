@@ -35,13 +35,21 @@ articles:
     url: https://wetten.overheid.nl/BWBR0015703/2024-01-01#Artikel11
     machine_readable:
       definitions:
-        jeugd_toeslag: 25000
+        jeugd_toeslag:
+          value: 25000
+          type: amount
         jeugd_max_leeftijd: 27
         zzp_inkomen_vrijlating_percentage: 0.2
         maanden_per_jaar: 12
-        woonkostentoeslag_bedrag: 60000
-        startkapitaal_maximum: 200000
-        re_integratie_toeslag: 15000
+        woonkostentoeslag_bedrag:
+          value: 60000
+          type: amount
+        startkapitaal_maximum:
+          value: 200000
+          type: amount
+        re_integratie_toeslag:
+          value: 15000
+          type: amount
         geldige_post_adressen:
           - De Regenboog Groep 1, 1012NX Amsterdam
           - HVO-Querido
@@ -260,9 +268,6 @@ articles:
                                   - $bedrijfsinkomen
                                   - $maanden_per_jaar
                               - $zzp_inkomen_vrijlating_percentage
-                      default: 0
-                    - operation: IF
-                      cases: []
                       default: 0
           - output: woonkostentoeslag
             value:

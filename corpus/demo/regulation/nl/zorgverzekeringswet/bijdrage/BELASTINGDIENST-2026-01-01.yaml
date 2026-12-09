@@ -17,7 +17,9 @@ articles:
     url: https://wetten.overheid.nl/BWBR0018450/2026-01-01#Artikel41
     machine_readable:
       definitions:
-        maximum_bijdrage_inkomen: 7541200
+        maximum_bijdrage_inkomen:
+          value: 7541200
+          type: amount
         percentage_hoog: 0.065
         percentage_laag: 0.0525
       execution:

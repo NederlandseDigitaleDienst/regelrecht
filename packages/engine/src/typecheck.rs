@@ -61,8 +61,11 @@
 //!   RFC-037's rules T1 to T3. An operand whose type is not known fits every
 //!   row, so the rule fires only on operands no row admits whatever the
 //!   unknown ones turn out to be.
-//! - **T4** A literal assigned to an output has the output's type, and so
-//!   does a `RECORD` (schema v0.8.22), which is an object. A `RECORD` the
+//! - **T4** A value assigned to an output has the output's type: a literal
+//!   and a `RECORD` (schema v0.8.22), which is an object, since RFC-037, and
+//!   since RFC-055 every value whose type the checker knows, where an
+//!   `amount` is no value for a `number` output. An input that reads another
+//!   article's output has that output's type. A `RECORD` the
 //!   article builds for an output with `columns` (the body of a `FOREACH`
 //!   without `combine` or with `DISTINCT`, an item of a `LIST`, a branch of an
 //!   `IF` among those) names exactly those columns, and a value whose type the
@@ -79,24 +82,38 @@
 //!   only at run time: the checker then knows the input is a decision value
 //!   and claims nothing about its fields (`$x.outputs.y`), as for rows.
 //!
+//! - **U1** The numbers of an operation are measured in what a row of
+//!   RFC-055's tables takes (`amount`, one unit, or nothing), and a value
+//!   fits the measure of the output it is assigned to: an output whose value
+//!   has a unit declares that unit. The tables are in [`crate::signatures`];
+//!   the submodule `measures` holds the rule. U1 replaces the unit pass of
+//!   RFC-023, which ran with every action.
+//! - **U2** A ratio above 10 written in the rulework is probably a
+//!   percentage. A warning: it never refuses the rulework.
+//!
 //! What RFC-055 adds or tightens is reported and does not refuse the rulework
 //! yet: such a finding has [`Severity::Warning`] until the corpora are
 //! brought along (RFC-055, Migration), and [`REPORTED`] is the switch. That
 //! is T6 where T1 to T3 made no claim (a date against a string, the operands
-//! of `IN` and of the date operations, the outcomes of an `IF`), and T4 where
-//! it keeps `date` and `string` apart. Operands T1 to T3 refused still refuse
-//! the rulework under T6.
+//! of `IN` and of the date operations, the outcomes of an `IF`, a decision
+//! as a whole), T4 where it keeps `date` and `string` apart and for every
+//! value that is no literal, and U1 where RFC-023's pass saw no mismatch.
+//! Operands T1 to T3 refused still refuse the rulework under T6, and units
+//! the pass of RFC-023 refused to combine still refuse it under U1.
 
 use crate::article::{
     Action, ActionOperation, ActionValue, Article, ArticleBasedLaw, CombineOp, Source,
     foreach_binding,
 };
 use crate::diagnostic::{Place, Severity};
-use crate::signatures::{self, Gives, Kind, Signature};
+use crate::signatures::{self, Gives, Kind, Measure, Signature, Unit};
 use crate::types::{Operation, ParameterType, Value};
+use measures::{Measured, Target};
 use regelrecht_law_model::{Column, Date, Definition};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+
+mod measures;
 
 /// The severity of a finding under a rule RFC-055 adds or tightens: reported,
 /// and no refusal, while the corpora are brought along (RFC-055, Migration,
@@ -106,7 +123,8 @@ pub const REPORTED: Severity = Severity::Warning;
 
 /// The rule a finding violates. The N rules are RFC-036's nullability rules,
 /// the T rules RFC-037's general typing rules; T6 is RFC-055's, and replaces
-/// RFC-037's T1 to T3.
+/// RFC-037's T1 to T3. The U rules are RFC-055's rules for what a number is
+/// measured in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Rule {
     N1,
@@ -117,6 +135,8 @@ pub enum Rule {
     T4,
     T5,
     T6,
+    U1,
+    U2,
 }
 
 impl Rule {
@@ -131,6 +151,8 @@ impl Rule {
             Rule::T4 => "T4",
             Rule::T5 => "T5",
             Rule::T6 => "T6",
+            Rule::U1 => "U1",
+            Rule::U2 => "U2",
         }
     }
 }
@@ -344,6 +366,8 @@ struct Symbol {
     nullable: bool,
     /// Set for a definition that holds a string.
     written: Option<Written>,
+    /// What a number is measured in.
+    measured: Measured,
 }
 
 /// Whether RFC-037's rules T1 to T3 held an operand before T6 replaced them.
@@ -427,6 +451,8 @@ struct Info {
     /// Set when the expression is a string the rulework writes out. The
     /// result of an operation never is: it is not converted (RFC-055).
     written: Option<Written>,
+    /// What a number is measured in (RFC-055, rule U1).
+    measured: Measured,
 }
 
 impl Info {
@@ -436,6 +462,22 @@ impl Info {
             nullness: Nullness::Present,
             describe: describe.to_string(),
             written: None,
+            measured: Measured::default(),
+        }
+    }
+
+    /// The number an operation gives, measured in `measured`. Where the
+    /// measure is known it says whether the number is an amount.
+    fn measured_in(self, measured: Measured) -> Info {
+        let ty = match (self.ty, measured.measure) {
+            (Some(Ty::Number | Ty::Amount), Some(Measure::Amount)) => Some(Ty::Amount),
+            (Some(Ty::Number | Ty::Amount), Some(_)) => Some(Ty::Number),
+            (ty, _) => ty,
+        };
+        Info {
+            ty,
+            measured,
+            ..self
         }
     }
 
@@ -447,6 +489,7 @@ impl Info {
         };
         Info {
             written: Written::of(value),
+            measured: Measured::literal(value),
             ..Info::present(Ty::of_literal(value), &describe)
         }
     }
@@ -515,19 +558,25 @@ struct Slot {
     /// absent: a reference that may be absent on this path is an N4 there,
     /// since the assignment would break the output's promise at run time.
     assigned: bool,
+    /// The declared output the expression is (a branch of) the value of: the
+    /// value has its type and fits its measure (T4, U1).
+    target: Option<Target>,
 }
 
 const ABSENCE_ALLOWED: Slot = Slot {
     absence_allowed: true,
     assigned: false,
+    target: None,
 };
 const OPERAND: Slot = Slot {
     absence_allowed: false,
     assigned: false,
+    target: None,
 };
 const STRICT_OUTPUT: Slot = Slot {
     absence_allowed: false,
     assigned: true,
+    target: None,
 };
 
 fn is_reference(s: &str) -> bool {
@@ -640,6 +689,8 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
 
     fn check_article(&mut self) {
         self.check_definitions();
+        self.check_declared_units();
+        self.check_source_measures();
         self.check_input_sources();
         self.check_implements();
         let Some(actions) = self
@@ -1034,7 +1085,6 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             .output
             .as_deref()
             .and_then(|name| self.article.find_output(name));
-        let declared_ty = output.map(|o| Ty::of(o.output_type));
         // An undeclared output makes no promise about absence, so it is
         // checked as an operand: no literal null, no IF without default, but
         // no assignment rule either.
@@ -1042,6 +1092,12 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             Some(o) if o.is_nullable() => ABSENCE_ALLOWED,
             Some(_) => STRICT_OUTPUT,
             None => OPERAND,
+        };
+        // The value of a declared output, and each branch of an IF that is
+        // its value, has the output's type and fits its measure (T4, U1).
+        let slot = Slot {
+            target: output.map(|o| Target::of(o.output_type, o.type_spec.as_ref())),
+            ..slot
         };
         let facts = Facts::default();
 
@@ -1061,26 +1117,9 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 .unwrap_or(ActionValue::Literal(Value::Null)),
         };
 
-        let info = self.check_expr(&expression, &facts, slot);
-        if let (Some(declared), Some(actual)) = (declared_ty, info.ty)
-            && is_literal_shaped(&expression)
-        {
-            self.report_fit(
-                Fit::of(declared, actual, info.written),
-                format!(
-                    "output is declared {} but is assigned {}",
-                    declared.name(),
-                    literal_kind(&expression, actual)
-                ),
-            );
-        }
+        self.check_expr(&expression, &facts, slot);
         if let Some(columns) = output.and_then(|o| o.columns.as_deref()) {
             self.check_table_rows(&expression, columns);
-        }
-        // A literal in a branch of an IF that is the output's value is an
-        // assignment to the output as well (T4).
-        if let (Some(declared), ActionValue::Operation(op)) = (declared_ty, &expression) {
-            self.check_branch_literals(op, declared);
         }
         // What this output tells a later action that decides on it.
         if let Some(name) = &action.output {
@@ -1097,42 +1136,63 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         }
     }
 
-    /// T4 through the branches of an `IF` that is the output's value.
-    fn check_branch_literals(&mut self, op: &ActionOperation, declared: Ty) {
-        let ActionOperation::If { cases, default } = op else {
+    /// T4 and U1 for a value assigned to a declared output, directly or as a
+    /// branch of the `IF` that is its value: it has the output's type and
+    /// fits its measure.
+    ///
+    /// RFC-037 held a literal and a `RECORD` here, and those still refuse
+    /// the rulework. Every other value whose type the checker knows is held
+    /// since RFC-055, and a mismatch is reported ([`REPORTED`]).
+    fn check_stored(&mut self, expr: &ActionValue, info: &Info, target: Target) {
+        let Some(actual) = info.ty else {
             return;
         };
-        let branches = cases.iter().map(|case| &case.then).chain(default.iter());
-        for branch in branches {
-            match branch {
-                ActionValue::Literal(value) => {
-                    if let Some(actual) = Ty::of_literal(value) {
-                        self.report_fit(
-                            Fit::of(declared, actual, Written::of(value)),
-                            format!(
-                                "output is declared {} but a branch assigns a {} literal",
-                                declared.name(),
-                                actual.name()
-                            ),
-                        );
-                    }
-                }
-                ActionValue::Operation(nested) => {
-                    if let ActionOperation::Record { .. } = nested.as_ref() {
-                        if !declared.compatible(Ty::Object) {
-                            self.report(
-                                Rule::T4,
-                                format!(
-                                    "output is declared {} but a branch assigns a RECORD",
-                                    declared.name()
-                                ),
-                            );
-                        }
-                    } else {
-                        self.check_branch_literals(nested, declared);
-                    }
-                }
+        let declared = target.ty;
+        let fit = Fit::of(declared, actual, info.written);
+        let assigns = if target.branch {
+            "a branch assigns"
+        } else {
+            "is assigned"
+        };
+        match expr {
+            ActionValue::Literal(Value::String(text)) if is_reference(text) => self.report_new_fit(
+                fit,
+                format!(
+                    "output is declared {} but {assigns} {}, which is {}",
+                    declared.name(),
+                    info.describe,
+                    with_article(actual)
+                ),
+            ),
+            ActionValue::Literal(_) => self.report_fit(
+                fit,
+                format!(
+                    "output is declared {} but {assigns} a {} literal",
+                    declared.name(),
+                    actual.name()
+                ),
+            ),
+            ActionValue::Operation(op) if matches!(op.as_ref(), ActionOperation::Record { .. }) => {
+                self.report_fit(
+                    fit,
+                    format!(
+                        "output is declared {} but {assigns} a RECORD",
+                        declared.name()
+                    ),
+                );
             }
+            ActionValue::Operation(_) => self.report_new_fit(
+                fit,
+                format!(
+                    "output is declared {} but {assigns} {}, which gives {}",
+                    declared.name(),
+                    info.describe,
+                    with_article(actual)
+                ),
+            ),
+        }
+        if fit == Fit::Yes {
+            self.stored(target, info);
         }
     }
 
@@ -1150,6 +1210,16 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     "{message}; a date is a day written as YYYY-MM-DD, and a string is no date"
                 ),
             ),
+        }
+    }
+
+    /// T4 for a value RFC-037 did not hold against its output: one that is
+    /// no literal and no `RECORD`. A value that does not fit is reported.
+    fn report_new_fit(&mut self, fit: Fit, message: String) {
+        match fit {
+            Fit::Yes => {}
+            Fit::No => self.report_new(Rule::T4, message),
+            Fit::DateAsText => self.report_fit(fit, message),
         }
     }
 
@@ -1284,6 +1354,22 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     /// Check an expression on a path with `facts`, in `slot`, and say what is
     /// known about its result.
     fn check_expr(&mut self, expr: &ActionValue, facts: &Facts, slot: Slot) -> Info {
+        let info = self.check_value(expr, facts, slot);
+        // The branches of an IF are each held against the output themselves.
+        let is_choice = matches!(
+            expr,
+            ActionValue::Operation(op) if matches!(op.as_ref(), ActionOperation::If { .. })
+        );
+        if let Some(target) = slot.target
+            && !is_choice
+        {
+            self.check_stored(expr, &info, target);
+        }
+        info
+    }
+
+    /// What [`Self::check_expr`] checks of the expression itself.
+    fn check_value(&mut self, expr: &ActionValue, facts: &Facts, slot: Slot) -> Info {
         match expr {
             ActionValue::Literal(Value::Null) => {
                 if !slot.absence_allowed {
@@ -1300,6 +1386,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     nullness: Nullness::Absent,
                     describe: "the literal null".to_string(),
                     written: None,
+                    measured: Measured::default(),
                 }
             }
             ActionValue::Literal(Value::String(s)) if is_reference(s) => {
@@ -1355,7 +1442,12 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     _ => None,
                 }
             };
-            return Info::present(ty, &describe);
+            let part = Info::present(ty, &describe);
+            return if ty == Some(Ty::Number) {
+                part.measured_in(Measured::plain())
+            } else {
+                part
+            };
         }
         if self.is_bound(root) {
             return Info {
@@ -1363,6 +1455,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 nullness: Nullness::Unknown,
                 describe,
                 written: None,
+                measured: Measured::default(),
             };
         }
         let Some(symbol) = self.symbols.get(root).copied() else {
@@ -1371,6 +1464,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 nullness: Nullness::Unknown,
                 describe,
                 written: None,
+                measured: Measured::default(),
             };
         };
         let nullness = if facts.absent.contains(path) {
@@ -1393,16 +1487,17 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         } else {
             Nullness::Present
         };
-        let (ty, written) = if path == root {
-            (symbol.ty, symbol.written)
+        let (ty, written, measured) = if path == root {
+            (symbol.ty, symbol.written, symbol.measured)
         } else {
-            (None, None)
+            (None, None, symbol.measured.field())
         };
         Info {
             ty,
             nullness,
             describe,
             written,
+            measured,
         }
     }
 
@@ -1588,7 +1683,12 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         // and no operand of an operation that takes dates.
         let standing = if dates { Standing::New } else { Standing::Held };
         let gives = self.hold(signatures::signatures(operation), name, &operands, standing);
-        Info::present(result_type(gives, &infos), &format!("the {name}"))
+        let measured = self.measure(
+            signatures::measures(operation),
+            name,
+            &infos.iter().collect::<Vec<_>>(),
+        );
+        Info::present(result_type(gives, &infos), &format!("the {name}")).measured_in(measured)
     }
 
     /// An ordering (T6, N4): two numbers or two dates.
@@ -1609,6 +1709,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             &operands,
             Standing::Held,
         );
+        self.measure(signatures::measures(operation), name, &[&left, &right]);
         Info::present(Some(Ty::Boolean), &format!("the {name}"))
     }
 
@@ -1688,6 +1789,11 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 &pair,
                 Standing::New,
             );
+            self.measure(
+                signatures::measures(Operation::In),
+                name,
+                &[&subject, &element],
+            );
         }
         Info::present(Some(Ty::Boolean), &format!("the {name}"))
     }
@@ -1706,7 +1812,8 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     ) -> Info {
         // A null collection iterates nothing (RFC-036), so the collection
         // need not be established present.
-        self.check_expr(collection, facts, OPERAND);
+        let iterated = self.check_expr(collection, facts, OPERAND);
+        self.refuse_decision("FOREACH", &iterated);
         self.bound.push(Binding {
             name: foreach_binding(as_name).to_string(),
             fields: as_name.is_none(),
@@ -1751,23 +1858,39 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             }
         };
         let reduced = result_type(gives, std::slice::from_ref(&body_info));
+        // The reduction has the measure of the elements it takes.
+        let measured = self.measure(
+            signatures::combine_measures(combine),
+            &format!("FOREACH combine {}", combine.as_str()),
+            &[&body_info],
+        );
         match combine {
             CombineOp::Distinct => Info::present(Some(Ty::Array), "the FOREACH"),
             CombineOp::Add | CombineOp::And | CombineOp::Or => {
-                Info::present(reduced, "the FOREACH")
+                Info::present(reduced, "the FOREACH").measured_in(measured)
             }
             // The lowest or highest of nothing is absent, and whether the
             // collection is empty is not something the checker can know.
             CombineOp::Min | CombineOp::Max => Info {
                 nullness: Nullness::Unknown,
-                ..Info::present(reduced, "the FOREACH")
+                ..Info::present(reduced, "the FOREACH").measured_in(measured)
             },
             // The one element the filter left, of the body's type; absent
             // when it left none.
             CombineOp::Only => Info {
                 nullness: Nullness::Unknown,
-                ..Info::present(body_info.ty, "the FOREACH")
+                ..Info::present(body_info.ty, "the FOREACH").measured_in(measured)
             },
+        }
+    }
+
+    /// T6 for a decision where an operation takes none: a decision is read
+    /// through its fields, passed on, called anew and compared, and no other
+    /// operation takes it as a whole (RFC-055, "Decisions"). RFC-037 made no
+    /// claim about these, so the finding is reported.
+    fn refuse_decision(&mut self, name: &str, operand: &Info) {
+        if operand.ty == Some(Ty::Decision) {
+            self.unsupported(name, &[Operand::of(operand)], REPORTED);
         }
     }
 
@@ -1854,7 +1977,8 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 // A container like a LIST: a column may hold null
                 // (`arrayColumn`), and a row is never itself absent.
                 for field in fields.values() {
-                    self.check_expr(field, facts, ABSENCE_ALLOWED);
+                    let column = self.check_expr(field, facts, ABSENCE_ALLOWED);
+                    self.refuse_decision("RECORD", &column);
                 }
                 Info::present(Some(Ty::Object), "the RECORD")
             }
@@ -1899,20 +2023,21 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             } => {
                 self.date_operand(name, date, facts);
                 let counts = [
-                    ("years", years),
-                    ("months", months),
-                    ("weeks", weeks),
-                    ("days", days),
+                    (Unit::Years, years),
+                    (Unit::Months, months),
+                    (Unit::Weeks, weeks),
+                    (Unit::Days, days),
                 ];
                 for (part, count) in counts {
                     if let Some(count) = count {
                         let info = self.operand(count, facts, name);
                         self.require(
-                            &format!("{name} '{part}'"),
+                            &format!("{name} '{}'", part.name()),
                             Operand::of(&info),
                             Kind::Number,
                             Standing::Held,
                         );
+                        self.count(name, part, &info);
                     }
                 }
                 Info::present(Some(Ty::Date), "the DATE_ADD")
@@ -1933,6 +2058,12 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 {
                     self.unsupported(name, &dates, REPORTED);
                 }
+                // The difference is in the unit `in` names, when that is
+                // written out.
+                let counted_in = match unit {
+                    ActionValue::Literal(Value::String(name)) => signatures::named_unit(name),
+                    _ => None,
+                };
                 let unit = self.check_expr(unit, facts, OPERAND);
                 self.require(
                     "DATE_DIFF 'in'",
@@ -1941,12 +2072,14 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     Standing::New,
                 );
                 Info::present(Some(Ty::Number), "the DATE_DIFF")
+                    .measured_in(Measured::of(counted_in))
             }
             // RFC-032: DATE_PART reads one calendar component as a number,
             // START_OF truncates a date and stays a date.
             ActionOperation::DatePart { date, .. } => {
                 self.date_operand(name, date, facts);
-                Info::present(Some(Ty::Number), "the DATE_PART")
+                let measured = self.measure(signatures::measures(Operation::DatePart), name, &[]);
+                Info::present(Some(Ty::Number), "the DATE_PART").measured_in(measured)
             }
             ActionOperation::StartOf { date, .. } => {
                 self.date_operand(name, date, facts);
@@ -1986,6 +2119,11 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     name,
                     &operands,
                     Standing::Held,
+                );
+                self.measure(
+                    signatures::measures(Operation::Equals),
+                    name,
+                    &[&left, &right],
                 );
             }
         }
@@ -2031,6 +2169,11 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     ) -> Info {
         let mut path = facts.clone();
         let mut branches: Vec<Info> = Vec::new();
+        // An outcome of an IF that is an output's value is assigned to it.
+        let outcome = Slot {
+            target: slot.target.map(Target::of_branch),
+            ..slot
+        };
         for case in cases {
             let info = self.operand(&case.when, &path, "IF condition");
             self.hold(
@@ -2041,7 +2184,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             );
             let mut holds = Facts::default();
             self.facts_when_true(&case.when, &mut holds);
-            branches.push(self.check_expr(&case.then, &path.with(&holds), slot));
+            branches.push(self.check_expr(&case.then, &path.with(&holds), outcome));
             let mut fails = Facts::default();
             self.facts_when_false(&case.when, &mut fails);
             path = path.with(&fails);
@@ -2049,7 +2192,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         let exhaustive = cases.last().is_some_and(|case| is_true_literal(&case.when));
         let mut nullness = Nullness::Present;
         match default {
-            Some(default) => branches.push(self.check_expr(default, &path, slot)),
+            Some(default) => branches.push(self.check_expr(default, &path, outcome)),
             None if exhaustive => {}
             None => {
                 if !slot.absence_allowed {
@@ -2064,6 +2207,13 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             }
         }
         let ty = self.outcomes(&branches);
+        // The outcomes have one measure, as the operands of a comparison
+        // have. An outcome that is absent has none and says nothing.
+        let chosen: Vec<&Info> = branches
+            .iter()
+            .filter(|branch| branch.nullness != Nullness::Absent)
+            .collect();
+        let measured = self.measure(signatures::measures(Operation::If), "IF", &chosen);
         let mut describe = "the IF".to_string();
         for branch in &branches {
             match branch.nullness {
@@ -2084,7 +2234,9 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             nullness,
             describe,
             written: None,
+            measured: Measured::default(),
         }
+        .measured_in(measured)
     }
 
     /// T6 for the outcomes of an `IF`, which have one type, and that type
@@ -2243,23 +2395,6 @@ fn with_article(ty: Ty) -> String {
     format!("{article} {}", ty.name())
 }
 
-/// Whether an expression is a literal in the sense of T4: a bare literal
-/// (not a reference) or a `RECORD`, assigned directly to an output.
-fn is_literal_shaped(expr: &ActionValue) -> bool {
-    match expr {
-        ActionValue::Literal(value) => Ty::of_literal(value).is_some(),
-        ActionValue::Operation(op) => matches!(op.as_ref(), ActionOperation::Record { .. }),
-    }
-}
-
-/// How T4 names a literal-shaped expression of type `ty`.
-fn literal_kind(expr: &ActionValue, ty: Ty) -> String {
-    match expr {
-        ActionValue::Operation(_) => "a RECORD".to_string(),
-        ActionValue::Literal(_) => format!("a {} literal", ty.name()),
-    }
-}
-
 /// The reference an `EQUALS`/`NOT_EQUALS` tests against a literal `null`.
 fn null_tested<'v>(subject: &'v ActionValue, value: &'v ActionValue) -> Option<&'v str> {
     if is_null_literal(value) {
@@ -2288,28 +2423,45 @@ fn environment(article: &Article) -> BTreeMap<String, Symbol> {
                 if existing.ty.is_none() {
                     existing.ty = symbol.ty;
                     existing.written = symbol.written;
+                    existing.measured = symbol.measured;
                 }
             })
             .or_insert(symbol);
     };
-    let declared = |declared: ParameterType, nullable: bool| Symbol {
+    let declared = |declared: ParameterType, nullable: bool, measured: Measured| Symbol {
         ty: Some(Ty::of(declared)),
         nullable,
         written: None,
+        measured,
     };
     for parameter in article.get_parameters() {
         declare(
             &parameter.name,
-            declared(parameter.param_type, parameter.is_nullable()),
+            declared(
+                parameter.param_type,
+                parameter.is_nullable(),
+                Measured::without_type_spec(parameter.param_type),
+            ),
         );
     }
     for input in article.get_inputs() {
-        declare(&input.name, declared(input.input_type, input.is_nullable()));
+        declare(
+            &input.name,
+            declared(
+                input.input_type,
+                input.is_nullable(),
+                Measured::declared(input.input_type, input.type_spec.as_ref()),
+            ),
+        );
     }
     for output in article.get_outputs() {
         declare(
             &output.name,
-            declared(output.output_type, output.is_nullable()),
+            declared(
+                output.output_type,
+                output.is_nullable(),
+                Measured::declared(output.output_type, output.type_spec.as_ref()),
+            ),
         );
     }
     if let Some(definitions) = article.get_definitions() {
@@ -2321,7 +2473,11 @@ fn environment(article: &Article) -> BTreeMap<String, Symbol> {
         for term in terms {
             declare(
                 &term.id,
-                declared(term.term_type, !term.required && !term.has_default()),
+                declared(
+                    term.term_type,
+                    !term.required && !term.has_default(),
+                    Measured::without_type_spec(term.term_type),
+                ),
             );
         }
     }
@@ -2355,6 +2511,7 @@ fn definition_symbol(definition: &Definition) -> Symbol {
         ty,
         nullable: false,
         written,
+        measured: Measured::definition(definition),
     }
 }
 
@@ -2365,7 +2522,7 @@ mod tests {
     use crate::article::LawLoad;
 
     /// A one-article law around the given declarations and actions.
-    fn law(id: &str, execution: &str) -> ArticleBasedLaw {
+    pub(super) fn law(id: &str, execution: &str) -> ArticleBasedLaw {
         let indented: String = execution
             .lines()
             .map(|line| format!("        {line}\n"))
@@ -2376,11 +2533,11 @@ mod tests {
         ArticleBasedLaw::from_yaml_str(&yaml).unwrap_or_else(|e| panic!("{e}\n{yaml}"))
     }
 
-    fn rules(findings: &[Finding]) -> Vec<Rule> {
+    pub(super) fn rules(findings: &[Finding]) -> Vec<Rule> {
         findings.iter().map(|f| f.rule).collect()
     }
 
-    fn check(execution: &str) -> Vec<Finding> {
+    pub(super) fn check(execution: &str) -> Vec<Finding> {
         check_law_alone(&law("t", execution))
     }
 
@@ -2401,7 +2558,7 @@ mod tests {
     }
 
     /// As [`check`], for an article that also has `definitions`.
-    fn check_defined(definitions: &str, execution: &str) -> Vec<Finding> {
+    pub(super) fn check_defined(definitions: &str, execution: &str) -> Vec<Finding> {
         let indent = |text: &str| -> String {
             text.lines()
                 .filter(|line| !line.is_empty())
@@ -2758,7 +2915,7 @@ actions:
     #[test]
     fn n4_nullable_operand_without_a_guard_is_an_error() {
         let unguarded = n4_law(
-            "  - output: uitkomst\n    operation: ADD\n    values:\n      - $huur\n      - 100\n",
+            "  - output: uitkomst\n    operation: ADD\n    values:\n      - $huur\n      - 0\n",
         );
         let finding = assert_only(
             &unguarded,
@@ -2871,7 +3028,7 @@ actions:
             operation: ADD
             values:
               - $huur
-              - 100
+              - 0
       default: 0
   - output: heeft_huur
     operation: NOT
@@ -2911,10 +3068,10 @@ actions:
             )
         };
         assert_clean(&idiom(
-            "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 100\n      default: 0\n",
+            "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 0\n      default: 0\n",
         ));
         assert_clean(&idiom(
-            "      operation: IF\n      cases:\n        - when:\n            operation: NOT\n            value: $heeft_huur\n          then: 0\n      default:\n        operation: ADD\n        values:\n          - $huur\n          - 100\n",
+            "      operation: IF\n      cases:\n        - when:\n            operation: NOT\n            value: $heeft_huur\n          then: 0\n      default:\n        operation: ADD\n        values:\n          - $huur\n          - 0\n",
         ));
         assert_clean(&idiom(
             "      operation: IF\n      cases:\n        - when:\n            operation: AND\n            conditions:\n              - $heeft_huur\n              - operation: GREATER_THAN\n                subject: $huur\n                value: 500\n          then: $huur\n      default: 0\n",
@@ -2922,7 +3079,7 @@ actions:
         // Where the output says "absent", the variable is absent.
         assert_only(
             &idiom(
-                "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then: 0\n      default:\n        operation: ADD\n        values:\n          - $huur\n          - 100\n",
+                "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then: 0\n      default:\n        operation: ADD\n        values:\n          - $huur\n          - 0\n",
             ),
             Rule::N4,
             "'huur' is absent on this path",
@@ -2931,7 +3088,7 @@ actions:
         // an output assigned twice is ambiguous and carries nothing either.
         assert_only(
             &idiom(
-                "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 100\n      default: 0\n",
+                "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 0\n      default: 0\n",
             )
             .replace(
                 "    operation: NOT\n    value:\n      operation: EQUALS\n      subject: $huur\n      value: null\n",
@@ -2942,7 +3099,7 @@ actions:
         );
         assert_only(
             &idiom(
-                "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 100\n      default: 0\n",
+                "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 0\n      default: 0\n",
             )
             .replace(
                 "  - output: uitkomst\n",
@@ -3197,7 +3354,7 @@ actions:
             operation: ADD
             values:
               - $huur
-              - 100
+              - 0
       default: 0
 "#,
         ));
@@ -3213,7 +3370,7 @@ actions:
             operation: ADD
             values:
               - $huur
-              - 100
+              - 0
       default: 0
 "#,
         ));
@@ -3240,7 +3397,7 @@ actions:
         operation: ADD
         values:
           - $huur
-          - 100
+          - 0
 "#,
         ));
         assert_clean(&n4_law(
@@ -3256,7 +3413,7 @@ actions:
         operation: ADD
         values:
           - $huur
-          - 100
+          - 0
 "#,
         ));
     }
@@ -3277,7 +3434,7 @@ actions:
             operation: ADD
             values:
               - $huur
-              - 100
+              - 0
       default: 0
 "#,
             ),
@@ -3798,7 +3955,7 @@ actions:
     }
 
     #[test]
-    fn a_number_joining_an_amount_is_an_amount() {
+    fn a_sum_of_amounts_is_an_amount_and_one_of_numbers_a_number() {
         let base = r#"
 input:
   - name: aantal
@@ -3816,7 +3973,7 @@ actions:
     subject:
       operation: ADD
       values:
-        - $aantal
+        - $bedrag
         - $bedrag
     value: aap
 "#;
@@ -4087,9 +4244,9 @@ articles:
                 "  - output: uitkomst\n    value:\n      operation: IF\n      cases:\n        - when:\n{when}          then: {then}\n      default: {default}\n"
             ))
         };
-        let sum = "\n            operation: ADD\n            values:\n              - $huur\n              - 100";
+        let sum = "\n            operation: ADD\n            values:\n              - $huur\n              - 0";
         let sum_in_default =
-            "\n        operation: ADD\n        values:\n          - $huur\n          - 100";
+            "\n        operation: ADD\n        values:\n          - $huur\n          - 0";
         for present_when_true in [
             "            operation: NOT_EQUALS\n            subject: $huur\n            value: null\n",
             "            operation: NOT_NULL\n            subject: $huur\n",
@@ -4122,7 +4279,7 @@ articles:
         // with a character in front of it is a literal: `NOT_NULL('xhuur')`
         // is an N1 about a literal, and it says nothing about 'huur'.
         let findings = check(&n4_law(
-            "  - output: uitkomst\n    value:\n      operation: IF\n      cases:\n        - when:\n            operation: NOT_NULL\n            subject: xhuur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 100\n      default: 0\n",
+            "  - output: uitkomst\n    value:\n      operation: IF\n      cases:\n        - when:\n            operation: NOT_NULL\n            subject: xhuur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 0\n      default: 0\n",
         ));
         assert_eq!(rules(&findings), vec![Rule::N1, Rule::N4], "{findings:#?}");
         assert!(
@@ -4222,7 +4379,7 @@ actions:
         operation: ADD
         values:
           - $huur
-          - 100
+          - 0
       combine: ADD
 "#
             ))
@@ -4263,7 +4420,7 @@ actions:
             operation: ADD
             values:
               - $huur
-              - 100
+              - 0
       default: 0
 "#,
         )
@@ -4296,7 +4453,7 @@ actions:
             operation: ADD
             values:
               - $huur
-              - 100
+              - 0
       default: 0
 "#,
         )
@@ -4396,6 +4553,15 @@ actions:
         assert_eq!(finding.location.to_string(), "output 'x'");
     }
 
+    /// What T6 finds in `action`. The action assigns `x`, declared a number,
+    /// whatever it gives: what T4 and U1 say about that is not the subject.
+    fn t6_findings(action: &str) -> Vec<Finding> {
+        check(&t6_law("number", action))
+            .into_iter()
+            .filter(|finding| finding.rule == Rule::T6)
+            .collect()
+    }
+
     #[test]
     fn arithmetic_takes_numbers_and_add_also_strings_or_arrays() {
         t6_only(
@@ -4423,7 +4589,7 @@ actions:
         ));
         assert_clean(&t6_law(
             "amount",
-            "    operation: ADD\n    values:\n      - $bedrag\n      - 2\n",
+            "    operation: ADD\n    values:\n      - $bedrag\n      - $bedrag\n",
         ));
         // A string added to a number is neither concatenation nor a sum, and
         // a date written out is still a string in an ADD.
@@ -4687,12 +4853,12 @@ actions:
             "AGE is not defined for (string, date): 'naam' is a string, 'referencedate' is a date",
         );
         t6_only(
-            "number",
+            "number\n    type_spec:\n      unit: years",
             "    operation: AGE\n    date_of_birth: gisteren\n    reference_date: $datum\n",
             "AGE takes a date, and the literal 'gisteren' is no day that exists",
         );
         assert_clean(&t6_law(
-            "number",
+            "number\n    type_spec:\n      unit: years",
             "    operation: AGE\n    date_of_birth: '2000-02-29'\n    reference_date: $rij.datum\n",
         ));
         t6_only(
@@ -4701,17 +4867,17 @@ actions:
             "DAY_OF_WEEK is not defined for (number): 'aantal' is a number",
         );
         t6_only(
-            "number",
+            "number\n    type_spec:\n      unit: days",
             "    operation: DATE_DIFF\n    from: $naam\n    to: $datum\n    in: days\n",
             "DATE_DIFF is not defined for (string, date)",
         );
         t6_only(
-            "number",
+            "number\n    type_spec:\n      unit: days",
             "    operation: DATE_DIFF\n    from: $datum\n    to: $datum\n    in: $aantal\n",
             "DATE_DIFF 'in' is not defined for (number)",
         );
         assert_clean(&t6_law(
-            "number",
+            "number\n    type_spec:\n      unit: days",
             "    operation: DATE_DIFF\n    from: '2025-01-01'\n    to: $datum\n    in: days\n",
         ));
         t6_only(
@@ -4771,10 +4937,15 @@ actions:
                 "    value:\n      operation: IF\n      cases:\n        - when: $ok\n          then: {then}\n      default: {default}\n"
             )
         };
-        t6_only(
-            "number",
-            &choice("$aantal", "$naam"),
-            "IF is not defined for (number, string): 'aantal' is a number, 'naam' is a string",
+        // The outcome that is a string is also no value for the output (T4).
+        let mixed = check(&t6_law("number", &choice("$aantal", "$naam")));
+        assert_eq!(rules(&mixed), vec![Rule::T4, Rule::T6], "{mixed:#?}");
+        assert!(
+            mixed[1].message.contains(
+                "IF is not defined for (number, string): 'aantal' is a number, 'naam' is a string"
+            ),
+            "{}",
+            mixed[1].message
         );
         // A plain number among amounts is an amount, a day written out among
         // dates a date, and an absent or unknown outcome takes no part.
@@ -4785,11 +4956,16 @@ actions:
             "type: number\nactions",
             "type: number\n    nullable: true\nactions",
         ));
-        // Text that is no day beside a date is a string beside a date.
-        t6_only(
-            "date",
-            &choice("$datum", "$naam"),
-            "IF is not defined for (date, string)",
+        // Text that is no day beside a date is a string beside a date, and
+        // no value for an output declared a date either (T4).
+        let text = check(&t6_law("date", &choice("$datum", "$naam")));
+        assert_eq!(rules(&text), vec![Rule::T4, Rule::T6], "{text:#?}");
+        assert!(
+            text[1]
+                .message
+                .contains("IF is not defined for (date, string)"),
+            "{}",
+            text[1].message
         );
         // A day written out is a date only beside a date: beside text it is
         // text, and the outcomes agree.
@@ -4817,7 +4993,7 @@ actions:
             "    operation: DATE\n    year: $naam\n    month: 1\n    day: 1\n".to_string(),
         ];
         for action in &refused {
-            let findings = check(&t6_law("number", action));
+            let findings = t6_findings(action);
             assert_eq!(rules(&findings), vec![Rule::T6], "{action}");
             assert!(findings[0].refuses(), "{action}");
         }
@@ -4841,11 +5017,44 @@ actions:
             "    value:\n      operation: IF\n      cases:\n        - when: $ok\n          then: $aantal\n      default: $naam\n",
         ];
         for action in reported {
-            let findings = check(&t6_law("number", action));
+            let findings = t6_findings(action);
             assert_eq!(rules(&findings), vec![Rule::T6], "{action}");
             assert_eq!(findings[0].severity, REPORTED, "{action}");
             assert!(!findings[0].refuses(), "{action}");
         }
+    }
+
+    #[test]
+    fn a_decision_as_a_whole_is_no_collection_and_no_column() {
+        let law = |action: &str| {
+            format!(
+                "input:\n  - name: besluit\n    type: decision\n    source: {{}}\noutput:\n  - name: x\n    type: {action}"
+            )
+        };
+        let over = law(
+            "array\nactions:\n  - output: x\n    value:\n      operation: FOREACH\n      collection: $besluit\n      as: deel\n      body: $deel\n",
+        );
+        let finding = assert_only(
+            &over,
+            Rule::T6,
+            "FOREACH is not defined for (object): 'besluit' is a decision",
+        );
+        assert!(!finding.refuses());
+        let column = law(
+            "object\nactions:\n  - output: x\n    value:\n      operation: RECORD\n      fields:\n        genomen: $besluit\n",
+        );
+        assert_only(
+            &column,
+            Rule::T6,
+            "RECORD is not defined for (object): 'besluit' is a decision",
+        );
+        // Its fields are read, and a list holds it.
+        assert_clean(&law(
+            "array\nactions:\n  - output: x\n    value:\n      operation: FOREACH\n      collection: $besluit.findings\n      as: deel\n      body: $deel\n",
+        ));
+        assert_clean(&law(
+            "array\nactions:\n  - output: x\n    value:\n      operation: LIST\n      items:\n        - $besluit\n",
+        ));
     }
 
     #[test]

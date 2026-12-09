@@ -13,13 +13,22 @@
 //!
 //! A [`Kind`] is what a value shows at run time. Whether a number is an
 //! `amount` or carries a unit, and whether an object is a `decision`, follows
-//! from declarations and is not a kind.
+//! from declarations and is not a kind. What a number is measured in is a
+//! [`Measure`], with rules of its own per operation (the submodule
+//! `measure`); only the type checker holds operands against those (rule U1).
 //!
 //! `null`, unknown and untranslatable are not kinds. An operation deals with
 //! those before it holds its operands against a signature (RFC-031,
 //! RFC-036), so the functions here only ever see operands that have a kind.
 
+mod measure;
+
 use std::fmt;
+
+pub use measure::{
+    Measure, Measures, Quantity, Unit, combine_measures, count_fits, field_admits, measured,
+    measures, named_unit,
+};
 
 use crate::article::CombineOp;
 use crate::error::EngineError;

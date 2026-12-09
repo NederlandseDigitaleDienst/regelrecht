@@ -51,6 +51,8 @@ articles:
         output:
           - name: dagen_van_laatste_onderzoek_tot_besluit
             type: number
+            type_spec:
+              unit: days
             nullable: true
             description: >-
               Hoeveel dagen het laatste onderzoek dat voor de aanvraag telt

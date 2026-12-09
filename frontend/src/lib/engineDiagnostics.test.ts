@@ -33,7 +33,7 @@ describe('placeLabel', () => {
 
 describe('ruleText', () => {
   it('has a sentence for every rule of the type check', () => {
-    for (const rule of ['N1', 'N2', 'N3', 'N4', 'N5', 'T4', 'T5', 'T6']) {
+    for (const rule of ['N1', 'N2', 'N3', 'N4', 'N5', 'T4', 'T5', 'T6', 'U1', 'U2']) {
       expect(ruleText({ ...base, rule }), rule).toBeTruthy();
     }
   });

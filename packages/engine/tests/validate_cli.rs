@@ -44,7 +44,8 @@ fn without_arguments_it_is_a_usage_error() {
     );
 }
 
-/// A file that is valid against the schema and clean on units passes the gate.
+/// A file that is valid against the schema and clean on types and units passes
+/// the gate.
 #[test]
 fn a_valid_file_passes() {
     let output = run(&[fixture("valid.yaml")]);
@@ -77,14 +78,15 @@ fn a_missing_schema_field_fails() {
     assert!(err.contains("missing $schema field"), "stderr: {err}");
 }
 
-/// The unit check (RFC-023) runs after a passing schema validation and counts
-/// in the exit code: adding eurocent to days is a FAIL, not a WARN.
+/// Rule U1 of the type check (RFC-055) runs after a passing schema validation
+/// and counts in the exit code: adding eurocent to days, which the unit pass
+/// of RFC-023 refused too, is a FAIL, not a WARN.
 #[test]
 fn a_unit_mismatch_in_a_valid_file_fails() {
     let output = run(&[fixture("unit_mismatch.yaml")]);
     let err = stderr(&output);
     assert_eq!(output.status.code(), Some(1), "stderr: {err}");
-    assert!(err.contains("units:"), "stderr: {err}");
+    assert!(err.contains("[U1]"), "stderr: {err}");
     // The schema passed the file; the failure comes from the units.
     assert!(err.contains("OK:"), "stderr: {err}");
 }

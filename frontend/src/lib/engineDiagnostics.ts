@@ -85,7 +85,7 @@ export function placeLabel(place: DiagnosticPlace | null): string | null {
 /**
  * What each rule of the type check is about, for an author (RFC-036 for the
  * N rules, RFC-037 for T4 and T5, RFC-055 for T6, which replaces RFC-037's T1
- * to T3; the rules themselves are in
+ * to T3, and for the U rules on amounts and units; the rules themselves are in
  * packages/engine/src/typecheck.rs). The engine's message says what exactly
  * is wrong; this says what kind of mistake it is.
  */
@@ -98,6 +98,8 @@ const RULE_TEXT: Record<string, string> = {
   T4: 'De waarde heeft een ander type dan de uitkomst.',
   T5: 'De aanroep van een artikel past niet bij wat dat artikel oplevert.',
   T6: 'Een bewerking krijgt een waarde van een type waarvoor ze niet gedefinieerd is.',
+  U1: 'Getallen die niet bij elkaar passen worden gecombineerd, zoals een bedrag en een gewoon getal, of maanden en dagen.',
+  U2: 'Een verhouding is groter dan 10. Staat hier een percentage waar een deel van het geheel bedoeld is (0,21 in plaats van 21)?',
 };
 
 /** The kind of mistake, in Dutch; null for a problem the editor has no words for yet. */

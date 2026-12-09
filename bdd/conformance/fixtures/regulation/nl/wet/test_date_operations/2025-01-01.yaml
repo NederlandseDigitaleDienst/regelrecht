@@ -32,10 +32,16 @@ articles:
             type: boolean
           - name: doorlooptijd_dagen
             type: number
+            type_spec:
+              unit: days
           - name: doorlooptijd_maanden
             type: number
+            type_spec:
+              unit: months
           - name: doorlooptijd_jaren
             type: number
+            type_spec:
+              unit: years
         actions:
           # RFC-021 route A: type-safe comparison of two dates.
           # $referencedate.iso is the peildatum (calculation date).

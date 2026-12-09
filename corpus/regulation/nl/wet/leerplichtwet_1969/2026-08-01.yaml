@@ -1074,6 +1074,8 @@ articles:
         output:
           - name: verlofdagen
             type: number
+            type_spec:
+              unit: days
             description: >-
               Het aantal dagen verlof (lid 2): de dagen van maandag tot en met
               vrijdag van de eerste tot en met de laatste verlofdag.
