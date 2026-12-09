@@ -63,7 +63,7 @@ articles:
           - name: base_permissions
             type: array
           - name: curator_bsn
-            type: string
+            type: array
             nullable: true
           - name: heeft_delegaties
             type: boolean
