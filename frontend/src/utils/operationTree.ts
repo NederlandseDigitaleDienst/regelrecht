@@ -64,6 +64,24 @@ interface ArticleLike {
   } | null;
 }
 
+/**
+ * Whether a law's `$schema` URL names schema version `min` or later. The
+ * version is read from the `/vX.Y.Z/` path segment every released schema URL
+ * carries; a missing or unrecognised URL counts as older, so an operation that
+ * needs a newer schema is not offered on a file whose version is unknown.
+ */
+export function schemaVersionAtLeast(
+  schemaUrl: string | null | undefined,
+  min: readonly [number, number, number],
+): boolean {
+  const match = schemaUrl ? /\/v(\d+)\.(\d+)\.(\d+)\//.exec(schemaUrl) : null;
+  if (!match) return false;
+  const [major, minor, patch] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (major !== min[0]) return major > min[0];
+  if (minor !== min[1]) return minor > min[1];
+  return patch >= min[2];
+}
+
 export const OPERATION_LABELS: Record<string, string> = {
   // Rekenkundig
   ADD: 'optellen',

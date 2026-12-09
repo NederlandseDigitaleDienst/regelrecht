@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import {
   OPERATION_LABELS,
   collectAvailableVariables,
+  schemaVersionAtLeast,
   derivedTitle,
   type OperationNode,
   type OperationTreeRow,
@@ -36,7 +37,8 @@ type EditableNode = Omit<OperationNode, 'in' | 'as' | 'combine'> & {
 type ValueKind =
   | 'subject' | 'value' | 'date_of_birth' | 'reference_date'
   | 'from' | 'to' | 'in' | 'collection' | 'as' | 'filter' | 'body' | 'combine'
-  | 'values' | 'conditions' | 'case-when' | 'case-then' | 'default';
+  | 'values' | 'conditions' | 'case-when' | 'case-then' | 'default'
+  | 'percentage' | 'of';
 
 /** One row of the value list, built by operationValues. */
 interface ValueRow {
@@ -55,11 +57,15 @@ const props = withDefaults(defineProps<{
   // top level in edit mode, where the editable Output field takes that
   // first/name position instead (avoiding a duplicate name row).
   hideTitleRow?: boolean;
+  // The `$schema` URL of the open law. PERCENTAGE_OF exists from schema
+  // v0.9.0 on, so the type dropdown offers it only on such a file.
+  lawSchema?: string | null;
 }>(), {
   operation: null,
   article: null,
   editable: false,
   hideTitleRow: false,
+  lawSchema: null,
 });
 
 const emit = defineEmits<{
@@ -70,11 +76,17 @@ const availableVariables = computed(() => collectAvailableVariables(props.articl
 
 // RECORD keeps its operands in `fields`, which this panel cannot edit yet, so
 // it is offered only to show the type of a RECORD that is already there.
-const typeOptions = computed(() =>
-  Object.entries(OPERATION_LABELS)
-    .filter(([key]) => key !== 'RECORD' || props.operation?.operation === 'RECORD')
-    .map(([key, label]) => ({ value: key, label }))
-);
+// PERCENTAGE_OF is offered on a law whose schema knows it (v0.9.0 and later);
+// an older file would no longer validate with it. A PERCENTAGE_OF that is
+// already there keeps its own type in the list either way.
+const typeOptions = computed(() => {
+  const current = props.operation?.operation;
+  const percentageOfAllowed = schemaVersionAtLeast(props.lawSchema, [0, 9, 0]);
+  return Object.entries(OPERATION_LABELS)
+    .filter(([key]) => key !== 'RECORD' || current === 'RECORD')
+    .filter(([key]) => key !== 'PERCENTAGE_OF' || percentageOfAllowed || current === 'PERCENTAGE_OF')
+    .map(([key, label]) => ({ value: key, label }));
+});
 
 // Group variables by category with alphabetical sorting within each group,
 // matching the optgroup pattern used in EditSheet's source parameter dropdown.
@@ -119,6 +131,8 @@ const canAddValue = computed(() => {
   if (op === 'DATE_DIFF') return false;
   // FOREACH has a fixed shape (collection + as + body, optional filter/combine).
   if (op === 'FOREACH') return false;
+  // PERCENTAGE_OF has a fixed shape (percentage + of).
+  if (op === 'PERCENTAGE_OF') return false;
   // Comparison ops always have exactly subject + value (or just subject for
   // NOT_NULL); operationValues pushes both unconditionally, so addValue() has
   // nothing to do. Hide the button to avoid a no-op click.
@@ -144,6 +158,7 @@ function canRemoveValue(val: ValueRow) {
   if (op === 'DATE_DIFF' && (val._kind === 'from' || val._kind === 'to' || val._kind === 'in')) return false;
   // FOREACH: collection, as and body are required; filter and combine are optional.
   if (op === 'FOREACH' && (val._kind === 'collection' || val._kind === 'as' || val._kind === 'body')) return false;
+  if (op === 'PERCENTAGE_OF' && (val._kind === 'percentage' || val._kind === 'of')) return false;
   // IF and SWITCH share the cases[]/default schema and both need a default branch
   if ((op === 'IF' || op === 'SWITCH') && val._kind === 'default') return false;
   // IF must keep its single case; SWITCH must keep at least one case.
@@ -208,6 +223,15 @@ const operationValues = computed((): ValueRow[] => {
       vals.push({ _label: 'Samenvoegen', _value: node.combine, _kind: 'combine' });
     }
     return vals;
+  }
+
+  // PERCENTAGE_OF: two fixed structural slots (RFC-055, schema v0.9.0). Either
+  // operand may be a literal, a variable reference or a nested operation.
+  if (node.operation === 'PERCENTAGE_OF') {
+    return [
+      { _label: 'Percentage', _value: node.percentage ?? '', _kind: 'percentage' },
+      { _label: 'Van', _value: node.of ?? '', _kind: 'of' },
+    ];
   }
 
   // IF and SWITCH share the same cases[]/default schema. The only difference
@@ -459,6 +483,33 @@ function changeOperationType(newType: string) {
     delete node.in;
     delete node.date_of_birth;
     delete node.reference_date;
+  } else if (newType === 'PERCENTAGE_OF') {
+    // PERCENTAGE_OF has two fixed slots (RFC-055). Seed them empty for the
+    // author to fill; every other slot goes, including `values`, which the
+    // schema forbids on this operation.
+    if (node.percentage === undefined) node.percentage = '';
+    if (node.of === undefined) node.of = '';
+    delete node.subject;
+    delete node.value;
+    delete node.values;
+    delete node.conditions;
+    delete node.cases;
+    delete node.default;
+    delete node.when;
+    delete node.then;
+    delete node.else;
+    delete node.from;
+    delete node.to;
+    delete node.in;
+    delete node.date_of_birth;
+    delete node.reference_date;
+  }
+
+  // Switching to anything else drops the PERCENTAGE_OF-only fields, for the
+  // same reason as the FOREACH ones below.
+  if (newType !== 'PERCENTAGE_OF') {
+    delete node.percentage;
+    delete node.of;
   }
 
   // Switching to anything else drops the FOREACH-only fields, so a leftover
@@ -488,6 +539,8 @@ function applyValueMutation(val: ValueRow, newVal: unknown) {
   else if (val._kind === 'body') node.body = newVal;
   else if (val._kind === 'filter') node.filter = newVal;
   else if (val._kind === 'combine') node.combine = newVal;
+  else if (val._kind === 'percentage') node.percentage = newVal;
+  else if (val._kind === 'of') node.of = newVal;
   // A 'values' / 'conditions' row is only built from an array on this node,
   // and without one this threw before, as it still does.
   else if (val._kind === 'values' && val._index !== undefined) node.values![val._index] = newVal;
