@@ -71,6 +71,7 @@ jobs:
               - frontend-poc-regels-op-een-plek/**
               - frontend-poc-napp/**
               - frontend-poc-wetsgeschiedenis/**
+              - frontend-poc-invulhulp/**
               - corpus-poc/**
               - pocs/**
               - packages/frontend-shared/**
@@ -855,6 +856,15 @@ jobs:
 
       - name: Run chronolexografie poc tests
         run: npm test -w packages/poc-chronolexografie/frontend
+
+      # De invulhulp: de schermen en de koppelingen tussen stappen, tegen een
+      # nagebootste kern; de WASM-kern zelf testen de Rust-tests van
+      # packages/poc-chronolexografie (tests/invulhulp.rs).
+      - name: Run invulhulp poc tests
+        run: npm test -w frontend-poc-invulhulp
+
+      - name: Type check invulhulp poc
+        run: npm run typecheck -w frontend-poc-invulhulp
 
       # De wetsgeschiedenis: de frontend (geen inline script, de gegevens onder
       # de basis, het venster, de bekijker in Vue). De dienst is Rust; haar

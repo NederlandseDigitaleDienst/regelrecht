@@ -1079,6 +1079,9 @@ poc-build: wasm-build poc-chronolexografie-wasm poc-assets
     POC_BASE=/chronolexografie/ npm run build -w poc-chronolexografie
     mkdir -p .poc-static/chronolexografie
     cp -R packages/poc-chronolexografie/frontend/dist/. .poc-static/chronolexografie/
+    POC_BASE=/invulhulp/ npm run build -w poc-invulhulp
+    mkdir -p .poc-static/invulhulp
+    cp -R frontend-poc-invulhulp/dist/. .poc-static/invulhulp/
 
 # Start het poc-portaal op http://localhost:8611
 #
@@ -1093,13 +1096,14 @@ poc: poc-build
     #!/usr/bin/env bash
     set -euo pipefail
     echo "poc-portaal → http://localhost:8611"
-    echo "wachtwoorden: terugbetaalregimes/nieuwkomersbekostiging/napp/chronolexografie/wetsgeschiedenis/regelhet/regels-op-een-plek = 'demo'"
+    echo "wachtwoorden: terugbetaalregimes/nieuwkomersbekostiging/napp/chronolexografie/invulhulp/wetsgeschiedenis/regelhet/regels-op-een-plek = 'demo'"
     echo "regels-op-een-plek haalt zijn gegevens uit een bron: zet POC_BRON_SPOORZONE op een lokale map ervan"
     POC_COOKIE_SECRET=lokale-ontwikkelsleutel-niet-geheim-0123 \
     POC_PW_TERUGBETAALREGIMES=demo \
     POC_PW_NIEUWKOMERSBEKOSTIGING=demo \
     POC_PW_NAPP=demo \
     POC_PW_CHRONOLEXOGRAFIE=demo \
+    POC_PW_INVULHULP=demo \
     POC_PW_WETSGESCHIEDENIS=demo \
     POC_PW_REGELHET=demo \
     POC_PW_REGELS_OP_EEN_PLEK=demo \

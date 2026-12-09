@@ -287,6 +287,37 @@ pocs:
       herstart. De gemeente, de GGD, het beleid en alle gegevens zijn
       verzonnen; er wordt niets echt besloten of besteld.
 
+  - slug: invulhulp
+    titel: Een invulhulp uit de regels
+    samenvatting: >-
+      Een verkenning van een invulhulp: een paar schermen die elk de vragen
+      van een artikel stellen, met de uitkomst van het ene scherm als
+      antwoord in het volgende. Er wordt niets bewaard.
+    titel_intern: Invulhulp voor de gehandicaptenparkeerkaart
+    samenvatting_intern: >-
+      Een invulhulp die de UI-beschrijving van een casus beschrijft (`assist`
+      in corpus-poc/invulhulp/ui_spec.yaml): het eerste scherm vraagt de
+      criteria van de Regeling gehandicaptenparkeerkaart artikel 1 en rekent
+      ze in de browser uit, het tweede is het aanvraagformulier van BABW
+      artikel 49 met de uitkomst al ingevuld. De wet bepaalt welke velden er
+      zijn, de UI-beschrijving hoe ze heten en in welke volgorde ze staan.
+      Dezelfde kern als de chronolexografie-poc, hetzelfde formulier als
+      RegelHet.
+    soort: statisch
+    bron: poc-invulhulp
+    # De bron die de app in de browser draait, staat in het manifest
+    # corpus-poc/invulhulp/bron.yaml: de casus van de chronolexografie-poc, de
+    # wetten uit het regelrecht-corpus en de UI-beschrijving van deze poc.
+    corpus:
+      - corpus-poc/invulhulp
+    assistent: false
+    tags: [BABW, gehandicaptenparkeerkaart, invulhulp]
+    status: verkenning
+    voorbehoud: >-
+      Een eerste schets van een invulhulp. De gemeente en haar beleid zijn
+      verzonnen, de uitkomst is wat u zelf invult en geen oordeel van een
+      arts, en er wordt geen aanvraag verstuurd.
+
   - slug: regels-op-een-plek
     titel: Regels op een plek
     samenvatting: >-

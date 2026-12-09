@@ -40,6 +40,22 @@ describe('bronAntwoord', () => {
     ]);
   });
 
+  it('takes one YAML file the manifest names, such as a case file, as the portal does', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bron-dev-'));
+    const schrijf = (pad, tekst) => {
+      mkdirSync(join(dir, pad, '..'), { recursive: true });
+      writeFileSync(join(dir, pad), tekst);
+    };
+    schrijf('m/bron.yaml', 'repo_root: ..\ndirectories:\n  casussen/k.yaml: corpus/casussen/k.yaml\n  casussen/k: corpus/casussen/k\n');
+    schrijf('corpus/casussen/k.yaml', 'id: k');
+    schrijf('corpus/casussen/k/cel.yaml', 'name: C');
+    schrijf('corpus/casussen/ander.yaml', 'id: ander');
+    const [status, , tekst] = bronAntwoord('voorbeeld', { [lokaleEnv('voorbeeld')]: join(dir, 'm/bron.yaml') });
+    rmSync(dir, { recursive: true });
+    expect(status).toBe(200);
+    expect(JSON.parse(tekst).bestanden).toEqual({ 'casussen/k.yaml': 'id: k', 'casussen/k/cel.yaml': 'name: C' });
+  });
+
   it('places the UI spec the manifest names at the root of the source, as the portal does', () => {
     const dir = mkdtempSync(join(tmpdir(), 'bron-dev-'));
     const schrijf = (pad, tekst) => {

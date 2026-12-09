@@ -152,6 +152,9 @@ export const COMPONENTS = {
       'frontend-poc-terugbetaalregimes/',
       'frontend-poc-nieuwkomersbekostiging/',
       'frontend-poc-regels-op-een-plek/',
+      'frontend-poc-invulhulp/',
+      // De invulhulp gebruikt het formulier van RegelHet (frontend-regelhet/src/gedeeld).
+      'frontend-regelhet/',
       'packages/frontend-shared/',
       'packages/poc-assistent/',
       'packages/poc-portal/Dockerfile',
