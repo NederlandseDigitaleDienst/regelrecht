@@ -67,14 +67,26 @@ function isHuidigeStap(soort, doel = {}) {
 }
 
 /**
+ * The forms of a cell of `state.vormen`: its open work first, each for its
+ * record, then the facts it may record on its own. A fact that is open work
+ * shows once, as that work; a second, empty form for it would ask the same.
+ */
+export function formsOf(c) {
+  const open = c?.open_work ?? [];
+  const loose = (c?.handelingen ?? []).filter((h) => !open.some((o) => o.feit === h.feit));
+  return [...open, ...loose];
+}
+
+/**
  * Whether the form of `feit` of cell `cel` folds away: the scenario is at a
- * record step on another form of `cellen` (`state.vormen.andere_cellen`).
+ * record step on another form of `cellen` (`state.vormen.andere_cellen`),
+ * open work among them.
  * At any other step, or in free play, every form stays open.
  */
 export function ingeklapt(cellen, cel, feit) {
   if (isHuidigeStap('vastleggen', { cel, feit })) return false;
   return cellen.some((c) =>
-    (c.handelingen ?? []).some((h) => isHuidigeStap('vastleggen', { cel: c.cel, feit: h.feit })),
+    formsOf(c).some((h) => isHuidigeStap('vastleggen', { cel: c.cel, feit: h.feit })),
   );
 }
 

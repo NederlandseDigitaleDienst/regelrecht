@@ -46,14 +46,9 @@ fn soorten(k: &Value) -> Vec<String> {
 fn advies(spel: &mut Spel, bsn: &str, onderzocht: &str, loopbeperking: bool) {
     let fact =
         "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht";
-    let fields = map(&json!({
-        "bsn_aanvrager": bsn,
-        "datum_onderzoek": onderzocht,
-        "langdurige_loopbeperking": loopbeperking,
-        "continu_afhankelijk_van_hulp_bestuurder": false,
-        "permanent_rolstoelgebonden": false,
-        "ernstige_beperkingen_andere_dan_loopbeperkingen": false,
-    }));
+    let mut fields = findings(onderzocht);
+    fields.insert("bsn_aanvrager".into(), json!(bsn));
+    fields.insert("langdurige_loopbeperking".into(), json!(loopbeperking));
     let recording = Recording::of(fact, &fields).by(Some("ggd_wilgendaal"));
     spel.record(recording, dag(onderzocht)).unwrap();
 }
@@ -225,7 +220,9 @@ fn a_saved_game_plays_on_where_it_was() {
     kapot["kronieken"][0][0]["recording_actor"] = json!("iemand_anders");
     let e = terug.herstellen(kapot).unwrap_err();
     assert!(e.to_string().contains("was recorded by"), "{e}");
-    assert_eq!(soorten(&terug.kroniek().unwrap()).len(), 3);
+    // The application, the advice received, the decision, and that the card
+    // the decision granted was ordered (the policy on issued cards, art. 5).
+    assert_eq!(soorten(&terug.kroniek().unwrap()).len(), 4);
     let mut te_weinig = bewaard;
     te_weinig["kronieken"] = json!([[]]);
     assert!(terug.herstellen(te_weinig).is_err());
@@ -483,10 +480,11 @@ fn the_ggd_records_an_examination_and_the_card_follows() {
     let ggd = &vormen["andere_cellen"][0];
     assert_eq!(ggd["cel"], json!("ggd_wilgendaal"));
     // The GGD records its advice (the municipality's fictitious policy, art.
-    // 5), which also proves the examination.
+    // 5), which also proves the examination. The application requested it
+    // (art. 9), so it is open work of the GGD.
     let feit =
         "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht";
-    let feiten: Vec<&Value> = ggd["handelingen"]
+    let feiten: Vec<&Value> = ggd["open_work"]
         .as_array()
         .unwrap()
         .iter()
@@ -623,11 +621,12 @@ fn parkeerkaart_the_ggd_examines_after_the_application_and_the_card_follows() {
         .unwrap();
     assert_eq!(besluit["besluit"]["outputs"][&uitkomst], json!(true));
     // The decision is in the municipality's chronicle, after the application
-    // and the advice it received.
+    // and the advice it received; its system ordered the card the decision
+    // grants (the policy on issued cards, art. 5).
     let kroniek = spel.kroniek().unwrap();
     assert_eq!(
         soorten(&kroniek),
-        ["AANVRAAG", "EXECUTOGRAM", "BESCHIKKING"]
+        ["AANVRAAG", "EXECUTOGRAM", "BESCHIKKING", "EXECUTOGRAM"]
     );
 }
 
@@ -1570,4 +1569,235 @@ fn a_prefill_from_a_source_that_is_no_output_of_its_article_leaves_its_field_emp
         assert!(fout.contains(waarom), "{bron}: {fout}");
         assert_eq!(ingevuld["werkzame_personen"]["waarde"], json!(4), "{bron}");
     }
+}
+
+/// The advice article 9 of the municipality's policy requires when an
+/// application comes in (`requires[].when`, by reference to article 5).
+const ADVICE: &str =
+    "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht";
+const ORDERED: &str =
+    "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld";
+const HANDED_OUT: &str =
+    "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt";
+
+/// The open work the forms offer `cell` (`vormen`).
+fn open_work(forms: &Value, cell: &str) -> Vec<Value> {
+    let own = std::iter::once(&forms["eigen"]);
+    let others = forms["andere_cellen"].as_array().unwrap().iter();
+    own.chain(others).find(|c| c["cel"] == json!(cell)).unwrap()["open_work"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+/// What the advice holds beside what it takes from the application.
+fn findings(examined: &str) -> Map<String, Value> {
+    map(&json!({
+        "datum_onderzoek": examined,
+        "langdurige_loopbeperking": true,
+        "continu_afhankelijk_van_hulp_bestuurder": false,
+        "permanent_rolstoelgebonden": false,
+        "ernstige_beperkingen_andere_dan_loopbeperkingen": false,
+    }))
+}
+
+/// Whether the case's chronicle holds a record of the fact `fact`.
+fn records_fact(spel: &mut Spel, fact: &str) -> Option<Value> {
+    spel.kroniek().unwrap()["grammen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| {
+            format!(
+                "{}#{}",
+                g["basis"].as_str().unwrap(),
+                g["fact"].as_str().unwrap_or("")
+            ) == fact
+        })
+        .cloned()
+}
+
+#[test]
+fn a_fact_another_authority_establishes_is_its_work_while_the_requiring_cell_waits() {
+    let mut spel = spel_met("gehandicaptenparkeerkaart");
+    let casus = spel.casus().unwrap();
+    let bsn = voorbeeld_bsn(&casus).to_string();
+    let submitted = spel
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-13"),
+        )
+        .unwrap();
+    let application = submitted["id"].as_str().unwrap();
+
+    // The municipality waits for the GGD; the GGD has it on its work list,
+    // with the applicant taken from the application, so the form does not
+    // ask it.
+    let forms = spel.vormen(dag("2026-10-13")).unwrap();
+    let waiting = forms["eigen"]["waiting_for"].as_array().unwrap();
+    assert_eq!(waiting.len(), 1, "{waiting:?}");
+    assert_eq!(waiting[0]["fact"], json!(ADVICE));
+    assert_eq!(waiting[0]["record"], json!(application));
+    assert_eq!(waiting[0]["cell"], json!("ggd_wilgendaal"));
+    assert!(open_work(&forms, "gemeente_wilgendaal").is_empty());
+    let work = open_work(&forms, "ggd_wilgendaal");
+    assert_eq!(work.len(), 1, "{work:?}");
+    assert_eq!(work[0]["feit"], json!(ADVICE));
+    assert_eq!(work[0]["record"], json!(application));
+    assert_eq!(work[0]["from"], json!("gemeente_wilgendaal"));
+    assert_eq!(work[0]["given"]["bsn_aanvrager"], json!(bsn));
+    assert!(
+        work[0]["velden"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v["naam"] != json!("bsn_aanvrager"))
+    );
+
+    // An advice about another applicant does not answer this request: the
+    // applicant comes from the application, and the cell refuses another one.
+    let mut other = findings("2026-10-16");
+    other.insert("bsn_aanvrager".into(), json!("999990099"));
+    let recording = Recording::of(ADVICE, &other)
+        .by(Some("ggd_wilgendaal"))
+        .referring_to(Some(application));
+    let e = spel.record(recording, dag("2026-10-16")).unwrap_err();
+    assert!(e.to_string().contains("comes from the record"), "{e}");
+    let forms = spel.vormen(dag("2026-10-16")).unwrap();
+    assert_eq!(open_work(&forms, "ggd_wilgendaal").len(), 1);
+
+    // The GGD answers it: in its own chronicle, holding the application as
+    // what it received. A form that shows the applicant may send it along.
+    let mut fields = findings("2026-10-16");
+    fields.insert("bsn_aanvrager".into(), json!(bsn));
+    let recording = Recording::of(ADVICE, &fields)
+        .by(Some("ggd_wilgendaal"))
+        .referring_to(Some(application));
+    let gram = spel.record(recording, dag("2026-10-16")).unwrap();
+    assert_eq!(gram["recording_actor"], json!("ggd_wilgendaal"));
+    assert_eq!(gram["received"]["from"], json!("gemeente_wilgendaal"));
+    assert_eq!(gram["received"]["id"], json!(application));
+    assert_eq!(gram["fields"]["bsn_aanvrager"], json!(bsn));
+
+    // Answered once: nobody waits, and nothing is left to do.
+    let forms = spel.vormen(dag("2026-10-16")).unwrap();
+    assert!(forms["eigen"]["waiting_for"].as_array().unwrap().is_empty());
+    assert!(open_work(&forms, "ggd_wilgendaal").is_empty());
+}
+
+#[test]
+fn an_application_without_the_value_a_requirement_needs_requires_nothing() {
+    let mut spel = spel_met("gehandicaptenparkeerkaart");
+    let casus = spel.casus().unwrap();
+    let mut application = map(common::voorbeeld(&casus, "aanvraag"));
+    application.remove("bsn_aanvrager");
+    spel.aanvragen(&application, dag("2026-10-13")).unwrap();
+    let forms = spel.vormen(dag("2026-10-13")).unwrap();
+    assert!(forms["eigen"]["waiting_for"].as_array().unwrap().is_empty());
+    assert!(open_work(&forms, "ggd_wilgendaal").is_empty());
+}
+
+#[test]
+fn a_fact_the_system_records_lands_with_its_record_and_the_one_after_it_is_open() {
+    let mut spel = spel_met("gehandicaptenparkeerkaart");
+    let casus = spel.casus().unwrap();
+    let bsn = voorbeeld_bsn(&casus).to_string();
+    let submitted = spel
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-13"),
+        )
+        .unwrap();
+    // An advice about the applicant, recorded without naming the
+    // application, answers the one request for it.
+    advies(&mut spel, &bsn, "2026-10-16", true);
+    let ggd = &spel.kroniek().unwrap()["andere"][0]["grammen"][0];
+    assert_eq!(ggd["received"]["id"], submitted["id"]);
+    let decided = spel
+        .besluiten(
+            submitted["id"].as_str().unwrap(),
+            &map(common::voorbeeld(&casus, "bevindingen")),
+            dag("2026-10-20"),
+        )
+        .unwrap();
+    let decision = decided["besluit"]["id"].as_str().unwrap().to_string();
+
+    // The municipality's system ordered the card in the same step; handing
+    // it out waited for that and is a person's work now.
+    let ordered = records_fact(&mut spel, ORDERED).unwrap();
+    assert_eq!(ordered["refers_to"], json!(decision));
+    let forms = spel.vormen(dag("2026-10-20")).unwrap();
+    let work = open_work(&forms, "gemeente_wilgendaal");
+    assert_eq!(work.len(), 1, "{work:?}");
+    assert_eq!(work[0]["feit"], json!(HANDED_OUT));
+    assert_eq!(work[0]["record"], json!(decision));
+    // Neither fact is offered on its own, apart from the decision.
+    let loose: Vec<&Value> = forms["eigen"]["handelingen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|h| h["feit"] == json!(ORDERED) || h["feit"] == json!(HANDED_OUT))
+        .collect();
+    assert!(loose.is_empty(), "{loose:?}");
+    let none = Map::new();
+    let recording = Recording::of(HANDED_OUT, &none).by(Some("gemeente_wilgendaal"));
+    let e = spel.record(recording, dag("2026-10-22")).unwrap_err();
+    assert!(e.to_string().contains("records no fact"), "{e}");
+
+    let recording = Recording::of(HANDED_OUT, &none)
+        .by(Some("gemeente_wilgendaal"))
+        .referring_to(Some(&decision));
+    spel.record(recording, dag("2026-10-22")).unwrap();
+    let forms = spel.vormen(dag("2026-10-22")).unwrap();
+    assert!(open_work(&forms, "gemeente_wilgendaal").is_empty());
+}
+
+#[test]
+fn a_decision_outside_the_condition_of_a_requirement_requires_nothing() {
+    let mut spel = spel_met("gehandicaptenparkeerkaart");
+    let casus = spel.casus().unwrap();
+    let bsn = voorbeeld_bsn(&casus).to_string();
+    let submitted = spel
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-13"),
+        )
+        .unwrap();
+    // The advice finds no criterion, so the decision grants no card.
+    advies(&mut spel, &bsn, "2026-10-16", false);
+    let decided = spel
+        .besluiten(
+            submitted["id"].as_str().unwrap(),
+            &map(common::voorbeeld(&casus, "bevindingen")),
+            dag("2026-10-20"),
+        )
+        .unwrap();
+    assert_eq!(
+        decided["besluit"]["outputs"]["gehandicaptenparkeerkaart_verstrekt"],
+        json!(false),
+        "{decided}"
+    );
+    assert!(records_fact(&mut spel, ORDERED).is_none());
+    let forms = spel.vormen(dag("2026-10-20")).unwrap();
+    assert!(open_work(&forms, "gemeente_wilgendaal").is_empty());
+}
+
+#[test]
+fn a_fact_that_matches_two_requests_names_the_one_it_answers() {
+    let mut spel = spel_met("gehandicaptenparkeerkaart");
+    let casus = spel.casus().unwrap();
+    let bsn = voorbeeld_bsn(&casus).to_string();
+    let application = map(common::voorbeeld(&casus, "aanvraag"));
+    spel.aanvragen(&application, dag("2026-10-13")).unwrap();
+    let second = spel.aanvragen(&application, dag("2026-10-14")).unwrap();
+    let mut fields = findings("2026-10-16");
+    fields.insert("bsn_aanvrager".into(), json!(bsn));
+    let recording = Recording::of(ADVICE, &fields).by(Some("ggd_wilgendaal"));
+    let e = spel.record(recording, dag("2026-10-16")).unwrap_err();
+    assert!(e.to_string().contains("name the record it is for"), "{e}");
+    let recording = recording.referring_to(second["id"].as_str());
+    let gram = spel.record(recording, dag("2026-10-16")).unwrap();
+    assert_eq!(gram["received"]["id"], second["id"]);
+    let work = open_work(&spel.vormen(dag("2026-10-16")).unwrap(), "ggd_wilgendaal");
+    assert_eq!(work.len(), 1, "{work:?}");
 }

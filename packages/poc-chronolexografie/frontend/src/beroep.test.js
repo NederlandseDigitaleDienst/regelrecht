@@ -48,6 +48,11 @@ describe('het beroep in twee kronieken', () => {
     expect(rol(uitspraak)).toBe('Uitspraak');
   });
 
+  it('a fact that answers what another cell asked is no receipt of a judgment', () => {
+    const answer = { id: id('0000ffff'), kind: 'EXECUTOGRAM', received: { from: 'school', id: id('0000aaaa') } };
+    expect(rol(answer)).toBe('Antwoord op verzoek');
+  });
+
   it('het dossier volgt de stukken over de celgrens', () => {
     state.rechter = [beroep, uitspraak];
     state.grammen.push(ontvangst, gegrond);

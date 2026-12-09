@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.9/schema/v0.8.9/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
 $id: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal
 regulatory_layer: UITVOERINGSBELEID
 publication_date: '2025-12-01'
@@ -16,7 +16,8 @@ valid_from: '2026-01-01'
 # zelf, met een eigen open begrip (decided_per_case_by): bij artikel 2 en 3
 # stelt het college het zelf vast, bij artikel 4 geldt zonder vaststelling dat
 # er geen onderzoek was, bij artikel 7 stelt het vast wat het advies opgeeft.
-# Artikel 5 en 6 gaan over het geneeskundig advies.
+# Artikel 5 en 6 gaan over het geneeskundig advies. Artikel 9 zegt wanneer
+# het college om dat advies vraagt (requires, when; RFC-060 en RFC-061).
 url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
 name: Gehandicaptenparkeerkaart in de gemeente Wilgendaal (fictief beleid)
 competent_authority:
@@ -960,3 +961,61 @@ articles:
               operation: EQUALS
               subject: $inlogmiddel
               value: DigiD
+  - number: '9'
+    text: >-
+      FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid.
+
+      1 Komt een aanvraag om een gehandicaptenparkeerkaart binnen, dan vraagt
+      het college wie het geneeskundig onderzoek verricht (artikel 3, eerste
+      lid, van de Regeling gehandicaptenparkeerkaart) om het advies van
+      artikel 5 over de aanvrager.
+
+      2 Noemt de aanvraag het burgerservicenummer van de aanvrager niet, dan
+      vraagt het college geen advies.
+    url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
+    machine_readable:
+      # Het artikel vuurt als hook op elke aanvraag onder artikel 49 van het
+      # BABW en vereist dan het advies dat artikel 5 declareert (requires,
+      # when, RFC-060). De vereiste noemt dat feit bij verwijzing (RFC-061):
+      # wat het advies bevat en wie het uitbrengt, staat bij artikel 5, en
+      # wordt hier niet herhaald.
+      # Het advies wordt uitgebracht door de GGD of de aangewezen deskundige
+      # (competent_authority bij artikel 5), niet door het college. Het staat
+      # daarom open bij de cel van die instantie, die het in haar eigen
+      # kroniek vastlegt met de aanvraag als received. Tot dan wacht het
+      # college; dat het verzoek beantwoord is, leest het in de kroniek van
+      # die cel. Het burgerservicenummer neemt het advies over uit de
+      # aanvraag. Dat het college het ontvangen advies vastlegt, zegt artikel
+      # 5, eerste lid, en verandert hier niet.
+      # Lid 2: zonder burgerservicenummer is niet te zeggen wie onderzocht moet
+      # worden. Zo'n aanvraag landt gewoon; het college kan haar laten
+      # aanvullen (Awb 4:5).
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            submission: AANVRAAG
+            established_by: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+      requires:
+        - fact: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht
+          when: $geneeskundig_advies_vragen
+      execution:
+        parameters:
+          - name: bsn_aanvrager
+            type: string
+            required: false
+            nullable: true
+            description: Burgerservicenummer van de aanvrager, zoals de aanvraag het noemt.
+        output:
+          - name: geneeskundig_advies_vragen
+            type: boolean
+            description: >-
+              Of het college om het advies van artikel 5 over de aanvrager
+              vraagt: alleen als de aanvraag zijn burgerservicenummer noemt.
+        actions:
+          - output: geneeskundig_advies_vragen
+            value:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $bsn_aanvrager
+                value: null

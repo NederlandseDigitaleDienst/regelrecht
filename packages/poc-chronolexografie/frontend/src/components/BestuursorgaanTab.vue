@@ -21,6 +21,7 @@ import {
   besluitOp,
   alsJson,
   eigenBesluiten,
+  factTitle,
   longDate,
   toegewezen,
   jaNee,
@@ -31,13 +32,15 @@ import {
   zonderLeeg,
 } from '../state.js';
 import { guideFor } from '../scenarioGuides.js';
-import { basisNaam } from '../logboek.js';
-import { formulier, scenarioWaarden } from '../scenarioInvoer.js';
+import { basisNaam, celNaam } from '../logboek.js';
+import { doel } from '../verwijzingen.js';
+import { formulier, formsOf, scenarioWaarden } from '../scenarioInvoer.js';
 import { eigenOordelen } from '../oordelen.js';
 import ArtikelLink from './ArtikelLink.vue';
 import Uitkomst from './Uitkomst.vue';
 import EigenOordelen from './EigenOordelen.vue';
 import FeitVastleggen from './FeitVastleggen.vue';
+import GramLink from './GramLink.vue';
 import AmbtshalveBesluiten from './AmbtshalveBesluiten.vue';
 import StandBijBesluit from './StandBijBesluit.vue';
 import OordeelKeuze from '@regelrecht/frontend-shared/components/chronolex/OordeelKeuze.vue';
@@ -52,6 +55,11 @@ const oordelen = () => state.vormen?.besluit.bevindingen ?? [];
 // with beside each what the UI spec of the case shows of it (StandBijBesluit.vue).
 const weergaven = computed(() => state.vormen?.per_besluit ?? []);
 const genomen = computed(() => eigenBesluiten().reverse());
+// What the cell records itself: open work for a record first (RFC-060), then
+// the facts it records on its own; and what it waits for from another cell
+// (RFC-061).
+const ownWork = computed(() => formsOf(state.vormen?.eigen));
+const waitingFor = computed(() => state.vormen?.eigen?.waiting_for ?? []);
 const eigenAmbtshalve = computed(() =>
   (state.casus.ambtshalve ?? []).some((a) => a.cel === state.casus.cel),
 );
@@ -299,17 +307,24 @@ const uitkomstOpBezwaar = (uit) =>
     </nldd-container>
   </nldd-simple-section>
 
-  <nldd-simple-section v-if="state.vormen.eigen?.handelingen?.length">
+  <nldd-simple-section v-if="ownWork.length || waitingFor.length">
     <nldd-title heading-level="2" slot="header" size="display-3" text="Vastleggen">
       <p slot="supporting-text">
 
           Wat het bestuursorgaan zelf vastlegt terwijl het de zaak behandelt, in de eigen kroniek: de feiten
-          die de wet het opdraagt, zoals een betaling op een besluit.
+          die de wet het opdraagt, zoals een betaling op een besluit of de uitreiking van een kaart na het
+          besluit dat haar verstrekt.
 
       </p>
     </nldd-title>
     <nldd-container gap="16" max-width="560px">
-      <FeitVastleggen :cel="state.vormen.eigen.cel" :handelingen="state.vormen.eigen.handelingen" />
+      <nldd-text v-if="waitingFor.length">
+        <p v-for="w in waitingFor" :key="`${w.fact}|${w.record}`">
+          Wacht op {{ w.cell ? celNaam(w.cell) : w.authority }}: {{ factTitle(w.fact) }}
+          voor <GramLink :doel="doel(w.record, state.vormen.eigen.cel)" />.
+        </p>
+      </nldd-text>
+      <FeitVastleggen v-if="ownWork.length" :cel="state.vormen.eigen.cel" :handelingen="ownWork" />
     </nldd-container>
   </nldd-simple-section>
 

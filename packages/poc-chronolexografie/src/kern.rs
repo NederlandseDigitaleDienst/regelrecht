@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use chrono::NaiveDate;
 use regelrecht_cel::{
-    Cell, Disk, EXECUTOGRAM, Error, Files, Gram, Reference, Request, Simulated, Source, decision,
-    reading, shape,
+    Cell, Disk, EXECUTOGRAM, Error, Executor, Files, Gram, PendingFact, RecordedBy, Reference,
+    Request, Simulated, Source, decision, reading, shape,
 };
 use regelrecht_engine::{
     AnswerProvenance, ArticleResult, Authority, EngineError, FilledBy, LawExecutionService,
@@ -2123,10 +2123,12 @@ fn handelingen(
                 feiten.push(f);
             }
         }
+        feiten.retain(|f| !required_by_hook(service, f, on));
         uit.push(json!({
             "cel": cell.recording_actor(),
             "cel_naam": andere.cel_naam,
             "handelingen": met_velden(service, &corpus.ui_spec, feiten, on)?,
+            "open_work": open_work_forms(service, corpus, cellen, cell.recording_actor(), on)?,
         }));
     }
     Ok(uit)
@@ -2158,16 +2160,69 @@ fn eigen_handelingen(
     let mut feiten = Vec::new();
     for feit in benoemde_feiten(service, corpus, eigen, on) {
         if !afschriften.contains(&feit.as_str())
+            && !required_by_hook(service, &feit, on)
             && !is_ontvangst(service, &feit, eigen.authority(), on)?
         {
             feiten.push(feit);
         }
     }
+    let cell = eigen.recording_actor();
     Ok(json!({
-        "cel": eigen.recording_actor(),
+        "cel": cell,
         "cel_naam": corpus.casus.cel_naam,
         "handelingen": met_velden(service, &corpus.ui_spec, feiten, on)?,
+        "open_work": open_work_forms(service, corpus, cellen, cell, on)?,
+        "waiting_for": crate::open_work::waiting_for(service, cellen, cell)?,
     }))
+}
+
+/// The open work of the cell `cell` ([`crate::open_work::open_work`]), each
+/// as a form: the fields of the fact without what the fact takes from the
+/// record it is required for (`given`), which the form shows instead.
+fn open_work_forms(
+    service: &LawExecutionService,
+    corpus: &Corpus,
+    cells: &Cellen,
+    cell: &str,
+    on: NaiveDate,
+) -> Result<Vec<Value>> {
+    crate::open_work::open_work(service, cells, cell)?
+        .into_iter()
+        .map(|open| {
+            let mut form = met_velden(service, &corpus.ui_spec, vec![open.fact.clone()], on)?
+                .pop()
+                .ok_or_else(|| Error::Refused(format!("no form for {}", open.fact)))?;
+            if let Some(fields) = form["velden"].as_array_mut() {
+                fields.retain(|f| {
+                    f["naam"]
+                        .as_str()
+                        .is_none_or(|name| !open.given.contains_key(name))
+                });
+            }
+            form["record"] = json!(open.record);
+            form["from"] = json!(open.from);
+            form["given"] = Value::Object(open.given);
+            Ok(form)
+        })
+        .collect()
+}
+
+/// Whether the article that declares `fact` requires it only for the record
+/// a hook fires on (`requires[].when`, RFC-060). Such a fact is recorded for
+/// that record ([`crate::open_work`]), never on its own.
+fn required_by_hook(service: &LawExecutionService, fact: &str, on: NaiveDate) -> bool {
+    let Ok((basis, name)) = shape::split_fact(fact) else {
+        return false;
+    };
+    let Some((law, number)) = basis.split_once('#') else {
+        return false;
+    };
+    service
+        .resolver()
+        .get_law_for_date(law, Some(on))
+        .and_then(|l| l.find_article_by_number(number))
+        .and_then(|article| article.required_fact(name))
+        .is_some_and(|r| r.when.is_some())
 }
 
 /// The facts whose executograms the reductions of `cell` read: a reduction
@@ -2682,10 +2737,33 @@ pub fn record(
             no_later_record(reference, after)?;
             let cell = cell.unwrap_or(cells.eigen.recording_actor()).to_string();
             let service = corpus.service()?;
-            let gram = match request_for(service, cells, &cell, reference, refers_to)? {
-                Some(request) => record_requested(service, cells, &cell, &request, fields, on)?,
+            // Without a record named, a fact whose values answer exactly one
+            // request of another cell answers that one (crate::open_work).
+            let refers_to = match refers_to {
+                Some(record) => Some(record.to_string()),
+                None => {
+                    crate::open_work::answered_record(service, cells, &cell, reference, fields, on)?
+                }
+            };
+            let refers_to = refers_to.as_deref();
+            let open = match request_for(service, cells, &cell, reference, refers_to)? {
+                Some(request) => Some(OpenFact::Requested(request)),
+                None => {
+                    pending_for(service, cells, &cell, reference, refers_to)?.map(OpenFact::Pending)
+                }
+            };
+            let gram = match open {
+                Some(open) => record_open(service, cells, &cell, &open, fields, on)?,
                 None => record_as_fact(corpus, cells, &cell, reference, fields, refers_to, on)?,
             };
+            // A fact a system records after this one (`after`) follows now.
+            let all: Vec<String> = std::iter::once(&cells.eigen)
+                .chain(&cells.andere)
+                .map(|c| c.recording_actor().to_string())
+                .collect();
+            for c in all {
+                systeemfeiten_vastleggen(service, cells, &c, on)?;
+            }
             Ok(Recorded::Gram(gram))
         }
         Establishes::Submission => {
@@ -2788,27 +2866,88 @@ fn request_for(
     }
 }
 
-/// The cell `cell` records the fact another cell requests of it (`request`),
-/// holding that cell's record as `received` ([`Cell::record_requested_fact`]),
-/// and what the fact sends another cell arrives there ([`afleveren`]).
-fn record_requested(
+/// A fact the law requires for one record and that a person records
+/// (`requires[].when`, RFC-060 and RFC-061): one another cell requests of
+/// the recording cell, or one a record of the recording cell itself requires.
+enum OpenFact {
+    /// Requested by another cell's record ([`Cell::requests_due`]).
+    Requested(Request),
+    /// Required by a record of the recording cell ([`Cell::pending_facts`]).
+    Pending(PendingFact),
+}
+
+impl OpenFact {
+    /// The pending fact, wherever it is required.
+    fn pending(&self) -> &PendingFact {
+        match self {
+            Self::Requested(request) => &request.pending,
+            Self::Pending(pending) => pending,
+        }
+    }
+}
+
+/// The fact `fact` that a record of `cell` itself requires and a person of
+/// that cell records, for its record `record` ([`Cell::pending_facts`]):
+/// handing out a card the decision granted. None when `record` is not given
+/// or requires no such fact, and the fact is then recorded as any other.
+fn pending_for(
+    service: &LawExecutionService,
+    cells: &Cellen,
+    cell: &str,
+    fact: &str,
+    record: Option<&str>,
+) -> Result<Option<PendingFact>> {
+    let Some(record) = record else {
+        return Ok(None);
+    };
+    let (recording_cell, sphere) = cells.voor(cell)?;
+    Ok(recording_cell
+        .pending_facts(service, &sphere)?
+        .into_iter()
+        .find(|p| {
+            p.fact == fact
+                && p.refers_to == record
+                && p.recorded_by == RecordedBy::Here(Executor::Person)
+        }))
+}
+
+/// The cell `cell` records the open fact `open`: holding another cell's
+/// record as `received` ([`Cell::record_requested_fact`]) or referring to its
+/// own record ([`Cell::record_pending_fact`]). What the fact sends another
+/// cell arrives there ([`afleveren`]). A value in `fields` that the fact
+/// takes from that record is left out when it is the same, so a form may
+/// show it; when it differs, the cell refuses it.
+fn record_open(
     service: &LawExecutionService,
     cells: &mut Cellen,
     cell: &str,
-    request: &Request,
+    open: &OpenFact,
     fields: &Map<String, Value>,
     on: NaiveDate,
 ) -> Result<Gram> {
+    let given = &open.pending().fields;
+    let supplied: Map<String, Value> = fields
+        .iter()
+        .filter(|(k, v)| given.get(*k) != Some(v))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let record = |cells: &mut Cellen| -> Result<Gram> {
+        let (recording_cell, sphere) = cells.splits_voor(cell)?;
+        let gram = match open {
+            OpenFact::Requested(request) => {
+                recording_cell.record_requested_fact(service, &sphere, request, &supplied, on)?
+            }
+            OpenFact::Pending(pending) => {
+                recording_cell.record_pending_fact(service, &sphere, pending, &supplied, on)?
+            }
+        };
+        afleveren(service, cells, &gram)?;
+        Ok(gram)
+    };
     // The fact and its receipts land together or not at all, as for any
     // fact ([`record_as_fact`]): try it first.
-    let mut trial = cells.sandbox();
-    let (recording_cell, sphere) = trial.splits_voor(cell)?;
-    let gram = recording_cell.record_requested_fact(service, &sphere, request, fields, on)?;
-    afleveren(service, &mut trial, &gram)?;
-    let (recording_cell, sphere) = cells.splits_voor(cell)?;
-    let gram = recording_cell.record_requested_fact(service, &sphere, request, fields, on)?;
-    afleveren(service, cells, &gram)?;
-    Ok(gram)
+    record(&mut cells.sandbox())?;
+    record(cells)
 }
 
 /// Whether `record` names a submission that asks for the decision of the
@@ -2879,8 +3018,8 @@ fn record_as_fact(
     verwijst_naar: Option<&str>,
     on: NaiveDate,
 ) -> Result<Gram> {
-    // Only a fact the form offers this cell.
     let service = corpus.service()?;
+    // Only a fact the form offers this cell.
     let eigen = cel == cellen.eigen.recording_actor();
     let aangeboden = if eigen {
         vec![eigen_handelingen(service, corpus, cellen, on)?]
@@ -7860,11 +7999,20 @@ mod tests {
         // The log, newest first: art. 49 runs, the policy fills its term,
         // and in it the cell answers. The GGD's advices are in the GGD's own
         // chronicle and, as received, in the municipality's;
-        // the log shows both, as the facts they are: six entries of the
+        // the log shows both, as the facts they are. The first card was
+        // ordered by the municipality's system once it was granted (the
+        // policy on issued cards, art. 5): seven entries of the
         // municipality and two executograms of the GGD.
         let log = serde_json::to_value(logboek(&corpus, &cell).unwrap()).unwrap();
         let stappen = log.as_array().unwrap();
-        assert_eq!(stappen.len(), 8);
+        assert_eq!(stappen.len(), 9);
+        assert!(
+            stappen
+                .iter()
+                .any(|h| h["gram"]["fact"] == json!("kaart_besteld")
+                    && h["gram"]["refers_to"] == json!(eerste.id)),
+            "{stappen:?}"
+        );
         let ggd = stappen
             .iter()
             .filter(|h| h["gram"]["recording_actor"] == json!("ggd_wilgendaal"))

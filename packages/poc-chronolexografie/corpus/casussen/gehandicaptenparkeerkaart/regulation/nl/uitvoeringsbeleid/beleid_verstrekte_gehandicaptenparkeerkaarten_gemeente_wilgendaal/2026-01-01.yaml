@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.15/schema/v0.8.15/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
 $id: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
 regulatory_layer: UITVOERINGSBELEID
 publication_date: '2025-12-01'
@@ -16,7 +16,9 @@ valid_from: '2026-01-01'
 # beslissing op bezwaar wat het nieuwe besluit verstrekt dat zij in de plaats
 # van het herroepen besluit nam, beide voor de reductie per besluit. Het
 # staat los van het beleid gehandicaptenparkeerkaart, omdat dat beleid de
-# reductie aanroept.
+# reductie aanroept. Artikel 5 zegt wat het college doet met een kaart die
+# het verstrekte: bestellen en daarna uitreiken (requires, when en after;
+# RFC-060 en RFC-061).
 url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
 name: Verstrekte gehandicaptenparkeerkaarten in de gemeente Wilgendaal (fictief beleid)
 competent_authority:
@@ -245,3 +247,58 @@ articles:
                     value: null
                   then: $al_kaart_geldig_tot
               default: $nieuw_besluit.outputs.kaart_geldig_tot
+  - number: '5'
+    text: >-
+      FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid.
+
+      1 Verstrekt het college in een besluit op een aanvraag een
+      gehandicaptenparkeerkaart, dan bestelt het die kaart.
+
+      2 Is de kaart besteld, dan reikt het college haar uit aan de aanvrager.
+    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+    machine_readable:
+      # Het artikel vuurt als hook op elk besluit op een aanvraag onder
+      # artikel 49 van het BABW. Verstrekt het besluit een kaart, dan vereist
+      # het twee feiten die naar dat besluit verwijzen (requires, when,
+      # RFC-060): de bestelling (lid 1) en de uitreiking (lid 2), die pas
+      # openstaat als de bestelling is vastgelegd (after, RFC-061). Het
+      # college legt beide vast; wie het werk doet, een systeem of een mens,
+      # zegt de cel van de gemeente (executors in cel.yaml), niet dit beleid.
+      # Wordt het besluit herroepen, dan vervalt wat nog openstond.
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+      requires:
+        - fact: kaart_besteld
+          description: Dat het college de kaart bestelde die het besluit verstrekt (lid 1).
+          parameters: [besluit_datum]
+          competent_authority:
+            - name: college van burgemeester en wethouders
+              type: CATEGORY
+          when: $kaart_bestellen
+        - fact: kaart_uitgereikt
+          description: Dat het college de bestelde kaart aan de aanvrager uitreikte (lid 2).
+          parameters: [besluit_datum]
+          competent_authority:
+            - name: college van burgemeester en wethouders
+              type: CATEGORY
+          when: $kaart_bestellen
+          after: kaart_besteld
+      execution:
+        parameters:
+          - name: besluit_datum
+            type: date
+            description: De dag van het besluit dat de kaart verstrekt.
+          - name: gehandicaptenparkeerkaart_verstrekt
+            type: boolean
+            description: Of het besluit een gehandicaptenparkeerkaart verstrekt.
+        output:
+          - name: kaart_bestellen
+            type: boolean
+            description: Of het college een kaart bestelt en daarna uitreikt.
+        actions:
+          - output: kaart_bestellen
+            value: $gehandicaptenparkeerkaart_verstrekt
