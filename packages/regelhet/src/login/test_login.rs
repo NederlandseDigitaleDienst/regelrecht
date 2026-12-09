@@ -251,10 +251,10 @@ pub(super) async fn simulation<S: Host>(State(state): State<S>) -> Result<Json<V
 /// `GET /auth/logout` beside the test login: end the session and go back to
 /// the start of the app, where a screen to get in waits. The start is the
 /// path the server is mounted under: what the request's own path has in
-/// front of `/auth/logout` (`/regelhet` behind the poc portal), or `/`. The shared handler of
-/// `regelrecht_auth` sends a server without `BASE_URL` to `//`, which a
-/// browser reads as a host and cannot open; the test login has no `BASE_URL`
-/// and nowhere else to send anyone to.
+/// front of `/auth/logout` (`/regelhet` behind the poc portal), or `/`.
+/// The shared handler of `regelrecht_auth` sends a server without
+/// `BASE_URL` to `//`, which a browser reads as a host and cannot open; the
+/// test login has no `BASE_URL` and nowhere else to send anyone to.
 pub(super) async fn test_logout(
     OriginalUri(original): OriginalUri,
     uri: Uri,

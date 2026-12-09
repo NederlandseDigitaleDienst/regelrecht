@@ -116,7 +116,7 @@ A citizen's application gets the login field from the login, and every other fie
 
 The server serves the built screens of its surface from `REGELHET_FRONTEND`, and its API alone when that directory is missing. The screens are a Vue app in `frontend-regelhet/`, built once per surface (`all`, `burger`, `backoffice`), each into its own directory under dist. They call only the routes above. The work queue reads `GET /api/backoffice/werkvoorraad` and `GET /api/backoffice/open-werk`; the admin panel reads `GET /api/backoffice/beheer/partijen`.
 
-The image `regelrecht-regelhet` (`packages/regelhet/Dockerfile`) holds the server, the three builds of the screens, and the manifest with the directories it names. CI builds it when its files change, but no environment runs it yet: the ZAD deployment has no component for it, and this build runs in test mode only.
+The image `regelrecht-regelhet` (`packages/regelhet/Dockerfile`) holds the server, the three builds of the screens, and the manifest with the directories it names. CI builds it when its files change, and the deployment runs it as the component `regelhet` behind the PoC portal (see [Behind the PoC portal](#behind-the-poc-portal)). This build runs in test mode only.
 
 ## The timeline of an application
 

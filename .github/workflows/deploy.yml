@@ -528,7 +528,7 @@ jobs:
             ${{ needs.build-pipeline-api.result }} ${{ needs.build-grafana.result }}
             ${{ needs.build-lawmaking.result }} ${{ needs.build-docs.result }}
             ${{ needs.build-demo.result }} ${{ needs.build-poc.result }} ${{ needs.build-poc-napp.result }}
-            ${{ needs.build-regelhet.result }}
+            ${{ needs.build-poc-wetsgeschiedenis.result }} ${{ needs.build-regelhet.result }}
         run: |
           case " $RESULTS " in
             *" failure "*|*" cancelled "*)

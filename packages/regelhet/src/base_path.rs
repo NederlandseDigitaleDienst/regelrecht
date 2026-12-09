@@ -73,13 +73,15 @@ impl BasePath {
     /// `app` under this path. At the root it is `app` itself. Under a prefix
     /// `/regelhet` and everything below it reach `app` without the prefix;
     /// `nest` does not route the bare `/regelhet/`, so that one redirects to
-    /// `/regelhet`.
+    /// `/regelhet`. `/health` also answers outside the prefix, for a probe
+    /// of the platform that does not know it.
     pub fn mount(&self, app: Router) -> Router {
         if self.0.is_empty() {
             return app;
         }
         let to = self.0.clone();
         Router::new()
+            .route("/health", get(|| async { "ok" }))
             .route(
                 &format!("{}/", self.0),
                 get(move || async move { Redirect::permanent(&to) }),
@@ -151,7 +153,9 @@ mod tests {
 
     #[tokio::test]
     async fn under_a_prefix_the_app_answers_there_and_nowhere_else() {
-        let app = Router::new().route("/health", get(|| async { "ok" }));
+        let app = Router::new()
+            .route("/health", get(|| async { "ok" }))
+            .route("/other", get(|| async { "other" }));
         let base: BasePath = "/regelhet/".parse().unwrap();
         let mounted = base.mount(app.clone());
         assert_eq!(
@@ -159,8 +163,13 @@ mod tests {
             (StatusCode::OK, None)
         );
         assert_eq!(
-            status_and_location(&mounted, "/health").await.0,
+            status_and_location(&mounted, "/other").await.0,
             StatusCode::NOT_FOUND
+        );
+        // The probe of the platform knows no prefix.
+        assert_eq!(
+            status_and_location(&mounted, "/health").await,
+            (StatusCode::OK, None)
         );
         assert_eq!(
             status_and_location(&mounted, "/regelhet/").await,
