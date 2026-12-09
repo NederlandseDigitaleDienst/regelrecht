@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::Json;
-use axum::extract::State;
-use axum::http::StatusCode;
+use axum::extract::{OriginalUri, State};
+use axum::http::{StatusCode, Uri};
 use axum::response::Redirect;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -249,16 +249,32 @@ pub(super) async fn simulation<S: Host>(State(state): State<S>) -> Result<Json<V
 }
 
 /// `GET /auth/logout` beside the test login: end the session and go back to
-/// the start, where a screen to get in waits. The shared handler of
+/// the start of the app, where a screen to get in waits. The start is the
+/// path the server is mounted under: what the request's own path has in
+/// front of `/auth/logout` (`/regelhet` behind the poc portal), or `/`. The shared handler of
 /// `regelrecht_auth` sends a server without `BASE_URL` to `//`, which a
 /// browser reads as a host and cannot open; the test login has no `BASE_URL`
 /// and nowhere else to send anyone to.
-pub(super) async fn test_logout(session: Session) -> Result<Redirect, ApiError> {
+pub(super) async fn test_logout(
+    OriginalUri(original): OriginalUri,
+    uri: Uri,
+    session: Session,
+) -> Result<Redirect, ApiError> {
     session
         .flush()
         .await
         .map_err(|e| ApiError::internal("ending the session of a test login", e))?;
-    Ok(Redirect::to("/"))
+    Ok(Redirect::to(start_of(original.path(), uri.path())))
+}
+
+/// The start of the app for a request to `routed` (its path as the router
+/// of the app sees it) that arrived at `original`: what `original` has in
+/// front of `routed`, or `/` when that is nothing.
+fn start_of<'a>(original: &'a str, routed: &str) -> &'a str {
+    match original.strip_suffix(routed) {
+        Some(prefix) if !prefix.is_empty() => prefix,
+        _ => "/",
+    }
 }
 
 /// `GET /auth/testpersonen`: the accounts a test login can take, each as
@@ -388,6 +404,16 @@ mod tests {
     fn account(claims: &Value) -> TestLogin {
         serde_json::from_value(json!({ "sub": "x", "rollen": [CITIZEN], "claims": claims }))
             .unwrap()
+    }
+
+    #[test]
+    fn the_start_is_what_the_path_has_in_front_of_the_route() {
+        assert_eq!(start_of("/auth/logout", "/auth/logout"), "/");
+        assert_eq!(
+            start_of("/regelhet/auth/logout", "/auth/logout"),
+            "/regelhet"
+        );
+        assert_eq!(start_of("/a/b/auth/logout", "/auth/logout"), "/a/b");
     }
 
     #[test]

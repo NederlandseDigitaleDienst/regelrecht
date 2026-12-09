@@ -2,6 +2,7 @@
 // server says it is, by its number in the chronicle, and by the submission it
 // is or answers to. Shared by the chronicle and the sheet that opens a record
 // (KroniekView.vue, StukSheet.vue).
+import { basis } from '../gedeeld/basis';
 import { isBesluit, isIndiening, omschrijving, rolVan } from '../gedeeld/keten';
 import type { Casus, Gram, Tabelbron } from '../gedeeld/types';
 import type { Kroniek } from './api';
@@ -21,13 +22,14 @@ export function noemStuk(id: string, casus: Casus | null | undefined, k: Kroniek
 /**
  * Where the record a value of a table was looked up in opens in the chronicle
  * (KroniekView.vue, `?stuk=`): only for a record of a chronicle the employee
- * reads (`kronieken`), so a record of an external party gets no link.
+ * reads (`kronieken`), so a record of an external party gets no link. A
+ * plain link the browser follows itself, so under the base of the build.
  */
 export const stukLinkIn =
   (kronieken: Kroniek[]) =>
   (b: Tabelbron): string | undefined =>
     kronieken.some((k) => k.cel === b.cel && k.grammen.some((g) => g.id === b.stuk))
-      ? `/backoffice/kroniek/${encodeURIComponent(b.cel)}?stuk=${encodeURIComponent(b.stuk)}`
+      ? basis(`/backoffice/kroniek/${encodeURIComponent(b.cel)}?stuk=${encodeURIComponent(b.stuk)}`)
       : undefined;
 
 /** The submission record `g` is or answers to, in chronicle `k`: what its panel in the work queue shows. */

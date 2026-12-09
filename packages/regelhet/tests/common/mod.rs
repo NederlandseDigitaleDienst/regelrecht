@@ -11,6 +11,7 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use http_body_util::BodyExt;
 use regelrecht_regelhet::app;
+use regelrecht_regelhet::base_path::BasePath;
 use regelrecht_regelhet::config::{Config, DEFAULT_PORT};
 use regelrecht_regelhet::service::HeavyWork;
 use regelrecht_regelhet::surface::Surface;
@@ -38,6 +39,7 @@ pub fn config_on(surface: Surface) -> Config {
         case: None,
         frontend: PathBuf::from("/nonexistent/frontend"),
         port: DEFAULT_PORT,
+        base_path: BasePath::default(),
         subject_claim: None,
         accent: None,
         title: None,

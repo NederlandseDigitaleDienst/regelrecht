@@ -7,6 +7,7 @@
 // `Sessie` of its transport in place with `gebruikSessie`, so a transport
 // other than the cookie changes no client.
 import { apiFetchJson } from '@regelrecht/frontend-shared';
+import { basis } from './basis';
 
 /** How a call reaches the server and proves who sends it. */
 export interface Sessie {
@@ -85,13 +86,13 @@ export function onbereikbaar(e: unknown): never {
   throw e;
 }
 
-/** The session cookie of this origin, which the browser sends along. */
+/** The session cookie of this origin, which the browser sends along; `pad` is under the base of the build. */
 export const cookieSessie: Sessie = {
-  haal: <T>(pad: string) => apiFetchJson<T>(pad, { credentials: 'same-origin', errorMessage }).catch(onbereikbaar),
+  haal: <T>(pad: string) => apiFetchJson<T>(basis(pad), { credentials: 'same-origin', errorMessage }).catch(onbereikbaar),
   stuur: <T>(methode: string, pad: string, body: unknown, sleutel?: string, signaal?: AbortSignal) => {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (sleutel) headers['idempotency-key'] = sleutel;
-    return apiFetchJson<T>(pad, {
+    return apiFetchJson<T>(basis(pad), {
       method: methode,
       headers,
       body: JSON.stringify(body),

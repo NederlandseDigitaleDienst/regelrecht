@@ -14,6 +14,8 @@
 //!
 //! - [`config`]: the surface, the store, the manifest, the port and the
 //!   look of the screens, from the environment;
+//! - [`base_path`]: the path the server serves itself under, `/` or a
+//!   prefix behind a proxy;
 //! - [`theme`]: the accent colour of the screens, a theme of the NLDD
 //!   design system;
 //! - [`surface`]: which side of the process an instance serves, citizens or
@@ -35,6 +37,7 @@
 pub mod access;
 pub mod api;
 pub mod app;
+pub mod base_path;
 pub mod case;
 pub mod check;
 pub mod clock;

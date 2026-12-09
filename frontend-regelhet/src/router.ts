@@ -31,7 +31,7 @@ export function omleiding(to: RouteLocationNormalized, wie: Ik | null): RouteLoc
 /** The router of a web build with the sides `kanten`. */
 export function maakRouter(kanten: RouteRecordRaw[]) {
   const router = createRouter({
-    history: createWebHistory(),
+    history: createWebHistory(import.meta.env.BASE_URL),
     routes: [
       { path: '/', component: { render: () => null } },
       { path: '/inloggen', name: 'inloggen', component: () => import('./inloggen/InloggenView.vue'), meta: { paginanaam: 'Inloggen' } },

@@ -115,7 +115,7 @@ const wijzen = computed(
                 v-for="t in zichtbaar"
                 :key="t.naam"
                 :text="t.tekst"
-                :href="t.pad"
+                :href="router.resolve(t.pad).href"
                 :current="huidig(t) || undefined"
                 @click.prevent="open(t)"
               ></nldd-tab-bar-item>
@@ -226,7 +226,7 @@ const wijzen = computed(
                 :key="t.naam"
                 :text="t.tekst"
                 :icon="t.icoon"
-                :href="t.pad"
+                :href="router.resolve(t.pad).href"
                 :current="huidig(t) || undefined"
                 @click.prevent="open(t)"
               ></nldd-tab-bar-item>
