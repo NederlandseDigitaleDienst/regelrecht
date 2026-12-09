@@ -866,7 +866,8 @@ impl LawExecutionService {
                         property,
                         declared.type_spec.as_ref(),
                         &to,
-                    )?;
+                    )
+                    .map_err(|why| fail(format!("it sets '{property}': {why}")))?;
                     to
                 }
                 None => read_value,
