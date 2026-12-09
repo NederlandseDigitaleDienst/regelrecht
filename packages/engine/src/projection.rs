@@ -52,13 +52,11 @@ use regelrecht_law_model::{
 use serde::{Deserialize, Serialize};
 
 use crate::answer::Call;
-use crate::diagnostic::Severity;
 use crate::engine::ArticleResult;
 use crate::error::{EngineError, Result};
 use crate::service::LawExecutionService;
 use crate::signatures::Unit;
 use crate::trace::{PathNode, TraceBuilder};
-use crate::typecheck::REPORTED;
 use crate::types::{ParameterType, PathNodeType, RegulatoryLayer, Value};
 
 /// The kind of a record of a fact (RFC-051), as the cell writes it.
@@ -1645,7 +1643,7 @@ pub(crate) fn check_step<'l>(
             .as_ref()
             .map(|(article, kind)| (*article, kind.as_deref() == Some(EXECUTOGRAM)));
         check_filling(projection, step, holder, property, &source, since_v0_8_20)?;
-        check_unit(projection, step, holder, property, &source, REPORTED)?;
+        check_unit(projection, step, holder, property, &source)?;
     }
     Ok(())
 }
@@ -1694,16 +1692,13 @@ fn source_unit(
 /// A property of the state that declares a unit (schema v0.9.0) is filled
 /// from a source in that unit, or from one that declares none: the state is
 /// held as a caller's parameter is (RFC-055, rule U1). A property without a
-/// unit is not held. `severity` says what becomes of a mismatch: an error
-/// refuses the step, and a warning logs it and lets the step stand, as the
-/// type checker's own new findings do ([`REPORTED`]).
+/// unit is not held. A mismatch refuses the step.
 fn check_unit(
     projection: &Projection,
     step: &ProjectionStep,
     record: Option<(&Article, bool)>,
     property: &str,
     source: &StepSource,
-    severity: Severity,
 ) -> std::result::Result<(), String> {
     let declared = projection.state.iter().find(|p| p.name == property);
     let wanted = declared.and_then(|p| declared_unit(p.property_type, p.type_spec.as_ref()));
@@ -1714,18 +1709,11 @@ fn check_unit(
     if wanted == given {
         return Ok(());
     }
-    let why = format!(
+    Err(format!(
         "sets '{property}', which is in {}, from {source}, which is in {}",
         wanted.name(),
         given.name()
-    );
-    match severity {
-        Severity::Error => Err(why),
-        Severity::Warning => {
-            tracing::warn!("unit: a step {why}");
-            Ok(())
-        }
-    }
+    ))
 }
 
 /// What a step may fill `property` from, beyond its type (schema
@@ -5667,7 +5655,7 @@ machine_readable:
         let projection = measured_projection();
         let step = &projection.steps[0];
         let fill = |property: &str, source: StepSource| {
-            check_unit(&projection, step, None, property, &source, Severity::Error)
+            check_unit(&projection, step, None, property, &source)
         };
         let state = |name: &str| StepSource::State(name.to_string());
         assert_eq!(fill("dagen", state("dagen")), Ok(()));
@@ -5713,7 +5701,6 @@ machine_readable:
                 Some((&article, of_fact)),
                 "dagen",
                 &StepSource::Record(field.to_string()),
-                Severity::Error,
             )
         };
         for (of_fact, field) in [(false, "verleend"), (false, "gevraagd"), (true, "gevraagd")] {
@@ -5729,19 +5716,5 @@ machine_readable:
         // no unit.
         assert_eq!(fill(true, "verleend"), Ok(()));
         assert_eq!(fill(false, "onbekend"), Ok(()));
-    }
-
-    #[test]
-    fn a_reported_unit_mismatch_lets_the_step_stand() {
-        let projection = measured_projection();
-        let filled = check_unit(
-            &projection,
-            &projection.steps[0],
-            None,
-            "maanden",
-            &StepSource::State("dagen".to_string()),
-            Severity::Warning,
-        );
-        assert_eq!(filled, Ok(()));
     }
 }

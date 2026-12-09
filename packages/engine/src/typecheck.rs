@@ -101,17 +101,10 @@
 //! - **P2** An output that ends in a division with no rounding after it. A
 //!   warning: the legal text usually prescribes a rounding.
 //!
-//! What RFC-055 adds or tightens refuses the rulework like every other
-//! finding, now that the corpora are brought along (RFC-055, Migration).
-//! That is T6 where T1 to T3 made no claim (a date against a string, the
-//! operands of `IN` and of the date operations, the outcomes of an `IF`, a
-//! decision as a whole, the elements of a list a definition holds), T4 where
-//! it keeps `date` and `string` apart and for every value that is no
-//! literal, U1 where RFC-023's pass saw no mismatch, and P1. Those findings
-//! were warnings while the corpora were fixed, and [`REPORTED`] is the
-//! severity they have; the engine reads it too, for a value that exceeds its
-//! declared precision when the rulework runs ([`crate::declared`]). U2 and
-//! P2 are warnings and never refuse.
+//! Every finding refuses the rulework, except those under U2 and P2: these
+//! are warnings, which ask the author to look and never refuse. The engine
+//! holds the same at run time for what a value shows only then, such as a
+//! number with more decimals than its field declares ([`crate::declared`]).
 
 use crate::article::{
     Action, ActionOperation, ActionValue, Article, ArticleBasedLaw, CombineOp, Source,
@@ -128,14 +121,6 @@ use std::fmt;
 
 mod measures;
 mod precision;
-
-/// The severity of a finding under a rule RFC-055 adds or tightens: an
-/// error, so it refuses the rulework. It was a warning while the corpora
-/// were brought along (RFC-055, Migration, step 1). The engine reads it too,
-/// for a value that exceeds its declared precision when the rulework runs:
-/// that value is refused, where under a warning it was logged and let
-/// through as it was.
-pub const REPORTED: Severity = Severity::Error;
 
 /// The rule a finding violates. The N rules are RFC-036's nullability rules,
 /// the T rules RFC-037's general typing rules; T6 is RFC-055's, and replaces
@@ -192,7 +177,7 @@ pub struct Finding {
     /// Prints as `output 'x'`, `action 3`, `input 'x'` or `definition 'X'`.
     pub location: Place,
     pub rule: Rule,
-    /// Whether the finding refuses the law or is only reported.
+    /// Whether the finding refuses the law or only warns.
     pub severity: Severity,
     pub message: String,
 }
@@ -215,7 +200,7 @@ impl fmt::Display for Finding {
 }
 
 /// Check one law. The findings that refuse it ([`Finding::refuses`]) and the
-/// ones that are only reported come out together. `lookup` finds the laws the
+/// ones that only warn come out together. `lookup` finds the laws the
 /// checker may consult for N5 (the other laws of a directory being validated,
 /// or the laws already loaded); a referenced law it cannot find is skipped
 /// silently.
@@ -432,18 +417,6 @@ fn mixed_elements(list: &[Value]) -> Option<(Ty, Ty)> {
     types
         .find(|other| other.kind() != first.kind())
         .map(|other| (first, other))
-}
-
-/// Whether RFC-037's rules T1 to T3 held an operand before T6 replaced them.
-/// What they refused still refuses the law; what only T6 finds is reported
-/// ([`REPORTED`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Standing {
-    /// T1 to T3 held it: a mismatch refuses, unless it is one of a date
-    /// against a string, which were one type then.
-    Held,
-    /// Only T6 holds it: a mismatch is reported.
-    New,
 }
 
 /// An operand as the signature table sees it.
@@ -729,11 +702,6 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         self.record(Severity::Error, rule, message);
     }
 
-    /// Record a finding under a rule RFC-055 adds or tightens ([`REPORTED`]).
-    fn report_new(&mut self, rule: Rule, message: String) {
-        self.record(REPORTED, rule, message);
-    }
-
     /// Record a finding, unless the same finding is already there: one
     /// operand used twice in one operation is one mistake.
     fn record(&mut self, severity: Severity, rule: Rule, message: String) {
@@ -839,7 +807,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     /// U1 for delegation (RFC-055): an output that implements an open term
     /// has the unit the term declares, when both declare one. A term declares
     /// a unit in `type_spec` since schema v0.9.0; without one, units are not
-    /// compared. No earlier pass held this, so a mismatch is reported. Only
+    /// compared. Only
     /// the units are compared here: that the output has the term's type is
     /// held when the term is filled ([`crate::declared::hold`]).
     fn check_implemented_units(&mut self) {
@@ -866,7 +834,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 self.location = Place::Output {
                     name: output.name.clone(),
                 };
-                self.report_new(
+                self.report(
                     Rule::U1,
                     format!(
                         "'{}' is in {} and implements the term '{}' of {} article {}, which is \
@@ -890,9 +858,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     /// is held when it runs only, as it was before v0.9.0.
     ///
     /// A default runs apart from the article, with its parameters and its
-    /// open terms and nothing else, so it is checked against those alone. No
-    /// earlier pass looked at a default, so whatever this one finds in its
-    /// expression is reported and does not refuse ([`REPORTED`]).
+    /// open terms and nothing else, so it is checked against those alone.
     ///
     /// Only the default's action that writes the term itself is checked, and
     /// its scope holds the article's parameters and open terms. A helper
@@ -914,7 +880,6 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             .map(|(name, symbol)| (name.clone(), *symbol))
             .collect();
         let whole = std::mem::replace(&mut self.symbols, scope);
-        let before = self.findings.len();
         for term in terms {
             let Some(type_spec) = term.type_spec.as_ref() else {
                 continue;
@@ -939,11 +904,6 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             }
         }
         self.symbols = whole;
-        for finding in self.findings.iter_mut().skip(before) {
-            if finding.severity == Severity::Error {
-                finding.severity = REPORTED;
-            }
-        }
     }
 
     /// A definition is a constant the law writes, and a constant is never
@@ -972,7 +932,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 && let Some((first, other)) = mixed_elements(list)
             {
                 self.location = Place::Definition { name: name.clone() };
-                self.report_new(
+                self.report(
                     Rule::T6,
                     format!(
                         "definition '{name}' is a list whose elements are {} and {}; the \
@@ -990,7 +950,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 && Written::of(value) == Some(Written::Text)
             {
                 self.location = Place::Definition { name: name.clone() };
-                self.report_new(
+                self.report(
                     Rule::T4,
                     format!(
                         "definition '{name}' is declared date and holds text that is no day \
@@ -1337,9 +1297,8 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     /// branch of the `IF` that is its value: it has the output's type and
     /// fits its measure.
     ///
-    /// RFC-037 held a literal and a `RECORD` here, and those still refuse
-    /// the rulework. Every other value whose type the checker knows is held
-    /// since RFC-055, and a mismatch is reported ([`REPORTED`]).
+    /// Every value whose type the checker knows is held: a literal, a
+    /// `RECORD`, a reference and the result of an operation.
     fn check_stored(&mut self, expr: &ActionValue, info: &Info, target: Target) {
         let Some(actual) = info.ty else {
             // A reference to a name of no known type, as an output the
@@ -1358,7 +1317,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             "is assigned"
         };
         match expr {
-            ActionValue::Literal(Value::String(text)) if is_reference(text) => self.report_new_fit(
+            ActionValue::Literal(Value::String(text)) if is_reference(text) => self.report_fit(
                 fit,
                 format!(
                     "output is declared {} but {assigns} {}, which is {}",
@@ -1384,7 +1343,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     ),
                 );
             }
-            ActionValue::Operation(_) => self.report_new_fit(
+            ActionValue::Operation(_) => self.report_fit(
                 fit,
                 format!(
                     "output is declared {} but {assigns} {}, which gives {}",
@@ -1401,29 +1360,19 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     }
 
     /// T4: a value that does not fit the field it is written for. A string
-    /// where a date is declared, or the other way round, is refused only
-    /// since RFC-055 and is reported under [`REPORTED`]; a string literal
-    /// there is text that is no day.
+    /// where a date is declared, or the other way round, says so: `date` and
+    /// `string` are two types, and a string literal there is text that is no
+    /// day.
     fn report_fit(&mut self, fit: Fit, message: String) {
         match fit {
             Fit::Yes => {}
             Fit::No => self.report(Rule::T4, message),
-            Fit::DateAsText => self.report_new(
+            Fit::DateAsText => self.report(
                 Rule::T4,
                 format!(
                     "{message}; a date is a day written as YYYY-MM-DD, and a string is no date"
                 ),
             ),
-        }
-    }
-
-    /// T4 for a value RFC-037 did not hold against its output: one that is
-    /// no literal and no `RECORD`. A value that does not fit is reported.
-    fn report_new_fit(&mut self, fit: Fit, message: String) {
-        match fit {
-            Fit::Yes => {}
-            Fit::No => self.report_new(Rule::T4, message),
-            Fit::DateAsText => self.report_fit(fit, message),
         }
     }
 
@@ -1742,7 +1691,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     /// with `?` for an operand whose kind is not known, and then says which
     /// operand is what. The kinds are the ones the checker holds against the
     /// table, so a day written out where a date is asked shows as a date.
-    fn unsupported(&mut self, name: &str, operands: &[Operand], severity: Severity) {
+    fn unsupported(&mut self, name: &str, operands: &[Operand]) {
         let kinds: Vec<&str> = operands
             .iter()
             .map(|operand| operand.kind().map_or("?", Kind::name))
@@ -1759,8 +1708,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         } else {
             format!(": {}", known.join(", "))
         };
-        self.record(
-            severity,
+        self.report(
             Rule::T6,
             format!("{name} is not defined for ({}){detail}", kinds.join(", ")),
         );
@@ -1769,49 +1717,19 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     /// T6 for operands given by position: `operands` held against `rows`.
     /// What the rows that admit them give, or `None` when that depends on an
     /// operand whose kind is not known, or when no row admits them.
-    ///
-    /// `standing` says whether RFC-037 held these operands already. Where it
-    /// did ([`Standing::Held`]), operands no row admits refuse the law as
-    /// they did under T1 to T3, unless only RFC-055 refuses them: a date and
-    /// a string were one type before, so operands a row would admit with
-    /// every string read as a date are reported, and so is an operation
-    /// without operands, which RFC-037 did not look at.
-    fn hold(
-        &mut self,
-        rows: &[Signature],
-        name: &str,
-        operands: &[Operand],
-        standing: Standing,
-    ) -> Option<Gives> {
+    fn hold(&mut self, rows: &[Signature], name: &str, operands: &[Operand]) -> Option<Gives> {
         let kinds: Vec<Option<Kind>> = operands.iter().map(Operand::kind).collect();
         if signatures::admits(rows, &kinds) {
             return signatures::given(rows, &kinds);
         }
-        let text_as_date: Vec<Option<Kind>> = kinds
-            .iter()
-            .map(|kind| match kind {
-                Some(Kind::String) => Some(Kind::Date),
-                other => *other,
-            })
-            .collect();
-        let severity = match standing {
-            Standing::Held if !kinds.is_empty() && !signatures::admits(rows, &text_as_date) => {
-                Severity::Error
-            }
-            Standing::Held | Standing::New => REPORTED,
-        };
-        self.unsupported(name, operands, severity);
+        self.unsupported(name, operands);
         None
     }
 
     /// T6 for one operand a row names (the date of `DATE_ADD`, its counts).
-    fn require(&mut self, name: &str, operand: Operand, kind: Kind, standing: Standing) {
+    fn require(&mut self, name: &str, operand: Operand, kind: Kind) {
         if operand.kind().is_some_and(|known| known != kind) {
-            let severity = match standing {
-                Standing::Held => Severity::Error,
-                Standing::New => REPORTED,
-            };
-            self.unsupported(name, &[operand], severity);
+            self.unsupported(name, &[operand]);
         }
     }
 
@@ -1824,7 +1742,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         let ty = match info.written {
             Some(Written::Day) => Some(Ty::Date),
             Some(Written::Text) => {
-                self.report_new(
+                self.report(
                     Rule::T6,
                     format!(
                         "{name} takes a date, and {} is no day that exists written as YYYY-MM-DD",
@@ -1892,10 +1810,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 }
             })
             .collect();
-        // RFC-037 held arithmetic, rounding, `NOT` and the parts of `DATE`,
-        // and no operand of an operation that takes dates.
-        let standing = if dates { Standing::New } else { Standing::Held };
-        let gives = self.hold(signatures::signatures(operation), name, &operands, standing);
+        let gives = self.hold(signatures::signatures(operation), name, &operands);
         let shown: Vec<Shown> = infos.iter().map(|info| info.measured.shown).collect();
         let measured = self
             .measure(
@@ -1909,7 +1824,6 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
 
     /// `PERCENTAGE_OF` (T6, U1): two numbers, of which the first is a
     /// percentage. The result is what `of` is, an amount when that is one.
-    /// RFC-037 knew no such operation, so every finding is reported.
     fn percentage_of(&mut self, percentage: &ActionValue, of: &ActionValue, facts: &Facts) -> Info {
         let operation = Operation::PercentageOf;
         let name = operation.name();
@@ -1919,7 +1833,6 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             signatures::signatures(operation),
             name,
             &[Operand::of(&percentage), Operand::of(&of)],
-            Standing::New,
         );
         let shown = Shown::of_operation(operation, &[percentage.measured.shown, of.measured.shown]);
         let measured = self
@@ -1962,12 +1875,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         let left = self.operand(subject, facts, name);
         let right = self.operand(value, facts, name);
         let operands = self.beside(&left, &right, name, true);
-        self.hold(
-            signatures::signatures(operation),
-            name,
-            &operands,
-            Standing::Held,
-        );
+        self.hold(signatures::signatures(operation), name, &operands);
         self.measure(signatures::measures(operation), name, &[&left, &right]);
         Info::present(Some(Ty::Boolean), &format!("the {name}"))
     }
@@ -1999,12 +1907,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             }
             path = path.with(&learned);
         }
-        self.hold(
-            signatures::signatures(operation),
-            name,
-            &operands,
-            Standing::Held,
-        );
+        self.hold(signatures::signatures(operation), name, &operands);
         Info::present(Some(Ty::Boolean), &format!("the {name}"))
     }
 
@@ -2031,20 +1934,11 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         if let Some(value) = value {
             let array = self.check_expr(value, facts, OPERAND);
             if array.ty.is_some_and(|ty| ty != Ty::Array) {
-                self.unsupported(
-                    name,
-                    &[Operand::of(&subject), Operand::of(&array)],
-                    REPORTED,
-                );
+                self.unsupported(name, &[Operand::of(&subject), Operand::of(&array)]);
             }
             if let Some(element) = self.element_of(value) {
                 let pair = self.beside(&subject, &element, name, false);
-                self.hold(
-                    signatures::signatures(Operation::Equals),
-                    name,
-                    &pair,
-                    Standing::New,
-                );
+                self.hold(signatures::signatures(Operation::Equals), name, &pair);
             }
         }
         for item in values.into_iter().flatten() {
@@ -2053,12 +1947,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 continue;
             }
             let pair = self.beside(&subject, &element, name, false);
-            self.hold(
-                signatures::signatures(Operation::Equals),
-                name,
-                &pair,
-                Standing::New,
-            );
+            self.hold(signatures::signatures(Operation::Equals), name, &pair);
             self.measure(
                 signatures::measures(Operation::In),
                 name,
@@ -2111,7 +2000,6 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 signatures::condition(),
                 "FOREACH filter",
                 &[Operand::of(&info)],
-                Standing::Held,
             );
             self.facts_when_true(filter, &mut body_facts);
         }
@@ -2137,7 +2025,6 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     signatures::combine_signatures(combine),
                     &format!("FOREACH combine {}", combine.as_str()),
                     &[Operand::of(&body_info)],
-                    Standing::Held,
                 )
             }
         };
@@ -2170,11 +2057,10 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
 
     /// T6 for a decision where an operation takes none: a decision is read
     /// through its fields, passed on, called anew and compared, and no other
-    /// operation takes it as a whole (RFC-055, "Decisions"). RFC-037 made no
-    /// claim about these, so the finding is reported.
+    /// operation takes it as a whole (RFC-055, "Decisions").
     fn refuse_decision(&mut self, name: &str, operand: &Info) {
         if operand.ty == Some(Ty::Decision) {
-            self.unsupported(name, &[Operand::of(operand)], REPORTED);
+            self.unsupported(name, &[Operand::of(operand)]);
         }
     }
 
@@ -2182,7 +2068,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     fn date_operand(&mut self, name: &str, date: &ActionValue, facts: &Facts) {
         let info = self.operand(date, facts, name);
         let operand = self.dated(&info, name);
-        self.require(name, operand, Kind::Date, Standing::New);
+        self.require(name, operand, Kind::Date);
     }
 
     fn check_operation(&mut self, op: &ActionOperation, facts: &Facts, slot: Slot) -> Info {
@@ -2319,7 +2205,6 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                             &format!("{name} '{}'", part.name()),
                             Operand::of(&info),
                             Kind::Number,
-                            Standing::Held,
                         );
                         self.count(name, part, &info);
                     }
@@ -2340,7 +2225,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     .iter()
                     .any(|date| date.kind().is_some_and(|kind| kind != Kind::Date))
                 {
-                    self.unsupported(name, &dates, REPORTED);
+                    self.unsupported(name, &dates);
                 }
                 // The difference is in the unit `in` names, when that is
                 // written out.
@@ -2349,12 +2234,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     _ => None,
                 };
                 let unit = self.check_expr(unit, facts, OPERAND);
-                self.require(
-                    "DATE_DIFF 'in'",
-                    Operand::of(&unit),
-                    Kind::String,
-                    Standing::New,
-                );
+                self.require("DATE_DIFF 'in'", Operand::of(&unit), Kind::String);
                 Info::present(Some(Ty::Number), "the DATE_DIFF")
                     .measured_in(Measured::of(counted_in))
             }
@@ -2401,12 +2281,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 let left = self.check_expr(subject, facts, OPERAND);
                 let right = self.check_expr(value, facts, OPERAND);
                 let operands = self.beside(&left, &right, name, false);
-                self.hold(
-                    signatures::signatures(Operation::Equals),
-                    name,
-                    &operands,
-                    Standing::Held,
-                );
+                self.hold(signatures::signatures(Operation::Equals), name, &operands);
                 self.measure(
                     signatures::measures(Operation::Equals),
                     name,
@@ -2463,12 +2338,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         };
         for case in cases {
             let info = self.operand(&case.when, &path, "IF condition");
-            self.hold(
-                signatures::condition(),
-                "IF when",
-                &[Operand::of(&info)],
-                Standing::Held,
-            );
+            self.hold(signatures::condition(), "IF when", &[Operand::of(&info)]);
             let mut holds = Facts::default();
             self.facts_when_true(&case.when, &mut holds);
             branches.push(self.check_expr(&case.then, &path.with(&holds), outcome));
@@ -2552,7 +2422,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         let (first, _) = typed.first()?;
         if typed.iter().any(|(ty, _)| ty.kind() != first.kind()) {
             let operands: Vec<Operand> = typed.into_iter().map(|(_, operand)| operand).collect();
-            self.unsupported("IF", &operands, REPORTED);
+            self.unsupported("IF", &operands);
             return None;
         }
         if typed.iter().all(|(ty, _)| ty == first) {
@@ -5407,7 +5277,6 @@ actions:
         for action in only_t6 {
             let findings = t6_findings(action);
             assert_eq!(rules(&findings), vec![Rule::T6], "{action}");
-            assert_eq!(findings[0].severity, REPORTED, "{action}");
             assert!(findings[0].refuses(), "{action}");
         }
     }

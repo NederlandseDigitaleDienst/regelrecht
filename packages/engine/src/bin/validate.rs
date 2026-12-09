@@ -134,8 +134,8 @@ fn main() {
         // its findings aren't interleaved with (and possibly artefacts of) a
         // schema error. A finding that refuses the law is a FAIL: a rule
         // that fires on a correct law is a bug in the rule, and the corpus is
-        // kept typed by this gate. What RFC-055 adds is a WARN while the
-        // corpora are brought along (RFC-055, Migration).
+        // kept typed by this gate. A finding that only warns (rules U2 and
+        // P2 of RFC-055) is a WARN.
         if !schema_ok {
             continue;
         }
