@@ -1588,11 +1588,11 @@ articles:
     text: t
     machine_readable:
       definitions:
-        VAST_TARIEF:
-          value: 21
+        VAST_AANDEEL:
+          value: 0.21
           type: number
           type_spec:
-            unit: percentage
+            unit: ratio
       open_terms:
         - id: tarief
 {term}
@@ -1730,7 +1730,7 @@ articles:
         assert!(defaulted("type: number\ntype_spec:\n  precision: 2", "$aandeel").is_empty());
         // A default runs apart from the article and reads none of its
         // definitions, so the unit of one is no claim about the default.
-        assert!(defaulted(IN_PERCENTAGE, "$VAST_TARIEF").is_empty());
+        assert!(defaulted(IN_PERCENTAGE, "$VAST_AANDEEL").is_empty());
         // Another term is in view, with the unit it declares.
         let own = defaulted("type: number\ntype_spec:\n  unit: ratio", "$tarief");
         assert!(
