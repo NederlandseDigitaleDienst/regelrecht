@@ -1847,7 +1847,6 @@ const {
   isEnriching,
   reviewReady,
   reviewArticleForPane,
-  reviewElsewhere,
   openReviewForLaw,
   openTasksForLaw,
   requestEnrich,
@@ -2746,7 +2745,6 @@ async function handleActionSave() {
                 :enriching="isEnriching"
                 :review-ready="reviewReady"
                 :review-article="reviewArticleForPane"
-                :review-elsewhere="reviewElsewhere"
                 :dirty="isMachineReadableDirty"
                 :saving="lawSaving"
                 regelrijm
@@ -2792,7 +2790,6 @@ async function handleActionSave() {
                 v-if="!hasMachineReadable"
                 :review-ready="reviewReady"
                 :review-article="reviewArticleForPane"
-                :review-elsewhere="reviewElsewhere"
                 :enriching="isEnriching"
                 :can-enrich="canEnrichLaw"
                 :can-write-here="canEdit"

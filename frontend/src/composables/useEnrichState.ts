@@ -86,18 +86,18 @@ export function useEnrichState({ trajectRef, lawId, articleNumber, reviewActive 
       runTouchesArticle(job.articles, toValue(articleNumber)),
     ),
   );
-  // Poll while any run of this law is going, not only one on the open
-  // article: when a run elsewhere in the law finishes, its proposal shows up
-  // in this pane as well. See usePollWhile. Placed after lawRuns and behind
-  // the arguments of this composable: the watch reads its source at once to
-  // set the dependency, so everything it touches has to exist already.
-  usePollWhile(() => lawRuns.value.length > 0);
+  // Alleen pollen zolang je naar de bezig-staat kijkt; zie usePollWhile. Staat
+  // hier ná isEnriching en achter de argumenten van deze composable: de watch
+  // leest zijn bron meteen om de dependency te leggen, dus alles wat hij
+  // aanraakt moet al bestaan. Doordat de view zijn refs als argument meegeeft,
+  // is die volgorde hier structureel goed in plaats van een valkuil die elke
+  // aanroeper zelf moet onthouden.
+  usePollWhile(isEnriching);
 
-  // Staat er al een beoordeelbaar voorstel klaar voor deze wet? Eén verrijking
-  // levert een taak per gewijzigd artikel, dus meestal staan er meerdere open
-  // voor deze wet. Je kijkt naar één artikel, dus de taak van dát artikel gaat
-  // voor; is die er niet, dan de eerste van de wet - beter naar een naburig
-  // voorstel wijzen dan naar niets.
+  // Is a proposal ready for review here? One enrichment delivers a task per
+  // changed article. The pane shows one article, so only the task of that
+  // article counts, or a task for the whole law, which covers it. A proposal
+  // for another article is in the task list.
   //
   // Ook op traject matchen, niet alleen op wet: de takenlijst is account-breed
   // en dezelfde wet leeft in meerdere trajecten. Een open taak uit traject A
@@ -119,10 +119,13 @@ export function useEnrichState({ trajectRef, lawId, articleNumber, reviewActive 
         t.payload?.law_id === toValue(lawId) &&
         sameTraject(t.payload?.traject_ref, traject),
     );
-    if (!forLaw.length) return null;
     const here = String(toValue(articleNumber) ?? '');
-    // forLaw is non-empty (checked above).
-    return forLaw.find((t) => String(t.payload?.article ?? '') === here) ?? forLaw[0]!;
+    const articleOf = (t: Task) => String(t.payload?.article ?? '');
+    return (
+      forLaw.find((t) => articleOf(t) === here) ??
+      forLaw.find((t) => articleOf(t) === '') ??
+      null
+    );
   });
   const reviewReady = computed(
     () => !!pendingReviewTask.value && !toValue(reviewActive),
@@ -132,14 +135,6 @@ export function useEnrichState({ trajectRef, lawId, articleNumber, reviewActive 
       ? ''
       : String(pendingReviewTask.value.payload.article),
   );
-  // Is the proposal the pane points to about another article than the open
-  // one? Then it does not stand in the way of enriching this article, and the
-  // pane offers both. A proposal for the open article, or for the whole law,
-  // is decided on first.
-  const reviewElsewhere = computed(() => {
-    const there = reviewArticleForPane.value;
-    return !!there && there !== String(toValue(articleNumber) ?? '');
-  });
 
   function openReviewForLaw() {
     const target = reviewTarget(pendingReviewTask.value);
@@ -211,7 +206,6 @@ export function useEnrichState({ trajectRef, lawId, articleNumber, reviewActive 
     pendingReviewTask,
     reviewReady,
     reviewArticleForPane,
-    reviewElsewhere,
     openReviewForLaw,
     openTasksForLaw,
     requestEnrich,

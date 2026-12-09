@@ -75,8 +75,6 @@ const props = withDefaults(defineProps<{
   /** Er staat een openstaande review-taak klaar voor deze wet. */
   reviewReady?: boolean;
   reviewArticle?: string;
-  /** Passed to MachineEmptyState: the proposal is about another article. */
-  reviewElsewhere?: boolean;
   /** Anchor target for that button. Leave unset when the user isn't logged
    *  in, so the click gates on the login popover instead of the href. */
   createHref?: string;
@@ -103,7 +101,6 @@ const props = withDefaults(defineProps<{
   enriching: false,
   reviewReady: false,
   reviewArticle: '',
-  reviewElsewhere: false,
   createHref: undefined,
   regelrijm: false,
   findings: () => [],
@@ -398,7 +395,6 @@ function addOutput() {
     v-if="!mr"
     :review-ready="reviewReady"
     :review-article="reviewArticle"
-    :review-elsewhere="reviewElsewhere"
     :enriching="enriching"
     :can-enrich="canEnrich"
     :needs="needs"

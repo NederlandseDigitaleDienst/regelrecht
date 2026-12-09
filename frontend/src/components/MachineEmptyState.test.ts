@@ -49,31 +49,4 @@ describe('MachineEmptyState', () => {
     await w.find('[data-testid="enrich-btn"]').trigger('click');
     expect(w.emitted('enrich')).toHaveLength(1);
   });
-  describe('with a proposal ready for another article', () => {
-    function mountReview(props: Record<string, unknown>) {
-      return mount(MachineEmptyState, {
-        props: { canEnrich: true, reviewReady: true, reviewArticle: '3', ...props },
-      });
-    }
-
-    it('offers to enrich this article beside reviewing that one', async () => {
-      const w = mountReview({ reviewElsewhere: true });
-      expect(w.find('[data-testid="review-btn"]').exists()).toBe(true);
-      await w.find('[data-testid="enrich-btn"]').trigger('click');
-      expect(w.emitted('enrich')).toHaveLength(1);
-    });
-
-    it('offers only the review when the proposal is about this article', () => {
-      const w = mountReview({ reviewElsewhere: false });
-      expect(w.find('[data-testid="enrich-btn"]').exists()).toBe(false);
-    });
-
-    it('offers no second run while this article is being enriched, and says one runs', () => {
-      const w = mountReview({ reviewElsewhere: true, enriching: true });
-      expect(w.find('[data-testid="enrich-btn"]').exists()).toBe(false);
-      expect(w.find('[data-testid="review-ready"]').attributes('supporting-text')).toContain(
-        'Voor dit artikel maken we ook een voorstel.',
-      );
-    });
-  });
 });
