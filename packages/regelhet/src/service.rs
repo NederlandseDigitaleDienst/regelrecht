@@ -4,7 +4,9 @@
 //! the store in one [`Commit`].
 //!
 //! The steps are those of the chronolexografie poc (`kern`); this module only
-//! carries the state between them. A step that writes ([`Step`]) is
+//! carries the state between them. A step records in one cell's chronicle
+//! ([`Commit::append`]): what another cell does because of it, that cell
+//! records in a step of its own. A step that writes ([`Step`]) is
 //! idempotent under its key, when it has one, and runs again on fresh
 //! chronicles when another request got in first ([`StoreError::Conflict`]):
 //! [`MAX_ATTEMPTS`] runs in all. A step that only reads records nothing.
@@ -18,7 +20,8 @@
 //! The service runs the process for one cell, the executor
 //! ([`Service::executor`]): the case's own cell, which the case file names
 //! (`cel`). The other cells of the case are external parties
-//! ([`Service::is_external`]); their chronicles run in the same commits.
+//! ([`Service::is_external`]): each records in its own chronicle, and the
+//! executor reads what it needs there.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -34,15 +37,18 @@ use serde_json::{Map, Value, json};
 
 use crate::clock::Clock;
 use crate::store::{
-    Actor, Appended, CellAppend, ChronicleStore, Commit, IdempotencyKey, Keyed, Receipt,
+    Actor, Appended, CellAppend, ChronicleStore, Commit, IdempotencyKey, Keyed, ReadHead, Receipt,
     StoreError, StoredChronicle,
 };
 
+mod heavy;
 mod login;
 mod person;
 mod step;
 mod views;
 
+use heavy::Turns;
+pub use heavy::{DEFAULT_HEAVY_LIMIT, DEFAULT_HEAVY_WAIT, HeavyWork};
 use login::login_field;
 pub use login::{LoginOutcome, NAME_FIELDS};
 pub use person::Dossier;
@@ -77,6 +83,10 @@ pub enum ServiceError {
     /// Other requests kept getting in first.
     #[error("the chronicles changed {MAX_ATTEMPTS} times while the step ran; try again")]
     Busy,
+    /// Every turn for a heavy evaluation stayed taken while the request
+    /// waited ([`HeavyWork`]).
+    #[error("the server is computing as much as it may at once; try again in a moment")]
+    AtCapacity,
     #[error(transparent)]
     Store(StoreError),
     /// What the service cannot blame on the request.
@@ -196,11 +206,13 @@ impl Read {
     }
 }
 
-/// What a step that records came to: its answer, the appends to commit,
-/// and which of their records the executor's policy made ([`Commit::by_policy`]).
+/// What a step that records came to: its answer, the records to commit in
+/// the one cell it wrote to, the heads of the cells it read, and which of
+/// its records the cell's system made ([`Commit::by_policy`]).
 struct Ran {
     response: Value,
-    appends: Vec<CellAppend>,
+    append: CellAppend,
+    read: Vec<ReadHead>,
     by_policy: BTreeSet<String>,
     /// The generation the step read in.
     generation: u64,
@@ -218,6 +230,8 @@ pub struct Service {
     login_field: String,
     store: Arc<dyn ChronicleStore>,
     clock: Arc<dyn Clock>,
+    /// The turns for heavy evaluations ([`HeavyWork`]).
+    heavy: Turns,
 }
 
 impl Service {
@@ -308,9 +322,18 @@ impl Service {
             login_field,
             store,
             clock,
+            heavy: Turns::new(HeavyWork::default()),
         };
         service.begin().await?;
         Ok(service)
+    }
+
+    /// The service with `work` as its turns for heavy evaluations, in place
+    /// of [`HeavyWork::default`].
+    #[must_use]
+    pub fn with_heavy_work(mut self, work: HeavyWork) -> Self {
+        self.heavy = Turns::new(work);
+        self
     }
 
     async fn begin(&self) -> Result<(), ServiceError> {
@@ -318,39 +341,38 @@ impl Service {
         if read.chronicles.iter().any(|c| c.head() > 0) {
             return Ok(());
         }
-        let appends = self.beginning().await?;
-        if appends.is_empty() {
-            return Ok(());
+        // One commit per cell, as for any step. No key: the expected head of
+        // 0 already makes sure each beginning is recorded once, whichever
+        // request gets there first.
+        for append in self.beginning().await? {
+            let commit = Commit {
+                append,
+                read: Vec::new(),
+                keyed: None,
+                recorded_by: None,
+                by_policy: BTreeSet::new(),
+                generation: read.generation(),
+            };
+            match self.store.append(commit).await {
+                // Another request began first, or a reset recorded the
+                // beginning itself: what is there counts.
+                Ok(_) | Err(StoreError::Conflict { .. } | StoreError::Reset { .. }) => {}
+                Err(e) => return Err(e.into()),
+            }
         }
-        // No key: the expected heads of 0 already make sure the beginning is
-        // recorded once, whichever request gets there first.
-        let commit = Commit {
-            appends,
-            keyed: None,
-            recorded_by: None,
-            by_policy: BTreeSet::new(),
-            generation: read.generation(),
-        };
-        match self.store.append(commit).await {
-            // Another request began first, or a reset recorded the
-            // beginning itself: what is there counts.
-            Ok(_) | Err(StoreError::Conflict { .. } | StoreError::Reset { .. }) => Ok(()),
-            Err(e) => Err(e.into()),
-        }
+        Ok(())
     }
 
-    /// What the case begins with (its `begin`), per cell after a head of 0;
-    /// nothing when it begins with no record at all.
-    async fn beginning(&self) -> Result<Vec<CellAppend>, ServiceError> {
+    /// What the case begins with (its `begin`), per cell that begins with a
+    /// record, after a head of 0.
+    pub(crate) async fn beginning(&self) -> Result<Vec<CellAppend>, ServiceError> {
         let corpus = Arc::clone(&self.corpus);
         let begun = blocking(move || Ok(corpus.cell()?.kronieken())).await?;
-        if begun.iter().all(Vec::is_empty) {
-            return Ok(Vec::new());
-        }
         Ok(self
             .cells
             .iter()
             .zip(begun)
+            .filter(|(_, grams)| !grams.is_empty())
             .map(|(cell, grams)| CellAppend {
                 cell: cell.clone(),
                 expected_head: 0,
@@ -613,11 +635,18 @@ impl Service {
         {
             return replay(key, &request, receipt);
         }
+        // A decision takes the whole decision with the engine's trace: heavy
+        // work, which waits for its turn. The turn holds for every attempt.
+        let _turn = match &step {
+            Step::Decide(_) => Some(self.heavy.take().await?),
+            _ => None,
+        };
         let step = Arc::new(step);
         for _ in 0..MAX_ATTEMPTS {
             let ran = self.run(Arc::clone(&step)).await?;
             let commit = Commit {
-                appends: ran.appends,
+                append: ran.append,
+                read: ran.read,
                 keyed: key.clone().map(|key| Keyed {
                     key,
                     receipt: Receipt {
@@ -653,7 +682,7 @@ impl Service {
     }
 
     /// Run `step` on the chronicles as they are now, and say what it
-    /// recorded in each cell.
+    /// recorded, in the one cell it recorded in.
     async fn run(&self, step: Arc<Step>) -> Result<Ran, ServiceError> {
         let read = self.read().await?;
         let generation = read.generation();
@@ -668,12 +697,14 @@ impl Service {
                 .map(|c| c.grams.iter().map(|g| g.gram.id.clone()).collect())
                 .collect();
             let mut cellen = restore(&corpus, read)?;
-            let applied = step.apply(&corpus, &mut cellen, on)?;
-            let appends = appended(cells, before, cellen.kronieken())?;
+            let response = step.apply(&corpus, &mut cellen, on)?;
+            let (append, read) = appended(cells, before, cellen.kronieken())?;
+            let by_policy = by_system(&cellen, &append, &response)?;
             Ok(Ran {
-                response: applied.response,
-                appends,
-                by_policy: applied.by_policy.into_iter().collect(),
+                response,
+                append,
+                read,
+                by_policy,
                 generation,
             })
         })
@@ -740,10 +771,79 @@ fn restore(corpus: &Corpus, read: Read) -> Result<Cellen, ServiceError> {
     )?)
 }
 
-/// Per cell what the step appended after the records `before` held, as a
-/// commit takes it. A chronicle is append-only: one that lost or changed a
-/// record it was read with is a bug, not a request to store.
+/// What the step appended after the records `before` held, as a commit
+/// takes it: the records of the one cell it recorded in, and the heads of
+/// every other cell it read. A chronicle is append-only: one that lost or
+/// changed a record it was read with is a bug, not a request to store. A
+/// step that recorded in more than one cell is refused: a cell records in
+/// its own chronicle only, and what another cell does because of it, that
+/// cell records itself (such as a receipt the law asks of it).
 fn appended(
+    cells: Vec<String>,
+    before: Vec<Vec<String>>,
+    after: Vec<Vec<Gram>>,
+) -> Result<(CellAppend, Vec<ReadHead>), ServiceError> {
+    let mut appends = per_cell(cells, before, after)?;
+    let grown: Vec<&str> = appends
+        .iter()
+        .filter(|a| !a.grams.is_empty())
+        .map(|a| a.cell.as_str())
+        .collect();
+    if grown.len() > 1 {
+        return Err(ServiceError::Internal(format!(
+            "the step recorded in the chronicles of {}; a step records in one cell's chronicle",
+            grown.join(", ")
+        )));
+    }
+    if appends.is_empty() {
+        return Err(ServiceError::Internal("the case has no cells".into()));
+    }
+    // The cell that grew, or else the first: a step that recorded nothing
+    // commits nothing but the heads it read.
+    let at = appends
+        .iter()
+        .position(|a| !a.grams.is_empty())
+        .unwrap_or_default();
+    let append = appends.remove(at);
+    let read = appends
+        .into_iter()
+        .map(|a| ReadHead {
+            cell: a.cell,
+            head: a.expected_head,
+        })
+        .collect();
+    Ok((append, read))
+}
+
+/// The ids among the records of `append` that the cell's system made in the
+/// step, not the one the request asked for (its `response`): executograms of
+/// a fact the cell has a system record (`executors`), recorded because the
+/// law required it, such as the order of a card once it is granted.
+fn by_system(
+    cellen: &Cellen,
+    append: &CellAppend,
+    response: &Value,
+) -> Result<BTreeSet<String>, ServiceError> {
+    let asked = response
+        .get("id")
+        .or_else(|| response.get("besluit").and_then(|b| b.get("id")))
+        .and_then(Value::as_str);
+    let (cell, _) = cellen.voor(&append.cell)?;
+    Ok(append
+        .grams
+        .iter()
+        .filter(|g| Some(g.id.as_str()) != asked)
+        .filter(|g| {
+            g.fact.as_ref().is_some_and(|fact| {
+                cell.executor(&format!("{}#{fact}", g.basis)) == regelrecht_cel::Executor::System
+            })
+        })
+        .map(|g| g.id.clone())
+        .collect())
+}
+
+/// Per cell what the step appended after the records `before` held.
+fn per_cell(
     cells: Vec<String>,
     before: Vec<Vec<String>>,
     after: Vec<Vec<Gram>>,
@@ -867,11 +967,12 @@ pub(crate) mod tests {
                 let mut gram = now.grams[0].gram.clone();
                 gram.id = "binnengekomen-na-de-reset".into();
                 let commit = Commit {
-                    appends: vec![CellAppend {
+                    append: CellAppend {
                         cell,
                         expected_head: now.head(),
                         grams: vec![gram],
-                    }],
+                    },
+                    read: Vec::new(),
                     keyed: None,
                     recorded_by: None,
                     by_policy: BTreeSet::new(),
@@ -1406,5 +1507,36 @@ pub(crate) mod tests {
         assert!(matches!(e, ServiceError::Internal(_)), "{e}");
         let e = appended(vec!["a".into()], vec![vec![]], vec![]).unwrap_err();
         assert!(matches!(e, ServiceError::Internal(_)), "{e}");
+    }
+
+    /// A step records in one chronicle; the other cells it read are kept by
+    /// their heads, so a commit on a stale view of them is refused.
+    #[test]
+    fn a_step_records_in_one_chronicle_and_holds_the_heads_it_read() {
+        let gram = |id: &str, cell: &str| crate::store::contract::gram(id, cell);
+        let (append, read) = appended(
+            vec!["a".into(), "b".into()],
+            vec![vec!["1".into()], vec![]],
+            vec![vec![gram("1", "a")], vec![gram("2", "b")]],
+        )
+        .unwrap();
+        assert_eq!((append.cell.as_str(), append.expected_head), ("b", 0));
+        assert_eq!(
+            read,
+            [ReadHead {
+                cell: "a".into(),
+                head: 1
+            }]
+        );
+        let e = appended(
+            vec!["a".into(), "b".into()],
+            vec![vec![], vec![]],
+            vec![vec![gram("1", "a")], vec![gram("2", "b")]],
+        )
+        .unwrap_err();
+        assert!(
+            matches!(&e, ServiceError::Internal(why) if why.contains("a, b")),
+            "{e}"
+        );
     }
 }

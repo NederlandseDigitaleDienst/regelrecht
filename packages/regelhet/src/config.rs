@@ -29,6 +29,13 @@
 //! - `REGELHET_CASUS`: the case to run, by the name of its case file, for
 //!   a manifest that makes several ([`crate::case`]). Without it the
 //!   manifest must make exactly one; a name it does not make does not start.
+//! - `REGELHET_HEAVY_LIMIT`: how many heavy evaluations (a preview,
+//!   "Waarom", a decision, the outcomes and tables beside a submission) the
+//!   instance runs at once, by default 2 ([`crate::service::HeavyWork`]).
+//!   Each holds a whole decision in memory, so this and the memory limit of
+//!   the container go together.
+//! - `REGELHET_HEAVY_WAIT_SECONDS`: how long such a request waits for its
+//!   turn before the server answers 503, by default 30.
 //! - `REGELHET_TITLE`: the title in the bar of the screens
 //!   ([`crate::theme::Title`]), at most 80 characters on one line. Without
 //!   it the screens carry the case's own `titel`.
@@ -46,6 +53,7 @@
 
 use std::path::PathBuf;
 
+use crate::service::HeavyWork;
 use crate::surface::Surface;
 use crate::theme::{AccentColor, Title};
 
@@ -98,6 +106,8 @@ pub struct Config {
     /// Whether `BASE_URL` says the server is reached over HTTPS. The session
     /// cookie is then `Secure`.
     pub https: bool,
+    /// How many heavy evaluations run at once, and how long one waits.
+    pub heavy: HeavyWork,
 }
 
 /// Why the environment gives no configuration.
@@ -124,6 +134,10 @@ pub enum ConfigError {
     BadTitle(#[from] crate::theme::BadTitle),
     #[error("REGELHET_PORT is `{0}`, which is no port")]
     BadPort(String),
+    #[error("REGELHET_HEAVY_LIMIT is `{0}`: it is a whole number of at least 1")]
+    BadHeavyLimit(String),
+    #[error("REGELHET_HEAVY_WAIT_SECONDS is `{0}`: it is a whole number of seconds")]
+    BadHeavyWait(String),
     #[error(
         "REGELHET_STORE is `{0}`: this build keeps the chronicles in memory only; set it to \
          `memory` or leave it out"
@@ -131,6 +145,27 @@ pub enum ConfigError {
     UnknownStore(String),
     #[error("BASE_URL: {0}")]
     BadBaseUrl(String),
+}
+
+/// The turns for heavy evaluations, from `REGELHET_HEAVY_LIMIT` and
+/// `REGELHET_HEAVY_WAIT_SECONDS`, each part [`HeavyWork::default`] when not
+/// set.
+fn heavy_work(set: &impl Fn(&str) -> Option<String>) -> Result<HeavyWork, ConfigError> {
+    let mut work = HeavyWork::default();
+    if let Some(limit) = set("REGELHET_HEAVY_LIMIT") {
+        work.limit = limit
+            .trim()
+            .parse()
+            .map_err(|_| ConfigError::BadHeavyLimit(limit))?;
+    }
+    if let Some(wait) = set("REGELHET_HEAVY_WAIT_SECONDS") {
+        let seconds: u64 = wait
+            .trim()
+            .parse()
+            .map_err(|_| ConfigError::BadHeavyWait(wait))?;
+        work.wait = std::time::Duration::from_secs(seconds);
+    }
+    Ok(work)
 }
 
 impl Config {
@@ -180,7 +215,9 @@ impl Config {
         let https = regelrecht_auth::parse_base_url_from(set)
             .map_err(ConfigError::BadBaseUrl)?
             .is_some_and(|u| u.starts_with("https://"));
+        let heavy = heavy_work(&set)?;
         Ok(Self {
+            heavy,
             surface,
             manifest,
             case,
@@ -290,6 +327,29 @@ mod tests {
         assert_eq!(
             error(&[&[("REGELHET_PORT", "x")]]),
             ConfigError::BadPort("x".into())
+        );
+    }
+
+    #[test]
+    fn the_turns_for_heavy_work_come_from_the_environment() {
+        assert_eq!(
+            Config::from_env(env(&[])).unwrap().heavy,
+            HeavyWork::default()
+        );
+        let c = Config::from_env(env(&[&[
+            ("REGELHET_HEAVY_LIMIT", "1"),
+            ("REGELHET_HEAVY_WAIT_SECONDS", "5"),
+        ]]))
+        .unwrap();
+        assert_eq!(c.heavy.limit.get(), 1);
+        assert_eq!(c.heavy.wait, std::time::Duration::from_secs(5));
+        assert_eq!(
+            error(&[&[("REGELHET_HEAVY_LIMIT", "0")]]),
+            ConfigError::BadHeavyLimit("0".into())
+        );
+        assert_eq!(
+            error(&[&[("REGELHET_HEAVY_WAIT_SECONDS", "lang")]]),
+            ConfigError::BadHeavyWait("lang".into())
         );
     }
 

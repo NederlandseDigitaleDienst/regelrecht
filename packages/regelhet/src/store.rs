@@ -6,15 +6,19 @@
 //!
 //! - **per cell**: a chronicle is loaded by the cell's id (its recording
 //!   actor), with its head, the number of records in it;
-//! - **atomic**: one step may record in several cells (a GGD advice lands
-//!   in the GGD's chronicle and in the municipality's), so a [`Commit`]
-//!   appends to every cell at once or to none;
-//! - **optimistic**: every cell in a commit names the head it was read at.
-//!   When another request appended in between, the whole commit is refused
-//!   with [`StoreError::Conflict`] and the service runs the step again on
-//!   the new state. A cell the step only read is in the commit too, with no
-//!   records, so a decision on a stale view of another cell is refused as
-//!   well. A commit also names the generation it was read in
+//! - **one chronicle per commit**: a step records in the chronicle of one
+//!   cell, so a [`Commit`] appends to one cell ([`Commit::append`]), all of
+//!   its records or none. A cell writes only in its own chronicle: an
+//!   advice the GGD gives on an application lands in the GGD's chronicle,
+//!   and the municipality reads it there. What another cell does because of
+//!   it, that cell records in a commit of its own;
+//! - **optimistic**: the cell a commit appends to names the head it was
+//!   read at, and so does every other cell the step read
+//!   ([`Commit::read`]). When another request appended to any of them in
+//!   between, the whole commit is refused with [`StoreError::Conflict`] and
+//!   the service runs the step again on the new state, so a decision on a
+//!   stale view of another cell is refused as well. A commit also names the
+//!   generation it was read in
 //!   ([`Commit::generation`]): a reset of the test setup starts a new one,
 //!   so a step read before it is refused ([`StoreError::Reset`]) even when
 //!   the heads happen to stand where they stood. No route of this build
@@ -41,7 +45,7 @@
 //! same tests.
 
 #[cfg(test)]
-mod contract;
+pub(crate) mod contract;
 pub mod memory;
 
 use std::collections::BTreeSet;
@@ -182,13 +186,19 @@ impl std::str::FromStr for IdempotencyKey {
 }
 
 /// The records a commit appends to one cell, after the head it was read at.
-/// No records: the cell was only read, and the commit holds only when its
-/// head has not moved.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CellAppend {
     pub cell: String,
     pub expected_head: u64,
     pub grams: Vec<Gram>,
+}
+
+/// A cell a step read and did not record in, with the head it was read at:
+/// the commit holds only when that head has not moved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadHead {
+    pub cell: String,
+    pub head: u64,
 }
 
 /// What a request answered, kept under its key.
@@ -207,20 +217,24 @@ pub struct Keyed {
     pub receipt: Receipt,
 }
 
-/// One step's appends, all or none. With a key, the store keeps the
-/// receipt under it; a request without one leaves nothing to replay, so
-/// nothing is kept for it.
+/// One step's records, in one cell's chronicle, all or none. With a key,
+/// the store keeps the receipt under it; a request without one leaves
+/// nothing to replay, so nothing is kept for it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Commit {
-    pub appends: Vec<CellAppend>,
+    /// The records the step made, in the one chronicle it writes to.
+    pub append: CellAppend,
+    /// The other cells the step read, each at the head it read.
+    pub read: Vec<ReadHead>,
     pub keyed: Option<Keyed>,
     /// Who made the step, kept beside each record it appends
     /// ([`StoredGram::recorded_by`], [`StoredGram::recorded_via`]).
     pub recorded_by: Option<Actor>,
-    /// The ids of the records in it that the executor's own policy made in
-    /// the same step, such as the request to the GGD an application brings
-    /// about: kept as recorded through [`Channel::Policy`], by the article
-    /// that made them, not by `recorded_by` ([`Commit::actor_of`]).
+    /// The ids of the records in it that the cell's system made in the same
+    /// step, because the law required them and the cell has a system record
+    /// them (`executors`), such as the order of a card once it is granted:
+    /// kept as recorded through [`Channel::Policy`], by the article that
+    /// declares them, not by `recorded_by` ([`Commit::actor_of`]).
     pub by_policy: BTreeSet<String>,
     /// The generation the step read its chronicles in
     /// ([`StoredChronicle::generation`]). After a reset the heads may stand
@@ -232,8 +246,9 @@ pub struct Commit {
 impl Commit {
     /// Refuse the commit when the store was reset since its read
     /// ([`StoreError::Reset`], before any head is compared), or else at the
-    /// first append in its order whose head moved ([`StoreError::Conflict`]).
-    /// `generation` is the store's now and `head_of` gives a cell's head now.
+    /// first head that moved ([`StoreError::Conflict`]): the cell it appends
+    /// to first, then the cells it read in their order. `generation` is the
+    /// store's now and `head_of` gives a cell's head now.
     ///
     /// # Errors
     ///
@@ -245,12 +260,14 @@ impl Commit {
                 actual: generation,
             });
         }
-        for append in &self.appends {
-            let actual = head_of(&append.cell);
-            if actual != append.expected_head {
+        let heads = std::iter::once((&self.append.cell, self.append.expected_head))
+            .chain(self.read.iter().map(|r| (&r.cell, r.head)));
+        for (cell, expected) in heads {
+            let actual = head_of(cell);
+            if actual != expected {
                 return Err(StoreError::Conflict {
-                    cell: append.cell.clone(),
-                    expected: append.expected_head,
+                    cell: cell.clone(),
+                    expected,
                     actual,
                 });
             }
@@ -273,7 +290,7 @@ impl Commit {
 /// What became of a commit that the store did not refuse.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Appended {
-    /// Applied: every append is in its chronicle.
+    /// Applied: its records are in their chronicle.
     Committed,
     /// Not applied: the key was used before, and this is what it answered.
     Replayed(Receipt),
@@ -328,8 +345,8 @@ pub trait ChronicleStore: Send + Sync + std::fmt::Debug {
     /// [`StoreError::Backend`] when the store fails.
     async fn receipt(&self, key: &IdempotencyKey) -> Result<Option<Receipt>, StoreError>;
 
-    /// Apply `commit`: every append after its expected head, and the receipt
-    /// under its key if it has one, at once. A key used before applies
+    /// Apply `commit`: its records after the expected head of their cell, and
+    /// the receipt under its key if it has one, at once. A key used before applies
     /// nothing and gives [`Appended::Replayed`]; that check comes before the
     /// heads, so a retry of an applied request is answered even after other
     /// requests moved on.

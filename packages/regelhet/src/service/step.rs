@@ -113,26 +113,10 @@ impl std::fmt::Debug for LogIn {
     }
 }
 
-/// What a step came to in the kern: its answer, and the records the
-/// executor's policy made in it besides ([`Commit::by_policy`](crate::store::Commit::by_policy)).
-pub(super) struct Applied {
-    pub(super) response: Value,
-    pub(super) by_policy: Vec<String>,
-}
-
-impl Applied {
-    fn only(response: Value) -> Self {
-        Self {
-            response,
-            by_policy: Vec::new(),
-        }
-    }
-}
-
 impl Submit {
     /// The submission recorded by the kern, with what the system fills in it
     /// ([`Step::apply`]).
-    fn apply(&self, corpus: &Corpus, cellen: &mut Cellen, on: NaiveDate) -> kern::Result<Applied> {
+    fn apply(&self, corpus: &Corpus, cellen: &mut Cellen, on: NaiveDate) -> kern::Result<Value> {
         let article = self.article.as_deref().unwrap_or(&corpus.casus.artikel);
         let mut fields = self.fields.clone();
         // A field the UI spec gives a shape (`format`) holds a value of that
@@ -165,14 +149,14 @@ impl Submit {
         let what = Recording::of(article, &fields)
             .referring_to(self.refers_to.as_deref())
             .only(Establishes::Submission);
-        to_value(&kern::record(corpus, cellen, what, on)?).map(Applied::only)
+        to_value(&kern::record(corpus, cellen, what, on)?)
     }
 }
 
 impl Record {
     /// The fact recorded by the kern, with what the system fills in it
     /// ([`Step::apply`]).
-    fn apply(&self, corpus: &Corpus, cellen: &mut Cellen, on: NaiveDate) -> kern::Result<Applied> {
+    fn apply(&self, corpus: &Corpus, cellen: &mut Cellen, on: NaiveDate) -> kern::Result<Value> {
         // What the UI spec has the system fill in a fact, such as its day by
         // the clock, is filled here, on the day the step runs; a request that
         // names such a field is refused. Only for the executor's own facts:
@@ -193,7 +177,7 @@ impl Record {
             .by(Some(&self.cell))
             .referring_to(self.refers_to.as_deref())
             .only(Establishes::Fact);
-        to_value(&kern::record(corpus, cellen, what, on)?).map(Applied::only)
+        to_value(&kern::record(corpus, cellen, what, on)?)
     }
 }
 
@@ -204,7 +188,7 @@ impl Step {
         corpus: &Corpus,
         cellen: &mut Cellen,
         on: NaiveDate,
-    ) -> kern::Result<Applied> {
+    ) -> kern::Result<Value> {
         match self {
             Self::Submit(s) => s.apply(corpus, cellen, on),
             Self::Decide(d) => {
@@ -214,12 +198,10 @@ impl Step {
                 let what = Recording::requested(Some(&d.submission), &findings)
                     .after(d.after.as_deref())
                     .explanation(kern::Uitleg::Met);
-                to_value(&kern::record(corpus, cellen, what, on)?).map(Applied::only)
+                to_value(&kern::record(corpus, cellen, what, on)?)
             }
             Self::Record(r) => r.apply(corpus, cellen, on),
-            Self::SendCopy(s) => {
-                to_value(&kern::toezenden(corpus, cellen, &s.decision, on)?).map(Applied::only)
-            }
+            Self::SendCopy(s) => to_value(&kern::toezenden(corpus, cellen, &s.decision, on)?),
             Self::LogIn(l) => to_value(&inlogstap::inloggen(
                 corpus,
                 cellen,
@@ -227,8 +209,7 @@ impl Step {
                 &l.wachtwoord,
                 None,
                 on,
-            )?)
-            .map(Applied::only),
+            )?),
         }
     }
 }

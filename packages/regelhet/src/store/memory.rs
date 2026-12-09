@@ -102,14 +102,14 @@ impl ChronicleStore for InMemoryStore {
             state.chronicles.get(cell).map_or(0, StoredChronicle::head)
         })?;
         let mut ids = BTreeSet::new();
-        for gram in commit.appends.iter().flat_map(|a| &a.grams) {
+        for gram in &commit.append.grams {
             if state.ids.contains(&gram.id) || !ids.insert(gram.id.clone()) {
                 return Err(StoreError::DuplicateGram {
                     id: gram.id.clone(),
                 });
             }
         }
-        state.write(commit.appends.clone(), |gram| commit.actor_of(gram));
+        state.write(vec![commit.append.clone()], |gram| commit.actor_of(gram));
         if let Some(keyed) = commit.keyed {
             state.receipts.insert(keyed.key, keyed.receipt);
         }
@@ -156,7 +156,7 @@ mod tests {
     #[tokio::test]
     async fn without_a_key_nothing_is_kept_to_replay() {
         let store = InMemoryStore::new();
-        let c = unkeyed(vec![append("a", 0, &["1"])]);
+        let c = unkeyed(append("a", 0, &["1"]));
         assert_eq!(store.append(c).await.unwrap(), Appended::Committed);
         assert!(store.state().unwrap().receipts.is_empty());
     }

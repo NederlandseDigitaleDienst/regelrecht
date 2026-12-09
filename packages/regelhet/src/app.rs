@@ -68,7 +68,9 @@ pub async fn build(config: &Config) -> Result<Router, StartupError> {
         today = %today,
         "starting"
     );
-    let service = Service::start(corpus, chronicles, Arc::clone(&clock) as _).await?;
+    let service = Service::start(corpus, chronicles, Arc::clone(&clock) as _)
+        .await?
+        .with_heavy_work(config.heavy);
     let state = AppState::new(Arc::new(service), config.surface, clock, &subject_claim)
         .with_accent(config.accent)
         .with_title(config.title.clone());
@@ -141,6 +143,7 @@ mod tests {
             accent: None,
             title: None,
             https: false,
+            heavy: crate::service::HeavyWork::default(),
         }
     }
 
