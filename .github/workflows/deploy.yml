@@ -50,6 +50,7 @@ jobs:
       demo: ${{ steps.filter.outputs.demo }}
       poc: ${{ steps.filter.outputs.poc }}
       poc-napp: ${{ steps.filter.outputs.poc-napp }}
+      regelhet: ${{ steps.filter.outputs.regelhet }}
       poc-wetsgeschiedenis: ${{ steps.filter.outputs.poc-wetsgeschiedenis }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -256,6 +257,25 @@ jobs:
       dockerfile: packages/poc-napp/Dockerfile
       cache-scope: poc-napp
       deps-cache-scope: poc-napp
+
+  # RegelHet (packages/regelhet), with its screens. Build only: deploy-preview
+  # and deploy-production do not name this image yet. The regelrecht
+  # deployment in ZAD has no component `regelhet`, and the server runs in test
+  # mode only, with the test login and its chronicles in memory
+  # (docs/src/content/docs/components/regelhet.md). The image is ready in
+  # GHCR all the same, under sha- and pr- tags like any other.
+  build-regelhet:
+    needs: [changes, ci-green]
+    if: github.event.action != 'closed' && needs.changes.outputs.regelhet == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-image.yml
+    with:
+      image-name: regelrecht-regelhet
+      dockerfile: packages/regelhet/Dockerfile
+      cache-scope: regelhet
+      deps-cache-scope: regelhet
 
   build-poc-wetsgeschiedenis:
     needs: [changes, ci-green]
@@ -660,6 +680,7 @@ jobs:
               {"org": "${{ github.repository_owner }}", "name": "regelrecht-docs", "tag": "pr-${{ github.event.pull_request.number }}"},
               {"org": "${{ github.repository_owner }}", "name": "regelrecht-poc", "tag": "pr-${{ github.event.pull_request.number }}"},
               {"org": "${{ github.repository_owner }}", "name": "regelrecht-poc-napp", "tag": "pr-${{ github.event.pull_request.number }}"},
+              {"org": "${{ github.repository_owner }}", "name": "regelrecht-regelhet", "tag": "pr-${{ github.event.pull_request.number }}"},
               {"org": "${{ github.repository_owner }}", "name": "regelrecht-poc-wetsgeschiedenis", "tag": "pr-${{ github.event.pull_request.number }}"}
             ]
           github-token: ${{ secrets.GITHUB_TOKEN }}
