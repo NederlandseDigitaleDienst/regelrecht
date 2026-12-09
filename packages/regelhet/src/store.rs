@@ -21,8 +21,8 @@
 //!   generation it was read in
 //!   ([`Commit::generation`]): a reset of the test setup starts a new one,
 //!   so a step read before it is refused ([`StoreError::Reset`]) even when
-//!   the heads happen to stand where they stood. No route of this build
-//!   resets ([`ChronicleStore::reset`]); the contract tests do;
+//!   the heads happen to stand where they stood. An admin resets through
+//!   the test tools ([`ChronicleStore::reset`]);
 //! - **idempotent**: a commit may carry an [`IdempotencyKey`] and the
 //!   request it answered. A second commit under a key already used is not
 //!   applied; the store hands back the first one's [`Receipt`] instead;
@@ -69,8 +69,9 @@ pub struct StoredGram {
 
 /// How an account was logged in when it asked for a step.
 ///
-/// This build writes only [`Channel::TestLogin`]. The others are the
-/// channels a record of a later build may name.
+/// This build writes [`Channel::TestLogin`], [`Channel::AdminPanel`] and
+/// [`Channel::Policy`]. The others are the channels a record of a later
+/// build may name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
     /// A browser session after a login through Keycloak. Not written by
@@ -83,13 +84,12 @@ pub enum Channel {
     /// The admin panel of the back office, through which an admin records
     /// what an external party of the case did (the GGD's advice, the court's
     /// judgment). The record itself names the party (its
-    /// `recording_actor`); the account beside it is the admin's. Not written
-    /// by this build.
+    /// `recording_actor`); the account beside it is the admin's.
     AdminPanel,
-    /// The server itself, by an article of the executor's own policy that
-    /// runs when a step comes in. No account asked for it: the account
-    /// beside the record is that article, `<regelwerk>#<article>`. Not
-    /// written by this build.
+    /// The system of a cell, which records a fact the law requires by
+    /// itself (`executors: system` in the cell), in the step that made it
+    /// required. No account asked for it: the account beside the record is
+    /// the article that requires the fact, `<regelwerk>#<article>`.
     Policy,
     /// A link with the server of another cell of the case: the record is
     /// one that cell's own server made and sent. Not written by this build.
@@ -381,8 +381,8 @@ pub trait ChronicleStore: Send + Sync + std::fmt::Debug {
     /// each after a head of 0, so no request sees the store empty. All in one
     /// go, waiting for a commit that is under way, and starting a new
     /// generation, so a commit read before it is refused
-    /// ([`StoreError::Reset`]). The sessions of the login stay. No route of
-    /// this build calls it; the contract tests do.
+    /// ([`StoreError::Reset`]). The sessions of the login stay. An admin
+    /// calls it to empty the test environment.
     ///
     /// # Errors
     ///

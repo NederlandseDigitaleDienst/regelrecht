@@ -1,4 +1,5 @@
-//! The clock of test mode: what day it is, and an admin sets it.
+//! What test mode offers an admin: setting the clock, and emptying the
+//! test environment.
 
 use axum::extract::State;
 use axum::{Extension, Json};
@@ -47,5 +48,23 @@ pub(super) async fn set_clock(
         .await
         .map_err(|e| ApiError::from(ServiceError::from(e)))?;
     tracing::info!(sub = %principal.sub(), day = %body.datum, "clock set");
+    clock_state(&state).await
+}
+
+/// `POST /api/backoffice/testomgeving/leegmaken`: empty the test setup, for
+/// an admin. Every chronicle goes, with what the admin panel entered for
+/// external parties, the answers kept under idempotency keys and the test
+/// clock, which stands on the case's start again; then the case's beginning
+/// is recorded anew. The sessions stay, so the admin is not logged out and a
+/// citizen still in sees an empty dossier. The log keeps who did it.
+pub(super) async fn reset_test_environment(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+) -> ApiResult {
+    if !principal.has(Level::Admin) {
+        return Err(access::forbidden());
+    }
+    state.service.reset().await?;
+    tracing::warn!(sub = %principal.sub(), "the test environment was emptied");
     clock_state(&state).await
 }

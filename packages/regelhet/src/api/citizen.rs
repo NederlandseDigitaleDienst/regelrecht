@@ -1,5 +1,7 @@
 //! What a citizen sees and does: the case, the forms as they may see them,
-//! their dossier, and a submission. The handlers under `/api` call these.
+//! their dossier with, per record of it, why a decision came out so, what a
+//! submission gives and the timeline of its application, and a submission.
+//! The handlers under `/api` call these.
 
 use std::collections::BTreeSet;
 
@@ -9,8 +11,9 @@ use serde_json::{Map, Value, json};
 
 use crate::access::{self, Citizen, Level, Principal};
 use crate::login::Host;
-use crate::service::{ServiceError, Step, Submit};
+use crate::service::{Dossier, ServiceError, Step, Submit};
 use crate::store::Channel;
+use crate::visibility;
 
 use super::{ApiError, AppState, perform};
 
@@ -245,6 +248,70 @@ pub(crate) async fn dossier_of(state: &AppState, principal: &Principal) -> Citiz
         "grammen": dossier.grams,
         "stand": stand,
     }))
+}
+
+/// The dossier of the citizen `principal`, when it holds the record `id`;
+/// otherwise the answer for a `what` the caller may not see.
+async fn own_dossier(
+    state: &AppState,
+    principal: &Principal,
+    id: &str,
+    what: &str,
+) -> Result<Dossier, ApiError> {
+    let citizen = principal.citizen(&state.subject_claim)?;
+    let dossier = state.service.dossier(citizen.subject()).await?;
+    if dossier.holds(id) {
+        Ok(dossier)
+    } else {
+        Err(ApiError::not_yours(what))
+    }
+}
+
+/// Why the decision `id` of the dossier of the citizen `principal` came out
+/// so. A citizen works for no cell: no cell's reading of its chronicle, and
+/// no record outside their dossier.
+pub(crate) async fn explain_for(
+    state: &AppState,
+    principal: &Principal,
+    id: &str,
+) -> CitizenResult {
+    let dossier = own_dossier(state, principal, id, "decision in your dossier").await?;
+    let visible = dossier.grams.into_iter().map(|g| g.id).collect();
+    Ok(visibility::for_reader(
+        state.service.explain(id).await?,
+        None,
+        &visible,
+    ))
+}
+
+/// What the submission `id` of the dossier of the citizen `principal` gives
+/// under its own article, such as the last day to decide on it: values
+/// only, naming no record.
+pub(crate) async fn outcomes_for(
+    state: &AppState,
+    principal: &Principal,
+    id: &str,
+) -> CitizenResult {
+    own_dossier(state, principal, id, "submission in your dossier").await?;
+    Ok(state.service.outcomes(id).await?)
+}
+
+/// The timeline of the application the record `id` of the dossier of the
+/// citizen `principal` belongs to ([`crate::timeline`]): only records of
+/// that dossier, and no next step that names another record.
+pub(crate) async fn timeline_for(
+    state: &AppState,
+    principal: &Principal,
+    id: &str,
+) -> CitizenResult {
+    let dossier = own_dossier(state, principal, id, "record in your dossier").await?;
+    let timeline = state
+        .service
+        .timeline(id)
+        .await?
+        .ok_or_else(|| ApiError::not_yours("record in your dossier"))?
+        .within(|x| dossier.holds(x), |x| dossier.holds(x));
+    super::to_value(&timeline)
 }
 
 /// The submission `s` of the citizen `principal`.

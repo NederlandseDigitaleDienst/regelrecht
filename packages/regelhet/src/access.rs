@@ -180,6 +180,16 @@ impl Principal {
         }
     }
 
+    /// The principal as the store keeps it beside a record it enters in the
+    /// admin panel for an external party: its own account, through the
+    /// panel's channel.
+    pub fn admin_panel_actor(&self) -> Actor {
+        Actor {
+            account: self.sub.clone(),
+            channel: Channel::AdminPanel,
+        }
+    }
+
     /// Whether the principal holds a role of this server: a citizen or an
     /// employee.
     pub fn is_user(&self) -> bool {

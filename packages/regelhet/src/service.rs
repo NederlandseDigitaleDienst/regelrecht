@@ -23,7 +23,7 @@
 //! ([`Service::is_external`]): each records in its own chronicle, and the
 //! executor reads what it needs there.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use chrono::NaiveDate;
@@ -37,10 +37,11 @@ use serde_json::{Map, Value, json};
 
 use crate::clock::Clock;
 use crate::store::{
-    Actor, Appended, CellAppend, ChronicleStore, Commit, IdempotencyKey, Keyed, ReadHead, Receipt,
-    StoreError, StoredChronicle,
+    Actor, Appended, CellAppend, Channel, ChronicleStore, Commit, IdempotencyKey, Keyed, ReadHead,
+    Receipt, StoreError, StoredChronicle,
 };
 
+mod evaluate;
 mod heavy;
 mod login;
 mod person;
@@ -53,7 +54,7 @@ use login::login_field;
 pub use login::{LoginOutcome, NAME_FIELDS};
 pub use person::Dossier;
 pub use step::{Decide, LogIn, Record, SendCopy, Step, Submit};
-pub use views::{Waiting, WorkQueue};
+pub use views::{ExternalParty, Waiting, WorkQueue};
 
 /// How often a step runs in all, the first run included, before the service
 /// gives up after conflicts.
@@ -203,6 +204,17 @@ impl Read {
     /// The generation the chronicles were read in; one read is all one.
     fn generation(&self) -> u64 {
         self.chronicles.first().map_or(0, |c| c.generation)
+    }
+
+    /// Per record a cell's system recorded ([`Channel::Policy`]), the
+    /// article kept beside it.
+    fn by_policy(&self) -> BTreeMap<String, String> {
+        self.chronicles
+            .iter()
+            .flat_map(|c| &c.grams)
+            .filter(|g| g.recorded_via == Some(Channel::Policy))
+            .filter_map(|g| Some((g.gram.id.clone(), g.recorded_by.clone()?)))
+            .collect()
     }
 }
 
@@ -598,6 +610,18 @@ impl Service {
     /// The name a screen shows for the executor.
     pub fn executor_name(&self) -> &str {
         self.corpus.cel_naam(self.executor())
+    }
+
+    /// Empty the test setup ([`ChronicleStore::reset`]): every chronicle,
+    /// the answers kept under idempotency keys and the test clock, then
+    /// record what the case begins with again.
+    ///
+    /// # Errors
+    ///
+    /// When the corpus does not give the beginning, or the store fails.
+    pub async fn reset(&self) -> Result<(), ServiceError> {
+        let begin = self.beginning().await?;
+        Ok(self.store.reset(begin).await?)
     }
 
     /// Run `step` for `actor` (an account and the channel it came in by) and
