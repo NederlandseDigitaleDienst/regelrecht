@@ -1,0 +1,1652 @@
+---
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$id: wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen
+regulatory_layer: WET
+publication_date: '2020-12-23'
+valid_from: '2026-01-01'
+bwb_id: BWBR0007746
+url: https://wetten.overheid.nl/BWBR0007746/2026-01-01
+preamble:
+  text: >-
+    Wij Beatrix, bij de gratie Gods, Koningin der Nederlanden, Prinses van Oranje-Nassau, enz. enz. enz.
+
+
+    Allen, die deze zullen zien of horen lezen, saluut! doen te weten:
+
+
+    Alzo Wij in overweging genomen hebben, dat het wenselijk is in het belang van de werkgelegenheid maatregelen te
+    treffen ter vermindering van bepaalde loonkosten;
+
+
+    Zo is het, dat Wij, de Raad van State gehoord, en met gemeen overleg der Staten-Generaal, hebben goedgevonden en
+    verstaan, gelijk Wij goedvinden en verstaan bij deze:
+  url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#ArtikelAanhef
+articles:
+  - number: '1'
+    text: |-
+      1 In deze wet en de daarop berustende bepalingen wordt verstaan onder:
+
+      a. inhoudingsplichtige: hetgeen daaronder wordt verstaan voor de heffing van de loonbelasting;
+
+      b. loontijdvak: hetgeen daaronder wordt verstaan voor de heffing van de loonbelasting;
+
+      c. loon: loon in de zin van de [Wet op de loonbelasting 1964][ref1], verminderd met daarin begrepen:
+
+      1°. loon uit vroegere dienstbetrekking;
+
+      2°. loon ter zake waarvan de belasting ingevolge [artikel 31 van de Wet op de loonbelasting 1964][ref2] wordt
+      geheven van de inhoudingsplichtige;
+
+      d.
+
+      e. aangiftetijdvak: het tijdvak waarover krachtens
+      [artikel 19, tweede lid, onderdeel a, van de Algemene wet inzake rijksbelastingen][ref3] de loonbelasting moet
+      worden betaald;
+
+      f.
+
+      g.
+
+      ga.
+
+      h. zeeschip: een schip ten aanzien waarvan de [Wet bemanning zeeschepen][ref4] van toepassing is, dat op grond van
+      voor Nederland geldende rechtsregels gerechtigd is de vlag van het Koninkrijk te voeren en dat in het kader van
+      een onderneming grotendeels op zee wordt geëxploiteerd voor het vervoer van zaken of personen in het internationale
+      verkeer over zee, het vervoer van zaken of personen over zee ten behoeve van de exploratie of exploitatie van
+      natuurlijke rijkdommen op zee, het verrichten van sleep- en hulpverleningswerkzaamheden op zee aan schepen als
+      bedoeld in [artikel 1, tweede lid, van de Schepenwet][ref5], het verrichten van baggerwerkzaamheden of overige bij
+      ministeriële regeling nader te bepalen activiteiten op zee, met uitzondering van:
+
+      1°. een schip dat wordt gebruikt voor de loodsdienst;
+
+      2°. een schip dat wordt gebruikt voor de zeilvaart, niet zijnde een schip dat voldoet aan de in het tweede lid
+      genoemde voorwaarden;
+
+      2bis°. een schip dat wordt gebruikt voor de sportvisserij;
+
+      3°. een schip in havensleepdienst als bedoeld in onderdeel ha;
+
+      4°. een schip dat wordt gebruikt voor baggerwerkzaamheden dat niet over eigen voortstuwing beschikt of dat niet is
+      ingericht voor het vervoer van lading over zee, en
+
+      5°. een schip dat bestemd is of gebezigd wordt voor het bedrijfsmatig vangen van vis of van andere levende
+      rijkdommen van de zee;
+
+      ha. havensleepdienst: het geheel van werkzaamheden en activiteiten door een sleepboot als bedoeld in onderdeel hb
+      grotendeels in en rond havens en op binnenwateren van de Europese Unie verricht, ten behoeve van het assisteren
+      bij het meren, ontmeren en verhalen van zeeschepen die gebruik maken van eigen voortstuwing en die inkomen van of
+      uitgaan naar zee;
+
+      hb. sleepboot: een schip ten aanzien waarvan de [Wet bemanning zeeschepen][ref6] van toepassing is, dat op grond
+      van voor Nederland geldende rechtsregels gerechtigd is de vlag van het Koninkrijk te voeren en is bestemd voor het
+      verrichten van sleep- en hulpverleningswerkzaamheden op zee;
+
+      i. zeevarende: degene die als kapitein, scheepsofficier of scheepsgezel werkzaam is op een zeeschip dat op grond
+      van voor Nederland geldende rechtsregels gerechtigd is de vlag van het Koninkrijk te voeren, tenzij hij werkzaam
+      is op een schip dat een geregelde passagiersdienst onderhoudt tussen havens van de Europese Unie en hij niet de
+      nationaliteit heeft van een van de lidstaten van de Europese Unie of de Europese Economische Ruimte;
+
+      ia. zee: alle wateren die zich bevinden voorbij de laagwaterlijn van de kust. Indien een transport over zee
+      plaatsvindt met inbegrip van transport door een waterweg van maritieme aard in de zin van Verordening (EG) nr.
+      13/2004 van de Commissie van 8 december 2003 tot vaststelling van de lijst van waterwegen van maritieme aard,
+      bedoeld in artikel 3, onder d), van Verordening (EEG) nr. 1108/70 van de Raad (PbEU 2003, L 3), wordt het transport
+      voor het gehele traject geacht transport over zee te zijn;
+
+      ib. binnenwateren: wateren anders dan bedoeld in onderdeel ia;
+
+      j. onderneming: een onderneming in de zin van de [Wet inkomstenbelasting 2001][ref7] of de
+      [Wet op de vennootschapsbelasting 1969][ref8];
+
+      k. fiscale eenheid: een eenheid in de zin van de [artikelen 15][ref9] en
+      [15a van de Wet op de vennootschapsbelasting 1969][ref10];
+
+      l. S&O-inhoudingsplichtige: een inhoudingsplichtige die tevens een onderneming drijft, tenzij deze
+      inhoudingsplichtige een publieke kennisinstelling is;
+
+      m. publieke kennisinstelling:
+
+      1°. een instelling voor hoger onderwijs als bedoeld in de onderdelen a, b, c, g, h en i van de [bijlage behorende
+      bij de Wet op het hoger onderwijs en wetenschappelijk onderzoek](onbekend) en een academisch ziekenhuis als bedoeld
+      in onderdeel j van die bijlage;
+
+      2°. een geheel of gedeeltelijk, meerjarig door de overheid gefinancierde onderzoeksorganisatie die activiteiten
+      verricht met als doel de algemene wetenschappelijke of technische kennis uit te breiden;
+
+      3°. een geheel of gedeeltelijk, meerjarig door een andere lidstaat van de Europese Unie gefinancierde openbare
+      instelling voor hoger onderwijs, ziekenhuis of onderzoeksorganisatie die gelijkwaardig is aan een publieke
+      kennisinstelling als bedoeld onder 1° of 2°;
+
+      n. *onderzoeksorganisatie:* een onderzoeksorganisatie als bedoeld in artikel 1.3, onderdeel ee, van de
+      Kaderregeling betreffende staatssteun voor onderzoek, ontwikkeling en innovatie (PbEU 2014, C198/7);
+
+      o. S&O-belastingplichtige: een natuurlijke persoon die voldoet aan het urencriterium, bedoeld in
+      [artikel 3.6 van de Wet inkomstenbelasting 2001][ref11];
+
+      p. speur- en ontwikkelingswerk: door een S&O-inhoudingsplichtige of een S&O-belastingplichtige systematisch
+      georganiseerde en in een lidstaat van de Europese Unie verrichte werkzaamheden, direct en uitsluitend gericht op:
+
+      1°. technisch-wetenschappelijk onderzoek;
+
+      2°. de ontwikkeling van voor de S&O-inhoudingsplichtige, onderscheidenlijk de S&O-belastingplichtige, technisch
+      nieuwe (onderdelen van) fysieke producten, (onderdelen van) fysieke productieprocessen, of (onderdelen van)
+      programmatuur;
+
+      q. programmatuur: het niet-fysieke, logische deelsysteem van een informatiesysteem dat de structuur van de gegevens
+      en van de verwerkingsprocessen bepaalt voor zover dat deelsysteem is vastgelegd in een formele programmeertaal;
+
+      r. S&O-referentiejaar: het tweede kalenderjaar voorafgaande aan het kalenderjaar waarop de S&O-afdrachtvermindering
+      betrekking heeft;
+
+      s. S&O-verklaring: de door Onze Minister van Economische Zaken en Klimaat op de voet van [artikel 23][ref12] aan
+      een S&O-inhoudingsplichtige of [artikel 27][ref13] aan een S&O-belastingplichtige afgegeven verklaring betreffende
+      speur- en ontwikkelingswerk;
+
+      t. kosten: al hetgeen voor de realisatie van speur- en ontwikkelingswerk van de S&O-inhoudingsplichtige is betaald
+      door de S&O-inhoudingsplichtige of door een lichaam dat deel uitmaakt van dezelfde fiscale eenheid als de S&O-
+      inhoudingsplichtige voor zover deze betalingen:
+
+      1°. niet eerder in aanmerking zijn genomen voor een S&O-verklaring;
+
+      2°. uitsluitend dienstbaar en direct toerekenbaar zijn aan het uitvoeren van speur- en ontwikkelingswerk;
+
+      3°. drukken op de S&O-inhoudingsplichtige of op een lichaam dat deel uitmaakt van dezelfde fiscale eenheid als de
+      S&O-inhoudingsplichtige; en
+
+      4°. geen uitgaven zijn als bedoeld in onderdeel u;
+
+      u. uitgaven: al hetgeen is betaald voor de verwerving van nieuw vervaardigde bedrijfsmiddelen voor zover deze
+      betalingen drukken op de S&O-inhoudingsplichtige of op een lichaam dat deel uitmaakt van dezelfde fiscale eenheid
+      als de S&O-inhoudingsplichtige en deze bedrijfsmiddelen:
+
+      1°. niet eerder in aanmerking zijn genomen voor een S&O-verklaring;
+
+      2°. niet eerder zijn gebruikt; en
+
+      3°. dienstbaar en direct toerekenbaar zijn aan de realisatie van speur- en ontwikkelingswerk van de S&O-
+      inhoudingsplichtige;
+
+      v. bedrijfsmiddel: goed dat voor het drijven van een onderneming wordt gebruikt;
+
+      w. uitbesteed onderzoek: werkzaamheden die voor de S&O-inhoudingsplichtige als speur- en ontwikkelingswerk kunnen
+      worden aangemerkt en door deze S&O-inhoudingsplichtige worden uitbesteed aan een derde.
+
+      2 Voor toepassing van het eerste lid, onderdeel h, onder 2°, dient:
+
+      a. door of namens de Nederlandse Inspectie Verkeer en Waterstaat voor het schip een veiligheidscertificaat met
+      onbeperkt vaargebied te zijn afgegeven, welk certificaat vermeldt dat het schip voldoet aan:
+
+      1°. de krachtens [artikel 5, tweede lid, van de Schepenwet][ref14] uitgevaardigde voorschriften voor Commercial
+      Cruising Vessels;
+
+      2°. de voorschriften van het SOLAS-verdrag;
+
+      3°. de voorschriften van de Special Purpose Ship (SPS) Code, of
+
+      4°. de voorschriften van de Special Purpose Ship Code 2008;
+
+      b. het schip een lengte te hebben van ten minste 24 meter, bepaald op basis van de International Convention on
+      Load Lines.
+
+      3 In afwijking van het eerste lid, onderdeel i, wordt onder zeevarende mede verstaan: werknemer in de zin van
+      de [Werkloosheidswet][ref15], de [Ziektewet][ref16], de [Wet werk en inkomen naar arbeidsvermogen][ref17] of de
+      [Wet op de arbeidsongeschiktheidsverzekering][ref18] die als kapitein, scheepsofficier of scheepsgezel werkzaam is
+      op een schip als bedoeld in het tweede lid dat is geregistreerd in een van de lidstaten van de Europese Unie of een
+      staat die partij is bij de Overeenkomst betreffende de Europese Economische Ruimte en de vlag voert van een van die
+      lidstaten of staten, tenzij:
+
+      a. het loon van de werknemer op grond van een verdrag ter voorkoming van dubbele belasting of op grond van enige
+      andere regel van interregionaal of internationaal recht in feite niet in Nederland aan een belasting naar het
+      inkomen is onderworpen; of
+
+      b. de werknemer werkzaam is op een schip dat een geregelde passagiersdienst onderhoudt tussen havens van de
+      Europese Unie en hij niet de nationaliteit heeft van een van de lidstaten van de Europese Unie of een staat die
+      partij is bij de Overeenkomst betreffende de Europese Economische Ruimte.
+
+      4 Voor de toepassing van het eerste lid, onderdeel p, wordt niet tot speur- en ontwikkelingswerk gerekend:
+
+      a. marktonderzoek;
+
+      b. organisatorische en administratieve werkzaamheden;
+
+      c. door Onze Minister van Economische Zaken en Klimaat bij ministeriële regeling aangewezen andere werkzaamheden.
+
+      5 De ministeriële regelingen, bedoeld in deze wet, worden, voor zover niet anders is bepaald, uitgevaardigd
+      door Onze Minister, wat betreft de regelingen, bedoeld in de [artikelen 17][ref19], [18][ref20] en [20][ref21],
+      in overeenstemming met Onze Minister van Infrastructuur en Waterstaat en Onze Minister van Sociale Zaken en
+      Werkgelegenheid.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0002471
+      [ref2]: https://wetten.overheid.nl/BWBR0002471#Artikel31
+      [ref3]: https://wetten.overheid.nl/BWBR0002320#Artikel19
+      [ref4]: https://wetten.overheid.nl/BWBR0050681
+      [ref5]: https://wetten.overheid.nl/BWBR0001876#Artikel1
+      [ref6]: https://wetten.overheid.nl/BWBR0050681
+      [ref7]: https://wetten.overheid.nl/BWBR0011353
+      [ref8]: https://wetten.overheid.nl/BWBR0002672
+      [ref9]: https://wetten.overheid.nl/BWBR0002672#Artikel15
+      [ref10]: https://wetten.overheid.nl/BWBR0002672#Artikel15a
+      [ref11]: https://wetten.overheid.nl/BWBR0011353#Artikel3.6
+      [ref12]: https://wetten.overheid.nl/BWBR0007746#Artikel23
+      [ref13]: https://wetten.overheid.nl/BWBR0007746#Artikel27
+      [ref14]: https://wetten.overheid.nl/BWBR0001876#Artikel5
+      [ref15]: https://wetten.overheid.nl/BWBR0004045
+      [ref16]: https://wetten.overheid.nl/BWBR0001888
+      [ref17]: https://wetten.overheid.nl/BWBR0019057
+      [ref18]: https://wetten.overheid.nl/BWBR0002524
+      [ref19]: https://wetten.overheid.nl/BWBR0007746#Artikel17
+      [ref20]: https://wetten.overheid.nl/BWBR0007746#Artikel18
+      [ref21]: https://wetten.overheid.nl/BWBR0007746#Artikel20
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel1
+    references:
+      - id: ref1
+        bwb_id: BWBR0002471
+      - id: ref2
+        bwb_id: BWBR0002471
+        artikel: '31'
+      - id: ref3
+        bwb_id: BWBR0002320
+        artikel: '19'
+      - id: ref4
+        bwb_id: BWBR0050681
+      - id: ref5
+        bwb_id: BWBR0001876
+        artikel: '1'
+      - id: ref6
+        bwb_id: BWBR0050681
+      - id: ref7
+        bwb_id: BWBR0011353
+      - id: ref8
+        bwb_id: BWBR0002672
+      - id: ref9
+        bwb_id: BWBR0002672
+        artikel: '15'
+      - id: ref10
+        bwb_id: BWBR0002672
+        artikel: 15a
+      - id: ref11
+        bwb_id: BWBR0011353
+        artikel: '3.6'
+      - id: ref12
+        bwb_id: BWBR0007746
+        artikel: '23'
+        hoofdstuk: VIII
+      - id: ref13
+        bwb_id: BWBR0007746
+        artikel: '27'
+        hoofdstuk: VIII
+      - id: ref14
+        bwb_id: BWBR0001876
+        artikel: '5'
+      - id: ref15
+        bwb_id: BWBR0004045
+      - id: ref16
+        bwb_id: BWBR0001888
+      - id: ref17
+        bwb_id: BWBR0019057
+      - id: ref18
+        bwb_id: BWBR0002524
+      - id: ref19
+        bwb_id: BWBR0007746
+        artikel: '17'
+        hoofdstuk: VII
+      - id: ref20
+        bwb_id: BWBR0007746
+        artikel: '18'
+        hoofdstuk: VII
+      - id: ref21
+        bwb_id: BWBR0007746
+        artikel: '20'
+        hoofdstuk: VII
+    machine_readable:
+      execution:
+        parameters:
+          - name: is_inhoudingsplichtige
+            type: boolean
+            description: >-
+              Onderdeel a: of de aanvrager inhoudingsplichtige is in de zin waarin de heffing van de
+              loonbelasting dat begrip kent (artikel 6 van de Wet op de loonbelasting 1964).
+          - name: drijft_onderneming
+            type: boolean
+            description: Onderdeel l, of de inhoudingsplichtige tevens een onderneming drijft.
+          - name: is_publieke_kennisinstelling
+            type: boolean
+            description: Onderdeel l, slot, en onderdeel m, of de inhoudingsplichtige een publieke kennisinstelling is.
+          - name: is_s_en_o_belastingplichtige
+            type: boolean
+            description: >-
+              Onderdeel o, of de aanvrager een natuurlijke persoon is die voldoet aan het
+              urencriterium van artikel 3.6 van de Wet inkomstenbelasting 2001.
+          - name: werk_systematisch_georganiseerd
+            type: boolean
+            description: Onderdeel p, of de werkzaamheden systematisch georganiseerd zijn.
+          - name: werk_verricht_in_lidstaat_eu
+            type: boolean
+            description: Onderdeel p, of de werkzaamheden in een lidstaat van de Europese Unie worden verricht.
+          - name: werk_gericht_op_technisch_wetenschappelijk_onderzoek
+            type: boolean
+            description: >-
+              Onderdeel p, onder 1°, of de werkzaamheden direct en uitsluitend gericht zijn op
+              technisch-wetenschappelijk onderzoek.
+          - name: werk_gericht_op_technisch_nieuwe_ontwikkeling
+            type: boolean
+            description: >-
+              Onderdeel p, onder 2°, of de werkzaamheden direct en uitsluitend gericht zijn op de
+              ontwikkeling van voor de aanvrager technisch nieuwe (onderdelen van) fysieke producten,
+              fysieke productieprocessen of programmatuur.
+          - name: werk_valt_onder_vierde_lid
+            type: boolean
+            description: >-
+              Vierde lid, of de werkzaamheden marktonderzoek zijn, organisatorische of administratieve
+              werkzaamheden, of bij ministeriële regeling aangewezen andere werkzaamheden.
+        output:
+          - name: is_s_en_o_inhoudingsplichtige
+            type: boolean
+            description: Onderdeel l, de aanvrager is S&O-inhoudingsplichtige.
+          - name: is_speur_en_ontwikkelingswerk
+            type: boolean
+            description: Onderdeel p met het vierde lid, de werkzaamheden zijn speur- en ontwikkelingswerk.
+        actions:
+          - output: is_s_en_o_inhoudingsplichtige
+            value:
+              operation: AND
+              conditions:
+                - operation: EQUALS
+                  subject: $is_inhoudingsplichtige
+                  value: true
+                - operation: EQUALS
+                  subject: $drijft_onderneming
+                  value: true
+                - operation: NOT
+                  value: $is_publieke_kennisinstelling
+            legal_basis:
+              law: Wet vermindering afdracht loonbelasting en premie voor de volksverzekeringen
+              article: '1'
+              paragraph: '1'
+              explanation: >-
+                Onderdeel l: "een inhoudingsplichtige die tevens een onderneming drijft, tenzij deze
+                inhoudingsplichtige een publieke kennisinstelling is".
+          - output: is_speur_en_ontwikkelingswerk
+            value:
+              operation: AND
+              conditions:
+                - operation: OR
+                  conditions:
+                    - operation: EQUALS
+                      subject: $is_s_en_o_inhoudingsplichtige
+                      value: true
+                    - operation: EQUALS
+                      subject: $is_s_en_o_belastingplichtige
+                      value: true
+                - operation: EQUALS
+                  subject: $werk_systematisch_georganiseerd
+                  value: true
+                - operation: EQUALS
+                  subject: $werk_verricht_in_lidstaat_eu
+                  value: true
+                - operation: OR
+                  conditions:
+                    - operation: EQUALS
+                      subject: $werk_gericht_op_technisch_wetenschappelijk_onderzoek
+                      value: true
+                    - operation: EQUALS
+                      subject: $werk_gericht_op_technisch_nieuwe_ontwikkeling
+                      value: true
+                - operation: NOT
+                  value: $werk_valt_onder_vierde_lid
+            legal_basis:
+              law: Wet vermindering afdracht loonbelasting en premie voor de volksverzekeringen
+              article: '1'
+              paragraph: '1'
+              explanation: >-
+                Onderdeel p: "door een S&O-inhoudingsplichtige of een S&O-belastingplichtige
+                systematisch georganiseerde en in een lidstaat van de Europese Unie verrichte
+                werkzaamheden, direct en uitsluitend gericht op" 1° of 2°. Het vierde lid: "wordt niet
+                tot speur- en ontwikkelingswerk gerekend" marktonderzoek, organisatorische en
+                administratieve werkzaamheden en bij ministeriële regeling aangewezen werkzaamheden.
+  - number: '2'
+    text: |-
+      1 Werknemer is de natuurlijke persoon die tot een inhoudingsplichtige in privaatrechtelijke of publiekrechtelijke
+      dienstbetrekking staat.
+
+      2 [Artikel 2, derde, vierde en vijfde lid, van de Wet op de loonbelasting 1964][ref1] is van overeenkomstige
+      toepassing.
+
+      3 Als dienstbetrekking worden mede beschouwd de arbeidsverhoudingen, bedoeld in de
+      [artikelen 3, eerste lid, onderdelen f en g][ref2], en [4, onderdeel e, van de Wet op de loonbelasting 1964][ref3].
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0002471#Artikel2
+      [ref2]: https://wetten.overheid.nl/BWBR0002471#Artikel3
+      [ref3]: https://wetten.overheid.nl/BWBR0002471#Artikel4
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel2
+    references:
+      - id: ref1
+        bwb_id: BWBR0002471
+        artikel: '2'
+      - id: ref2
+        bwb_id: BWBR0002471
+        artikel: '3'
+      - id: ref3
+        bwb_id: BWBR0002471
+        artikel: '4'
+  - number: '3'
+    text: >-
+      1 De inhoudingsplichtige kan de over een tijdvak af te dragen loonbelasting, dan wel af te dragen loonbelasting en
+      premie voor de volksverzekeringen verminderen, doch niet verder dan tot nihil, met:
+
+
+      a. de afdrachtvermindering zeevaart;
+
+
+      b. de S&O-afdrachtvermindering.
+
+
+      2 De S&O-afdrachtvermindering komt in mindering op de af te dragen loonbelasting. Uitsluitend voor de toepassing
+      van de vorige volzin door de inhoudingsplichtige wordt af te dragen premie voor de volksverzekeringen gelijkgesteld
+      met af te dragen loonbelasting.
+
+
+      3 De afdrachtvermindering zeevaart komt in mindering op de af te dragen loonbelasting en premie voor de
+      volksverzekeringen.
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel3
+  - number: '4'
+    text: >-
+      Voor zover loon in aanmerking is genomen voor de toepassing van de S&O-afdrachtvermindering vindt de
+      afdrachtvermindering zeevaart geen toepassing.
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel4
+  - number: '5'
+    text: |-
+      1 De afdrachtvermindering zeevaart beloopt een bedrag te bepalen op de voet van [hoofdstuk VII][ref1].
+
+      2 De S&O-afdrachtvermindering beloopt een bedrag te bepalen op de voet van [hoofdstuk VIII][ref2].
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0007746#HoofdstukVII
+      [ref2]: https://wetten.overheid.nl/BWBR0007746#HoofdstukVIII
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel5
+    references:
+      - id: ref1
+        bwb_id: BWBR0007746
+        hoofdstuk: VII
+      - id: ref2
+        bwb_id: BWBR0007746
+        hoofdstuk: VIII
+  - number: '17'
+    text: >-
+      1 De afdrachtvermindering zeevaart is van toepassing met betrekking tot zeevarenden. De afdrachtvermindering
+      beloopt een bedrag ter grootte van het in het tweede lid genoemde percentage van het loon van de zeevarenden in
+      het loontijdvak. Bij zeevarenden op schepen bestemd voor baggerwerkzaamheden, onderscheidenlijk schepen bestemd
+      voor sleep- en hulpverleningswerkzaamheden wordt als loon niet in aanmerking genomen het gedeelte van het loon dat
+      toerekenbaar is aan andere werkzaamheden dan vervoer van opgebaggerd materiaal over zee, onderscheidenlijk andere
+      werkzaamheden dan sleep- en hulpverleningswerkzaamheden op zee.
+
+
+      2 Het in het eerste lid bedoelde percentage bedraagt:
+
+
+      a. met betrekking tot de in Nederland, een lidstaat van de Europese Unie of een andere staat die partij is bij de
+      Overeenkomst betreffende de Europese Economische Ruimte wonende zeevarende: 40 percent;
+
+
+      b. met betrekking tot de niet in Nederland, een lidstaat van de Europese Unie of een andere staat die partij is bij
+      de Europese Economische Ruimte wonende zeevarende die aan de loonbelasting is onderworpen of premieplichtig is voor
+      de volksverzekeringen: 10 percent.
+
+
+      3 De in het tweede lid vermelde percentages kunnen bij ministeriële regeling met ingang van een kalenderkwartaal
+      worden vervangen door andere.
+
+
+      4 Uiterlijk binnen drie maanden na het tijdstip waarop de krachtens het derde lid vastgestelde ministeriële
+      regeling in werking treedt, wordt een voorstel van wet tot goedkeuring van die regeling aan de Tweede Kamer der
+      Staten-Generaal gezonden. Indien het voorstel wordt ingetrokken of indien een van de Kamers der Staten-Generaal
+      besluit tot het niet aannemen van het voorstel, worden bij ministeriële regeling de krachtens het derde lid
+      vervangen percentages met ingang van het eerstvolgende kalenderkwartaal vervangen door de percentages zoals die
+      golden onmiddellijk vóór het in de eerste volzin bedoelde tijdstip.
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel17
+  - number: '18'
+    text: |-
+      1 Volgens bij ministeriële regeling te stellen regels maakt de inhoudingsplichtige per loontijdvak een berekening
+      van het in [artikel 17, eerste lid][ref1], bedoelde loon alsmede het gedeelte van dat loon dat niet in aanmerking
+      is genomen en van het bedrag van de afdrachtvermindering zeevaart.
+
+      2 De inhoudingsplichtige bewaart en registreert met betrekking tot het schip of de schepen waarop een of meer
+      zeevarenden werkzaam zijn met betrekking tot wie de afdrachtvermindering zeevaart wordt toegepast:
+
+      a. afschriften van een bemanningslijst als bedoeld in [artikel 18 van de Wet bemanning zeeschepen][ref2];
+
+      b. afschriften van zeebrieven als bedoeld in [artikel 17 van de Rijkswet nationaliteit zeeschepen][ref3].
+
+      3 De inhoudingsplichtige legt vast met betrekking tot welke zeevarenden hij in het kalenderjaar de
+      afdrachtvermindering zeevaart heeft toegepast, alsmede het schip of de schepen waarop die zeevarenden werkzaam zijn
+      geweest onder vermelding van de periode waarin dit plaatsvond.
+
+      4 De inhoudingsplichtige legt met betrekking tot zeeschepen die zijn bestemd voor sleep-en
+      hulpverleningswerkzaamheden op zee en die tevens, in en rond havens gelegen op het grondgebied van de Europese Unie
+      en op binnenwateren van de Europese Unie, worden ingezet voor het assisteren bij het meren, ontmeren en verhalen
+      van zeeschepen die inkomen van of uitgaan naar zee en gebruik maken van eigen voortstuwing, de bedrijfstijd
+      vast die is gemoeid met de onderscheidene werkzaamheden. De wachttijd mag evenredig worden toegedeeld aan de
+      bedrijfstijd van de onderscheidene werkzaamheden.
+
+      5 De inhoudingsplichtige bewaart de in het tweede lid bedoelde gegevens, alsmede de in het tweede lid bedoelde
+      afschriften en de in het derde en vierde lid bedoelde vastleggingen, bij de loonadministratie.
+
+      6 Bij ministeriële regeling kunnen regels worden gesteld ten aanzien van de in dit artikel genoemde verplichtingen.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0007746#Artikel17
+      [ref2]: https://wetten.overheid.nl/BWBR0050681#Artikel18
+      [ref3]: https://wetten.overheid.nl/BWBR0048148#Artikel17
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel18
+    references:
+      - id: ref1
+        bwb_id: BWBR0007746
+        artikel: '17'
+        hoofdstuk: VII
+      - id: ref2
+        bwb_id: BWBR0050681
+        artikel: '18'
+      - id: ref3
+        bwb_id: BWBR0048148
+        artikel: '17'
+  - number: '19'
+    text: |-
+      Indien de inhoudingsplichtige niet voldoet aan de in [artikel 18][ref1] bedoelde verplichtingen, wordt de
+      afdrachtvermindering zeevaart geacht ten onrechte te hebben plaatsgevonden.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0007746#Artikel18
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel19
+    references:
+      - id: ref1
+        bwb_id: BWBR0007746
+        artikel: '18'
+        hoofdstuk: VII
+  - number: '20'
+    text: Bij ministeriële regeling kunnen regels worden gesteld ter bevordering van een goede uitvoering van dit hoofdstuk.
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel20
+  - number: '21'
+    text: |-
+      1 De S&O-afdrachtvermindering is met betrekking tot een aangiftetijdvak van toepassing indien de S&O-
+      inhoudingsplichtige beschikt over een of meerdere ten name van hem afgegeven S&O-verklaringen die betrekking hebben
+      op dit aangiftetijdvak. Het totaal van de S&O-afdrachtvermindering beloopt de bij die S&O-verklaringen ter zake
+      vastgestelde bedragen.
+
+      2 Per aangiftetijdvak wordt van het totaal van de bij de S&O-verklaringen die betrekking hebben op dit tijdvak
+      vastgestelde bedragen aan S&O-afdrachtvermindering maximaal het niet in een eerder aangiftetijdvak verrekende
+      bedrag aan S&O-afdrachtvermindering in aanmerking genomen.
+
+      3 Ingeval na afloop van het kalenderjaar waarop een of meerdere S&O-verklaringen betrekking hebben een nog
+      niet verrekend bedrag aan S&O-afdrachtvermindering resteert, wordt dit bedrag verrekend met de loonbelasting
+      en de premie voor de volksverzekeringen die zijn verschuldigd over een aangiftetijdvak binnen het kalenderjaar
+      waarop die S&O-verklaringen betrekking hebben. De aangifte over dat aangiftetijdvak wordt voor de toepassing van
+      [artikel 28a van de Wet op de loonbelasting 1964][ref1] aangemerkt als een onjuiste of onvolledige aangifte.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0002471#Artikel28a
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel21
+    references:
+      - id: ref1
+        bwb_id: BWBR0002471
+        artikel: 28a
+  - number: '22'
+    text: |-
+      1 De S&O-inhoudingsplichtige mag voor een aaneengesloten periode van ten minste drie kalendermaanden binnen een
+      kalenderjaar, die loopt tot en met 31 december van dat kalenderjaar, een S&O-verklaring aanvragen en in totaal voor
+      niet meer dan vier perioden per kalenderjaar.
+
+      2 Een aanvraag als bedoeld in het eerste lid, een opgave als bedoeld in het vierde lid en een mededeling als
+      bedoeld in [artikel 24, tweede lid][ref1], geschieden uitsluitend langs elektronische weg met gebruikmaking van
+      de hiervoor door Onze Minister van Economische Zaken en Klimaat beschikbaar gestelde voorziening en door opvolging
+      van de daarbij opgenomen aanwijzingen. Daarbij kan worden afgeweken van de [artikelen 2:7, tweede lid][ref2], en
+      [2:8 van de Algemene wet bestuursrecht][ref3].
+
+      3 De aanvraag wordt uiterlijk ingediend op de laatste dag van de kalendermaand voorafgaande aan de periode waarop
+      de aanvraag betrekking heeft. Indien de aanvraag betrekking heeft op een periode die ingaat op 1 januari van een
+      kalenderjaar, wordt de aanvraag uiterlijk ingediend op 20 december van het daaraan voorafgaande kalenderjaar. De
+      beslissing op de aanvraag wordt gegeven binnen drie kalendermaanden na de aanvang van de periode waarop de aanvraag
+      betrekking heeft. Onze Minister van Economische Zaken en Klimaat kan bij ministeriële regeling in het algemeen of
+      voor groepen van gevallen, een latere datum vaststellen waarop de beslissing op de aanvraag uiterlijk moet zijn
+      gegeven.
+
+      4 De aanvraag wordt in de situatie waarin de S&O-inhoudingsplichtige in het S&O-referentiejaar speur- en
+      ontwikkelingswerk heeft verricht waarvoor een S&O-verklaring is verstrekt, slechts in behandeling genomen indien
+      hij uiterlijk bij de indiening van de aanvraag opgave heeft gedaan van de burgerservicenummers van zijn werknemers
+      die dat speur- en ontwikkelingswerk hebben verricht.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0007746#Artikel24
+      [ref2]: https://wetten.overheid.nl/BWBR0005537#Artikel27
+      [ref3]: https://wetten.overheid.nl/BWBR0005537#Artikel28
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel22
+    references:
+      - id: ref1
+        bwb_id: BWBR0007746
+        artikel: '24'
+        hoofdstuk: VIII
+      - id: ref2
+        bwb_id: BWBR0005537
+        artikel: 2:7
+      - id: ref3
+        bwb_id: BWBR0005537
+        artikel: 2:8
+  - number: '23'
+    text: |-
+      1 Onze Minister van Economische Zaken en Klimaat verstrekt aan een S&O-inhoudingsplichtige die voornemens is
+      in een periode van een kalenderjaar speur- en ontwikkelingswerk te verrichten, op zijn aanvraag op de voet van
+      [artikel 22][ref1] een S&O-verklaring.
+
+      2 De S&O-verklaring bevat:
+
+      a. een omschrijving van het werk dat wordt aangemerkt als speur- en ontwikkelingswerk;
+
+      b. de periode waarvoor de S&O-verklaring wordt verstrekt;
+
+      c. het aantal uren dat werknemers van de S&O-inhoudingsplichtige in die periode aan het werk, bedoeld in onderdeel
+      a, naar verwachting zullen besteden;
+
+      d. het bedrag aan kosten en uitgaven dat naar verwachting betrekking heeft op die periode en het werk, bedoeld
+      in onderdeel a, alsmede een omschrijving van die kosten en uitgaven, of het bedrag dat voor die periode naar
+      verwachting volgt uit de toepassing van het vierde lid, onderdeel b;
+
+      e. het bedrag aan S&O-afdrachtvermindering met een berekening van dat bedrag.
+
+      3 Het bedrag aan S&O-afdrachtvermindering beloopt 16 percent van:
+
+      a. het bedrag dat volgt uit het product van het aantal uren, bedoeld in het tweede lid, onderdeel c, en het
+      gemiddelde uurloon, bedoeld in het vijfde lid; en
+
+      b. het bedrag aan kosten en uitgaven;
+
+      vermeerderd met 20 percent van de som van de bedragen, bedoeld in de onderdelen a en b, voor zover de som van die
+      bedragen in het kalenderjaar niet uitgaat boven € 391.020 bedoeld in het tweede lid, onderdeel d. De vermeerdering,
+      bedoeld in de eerste zin, blijft achterwege voor zover die vermeerdering reeds toepassing heeft gevonden bij een
+      S&O-verklaring betreffende een eerdere periode van het kalenderjaar.
+
+      4 Indien de S&O-inhoudingsplichtige in de aanvraag van de S&O-verklaring die betrekking heeft op de eerste periode
+      van een kalenderjaar waarvoor de S&O-inhoudingsplichtige een aanvraag doet, gekozen heeft voor het op forfaitaire
+      wijze berekenen van het bedrag aan kosten en uitgaven voor speur- en ontwikkelingswerk, beloopt het bedrag aan S&O-
+      afdrachtvermindering, in afwijking van het derde lid, 16 percent van:
+
+      a. het bedrag dat volgt uit het product van het aantal uren, bedoeld in het tweede lid, onderdeel c, en het
+      gemiddelde uurloon, bedoeld in het vijfde lid; en
+
+      b. het bedrag dat volgt uit het product van € 10 en het aantal uren, bedoeld in het tweede lid, onderdeel c, voor
+      zover dit aantal uren in het kalenderjaar niet hoger is dan 1800 en het bedrag dat volgt uit het product van € 4
+      en het aantal uren, bedoeld in het tweede lid, onderdeel c, voor zover dit aantal uren in het kalenderjaar hoger is
+      dan 1.800;
+
+      vermeerderd met 20 percent van de som van de bedragen, bedoeld in de onderdelen a en b, voor zover de som van
+      die bedragen in het kalenderjaar niet uitgaat boven € 391.020. De vermeerdering, bedoeld in de eerste zin, blijft
+      achterwege voor zover die vermeerdering reeds toepassing heeft gevonden bij een S&O-verklaring betreffende een
+      eerdere periode van het kalenderjaar.
+
+      5 Het gemiddelde uurloon wordt gesteld op het uurloon dat de S&O-inhoudingsplichtige in het S&O-referentiejaar
+      gemiddeld heeft betaald aan zijn werknemers die in dat jaar speur- en ontwikkelingswerk hebben verricht waarvoor
+      een S&O-verklaring is verstrekt. Het gemiddelde uurloon wordt daarbij gesteld op de som van de door de S&O-
+      inhoudingsplichtige aan deze werknemers in het S&O-referentiejaar betaalde lonen gedeeld door de som van de in
+      het S&O-referentiejaar door de S&O-inhoudingsplichtige aan deze werknemers verloonde uren nadat de som van de
+      verloonde uren is vermenigvuldigd met 0,85; de uitkomst van deze deling wordt naar boven afgerond op een bedrag
+      in hele euro’s. Het gemiddelde uurloon wordt aldus bepaald aan de hand van de gegevens zoals die blijken uit de
+      polisadministratie van het Uitvoeringsinstituut Werknemersverzekeringen op een bij ministeriële regeling van Onze
+      Minister van Economische Zaken en Klimaat vast te stellen peildatum gelegen in het kalenderjaar volgende op het
+      S&O-referentiejaar. Indien de berekening aan de hand van de gegevens op de peildatum leidt tot een evident onjuist
+      gemiddeld uurloon, wordt het gemiddelde uurloon bepaald aan de hand van de juiste gegevens zoals die blijken na
+      uitvraag daarvan bij de S&O-inhoudingsplichtige door Onze Minister van Economische Zaken en Klimaat. Ingeval de
+      S&O-inhoudingsplichtige in het S&O-referentiejaar geen speur- en ontwikkelingswerk heeft verricht waarvoor hij over
+      een S&O-verklaring beschikt, geldt een gemiddeld uurloon van € 29.
+
+      6 De inhoudingsplichtige die deel uitmaakt van een fiscale eenheid en voor speur- en ontwikkelingswerk werknemers
+      ter beschikking stelt aan een onderneming binnen die fiscale eenheid, wordt geacht dat speur- en ontwikkelingswerk
+      zelf te verrichten. Op deze inhoudingsplichtige is het bij of krachtens deze wet bepaalde zoveel mogelijk van
+      overeenkomstige toepassing met dien verstande dat de inhoudingsplichtige de verplichtingen in voorkomende gevallen
+      zal doen uitvoeren door de onderneming die het speur- en ontwikkelingswerk uitvoert.
+
+      7 Het in het derde en vierde lid laatstvermelde percentage wordt vervangen door 34 indien de S&O-
+      inhoudingsplichtige in een of meer van de vijf voorafgaande kalenderjaren geen inhoudingsplichtige was en voor
+      die periode met betrekking tot ten hoogste twee kalenderjaren een S&O-verklaring is afgegeven. Indien de voor
+      rekening van de inhoudingsplichtige gedreven onderneming een voortzetting is van een onderneming die, of een
+      gedeelte van een onderneming dat direct of indirect is gedreven door een met hem verbonden vennootschap in de zin
+      van [artikel 10a, zevende lid, van de Wet op de loonbelasting 1964][ref2], dan wel voor rekening van een natuurlijk
+      persoon die op het moment van aanvraag een aanmerkelijk belang in de zin van de Wet op de inkomstenbelasting
+      2001 heeft in de inhoudingsplichtige, wordt voor de toepassing van de eerste zin een ten aanzien van de verbonden
+      vennootschap, onderscheidenlijk natuurlijk persoon, reeds voor de voortzetting afgegeven S&O-verklaring aangemerkt
+      als een ten aanzien van de inhoudingsplichtige afgegeven verklaring. Een S&O-verklaring die is afgegeven voor
+      een deel van een kalenderjaar wordt aangemerkt als een S&O-verklaring afgegeven met betrekking tot een heel
+      kalenderjaar.
+
+      8 In afwijking van [artikel 1, eerste lid, onderdeel c][ref3], is het loon, bedoeld in het vijfde lid, het loon in
+      de zin van de [Wet op de loonbelasting 1964][ref4], met uitzondering van eindheffingsbestanddelen als bedoeld in
+      [artikel 31 van die wet][ref5].
+
+      9 Kosten en uitgaven kunnen slechts bij één S&O-inhoudingsplichtige tot het bedrag, bedoeld in het derde lid,
+      onderdeel b, gerekend worden.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0007746#Artikel22
+      [ref2]: https://wetten.overheid.nl/BWBR0002471#Artikel10a
+      [ref3]: https://wetten.overheid.nl/BWBR0007746#Artikel1
+      [ref4]: https://wetten.overheid.nl/BWBR0002471
+      [ref5]: https://wetten.overheid.nl/BWBR0002471#Artikel31
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel23
+    references:
+      - id: ref1
+        bwb_id: BWBR0007746
+        artikel: '22'
+        hoofdstuk: VIII
+      - id: ref2
+        bwb_id: BWBR0002471
+        artikel: 10a
+      - id: ref3
+        bwb_id: BWBR0007746
+        artikel: '1'
+        hoofdstuk: I
+      - id: ref4
+        bwb_id: BWBR0002471
+      - id: ref5
+        bwb_id: BWBR0002471
+        artikel: '31'
+    machine_readable:
+      competent_authority:
+        name: Onze Minister van Economische Zaken en Klimaat
+      definitions:
+        percentage_afdrachtvermindering:
+          value: 16
+          type: number
+          description: Derde en vierde lid, "beloopt 16 percent van".
+        percentage_vermeerdering:
+          value: 20
+          type: number
+          description: Derde en vierde lid, "vermeerderd met 20 percent".
+        percentage_vermeerdering_starter:
+          value: 34
+          type: number
+          description: Zevende lid, het laatstvermelde percentage "wordt vervangen door 34".
+        grens_vermeerdering:
+          value: 39102000
+          type: amount
+          type_spec:
+            unit: eurocent
+          description: Derde en vierde lid, "€ 391.020".
+        forfait_per_uur_tot_grens:
+          value: 1000
+          type: amount
+          type_spec:
+            unit: eurocent
+          description: Vierde lid, onderdeel b, "€ 10".
+        forfait_per_uur_boven_grens:
+          value: 400
+          type: amount
+          type_spec:
+            unit: eurocent
+          description: Vierde lid, onderdeel b, "€ 4".
+        urengrens_forfait:
+          value: 1800
+          type: number
+          description: Vierde lid, onderdeel b, "1800" en "1.800" uren.
+        factor_verloonde_uren:
+          value: 0.85
+          type: number
+          description: Vijfde lid, "vermenigvuldigd met 0,85".
+        gemiddeld_uurloon_zonder_referentiejaar:
+          value: 2900
+          type: amount
+          type_spec:
+            unit: eurocent
+          description: Vijfde lid, slot, "een gemiddeld uurloon van € 29".
+        maximum_jaren_met_verklaring_starter:
+          value: 2
+          type: number
+          type_spec:
+            unit: years
+          description: Zevende lid, "met betrekking tot ten hoogste twee kalenderjaren".
+      execution:
+        produces:
+          legal_character: BESCHIKKING
+          decision_type: TOEKENNING
+        parameters:
+          - name: voornemens_s_en_o_te_verrichten
+            type: boolean
+            description: Eerste lid, of de aanvrager voornemens is in de periode speur- en ontwikkelingswerk te verrichten.
+          - name: aantal_uren
+            type: number
+            description: >-
+              Tweede lid, onderdeel c, het aantal uren dat werknemers van de aanvrager in de periode
+              naar verwachting aan het speur- en ontwikkelingswerk besteden.
+          - name: kiest_forfaitaire_kosten
+            type: boolean
+            description: >-
+              Vierde lid, of de aanvrager gekozen heeft voor het op forfaitaire wijze berekenen van het
+              bedrag aan kosten en uitgaven.
+          - name: bedrag_kosten_en_uitgaven
+            type: amount
+            required: false
+            type_spec:
+              unit: eurocent
+            description: >-
+              Tweede lid, onderdeel d, en derde lid, onderdeel b, het bedrag aan kosten en uitgaven
+              dat naar verwachting op de periode en het werk betrekking heeft. Alleen gelezen zonder
+              forfaitaire keuze.
+          - name: heeft_s_en_o_verklaring_in_referentiejaar
+            type: boolean
+            description: >-
+              Vijfde lid, of de aanvrager in het S&O-referentiejaar speur- en ontwikkelingswerk heeft
+              verricht waarvoor hij over een S&O-verklaring beschikt.
+          - name: lonen_s_en_o_werknemers_referentiejaar
+            type: amount
+            required: false
+            type_spec:
+              unit: eurocent
+            description: >-
+              Vijfde lid, de som van de in het S&O-referentiejaar betaalde lonen aan de werknemers die
+              in dat jaar speur- en ontwikkelingswerk verrichtten, volgens de polisadministratie.
+          - name: verloonde_uren_referentiejaar
+            type: number
+            required: false
+            description: >-
+              Vijfde lid, de som van de in het S&O-referentiejaar aan die werknemers verloonde uren,
+              volgens de polisadministratie.
+          - name: som_eerdere_perioden_kalenderjaar
+            type: amount
+            type_spec:
+              unit: eurocent
+            description: >-
+              Derde en vierde lid, slot, de som van de bedragen, bedoeld in de onderdelen a en b,
+              waarop de vermeerdering bij een S&O-verklaring voor een eerdere periode van het
+              kalenderjaar al toepassing vond; nul bij de eerste aanvraag van het jaar.
+          - name: was_geen_inhoudingsplichtige_in_vijf_voorafgaande_jaren
+            type: boolean
+            description: >-
+              Zevende lid, of de aanvrager in een of meer van de vijf voorafgaande kalenderjaren geen
+              inhoudingsplichtige was.
+          - name: jaren_met_s_en_o_verklaring_in_die_periode
+            type: number
+            required: false
+            type_spec:
+              unit: years
+            description: >-
+              Zevende lid, voor hoeveel kalenderjaren in die vijf jaren een S&O-verklaring is
+              afgegeven, met de verklaringen die het zevende lid, tweede en derde zin, als zodanig
+              aanmerkt.
+        input:
+          - name: is_s_en_o_inhoudingsplichtige
+            type: boolean
+            description: Eerste lid, "een S&O-inhoudingsplichtige", het begrip van artikel 1, eerste lid, onderdeel l.
+            source:
+              output: is_s_en_o_inhoudingsplichtige
+          - name: is_speur_en_ontwikkelingswerk
+            type: boolean
+            description: Eerste lid, "speur- en ontwikkelingswerk", het begrip van artikel 1, eerste lid, onderdeel p.
+            source:
+              output: is_speur_en_ontwikkelingswerk
+        output:
+          - name: verstrekt_s_en_o_verklaring
+            type: boolean
+            description: Eerste lid, Onze Minister verstrekt de aanvrager een S&O-verklaring.
+          - name: gemiddeld_uurloon
+            type: amount
+            type_spec:
+              unit: eurocent
+            description: Vijfde lid, het gemiddelde uurloon.
+          - name: kosten_en_uitgaven
+            type: amount
+            type_spec:
+              unit: eurocent
+            description: Derde lid, onderdeel b, of vierde lid, onderdeel b, het bedrag aan kosten en uitgaven.
+          - name: is_starter
+            type: boolean
+            description: Zevende lid, het laatstvermelde percentage wordt vervangen door 34.
+          - name: s_en_o_afdrachtvermindering
+            type: amount
+            nullable: true
+            type_spec:
+              unit: eurocent
+            description: >-
+              Tweede lid, onderdeel e, met het derde, vierde en zevende lid, het bedrag aan
+              S&O-afdrachtvermindering van de S&O-verklaring; geen bedrag zonder S&O-verklaring.
+        actions:
+          - output: verstrekt_s_en_o_verklaring
+            value:
+              operation: AND
+              conditions:
+                - operation: EQUALS
+                  subject: $is_s_en_o_inhoudingsplichtige
+                  value: true
+                - operation: EQUALS
+                  subject: $voornemens_s_en_o_te_verrichten
+                  value: true
+                - operation: EQUALS
+                  subject: $is_speur_en_ontwikkelingswerk
+                  value: true
+            legal_basis:
+              law: Wet vermindering afdracht loonbelasting en premie voor de volksverzekeringen
+              article: '23'
+              paragraph: '1'
+              explanation: >-
+                "verstrekt aan een S&O-inhoudingsplichtige die voornemens is in een periode van een
+                kalenderjaar speur- en ontwikkelingswerk te verrichten, op zijn aanvraag ... een
+                S&O-verklaring".
+          - output: gemiddeld_uurloon
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $heeft_s_en_o_verklaring_in_referentiejaar
+                    value: true
+                  then:
+                    operation: CEIL
+                    precision: -2
+                    value:
+                      operation: DIVIDE
+                      values:
+                        - $lonen_s_en_o_werknemers_referentiejaar
+                        - operation: MULTIPLY
+                          values:
+                            - $verloonde_uren_referentiejaar
+                            - $factor_verloonde_uren
+              default: $gemiddeld_uurloon_zonder_referentiejaar
+            legal_basis:
+              law: Wet vermindering afdracht loonbelasting en premie voor de volksverzekeringen
+              article: '23'
+              paragraph: '5'
+              explanation: >-
+                "de som van de ... betaalde lonen gedeeld door de som van de ... verloonde uren nadat de
+                som van de verloonde uren is vermenigvuldigd met 0,85; de uitkomst van deze deling
+                wordt naar boven afgerond op een bedrag in hele euro's", en zonder S&O-verklaring in
+                het referentiejaar "een gemiddeld uurloon van € 29".
+          - output: kosten_en_uitgaven
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $kiest_forfaitaire_kosten
+                    value: true
+                  then:
+                    operation: ADD
+                    values:
+                      - operation: MULTIPLY
+                        values:
+                          - $forfait_per_uur_tot_grens
+                          - operation: MIN
+                            values:
+                              - $aantal_uren
+                              - $urengrens_forfait
+                      - operation: MULTIPLY
+                        values:
+                          - $forfait_per_uur_boven_grens
+                          - operation: MAX
+                            values:
+                              - 0
+                              - operation: SUBTRACT
+                                values:
+                                  - $aantal_uren
+                                  - $urengrens_forfait
+              default: $bedrag_kosten_en_uitgaven
+            legal_basis:
+              law: Wet vermindering afdracht loonbelasting en premie voor de volksverzekeringen
+              article: '23'
+              paragraph: '4'
+              explanation: >-
+                Bij forfaitaire keuze "het product van € 10 en het aantal uren ... voor zover dit
+                aantal uren in het kalenderjaar niet hoger is dan 1800 en het product van € 4 en het
+                aantal uren ... voor zover dit aantal uren ... hoger is dan 1.800"; anders het bedrag
+                aan kosten en uitgaven van het derde lid, onderdeel b.
+          - output: is_starter
+            value:
+              operation: AND
+              conditions:
+                - operation: EQUALS
+                  subject: $was_geen_inhoudingsplichtige_in_vijf_voorafgaande_jaren
+                  value: true
+                - operation: LESS_THAN_OR_EQUAL
+                  subject: $jaren_met_s_en_o_verklaring_in_die_periode
+                  value: $maximum_jaren_met_verklaring_starter
+            legal_basis:
+              law: Wet vermindering afdracht loonbelasting en premie voor de volksverzekeringen
+              article: '23'
+              paragraph: '7'
+              explanation: >-
+                "indien de S&O-inhoudingsplichtige in een of meer van de vijf voorafgaande
+                kalenderjaren geen inhoudingsplichtige was en voor die periode met betrekking tot ten
+                hoogste twee kalenderjaren een S&O-verklaring is afgegeven".
+          - output: s_en_o_afdrachtvermindering
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $verstrekt_s_en_o_verklaring
+                    value: true
+                  then:
+                    operation: ADD
+                    values:
+                      - operation: DIVIDE
+                        values:
+                          - operation: MULTIPLY
+                            values:
+                              - $percentage_afdrachtvermindering
+                              - operation: ADD
+                                values:
+                                  - operation: MULTIPLY
+                                    values:
+                                      - $aantal_uren
+                                      - $gemiddeld_uurloon
+                                  - $kosten_en_uitgaven
+                          - 100
+                      - operation: DIVIDE
+                        values:
+                          - operation: MULTIPLY
+                            values:
+                              - operation: IF
+                                cases:
+                                  - when:
+                                      operation: EQUALS
+                                      subject: $is_starter
+                                      value: true
+                                    then: $percentage_vermeerdering_starter
+                                default: $percentage_vermeerdering
+                              - operation: MIN
+                                values:
+                                  - operation: ADD
+                                    values:
+                                      - operation: MULTIPLY
+                                        values:
+                                          - $aantal_uren
+                                          - $gemiddeld_uurloon
+                                      - $kosten_en_uitgaven
+                                  - operation: MAX
+                                    values:
+                                      - 0
+                                      - operation: SUBTRACT
+                                        values:
+                                          - $grens_vermeerdering
+                                          - $som_eerdere_perioden_kalenderjaar
+                          - 100
+            legal_basis:
+              law: Wet vermindering afdracht loonbelasting en premie voor de volksverzekeringen
+              article: '23'
+              paragraph: '3'
+              explanation: >-
+                "beloopt 16 percent van" het product van uren en gemiddeld uurloon en het bedrag aan
+                kosten en uitgaven, "vermeerderd met 20 percent van de som ... voor zover de som van
+                die bedragen in het kalenderjaar niet uitgaat boven € 391.020"; de vermeerdering
+                "blijft achterwege voor zover die ... reeds toepassing heeft gevonden bij een
+                S&O-verklaring betreffende een eerdere periode". Het zevende lid vervangt de 20 door
+                34. Het bedrag is een inhoud van de verklaring (tweede lid, onderdeel e), dus zonder
+                verklaring is er geen bedrag.
+  - number: 23a
+    text: |-
+      1 Uitgaven die gedeeltelijk direct toerekenbaar zijn aan door de S&O-inhoudingsplichtige
+      verricht speur- en ontwikkelingswerk, komen slechts voor dat deel als uitgaven als bedoeld in
+      [artikel 23, derde lid, onderdeel b][ref1], in aanmerking.
+
+      2 Een uitgave kan slechts in één S&O-verklaring worden opgenomen.
+
+      3 Uitgaven van € 1.000.000 of meer per bedrijfsmiddel komen in enig kalenderjaar voor 20 percent als uitgaven als
+      bedoeld in [artikel 23, derde lid, onderdeel b][ref2], in aanmerking.
+
+      4 In afwijking van het tweede lid kunnen uitgaven als bedoeld in het derde lid gedurende 5 jaar maximaal eenmaal
+      per kalenderjaar in een S&O-verklaring worden opgenomen.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0007746#Artikel23
+      [ref2]: https://wetten.overheid.nl/BWBR0007746#Artikel23
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel23a
+    references:
+      - id: ref1
+        bwb_id: BWBR0007746
+        artikel: '23'
+        hoofdstuk: VIII
+      - id: ref2
+        bwb_id: BWBR0007746
+        artikel: '23'
+        hoofdstuk: VIII
+  - number: 23b
+    text: |-
+      1 Voor de toepassing van dit hoofdstuk worden niet tot de kosten gerekend:
+
+      a. kosten van uitbesteed onderzoek;
+
+      b. kosten van inhuur van arbeid;
+
+      c. financieringskosten;
+
+      d. kosten van grondverwerving of grondverbetering;
+
+      e. kosten die een vergoeding vormen voor het ter beschikking stellen van een bedrijfsmiddel waarvoor de S&O-
+      inhoudingsplichtige of een ander lichaam eerder een S&O-verklaring heeft ontvangen, mits:
+
+      1°. de S&O-inhoudingsplichtige of het lichaam dat de kosten maakt onmiddellijk of middellijk deelneemt aan de
+      leiding van of het toezicht op, dan wel in het kapitaal van het lichaam dat het bedrijfsmiddel ter beschikking
+      stelt;
+
+      2°. het lichaam dat het bedrijfsmiddel ter beschikking stelt onmiddellijk of middellijk deelneemt aan de leiding
+      van of het toezicht op, dan wel in het kapitaal van de S&O-inhoudingsplichtige of het lichaam dat de kosten maakt;
+      of
+
+      3°. een derde zowel onmiddellijk of middellijk deelneemt aan de leiding van of het toezicht op, dan wel in
+      het kapitaal van de S&O-inhoudingsplichtige of het lichaam dat de kosten maakt als onmiddellijk of middellijk
+      deelneemt aan de leiding van of het toezicht op, dan wel in het kapitaal van het lichaam dat het bedrijfsmiddel ter
+      beschikking stelt;
+
+      f. loonkosten.
+
+      2 Voor de toepassing van dit hoofdstuk worden niet tot de uitgaven gerekend investeringen die in aanmerking komen
+      voor energie-investeringsaftrek als bedoeld in [artikel 3.42 van de Wet inkomstenbelasting 2001][ref1] of voor
+      milieu-investeringsaftrek als bedoeld in [artikel 3.42a van die wet][ref2].
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0011353#Artikel3.42
+      [ref2]: https://wetten.overheid.nl/BWBR0011353#Artikel3.42a
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel23b
+    references:
+      - id: ref1
+        bwb_id: BWBR0011353
+        artikel: '3.42'
+      - id: ref2
+        bwb_id: BWBR0011353
+        artikel: 3.42a
+  - number: 23c
+    text: >-
+      Indien tussen twee lichamen waarvan een van de lichamen onmiddellijk of middellijk deelneemt aan de leiding van
+      of toezicht op, dan wel in het kapitaal van het andere lichaam ter zake van hun onderlinge rechtsverhoudingen
+      voorwaarden worden overeengekomen of opgelegd die afwijken van voorwaarden die in het economische verkeer door
+      onafhankelijke partijen zouden zijn overeengekomen, worden de kosten en uitgaven van deze lichamen voor de
+      toepassing van dit hoofdstuk en de daarop berustende bepalingen bepaald alsof die laatstbedoelde voorwaarden zijn
+      overeengekomen. De eerste volzin is van overeenkomstige toepassing indien een derde onmiddellijk of middellijk
+      deelneemt aan de leiding van of het toezicht op, dan wel in het kapitaal van twee lichamen.
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel23c
+  - number: 23d
+    text: |-
+      1 Kosten die in enig kalenderjaar in een S&O-verklaring zijn opgenomen worden betaald voordat de mededeling,
+      bedoeld in [artikel 24, tweede lid][ref1], voor deze S&O-verklaring wordt gedaan.
+
+      2 Uitgaven worden niet eerder in aanmerking genomen dan in het kalenderjaar waarin het bedrijfsmiddel waarop zij
+      betrekking hebben in gebruik is genomen.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0007746#Artikel24
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel23d
+    references:
+      - id: ref1
+        bwb_id: BWBR0007746
+        artikel: '24'
+        hoofdstuk: VIII
+  - number: '24'
+    text: |-
+      1 De S&O-inhoudingsplichtige aan wie een S&O-verklaring is afgegeven, houdt een overeenkomstig bij regeling
+      van Onze Minister van Economische Zaken en Klimaat vast te stellen regels ingerichte administratie bij omtrent
+      de aard, de inhoud, de omvang en de voortgang van het werk dat in de verklaring is aangemerkt als speur- en
+      ontwikkelingswerk. Ingeval aan de S&O-inhoudingsplichtige een S&O-verklaring is afgegeven die ook een bedrag
+      aan kosten en uitgaven als bedoeld in [artikel 23, tweede lid, onderdeel d][ref1], bevat, houdt de S&O-
+      inhoudingsplichtige ook een overeenkomstig bij regeling van Onze Minister van Economische Zaken en Klimaat vast
+      te stellen regels ingerichte administratie bij omtrent de in de verklaring omschreven kosten en uitgaven die zijn
+      gemaakt voor het speur- en ontwikkelingswerk waarvoor hij de verklaring heeft ontvangen.
+
+      2 De S&O-inhoudingsplichtige doet mededeling aan Onze Minister van Economische Zaken en Klimaat over de in dat
+      kalenderjaar aan speur- en ontwikkelingswerk bestede uren waarvoor een S&O-verklaring is afgegeven en, ingeval een
+      S&O-verklaring ook een bedrag aan kosten en uitgaven als bedoeld in [artikel 23, tweede lid, onderdeel d][ref2],
+      bevat, van de in dat kalenderjaar gerealiseerde kosten en uitgaven waarvoor een S&O-verklaring is afgegeven.
+
+      3 De S&O-inhoudingsplichtige doet de mededeling, bedoeld in het tweede lid, binnen drie kalendermaanden na afloop
+      van het kalenderjaar waarop de in dat lid bedoelde S&O-verklaringen betrekking hebben of, indien dat later is,
+      binnen drie kalendermaanden na de afgifte van de laatste S&O-verklaring die betrekking heeft op dat kalenderjaar.
+
+      4 Bij het eindigen van de inhoudingsplicht vóór het tijdstip, bedoeld in het derde lid, wordt in afwijking van dat
+      lid de mededeling gedaan binnen één kalendermaand nadat de inhoudingsplicht is geëindigd.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0007746#Artikel23
+      [ref2]: https://wetten.overheid.nl/BWBR0007746#Artikel23
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel24
+    references:
+      - id: ref1
+        bwb_id: BWBR0007746
+        artikel: '23'
+        hoofdstuk: VIII
+      - id: ref2
+        bwb_id: BWBR0007746
+        artikel: '23'
+        hoofdstuk: VIII
+  - number: '25'
+    text: |-
+      1 Onze Minister van Economische Zaken en Klimaat geeft aan de S&O-inhoudingsplichtige die de mededeling, bedoeld
+      in [artikel 24, tweede lid][ref1], heeft gedaan, zo nodig een correctie-S&O-verklaring af voor alle op het
+      kalenderjaar betrekking hebbende S&O-verklaringen gezamenlijk, waarbij hij het bedrag van de correctie-S&O-
+      verklaring vaststelt op basis van de voor dat kalenderjaar toegekende uren, kosten en uitgaven, maar volgens die
+      mededeling niet-bestede uren en niet-gerealiseerde kosten en uitgaven.
+
+      2 Onze Minister van Economische Zaken en Klimaat geeft aan de S&O-inhoudingsplichtige een correctie-S&O-verklaring
+      af met het bedrag dat op de S&O-verklaring ten onrechte is vermeld als bedrag aan S&O-afdrachtvermindering, indien:
+
+      a. aannemelijk is dat ter verkrijging van de S&O-verklaring of bij het doen van de mededeling, bedoeld in
+      artikel 24, tweede lid, gegevens of bescheiden zijn verstrekt die zodanig onjuist of onvolledig zijn dat een andere
+      beslissing zou zijn genomen indien de juiste en volledige gegevens zouden zijn verstrekt;
+
+      b. aannemelijk is geworden, dat de S&O-inhoudingsplichtige de verplichtingen, bedoeld in
+      [artikel 24, tweede, derde of vierde lid][ref2], niet is nagekomen, met dien verstande dat het bedrag van de
+      correctie-S&O-verklaring wordt vastgesteld op 100% van het bedrag aan S&O-afdrachtvermindering waarvoor de
+      mededeling, bedoeld in artikel 24, tweede lid, niet is gedaan.
+
+      3 Onze Minister van Economische Zaken en Klimaat kan, indien blijkt dat de in [artikel 24, eerste lid][ref3],
+      bedoelde administratie niet voldoet aan het bij of krachtens dat artikel bepaalde aan de S&O-inhoudingsplichtige
+      een correctie-S&O-verklaring afgeven tot een omvang waarvan onvoldoende aannemelijk is dat speur- en
+      ontwikkelingswerk zoals opgenomen in de S&O-verklaring is verricht of kosten en uitgaven zoals opgenomen in de S&O-
+      verklaring zijn gerealiseerd.
+
+      4 Een bedrag vastgesteld bij een correctie-S&O-verklaring komt zoveel mogelijk in mindering op het bij één
+      of meer S&O-verklaringen waarop de correctie-S&O-verklaring betrekking heeft, vastgestelde bedrag aan S&O-
+      afdrachtvermindering dat nog niet in mindering is gebracht op de af te dragen belasting en premie. Voorzover
+      dat niet mogelijk is, is sprake van een negatieve S&O-afdrachtvermindering welke er toe leidt dat de over het
+      aangiftetijdvak waarin de correctie-S&O-verklaring is gedagtekend of het daaropvolgende aangiftetijdvak af te
+      dragen loonbelasting, dan wel af te dragen loonbelasting en premie voor de volksverzekeringen, wordt vermeerderd
+      met dat bedrag aan negatieve S&O-afdrachtvermindering.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0007746#Artikel24
+      [ref2]: https://wetten.overheid.nl/BWBR0007746#Artikel24
+      [ref3]: https://wetten.overheid.nl/BWBR0007746#Artikel24
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel25
+    references:
+      - id: ref1
+        bwb_id: BWBR0007746
+        artikel: '24'
+        hoofdstuk: VIII
+      - id: ref2
+        bwb_id: BWBR0007746
+        artikel: '24'
+        hoofdstuk: VIII
+      - id: ref3
+        bwb_id: BWBR0007746
+        artikel: '24'
+        hoofdstuk: VIII
+  - number: '26'
+    text: |-
+      1 Bij overtreding van het bij of krachtens [artikel 24, eerste lid][ref1], bepaalde of indien sprake is van het
+      geval, bedoeld in [artikel 25, tweede lid, onderdeel a][ref2], kan Onze Minister van Economische Zaken en Klimaat
+      aan de S&O-inhoudingsplichtige een bestuurlijke boete opleggen ter hoogte van maximaal € 100 000, of, wanneer dat
+      meer is, 20% van het in de S&O-verklaring als afdrachtvermindering vastgestelde bedrag.
+
+      2 Bij overtreding van het bij of [krachtens artikel 24, tweede, derde of vierde lid][ref3], bepaalde, legt Onze
+      Minister van Economische Zaken en Klimaat aan de S&O-inhoudingsplichtige een bestuurlijke boete op ter hoogte van
+      maximaal € 2500.
+
+      3 Onze Minister van Economische Zaken en Klimaat brengt opgelegde boeten tot uitdrukking door deze op te nemen in
+      een correctie-S&O-verklaring. [Artikel 25, vierde lid][ref4], is van overeenkomstige toepassing.
+
+      4 Bij het opleggen van een bestuurlijke boete als bedoeld in het tweede lid vindt
+      [artikel 5:53 van de Algemene wet bestuursrecht][ref5] geen toepassing.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0007746#Artikel24
+      [ref2]: https://wetten.overheid.nl/BWBR0007746#Artikel25
+      [ref3]: https://wetten.overheid.nl/BWBR0007746#Artikel24
+      [ref4]: https://wetten.overheid.nl/BWBR0007746#Artikel25
+      [ref5]: https://wetten.overheid.nl/BWBR0005537#Artikel553
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel26
+    references:
+      - id: ref1
+        bwb_id: BWBR0007746
+        artikel: '24'
+        hoofdstuk: VIII
+      - id: ref2
+        bwb_id: BWBR0007746
+        artikel: '25'
+        hoofdstuk: VIII
+      - id: ref3
+        bwb_id: BWBR0007746
+        artikel: '24'
+        hoofdstuk: VIII
+      - id: ref4
+        bwb_id: BWBR0007746
+        artikel: '25'
+        hoofdstuk: VIII
+      - id: ref5
+        bwb_id: BWBR0005537
+        artikel: 5:53
+  - number: '27'
+    text: |-
+      1 Aan een S&O-belastingplichtige die voornemens is in een kalenderjaar ten minste 500 uren van zijn voor
+      werkzaamheden beschikbare tijd te besteden aan speur- en ontwikkelingswerk geeft Onze Minister van Economische
+      Zaken en Klimaat op aanvraag een S&O-verklaring af.
+
+      2 Aanvragen kunnen voor het laatst worden ingediend drie kalendermaanden voor het einde van het kalenderjaar. De
+      beslissing op de aanvraag wordt gegeven binnen drie kalendermaanden na indiening van de aanvraag.
+
+      3 De S&O-verklaring die ten name van een S&O-belastingplichtige wordt afgegeven, bevat:
+
+      a. een omschrijving van het werk dat wordt aangemerkt als speur- en ontwikkelingswerk;
+
+      b. het kalenderjaar waarvoor de S&O-verklaring wordt verstrekt.
+
+      4 De S&O-belastingplichtige aan wie een S&O-verklaring is afgegeven en die in het kalenderjaar minder dan 500
+      uren van zijn voor werkzaamheden beschikbare tijd heeft besteed aan het speur- en ontwikkelingswerk waarop de S&O-
+      verklaring betrekking heeft, doet daarvan binnen drie kalendermaanden na afloop van het kalenderjaar waarop de S&O-
+      verklaring betrekking heeft mededeling aan Onze Minister van Economische Zaken en Klimaat.
+
+      5 [Artikel 3.6, vijfde lid, van de Wet inkomstenbelasting 2001][ref1] is van overeenkomstige toepassing.
+
+      6 [Artikel 24, eerste lid][ref2], is van overeenkomstige toepassing met betrekking tot de S&O-belastingplichtige
+      aan wie een S&O-verklaring is afgegeven.
+
+      7 Onze Minister van Economische Zaken en Klimaat trekt de S&O-verklaring in indien:
+
+      a. blijkt dat de in [artikel 24, eerste lid][ref3], bedoelde administratie niet voldoet aan het bij of krachtens
+      dat artikel bepaalde;
+
+      b. de S&O-belastingplichtige de mededeling, bedoeld in het vierde lid, deed, of aannemelijk is dat hij dat had
+      behoren te doen;
+
+      c. aannemelijk is dat ter verkrijging van de S&O-verklaring gegevens of bescheiden zijn verstrekt die zodanig
+      onjuist of onvolledig zijn dat op de aanvraag een andere beslissing zou zijn genomen indien bij de beoordeling
+      daarvan de juiste omstandigheden volledig bekend zouden zijn geweest.
+
+      8 Een aanvraag als bedoeld in het eerste lid en een mededeling als bedoeld in het vierde lid geschieden uitsluitend
+      langs elektronische weg met gebruikmaking van de hiervoor door Onze Minister van Economische Zaken en Klimaat
+      beschikbaar gestelde voorziening en door opvolging van de daarbij opgenomen aanwijzingen. Daarbij kan worden
+      afgeweken van de [artikelen 2:7, tweede lid][ref4], en [2:8 van de Algemene wet bestuursrecht][ref5].
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0011353#Artikel3.6
+      [ref2]: https://wetten.overheid.nl/BWBR0007746#Artikel24
+      [ref3]: https://wetten.overheid.nl/BWBR0007746#Artikel24
+      [ref4]: https://wetten.overheid.nl/BWBR0005537#Artikel27
+      [ref5]: https://wetten.overheid.nl/BWBR0005537#Artikel28
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel27
+    references:
+      - id: ref1
+        bwb_id: BWBR0011353
+        artikel: '3.6'
+      - id: ref2
+        bwb_id: BWBR0007746
+        artikel: '24'
+        hoofdstuk: VIII
+      - id: ref3
+        bwb_id: BWBR0007746
+        artikel: '24'
+        hoofdstuk: VIII
+      - id: ref4
+        bwb_id: BWBR0005537
+        artikel: 2:7
+      - id: ref5
+        bwb_id: BWBR0005537
+        artikel: 2:8
+  - number: 27a
+    text: |-
+      Bij regeling van Onze Minister van Economische Zaken en Klimaat kunnen regels worden gesteld op grond waarvan
+      wordt vastgesteld in hoeverre bij een verstoring van de voorziening, bedoeld in [artikel 22, tweede lid][ref1], of
+      [artikel 27, achtste lid][ref2], sprake is van verschoonbaarheid van een termijnoverschrijding ter zake van:
+
+      a. een aanvraag als bedoeld in [artikel 22, eerste lid][ref3], of [artikel 27, eerste lid][ref4];
+
+      b. een opgave als bedoeld in [artikel 22, vierde lid][ref5]; of
+
+      c. een mededeling als bedoeld in [artikel 24, tweede lid][ref6], of [artikel 27, vierde lid][ref7].
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0007746#Artikel22
+      [ref2]: https://wetten.overheid.nl/BWBR0007746#Artikel27
+      [ref3]: https://wetten.overheid.nl/BWBR0007746#Artikel22
+      [ref4]: https://wetten.overheid.nl/BWBR0007746#Artikel27
+      [ref5]: https://wetten.overheid.nl/BWBR0007746#Artikel22
+      [ref6]: https://wetten.overheid.nl/BWBR0007746#Artikel24
+      [ref7]: https://wetten.overheid.nl/BWBR0007746#Artikel27
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel27a
+    references:
+      - id: ref1
+        bwb_id: BWBR0007746
+        artikel: '22'
+        hoofdstuk: VIII
+      - id: ref2
+        bwb_id: BWBR0007746
+        artikel: '27'
+        hoofdstuk: VIII
+      - id: ref3
+        bwb_id: BWBR0007746
+        artikel: '22'
+        hoofdstuk: VIII
+      - id: ref4
+        bwb_id: BWBR0007746
+        artikel: '27'
+        hoofdstuk: VIII
+      - id: ref5
+        bwb_id: BWBR0007746
+        artikel: '22'
+        hoofdstuk: VIII
+      - id: ref6
+        bwb_id: BWBR0007746
+        artikel: '24'
+        hoofdstuk: VIII
+      - id: ref7
+        bwb_id: BWBR0007746
+        artikel: '27'
+        hoofdstuk: VIII
+  - number: '28'
+    text: |-
+      1 De in de [artikelen 47 tot en met 51][ref1] en
+      [53, eerste en vierde lid, tot en met 56 van Algemene wet inzake rijksbelastingen][ref2] jegens de inspecteur
+      opgelegde verplichtingen gelden mede jegens de door Onze Minister van Economische Zaken en Klimaat met betrekking
+      tot de toepassing van in dit hoofdstuk aangewezen ambtenaren.
+
+      2 De [artikelen 68][ref3], [69][ref4] en [72 van de Algemene wet inzake rijksbelastingen][ref5] zijn van
+      overeenkomstige toepassing.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0002320#Artikel47
+      [ref2]: https://wetten.overheid.nl/BWBR0002320#Artikel53
+      [ref3]: https://wetten.overheid.nl/BWBR0002320#Artikel68
+      [ref4]: https://wetten.overheid.nl/BWBR0002320#Artikel69
+      [ref5]: https://wetten.overheid.nl/BWBR0002320#Artikel72
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel28
+    references:
+      - id: ref1
+        bwb_id: BWBR0002320
+        artikel: '47'
+      - id: ref2
+        bwb_id: BWBR0002320
+        artikel: '53'
+      - id: ref3
+        bwb_id: BWBR0002320
+        artikel: '68'
+      - id: ref4
+        bwb_id: BWBR0002320
+        artikel: '69'
+      - id: ref5
+        bwb_id: BWBR0002320
+        artikel: '72'
+  - number: '29'
+    text: |-
+      Teneinde zo veel mogelijk evenwicht te bereiken tussen de S&O-afdrachtverminderingen en het hiervoor in de
+      rijksbegroting opgenomen bedrag, kan bij regeling van Onze Minister van Economische Zaken en Klimaat, onder
+      overeenkomstige aanpassing van dit artikel, met ingang van 1 januari van enig jaar:
+
+      a. het in [artikel 23, derde en vierde lid][ref1], eerstvermelde percentage worden verhoogd tot ten hoogste 25,
+      worden verlaagd, dan wel op nihil worden gesteld;
+
+      b. het in [artikel 23, derde en vierde lid][ref2], laatstvermelde percentage worden verhoogd tot ten hoogste 33,5,
+      worden verlaagd, dan wel op nihil worden gesteld;
+
+      c. het in [artikel 23, zevende lid][ref3], vermelde percentage worden verhoogd tot ten hoogste 46, worden verlaagd,
+      dan wel op nihil worden gesteld;
+
+      d. het in [artikel 23, derde en vierde lid][ref4], vermelde bedrag, onderscheidenlijk laatst vermelde bedrag,
+      worden verhoogd of verlaagd.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0007746#Artikel23
+      [ref2]: https://wetten.overheid.nl/BWBR0007746#Artikel23
+      [ref3]: https://wetten.overheid.nl/BWBR0007746#Artikel23
+      [ref4]: https://wetten.overheid.nl/BWBR0007746#Artikel23
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel29
+    references:
+      - id: ref1
+        bwb_id: BWBR0007746
+        artikel: '23'
+        hoofdstuk: VIII
+      - id: ref2
+        bwb_id: BWBR0007746
+        artikel: '23'
+        hoofdstuk: VIII
+      - id: ref3
+        bwb_id: BWBR0007746
+        artikel: '23'
+        hoofdstuk: VIII
+      - id: ref4
+        bwb_id: BWBR0007746
+        artikel: '23'
+        hoofdstuk: VIII
+  - number: '30'
+    text: |-
+      1 De [Algemene wet inzake rijksbelastingen][ref1], met uitzondering van de [artikelen 63][ref2] en
+      [67][ref3], is niet van toepassing met betrekking tot de uitvoering van deze wet door andere dan de in
+      [artikel 2, derde lid, onderdelen a en b, van de Algemene wet inzake rijksbelastingen][ref4] genoemde
+      bestuursorganen.
+
+      2 Voor de toepassing van de [artikelen 63][ref5] en [67 van de Algemene wet inzake rijksbelastingen][ref6]
+      betreffende de uitvoering van deze wet door Onze Minister van Economische Zaken en Klimaat of de door hem
+      aangewezen ambtenaren, treedt Onze Minister van Economische Zaken en Klimaat in de plaats van Onze Minister.
+
+      3 Tegen een uitspraak van het College van Beroep voor het bedrijfsleven kunnen de belanghebbende en het
+      bestuursorgaan beroep in cassatie instellen ter zake van schending van de [artikelen 1][ref7] en [2][ref8] met
+      betrekking tot het bepaalde omtrent de begrippen 'inhoudingsplichtige', 'aangiftetijdvak', 'loon', 'onderneming',
+      'fiscale eenheid' en 'werknemer'.
+
+      4 Op dit beroep zijn de voorschriften betreffende het beroep in cassatie tegen uitspraken van de gerechtshoven
+      inzake beroepen in belastingzaken van overeenkomstige toepassing, waarbij het College van Beroep voor het
+      bedrijfsleven de plaats inneemt van een gerechtshof.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0002320
+      [ref2]: https://wetten.overheid.nl/BWBR0002320#Artikel63
+      [ref3]: https://wetten.overheid.nl/BWBR0002320#Artikel67
+      [ref4]: https://wetten.overheid.nl/BWBR0002320#Artikel2
+      [ref5]: https://wetten.overheid.nl/BWBR0002320#Artikel63
+      [ref6]: https://wetten.overheid.nl/BWBR0002320#Artikel67
+      [ref7]: https://wetten.overheid.nl/BWBR0007746#Artikel1
+      [ref8]: https://wetten.overheid.nl/BWBR0007746#Artikel2
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel30
+    references:
+      - id: ref1
+        bwb_id: BWBR0002320
+      - id: ref2
+        bwb_id: BWBR0002320
+        artikel: '63'
+      - id: ref3
+        bwb_id: BWBR0002320
+        artikel: '67'
+      - id: ref4
+        bwb_id: BWBR0002320
+        artikel: '2'
+      - id: ref5
+        bwb_id: BWBR0002320
+        artikel: '63'
+      - id: ref6
+        bwb_id: BWBR0002320
+        artikel: '67'
+      - id: ref7
+        bwb_id: BWBR0007746
+        artikel: '1'
+        hoofdstuk: I
+      - id: ref8
+        bwb_id: BWBR0007746
+        artikel: '2'
+        hoofdstuk: I
+  - number: '32'
+    text: >-
+      Ter bevordering van een goede uitvoering van deze wet kunnen bij ministeriële regeling nadere regels worden
+      gesteld.
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel32
+  - number: '42'
+    text: De Wet belasting- en premiefaciliteit voor de zeevaart 1995 wordt ingetrokken.
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel42
+  - number: '43'
+    text: >-
+      1 Met betrekking tot gevallen waarin een verrekeningsbijdrage zeevaart als bedoeld in artikel III van de Wet
+      faciliteit voor de zeevaart zoals deze luidde op 31 december 1994, is ingehouden, blijven de bepalingen welke
+      ingevolge de Wet belasting- en premiefaciliteit voor de zeevaart 1995 zijn vervallen, ingetrokken of gewijzigd, van
+      kracht zoals deze luidden op 31 december 1994.
+
+
+      2 Met betrekking tot gevallen waarin artikel 2 van de Wet belasting- en premiefaciliteit voor de zeevaart 1995
+      toepassing heeft gevonden, blijven de bepalingen van die wet van kracht naar de tekst zoals die luidde op 31
+      december 1995.
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel43
+  - number: '46'
+    text: De Wet bevordering speur- en ontwikkelingswerk wordt ingetrokken.
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel46
+  - number: '47'
+    text: |-
+      1 Voor de toepassing van [artikel 1, eerste lid, onderdeel t, onder 1°, en onderdeel u, onder 1°][ref1],
+      worden onder kosten en uitgaven die eerder in aanmerking zijn genomen voor een S&O-verklaring mede
+      verstaan: kosten en uitgaven die eerder in aanmerking zijn genomen voor een beschikking als bedoeld in
+      [artikel 3.52a, eerste lid, van de Wet inkomstenbelasting 2001][ref2] zoals deze luidde tot en met 31 december
+      2015.
+
+      2 In afwijking van het eerste lid en [artikel 1, eerste lid, onderdeel u][ref3], wordt onder uitgaven mede verstaan
+      20% van de uitgaven van € 1.000.000 of meer per bedrijfsmiddel die in aanmerking zijn genomen voor een beschikking
+      als bedoeld in [artikel 3.52a, eerste lid, van de Wet inkomstenbelasting 2001][ref4] zoals deze luidde tot en met
+      31 december 2015, voor zover deze uitgaven:
+
+      a. zijn betaald door de S&O-inhoudingsplichtige of door een lichaam dat deel uitmaakt van dezelfde fiscale eenheid
+      als de S&O-inhoudingsplichtige;
+
+      b. dienstbaar zijn aan speur- en ontwikkelingswerk van de S&O-inhoudingsplichtige; en
+
+      c. niet in meer dan vier voorgaande kalenderjaren in een beschikking als bedoeld in
+      [artikel 3.52a, eerste lid, van de Wet inkomstenbelasting 2001][ref5] zoals deze luidde tot en met 31 december 2015
+      of in een S&O-verklaring zijn opgenomen.
+
+      3 Met betrekking tot de toepassing van deze wet ter zake van speur- en ontwikkelingswerk dat is verricht voor
+      1 januari 2016, blijven de bepalingen bij of krachtens de [hoofdstukken I][ref6], [VIII][ref7] en [XII][ref8] zoals
+      deze luidden voor de wijzigingen ingevolge het [Belastingplan 2016][ref9] van toepassing.
+
+
+      [ref1]: https://wetten.overheid.nl/BWBR0007746#Artikel1
+      [ref2]: https://wetten.overheid.nl/BWBR0011353#Artikel3.52a
+      [ref3]: https://wetten.overheid.nl/BWBR0007746#Artikel1
+      [ref4]: https://wetten.overheid.nl/BWBR0011353#Artikel3.52a
+      [ref5]: https://wetten.overheid.nl/BWBR0011353#Artikel3.52a
+      [ref6]: https://wetten.overheid.nl/BWBR0007746#HoofdstukI
+      [ref7]: https://wetten.overheid.nl/BWBR0007746#HoofdstukVIII
+      [ref8]: https://wetten.overheid.nl/BWBR0007746#HoofdstukXII
+      [ref9]: https://wetten.overheid.nl/BWBR0036644
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel47
+    references:
+      - id: ref1
+        bwb_id: BWBR0007746
+        artikel: '1'
+        hoofdstuk: I
+      - id: ref2
+        bwb_id: BWBR0011353
+        artikel: 3.52a
+      - id: ref3
+        bwb_id: BWBR0007746
+        artikel: '1'
+        hoofdstuk: I
+      - id: ref4
+        bwb_id: BWBR0011353
+        artikel: 3.52a
+      - id: ref5
+        bwb_id: BWBR0011353
+        artikel: 3.52a
+      - id: ref6
+        bwb_id: BWBR0007746
+        hoofdstuk: I
+      - id: ref7
+        bwb_id: BWBR0007746
+        hoofdstuk: VIII
+      - id: ref8
+        bwb_id: BWBR0007746
+        hoofdstuk: XII
+      - id: ref9
+        bwb_id: BWBR0036644
+  - number: '55'
+    text: >-
+      1 Deze wet treedt in werking met ingang van 1 januari 1996.
+
+
+      2 Deze wet wordt aangehaald als: Wet vermindering afdracht loonbelasting en premie voor de volksverzekeringen.
+    url: https://wetten.overheid.nl/BWBR0007746/2026-01-01#Artikel55
