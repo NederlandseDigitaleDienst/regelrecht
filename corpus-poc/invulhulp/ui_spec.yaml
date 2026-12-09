@@ -1,0 +1,96 @@
+---
+# De UI-beschrijving van de invulhulp-poc, in de vorm per veld van
+# packages/poc-chronolexografie/src/ui_spec.rs. FICTIEF: de casus is de
+# gehandicaptenparkeerkaart bij de fictieve gemeente Wilgendaal.
+#
+# Een invulhulp (`assist`) is een reeks schermen. Elk scherm vraagt de
+# invoer van één artikel: welke velden dat zijn, zegt de wet (de parameters
+# van `article`, of de velden van de indiening die `submission` vastlegt);
+# hoe ze heten, zegt deze beschrijving per veld. Een scherm met `article`
+# laat de engine dat artikel uitvoeren en toont de uitkomsten. `fill` geeft
+# een veld van een scherm de uitkomst die een eerder scherm al gaf, in
+# dezelfde vorm als een voorinvulling elders (`<regelwerk>#<artikel>#<uitvoer>`):
+# het artikel wordt niet opnieuw uitgevoerd. Niets wordt vastgelegd.
+elements:
+  - id: HULP
+    element: Kom ik in aanmerking voor een gehandicaptenparkeerkaart?
+    assist:
+      intro: >-
+        Beantwoord een paar vragen over uw beperking. U ziet meteen of u
+        volgens de regels voor een kaart in aanmerking komt, en hoe uw
+        aanvraag er dan uitziet. Deze invulhulp bewaart niets.
+      screens:
+        - id: criteria
+          title: Uw beperking
+          help: >-
+            Wat de gemeente bij een aanvraag laat onderzoeken door een arts.
+            Hier vult u in wat u zelf verwacht.
+          article: regeling_gehandicaptenparkeerkaart#1
+        - id: aanvraag
+          title: Uw aanvraag
+          help: >-
+            Zo ziet uw aanvraag eruit. Wat uit de vorige stap volgt, staat al
+            ingevuld; u kunt het aanpassen.
+          submission: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+          fill:
+            kaart_als_bestuurder:
+              from: regeling_gehandicaptenparkeerkaart#1#komt_in_aanmerking_als_bestuurder
+            kaart_als_passagier:
+              from: regeling_gehandicaptenparkeerkaart#1#komt_in_aanmerking_als_passagier
+    # Hoe het eerste scherm de vragen van de regeling stelt, aan wie de
+    # invulhulp gebruikt. Alleen op dit formulier (`on_form` met het artikel):
+    # elders zijn dezelfde begrippen een oordeel van de gemeente.
+    fields:
+      - name: langdurige_loopbeperking
+        on_form:
+          regeling_gehandicaptenparkeerkaart#1:
+            label: Kunt u door een aandoening of gebrek niet meer dan 100 meter aan een stuk lopen, ook niet met uw gebruikelijke hulpmiddelen?
+            help: En duurt dat lang, niet alleen een paar weken.
+      - name: continu_afhankelijk_van_hulp_bestuurder
+        on_form:
+          regeling_gehandicaptenparkeerkaart#1:
+            label: Hebt u onderweg van deur tot deur steeds de hulp van de bestuurder nodig?
+      - name: permanent_rolstoelgebonden
+        on_form:
+          regeling_gehandicaptenparkeerkaart#1:
+            label: Bent u blijvend aangewezen op een rolstoel?
+      - name: ernstige_beperkingen_andere_dan_loopbeperkingen
+        on_form:
+          regeling_gehandicaptenparkeerkaart#1:
+            label: Hebt u andere ernstige beperkingen dan een loopbeperking?
+      - name: komt_in_aanmerking_als_bestuurder
+        on_form:
+          regeling_gehandicaptenparkeerkaart#1:
+            label: Kaart als bestuurder
+            when_true: U komt in aanmerking
+            when_false: U komt niet in aanmerking
+      - name: komt_in_aanmerking_als_passagier
+        on_form:
+          regeling_gehandicaptenparkeerkaart#1:
+            label: Kaart als passagier
+            when_true: U komt in aanmerking
+            when_false: U komt niet in aanmerking
+  # Het tweede scherm is het aanvraagformulier van artikel 49 van het BABW.
+  # Wat inloggen en de dag van indienen vullen, toont het niet: deze
+  # invulhulp heeft geen inlog en dient niets in.
+  - id: AANVRAAG
+    element: aanvraagformulier
+    fields:
+      - name: kaart_als_bestuurder
+        group: Vraag de kaart aan als
+        label: Bestuurder van de auto
+      - name: kaart_als_passagier
+        group: Vraag de kaart aan als
+        label: Passagier
+      - name: adres_aanvrager
+        label: Uw adres
+      - name: bsn_aanvrager
+        visibility: hidden
+      - name: naam_aanvrager
+        visibility: hidden
+      - name: dagtekening
+        visibility: hidden
+      - name: aanvraag_ondertekend
+        visibility: hidden
+      - name: gevraagde_beschikking
+        visibility: hidden

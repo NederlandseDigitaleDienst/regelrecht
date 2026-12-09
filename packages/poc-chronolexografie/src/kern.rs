@@ -26,6 +26,9 @@ use crate::casus::{Afleiding, Casus, Indiening, Regelwerken, afleiden, casussen}
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+mod invulhulp;
+pub use invulhulp::{invulhulpen, invulhulpen_zonder_grond, invullen};
+
 /// A case with what follows for it from the law ([`Afleiding`]): the
 /// versions of the regelwerken its cell runs, read once at the start, and the
 /// cell's directory, with the files it is read from.
@@ -878,6 +881,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // Per regelwerk where a screen links an article of it, and on which
         // surfaces (`law_links`, [`crate::ui_spec::Wetlink`]).
         "wetlinks": corpus.ui_spec.wetlinks,
+        // The invulhulpen of the UI spec (`assist`): per screen the fields
+        // the law asks and the outputs it gives ([`invulhulpen`]).
+        "invulhulpen": invulhulpen(corpus, on)?,
         "eigen_velden": std::iter::once(&cell.eigen)
             .chain(&cell.andere)
             .flat_map(|c| c.grams())
@@ -1638,6 +1644,7 @@ pub fn ui_spec_zonder_grond(corpus: &Corpus) -> Result<Vec<String>> {
     uit.extend(vragen_zonder_grond(corpus, &corpus.cell()?, on)?);
     uit.extend(crate::aanvraagregels::perioden_zonder_veld(corpus, on)?);
     uit.extend(crate::aanvraagregels::vormen_zonder_tekstveld(corpus, on)?);
+    uit.extend(invulhulpen_zonder_grond(corpus, on)?);
     Ok(uit)
 }
 
@@ -3158,24 +3165,53 @@ pub fn voorinvullen(
     let service = corpus.service()?;
     let inloggen = corpus.casus.inloggen.as_ref().map(|i| i.veld.as_str());
     let velden = met_lege_velden(service, &corpus.casus.artikel, inloggen, velden, on)?;
+    let bronnen = bronnen
+        .iter()
+        .map(|(veld, bron)| match bron.as_str() {
+            Some(b) => Ok((veld.clone(), b.to_string())),
+            None => Err(Error::Refused(format!(
+                "the source of '{veld}' is {bron}, not '<regelwerk>#<article>#<output>'"
+            ))),
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(Value::Object(uit_bronnen(
+        service,
+        cellen,
+        bronnen.into_iter(),
+        &velden,
+        on,
+    )?))
+}
+
+/// Per field of `bronnen`, what its source (`<regelwerk>#<article>#<output>`)
+/// gives with `velden` on `on`, as the case's cell knows things then
+/// ([`Cell::consult`]): the value and each cell that answered with
+/// something ([`uit_bron`]). A source the cell cannot answer leaves its
+/// field empty, with the reason (`fout`); the others are filled.
+///
+/// # Errors
+///
+/// When a value a source gave cannot be stored.
+fn uit_bronnen(
+    service: &LawExecutionService,
+    cellen: &Cellen,
+    bronnen: impl Iterator<Item = (String, String)>,
+    velden: &Map<String, Value>,
+    on: NaiveDate,
+) -> Result<Map<String, Value>> {
     let sfeer = cellen.sfeer();
     let mut uit = Map::new();
     for (veld, bron) in bronnen {
-        let Some(bron) = bron.as_str() else {
-            return Err(Error::Refused(format!(
-                "the source of '{veld}' is {bron}, not '<regelwerk>#<article>#<output>'"
-            )));
-        };
-        let ingevuld = match cellen.eigen.consult(service, &sfeer, bron, &velden, on) {
-            Ok(result) => uit_bron(&result, bron)?,
+        let ingevuld = match cellen.eigen.consult(service, &sfeer, &bron, velden, on) {
+            Ok(result) => uit_bron(&result, &bron)?,
             // This field stays empty, with the reason; the others are filled.
             Err(e) => {
                 json!({ "bron": bron, "waarde": null, "herkomst": [], "fout": e.to_string() })
             }
         };
-        uit.insert(veld.clone(), ingevuld);
+        uit.insert(veld, ingevuld);
     }
-    Ok(Value::Object(uit))
+    Ok(uit)
 }
 
 /// What the cell `cel` of the case answers on `on` for the output `bron`
