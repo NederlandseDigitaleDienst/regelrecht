@@ -319,7 +319,7 @@ output 'toeslag' of wet_toeslag declares precision 0 and received 83.33…
 
 The engine refuses the value and the execution ends with that error.
 
-That holds for a parameter and an input where the value enters, and for every output where it is computed, also one that only another action reads or that a hook fills in. Of a hook's value only the precision is held for now, not its type. An input is checked when it is first read. An open term that declares a `precision` holds whatever fills it (an implementation, its default or a finding), and a property of a projection's state holds what a step sets. A field without a `precision` takes any number of decimals, so an output may be one third.
+That holds for a parameter and an input where the value enters, and for every output where it is computed, also one that only another action reads or that a hook fills in. A hook's value is held where it lands: under the name of an output of its host as what an action computes for that output is, type and precision, and under the name of an input as a value from a source is, with the same conversions. An input is checked when it is first read. An open term that declares a `precision` holds whatever fills it (an implementation, its default or a finding), and a property of a projection's state holds what a step sets. A field without a `precision` takes any number of decimals, so an output may be one third.
 
 The rulework rounds where the legal text says how. Where the text prescribes no rounding, the field declares no `precision`.
 

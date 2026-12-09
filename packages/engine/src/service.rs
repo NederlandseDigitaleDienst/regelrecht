@@ -1807,46 +1807,51 @@ fn admit_input(law_id: &str, input: &crate::article::Input, value: Value) -> Res
     Ok(value)
 }
 
-/// What the pre hooks of `article` produced, each value under the name of an
-/// input held against that input's `precision` ([`keep_precision`]). Nothing
-/// is converted and no type is refused here: a hook value passes as it is,
-/// and its type is not held yet.
-/// A hook output under another name is not looked at.
-fn keep_hook_inputs(
+/// What the pre hooks of `article` produced, with each value under the name
+/// of an input held as a value that enters that input from a source is
+/// ([`admit_input`]): against the type the input declares, with the entry
+/// conversions, and against its `precision`. A hook produces ordinary
+/// outputs, and such a value crosses the declaration of the input it stands
+/// in for (RFC-055, "Where a value meets a declaration"). A hook output
+/// under another name is left as it is.
+///
+/// # Errors
+///
+/// As [`admit_input`].
+fn admit_hook_inputs(
     law: &ArticleBasedLaw,
     article: &Article,
-    hook_outputs: &BTreeMap<String, Value>,
-) -> Result<()> {
+    mut hook_outputs: BTreeMap<String, Value>,
+) -> Result<BTreeMap<String, Value>> {
     for input in article.get_inputs() {
-        if let Some(value) = hook_outputs.get(&input.name) {
-            keep_precision(
-                &law.id,
-                "input",
-                &input.name,
-                input.type_spec.as_ref(),
-                value,
-            )?;
+        if let Some(value) = hook_outputs.remove(&input.name) {
+            let value = admit_input(&law.id, input, value)?;
+            hook_outputs.insert(input.name.clone(), value);
         }
     }
-    Ok(())
+    Ok(hook_outputs)
 }
 
 /// A value a hook produced under the name of an output `article` declares
-/// and no action of it computed: held against the output's `precision`, as
-/// what an action computes for it is (RFC-055). Its type is not held yet and
-/// the value is not converted.
-fn keep_hook_output(
+/// and no action of it computed: held against the output's type and its
+/// `precision`, as what an action computes for it is ([`hold`], RFC-055). A
+/// value under a name the article declares no output for is left as it is.
+///
+/// # Errors
+///
+/// As [`hold`] and [`keep_precision`].
+fn hold_hook_output(
     law: &ArticleBasedLaw,
     article: &Article,
     name: &str,
-    value: &Value,
-) -> Result<()> {
-    match article.find_output(name) {
-        Some(declared) => {
-            keep_precision(&law.id, "output", name, declared.type_spec.as_ref(), value)
-        }
-        None => Ok(()),
-    }
+    value: Value,
+) -> Result<Value> {
+    let Some(declared) = article.find_output(name) else {
+        return Ok(value);
+    };
+    let value = hold(&law.id, "output", name, declared.output_type, value)?;
+    keep_precision(&law.id, "output", name, declared.type_spec.as_ref(), &value)?;
+    Ok(value)
 }
 
 /// The values passed to `article`, each held against the declaration of the
@@ -4919,7 +4924,7 @@ impl LawExecutionService {
         // What a pre hook produced under the name of an input stands in for
         // that input, and is held against its declaration as a value from a
         // source is (RFC-055).
-        keep_hook_inputs(law, article, &pre_hook_outputs)?;
+        let pre_hook_outputs = admit_hook_inputs(law, article, pre_hook_outputs)?;
 
         // A replacing override runs where the action sets its output, with
         // what an override at the end would receive: the parameters, what was
@@ -5054,8 +5059,7 @@ impl LawExecutionService {
             if let std::collections::btree_map::Entry::Vacant(e) =
                 result.outputs.entry(name.clone())
             {
-                keep_hook_output(law, article, &name, &value)?;
-                e.insert(value);
+                e.insert(hold_hook_output(law, article, &name, value)?);
                 // Tag as reactive (only if not already a direct output)
                 if let Some(prov) = post_hook_provenance.get(&name) {
                     result.output_provenance.insert(name, prov.clone());
@@ -5067,8 +5071,7 @@ impl LawExecutionService {
             if let std::collections::btree_map::Entry::Vacant(e) =
                 result.outputs.entry(name.clone())
             {
-                keep_hook_output(law, article, &name, &value)?;
-                e.insert(value);
+                e.insert(hold_hook_output(law, article, &name, value)?);
                 if let Some(prov) = pre_hook_provenance.get(&name) {
                     result.output_provenance.insert(name, prov.clone());
                 }

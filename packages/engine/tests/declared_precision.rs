@@ -598,10 +598,6 @@ articles:
 /// A hook on every decision that produces `value` under `output`, before
 /// or after the actions of its host (`pre_actions`, `post_actions`).
 fn fee_hook(hook_point: &str, output: &str, value: &str) -> String {
-    typed_fee_hook(hook_point, output, "number", value)
-}
-
-fn typed_fee_hook(hook_point: &str, output: &str, ty: &str, value: &str) -> String {
     format!(
         r#"
 $id: wet_tarief
@@ -620,7 +616,7 @@ articles:
       execution:
         output:
           - name: {output}
-            type: {ty}
+            type: number
         actions:
           - output: {output}
             value: {value}
@@ -663,18 +659,6 @@ fn what_a_pre_hook_gives_for_an_input_of_its_host_is_held_against_its_precision(
         "input 'grondslag' of wet_leges declares precision 0 and received 20.5",
         "41",
     );
-}
-
-#[test]
-fn a_hook_value_of_another_type_than_declared_passes_as_it_is() {
-    // Only the precision of a hook value is held; its type is not, and the
-    // value is not converted to the declared one.
-    for hook_point in ["post_actions", "pre_actions"] {
-        let hook = typed_fee_hook(hook_point, "leges", "string", "veertig");
-        let (result, log) = logged(|| fee_output(&hook, "leges"));
-        assert_eq!(result.unwrap(), Value::String("veertig".to_string()));
-        assert!(!log.contains("declares precision"), "{log}");
-    }
 }
 
 /// A law that leaves a rate open, in tenths of a percent at the finest
