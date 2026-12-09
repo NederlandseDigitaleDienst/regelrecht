@@ -57,13 +57,9 @@ articles:
         drempelinkomen_alleenstaande:
           value: 3971900
           type: amount
-          type_spec:
-            unit: eurocent
         drempelinkomen_aanvrager_met_toeslagpartner:
           value: 5587500
           type: amount
-          type_spec:
-            unit: eurocent
         percentage_drempelinkomen_alleenstaande:
           value: 0.01896
           type: number
