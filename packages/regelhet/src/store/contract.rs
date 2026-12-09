@@ -308,6 +308,45 @@ pub async fn of_concurrent_retries_under_one_key_one_commits_and_the_rest_replay
     assert_eq!(store.load("a").await.unwrap().head(), 1);
 }
 
+/// Two steps at once, each appending to its own cell after reading the
+/// other's: whichever lands first moves a head the second one read, so the
+/// second is refused. Neither decides on a view of the other cell that the
+/// other has already left behind (write skew).
+pub async fn of_concurrent_commits_that_read_each_other_s_cell_one_is_refused(
+    store: &dyn ChronicleStore,
+) {
+    for round in 0..CONCURRENT {
+        let (a, b) = (format!("a{round}"), format!("b{round}"));
+        let first = reading(unkeyed(append(&a, 0, &[&format!("{a}-1")])), &b, 0);
+        let second = reading(unkeyed(append(&b, 0, &[&format!("{b}-1")])), &a, 0);
+        let results = join_all([store.append(first), store.append(second)]).await;
+        let won = results
+            .iter()
+            .filter(|r| matches!(r, Ok(Appended::Committed)))
+            .count();
+        let refused = results
+            .iter()
+            .filter(|r| {
+                matches!(
+                    r,
+                    Err(StoreError::Conflict {
+                        expected: 0,
+                        actual: 1,
+                        ..
+                    })
+                )
+            })
+            .count();
+        assert_eq!((won, refused), (1, 1), "{results:?}");
+        let heads = store.load_all(&[&a, &b]).await.unwrap();
+        assert_eq!(
+            heads.iter().map(StoredChronicle::head).sum::<u64>(),
+            1,
+            "only the winner appended"
+        );
+    }
+}
+
 pub async fn the_test_clock_holds_the_day_it_was_last_set_to(store: &dyn ChronicleStore) {
     assert_eq!(store.test_day().await.unwrap(), None);
     let day = |s: &str| s.parse::<chrono::NaiveDate>().unwrap();
@@ -408,6 +447,7 @@ macro_rules! contract_tests {
             a_record_id_is_stored_once,
             of_concurrent_appends_on_one_cell_exactly_one_wins,
             of_concurrent_retries_under_one_key_one_commits_and_the_rest_replay,
+            of_concurrent_commits_that_read_each_other_s_cell_one_is_refused,
             the_test_clock_holds_the_day_it_was_last_set_to,
             a_reset_empties_the_chronicles_the_answers_and_the_clock,
             a_reset_records_the_beginning_it_is_given,

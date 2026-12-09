@@ -312,10 +312,11 @@ check: format lint build-check validate validate-annotations deploy-filters-test
 
 # Crates with testcontainers-backed suites. Enumerates the exceptions, not the
 # members: a new crate is covered by --workspace. The list is exactly the crates
-# that dev-depend on regelrecht-pipeline/test-utils:
-#   grep -l 'regelrecht-pipeline.*test-utils' packages/*/Cargo.toml
-db_crates_exclude := "--exclude regelrecht-pipeline --exclude regelrecht-editor-api --exclude regelrecht-admin"
-db_crates := "-p regelrecht-pipeline -p regelrecht-editor-api -p regelrecht-admin"
+# that dev-depend on a `test-utils` feature that starts Postgres
+# (regelrecht-pipeline's, or regelrecht-shared's underneath it):
+#   grep -lE '(regelrecht-pipeline|regelrecht-shared).*test-utils' packages/*/Cargo.toml
+db_crates_exclude := "--exclude regelrecht-pipeline --exclude regelrecht-editor-api --exclude regelrecht-admin --exclude regelrecht-regelhet"
+db_crates := "-p regelrecht-pipeline -p regelrecht-editor-api -p regelrecht-admin -p regelrecht-regelhet"
 
 # Every recipe below is ONE cargo invocation, and that is load-bearing. Cargo
 # unifies features over the selected packages, so two invocations with different
@@ -1110,8 +1111,10 @@ poc: poc-build
 # Run RegelHet locally (packages/regelhet): the chronicles in memory, the
 # test login at POST /auth/testlogin, and the clock set by an admin with
 # PUT /api/backoffice/klok. Binds to 0.0.0.0; REGELHET_PORT picks another
-# port. The chronicles are gone when it stops. It serves both sides on one
-# address (REGELHET_SURFACE=all).
+# port. The chronicles are gone when it stops, unless REGELHET_STORE=postgres
+# and DATABASE_URL keep them in Postgres. It serves both sides on one address
+# (REGELHET_SURFACE=all); set REGELHET_SURFACE=burger or backoffice, each on
+# its own port and the same database, to run the two sides apart.
 regelhet:
     REGELHET_PORT="${REGELHET_PORT:-7180}" \
     cargo run --manifest-path packages/Cargo.toml --package regelrecht-regelhet

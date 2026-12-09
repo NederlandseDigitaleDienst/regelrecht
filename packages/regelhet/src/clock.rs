@@ -11,7 +11,8 @@
 //! ([`crate::surface`]), then run their steps on the same day: the admin
 //! sets it on the back office, and a citizen's submission a moment later
 //! carries that date. On the store in memory the day lives as long as the
-//! process, as the chronicles do.
+//! process, as the chronicles do; on Postgres it survives a restart, as the
+//! chronicles do.
 
 use std::sync::Arc;
 

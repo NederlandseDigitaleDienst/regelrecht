@@ -23,9 +23,9 @@ Continuous integration runs on every push to `main` and every pull request via `
 
 CI runs the Rust tests as a two-leg matrix, each leg a single cargo
 invocation. The `unit` leg runs `just test-no-docker`: every crate in the
-workspace except `regelrecht-pipeline`, `regelrecht-editor-api` and
-`regelrecht-admin`, which are excluded whole. The `db` leg runs `just test-db`,
-all tests of exactly those three crates, against a PostgreSQL service container that the
+workspace except `regelrecht-pipeline`, `regelrecht-editor-api`,
+`regelrecht-admin` and `regelrecht-regelhet`, which are excluded whole. The `db`
+leg runs `just test-db`, all tests of exactly those four crates, against a PostgreSQL service container that the
 job starts next to itself (`TEST_POSTGRES_URL`). A new crate lands in the `unit`
 leg without anyone having to add it to a list.
 

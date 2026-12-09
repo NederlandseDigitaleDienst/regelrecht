@@ -78,7 +78,11 @@ impl From<ServiceError> for ApiError {
             ServiceError::Store(StoreError::Conflict { .. } | StoreError::Reset { .. }) => {
                 StatusCode::CONFLICT
             }
-            ServiceError::Store(StoreError::Backend(_) | StoreError::DuplicateGram { .. })
+            ServiceError::Store(
+                StoreError::Backend(_)
+                | StoreError::DuplicateGram { .. }
+                | StoreError::UnknownFormat { .. },
+            )
             | ServiceError::Internal(_)
             | ServiceError::LoginField(_)
             | ServiceError::Prefill(_)

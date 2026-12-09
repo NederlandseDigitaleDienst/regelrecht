@@ -1,11 +1,11 @@
 ---
 title: "RegelHet"
-description: "A server that runs one legal process on the cells of chronolexography for many users at once, with a back office for the executor and an admin panel for the other parties, its chronicles in memory."
+description: "A server that runs one legal process on the cells of chronolexography for many users at once, with a back office for the executor and an admin panel for the other parties, its chronicles in memory or in PostgreSQL."
 ---
 
 RegelHet is a server that runs one legal process for everyone who uses it: a citizen applies, and an employee of the organization that runs the process decides. The steps are those of the chronolexography PoC, whose kern this server uses as a library. What the component adds is what a shared server needs on top of those steps: a store for the chronicles, sessions, roles, and an API for two kinds of users.
 
-This build keeps its chronicles in memory and logs in through a test login only. The screens for citizens and for the back office are in `frontend-regelhet/`. A store in PostgreSQL follows in a pull request of its own; until then, citizens and employees see the same records only when one process serves both (`REGELHET_SURFACE=all`).
+This build keeps its chronicles in memory or in PostgreSQL, and logs in through a test login only. The screens for citizens and for the back office are in `frontend-regelhet/`.
 
 ## Overview
 
@@ -48,17 +48,19 @@ The day of a step comes from a clock (`src/clock.rs`) that starts on the case's 
 
 ## Storage
 
-This build keeps the chronicles in memory only (`InMemoryStore` in `src/store/memory.rs`). The store starts empty and is gone when the server stops, so the chronicles do not survive a restart. The sessions of the login live in memory as well. A store in PostgreSQL follows in a pull request of its own.
+`REGELHET_STORE` chooses where the chronicles live. With `memory`, the default, they live in the process (`InMemoryStore` in `src/store/memory.rs`): empty at every start and gone when the server stops, together with the sessions. With `postgres` they live in PostgreSQL (`PostgresStore` in `src/store/postgres.rs`), at the database that `DATABASE_URL` names, or else `DATABASE_SERVER_FULL` as ZAD sets it. Any other value stops the server, and so does `postgres` without a database. A server that cannot reach or migrate its database does not start; it never falls back to memory.
 
-`REGELHET_STORE` takes `memory` or nothing. Any other value stops the server, `postgres` included, so a deployment that expects a database does not run on memory without noticing.
+Everything lives in the schema `regelhet` of that database, sqlx's migration table included, apart from whatever else the database holds. At startup the server runs the migrations in `packages/regelhet/migrations/` under an advisory lock, so of several instances that start at once one migrates and the others wait. The schema has a table of records, one row per record with its cell and its number in that cell's chronicle, a table of heads, the receipts of idempotency keys, the test clock and the generation that a reset raises. A trigger refuses to change or delete a stored record; only emptying the test environment may truncate the chronicles. Each record carries a format version, and a record in a format this build does not know refuses the whole chronicle. The sessions of the login go to a table `sessions` in the same schema. Each instance holds at most `REGELHET_DB_MAX_CONNECTIONS` connections (5, at least 2).
+
+A commit is one transaction that appends to one cell. It locks the head of that cell for update and the heads of the cells it only read in shared mode, one by one in the order of the cells' names. A commit that read a cell therefore waits for one that appends to it, and then sees the moved head and is refused. Records are numbered per chronicle; nothing in the store orders records of different chronicles.
 
 For each record the store keeps the account whose request recorded it (`recorded_by`) and the channel that account came in by (`recorded_via`): `testlogin` for a login, `beheerpaneel` for the admin panel, and `beleid` for a fact a cell's system recorded, with the article that declares the fact in place of an account. Both are empty for what the server records itself, such as the beginning of the case. Beside the chronicles the store keeps, per idempotency key, the request, the account and the answer, and the day an admin set the clock to.
 
-A request that holds the character U+0000 is refused with `422`. A store in PostgreSQL cannot keep that character in `jsonb`, and refusing it now keeps the behavior the same when that store arrives. The contract tests in `src/store/contract.rs` take any `ChronicleStore`; the store in memory passes them, and a later store runs the same set.
+A request that holds the character U+0000 is refused with `422`, on either store, because PostgreSQL cannot keep that character in `jsonb`. The contract tests in `src/store/contract.rs` take any `ChronicleStore`, and both stores run the same set; the PostgreSQL store runs it on a database that testcontainers starts, in the `db` leg of CI.
 
 ## Surfaces
 
-Citizens and employees can each have an instance of their own. `REGELHET_SURFACE` says which: `burger`, `backoffice`, or `all` for both on one address, the default. With the chronicles in memory two instances share nothing, so in this build only `all` runs one process for both sides. A route of the other side is not registered, so it answers `404`. On the instance for citizens a session never keeps an employee's role, and on the back office a session with only the citizen's role holds no role at all. Each surface has its own session cookie, and a session made on one surface is no session on the other.
+Citizens and employees can each have an instance of their own. `REGELHET_SURFACE` says which: `burger`, `backoffice`, or `all` for both on one address, the default. Two instances on the same PostgreSQL database share the chronicles and the test clock: a citizen applies at one, and an employee decides at the other on what the citizen sent. They are separate processes that never talk to each other. With the chronicles in memory two instances share nothing, so there only `all` runs the whole process. A route of the other side is not registered, so it answers `404`. On the instance for citizens a session never keeps an employee's role, and on the back office a session with only the citizen's role holds no role at all. Each surface has its own session cookie, and a session made on one surface is no session on the other.
 
 ## Login
 
@@ -158,6 +160,8 @@ just regelhet                 # both sides on http://localhost:7180
 just regelhet-check           # does the case of the manifest start?
 just poc-regelhet             # under /regelhet/, as behind the portal
 ```
+
+To keep the chronicles between runs, or to run the two sides apart, start the server with `REGELHET_STORE=postgres` and a `DATABASE_URL`. Give each side its own `REGELHET_SURFACE` and `REGELHET_PORT` on the same database.
 
 `just regelhet-check-all` checks every manifest under `packages/regelhet`.
 

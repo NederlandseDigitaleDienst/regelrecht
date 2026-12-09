@@ -1,22 +1,30 @@
-//! The sessions: where they live (in memory), how long they last, and the
-//! mark of the surface each was made on, so that an instance
+//! The sessions: where they live (in memory, or in the table
+//! `regelhet.sessions` beside the chronicles in Postgres), how long they
+//! last, and the mark of the surface each was made on, so that an instance
 //! reads a session of another surface as no session at all
 //! ([`SurfaceSessions`]).
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::Router;
 use regelrecht_auth::SESSION_KEY_ROLES;
 use serde_json::{Value, json};
+use sqlx::PgPool;
 use tower_sessions::cookie::time::Duration as CookieDuration;
 use tower_sessions::session::{Id, Record};
-use tower_sessions::{Expiry, SessionManagerLayer, SessionStore, session_store};
+use tower_sessions::{ExpiredDeletion, Expiry, SessionManagerLayer, SessionStore, session_store};
 
+use crate::app::StartupError;
+use crate::store::postgres::{MIGRATION_LOCK_KEY, SCHEMA};
 use crate::surface::Surface;
 
 /// The key in a session's data under which it carries its surface.
 pub const SESSION_KEY_SURFACE: &str = "regelhet.surface";
+
+/// The table the sessions live in, in the schema of the store.
+pub const SESSION_TABLE: &str = "sessions";
 
 /// A session store that marks every session with the surface it was made
 /// on, and gives no session back that carries another mark or none.
@@ -104,6 +112,9 @@ impl<S: SessionStore + Clone> SessionStore for SurfaceSessions<S> {
 /// How long a session lasts without a request, as the editor's.
 const SESSION_INACTIVITY_HOURS: i64 = 8;
 
+/// How often expired sessions are removed from Postgres.
+const SESSION_CLEANUP_INTERVAL: Duration = Duration::from_secs(60);
+
 /// `app` with its sessions in `store`, under the cookie of `surface` and
 /// marked with it. The cookie goes only to `path`, the path the server is
 /// mounted under, so the other apps on the same host never see it.
@@ -128,6 +139,65 @@ pub(crate) fn with_sessions<St: SessionStore + Clone>(
         .with_secure(true)
         .with_path(path.to_owned());
     app.layer(layer)
+}
+
+/// The session store in the table [`SESSION_TABLE`] of the schema
+/// [`SCHEMA`], made if it is not there, with a task that removes expired
+/// sessions. The table is made under the advisory lock of the schema's
+/// migrations, so two instances that start at once on a new database do not
+/// both make it.
+///
+/// # Errors
+///
+/// [`StartupError::Sessions`] when the table cannot be made.
+pub(crate) async fn postgres_sessions(
+    pool: PgPool,
+) -> Result<tower_sessions_sqlx_store::PostgresStore, StartupError> {
+    let store = tower_sessions_sqlx_store::PostgresStore::new(pool.clone())
+        .with_schema_name(SCHEMA)
+        .and_then(|s| s.with_table_name(SESSION_TABLE))
+        .map_err(StartupError::Sessions)?;
+    migrate_sessions(&pool, &store)
+        .await
+        .map_err(StartupError::Sessions)?;
+    let cleaner = store.clone();
+    tokio::spawn(async move {
+        if let Err(e) = cleaner
+            .continuously_delete_expired(SESSION_CLEANUP_INTERVAL)
+            .await
+        {
+            tracing::error!(error = %e, "removing expired sessions stopped");
+        }
+    });
+    Ok(store)
+}
+
+/// Make the sessions table of `store`, holding the migrations' advisory
+/// lock on a connection of `pool` while it does.
+async fn migrate_sessions(
+    pool: &PgPool,
+    store: &tower_sessions_sqlx_store::PostgresStore,
+) -> Result<(), String> {
+    let mut conn = pool.acquire().await.map_err(|e| e.to_string())?;
+    sqlx::query("SELECT pg_advisory_lock($1)")
+        .bind(MIGRATION_LOCK_KEY)
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| e.to_string())?;
+    let migrated = store.migrate().await.map_err(|e| e.to_string());
+    let unlocked = sqlx::query("SELECT pg_advisory_unlock($1)")
+        .bind(MIGRATION_LOCK_KEY)
+        .execute(&mut *conn)
+        .await;
+    if let Err(e) = unlocked {
+        // A connection that may still hold the lock goes back to no pool:
+        // closing it ends its session, and the lock with it.
+        if let Err(close) = conn.close().await {
+            tracing::warn!(error = %close, "closing the connection that held the migration lock");
+        }
+        return Err(e.to_string());
+    }
+    migrated
 }
 
 #[cfg(test)]
