@@ -10,7 +10,7 @@
  * component around them, which is why it reads the locale through
  * `currentLocale()` rather than through `useI18n()`.
  */
-import { isUnknown, missingFacts } from '@regelrecht/frontend-shared';
+import { isUnknown, missingFacts, moneyUnit } from '@regelrecht/frontend-shared';
 import { DEFAULT_LOCALE, currentLocale, localeDef, t } from '../i18n/index.js';
 import generatedGlossary from '../i18n/glossary.generated.js';
 import type { Produces } from '@regelrecht/frontend-shared/produces';
@@ -113,8 +113,13 @@ export function fieldSpec(lawDoc: LawDocLike | null | undefined, name: string): 
   return null;
 }
 
+/**
+ * Whether the declared field is money counted in eurocents: an `amount`
+ * (with or without `unit: eurocent`), or a field with `unit: eurocent`, as
+ * `moneyUnit` decides on every schema version.
+ */
 export function isAmountSpec(spec: FieldSpec | null | undefined): boolean {
-  return spec?.type === 'amount' || spec?.type_spec?.unit === 'eurocent';
+  return moneyUnit(spec?.type, spec?.type_spec?.unit) === 'eurocent';
 }
 
 /** Format one value for display, guided by its declared spec when known. */
@@ -124,7 +129,7 @@ export function formatValue(value: unknown, spec: FieldSpec | null = null): stri
   if (typeof value === 'boolean') return value ? t('format.yes') : t('format.no');
   if (typeof value === 'number') {
     if (isAmountSpec(spec)) return euro.format(value / 100);
-    if (spec?.type_spec?.unit === 'euro') return euro.format(value);
+    if (moneyUnit(spec?.type, spec?.type_spec?.unit) === 'euro') return euro.format(value);
     if (spec?.type_spec?.unit === 'percentage') return `${number.format(value)}%`;
     if (spec?.type_spec?.unit === 'years' || spec?.type_spec?.unit === 'jaar') return t('format.years', { n: number.format(value) });
     return number.format(value);

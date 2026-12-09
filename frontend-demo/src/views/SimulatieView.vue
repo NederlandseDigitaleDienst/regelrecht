@@ -2,7 +2,7 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import OrgLogo from '../components/OrgLogo.vue';
 import SimBarChart from '../components/SimBarChart.vue';
-import { fieldSpec, formatValue, humanize, intlLocale } from '../data/format';
+import { fieldSpec, formatValue, humanize, intlLocale, isAmountSpec } from '../data/format';
 import { serviceInfo } from '../data/loadCorpus';
 import { BUSINESS_DEFAULTS, CITIZEN_DEFAULTS, MAX_POPULATION } from '../simulation/population';
 import { definitionKind, overridableDefinitions } from '../simulation/lawParameters';
@@ -362,7 +362,7 @@ function amountIsMoney(run: ShownRun, lawId: string) {
   const name = run.results.find((r) => r.laws[lawId]?.amountName)?.laws[lawId]?.amountName;
   if (!name || !doc) return false;
   const spec = fieldSpec(doc, name);
-  return spec?.type === 'amount' || spec?.type_spec?.unit === 'eurocent';
+  return isAmountSpec(spec);
 }
 const fmtAmount = (run: ShownRun, lawId: string, v: number | null | undefined) => (amountIsMoney(run, lawId) ? money(v) : num(v, 1));
 
