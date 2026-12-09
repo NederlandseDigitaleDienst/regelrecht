@@ -79,8 +79,8 @@ fn a_missing_schema_field_fails() {
 }
 
 /// Rule U1 of the type check (RFC-055) runs after a passing schema validation
-/// and counts in the exit code: adding eurocent to days, which the unit pass
-/// of RFC-023 refused too, is a FAIL, not a WARN.
+/// and counts in the exit code: adding eurocent to days is a FAIL, not a
+/// WARN.
 #[test]
 fn a_unit_mismatch_in_a_valid_file_fails() {
     let output = run(&[fixture("unit_mismatch.yaml")]);

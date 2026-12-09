@@ -89,8 +89,10 @@
 //!   RFC-055's tables takes (`amount`, one unit, or nothing), and a value
 //!   fits the measure of the output it is assigned to: an output whose value
 //!   has a unit declares that unit. The tables are in [`crate::signatures`];
-//!   the submodule `measures` holds the rule. U1 replaces the unit pass of
-//!   RFC-023, which ran with every action.
+//!   the submodule `measures` holds the rule. A unit nothing reads is
+//!   refused where it is declared: `euro`, and any unit on a field that is
+//!   no number. U1 replaces the unit pass of RFC-023, which ran with every
+//!   action.
 //! - **U2** A ratio above 10 written in the rulework is probably a
 //!   percentage. A warning: it never refuses the rulework.
 //! - **P1** An output that declares a `precision` has an expression that
@@ -1655,7 +1657,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             };
             (symbol.ty, symbol.written, measured)
         } else {
-            (None, None, symbol.measured.field())
+            (None, None, Measured::default())
         };
         Info {
             ty,
@@ -2653,7 +2655,7 @@ fn environment(article: &Article) -> BTreeMap<String, Symbol> {
             declared(
                 parameter.param_type,
                 parameter.is_nullable(),
-                Measured::parameter(parameter.param_type, parameter.type_spec.as_ref()),
+                Measured::declared(parameter.param_type, parameter.type_spec.as_ref()),
             ),
         );
     }

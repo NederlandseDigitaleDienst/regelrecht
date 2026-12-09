@@ -90,6 +90,31 @@ output or parameter: `type: amount` and drop the unit; a value that arrives in
 euros from a data source or caller is converted where it enters, which is
 judgement and outside the file.
 
+**A unit on a field that is no number.**
+
+```
+[U1] the unit days is not read on an object: only a number has a unit; drop the unit, or declare type number when the field holds a number in days
+```
+
+Refused on every schema version, on an input, output, parameter or
+definition. Drop the unit when the field is what its type says: a record, a
+list, a string. That is mechanical. When the field holds a number after all
+(a `string` that carries a count), the type is wrong: declare `type: number`
+and check who fills and who reads it, which is judgement. A field of a record
+has no unit of its own. Where the unit mattered, take the field out into an
+output or definition that declares it.
+
+**The result of an operation that can be one of two kinds.**
+
+```
+[U1] Unit mismatch in ADD: cannot combine number and months: the MULTIPLY is an amount or in days, 'maanden' is in months
+```
+
+One operand of the inner operation has no declared kind (a field of a record,
+a `FOREACH` element), so its result is one of the kinds the table gives, and
+none of them fits beside the other operand. The expression mixes two kinds
+whatever the field holds: judgement, read the text to see which was meant.
+
 **An output without the unit of its value.**
 
 ```

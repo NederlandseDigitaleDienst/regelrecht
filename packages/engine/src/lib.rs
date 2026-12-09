@@ -50,7 +50,6 @@ pub mod signatures;
 pub mod trace;
 pub mod typecheck;
 pub mod types;
-mod units;
 pub mod uri;
 
 #[cfg(feature = "wasm")]
