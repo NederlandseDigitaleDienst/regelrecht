@@ -8,6 +8,7 @@ use serde_json::json;
 use regelrecht_pipeline::document_convert::{
     ConversionRoute, ConvertedDocument, DocumentConvertPayload,
 };
+use regelrecht_pipeline::enrich_v2::request::{Overlap, Scope};
 use regelrecht_pipeline::job_queue::{self, CreateJobRequest};
 use regelrecht_pipeline::models::JobType;
 use regelrecht_pipeline::run_activity::{RunActivity, RunStep};
@@ -1492,45 +1493,192 @@ async fn test_a_refused_job_outside_the_task_flow_fails_the_ordinary_way() {
     );
 }
 
-/// The lookup behind "one enrichment of a law at a time in a traject". It
-/// does not ask which provider runs the job, which is the point: the unique
-/// index alone lets a second provider through.
-#[tokio::test]
-async fn test_traject_enrich_active_sees_a_job_for_that_law_in_that_traject_only() {
-    let db = TestDb::new().await;
-    let mut conn = db.pool.acquire().await.unwrap();
-    assert!(
-        !job_queue::traject_enrich_active(&mut conn, "test_wet", "testtraject-abcd1234")
-            .await
-            .unwrap()
-    );
+fn traject_enrich_payload(provider: &str, articles: Option<&[&str]>) -> serde_json::Value {
+    let mut payload = json!({
+        "law_id": "test_wet", "yaml_path": "x.yaml", "provider": provider,
+        "deliver": "task"
+    });
+    if let Some(articles) = articles {
+        payload["request"] =
+            json!({ "version": 1, "scope": { "kind": "articles", "articles": articles } });
+    }
+    payload
+}
+
+async fn enqueue_traject_enrich(
+    db: &TestDb,
+    provider: &str,
+    articles: Option<&[&str]>,
+) -> Option<regelrecht_pipeline::Job> {
     let req = CreateJobRequest::new(JobType::Enrich, "test_wet")
         .with_traject_ref("testtraject-abcd1234")
-        .with_payload(json!({
-            "law_id": "test_wet", "yaml_path": "x.yaml", "provider": "claude",
-            "deliver": "task"
-        }));
+        .with_payload(traject_enrich_payload(provider, articles));
     job_queue::create_enrich_job_if_not_exists(&db.pool, req)
         .await
         .unwrap()
-        .unwrap();
+}
 
-    assert!(
-        job_queue::traject_enrich_active(&mut conn, "test_wet", "testtraject-abcd1234")
+fn articles(numbers: &[&str]) -> Scope {
+    Scope::Articles {
+        articles: numbers.iter().map(ToString::to_string).collect(),
+    }
+}
+
+/// The lookup behind "one enrichment of an article at a time in a traject".
+/// It does not ask which provider runs the job, which is the point: the
+/// unique index alone lets a second provider through.
+#[tokio::test]
+async fn test_traject_enrich_overlap_sees_a_job_for_that_law_in_that_traject_only() {
+    let db = TestDb::new().await;
+    let mut conn = db.pool.acquire().await.unwrap();
+    let whole = Scope::default();
+    assert_eq!(
+        job_queue::traject_enrich_overlap(&mut conn, "test_wet", "testtraject-abcd1234", &whole)
             .await
-            .unwrap()
+            .unwrap(),
+        Overlap::None
+    );
+    enqueue_traject_enrich(&db, "claude", None).await.unwrap();
+
+    assert_eq!(
+        job_queue::traject_enrich_overlap(&mut conn, "test_wet", "testtraject-abcd1234", &whole)
+            .await
+            .unwrap(),
+        Overlap::WholeLaw
+    );
+    // A run for the whole law is in the way of every article.
+    assert_eq!(
+        job_queue::traject_enrich_overlap(
+            &mut conn,
+            "test_wet",
+            "testtraject-abcd1234",
+            &articles(&["5"])
+        )
+        .await
+        .unwrap(),
+        Overlap::WholeLaw
     );
     // Another traject and another law are not in the way.
-    assert!(
-        !job_queue::traject_enrich_active(&mut conn, "test_wet", "andertraject-00000000")
+    assert_eq!(
+        job_queue::traject_enrich_overlap(&mut conn, "test_wet", "andertraject-00000000", &whole)
             .await
-            .unwrap()
+            .unwrap(),
+        Overlap::None
+    );
+    assert_eq!(
+        job_queue::traject_enrich_overlap(&mut conn, "andere_wet", "testtraject-abcd1234", &whole)
+            .await
+            .unwrap(),
+        Overlap::None
+    );
+}
+
+/// Runs on different articles of one law go side by side, also on the same
+/// model; a run that shares an article with one of them, or wants the whole
+/// law, has to wait.
+#[tokio::test]
+async fn test_traject_enrich_overlap_lets_different_articles_run_side_by_side() {
+    let db = TestDb::new().await;
+    let mut conn = db.pool.acquire().await.unwrap();
+    enqueue_traject_enrich(&db, "claude", Some(&["3"]))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        job_queue::traject_enrich_overlap(
+            &mut conn,
+            "test_wet",
+            "testtraject-abcd1234",
+            &articles(&["5"])
+        )
+        .await
+        .unwrap(),
+        Overlap::None
     );
     assert!(
-        !job_queue::traject_enrich_active(&mut conn, "andere_wet", "testtraject-abcd1234")
+        enqueue_traject_enrich(&db, "claude", Some(&["5"]))
             .await
-            .unwrap()
+            .is_some(),
+        "the unique index leaves a request for articles alone"
     );
+
+    assert_eq!(
+        job_queue::traject_enrich_overlap(
+            &mut conn,
+            "test_wet",
+            "testtraject-abcd1234",
+            &articles(&["5", "3.1", "7"])
+        )
+        .await
+        .unwrap(),
+        // Named as the running jobs have them: what is in the way.
+        Overlap::Articles(vec!["3".to_string(), "5".to_string()])
+    );
+    assert_eq!(
+        job_queue::traject_enrich_overlap(
+            &mut conn,
+            "test_wet",
+            "testtraject-abcd1234",
+            &Scope::default()
+        )
+        .await
+        .unwrap(),
+        Overlap::WholeLaw
+    );
+}
+
+/// Two runs on different articles of one law can finish at the same moment,
+/// each forgetting what it delivered and keeping what it put back. The lock
+/// makes the second wait instead of deadlocking on the same rows.
+#[tokio::test]
+async fn test_kept_proposals_lock_serialises_writers_of_one_law() {
+    let db = TestDb::new().await;
+    let (_account_id, traject_id) = seed_account_and_traject(&db).await;
+    let mut first = db.pool.begin().await.unwrap();
+    regelrecht_pipeline::kept_proposals::lock(&mut first, traject_id, "test_wet")
+        .await
+        .unwrap();
+
+    let mut second = db.pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL lock_timeout = '200ms'")
+        .execute(&mut *second)
+        .await
+        .unwrap();
+    assert!(
+        regelrecht_pipeline::kept_proposals::lock(&mut second, traject_id, "test_wet")
+            .await
+            .is_err(),
+        "a second writer of the same law waits"
+    );
+    second.rollback().await.unwrap();
+
+    let mut other_law = db.pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL lock_timeout = '200ms'")
+        .execute(&mut *other_law)
+        .await
+        .unwrap();
+    regelrecht_pipeline::kept_proposals::lock(&mut other_law, traject_id, "andere_wet")
+        .await
+        .unwrap();
+    other_law.rollback().await.unwrap();
+
+    first.commit().await.unwrap();
+    let mut after = db.pool.begin().await.unwrap();
+    regelrecht_pipeline::kept_proposals::lock(&mut after, traject_id, "test_wet")
+        .await
+        .unwrap();
+}
+
+/// The index still refuses a second run for the whole law on the same model:
+/// the corpus-wide lane and the continuation jobs rely on that.
+#[tokio::test]
+async fn test_unique_active_enrich_index_still_holds_for_the_whole_law() {
+    let db = TestDb::new().await;
+    enqueue_traject_enrich(&db, "claude", Some(&["3"]))
+        .await
+        .unwrap();
+    assert!(enqueue_traject_enrich(&db, "claude", None).await.is_some());
+    assert!(enqueue_traject_enrich(&db, "claude", None).await.is_none());
 }
 
 #[tokio::test]
@@ -1618,6 +1766,58 @@ async fn test_fail_with_retry_creates_task_only_when_attempts_exhausted() {
             .await
             .unwrap()
             .is_empty()
+    );
+}
+
+/// A running enrichment names the articles it was asked for, so the editor
+/// can tell which articles of a law are busy; one for the whole law names
+/// none.
+#[tokio::test]
+async fn test_running_task_jobs_carry_the_articles_of_an_enrichment() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id) = seed_account_and_traject(&db).await;
+    for (law_id, request) in [
+        ("wet_a", None),
+        (
+            "wet_b",
+            Some(json!({ "version": 1, "scope": { "kind": "articles", "articles": ["3", "4a"] } })),
+        ),
+    ] {
+        let mut payload = json!({
+            "law_id": law_id,
+            "yaml_path": "x.yaml",
+            "requested_by": account_id,
+            "deliver": "task",
+            "traject_id": traject_id,
+            "traject_ref": "testtraject-abcd1234"
+        });
+        if let Some(request) = request {
+            payload["request"] = request;
+        }
+        job_queue::create_job(
+            &db.pool,
+            CreateJobRequest::new(JobType::Enrich, law_id)
+                .with_traject_ref("testtraject-abcd1234")
+                .with_payload(payload),
+        )
+        .await
+        .unwrap();
+    }
+
+    let running = tasks::list_running_task_jobs_for_account(&db.pool, account_id)
+        .await
+        .unwrap();
+    let articles_of = |law: &str| {
+        running
+            .iter()
+            .find(|j| j.law_id == law)
+            .map(|j| j.articles.clone())
+            .unwrap()
+    };
+    assert_eq!(articles_of("wet_a"), None);
+    assert_eq!(
+        articles_of("wet_b"),
+        Some(vec!["3".to_string(), "4a".to_string()])
     );
 }
 

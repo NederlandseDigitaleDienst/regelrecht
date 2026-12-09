@@ -68,8 +68,9 @@ const props = withDefaults(defineProps<{
   canEnrich?: boolean;
   /** Doorgegeven aan MachineEmptyState: '' | 'login' | 'traject'. */
   needs?: string;
-  /** An enrichment for this law is already pending or processing. The empty
-   *  state then reports that instead of offering the buttons again. */
+  /** A run is busy with this article: one for the whole law, or one asked
+   *  for this article. The empty state then reports that instead of offering
+   *  the buttons again. */
   enriching?: boolean;
   /** Er staat een openstaande review-taak klaar voor deze wet. */
   reviewReady?: boolean;

@@ -91,16 +91,29 @@ describe('useEnrichState', () => {
     expect(apiFetch).not.toHaveBeenCalled();
   });
 
-  it('kiest de taak van het geopende artikel, anders de eerste van de wet', async () => {
+  it('picks the task of the open article', async () => {
     apiFetch.mockResolvedValue(
       tasksResponse({ tasks: [reviewTask('1'), reviewTask('3')] }),
     );
-    const here = await mountState({ articleNumber: '3' });
-    expect(here.pendingReviewTask.value?.id).toBe('t-3');
+    const { pendingReviewTask } = await mountState({ articleNumber: '3' });
+    expect(pendingReviewTask.value?.id).toBe('t-3');
+  });
 
-    vi.resetModules();
-    const elsewhere = await mountState({ articleNumber: '7' });
-    expect(elsewhere.pendingReviewTask.value?.id).toBe('t-1');
+  it('leaves the pane of another article alone', async () => {
+    apiFetch.mockResolvedValue(tasksResponse({ tasks: [reviewTask('3')] }));
+    const { pendingReviewTask, reviewReady } = await mountState({ articleNumber: '7' });
+    expect(pendingReviewTask.value).toBeNull();
+    expect(reviewReady.value).toBe(false);
+  });
+
+  it('shows a proposal for the whole law on every article', async () => {
+    apiFetch.mockResolvedValue(
+      tasksResponse({
+        tasks: [reviewTask('', { id: 't-law', payload: { traject_ref: TRAJECT, law_id: LAW } })],
+      }),
+    );
+    const { pendingReviewTask } = await mountState({ articleNumber: '7' });
+    expect(pendingReviewTask.value?.id).toBe('t-law');
   });
 
   it('meldt geen klaarstaand voorstel terwijl je die taak al beoordeelt', async () => {
@@ -164,6 +177,22 @@ describe('useEnrichState', () => {
     expect(isEnriching.value).toBe(true);
   });
 
+  it('is busy only for the article a run was asked for', async () => {
+    apiFetch.mockResolvedValue(tasksResponse({ running: [runningEnrich({ articles: ['3'] })] }));
+    const here = await mountState({ articleNumber: '3' });
+    expect(here.isEnriching.value).toBe(true);
+
+    vi.resetModules();
+    const elsewhere = await mountState({ articleNumber: '5' });
+    expect(elsewhere.isEnriching.value).toBe(false);
+  });
+
+  it('is busy for every article while the whole law is enriched', async () => {
+    apiFetch.mockResolvedValue(tasksResponse({ running: [runningEnrich({ articles: null })] }));
+    const { isEnriching } = await mountState({ articleNumber: '5' });
+    expect(isEnriching.value).toBe(true);
+  });
+
   // `running` is net zo account-breed als de takenlijst, terwijl de 409 op een
   // tweede aanvraag per (wet, traject) geldt. Een verrijking in traject A mag
   // hier dus niet "bezig" melden en de "Verrijk deze wet"-knop verbergen.
@@ -189,7 +218,7 @@ describe('useEnrichState', () => {
         : tasksResponse({ running: [runningEnrich()] }),
     );
     const result = await requestEnrich();
-    expect(result).toEqual({ alreadyRunning: false, tooMany: false });
+    expect(result).toEqual({ alreadyRunning: false, tooMany: false, refusal: '' });
     expect(apiFetch).toHaveBeenCalledWith(
       `/api/trajects/${TRAJECT}/corpus/laws/${LAW}/enrich`,
       expect.objectContaining({ method: 'POST' }),

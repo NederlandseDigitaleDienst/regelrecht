@@ -20,6 +20,7 @@ import { useRouter } from 'vue-router';
 import { useAuth } from './useAuth';
 import { useTaskActions, usePollWhile } from './useTasks';
 import { reviewTarget, sameTraject } from '../lib/taskReview';
+import { runTouchesArticle } from '../lib/enrichScope';
 import type { Task } from '../lib/taskCategories';
 import type { LawReaders } from '../lib/lawReaders';
 import { apiFetch } from '@regelrecht/frontend-shared';
@@ -37,6 +38,7 @@ interface RunningJobView {
   job_type?: string;
   law_id?: string | null;
   traject_ref?: string | null;
+  articles?: string[] | null;
 }
 
 /**
@@ -58,25 +60,32 @@ export function useEnrichState({ trajectRef, lawId, articleNumber, reviewActive 
     tasks: openTasks,
   } = useTaskActions();
 
-  // Loopt er al een verrijking voor deze wet in dit traject? Dan meldt de lege
-  // pane dat in plaats van opnieuw de knoppen aan te bieden; een tweede
-  // aanvraag zou toch op een 409 stuiten.
+  // The enrichments of this law running in this traject.
   //
-  // Ook hier op traject matchen: `running` is net als de takenlijst
-  // account-breed, terwijl de 409 per (wet, traject) geldt
-  // (`idx_unique_active_enrich_job`). Een verrijking die in traject A loopt
-  // zette de pane in traject B anders op "bezig" en verborg daar de "Verrijk
-  // deze wet"-knop voor een aanvraag die gewoon gehonoreerd zou worden.
-  const isEnriching = computed(() => {
+  // Matched on traject too: `running`, like the task list, is account-wide,
+  // while the editor-api refuses a request per (law, traject). A run in
+  // traject A would otherwise put the pane in traject B on "busy" and hide
+  // the button there for a request that would be taken.
+  const lawRuns = computed(() => {
     const traject = toValue(trajectRef);
-    if (!traject) return false;
-    return runningJobs.value.some(
+    if (!traject) return [];
+    return runningJobs.value.filter(
       (job: RunningJobView) =>
         job.job_type === 'enrich' &&
         job.law_id === toValue(lawId) &&
         sameTraject(job.traject_ref, traject),
     );
   });
+  // Is a run busy with the open article? Then the empty pane says so instead
+  // of offering the buttons again; a second request would meet a 409. Runs on
+  // other articles of the law are not in the way: those go side by side
+  // (`traject_enrich_overlap` in the pipeline), so the pane of another
+  // article keeps its button. A run for the whole law touches every article.
+  const isEnriching = computed(() =>
+    lawRuns.value.some((job: RunningJobView) =>
+      runTouchesArticle(job.articles, toValue(articleNumber)),
+    ),
+  );
   // Alleen pollen zolang je naar de bezig-staat kijkt; zie usePollWhile. Staat
   // hier ná isEnriching en achter de argumenten van deze composable: de watch
   // leest zijn bron meteen om de dependency te leggen, dus alles wat hij
@@ -85,11 +94,10 @@ export function useEnrichState({ trajectRef, lawId, articleNumber, reviewActive 
   // aanroeper zelf moet onthouden.
   usePollWhile(isEnriching);
 
-  // Staat er al een beoordeelbaar voorstel klaar voor deze wet? Eén verrijking
-  // levert een taak per gewijzigd artikel, dus meestal staan er meerdere open
-  // voor deze wet. Je kijkt naar één artikel, dus de taak van dát artikel gaat
-  // voor; is die er niet, dan de eerste van de wet - beter naar een naburig
-  // voorstel wijzen dan naar niets.
+  // Is a proposal ready for review here? One enrichment delivers a task per
+  // changed article. The pane shows one article, so only the task of that
+  // article counts, or a task for the whole law, which covers it. A proposal
+  // for another article is in the task list.
   //
   // Ook op traject matchen, niet alleen op wet: de takenlijst is account-breed
   // en dezelfde wet leeft in meerdere trajecten. Een open taak uit traject A
@@ -111,10 +119,13 @@ export function useEnrichState({ trajectRef, lawId, articleNumber, reviewActive 
         t.payload?.law_id === toValue(lawId) &&
         sameTraject(t.payload?.traject_ref, traject),
     );
-    if (!forLaw.length) return null;
     const here = String(toValue(articleNumber) ?? '');
-    // forLaw is non-empty (checked above).
-    return forLaw.find((t) => String(t.payload?.article ?? '') === here) ?? forLaw[0]!;
+    const articleOf = (t: Task) => String(t.payload?.article ?? '');
+    return (
+      forLaw.find((t) => articleOf(t) === here) ??
+      forLaw.find((t) => articleOf(t) === '') ??
+      null
+    );
   });
   const reviewReady = computed(
     () => !!pendingReviewTask.value && !toValue(reviewActive),

@@ -3,6 +3,7 @@ use std::time::Duration;
 use sqlx::postgres::types::PgInterval;
 use uuid::Uuid;
 
+use crate::enrich_v2::request::{Overlap, Scope};
 use crate::error::{PipelineError, Result};
 use crate::models::{Job, JobStatus, JobType, Priority};
 
@@ -826,6 +827,10 @@ where
 /// second active request within the *same* scope (same traject, or both
 /// corpus-wide) still collides and loses with `None` (`Ok(None)`).
 ///
+/// A request for named articles is outside the index and always goes in:
+/// whether it may run beside another one is decided on its articles, by
+/// [`traject_enrich_overlap`].
+///
 /// Returns `Some(job)` if created, `None` if a duplicate already existed.
 pub async fn create_enrich_job_if_not_exists<'e, E>(
     executor: E,
@@ -841,6 +846,7 @@ where
         VALUES ($1, $2, $3, $4, $5, $6, now() + $7::interval)
         ON CONFLICT (law_id, job_type, (payload->>'provider'), COALESCE(traject_ref, ''))
             WHERE job_type = 'enrich' AND status IN ('pending', 'processing')
+              AND (payload->'request'->'scope'->>'kind') IS DISTINCT FROM 'articles'
         DO NOTHING
         RETURNING *
         "#,
@@ -861,27 +867,33 @@ where
     Ok(job)
 }
 
-/// Whether an enrichment of this law is pending or running in this traject,
-/// with any provider.
+/// What a new enrichment of this law in this traject shares with the ones
+/// already pending or running there, with any provider.
 ///
 /// The unique index behind [`create_enrich_job_if_not_exists`] keys on the
 /// provider too, which is right for the corpus-wide lane, where two providers
 /// write to separate places. In a traject they write the same file: a request
 /// for the whole law with one model and a request for an article with another
 /// would both run and each deliver a proposal the other does not know about.
+/// Requests for articles that share nothing do not have that problem, because
+/// a proposal is taken over article by article; see [`Scope::overlap`].
+///
+/// A job whose scope cannot be read counts as the whole law, so a payload
+/// this code does not understand blocks rather than lets a second run in.
 ///
 /// Takes a transaction-scoped advisory lock on the law in the traject first,
-/// so two requests arriving together cannot both read "nothing running". Call
-/// it inside the transaction that inserts the job.
+/// so two requests arriving together cannot both read "nothing in the way".
+/// Call it inside the transaction that inserts the job.
 ///
 /// # Errors
 ///
 /// Returns an error when the lock or the lookup fails in the database.
-pub async fn traject_enrich_active(
+pub async fn traject_enrich_overlap(
     conn: &mut sqlx::PgConnection,
     law_id: &str,
     traject_ref: &str,
-) -> Result<bool> {
+    scope: &Scope,
+) -> Result<Overlap> {
     sqlx::query(
         "SELECT pg_advisory_xact_lock(hashtextextended('traject_enrich:' || $1 || ':' || $2, 0))",
     )
@@ -889,20 +901,40 @@ pub async fn traject_enrich_active(
     .bind(law_id)
     .execute(&mut *conn)
     .await?;
-    let active = sqlx::query_scalar::<_, bool>(
+    let active = sqlx::query_scalar::<_, Option<serde_json::Value>>(
         r#"
-        SELECT EXISTS (
-            SELECT 1 FROM jobs
-            WHERE job_type = 'enrich' AND law_id = $1 AND traject_ref = $2
-              AND status IN ('pending', 'processing')
-        )
+        SELECT payload->'request'->'scope' FROM jobs
+        WHERE job_type = 'enrich' AND law_id = $1 AND traject_ref = $2
+          AND status IN ('pending', 'processing')
+        ORDER BY created_at, id
         "#,
     )
     .bind(law_id)
     .bind(traject_ref)
-    .fetch_one(&mut *conn)
+    .fetch_all(&mut *conn)
     .await?;
-    Ok(active)
+    let mut shared: Vec<String> = Vec::new();
+    for running in active {
+        let running: Scope = running
+            .and_then(|json| serde_json::from_value(json).ok())
+            .unwrap_or_default();
+        match scope.overlap(&running) {
+            Overlap::None => {}
+            Overlap::WholeLaw => return Ok(Overlap::WholeLaw),
+            Overlap::Articles(articles) => {
+                for article in articles {
+                    if !shared.contains(&article) {
+                        shared.push(article);
+                    }
+                }
+            }
+        }
+    }
+    Ok(if shared.is_empty() {
+        Overlap::None
+    } else {
+        Overlap::Articles(shared)
+    })
 }
 
 /// List jobs with optional status filter.

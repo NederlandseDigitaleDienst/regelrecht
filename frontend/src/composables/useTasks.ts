@@ -49,6 +49,12 @@ export interface RunningTaskJob extends RunningJob {
   activity?: RunActivity | null;
   /** When a member asked to stop the job; set while it winds down. */
   cancel_requested_at?: string | null;
+  /**
+   * The articles an enrichment was asked for; null or absent for the whole
+   * law and for other jobs. Runs on different articles of one law go side by
+   * side, so this says which articles are busy.
+   */
+  articles?: string[] | null;
 }
 
 /** `GET /api/tasks` (TaskListResponse in tasks_api.rs). */
@@ -188,6 +194,16 @@ async function resolveTask(taskId: string, action: ResolveAction): Promise<void>
   await refresh();
 }
 
+/** What asking for an enrichment came to. */
+export interface EnrichRequestOutcome {
+  /** Another run on this regelwerk is in the way (409). */
+  alreadyRunning: boolean;
+  /** The account has too many runs going (429). */
+  tooMany: boolean;
+  /** The editor-api's own words for a 409, naming what is in the way; '' when it gave none. */
+  refusal: string;
+}
+
 // Kaal: vraagt de verrijking aan en raakt de gedeelde takenlijst niet. Zonder
 // een refresh erachteraan blijft `running` leeg, slaat de bezig-staat van de
 // lege Machine-/YAML-pane niet om en begint usePollWhile nooit te pollen. Een
@@ -202,7 +218,7 @@ async function requestEnrich(
   articles?: string[],
   // What the run does with them; without it the model is written and checked.
   recipe?: string,
-): Promise<{ alreadyRunning: boolean; tooMany: boolean }> {
+): Promise<EnrichRequestOutcome> {
   // Without a provider, articles or recipe there is no body: the deployment's
   // default runs, on the whole regelwerk.
   const init = provider || articles || recipe
@@ -215,7 +231,21 @@ async function requestEnrich(
     `/api/trajects/${encodeURIComponent(trajectRef)}/corpus/laws/${encodeURIComponent(lawId)}/enrich`,
     { method: 'POST', allowStatuses: [409, 429], ...init }
   );
-  return { alreadyRunning: res.status === 409, tooMany: res.status === 429 };
+  const alreadyRunning = res.status === 409;
+  return { alreadyRunning, tooMany: res.status === 429, refusal: alreadyRunning ? await plainText(res) : '' };
+}
+
+/**
+ * The body of a refusal from the editor-api, which answers in plain text; ''
+ * for anything else, so a proxy's error page never reaches the screen.
+ */
+async function plainText(res: Response): Promise<string> {
+  try {
+    const type = res.headers?.get?.('content-type') ?? '';
+    return type.startsWith('text/plain') ? (await res.text()).trim() : '';
+  } catch {
+    return '';
+  }
 }
 
 /** What a stop request did (StopOutcome in pipeline/src/traject_runs.rs). */

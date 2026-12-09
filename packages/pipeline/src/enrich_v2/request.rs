@@ -237,6 +237,53 @@ impl Scope {
     pub fn is_whole_law(&self) -> bool {
         matches!(self, Self::WholeLaw {})
     }
+
+    /// What this scope shares with the scope of another run on the same law.
+    ///
+    /// Two runs that share an entry would each deliver a proposal for it that
+    /// the other does not know about, and the last one taken over wins. Runs
+    /// on articles that share nothing deliver proposals that are taken over
+    /// article by article, so they can run side by side.
+    ///
+    /// An article stands for everything the harvest hung under it (see
+    /// [`entries_of`]), so `69` and `69.1` overlap and `69` and `690` do not.
+    #[must_use]
+    pub fn overlap(&self, other: &Self) -> Overlap {
+        match (self, other) {
+            (Self::WholeLaw {}, _) | (_, Self::WholeLaw {}) => Overlap::WholeLaw,
+            (Self::Articles { articles: ours }, Self::Articles { articles: theirs }) => {
+                let shared: Vec<String> = theirs
+                    .iter()
+                    .filter(|b| ours.iter().any(|a| nested(a, b) || nested(b, a)))
+                    .cloned()
+                    .collect();
+                if shared.is_empty() {
+                    Overlap::None
+                } else {
+                    Overlap::Articles(shared)
+                }
+            }
+        }
+    }
+}
+
+/// Whether `inner` is `outer` or an entry the harvest hung under it.
+fn nested(inner: &str, outer: &str) -> bool {
+    inner
+        .strip_prefix(outer)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
+/// What two runs on the same law have in common; see [`Scope::overlap`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Overlap {
+    /// Nothing: they can run side by side.
+    None,
+    /// One of them is about the whole law.
+    WholeLaw,
+    /// These articles of the other scope, the one already running, are also
+    /// in this one. Named from the other side so a refusal says what runs.
+    Articles(Vec<String>),
 }
 
 #[cfg(test)]
@@ -403,5 +450,56 @@ mod tests {
         assert!(!EnrichRequest::for_articles(vec!["4".to_string()]).is_default());
         assert!(request.scope.is_whole_law());
         assert_eq!(request.validate(), Ok(()));
+    }
+
+    fn articles(numbers: &[&str]) -> Scope {
+        Scope::Articles {
+            articles: numbers.iter().map(ToString::to_string).collect(),
+        }
+    }
+
+    #[test]
+    fn runs_on_different_articles_share_nothing() {
+        assert_eq!(
+            articles(&["3", "4"]).overlap(&articles(&["5"])),
+            Overlap::None
+        );
+    }
+
+    #[test]
+    fn the_whole_law_overlaps_every_scope() {
+        let whole = Scope::default();
+
+        assert_eq!(whole.overlap(&articles(&["5"])), Overlap::WholeLaw);
+        assert_eq!(articles(&["5"]).overlap(&whole), Overlap::WholeLaw);
+        assert_eq!(whole.overlap(&Scope::default()), Overlap::WholeLaw);
+    }
+
+    #[test]
+    fn a_shared_article_is_named_as_the_other_scope_has_it() {
+        assert_eq!(
+            articles(&["3", "4", "7"]).overlap(&articles(&["7", "5", "4"])),
+            Overlap::Articles(vec!["7".to_string(), "4".to_string()])
+        );
+    }
+
+    #[test]
+    fn an_article_overlaps_what_the_harvest_hung_under_it_and_not_a_longer_number() {
+        assert_eq!(
+            articles(&["69"]).overlap(&articles(&["69.1"])),
+            Overlap::Articles(vec!["69.1".to_string()])
+        );
+        assert_eq!(
+            articles(&["69.1"]).overlap(&articles(&["69"])),
+            Overlap::Articles(vec!["69".to_string()])
+        );
+        assert_eq!(
+            articles(&["69"]).overlap(&articles(&["690"])),
+            Overlap::None
+        );
+        assert_eq!(
+            articles(&["69.1"]).overlap(&articles(&["69.10"])),
+            Overlap::None
+        );
     }
 }

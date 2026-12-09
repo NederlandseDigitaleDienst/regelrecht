@@ -90,6 +90,26 @@ describe('useTasks', () => {
     expect(r2.tooMany).toBe(true);
   });
 
+  it('requestEnrich passes on what the editor-api says is in the way', async () => {
+    const refusal = 'Er loopt al een verrijking van artikel 3. Wacht tot die klaar is, of kies een ander artikel.';
+    apiFetch.mockResolvedValueOnce({
+      status: 409,
+      headers: new Headers({ 'content-type': 'text/plain; charset=utf-8' }),
+      text: async () => refusal,
+    });
+    const { useTasks } = await import('./useTasks');
+    const { requestEnrich } = useTasks();
+    expect((await requestEnrich('traject-abcd1234', 'test_wet', undefined, ['3'])).refusal).toBe(refusal);
+
+    // A proxy's error page is not the editor-api's words.
+    apiFetch.mockResolvedValueOnce({
+      status: 409,
+      headers: new Headers({ 'content-type': 'text/html' }),
+      text: async () => '<html>conflict</html>',
+    });
+    expect((await requestEnrich('traject-abcd1234', 'test_wet')).refusal).toBe('');
+  });
+
   it('requestEnrich sends no body without a provider, so the deployment default runs', async () => {
     apiFetch.mockResolvedValueOnce({ status: 202 });
     const { useTasks } = await import('./useTasks');

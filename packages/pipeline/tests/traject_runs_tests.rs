@@ -6,6 +6,7 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use regelrecht_pipeline::enrich_v2::request::{Overlap, Scope};
 use regelrecht_pipeline::job_queue::{self, CreateJobRequest};
 use regelrecht_pipeline::models::{JobStatus, JobType};
 use regelrecht_pipeline::run_activity::{RunActivity, RunStep};
@@ -483,10 +484,16 @@ async fn a_cancelled_enrichment_does_not_block_a_new_request() {
         .unwrap();
 
     let mut conn = db.pool.acquire().await.unwrap();
-    assert!(
-        !job_queue::traject_enrich_active(&mut conn, "wet_op_de_zorgtoeslag", TRAJECT_REF)
-            .await
-            .unwrap()
+    assert_eq!(
+        job_queue::traject_enrich_overlap(
+            &mut conn,
+            "wet_op_de_zorgtoeslag",
+            TRAJECT_REF,
+            &Scope::default()
+        )
+        .await
+        .unwrap(),
+        Overlap::None
     );
     let again = job_queue::create_enrich_job_if_not_exists(
         &db.pool,

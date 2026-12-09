@@ -16,11 +16,11 @@ import { computed, inject } from 'vue';
 const props = withDefaults(defineProps<{
   /** Er staat een openstaande review-taak klaar voor deze wet. */
   reviewReady?: boolean;
-  /** Het artikel waar die taak over gaat. Leeg bij een voorstel voor de hele
-   *  wet. Staat in de tekst omdat de knop naar dat artikel navigeert, en dat
-   *  hoeft niet het artikel te zijn dat je nu open hebt. */
+  /** The article that task is about: the open one. Empty for a proposal for
+   *  the whole law. */
   reviewArticle?: string;
-  /** Er loopt een verrijking voor deze wet (pending of processing). */
+  /** A run is busy with this article (pending or processing): one for the
+   *  whole regelwerk, or one asked for this article. */
   enriching?: boolean;
   /** Verrijken is hier aan te vragen (of routeert naar login/traject). */
   canEnrich?: boolean;
