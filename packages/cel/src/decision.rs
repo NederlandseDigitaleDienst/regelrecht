@@ -375,6 +375,17 @@ fn derive_shape(
     // the law, so a policy scoped by `gemeente_code` is not found (an open
     // point of RFC-048).
     let terms = service.decision_terms(law_id, article, &date, &HashMap::new())?;
+    if let Some((_, application)) = &application {
+        from_the_application_for_fillers(
+            service,
+            &terms,
+            (law_id, article),
+            application,
+            day,
+            (&mut fields, &mut sources),
+            &reference,
+        )?;
+    }
     let inputs = fields
         .into_iter()
         .map(|field| {
@@ -393,6 +404,49 @@ fn derive_shape(
         outputs: outputs.iter().map(|o| (*o).to_string()).collect(),
         terms,
     })
+}
+
+/// Add to the decision what a policy that fills a term of the deciding
+/// article (`implements`) reads and the application holds or gives by that
+/// name, such as what a hook concluded when the application came in. The
+/// engine hands such a policy the parameters of the article whose term it
+/// fills, and these are among them only when the decision passes them; the
+/// deciding authority supplies none of them. A parameter the application
+/// does not give stays what it was: the policy goes without it.
+fn from_the_application_for_fillers(
+    service: &LawExecutionService,
+    terms: &[DecisionTerm],
+    (law_id, article): (&str, &str),
+    application: &shape::Shape,
+    day: NaiveDate,
+    (fields, sources): (&mut Vec<Field>, &mut HashMap<String, Source>),
+    reference: &str,
+) -> Result<()> {
+    let fillers = terms
+        .iter()
+        .filter(|t| t.law_id == law_id && t.article == article)
+        .flat_map(|t| &t.filled_by);
+    for filler in fillers {
+        let Some((filler_law, filler_article)) = filler.rsplit_once('#') else {
+            continue;
+        };
+        let Some(found) = article_on(service, filler_law, filler_article, day) else {
+            continue;
+        };
+        for p in found
+            .get_execution_spec()
+            .and_then(|e| e.parameters.as_ref())
+            .into_iter()
+            .flatten()
+            .filter(|p| application.given.contains(&p.name))
+        {
+            if fields.iter().all(|f| f.name != p.name) {
+                add_field(fields, Field::of(p, filler.clone()), reference)?;
+                sources.insert(p.name.clone(), Source::Application);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Whether `article` is a hook on a decision: the engine hands such a hook's
