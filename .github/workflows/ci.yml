@@ -101,6 +101,10 @@ jobs:
               - docs/src/data/schema-latest.json
               - docs/scripts/sync-schema.mjs
               - docs/scripts/check-schema-version.mjs
+              # The snapshot of the engine's signature table that the docs
+              # render. The engine's tests fail when it differs from the
+              # table, so an edit to the snapshot alone must run them.
+              - docs/src/data/operation-signatures.json
               - Justfile
               - .pre-commit-config.yaml
               - .yamllint
