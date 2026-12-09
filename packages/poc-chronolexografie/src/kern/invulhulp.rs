@@ -10,59 +10,33 @@ use regelrecht_engine::LawExecutionService;
 use regelrecht_law_model::Article;
 use serde_json::{Map, Value, json};
 
-use super::{Cellen, Corpus, Result, basis, in_te_vullen, uit_bronnen};
+use super::{
+    Cellen, Corpus, Result, basis, bron_artikel, in_te_vullen, uit_bronnen, uitvoer_vorm, veld,
+};
 use crate::ui_spec::{Invulscherm, Schermsoort};
 use regelrecht_cel::{Error, shape};
 
-/// The article `artikel` (`<regelwerk>#<article>`) in the law in force on
-/// `on`, or why there is none.
-fn artikel_op<'s>(
-    service: &'s LawExecutionService,
-    artikel: &str,
-    on: NaiveDate,
-) -> std::result::Result<&'s Article, String> {
-    let (law, nummer) = artikel
-        .split_once('#')
-        .ok_or_else(|| format!("'{artikel}' names no article"))?;
-    service
-        .resolver()
-        .get_law_for_date(law, Some(on))
-        .ok_or_else(|| format!("'{law}' is not in force on {on}"))?
-        .find_article_by_number(nummer)
-        .ok_or_else(|| format!("'{law}' has no article {nummer} on {on}"))
-}
-
-/// The parameters of `art`, the article `artikel`, as a form asks them: by
-/// name, type, whether they may stay empty, the article and what the law
-/// says of each. The engine fills a required date it is not given with the
-/// day ([`regelrecht_cel::Cell::consult`]), so such a date may stay empty
-/// as well.
+/// The parameters of `art`, the article `artikel`, as every form shows a
+/// field ([`veld`]), with what the law says of each.
 fn parameters(art: &Article, artikel: &str) -> Vec<Value> {
     art.get_parameters()
         .iter()
         .map(|p| {
-            json!({
-                "naam": p.name,
-                "type": p.param_type,
-                "mag_leeg": p.nullable.unwrap_or(false) || p.required == Some(false),
-                "basis": artikel,
-                "beschrijving": p.description,
-            })
+            let mut v = veld(&shape::Field::of(p, artikel.to_string()));
+            v["beschrijving"] = json!(p.description);
+            v
         })
         .collect()
 }
 
-/// The outputs of `art`, each with its type, unit and description.
+/// The outputs of `art`, each by name with its type, unit and description.
 fn uitvoer(art: &Article) -> Vec<Value> {
     art.get_outputs()
         .iter()
         .map(|o| {
-            json!({
-                "naam": o.name,
-                "type": o.output_type,
-                "eenheid": o.type_spec.as_ref().and_then(|t| t.unit.as_deref()),
-                "beschrijving": o.description,
-            })
+            let mut v = uitvoer_vorm(o);
+            v["naam"] = json!(o.name);
+            v
         })
         .collect()
 }
@@ -72,14 +46,23 @@ fn uitvoer(art: &Article) -> Vec<Value> {
 /// outputs (`uitvoer`). What the law does not hold is no error that stops
 /// the page: the screen carries it as `fout`, as a view beside a decision
 /// does.
-fn scherm(service: &LawExecutionService, s: &Invulscherm, on: NaiveDate) -> Value {
+fn scherm(corpus: &Corpus, service: &LawExecutionService, s: &Invulscherm, on: NaiveDate) -> Value {
     let mut uit = json!(s);
     let artikel = s.artikel();
     let velden = match &s.soort {
-        Schermsoort::Artikel(_) => artikel_op(service, artikel, on).map(|art| {
+        Schermsoort::Artikel(_) => bron_artikel(service, artikel, on).map(|art| {
             uit["uitvoer"] = json!(uitvoer(art));
             parameters(art, artikel)
         }),
+        Schermsoort::Indiening(_)
+            if !corpus
+                .afleiding
+                .indieningen
+                .iter()
+                .any(|i| i.artikel == artikel) =>
+        {
+            Err(format!("{artikel} is no submission of this case"))
+        }
         Schermsoort::Indiening(_) => basis(artikel)
             .and_then(|(law, nummer)| shape::derive(service, law, nummer, on))
             .map(|vorm| in_te_vullen(&vorm))
@@ -94,8 +77,7 @@ fn scherm(service: &LawExecutionService, s: &Invulscherm, on: NaiveDate) -> Valu
 
 /// Every invulhulp of the case's UI spec as the screens show it on `on`: per
 /// invulhulp what the UI spec says of it, and per screen its fields and
-/// outputs as the law gives them ([`scherm`]); with the field the login
-/// fills (`inlogveld`), which a screen never asks.
+/// outputs as the law gives them ([`scherm`]).
 ///
 /// # Errors
 ///
@@ -108,8 +90,11 @@ pub fn invulhulpen(corpus: &Corpus, on: NaiveDate) -> Result<Value> {
         .iter()
         .map(|h| {
             let mut uit = json!(h);
-            uit["schermen"] = h.schermen.iter().map(|s| scherm(service, s, on)).collect();
-            uit["inlogveld"] = json!(corpus.casus.inloggen.as_ref().map(|i| &i.veld));
+            uit["schermen"] = h
+                .schermen
+                .iter()
+                .map(|s| scherm(corpus, service, s, on))
+                .collect();
             uit
         })
         .collect();
@@ -118,7 +103,7 @@ pub fn invulhulpen(corpus: &Corpus, on: NaiveDate) -> Result<Value> {
 
 /// The screens of the invulhulpen of `corpus` that the law in force on `on`
 /// gives no ground for, each with why: an article that is not there, or
-/// that establishes no submission where the screen is a form; a field
+/// that is no submission of the case where the screen is a form; a field
 /// `fill` names that the screen does not ask; a source whose article has no
 /// such output. Loading a source refuses the case on one, since the screen
 /// would never work.
@@ -132,7 +117,7 @@ pub fn invulhulpen_zonder_grond(corpus: &Corpus, on: NaiveDate) -> Result<Vec<St
     for h in &corpus.ui_spec.invulhulpen {
         for s in &h.schermen {
             let waar = format!("the screen '{}' of the invulhulp {}", s.id, h.id);
-            let gegeven = scherm(service, s, on);
+            let gegeven = scherm(corpus, service, s, on);
             if let Some(fout) = gegeven["fout"].as_str() {
                 uit.push(format!("{waar}: {fout}"));
                 continue;
@@ -151,7 +136,7 @@ pub fn invulhulpen_zonder_grond(corpus: &Corpus, on: NaiveDate) -> Result<Vec<St
                     ));
                 }
                 let (artikel, output) = bron.rsplit_once('#').unwrap_or((bron, ""));
-                match artikel_op(service, artikel, on) {
+                match bron_artikel(service, artikel, on) {
                     Ok(art) if art.get_output_names().contains(&output) => {}
                     Ok(_) => uit.push(format!("{waar}: {artikel} has no output '{output}'")),
                     Err(fout) => uit.push(format!("{waar}: {fout}")),
@@ -192,7 +177,7 @@ pub fn invullen(
         )));
     }
     let service = corpus.service()?;
-    let art = artikel_op(service, artikel, on).map_err(Error::Refused)?;
+    let art = bron_artikel(service, artikel, on).map_err(Error::Refused)?;
     let bronnen = art
         .get_outputs()
         .iter()

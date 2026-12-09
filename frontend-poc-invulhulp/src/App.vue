@@ -9,7 +9,9 @@
 // sent: the last screen says so.
 //
 // The form is RegelHet's (SpecFormulier.vue and formulier.ts in
-// frontend-regelhet), used here as it stands.
+// frontend-regelhet), used here as it stands, so a yes-or-no the law
+// requires starts at no, as on RegelHet's own forms. A UI spec with more
+// than one invulhulp shows the first; the poc plays one.
 import { computed, onMounted, ref, watch } from 'vue';
 import SpecFormulier from 'regelrecht-frontend-regelhet/src/gedeeld/SpecFormulier.vue';
 import TekstCel from 'regelrecht-frontend-regelhet/src/gedeeld/TekstCel.vue';

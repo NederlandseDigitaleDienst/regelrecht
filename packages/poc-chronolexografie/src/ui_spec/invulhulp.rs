@@ -40,8 +40,8 @@
 //! Refused: an unknown key, a screen without an `id` or with an `id` twice, a
 //! screen with both or neither of `article` and `submission`, an article that
 //! is no `<regelwerk>#<article>`, a source that is no
-//! `<regelwerk>#<article>#<output>` or that no earlier screen gives, and two
-//! invulhulpen under one id. Whether the article has those parameters and
+//! `<regelwerk>#<article>#<output>` or that no earlier screen gives, two
+//! screens that execute one article, and two invulhulpen under one id. Whether the article has those parameters and
 //! outputs, the law says: loading a source checks it
 //! ([`crate::kern::invulhulpen_zonder_grond`]).
 
@@ -209,8 +209,14 @@ fn schermen(naam: &str, screens: Vec<Screen>) -> Result<Vec<Invulscherm>, String
             }
             koppelingen.insert(veld, from);
         }
-        if let Schermsoort::Artikel(a) = &soort {
-            uitgevoerd.insert(a.clone());
+        // A source names an article, so two screens on one article would
+        // leave it unclear whose answer a later screen reads.
+        if let Schermsoort::Artikel(a) = &soort
+            && !uitgevoerd.insert(a.clone())
+        {
+            return Err(format!(
+                "the UI spec: {waar} executes {a}, which an earlier screen already executes"
+            ));
         }
         uit.push(Invulscherm {
             id,
@@ -266,7 +272,7 @@ mod tests {
 
     #[test]
     fn reads_screens_in_order_with_their_bindings() {
-        let hulpen = invulhulpen(TWEE_SCHERMEN).map_err(|e| e.to_string());
+        let hulpen = invulhulpen(TWEE_SCHERMEN);
         let Ok([hulp]) = hulpen.as_deref() else {
             panic!("one invulhulp expected: {hulpen:?}");
         };
@@ -343,6 +349,19 @@ mod tests {
             a: {from: besluit_y#49#b}
 ",
             "no screen before it executes besluit_y#49",
+        );
+    }
+
+    #[test]
+    fn refuses_two_screens_on_one_article() {
+        geweigerd(
+            "      screens:
+        - id: eerst
+          article: regeling_x#1
+        - id: weer
+          article: regeling_x#1
+",
+            "an earlier screen already executes",
         );
     }
 

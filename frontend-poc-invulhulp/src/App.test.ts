@@ -43,10 +43,9 @@ describe('the invulhulp', () => {
     await klik(w, '[data-volgende]');
     expect(w.find('[data-scherm]').attributes('data-artikel')).toBe('voorbeeldwet#2');
     // The bound field is known, from the earlier screen, and may be changed.
-    const kaart = w.find('[data-veld="vraagt_kaart"]');
-    expect(kaart.exists()).toBe(true);
-    expect(kaart.text()).toBe('');
-    expect(w.html()).toContain('Vooringevuld uit');
+    const kaart = w.findAll('nldd-list-item').find((i) => i.html().includes('Ik vraag een kaart aan'));
+    expect(kaart?.find('nldd-text-cell[supporting-text^="Vooringevuld uit"]').exists()).toBe(true);
+    expect(kaart?.html()).toContain('Ja');
     expect(w.find('[data-klaar]').exists()).toBe(true);
   });
 

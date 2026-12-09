@@ -189,13 +189,10 @@ fn a_binding_the_law_gives_no_ground_for_is_named() {
     );
     // The UI spec itself reads; only the law refuses it.
     assert!(ui_spec::lees(&spec).is_ok());
+    // Loading the source refuses the case on it, with the reason.
     let (alle, stand) = laden(Some(&spec));
-    let gaten = match alle.iter().find(|c| c.casus.id == CASUS) {
-        Some(corpus) => kern::invulhulpen_zonder_grond(corpus, dag()).unwrap(),
-        // Loading the source refuses the case on it, with the reason.
-        None => stand.fouten.clone(),
-    };
-    let tekst = gaten.join("\n");
+    assert!(alle.iter().all(|c| c.casus.id != CASUS), "the case loaded");
+    let tekst = stand.fouten.join("\n");
     assert!(tekst.contains("has no output 'bestaat_niet'"), "{tekst}");
     assert!(tekst.contains("`fill` gives 'niet_gevraagd'"), "{tekst}");
 }

@@ -938,6 +938,15 @@ fn bron_artikel<'s>(
         .ok_or_else(|| format!("'{law}' has no article {nummer} on {on}"))
 }
 
+/// An output as a page shows it: its type, unit and description.
+fn uitvoer_vorm(output: &regelrecht_law_model::Output) -> Value {
+    json!({
+        "type": output.output_type,
+        "eenheid": output.type_spec.as_ref().and_then(|t| t.unit.as_deref()),
+        "beschrijving": output.description,
+    })
+}
+
 /// One answer of a view as the page shows it: the source with its output's
 /// type, unit and description and the parameters its article takes, or with
 /// `fout` when the law holds no such output or the article takes no
@@ -962,9 +971,9 @@ fn antwoord_vorm(
     });
     match gevonden {
         Ok((art, output)) => {
-            uit["type"] = json!(output.output_type);
-            uit["eenheid"] = json!(output.type_spec.as_ref().and_then(|t| t.unit.as_deref()));
-            uit["beschrijving"] = json!(output.description);
+            if let (Value::Object(uit), Value::Object(vorm)) = (&mut uit, uitvoer_vorm(output)) {
+                uit.extend(vorm);
+            }
             uit["parameters"] = json!(
                 art.get_parameters()
                     .iter()
