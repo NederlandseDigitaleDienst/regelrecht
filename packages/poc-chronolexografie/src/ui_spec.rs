@@ -264,12 +264,10 @@ use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_yaml_ng::Value;
 
-mod een_lopend;
 mod gegevensbeheer;
 mod opzoeken;
 mod stuktekst;
 mod vorm;
-pub use een_lopend::{EenLopend, NaBesluit};
 pub use gegevensbeheer::{
     Beheertabel, Bevestigen, Document, KNOP_BEVESTIGEN, ROL_GEGEVENSBEHEERDER,
 };
@@ -378,9 +376,9 @@ struct Element {
     /// Whether an employee enters an application received on paper, and
     /// what it says of its channel ([`PapierenInvoer`]).
     paper_intake: Option<Value>,
-    /// Whether an applicant has one application at a time, and per which
-    /// fields ([`EenLopend`]).
-    single_open: Option<Value>,
+    /// Refused: whether an earlier application stands in the way of a new
+    /// one is the policy's to say, not the UI spec's ([`geen_single_open`]).
+    single_open: Option<IgnoredAny>,
     /// Per form the text of the row that names the article a record rests
     /// on ([`UiSpec::grondslag`]).
     record_ground: Option<Value>,
@@ -1052,10 +1050,6 @@ pub struct UiSpec {
     /// keeps (`edit` on an element, [`Beheertabel`]). Without it there are
     /// none, as before.
     pub gegevensbeheer: Vec<Beheertabel>,
-    /// Whether an applicant has one application at a time, and per which
-    /// fields (`single_open` on an element). Without it an applicant applies
-    /// as often as they like, as before.
-    pub een_lopend: Option<EenLopend>,
     /// Per field the applicant types, the shape its value has (`format`).
     /// Without it a field takes any text, as before.
     pub veldvorm: BTreeMap<String, Veldvorm>,
@@ -1588,16 +1582,15 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         })
         .transpose()?
         .flatten();
+    register
+        .elements
+        .as_deref()
+        .map(geen_single_open)
+        .transpose()?;
     let papieren_invoer = register
         .elements
         .as_deref()
         .map(|es| eenmalig(es, "paper_intake", papieren_invoer))
-        .transpose()?
-        .flatten();
-    let een_lopend = register
-        .elements
-        .as_deref()
-        .map(|es| eenmalig(es, "single_open", een_lopend::lees))
         .transpose()?
         .flatten();
     let grondslag = register
@@ -1882,7 +1875,6 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         controles,
         wetlinks,
         gegevensbeheer,
-        een_lopend,
         veldvorm,
         grondslag,
     })
@@ -2557,6 +2549,27 @@ fn papieren_invoer(e: &Element, naam: &str) -> Result<Option<PapierenInvoer>, St
         }),
         overtypt,
     }))
+}
+
+/// Refuse `single_open` on an element. It held an applicant to one
+/// application at a time, and a server refused another one, so that
+/// application never reached the chronicle. Every application is recorded
+/// now, and what follows from one that comes in while another waits, such as
+/// a refusal, a policy of the case says with a hook on the application.
+fn geen_single_open(elements: &[Element]) -> Result<(), String> {
+    match elements
+        .iter()
+        .enumerate()
+        .find(|(_, e)| e.single_open.is_some())
+    {
+        Some((i, e)) => Err(format!(
+            "the UI spec: `single_open` of {} is no longer a key of the UI spec; whether an \
+             earlier application stands in the way of a new one, a policy of the case says with \
+             a hook on the application",
+            element_name(e.id.as_ref(), i)
+        )),
+        None => Ok(()),
+    }
 }
 
 fn eenmalig<T: PartialEq>(
@@ -4316,64 +4329,9 @@ elements:
     }
 
     #[test]
-    fn an_element_may_hold_an_applicant_to_one_application_at_a_time() {
-        assert_eq!(lees("elements: [{id: UI1}]").unwrap().een_lopend, None);
-        assert_eq!(
-            lees("elements: [{id: A, single_open: true}, {id: B, single_open: false}]")
-                .unwrap()
-                .een_lopend,
-            Some(EenLopend::default())
-        );
-        let regel = lees(
-            "elements: [{id: A, single_open: {per: [tijdvak, soort], after_decision: refuse, \
-             message: 'Al aangevraagd voor {tijdvak}.'}}]",
-        )
-        .unwrap()
-        .een_lopend
-        .unwrap();
-        assert_eq!(regel.per, ["tijdvak", "soort"]);
-        assert_eq!(regel.na_besluit, NaBesluit::Refuse);
-        assert_eq!(
-            serde_json::to_value(&regel).unwrap(),
-            serde_json::json!({
-                "per": ["tijdvak", "soort"],
-                "na_besluit": "refuse",
-                "melding": "Al aangevraagd voor {tijdvak}.",
-            })
-        );
-        // Without `after_decision` a decided application stands in nobody's way.
-        let regel = lees("elements: [{id: A, single_open: {per: [tijdvak]}}]")
-            .unwrap()
-            .een_lopend
-            .unwrap();
-        assert_eq!(regel.na_besluit, NaBesluit::Allow);
-        assert_eq!(
-            serde_json::to_value(&regel).unwrap(),
-            serde_json::json!({ "per": ["tijdvak"], "na_besluit": "allow" })
-        );
-        // Without `per` in a map: every application of the applicant, with the other keys.
-        assert!(
-            lees("elements: [{id: A, single_open: {after_decision: refuse}}]")
-                .unwrap()
-                .een_lopend
-                .unwrap()
-                .per
-                .is_empty()
-        );
-        for fout in [
-            "elements: [{id: A, single_open: {per: []}}]",
-            "elements: [{id: A, single_open: {per: [' ']}}]",
-            "elements: [{id: A, single_open: {per: [tijdvak, tijdvak]}}]",
-            "elements: [{id: A, single_open: {per: tijdvak}}]",
-            "elements: [{id: A, single_open: {per: [tijdvak], until: besluit}}]",
-            "elements: [{id: A, single_open: {per: [tijdvak], after_decision: maybe}}]",
-            "elements: [{id: A, single_open: {per: [tijdvak], message: ' '}}]",
-            "elements: [{id: A, single_open: yes please}]",
-            "elements: [{id: A, single_open: {per: [tijdvak]}}, \
-             {id: B, single_open: {per: [soort]}}]",
-        ] {
-            assert!(lees(fout).is_err(), "{fout}");
-        }
+    fn single_open_is_refused() {
+        let fout = lees("elements: [{id: A, single_open: true}]").unwrap_err();
+        assert!(fout.contains("a policy of the case"), "{fout}");
     }
 
     #[test]

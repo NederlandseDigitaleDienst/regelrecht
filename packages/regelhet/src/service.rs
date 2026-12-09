@@ -147,11 +147,8 @@ pub enum ServiceError {
         .0.join("; ")
     )]
     AskWhen(Vec<String>),
-    /// The UI spec holds an applicant to one application per a field the
-    /// application does not hold (`per` of `single_open`,
-    /// [`aanvraagregels::perioden_zonder_veld`]), or gives a shape to a field
-    /// no submission asks as a text (`format`,
-    /// [`aanvraagregels::vormen_zonder_tekstveld`]).
+    /// The UI spec gives a shape to a field no submission asks as a text
+    /// (`format`, [`aanvraagregels::vormen_zonder_tekstveld`]).
     #[error(
         "the UI spec names a field the law does not ask so: {}",
         .0.join("; ")
@@ -296,10 +293,9 @@ impl Service {
                 return Err(ServiceError::Table(wrong));
             }
         }
-        if corpus.ui_spec.een_lopend.is_some() || !corpus.ui_spec.veldvorm.is_empty() {
+        if !corpus.ui_spec.veldvorm.is_empty() {
             let today = clock.today().await?;
-            let mut unknown = aanvraagregels::perioden_zonder_veld(&corpus, today)?;
-            unknown.extend(aanvraagregels::vormen_zonder_tekstveld(&corpus, today)?);
+            let unknown = aanvraagregels::vormen_zonder_tekstveld(&corpus, today)?;
             if !unknown.is_empty() {
                 return Err(ServiceError::ApplicationRule(unknown));
             }

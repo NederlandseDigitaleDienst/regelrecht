@@ -17,12 +17,6 @@
 // UI spec hides stays off the form. A field the UI spec gives a shape
 // (`format`, gedeeld/vorm.ts), such as an IBAN, is judged on submit: while its
 // value has another shape the form says so under it and does not submit.
-// Where the UI spec holds an applicant to one application at a time
-// (`single_open`, gedeeld/eenLopend.ts) and one in the dossier stands in the
-// way, the sheet shows no form but a message with the way to that
-// application; where the applicant chooses the period on the form, the
-// message stands above the form once the period is one applied for, and the
-// form has no button to submit.
 // Once submitted, the sheet says so and offers to
 // open the application in the dossier or to start another.
 import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
@@ -32,7 +26,6 @@ import { useRoute, useRouter } from 'vue-router';
 import { longDate } from '../gedeeld/datum';
 import { aanvraagformulier, aanvraagVelden, beginwaarden, controlemeldingen, herkomsten, ingevuld, schermveld, voorgevuldeWaarden, zichtbaar } from '../gedeeld/formulier';
 import type { Gecontroleerd } from '../gedeeld/formulier';
-import { inDeWeg, lopendMelding, wachtOpBesluit } from '../gedeeld/eenLopend';
 import { useActie } from '../gedeeld/useActie';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import type { Gram } from '../gedeeld/types';
@@ -206,31 +199,6 @@ const beoordeeld = ref(false);
 /** Per field with a shape (`format`), what is wrong with what it holds, once the form was judged. */
 const vormFouten = computed(() => (beoordeeld.value ? vormfouten(vormen.value?.veldvorm, teVersturen()) : {}));
 
-/** How the UI spec holds an applicant to one application at a time (`single_open`). */
-const eenLopend = computed(() => vormen.value?.een_lopend);
-/**
- * The application in the dossier that stands in the way of a new one
- * (`single_open`), on what the form holds now and what the system fills: with
- * `per`, only one for the same period.
- */
-const lopend = computed(() => {
-  const c = casus.value;
-  const v = vorm.value;
-  if (!c || !v || !eenLopend.value || ingediend.value) return undefined;
-  const systeem = Object.fromEntries(Object.entries(v.systeem ?? {}).flatMap(([naam, hoe]) => ('waarde' in hoe ? [[naam, hoe.waarde]] : [])));
-  return inDeWeg(eenLopend.value, c, dossier.value, stand.value, { ...systeem, ...teVersturen() });
-});
-/**
- * Whether the applicant chooses the period on the form: a field of `per` the
- * system does not fill. The form then stays, so another period can be chosen.
- */
-const kiestPeriode = computed(() => (eenLopend.value?.per ?? []).some((p) => !(p in (vorm.value?.systeem ?? {})) && vorm.value?.velden.some((f) => f.naam === p)));
-/** What the sheet says of the application that stands in the way. */
-const lopendTekst = computed(() => (lopend.value ? lopendMelding(eenLopend.value, lopend.value, stand.value) : ''));
-const lopendKop = computed(() => (lopend.value && wachtOpBesluit(lopend.value, stand.value) ? 'U hebt al een lopende aanvraag' : 'U hebt deze aanvraag al gedaan'));
-/** Whether another application can follow the one just submitted: not where every application of the applicant counts. */
-const nogEenMag = computed(() => !eenLopend.value || !!eenLopend.value.per?.length);
-
 /** An empty form, with a key of its own. */
 async function begin() {
   ingediend.value = null;
@@ -265,7 +233,6 @@ const nogEen = begin;
 
 async function indienen() {
   if (!vorm.value || !casus.value) return;
-  if (lopend.value) return;
   melding.value = '';
   // A value of another shape than the UI spec asks stops the form; its field
   // says what is wrong, and a field without an input of its own, such as a
@@ -317,7 +284,7 @@ async function indienen() {
             :supporting-text="bevestiging(ingediend)"
           >
             <nldd-button slot="actions" appearance="primary" :text="`Bekijk ${soortIngediend.toLowerCase()}`" @click="bekijk(ingediend)"></nldd-button>
-            <nldd-button v-if="nogEenMag" slot="actions" appearance="secondary" :text="`Doe nog een ${soortIngediend.toLowerCase()}`" @click="nogEen"></nldd-button>
+            <nldd-button slot="actions" appearance="secondary" :text="`Doe nog een ${soortIngediend.toLowerCase()}`" @click="nogEen"></nldd-button>
           </nldd-inline-dialog>
         </nldd-simple-section>
         <nldd-simple-section v-else-if="pagina === 'herkomst'">
@@ -342,7 +309,7 @@ async function indienen() {
         <nldd-simple-section v-else>
           <nldd-container>
             <nldd-title id="aanvraag-titel" size="display-2"><h2>Nieuwe aanvraag</h2></nldd-title>
-            <template v-if="formulier && !(lopend && !kiestPeriode)">
+            <template v-if="formulier">
               <nldd-spacer size="8"></nldd-spacer>
               <nldd-text>
                 <p>
@@ -355,24 +322,7 @@ async function indienen() {
             <nldd-spacer size="24"></nldd-spacer>
             <nldd-activity-indicator v-if="laden"></nldd-activity-indicator>
             <nldd-inline-dialog v-else-if="fout" icon="warning" icon-color="critical" text="Het formulier laadt niet" :supporting-text="fout"></nldd-inline-dialog>
-            <!-- One application at a time (`single_open`): no empty form, but the way to the one that stands in the way. -->
-            <nldd-inline-dialog
-              v-else-if="formulier && lopend && !kiestPeriode"
-              data-lopend
-              icon="info"
-              heading-level="3"
-              :text="lopendKop"
-              :supporting-text="lopendTekst"
-            >
-              <nldd-button slot="actions" appearance="primary" text="Bekijk deze aanvraag" @click="bekijk(lopend)"></nldd-button>
-            </nldd-inline-dialog>
             <template v-else-if="formulier">
-              <template v-if="lopend">
-                <nldd-inline-dialog data-lopend heading-level="3" icon="warning" :text="lopendKop" :supporting-text="lopendTekst">
-                  <nldd-button slot="actions" appearance="secondary" text="Bekijk deze aanvraag" @click="bekijk(lopend)"></nldd-button>
-                </nldd-inline-dialog>
-                <nldd-spacer size="16"></nldd-spacer>
-              </template>
               <template v-if="vorm?.systeem_fout">
                 <nldd-inline-dialog
                   icon="warning"
@@ -385,7 +335,7 @@ async function indienen() {
               <!-- The browser judges the fields on submit: a field the UI spec
                    requires that is empty stops it, and nldd-form marks it. A
                    value of another shape the form names at its field. -->
-              <FormShell :submit-text="lopend ? '' : 'Dien aanvraag in'" :busy="bezig" @submit="indienen">
+              <FormShell submit-text="Dien aanvraag in" :busy="bezig" @submit="indienen">
                 <SpecFormulier
                   :velden="velden"
                   :waarden="waarden"

@@ -1,0 +1,83 @@
+---
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$id: reductie_aanvraag_gehandicaptenparkeerkaart
+regulatory_layer: REDUCTIE
+publication_date: '2025-12-01'
+valid_from: '2026-01-01'
+# Geen regelgeving: een reductie van het college van de (fictieve) gemeente
+# Wilgendaal over zijn eigen kroniek (RFC-022 §4.1, RFC-048). Artikel aanvraag
+# is een aggregaat per aanvraag om een gehandicaptenparkeerkaart (artikel 49
+# van het BABW): de aanvraag en wat ernaar verwijst, zoals het besluit erop
+# en de beslissing op een bezwaar daartegen. De staat houdt het besluit dat
+# op de aanvraag telt. Een besluit dat de bestuursrechter vernietigt (Awb
+# 8:72), telt niet meer: dan wacht de aanvraag weer op een besluit. Artikel
+# aanvrager_heeft_aanvraag_in_behandeling leest de aggregaten van de
+# aanvrager (source.projections). Het beleid van het college koppelt het
+# antwoord aan het open begrip van artikel 10 (artikel 11). Er is geen
+# bekendmaking; de url wijst naar artikel 49.
+url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+name: Aanvragen om een gehandicaptenparkeerkaart bij de gemeente Wilgendaal (reductie)
+articles:
+  - number: aanvraag
+    text: >-
+      Geen regelgeving. Het systeem van het college van de gemeente Wilgendaal
+      houdt door middel van een chronolexografische reductie op zijn eigen
+      kroniek per aanvraag om een gehandicaptenparkeerkaart bij welk besluit
+      erop telt.
+    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+    machine_readable:
+      projection:
+        per: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#AANVRAAG
+        state:
+          - name: besluit
+            type: string
+        steps:
+          # Het besluit op de aanvraag.
+          - record: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESCHIKKING
+            actions:
+              - output: besluit
+                value: $record.id
+          # Een beslissing op bezwaar die het besluit herroept, neemt zelf
+          # het nieuwe besluit (Awb 7:11, tweede lid): ook dan is op de
+          # aanvraag beslist.
+          - record: algemene_wet_bestuursrecht#7:11#BESCHIKKING
+            actions:
+              - output: besluit
+                value: $record.id
+  - number: aanvrager_heeft_aanvraag_in_behandeling
+    text: >-
+      Geen regelgeving. Het systeem van het college van de gemeente Wilgendaal
+      kijkt door middel van een chronolexografische reductie op zijn eigen
+      kroniek of er een aanvraag om een gehandicaptenparkeerkaart van de
+      aanvrager is waarop geen besluit telt.
+    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+    machine_readable:
+      execution:
+        parameters:
+          - name: bsn_aanvrager
+            type: string
+            description: Burgerservicenummer van de aanvrager.
+        input:
+          - name: aanvragen
+            type: array
+            source:
+              projections: reductie_aanvraag_gehandicaptenparkeerkaart#aanvraag
+              where:
+                bsn_aanvrager: $bsn_aanvrager
+        output:
+          - name: aanvrager_heeft_aanvraag_in_behandeling
+            type: boolean
+            description: >-
+              Of een aanvraag van de aanvrager nog op een besluit wacht.
+        actions:
+          - output: aanvrager_heeft_aanvraag_in_behandeling
+            value:
+              operation: FOREACH
+              collection: $aanvragen
+              as: aanvraag
+              filter:
+                operation: EQUALS
+                subject: $aanvraag.besluit
+                value: null
+              body: true
+              combine: OR
