@@ -152,10 +152,15 @@ fn a_property_with_more_decimals_than_its_precision_is_refused_and_not_rounded()
     let half_a_cent: Value = serde_json::json!(12.5).into();
     let message =
         "state property 'recht' of reductie_termijn declares precision 0 and received 12.5";
+    // The refusal names the step and the record it failed on, and then why.
     let error = fee_held(&service, term_set(half_a_cent)).unwrap_err();
-    assert!(
-        matches!(error, EngineError::PrecisionExceeded { .. }),
-        "{error:?}"
+    let EngineError::InvalidOperation(why) = &error else {
+        panic!("expected the step to be refused, got {error:?}");
+    };
+    assert_eq!(
+        why,
+        &format!(
+            "the step of 'reductie_termijn' for record 'a' (test_termijn#1): it sets 'recht': {message}"
+        )
     );
-    assert_eq!(error.to_string(), message);
 }
