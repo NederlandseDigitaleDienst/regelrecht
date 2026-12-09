@@ -5,6 +5,7 @@ import { createRouter } from 'vue-router';
 import type { RouteLocationNormalized, RouteLocationRaw } from 'vue-router';
 import { burgerRoutes } from '../burger/routes';
 import { BURGER, terugNaar } from '../gedeeld/terug';
+import { herstelChunks } from '../gedeeld/chunkfout';
 import type { Toegang, Vervoer } from './vervoer';
 
 /**
@@ -14,6 +15,8 @@ import type { Toegang, Vervoer } from './vervoer';
  * to get in with `terugNaar`).
  */
 export function omleiding(to: RouteLocationNormalized, toegang: Toegang): RouteLocationRaw | undefined {
+  // The server could not say whether the citizen is in: the shell shows why, and the route stays.
+  if (toegang.storing) return undefined;
   if (to.path === '/') return toegang.binnen ? '/burger' : '/toegang';
   if (to.name !== 'toegang' && !toegang.binnen) {
     return terugNaar(to.fullPath, BURGER, '') ? { name: 'toegang', query: { terug: to.fullPath } } : '/toegang';
@@ -32,5 +35,6 @@ export function maakBurgerRouter(vervoer: Vervoer) {
     ],
   });
   router.beforeEach(async (to) => omleiding(to, await vervoer.toegang()));
+  herstelChunks(router);
   return router;
 }

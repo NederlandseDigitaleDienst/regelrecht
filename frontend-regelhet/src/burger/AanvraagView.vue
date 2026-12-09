@@ -26,7 +26,7 @@
 // Once submitted, the sheet says so and offers to
 // open the application in the dossier or to start another.
 import { hoofdletter, kleineLetter, leesbaar } from '@regelrecht/frontend-shared/chronolex/waarden';
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { longDate } from '../gedeeld/datum';
 import { aanvraagformulier, aanvraagVelden, beginwaarden, controlemeldingen, herkomsten, ingevuld, schermveld, voorgevuldeWaarden, zichtbaar } from '../gedeeld/formulier';
@@ -120,11 +120,16 @@ const vorm = computed(() => {
 const gecontroleerd = ref<Gecontroleerd | undefined>();
 // A source of what the system fills may read what the applicant fills in, such
 // as the year an amount depends on, and so may the rule of a check: ask again
-// once the form settles. Only the answer to the last question counts.
+// once the form settles.
 let systeemVraag: ReturnType<typeof setTimeout> | undefined;
 // Only the answer to the latest question counts: an earlier one that arrives
 // late would show what the system fills for a form the applicant has left.
 let systeemVolg = 0;
+// A question still waiting, or an answer still coming, is for a form that is gone once the screen closes.
+onUnmounted(() => {
+  clearTimeout(systeemVraag);
+  systeemVolg++;
+});
 watch(
   () => JSON.stringify(waarden.value),
   () => {

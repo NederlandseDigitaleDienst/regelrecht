@@ -12,6 +12,8 @@ import type { Sessie } from '../gedeeld/sessie';
 export interface Toegang {
   binnen: boolean;
   naam: string | null;
+  /** What went wrong when the server could not say, such as an outage; then the citizen is not sent to log in. */
+  storing?: string;
 }
 
 export interface Vervoer {

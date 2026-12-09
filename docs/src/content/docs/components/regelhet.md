@@ -114,7 +114,7 @@ The keys in requests and answers are those of the kern (`velden`, `bevindingen`,
 
 A citizen's application gets the login field from the login, and every other field the UI spec has the system fill from the server; a request that sends such a field is refused with `422`. A submission that refers to a record must refer to one in the citizen's own dossier. An employee names records by id, and a record outside the executor's chronicle answers `404`, the same as one that does not exist.
 
-The server serves the built screens of its surface from `REGELHET_FRONTEND`, and its API alone when that directory is missing. The screens are a Vue app in `frontend-regelhet/`, built once per surface (`all`, `burger`, `backoffice`), each into its own directory under dist. They read only the routes above: the work queue shows `GET /api/backoffice/werkvoorraad` and `GET /api/backoffice/open-werk`, and the admin panel shows `GET /api/backoffice/beheer/partijen`.
+The server serves the built screens of its surface from `REGELHET_FRONTEND`, and its API alone when that directory is missing. The screens are a Vue app in `frontend-regelhet/`, built once per surface (`all`, `burger`, `backoffice`), each into its own directory under dist. They call only the routes above. The work queue reads `GET /api/backoffice/werkvoorraad` and `GET /api/backoffice/open-werk`; the admin panel reads `GET /api/backoffice/beheer/partijen`.
 
 The image `regelrecht-regelhet` (`packages/regelhet/Dockerfile`) holds the server, the three builds of the screens, and the manifest with the directories it names. CI builds it when its files change, but no environment runs it yet: the ZAD deployment has no component for it, and this build runs in test mode only.
 

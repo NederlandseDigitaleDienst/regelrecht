@@ -1,4 +1,8 @@
-/** SHA-256 of `tekst` (UTF-8), in hexadecimal: the hash of the frozen view of a message. */
+/**
+ * SHA-256 of `tekst` (UTF-8), in hexadecimal: the hash of the frozen view of a message.
+ * Synchronous on purpose: `verzondenBericht` checks the hash while a screen builds the message it shows,
+ * and `crypto.subtle.digest` only answers with a promise.
+ */
 export function sha256(tekst: string): string {
   const k = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,

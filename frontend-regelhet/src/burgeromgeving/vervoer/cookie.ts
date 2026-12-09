@@ -2,7 +2,7 @@
 // session cookie of the login, as the combined web build has it. See
 // ../vervoer.ts. Not deployed yet; the build is `--mode burger`.
 import { createWebHistory } from 'vue-router';
-import { nietIngelogd } from '../../gedeeld/http';
+import { foutTekst, nietIngelogd } from '../../gedeeld/http';
 import { cookieSessie } from '../../gedeeld/sessie';
 import type { Sessie } from '../../gedeeld/sessie';
 import type { Ik } from '../../gedeeld/types';
@@ -24,9 +24,15 @@ export const vervoer: Vervoer = {
   },
   async toegang() {
     // `/api/ik` answers 401 without a session; ask whether there is one first.
-    const status = await cookieSessie.haal<{ authenticated: boolean }>('/auth/status').catch(() => null);
-    const ik = status?.authenticated ? await cookieSessie.haal<Ik>('/api/ik').catch(() => null) : null;
-    return { binnen: !!ik?.burger, naam: ik ? (ik.naam ?? ik.sub) : null };
+    // Only "not logged in" means not in: an outage is reported, not taken for a logout.
+    try {
+      const status = await cookieSessie.haal<{ authenticated: boolean }>('/auth/status');
+      const ik = status.authenticated ? await cookieSessie.haal<Ik>('/api/ik') : null;
+      return { binnen: !!ik?.burger, naam: ik ? (ik.naam ?? ik.sub) : null };
+    } catch (e) {
+      if (nietIngelogd(e)) return { binnen: false, naam: null };
+      return { binnen: false, naam: null, storing: foutTekst(e) };
+    }
   },
   toegangScherm: () => import('../../inloggen/DigidSimulatieView.vue'),
   afmelden: {
