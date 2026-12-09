@@ -10,7 +10,7 @@ import BreakableName from './BreakableName.vue';
 import RowActionsMenu from './RowActionsMenu.vue';
 import MachineEmptyState from './MachineEmptyState.vue';
 import RegelRijmPane from '../regelrijm/RegelRijmPane.vue';
-import { findingsAt, findingsText, worstSeverity, type EngineDiagnostic, type RowPlace } from '../lib/engineDiagnostics';
+import { findingsAt, findingsTextBySeverity, worstSeverity, type EngineDiagnostic, type RowPlace } from '../lib/engineDiagnostics';
 import type { LinkedFragment } from '../regelrijm/regelrijmLinks';
 import type { Path } from '@regelrecht/frontend-shared/regelrijm/index';
 import { useFeatureFlagsStore } from '../stores/featureFlags';
@@ -111,13 +111,17 @@ const props = withDefaults(defineProps<{
 
 const { displayName: lawDisplayName } = useCorpus();
 
-/** The text for the findings on a row; undefined for a row without any. */
+/**
+ * The text for the findings on a row, the errors under "Fout:" and the
+ * warnings under "Waarschuwing:"; undefined for a row without any.
+ */
 function rowFindings(row: RowPlace): string | undefined {
-  // "Fout:" or "Waarschuwing:" in the text, because the icon beside it has no
-  // name of its own.
-  const text = findingsText(findingsAt(props.findings, row));
-  if (!text) return undefined;
-  return `${rowSeverity(row) === 'warning' ? 'Waarschuwing' : 'Fout'}: ${text}`;
+  // The severity is in the text, because the icon beside it has no name of
+  // its own and shows only the worst of the two.
+  const parts = findingsTextBySeverity(findingsAt(props.findings, row)).map(
+    ({ severity, text }) => `${severity === 'warning' ? 'Waarschuwing' : 'Fout'}: ${text}`,
+  );
+  return parts.length > 0 ? parts.join(' ') : undefined;
 }
 
 /** Whether the findings on a row refuse the regelwerk or only warn; null for a row without any. */

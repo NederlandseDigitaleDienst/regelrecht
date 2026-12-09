@@ -518,7 +518,11 @@ describe('MachineReadable', () => {
       const icon = row.find('nldd-icon-cell');
       expect(icon.attributes('icon')).toBe('error');
       expect(icon.attributes('color')).toBe('critical');
-      expect(row.find('nldd-text-cell').attributes('supporting-text')).toMatch(/^Fout: /);
+      // The error's sentence under "Fout:", the warning's under its own word.
+      expect(row.find('nldd-text-cell').attributes('supporting-text')).toBe(
+        'Fout: De waarde heeft een ander type dan de uitkomst. '
+          + 'Waarschuwing: De uitkomst eindigt in een deling zonder afronding. Schrijft de wettekst hier een afronding voor?',
+      );
     });
 
     it('leaves a row without findings unmarked', () => {
