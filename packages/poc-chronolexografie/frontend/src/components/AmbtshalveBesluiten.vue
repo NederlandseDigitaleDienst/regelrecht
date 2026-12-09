@@ -55,7 +55,7 @@ const over = (a) => (a in keuze.over ? keuze.over[a] : (scenarioOver(a) ?? ''));
 async function nemen() {
   const a = artikel.value;
   if (!a) return;
-  const ok = await stap(() => api.ambtshalve(a, gegeven(a), state.datum, over(a) || null));
+  const ok = await stap(() => api.record(a, gegeven(a), state.datum, { refersTo: over(a) || null }));
   if (ok) {
     besluitVorm.wis(a);
     delete keuze.over[a];

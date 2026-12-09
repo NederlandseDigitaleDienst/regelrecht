@@ -115,23 +115,18 @@ export const api = {
   // `<regelwerk>#<article>#<output>`. Nothing is recorded.
   voorinvullen: (bronnen, velden, datum) =>
     roep((p) => p.voorinvullen(json(bronnen), json(velden), datum)),
-  // De generieke stappen: het spel noemt geen stap van een procedure. Welke
-  // indieningen er zijn en wie erop beslist, leidt het af uit de wet
-  // (`casus.indieningen`, `casus.ambtshalve`); awb.js speelt er de stappen
-  // van de Awb mee zoals de pagina ze toont.
-  // Een indiening onder `artikel`, die verwijst naar besluit `op`, of geen.
-  indienen: (artikel, velden, datum, op = null) =>
-    roep((p) => p.indienen(artikel, json(velden), datum, op ?? undefined)),
-  // Een cel van de casus legt een feit vast: een andere cel, zoals de GGD een
-  // geneeskundig onderzoek (RFC-048), of de eigen cel, zoals een betaling op
-  // haar besluit. `verwijstNaar` is het record van die cel waarover het feit
-  // gaat (zijn id, of zijn kenmerk in het begin van de cel), of null.
-  vastleggen: (cel, feit, velden, datum, verwijstNaar = null) =>
-    roep((p) => p.vastleggen(cel, feit, json(velden), datum, verwijstNaar ?? undefined)),
-  // Beslissen op indiening `op`; `na` is een later record waarna opnieuw
-  // wordt beslist, zoals de ontvangst van een uitspraak.
-  beslissen: (op, bevindingen, datum, na = null) =>
-    roep((p) => p.beslissen(op, json(bevindingen), datum, na ?? undefined)),
+  // The generic step: the game names no step of a procedure. It submits an
+  // application, takes a decision or records a fact; which, follows from the
+  // article `reference` points to (`<regelwerk>#<article>`, or
+  // `<regelwerk>#<article>#<fact>` for a fact). Without a reference it takes
+  // the decision the record `refersTo` asks for. `fields` are the fields or
+  // the findings. `cell` is the cell that records a fact (the case's own when
+  // null); `refersTo` the record it is about (for a fact its id or its
+  // kenmerk in the begin of the cell); `after` a later record after which the
+  // decision is taken once more, such as the receipt of a judgment. awb.js
+  // plays the steps of the Awb with it as the page shows them.
+  record: (reference, fields, date, { cell = null, refersTo = null, after = null } = {}) =>
+    roep((p) => p.record(reference ?? undefined, json(fields), date, json({ cell, refers_to: refersTo, after }))),
   // Wat beslissen op `op` zou geven met wat het bestuursorgaan over het
   // beslissende artikel zelf oordeelt (`oordeel`) en zonder nieuwe
   // bevindingen, en wat het opnieuw kan vinden.
@@ -141,10 +136,6 @@ export const api = {
   // vastgelegd. Een weigering van de cel komt terug als `{ geweigerd }`.
   voorvertoning: (op, bevindingen, datum, na = null) =>
     roep((p) => p.voorvertoning(op, json(bevindingen), datum, na ?? undefined)),
-  // Een besluit dat een cel ambtshalve neemt onder `artikel`, over record
-  // `over` of geen.
-  ambtshalve: (artikel, gegeven, datum, over = null) =>
-    roep((p) => p.ambtshalve(artikel, json(gegeven), datum, over ?? undefined)),
   // De cel die besluit `besluit` nam, zendt er een afschrift van naar de cel
   // over wier besluit het gaat.
   toezenden: (besluit, datum) => roep((p) => p.toezenden(besluit, datum)),

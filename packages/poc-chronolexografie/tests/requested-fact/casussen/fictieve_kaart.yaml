@@ -1,0 +1,17 @@
+---
+# FICTIEF. A case in which an application asks another cell for a fact
+# (RFC-061): the examining body records the examination for it
+# (tests/scenarios/).
+cel: fictieve_gemeente
+artikel: fictieve_kaartwet#1
+corpus:
+  - regulation/nl/wet/fictieve_kaartwet
+uitkomst: kaart_verstrekt
+titel: Fictieve kaart
+cel_naam: Fictieve gemeente
+speeldatum: 2026-02-02
+voorbeeld: {}
+andere_cellen:
+  - cel: fictieve_onderzoeksdienst
+    cel_naam: Fictieve onderzoeksdienst
+scenarios: []

@@ -1,6 +1,6 @@
 //! The steps of the Awb procedure as these tests name them, each played
-//! through the generic steps of the game ([`Spel::indienen`],
-//! [`Spel::beslissen`], [`Spel::voor_beslissen`], [`Spel::voorvertoning`]),
+//! through the generic steps of the game ([`Spel::record`],
+//! [`Spel::voor_beslissen`], [`Spel::voorvertoning`]),
 //! which name none. The tests are about cases under the Awb, so they may
 //! speak of an objection; the harness does not. The articles come from what
 //! the game derived from the law (`indieningen` of the case), by the kind of
@@ -10,6 +10,7 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use chrono::NaiveDate;
+use regelrecht_poc_chronolexografie::kern::Recording;
 use regelrecht_poc_chronolexografie::spel::{Antwoord, Spel};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
@@ -257,7 +258,7 @@ pub trait Awb {
 impl Awb for Spel {
     fn aanvragen(&mut self, velden: &Map<String, Value>, datum: NaiveDate) -> Antwoord {
         let artikel = self.casus()?["artikel"].as_str().unwrap().to_string();
-        self.indienen(&artikel, None, velden, datum)
+        self.record(Recording::of(&artikel, velden), datum)
     }
 
     fn besluiten(
@@ -266,7 +267,7 @@ impl Awb for Spel {
         bevindingen: &Map<String, Value>,
         datum: NaiveDate,
     ) -> Antwoord {
-        self.beslissen(op, None, bevindingen, datum)
+        self.record(Recording::requested(Some(op), bevindingen), datum)
     }
 
     fn voorvertoning_besluit(
@@ -285,7 +286,10 @@ impl Awb for Spel {
         datum: NaiveDate,
     ) -> Antwoord {
         let artikel = artikel_van(self, "BEZWAAR");
-        self.indienen(&artikel, Some(besluit), velden, datum)
+        self.record(
+            Recording::of(&artikel, velden).referring_to(Some(besluit)),
+            datum,
+        )
     }
 
     fn heroverweging(
@@ -311,7 +315,8 @@ impl Awb for Spel {
         bevindingen: &Map<String, Value>,
         datum: NaiveDate,
     ) -> Antwoord {
-        self.beslissen(op, None, bevindingen, datum).map(op_bezwaar)
+        self.record(Recording::requested(Some(op), bevindingen), datum)
+            .map(op_bezwaar)
     }
 
     fn voorvertoning_op_bezwaar(
@@ -333,7 +338,10 @@ impl Awb for Spel {
         datum: NaiveDate,
     ) -> Antwoord {
         let artikel = artikel_van(self, "BEROEP");
-        self.indienen(&artikel, Some(besluit), velden, datum)
+        self.record(
+            Recording::of(&artikel, velden).referring_to(Some(besluit)),
+            datum,
+        )
     }
 
     fn uitspraak_doen(
@@ -342,7 +350,8 @@ impl Awb for Spel {
         bevindingen: &Map<String, Value>,
         datum: NaiveDate,
     ) -> Antwoord {
-        self.beslissen(op, None, bevindingen, datum).map(uitspraak)
+        self.record(Recording::requested(Some(op), bevindingen), datum)
+            .map(uitspraak)
     }
 
     fn voorvertoning_uitspraak(
@@ -402,8 +411,11 @@ impl Awb for Spel {
             .as_str()
             .unwrap()
             .to_string();
-        self.beslissen(&bezwaar, Some(ontvangst), bevindingen, datum)
-            .map(op_bezwaar)
+        self.record(
+            Recording::requested(Some(&bezwaar), bevindingen).after(Some(ontvangst)),
+            datum,
+        )
+        .map(op_bezwaar)
     }
 
     fn voorvertoning_na_uitspraak(
