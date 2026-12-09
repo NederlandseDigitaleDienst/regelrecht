@@ -145,11 +145,16 @@ A preview, why a decision came out so, a decision, and the outcomes and tables b
 
 An admin empties the test environment with `POST /api/backoffice/testomgeving/leegmaken`. Every chronicle goes, with what the admin panel entered, the answers kept under idempotency keys and the day the clock was set to. Then the case's beginning is recorded again. Sessions stay, so nobody is logged out. A commit read before the reset is refused, so no step lands half on the old state.
 
+## Behind the PoC portal
+
+RegelHet runs as the unpublished ZAD component `regelhet` and is reached only through the [PoC portal](/components/poc-portal), at `poc.regelrecht.rijks.app/regelhet/`, behind that PoC's password. The portal forwards the path unchanged, so the server serves itself under the prefix in `REGELHET_BASE_PATH` (`/` by default, `/regelhet/` in the image). It mounts its routes there, sends the logout back to it, and scopes the session cookie to it, so the other PoCs on the host never receive that cookie. The screens are built with the same prefix (`POC_BASE`); every call to the server goes through `src/gedeeld/basis.ts`. The image runs one process for both sides (`REGELHET_SURFACE=all`) in test mode, so whatever a visitor records is gone at the next deploy.
+
 ## Running it locally
 
 ```bash
 just regelhet                 # both sides on http://localhost:7180
 just regelhet-check           # does the case of the manifest start?
+just poc-regelhet             # under /regelhet/, as behind the portal
 ```
 
 `just regelhet-check-all` checks every manifest under `packages/regelhet`.
