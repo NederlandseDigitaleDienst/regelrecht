@@ -15,6 +15,7 @@ use serde_json::{Map, json};
 
 /// Art. 1 reads its source on one day and echoes it, with the number it is
 /// asked about. Art. 2 reads a period, with two dates and an optional third.
+/// Art. 4 takes the number art. 1 read, as an input; there is no art. 3.
 const LAW: &str = r#"
 $id: regeling_peildatum_fictief
 regulatory_layer: UITVOERINGSBELEID
@@ -52,6 +53,20 @@ articles:
         actions:
           - output: tijdvak_begint
             value: $van
+  - number: '4'
+    text: Het nummer dat artikel 1 las, wordt overgenomen.
+    machine_readable:
+      execution:
+        input:
+          - name: gelezen_nummer
+            type: string
+            nullable: true
+            source: {output: gelezen_nummer}
+        output:
+          - {name: overgenomen_nummer, type: string, nullable: true}
+        actions:
+          - output: overgenomen_nummer
+            value: $gelezen_nummer
 "#;
 
 fn output(source: &str, given: &Map<String, serde_json::Value>, on: &str) -> Value {
@@ -315,4 +330,17 @@ fn a_reduction_is_no_source_to_consult() {
     let e = consulted(&law, "reductie_getal_fictief").unwrap_err();
     assert!(e.to_string().contains("is a reduction"), "{e}");
     assert!(e.to_string().contains("RFC-056"), "{e}");
+}
+
+#[test]
+fn a_value_given_under_an_inputs_name_stands_for_its_source() {
+    // Without it the engine would run art. 1 for the input, which the cell
+    // refuses; given, art. 1 is not run.
+    let given = object_map(json!({ "gelezen_nummer": "42" }));
+    let nummer = output(
+        "regeling_peildatum_fictief#4#overgenomen_nummer",
+        &given,
+        "2026-05-04",
+    );
+    assert_eq!(nummer, Value::String("42".into()));
 }

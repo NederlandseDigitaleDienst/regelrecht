@@ -1492,7 +1492,9 @@ impl Cell {
     /// is a node with who gave it from what.
     ///
     /// `given` are values by name; the article gets those that are among its
-    /// parameters. Where the article has one required date parameter that
+    /// parameters, and those named after one of its inputs, which then stand
+    /// for that input's source as a value passed under an input's name does
+    /// in the engine. Where the article has one required date parameter that
     /// `given` leaves out, such as the day a policy reads its source on, it is
     /// the day `on`, as the cell fills a date a stage requires with the day of
     /// recording. With more than one left out, which is that day is not
@@ -1540,6 +1542,11 @@ impl Cell {
                 && parameter.required != Some(false)
             {
                 days.push(&parameter.name);
+            }
+        }
+        for input in found.get_inputs() {
+            if let Some(value) = given.get(&input.name) {
+                parameters.insert(input.name.clone(), stored::from_stored(value)?);
             }
         }
         match days.as_slice() {

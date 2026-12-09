@@ -29,6 +29,28 @@ fn parameters(art: &Article, artikel: &str) -> Vec<Value> {
         .collect()
 }
 
+/// The inputs of `art`, the article `artikel`, that the screen `s` binds to
+/// an earlier screen (`fill`), each as a field: the law derives such a value
+/// elsewhere, and a value passed under an input's name stands for its
+/// source, so the screen takes it from the earlier screen instead of asking
+/// it. Marked `invoer`.
+fn gebonden_invoer(art: &Article, artikel: &str, s: &Invulscherm) -> Vec<Value> {
+    art.get_inputs()
+        .iter()
+        .filter(|i| s.koppelingen.contains_key(&i.name))
+        .map(|i| {
+            json!({
+                "naam": i.name,
+                "type": i.input_type,
+                "mag_leeg": i.is_nullable(),
+                "basis": artikel,
+                "beschrijving": i.description,
+                "invoer": true,
+            })
+        })
+        .collect()
+}
+
 /// The outputs of `art`, each by name with its type, unit and description.
 fn uitvoer(art: &Article) -> Vec<Value> {
     art.get_outputs()
@@ -42,7 +64,7 @@ fn uitvoer(art: &Article) -> Vec<Value> {
 }
 
 /// One screen as a form shows it on `on`: what the UI spec says of it, the
-/// fields the law asks (`velden`) and, for an article to execute, its
+/// fields the law asks (`velden`, with the inputs the screen binds) and, for an article to execute, its
 /// outputs (`uitvoer`). What the law does not hold is no error that stops
 /// the page: the screen carries it as `fout`, as a view beside a decision
 /// does.
@@ -52,7 +74,9 @@ fn scherm(corpus: &Corpus, service: &LawExecutionService, s: &Invulscherm, on: N
     let velden = match &s.soort {
         Schermsoort::Artikel(_) => bron_artikel(service, artikel, on).map(|art| {
             uit["uitvoer"] = json!(uitvoer(art));
-            parameters(art, artikel)
+            let mut velden = parameters(art, artikel);
+            velden.extend(gebonden_invoer(art, artikel, s));
+            velden
         }),
         Schermsoort::Indiening(_)
             if !corpus

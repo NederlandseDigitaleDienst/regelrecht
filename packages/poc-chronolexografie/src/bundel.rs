@@ -295,7 +295,19 @@ pub fn uit_bron(bron: &Bron, stand: &mut BronStand) -> Result<Vec<Corpus>> {
         let id = casus.id.clone();
         match Corpus::load(bundle.clone(), &roots, &regelwerken, casus) {
             Ok(mut c) => {
-                c.ui_spec = spec.clone();
+                // A case with a UI spec of its own in the source
+                // (`casussen/<id>/ui_spec.yaml`) shows that one, as a case of
+                // this crate does; the others show the source's. One that
+                // does not read refuses the case: it was written for it.
+                let eigen = format!("casussen/{id}/{UI_SPEC}");
+                c.ui_spec = match bron.bestanden.get(&eigen).map(|t| ui_spec::lees(t)) {
+                    Some(Ok(eigen_spec)) => eigen_spec,
+                    Some(Err(e)) => {
+                        stand.fouten.push(format!("case '{id}': {eigen}: {e}"));
+                        continue;
+                    }
+                    None => spec.clone(),
+                };
                 // A UI spec that asks what the law gives no ground for, such
                 // as a lookup of a fact no article of the executor requires,
                 // refuses the case; so does one that cannot be checked, since
