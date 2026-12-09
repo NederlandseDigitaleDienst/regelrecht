@@ -3585,8 +3585,8 @@ impl Report {
 /// RFC-023 lets a constant say what kind of quantity it is, and a bare number
 /// says nothing: `13.7` could be 13,7 percent or a multiplier of 13,7, and
 /// `3971900` could be money or a count. Since RFC-055 the type is also what
-/// the engine's rule U1 reads: a bare number beside an amount in an `ADD` is
-/// refused. Only numbers are asked: for a text, a
+/// the engine's rule U1 reads: the type checker reports a bare number beside
+/// an amount in an `ADD`. Only numbers are asked: for a text, a
 /// yes/no or a list, a missing type hides no factor.
 pub fn definitions_carry_a_type(doc: &Value) -> Vec<Finding> {
     let mut findings = Vec::new();

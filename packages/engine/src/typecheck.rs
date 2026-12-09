@@ -850,6 +850,11 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     /// open terms and nothing else, so it is checked against those alone. No
     /// earlier pass looked at a default, so whatever this one finds in its
     /// expression is reported and does not refuse ([`REPORTED`]).
+    ///
+    /// Only the default's action that writes the term itself is checked, and
+    /// its scope holds the article's parameters and open terms. A helper
+    /// output another action of the default computes is therefore not in
+    /// scope, so a reference to it is not seen as that output's type.
     fn check_open_term_defaults(&mut self) {
         let Some(terms) = self.article.get_open_terms() else {
             return;
