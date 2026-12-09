@@ -448,7 +448,7 @@ impl Corpus {
             2 => Establishes::Decision,
             _ => {
                 return Err(Error::Refused(format!(
-                    "'{reference}' is no reference of an article (<regelwerk>#<article>) or of a \
+                    "'{reference}' is no reference to an article (<regelwerk>#<article>) or to a \
                      fact (<regelwerk>#<article>#<fact>)"
                 )));
             }
@@ -2613,8 +2613,9 @@ impl Recorded {
 /// Submits an application, takes a decision or records a fact, on `on`. The
 /// caller gives a reference to an article (`<regelwerk>#<article>`) or to a
 /// fact (`<regelwerk>#<article>#<fact>`) and the values; which of the three
-/// it is, and which cell does it, follows from the article the reference
-/// points to:
+/// it is follows from the article the reference points to, and so does the
+/// cell, except for a fact: the cell the caller names records it, or the
+/// case's own.
 ///
 /// - A reference to a fact records that fact (RFC-051). When
 ///   [`Recording::referring_to`] names a record of another cell that asks
@@ -9224,8 +9225,9 @@ mod tests {
     }
 
     /// One operation submits or decides, depending on the article the
-    /// reference points to, and the regelwerk says which cell does it. What the reference leaves no room for is refused, and
-    /// a refusal records nothing.
+    /// reference points to, and the regelwerk says which cell does it. What
+    /// the reference leaves no room for is refused, and a refusal records
+    /// nothing.
     #[test]
     fn record_dispatches_on_what_the_reference_establishes() {
         let corpus = corpus();
