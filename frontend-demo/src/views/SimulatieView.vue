@@ -210,7 +210,7 @@ function runLabel(r: ShownRun) {
   // `changes` is not empty here (checked above).
   const { lawId, key, value } = changes[0]!;
   const kindOf = definitionsByLaw.value[lawId]?.find((d) => d.key === key)?.kind ?? definitionKind(key, value);
-  const shown = kindOf === 'eurocent' ? formatValue(value, { type: 'amount' }) : kindOf === 'percentage' ? `${num(value * 100, 3)}%` : num(value, 3);
+  const shown = kindOf === 'eurocent' ? formatValue(value, { type: 'amount' }) : kindOf === 'percentage' ? `${num(value <= 1 ? value * 100 : value, 3)}%` : num(value, 3);
   const more = changes.length > 1 ? ` +${changes.length - 1}` : '';
   return `${r.number} · ${humanize(key)} ${shown}${more}`;
 }
