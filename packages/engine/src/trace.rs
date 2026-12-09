@@ -881,12 +881,13 @@ fn format_value_compact(value: &Value) -> String {
         Value::Int(i) => i.to_string(),
         Value::Decimal(d) => {
             // Limit decimal places
-            if d.fract().is_zero() {
+            if d.is_integer() {
                 format!("{:.1}", d)
             } else {
                 format!("{:.2}", d)
             }
         }
+        Value::Date(d) => format!("\"{d}\""),
         Value::String(s) => {
             // Truncate long strings (use chars() for UTF-8 safety)
             if s.chars().count() > 20 {
@@ -957,18 +958,23 @@ fn format_value_display(value: &Value) -> String {
         }
         Value::Int(i) => i.to_string(),
         Value::Decimal(d) => {
-            if d.fract().is_zero() {
+            if d.is_integer() {
                 format!("{:.1}", d)
-            } else {
+            } else if d.decimal_places().is_some() {
                 format!("{}", d)
+            } else {
+                // No finite decimal holds the number (one third): show
+                // enough digits to recognize it.
+                format!("{d:.10}")
             }
         }
         Value::String(s) => format!("'{}'", s),
+        Value::Date(d) => format!("'{d}'"),
         Value::Array(arr) => {
             let items: Vec<String> = arr.iter().map(format_value_display).collect();
             format!("[{}]", items.join(", "))
         }
-        Value::Object(obj) if matches!(obj.get("iso"), Some(Value::String(_))) => {
+        Value::Object(obj) if matches!(obj.get("iso"), Some(Value::String(_) | Value::Date(_))) => {
             format_value_display(&obj["iso"])
         }
         Value::Object(obj) => {
@@ -1357,6 +1363,20 @@ mod tests {
     use super::*;
     use crate::types::{MissingFact, MissingKind};
 
+    #[test]
+    fn a_date_is_shown_as_the_text_it_was() {
+        let day = Value::Date("2025-03-15".parse().unwrap());
+        assert_eq!(format_value_compact(&day), "\"2025-03-15\"");
+        assert_eq!(format_value_display(&day), "'2025-03-15'");
+        // A reference date shows as its day, whether `iso` is a date or text.
+        let reference = |iso: Value| Value::Object([("iso".to_string(), iso)].into());
+        assert_eq!(format_value_display(&reference(day)), "'2025-03-15'");
+        assert_eq!(
+            format_value_display(&reference(Value::String("2025-03-15".into()))),
+            "'2025-03-15'"
+        );
+    }
+
     fn missing(name: &str) -> MissingFact {
         MissingFact {
             law: "wet_x".to_string(),
@@ -1534,7 +1554,7 @@ mod tests {
     fn a_whole_decimal_does_not_survive_a_round_trip() {
         let mut builder = TraceBuilder::new_untimed();
         builder.push("bedrag", PathNodeType::Resolve);
-        builder.set_result(Value::Decimal(rust_decimal::Decimal::from(100)));
+        builder.set_result(Value::Decimal(crate::types::Number::from(100)));
         let original = builder.build().unwrap();
 
         let json = serde_json::to_string(&original).expect("serializes");
@@ -1637,8 +1657,8 @@ articles:
         let mut builder = TraceBuilder::new_untimed();
         builder.push("bedrag", PathNodeType::Action);
         builder.set_type_spec(TypeSpec {
-            min: Some(rust_decimal::Decimal::ZERO),
-            max: Some(rust_decimal::Decimal::ONE_HUNDRED),
+            min: Some(crate::types::Number::zero()),
+            max: Some(crate::types::Number::from(100)),
             ..TypeSpec::default()
         });
         let root = builder.build().expect("a built trace");
@@ -1654,7 +1674,7 @@ articles:
         builder.push("bedrag", PathNodeType::Action);
         builder.set_type_spec(TypeSpec {
             unit: Some("eurocent".to_string()),
-            min: Some(rust_decimal::Decimal::ZERO),
+            min: Some(crate::types::Number::zero()),
             ..TypeSpec::default()
         });
         let root = builder.build().expect("a built trace");

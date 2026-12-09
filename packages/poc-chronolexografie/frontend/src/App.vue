@@ -32,7 +32,7 @@ import { BASIS_NAAM } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { api } from './api.js';
 import { getoond } from './herkomst.js';
 import { artikelNaam, basisNaam } from './logboek.js';
-import { melding } from './melding.js';
+import { melding, meldingDetails } from './melding.js';
 import { current, followAddress, navigate, toChoice, unknown } from './navigation.js';
 import { parseRoute } from './route.js';
 import { beginScenario, hervatten, kiezen, state, stap, verversen } from './state.js';
@@ -312,7 +312,7 @@ function toTab(id) {
               dismissible
               @dismiss="state.fout = ''"
             >
-              <nldd-text v-if="details" size="sm" color="secondary" lang="en"><p>{{ state.fout }}</p></nldd-text>
+              <nldd-text v-if="details" size="sm" color="secondary" lang="en"><p>{{ meldingDetails(state.fout) }}</p></nldd-text>
               <nldd-button
                 slot="actions"
                 appearance="neutral-tinted"

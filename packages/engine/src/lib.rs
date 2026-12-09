@@ -32,6 +32,7 @@ pub mod article;
 pub mod config;
 pub mod context;
 pub mod data_source;
+mod declared;
 mod demand;
 pub mod diagnostic;
 pub mod engine;
@@ -45,10 +46,11 @@ pub mod resolver;
 #[cfg(feature = "validate")]
 pub mod schema;
 pub mod service;
+pub mod signatures;
 pub mod trace;
 pub mod typecheck;
 pub mod types;
-pub mod units;
+mod units;
 pub mod uri;
 
 #[cfg(feature = "wasm")]
@@ -96,8 +98,8 @@ pub use service::{
 };
 pub use trace::{PathNode, TraceBuilder};
 pub use types::{
-    Connectivity, LegalStatus, MissingFact, MissingKind, Operation, ParameterType, PathNodeType,
-    RegulatoryLayer, ResolveType, UntranslatableMode, Value,
+    Connectivity, LegalStatus, MissingFact, MissingKind, Number, Operation, ParameterType,
+    PathNodeType, RegulatoryLayer, ResolveType, Rounding, UntranslatableMode, Value,
 };
 pub use uri::{ReferenceType, RegelrechtUri, RegelrechtUriBuilder, internal_reference};
 

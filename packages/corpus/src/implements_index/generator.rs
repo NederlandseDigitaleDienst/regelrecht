@@ -207,6 +207,10 @@ pub fn run(args: &Args) -> Result<Outcome, String> {
         root: scan_root,
         tree_sha,
         files: outcome.files,
+        // Always written: this indexer collects bindings in the same parse,
+        // so the field is complete. A committed index without it (from an
+        // older indexer) therefore differs, and `--check` reports drift.
+        bindings: Some(outcome.bindings),
     };
     let index_path = args.repo_root.join(IMPLEMENTS_INDEX_FILENAME);
 
@@ -515,5 +519,44 @@ mod tests {
             ..Args::new(dir.path())
         };
         assert!(run(&args).is_err());
+    }
+
+    #[test]
+    fn the_generated_index_carries_bindings_and_check_flags_an_index_without_them() {
+        let dir = fixture(1, 0);
+        write(
+            dir.path(),
+            "regulation/nl/regeling/regeling_proef/2025-01-01.yaml",
+            "$id: regeling_proef\narticles:\n  - number: '1'\n    machine_readable:\n      \
+             implements:\n        - law: wet_0\n          open_term: drempel\n",
+        );
+        commit_all(dir.path(), "add a binding law");
+
+        run(&Args::new(dir.path())).unwrap();
+        let path = dir.path().join(IMPLEMENTS_INDEX_FILENAME);
+        let index = ImplementsIndex::parse(&fs::read_to_string(&path).unwrap()).unwrap();
+        let bindings = index.bindings.clone().unwrap();
+        assert_eq!(bindings.len(), 1, "only files with bindings get an entry");
+        let file = &bindings["regulation/nl/regeling/regeling_proef/2025-01-01.yaml"];
+        assert_eq!(file.law_id.as_deref(), Some("regeling_proef"));
+        let file_bindings = file.bindings.as_ref().unwrap();
+        assert_eq!(file_bindings[0].regulation, "wet_0");
+        assert_eq!(file_bindings[0].target, "drempel");
+
+        // The same index as an older indexer wrote it: `--check` must
+        // report it out of date, so the corpus regenerates it.
+        let old = ImplementsIndex {
+            bindings: None,
+            ..index
+        };
+        fs::write(&path, old.to_json()).unwrap();
+        let args = Args {
+            check: true,
+            ..Args::new(dir.path())
+        };
+        assert!(matches!(
+            run(&args).unwrap(),
+            Outcome::Drifted(Drift::OutOfDate { .. })
+        ));
     }
 }

@@ -1,0 +1,34 @@
+---
+# `when` on a required fact arrived with schema v0.8.26; v0.8.25 does not
+# know it.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: test_conformance_required_when_before_v0_8_26
+regulatory_layer: WET
+bwb_id: BWBR9999957
+publication_date: '2026-12-07'
+valid_from: '2026-12-07'
+url: https://example.invalid/required-when-before
+articles:
+  - number: '1'
+    url: https://example.invalid/required-when-before/1
+    text: Komt een aanvraag binnen, dan vraagt het bestuursorgaan advies.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            submission: AANVRAAG
+      requires:
+        - fact: advies_gevraagd
+          parameters:
+            - aanvraag_datum
+          when: $advies_vragen
+      execution:
+        parameters:
+          - name: aanvraag_datum
+            type: date
+        output:
+          - name: advies_vragen
+            type: boolean
+        actions:
+          - output: advies_vragen
+            value: true

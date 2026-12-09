@@ -53,19 +53,25 @@
 //!   default may not declare its output for the term nullable, also where
 //!   the law leaves the term to an authority per case
 //!   (`decided_per_case_by`): the implementation's value is the term's.
-//! - **T1** Arithmetic and ordering operands are numbers (or amounts); `ADD`
-//!   also concatenates strings and arrays, ordering also compares dates.
-//! - **T2** Logical operands and `IF` conditions are booleans.
-//! - **T3** `EQUALS` compares values of one type; `number` and `amount` are
-//!   one type here, and so are `date` and `string`, since dates arrive as ISO
-//!   strings.
-//! - **T4** A literal assigned to an output has the output's type, and so
-//!   does a `RECORD` (schema v0.8.22), which is an object. A `RECORD` the
+//! - **T6** The operands of an operation match a row of the signature table
+//!   (RFC-055, [`crate::signatures`]), the same table the engine holds the
+//!   values against at run time. A string the rulework writes out in the form
+//!   `YYYY-MM-DD` is a date where a row asks one, and one that is no day there
+//!   is reported; a field declared `string` stays a string. T6 replaces
+//!   RFC-037's rules T1 to T3. An operand whose type is not known fits every
+//!   row, so the rule fires only on operands no row admits whatever the
+//!   unknown ones turn out to be.
+//! - **T4** A value assigned to an output has the output's type: a literal
+//!   and a `RECORD` (schema v0.8.22), which is an object, since RFC-037, and
+//!   since RFC-055 every value whose type the checker knows, where an
+//!   `amount` is no value for a `number` output. An input that reads another
+//!   article's output has that output's type. A `RECORD` the
 //!   article builds for an output with `columns` (the body of a `FOREACH`
 //!   without `combine` or with `DISTINCT`, an item of a `LIST`, a branch of an
 //!   `IF` among those) names exactly those columns, and a value whose type the
 //!   checker knows (a literal, a declared name, a comparison) has the type
-//!   of its column.
+//!   of its column. A `date` and a `string` are two types (RFC-055): a string
+//!   literal in a `date` field is a day written as `YYYY-MM-DD`.
 //! - **T5** A call to an article (`source.article`, RFC-045 §6) without
 //!   `output` yields a decision value, so the input is of type `decision`.
 //!   What it merges (`parameters_from`) is an object, and a `$`-reference
@@ -75,19 +81,67 @@
 //!   target of this law also exists. A target taken from a value is known
 //!   only at run time: the checker then knows the input is a decision value
 //!   and claims nothing about its fields (`$x.outputs.y`), as for rows.
+//!
+//! - **U1** The numbers of an operation are measured in what a row of
+//!   RFC-055's tables takes (`amount`, one unit, or nothing), and a value
+//!   fits the measure of the output it is assigned to: an output whose value
+//!   has a unit declares that unit. The tables are in [`crate::signatures`];
+//!   the submodule `measures` holds the rule. U1 replaces the unit pass of
+//!   RFC-023, which ran with every action.
+//! - **U2** A ratio above 10 written in the rulework is probably a
+//!   percentage. A warning: it never refuses the rulework.
+//! - **P1** An output that declares a `precision` has an expression that
+//!   can keep it: no division, and no product with a number of more
+//!   decimals, without `ROUND`, `CEIL` or `FLOOR` after it. The engine
+//!   holds such a value against the precision when it runs; the checker
+//!   says so at load where the expression shows it, also through an output
+//!   computed earlier or read from another article, and is silent about
+//!   what a caller or a data source fills. The submodule `precision` holds
+//!   the rule.
+//! - **P2** An output that ends in a division with no rounding after it. A
+//!   warning: the legal text usually prescribes a rounding.
+//!
+//! What RFC-055 adds or tightens is reported and does not refuse the rulework
+//! yet: such a finding has [`Severity::Warning`] until the corpora are
+//! brought along (RFC-055, Migration), and [`REPORTED`] is the switch. That
+//! is T6 where T1 to T3 made no claim (a date against a string, the operands
+//! of `IN` and of the date operations, the outcomes of an `IF`, a decision
+//! as a whole), T4 where it keeps `date` and `string` apart and for every
+//! value that is no literal, U1 where RFC-023's pass saw no mismatch, and
+//! P1. The engine follows the same switch for a value that exceeds its
+//! declared precision when the rulework runs ([`crate::declared`]).
+//! Operands T1 to T3 refused still refuse the rulework under T6, and units
+//! the pass of RFC-023 refused to combine still refuse it under U1. U2 and
+//! P2 are warnings whatever the switch says.
 
 use crate::article::{
     Action, ActionOperation, ActionValue, Article, ArticleBasedLaw, CombineOp, Source,
     foreach_binding,
 };
-use crate::diagnostic::Place;
-use crate::types::{ParameterType, Value};
-use regelrecht_law_model::Column;
+use crate::diagnostic::{Place, Severity};
+use crate::signatures::{self, Gives, Kind, Measure, Signature, Unit};
+use crate::types::{Operation, ParameterType, Value};
+use measures::{Measured, Target};
+use precision::Shown;
+use regelrecht_law_model::{Column, Date, Definition};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+mod measures;
+mod precision;
+
+/// The severity of a finding under a rule RFC-055 adds or tightens: reported,
+/// and no refusal, while the corpora are brought along (RFC-055, Migration,
+/// step 1). The engine reads it too, for a value that exceeds its declared
+/// precision when the rulework runs: under a warning the value is logged and
+/// let through as it is. The change that lands those fixes sets this to
+/// [`Severity::Error`], and both refuse from then on.
+pub const REPORTED: Severity = Severity::Warning;
+
 /// The rule a finding violates. The N rules are RFC-036's nullability rules,
-/// the T rules RFC-037's general typing rules.
+/// the T rules RFC-037's general typing rules; T6 is RFC-055's, and replaces
+/// RFC-037's T1 to T3. The U rules are RFC-055's rules for what a number is
+/// measured in, and the P rules its rules for the decimals of a number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Rule {
     N1,
@@ -95,11 +149,13 @@ pub enum Rule {
     N3,
     N4,
     N5,
-    T1,
-    T2,
-    T3,
     T4,
     T5,
+    T6,
+    U1,
+    U2,
+    P1,
+    P2,
 }
 
 impl Rule {
@@ -111,11 +167,13 @@ impl Rule {
             Rule::N3 => "N3",
             Rule::N4 => "N4",
             Rule::N5 => "N5",
-            Rule::T1 => "T1",
-            Rule::T2 => "T2",
-            Rule::T3 => "T3",
             Rule::T4 => "T4",
             Rule::T5 => "T5",
+            Rule::T6 => "T6",
+            Rule::U1 => "U1",
+            Rule::U2 => "U2",
+            Rule::P1 => "P1",
+            Rule::P2 => "P2",
         }
     }
 }
@@ -135,7 +193,16 @@ pub struct Finding {
     /// Prints as `output 'x'`, `action 3`, `input 'x'` or `definition 'X'`.
     pub location: Place,
     pub rule: Rule,
+    /// Whether the finding refuses the law or is only reported.
+    pub severity: Severity,
     pub message: String,
+}
+
+impl Finding {
+    /// Whether the finding stops the law from loading.
+    pub fn refuses(&self) -> bool {
+        self.severity == Severity::Error
+    }
 }
 
 impl fmt::Display for Finding {
@@ -148,9 +215,11 @@ impl fmt::Display for Finding {
     }
 }
 
-/// Check one law. `lookup` finds the laws the checker may consult for N5 (the
-/// other laws of a directory being validated, or the laws already loaded); a
-/// referenced law it cannot find is skipped silently.
+/// Check one law. The findings that refuse it ([`Finding::refuses`]) and the
+/// ones that are only reported come out together. `lookup` finds the laws the
+/// checker may consult for N5 (the other laws of a directory being validated,
+/// or the laws already loaded); a referenced law it cannot find is skipped
+/// silently.
 pub fn check_law<'l>(
     law: &'l ArticleBasedLaw,
     lookup: &dyn Fn(&str) -> Option<&'l ArticleBasedLaw>,
@@ -208,6 +277,7 @@ impl Ty {
             Value::Int(_) | Value::Decimal(_) => Some(Ty::Number),
             Value::String(s) if is_reference(s) => None,
             Value::String(_) => Some(Ty::String),
+            Value::Date(_) => Some(Ty::Date),
             Value::Array(_) => Some(Ty::Array),
             Value::Object(_) => Some(Ty::Object),
         }
@@ -217,20 +287,36 @@ impl Ty {
         matches!(self, Ty::Number | Ty::Amount)
     }
 
-    /// Whether two known types may meet in a comparison or an assignment:
-    /// `number` and `amount` are both numbers, a `date` arrives as an ISO
-    /// string from data and from `$referencedate.iso`, and a `decision` is an
-    /// object at run time.
+    /// Whether a value of type `other` may be assigned to a field of this
+    /// type: `number` and `amount` are both numbers, and a `decision` is an
+    /// object at run time. That is having one [`Kind`].
     fn compatible(self, other: Ty) -> bool {
-        self == other
-            || (self.is_numeric() && other.is_numeric())
-            || matches!(
-                (self, other),
-                (Ty::Date, Ty::String)
-                    | (Ty::String, Ty::Date)
-                    | (Ty::Decision, Ty::Object)
-                    | (Ty::Object, Ty::Decision)
-            )
+        self.kind() == other.kind()
+    }
+
+    /// What the type is in the signature table (RFC-055), where an `amount`
+    /// is a number and a `decision` an object.
+    fn kind(self) -> Kind {
+        match self {
+            Ty::String => Kind::String,
+            Ty::Number | Ty::Amount => Kind::Number,
+            Ty::Boolean => Kind::Boolean,
+            Ty::Date => Kind::Date,
+            Ty::Array => Kind::Array,
+            Ty::Object | Ty::Decision => Kind::Object,
+        }
+    }
+
+    /// The type a row of the signature table gives.
+    fn of_kind(kind: Kind) -> Ty {
+        match kind {
+            Kind::String => Ty::String,
+            Kind::Number => Ty::Number,
+            Kind::Boolean => Ty::Boolean,
+            Kind::Date => Ty::Date,
+            Kind::Array => Ty::Array,
+            Kind::Object => Ty::Object,
+        }
     }
 
     fn name(self) -> &'static str {
@@ -247,11 +333,99 @@ impl Ty {
     }
 }
 
+/// A string the rulework writes out: a string literal, or a definition that
+/// holds one. Only such a string becomes a date where one is required
+/// (RFC-055, conversion 1); a field declared `string` stays a string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Written {
+    /// A day that exists, in the form `YYYY-MM-DD`.
+    Day,
+    /// Any other text, `2025-02-30` included.
+    Text,
+}
+
+impl Written {
+    /// What a literal writes out, or `None` when it is no string, or a
+    /// variable reference.
+    fn of(value: &Value) -> Option<Written> {
+        match value {
+            Value::String(text) if is_reference(text) => None,
+            Value::String(text) if Date::is_date(text) => Some(Written::Day),
+            Value::String(_) => Some(Written::Text),
+            _ => None,
+        }
+    }
+}
+
+/// How a value fits the type a field declares (T4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fit {
+    Yes,
+    No,
+    /// A string in a `date` field or a date in a `string` field, which were
+    /// one type until RFC-055.
+    DateAsText,
+}
+
+impl Fit {
+    /// Whether a value of type `actual` fits a field declared `declared`.
+    /// A string the rulework writes out as a day is a date in a `date` field.
+    fn of(declared: Ty, actual: Ty, written: Option<Written>) -> Fit {
+        match (declared, actual) {
+            _ if declared.compatible(actual) => Fit::Yes,
+            (Ty::Date, Ty::String) if written == Some(Written::Day) => Fit::Yes,
+            (Ty::Date, Ty::String) | (Ty::String, Ty::Date) => Fit::DateAsText,
+            _ => Fit::No,
+        }
+    }
+}
+
 /// What the declarations say about one name in the article.
 #[derive(Debug, Clone, Copy)]
 struct Symbol {
     ty: Option<Ty>,
     nullable: bool,
+    /// Set for a definition that holds a string.
+    written: Option<Written>,
+    /// What a number is measured in.
+    measured: Measured,
+}
+
+/// Whether RFC-037's rules T1 to T3 held an operand before T6 replaced them.
+/// What they refused still refuses the law; what only T6 finds is reported
+/// ([`REPORTED`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Standing {
+    /// T1 to T3 held it: a mismatch refuses, unless it is one of a date
+    /// against a string, which were one type then.
+    Held,
+    /// Only T6 holds it: a mismatch is reported.
+    New,
+}
+
+/// An operand as the signature table sees it.
+#[derive(Debug, Clone)]
+struct Operand {
+    /// Its type, or `None` when the checker does not know it.
+    ty: Option<Ty>,
+    /// How a message names it.
+    describe: String,
+}
+
+impl Operand {
+    /// The operand with the type the checker knows for it, where no row
+    /// asks a date.
+    fn of(info: &Info) -> Operand {
+        Operand {
+            ty: info.ty,
+            describe: info.describe.clone(),
+        }
+    }
+
+    /// What the signature table holds against its rows.
+    fn kind(&self) -> Option<Kind> {
+        self.ty.map(Ty::kind)
+    }
 }
 
 /// Whether an expression can be `null` on the current path.
@@ -295,6 +469,11 @@ struct Info {
     /// How to name the expression in a message: `'huur'` for a variable,
     /// `the IF` for an operation, `the literal` for a literal.
     describe: String,
+    /// Set when the expression is a string the rulework writes out. The
+    /// result of an operation never is: it is not converted (RFC-055).
+    written: Option<Written>,
+    /// What a number is measured in (RFC-055, rule U1).
+    measured: Measured,
 }
 
 impl Info {
@@ -303,6 +482,36 @@ impl Info {
             ty,
             nullness: Nullness::Present,
             describe: describe.to_string(),
+            written: None,
+            measured: Measured::default(),
+        }
+    }
+
+    /// The number an operation gives, measured in `measured`. Where the
+    /// measure is known it says whether the number is an amount.
+    fn measured_in(self, measured: Measured) -> Info {
+        let ty = match (self.ty, measured.measure) {
+            (Some(Ty::Number | Ty::Amount), Some(Measure::Amount)) => Some(Ty::Amount),
+            (Some(Ty::Number | Ty::Amount), Some(_)) => Some(Ty::Number),
+            (ty, _) => ty,
+        };
+        Info {
+            ty,
+            measured,
+            ..self
+        }
+    }
+
+    /// A literal other than `null` and a reference.
+    fn literal(value: &Value) -> Info {
+        let describe = match value {
+            Value::String(text) => format!("the literal '{text}'"),
+            _ => "the literal".to_string(),
+        };
+        Info {
+            written: Written::of(value),
+            measured: Measured::literal(value),
+            ..Info::present(Ty::of_literal(value), &describe)
         }
     }
 }
@@ -370,19 +579,25 @@ struct Slot {
     /// absent: a reference that may be absent on this path is an N4 there,
     /// since the assignment would break the output's promise at run time.
     assigned: bool,
+    /// The declared output the expression is (a branch of) the value of: the
+    /// value has its type and fits its measure (T4, U1).
+    target: Option<Target>,
 }
 
 const ABSENCE_ALLOWED: Slot = Slot {
     absence_allowed: true,
     assigned: false,
+    target: None,
 };
 const OPERAND: Slot = Slot {
     absence_allowed: false,
     assigned: false,
+    target: None,
 };
 const STRICT_OUTPUT: Slot = Slot {
     absence_allowed: false,
     assigned: true,
+    target: None,
 };
 
 fn is_reference(s: &str) -> bool {
@@ -432,6 +647,13 @@ struct ArticleChecker<'l, 'f> {
     assigned: BTreeSet<String>,
     /// The output the current action assigns, if it declares one.
     output: Option<String>,
+    /// What the expression of each output computed so far shows about its
+    /// decimals (rule P1), for an action that reads the output.
+    shown: BTreeMap<String, Shown>,
+    /// Whether an input that reads an output of another article takes what
+    /// that output's expression shows. Off in the checker that looks an
+    /// output up for another one, so the lookup goes one article deep.
+    follows_sources: bool,
     location: Place,
     findings: &'f mut Vec<Finding>,
 }
@@ -452,19 +674,32 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             derived: BTreeMap::new(),
             assigned: BTreeSet::new(),
             output: None,
+            shown: BTreeMap::new(),
+            follows_sources: true,
             location: Place::Article,
             findings,
         }
     }
 
+    /// Record a finding that refuses the law.
+    fn report(&mut self, rule: Rule, message: String) {
+        self.record(Severity::Error, rule, message);
+    }
+
+    /// Record a finding under a rule RFC-055 adds or tightens ([`REPORTED`]).
+    fn report_new(&mut self, rule: Rule, message: String) {
+        self.record(REPORTED, rule, message);
+    }
+
     /// Record a finding, unless the same finding is already there: one
     /// operand used twice in one operation is one mistake.
-    fn report(&mut self, rule: Rule, message: String) {
+    fn record(&mut self, severity: Severity, rule: Rule, message: String) {
         let finding = Finding {
             law_id: self.law.id.clone(),
             article: self.article.number.clone(),
             location: self.location.clone(),
             rule,
+            severity,
             message,
         };
         if !self.findings.contains(&finding) {
@@ -483,7 +718,10 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     }
 
     fn check_article(&mut self) {
+        self.read_source_decimals();
         self.check_definitions();
+        self.check_declared_units();
+        self.check_source_measures();
         self.check_input_sources();
         self.check_implements();
         let Some(actions) = self
@@ -554,7 +792,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     }
 
     /// A definition is a constant the law writes, and a constant is never
-    /// absent (N2).
+    /// absent (N2). One that declares `type: date` holds a day (T4).
     fn check_definitions(&mut self) {
         let Some(definitions) = self.article.get_definitions() else {
             return;
@@ -569,6 +807,22 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     format!(
                         "definition '{name}' is null; a definition is a constant the law \
                          writes, and a constant is never absent"
+                    ),
+                );
+            }
+            if let Definition::Structured {
+                value,
+                def_type: Some(ParameterType::Date),
+                ..
+            } = &definitions[name]
+                && Written::of(value) == Some(Written::Text)
+            {
+                self.location = Place::Definition { name: name.clone() };
+                self.report_new(
+                    Rule::T4,
+                    format!(
+                        "definition '{name}' is declared date and holds text that is no day \
+                         written as YYYY-MM-DD"
                     ),
                 );
             }
@@ -862,7 +1116,6 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             .output
             .as_deref()
             .and_then(|name| self.article.find_output(name));
-        let declared_ty = output.map(|o| Ty::of(o.output_type));
         // An undeclared output makes no promise about absence, so it is
         // checked as an operand: no literal null, no IF without default, but
         // no assignment rule either.
@@ -870,6 +1123,12 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             Some(o) if o.is_nullable() => ABSENCE_ALLOWED,
             Some(_) => STRICT_OUTPUT,
             None => OPERAND,
+        };
+        // The value of a declared output, and each branch of an IF that is
+        // its value, has the output's type and fits its measure (T4, U1).
+        let slot = Slot {
+            target: output.map(|o| Target::of(o.output_type, o.type_spec.as_ref())),
+            ..slot
         };
         let facts = Facts::default();
 
@@ -890,26 +1149,14 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         };
 
         let info = self.check_expr(&expression, &facts, slot);
-        if let (Some(declared), Some(actual)) = (declared_ty, info.ty)
-            && !declared.compatible(actual)
-            && is_literal_shaped(&expression)
-        {
-            self.report(
-                Rule::T4,
-                format!(
-                    "output is declared {} but is assigned {}",
-                    declared.name(),
-                    literal_kind(&expression, actual)
-                ),
-            );
+        if let Some(name) = &action.output {
+            let precision = output
+                .and_then(|o| o.type_spec.as_ref())
+                .and_then(|spec| spec.precision);
+            self.note_shown(name, info.measured.shown.within(precision));
         }
         if let Some(columns) = output.and_then(|o| o.columns.as_deref()) {
             self.check_table_rows(&expression, columns);
-        }
-        // A literal in a branch of an IF that is the output's value is an
-        // assignment to the output as well (T4).
-        if let (Some(declared), ActionValue::Operation(op)) = (declared_ty, &expression) {
-            self.check_branch_literals(op, declared);
         }
         // What this output tells a later action that decides on it.
         if let Some(name) = &action.output {
@@ -926,44 +1173,97 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         }
     }
 
-    /// T4 through the branches of an `IF` that is the output's value.
-    fn check_branch_literals(&mut self, op: &ActionOperation, declared: Ty) {
-        let ActionOperation::If { cases, default } = op else {
+    /// T4 and U1 for a value assigned to a declared output, directly or as a
+    /// branch of the `IF` that is its value: it has the output's type and
+    /// fits its measure.
+    ///
+    /// RFC-037 held a literal and a `RECORD` here, and those still refuse
+    /// the rulework. Every other value whose type the checker knows is held
+    /// since RFC-055, and a mismatch is reported ([`REPORTED`]).
+    fn check_stored(&mut self, expr: &ActionValue, info: &Info, target: Target) {
+        let Some(actual) = info.ty else {
+            // A reference to a name of no known type, as an output the
+            // article does not declare, still shows its decimals. An
+            // operation without a type has its own finding already.
+            if matches!(expr, ActionValue::Literal(_)) {
+                self.check_precision(expr, target, info);
+            }
             return;
         };
-        let branches = cases.iter().map(|case| &case.then).chain(default.iter());
-        for branch in branches {
-            match branch {
-                ActionValue::Literal(value) => {
-                    if let Some(actual) = Ty::of_literal(value)
-                        && !declared.compatible(actual)
-                    {
-                        self.report(
-                            Rule::T4,
-                            format!(
-                                "output is declared {} but a branch assigns a {} literal",
-                                declared.name(),
-                                actual.name()
-                            ),
-                        );
-                    }
-                }
-                ActionValue::Operation(nested) => {
-                    if let ActionOperation::Record { .. } = nested.as_ref() {
-                        if !declared.compatible(Ty::Object) {
-                            self.report(
-                                Rule::T4,
-                                format!(
-                                    "output is declared {} but a branch assigns a RECORD",
-                                    declared.name()
-                                ),
-                            );
-                        }
-                    } else {
-                        self.check_branch_literals(nested, declared);
-                    }
-                }
+        let declared = target.ty;
+        let fit = Fit::of(declared, actual, info.written);
+        let assigns = if target.branch {
+            "a branch assigns"
+        } else {
+            "is assigned"
+        };
+        match expr {
+            ActionValue::Literal(Value::String(text)) if is_reference(text) => self.report_new_fit(
+                fit,
+                format!(
+                    "output is declared {} but {assigns} {}, which is {}",
+                    declared.name(),
+                    info.describe,
+                    with_article(actual)
+                ),
+            ),
+            ActionValue::Literal(_) => self.report_fit(
+                fit,
+                format!(
+                    "output is declared {} but {assigns} a {} literal",
+                    declared.name(),
+                    actual.name()
+                ),
+            ),
+            ActionValue::Operation(op) if matches!(op.as_ref(), ActionOperation::Record { .. }) => {
+                self.report_fit(
+                    fit,
+                    format!(
+                        "output is declared {} but {assigns} a RECORD",
+                        declared.name()
+                    ),
+                );
             }
+            ActionValue::Operation(_) => self.report_new_fit(
+                fit,
+                format!(
+                    "output is declared {} but {assigns} {}, which gives {}",
+                    declared.name(),
+                    info.describe,
+                    with_article(actual)
+                ),
+            ),
+        }
+        if fit == Fit::Yes {
+            self.stored(target, info);
+            self.check_precision(expr, target, info);
+        }
+    }
+
+    /// T4: a value that does not fit the field it is written for. A string
+    /// where a date is declared, or the other way round, is refused only
+    /// since RFC-055 and is reported under [`REPORTED`]; a string literal
+    /// there is text that is no day.
+    fn report_fit(&mut self, fit: Fit, message: String) {
+        match fit {
+            Fit::Yes => {}
+            Fit::No => self.report(Rule::T4, message),
+            Fit::DateAsText => self.report_new(
+                Rule::T4,
+                format!(
+                    "{message}; a date is a day written as YYYY-MM-DD, and a string is no date"
+                ),
+            ),
+        }
+    }
+
+    /// T4 for a value RFC-037 did not hold against its output: one that is
+    /// no literal and no `RECORD`. A value that does not fit is reported.
+    fn report_new_fit(&mut self, fit: Fit, message: String) {
+        match fit {
+            Fit::Yes => {}
+            Fit::No => self.report_new(Rule::T4, message),
+            Fit::DateAsText => self.report_fit(fit, message),
         }
     }
 
@@ -1045,11 +1345,9 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 continue;
             };
             let declared = Ty::of(column.column_type);
-            if let Some(actual) = self.static_type(expr)
-                && !declared.compatible(actual)
-            {
-                self.report(
-                    Rule::T4,
+            if let Some((actual, written)) = self.static_type(expr) {
+                self.report_fit(
+                    Fit::of(declared, actual, written),
                     format!(
                         "column '{}' is declared {} but is given a value of type {}",
                         column.name,
@@ -1063,13 +1361,15 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
 
     /// The type of `expr` as far as it is known without following the
     /// path: a literal, a declared name, or an operation whose
-    /// result type does not depend on its operands. `None` claims nothing.
-    fn static_type(&self, expr: &ActionValue) -> Option<Ty> {
+    /// result type does not depend on its operands. With it, whether the
+    /// expression is a string the rulework writes out. `None` claims nothing.
+    fn static_type(&self, expr: &ActionValue) -> Option<(Ty, Option<Written>)> {
         match expr {
             ActionValue::Literal(Value::String(s)) if is_reference(s) => {
-                self.reference(s, &Facts::default()).ty
+                let info = self.reference(s, &Facts::default());
+                info.ty.map(|ty| (ty, info.written))
             }
-            ActionValue::Literal(value) => Ty::of_literal(value),
+            ActionValue::Literal(value) => Ty::of_literal(value).map(|ty| (ty, Written::of(value))),
             ActionValue::Operation(op) => match op.as_ref() {
                 ActionOperation::Equals { .. }
                 | ActionOperation::NotEquals { .. }
@@ -1083,13 +1383,13 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 | ActionOperation::In { .. }
                 | ActionOperation::NotIn { .. }
                 | ActionOperation::IsNull { .. }
-                | ActionOperation::NotNull { .. } => Some(Ty::Boolean),
+                | ActionOperation::NotNull { .. } => Some((Ty::Boolean, None)),
                 ActionOperation::List { .. }
                 | ActionOperation::Foreach {
                     combine: None | Some(CombineOp::Distinct),
                     ..
-                } => Some(Ty::Array),
-                ActionOperation::Record { .. } => Some(Ty::Object),
+                } => Some((Ty::Array, None)),
+                ActionOperation::Record { .. } => Some((Ty::Object, None)),
                 _ => None,
             },
         }
@@ -1098,6 +1398,22 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     /// Check an expression on a path with `facts`, in `slot`, and say what is
     /// known about its result.
     fn check_expr(&mut self, expr: &ActionValue, facts: &Facts, slot: Slot) -> Info {
+        let info = self.check_value(expr, facts, slot);
+        // The branches of an IF are each held against the output themselves.
+        let is_choice = matches!(
+            expr,
+            ActionValue::Operation(op) if matches!(op.as_ref(), ActionOperation::If { .. })
+        );
+        if let Some(target) = slot.target
+            && !is_choice
+        {
+            self.check_stored(expr, &info, target);
+        }
+        info
+    }
+
+    /// What [`Self::check_expr`] checks of the expression itself.
+    fn check_value(&mut self, expr: &ActionValue, facts: &Facts, slot: Slot) -> Info {
         match expr {
             ActionValue::Literal(Value::Null) => {
                 if !slot.absence_allowed {
@@ -1113,6 +1429,8 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     ty: None,
                     nullness: Nullness::Absent,
                     describe: "the literal null".to_string(),
+                    written: None,
+                    measured: Measured::default(),
                 }
             }
             ActionValue::Literal(Value::String(s)) if is_reference(s) => {
@@ -1122,7 +1440,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 }
                 info
             }
-            ActionValue::Literal(value) => Info::present(Ty::of_literal(value), "the literal"),
+            ActionValue::Literal(value) => Info::literal(value),
             ActionValue::Operation(op) => self.check_operation(op, facts, slot),
         }
     }
@@ -1164,24 +1482,38 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             } else {
                 match &path[root.len() + 1..] {
                     "year" | "month" | "day" => Some(Ty::Number),
-                    "iso" => Some(Ty::String),
+                    "iso" => Some(Ty::Date),
                     _ => None,
                 }
             };
-            return Info::present(ty, &describe);
+            let part = Info::present(ty, &describe);
+            return if ty == Some(Ty::Number) {
+                part.measured_in(Measured::plain())
+            } else {
+                part
+            };
         }
         if self.is_bound(root) {
             return Info {
                 ty: None,
                 nullness: Nullness::Unknown,
                 describe,
+                written: None,
+                measured: Measured::default(),
             };
         }
+        // An output an earlier action computed shows what its expression
+        // showed.
+        let computed = (path == root)
+            .then(|| self.shown.get(root).copied())
+            .flatten();
         let Some(symbol) = self.symbols.get(root).copied() else {
             return Info {
                 ty: None,
                 nullness: Nullness::Unknown,
                 describe,
+                written: None,
+                measured: Measured::default().showing(computed.unwrap_or_default()),
             };
         };
         let nullness = if facts.absent.contains(path) {
@@ -1204,11 +1536,21 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         } else {
             Nullness::Present
         };
-        let ty = if path == root { symbol.ty } else { None };
+        let (ty, written, measured) = if path == root {
+            let measured = match computed {
+                Some(shown) => symbol.measured.showing(shown),
+                None => symbol.measured,
+            };
+            (symbol.ty, symbol.written, measured)
+        } else {
+            (None, None, symbol.measured.field())
+        };
         Info {
             ty,
             nullness,
             describe,
+            written,
+            measured,
         }
     }
 
@@ -1235,40 +1577,122 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         }
     }
 
-    /// T1: an operand of arithmetic or ordering that must be a number (or one
-    /// of the `also` types). Returns whether the operand passed, so a caller
-    /// combining operands does not report the same operand twice.
-    fn require_numeric(&mut self, info: &Info, operation: &str, also: &[Ty]) -> bool {
-        match info.ty {
-            Some(ty) if !ty.is_numeric() && !also.contains(&ty) => {
-                self.report(
-                    Rule::T1,
-                    format!(
-                        "{} is a {} and is used in {operation}, which needs a number",
-                        info.describe,
-                        ty.name()
-                    ),
-                );
-                false
+    /// T6: operands that match no row. The message opens in the form of the
+    /// engine's error at run time (`ADD is not defined for (date, string)`),
+    /// with `?` for an operand whose kind is not known, and then says which
+    /// operand is what. The kinds are the ones the checker holds against the
+    /// table, so a day written out where a date is asked shows as a date.
+    fn unsupported(&mut self, name: &str, operands: &[Operand], severity: Severity) {
+        let kinds: Vec<&str> = operands
+            .iter()
+            .map(|operand| operand.kind().map_or("?", Kind::name))
+            .collect();
+        let known: Vec<String> = operands
+            .iter()
+            .filter_map(|operand| {
+                let ty = operand.ty?;
+                Some(format!("{} is {}", operand.describe, with_article(ty)))
+            })
+            .collect();
+        let detail = if known.is_empty() {
+            String::new()
+        } else {
+            format!(": {}", known.join(", "))
+        };
+        self.record(
+            severity,
+            Rule::T6,
+            format!("{name} is not defined for ({}){detail}", kinds.join(", ")),
+        );
+    }
+
+    /// T6 for operands given by position: `operands` held against `rows`.
+    /// What the rows that admit them give, or `None` when that depends on an
+    /// operand whose kind is not known, or when no row admits them.
+    ///
+    /// `standing` says whether RFC-037 held these operands already. Where it
+    /// did ([`Standing::Held`]), operands no row admits refuse the law as
+    /// they did under T1 to T3, unless only RFC-055 refuses them: a date and
+    /// a string were one type before, so operands a row would admit with
+    /// every string read as a date are reported, and so is an operation
+    /// without operands, which RFC-037 did not look at.
+    fn hold(
+        &mut self,
+        rows: &[Signature],
+        name: &str,
+        operands: &[Operand],
+        standing: Standing,
+    ) -> Option<Gives> {
+        let kinds: Vec<Option<Kind>> = operands.iter().map(Operand::kind).collect();
+        if signatures::admits(rows, &kinds) {
+            return signatures::given(rows, &kinds);
+        }
+        let text_as_date: Vec<Option<Kind>> = kinds
+            .iter()
+            .map(|kind| match kind {
+                Some(Kind::String) => Some(Kind::Date),
+                other => *other,
+            })
+            .collect();
+        let severity = match standing {
+            Standing::Held if !kinds.is_empty() && !signatures::admits(rows, &text_as_date) => {
+                Severity::Error
             }
-            _ => true,
+            Standing::Held | Standing::New => REPORTED,
+        };
+        self.unsupported(name, operands, severity);
+        None
+    }
+
+    /// T6 for one operand a row names (the date of `DATE_ADD`, its counts).
+    fn require(&mut self, name: &str, operand: Operand, kind: Kind, standing: Standing) {
+        if operand.kind().is_some_and(|known| known != kind) {
+            let severity = match standing {
+                Standing::Held => Severity::Error,
+                Standing::New => REPORTED,
+            };
+            self.unsupported(name, &[operand], severity);
         }
     }
 
-    /// T2: an operand of logic or an `IF` condition that must be a boolean.
-    fn require_boolean(&mut self, info: &Info, operation: &str) {
-        if let Some(ty) = info.ty
-            && ty != Ty::Boolean
-        {
-            self.report(
-                Rule::T2,
-                format!(
-                    "{} is a {} and is used as a condition in {operation}, which needs a \
-                         boolean",
-                    info.describe,
-                    ty.name()
-                ),
-            );
+    /// The operand where a row asks a date (RFC-055, conversion 1): a string
+    /// the rulework writes out as a day is a date there. One that is no day
+    /// is the engine's `InvalidDate` at run time; it is reported here, and
+    /// the operand then counts as unknown, so it is not reported again as a
+    /// string. A field declared `string` stays a string.
+    fn dated(&mut self, info: &Info, name: &str) -> Operand {
+        let ty = match info.written {
+            Some(Written::Day) => Some(Ty::Date),
+            Some(Written::Text) => {
+                self.report_new(
+                    Rule::T6,
+                    format!(
+                        "{name} takes a date, and {} is no day that exists written as YYYY-MM-DD",
+                        info.describe
+                    ),
+                );
+                None
+            }
+            None => info.ty,
+        };
+        Operand {
+            ty,
+            describe: info.describe.clone(),
+        }
+    }
+
+    /// The two operands of a comparison, once a date has made a date of the
+    /// string written out beside it. An ordering has no row for strings, so
+    /// there a written day is a date whatever stands beside it; `EQUALS`
+    /// also compares two strings, so there it takes a date on the other
+    /// side. The engine decides the same on the values (`comparison_kinds`).
+    fn beside(&mut self, left: &Info, right: &Info, name: &str, ordering: bool) -> [Operand; 2] {
+        let is_date = |info: &Info| info.ty == Some(Ty::Date);
+        let is_day = |info: &Info| info.written == Some(Written::Day);
+        if is_date(left) || is_date(right) || (ordering && (is_day(left) || is_day(right))) {
+            [self.dated(left, name), self.dated(right, name)]
+        } else {
+            [Operand::of(left), Operand::of(right)]
         }
     }
 
@@ -1283,48 +1707,315 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         info
     }
 
+    /// An operation whose rows give its operands by position (T6, N4):
+    /// arithmetic, rounding, `NOT`, `DATE` and, with `dates`, the operations
+    /// that take dates only (`AGE`, `DAY_OF_WEEK`).
+    fn positional(
+        &mut self,
+        operation: Operation,
+        values: &[&ActionValue],
+        facts: &Facts,
+        dates: bool,
+    ) -> Info {
+        let name = operation.name();
+        let infos: Vec<Info> = values
+            .iter()
+            .map(|value| self.operand(value, facts, name))
+            .collect();
+        let operands: Vec<Operand> = infos
+            .iter()
+            .map(|info| {
+                if dates {
+                    self.dated(info, name)
+                } else {
+                    Operand::of(info)
+                }
+            })
+            .collect();
+        // RFC-037 held arithmetic, rounding, `NOT` and the parts of `DATE`,
+        // and no operand of an operation that takes dates.
+        let standing = if dates { Standing::New } else { Standing::Held };
+        let gives = self.hold(signatures::signatures(operation), name, &operands, standing);
+        let shown: Vec<Shown> = infos.iter().map(|info| info.measured.shown).collect();
+        let measured = self
+            .measure(
+                signatures::measures(operation),
+                name,
+                &infos.iter().collect::<Vec<_>>(),
+            )
+            .showing(Shown::of_operation(operation, &shown));
+        Info::present(result_type(gives, &infos), &format!("the {name}")).measured_in(measured)
+    }
+
+    /// `ROUND`, `CEIL` or `FLOOR` of `value` to `precision` decimals: a
+    /// number that has no more decimals than that, whatever `value` had.
+    fn rounding(
+        &mut self,
+        operation: Operation,
+        value: &ActionValue,
+        precision: i64,
+        facts: &Facts,
+    ) -> Info {
+        let info = self.positional(operation, &[value], facts, false);
+        Info {
+            measured: info
+                .measured
+                .showing(info.measured.shown.rounded(precision)),
+            ..info
+        }
+    }
+
+    /// An ordering (T6, N4): two numbers or two dates.
+    fn ordering(
+        &mut self,
+        operation: Operation,
+        subject: &ActionValue,
+        value: &ActionValue,
+        facts: &Facts,
+    ) -> Info {
+        let name = operation.name();
+        let left = self.operand(subject, facts, name);
+        let right = self.operand(value, facts, name);
+        let operands = self.beside(&left, &right, name, true);
+        self.hold(
+            signatures::signatures(operation),
+            name,
+            &operands,
+            Standing::Held,
+        );
+        self.measure(signatures::measures(operation), name, &[&left, &right]);
+        Info::present(Some(Ty::Boolean), &format!("the {name}"))
+    }
+
+    /// `AND` and `OR` (T6, N4 flow): boolean conditions, each checked with
+    /// what the earlier ones established.
+    fn conditions(
+        &mut self,
+        operation: Operation,
+        conditions: &[ActionValue],
+        facts: &Facts,
+    ) -> Info {
+        let name = operation.name();
+        let mut path = facts.clone();
+        let mut operands = Vec::with_capacity(conditions.len());
+        for condition in conditions {
+            let info = self.operand(condition, &path, name);
+            operands.push(Operand::of(&info));
+            // AND stops at the first false, so later conditions run only
+            // when the earlier ones held; OR stops at the first true, so
+            // later conditions run only when the earlier ones failed
+            // (RFC-036). That is what makes the guard idiom work, and the
+            // checker follows the same order.
+            let mut learned = Facts::default();
+            if operation == Operation::And {
+                self.facts_when_true(condition, &mut learned);
+            } else {
+                self.facts_when_false(condition, &mut learned);
+            }
+            path = path.with(&learned);
+        }
+        self.hold(
+            signatures::signatures(operation),
+            name,
+            &operands,
+            Standing::Held,
+        );
+        Info::present(Some(Ty::Boolean), &format!("the {name}"))
+    }
+
+    /// `IN` and `NOT_IN` (T6): a subject and an array of its type.
+    ///
+    /// Membership is structural: `IN(null, [650])` is a definite false
+    /// (RFC-036), the same way `EQUALS` decides on an absence. The subject
+    /// therefore need not be established present, and a `null` among the
+    /// `values` is an element of a list, a membership test for absence (N2).
+    /// An element is held against the subject as `EQUALS` holds its two
+    /// operands, which is how the engine compares them. Of an array given
+    /// as `value` the checker knows only that it has to be one.
+    fn membership(
+        &mut self,
+        name: &str,
+        subject: &ActionValue,
+        value: Option<&ActionValue>,
+        values: Option<&[ActionValue]>,
+        facts: &Facts,
+    ) -> Info {
+        let subject = self.check_expr(subject, facts, OPERAND);
+        if let Some(value) = value {
+            let array = self.check_expr(value, facts, OPERAND);
+            if array.ty.is_some_and(|ty| ty != Ty::Array) {
+                self.unsupported(
+                    name,
+                    &[Operand::of(&subject), Operand::of(&array)],
+                    REPORTED,
+                );
+            }
+        }
+        for item in values.into_iter().flatten() {
+            let element = self.check_expr(item, facts, ABSENCE_ALLOWED);
+            if is_null_literal(item) {
+                continue;
+            }
+            let pair = self.beside(&subject, &element, name, false);
+            self.hold(
+                signatures::signatures(Operation::Equals),
+                name,
+                &pair,
+                Standing::New,
+            );
+            self.measure(
+                signatures::measures(Operation::In),
+                name,
+                &[&subject, &element],
+            );
+        }
+        Info::present(Some(Ty::Boolean), &format!("the {name}"))
+    }
+
+    /// `FOREACH` (T6, N4 flow): a boolean `filter`, and a body of the type
+    /// its `combine` reduces. The collection is not held against a type: one
+    /// that is no array is iterated once (RFC-055, conversion 4).
+    fn iteration(
+        &mut self,
+        collection: &ActionValue,
+        as_name: Option<&str>,
+        body: &ActionValue,
+        filter: Option<&ActionValue>,
+        combine: Option<CombineOp>,
+        facts: &Facts,
+    ) -> Info {
+        // A null collection iterates nothing (RFC-036), so the collection
+        // need not be established present.
+        let iterated = self.check_expr(collection, facts, OPERAND);
+        self.refuse_decision("FOREACH", &iterated);
+        self.bound.push(Binding {
+            name: foreach_binding(as_name).to_string(),
+            fields: as_name.is_none(),
+        });
+        // The body runs only for the elements the filter lets through, so
+        // what the filter established holds in the body.
+        let mut body_facts = facts.clone();
+        if let Some(filter) = filter {
+            let info = self.operand(filter, facts, "FOREACH filter");
+            self.hold(
+                signatures::condition(),
+                "FOREACH filter",
+                &[Operand::of(&info)],
+                Standing::Held,
+            );
+            self.facts_when_true(filter, &mut body_facts);
+        }
+        // Without `combine` or with DISTINCT the FOREACH builds an array,
+        // and its elements may be absences like the items of a LIST; ONLY
+        // hands the element on as it is. With another combine the body is
+        // calculated with or decided on.
+        let body_info = match combine {
+            None | Some(CombineOp::Only | CombineOp::Distinct) => {
+                self.check_expr(body, &body_facts, ABSENCE_ALLOWED)
+            }
+            Some(_) => self.operand(body, &body_facts, "FOREACH body"),
+        };
+        self.bound.pop();
+        let Some(combine) = combine else {
+            return Info::present(Some(Ty::Array), "the FOREACH");
+        };
+        // The body stands for every element the reduction takes.
+        let gives = match combine {
+            CombineOp::Only | CombineOp::Distinct => None,
+            CombineOp::Add | CombineOp::Min | CombineOp::Max | CombineOp::And | CombineOp::Or => {
+                self.hold(
+                    signatures::combine_signatures(combine),
+                    &format!("FOREACH combine {}", combine.as_str()),
+                    &[Operand::of(&body_info)],
+                    Standing::Held,
+                )
+            }
+        };
+        let reduced = result_type(gives, std::slice::from_ref(&body_info));
+        // The reduction has the measure of the elements it takes.
+        let measured = self.measure(
+            signatures::combine_measures(combine),
+            &format!("FOREACH combine {}", combine.as_str()),
+            &[&body_info],
+        );
+        match combine {
+            CombineOp::Distinct => Info::present(Some(Ty::Array), "the FOREACH"),
+            CombineOp::Add | CombineOp::And | CombineOp::Or => {
+                Info::present(reduced, "the FOREACH").measured_in(measured)
+            }
+            // The lowest or highest of nothing is absent, and whether the
+            // collection is empty is not something the checker can know.
+            CombineOp::Min | CombineOp::Max => Info {
+                nullness: Nullness::Unknown,
+                ..Info::present(reduced, "the FOREACH").measured_in(measured)
+            },
+            // The one element the filter left, of the body's type; absent
+            // when it left none.
+            CombineOp::Only => Info {
+                nullness: Nullness::Unknown,
+                ..Info::present(body_info.ty, "the FOREACH").measured_in(measured)
+            },
+        }
+    }
+
+    /// T6 for a decision where an operation takes none: a decision is read
+    /// through its fields, passed on, called anew and compared, and no other
+    /// operation takes it as a whole (RFC-055, "Decisions"). RFC-037 made no
+    /// claim about these, so the finding is reported.
+    fn refuse_decision(&mut self, name: &str, operand: &Info) {
+        if operand.ty == Some(Ty::Decision) {
+            self.unsupported(name, &[Operand::of(operand)], REPORTED);
+        }
+    }
+
+    /// One operand that has to be a date (T6, N4).
+    fn date_operand(&mut self, name: &str, date: &ActionValue, facts: &Facts) {
+        let info = self.operand(date, facts, name);
+        let operand = self.dated(&info, name);
+        self.require(name, operand, Kind::Date, Standing::New);
+    }
+
     fn check_operation(&mut self, op: &ActionOperation, facts: &Facts, slot: Slot) -> Info {
         let name = op.operation_name();
         match op {
-            ActionOperation::Add { values } => self.arithmetic(values, facts, name, true),
-            ActionOperation::Subtract { values }
-            | ActionOperation::Multiply { values }
-            | ActionOperation::Divide { values }
-            | ActionOperation::Max { values }
-            | ActionOperation::Min { values } => self.arithmetic(values, facts, name, false),
-            ActionOperation::Round { value, .. }
-            | ActionOperation::Ceil { value, .. }
-            | ActionOperation::Floor { value, .. } => {
-                let info = self.operand(value, facts, name);
-                self.require_numeric(&info, name, &[]);
-                Info::present(info.ty.filter(|t| t.is_numeric()), &format!("the {name}"))
+            ActionOperation::Add { values } => {
+                self.positional(Operation::Add, &each(values), facts, false)
             }
-            ActionOperation::GreaterThan { subject, value }
-            | ActionOperation::LessThan { subject, value }
-            | ActionOperation::GreaterThanOrEqual { subject, value }
-            | ActionOperation::LessThanOrEqual { subject, value } => {
-                let left = self.operand(subject, facts, name);
-                let right = self.operand(value, facts, name);
-                // Ordering compares numbers, or dates (which may arrive as
-                // ISO strings, RFC-021).
-                let both_ordered = self.require_numeric(&left, name, &[Ty::Date, Ty::String])
-                    & self.require_numeric(&right, name, &[Ty::Date, Ty::String]);
-                if let (true, Some(l), Some(r)) = (both_ordered, left.ty, right.ty)
-                    && !l.compatible(r)
-                {
-                    self.report(
-                        Rule::T1,
-                        format!(
-                            "{name} orders {} ({}) against {} ({}), which are not the same \
-                                 kind of value",
-                            left.describe,
-                            l.name(),
-                            right.describe,
-                            r.name()
-                        ),
-                    );
-                }
-                Info::present(Some(Ty::Boolean), &format!("the {name}"))
+            ActionOperation::Subtract { values } => {
+                self.positional(Operation::Subtract, &each(values), facts, false)
+            }
+            ActionOperation::Multiply { values } => {
+                self.positional(Operation::Multiply, &each(values), facts, false)
+            }
+            ActionOperation::Divide { values } => {
+                self.positional(Operation::Divide, &each(values), facts, false)
+            }
+            ActionOperation::Max { values } => {
+                self.positional(Operation::Max, &each(values), facts, false)
+            }
+            ActionOperation::Min { values } => {
+                self.positional(Operation::Min, &each(values), facts, false)
+            }
+            ActionOperation::Round { value, precision } => {
+                self.rounding(Operation::Round, value, *precision, facts)
+            }
+            ActionOperation::Ceil { value, precision } => {
+                self.rounding(Operation::Ceil, value, *precision, facts)
+            }
+            ActionOperation::Floor { value, precision } => {
+                self.rounding(Operation::Floor, value, *precision, facts)
+            }
+            ActionOperation::GreaterThan { subject, value } => {
+                self.ordering(Operation::GreaterThan, subject, value, facts)
+            }
+            ActionOperation::LessThan { subject, value } => {
+                self.ordering(Operation::LessThan, subject, value, facts)
+            }
+            ActionOperation::GreaterThanOrEqual { subject, value } => {
+                self.ordering(Operation::GreaterThanOrEqual, subject, value, facts)
+            }
+            ActionOperation::LessThanOrEqual { subject, value } => {
+                self.ordering(Operation::LessThanOrEqual, subject, value, facts)
             }
             ActionOperation::Equals { subject, value }
             | ActionOperation::NotEquals { subject, value } => {
@@ -1336,31 +2027,12 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 self.absence_test(&info, subject, facts, name);
                 Info::present(Some(Ty::Boolean), &format!("the {name}"))
             }
-            ActionOperation::And { conditions } | ActionOperation::Or { conditions } => {
-                let is_and = matches!(op, ActionOperation::And { .. });
-                let mut path = facts.clone();
-                for condition in conditions {
-                    let info = self.operand(condition, &path, name);
-                    self.require_boolean(&info, name);
-                    // AND stops at the first false, so later conditions run
-                    // only when the earlier ones held; OR stops at the first
-                    // true, so later conditions run only when the earlier
-                    // ones failed (RFC-036). That is what makes the guard
-                    // idiom work, and the checker follows the same order.
-                    let mut learned = Facts::default();
-                    if is_and {
-                        self.facts_when_true(condition, &mut learned);
-                    } else {
-                        self.facts_when_false(condition, &mut learned);
-                    }
-                    path = path.with(&learned);
-                }
-                Info::present(Some(Ty::Boolean), &format!("the {name}"))
+            ActionOperation::And { conditions } => {
+                self.conditions(Operation::And, conditions, facts)
             }
+            ActionOperation::Or { conditions } => self.conditions(Operation::Or, conditions, facts),
             ActionOperation::Not { value } => {
-                let info = self.operand(value, facts, name);
-                self.require_boolean(&info, name);
-                Info::present(Some(Ty::Boolean), &format!("the {name}"))
+                self.positional(Operation::Not, &[value], facts, false)
             }
             ActionOperation::If { cases, default } => {
                 self.conditional(cases, default.as_ref(), facts, slot)
@@ -1374,26 +2046,13 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 subject,
                 value,
                 values,
-            } => {
-                // Membership is structural: `IN(null, [650])` is a definite
-                // false (RFC-036), the same way `EQUALS` decides on an absence.
-                // The subject therefore need not be established present, and
-                // a `null` among the `values` is an element of a list, a
-                // membership test for absence (N2).
-                self.check_expr(subject, facts, OPERAND);
-                if let Some(value) = value {
-                    self.check_expr(value, facts, OPERAND);
-                }
-                for item in values.iter().flatten() {
-                    self.check_expr(item, facts, ABSENCE_ALLOWED);
-                }
-                Info::present(Some(Ty::Boolean), &format!("the {name}"))
-            }
+            } => self.membership(name, subject, value.as_ref(), values.as_deref(), facts),
             ActionOperation::Record { fields } => {
                 // A container like a LIST: a column may hold null
                 // (`arrayColumn`), and a row is never itself absent.
                 for field in fields.values() {
-                    self.check_expr(field, facts, ABSENCE_ALLOWED);
+                    let column = self.check_expr(field, facts, ABSENCE_ALLOWED);
+                    self.refuse_decision("RECORD", &column);
                 }
                 Info::present(Some(Ty::Object), "the RECORD")
             }
@@ -1412,73 +2071,23 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 body,
                 filter,
                 combine,
-            } => {
-                // A null collection iterates nothing (RFC-036), so the
-                // collection need not be established present.
-                self.check_expr(collection, facts, OPERAND);
-                self.bound.push(Binding {
-                    name: foreach_binding(as_name.as_deref()).to_string(),
-                    fields: as_name.is_none(),
-                });
-                // The body runs only for the elements the filter lets
-                // through, so what the filter established holds in the body.
-                let mut body_facts = facts.clone();
-                if let Some(filter) = filter {
-                    let info = self.operand(filter, facts, "FOREACH filter");
-                    self.require_boolean(&info, "FOREACH filter");
-                    self.facts_when_true(filter, &mut body_facts);
-                }
-                // Without `combine` or with DISTINCT the FOREACH builds an
-                // array, and its elements may be absences like the items of a
-                // LIST; ONLY hands the element on as it is. With another
-                // combine the body is calculated with or decided on.
-                let body_info = match combine {
-                    None | Some(CombineOp::Only) | Some(CombineOp::Distinct) => {
-                        self.check_expr(body, &body_facts, ABSENCE_ALLOWED)
-                    }
-                    Some(_) => self.operand(body, &body_facts, "FOREACH body"),
-                };
-                self.bound.pop();
-                match combine {
-                    None | Some(CombineOp::Distinct) => {
-                        Info::present(Some(Ty::Array), "the FOREACH")
-                    }
-                    Some(CombineOp::Add) => {
-                        self.require_numeric(&body_info, "FOREACH combine ADD", &[]);
-                        Info::present(body_info.ty.filter(|t| t.is_numeric()), "the FOREACH")
-                    }
-                    Some(CombineOp::And) | Some(CombineOp::Or) => {
-                        self.require_boolean(&body_info, "FOREACH combine");
-                        Info::present(Some(Ty::Boolean), "the FOREACH")
-                    }
-                    // The lowest or highest of nothing is absent, and whether
-                    // the collection is empty is not something the checker
-                    // can know.
-                    Some(CombineOp::Min) | Some(CombineOp::Max) => {
-                        self.require_numeric(&body_info, "FOREACH combine MIN/MAX", &[]);
-                        Info {
-                            ty: body_info.ty.filter(|t| t.is_numeric()),
-                            nullness: Nullness::Unknown,
-                            describe: "the FOREACH".to_string(),
-                        }
-                    }
-                    // The one element the filter left, of the body's type;
-                    // absent when it left none.
-                    Some(CombineOp::Only) => Info {
-                        ty: body_info.ty,
-                        nullness: Nullness::Unknown,
-                        describe: "the FOREACH".to_string(),
-                    },
-                }
-            }
+            } => self.iteration(
+                collection,
+                as_name.as_deref(),
+                body,
+                filter.as_ref(),
+                *combine,
+                facts,
+            ),
             ActionOperation::Age {
                 date_of_birth,
                 reference_date,
-            } => {
-                self.operand(date_of_birth, facts, name);
-                self.operand(reference_date, facts, name);
-                Info::present(Some(Ty::Number), "the AGE")
-            }
+            } => self.positional(
+                Operation::Age,
+                &[date_of_birth, reference_date],
+                facts,
+                true,
+            ),
             ActionOperation::DateAdd {
                 date,
                 years,
@@ -1486,89 +2095,78 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 weeks,
                 days,
             } => {
-                self.operand(date, facts, name);
-                for part in [years, months, weeks, days].into_iter().flatten() {
-                    let info = self.operand(part, facts, name);
-                    self.require_numeric(&info, name, &[]);
+                self.date_operand(name, date, facts);
+                let counts = [
+                    (Unit::Years, years),
+                    (Unit::Months, months),
+                    (Unit::Weeks, weeks),
+                    (Unit::Days, days),
+                ];
+                for (part, count) in counts {
+                    if let Some(count) = count {
+                        let info = self.operand(count, facts, name);
+                        self.require(
+                            &format!("{name} '{}'", part.name()),
+                            Operand::of(&info),
+                            Kind::Number,
+                            Standing::Held,
+                        );
+                        self.count(name, part, &info);
+                    }
                 }
                 Info::present(Some(Ty::Date), "the DATE_ADD")
             }
             ActionOperation::Date { year, month, day } => {
-                for part in [year, month, day] {
-                    let info = self.operand(part, facts, name);
-                    self.require_numeric(&info, name, &[]);
-                }
-                Info::present(Some(Ty::Date), "the DATE")
+                self.positional(Operation::Date, &[year, month, day], facts, false)
             }
             ActionOperation::DayOfWeek { date } => {
-                self.operand(date, facts, name);
-                Info::present(Some(Ty::Number), "the DAY_OF_WEEK")
+                self.positional(Operation::DayOfWeek, &[date], facts, true)
             }
             ActionOperation::DateDiff { from, to, unit } => {
-                self.operand(from, facts, name);
-                self.operand(to, facts, name);
-                self.check_expr(unit, facts, OPERAND);
+                let from = self.operand(from, facts, name);
+                let to = self.operand(to, facts, name);
+                let dates = [self.dated(&from, name), self.dated(&to, name)];
+                if dates
+                    .iter()
+                    .any(|date| date.kind().is_some_and(|kind| kind != Kind::Date))
+                {
+                    self.unsupported(name, &dates, REPORTED);
+                }
+                // The difference is in the unit `in` names, when that is
+                // written out.
+                let counted_in = match unit {
+                    ActionValue::Literal(Value::String(name)) => signatures::named_unit(name),
+                    _ => None,
+                };
+                let unit = self.check_expr(unit, facts, OPERAND);
+                self.require(
+                    "DATE_DIFF 'in'",
+                    Operand::of(&unit),
+                    Kind::String,
+                    Standing::New,
+                );
                 Info::present(Some(Ty::Number), "the DATE_DIFF")
+                    .measured_in(Measured::of(counted_in))
             }
             // RFC-032: DATE_PART reads one calendar component as a number,
             // START_OF truncates a date and stays a date.
             ActionOperation::DatePart { date, .. } => {
-                self.operand(date, facts, name);
-                Info::present(Some(Ty::Number), "the DATE_PART")
+                self.date_operand(name, date, facts);
+                let measured = self.measure(signatures::measures(Operation::DatePart), name, &[]);
+                Info::present(Some(Ty::Number), "the DATE_PART").measured_in(measured)
             }
             ActionOperation::StartOf { date, .. } => {
-                self.operand(date, facts, name);
+                self.date_operand(name, date, facts);
                 Info::present(Some(Ty::Date), "the START_OF")
             }
         }
     }
 
-    /// `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE`, `MIN`, `MAX` (T1, N4). `ADD`
-    /// also concatenates strings and arrays (RFC-007).
-    fn arithmetic(
-        &mut self,
-        values: &[ActionValue],
-        facts: &Facts,
-        name: &str,
-        is_add: bool,
-    ) -> Info {
-        let also: &[Ty] = if is_add {
-            &[Ty::String, Ty::Array]
-        } else {
-            &[]
-        };
-        let mut result: Option<Ty> = None;
-        for value in values {
-            let info = self.operand(value, facts, name);
-            if !self.require_numeric(&info, name, also) {
-                continue;
-            }
-            match (result, info.ty) {
-                (None, Some(ty)) => result = Some(ty),
-                // An amount stays an amount when a plain number joins it.
-                (Some(Ty::Number), Some(Ty::Amount)) => result = Some(Ty::Amount),
-                (Some(current), Some(ty)) if !current.compatible(ty) => {
-                    self.report(
-                        Rule::T1,
-                        format!(
-                            "{name} combines a {} with {} ({}), which are not the same kind of \
-                             value",
-                            current.name(),
-                            info.describe,
-                            ty.name()
-                        ),
-                    );
-                }
-                _ => {}
-            }
-        }
-        Info::present(result, &format!("the {name}"))
-    }
-
-    /// `EQUALS` and `NOT_EQUALS` (N1, T3). Either side may be a literal
+    /// `EQUALS` and `NOT_EQUALS` (N1, T6). Either side may be a literal
     /// `null`: that is the absence test, and the other side must then be a
-    /// field that may be absent. Otherwise both sides are compared as values,
-    /// and an absent value may take part: `EQUALS` is structural.
+    /// field that may be absent. Otherwise both sides are compared as values
+    /// of one type, and an absent value may take part: `EQUALS` is
+    /// structural.
     fn equality(&mut self, subject: &ActionValue, value: &ActionValue, facts: &Facts, name: &str) {
         match (is_null_literal(subject), is_null_literal(value)) {
             (true, true) => {
@@ -1589,20 +2187,18 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             (false, false) => {
                 let left = self.check_expr(subject, facts, OPERAND);
                 let right = self.check_expr(value, facts, OPERAND);
-                if let (Some(l), Some(r)) = (left.ty, right.ty)
-                    && !l.compatible(r)
-                {
-                    self.report(
-                        Rule::T3,
-                        format!(
-                            "{name} compares {} ({}) with {} ({}), which can never be equal",
-                            left.describe,
-                            l.name(),
-                            right.describe,
-                            r.name()
-                        ),
-                    );
-                }
+                let operands = self.beside(&left, &right, name, false);
+                self.hold(
+                    signatures::signatures(Operation::Equals),
+                    name,
+                    &operands,
+                    Standing::Held,
+                );
+                self.measure(
+                    signatures::measures(Operation::Equals),
+                    name,
+                    &[&left, &right],
+                );
             }
         }
     }
@@ -1635,7 +2231,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         self.report(Rule::N1, message);
     }
 
-    /// `IF` (N3, N4 flow, T2). Each `when` is checked with what the earlier
+    /// `IF` (N3, N4 flow, T6). Each `when` is checked with what the earlier
     /// cases established by failing, each `then` with what its own `when`
     /// established by holding, the `default` with everything that failed.
     fn conditional(
@@ -1647,12 +2243,22 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     ) -> Info {
         let mut path = facts.clone();
         let mut branches: Vec<Info> = Vec::new();
+        // An outcome of an IF that is an output's value is assigned to it.
+        let outcome = Slot {
+            target: slot.target.map(Target::of_branch),
+            ..slot
+        };
         for case in cases {
             let info = self.operand(&case.when, &path, "IF condition");
-            self.require_boolean(&info, "IF");
+            self.hold(
+                signatures::condition(),
+                "IF when",
+                &[Operand::of(&info)],
+                Standing::Held,
+            );
             let mut holds = Facts::default();
             self.facts_when_true(&case.when, &mut holds);
-            branches.push(self.check_expr(&case.then, &path.with(&holds), slot));
+            branches.push(self.check_expr(&case.then, &path.with(&holds), outcome));
             let mut fails = Facts::default();
             self.facts_when_false(&case.when, &mut fails);
             path = path.with(&fails);
@@ -1660,7 +2266,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         let exhaustive = cases.last().is_some_and(|case| is_true_literal(&case.when));
         let mut nullness = Nullness::Present;
         match default {
-            Some(default) => branches.push(self.check_expr(default, &path, slot)),
+            Some(default) => branches.push(self.check_expr(default, &path, outcome)),
             None if exhaustive => {}
             None => {
                 if !slot.absence_allowed {
@@ -1674,15 +2280,19 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 nullness = Nullness::MayBeAbsent;
             }
         }
-        let mut ty: Option<Ty> = None;
-        let mut agree = true;
+        let ty = self.outcomes(&branches);
+        // The outcomes have one measure, as the operands of a comparison
+        // have. An outcome that is absent has none and says nothing.
+        let chosen: Vec<&Info> = branches
+            .iter()
+            .filter(|branch| branch.nullness != Nullness::Absent)
+            .collect();
+        let shown: Vec<Shown> = chosen.iter().map(|branch| branch.measured.shown).collect();
+        let measured = self
+            .measure(signatures::measures(Operation::If), "IF", &chosen)
+            .showing(Shown::either(&shown));
         let mut describe = "the IF".to_string();
         for branch in &branches {
-            match (ty, branch.ty) {
-                (None, Some(t)) => ty = Some(t),
-                (Some(current), Some(t)) if current != t => agree = false,
-                _ => {}
-            }
             match branch.nullness {
                 Nullness::Present => {}
                 Nullness::Unknown => {
@@ -1697,9 +2307,49 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             }
         }
         Info {
-            ty: if agree { ty } else { None },
+            ty,
             nullness,
             describe,
+            written: None,
+            measured: Measured::default(),
+        }
+        .measured_in(measured)
+    }
+
+    /// T6 for the outcomes of an `IF`, which have one type, and that type
+    /// when the checker knows it. An outcome whose type is not known (a
+    /// `null`, a field of a record) is left out. Beside an outcome that is a
+    /// date, a string the rulework writes out as a day is one too.
+    fn outcomes(&mut self, branches: &[Info]) -> Option<Ty> {
+        let any_date = branches.iter().any(|branch| branch.ty == Some(Ty::Date));
+        let typed: Vec<(Ty, Operand)> = branches
+            .iter()
+            .filter_map(|branch| {
+                let ty = match (branch.ty?, branch.written) {
+                    (Ty::String, Some(Written::Day)) if any_date => Ty::Date,
+                    (ty, _) => ty,
+                };
+                let operand = Operand {
+                    ty: Some(ty),
+                    describe: branch.describe.clone(),
+                };
+                Some((ty, operand))
+            })
+            .collect();
+        let (first, _) = typed.first()?;
+        if typed.iter().any(|(ty, _)| ty.kind() != first.kind()) {
+            let operands: Vec<Operand> = typed.into_iter().map(|(_, operand)| operand).collect();
+            self.unsupported("IF", &operands, REPORTED);
+            return None;
+        }
+        if typed.iter().all(|(ty, _)| ty == first) {
+            Some(*first)
+        } else if first.is_numeric() {
+            // A plain number among amounts: the outcome is an amount.
+            Some(Ty::Amount)
+        } else {
+            // An object among decisions: no claim which.
+            None
         }
     }
 
@@ -1795,21 +2445,31 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     }
 }
 
-/// Whether an expression is a literal in the sense of T4: a bare literal
-/// (not a reference) or a `RECORD`, assigned directly to an output.
-fn is_literal_shaped(expr: &ActionValue) -> bool {
-    match expr {
-        ActionValue::Literal(value) => Ty::of_literal(value).is_some(),
-        ActionValue::Operation(op) => matches!(op.as_ref(), ActionOperation::Record { .. }),
+/// The operands of an operation that takes a list of them.
+fn each(values: &[ActionValue]) -> Vec<&ActionValue> {
+    values.iter().collect()
+}
+
+/// The type of what an operation gives: the kind its row names, where an
+/// `amount` among the operands makes a number an amount. `None` when the row
+/// gives the type of an operand, or when no single row is known to apply.
+fn result_type(gives: Option<Gives>, operands: &[Info]) -> Option<Ty> {
+    match gives? {
+        Gives::Kind(Kind::Number) if operands.iter().any(|o| o.ty == Some(Ty::Amount)) => {
+            Some(Ty::Amount)
+        }
+        Gives::Kind(kind) => Some(Ty::of_kind(kind)),
+        Gives::Operand => None,
     }
 }
 
-/// How T4 names a literal-shaped expression of type `ty`.
-fn literal_kind(expr: &ActionValue, ty: Ty) -> String {
-    match expr {
-        ActionValue::Operation(_) => "a RECORD".to_string(),
-        ActionValue::Literal(_) => format!("a {} literal", ty.name()),
-    }
+/// A type with its article, for a sentence: `a number`, `an amount`.
+fn with_article(ty: Ty) -> String {
+    let article = match ty {
+        Ty::Amount | Ty::Array | Ty::Object => "an",
+        Ty::String | Ty::Number | Ty::Boolean | Ty::Date | Ty::Decision => "a",
+    };
+    format!("{article} {}", ty.name())
 }
 
 /// The reference an `EQUALS`/`NOT_EQUALS` tests against a literal `null`.
@@ -1832,53 +2492,104 @@ fn null_tested<'v>(subject: &'v ActionValue, value: &'v ActionValue) -> Option<&
 /// either declaration says so.
 fn environment(article: &Article) -> BTreeMap<String, Symbol> {
     let mut symbols: BTreeMap<String, Symbol> = BTreeMap::new();
-    let mut declare = |name: &str, ty: Option<Ty>, nullable: bool| {
+    let mut declare = |name: &str, symbol: Symbol| {
         symbols
             .entry(name.to_string())
             .and_modify(|existing| {
-                existing.nullable |= nullable;
+                existing.nullable |= symbol.nullable;
                 if existing.ty.is_none() {
-                    existing.ty = ty;
+                    existing.ty = symbol.ty;
+                    existing.written = symbol.written;
+                    existing.measured = symbol.measured;
                 }
             })
-            .or_insert(Symbol { ty, nullable });
+            .or_insert(symbol);
+    };
+    let declared = |declared: ParameterType, nullable: bool, measured: Measured| Symbol {
+        ty: Some(Ty::of(declared)),
+        nullable,
+        written: None,
+        measured,
     };
     for parameter in article.get_parameters() {
         declare(
             &parameter.name,
-            Some(Ty::of(parameter.param_type)),
-            parameter.is_nullable(),
+            declared(
+                parameter.param_type,
+                parameter.is_nullable(),
+                Measured::parameter(parameter.param_type, parameter.type_spec.as_ref()),
+            ),
         );
     }
     for input in article.get_inputs() {
         declare(
             &input.name,
-            Some(Ty::of(input.input_type)),
-            input.is_nullable(),
+            declared(
+                input.input_type,
+                input.is_nullable(),
+                Measured::declared(input.input_type, input.type_spec.as_ref()),
+            ),
         );
     }
     for output in article.get_outputs() {
         declare(
             &output.name,
-            Some(Ty::of(output.output_type)),
-            output.is_nullable(),
+            declared(
+                output.output_type,
+                output.is_nullable(),
+                Measured::declared(output.output_type, output.type_spec.as_ref()),
+            ),
         );
     }
     if let Some(definitions) = article.get_definitions() {
         for (name, definition) in definitions {
-            declare(name, Ty::of_literal(definition.value()), false);
+            declare(name, definition_symbol(definition));
         }
     }
     if let Some(terms) = article.get_open_terms() {
         for term in terms {
             declare(
                 &term.id,
-                Some(Ty::of(term.term_type)),
-                !term.required && !term.has_default(),
+                declared(
+                    term.term_type,
+                    !term.required && !term.has_default(),
+                    Measured::without_type_spec(term.term_type),
+                ),
             );
         }
     }
     symbols
+}
+
+/// What a definition says about its name: the type of the literal it holds,
+/// or the type it declares where the literal can be one (a number declared
+/// `amount`, a day declared `date`). A string it holds without declaring it
+/// a date is written out, and is a date where one is required (RFC-055,
+/// conversion 1). A constant is never absent.
+fn definition_symbol(definition: &Definition) -> Symbol {
+    let value = definition.value();
+    let literal = Ty::of_literal(value);
+    let written = Written::of(value);
+    let declared = match definition {
+        Definition::Structured { def_type, .. } => def_type.map(Ty::of),
+        Definition::Simple(_) => None,
+    };
+    let (ty, written) = match (declared, literal) {
+        (Some(Ty::Date), Some(Ty::String)) if written == Some(Written::Day) => {
+            (Some(Ty::Date), None)
+        }
+        // Text that is no day in a definition declared a date is reported at
+        // the definition (T4), and makes no claim where it is used.
+        (Some(Ty::Date), Some(Ty::String)) => (None, None),
+        (Some(declared), Some(actual)) if declared.compatible(actual) => (Some(declared), written),
+        _ => (literal, written),
+    };
+    Symbol {
+        ty,
+        nullable: false,
+        written,
+        measured: Measured::definition(definition),
+    }
 }
 
 #[cfg(test)]
@@ -1888,7 +2599,7 @@ mod tests {
     use crate::article::LawLoad;
 
     /// A one-article law around the given declarations and actions.
-    fn law(id: &str, execution: &str) -> ArticleBasedLaw {
+    pub(super) fn law(id: &str, execution: &str) -> ArticleBasedLaw {
         let indented: String = execution
             .lines()
             .map(|line| format!("        {line}\n"))
@@ -1899,11 +2610,11 @@ mod tests {
         ArticleBasedLaw::from_yaml_str(&yaml).unwrap_or_else(|e| panic!("{e}\n{yaml}"))
     }
 
-    fn rules(findings: &[Finding]) -> Vec<Rule> {
+    pub(super) fn rules(findings: &[Finding]) -> Vec<Rule> {
         findings.iter().map(|f| f.rule).collect()
     }
 
-    fn check(execution: &str) -> Vec<Finding> {
+    pub(super) fn check(execution: &str) -> Vec<Finding> {
         check_law_alone(&law("t", execution))
     }
 
@@ -1912,8 +2623,41 @@ mod tests {
         assert!(findings.is_empty(), "unexpected findings: {findings:#?}");
     }
 
+    #[test]
+    fn a_reference_is_no_text_the_rulework_writes_out() {
+        let written = |text: &str| Written::of(&Value::String(text.to_string()));
+        assert_eq!(written("2025-01-01"), Some(Written::Day));
+        assert_eq!(written("binnenkort"), Some(Written::Text));
+        // `$` names a field, whose type the checker takes from its
+        // declaration; it is neither a day nor text that is no day.
+        assert_eq!(written("$peildatum"), None);
+        assert_eq!(written("$2025"), None);
+    }
+
+    /// As [`check`], for an article that also has `definitions`.
+    pub(super) fn check_defined(definitions: &str, execution: &str) -> Vec<Finding> {
+        let indent = |text: &str| -> String {
+            text.lines()
+                .filter(|line| !line.is_empty())
+                .map(|line| format!("        {line}\n"))
+                .collect()
+        };
+        let yaml = format!(
+            "$id: t\nregulatory_layer: WET\npublication_date: '2025-01-01'\narticles:\n  - number: '1'\n    text: t\n    machine_readable:\n      definitions:\n{}      execution:\n{}",
+            indent(definitions),
+            indent(execution)
+        );
+        let law = ArticleBasedLaw::from_yaml_str(&yaml).unwrap_or_else(|e| panic!("{e}\n{yaml}"));
+        check_law_alone(&law)
+    }
+
     fn assert_only(execution: &str, rule: Rule, needle: &str) -> Finding {
-        let findings = check(execution);
+        only(check(execution), rule, needle)
+    }
+
+    /// The one finding among `findings`, which is under `rule` and says
+    /// `needle`.
+    fn only(findings: Vec<Finding>, rule: Rule, needle: &str) -> Finding {
         assert_eq!(rules(&findings), vec![rule], "{findings:#?}");
         let finding = findings.into_iter().next().unwrap();
         assert!(
@@ -2248,7 +2992,7 @@ actions:
     #[test]
     fn n4_nullable_operand_without_a_guard_is_an_error() {
         let unguarded = n4_law(
-            "  - output: uitkomst\n    operation: ADD\n    values:\n      - $huur\n      - 100\n",
+            "  - output: uitkomst\n    operation: ADD\n    values:\n      - $huur\n      - 0\n",
         );
         let finding = assert_only(
             &unguarded,
@@ -2361,7 +3105,7 @@ actions:
             operation: ADD
             values:
               - $huur
-              - 100
+              - 0
       default: 0
   - output: heeft_huur
     operation: NOT
@@ -2401,10 +3145,10 @@ actions:
             )
         };
         assert_clean(&idiom(
-            "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 100\n      default: 0\n",
+            "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 0\n      default: 0\n",
         ));
         assert_clean(&idiom(
-            "      operation: IF\n      cases:\n        - when:\n            operation: NOT\n            value: $heeft_huur\n          then: 0\n      default:\n        operation: ADD\n        values:\n          - $huur\n          - 100\n",
+            "      operation: IF\n      cases:\n        - when:\n            operation: NOT\n            value: $heeft_huur\n          then: 0\n      default:\n        operation: ADD\n        values:\n          - $huur\n          - 0\n",
         ));
         assert_clean(&idiom(
             "      operation: IF\n      cases:\n        - when:\n            operation: AND\n            conditions:\n              - $heeft_huur\n              - operation: GREATER_THAN\n                subject: $huur\n                value: 500\n          then: $huur\n      default: 0\n",
@@ -2412,7 +3156,7 @@ actions:
         // Where the output says "absent", the variable is absent.
         assert_only(
             &idiom(
-                "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then: 0\n      default:\n        operation: ADD\n        values:\n          - $huur\n          - 100\n",
+                "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then: 0\n      default:\n        operation: ADD\n        values:\n          - $huur\n          - 0\n",
             ),
             Rule::N4,
             "'huur' is absent on this path",
@@ -2421,7 +3165,7 @@ actions:
         // an output assigned twice is ambiguous and carries nothing either.
         assert_only(
             &idiom(
-                "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 100\n      default: 0\n",
+                "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 0\n      default: 0\n",
             )
             .replace(
                 "    operation: NOT\n    value:\n      operation: EQUALS\n      subject: $huur\n      value: null\n",
@@ -2432,7 +3176,7 @@ actions:
         );
         assert_only(
             &idiom(
-                "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 100\n      default: 0\n",
+                "      operation: IF\n      cases:\n        - when: $heeft_huur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 0\n      default: 0\n",
             )
             .replace(
                 "  - output: uitkomst\n",
@@ -2667,7 +3411,7 @@ actions:
       - $naam
 "#,
         );
-        assert_eq!(rules(&findings), vec![Rule::T1], "{findings:#?}");
+        assert_eq!(rules(&findings), vec![Rule::T6], "{findings:#?}");
     }
 
     #[test]
@@ -2687,7 +3431,7 @@ actions:
             operation: ADD
             values:
               - $huur
-              - 100
+              - 0
       default: 0
 "#,
         ));
@@ -2703,7 +3447,7 @@ actions:
             operation: ADD
             values:
               - $huur
-              - 100
+              - 0
       default: 0
 "#,
         ));
@@ -2730,7 +3474,7 @@ actions:
         operation: ADD
         values:
           - $huur
-          - 100
+          - 0
 "#,
         ));
         assert_clean(&n4_law(
@@ -2746,7 +3490,7 @@ actions:
         operation: ADD
         values:
           - $huur
-          - 100
+          - 0
 "#,
         ));
     }
@@ -2767,7 +3511,7 @@ actions:
             operation: ADD
             values:
               - $huur
-              - 100
+              - 0
       default: 0
 "#,
             ),
@@ -3206,16 +3950,18 @@ actions:
             &format!(
                 "{base}    operation: EQUALS\n    subject: $referencedate.year\n    value: aap\n"
             ),
-            Rule::T3,
-            "compares 'referencedate.year' (number) with the literal (string)",
+            Rule::T6,
+            "EQUALS is not defined for (number, string): 'referencedate.year' is a number, \
+             the literal 'aap' is a string",
         );
-        // `.iso` is a string, and orders like a date.
+        // `.iso` is a date (RFC-055), and orders against a date.
         assert_only(
             &format!(
                 "{base}    operation: GREATER_THAN\n    subject: $referencedate.iso\n    value: 2025\n"
             ),
-            Rule::T1,
-            "orders 'referencedate.iso' (string) against the literal (number)",
+            Rule::T6,
+            "GREATER_THAN is not defined for (date, number): 'referencedate.iso' is a date, \
+             the literal is a number",
         );
         assert_clean(&format!(
             "{base}    operation: GREATER_THAN\n    subject: $referencedate.iso\n    value: '2025-01-01'\n"
@@ -3227,7 +3973,7 @@ actions:
     }
 
     #[test]
-    fn an_if_whose_branches_disagree_on_type_makes_no_claim() {
+    fn an_if_has_the_type_its_outcomes_agree_on() {
         let base = r#"
 input:
   - name: aantal
@@ -3250,15 +3996,27 @@ actions:
             then: aap
         default: DEFAULT
 "#;
-        // Agreeing branches type the IF: two strings into ADD with a number
-        // is T1.
+        // Agreeing outcomes type the IF: a string added to a number matches
+        // no row of ADD.
         assert_only(
             &base.replace("default: DEFAULT", "default: noot"),
-            Rule::T1,
-            "combines a number with the IF (string)",
+            Rule::T6,
+            "ADD is not defined for (number, string): the literal is a number, the IF is a string",
         );
-        // Disagreeing branches: the IF has no type, so no claim.
-        assert_clean(&base.replace("default: DEFAULT", "default: 2"));
+        // Outcomes of two types are reported at the IF, which then has no
+        // type, so the ADD around it makes no second claim.
+        assert_only(
+            &base.replace("default: DEFAULT", "default: 2"),
+            Rule::T6,
+            "IF is not defined for (string, number): the literal 'aap' is a string, the literal \
+             is a number",
+        );
+        // An outcome whose type is not known takes no part.
+        assert_only(
+            &base.replace("default: DEFAULT", "default: $aantal.deel"),
+            Rule::T6,
+            "ADD is not defined for (number, string)",
+        );
     }
 
     #[test]
@@ -3274,7 +4032,7 @@ actions:
     }
 
     #[test]
-    fn a_number_joining_an_amount_is_an_amount() {
+    fn a_sum_of_amounts_is_an_amount_and_one_of_numbers_a_number() {
         let base = r#"
 input:
   - name: aantal
@@ -3292,20 +4050,20 @@ actions:
     subject:
       operation: ADD
       values:
-        - $aantal
+        - $bedrag
         - $bedrag
     value: aap
 "#;
         assert_only(
             base,
-            Rule::T3,
-            "compares the ADD (amount) with the literal (string)",
+            Rule::T6,
+            "EQUALS is not defined for (number, string): the ADD is an amount",
         );
         // Two numbers stay a number.
         assert_only(
             &base.replace("        - $bedrag\n", "        - $aantal\n"),
-            Rule::T3,
-            "compares the ADD (number)",
+            Rule::T6,
+            "the ADD is a number",
         );
     }
 
@@ -3348,28 +4106,166 @@ articles:
         }
     }
 
-    #[test]
-    fn a_date_and_a_string_are_compatible_in_either_order() {
-        let base = r#"
+    /// A date and a string as inputs, around one comparison for the output
+    /// `x`.
+    fn date_and_text(operation: &str, subject: &str, value: &str) -> String {
+        format!(
+            r#"
 input:
   - name: datum
     type: date
-    source: {}
+    source: {{}}
+  - name: tekst
+    type: string
+    source: {{}}
 output:
   - name: x
     type: boolean
 actions:
   - output: x
-"#;
-        assert_clean(&format!(
-            "{base}    operation: EQUALS\n    subject: '2025-01-01'\n    value: $datum\n"
-        ));
-        assert_clean(&format!(
-            "{base}    operation: EQUALS\n    subject: $datum\n    value: '2025-01-01'\n"
-        ));
-        assert_clean(&format!(
-            "{base}    operation: GREATER_THAN\n    subject: '2025-01-01'\n    value: $datum\n"
-        ));
+    operation: {operation}
+    subject: {subject}
+    value: {value}
+"#
+        )
+    }
+
+    #[test]
+    fn a_day_written_out_is_a_date_beside_a_date() {
+        // Conversion 1 of RFC-055: a string literal in the form YYYY-MM-DD,
+        // and a bare definition that holds one, on either side.
+        for (operation, subject, value) in [
+            ("EQUALS", "'2025-01-01'", "$datum"),
+            ("EQUALS", "$datum", "'2025-01-01'"),
+            ("GREATER_THAN", "'2025-01-01'", "$datum"),
+            ("LESS_THAN", "$datum", "$PEILDATUM"),
+            ("EQUALS", "$PEILDATUM", "$referencedate"),
+            // An ordering has no row for strings, so a day orders as a date
+            // against a value the checker knows nothing about.
+            ("LESS_THAN", "$datum.deel", "'2025-01-01'"),
+            ("LESS_THAN", "'2025-01-01'", "$PEILDATUM"),
+            // `EQUALS` also compares strings, and there a day stays one.
+            ("EQUALS", "$tekst", "'2025-01-01'"),
+            ("EQUALS", "$tekst", "$PEILDATUM"),
+        ] {
+            let findings = check_defined(
+                "PEILDATUM: '2025-07-01'",
+                &date_and_text(operation, subject, value),
+            );
+            assert!(
+                findings.is_empty(),
+                "{operation} {subject} {value}: {findings:#?}"
+            );
+        }
+        // A field declared string stays a string.
+        assert_only(
+            &date_and_text("EQUALS", "$datum", "$tekst"),
+            Rule::T6,
+            "EQUALS is not defined for (date, string): 'datum' is a date, 'tekst' is a string",
+        );
+        assert_only(
+            &date_and_text("LESS_THAN", "$tekst", "'2025-01-01'"),
+            Rule::T6,
+            "LESS_THAN is not defined for (string, date): 'tekst' is a string, the literal \
+             '2025-01-01' is a date",
+        );
+        only(
+            check_defined(
+                "PEILDATUM: '2025-07-01'",
+                &date_and_text("LESS_THAN", "$tekst", "$PEILDATUM"),
+            ),
+            Rule::T6,
+            "LESS_THAN is not defined for (string, date): 'tekst' is a string, 'PEILDATUM' is a \
+             date",
+        );
+    }
+
+    #[test]
+    fn a_string_written_out_that_is_no_day_is_reported_where_a_date_is_required() {
+        for (operation, value) in [
+            ("EQUALS", "'2025-02-30'"),
+            ("EQUALS", "'2025-1-5'"),
+            ("LESS_THAN", "eergisteren"),
+        ] {
+            let finding = assert_only(
+                &date_and_text(operation, "$datum", value),
+                Rule::T6,
+                "is no day that exists written as YYYY-MM-DD",
+            );
+            assert!(
+                finding
+                    .message
+                    .starts_with(&format!("{operation} takes a date, and the literal '")),
+                "{}",
+                finding.message
+            );
+            // Reported, and no refusal yet (RFC-055, Migration).
+            assert!(!finding.refuses());
+        }
+        // A definition is written out as well.
+        only(
+            check_defined(
+                "GEEN_DATUM: binnenkort",
+                &date_and_text("EQUALS", "$datum", "$GEEN_DATUM"),
+            ),
+            Rule::T6,
+            "EQUALS takes a date, and 'GEEN_DATUM' is no day that exists",
+        );
+        // Two strings of which one is a day order as dates, so the other is
+        // no day; two strings without a day are no operands of an ordering.
+        assert_only(
+            &date_and_text("LESS_THAN", "'2025-01-01'", "'2025-13-01'"),
+            Rule::T6,
+            "the literal '2025-13-01' is no day that exists",
+        );
+        assert_only(
+            &date_and_text("LESS_THAN", "aap", "noot"),
+            Rule::T6,
+            "LESS_THAN is not defined for (string, string)",
+        );
+    }
+
+    #[test]
+    fn a_definition_that_declares_a_type_has_it() {
+        let dated = "PEILDATUM:\n  value: '2025-07-01'\n  type: date";
+        let against = |definition: &str, value: &str| {
+            check_defined(definition, &date_and_text("EQUALS", "$PEILDATUM", value))
+        };
+        let findings = against(dated, "$referencedate");
+        assert!(findings.is_empty(), "{findings:#?}");
+        // Declared a date, it is no string any more.
+        only(
+            against(dated, "$tekst"),
+            Rule::T6,
+            "EQUALS is not defined for (date, string): 'PEILDATUM' is a date",
+        );
+        // Declared a date and holding text that is no day.
+        let finding = only(
+            against("PEILDATUM:\n  value: binnenkort\n  type: date", "$tekst"),
+            Rule::T4,
+            "definition 'PEILDATUM' is declared date and holds text that is no day",
+        );
+        assert_eq!(finding.location.to_string(), "definition 'PEILDATUM'");
+        assert!(!finding.refuses());
+        // That finding is the only one: where the definition is used as a
+        // date, it makes no second claim.
+        let used = check_defined(
+            "PEILDATUM:\n  value: binnenkort\n  type: date",
+            "output:\n  - name: later\n    type: date\nactions:\n  - output: later\n    value:\n      operation: DATE_ADD\n      date: $PEILDATUM\n      days: 1\n",
+        );
+        assert_eq!(rules(&used), vec![Rule::T4], "{used:#?}");
+        // A number declared an amount is an amount.
+        only(
+            against("PEILDATUM:\n  value: 100\n  type: amount", "$tekst"),
+            Rule::T6,
+            "'PEILDATUM' is an amount",
+        );
+        // A declaration the literal cannot be leaves the literal's type.
+        only(
+            against("PEILDATUM:\n  value: 100\n  type: string", "$tekst"),
+            Rule::T6,
+            "'PEILDATUM' is a number",
+        );
     }
 
     #[test]
@@ -3425,9 +4321,9 @@ articles:
                 "  - output: uitkomst\n    value:\n      operation: IF\n      cases:\n        - when:\n{when}          then: {then}\n      default: {default}\n"
             ))
         };
-        let sum = "\n            operation: ADD\n            values:\n              - $huur\n              - 100";
+        let sum = "\n            operation: ADD\n            values:\n              - $huur\n              - 0";
         let sum_in_default =
-            "\n        operation: ADD\n        values:\n          - $huur\n          - 100";
+            "\n        operation: ADD\n        values:\n          - $huur\n          - 0";
         for present_when_true in [
             "            operation: NOT_EQUALS\n            subject: $huur\n            value: null\n",
             "            operation: NOT_NULL\n            subject: $huur\n",
@@ -3460,18 +4356,19 @@ articles:
         // with a character in front of it is a literal: `NOT_NULL('xhuur')`
         // is an N1 about a literal, and it says nothing about 'huur'.
         let findings = check(&n4_law(
-            "  - output: uitkomst\n    value:\n      operation: IF\n      cases:\n        - when:\n            operation: NOT_NULL\n            subject: xhuur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 100\n      default: 0\n",
+            "  - output: uitkomst\n    value:\n      operation: IF\n      cases:\n        - when:\n            operation: NOT_NULL\n            subject: xhuur\n          then:\n            operation: ADD\n            values:\n              - $huur\n              - 0\n      default: 0\n",
         ));
         assert_eq!(rules(&findings), vec![Rule::N1, Rule::N4], "{findings:#?}");
-        assert!(findings[0].message.contains("the literal is not nullable"));
+        assert!(
+            findings[0]
+                .message
+                .contains("the literal 'xhuur' is not nullable")
+        );
         assert!(findings[1].message.contains("'huur' may be absent"));
     }
 
     #[test]
-    fn ordering_a_number_against_a_boolean_reports_the_boolean_and_stops_there() {
-        // An operand that is not orderable at all is one mistake: naming the
-        // two sides as "not the same kind of value" on top of it would be a
-        // second message about the same operand.
+    fn an_ordering_of_a_number_and_a_boolean_is_one_finding() {
         let base = r#"
 input:
   - name: aantal
@@ -3491,8 +4388,9 @@ actions:
 "#;
         assert_only(
             base,
-            Rule::T1,
-            "'vlag' is a boolean and is used in GREATER_THAN",
+            Rule::T6,
+            "GREATER_THAN is not defined for (number, boolean): 'aantal' is a number, 'vlag' is \
+             a boolean",
         );
     }
 
@@ -3558,7 +4456,7 @@ actions:
         operation: ADD
         values:
           - $huur
-          - 100
+          - 0
       combine: ADD
 "#
             ))
@@ -3599,7 +4497,7 @@ actions:
             operation: ADD
             values:
               - $huur
-              - 100
+              - 0
       default: 0
 "#,
         )
@@ -3632,7 +4530,7 @@ actions:
             operation: ADD
             values:
               - $huur
-              - 100
+              - 0
       default: 0
 "#,
         )
@@ -3682,139 +4580,602 @@ actions:
         );
     }
 
-    // -- T1..T4 ---------------------------------------------------------------
+    // -- T6: the signature table (RFC-055) ----------------------------------
 
-    #[test]
-    fn t1_arithmetic_and_ordering_need_numbers() {
-        let base = r#"
+    /// Declarations of every type, around one action for the output `x`.
+    /// An operation is written as the action's `value`, which is the form
+    /// every operation has.
+    fn t6_law(output_type: &str, action: &str) -> String {
+        let action = if action.starts_with("    operation:") {
+            let nested: String = action.lines().map(|line| format!("  {line}\n")).collect();
+            format!("    value:\n{nested}")
+        } else {
+            action.to_string()
+        };
+        format!(
+            r#"
 input:
   - name: naam
     type: string
-    source: {}
+    source: {{}}
   - name: bedrag
     type: amount
-    source: {}
-  - name: datum
-    type: date
-    source: {}
-output:
-  - name: x
-    type: number
-actions:
-  - output: x
-"#;
-        assert_only(
-            &format!("{base}    operation: MULTIPLY\n    values:\n      - $naam\n      - 2\n"),
-            Rule::T1,
-            "'naam' is a string and is used in MULTIPLY",
-        );
-        assert_only(
-            &format!("{base}    operation: GREATER_THAN\n    subject: $naam\n    value: 2\n"),
-            Rule::T1,
-            "orders 'naam' (string) against the literal (number)",
-        );
-        // ADD concatenates strings; number and amount mix; dates order.
-        assert_clean(
-            &format!("{base}    operation: ADD\n    values:\n      - $naam\n      - a\n")
-                .replace("type: number\nactions", "type: string\nactions"),
-        );
-        assert_clean(&format!(
-            "{base}    operation: ADD\n    values:\n      - $bedrag\n      - 2\n"
-        ));
-        assert_clean(
-            &format!(
-            "{base}    operation: GREATER_THAN\n    subject: $datum\n    value: $referencedate\n"
-        )
-            .replace("type: number\nactions", "type: boolean\nactions"),
-        );
-        // A string added to a number is neither concatenation nor a sum.
-        assert_only(
-            &format!("{base}    operation: ADD\n    values:\n      - $bedrag\n      - $naam\n"),
-            Rule::T1,
-            "combines a amount with 'naam' (string)",
-        );
-    }
-
-    #[test]
-    fn t2_logic_and_if_conditions_need_booleans() {
-        let base = r#"
-input:
-  - name: bedrag
-    type: amount
-    source: {}
-  - name: ok
-    type: boolean
-    source: {}
-output:
-  - name: x
-    type: boolean
-actions:
-  - output: x
-"#;
-        assert_only(
-            &format!("{base}    operation: AND\n    conditions:\n      - $ok\n      - $bedrag\n"),
-            Rule::T2,
-            "'bedrag' is a amount and is used as a condition in AND",
-        );
-        assert_only(
-            &format!("{base}    operation: NOT\n    value: $bedrag\n"),
-            Rule::T2,
-            "NOT",
-        );
-        assert_only(
-            &format!(
-                "{base}    value:\n      operation: IF\n      cases:\n        - when: $bedrag\n          then: true\n      default: false\n"
-            ),
-            Rule::T2,
-            "condition in IF",
-        );
-        assert_clean(&format!(
-            "{base}    operation: AND\n    conditions:\n      - $ok\n      - true\n"
-        ));
-    }
-
-    #[test]
-    fn t3_equals_between_different_types_is_an_error() {
-        let base = r#"
-input:
-  - name: naam
-    type: string
-    source: {}
-  - name: bedrag
-    type: amount
-    source: {}
+    source: {{}}
   - name: aantal
     type: number
-    source: {}
+    source: {{}}
   - name: datum
     type: date
-    source: {}
+    source: {{}}
+  - name: ok
+    type: boolean
+    source: {{}}
+  - name: rijen
+    type: array
+    source: {{}}
+  - name: rij
+    type: object
+    source: {{}}
 output:
   - name: x
-    type: boolean
+    type: {output_type}
 actions:
   - output: x
-"#;
-        assert_only(
-            &format!("{base}    operation: EQUALS\n    subject: $bedrag\n    value: $naam\n"),
-            Rule::T3,
-            "compares 'bedrag' (amount) with 'naam' (string)",
+{action}"#
+        )
+    }
+
+    fn t6_only(output_type: &str, action: &str, needle: &str) {
+        let finding = assert_only(&t6_law(output_type, action), Rule::T6, needle);
+        assert_eq!(finding.location.to_string(), "output 'x'");
+    }
+
+    /// What T6 finds in `action`. The action assigns `x`, declared a number,
+    /// whatever it gives: what T4 and U1 say about that is not the subject.
+    fn t6_findings(action: &str) -> Vec<Finding> {
+        check(&t6_law("number", action))
+            .into_iter()
+            .filter(|finding| finding.rule == Rule::T6)
+            .collect()
+    }
+
+    #[test]
+    fn arithmetic_takes_numbers_and_add_also_strings_or_arrays() {
+        t6_only(
+            "number",
+            "    operation: MULTIPLY\n    values:\n      - $naam\n      - 2\n",
+            "MULTIPLY is not defined for (string, number): 'naam' is a string, the literal is a \
+             number",
         );
-        assert_only(
-            &format!("{base}    operation: EQUALS\n    subject: $bedrag\n    value: aap\n"),
-            Rule::T3,
-            "which can never be equal",
+        for operation in ["SUBTRACT", "DIVIDE", "MIN", "MAX"] {
+            t6_only(
+                "number",
+                &format!("    operation: {operation}\n    values:\n      - $aantal\n      - $ok\n"),
+                &format!("{operation} is not defined for (number, boolean)"),
+            );
+        }
+        // ADD joins strings and joins arrays; a number and an amount are
+        // both numbers.
+        assert_clean(&t6_law(
+            "string",
+            "    operation: ADD\n    values:\n      - $naam\n      - a\n",
+        ));
+        assert_clean(&t6_law(
+            "array",
+            "    operation: ADD\n    values:\n      - $rijen\n      - $rijen\n",
+        ));
+        assert_clean(&t6_law(
+            "amount",
+            "    operation: ADD\n    values:\n      - $bedrag\n      - $bedrag\n",
+        ));
+        // A string added to a number is neither concatenation nor a sum, and
+        // a date written out is still a string in an ADD.
+        t6_only(
+            "number",
+            "    operation: ADD\n    values:\n      - $bedrag\n      - $naam\n",
+            "ADD is not defined for (number, string): 'bedrag' is an amount, 'naam' is a string",
         );
-        assert_clean(&format!(
-            "{base}    operation: EQUALS\n    subject: $bedrag\n    value: $aantal\n"
-        ));
-        assert_clean(&format!(
-            "{base}    operation: EQUALS\n    subject: $datum\n    value: '2025-01-01'\n"
-        ));
-        assert_clean(&format!(
-            "{base}    operation: EQUALS\n    subject: $naam\n    value: $naam.deel\n"
+        t6_only(
+            "string",
+            "    operation: ADD\n    values:\n      - $datum\n      - '2025-01-01'\n",
+            "ADD is not defined for (date, string)",
+        );
+        // ADD has no row for booleans, whatever stands beside one.
+        t6_only(
+            "number",
+            "    operation: ADD\n    values:\n      - $ok\n      - $rij.veld\n",
+            "ADD is not defined for (boolean, ?): 'ok' is a boolean",
+        );
+    }
+
+    #[test]
+    fn rounding_takes_a_number() {
+        for operation in ["ROUND", "CEIL", "FLOOR"] {
+            t6_only(
+                "number",
+                &format!("    operation: {operation}\n    value: $naam\n    precision: 0\n"),
+                &format!("{operation} is not defined for (string): 'naam' is a string"),
+            );
+            assert_clean(&t6_law(
+                "amount",
+                &format!("    operation: {operation}\n    value: $bedrag\n    precision: 0\n"),
+            ));
+        }
+    }
+
+    #[test]
+    fn an_ordering_takes_two_numbers_or_two_dates() {
+        for operation in [
+            "GREATER_THAN",
+            "LESS_THAN",
+            "GREATER_THAN_OR_EQUAL",
+            "LESS_THAN_OR_EQUAL",
+        ] {
+            t6_only(
+                "boolean",
+                &format!("    operation: {operation}\n    subject: $naam\n    value: 2\n"),
+                &format!("{operation} is not defined for (string, number)"),
+            );
+            t6_only(
+                "boolean",
+                &format!("    operation: {operation}\n    subject: $datum\n    value: $aantal\n"),
+                &format!("{operation} is not defined for (date, number)"),
+            );
+            assert_clean(&t6_law(
+                "boolean",
+                &format!("    operation: {operation}\n    subject: $bedrag\n    value: $aantal\n"),
+            ));
+            assert_clean(&t6_law(
+                "boolean",
+                &format!(
+                    "    operation: {operation}\n    subject: $datum\n    value: $referencedate\n"
+                ),
+            ));
+        }
+    }
+
+    #[test]
+    fn logic_and_conditions_take_booleans() {
+        t6_only(
+            "boolean",
+            "    operation: AND\n    conditions:\n      - $ok\n      - $bedrag\n",
+            "AND is not defined for (boolean, number): 'ok' is a boolean, 'bedrag' is an amount",
+        );
+        t6_only(
+            "boolean",
+            "    operation: OR\n    conditions:\n      - $naam\n      - $ok\n",
+            "OR is not defined for (string, boolean)",
+        );
+        t6_only(
+            "boolean",
+            "    operation: NOT\n    value: $bedrag\n",
+            "NOT is not defined for (number): 'bedrag' is an amount",
+        );
+        t6_only(
+            "boolean",
+            "    value:\n      operation: IF\n      cases:\n        - when: $bedrag\n          then: true\n      default: false\n",
+            "IF when is not defined for (number): 'bedrag' is an amount",
+        );
+        t6_only(
+            "array",
+            "    value:\n      operation: FOREACH\n      collection: $rijen\n      as: r\n      filter: $aantal\n      body: $r\n",
+            "FOREACH filter is not defined for (number): 'aantal' is a number",
+        );
+        assert_clean(&t6_law(
+            "boolean",
+            "    operation: AND\n    conditions:\n      - $ok\n      - true\n      - $rij.veld\n",
         ));
     }
+
+    #[test]
+    fn equals_takes_two_values_of_one_type() {
+        t6_only(
+            "boolean",
+            "    operation: EQUALS\n    subject: $bedrag\n    value: $naam\n",
+            "EQUALS is not defined for (number, string): 'bedrag' is an amount, 'naam' is a \
+             string",
+        );
+        t6_only(
+            "boolean",
+            "    operation: NOT_EQUALS\n    subject: $ok\n    value: aap\n",
+            "NOT_EQUALS is not defined for (boolean, string)",
+        );
+        for (subject, value) in [
+            // A number and an amount are both numbers.
+            ("$bedrag", "$aantal"),
+            ("$datum", "'2025-01-01'"),
+            ("$rijen", "$rijen"),
+            ("$rij", "$rij"),
+            // A field of a record has no known type.
+            ("$naam", "$rij.veld"),
+        ] {
+            assert_clean(&t6_law(
+                "boolean",
+                &format!("    operation: EQUALS\n    subject: {subject}\n    value: {value}\n"),
+            ));
+        }
+    }
+
+    #[test]
+    fn in_takes_a_subject_and_an_array_of_its_type() {
+        let values = |operation: &str, subject: &str, items: &str| {
+            format!("    operation: {operation}\n    subject: {subject}\n    values:\n{items}")
+        };
+        t6_only(
+            "boolean",
+            &values("IN", "$naam", "      - a\n      - 1\n"),
+            "IN is not defined for (string, number): 'naam' is a string, the literal is a number",
+        );
+        t6_only(
+            "boolean",
+            &values("NOT_IN", "$aantal", "      - 1\n      - $ok\n"),
+            "NOT_IN is not defined for (number, boolean)",
+        );
+        // An array given whole has to be an array; what it holds is not known.
+        t6_only(
+            "boolean",
+            "    operation: IN\n    subject: $naam\n    value: $aantal\n",
+            "IN is not defined for (string, number): 'naam' is a string, 'aantal' is a number",
+        );
+        assert_clean(&t6_law(
+            "boolean",
+            "    operation: IN\n    subject: $naam\n    value: $rijen\n",
+        ));
+        // An absence among the elements is a test for absence, an element of
+        // unknown type makes no claim, and a day written out is a date in
+        // the array of a subject that is one.
+        assert_clean(&t6_law(
+            "boolean",
+            &values(
+                "IN",
+                "$aantal",
+                "      - 1\n      - null\n      - $rij.veld\n      - $bedrag\n",
+            ),
+        ));
+        assert_clean(&t6_law(
+            "boolean",
+            &values(
+                "IN",
+                "$datum",
+                "      - '2025-01-01'\n      - $referencedate\n",
+            ),
+        ));
+        t6_only(
+            "boolean",
+            &values("IN", "$datum", "      - '2025-01-01'\n      - binnenkort\n"),
+            "IN takes a date, and the literal 'binnenkort' is no day that exists",
+        );
+    }
+
+    #[test]
+    fn a_foreach_combine_takes_a_body_of_its_type() {
+        let foreach = |body: &str, combine: &str| {
+            format!(
+                "    value:\n      operation: FOREACH\n      collection: $rijen\n      as: r\n      body: {body}\n      combine: {combine}\n"
+            )
+        };
+        for combine in ["ADD", "MIN", "MAX"] {
+            t6_only(
+                "number",
+                &foreach("$naam", combine),
+                &format!(
+                    "FOREACH combine {combine} is not defined for (string): 'naam' is a string"
+                ),
+            );
+        }
+        for combine in ["AND", "OR"] {
+            t6_only(
+                "boolean",
+                &foreach("$aantal", combine),
+                &format!("FOREACH combine {combine} is not defined for (number)"),
+            );
+            assert_clean(&t6_law("boolean", &foreach("$ok", combine)));
+        }
+        assert_clean(&t6_law("amount", &foreach("$bedrag", "ADD")));
+        // The element has no known type, and ONLY and DISTINCT take any.
+        assert_clean(&t6_law("number", &foreach("$r.bedrag", "ADD")));
+        assert_clean(&t6_law("array", &foreach("$naam", "DISTINCT")));
+        // A collection that is no array is iterated once (conversion 4).
+        assert_clean(&t6_law(
+            "array",
+            "    value:\n      operation: FOREACH\n      collection: $rij\n      as: r\n      body: $r\n",
+        ));
+    }
+
+    #[test]
+    fn a_foreach_combine_gives_the_type_of_its_row() {
+        // The sum of amounts is an amount, and a verdict over the elements a
+        // boolean: each is held against the operation around it.
+        let around = |body: &str, combine: &str| {
+            t6_law(
+                "boolean",
+                &format!(
+                    "    operation: EQUALS\n    subject: $naam\n    value:\n      operation: FOREACH\n      collection: $rijen\n      as: r\n      body: {body}\n      combine: {combine}\n"
+                ),
+            )
+        };
+        assert_only(
+            &around("$bedrag", "ADD"),
+            Rule::T6,
+            "EQUALS is not defined for (string, number): 'naam' is a string, the FOREACH is an \
+             amount",
+        );
+        assert_only(
+            &around("$ok", "OR"),
+            Rule::T6,
+            "EQUALS is not defined for (string, boolean)",
+        );
+        assert_only(
+            &around("$aantal", "MAX"),
+            Rule::T6,
+            "the FOREACH is a number",
+        );
+        assert_only(
+            &around("$datum", "ONLY"),
+            Rule::T6,
+            "EQUALS is not defined for (string, date)",
+        );
+        assert_only(
+            &around("$datum", "DISTINCT"),
+            Rule::T6,
+            "EQUALS is not defined for (string, array)",
+        );
+    }
+
+    #[test]
+    fn a_date_operation_takes_dates() {
+        t6_only(
+            "number",
+            "    operation: AGE\n    date_of_birth: $naam\n    reference_date: $referencedate\n",
+            "AGE is not defined for (string, date): 'naam' is a string, 'referencedate' is a date",
+        );
+        t6_only(
+            "number\n    type_spec:\n      unit: years",
+            "    operation: AGE\n    date_of_birth: gisteren\n    reference_date: $datum\n",
+            "AGE takes a date, and the literal 'gisteren' is no day that exists",
+        );
+        assert_clean(&t6_law(
+            "number\n    type_spec:\n      unit: years",
+            "    operation: AGE\n    date_of_birth: '2000-02-29'\n    reference_date: $rij.datum\n",
+        ));
+        t6_only(
+            "number",
+            "    operation: DAY_OF_WEEK\n    date: $aantal\n",
+            "DAY_OF_WEEK is not defined for (number): 'aantal' is a number",
+        );
+        t6_only(
+            "number\n    type_spec:\n      unit: days",
+            "    operation: DATE_DIFF\n    from: $naam\n    to: $datum\n    in: days\n",
+            "DATE_DIFF is not defined for (string, date)",
+        );
+        t6_only(
+            "number\n    type_spec:\n      unit: days",
+            "    operation: DATE_DIFF\n    from: $datum\n    to: $datum\n    in: $aantal\n",
+            "DATE_DIFF 'in' is not defined for (number)",
+        );
+        assert_clean(&t6_law(
+            "number\n    type_spec:\n      unit: days",
+            "    operation: DATE_DIFF\n    from: '2025-01-01'\n    to: $datum\n    in: days\n",
+        ));
+        t6_only(
+            "number",
+            "    operation: DATE_PART\n    date: $naam\n    in: year\n",
+            "DATE_PART is not defined for (string): 'naam' is a string",
+        );
+        t6_only(
+            "date",
+            "    operation: START_OF\n    date: $aantal\n    in: month\n",
+            "START_OF is not defined for (number)",
+        );
+        assert_clean(&t6_law(
+            "date",
+            "    operation: START_OF\n    date: $datum\n    in: month\n",
+        ));
+    }
+
+    #[test]
+    fn date_add_takes_a_date_and_numbers() {
+        t6_only(
+            "date",
+            "    operation: DATE_ADD\n    date: $naam\n    months: 1\n",
+            "DATE_ADD is not defined for (string): 'naam' is a string",
+        );
+        for part in ["years", "months", "weeks", "days"] {
+            t6_only(
+                "date",
+                &format!("    operation: DATE_ADD\n    date: $datum\n    {part}: $naam\n"),
+                &format!("DATE_ADD '{part}' is not defined for (string): 'naam' is a string"),
+            );
+        }
+        assert_clean(&t6_law(
+            "date",
+            "    operation: DATE_ADD\n    date: '2025-01-31'\n    months: $aantal\n    days: $rij.dagen\n",
+        ));
+    }
+
+    #[test]
+    fn date_takes_three_numbers() {
+        t6_only(
+            "date",
+            "    operation: DATE\n    year: $naam\n    month: 1\n    day: $rij.dag\n",
+            "DATE is not defined for (string, number, ?): 'naam' is a string, the literal is a \
+             number",
+        );
+        assert_clean(&t6_law(
+            "date",
+            "    operation: DATE\n    year: $aantal\n    month: 1\n    day: 1\n",
+        ));
+    }
+
+    #[test]
+    fn the_outcomes_of_an_if_have_one_type() {
+        let choice = |then: &str, default: &str| {
+            format!(
+                "    value:\n      operation: IF\n      cases:\n        - when: $ok\n          then: {then}\n      default: {default}\n"
+            )
+        };
+        // The outcome that is a string is also no value for the output (T4).
+        let mixed = check(&t6_law("number", &choice("$aantal", "$naam")));
+        assert_eq!(rules(&mixed), vec![Rule::T4, Rule::T6], "{mixed:#?}");
+        assert!(
+            mixed[1].message.contains(
+                "IF is not defined for (number, string): 'aantal' is a number, 'naam' is a string"
+            ),
+            "{}",
+            mixed[1].message
+        );
+        // A plain number among amounts is an amount, a day written out among
+        // dates a date, and an absent or unknown outcome takes no part.
+        assert_clean(&t6_law("amount", &choice("$bedrag", "0")));
+        assert_clean(&t6_law("date", &choice("$datum", "'2025-01-01'")));
+        assert_clean(&t6_law("number", &choice("$aantal", "$rij.veld")));
+        assert_clean(&t6_law("number", &choice("$aantal", "null")).replace(
+            "type: number\nactions",
+            "type: number\n    nullable: true\nactions",
+        ));
+        // Text that is no day beside a date is a string beside a date, and
+        // no value for an output declared a date either (T4).
+        let text = check(&t6_law("date", &choice("$datum", "$naam")));
+        assert_eq!(rules(&text), vec![Rule::T4, Rule::T6], "{text:#?}");
+        assert!(
+            text[1]
+                .message
+                .contains("IF is not defined for (date, string)"),
+            "{}",
+            text[1].message
+        );
+        // A day written out is a date only beside a date: beside text it is
+        // text, and the outcomes agree.
+        assert_clean(&t6_law("string", &choice("$naam", "'2025-01-01'")));
+    }
+
+    #[test]
+    fn operands_rfc_037_refused_still_refuse_and_what_only_t6_finds_is_reported() {
+        let foreach =
+            "    value:\n      operation: FOREACH\n      collection: $rijen\n      as: r\n";
+        let refused = [
+            "    operation: MULTIPLY\n    values:\n      - $naam\n      - 2\n".to_string(),
+            "    operation: ADD\n    values:\n      - $datum\n      - $naam\n".to_string(),
+            "    operation: ROUND\n    value: $naam\n    precision: 0\n".to_string(),
+            "    operation: AND\n    conditions:\n      - $aantal\n".to_string(),
+            "    operation: NOT\n    value: $aantal\n".to_string(),
+            "    operation: EQUALS\n    subject: $aantal\n    value: $naam\n".to_string(),
+            "    operation: LESS_THAN\n    subject: $aantal\n    value: '2025-01-01'\n".to_string(),
+            "    operation: LESS_THAN\n    subject: $ok\n    value: $naam\n".to_string(),
+            "    value:\n      operation: IF\n      cases:\n        - when: $aantal\n          then: 1\n      default: 2\n".to_string(),
+            format!("{foreach}      filter: $aantal\n      body: $r\n"),
+            format!("{foreach}      body: $naam\n      combine: ADD\n"),
+            format!("{foreach}      body: $aantal\n      combine: OR\n"),
+            "    operation: DATE_ADD\n    date: $datum\n    months: $naam\n".to_string(),
+            "    operation: DATE\n    year: $naam\n    month: 1\n    day: 1\n".to_string(),
+        ];
+        for action in &refused {
+            let findings = t6_findings(action);
+            assert_eq!(rules(&findings), vec![Rule::T6], "{action}");
+            assert!(findings[0].refuses(), "{action}");
+        }
+        let reported = [
+            // A date and a string were one type under RFC-037.
+            "    operation: EQUALS\n    subject: $datum\n    value: $naam\n",
+            "    operation: LESS_THAN\n    subject: $naam\n    value: $datum\n",
+            "    operation: LESS_THAN\n    subject: $naam\n    value: '2025-01-01'\n",
+            "    operation: LESS_THAN\n    subject: aap\n    value: noot\n",
+            "    operation: LESS_THAN\n    subject: $datum\n    value: binnenkort\n",
+            // RFC-037 made no claim about these.
+            "    operation: ADD\n    values: []\n",
+            "    operation: AGE\n    date_of_birth: $naam\n    reference_date: $datum\n",
+            "    operation: DAY_OF_WEEK\n    date: $aantal\n",
+            "    operation: DATE_ADD\n    date: $naam\n    months: 1\n",
+            "    operation: DATE_DIFF\n    from: $naam\n    to: $datum\n    in: days\n",
+            "    operation: DATE_DIFF\n    from: $datum\n    to: $datum\n    in: $aantal\n",
+            "    operation: DATE_PART\n    date: $naam\n    in: year\n",
+            "    operation: IN\n    subject: $naam\n    values:\n      - 1\n",
+            "    operation: IN\n    subject: $naam\n    value: $aantal\n",
+            "    value:\n      operation: IF\n      cases:\n        - when: $ok\n          then: $aantal\n      default: $naam\n",
+        ];
+        for action in reported {
+            let findings = t6_findings(action);
+            assert_eq!(rules(&findings), vec![Rule::T6], "{action}");
+            assert_eq!(findings[0].severity, REPORTED, "{action}");
+            assert!(!findings[0].refuses(), "{action}");
+        }
+    }
+
+    #[test]
+    fn a_decision_as_a_whole_is_no_collection_and_no_column() {
+        let law = |action: &str| {
+            format!(
+                "input:\n  - name: besluit\n    type: decision\n    source: {{}}\noutput:\n  - name: x\n    type: {action}"
+            )
+        };
+        let over = law(
+            "array\nactions:\n  - output: x\n    value:\n      operation: FOREACH\n      collection: $besluit\n      as: deel\n      body: $deel\n",
+        );
+        let finding = assert_only(
+            &over,
+            Rule::T6,
+            "FOREACH is not defined for (object): 'besluit' is a decision",
+        );
+        assert!(!finding.refuses());
+        let column = law(
+            "object\nactions:\n  - output: x\n    value:\n      operation: RECORD\n      fields:\n        genomen: $besluit\n",
+        );
+        assert_only(
+            &column,
+            Rule::T6,
+            "RECORD is not defined for (object): 'besluit' is a decision",
+        );
+        // Its fields are read, and a list holds it.
+        assert_clean(&law(
+            "array\nactions:\n  - output: x\n    value:\n      operation: FOREACH\n      collection: $besluit.findings\n      as: deel\n      body: $deel\n",
+        ));
+        assert_clean(&law(
+            "array\nactions:\n  - output: x\n    value:\n      operation: LIST\n      items:\n        - $besluit\n",
+        ));
+    }
+
+    #[test]
+    fn a_law_with_a_reported_finding_loads_and_one_with_a_refusing_finding_does_not() {
+        let age_of_text =
+            "    operation: AGE\n    date_of_birth: $naam\n    reference_date: $datum\n";
+        let mut resolver = crate::resolver::RuleResolver::new();
+        resolver
+            .load_law(law("reported", &t6_law("number", age_of_text)))
+            .unwrap();
+        assert!(resolver.get_law("reported").is_some());
+        let product_of_text = "    operation: MULTIPLY\n    values:\n      - $naam\n      - 2\n";
+        let err = resolver
+            .load_law(law("refused", &t6_law("number", product_of_text)))
+            .unwrap_err();
+        assert!(
+            matches!(&err, crate::error::EngineError::TypeCheck { findings, .. }
+                if rules(findings) == vec![Rule::T6]),
+            "{err:?}"
+        );
+        assert!(resolver.get_law("refused").is_none());
+    }
+
+    #[test]
+    fn a_reported_finding_in_a_law_that_reads_the_arriving_one_does_not_refuse_it() {
+        // The consumer is checked again when the law it reads arrives; what
+        // it has under a rule that only reports is no reason to refuse that
+        // law.
+        let consumer = t6_law(
+            "number",
+            "    operation: AGE\n    date_of_birth: $naam\n    reference_date: $datum\n",
+        )
+        .replace(
+            "  - name: rij\n    type: object\n    source: {}",
+            "  - name: rij\n    type: object\n    source:\n      regulation: provider\n      output: rij",
+        );
+        let mut resolver = crate::resolver::RuleResolver::new();
+        resolver.load_law(law("consumer", &consumer)).unwrap();
+        let provider = "output:\n  - name: rij\n    type: object\nactions:\n  - output: rij\n    value: {operation: RECORD, fields: {a: 1}}\n";
+        resolver.load_law(law("provider", provider)).unwrap();
+        assert!(resolver.get_law("provider").is_some());
+    }
+
+    // -- T4 -------------------------------------------------------------------
 
     #[test]
     fn t4_a_literal_assigned_to_an_output_has_its_type() {
@@ -3841,10 +5202,34 @@ actions:
             Rule::T4,
             "a branch assigns a string literal",
         );
-        // A date output takes an ISO string.
-        assert_clean(
-            &format!("{base}    value: '2025-01-01'\n").replace("type: number", "type: date"),
-        );
+        // A date output takes a day written out, directly and as an
+        // outcome of its IF (RFC-055, conversion 1).
+        let dated = |value: &str| format!("{base}{value}").replace("type: number", "type: date");
+        assert_clean(&dated("    value: '2025-01-01'\n"));
+        assert_clean(&dated(
+            "    value:\n      operation: IF\n      cases:\n        - when: true\n          then: '2025-01-01'\n",
+        ));
+    }
+
+    #[test]
+    fn t4_text_that_is_no_day_is_no_value_of_a_date_output() {
+        let law = |value: &str| {
+            format!("output:\n  - name: x\n    type: date\nactions:\n  - output: x\n{value}")
+        };
+        for value in [
+            "    value: binnenkort\n",
+            "    value: '2025-02-30'\n",
+            "    value:\n      operation: IF\n      cases:\n        - when: true\n          then: binnenkort\n",
+        ] {
+            let finding = assert_only(
+                &law(value),
+                Rule::T4,
+                "a date is a day written as YYYY-MM-DD, and a string is no date",
+            );
+            // A date and a string were one type until RFC-055, so this is
+            // reported and does not refuse the law yet.
+            assert!(!finding.refuses(), "{value}");
+        }
     }
 
     // -- environment and edge cases ---------------------------------------------
@@ -3985,6 +5370,34 @@ actions:
 "#,
             Rule::N4,
             "'klasse' may be absent and is used in MULTIPLY",
+        );
+    }
+
+    #[test]
+    fn the_only_element_of_a_collection_makes_no_claim_about_absence() {
+        // The filter may leave no element, so testing the result for null
+        // decides something: no N1.
+        assert_clean(
+            r#"
+input:
+  - name: namen
+    type: array
+    source: {}
+output:
+  - name: geen_naam
+    type: boolean
+actions:
+  - output: geen_naam
+    value:
+      operation: EQUALS
+      subject:
+        operation: FOREACH
+        collection: $namen
+        as: n
+        body: $n
+        combine: ONLY
+      value: null
+"#,
         );
     }
 
@@ -4231,6 +5644,48 @@ actions:
     }
 
     #[test]
+    fn t4_a_date_column_takes_a_date_and_a_string_column_a_string() {
+        // The column `zetels` and the parameter `extra` as dates.
+        let dated = |fields: &str| {
+            table_law(fields)
+                .replace(
+                    "      - name: zetels\n        type: number",
+                    "      - name: zetels\n        type: date",
+                )
+                .replace(
+                    "  - name: extra\n    type: number",
+                    "  - name: extra\n    type: date",
+                )
+        };
+        assert_clean(&dated("gebied: $u.gebied\nzetels: $extra"));
+        assert_clean(&dated("gebied: $u.gebied\nzetels: '2025-01-01'"));
+        // A date and a string were one type until RFC-055, so these are
+        // reported and do not refuse the law yet.
+        let no_day = assert_only(
+            &dated("gebied: $u.gebied\nzetels: binnenkort"),
+            Rule::T4,
+            "column 'zetels' is declared date but is given a value of type string; a date is a \
+             day written as YYYY-MM-DD",
+        );
+        assert!(!no_day.refuses());
+        let date_as_text = assert_only(
+            &dated("gebied: $extra\nzetels: $extra"),
+            Rule::T4,
+            "column 'gebied' is declared string but is given a value of type date",
+        );
+        assert!(!date_as_text.refuses());
+        // Any other mismatch refuses, as before.
+        assert!(
+            assert_only(
+                &dated("gebied: $u.gebied\nzetels: 12"),
+                Rule::T4,
+                "column 'zetels' is declared date but is given a value of type number",
+            )
+            .refuses()
+        );
+    }
+
+    #[test]
     fn t4_a_record_is_checked_in_a_list_and_in_the_branches_of_an_if() {
         let list = table_law_with_value(&format!(
             "operation: LIST\nitems:\n  - {}\n  - {}",
@@ -4294,7 +5749,6 @@ actions:
       cases:
         - when: true
           then: {operation: RECORD, fields: {a: 1}}
-      default: 2
 "#,
             Rule::T4,
             "output is declared number but a branch assigns a RECORD",

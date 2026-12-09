@@ -192,6 +192,10 @@ A **parameter** is what the caller supplies: here the `bsn` of the person the qu
 
 The partner takes three more inputs. Who the partner is follows from article 3 of the Awir, which yields the partner's `bsn` or `null` when there is none. The partner's rendementsgrondslag comes from the same provision of the Wet inkomstenbelasting 2001 as the applicant's, called with that `bsn`. Without a partner the `bsn` is `null`, the engine does not run the other law, and `vermogen_toeslagpartner` is `null` as well. Both inputs say so with `nullable: true`, and the action tests for the absence before it adds anything ([RFC-036](/rfcs/rfc-036)). That test has a cost. A partner who is registered as a partner but without a `bsn` passes it as if there were no partner, and the applicant is then tested on their own assets alone; the type checker requires the test, and a law has no way to fail on data it knows to be wrong ([issue #1563](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/1563)). The third input, whether the applicant had the same partner for the whole berekeningsjaar, is a fact about the year that no law in the corpus establishes, so it has `source: {}`.
 
+A parameter or an input declares a `type`, and the engine holds every value against it when the value enters: a parameter when the article is called, an input when it is first read ([RFC-055](/rfcs/rfc-055)). A string does not pass for a `number`, and a decimal does not pass for a `string`; the error names the field and the law. Two values change form on the way in. A string in the form `YYYY-MM-DD` that enters a field declared `date` becomes a date there, and one that is no calendar day is an error. An integer or a date that enters a field declared `string` becomes its text, so a BSN written without quotes by whatever produced the data is still the code it denotes. A finding for an open term and a value set into the state of a projection enter in the same way. An absent value is not a type: whether it may enter is what `nullable` says.
+
+What the law computes is held to its own declarations. An output has the type it declares, and so has an override that replaces it and an implementation or a default that fills an open term. There only a text in the form `YYYY-MM-DD` and `$referencedate` become a date: an integer in an output declared `string` is an error, because the law that computes it can declare the field as it is.
+
 An **output** is what the article decides and offers to others. Its `name` is public: another law that needs this answer asks for `vermogen_onder_grens` by name, which makes renaming an output a change other laws can see. The reference lists the fields each kind carries under [Fields](/reference/schema#fields).
 
 Values are referred to as `$name`, whether they are parameters, inputs, outputs or definitions. Dot notation reads a property, as in `$referencedate.iso`. A string that starts with `$` is always a reference, never a literal. The `#` form from the header is not: inside an operation, `'#wet_naam'` is the literal text `#wet_naam`.
@@ -201,6 +205,10 @@ Values are referred to as `$name`, whether they are parameters, inputs, outputs 
 An action computes one output. The logic is a tree of operations, and article 3 follows the sentence of the law. Lid 1 names two grounds joined by "of": the applicant's own assets exceed the first limit, or, for someone with the same partner all year, the joint assets exceed the second. The test passes when neither ground holds, so the action is an `AND` of the first comparison and a conditional that applies the second only to a partner of the whole year. Dienst Toeslagen applies only the joint limit to a couple; the two readings differ when the applicant's own assets are above the first limit and the joint assets below the second. The model follows the letter, and a scenario in the corpus fixes that choice so it can be revisited on purpose.
 
 The schema defines 28 operations: arithmetic, comparison, logic, a conditional, rounding, collections and dates. Each one, with the operands it takes, is in [Operations](/reference/schema#operations) in the reference. They share one shape ([RFC-004](/rfcs/rfc-004)): the operation names what happens, and named operands say what it happens to, so `subject` and `value` in a comparison read in the order the law states them.
+
+Each operation accepts a closed list of operand types ([RFC-055](/rfcs/rfc-055)). Numbers add, strings and arrays join, and a number and a string do not: `ADD is not defined for (number, string)`. `AND`, `OR`, `NOT`, the condition of an `IF` and a `FOREACH` filter take a boolean, so a count is not a verdict and `0` is not `false`. `EQUALS` compares two values of one type, or tests for an absence with `null`; a number against a string is an error, where it used to be a quiet `false`. An ordering takes two numbers or two dates, and a date makes a date of a string in the form `YYYY-MM-DD` beside it. `IN` compares as `EQUALS` does and takes its list as `values` or as `value`, never both; a `value` that is no list is an error. A path such as `$a.b` leads through records only. The list is one table in `packages/engine/src/signatures.rs`, and the engine holds the operands of every operation against it when it executes them.
+
+The type check holds the declared types against the same table when a rulework loads, as rule T6; what it does with amounts and units is under [Type Specifications](#type-specifications). It reports operands that fit no row whatever the values turn out to be: `AGE is not defined for (string, date)` for a `date_of_birth` declared `string`. An operand without a declared type, such as a field of a record or a `FOREACH` element, fits every row, so nothing is claimed about it. A string written in the rulework in the form `YYYY-MM-DD` is a date where an operation takes one, and text there that is no day is reported; a field declared `string` stays a string. Operands the type check already refused before RFC-055, such as a string in a `MULTIPLY` or a number as a condition, still refuse the rulework. What only T6 finds is a warning for now: a date against a string, the operands of `IN` and of the date operations, and `IF` outcomes of two types. So is a string in a field declared `date` that is no day. `just validate` prints a warning as `WARN`, the engine logs it, and the rulework still loads; the editor does not show it yet. The warnings become refusals in the change that fixes the corpora ([RFC-055](/rfcs/rfc-055#migration)).
 
 The engine also accepts the compat aliases `NOT_EQUALS`, `IS_NULL`, `NOT_NULL` and `NOT_IN`, and `SWITCH` as an alias of `IF`. The schema does not, so a law that uses one parses and then fails `just validate`. Write the positive operation wrapped in `NOT` instead.
 
@@ -243,13 +251,26 @@ Every output of an article belongs to at most one item, under `outputs` or `deri
 
 ## Type Specifications
 
-A field's `type` says what kind of value it is; `type_spec.unit` says what an amount is counted in. Units exist because a law mixes euros, eurocent, fractions, percentages and durations, and adding a number of days to an amount of money is a mistake a type system can catch ([RFC-023](/rfcs/rfc-023)).
+A field's `type` says what kind of value it is; `type_spec.unit` says what a number that is not money is counted in. Units exist because a law mixes euros, eurocent, fractions, percentages and durations, and adding a number of days to an amount of money is a mistake a type system can catch ([RFC-023](/rfcs/rfc-023)).
 
 A unit is a **label, never a computational constraint**: tagging a value never changes it. In particular, a `percentage` is not silently divided by 100; any `… / 100` is an explicit operation written where the value is applied. `ratio` and `percentage` are distinct labels for the same dimension, and the corpus keeps both so that a law saying "1,896" and a law saying "30 procent" are each transcribed as written. The available units are listed under [unit](/reference/schema#unit).
 
-The engine uses the labels to reject combinations that make no sense: adding `eurocent` to `days`, or `euro` to `eurocent`, is a unit mismatch. A dimensionless `ratio` or `percentage` multiplied by an amount keeps the amount's unit. Units are opt-in per law. An unannotated value has unit `unknown` and is never checked, so a law is unaffected until someone annotates it. Once it declares units anywhere, `just validate` also flags `amount` outputs that lack one.
+The type check uses them when a rulework loads, as rule U1 of [RFC-055](/rfcs/rfc-055#amounts-and-units). Every number is an amount, a number in one unit, or a plain number, and each operation says which of those it combines. Money is `type: amount`, counted in eurocent. Adding an amount to a number of days is a unit mismatch, and so is adding `months` to `days`: `Unit mismatch in ADD: cannot combine months and days`. An amount times a `ratio` is an amount, and an amount divided by an amount is a plain number. A plain number does not pass for money in a sum, so a definition that holds money says so:
 
-`type_spec` also accepts `precision`, `min` and `max`. The engine parses these as metadata and does not enforce them, so `type_spec.precision` rounds nothing. A law that rounds says so with an operation, described next.
+```yaml
+definitions:
+  drempelinkomen:
+    value: 3749600
+    type: amount
+```
+
+The literal `0` is the exception, as in `MAX [0, $bedrag]`. A comparison does take a plain number beside an amount and reads it as eurocent. A number the type check has no declaration for, such as a field of a record, fits everywhere. A parameter declares its unit under `type_spec` as an input does.
+
+The same check holds a value against the output it is assigned to. An amount does not go into an output declared `number`, and an output whose value has a known unit declares that unit: an `AGE` is in `years`, a `DATE_DIFF` in the unit it counts in. An input that reads an output of another article has that output's type and unit.
+
+What the engine refused for its units before RFC-055 still refuses the rulework: two different units added or compared, among them `euro` beside `eurocent`. What only RFC-055 finds is a warning for now, like the findings of T6 under [Operations](#operations): a bare number added to an amount, an output without the unit of its value, an amount in a `number` output, and the unit `euro`, which is no longer read. A ratio above `10` written in a rulework is probably a percentage and gets a warning that stays a warning (rule U2). Units are checked at load only. The engine cannot read from a value at run time whether it is an amount or in a unit.
+
+`type_spec` also accepts `precision`, `min` and `max`. A `precision` is held against every value of the field and rounds nothing, as [Rounding and precision](#rounding-and-precision) describes. `min` and `max` are metadata the engine does not enforce.
 
 ## Rounding and precision
 
@@ -277,6 +298,44 @@ Half-up is the default because the Hoge Raad applies it where a law says "afrond
 ```
 
 The operand rules are in [Rounding](/reference/schema#rounding) in the reference.
+
+### A declared precision
+
+`type_spec.precision` is the number of decimals a field holds, in the value's own unit: `0` on an `amount` is whole eurocent. It is a claim the rulework makes, and the engine holds every value against it ([RFC-055](/rfcs/rfc-055#precision)). A number with more decimals is a `PrecisionExceeded`, and is never rounded to fit:
+
+```
+output 'toeslag' of wet_toeslag declares precision 0 and received 83.33…
+```
+
+For now the engine reports it: it logs that message as a warning and lets the value through as it is. Once the corpora are fixed it refuses the value instead, on the same switch as the rules of the type check that only report today.
+
+That holds for a parameter and an input where the value enters, and for every output where it is computed, also one that only another action reads or that a hook fills in. Of a hook's value only the precision is held for now, not its type. An input is checked when it is first read. A field without a `precision` takes any number of decimals, so an output may be one third.
+
+The rulework rounds where the legal text says how. Where the text prescribes no rounding, the field declares no `precision`.
+
+The type check reports the same at load where the expression already shows it, as rule P1: a warning for now, and a refusal of the rulework after that same switch. It follows the numbers a rulework writes out, in an operation or a definition, also through an output computed earlier in the article and an input that reads an output of another article. That lookup goes one article deep: what the other article's own inputs take from a third is not followed. A rounding in that earlier output counts for the one that reads it, and an output assigned more than once shows what its last assignment shows.
+
+One excess is one finding, at the first declaration that is too small for what reaches it. An input that declares fewer decimals than the output it reads can have gets the finding itself. A field that declares a `precision` passes on no more decimals than that, so what reads it is not reported a second time. A division can have any number of decimals, and a product with `0.3693` four more than its other factors, unless a `ROUND`, `CEIL` or `FLOOR` comes after it:
+
+```yaml
+output:
+  - name: toeslag
+    type: amount
+    type_spec:
+      precision: 0
+actions:
+  # P1: the product can have 4 decimals
+  - output: toeslag
+    value:
+      operation: MULTIPLY
+      values:
+        - $inkomen
+        - 0.3693
+```
+
+A field such as `$inkomen` shows nothing about its decimals, so what it holds is checked when the rulework runs. Dividing by a written number whose reciprocal is a finite decimal, one with no prime factor but 2 and 5 such as `100` or `4`, keeps count: `DIVIDE [$centimeters, 100]` can have two decimals and fits `precision: 2`. A product with an unrounded division makes no claim, because twelve twelfths are the whole again. That gap is general: whenever a factor is a division the check cannot count, the product is left to the run-time check, whatever the other factors are.
+
+An output that ends in a division with no rounding after it gets a warning, rule P2, whatever it declares, because the legal text usually prescribes a rounding there. Like U2 it stays a warning. A division by such a written number is left alone.
 
 ## Absent and unknown values
 

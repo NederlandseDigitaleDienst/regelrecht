@@ -183,57 +183,15 @@ impl Spel {
         ok(self.met(|c, cell| kern::voorinvullen(c, cell, bronnen, velden, datum))?)
     }
 
-    /// A submission under `artikel`, referring to the decision `op` if
-    /// given ([`kern::indienen`]).
-    pub fn indienen(
-        &mut self,
-        artikel: &str,
-        op: Option<&str>,
-        velden: &Map<String, Value>,
-        datum: NaiveDate,
-    ) -> Antwoord {
-        ok(self.met(|c, cell| kern::indienen(c, cell, artikel, op, velden, datum))?)
-    }
-
-    /// The cell `cel` of the case, another or its own, records the fact
-    /// `feit` (`<regulation>#<article>#<fact>`) ([`kern::vastleggen`]).
-    pub fn vastleggen(
-        &mut self,
-        cel: &str,
-        feit: &str,
-        velden: &Map<String, Value>,
-        datum: NaiveDate,
-    ) -> Antwoord {
-        self.vastleggen_verwijzend(cel, feit, velden, None, datum)
-    }
-
-    /// [`Spel::vastleggen`], for a fact about the record of `cel` that
-    /// `verwijst_naar` names, by its id or by its kenmerk in the begin of
-    /// `cel` ([`kern::vastleggen_verwijzend`]).
-    pub fn vastleggen_verwijzend(
-        &mut self,
-        cel: &str,
-        feit: &str,
-        velden: &Map<String, Value>,
-        verwijst_naar: Option<&str>,
-        datum: NaiveDate,
-    ) -> Antwoord {
-        ok(self.met(|c, cell| {
-            kern::vastleggen_verwijzend(c, cell, cel, feit, velden, verwijst_naar, datum)
-        })?)
-    }
-
-    /// Decide on the submission `op`, after the record `na` if given, with
-    /// the deciding authority's findings for this case (RFC-045 §5,
-    /// [`kern::beslissen`]).
-    pub fn beslissen(
-        &mut self,
-        op: &str,
-        na: Option<&str>,
-        bevindingen: &Map<String, Value>,
-        datum: NaiveDate,
-    ) -> Antwoord {
-        ok(self.met(|c, cell| kern::beslissen(c, cell, op, na, bevindingen, datum))?)
+    /// Submits an application, takes a decision or records a fact
+    /// ([`kern::record`]); which, follows from the article the reference
+    /// points to.
+    ///
+    /// # Errors
+    ///
+    /// As [`kern::record`], and when no case is chosen.
+    pub fn record(&mut self, recording: kern::Recording<'_>, date: NaiveDate) -> Antwoord {
+        ok(self.met(|c, cell| kern::record(c, cell, recording, date))?)
     }
 
     /// What deciding on the submission `op` would come to with what the
@@ -276,19 +234,9 @@ impl Spel {
         bevindingen: &Map<String, Value>,
         datum: NaiveDate,
     ) -> Antwoord {
-        ok(self.met(|c, cell| kern::voorvertoning(c, cell, op, na, bevindingen, datum))?)
-    }
-
-    /// A decision under `artikel` taken ex officio, about the record `over`
-    /// if given ([`kern::ambtshalve`]).
-    pub fn ambtshalve(
-        &mut self,
-        artikel: &str,
-        over: Option<&str>,
-        gegeven: &Map<String, Value>,
-        datum: NaiveDate,
-    ) -> Antwoord {
-        ok(self.met(|c, cell| kern::ambtshalve(c, cell, artikel, over, gegeven, datum))?)
+        ok(self.met(|c, cell| {
+            kern::voorvertoning(c, cell, op, na, bevindingen, datum, kern::Uitleg::MetSpoor)
+        })?)
     }
 
     /// The cell that holds the decision `besluit` sends a copy of it to the

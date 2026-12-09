@@ -39,6 +39,7 @@ export type JobSummary = {
   processing: number;
   completed: number;
   failed: number;
+  cancelled: number;
   latest_created_at: string;
 };
 

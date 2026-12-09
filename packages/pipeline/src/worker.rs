@@ -580,6 +580,7 @@ async fn process_next_job(
                         source_etag: None,
                         new_law: None,
                         chunk_articles: None,
+                        request: Default::default(),
                         skip_mvt: None,
                         // Queue payload: a session never outlives its window.
                         session: None,
@@ -1460,7 +1461,14 @@ async fn process_next_document_convert_job(
     let convert_deadline = job_timeout;
     job_config.timeout = convert_deadline;
 
-    match run_document_convert(pool, &job, &payload, &job_config, convert_deadline).await {
+    let stop = _heartbeat.stop_requested();
+    let run = run_document_convert(pool, &job, &payload, &job_config, convert_deadline);
+    let Some(converted) = unless_stopped(run, &stop).await else {
+        tracing::info!(job_id = %job.id, "document-convert job stopped on request");
+        cancel_document_convert_job(pool, &job, &payload).await?;
+        return Ok(JobOutcome::Processed);
+    };
+    match converted {
         Ok(()) => {
             // Taak-flow: `finish_document_convert_task_job` already inserted the
             // result-blob, completed the job, and created the review-taak,
@@ -1492,13 +1500,15 @@ async fn process_next_document_convert_job(
             // the task atomic in every case where the DB is healthy.
             let fail_result: Result<()> = async {
                 let mut tx = pool.begin().await?;
-                job_queue::fail_job_terminal(
+                let failed = job_queue::fail_job_terminal(
                     &mut *tx,
                     job.id,
                     Some(serde_json::json!({ "error": msg.clone() })),
                 )
                 .await?;
-                if let Some(account_id) = payload.requested_by {
+                // Stopped by a member before it failed: nothing to report.
+                let stopped = failed.status == crate::models::JobStatus::Cancelled;
+                if !stopped && let Some(account_id) = payload.requested_by {
                     crate::tasks::create_task(
                         &mut *tx,
                         crate::tasks::NewTask {
@@ -1999,6 +2009,65 @@ pub(crate) fn changed_articles(source_yaml: &str, proposal_yaml: &str) -> Option
     )
 }
 
+/// The entries a run saw put back that a reviewer has something to do with,
+/// each once, in the order of the first time.
+///
+/// Not an entry the run added: there is nothing in the regelwerk to ask for.
+/// And not one in `delivered`: a window split over several agents puts back
+/// what one agent wrote in another's slice, and that entry has a review task
+/// of its own.
+fn put_back_entries(reverted: &[crate::enrich::ScopeRevert], delivered: &[String]) -> Vec<String> {
+    let mut entries: Vec<String> = Vec::new();
+    for revert in reverted {
+        if revert.change != crate::enrich_v2::scope::EntryChange::Added
+            && !delivered.contains(&revert.entry)
+            && !entries.contains(&revert.entry)
+        {
+            entries.push(revert.entry.clone());
+        }
+    }
+    entries
+}
+
+/// What to keep of `entries`: per entry the last model the run wrote for it,
+/// with the digest of the entry's text in `law`.
+///
+/// An entry the run left without a model of its own has nothing to keep, and
+/// neither has one `law` does not have: without the text there is no telling
+/// later whether the proposal is still about the entry. One that is not fit to
+/// go into a later prompt is not kept either: the worker that reads the file
+/// would drop it, and the review task says which proposals were kept.
+fn proposals_to_keep(
+    reverted: &[crate::enrich::ScopeRevert],
+    entries: &[String],
+    law: Option<&str>,
+    requested: &[String],
+) -> Vec<crate::enrich_v2::kept::KeptProposal> {
+    let Some(law) = law.and_then(|law| serde_yaml_ng::from_str::<serde_yaml_ng::Value>(law).ok())
+    else {
+        return Vec::new();
+    };
+    let found = entries
+        .iter()
+        .filter_map(|entry| {
+            let proposed = reverted
+                .iter()
+                .rev()
+                .find(|revert| &revert.entry == entry)?
+                .proposed
+                .clone()?;
+            let text_digest = crate::enrich_v2::kept::text_digest(&law, entry)?;
+            Some(crate::enrich_v2::kept::KeptProposal {
+                article: entry.clone(),
+                proposed,
+                text_digest,
+                requested: requested.to_vec(),
+            })
+        })
+        .collect();
+    crate::enrich_v2::kept::KeptProposals::new(found).proposals
+}
+
 /// Taak-flow succes: schrijf de door de enrichment aangeraakte bestanden als
 /// result-blobs, verwijder de input-blobs, complete de job en maak de
 /// review-taak aan — alles in één transactie.
@@ -2009,6 +2078,11 @@ pub(crate) fn changed_articles(source_yaml: &str, proposal_yaml: &str) -> Option
 /// verrijkt is, en de `.enrichment.yaml` met de cursor, zodat het weet waar het
 /// verder moet. Elk venster wordt zo een eigen verrijking met eigen
 /// review-taken; de diff tegen zijn input bevat alleen wat dát venster deed.
+///
+/// A stop requested before this transaction takes the job's row lock wins:
+/// the result is discarded (no result blobs, no tasks, nothing kept, no
+/// continuation), the input blobs go, the job ends cancelled, and this
+/// returns `Ok(None)`. A stop requested after the commit finds the job done.
 pub async fn finish_enrich_task_job(
     pool: &PgPool,
     job: &crate::models::Job,
@@ -2017,8 +2091,7 @@ pub async fn finish_enrich_task_job(
     law_complete: bool,
     result_json: Option<serde_json::Value>,
 ) -> Result<Option<crate::models::Job>> {
-    let payload: EnrichPayload = serde_json::from_value(job.payload.clone().unwrap_or_default())
-        .map_err(|e| PipelineError::Enrich(format!("invalid enrich payload: {e}")))?;
+    let payload = EnrichPayload::from_job_payload(job.payload.clone().unwrap_or_default())?;
 
     // Vóór de transactie, want delete_blobs_for_job hieronder gooit de
     // input-blobs weg: dit is de bronsnapshot waartegen we de proposal diffen.
@@ -2034,6 +2107,13 @@ pub async fn finish_enrich_task_job(
         .map(|b| b.content);
 
     let mut tx = pool.begin().await?;
+    if job_queue::stop_requested_for_update(&mut *tx, job.id).await? {
+        crate::tasks::delete_blobs_for_job(&mut *tx, job.id).await?;
+        mark_cancelled_unless_reaped(&mut tx, job.id).await?;
+        tx.commit().await?;
+        tracing::info!(job_id = %job.id, law_id = %job.law_id, "stop requested before the result landed; result discarded");
+        return Ok(None);
+    }
     crate::tasks::delete_blobs_for_job(&mut *tx, job.id).await?;
     let mut proposal_yaml: Option<String> = None;
     let mut result_blobs: Vec<(String, String)> = Vec::new();
@@ -2062,6 +2142,13 @@ pub async fn finish_enrich_task_job(
         .await?;
         result_blobs.push((rel, content));
     }
+    // What the run wrote outside its scope and saw put back, read off the
+    // result before it moves into the job row.
+    let reverted: Vec<crate::enrich::ScopeRevert> = result_json
+        .as_ref()
+        .and_then(|result| result.get("scope_reverted"))
+        .and_then(|reverted| serde_json::from_value(reverted.clone()).ok())
+        .unwrap_or_default();
     job_queue::complete_job(&mut *tx, job.id, result_json).await?;
     // Een nieuwe wet (geketend vanuit law_convert) krijgt een eigen titel en
     // een `kind`-discriminator, zodat de editor het voorstel als aan te maken
@@ -2109,6 +2196,30 @@ pub async fn finish_enrich_task_job(
 
     // Een nieuwe wet wordt als geheel aangemaakt: de tussenvensters leveren
     // nog geen taak op, het laatste venster de hele wet als één voorstel.
+    let delivered = per_article.clone();
+    // On every review task of the run: the reviewer of article 4 is the one
+    // who needs to know the run also wanted to change article 3, and whether
+    // what it wrote there was kept. Nothing is kept for a new law or outside
+    // a traject, and nothing for an entry the run left without a model.
+    let put_back = put_back_entries(&reverted, delivered.as_deref().unwrap_or_default());
+    let to_keep = match (payload.traject_id, new_law) {
+        (Some(_), false) => proposals_to_keep(
+            &reverted,
+            &put_back,
+            proposal_yaml.as_deref().or(source_yaml.as_deref()),
+            payload.request.scope.articles(),
+        ),
+        _ => Vec::new(),
+    };
+    if !put_back.is_empty() {
+        task_payload["put_back"] = serde_json::json!(put_back);
+        task_payload["put_back_kept"] = serde_json::json!(
+            to_keep
+                .iter()
+                .map(|kept| kept.article.as_str())
+                .collect::<Vec<_>>()
+        );
+    }
     if new_law && !law_complete {
         tracing::info!(
             job_id = %job.id,
@@ -2169,6 +2280,22 @@ pub async fn finish_enrich_task_job(
         }
     }
 
+    // Kept after the tasks, in the same transaction: a proposal is only worth
+    // handing to a later run when this run's result stands.
+    let kept_file = match (payload.traject_id, new_law) {
+        (Some(traject_id), false) => {
+            if let Some(delivered) = &delivered {
+                crate::kept_proposals::forget(&mut tx, traject_id, &payload.law_id, delivered)
+                    .await?;
+            }
+            crate::kept_proposals::keep(&mut tx, traject_id, &payload.law_id, job.id, &to_keep)
+                .await?;
+            let all = crate::kept_proposals::load(&mut *tx, traject_id, &payload.law_id).await?;
+            Some(crate::enrich_v2::kept::KeptProposals::new(all))
+        }
+        _ => None,
+    };
+
     let continuation = if law_complete {
         None
     } else {
@@ -2198,6 +2325,22 @@ pub async fn finish_enrich_task_job(
                             .and_then(|n| n.to_str())
                             .is_some_and(|n| n.starts_with('.'))
                 });
+                // The next window gets what is kept now, which includes what
+                // this window wrote for entries still ahead in the walk.
+                if let Some(kept) = kept_file.as_ref().filter(|kept| !kept.is_empty()) {
+                    let path = Path::new(&payload.yaml_path)
+                        .with_file_name(crate::enrich_v2::kept::KEPT_FILE)
+                        .to_string_lossy()
+                        .to_string();
+                    crate::tasks::insert_blob(
+                        &mut *tx,
+                        next.id,
+                        crate::tasks::BlobKind::Input,
+                        &path,
+                        &kept.to_json(),
+                    )
+                    .await?;
+                }
                 for (rel, content) in carried {
                     crate::tasks::insert_blob(
                         &mut *tx,
@@ -2244,6 +2387,15 @@ pub async fn finish_document_convert_task_job(
     converted: &document_convert::ConvertedDocument,
 ) -> Result<()> {
     let mut tx = pool.begin().await?;
+    // A stop requested while the conversion was finishing: the result is
+    // discarded and the job ends cancelled. See `stop_requested_for_update`.
+    if job_queue::stop_requested_for_update(&mut *tx, job.id).await? {
+        crate::tasks::delete_blobs_for_job(&mut *tx, job.id).await?;
+        mark_cancelled_unless_reaped(&mut tx, job.id).await?;
+        tx.commit().await?;
+        tracing::info!(job_id = %job.id, "stop requested before the conversion landed; result discarded");
+        return Ok(());
+    }
     // Hygiëne: er zijn geen input-blobs voor document-convert (de bytes
     // leven in `document_uploads`), maar dit ruimt defensief een eventuele
     // stale result-blob van een eerdere poging op.
@@ -2295,8 +2447,8 @@ async fn finalize_failed_task_job_tx(
     job: &crate::models::Job,
     error: &str,
 ) -> Result<()> {
-    let payload: EnrichPayload = serde_json::from_value(job.payload.clone().unwrap_or_default())
-        .map_err(|e| PipelineError::Enrich(format!("invalid enrich payload: {e}")))?;
+    // Read for aftercare: a job refused for its request still has a requester.
+    let payload = EnrichPayload::for_aftercare(job.payload.clone().unwrap_or_default())?;
 
     crate::tasks::delete_blobs_for_job(&mut **tx, job.id).await?;
     let title = if payload.new_law == Some(true) {
@@ -2307,6 +2459,14 @@ async fn finalize_failed_task_job_tx(
     } else {
         format!("Verrijking mislukt: {}", payload.law_id)
     };
+    let mut task_payload = serde_json::json!({
+        "law_id": payload.law_id,
+        "traject_ref": payload.traject_ref,
+        "error": error,
+    });
+    if let Some(raw) = &job.payload {
+        crate::tasks::add_enrich_retry_fields(&mut task_payload, raw);
+    }
     crate::tasks::create_task(
         &mut **tx,
         crate::tasks::NewTask {
@@ -2315,15 +2475,40 @@ async fn finalize_failed_task_job_tx(
             traject_id: payload.traject_id,
             job_id: Some(job.id),
             title,
-            payload: Some(serde_json::json!({
-                "law_id": payload.law_id,
-                "traject_ref": payload.traject_ref,
-                "error": error,
-            })),
+            payload: Some(task_payload),
         },
     )
     .await?;
     Ok(())
+}
+
+/// Fail a job whose payload this worker cannot run.
+///
+/// A task-flow job fails for good and its requester gets the failure task:
+/// the same worker would refuse it again, and a job that quietly retries tells
+/// nobody. Any other job fails the ordinary way, as an unreadable payload did
+/// before requests existed.
+///
+/// Public for the integration tests, like the other `*_task_job` helpers.
+pub async fn refuse_enrich_job(
+    pool: &PgPool,
+    job: &crate::models::Job,
+    raw: &serde_json::Value,
+    error: &str,
+) {
+    let requested_as_task = EnrichPayload::for_aftercare(raw.clone()).is_ok_and(|payload| {
+        payload.deliver_as_task() && payload.requested_by.is_some() && payload.traject_id.is_some()
+    });
+    let failed = if requested_as_task {
+        fail_enrich_task_job(pool, job, error).await
+    } else {
+        job_queue::fail_job(pool, job.id, Some(serde_json::json!({ "error": error })))
+            .await
+            .map(|_| ())
+    };
+    if let Err(fail_err) = failed {
+        tracing::error!(job_id = %job.id, error = %fail_err, "failed to mark job as failed");
+    }
 }
 
 /// Taak-flow falen (terminaal): faal de job onvoorwaardelijk en ruim
@@ -2341,13 +2526,18 @@ pub async fn fail_enrich_task_job(
     // too, or the worker log shows a failure without saying why.
     tracing::warn!(job_id = %job.id, law_id = %job.law_id, error = %error, "enrich task job failed");
     let mut tx = pool.begin().await?;
-    job_queue::fail_job_terminal(
+    let failed_job = job_queue::fail_job_terminal(
         &mut *tx,
         job.id,
         Some(serde_json::json!({ "error": error })),
     )
     .await?;
-    finalize_failed_task_job_tx(&mut tx, job, error).await?;
+    if failed_job.status == crate::models::JobStatus::Cancelled {
+        // Stopped by a member: nothing failed from their point of view.
+        crate::tasks::delete_blobs_for_job(&mut *tx, job.id).await?;
+    } else {
+        finalize_failed_task_job_tx(&mut tx, job, error).await?;
+    }
     tx.commit().await?;
     Ok(())
 }
@@ -2372,11 +2562,100 @@ pub async fn fail_enrich_task_job_with_retry(
         Some(serde_json::json!({ "error": error })),
     )
     .await?;
-    if failed_job.status == crate::models::JobStatus::Failed {
-        finalize_failed_task_job_tx(&mut tx, job, error).await?;
+    match failed_job.status {
+        crate::models::JobStatus::Failed => {
+            finalize_failed_task_job_tx(&mut tx, job, error).await?;
+        }
+        // Stopped by a member while it failed: no failure task, and no retry
+        // that would need the input.
+        crate::models::JobStatus::Cancelled => {
+            crate::tasks::delete_blobs_for_job(&mut *tx, job.id).await?;
+        }
+        crate::models::JobStatus::Pending
+        | crate::models::JobStatus::Processing
+        | crate::models::JobStatus::Completed => {}
     }
     tx.commit().await?;
     Ok(())
+}
+
+/// `run` to its end, or `None` when `stop` fires first. Returning drops
+/// `run`, and with it the agent subprocess: its process group is killed on
+/// drop (see the supervisor).
+async fn unless_stopped<T>(
+    run: impl std::future::Future<Output = T>,
+    stop: &tokio_util::sync::CancellationToken,
+) -> Option<T> {
+    tokio::select! {
+        out = run => Some(out),
+        () = stop.cancelled() => None,
+    }
+}
+
+/// End a task-flow enrichment that a member stopped: its input blobs go, the
+/// job is marked cancelled, and nothing follows. No review task (there is no
+/// result), no failure task (nothing failed), no continuation.
+///
+/// # Errors
+///
+/// Returns an error when the transaction fails; the job then stays
+/// processing, keeps its `cancel_requested_at`, and the reaper ends it as
+/// cancelled once the heartbeat stops.
+pub async fn cancel_enrich_task_job(pool: &PgPool, job: &crate::models::Job) -> Result<()> {
+    tracing::info!(job_id = %job.id, law_id = %job.law_id, "enrich task job stopped on request");
+    let mut tx = pool.begin().await?;
+    crate::tasks::delete_blobs_for_job(&mut *tx, job.id).await?;
+    mark_cancelled_unless_reaped(&mut tx, job.id).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// End a document conversion that a member stopped: the job is marked
+/// cancelled, and its upload and scratch directory go. No review task and no
+/// failure task.
+///
+/// # Errors
+///
+/// Returns an error when marking the job fails; the reaper then ends it as
+/// cancelled once the heartbeat stops.
+///
+/// Public for the integration tests, like [`cancel_enrich_task_job`].
+pub async fn cancel_document_convert_job(
+    pool: &PgPool,
+    job: &crate::models::Job,
+    payload: &DocumentConvertPayload,
+) -> Result<()> {
+    // The dropped conversion never reached its own clean-up. A directory that
+    // is not there was never made, or was already removed.
+    let scratch = std::env::temp_dir().join(format!("docconvert-{}", payload.upload_id));
+    if let Err(e) = tokio::fs::remove_dir_all(&scratch).await
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(job_id = %job.id, error = %e, "failed to remove the scratch directory of a stopped conversion");
+    }
+    let mut tx = pool.begin().await?;
+    mark_cancelled_unless_reaped(&mut tx, job.id).await?;
+    tx.commit().await?;
+    if let Err(e) = document_convert::delete_upload(pool, payload.upload_id).await {
+        tracing::warn!(job_id = %job.id, error = %e, "failed to delete the upload of a stopped conversion");
+    }
+    Ok(())
+}
+
+/// [`job_queue::mark_cancelled`], where a job the reaper already ended (as
+/// cancelled, the stop being recorded) is not an error.
+async fn mark_cancelled_unless_reaped(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    job_id: uuid::Uuid,
+) -> Result<()> {
+    match job_queue::mark_cancelled(&mut **tx, job_id).await {
+        Ok(_) => Ok(()),
+        Err(PipelineError::JobNotProcessing(_)) => {
+            tracing::debug!(job_id = %job_id, "stopped job was no longer processing");
+            Ok(())
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Of de taak-flow na deze run klaar is met de wet, of er een vervolgjob moet
@@ -2384,32 +2663,31 @@ pub async fn fail_enrich_task_job_with_retry(
 ///
 /// Zonder vertaalstap (`ENRICH_STEPS` zonder `window`) schuift de cursor niet
 /// op; een vervolgjob zou hetzelfde venster dan eindeloos herhalen.
-fn task_walk_complete(law_complete: bool, steps: crate::enrich::RunSteps) -> bool {
-    law_complete || !steps.window
+///
+/// A request for named articles is done after its one run for the same
+/// reason: it does not move the cursor, so a follow-up job would repeat it.
+fn task_walk_complete(
+    law_complete: bool,
+    steps: crate::enrich::RunSteps,
+    scope: &crate::enrich_v2::request::Scope,
+) -> bool {
+    law_complete || !steps.window || !scope.is_whole_law()
 }
 
-/// Taak-flow-verwerking van een enrich-job: werkdirectory uit input-blobs,
-/// enrichment draaien, resultaat als blobs + taak terugschrijven. Raakt
-/// bewust geen law_entries, untranslatables of vervolg-harvests aan: dit is
-/// een traject-persoonlijke enrichment, geen corpus-brede.
-async fn process_enrich_task_job(
+/// The work directory of a task-flow enrichment, built from its input blobs,
+/// with the skills linked in. `None` when it could not be built: the job has
+/// then been failed, for good when its input is missing (a retry would find
+/// the same nothing) and with a retry otherwise.
+///
+/// # Errors
+///
+/// Returns an error when failing the job fails.
+///
+/// Public for the integration tests, like the other task-job helpers.
+pub async fn prepare_task_workdir(
     pool: &PgPool,
     job: &crate::models::Job,
-    payload: &EnrichPayload,
-    enrich_config: &EnrichConfig,
-    job_timeout: Duration,
-) -> Result<JobOutcome> {
-    let effective_config = match &payload.provider {
-        Some(provider_name) => enrich_config.with_provider_override(provider_name),
-        None => enrich_config.clone(),
-    };
-    tracing::info!(
-        job_id = %job.id,
-        law_id = %job.law_id,
-        attempt = job.attempts,
-        provider = %effective_config.provider.name(),
-        "processing enrich job (task flow)"
-    );
+) -> Result<Option<tempfile::TempDir>> {
     let workdir = match materialize_task_workdir(pool, job.id).await {
         Ok(dir) => dir,
         Err(e) => {
@@ -2422,10 +2700,9 @@ async fn process_enrich_task_job(
                 // DB/IO-fout tijdens materialiseren is transient: retryable.
                 fail_enrich_task_job_with_retry(pool, job, &msg).await?;
             }
-            return Ok(JobOutcome::Processed);
+            return Ok(None);
         }
     };
-
     // Ensure skill files are available in the workdir so the LLM can read
     // them. In the container the skills are baked into /opt/skills/; this
     // symlinks them into the per-job workdir, mirroring the corpus-path setup
@@ -2433,6 +2710,34 @@ async fn process_enrich_task_job(
     if let Err(e) = crate::enrich::ensure_skills(workdir.path()).await {
         tracing::warn!(error = %e, "failed to set up skill symlinks");
     }
+    Ok(Some(workdir))
+}
+
+/// Taak-flow-verwerking van een enrich-job: werkdirectory uit input-blobs,
+/// enrichment draaien, resultaat als blobs + taak terugschrijven. Raakt
+/// bewust geen law_entries, untranslatables of vervolg-harvests aan: dit is
+/// een traject-persoonlijke enrichment, geen corpus-brede.
+///
+/// `stop` fires when a member of the traject asks to stop the run (see
+/// [`job_queue::JobHeartbeat::stop_requested`]): the run is dropped at once,
+/// which kills the agent's process group, and the job ends as cancelled.
+async fn process_enrich_task_job(
+    pool: &PgPool,
+    job: &crate::models::Job,
+    payload: &EnrichPayload,
+    enrich_config: &EnrichConfig,
+    job_timeout: Duration,
+    stop: tokio_util::sync::CancellationToken,
+) -> Result<JobOutcome> {
+    let effective_config = match &payload.provider {
+        Some(provider_name) => enrich_config.with_provider_override(provider_name),
+        None => enrich_config.clone(),
+    };
+    tracing::info!(job_id = %job.id, law_id = %job.law_id, attempt = job.attempts,
+        provider = %effective_config.provider.name(), "processing enrich job (task flow)");
+    let Some(workdir) = prepare_task_workdir(pool, job).await? else {
+        return Ok(JobOutcome::Processed);
+    };
 
     let mut bounded_config = effective_config.clone();
     bound_llm_timeout(&mut bounded_config, job_timeout);
@@ -2444,7 +2749,7 @@ async fn process_enrich_task_job(
     // artikelen). De cursor reist mee in de `.enrichment.yaml` die
     // `finish_enrich_task_job` als input-blob aan de vervolgjob doorgeeft.
 
-    let outcome = with_progress(
+    let run = with_progress(
         pool,
         job.id,
         ProgressSources::for_law(workdir.path(), &payload.yaml_path, activity.clone()),
@@ -2452,8 +2757,11 @@ async fn process_enrich_task_job(
             job_timeout,
             execute_enrich(payload, workdir.path(), &bounded_config, ""),
         ),
-    )
-    .await;
+    );
+    let Some(outcome) = unless_stopped(run, &stop).await else {
+        cancel_enrich_task_job(pool, job).await?;
+        return Ok(JobOutcome::Processed);
+    };
 
     match outcome {
         Err(_elapsed) => {
@@ -2505,7 +2813,11 @@ async fn process_enrich_task_job(
                     None
                 }
             };
-            let law_complete = task_walk_complete(result.law_complete, bounded_config.steps);
+            let law_complete = task_walk_complete(
+                result.law_complete,
+                bounded_config.steps,
+                &payload.request.scope,
+            );
             match finish_enrich_task_job(
                 pool,
                 job,
@@ -2621,6 +2933,8 @@ pub async fn complete_enrich_success_tx(
             skip_mvt: None,
             // The continuation is a new window and opens its own session.
             session: None,
+            // Only a walk over the whole law has a continuation.
+            request: Default::default(),
         };
         let continuation_json = serde_json::to_value(&continuation_payload).map_err(|e| {
             PipelineError::Enrich(format!("serialize continuation enrich payload: {e}"))
@@ -2726,15 +3040,11 @@ async fn process_next_enrich_job(
     let _heartbeat = job_queue::JobHeartbeat::start(pool.clone(), &job, job_timeout);
 
     let payload: EnrichPayload = match &job.payload {
-        Some(p) => match serde_json::from_value(p.clone()) {
+        Some(p) => match EnrichPayload::from_job_payload(p.clone()) {
             Ok(parsed) => parsed,
             Err(e) => {
                 tracing::error!(job_id = %job.id, error = %e, "invalid enrich payload");
-                let error_json =
-                    serde_json::json!({ "error": format!("invalid enrich payload: {e}") });
-                if let Err(fail_err) = job_queue::fail_job(pool, job.id, Some(error_json)).await {
-                    tracing::error!(job_id = %job.id, error = %fail_err, "failed to mark job as failed");
-                }
+                refuse_enrich_job(pool, &job, p, &e.to_string()).await;
                 return Ok(JobOutcome::Processed);
             }
         },
@@ -2762,7 +3072,15 @@ async fn process_next_enrich_job(
             .await?;
             return Ok(JobOutcome::Processed);
         }
-        return process_enrich_task_job(pool, &job, &payload, enrich_config, job_timeout).await;
+        return process_enrich_task_job(
+            pool,
+            &job,
+            &payload,
+            enrich_config,
+            job_timeout,
+            _heartbeat.stop_requested(),
+        )
+        .await;
     }
 
     // Contract-borging (worker/traject-contract, zie de crate-doc): vanaf hier
@@ -3342,6 +3660,9 @@ async fn with_progress<T>(
     };
     let sources = std::sync::Arc::new(sources);
     let cancel = tokio_util::sync::CancellationToken::new();
+    // A stopped run drops this future before `work` ends; the guard then stops
+    // the poller instead of leaving it to write progress for a dead job.
+    let _stop_poller = cancel.clone().drop_guard();
     let poller = {
         let pool = pool.clone();
         let sources = std::sync::Arc::clone(&sources);
@@ -3433,15 +3754,26 @@ pub async fn handle_reaped_enrich_jobs(
         let Some(payload_json) = job.payload.as_ref() else {
             continue;
         };
-        let payload: EnrichPayload = match serde_json::from_value(payload_json.clone()) {
+        let payload = match EnrichPayload::from_job_payload(payload_json.clone()) {
             Ok(p) => p,
             Err(e) => {
+                // A payload this worker has to refuse is not retried from
+                // here, because the retry would be queued without its request.
+                // The law still leaves `enriching`, unless the job was a
+                // task-flow job, which never touched the law's status.
+                let task_flow = EnrichPayload::for_aftercare(payload_json.clone())
+                    .map(|payload| payload.deliver_as_task());
                 tracing::warn!(
                     job_id = %job.id,
                     law_id = %job.law_id,
                     error = %e,
-                    "reaped enrich job has an unparseable payload; skipping law-status aftercare"
+                    "reaped enrich job has a payload this worker cannot run; no retry is queued"
                 );
+                if matches!(task_flow, Ok(false))
+                    && let Err(e) = law_status::mark_enrich_failed(pool, &job.law_id).await
+                {
+                    tracing::warn!(error = %e, law_id = %job.law_id, "failed to update law status to enrich_failed");
+                }
                 continue;
             }
         };
@@ -3543,6 +3875,76 @@ async fn handle_enrich_exhausted_or_retry(
 #[cfg(test)]
 mod tests {
     use crate::api::bwb_search::BwbSearchResult;
+
+    fn revert(
+        entry: &str,
+        change: crate::enrich_v2::scope::EntryChange,
+        proposed: Option<&str>,
+    ) -> crate::enrich::ScopeRevert {
+        crate::enrich::ScopeRevert {
+            entry: entry.to_string(),
+            change,
+            after: "translate".to_string(),
+            proposed: proposed.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn the_entries_put_back_are_named_once_without_added_or_delivered_ones() {
+        use crate::enrich_v2::scope::EntryChange::{Added, Changed, Removed};
+        let reverted = [
+            revert("3", Changed, None),
+            revert("5", Added, None),
+            revert("2", Changed, None),
+            revert("3", Changed, None),
+            revert("1", Removed, None),
+        ];
+
+        let entries = super::put_back_entries(&reverted, &["2".to_string()]);
+
+        assert_eq!(entries, ["3", "1"]);
+    }
+
+    #[test]
+    fn what_is_kept_is_the_last_model_of_an_entry_and_only_one_a_later_run_gets() {
+        use crate::enrich_v2::scope::EntryChange::Changed;
+        const LAW: &str = "articles:\n  - number: '3'\n    text: Drie.\n  - number: '4'\n    text: Vier.\n  - number: 6/1\n    text: Zes.\n";
+        let model = "execution:\n  output:\n  - name: premie\n";
+        let reverted = [
+            revert("3", Changed, Some("execution: {}\n")),
+            revert("3", Changed, Some(model)),
+            // Left without a model, not in the law, and a number that cannot
+            // go into a prompt.
+            revert("4", Changed, None),
+            revert("9", Changed, Some(model)),
+            revert("6/1", Changed, Some(model)),
+        ];
+        let entries = ["3", "4", "9", "6/1"].map(String::from);
+        let requested = ["2".to_string()];
+
+        let kept = super::proposals_to_keep(&reverted, &entries, Some(LAW), &requested);
+
+        let law: serde_yaml_ng::Value = serde_yaml_ng::from_str(LAW).unwrap();
+        assert_eq!(
+            kept,
+            vec![crate::enrich_v2::kept::KeptProposal {
+                article: "3".to_string(),
+                proposed: model.to_string(),
+                text_digest: crate::enrich_v2::kept::text_digest(&law, "3").unwrap(),
+                requested: requested.to_vec(),
+            }]
+        );
+        assert!(super::proposals_to_keep(&reverted, &entries, None, &requested).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_stop_drops_the_run_and_a_run_that_ends_first_is_kept() {
+        let stop = tokio_util::sync::CancellationToken::new();
+        assert_eq!(super::unless_stopped(async { 7 }, &stop).await, Some(7));
+        stop.cancel();
+        let never = std::future::pending::<u8>();
+        assert_eq!(super::unless_stopped(never, &stop).await, None);
+    }
 
     /// Every claim starts a heartbeat that lives as long as the job. A claim
     /// without one gets its job reaped after the orphan timeout, and
@@ -4104,10 +4506,23 @@ articles:
             window: false,
             reconcile: true,
         };
-        assert!(!task_walk_complete(false, walking));
-        assert!(task_walk_complete(true, walking));
-        assert!(task_walk_complete(false, reconcile_only));
-        assert!(task_walk_complete(true, reconcile_only));
+        let whole_law = crate::enrich_v2::request::Scope::WholeLaw {};
+        assert!(!task_walk_complete(false, walking, &whole_law));
+        assert!(task_walk_complete(true, walking, &whole_law));
+        assert!(task_walk_complete(false, reconcile_only, &whole_law));
+        assert!(task_walk_complete(true, reconcile_only, &whole_law));
+    }
+
+    #[test]
+    fn a_request_for_articles_gets_no_follow_up_job() {
+        let articles = crate::enrich_v2::request::Scope::Articles {
+            articles: vec!["3".to_string()],
+        };
+        assert!(task_walk_complete(
+            false,
+            crate::enrich::RunSteps::all(),
+            &articles
+        ));
     }
 
     fn config_with_timeouts(secs: u64) -> crate::enrich::EnrichConfig {
@@ -4126,9 +4541,10 @@ articles:
         // Production: LLM_TIMEOUT_SECS=3600, WORKER_JOB_TIMEOUT_SECS=3900.
         let mut config = config_with_timeouts(3600);
         bound_llm_timeout(&mut config, Duration::from_secs(3900));
-        // (3900 - 30) / (3 + 6) = 430 per share.
-        assert_eq!(config.feedback_timeout, Duration::from_secs(430));
-        assert_eq!(config.timeout, Duration::from_secs(1290));
+        // (3900 - 30) / (3 + 8) is just under 352 s per share.
+        let share = Duration::from_secs(3870) / 11;
+        assert_eq!(config.feedback_timeout, share);
+        assert_eq!(config.timeout, share * 3);
         // A run that uses every call still fits the job.
         let all_calls =
             config.timeout + config.feedback_timeout * config.feedback_rounds.max_calls();
@@ -4140,9 +4556,10 @@ articles:
         let mut config = config_with_timeouts(3600);
         config.feedback_rounds = crate::enrich::FeedbackRounds::uniform(2);
         bound_llm_timeout(&mut config, Duration::from_secs(3900));
-        // (3900 - 30) / (3 + 12) = 258 per share.
-        assert_eq!(config.feedback_timeout, Duration::from_secs(258));
-        assert_eq!(config.timeout, Duration::from_secs(774));
+        // (3900 - 30) / (3 + 16) is just under 204 s per share.
+        let share = Duration::from_secs(3870) / 19;
+        assert_eq!(config.feedback_timeout, share);
+        assert_eq!(config.timeout, share * 3);
     }
 
     #[test]
@@ -4159,7 +4576,7 @@ articles:
         let mut config = config_with_timeouts(1000);
         bound_llm_timeout(&mut config, Duration::from_secs(3900));
         assert_eq!(config.timeout, Duration::from_secs(1000));
-        assert_eq!(config.feedback_timeout, Duration::from_secs(430));
+        assert_eq!(config.feedback_timeout, Duration::from_secs(3870) / 11);
     }
 }
 

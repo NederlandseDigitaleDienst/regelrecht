@@ -130,6 +130,8 @@ articles:
               nieuwkomer al een eerste inschrijfdatum had
           - name: jaren_sinds_eerste_inschrijving
             type: number
+            type_spec:
+              unit: years
             description: Gehele jaren tussen de eerste inschrijfdatum en de peildatum
           - name: categorie_nieuwkomer_vo
             type: string

@@ -239,9 +239,9 @@ impl<'l> RuleContext<'l> {
         // Extract ISO date string from the cached reference_date_value
         // This is safe because we always set it in new()
         if let Value::Object(obj) = &self.reference_date_value
-            && let Some(Value::String(iso)) = obj.get("iso")
+            && let Some(iso) = obj.get("iso").and_then(Value::as_str)
         {
-            return iso.as_str();
+            return iso;
         }
         // Fallback - should never happen since we always set iso in new()
         "1970-01-01"
@@ -434,9 +434,7 @@ impl<'l> RuleContext<'l> {
                     }
                     "iso" => {
                         self.trace_set_resolve_type(ResolveType::Context);
-                        Ok(Value::String(
-                            self.reference_date.format("%Y-%m-%d").to_string(),
-                        ))
+                        Ok(iso_value(self.reference_date))
                     }
                     _ => {
                         let base_value = self.resolve_variable(base)?;
@@ -474,7 +472,8 @@ impl<'l> RuleContext<'l> {
 
         // 5. An input or open term of this article, resolved on its first
         // read (RFC-043). Where a value was passed under the input's name the
-        // hook answers `None`, and the parameter below wins.
+        // hook answers with that value, held against the input's declared
+        // type (RFC-055), so the raw parameter below is not read for it.
         if let Some(LazyHook(lazy)) = self.lazy
             && let Some(result) = lazy.resolve_input(path)
         {
@@ -564,12 +563,21 @@ fn date_to_value(date: NaiveDate) -> Value {
     obj.insert("year".to_string(), Value::Int(date.year() as i64));
     obj.insert("month".to_string(), Value::Int(date.month() as i64));
     obj.insert("day".to_string(), Value::Int(date.day() as i64));
-    // Also include ISO format string for direct use
-    obj.insert(
-        "iso".to_string(),
-        Value::String(date.format("%Y-%m-%d").to_string()),
-    );
+    // The day itself, a date (RFC-055).
+    obj.insert("iso".to_string(), iso_value(date));
     Value::Object(obj)
+}
+
+/// The `iso` field of a reference date: the day as a date value. A reference
+/// date outside the years 0001 to 9999 is no date and stays its text.
+fn iso_value(date: NaiveDate) -> Value {
+    u32::try_from(date.year())
+        .ok()
+        .and_then(|year| regelrecht_law_model::Date::from_ymd(year, date.month(), date.day()))
+        .map_or_else(
+            || Value::String(date.format("%Y-%m-%d").to_string()),
+            Value::Date,
+        )
 }
 
 /// Get a property from a Value, supporting nested access.
@@ -577,7 +585,9 @@ fn date_to_value(date: NaiveDate) -> Value {
 /// Handles:
 /// - Object property access: `obj.property`
 /// - Nested paths: `obj.nested.property`
-/// - Array indexing: `arr.0`, `arr.1`
+///
+/// A field the object does not have, and a path into a value that is not an
+/// object, are errors (RFC-055).
 ///
 /// # Arguments
 /// * `value` - The value to access property from
@@ -614,21 +624,12 @@ fn get_property(value: &Value, property_path: &str, depth: usize) -> Result<Valu
         // the law's own absence checks decide (RFC-036). Failing here would fail
         // the whole calculation for a person the record does not apply to.
         Value::Null => Ok(Value::Null),
-        // A property of a record nobody has yet is unknown for the same facts.
-        Value::Unknown(_) => Ok(value.clone()),
-        Value::Array(arr) => {
-            // Support numeric indexing for arrays
-            if let Ok(index) = property_path.parse::<usize>() {
-                arr.get(index)
-                    .cloned()
-                    .ok_or_else(|| EngineError::VariableNotFound(format!("[{}]", index)))
-            } else {
-                Err(EngineError::TypeMismatch {
-                    expected: "object".to_string(),
-                    actual: "array".to_string(),
-                })
-            }
-        }
+        // A property of a record nobody has yet is unknown for the same facts,
+        // and a property of a value the law could not express is that value
+        // (RFC-055).
+        Value::Unknown(_) | Value::Untranslatable { .. } => Ok(value.clone()),
+        // A path leads through records only. An element of a list has no
+        // name; a law reaches it with FOREACH.
         _ => Err(EngineError::TypeMismatch {
             expected: "object".to_string(),
             actual: value.type_name().to_string(),
@@ -652,6 +653,17 @@ mod tests {
     // -------------------------------------------------------------------------
     // Basic Resolution Tests
     // -------------------------------------------------------------------------
+
+    #[test]
+    fn a_reference_date_outside_the_years_of_a_date_keeps_its_iso_as_text() {
+        let inside = NaiveDate::from_ymd_opt(2025, 3, 1).unwrap();
+        assert_eq!(
+            iso_value(inside),
+            Value::Date("2025-03-01".parse().unwrap())
+        );
+        let outside = NaiveDate::from_ymd_opt(10_000, 1, 1).unwrap();
+        assert!(matches!(iso_value(outside), Value::String(_)));
+    }
 
     #[test]
     fn test_resolve_parameter() {
@@ -774,7 +786,7 @@ mod tests {
         assert_eq!(obj.get("day"), Some(&Value::Int(15)));
         assert_eq!(
             obj.get("iso"),
-            Some(&Value::String("2025-06-15".to_string()))
+            Some(&Value::Date("2025-06-15".parse().unwrap()))
         );
     }
 
@@ -830,21 +842,37 @@ mod tests {
     }
 
     #[test]
-    fn test_dot_notation_array_index() {
+    fn test_a_path_into_a_list_is_an_error() {
+        // RFC-055: a path leads through records only. An element of a list
+        // has no name; a law reaches it with FOREACH.
         let mut ctx = make_context();
+        ctx.set_output(
+            "items",
+            Value::Array(vec![Value::String("first".to_string())]),
+        );
+        for path in ["items.0", "items.first"] {
+            let err = ctx.resolve(path).unwrap_err();
+            assert!(
+                matches!(
+                    &err,
+                    EngineError::TypeMismatch { expected, actual }
+                        if expected == "object" && actual == "array"
+                ),
+                "{path}: {err}"
+            );
+        }
+    }
 
-        let items = vec![
-            Value::String("first".to_string()),
-            Value::String("second".to_string()),
-            Value::String("third".to_string()),
-        ];
-        ctx.set_output("items", Value::Array(items));
-
-        let first = ctx.resolve("items.0").unwrap();
-        assert_eq!(first, Value::String("first".to_string()));
-
-        let second = ctx.resolve("items.1").unwrap();
-        assert_eq!(second, Value::String("second".to_string()));
+    #[test]
+    fn test_a_field_of_an_untranslatable_value_is_that_value() {
+        let mut ctx = make_context();
+        let taint = Value::Untranslatable {
+            article: "3".to_string(),
+            construct: "naar redelijkheid".to_string(),
+        };
+        ctx.set_output("vaag", taint.clone());
+        assert_eq!(ctx.resolve("vaag.bedrag").unwrap(), taint);
+        assert_eq!(ctx.resolve("vaag.a.b").unwrap(), taint);
     }
 
     #[test]
@@ -1053,7 +1081,10 @@ mod tests {
             ("referencedate.year", Value::Int(2025)),
             ("referencedate.month", Value::Int(6)),
             ("referencedate.day", Value::Int(15)),
-            ("referencedate.iso", Value::String("2025-06-15".to_string())),
+            (
+                "referencedate.iso",
+                Value::Date("2025-06-15".parse().unwrap()),
+            ),
         ];
 
         for (path, expected) in cases {

@@ -72,6 +72,7 @@ use regelrecht_pipeline::enrich::{
 };
 use regelrecht_pipeline::enrich_v2::checks;
 use regelrecht_pipeline::enrich_v2::closure::{LawIndex, Plan, StopRules, Task, plan_closure};
+use regelrecht_pipeline::enrich_v2::request::EnrichRequest;
 
 struct Args {
     corpus: PathBuf,
@@ -260,18 +261,30 @@ fn payload_from_args(args: &Args) -> EnrichPayload {
     EnrichPayload {
         yaml_path: args.law.clone(),
         provider: Some(args.provider.clone()),
+        request: request_for(&args.article),
         ..Default::default()
+    }
+}
+
+/// The request for these articles, or for the whole law when none is named.
+fn request_for(articles: &[String]) -> EnrichRequest {
+    if articles.is_empty() {
+        EnrichRequest::default()
+    } else {
+        EnrichRequest::for_articles(articles.to_vec())
     }
 }
 
 /// The payload for one law of a plan: the same run, pointed at another file.
 ///
-/// The path is the whole difference between the tasks, so dropping it would
-/// enrich the law the caller named once per task and report a finished plan.
-/// Every other field is the run's own configuration and carries over.
+/// The path and the articles are the difference between the tasks. Dropping
+/// the path would enrich the law the caller named once per task and report a
+/// finished plan. Every other field is the run's own configuration and carries
+/// over.
 fn task_payload(payload: &EnrichPayload, task: &Task) -> EnrichPayload {
     EnrichPayload {
         yaml_path: task.path.clone(),
+        request: request_for(&task.articles),
         ..payload.clone()
     }
 }
@@ -349,7 +362,6 @@ async fn main() -> ExitCode {
         provider,
         Duration::from_secs(args.timeout),
         args.articles,
-        args.article.clone(),
         args.rounds,
         args.effort.clone(),
         args.session_reuse,
@@ -388,13 +400,11 @@ async fn main() -> ExitCode {
                 task.articles.len(),
                 task.entries
             );
-            let mut task_config = config.clone();
-            task_config.target_articles = task.articles.clone();
             let task_payload = task_payload(&payload, task);
             match execute_enrich_with_runner(
                 &task_payload,
                 &args.corpus,
-                &task_config,
+                &config,
                 "",
                 &ProcessLlmRunner,
             )
@@ -530,8 +540,15 @@ fn print_feedback(feedback: &[regelrecht_pipeline::enrich::GateFeedback]) {
     }
     println!("\n=== feedback rounds (findings | markings)");
     for gate in feedback {
+        if let Some(why) = &gate.unmeasured {
+            println!("  {:<8} not measured: {why}", gate.gate);
+            continue;
+        }
         if gate.rounds.is_empty() {
-            println!("  {:<8} no findings, no round run", gate.gate);
+            match gate.findings_final {
+                0 => println!("  {:<8} no findings, no round run", gate.gate),
+                n => println!("  {:<8} {n} finding(s), no round allowed", gate.gate),
+            }
             continue;
         }
         println!(
@@ -1053,6 +1070,44 @@ articles:
             payload.provider, base.provider,
             "the rest of the run's configuration carries over"
         );
+    }
+
+    /// `--article` has to reach the worker as the request. The targets used to
+    /// sit on the run's configuration; a payload built without them enriches
+    /// the whole law and reports an ordinary run.
+    #[test]
+    fn test_named_articles_become_the_request_of_the_payload() {
+        let dir = corpus();
+        let mut args = args(&dir);
+        args.article = vec!["69".to_string(), "70".to_string()];
+
+        let payload = payload_from_args(&args);
+
+        assert_eq!(payload.request.scope.articles(), args.article.as_slice());
+    }
+
+    #[test]
+    fn test_a_run_without_named_articles_asks_for_the_whole_law() {
+        let dir = corpus();
+
+        let payload = payload_from_args(&args(&dir));
+
+        assert!(payload.request.is_default());
+    }
+
+    /// Each task of a plan carries its own articles, not those the caller
+    /// named for the first law.
+    #[test]
+    fn test_a_task_payload_asks_for_the_articles_of_that_task() {
+        let dir = corpus();
+        let mut args = args(&dir);
+        args.article = vec!["1".to_string()];
+        let base = payload_from_args(&args);
+        let task = task("wet_c", 2);
+
+        let payload = task_payload(&base, &task);
+
+        assert_eq!(payload.request.scope.articles(), task.articles.as_slice());
     }
 
     /// The path and the provider have to reach the worker. `yaml_path` is the

@@ -1,10 +1,12 @@
 /**
  * Zet in public/ wat de app in de browser draait:
  *
- *  - public/bundel.json: de bestanden van het eigen corpus van de poc, per pad
- *    in de repository. Die map staat bij `corpus` van chronolexografie in
- *    pocs/registry.yaml; een test in packages/poc-chronolexografie
- *    (src/bundel.rs) houdt dat er niets in staat wat geen casus nodig heeft.
+ *  - public/bundel.json: de bestanden van de mappen bij `corpus` van
+ *    chronolexografie in pocs/registry.yaml, per pad in de repository: het
+ *    eigen corpus van de poc en de wetten van het Rijk uit het
+ *    regelrecht-corpus (UIT_REGELRECHT in src/bundel.rs). Een test in
+ *    packages/poc-chronolexografie (src/bundel.rs) houdt dat er in het eigen
+ *    corpus niets staat wat geen casus nodig heeft.
  *    Elk bestand eronder gaat mee, behalve de scenario's.
  *  - public/bronnen.json: de bronnen bij `sources` van chronolexografie,
  *    elk als `{ naam, verborgen }`. De app haalt elke bron op bron/<naam>

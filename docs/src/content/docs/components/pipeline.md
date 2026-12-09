@@ -45,7 +45,7 @@ flowchart LR
 | `harvest_request.rs` | The one entry point for "request a harvest", shared by the pipeline API and the admin API |
 | `traject_harvest.rs` | Harvest of a law for one traject, delivered as a review task instead of written to the corpus |
 | `enrich.rs` | Enrichment execution: call the LLM to add `machine_readable` sections |
-| `enrich_v2/` | The model-free parts of enrichment: checks, capability plan, reference graph, closing pass |
+| `enrich_v2/` | The model-free parts of enrichment: the request, the write scope, checks, capability plan, reference graph, closing pass |
 | `document_convert.rs` | Uploaded document (docx, PDF and others) to a markdown werkdocument |
 | `law_convert.rs` | Uploaded PDF or Word document to a base rulework, followed by a task-flow enrich |
 | `law_migrate.rs` | Lift a version of a rulework to schema v0.7.1 (structurally v0.7.0); a version at v0.8.0 or later is left alone |
@@ -87,6 +87,8 @@ stateDiagram-v2
     Processing --> Failed: fail_job (max attempts reached)
     Processing --> Pending: reap_orphaned_jobs (heartbeat stale)
     Processing --> Failed: reap_orphaned_jobs (no retries)
+    Pending --> Cancelled: stop requested
+    Processing --> Cancelled: stop seen at a heartbeat
 ```
 
 Workers claim jobs atomically using PostgreSQL's `FOR UPDATE SKIP LOCKED`, so multiple workers can safely process jobs concurrently without blocking each other.
@@ -112,6 +114,44 @@ the orphan timeout also costs the jobs in flight, because no heartbeat lands
 while the database is down. Before the heartbeat, the
 reaper measured from `started_at`, so a run still working past the orphan
 timeout was put back to `Pending` and its result refused when it finished.
+
+### Stopping a job
+
+A member of a traject can stop two kinds of run in it: an enrichment delivered
+as review tasks, and a document conversion. Both routes in the editor API
+(`DELETE /api/trajects/{ref}/runs/{job_id}`, and the older
+`DELETE .../corpus/documents/jobs/{job_id}` for conversions) call
+`traject_runs::stop_traject_run`. The corpus-wide runs, law conversions and
+traject harvests cannot be stopped this way.
+
+A pending job becomes `Cancelled` at once, and its input goes: the input blobs
+of an enrichment, the upload of a conversion. A processing job gets
+`cancel_requested_at`. The worker's heartbeat reads that column on every beat
+and fires a token; the worker drops the run, which kills the agent's whole
+process group, and marks the job `Cancelled`. The worker therefore stops within
+one heartbeat interval, 30 seconds, plus the time it takes to kill the agent.
+The heartbeat keeps beating while the worker winds down, so the reaper leaves
+the job alone.
+
+A stopped job delivers nothing: no result blobs, no review tasks, no proposals
+kept for a later run, and no continuation job. It gets no failure task either,
+since nothing failed, and no retry. A job that fails or is reaped after a stop
+was requested also ends as `Cancelled` (`fail_job`, `fail_job_terminal` and
+`reap_orphaned_jobs` read the column), and the reaper's aftercare drops its
+blobs without creating a task.
+
+A stop can arrive while the worker delivers the result. The delivering
+transaction locks the job's row first (`stop_requested_for_update`) and checks
+for a stop under that lock, and the stop is one `UPDATE` that only touches a
+`Pending` or `Processing` row. Whichever takes the lock first decides: a stop
+that came first discards the result and cancels the job; a stop that waited
+finds the job `Completed` and changes nothing. A job never ends both completed
+and stopped. A run that finished just before the stop may already have queued
+its continuation job; that is a new run, and is stopped on its own.
+
+`Cancelled` is a terminal status. It does not count as active, so it blocks
+neither a new request for the same law (`idx_unique_active_enrich_job`,
+`traject_enrich_active`) nor the target name of a new upload.
 
 ## Law Status Tracking
 
@@ -227,7 +267,7 @@ changes a reviewer had rejected.
 
 Within one window, `ENRICH_SESSION_REUSE` decides how the translation pass and
 the feedback rounds of the gates share an agent session: all of them (`window`,
-the default), only the schema repair (`repair`), or none (`off`). It applies to
+the default), only the repairs of the hard gates (`repair`), or none (`off`). It applies to
 the claude provider and never crosses a window. Token use and cost of every
 call land in the job result (`agent_calls`, `usage`), which is how the modes are
 compared; `enrich-once --session-reuse` prints the same table locally.
@@ -235,6 +275,213 @@ compared; `enrich-once --session-reuse` prints the same table locally.
 The reasoning behind both, including why a window follows document order rather
 than "the next articles without `machine_readable`", is in the doc comments on
 `plan_chunk` and `SessionReuse` in `enrich.rs`.
+
+### Requests and scope
+
+What an enrichment is asked to do travels in the job payload as `request`, with
+a `version` and a `scope`. The type is `EnrichRequest` in
+`enrich_v2/request.rs`, and it is the only definition: the editor-api, the
+admin API and `enrich-once` build that type and write none of its keys by hand.
+
+| `scope.kind` | What the run does |
+|---|---|
+| `whole_law` | Walks the law from the cursor on, a window at a time. A payload without a `request` means this. |
+| `articles` | Enriches the articles in `scope.articles` in one run and moves no cursor. An article stands for its entry and every entry the harvest hung under it: `69` covers `69.1` and `69.1.a`. |
+
+A request can also name a `recipe`: which skills the agent is sent through.
+A recipe is a variant of `Recipe` in `enrich_v2/request.rs` and a list of steps
+in `chain()` in `enrich_v2/capabilities.rs`; the planner, the prompt and the
+list of denied tools read that list, so a new recipe needs no change there.
+
+| `recipe` | What the run does |
+|---|---|
+| `translate` | Writes the model from the text (`law-generate`) and checks it against the text (`law-reverse-validate`). A request without a `recipe` means this. |
+| `verify` | Checks the model that is there against the text and corrects what the text does not support (`law-reverse-validate` alone). Only for a request for articles, because the walk over a whole law keeps its cursor for the translation. The run may only change the entries that had a model: one it writes for an entry without a model is put back and kept like any other change outside the scope. A check that finds nothing to correct succeeds and delivers no review task. |
+
+The gates and the scope are the same for every recipe. A request carries the
+lowest version that can express it: version 2 when it names a recipe other
+than `translate`, version 1 otherwise, so a request that asks for nothing new
+still runs on a worker from before recipes.
+
+A worker refuses a payload whose `version` is higher than the one it reads
+(`CONTRACT_VERSION`), and it refuses a field inside `request` that it does not
+know at a version it does know. Before this, a worker dropped what it did not
+recognize and ran what was left, and what is left of "enrich article 3" is
+"enrich the whole law". A worker from before requests existed still does that,
+which is why a new kind of request is only sent once every worker that can
+claim the job has been deployed with the version that reads it.
+
+A task-flow job that is refused fails for good and its requester gets the
+failure task. A refused job that the reaper finds takes its law out of
+`enriching` and gets no retry, because the retry would be queued without the
+request.
+
+A request for named articles is delivered as review tasks (`deliver: task`) and
+gets no follow-up job. The corpus-wide lane refuses it. That lane reads a run
+that did not finish the law as one window of a walk and queues the next one
+for the whole law, and it marks the law `enriched` when a run reports the walk
+finished. A request for articles is neither.
+
+A request for articles gets the binding gate as soon as it has written,
+wherever the walk over the law stands. The gate asks two things. Inside the
+requested articles a reference to nothing is a defect once the walk has
+finished and a possible forward reference before that, as it is for a window.
+Outside them the request changes nothing, but it can break what is there: it
+renames an output, and an article it never opened now reads a name that no
+longer exists. Such a reference is put to the agent with the instruction to
+repair it in the requested articles, and the job fails when it is still
+broken afterwards. A reference outside the request that was already dangling
+before the run is left alone. Someone who asks for article 3 gets a proposal
+for article 3, and the rest of the law still runs.
+
+The closing pass follows a request only on a law whose walk has finished, and
+then connects inside the requested articles alone. A request from the editor
+never meets that condition: the task flow keeps no cursor, so such a run does
+not know whether the law was walked. A new input of a requested article is
+therefore not connected to an output elsewhere in the law by the run itself.
+
+A request for an article that already has a model rewrites that model, and the
+rewrite counts as the output of the run. A window of the walk gets no such
+credit: there the run has to add a model, record a gap or report what it
+reviewed, because the cursor moves on the strength of it.
+
+In the editor a member of a traject chooses between the open article and the
+whole regelwerk when asking for an enrichment. The editor API checks that the
+regelwerk has each article and takes at most 15 in one request. Nothing in
+the editor API checks which version the workers run, so the rule above holds
+here too: the workers get the version that reads a request's scope before the
+editor API that sends one.
+
+A run with a window is held to it: a window of the walk, a request for
+articles, and each slice of a window that `ENRICH_WINDOW_CONCURRENCY` splits.
+After the translation pass and after every feedback round, the worker compares
+the law with what it was before the run. It puts back each entry outside the
+window that changed, removes each entry that was added, and restores each entry
+that was removed, inside the window too. This happens before the next gate
+reads the file, so the gates judge the law the run delivers.
+
+The restore keeps as much of the file as it can, and checks its own result
+before using it. First it puts the lines of the restored entries into the file
+the agent left. If that does not check out, it puts the lines of the entries
+the agent was allowed to change into the file from before the run; a run that
+changed nothing inside its window then leaves that file byte for byte. As a
+last resort it writes the parsed law out again, which loses the comments. The
+order of the entries and the keys beside `articles` are not held.
+
+What was put back is in the job result as `scope_reverted`: the entry, what the
+run had done to it (`changed`, `added` or `removed`), the pass after which it
+was restored, and in `proposed` the `machine_readable` the run had written for
+it, when it wrote one of at most 32 KiB. A window that
+`ENRICH_WINDOW_CONCURRENCY` split reports its entries without `proposed`. A
+feedback round that follows is told which entries were put back, so that it
+fits its own entries to them and does not make the same change again. A law that cannot be compared, because a pass left it
+unreadable or two entries carry the same number, is left as it is. The pass is
+then listed in `scope_unchecked`, and the next pass is compared with the same
+law from before the run.
+
+The closing reconcile pass and the binding gate write across the whole law on
+purpose, also when they follow a request for articles on a law whose walk had
+already finished. Where either wrote, the final schema gate starts from the law
+as they left it, and the entries the binding repair changed join its window.
+
+### Kept proposals
+
+A model a run wrote for an entry outside its window is not delivered, and it is
+not thrown away either. In the task flow the worker keeps it when the run
+finishes, in the table `enrich_kept_proposals`: one per entry of a regelwerk in
+a traject, with a digest of the entry's `text` and the articles the run was
+asked for. A newer proposal for the same entry replaces the older one. Every
+review task of the run carries the numbers of the entries in `put_back`, and in
+`put_back_kept` those a proposal was kept for. Left out of both are an entry
+the run added and an entry the run delivered itself, which a split window can
+put back when one agent writes in another's slice. Nothing is kept for an entry
+the run left without a model of its own.
+
+Whoever requests an enrichment hands what is kept to the worker as
+`.enrichment-kept.json`, an input file beside the law, and a walk passes the
+file on from window to window, so a model the first window wrote for an entry
+further on reaches the window that owns that entry. The worker adds the
+proposals for the entries of its window to the context brief as an earlier
+draft that nobody reviewed, to be checked against the text of the law. It never
+applies one. A proposal written against another text than the entry has now is
+left out, and so is one that is not a YAML mapping or that carries a code
+fence, because the brief is a prompt. A run that delivers a proposal for the
+entry removes what was kept for it.
+
+A corpus-wide run keeps nothing: it has no traject to keep it under.
+
+### Readers in other laws
+
+The worker in the task flow has one regelwerk and no corpus, so it cannot see
+which articles in other laws read an output it is about to rename. Whoever
+requests the enrichment can. The editor API looks the readers up in the
+traject (see the [implements-index](/components/corpus#the-implements-index))
+and hands them over as `.enrichment-stelsel.json`, an input file beside the
+regelwerk. Per reader it holds the law, the article, what it reaches here (an
+output, an article or an open term) and how: `source_output`,
+`source_article`, `source_projection`, `implements` or `overrides`. The file says whether the list
+is complete, and holds at most 400 readers; a list that was cut counts as
+incomplete. The names in it come from other regelwerken and end up in a prompt, so the
+worker drops a reader whose law, article or name holds anything but letters,
+digits, spaces and `_ - . :`, or runs past 120 characters, and counts the list
+as incomplete then too.
+
+The worker uses the file twice. The context brief gains a section with the
+readers of the articles of this run, so the agent sees them before it writes.
+And the binding gate of a request for articles compares the result against
+them: a reader whose reference held before the run and no longer holds is put
+to the agent with the instruction to keep or restore the name, and the job
+fails when it is still broken afterwards. A reference that already reached
+nothing before the run is left alone. The brief says the same thing the gate
+enforces: where the law's text seems to require a change that breaks a reader,
+the agent keeps the name and reports it, because changing two laws together
+is a person's decision.
+
+Without the file the worker does what it did before. No file means nobody
+computed the readers, which is different from a file that lists none. The
+editor API waits five seconds for the lookup, because the first one in a
+traject builds the index; after that the job is queued without the file and
+the lookup finishes in the background for the next request. In a walk over
+the whole regelwerk the file travels along to each next window, and there the
+readers appear in the brief only: the gate that checks them runs for requests
+for articles.
+
+### The type gate
+
+After the schema gate, the worker runs the engine's type check on the law: the
+nullability rules of RFC-036 and the typing rules of RFC-037. The engine runs
+the same check when it loads a law and refuses the whole law on one finding, so
+a regelwerk that is schema-valid can still fail to open in the editor. The gate
+finds that while the agent that wrote the article can still repair it.
+
+The gate is hard, like the schema gate: the findings go to the agent for one
+round, and a finding that survives fails the job, which then commits nothing.
+A round that leaves the law unreadable to the engine fails the job as well.
+
+While the walk is under way the gate reports only on the articles of its
+window. It leaves out a call to an article (`source.article`) that a later
+window has yet to write, because the window cannot repair that and the job
+would fail on every attempt.
+
+The gate runs a second time after the closing pass and the final schema gate,
+in the result as `types-final`, because those write too. In the run that ends
+the walk this second time covers the whole law, so it also reports what an
+earlier window left, and the calls that were left out before. If its repair
+writes, the result is held to the schema once more, without another round.
+A request for articles keeps to its articles both times, also on a law whose
+walk has finished.
+
+Two limits:
+
+- The law is checked on its own. The part of rule N5 that compares an input
+  with the output of another law needs that law, and `just validate` checks it
+  against the whole corpus.
+- A law the engine cannot read before any round ran, such as a file over the
+  size the engine takes, is not checked. The result says so in `unmeasured` on
+  the gate, and the job does not fail on it.
+
+`ENRICH_FEEDBACK_ROUNDS=types=0` turns the gate into a measurement: the
+findings are in the result, no round runs and the job does not fail on them.
 
 ### Progress and stalls
 
@@ -485,7 +732,7 @@ without one.
 | `CLAUDE_CODE_OAUTH_TOKEN` | none | Subscription token for the claude provider; several comma-separated tokens are rotated over time |
 | `SKILLS_DIR` | `/opt/skills` | Skills baked into the image, linked into the checkout when the directory exists |
 | `ENRICH_MAX_ARTICLES_PER_RUN` | 15 | Max articles per enrich run (chunked enrichment); `0` disables chunking |
-| `ENRICH_FEEDBACK_ROUNDS` | 1 | Feedback rounds per gate; `2` or `checks=2,marking=3` |
+| `ENRICH_FEEDBACK_ROUNDS` | 1 | Feedback rounds per gate; `2` or `checks=2,marking=3`. The gates are `schema`, `types`, `checks`, `marking`, `reconcile` and `binding` |
 | `ENRICH_SESSION_REUSE` | `window` | Session sharing within one window: `window`, `repair` or `off` |
 | `ENRICH_STEPS` | every step | Which steps of the chain to run, e.g. `reconcile` for the closing pass alone |
 | `ENRICH_WINDOW_MODE` | `entries` | What a window is: `entries` counts entries, `layers` uses the dependency layers of RFC-033 |
@@ -497,7 +744,7 @@ without one.
 
 `LLM_TIMEOUT_SECS` is a ceiling per agent call, and one run makes several: a
 translation pass, a feedback round per gate, the closing pass and the final
-schema gate. The worker lowers it when the job budget cannot hold that many,
+schema and type gates. The worker lowers it when the job budget cannot hold that many,
 so raising `LLM_TIMEOUT_SECS` without raising `WORKER_JOB_TIMEOUT_SECS` buys
 nothing.
 
@@ -506,8 +753,8 @@ The shares are not equal. The translation pass writes every
 budget, less a 30 s reserve; each feedback round the run may make is capped at
 one, counted from `ENRICH_FEEDBACK_ROUNDS`. A lower `LLM_TIMEOUT_SECS` stays as
 it is. With `WORKER_JOB_TIMEOUT_SECS=3900` and one round per gate the caps are
-1290 s for the translation and 430 s per round, where an even split gave each
-call about 550 s. More rounds per gate make every share smaller.
+about 1055 s for the translation and 352 s per round. More rounds per gate make
+every share smaller.
 
 ## Database Schema
 

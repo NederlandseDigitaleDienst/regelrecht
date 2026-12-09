@@ -56,7 +56,9 @@ articles:
         # 2025-01-01.yaml), met de uitleg daar: ze reproduceert de inkomensgrens die
         # Dienst Toeslagen publiceert, en wijkt 205 euro af van wat art. 1 onderdeel f
         # letterlijk oplevert.
-        drempelinkomen: 2820096
+        drempelinkomen:
+          value: 2820096
+          type: amount
         vermogensgrens_alleenstaande: 14189600
         vermogensgrens_toeslagpartner: 17942900
       execution:
@@ -92,7 +94,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -107,7 +108,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -120,7 +120,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -133,7 +132,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -184,7 +182,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: >-
@@ -200,7 +197,6 @@ articles:
             nullable: true
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
         actions:
           - output: voldoet_aan_voorwaarden

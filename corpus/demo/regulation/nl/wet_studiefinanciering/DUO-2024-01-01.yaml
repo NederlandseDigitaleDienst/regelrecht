@@ -35,18 +35,42 @@ articles:
     url: https://wetten.overheid.nl/BWBR0011453/2024-01-01#Artikel3.1
     machine_readable:
       definitions:
-        basisbeurs_wo_uit: 28800
-        basisbeurs_wo_thuis: 10300
-        basisbeurs_hbo_uit: 28800
-        basisbeurs_hbo_thuis: 10300
-        basisbeurs_mbo_uit: 28800
-        basisbeurs_mbo_thuis: 10300
-        max_aanvullende_beurs_wo: 41900
-        max_aanvullende_beurs_hbo: 41900
-        max_aanvullende_beurs_mbo: 41900
-        inkomen_grens_geen_beurs: 7000000
-        inkomensdrempel_basis: 3400000
-        verhoging_drempel_per_kind: 350000
+        basisbeurs_wo_uit:
+          value: 28800
+          type: amount
+        basisbeurs_wo_thuis:
+          value: 10300
+          type: amount
+        basisbeurs_hbo_uit:
+          value: 28800
+          type: amount
+        basisbeurs_hbo_thuis:
+          value: 10300
+          type: amount
+        basisbeurs_mbo_uit:
+          value: 28800
+          type: amount
+        basisbeurs_mbo_thuis:
+          value: 10300
+          type: amount
+        max_aanvullende_beurs_wo:
+          value: 41900
+          type: amount
+        max_aanvullende_beurs_hbo:
+          value: 41900
+          type: amount
+        max_aanvullende_beurs_mbo:
+          value: 41900
+          type: amount
+        inkomen_grens_geen_beurs:
+          value: 7000000
+          type: amount
+        inkomensdrempel_basis:
+          value: 3400000
+          type: amount
+        verhoging_drempel_per_kind:
+          value: 350000
+          type: amount
       execution:
         parameters:
           - name: bsn
@@ -68,7 +92,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -82,7 +105,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -120,7 +142,6 @@ articles:
             nullable: true
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -135,7 +156,6 @@ articles:
             nullable: true
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -165,13 +185,11 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: partner_studiefinanciering
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: is_student
             type: boolean

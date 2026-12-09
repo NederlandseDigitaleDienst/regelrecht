@@ -42,7 +42,9 @@ articles:
     machine_readable:
       definitions:
         bruto_uitkering: 146500
-        vrijlating_maandelijks: 77000
+        vrijlating_maandelijks:
+          value: 77000
+          type: amount
         ao_drempel: 45
         maanden_per_jaar: 12
       execution:
@@ -58,7 +60,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 0
               min: 0
             source:
               regulation: wet_brp
@@ -82,7 +83,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 2
               min: 65
             source:
               regulation: algemene_ouderdomswet/leeftijdsbepaling
@@ -96,7 +96,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -148,19 +147,16 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: inkomenskorting
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: netto_uitkering
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
         actions:
           # Art. 14 lid 1 onder a Anw: "een ongehuwd kind heeft, dat jonger is dan 18

@@ -8,6 +8,8 @@
 // here on purpose: such a name has to exist, not to be imported.
 //
 // Regenerate: npm run nldd:imports
+import '@nldd/design-system/accordion';
+import '@nldd/design-system/accordion-item';
 import '@nldd/design-system/badge';
 import '@nldd/design-system/banner';
 import '@nldd/design-system/blockquote';
@@ -51,9 +53,11 @@ import '@nldd/design-system/sheet';
 import '@nldd/design-system/sidebar-section';
 import '@nldd/design-system/simple-section';
 import '@nldd/design-system/skip-link';
+import '@nldd/design-system/slider';
 import '@nldd/design-system/spacer';
 import '@nldd/design-system/spacer-cell';
 import '@nldd/design-system/step-cell';
+import '@nldd/design-system/tab-bar';
 import '@nldd/design-system/table';
 import '@nldd/design-system/tag';
 import '@nldd/design-system/text';

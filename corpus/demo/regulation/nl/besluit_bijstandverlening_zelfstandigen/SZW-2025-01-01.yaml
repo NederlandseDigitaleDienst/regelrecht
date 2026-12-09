@@ -122,7 +122,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: participatiewet/bijstand
@@ -145,18 +144,15 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: max_duur_maanden
             type: number
             type_spec:
-              precision: 0
               min: 0
           - name: bedrijfskapitaal_max
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: bedrijfskapitaal_type
             type: string

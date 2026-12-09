@@ -32,9 +32,11 @@ fn assert_amount_output(world: &NappWorld, name: &str, expected: i64) {
             "Expected output '{name}' to be {expected} eurocent, got {n}"
         ),
         Some(Value::Decimal(d)) => {
-            use rust_decimal::prelude::ToPrimitive;
+            use regelrecht_engine::Rounding;
             assert_eq!(
-                d.round().to_i64().unwrap_or(0),
+                d.round_to(0, Rounding::HalfAwayFromZero)
+                    .and_then(|rounded| rounded.to_i64())
+                    .unwrap_or(0),
                 expected,
                 "Expected output '{name}' to be {expected} eurocent, got {d}"
             )
@@ -84,7 +86,7 @@ fn check_verlengde_einddatum(world: &mut NappWorld, expected: String) {
     assert_success(world);
     let actual = world.get_output("verlengde_einddatum");
     assert!(
-        matches!(actual, Some(Value::String(s)) if *s == expected),
+        actual.and_then(Value::as_str) == Some(expected.as_str()),
         "Expected verlengde_einddatum {expected}, got {actual:?}"
     );
 }
@@ -98,7 +100,7 @@ fn assert_date_output(world: &NappWorld, name: &str, expected: &str) {
     assert_success(world);
     let actual = world.get_output(name);
     assert!(
-        matches!(actual, Some(Value::String(s)) if s == expected),
+        actual.and_then(Value::as_str) == Some(expected),
         "Expected output '{name}' to be {expected}, got {actual:?}"
     );
 }

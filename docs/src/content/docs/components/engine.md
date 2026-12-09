@@ -39,8 +39,9 @@ flowchart TD
 | `trace.rs` | Execution tracing with box-drawing visualization |
 | `priority.rs` | Lex superior / lex posterior resolution for competing implementations |
 | `data_source.rs` | External data registry for non-law data lookups |
-| `typecheck.rs` | Static type and nullability check of a law against its own declarations (RFC-036, RFC-037), run on every law load, so also by `just validate` and the editor |
-| `units.rs` | Unit-of-measurement model and algebra (RFC-023), shared by the static check and the runtime |
+| `typecheck.rs` | Static type and nullability check of a law against its own declarations (RFC-036, RFC-037), run on every law load, so also by `just validate` and the editor. Rule T6 holds the operands of each operation against the table in `signatures.rs` (RFC-055); what RFC-037's rules already refused still refuses, and what only T6 finds is a warning until the corpora are fixed. Rule U1 does the same for amounts and units, U2 warns about a ratio above 10, and T4 holds every value against the output it is assigned to (`typecheck/measures.rs`). Rule P1 reports a declared `precision` the expression of its output cannot keep, a warning on the same switch as T6, and P2 warns about an output that ends in a division with no rounding after it (`typecheck/precision.rs`) |
+| `signatures.rs` | The operand types each operation accepts and, in `signatures/measure.rs`, which amounts and units it combines (RFC-055). The one table the type check and `operations.rs` both read |
+| `units.rs` | What the unit pass of RFC-023 refused. The type check asks it whether a unit mismatch was an error before RFC-055, which decides between refusing and warning; it goes when the warnings become refusals |
 | `load_check.rs` | Load-time checks the schema cannot express, such as refusing a law that writes the Unknown sentinel into its own literals |
 | `diagnostic.rs` | A problem found while loading a law as a record (severity, kind, law, article, place, rule, message), next to the error sentence |
 | `receipt.rs` | The Execution Receipt envelope (RFC-013) |
@@ -268,6 +269,9 @@ The engine enforces fixed limits, set in `packages/engine/src/config.rs`, so tha
 | `MAX_CROSS_LAW_DEPTH` | 20 | One shared budget for cross-law and internal article-reference hops in a resolution chain |
 | `MAX_OPERATION_DEPTH` | 100 | Operation nesting |
 | `MAX_PROPERTY_DEPTH` | 32 | Dot-notation property access such as `$a.b.c` |
+| `MAX_NUMBER_BITS` | 4,096 | Size of the numerator or denominator of a number, about 1,200 digits |
+
+Numbers are exact fractions ([RFC-055](/rfcs/rfc-055)), and a fraction grows when denominators differ. A result over `MAX_NUMBER_BITS` is an `ArithmeticOverflow` that names the operation. In practice it points at a rulework that misses a rounding its legal text prescribes. A result beyond the range of a double gets the same error, because the API writes numbers through one.
 
 Three more bound the fuzzy search that anchors a note to law text. The sliding-window match is cubic in the quote length and runs synchronously in the browser, so `MAX_FUZZY_QUOTE_CHARS` (120), `MAX_FUZZY_SCAN_CHARS` (250,000 characters of law text per resolve) and `MAX_FUZZY_SCORED_WINDOWS` (10,000) cap it. A search that hits one of them reports the note as `Skipped` rather than as not found, which keeps "not searched" apart from "not there".
 

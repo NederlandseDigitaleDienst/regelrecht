@@ -23,10 +23,13 @@ mod speler;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
-use regelrecht_poc_chronolexografie::bundel::{Bron, BronStand, met_bronnen};
+use regelrecht_poc_chronolexografie::bundel::{
+    Bron, BronStand, bestanden_van_schijf, met_bronnen, van_schijf,
+};
 use regelrecht_poc_chronolexografie::inlogstap::WACHTWOORD;
-use regelrecht_poc_chronolexografie::kern::Corpus;
+use regelrecht_poc_chronolexografie::kern::{Corpus, Establishes, Recording};
 use regelrecht_poc_chronolexografie::spel::Spel;
+use regelrecht_poc_chronolexografie::stand::Antwoord;
 use serde_json::{Value, json};
 use speler::Verslag;
 
@@ -40,20 +43,23 @@ fn crate_dir() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The repository root: a relative path in `POC_BRON` counts from there, as
-/// for `just`.
-fn repo() -> PathBuf {
-    crate_dir().join("../..")
-}
+// The repository root (`common::repo`): a relative path in `POC_BRON`
+// counts from there, as for `just`.
+use common::repo;
 
 fn spel() -> Spel {
-    spel_in("corpus")
+    Spel::new(van_schijf(&common::repo()).unwrap())
 }
 
 /// A fictional procedure that is not the Awb's: no objection, no court, a
 /// second application that refers to the decision on the first, and a
 /// decision taken ex officio (`tests/procedure-zonder-awb`).
 const ZONDER_AWB: &str = "tests/procedure-zonder-awb";
+
+/// A fictional case in which an application asks another cell for a fact
+/// (RFC-061): the examining body records the examination for it
+/// (`tests/requested-fact`).
+const REQUESTED_FACT: &str = "tests/requested-fact";
 
 /// The game on the corpus at `root` (relative to this crate), with its
 /// cases under `casussen/`.
@@ -65,12 +71,7 @@ fn spel_in(root: &str) -> Spel {
 /// The game on this crate's corpus with the source of `bestanden` (its
 /// files by their path in the source), and what became of that source.
 fn spel_met_bron(bestanden: BTreeMap<String, String>) -> (Spel, BronStand) {
-    let mut files = BTreeMap::new();
-    for (pad, tekst) in
-        regelrecht_corpus::source_manifest::uit_map(&crate_dir().join("corpus")).unwrap()
-    {
-        files.insert(format!("packages/poc-chronolexografie/corpus/{pad}"), tekst);
-    }
+    let files = bestanden_van_schijf(&common::repo()).unwrap();
     let bron = Bron {
         naam: "extern".into(),
         versie: Some("lokaal".into()),
@@ -275,7 +276,7 @@ fn every_scenario_of_a_source_plays_from_its_manifest() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|m| m["na_stap"]["soort"] == json!("besluit"))
+        .find(|m| m["na_stap"]["soort"] == json!("beslissen"))
         .unwrap();
     assert!(besluit["waarom"]["keten"].is_array(), "{besluit}");
     std::fs::remove_dir_all(&uit).unwrap();
@@ -567,7 +568,7 @@ fn an_expectation_on_a_step_that_checks_none_fails() {
     let fouten = speel_bron(&mut spel, &stand, None);
     assert_eq!(
         fouten,
-        ["voorbeeld_subsidie, 'Bezwaar: gegrond', step 4: a step 'bezwaar' checks no 'uitkomst'"]
+        ["voorbeeld_subsidie, 'Bezwaar: gegrond', step 4: a step 'indienen' checks no 'uitkomst'"]
     );
 }
 
@@ -617,7 +618,7 @@ fn één_aanvrager(spel: &mut Spel, vooraf: &HashSet<Value>, waar: &str) {
     let casus = spel.casus().unwrap();
     let dag = casus["speeldatum"].as_str().unwrap().parse().unwrap();
     let vormen = spel.vormen(dag).unwrap();
-    let aanvraag = casus["voorbeeld"]["aanvraag"]
+    let aanvraag = common::voorbeeld(&casus, "aanvraag")
         .as_object()
         .cloned()
         .unwrap_or_default();
@@ -679,11 +680,6 @@ fn every_scenario_of_bedrijfsparkeervergunning_plays_with_its_own_values() {
     alle("bedrijfsparkeervergunning");
 }
 
-#[test]
-fn every_scenario_of_zorgtoeslag_plays_with_its_own_values() {
-    alle("zorgtoeslag");
-}
-
 /// The harness plays a procedure it has no name for, from its YAML alone:
 /// the law establishes two applications and no objection, and a decision
 /// the cell takes ex officio. Nothing in the harness asks for an objection
@@ -724,26 +720,49 @@ fn every_scenario_of_a_procedure_without_the_awb_plays_with_its_own_values() {
     let dag0 = "2026-02-02".parse().unwrap();
     let velden = json!({ "aanvrager": "C. Voorbeeld", "meerderjarig": true });
     let aanvraag = spel
-        .indienen(
-            "fictieve_vergunningwet#1",
-            None,
-            velden.as_object().unwrap(),
+        .record(
+            Recording::of("fictieve_vergunningwet#1", velden.as_object().unwrap()),
             dag0,
         )
         .unwrap();
     let id = |g: &Value| g["id"].as_str().unwrap().to_string();
     let besluit = spel
-        .beslissen(&id(&aanvraag), None, &serde_json::Map::new(), dag0)
+        .record(
+            Recording::requested(Some(&id(&aanvraag)), &serde_json::Map::new()),
+            dag0,
+        )
         .unwrap()["besluit"]
         .clone();
     let intrekking = spel
-        .ambtshalve(
-            "fictieve_vergunningwet#3",
-            Some(&id(&besluit)),
-            &serde_json::Map::new(),
+        .record(
+            Recording::of("fictieve_vergunningwet#3", &serde_json::Map::new())
+                .referring_to(Some(&id(&besluit))),
             dag0,
         )
         .unwrap();
+    // The withdrawal revokes the decision, and is itself the authority's
+    // answer: the application does not wait for a decision again.
+    let dir = crate_dir().join(ZONDER_AWB);
+    let corpus = Corpus::alle(&dir, &dir.join("casussen"))
+        .unwrap()
+        .into_iter()
+        .find(|c| c.casus.id == "fictieve_vergunning")
+        .unwrap();
+    let kroniek = spel.kroniek().unwrap();
+    let grams: Vec<regelrecht_cel::Gram> = speler::grammen(&kroniek)
+        .map(|g| serde_json::from_value(g.clone()).unwrap())
+        .collect();
+    let s = corpus.stand(&grams).unwrap();
+    assert_eq!(s.herroepen.get(&id(&besluit)), Some(&id(&intrekking)));
+    assert_eq!(
+        s.antwoorden[&id(&aanvraag)],
+        Antwoord::Vervallen {
+            besluit: id(&besluit),
+            door: id(&intrekking),
+            na: None,
+        }
+    );
+    assert!(s.open(&grams).is_empty());
     for gram in [&aanvraag, &besluit, &intrekking] {
         let gelezen: Vec<&str> = gram["law_versions"]
             .as_array()
@@ -756,10 +775,9 @@ fn every_scenario_of_a_procedure_without_the_awb_plays_with_its_own_values() {
     // The refusal the second scenario expects: article 2 is taken on an
     // application, so no cell takes it ex officio.
     let e = spel
-        .ambtshalve(
-            "fictieve_vergunningwet#2",
-            None,
-            &serde_json::Map::new(),
+        .record(
+            Recording::of("fictieve_vergunningwet#2", &serde_json::Map::new())
+                .only(Establishes::ExOfficioDecision),
             "2026-03-02".parse().unwrap(),
         )
         .unwrap_err();
@@ -830,26 +848,24 @@ fn the_case_s_own_cell_records_a_fact_about_its_decision() {
         ),
     ] {
         let e = spel
-            .vastleggen("fictieve_dienst", feit, bedrag, dag)
+            .record(Recording::of(feit, bedrag).by(Some("fictieve_dienst")), dag)
             .unwrap_err();
         assert!(e.to_string().contains(reden), "{feit}: {e}");
     }
     let e = spel
-        .vastleggen_verwijzend(
-            "fictieve_dienst",
-            "fictieve_vergunningwet#4#leges_betaald",
-            bedrag,
-            aanvraag["id"].as_str(),
+        .record(
+            Recording::of("fictieve_vergunningwet#4#leges_betaald", bedrag)
+                .by(Some("fictieve_dienst"))
+                .referring_to(aanvraag["id"].as_str()),
             dag,
         )
         .unwrap_err();
     assert!(e.to_string().contains("is a submission"), "{e}");
     let e = spel
-        .vastleggen_verwijzend(
-            "fictieve_dienst",
-            "fictieve_vergunningwet#4#leges_betaald",
-            bedrag,
-            Some("onbekend"),
+        .record(
+            Recording::of("fictieve_vergunningwet#4#leges_betaald", bedrag)
+                .by(Some("fictieve_dienst"))
+                .referring_to(Some("onbekend")),
             dag,
         )
         .unwrap_err();
@@ -1049,4 +1065,51 @@ fn an_answer_names_a_record_by_the_kenmerk_of_a_step_made_by_then() {
             "{kenmerk}: {fouten:?}"
         );
     }
+}
+
+/// A fact another cell requests is recorded through the same operation as any
+/// fact: the competent cell names the fact and the record that requests it,
+/// and records it once, holding that record as `received`.
+#[test]
+fn a_requested_fact_is_recorded_for_the_record_that_requests_it() {
+    let mut spel = spel_in(REQUESTED_FACT);
+    spel.kiezen("fictieve_kaart").unwrap();
+    let day = "2026-02-02".parse().unwrap();
+    let fields = json!({ "bsn": "999990011", "ernstig_beperkt": true });
+    let application = spel
+        .record(
+            Recording::of("fictieve_kaartwet#1", fields.as_object().unwrap()),
+            day,
+        )
+        .unwrap();
+    let application = application["id"].as_str().unwrap();
+    // A fact the application does not ask for is refused, with that reason.
+    let none = serde_json::Map::new();
+    let repeat = Recording::of("fictieve_kaartwet#2#onderzoek_herhaald", &none)
+        .by(Some("fictieve_onderzoeksdienst"))
+        .referring_to(Some(application));
+    let e = spel.record(repeat, day).unwrap_err();
+    assert!(e.to_string().contains("does not request"), "{e}");
+    let fact = "fictieve_kaartwet#2#onderzoek_verricht";
+    let examination = json!({ "datum_onderzoek": "2026-02-03" });
+    let recording = Recording::of(fact, examination.as_object().unwrap())
+        .by(Some("fictieve_onderzoeksdienst"))
+        .referring_to(Some(application))
+        .only(Establishes::Fact);
+    let gram = spel
+        .record(recording, "2026-02-03".parse().unwrap())
+        .unwrap();
+    assert_eq!(gram["recording_actor"], "fictieve_onderzoeksdienst");
+    assert_eq!(gram["received"]["id"], application, "{gram}");
+    assert_eq!(gram["fields"]["bsn"], "999990011", "{gram}");
+    // A request is answered once.
+    let e = spel
+        .record(recording, "2026-02-04".parse().unwrap())
+        .unwrap_err();
+    assert!(e.to_string().contains("does not request"), "{e}");
+    let chronicle = spel.kroniek().unwrap();
+    assert_eq!(
+        chronicle["andere"][0]["grammen"].as_array().unwrap().len(),
+        1
+    );
 }

@@ -62,7 +62,6 @@ articles:
             type: number
             required: true
             type_spec:
-              precision: 2
               min: 0
           - name: verwachte_dosis_huid
             type: number
@@ -72,7 +71,6 @@ articles:
             nullable: true
             required: false
             type_spec:
-              precision: 2
               min: 0
           - name: dosis_buiten_locatie
             type: number
@@ -82,7 +80,6 @@ articles:
             nullable: true
             required: false
             type_spec:
-              precision: 2
               min: 0
         output:
           - name: voldoet_aan_voorwaarden
@@ -90,7 +87,6 @@ articles:
           - name: verwachte_dosis_bevolking
             type: number
             type_spec:
-              precision: 2
               min: 0
           - name: dosislimiet_overschreden
             type: boolean

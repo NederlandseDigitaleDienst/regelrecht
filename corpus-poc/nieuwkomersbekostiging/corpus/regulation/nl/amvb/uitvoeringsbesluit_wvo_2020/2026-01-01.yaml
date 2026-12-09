@@ -88,6 +88,8 @@ articles:
         output:
           - name: jaren_sinds_eerste_inschrijving
             type: number
+            type_spec:
+              unit: years
             description: >-
               Gehele jaren tussen de eerste inschrijfdatum en de teldatum
           - name: is_nieuwkomer
@@ -172,6 +174,8 @@ articles:
         output:
           - name: jaren_ingeschreven_op_teldatum
             type: number
+            type_spec:
+              unit: years
             description: >-
               Gehele jaren tussen de eerste inschrijfdatum en de teldatum
           - name: korter_dan_een_jaar_ingeschreven

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
 import { childPath as pathOf, initiallyOpen, scalarHint, type OpenQuery } from '../yamlExpand';
+import { DUTCH_YAML_TREE_LABELS, YAML_TREE_LABELS } from '../yamlTreeLabels';
 
 // One node of a parsed YAML document rendered as a collapsible tree. Mappings
 // and sequences fold; scalars show typed. A `source.regulation: <law>` value
@@ -33,6 +34,10 @@ const props = withDefaults(defineProps<{
 // `isLawLink` guarantees the value is a string where the template emits it.
 const emit = defineEmits<{ 'open-law': [lawId: string] }>();
 
+// The words the tree adds itself. The page provides them in its own language;
+// without one the tree speaks Dutch, as it always did.
+const labels = inject(YAML_TREE_LABELS, DUTCH_YAML_TREE_LABELS);
+
 const isMap = computed(() => props.value !== null && typeof props.value === 'object' && !Array.isArray(props.value));
 const isList = computed(() => Array.isArray(props.value));
 const isContainer = computed(() => isMap.value || isList.value);
@@ -58,12 +63,12 @@ function childPath(key: string | number, child: unknown) {
 }
 
 function summary() {
-  if (isList.value) return `${(props.value as unknown[]).length} ${(props.value as unknown[]).length === 1 ? 'item' : 'items'}`;
+  if (isList.value) return labels.items((props.value as unknown[]).length);
   // Only called for a container, so what is not a list is a mapping.
   const v = props.value as Record<string, unknown>;
-  if (v.number !== undefined && v.text !== undefined) return `artikel ${v.number}`;
+  if (v.number !== undefined && v.text !== undefined) return labels.article(String(v.number));
   const hint = scalarHint(v) ?? [v.operation, v.regulation].find((h) => typeof h === 'string');
-  return hint !== undefined ? String(hint) : `${Object.keys(v).length} velden`;
+  return hint !== undefined ? String(hint) : labels.fields(Object.keys(v).length);
 }
 
 const scalarClass = computed(() => {
@@ -118,11 +123,11 @@ function scalarText() {
     </template>
     <template v-else>
       <span class="yaml-key">{{ isList || typeof name === 'number' ? '-' : name }}</span><span v-if="!(isList || typeof name === 'number')">:</span>
-      <button v-if="isLawLink && lawIds.has(value as string)" type="button" class="yaml-link" :title="`Open ${value}`" @click="emit('open-law', value as string)">
+      <button v-if="isLawLink && lawIds.has(value as string)" type="button" class="yaml-link" :title="labels.open(value as string)" @click="emit('open-law', value as string)">
         {{ value }}
       </button>
       <span v-else :class="scalarClass" style="white-space: pre-wrap"> {{ scalarText() }}</span>
-      <button v-if="isLong" type="button" class="yaml-link" @click="showAll = !showAll">{{ showAll ? 'minder' : 'meer' }}</button>
+      <button v-if="isLong" type="button" class="yaml-link" @click="showAll = !showAll">{{ showAll ? labels.less : labels.more }}</button>
     </template>
   </div>
 </template>

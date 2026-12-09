@@ -48,6 +48,7 @@ const TYPING: ValueTyping = VALUE_TYPING;
  * - "true"/"false" → boolean
  * - "null" and the empty string → null (an absence; the Rust runner reads
  *   `parameter "x" is ""` as Null, so this runner must too)
+ * - a value in double quotes (`"56102"`) → that text, without the quotes
  * - digits behind a leading zero ("014", "0123456") → string: a code, not a
  *   number (see `isZeroLedCode`)
  * - numeric → number (int or float)
@@ -59,6 +60,14 @@ const TYPING: ValueTyping = VALUE_TYPING;
 export function parseValue(str: unknown): unknown {
   // Already typed (a form hands real booleans and numbers straight through).
   if (typeof str !== 'string') return str;
+
+  // Text, written in double quotes: read as it stands, whatever it looks
+  // like. Mirrors the Rust helper.
+  const trimmed = str.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return trimmed.slice(1, -1);
+  }
+
   if (str === 'true') return true;
   if (str === 'false') return false;
   if (str === 'null' || str.trim() === '') return null;
@@ -96,11 +105,10 @@ export function parseValue(str: unknown): unknown {
  * drops the zero, so `014` would reach the law as 14 and miss an
  * `IN ['011', ..., '016']` without any error. `0` and `0.5` are numbers.
  *
- * A workaround for this one case. A code without a leading zero (`6201`) still
- * becomes a number; what a scenario value is follows from the type the law
- * declares, which is RFC-055. Mirrors `is_zero_led_code` in the Rust runner.
- * The open pull requests that change the same rule are listed at
- * `value_typing` in bdd/grammar.yaml.
+ * A code without a leading zero (`6201`) becomes a number here and its text
+ * again where it enters a field declared `string` (RFC-055); a leading zero
+ * would not survive that. Mirrors `is_zero_led_code` in the Rust runner; the
+ * rule is described at `value_typing` in bdd/grammar.yaml.
  */
 function isZeroLedCode(str: string): boolean {
   return /^-?0\d/.test(str);

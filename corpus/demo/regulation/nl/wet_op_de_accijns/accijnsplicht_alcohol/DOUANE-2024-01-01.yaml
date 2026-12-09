@@ -60,28 +60,24 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
             source:
               output: tarief_bier
           - name: tarief_wijn
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
             source:
               output: tarief_wijn
           - name: tarief_tussenproduct
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
             source:
               output: tarief_tussenproduct
           - name: tarief_overige_alcohol
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
             source:
               output: tarief_overige_alcohol
         output:
@@ -95,7 +91,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: verschuldigde_accijns
             type: amount
             type_spec:
@@ -622,7 +617,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
         actions:
           - output: tarief_wijn
             # Artikel 10 maakt geen onderscheid tussen mousserende en
@@ -684,7 +678,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
         actions:
           - output: tarief_tussenproduct
             # Als bij artikel 10 geldt hetzelfde tarief voor mousserende en

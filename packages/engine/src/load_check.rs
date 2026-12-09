@@ -63,9 +63,9 @@ use crate::article::ArticleBasedLaw;
 use crate::diagnostic::Place;
 use crate::error::{EngineError, Result};
 use regelrecht_law_model::{
-    Action, ActionOperation, ActionValue, Article, Column, CombineOp, CompetentAuthority,
-    HookDeclaration, HookPoint, MachineReadable, ParameterType, RegulatoryLayer, StateProperty,
-    names_fact,
+    Action, ActionOperation, ActionValue, Article, ArticleRequirement, Column, CombineOp,
+    CompetentAuthority, HookDeclaration, HookPoint, MachineReadable, ParameterType,
+    RegulatoryLayer, StateProperty, names_fact,
 };
 
 /// Refuse a construct that a later schema version removed, naming what
@@ -185,6 +185,151 @@ pub(crate) fn reject_basis_before_its_version(law: &ArticleBasedLaw) -> Result<(
                     law.id
                 ),
             ));
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a `when` on a required fact (`requires[].when`, schema v0.8.26,
+/// RFC-060) that the article cannot give: on an entry that names no fact, in
+/// a document on v0.8.25 or earlier, on an article that fires as no hook, or
+/// naming no boolean output of the article. The schema refuses the first two
+/// as well; the loader repeats that for a document that reaches the engine
+/// without passing schema validation, and checks the rest, which the schema
+/// cannot see.
+pub(crate) fn reject_malformed_required_when(law: &ArticleBasedLaw) -> Result<()> {
+    for (where_, section) in sections(law) {
+        let required = section
+            .requires
+            .iter()
+            .flatten()
+            .filter_map(|r| r.when.as_deref().map(|w| (r, w)));
+        for (requirement, when) in required {
+            let Some(fact) = requirement.fact.as_deref() else {
+                return Err(where_.refuse(
+                    Place::Article,
+                    format!(
+                        "law '{}' {where_}: `when` on a requirement that names no fact; only a \
+                         fact is required when",
+                        law.id
+                    ),
+                ));
+            };
+            let refuse = |why: String| {
+                Err(where_.refuse(
+                    Place::Article,
+                    format!("law '{}' {where_}: the fact '{fact}' {why}", law.id),
+                ))
+            };
+            if !from_version(law, (0, 8, 26)) {
+                return refuse(
+                    "is required `when`, which schema v0.8.26 introduced; declare v0.8.26 or \
+                     later"
+                        .to_string(),
+                );
+            }
+            if section.hooks.as_deref().unwrap_or_default().is_empty() {
+                return refuse(
+                    "is required `when`, but the article fires as no hook; a required fact \
+                     follows from a record a hook fires on"
+                        .to_string(),
+                );
+            }
+            let output = section
+                .execution
+                .as_ref()
+                .and_then(|e| e.output.as_ref())
+                .into_iter()
+                .flatten()
+                .find(|o| when.strip_prefix('$') == Some(o.name.as_str()));
+            if !output.is_some_and(|o| o.output_type == ParameterType::Boolean) {
+                return refuse(format!(
+                    "is required when '{when}', which is no boolean output of the article"
+                ));
+            }
+        }
+        reject_malformed_after(law, section).map_err(|why| {
+            where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id))
+        })?;
+    }
+    Ok(())
+}
+
+/// Refuse a reference to a fact another article declares, and an `after`
+/// (schema v0.8.27, RFC-061), that do not fit `section`: in a document on
+/// v0.8.26 or earlier; a reference that gives what its declaration gives or
+/// lacks `when` ([`reject_malformed_reference`]); an `after` on a fact that is not required `when`; an
+/// `after` that names no other fact of the article that is required `when`,
+/// since only such a fact is recorded for the same record; and a cycle of
+/// `after`s, in which no fact would ever be required.
+fn reject_malformed_after(
+    law: &ArticleBasedLaw,
+    section: &MachineReadable,
+) -> std::result::Result<(), String> {
+    let requires = section.requires.as_deref().unwrap_or_default();
+    for requirement in requires {
+        let Some(fact) = requirement.fact.as_deref() else {
+            if requirement.after.is_some() {
+                return Err(
+                    "`after` on a requirement that names no fact; only a fact waits for another"
+                        .to_string(),
+                );
+            }
+            continue;
+        };
+        if fact.contains('#') && !requirement.names_declared_fact() {
+            return Err(format!(
+                "the fact '{fact}' is neither a name nor a reference \
+                 <regulation>#<article>#<fact>"
+            ));
+        }
+        let new_here = requirement.names_declared_fact() || requirement.after.is_some();
+        if new_here && !from_version(law, (0, 8, 27)) {
+            return Err(format!(
+                "the fact '{fact}' names a fact another article declares, or `after`, which \
+                 schema v0.8.27 introduced; declare v0.8.27 or later"
+            ));
+        }
+        if requirement.names_declared_fact() {
+            reject_malformed_reference(requirement, fact)?;
+        }
+        let Some(after) = requirement.after.as_deref() else {
+            continue;
+        };
+        if requirement.when.is_none() {
+            return Err(format!(
+                "the fact '{fact}' is required after '{after}' but has no `when`; only a fact \
+                 required when a hook fires waits for another"
+            ));
+        }
+        let earlier = requires
+            .iter()
+            .find(|r| r.fact.as_deref() == Some(after) && r.when.is_some());
+        if after == fact || earlier.is_none() {
+            return Err(format!(
+                "the fact '{fact}' is required after '{after}', which is no other fact the \
+                 article requires `when`"
+            ));
+        }
+    }
+    // Every `after` names another fact required `when`, so following them
+    // from any fact either ends or comes back to a fact it passed: that fact
+    // is in a cycle.
+    for requirement in requires {
+        let mut passed: Vec<&str> = requirement.fact.as_deref().into_iter().collect();
+        let mut next = requirement.after.as_deref();
+        while let Some(after) = next {
+            if passed.contains(&after) {
+                return Err(format!(
+                    "the fact '{after}' is required after a fact that is, in turn, required \
+                     after it; no fact in that cycle would ever be required"
+                ));
+            }
+            passed.push(after);
+            next = requires
+                .iter()
+                .find(|r| r.fact.as_deref() == Some(after))
+                .and_then(|r| r.after.as_deref());
         }
     }
     Ok(())
@@ -916,6 +1061,11 @@ pub(crate) fn reject_malformed_facts(law: &ArticleBasedLaw) -> Result<()> {
                 return refuse(format!("requires the fact '{fact}' twice"));
             }
             names.push(fact);
+            // A reference holds what its declaration holds;
+            // `reject_malformed_after` checks what it may give.
+            if requirement.names_declared_fact() {
+                continue;
+            }
             let parameters = requirement.parameters.as_deref().unwrap_or_default();
             if parameters.is_empty() {
                 return refuse(format!(
@@ -984,6 +1134,39 @@ pub(crate) fn reject_malformed_facts(law: &ArticleBasedLaw) -> Result<()> {
                 }
             }
         }
+    }
+    Ok(())
+}
+
+/// Refuse a requirement of a fact another article declares (`fact` as
+/// `<regulation>#<article>#<fact>`, schema v0.8.27, RFC-061) that says what
+/// the declaration says, or that requires the fact at no moment. What the
+/// fact holds, who establishes it and what it does to other records come
+/// from the declaration (RFC-051); the requirement says only when the fact
+/// is required (`when`).
+fn reject_malformed_reference(
+    requirement: &ArticleRequirement,
+    fact: &str,
+) -> std::result::Result<(), String> {
+    let declared = [
+        ("parameters", requirement.parameters.is_some()),
+        (
+            "competent_authority",
+            requirement.competent_authority.is_some(),
+        ),
+        ("effects", requirement.effects.is_some()),
+    ];
+    if let Some((field, _)) = declared.iter().find(|(_, present)| *present) {
+        return Err(format!(
+            "the fact '{fact}' is declared by another article, and the requirement gives it \
+             `{field}`; that comes from the declaration"
+        ));
+    }
+    if requirement.when.is_none() {
+        return Err(format!(
+            "the fact '{fact}' is declared by another article, and the requirement has no \
+             `when`; a reference to a fact says when it is required and nothing else"
+        ));
     }
     Ok(())
 }
@@ -1716,6 +1899,50 @@ pub(crate) fn check_projection_wiring<'l>(
                 },
             )
             .map_err(|why| format!("{where_}: the step on {}: {why}", step.record))?;
+        }
+    }
+    Ok(())
+}
+
+/// A fact required by reference (`fact` as `<regulation>#<article>#<fact>`,
+/// schema v0.8.27, RFC-061) is declared there: the article exists in the
+/// version of that regulation `lookup` gives and declares the fact under
+/// that name in its own `requires`, not by a reference of its own. The two
+/// are separate regelwerken that load in any order, so a regulation `lookup`
+/// does not give is not checked here, and one that arrives later loads
+/// whatever a reference expects of it: the declaring law never depends on
+/// whoever requires its fact. The cell refuses a reference it cannot
+/// resolve when it derives what is pending.
+pub(crate) fn check_required_fact_references<'l>(
+    law: &ArticleBasedLaw,
+    lookup: &dyn Fn(&str) -> Option<&'l ArticleBasedLaw>,
+) -> std::result::Result<(), String> {
+    for (where_, section) in sections(law) {
+        let references = section
+            .requires
+            .iter()
+            .flatten()
+            .filter(|r| r.names_declared_fact())
+            .filter_map(|r| r.fact.as_deref());
+        for reference in references {
+            let Some((basis, name)) = reference.rsplit_once('#') else {
+                continue;
+            };
+            let Some((law_id, number)) = basis.split_once('#') else {
+                continue;
+            };
+            let Some(declaring) = lookup(law_id) else {
+                continue;
+            };
+            let declared = declaring
+                .find_article_by_number(number)
+                .and_then(|article| article.required_fact(name));
+            if declared.is_none() {
+                return Err(format!(
+                    "{where_}: requires the fact '{reference}', which article {number} of \
+                     '{law_id}' does not declare"
+                ));
+            }
         }
     }
     Ok(())
@@ -4028,6 +4255,258 @@ articles:
             "{}",
             warnings[0]
         );
+    }
+
+    /// A required fact with `when` (schema v0.8.26) on an article that
+    /// fires as a hook names a boolean output; the loader refuses one that
+    /// does not, one before v0.8.26 and one without a hook.
+    #[test]
+    fn a_required_fact_when_names_a_boolean_output() {
+        let law = |when: &str, version: &str| {
+            format!(
+                r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-{version}/schema/{version}/schema.json
+$id: fictieve_vereistewet
+regulatory_layer: WET
+publication_date: '2026-01-01'
+articles:
+  - number: '1'
+    text: Artikel 1.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {{submission: AANVRAAG}}
+      requires:
+        - {{fact: gevraagd, parameters: [dag], when: '{when}'}}
+      execution:
+        parameters:
+          - {{name: dag, type: date}}
+        output:
+          - {{name: vragen, type: boolean}}
+          - {{name: aantal, type: number}}
+        actions:
+          - {{output: vragen, value: true}}
+          - {{output: aantal, value: 1}}
+"#
+            )
+        };
+        let load =
+            |yaml: String| <ArticleBasedLaw as crate::article::LawLoad>::from_yaml_str(&yaml);
+        load(law("$vragen", "v0.8.26")).unwrap();
+        for (when, version, says) in [
+            ("$vragen", "v0.8.25", "schema v0.8.26"),
+            ("$aantal", "v0.8.26", "no boolean output"),
+            ("$onbekend", "v0.8.26", "no boolean output"),
+        ] {
+            let e = load(law(when, version)).unwrap_err().to_string();
+            assert!(e.contains(says), "{when} on {version}: {e}");
+        }
+        let without_hook = law("$vragen", "v0.8.26").replace(
+            "      hooks:\n        - hook_point: post_actions\n          applies_to: {submission: AANVRAAG}\n",
+            "",
+        );
+        let e = load(without_hook).unwrap_err().to_string();
+        assert!(e.contains("fires as no hook"), "{e}");
+        let without_fact = law("$vragen", "v0.8.26").replace(
+            "{fact: gevraagd, parameters: [dag], when: '$vragen'}",
+            "{article: '2', when: '$vragen'}",
+        );
+        let e = load(without_fact).unwrap_err().to_string();
+        assert!(e.contains("names no fact"), "{e}");
+    }
+
+    /// The regulation that declares a fact another article requires by
+    /// reference (schema v0.8.27): article 3 says what the examination holds
+    /// and who carries it out.
+    const DECLARING_LAW: &str = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$id: fictieve_onderzoeksregeling
+regulatory_layer: MINISTERIELE_REGELING
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '3'
+    text: Het onderzoek wordt verricht door de onderzoeksdienst.
+    machine_readable:
+      requires:
+        - fact: onderzoek_verricht
+          parameters: [bsn, datum_onderzoek]
+          competent_authority: {name: onderzoeksdienst, type: CATEGORY}
+      execution:
+        parameters:
+          - {name: bsn, type: string}
+          - {name: datum_onderzoek, type: date}
+"#;
+
+    /// A policy article that fires on an application and requires `entries`,
+    /// under schema `version`.
+    fn requiring_law(entries: &str, version: &str) -> String {
+        format!(
+            r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-{version}/schema/{version}/schema.json
+$id: fictief_kaartbeleid
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.org/kaartbeleid
+articles:
+  - number: '9'
+    text: Komt een aanvraag binnen, dan vraagt het college om onderzoek.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {{submission: AANVRAAG}}
+      requires:
+{entries}
+      execution:
+        parameters:
+          - {{name: dag, type: date}}
+        output:
+          - {{name: vragen, type: boolean}}
+        actions:
+          - {{output: vragen, value: true}}
+"#
+        )
+    }
+
+    const REFERENCE: &str =
+        "        - {fact: 'fictieve_onderzoeksregeling#3#onderzoek_verricht', when: $vragen}";
+
+    /// Load `yaml` alone, with every check a load runs.
+    fn load(yaml: &str) -> Result<String> {
+        LawExecutionService::new().load_law(yaml)
+    }
+
+    /// A requirement by reference (schema v0.8.27) says when the fact is
+    /// required and nothing else: what it holds, who establishes it and its
+    /// effects come from the declaration.
+    #[test]
+    fn a_fact_required_by_reference_says_only_when() {
+        load(&requiring_law(REFERENCE, "v0.8.27")).unwrap();
+        for (entry, says) in [
+            (
+                "        - {fact: 'fictieve_onderzoeksregeling#3#onderzoek_verricht', when: $vragen, parameters: [dag]}",
+                "gives it `parameters`",
+            ),
+            (
+                "        - {fact: 'fictieve_onderzoeksregeling#3#onderzoek_verricht', when: $vragen, competent_authority: {name: college, type: CATEGORY}}",
+                "gives it `competent_authority`",
+            ),
+            (
+                "        - {fact: 'fictieve_onderzoeksregeling#3#onderzoek_verricht', when: $vragen, effects: [{revokes: refers_to}]}",
+                "gives it `effects`",
+            ),
+            (
+                "        - {fact: 'fictieve_onderzoeksregeling#3#onderzoek_verricht'}",
+                "has no `when`",
+            ),
+        ] {
+            let e = load(&requiring_law(entry, "v0.8.27"))
+                .unwrap_err()
+                .to_string();
+            assert!(e.contains(says), "{entry}: {e}");
+        }
+        let e = load(&requiring_law(REFERENCE, "v0.8.26"))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("schema v0.8.27"), "{e}");
+    }
+
+    /// The loader resolves a reference against the declaring regulation as
+    /// far as it is loaded: one that names a fact the article does not
+    /// declare is refused, and the declaring regulation loads in any order.
+    #[test]
+    fn a_fact_required_by_reference_is_declared_where_it_points() {
+        let both = service_with(&[DECLARING_LAW, &requiring_law(REFERENCE, "v0.8.27")]);
+        assert_eq!(both.law_count(), 2);
+        // The declaring regulation after the one that requires its fact.
+        let after = service_with(&[&requiring_law(REFERENCE, "v0.8.27"), DECLARING_LAW]);
+        assert_eq!(after.law_count(), 2);
+
+        for (wrong, says) in [
+            (
+                REFERENCE.replace("#onderzoek_verricht", "#onderzoek_gedaan"),
+                "does not declare",
+            ),
+            (REFERENCE.replace("#3#", "#4#"), "does not declare"),
+        ] {
+            let mut service = service_with(&[DECLARING_LAW]);
+            let e = service
+                .load_law(&requiring_law(&wrong, "v0.8.27"))
+                .unwrap_err()
+                .to_string();
+            assert!(e.contains(says), "{wrong}: {e}");
+        }
+    }
+
+    /// `after` (schema v0.8.27) names another fact of the article that is
+    /// required `when`; the loader refuses an unknown name, the fact itself,
+    /// a fact without `when`, an `after` without `when`, and a cycle.
+    #[test]
+    fn a_fact_required_after_another_names_it() {
+        let ordered = "        - {fact: besteld, parameters: [dag], when: $vragen}\n        - {fact: uitgereikt, parameters: [dag], when: $vragen, after: besteld}";
+        load(&requiring_law(ordered, "v0.8.27")).unwrap();
+        let after_reference = format!(
+            "{REFERENCE}\n        - {{fact: uitgereikt, parameters: [dag], when: $vragen, after: 'fictieve_onderzoeksregeling#3#onderzoek_verricht'}}"
+        );
+        load(&requiring_law(&after_reference, "v0.8.27")).unwrap();
+        for (entries, says) in [
+            (
+                ordered.replace("after: besteld", "after: verzonden"),
+                "no other fact the article requires `when`",
+            ),
+            (
+                ordered.replace("after: besteld", "after: uitgereikt"),
+                "no other fact the article requires `when`",
+            ),
+            (
+                ordered.replace(
+                    "{fact: besteld, parameters: [dag], when: $vragen}",
+                    "{fact: besteld, parameters: [dag]}",
+                ),
+                "no other fact the article requires `when`",
+            ),
+            (
+                ordered.replace(
+                    "uitgereikt, parameters: [dag], when: $vragen,",
+                    "uitgereikt, parameters: [dag],",
+                ),
+                "has no `when`",
+            ),
+            (
+                ordered.replace(
+                    "{fact: besteld, parameters: [dag], when: $vragen}",
+                    "{fact: besteld, parameters: [dag], when: $vragen, after: uitgereikt}",
+                ),
+                "cycle",
+            ),
+        ] {
+            let e = load(&requiring_law(&entries, "v0.8.27"))
+                .unwrap_err()
+                .to_string();
+            assert!(e.contains(says), "{entries}: {e}");
+        }
+        let e = load(&requiring_law(ordered, "v0.8.26"))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("schema v0.8.27"), "{e}");
+
+        // A chain that runs into a cycle names a fact in the cycle.
+        let chain = "        - {fact: a, parameters: [dag], when: $vragen, after: b}\n        - {fact: b, parameters: [dag], when: $vragen, after: c}\n        - {fact: c, parameters: [dag], when: $vragen, after: b}";
+        let e = load(&requiring_law(chain, "v0.8.27"))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("cycle") && !e.contains("'a'"), "{e}");
+        let without_fact = "        - {article: '2', after: besteld}";
+        let e = load(&requiring_law(without_fact, "v0.8.27"))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("names no fact"), "{e}");
+        let malformed = "        - {fact: 'regeling#3 lid 2#onderzoek', when: $vragen}";
+        let e = load(&requiring_law(malformed, "v0.8.27"))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("neither a name nor a reference"), "{e}");
     }
 
     /// A hook narrowed by `applies_to.basis` applies, for the coupling

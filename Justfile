@@ -382,7 +382,8 @@ bdd-chrono:
     #!/usr/bin/env bash
     set -euo pipefail
     REGULATION_PATH="$(script/chrono-regulation-dirs.sh | sed "s|^|$PWD/|" | paste -sd:)"
-    export REGULATION_PATH
+    BDD_SCENARIO_PATH="$(script/chrono-regulation-dirs.sh --own | sed "s|^|$PWD/|" | paste -sd:)"
+    export REGULATION_PATH BDD_SCENARIO_PATH
     cd packages/engine && {{ci_flags}} BDD_BUCKET=corpus cargo test --test bdd -- --nocapture
 
 # Start the demo and open it. One command for anyone who just wants to see it:
@@ -1102,6 +1103,33 @@ poc: poc-build
     POC_STATIC_DIR="$(pwd)/.poc-static" \
     POC_PORT=8611 \
     cargo run --manifest-path packages/Cargo.toml --package regelrecht-poc-portal
+
+# Run RegelHet locally (packages/regelhet): the chronicles in memory, the
+# test login at POST /auth/testlogin, and the clock set by an admin with
+# PUT /api/backoffice/klok. Binds to 0.0.0.0; REGELHET_PORT picks another
+# port. The chronicles are gone when it stops. It serves both sides on one
+# address (REGELHET_SURFACE=all).
+regelhet:
+    REGELHET_PORT="${REGELHET_PORT:-7180}" \
+    cargo run --manifest-path packages/Cargo.toml --package regelrecht-regelhet
+
+# Whether the case of a manifest starts, without starting a server: the
+# check loads it as the server does at start, with the store in memory, and
+# prints what the case is about or why it does not start (exit code 1).
+regelhet-check manifest="packages/regelhet/bron.yaml" case="":
+    cargo run --quiet --manifest-path packages/Cargo.toml --package regelrecht-regelhet -- check "{{manifest}}" {{case}}
+
+# Every manifest of RegelHet in this repository checked as the server loads
+# it.
+regelhet-check-all:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Every manifest under packages/regelhet, except the fixtures of the tests.
+    manifests=$(find packages/regelhet -name bron.yaml -not -path '*/tests/*' | sort)
+    [ -n "$manifests" ] || { echo "no bron.yaml found under packages/regelhet" >&2; exit 1; }
+    for manifest in $manifests; do
+        cargo run --quiet --manifest-path packages/Cargo.toml --package regelrecht-regelhet -- check "$manifest"
+    done
 
 # Start de wetsgeschiedenis los, op http://localhost:8420/wetsgeschiedenis/
 #

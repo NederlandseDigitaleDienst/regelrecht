@@ -17,7 +17,9 @@ articles:
     url: https://wetten.overheid.nl/BWBR0018450/2026-01-01#Artikel41
     machine_readable:
       definitions:
-        maximum_bijdrage_inkomen: 7541200
+        maximum_bijdrage_inkomen:
+          value: 7541200
+          type: amount
         percentage_hoog: 0.065
         percentage_laag: 0.0525
       execution:
@@ -33,7 +35,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 0
               min: 0
             source:
               regulation: wet_brp
@@ -57,7 +58,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 2
               min: 65
             source:
               regulation: algemene_ouderdomswet/leeftijdsbepaling
@@ -71,7 +71,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -92,19 +91,16 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: bijdrage_inkomen_begrensd
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: verschuldigde_bijdrage
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
         actions:
           # Art. 41: de bijdrageplicht is onvoorwaardelijk ("De inhoudingsplichtige en de

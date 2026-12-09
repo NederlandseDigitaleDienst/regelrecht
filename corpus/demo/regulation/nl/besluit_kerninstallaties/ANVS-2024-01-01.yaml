@@ -139,13 +139,11 @@ articles:
             required: true
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: aantal_deskundigen
             type: number
             required: true
             type_spec:
-              precision: 0
               min: 0
         output:
           - name: voldoet_aan_voorwaarden

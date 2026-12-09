@@ -34,13 +34,13 @@
 //! turns out to be, `OR` with a `true` is `true`.
 
 use crate::article::{ActionOperation, ActionValue, Case, CombineOp, foreach_binding};
+use crate::config::MAX_NUMBER_BITS;
 use crate::context::RuleContext;
 use crate::error::{EngineError, Result};
-use crate::types::{PathNodeType, Value};
+use crate::signatures::{self, Kind, Signature};
+use crate::types::{Operation, PathNodeType, Value};
 use chrono::{Datelike, NaiveDate};
-use regelrecht_law_model::stored;
-use rust_decimal::prelude::ToPrimitive;
-use rust_decimal::{Decimal, MathematicalOps, RoundingStrategy};
+use regelrecht_law_model::{Date, Number, Rounding, stored};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -337,8 +337,10 @@ fn format_value_for_trace(value: &Value) -> String {
             }
         }
         Value::Int(i) => i.to_string(),
-        Value::Decimal(d) => format!("{}", d),
+        // Through `Value`, so a whole decimal reads `5.0`, as elsewhere in the trace.
+        Value::Decimal(_) => value.to_string(),
         Value::String(s) => format!("'{}'", s),
+        Value::Date(d) => format!("'{d}'"),
         Value::Array(arr) => {
             let items: Vec<String> = arr.iter().map(format_value_for_trace).collect();
             format!("[{}]", items.join(", "))
@@ -404,8 +406,12 @@ fn execute_operation_internal<R: ValueResolver>(
         ActionOperation::Divide { values } => execute_divide(values, resolver, depth),
 
         // Aggregate
-        ActionOperation::Max { values } => execute_aggregate(values, resolver, depth, Decimal::max),
-        ActionOperation::Min { values } => execute_aggregate(values, resolver, depth, Decimal::min),
+        ActionOperation::Max { values } => {
+            execute_aggregate(values, resolver, depth, Operation::Max, Number::max)
+        }
+        ActionOperation::Min { values } => {
+            execute_aggregate(values, resolver, depth, Operation::Min, Number::min)
+        }
 
         // Rounding (RFC-024)
         ActionOperation::Round { value, precision } => {
@@ -524,7 +530,8 @@ fn execute_operation_internal<R: ValueResolver>(
 /// Check if two Values are equal, with Python-style numeric coercion.
 ///
 /// This matches Python's behavior where `42 == 42.0` is `True`.
-/// For non-numeric types, uses standard equality.
+/// Other values compare as [`same_structure`] has it: structurally, except
+/// that a date equals the same day as text, also inside lists and records.
 ///
 /// Numbers compare exactly: `Decimal` carries full precision and `Int`/`Decimal`
 /// are compared as decimals (e.g. `42 == 42.0`), with no float rounding or
@@ -538,9 +545,33 @@ pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
         (Value::Decimal(d1), Value::Decimal(d2)) => d1 == d2,
         // Int-Decimal comparison (numeric, exact)
         (Value::Int(i), Value::Decimal(d)) | (Value::Decimal(d), Value::Int(i)) => {
-            Decimal::from(*i) == *d
+            Number::from(*i) == *d
         }
-        // Default: use structural equality
+        // Default: structural equality, in which a date equals its text, at
+        // the top and inside a list or a record: a date that was stored, or
+        // one that came in as a string, is still the same day (RFC-021).
+        _ => same_structure(a, b),
+    }
+}
+
+/// Structural equality as `Value`'s own, except that a date equals the same
+/// day written as text at any depth: a row built with a date operation
+/// against the same row read from a data source. Numbers keep the structural
+/// rule, so an integer and a decimal of the same value differ here.
+pub(crate) fn same_structure(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Date(date), Value::String(text)) | (Value::String(text), Value::Date(date)) => {
+            date.as_str() == text
+        }
+        (Value::Array(left), Value::Array(right)) => {
+            left.len() == right.len() && left.iter().zip(right).all(|(l, r)| same_structure(l, r))
+        }
+        (Value::Object(left), Value::Object(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .all(|(key, l)| right.get(key).is_some_and(|r| same_structure(l, r)))
+        }
         _ => a == b,
     }
 }
@@ -556,7 +587,9 @@ pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
 /// - Two lists or two records compare structurally without numeric coercion
 ///   inside: an integer against a decimal of the same value is an error
 ///   ([`compound_equal`]).
-/// - Other non-numeric types use structural equality
+/// - Otherwise both operands must be of one kind ([`signatures`]); two
+///   values of different kinds are an `UnsupportedOperation` error, not
+///   `false`.
 /// - When `negate` is true, the result is inverted (NOT_EQUALS).
 fn execute_equality<R: ValueResolver>(
     subject: &ActionValue,
@@ -589,30 +622,64 @@ fn execute_equality<R: ValueResolver>(
 /// Whether two known values are equal in the sense of `EQUALS`: a number,
 /// string, date or boolean by value, a list or record deeply
 /// ([`compound_equal`]). FOREACH combine DISTINCT asks the same question, so
-/// it never keeps apart two values `EQUALS` calls equal. The caller has
-/// already dealt with an Unknown or Untranslatable anywhere inside.
+/// it never keeps apart two values `EQUALS` calls equal, and it refuses two
+/// values of different kinds as `EQUALS` does. The caller has already dealt
+/// with an Unknown or Untranslatable anywhere inside.
 fn equal_by_value(a: &Value, b: &Value, op_name: &str) -> Result<bool> {
-    let equal = match (a, b) {
-        (Value::Object(_), Value::Object(_)) | (Value::Array(_), Value::Array(_)) => {
-            compound_equal(a, b, op_name)?
-        }
-        _ => values_equal(a, b),
-    };
-    // Date-aware fallback, scoped to the mixed form (a string against an `{iso}`
-    // object): the one date pairing structural equality can never match. Two
-    // canonical date strings are equal structurally exactly when they are equal
-    // chronologically, and object↔object stays structural so arbitrary objects
-    // sharing an `iso` field do not become equal (RFC-021). A side that fails to
-    // parse as a date leaves the structural verdict untouched. Scoped to EQUALS and
-    // FOREACH combine DISTINCT; membership and other structural comparisons keep
-    // their existing semantics.
-    if !equal
-        && is_mixed_date_pair(a, b)
-        && let (Ok(a_date), Ok(b_date)) = (parse_date(a), parse_date(b))
-    {
-        return Ok(a_date == b_date);
+    // An absence equals an absence and nothing else (RFC-036).
+    if a.is_null() || b.is_null() {
+        return Ok(a.is_null() && b.is_null());
     }
-    Ok(equal)
+    let kinds = comparison_kinds(a, b, op_name, false)?;
+    signatures::matching_among(signatures::signatures(Operation::Equals), op_name, &kinds)?;
+    match (a, b) {
+        _ if kinds == [Kind::Date, Kind::Date] => Ok(parse_date(a)? == parse_date(b)?),
+        (Value::Object(_), Value::Object(_)) | (Value::Array(_), Value::Array(_)) => {
+            compound_equal(a, b, op_name)
+        }
+        _ => Ok(values_equal(a, b)),
+    }
+}
+
+/// The kinds of the two operands of a comparison, once a date has made a
+/// date of what stands beside it (RFC-055, conversions 1 to 3): a string in
+/// the form `YYYY-MM-DD`, and the `{iso}` object of a reference date.
+///
+/// A date is at hand when an operand is a date value or a reference date.
+/// For an ordering (`ordering`) two strings are two dates as well once one
+/// of them is a day, so a day that does not exist beside it is reported as
+/// such; for `EQUALS` two strings stay strings, and two objects
+/// stay objects, so objects that merely share an `iso` field do not become
+/// equal (RFC-021).
+///
+/// # Errors
+///
+/// [`EngineError::InvalidDate`] for a string that is no date beside a date.
+fn comparison_kinds(a: &Value, b: &Value, op_name: &str, ordering: bool) -> Result<Vec<Kind>> {
+    let reads_as_day = |value: &Value| parse_date(value).is_ok();
+    let is_day = |value: &Value| {
+        matches!(value, Value::Date(_))
+            || (matches!(value, Value::Object(_)) && reads_as_day(value))
+    };
+    let both_objects = matches!((a, b), (Value::Object(_), Value::Object(_)));
+    let strings_with_a_day = matches!((a, b), (Value::String(_), Value::String(_)))
+        && (reads_as_day(a) || reads_as_day(b));
+    let dated = ((is_day(a) || is_day(b)) && (ordering || !both_objects))
+        || (ordering && strings_with_a_day);
+    if !dated {
+        return Ok(kinds_of([a, b]));
+    }
+    [a, b]
+        .into_iter()
+        .filter_map(|operand| match operand {
+            operand if reads_as_day(operand) => Some(Ok(Kind::Date)),
+            Value::String(text) => Some(Err(EngineError::InvalidDate(format!(
+                "{op_name} compares '{text}' with a date, and it is no day that exists \
+                 written as YYYY-MM-DD"
+            )))),
+            other => Kind::of(other).map(Ok),
+        })
+        .collect()
 }
 
 /// `EQUALS` on two lists or two records: structural, with the numbers inside
@@ -632,25 +699,13 @@ fn compound_equal(a: &Value, b: &Value, op_name: &str) -> Result<bool> {
     })
 }
 
-/// Whether the pair is the mixed date form: one string against one
-/// reference-date `{iso}` object, in either order.
-///
-/// Used to scope date-aware equality to the single pairing that structural
-/// equality cannot already handle.
-fn is_mixed_date_pair(a: &Value, b: &Value) -> bool {
-    fn iso_object(v: &Value) -> bool {
-        matches!(v, Value::Object(obj) if matches!(obj.get("iso"), Some(Value::String(_))))
-    }
-    (matches!(a, Value::String(_)) && iso_object(b))
-        || (iso_object(a) && matches!(b, Value::String(_)))
-}
-
 /// Execute an ordered comparison (>, <, >=, <=) on numbers or dates.
 ///
 /// Operands are type-safe and dispatch on their resolved type:
 /// - both numeric (Int/Decimal) → exact decimal comparison
 /// - both ISO dates (YYYY-MM-DD strings, or `{iso, ...}` objects) → date comparison
-/// - mixed or unsupported types → `TypeMismatch` error
+/// - any other pair → `UnsupportedOperation`, and a string that is no day
+///   beside a date → `InvalidDate`
 ///
 /// This lets `$peildatum > $grensdatum` work the same way `$bedrag > 1000` does,
 /// without introducing date-specific operators (RFC-021, route A).
@@ -687,51 +742,21 @@ where
         return Err(absent_operand(op_name));
     }
 
-    // Numbers first: the common case and the historical behavior.
-    if is_numeric(&subject_val) && is_numeric(&value_val) {
-        let subject_num = to_decimal(&subject_val)?;
-        let value_num = to_decimal(&value_val)?;
-        return Ok(Value::Bool(satisfies(subject_num.cmp(&value_num))));
-    }
-
-    // Dates: only when BOTH operands parse as ISO dates, so a mismatch
-    // (e.g. number vs date) surfaces as a clear error rather than a silent coercion.
-    let subject_date = parse_date(&subject_val);
-    let value_date = parse_date(&value_val);
-    if let (Ok(subject_date), Ok(value_date)) = (&subject_date, &value_date) {
-        return Ok(Value::Bool(satisfies(subject_date.cmp(value_date))));
-    }
-
-    // Neither a numeric pair nor a date pair. Point the error at what actually
-    // went wrong: a number against a date is a mixed pair (each operand is fine
-    // on its own), otherwise blame the operand that is neither number nor date.
-    let subject_kind = comparable_kind(&subject_val, subject_date.is_ok());
-    let value_kind = comparable_kind(&value_val, value_date.is_ok());
-    match (subject_kind, value_kind) {
-        (Some(subject_kind), Some(value_kind)) => Err(EngineError::TypeMismatch {
-            expected: "two numbers or two dates".to_string(),
-            actual: format!("a {subject_kind} compared against a {value_kind}"),
-        }),
-        (Some(_), None) => Err(type_error("number or date", &value_val)),
-        _ => Err(type_error("number or date", &subject_val)),
-    }
-}
-
-/// The comparable kind of an operand, for error reporting: `number`, `date`,
-/// or `None` when it is neither.
-fn comparable_kind(val: &Value, parses_as_date: bool) -> Option<&'static str> {
-    if is_numeric(val) {
-        Some("number")
-    } else if parses_as_date {
-        Some("date")
+    // Two numbers or two dates, and nothing else (RFC-055). A date makes a
+    // date of the string or the reference date beside it, and two strings
+    // in the form of a date order as dates.
+    let kinds = comparison_kinds(&subject_val, &value_val, op_name, true)?;
+    signatures::matching_among(
+        signatures::signatures(Operation::GreaterThan),
+        op_name,
+        &kinds,
+    )?;
+    let ordering = if kinds == [Kind::Number, Kind::Number] {
+        to_decimal(&subject_val)?.cmp(&to_decimal(&value_val)?)
     } else {
-        None
-    }
-}
-
-/// Whether a value is a number (Int or Decimal) for comparison dispatch.
-fn is_numeric(val: &Value) -> bool {
-    matches!(val, Value::Int(_) | Value::Decimal(_))
+        parse_date(&subject_val)?.cmp(&parse_date(&value_val)?)
+    };
+    Ok(Value::Bool(satisfies(ordering)))
 }
 
 // =============================================================================
@@ -776,6 +801,9 @@ pub(crate) fn add_values(evaluated: &[Value]) -> Result<Value> {
     if let Some(tainted) = find_untranslatable(evaluated) {
         return Ok(tainted);
     }
+    // Numbers add, strings and arrays join, and nothing else is defined: a
+    // date and a string do not make a text (RFC-055).
+    require_signature(Operation::Add, evaluated)?;
 
     // Determine type from first value
     match &evaluated[0] {
@@ -799,9 +827,9 @@ pub(crate) fn add_values(evaluated: &[Value]) -> Result<Value> {
             // Concatenate strings
             let mut result = String::new();
             for val in evaluated {
-                match val {
-                    Value::String(s) => result.push_str(s),
-                    _ => {
+                match val.as_str() {
+                    Some(s) => result.push_str(s),
+                    None => {
                         return Err(EngineError::TypeMismatch {
                             expected: "string".to_string(),
                             actual: format!("{:?}", val),
@@ -813,19 +841,21 @@ pub(crate) fn add_values(evaluated: &[Value]) -> Result<Value> {
         }
         Value::Int(_) | Value::Decimal(_) => {
             // Original numeric addition
-            let mut sum = Decimal::ZERO;
+            let mut sum = Number::zero();
             let mut has_decimal = false;
             for val in evaluated {
                 match val {
-                    Value::Int(i) => sum += Decimal::from(*i),
+                    Value::Int(i) => sum = &sum + &Number::from(*i),
                     Value::Decimal(d) => {
-                        sum += d;
+                        // Checked per step, so a long list of fractions
+                        // stops at the limit instead of growing past it.
+                        sum = within_size_limit("ADD", &sum + d)?;
                         has_decimal = true;
                     }
                     _ => return Err(type_error("number", val)),
                 }
             }
-            int_or_decimal_result(sum, has_decimal)
+            int_or_decimal_result("ADD", sum, has_decimal)
         }
         _ => Err(type_error("number, string, or array", &evaluated[0])),
     }
@@ -834,12 +864,36 @@ pub(crate) fn add_values(evaluated: &[Value]) -> Result<Value> {
 /// Wrap a numeric arithmetic result so all-int inputs return `Int` and any
 /// `Decimal` input promotes the result to `Decimal`. Centralises the
 /// `decimal_to_i64_safe` overflow guard shared by ADD/SUBTRACT/MULTIPLY.
-fn int_or_decimal_result(result: Decimal, has_decimal: bool) -> Result<Value> {
+fn int_or_decimal_result(op_name: &str, result: Number, has_decimal: bool) -> Result<Value> {
     Ok(if has_decimal {
-        Value::Decimal(result)
+        Value::Decimal(within_size_limit(op_name, result)?)
     } else {
-        Value::Int(decimal_to_i64_safe(result)?)
+        Value::Int(decimal_to_i64_safe(&result)?)
     })
+}
+
+/// Hold an exact result against [`MAX_NUMBER_BITS`]. Numbers are fractions,
+/// and a fraction grows when denominators differ; the limit keeps a runaway
+/// calculation from growing without bound (RFC-055).
+fn within_size_limit(op_name: &str, result: Number) -> Result<Number> {
+    if result.bits() > MAX_NUMBER_BITS {
+        return Err(EngineError::ArithmeticOverflow(format!(
+            "{op_name} gave a number over the size limit of {MAX_NUMBER_BITS} bits; \
+             round where the legal text says how"
+        )));
+    }
+    // The API, the WASM build and traces write a number through a double;
+    // a number beyond that range would leave the engine as an absence, and
+    // one too close to zero for a double as a zero it is not.
+    let written = result.to_f64();
+    let lost_to_zero =
+        written.is_some_and(|f| f.classify() == std::num::FpCategory::Zero && !result.is_zero());
+    if written.is_none() || lost_to_zero {
+        return Err(EngineError::ArithmeticOverflow(format!(
+            "{op_name} gave a number beyond the range a result can be written in"
+        )));
+    }
+    Ok(result)
 }
 
 /// Execute SUBTRACT operation: first value minus all subsequent values.
@@ -865,6 +919,7 @@ fn execute_subtract<R: ValueResolver>(
         return Ok(unknown);
     }
     reject_null("SUBTRACT", &evaluated)?;
+    require_signature(Operation::Subtract, &evaluated)?;
 
     // SAFETY: values guaranteed non-empty by check above
     let Some((first, rest)) = evaluated.split_first() else {
@@ -874,13 +929,13 @@ fn execute_subtract<R: ValueResolver>(
     let mut has_decimal = matches!(first, Value::Decimal(_));
 
     for val in rest {
-        result -= to_decimal(val)?;
+        result = within_size_limit("SUBTRACT", &result - &to_decimal(val)?)?;
         if matches!(val, Value::Decimal(_)) {
             has_decimal = true;
         }
     }
 
-    int_or_decimal_result(result, has_decimal)
+    int_or_decimal_result("SUBTRACT", result, has_decimal)
 }
 
 /// Execute MULTIPLY operation: product of all values.
@@ -906,28 +961,30 @@ fn execute_multiply<R: ValueResolver>(
         return Ok(unknown);
     }
     reject_null("MULTIPLY", &evaluated)?;
+    require_signature(Operation::Multiply, &evaluated)?;
 
-    let mut result = Decimal::ONE;
+    let mut result = Number::one();
     let mut has_decimal = false;
 
     for val in &evaluated {
         match val {
-            Value::Int(i) => result *= Decimal::from(*i),
+            Value::Int(i) => result = &result * &Number::from(*i),
             Value::Decimal(d) => {
-                result *= d;
+                result = within_size_limit("MULTIPLY", &result * d)?;
                 has_decimal = true;
             }
             _ => return Err(type_error("number", val)),
         }
     }
 
-    int_or_decimal_result(result, has_decimal)
+    int_or_decimal_result("MULTIPLY", result, has_decimal)
 }
 
 /// Execute DIVIDE operation: first value divided by all subsequent values.
 ///
-/// Returns `Err(DivisionByZero)` for division by zero. Division is computed in
-/// exact decimal arithmetic and always returns a `Decimal` (like Python's `/`).
+/// Returns `Err(DivisionByZero)` for division by zero. Division is exact, so
+/// `(1 / 3) * 3` is `1` (RFC-055), and always returns a `Decimal` (like
+/// Python's `/`).
 fn execute_divide<R: ValueResolver>(
     values: &[ActionValue],
     resolver: &R,
@@ -948,6 +1005,7 @@ fn execute_divide<R: ValueResolver>(
         return Ok(unknown);
     }
     reject_null("DIVIDE", &evaluated)?;
+    require_signature(Operation::Divide, &evaluated)?;
 
     // SAFETY: values guaranteed non-empty by check above
     let Some((first, rest)) = evaluated.split_first() else {
@@ -957,16 +1015,13 @@ fn execute_divide<R: ValueResolver>(
 
     for val in rest {
         let divisor = to_decimal(val)?;
-        if divisor.is_zero() {
-            return Err(EngineError::DivisionByZero);
-        }
         result = result
-            .checked_div(divisor)
-            .ok_or_else(|| EngineError::ArithmeticOverflow("Division overflowed".to_string()))?;
+            .checked_div(&divisor)
+            .ok_or(EngineError::DivisionByZero)?;
     }
 
     // Division always returns a decimal (like Python's `/`)
-    Ok(Value::Decimal(result))
+    Ok(Value::Decimal(within_size_limit("DIVIDE", result)?))
 }
 
 // =============================================================================
@@ -978,10 +1033,11 @@ fn execute_aggregate<R: ValueResolver, F>(
     values: &[ActionValue],
     resolver: &R,
     depth: usize,
+    operation: Operation,
     combine: F,
 ) -> Result<Value>
 where
-    F: Fn(Decimal, Decimal) -> Decimal,
+    F: Fn(Number, Number) -> Number,
 {
     if values.is_empty() {
         return Err(EngineError::InvalidOperation(
@@ -994,13 +1050,14 @@ where
     if let Some(tainted) = find_untranslatable(&evaluated) {
         return Ok(tainted);
     }
-    if let Some(unknown) = propagate_unknown(resolver, "MIN/MAX", &evaluated) {
+    if let Some(unknown) = propagate_unknown(resolver, operation.name(), &evaluated) {
         return Ok(unknown);
     }
-    reject_null("MIN/MAX", &evaluated)?;
+    reject_null(operation.name(), &evaluated)?;
+    require_signature(operation, &evaluated)?;
 
     let mut has_decimal = false;
-    let nums: Vec<Decimal> = evaluated
+    let nums: Vec<Number> = evaluated
         .iter()
         .map(|v| {
             if matches!(v, Value::Decimal(_)) {
@@ -1015,7 +1072,7 @@ where
         unreachable!("values checked non-empty above")
     };
 
-    int_or_decimal_result(result, has_decimal)
+    int_or_decimal_result(operation.name(), result, has_decimal)
 }
 
 // =============================================================================
@@ -1033,8 +1090,8 @@ enum RoundMode {
     Floor,
 }
 
-/// Maximum absolute `precision` a rounding operation accepts (Decimal holds at
-/// most 28 fractional digits, so larger magnitudes are out of range).
+/// Maximum absolute `precision` a rounding operation accepts: the range of
+/// the released schemas (RFC-055).
 const MAX_ROUND_PRECISION: i64 = 28;
 
 /// Execute a rounding operation (ROUND/CEIL/FLOOR): round the single
@@ -1059,53 +1116,47 @@ fn execute_rounding<R: ValueResolver>(
     if evaluated.is_untranslatable() {
         return Ok(evaluated);
     }
-    let op_name = match mode {
-        RoundMode::Round => "ROUND",
-        RoundMode::Ceil => "CEIL",
-        RoundMode::Floor => "FLOOR",
+    let operation = match mode {
+        RoundMode::Round => Operation::Round,
+        RoundMode::Ceil => Operation::Ceil,
+        RoundMode::Floor => Operation::Floor,
     };
+    let op_name = operation.name();
     // Rounding an unknown amount is unknown; rounding an absence is an error
     // (RFC-036): "geen" is not an amount to round.
     if let Some(unknown) = propagate_unknown(resolver, op_name, [&evaluated]) {
         return Ok(unknown);
     }
     reject_null(op_name, [&evaluated])?;
+    require_signature(operation, std::slice::from_ref(&evaluated))?;
     let operand = to_decimal(&evaluated)?;
-    let rounded = round_decimal(operand, precision, mode)?;
+    let rounded = round_decimal(&operand, precision, mode)?;
     // Mirror the arithmetic ops: an integral result returns `Int`, otherwise `Decimal`.
-    Ok(match decimal_to_i64_safe(rounded) {
+    Ok(match decimal_to_i64_safe(&rounded) {
         Ok(i) => Value::Int(i),
         Err(_) => Value::Decimal(rounded),
     })
 }
 
 /// Round `value` to `precision` decimal places using `mode`.
-fn round_decimal(value: Decimal, precision: i64, mode: RoundMode) -> Result<Decimal> {
-    let strategy = match mode {
-        RoundMode::Round => RoundingStrategy::MidpointAwayFromZero,
-        RoundMode::Ceil => RoundingStrategy::ToPositiveInfinity,
-        RoundMode::Floor => RoundingStrategy::ToNegativeInfinity,
+fn round_decimal(value: &Number, precision: i64, mode: RoundMode) -> Result<Number> {
+    let rounding = match mode {
+        RoundMode::Round => Rounding::HalfAwayFromZero,
+        RoundMode::Ceil => Rounding::Ceil,
+        RoundMode::Floor => Rounding::Floor,
     };
-
-    if !(-MAX_ROUND_PRECISION..=MAX_ROUND_PRECISION).contains(&precision) {
-        return Err(EngineError::InvalidOperation(format!(
-            "rounding precision {precision} out of range [-{MAX_ROUND_PRECISION}, {MAX_ROUND_PRECISION}]"
-        )));
-    }
-
-    if precision >= 0 {
-        Ok(value.round_dp_with_strategy(precision as u32, strategy))
-    } else {
-        // Negative precision: round to a power of ten (e.g. -2 → whole hundreds).
-        // Use checked arithmetic so an extreme magnitude errors rather than panics.
-        let overflow = || EngineError::ArithmeticOverflow("rounding overflowed".to_string());
-        let scale = Decimal::TEN.checked_powi(-precision).ok_or_else(overflow)?;
-        let scaled = value
-            .checked_div(scale)
-            .ok_or_else(overflow)?
-            .round_dp_with_strategy(0, strategy);
-        scaled.checked_mul(scale).ok_or_else(overflow)
-    }
+    let decimals = i32::try_from(precision)
+        .ok()
+        .filter(|_| (-MAX_ROUND_PRECISION..=MAX_ROUND_PRECISION).contains(&precision))
+        .ok_or_else(|| {
+            EngineError::InvalidOperation(format!(
+                "rounding precision {precision} out of range [-{MAX_ROUND_PRECISION}, {MAX_ROUND_PRECISION}]"
+            ))
+        })?;
+    // A negative precision rounds to a power of ten (-2 gives whole hundreds).
+    value.round_to(decimals, rounding).ok_or_else(|| {
+        EngineError::InvalidOperation(format!("rounding precision {precision} out of range"))
+    })
 }
 
 // =============================================================================
@@ -1142,13 +1193,13 @@ fn execute_and<R: ValueResolver>(
             unknowns.push(val);
             continue;
         }
-        // Definitive false wins over taint and unknown (AND commutativity)
-        if !val.to_bool() && !val.is_untranslatable() {
-            return Ok(Value::Bool(false));
-        }
-        if val.is_untranslatable() && taint.is_none() {
-            taint = Some(val);
+        if val.is_untranslatable() {
+            taint.get_or_insert(val);
             continue;
+        }
+        // Definitive false wins over taint and unknown (AND commutativity)
+        if !verdict(signatures::signatures(Operation::And), "AND", &val)? {
+            return Ok(Value::Bool(false));
         }
         if let Some(ref mut r) = results {
             r.push(val);
@@ -1196,12 +1247,13 @@ fn execute_or<R: ValueResolver>(
             unknowns.push(val);
             continue;
         }
-        // Definitive true wins over taint and unknown (OR commutativity)
-        if val.to_bool() {
-            return Ok(Value::Bool(true));
+        if val.is_untranslatable() {
+            taint.get_or_insert(val);
+            continue;
         }
-        if val.is_untranslatable() && taint.is_none() {
-            taint = Some(val);
+        // Definitive true wins over taint and unknown (OR commutativity)
+        if verdict(signatures::signatures(Operation::Or), "OR", &val)? {
+            return Ok(Value::Bool(true));
         }
     }
 
@@ -1236,7 +1288,11 @@ fn execute_not<R: ValueResolver>(value: &ActionValue, resolver: &R, depth: usize
     if val.is_null() {
         return Err(absent_operand("NOT"));
     }
-    Ok(Value::Bool(!val.to_bool()))
+    Ok(Value::Bool(!verdict(
+        signatures::signatures(Operation::Not),
+        "NOT",
+        &val,
+    )?))
 }
 
 // =============================================================================
@@ -1285,7 +1341,7 @@ fn execute_if<R: ValueResolver>(
             return Err(absent_operand("IF"));
         }
 
-        if condition_result.to_bool() {
+        if verdict(signatures::condition(), "IF when", &condition_result)? {
             if tracing {
                 resolver.trace_push("THEN", PathNodeType::Operation);
             }
@@ -1358,13 +1414,13 @@ fn execute_null_check<R: ValueResolver>(
 // Collection Operations
 // =============================================================================
 
-/// Execute IN / NOT_IN operation.
+/// Execute IN / NOT_IN: whether an element of the array equals the subject.
 ///
-/// Uses Python-style numeric coercion for equality comparison.
-/// When `negate` is true, returns true if subject is *not* in the list (NOT_IN).
-///
-/// Supports both `values: [...]` (inline list) and `value: $list_ref` (reference to a
-/// definition list). When `value` resolves to a non-array, it is wrapped in a single-element vec.
+/// The array is given as `values` (a list of expressions) or as `value` (one
+/// expression that gives an array), never both. An element equals the subject
+/// as `EQUALS` says ([`equal_by_value`]), so an element of another type is an
+/// error when it is reached. Elements are looked at in order up to the first
+/// match (RFC-055).
 fn execute_membership<R: ValueResolver>(
     subject: &ActionValue,
     value: Option<&ActionValue>,
@@ -1373,53 +1429,92 @@ fn execute_membership<R: ValueResolver>(
     depth: usize,
     negate: bool,
 ) -> Result<Value> {
+    let op_name = if negate { "NOT_IN" } else { "IN" };
+    let answer = |found: bool| Value::Bool(if negate { !found } else { found });
+
     let subject_val = evaluate_value(subject, resolver, depth)?;
     if subject_val.is_untranslatable() {
         return Ok(subject_val);
     }
 
-    let check_values = if let Some(values) = values {
-        evaluate_values(values, resolver, depth)?
-    } else if let Some(value) = value {
-        let resolved = evaluate_value(value, resolver, depth)?;
-        match resolved {
-            Value::Array(items) => items,
-            other => vec![other],
+    // The array is given as `values` or as `value`, never both (RFC-055).
+    let mut elements: Box<dyn Iterator<Item = Result<Value>> + '_> = match (values, value) {
+        (Some(values), None) => Box::new(
+            values
+                .iter()
+                .map(|element| evaluate_value(element, resolver, depth)),
+        ),
+        (None, Some(value)) => match evaluate_value(value, resolver, depth)? {
+            Value::Array(items) => Box::new(items.into_iter().map(Ok)),
+            other if other.is_untranslatable() => return Ok(other),
+            // An unknown subject or an unknown list leaves the question open,
+            // whatever the other is: unknown comes before absence and before
+            // the types (RFC-055).
+            other if other.is_unknown() || subject_val.contains_unknown() => {
+                return Ok(
+                    propagate_unknown_deep(resolver, op_name, [&subject_val, &other])
+                        .unwrap_or(other),
+                );
+            }
+            // No list is a list nothing is in (RFC-036).
+            Value::Null => return Ok(answer(false)),
+            other => {
+                return Err(signatures::unsupported(
+                    op_name,
+                    &kinds_of([&subject_val, &other]),
+                ));
+            }
+        },
+        (Some(_), Some(_)) => {
+            return Err(EngineError::InvalidOperation(format!(
+                "{op_name} takes 'values' or 'value', not both"
+            )));
         }
-    } else {
-        let op_name = if negate { "NOT_IN" } else { "IN" };
-        return Err(EngineError::InvalidOperation(format!(
-            "{op_name} requires 'values' or 'value'"
-        )));
+        (None, None) => {
+            return Err(EngineError::InvalidOperation(format!(
+                "{op_name} requires 'values' or 'value'"
+            )));
+        }
     };
 
-    // A definite match settles it whatever else is in the list (Kleene, as
-    // for OR). A match is definite only when neither the subject nor the
-    // element has an Unknown anywhere inside: `[unknown]` might be `[650]`,
-    // but nobody can say so yet. Without a definite match, the precedence of
-    // RFC-012 over RFC-036 holds per element: a tainted element could have
-    // been the match, so the result is that taint; otherwise an unknown
-    // subject or an unknown (inside an) element leaves the question open.
-    // Null is structural, like EQUALS: `IN(null, [null])` is true,
-    // `IN(null, [1])` is false (RFC-036).
-    let found = !subject_val.contains_unknown()
-        && check_values.iter().any(|val| {
-            !val.contains_unknown() && !val.is_untranslatable() && values_equal(&subject_val, val)
-        });
-    if !found {
-        if let Some(tainted) = find_untranslatable(&check_values) {
-            return Ok(tainted);
+    // The elements are looked at in order, up to the first that equals the
+    // subject: a later one is not evaluated, so the data it reads is not
+    // fetched (RFC-043). A match is definite only when neither the subject nor
+    // the element has an unknown anywhere inside. Without a match, an
+    // untranslatable element could have been it, so the result is that taint;
+    // failing that, an unknown subject or element leaves the question open.
+    // An absence matches an absence and nothing else (RFC-036).
+    let subject_known = !subject_val.contains_unknown();
+    let mut taint: Option<Value> = None;
+    let mut open: Vec<Value> = Vec::new();
+    for element in elements.by_ref() {
+        let element = element?;
+        if element.is_untranslatable() {
+            taint.get_or_insert(element);
+            continue;
         }
-        let op_name = if negate { "NOT_IN" } else { "IN" };
-        if let Some(unknown) = propagate_unknown_deep(
-            resolver,
-            op_name,
-            std::iter::once(&subject_val).chain(check_values.iter()),
-        ) {
-            return Ok(unknown);
+        if element.contains_unknown() {
+            open.push(element);
+            continue;
+        }
+        if !subject_known {
+            continue;
+        }
+        if equal_by_value(&subject_val, &element, op_name)? {
+            return Ok(answer(true));
         }
     }
-    Ok(Value::Bool(if negate { !found } else { found }))
+    if let Some(tainted) = taint {
+        return Ok(tainted);
+    }
+    if let Some(unknown) = propagate_unknown_deep(
+        resolver,
+        op_name,
+        std::iter::once(&subject_val).chain(&open),
+    ) {
+        return Ok(unknown);
+    }
+    Ok(answer(false))
 }
 
 /// Execute LIST operation: construct an array from items.
@@ -1557,12 +1652,25 @@ pub fn execute_foreach(
                     ));
                     context.trace_pop();
                 }
-                // An untranslatable element taints the whole result. Combining
-                // the rest would produce a total that looks complete and is not
-                // (RFC-012). An unknown or null element is not fatal here: the
-                // combine functions decide what it means per aggregation
-                // (RFC-036), and without a combine it is simply an element.
-                if value.is_untranslatable() {
+                // Under `combine: AND` or `OR` an element that settles the
+                // answer ends the iteration: the elements after it are not
+                // evaluated, so the data they read is not fetched (RFC-055,
+                // RFC-043).
+                if let Some(settled) = settles(combine, &value)? {
+                    if tracing {
+                        context.trace_set_message(format!(
+                            "FOREACH stopped at element {index}: it settles the answer"
+                        ));
+                    }
+                    return Ok(settled);
+                }
+                // Elsewhere an untranslatable element taints the whole
+                // result. Combining the rest would produce a total that looks
+                // complete and is not (RFC-012). An unknown or null element is
+                // not fatal here: the combine functions decide what it means
+                // per aggregation (RFC-036), and without a combine it is
+                // simply an element.
+                if value.is_untranslatable() && !reduces_verdicts(combine) {
                     return Ok(value);
                 }
                 results.push(value);
@@ -1570,10 +1678,16 @@ pub fn execute_foreach(
             Ok(IterationOutcome::Tainted(value)) => {
                 if tracing {
                     context.trace_set_result(value.clone());
-                    context.trace_set_message(format!("ITEM {index}: untranslatable, aborting"));
+                    context.trace_set_message(format!("ITEM {index}: untranslatable"));
                     context.trace_pop();
                 }
-                return Ok(value);
+                // An element whose filter is untranslatable counts as an
+                // untranslatable element. Under `combine: AND` or `OR` a
+                // later element may still settle the answer.
+                if !reduces_verdicts(combine) {
+                    return Ok(value);
+                }
+                results.push(value);
             }
             Err(e) => {
                 if tracing {
@@ -1601,6 +1715,31 @@ pub fn execute_foreach(
     }
 }
 
+/// Whether `combine` reduces verdicts, as `AND` and `OR` do.
+fn reduces_verdicts(combine: Option<&CombineOp>) -> bool {
+    matches!(combine, Some(CombineOp::And | CombineOp::Or))
+}
+
+/// The answer of a `combine: AND` or `OR` when `value` settles it: a `false`
+/// under `AND`, a `true` under `OR`. `None` for any other element and any
+/// other combine.
+///
+/// # Errors
+///
+/// As [`verdict_of_element`]: an absent verdict, or a value that is no
+/// boolean, is refused when it is reached.
+fn settles(combine: Option<&CombineOp>, value: &Value) -> Result<Option<Value>> {
+    let (combine, name, decisive) = match combine {
+        Some(CombineOp::And) => (CombineOp::And, "FOREACH combine AND", false),
+        Some(CombineOp::Or) => (CombineOp::Or, "FOREACH combine OR", true),
+        _ => return Ok(None),
+    };
+    Ok(match verdict_of_element(value, combine, name)? {
+        ElementVerdict::Decided(verdict) if verdict == decisive => Some(Value::Bool(decisive)),
+        _ => None,
+    })
+}
+
 /// Combine `results` with `op`: the per-element results of a FOREACH
 /// (RFC-016).
 fn combine_with(op: CombineOp, results: Vec<Value>) -> Result<Value> {
@@ -1622,7 +1761,9 @@ enum IterationOutcome {
     /// The body produced a value (possibly an unknown one, see
     /// [`evaluate_iteration`]).
     Value(Value),
-    /// The filter is untranslatable, so the whole collection is tainted.
+    /// The filter is untranslatable: the element counts as an untranslatable
+    /// one, which taints the result unless a `combine: AND` or `OR` is settled
+    /// by another element.
     Tainted(Value),
 }
 
@@ -1651,7 +1792,7 @@ fn evaluate_iteration(
         if verdict.is_null() {
             return Err(absent_operand("FOREACH filter"));
         }
-        if !verdict.to_bool() {
+        if !self::verdict(signatures::condition(), "FOREACH filter", &verdict)? {
             return Ok(IterationOutcome::Skipped);
         }
     }
@@ -1700,6 +1841,13 @@ fn combine_add(results: &[Value]) -> Result<Value> {
         return Ok(unknown);
     }
     reject_null("FOREACH combine ADD", results)?;
+    // A sum is a sum of numbers: `combine: ADD` does not join strings or
+    // lists (RFC-055).
+    require_among(
+        signatures::combine_signatures(CombineOp::Add),
+        "FOREACH combine ADD",
+        results,
+    )?;
     add_values(results)
 }
 
@@ -1709,26 +1857,7 @@ fn combine_add(results: &[Value]) -> Result<Value> {
 /// answer is `true` whatever the unknown turns out to be. Otherwise any unknown
 /// element makes the result unknown; a null element is an error (RFC-036).
 fn combine_or(results: &[Value]) -> Result<Value> {
-    if results.is_empty() {
-        return Ok(Value::Bool(false));
-    }
-    let mut unknowns: Vec<Value> = Vec::new();
-    for v in results {
-        if v.is_untranslatable() {
-            return Ok(v.clone());
-        }
-        if v.is_null() {
-            return Err(absent_operand("FOREACH combine OR"));
-        }
-        if v.is_unknown() {
-            unknowns.push(v.clone());
-            continue;
-        }
-        if v.to_bool() {
-            return Ok(Value::Bool(true));
-        }
-    }
-    Ok(Value::merge_unknown(&unknowns).unwrap_or(Value::Bool(false)))
+    combine_verdicts(results, CombineOp::Or, "FOREACH combine OR", true)
 }
 
 /// Combine FOREACH results with AND.
@@ -1738,26 +1867,57 @@ fn combine_or(results: &[Value]) -> Result<Value> {
 /// items" as "all conditions met" has to check for emptiness itself. A null
 /// element is an error (RFC-036).
 fn combine_and(results: &[Value]) -> Result<Value> {
-    if results.is_empty() {
-        return Ok(Value::Bool(true));
-    }
+    combine_verdicts(results, CombineOp::And, "FOREACH combine AND", false)
+}
+
+/// Reduce verdicts as `OR` (`decisive` is `true`) or `AND` (`false`) does,
+/// once no element settled the answer: the FOREACH stops at an element that
+/// does ([`settles`]), so none of `results` is `decisive`. An untranslatable
+/// element makes the result untranslatable, failing that an unknown one makes
+/// it unknown, and otherwise the answer is the other boolean (RFC-055).
+fn combine_verdicts(
+    results: &[Value],
+    combine: CombineOp,
+    name: &str,
+    decisive: bool,
+) -> Result<Value> {
+    let mut taint: Option<&Value> = None;
     let mut unknowns: Vec<Value> = Vec::new();
-    for v in results {
-        if v.is_untranslatable() {
-            return Ok(v.clone());
-        }
-        if v.is_null() {
-            return Err(absent_operand("FOREACH combine AND"));
-        }
-        if v.is_unknown() {
-            unknowns.push(v.clone());
-            continue;
-        }
-        if !v.to_bool() {
-            return Ok(Value::Bool(false));
+    for value in results {
+        match verdict_of_element(value, combine, name)? {
+            ElementVerdict::Decided(_) => {}
+            ElementVerdict::Untranslatable => {
+                taint.get_or_insert(value);
+            }
+            ElementVerdict::Unknown => unknowns.push(value.clone()),
         }
     }
-    Ok(Value::merge_unknown(&unknowns).unwrap_or(Value::Bool(true)))
+    if let Some(tainted) = taint {
+        return Ok(tainted.clone());
+    }
+    Ok(Value::merge_unknown(&unknowns).unwrap_or(Value::Bool(!decisive)))
+}
+
+/// What one element says under `combine: AND` or `OR`.
+enum ElementVerdict {
+    Decided(bool),
+    Unknown,
+    Untranslatable,
+}
+
+/// The verdict of one element under `combine: AND` or `OR`. An absent verdict
+/// is an error (RFC-036), and so is a value that is no boolean (RFC-055).
+fn verdict_of_element(value: &Value, combine: CombineOp, name: &str) -> Result<ElementVerdict> {
+    if value.is_untranslatable() {
+        return Ok(ElementVerdict::Untranslatable);
+    }
+    if value.is_unknown() {
+        return Ok(ElementVerdict::Unknown);
+    }
+    if value.is_null() {
+        return Err(absent_operand(name));
+    }
+    verdict(signatures::combine_signatures(combine), name, value).map(ElementVerdict::Decided)
 }
 
 /// Combine FOREACH results with ONLY: the one result, whatever it is.
@@ -1781,9 +1941,9 @@ fn combine_only(mut results: Vec<Value>) -> Result<Value> {
 /// its first occurrence.
 ///
 /// Two results are the same when `EQUALS` says so ([`equal_by_value`]), so
-/// `42` and `42.0` are one number and two rows are the same row only when
-/// every field is. Null is a value a law can test for (RFC-036) and stays
-/// once: dropping it would let a later ONLY pick the one other value and
+/// `42` and `42.0` are one number, two rows are the same row only when every
+/// field is, and two results of different kinds are an error. Null is a
+/// value a law can test for (RFC-036) and stays once: dropping it would let a later ONLY pick the one other value and
 /// hide that a member has none. An unknown anywhere in a result makes the
 /// whole result unknown, because whether it equals another cannot be said.
 /// An empty collection gives an empty array.
@@ -1800,8 +1960,8 @@ fn combine_only(mut results: Vec<Value>) -> Result<Value> {
 /// Two limits come with the equality of `EQUALS`. Rows that hold `12` and
 /// `12.0` in one field are an error even when another field tells them
 /// apart, because [`compound_equal`] checks the whole row. And the date
-/// fallback takes any object with a string `iso` as a date, so two such
-/// objects that differ elsewhere can both equal one date string; the count
+/// fallback takes any object whose `iso` is a date, or a string, as a date,
+/// so two such objects that differ elsewhere can both equal one date; the count
 /// of unique results can then depend on the order. Reference dates the
 /// engine builds are canonical, so this only reaches hand-written objects.
 fn combine_distinct(results: Vec<Value>) -> Result<Value> {
@@ -1849,8 +2009,14 @@ fn combine_min_max(results: &[Value], is_min: bool) -> Result<Value> {
         "FOREACH combine MAX"
     };
     reject_null(op_name, results)?;
+    let combine = if is_min {
+        CombineOp::Min
+    } else {
+        CombineOp::Max
+    };
+    require_among(signatures::combine_signatures(combine), op_name, results)?;
 
-    let mut best: Option<Decimal> = None;
+    let mut best: Option<Number> = None;
     let mut all_int = true;
 
     for v in results {
@@ -1867,7 +2033,7 @@ fn combine_min_max(results: &[Value], is_min: bool) -> Result<Value> {
 
     match best {
         None => Ok(Value::Null),
-        Some(d) if all_int => Ok(Value::Int(decimal_to_i64_safe(d)?)),
+        Some(d) if all_int => Ok(Value::Int(decimal_to_i64_safe(&d)?)),
         Some(d) => Ok(Value::Decimal(d)),
     }
 }
@@ -1898,8 +2064,7 @@ fn execute_age<R: ValueResolver>(
     }
     reject_null("AGE", [&dob_val, &ref_val])?;
 
-    let dob_date = parse_date(&dob_val)?;
-    let ref_date_parsed = parse_date(&ref_val)?;
+    let [dob_date, ref_date_parsed] = dates_by_signature(Operation::Age, [&dob_val, &ref_val])?;
 
     let age = calculate_years_difference(ref_date_parsed, dob_date);
     Ok(Value::Int(age))
@@ -1953,92 +2118,71 @@ fn execute_date_add<R: ValueResolver>(
         return Ok(unknown);
     }
     reject_null("DATE_ADD", operands.iter().copied())?;
-    let mut result_date = parse_date(&date_val)?;
+    let mut result_date = date_of("DATE_ADD", &date_val)?;
+
+    // A count large enough to leave the calendar is a date that does not
+    // exist; every step is checked so that it is an error and never a panic.
+    let out_of_range = || {
+        EngineError::InvalidDate(
+            "DATE_ADD: the result is outside the years 0001 to 9999".to_string(),
+        )
+    };
 
     // Years: add to year component, clamp day to last day of target month
     if let Some(years_val) = years_val {
-        let years_i64 = years_val.as_int().ok_or_else(|| {
-            EngineError::InvalidOperation("DATE_ADD 'years' must be a number".to_string())
-        })?;
-        let years_int = i32::try_from(years_i64).map_err(|_| {
-            EngineError::InvalidOperation(format!(
-                "DATE_ADD 'years' value {} exceeds supported range",
-                years_i64
-            ))
-        })?;
-        let target_year = result_date.year() + years_int;
+        let years_i64 = whole_number("DATE_ADD", "years", &years_val)?;
+        let target_year = i32::try_from(years_i64)
+            .ok()
+            .and_then(|years| result_date.year().checked_add(years))
+            .ok_or_else(out_of_range)?;
         let clamped_day = result_date
             .day()
             .min(days_in_month(target_year, result_date.month()));
         result_date = NaiveDate::from_ymd_opt(target_year, result_date.month(), clamped_day)
-            .ok_or_else(|| {
-                EngineError::InvalidOperation(format!(
-                    "DATE_ADD: invalid date after adding {} years",
-                    years_int
-                ))
-            })?;
+            .ok_or_else(out_of_range)?;
     }
 
     // Months: add to month component, clamp day to last day of target month
     if let Some(months_val) = months_val {
-        let months_int = months_val.as_int().ok_or_else(|| {
-            EngineError::InvalidOperation("DATE_ADD 'months' must be a number".to_string())
-        })?;
-        result_date = add_months(result_date, months_int)?;
+        let months_int = whole_number("DATE_ADD", "months", &months_val)?;
+        result_date = add_months(result_date, months_int).ok_or_else(out_of_range)?;
     }
 
     // Weeks
     if let Some(weeks_val) = weeks_val {
-        let weeks_int = weeks_val.as_int().ok_or_else(|| {
-            EngineError::InvalidOperation("DATE_ADD 'weeks' must be a number".to_string())
-        })?;
-        result_date = result_date
-            .checked_add_signed(chrono::Duration::weeks(weeks_int))
-            .ok_or_else(|| {
-                EngineError::InvalidOperation(
-                    "DATE_ADD: date out of range after adding weeks".to_string(),
-                )
-            })?;
+        let weeks_int = whole_number("DATE_ADD", "weeks", &weeks_val)?;
+        result_date = chrono::Duration::try_weeks(weeks_int)
+            .and_then(|span| result_date.checked_add_signed(span))
+            .ok_or_else(out_of_range)?;
     }
 
     // Days
     if let Some(days_val) = days_val {
-        let days_int = days_val.as_int().ok_or_else(|| {
-            EngineError::InvalidOperation("DATE_ADD 'days' must be a number".to_string())
-        })?;
-        result_date = result_date
-            .checked_add_signed(chrono::Duration::days(days_int))
-            .ok_or_else(|| {
-                EngineError::InvalidOperation(
-                    "DATE_ADD: date out of range after adding days".to_string(),
-                )
-            })?;
+        let days_int = whole_number("DATE_ADD", "days", &days_val)?;
+        result_date = chrono::Duration::try_days(days_int)
+            .and_then(|span| result_date.checked_add_signed(span))
+            .ok_or_else(out_of_range)?;
     }
 
-    Ok(Value::String(result_date.format("%Y-%m-%d").to_string()))
+    date_result(result_date)
 }
 
 /// Add months to a date using standard calendar arithmetic.
 ///
 /// Clamps the day to the last day of the target month when the original day
 /// doesn't exist in that month (e.g., Jan 31 + 1 month = Feb 28).
-fn add_months(date: NaiveDate, months: i64) -> Result<NaiveDate> {
-    let total_months = date.year() as i64 * 12 + (date.month() as i64 - 1) + months;
-    let target_year = i32::try_from(total_months.div_euclid(12)).map_err(|_| {
-        EngineError::InvalidOperation(format!(
-            "DATE_ADD: year out of range after adding {} months",
-            months
-        ))
-    })?;
-    let target_month = (total_months.rem_euclid(12) + 1) as u32;
+///
+/// `None` when the result is outside the calendar `chrono` knows.
+fn add_months(date: NaiveDate, months: i64) -> Option<NaiveDate> {
+    let total_months = i64::from(date.year())
+        .checked_mul(12)?
+        .checked_add(i64::from(date.month()) - 1)?
+        .checked_add(months)?;
+    let target_year = i32::try_from(total_months.div_euclid(12)).ok()?;
+    // `rem_euclid(12)` is 0 to 11, so the month is 1 to 12.
+    let target_month = u32::try_from(total_months.rem_euclid(12) + 1).ok()?;
     let clamped_day = date.day().min(days_in_month(target_year, target_month));
-
-    NaiveDate::from_ymd_opt(target_year, target_month, clamped_day).ok_or_else(|| {
-        EngineError::InvalidOperation(format!(
-            "DATE_ADD: invalid date after adding {} months",
-            months
-        ))
-    })
+    NaiveDate::from_ymd_opt(target_year, target_month, clamped_day)
 }
 
 /// Execute DATE operation: construct a date from year, month, day components.
@@ -2068,29 +2212,29 @@ fn execute_date_construct<R: ValueResolver>(
     }
     reject_null("DATE", [&year_val, &month_val, &day_val])?;
 
-    let y_i64 = year_val
-        .as_int()
-        .ok_or_else(|| EngineError::InvalidOperation("DATE 'year' must be a number".to_string()))?;
-    let y = i32::try_from(y_i64).map_err(|_| {
-        EngineError::InvalidOperation(format!(
-            "DATE 'year' value {} exceeds supported range",
-            y_i64
+    // Three numbers, each a whole one: a fraction is an error, never cut off
+    // (RFC-055).
+    require_signature(
+        Operation::Date,
+        &[year_val.clone(), month_val.clone(), day_val.clone()],
+    )?;
+    let y_i64 = whole_number("DATE", "year", &year_val)?;
+    let m_i64 = whole_number("DATE", "month", &month_val)?;
+    let d_i64 = whole_number("DATE", "day", &day_val)?;
+    // A part that does not fit is a date that does not exist; say that
+    // rather than let it wrap into one that does.
+    let no_such_date = || {
+        EngineError::InvalidDate(format!(
+            "DATE: year {y_i64}, month {m_i64}, day {d_i64} is not a calendar day"
         ))
-    })?;
-    let m = month_val
-        .as_int()
-        .ok_or_else(|| EngineError::InvalidOperation("DATE 'month' must be a number".to_string()))?
-        as u32;
-    let d = day_val
-        .as_int()
-        .ok_or_else(|| EngineError::InvalidOperation("DATE 'day' must be a number".to_string()))?
-        as u32;
+    };
+    let y = i32::try_from(y_i64).map_err(|_| no_such_date())?;
+    let m = u32::try_from(m_i64).map_err(|_| no_such_date())?;
+    let d = u32::try_from(d_i64).map_err(|_| no_such_date())?;
 
-    let date = NaiveDate::from_ymd_opt(y, m, d).ok_or_else(|| {
-        EngineError::InvalidOperation(format!("DATE: invalid date {}-{}-{}", y, m, d))
-    })?;
+    let date = NaiveDate::from_ymd_opt(y, m, d).ok_or_else(no_such_date)?;
 
-    Ok(Value::String(date.format("%Y-%m-%d").to_string()))
+    date_result(date).map_err(|_| no_such_date())
 }
 
 /// Execute DAY_OF_WEEK operation: get the weekday number for a date.
@@ -2112,7 +2256,7 @@ fn execute_day_of_week<R: ValueResolver>(
         return Ok(unknown);
     }
     reject_null("DAY_OF_WEEK", [&val])?;
-    let parsed = parse_date(&val)?;
+    let [parsed] = dates_by_signature(Operation::DayOfWeek, [&val])?;
     Ok(Value::Int(parsed.weekday().num_days_from_monday() as i64))
 }
 
@@ -2160,14 +2304,13 @@ fn execute_date_diff<R: ValueResolver>(
     }
     reject_null("DATE_DIFF", [&from_val, &to_val, &unit_val])?;
 
-    let from_date = parse_date(&from_val)?;
-    let to_date = parse_date(&to_val)?;
+    let [from_date, to_date] = dates("DATE_DIFF", [&from_val, &to_val])?;
     let unit_str = match &unit_val {
         Value::String(s) => s.as_str(),
-        _ => {
-            return Err(type_error(
-                "string ('days', 'months', or 'years')",
-                &unit_val,
+        other => {
+            return Err(signatures::unsupported(
+                "DATE_DIFF 'in'",
+                &kinds_of([other]),
             ));
         }
     };
@@ -2216,7 +2359,13 @@ fn execute_date_part<R: ValueResolver>(
     if val.is_untranslatable() {
         return Ok(val);
     }
-    let parsed = parse_date(&val)?;
+    // As every operation: an unknown date gives an unknown part, and an
+    // absent one is an error the law has to test for first (RFC-036).
+    if let Some(unknown) = propagate_unknown(resolver, "DATE_PART", [&val]) {
+        return Ok(unknown);
+    }
+    reject_null("DATE_PART", [&val])?;
+    let parsed = date_of("DATE_PART", &val)?;
 
     let component = match part {
         "year" => i64::from(parsed.year()),
@@ -2242,8 +2391,8 @@ fn execute_date_part<R: ValueResolver>(
 /// in: month       # one of: year | month
 /// ```
 ///
-/// Returns a date string in canonical `%Y-%m-%d` form: 1 January of the year, or
-/// the first day of the month. `day` is the identity and `week` would need a
+/// Returns a date (a `Value::Date`, written as `YYYY-MM-DD`): 1 January of the
+/// year, or the first day of the month. `day` is the identity and `week` would need a
 /// convention (ISO Monday) that no legal text imposes, so neither is offered.
 ///
 /// **Order matters for "the first day of the month following".** Truncate first,
@@ -2277,7 +2426,11 @@ fn execute_start_of<R: ValueResolver>(
     if val.is_untranslatable() {
         return Ok(val);
     }
-    let parsed = parse_date(&val)?;
+    if let Some(unknown) = propagate_unknown(resolver, "START_OF", [&val]) {
+        return Ok(unknown);
+    }
+    reject_null("START_OF", [&val])?;
+    let parsed = date_of("START_OF", &val)?;
 
     let truncated = match unit {
         "year" => NaiveDate::from_ymd_opt(parsed.year(), 1, 1),
@@ -2296,19 +2449,21 @@ fn execute_start_of<R: ValueResolver>(
         ))
     })?;
 
-    Ok(Value::String(truncated.format("%Y-%m-%d").to_string()))
+    date_result(truncated)
 }
 
 /// Parse a date from a Value.
 ///
-/// Expects the value to be a string in ISO 8601 format (YYYY-MM-DD).
+/// Takes a date, a string in the form `YYYY-MM-DD`, or the reference date,
+/// whose `iso` field holds its day.
 fn parse_date(value: &Value) -> Result<NaiveDate> {
     match value {
+        Value::Date(date) => naive_date(date),
         Value::String(s) => parse_iso_date(s),
         // Handle referencedate objects with {iso, year, month, day}
         Value::Object(obj) => {
-            if let Some(Value::String(iso)) = obj.get("iso") {
-                parse_iso_date(iso)
+            if let Some(iso) = obj.get("iso").filter(|iso| is_date_or_text(iso)) {
+                parse_date(iso)
             } else {
                 Err(EngineError::TypeMismatch {
                     expected: "date string (YYYY-MM-DD) or object with 'iso' field".to_string(),
@@ -2321,6 +2476,152 @@ fn parse_date(value: &Value) -> Result<NaiveDate> {
             actual: format!("{:?}", value),
         }),
     }
+}
+
+/// The kind an operand has where a date is required: a date value, a string
+/// in the form `YYYY-MM-DD` and the `{iso}` object of a reference date are
+/// dates (RFC-055, conversions 1 to 3). Anything else keeps its own kind.
+fn kind_where_a_date_is_required(value: &Value) -> Option<Kind> {
+    if parse_date(value).is_ok() {
+        Some(Kind::Date)
+    } else {
+        Kind::of(value)
+    }
+}
+
+/// The day `value` is, where `op_name` requires a date.
+///
+/// # Errors
+///
+/// [`EngineError::InvalidDate`] for a string that is no date, and
+/// [`EngineError::UnsupportedOperation`] for a value of another kind.
+fn date_of(op_name: &str, value: &Value) -> Result<NaiveDate> {
+    match (kind_where_a_date_is_required(value), value) {
+        (Some(Kind::Date), _) => parse_date(value),
+        // A string in the right form for a day outside the calendar says
+        // so, and so does one for a day that does not exist (`2023-02-29`);
+        // any other string is no date in the form the format knows.
+        (_, Value::String(text)) => Err(match parse_iso_date(text) {
+            Err(EngineError::InvalidDate(reason)) => {
+                EngineError::InvalidDate(format!("{op_name} takes a date, and {reason}"))
+            }
+            _ if has_the_form_of_a_date(text) => EngineError::InvalidDate(format!(
+                "{op_name} takes a date, and '{text}' is no day that exists"
+            )),
+            _ => EngineError::InvalidDate(format!(
+                "{op_name} takes a date, and '{text}' is not a date in the form YYYY-MM-DD"
+            )),
+        }),
+        (kind, _) => Err(signatures::unsupported(
+            op_name,
+            &kind.into_iter().collect::<Vec<_>>(),
+        )),
+    }
+}
+
+/// Whether `text` is written as `YYYY-MM-DD`, digits and dashes in their
+/// places, whether or not that day exists.
+fn has_the_form_of_a_date(text: &str) -> bool {
+    text.len() == 10
+        && text.bytes().enumerate().all(|(i, byte)| match i {
+            4 | 7 => byte == b'-',
+            _ => byte.is_ascii_digit(),
+        })
+}
+
+/// The days the operands are, where `name` requires each to be a date.
+///
+/// A string that is no date is named as such whichever operand it is; then
+/// the kinds are reported together, so the error names every operand.
+///
+/// # Errors
+///
+/// As [`date_of`].
+fn dates<const N: usize>(name: &str, operands: [&Value; N]) -> Result<[NaiveDate; N]> {
+    for operand in operands {
+        if matches!(operand, Value::String(_)) {
+            date_of(name, operand)?;
+        }
+    }
+    let kinds: Vec<Kind> = operands
+        .iter()
+        .filter_map(|operand| kind_where_a_date_is_required(operand))
+        .collect();
+    if kinds.iter().any(|kind| *kind != Kind::Date) {
+        return Err(signatures::unsupported(name, &kinds));
+    }
+    let mut days = [NaiveDate::default(); N];
+    for (day, operand) in days.iter_mut().zip(operands) {
+        *day = parse_date(operand)?;
+    }
+    Ok(days)
+}
+
+/// As [`dates`], for an operation whose signature gives its operands by
+/// position (`AGE`, `DAY_OF_WEEK`): the kinds are held against that row.
+fn dates_by_signature<const N: usize>(
+    operation: Operation,
+    operands: [&Value; N],
+) -> Result<[NaiveDate; N]> {
+    let days = dates(operation.name(), operands)?;
+    signatures::matching(operation, &[Kind::Date; N])?;
+    Ok(days)
+}
+
+/// A count a date operation takes (a part of `DATE`, a component of
+/// `DATE_ADD`) as the whole number it has to be. A number without a fraction
+/// qualifies, written as an integer or as a decimal; `1.5` is an error, never
+/// cut off (RFC-055).
+fn whole_number(op_name: &str, part: &str, value: &Value) -> Result<i64> {
+    let number = match value {
+        Value::Int(whole) => return Ok(*whole),
+        Value::Decimal(number) => number,
+        other => {
+            return Err(signatures::unsupported(
+                &format!("{op_name} '{part}'"),
+                &kinds_of([other]),
+            ));
+        }
+    };
+    number.to_i64().ok_or_else(|| {
+        // A whole number this large counts past every day of the calendar,
+        // as a large integer does.
+        if number.is_integer() {
+            EngineError::InvalidDate(format!(
+                "{op_name} '{part}' {number} leaves the years 0001 to 9999"
+            ))
+        } else {
+            EngineError::InvalidOperation(format!(
+                "{op_name} '{part}' must be a whole number, got {number}"
+            ))
+        }
+    })
+}
+
+/// Whether a value is a date or a string, the two forms a date takes.
+fn is_date_or_text(value: &Value) -> bool {
+    matches!(value, Value::Date(_) | Value::String(_))
+}
+
+/// A [`Date`] as the `chrono` day the date operations calculate with.
+///
+/// A `Date` is a real calendar day in the years 0001 to 9999 by construction,
+/// which is within `chrono`'s range, so the error is not expected.
+fn naive_date(date: &Date) -> Result<NaiveDate> {
+    i32::try_from(date.year())
+        .ok()
+        .and_then(|year| NaiveDate::from_ymd_opt(year, date.month(), date.day()))
+        .ok_or_else(|| EngineError::InvalidDate(date.to_string()))
+}
+
+/// The result of a date operation as a date value. A day outside the years
+/// 0001 to 9999 is no date (RFC-055).
+fn date_result(day: NaiveDate) -> Result<Value> {
+    u32::try_from(day.year())
+        .ok()
+        .and_then(|year| Date::from_ymd(year, day.month(), day.day()))
+        .map(Value::Date)
+        .ok_or_else(|| EngineError::InvalidDate(format!("{day} is outside the years 0001 to 9999")))
 }
 
 /// Parse a date string in canonical ISO 8601 `YYYY-MM-DD` form.
@@ -2343,6 +2644,13 @@ fn parse_iso_date(s: &str) -> Result<NaiveDate> {
             "Date '{}' is not in canonical YYYY-MM-DD form (use zero-padded components, e.g. '{}')",
             s,
             parsed.format("%Y-%m-%d")
+        )));
+    }
+    // A date is a day in the years 0001 to 9999 (RFC-055); `chrono` reads
+    // year 0000 and negative years too.
+    if !(1..=9999).contains(&parsed.year()) {
+        return Err(EngineError::InvalidDate(format!(
+            "'{s}' is outside the years 0001 to 9999"
         )));
     }
     Ok(parsed)
@@ -2457,34 +2765,73 @@ fn evaluate_values<R: ValueResolver>(
         .collect()
 }
 
-/// Convert a Value to an exact [`Decimal`].
+/// The kinds of the operands, for the error that names them. An operand
+/// without a kind (`null`, unknown, untranslatable) has been dealt with
+/// before an operation looks at kinds, and is left out.
+fn kinds_of<'a>(values: impl IntoIterator<Item = &'a Value>) -> Vec<Kind> {
+    values.into_iter().filter_map(Kind::of).collect()
+}
+
+/// Hold the operands of `operation` against its signatures (RFC-055).
 ///
-/// Integers widen to `Decimal` losslessly (no ±2^53 limit), so financial/legal
+/// The caller has dealt with `null`, unknown and untranslatable operands
+/// first; should one still be among them, the check is left to the handler.
+fn require_signature(operation: Operation, operands: &[Value]) -> Result<()> {
+    let kinds = kinds_of(operands);
+    if kinds.len() == operands.len() {
+        signatures::matching(operation, &kinds)?;
+    }
+    Ok(())
+}
+
+/// Hold `operands` against `rows`, naming the place `name` in the error.
+/// As [`require_signature`], for a place that is no operation of its own.
+fn require_among(rows: &[Signature], name: &str, operands: &[Value]) -> Result<()> {
+    let kinds = kinds_of(operands);
+    if kinds.len() == operands.len() {
+        signatures::matching_among(rows, name, &kinds)?;
+    }
+    Ok(())
+}
+
+/// A condition as the boolean it has to be (RFC-055): `rows` are the
+/// signatures of the place it stands in, and `name` is how an error names
+/// that place. Any other value matches no row: a count is not a verdict.
+fn verdict(rows: &[Signature], name: &str, value: &Value) -> Result<bool> {
+    signatures::matching_among(rows, name, &kinds_of([value]))?;
+    match value {
+        Value::Bool(verdict) => Ok(*verdict),
+        // The rows of a condition take booleans only, so nothing else gets
+        // here; say so rather than guess a verdict.
+        other => Err(signatures::unsupported(name, &kinds_of([other]))),
+    }
+}
+
+/// Convert a Value to an exact [`Number`].
+///
+/// Integers widen losslessly (no ±2^53 limit), so financial/legal
 /// calculations carry full precision.
-fn to_decimal(val: &Value) -> Result<Decimal> {
+fn to_decimal(val: &Value) -> Result<Number> {
     match val {
-        Value::Int(i) => Ok(Decimal::from(*i)),
-        Value::Decimal(d) => Ok(*d),
+        Value::Int(i) => Ok(Number::from(*i)),
+        Value::Decimal(d) => Ok(d.clone()),
         // Untranslatable should be caught by the caller before reaching to_decimal,
         // but handle it gracefully.
         _ => Err(type_error("number", val)),
     }
 }
 
-/// Convert an exact [`Decimal`] result to `i64`, erroring if it is non-integral
-/// or out of `i64` range. Used to keep all-integer arithmetic results as `Int`.
-pub(crate) fn decimal_to_i64_safe(d: Decimal) -> Result<i64> {
-    let truncated = d.trunc();
-    if truncated != d {
+/// Convert an exact result to `i64`, erroring if it is non-integral or out of
+/// `i64` range. Used to keep all-integer arithmetic results as `Int`.
+pub(crate) fn decimal_to_i64_safe(d: &Number) -> Result<i64> {
+    if !d.is_integer() {
         // Not an overflow — the value simply has a fractional part.
         return Err(EngineError::InvalidOperation(format!(
-            "Value {} is not an integer",
-            d
+            "Value {d} is not an integer"
         )));
     }
-    truncated
-        .to_i64()
-        .ok_or_else(|| EngineError::ArithmeticOverflow(format!("Value {} exceeds i64 range", d)))
+    d.to_i64()
+        .ok_or_else(|| EngineError::ArithmeticOverflow(format!("Value {d} exceeds i64 range")))
 }
 
 /// Create a TypeMismatch error.
@@ -2502,7 +2849,7 @@ fn type_error(expected: &str, actual: &Value) -> EngineError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rust_decimal_macros::dec;
+    use crate::types::dec;
     use std::collections::{BTreeMap, HashMap};
 
     /// Simple resolver for testing that uses a HashMap
@@ -2597,6 +2944,26 @@ mod tests {
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
             assert_eq!(result, Value::Bool(false));
+        }
+
+        #[test]
+        fn test_an_ordering_of_two_texts_with_one_day_reads_both_as_dates() {
+            // Once one of two texts is a day, the other is held to being one
+            // too, whichever side it is on: it is reported as no day that
+            // exists, not as an ordering of strings (RFC-055).
+            let resolver = TestResolver::new();
+            for (subject, value) in [("2025-03-01", "2025-02-30"), ("2025-02-30", "2025-03-01")] {
+                let op = ActionOperation::GreaterThan {
+                    subject: lit(subject),
+                    value: lit(value),
+                };
+                let err = execute_operation(&op, &resolver, 0).unwrap_err();
+                assert!(
+                    matches!(&err, EngineError::InvalidDate(message)
+                        if message.contains("'2025-02-30'")),
+                    "{subject} > {value}: {err}"
+                );
+            }
         }
 
         #[test]
@@ -2734,7 +3101,7 @@ mod tests {
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::Decimal(dec!(60.5)));
+            assert_eq!(result, Value::Decimal(dec("60.5")));
         }
 
         #[test]
@@ -2767,7 +3134,7 @@ mod tests {
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::Decimal(dec!(50)));
+            assert_eq!(result, Value::Decimal(dec("50")));
         }
 
         #[test]
@@ -2781,6 +3148,127 @@ mod tests {
             assert!(matches!(result, Err(EngineError::DivisionByZero)));
         }
 
+        fn nested(op: ActionOperation) -> ActionValue {
+            ActionValue::Operation(Box::new(op))
+        }
+
+        #[test]
+        fn a_third_times_three_is_one() {
+            // RFC-055: no operation rounds. With 28-digit decimals this
+            // product was 0.999..., and its FLOOR was 0.
+            let resolver = TestResolver::new();
+            let third = ActionOperation::Divide {
+                values: vec![lit(1i64), lit(3i64)],
+            };
+            let product = ActionOperation::Multiply {
+                values: vec![nested(third), lit(3i64)],
+            };
+            let floor = ActionOperation::Floor {
+                value: nested(product),
+                precision: 0,
+            };
+            assert_eq!(
+                execute_operation(&floor, &resolver, 0).unwrap(),
+                Value::Int(1)
+            );
+        }
+
+        #[test]
+        fn dividing_and_multiplying_by_twelve_gives_the_amount_back() {
+            let resolver = TestResolver::new();
+            let monthly = ActionOperation::Divide {
+                values: vec![lit(100_000i64), lit(12i64)],
+            };
+            let yearly = ActionOperation::Multiply {
+                values: vec![nested(monthly), lit(12i64)],
+            };
+            assert_eq!(
+                execute_operation(&yearly, &resolver, 0).unwrap(),
+                Value::Decimal(dec("100000"))
+            );
+        }
+
+        #[test]
+        fn a_tenth_written_as_a_double_is_exactly_a_tenth() {
+            // A double is read as the shortest decimal that gives it.
+            let resolver = TestResolver::new();
+            let sum = ActionOperation::Add {
+                values: vec![lit(0.1f64), lit(0.2f64)],
+            };
+            assert_eq!(
+                execute_operation(&sum, &resolver, 0).unwrap(),
+                Value::Decimal(dec("0.3"))
+            );
+        }
+
+        #[test]
+        fn a_number_beyond_the_range_of_a_double_is_an_overflow() {
+            // The API writes a number through a double; 5e399 has none, and
+            // would otherwise leave the engine as null.
+            let resolver = TestResolver::new();
+            let op = ActionOperation::Multiply {
+                values: vec![lit(1e200f64), lit(1e200f64), lit(0.5f64)],
+            };
+            let err = execute_operation(&op, &resolver, 0).unwrap_err();
+            assert!(
+                matches!(&err, EngineError::ArithmeticOverflow(message) if message.contains("MULTIPLY")),
+                "{err}"
+            );
+        }
+
+        #[test]
+        fn a_non_zero_number_too_small_for_a_double_is_an_overflow() {
+            // 1e-400 has a double, 0, but writing it so would turn it into a
+            // zero it is not.
+            let tiny: Number = "1e-400".parse().unwrap();
+            assert!(matches!(
+                within_size_limit("TEST", tiny),
+                Err(EngineError::ArithmeticOverflow(_))
+            ));
+            assert!(within_size_limit("TEST", Number::zero()).is_ok());
+        }
+
+        #[test]
+        fn the_size_limit_admits_a_number_of_exactly_that_many_bits() {
+            // 1 + 1 / 2^n has a numerator and a denominator of n + 1 bits,
+            // and a double close to 1.
+            let power_of_a_half = |n: u64| {
+                let half = dec("0.5");
+                &Number::one() + &(0..n).fold(Number::one(), |value, _| &value * &half)
+            };
+            let at_the_limit = power_of_a_half(MAX_NUMBER_BITS - 1);
+            assert_eq!(at_the_limit.bits(), MAX_NUMBER_BITS);
+            assert!(within_size_limit("TEST", at_the_limit).is_ok());
+            let one_bit_over = power_of_a_half(MAX_NUMBER_BITS);
+            assert!(matches!(
+                within_size_limit("TEST", one_bit_over),
+                Err(EngineError::ArithmeticOverflow(_))
+            ));
+        }
+
+        #[test]
+        fn a_number_over_the_size_limit_is_an_overflow_that_names_the_operation() {
+            // Adding fractions with different prime denominators multiplies
+            // the denominators; enough of them pass any limit.
+            let resolver = TestResolver::new();
+            let mut values = Vec::new();
+            let mut candidate = 1_000_003i64;
+            while values.len() < 300 {
+                if (2..1_000).all(|d| candidate % d != 0) {
+                    values.push(nested(ActionOperation::Divide {
+                        values: vec![lit(1i64), lit(candidate)],
+                    }));
+                }
+                candidate += 2;
+            }
+            let err =
+                execute_operation(&ActionOperation::Add { values }, &resolver, 0).unwrap_err();
+            assert!(
+                matches!(&err, EngineError::ArithmeticOverflow(message) if message.contains("ADD")),
+                "{err}"
+            );
+        }
+
         #[test]
         fn test_arithmetic_with_variables() {
             let resolver = TestResolver::new()
@@ -2792,7 +3280,7 @@ mod tests {
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::Decimal(dec!(50)));
+            assert_eq!(result, Value::Decimal(dec("50")));
         }
 
         #[test]
@@ -2883,7 +3371,7 @@ mod tests {
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::Decimal(dec!(50.3)));
+            assert_eq!(result, Value::Decimal(dec("50.3")));
         }
 
         #[test]
@@ -2942,10 +3430,10 @@ mod tests {
             let resolver = TestResolver::new();
             // 1.005 -> 1.01 (exact in Decimal; the classic f64 failure case where
             // 1.005 is stored as 1.00499... and would wrongly round down to 1.00).
-            let op = round_op(lit(Value::Decimal(dec!(1.005))), 2);
+            let op = round_op(lit(Value::Decimal(dec("1.005"))), 2);
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::Decimal(dec!(1.01))
+                Value::Decimal(dec("1.01"))
             );
         }
 
@@ -2955,7 +3443,7 @@ mod tests {
             let op = round_op(lit(0.846789f64), 5);
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::Decimal(dec!(0.84679))
+                Value::Decimal(dec("0.84679"))
             );
         }
 
@@ -3013,10 +3501,8 @@ mod tests {
         fn rounding_rejects_non_number() {
             let resolver = TestResolver::new();
             let op = round_op(lit("not a number"), 0);
-            assert!(matches!(
-                execute_operation(&op, &resolver, 0),
-                Err(EngineError::TypeMismatch { .. })
-            ));
+            let err = execute_operation(&op, &resolver, 0).unwrap_err();
+            assert_eq!(err.to_string(), "ROUND is not defined for (string)");
         }
 
         #[test]
@@ -3030,16 +3516,16 @@ mod tests {
         }
 
         #[test]
-        fn rounding_extreme_magnitude_errors_not_panics() {
-            // A near-max Decimal with large negative precision must error gracefully
-            // (checked arithmetic), never panic mid-evaluation.
+        fn rounding_a_number_beyond_i64_stays_exact() {
+            // Numbers have no upper bound of their own, so rounding a value
+            // far beyond i64 to a large power of ten gives the exact result.
             let resolver = TestResolver::new();
-            let huge = Value::Decimal(dec!(79000000000000000000000000000));
+            let huge = Value::Decimal(dec("79000000000000000000000000000"));
             let op = round_op(lit(huge), -28);
-            assert!(matches!(
-                execute_operation(&op, &resolver, 0),
-                Err(EngineError::ArithmeticOverflow(_))
-            ));
+            assert_eq!(
+                execute_operation(&op, &resolver, 0).unwrap(),
+                Value::Decimal(dec("8e28"))
+            );
         }
     }
 
@@ -3442,14 +3928,36 @@ mod tests {
         use super::*;
 
         #[test]
-        fn test_type_mismatch_in_arithmetic() {
+        fn test_arithmetic_on_mixed_types_matches_no_signature() {
             let resolver = TestResolver::new();
             let op = ActionOperation::Add {
                 values: vec![lit(10i64), lit("not a number")],
             };
-
-            let result = execute_operation(&op, &resolver, 0);
-            assert!(matches!(result, Err(EngineError::TypeMismatch { .. })));
+            let err = execute_operation(&op, &resolver, 0).unwrap_err();
+            assert_eq!(err.to_string(), "ADD is not defined for (number, string)");
+            for op in [
+                ActionOperation::Subtract {
+                    values: vec![lit(10i64), lit("2")],
+                },
+                ActionOperation::Multiply {
+                    values: vec![lit(true), lit(2i64)],
+                },
+                ActionOperation::Divide {
+                    values: vec![lit("10"), lit(2i64)],
+                },
+                ActionOperation::Max {
+                    values: vec![lit(1i64), lit("2")],
+                },
+            ] {
+                assert!(
+                    matches!(
+                        execute_operation(&op, &resolver, 0),
+                        Err(EngineError::UnsupportedOperation { .. })
+                    ),
+                    "{}",
+                    op.operation_name()
+                );
+            }
         }
 
         #[test]
@@ -3549,23 +4057,23 @@ mod tests {
         fn test_decimal_to_i64_safe_rejects_non_integer() {
             // A fractional value is "not an integer" (InvalidOperation), not an overflow.
             assert!(matches!(
-                decimal_to_i64_safe(dec!(42.5)),
+                decimal_to_i64_safe(&dec("42.5")),
                 Err(EngineError::InvalidOperation(_))
             ));
-            assert_eq!(decimal_to_i64_safe(dec!(42)).unwrap(), 42);
-            assert_eq!(decimal_to_i64_safe(dec!(-42)).unwrap(), -42);
+            assert_eq!(decimal_to_i64_safe(&dec("42")).unwrap(), 42);
+            assert_eq!(decimal_to_i64_safe(&dec("-42")).unwrap(), -42);
         }
 
         #[test]
         fn test_values_equal_numeric() {
             // Int and Decimal compare numerically and exactly (no float rounding).
-            assert!(values_equal(&Value::Int(42), &Value::Decimal(dec!(42))));
-            assert!(values_equal(&Value::Decimal(dec!(42)), &Value::Int(42)));
+            assert!(values_equal(&Value::Int(42), &Value::Decimal(dec("42"))));
+            assert!(values_equal(&Value::Decimal(dec("42")), &Value::Int(42)));
             assert!(values_equal(
-                &Value::Decimal(dec!(1.50)),
-                &Value::Decimal(dec!(1.5))
+                &Value::Decimal(dec("1.50")),
+                &Value::Decimal(dec("1.5"))
             ));
-            assert!(!values_equal(&Value::Decimal(dec!(42.5)), &Value::Int(42)));
+            assert!(!values_equal(&Value::Decimal(dec("42.5")), &Value::Int(42)));
         }
 
         #[test]
@@ -3609,6 +4117,127 @@ mod tests {
 
     mod collection {
         use super::*;
+
+        fn is_in(subject: ActionValue, values: Vec<ActionValue>) -> ActionOperation {
+            ActionOperation::In {
+                subject,
+                value: None,
+                values: Some(values),
+            }
+        }
+
+        #[test]
+        fn test_in_does_not_evaluate_an_element_after_the_first_match() {
+            // `boom` resolves to an error, so an answer proves it was never
+            // read (RFC-055).
+            let resolver = TestResolver::new();
+            assert_eq!(
+                execute_operation(
+                    &is_in(lit(5i64), vec![lit(5i64), var("boom")]),
+                    &resolver,
+                    0
+                )
+                .unwrap(),
+                Value::Bool(true)
+            );
+            // Before the match it is reached, and so is its error.
+            assert!(
+                execute_operation(
+                    &is_in(lit(5i64), vec![var("boom"), lit(5i64)]),
+                    &resolver,
+                    0
+                )
+                .is_err()
+            );
+        }
+
+        #[test]
+        fn test_in_refuses_an_element_of_another_type_when_it_is_reached() {
+            let resolver = TestResolver::new();
+            let err = execute_operation(&is_in(lit(5i64), vec![lit("5"), lit(5i64)]), &resolver, 0)
+                .unwrap_err();
+            assert_eq!(err.to_string(), "IN is not defined for (number, string)");
+            assert_eq!(
+                execute_operation(&is_in(lit(5i64), vec![lit(5i64), lit("5")]), &resolver, 0)
+                    .unwrap(),
+                Value::Bool(true)
+            );
+        }
+
+        #[test]
+        fn test_in_over_an_untranslatable_list_is_untranslatable() {
+            // A list the law cannot express leaves the question as open as
+            // the list, whatever the subject (RFC-012, RFC-055).
+            let taint = Value::Untranslatable {
+                article: "3".to_string(),
+                construct: "de bij regeling aangewezen landen".to_string(),
+            };
+            let resolver = TestResolver::new().with_var("landen", taint.clone());
+            let op = ActionOperation::In {
+                subject: lit("NL"),
+                value: Some(var("landen")),
+                values: None,
+            };
+            assert_eq!(execute_operation(&op, &resolver, 0).unwrap(), taint);
+        }
+
+        #[test]
+        fn test_in_takes_values_or_value_and_never_both() {
+            let resolver = TestResolver::new().with_var("lijst", Value::Array(vec![Value::Int(5)]));
+            let both = ActionOperation::In {
+                subject: lit(5i64),
+                value: Some(var("lijst")),
+                values: Some(vec![lit(5i64)]),
+            };
+            let err = execute_operation(&both, &resolver, 0).unwrap_err();
+            assert!(
+                matches!(&err, EngineError::InvalidOperation(message) if message.contains("not both")),
+                "{err}"
+            );
+            let neither = ActionOperation::In {
+                subject: lit(5i64),
+                value: None,
+                values: None,
+            };
+            assert!(matches!(
+                execute_operation(&neither, &resolver, 0),
+                Err(EngineError::InvalidOperation(_))
+            ));
+        }
+
+        #[test]
+        fn test_in_with_a_value_that_is_no_list() {
+            let in_value = |name: &str| ActionOperation::In {
+                subject: var("subject"),
+                value: Some(var(name)),
+                values: None,
+            };
+            let known = TestResolver::new()
+                .with_var("subject", Value::Int(5))
+                .with_var("tekst", Value::String("abc".into()))
+                .with_var("geen", Value::Null);
+            let err = execute_operation(&in_value("tekst"), &known, 0).unwrap_err();
+            assert_eq!(err.to_string(), "IN is not defined for (number, string)");
+            // No list is a list nothing is in.
+            assert_eq!(
+                execute_operation(&in_value("geen"), &known, 0).unwrap(),
+                Value::Bool(false)
+            );
+            // An unknown subject leaves the question open before the list is
+            // looked at: unknown comes before absence and before the types.
+            let unknown = TestResolver::new()
+                .with_var("subject", unknown_fact("subject"))
+                .with_var("tekst", Value::String("abc".into()))
+                .with_var("geen", Value::Null);
+            for name in ["tekst", "geen"] {
+                assert!(
+                    execute_operation(&in_value(name), &unknown, 0)
+                        .unwrap()
+                        .is_unknown(),
+                    "{name}"
+                );
+            }
+        }
 
         #[test]
         fn test_in_found() {
@@ -3839,14 +4468,14 @@ mod tests {
             // EQUALS says; the first one written stays.
             let result = distinct_of(vec![
                 Value::Int(42),
-                Value::Decimal(dec!(42.0)),
-                Value::Decimal(dec!(1.5)),
+                Value::Decimal(dec("42.0")),
+                Value::Decimal(dec("1.5")),
                 Value::Int(42),
             ])
             .unwrap();
             assert_eq!(
                 result,
-                Value::Array(vec![Value::Int(42), Value::Decimal(dec!(1.5))])
+                Value::Array(vec![Value::Int(42), Value::Decimal(dec("1.5"))])
             );
         }
 
@@ -3873,12 +4502,20 @@ mod tests {
         }
 
         #[test]
-        fn test_foreach_combine_distinct_does_not_equate_values_of_different_types() {
-            let result = distinct_of(vec![s("1"), Value::Int(1), Value::Bool(true)]).unwrap();
+        fn test_foreach_combine_distinct_refuses_elements_of_different_types() {
+            // DISTINCT compares as EQUALS does, and EQUALS of two types is an
+            // error, not `false` (RFC-055).
+            let err = distinct_of(vec![s("1"), Value::Int(1), Value::Bool(true)]).unwrap_err();
             assert_eq!(
-                result,
-                Value::Array(vec![s("1"), Value::Int(1), Value::Bool(true)])
+                err.to_string(),
+                "FOREACH combine DISTINCT is not defined for (string, number)"
             );
+        }
+
+        #[test]
+        fn test_foreach_combine_distinct_keeps_an_absence_once() {
+            let result = distinct_of(vec![Value::Null, Value::Int(1), Value::Null]).unwrap();
+            assert_eq!(result, Value::Array(vec![Value::Null, Value::Int(1)]));
         }
 
         #[test]
@@ -3918,7 +4555,7 @@ mod tests {
             // they are alike depends on where they came from.
             let e = distinct_of(vec![
                 obj(vec![("n", Value::Int(12))]),
-                obj(vec![("n", Value::Decimal(dec!(12.0)))]),
+                obj(vec![("n", Value::Decimal(dec("12.0")))]),
             ])
             .unwrap_err();
             assert!(matches!(e, EngineError::TypeMismatch { .. }), "{e}");
@@ -3930,7 +4567,10 @@ mod tests {
             // tells the rows apart does not settle 12 against 12.0.
             let e = distinct_of(vec![
                 obj(vec![("naam", s("Noord")), ("n", Value::Int(12))]),
-                obj(vec![("naam", s("Zuid")), ("n", Value::Decimal(dec!(12.0)))]),
+                obj(vec![
+                    ("naam", s("Zuid")),
+                    ("n", Value::Decimal(dec("12.0"))),
+                ]),
             ])
             .unwrap_err();
             assert!(matches!(e, EngineError::TypeMismatch { .. }), "{e}");
@@ -4380,21 +5020,40 @@ mod tests {
 
         #[test]
         fn test_foreach_min_keeps_decimals_decimal() {
-            let items = vec![Value::Decimal(dec!(1.5)), Value::Int(3)];
+            let items = vec![Value::Decimal(dec("1.5")), Value::Int(3)];
             assert_eq!(
                 sum_of(items, Some(CombineOp::Min)).unwrap(),
-                Value::Decimal(dec!(1.5))
+                Value::Decimal(dec("1.5"))
             );
         }
 
         #[test]
-        fn test_foreach_combine_add_concatenates_strings() {
-            // RFC-007 polymorphism reaches combine through the shared add_values.
-            let items = vec![Value::String("a".into()), Value::String("b".into())];
-            assert_eq!(
-                sum_of(items, Some(CombineOp::Add)).unwrap(),
-                Value::String("ab".to_string())
-            );
+        fn test_foreach_combine_add_takes_numbers_only() {
+            // RFC-055: a sum is a sum of numbers. `combine: ADD` joined
+            // strings and lists before; the operation ADD still does.
+            for items in [
+                vec![Value::String("a".into()), Value::String("b".into())],
+                vec![Value::Array(vec![Value::Int(1)])],
+                vec![Value::Int(1), Value::String("b".into())],
+            ] {
+                let err = sum_of(items, Some(CombineOp::Add)).unwrap_err();
+                assert!(
+                    err.to_string()
+                        .starts_with("FOREACH combine ADD is not defined for ("),
+                    "{err}"
+                );
+            }
+        }
+
+        #[test]
+        fn test_foreach_combine_min_max_take_numbers_only() {
+            for (combine, name) in [(CombineOp::Min, "MIN"), (CombineOp::Max, "MAX")] {
+                let err = sum_of(vec![Value::String("a".into())], Some(combine)).unwrap_err();
+                assert_eq!(
+                    err.to_string(),
+                    format!("FOREACH combine {name} is not defined for (string)")
+                );
+            }
         }
 
         #[test]
@@ -4593,6 +5252,157 @@ mod tests {
             };
             let result = execute_operation(&op, &context, 0).unwrap();
             assert_eq!(result.missing_facts(), onbekend.missing_facts());
+        }
+
+        fn tainted() -> Value {
+            Value::Untranslatable {
+                article: "3".to_string(),
+                construct: "naar redelijkheid".to_string(),
+            }
+        }
+
+        fn verdicts(items: Vec<Value>, combine: CombineOp) -> Result<Value> {
+            let context = ctx(vec![("items", Value::Array(items))]);
+            let op = ActionOperation::Foreach {
+                collection: var("items"),
+                as_name: Some("x".to_string()),
+                body: var("x.keur"),
+                filter: None,
+                combine: Some(combine),
+            };
+            execute_operation(&op, &context, 0)
+        }
+
+        #[test]
+        fn test_foreach_combine_and_or_stop_at_the_element_that_settles_the_answer() {
+            // The element after the deciding one has no `keur`: reading it is
+            // an error, so the answer proves it was never evaluated (RFC-055).
+            let with = |keur: bool| obj(vec![("keur", Value::Bool(keur))]);
+            let without = || obj(vec![("ander", Value::Int(1))]);
+            assert_eq!(
+                verdicts(vec![with(false), without()], CombineOp::And).unwrap(),
+                Value::Bool(false)
+            );
+            assert_eq!(
+                verdicts(vec![with(true), without()], CombineOp::Or).unwrap(),
+                Value::Bool(true)
+            );
+            // An element that does not settle the answer lets the next one be
+            // reached, and its error with it.
+            for (first, combine) in [(true, CombineOp::And), (false, CombineOp::Or)] {
+                let err = verdicts(vec![with(first), without()], combine).unwrap_err();
+                assert!(matches!(err, EngineError::VariableNotFound(_)), "{err}");
+            }
+        }
+
+        #[test]
+        fn test_foreach_combine_and_or_let_a_settling_element_win_over_an_untranslatable_one() {
+            let with = |keur: Value| obj(vec![("keur", keur)]);
+            // Either order: the settling element decides.
+            for items in [
+                vec![with(tainted()), with(Value::Bool(true))],
+                vec![with(Value::Bool(true)), with(tainted())],
+            ] {
+                assert_eq!(verdicts(items, CombineOp::Or).unwrap(), Value::Bool(true));
+            }
+            assert_eq!(
+                verdicts(
+                    vec![with(tainted()), with(Value::Bool(false))],
+                    CombineOp::And
+                )
+                .unwrap(),
+                Value::Bool(false)
+            );
+            // Nothing settles it: the result is the untranslatable value, and
+            // that comes before an unknown one.
+            assert!(
+                verdicts(
+                    vec![with(tainted()), with(Value::Bool(false))],
+                    CombineOp::Or
+                )
+                .unwrap()
+                .is_untranslatable()
+            );
+            assert!(
+                verdicts(
+                    vec![with(unknown_fact("keur")), with(tainted())],
+                    CombineOp::And
+                )
+                .unwrap()
+                .is_untranslatable()
+            );
+        }
+
+        #[test]
+        fn test_foreach_an_untranslatable_filter_counts_as_an_untranslatable_element() {
+            let row = |filter: Value| obj(vec![("past", filter), ("keur", Value::Bool(true))]);
+            let foreach = |combine| ActionOperation::Foreach {
+                collection: var("items"),
+                as_name: Some("x".to_string()),
+                body: var("x.keur"),
+                filter: Some(var("x.past")),
+                combine,
+            };
+            let context = ctx(vec![(
+                "items",
+                Value::Array(vec![row(tainted()), row(Value::Bool(true))]),
+            )]);
+            // Under OR a later element settles the answer.
+            assert_eq!(
+                execute_operation(&foreach(Some(CombineOp::Or)), &context, 0).unwrap(),
+                Value::Bool(true)
+            );
+            // Elsewhere it taints the whole result.
+            for combine in [None, Some(CombineOp::Add), Some(CombineOp::Only)] {
+                assert!(
+                    execute_operation(&foreach(combine), &context, 0)
+                        .unwrap()
+                        .is_untranslatable()
+                );
+            }
+        }
+
+        #[test]
+        fn test_foreach_filter_and_boolean_combines_take_booleans_only() {
+            // RFC-055: a filter that gives a count instead of a verdict is
+            // reported, where it used to filter on non-zero.
+            let context = ctx(vec![(
+                "items",
+                Value::Array(vec![obj(vec![
+                    ("aantal", Value::Int(2)),
+                    ("ja", Value::Bool(true)),
+                ])]),
+            )]);
+            let foreach = |body: &str, filter: Option<&str>, combine| ActionOperation::Foreach {
+                collection: var("items"),
+                as_name: Some("x".to_string()),
+                body: var(body),
+                filter: filter.map(var),
+                combine,
+            };
+            for (op, message) in [
+                (
+                    foreach("x.ja", Some("x.aantal"), None),
+                    "FOREACH filter is not defined for (number)",
+                ),
+                (
+                    foreach("x.aantal", None, Some(CombineOp::Or)),
+                    "FOREACH combine OR is not defined for (number)",
+                ),
+                (
+                    foreach("x.aantal", None, Some(CombineOp::And)),
+                    "FOREACH combine AND is not defined for (number)",
+                ),
+            ] {
+                let err = execute_operation(&op, &context, 0).unwrap_err();
+                assert_eq!(err.to_string(), message);
+            }
+            // A boolean verdict still filters and combines.
+            let kept = foreach("x.ja", Some("x.ja"), Some(CombineOp::And));
+            assert_eq!(
+                execute_operation(&kept, &context, 0).unwrap(),
+                Value::Bool(true)
+            );
         }
 
         #[test]
@@ -4836,7 +5646,7 @@ mod tests {
             // The context's own reference date, not the element's field.
             assert_eq!(
                 execute_operation(&bare, &context, 0).unwrap(),
-                Value::Array(vec![Value::String("2025-06-15".to_string())])
+                Value::Array(vec![Value::Date("2025-06-15".parse().unwrap())])
             );
 
             let dotted = ActionOperation::Foreach {
@@ -5292,6 +6102,258 @@ body:
     mod date_operations {
         use super::*;
 
+        fn day(text: &str) -> Value {
+            Value::Date(text.parse().unwrap())
+        }
+
+        #[test]
+        fn a_date_operation_gives_a_date_that_is_written_as_its_text() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::Date {
+                year: lit(2025i64),
+                month: lit(3i64),
+                day: lit(15i64),
+            };
+            let result = execute_operation(&op, &resolver, 0).unwrap();
+            assert_eq!(result, day("2025-03-15"));
+            assert_eq!(serde_json::to_string(&result).unwrap(), "\"2025-03-15\"");
+        }
+
+        #[test]
+        fn a_date_equals_the_same_day_written_as_text() {
+            // A date that was stored, or that came in as a string, is still
+            // the same day (RFC-021). RFC-055 narrows this later, with the
+            // signature table.
+            let resolver = TestResolver::new();
+            for (text, expected) in [("2025-03-15", true), ("2025-03-16", false)] {
+                for (subject, value) in [
+                    (lit(day("2025-03-15")), lit(text)),
+                    (lit(text), lit(day("2025-03-15"))),
+                ] {
+                    let op = ActionOperation::Equals { subject, value };
+                    assert_eq!(
+                        execute_operation(&op, &resolver, 0).unwrap(),
+                        Value::Bool(expected),
+                        "{text}"
+                    );
+                }
+            }
+        }
+
+        #[test]
+        fn a_date_orders_against_a_date_written_as_text() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::GreaterThan {
+                subject: lit(day("2025-03-15")),
+                value: lit("2025-03-14"),
+            };
+            assert_eq!(
+                execute_operation(&op, &resolver, 0).unwrap(),
+                Value::Bool(true)
+            );
+        }
+
+        #[test]
+        fn a_date_operation_reads_a_date_it_produced() {
+            let resolver = TestResolver::new();
+            let first = ActionOperation::StartOf {
+                date: lit(day("2025-03-15")),
+                unit: "month".to_string(),
+            };
+            assert_eq!(
+                execute_operation(&first, &resolver, 0).unwrap(),
+                day("2025-03-01")
+            );
+        }
+
+        #[test]
+        fn a_date_is_found_in_a_list_of_days_written_as_text() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::In {
+                subject: lit(day("2025-03-15")),
+                value: None,
+                values: Some(vec![lit("2025-01-01"), lit("2025-03-15")]),
+            };
+            assert_eq!(
+                execute_operation(&op, &resolver, 0).unwrap(),
+                Value::Bool(true)
+            );
+        }
+
+        #[test]
+        fn a_row_with_a_date_is_found_among_rows_that_hold_its_text() {
+            // A row built with a date operation against rows from a data
+            // source, where a date is a string.
+            let resolver = TestResolver::new();
+            let row = |dag: Value| Value::Object([("dag".to_string(), dag)].into());
+            let rows = |text: &str| Value::Array(vec![row(Value::String(text.to_string()))]);
+            for (text, expected) in [("2025-03-15", true), ("2025-03-16", false)] {
+                let op = ActionOperation::In {
+                    subject: lit(row(day("2025-03-15"))),
+                    value: Some(lit(rows(text))),
+                    values: None,
+                };
+                assert_eq!(
+                    execute_operation(&op, &resolver, 0).unwrap(),
+                    Value::Bool(expected),
+                    "{text}"
+                );
+            }
+            // A list of dates against a list of the same days as text.
+            assert!(values_equal(
+                &Value::Array(vec![day("2025-03-15")]),
+                &Value::Array(vec![Value::String("2025-03-15".into())])
+            ));
+            // Numbers inside keep the structural rule.
+            assert!(!values_equal(
+                &Value::Array(vec![Value::Int(5)]),
+                &Value::Array(vec![Value::Decimal(dec("5"))])
+            ));
+        }
+
+        #[test]
+        fn a_record_with_a_date_equals_the_record_with_its_text() {
+            let resolver = TestResolver::new();
+            let row = |dag: Value| Value::Object([("dag".to_string(), dag)].into());
+            let op = ActionOperation::Equals {
+                subject: lit(row(day("2025-03-15"))),
+                value: lit(row(Value::String("2025-03-15".into()))),
+            };
+            assert_eq!(
+                execute_operation(&op, &resolver, 0).unwrap(),
+                Value::Bool(true)
+            );
+        }
+
+        #[test]
+        fn a_date_is_no_condition() {
+            // Truthiness ended with RFC-055: only a boolean is a verdict.
+            let resolver = TestResolver::new();
+            let op = ActionOperation::Not {
+                value: lit(day("2025-03-15")),
+            };
+            let err = execute_operation(&op, &resolver, 0).unwrap_err();
+            assert_eq!(err.to_string(), "NOT is not defined for (date)");
+        }
+
+        #[test]
+        fn a_date_and_a_string_do_not_add() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::Add {
+                values: vec![lit(day("2025-03-15")), lit("T00:00")],
+            };
+            let err = execute_operation(&op, &resolver, 0).unwrap_err();
+            assert_eq!(err.to_string(), "ADD is not defined for (date, string)");
+        }
+
+        #[test]
+        fn a_date_outside_the_years_1_to_9999_is_no_date() {
+            let resolver = TestResolver::new();
+            let add_a_day = ActionOperation::DateAdd {
+                date: lit(day("9999-12-31")),
+                years: None,
+                months: None,
+                weeks: None,
+                days: Some(lit(1i64)),
+            };
+            assert!(matches!(
+                execute_operation(&add_a_day, &resolver, 0),
+                Err(EngineError::InvalidDate(_))
+            ));
+            // A year that `DATE` is given, and a date written as text.
+            for year in [0i64, -5, 10_000, 3_000_000_000] {
+                let op = ActionOperation::Date {
+                    year: lit(year),
+                    month: lit(1i64),
+                    day: lit(1i64),
+                };
+                let err = execute_operation(&op, &resolver, 0).unwrap_err();
+                assert!(matches!(err, EngineError::InvalidDate(_)), "{year}: {err}");
+            }
+            for text in ["0000-01-01", "-0001-01-01", "10000-01-01"] {
+                let op = ActionOperation::DatePart {
+                    date: lit(text),
+                    part: "year".to_string(),
+                };
+                let err = execute_operation(&op, &resolver, 0).unwrap_err();
+                assert!(matches!(err, EngineError::InvalidDate(_)), "{text}: {err}");
+            }
+        }
+
+        #[test]
+        fn a_count_that_leaves_the_calendar_is_an_error_and_never_a_panic() {
+            let resolver = TestResolver::new();
+            let add =
+                |years: Option<i64>, months: Option<i64>, weeks: Option<i64>, days: Option<i64>| {
+                    ActionOperation::DateAdd {
+                        date: lit("2025-01-15"),
+                        years: years.map(lit),
+                        months: months.map(lit),
+                        weeks: weeks.map(lit),
+                        days: days.map(lit),
+                    }
+                };
+            for op in [
+                add(Some(i64::from(i32::MAX)), None, None, None),
+                add(Some(i64::MAX), None, None, None),
+                add(None, Some(i64::MAX), None, None),
+                add(None, Some(i64::MIN), None, None),
+                add(None, None, Some(20_000_000_000), None),
+                add(None, None, Some(i64::MAX), None),
+                add(None, None, None, Some(200_000_000_000)),
+                add(None, None, None, Some(i64::MIN)),
+            ] {
+                let err = execute_operation(&op, &resolver, 0).unwrap_err();
+                assert!(matches!(err, EngineError::InvalidDate(_)), "{err}");
+            }
+            // A whole number too large to count with leaves the calendar,
+            // as a large integer does; it is no fraction.
+            let huge = ActionOperation::DateAdd {
+                date: lit("2025-01-15"),
+                years: None,
+                months: Some(lit(Value::Decimal(dec("1e30")))),
+                weeks: None,
+                days: None,
+            };
+            let err = execute_operation(&huge, &resolver, 0).unwrap_err();
+            assert!(matches!(err, EngineError::InvalidDate(_)), "{err}");
+        }
+
+        #[test]
+        fn a_date_before_the_year_1_is_no_date() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::DateAdd {
+                date: lit(day("0001-01-01")),
+                years: None,
+                months: None,
+                weeks: None,
+                days: Some(lit(-1i64)),
+            };
+            assert!(matches!(
+                execute_operation(&op, &resolver, 0),
+                Err(EngineError::InvalidDate(_))
+            ));
+        }
+
+        #[test]
+        fn date_builds_no_day_in_the_year_0_or_10000() {
+            let resolver = TestResolver::new();
+            for year in [0i64, 10000] {
+                let op = ActionOperation::Date {
+                    year: lit(year),
+                    month: lit(1i64),
+                    day: lit(1i64),
+                };
+                assert!(
+                    matches!(
+                        execute_operation(&op, &resolver, 0),
+                        Err(EngineError::InvalidDate(_))
+                    ),
+                    "year {year}"
+                );
+            }
+        }
+
         #[test]
         fn test_age_exact_birthday() {
             let resolver = TestResolver::new();
@@ -5390,6 +6452,44 @@ body:
         }
 
         #[test]
+        fn test_a_date_operation_says_whether_a_text_is_no_day_or_no_date_at_all() {
+            // A text in the form YYYY-MM-DD names a day that does not exist;
+            // any other text is no date in the form the format knows.
+            let resolver = TestResolver::new();
+            let message = |text: &str| {
+                let op = ActionOperation::DateAdd {
+                    date: lit(text),
+                    years: None,
+                    months: None,
+                    days: Some(lit(1i64)),
+                    weeks: None,
+                };
+                match execute_operation(&op, &resolver, 0) {
+                    Err(EngineError::InvalidDate(message)) => message,
+                    other => panic!("{text}: {other:?}"),
+                }
+            };
+            assert!(
+                message("2023-02-29").ends_with("'2023-02-29' is no day that exists"),
+                "{}",
+                message("2023-02-29")
+            );
+            // A day in the form, outside the years 0001 to 9999, says which.
+            assert!(
+                message("0000-03-01").ends_with("'0000-03-01' is outside the years 0001 to 9999"),
+                "{}",
+                message("0000-03-01")
+            );
+            for no_date in ["1 maart 2025", "2023/02/28", "20230-2-28"] {
+                assert!(
+                    message(no_date).ends_with("is not a date in the form YYYY-MM-DD"),
+                    "{no_date}: {}",
+                    message(no_date)
+                );
+            }
+        }
+
+        #[test]
         fn test_date_add_days() {
             let resolver = TestResolver::new();
             let op = ActionOperation::DateAdd {
@@ -5401,7 +6501,7 @@ body:
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-01-15".to_string()));
+            assert_eq!(result, Value::Date("2025-01-15".parse().unwrap()));
         }
 
         #[test]
@@ -5416,7 +6516,7 @@ body:
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-01-15".to_string()));
+            assert_eq!(result, Value::Date("2025-01-15".parse().unwrap()));
         }
 
         #[test]
@@ -5432,7 +6532,7 @@ body:
 
             // 1 week + 3 days = 10 days from Jan 1 = Jan 11
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-01-11".to_string()));
+            assert_eq!(result, Value::Date("2025-01-11".parse().unwrap()));
         }
 
         #[test]
@@ -5447,7 +6547,7 @@ body:
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-01-10".to_string()));
+            assert_eq!(result, Value::Date("2025-01-10".parse().unwrap()));
         }
 
         #[test]
@@ -5461,7 +6561,7 @@ body:
                 days: None,
             };
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-05-15".to_string()));
+            assert_eq!(result, Value::Date("2025-05-15".parse().unwrap()));
         }
 
         #[test]
@@ -5476,7 +6576,7 @@ body:
                 days: None,
             };
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-02-28".to_string()));
+            assert_eq!(result, Value::Date("2025-02-28".parse().unwrap()));
         }
 
         #[test]
@@ -5491,7 +6591,7 @@ body:
                 days: None,
             };
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2024-02-29".to_string()));
+            assert_eq!(result, Value::Date("2024-02-29".parse().unwrap()));
         }
 
         #[test]
@@ -5506,7 +6606,7 @@ body:
             };
             // Mar 31 - 1 month = Feb 28
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-02-28".to_string()));
+            assert_eq!(result, Value::Date("2025-02-28".parse().unwrap()));
         }
 
         #[test]
@@ -5522,7 +6622,7 @@ body:
             };
             // Aug 31 + 6 months = Feb 28
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2026-02-28".to_string()));
+            assert_eq!(result, Value::Date("2026-02-28".parse().unwrap()));
         }
 
         #[test]
@@ -5536,7 +6636,7 @@ body:
                 days: None,
             };
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2027-06-15".to_string()));
+            assert_eq!(result, Value::Date("2027-06-15".parse().unwrap()));
         }
 
         #[test]
@@ -5551,7 +6651,7 @@ body:
                 days: None,
             };
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-02-28".to_string()));
+            assert_eq!(result, Value::Date("2025-02-28".parse().unwrap()));
         }
 
         #[test]
@@ -5566,7 +6666,7 @@ body:
                 days: None,
             };
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2028-02-29".to_string()));
+            assert_eq!(result, Value::Date("2028-02-29".parse().unwrap()));
         }
 
         #[test]
@@ -5582,7 +6682,7 @@ body:
             };
             // +1y = 2026-01-15, +2m = 2026-03-15, +1w = 2026-03-22, +3d = 2026-03-25
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2026-03-25".to_string()));
+            assert_eq!(result, Value::Date("2026-03-25".parse().unwrap()));
         }
 
         #[test]
@@ -5595,7 +6695,7 @@ body:
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2025-03-15".to_string()));
+            assert_eq!(result, Value::Date("2025-03-15".parse().unwrap()));
         }
 
         #[test]
@@ -5608,20 +6708,211 @@ body:
             };
 
             let result = execute_operation(&op, &resolver, 0).unwrap();
-            assert_eq!(result, Value::String("2024-02-29".to_string()));
+            assert_eq!(result, Value::Date("2024-02-29".parse().unwrap()));
         }
 
         #[test]
-        fn test_date_construct_invalid() {
+        fn test_date_construct_refuses_a_day_that_does_not_exist() {
             let resolver = TestResolver::new();
-            let op = ActionOperation::Date {
-                year: lit(2025i64),
-                month: lit(2i64),
-                day: lit(30i64), // Feb 30 doesn't exist
-            };
+            for (year, month, day) in [
+                (2025i64, 2i64, 30i64),
+                (2025, 13, 1),
+                (2025, 0, 1),
+                (2025, 1, 0),
+                (2025, -1, 1),
+                (2025, 1, -1),
+                (2023, 2, 29),
+            ] {
+                let op = ActionOperation::Date {
+                    year: lit(year),
+                    month: lit(month),
+                    day: lit(day),
+                };
+                let err = execute_operation(&op, &resolver, 0).unwrap_err();
+                assert!(
+                    matches!(err, EngineError::InvalidDate(_)),
+                    "{year}-{month}-{day}: {err}"
+                );
+            }
+        }
 
-            let result = execute_operation(&op, &resolver, 0);
-            assert!(matches!(result, Err(EngineError::InvalidOperation(_))));
+        #[test]
+        fn test_a_count_in_a_date_operation_is_a_whole_number() {
+            // RFC-055: `months: 1.5` added one month; a fraction is now an
+            // error, never cut off.
+            let resolver = TestResolver::new();
+            let add = |months: Value| ActionOperation::DateAdd {
+                date: lit("2025-01-15"),
+                years: None,
+                months: Some(lit(months)),
+                weeks: None,
+                days: None,
+            };
+            let err =
+                execute_operation(&add(Value::Decimal(dec("1.5"))), &resolver, 0).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "Invalid operation: DATE_ADD 'months' must be a whole number, got 1.5"
+            );
+            // A number without a fraction qualifies, however it is held.
+            assert_eq!(
+                execute_operation(&add(Value::Decimal(dec("1"))), &resolver, 0).unwrap(),
+                day("2025-02-15")
+            );
+            let err = execute_operation(&add(Value::String("1".into())), &resolver, 0).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "DATE_ADD 'months' is not defined for (string)"
+            );
+            let construct = ActionOperation::Date {
+                year: lit(2025i64),
+                month: lit(Value::Decimal(dec("2.5"))),
+                day: lit(1i64),
+            };
+            let err = execute_operation(&construct, &resolver, 0).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "Invalid operation: DATE 'month' must be a whole number, got 2.5"
+            );
+            let not_numbers = ActionOperation::Date {
+                year: lit("2025"),
+                month: lit(1i64),
+                day: lit(1i64),
+            };
+            let err = execute_operation(&not_numbers, &resolver, 0).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "DATE is not defined for (string, number, number)"
+            );
+        }
+
+        #[test]
+        fn test_a_date_operation_refuses_what_is_no_date() {
+            let resolver = TestResolver::new();
+            let age = |birth: Value| ActionOperation::Age {
+                date_of_birth: lit(birth),
+                reference_date: lit("2025-01-01"),
+            };
+            let err = execute_operation(&age(Value::Int(1990)), &resolver, 0).unwrap_err();
+            assert_eq!(err.to_string(), "AGE is not defined for (number, date)");
+            let err = execute_operation(&age(Value::String("gisteren".into())), &resolver, 0)
+                .unwrap_err();
+            assert!(matches!(err, EngineError::InvalidDate(_)), "{err}");
+            assert!(err.to_string().contains("gisteren"), "{err}");
+
+            let weekday = ActionOperation::DayOfWeek {
+                date: lit(Value::Bool(true)),
+            };
+            let err = execute_operation(&weekday, &resolver, 0).unwrap_err();
+            assert_eq!(err.to_string(), "DAY_OF_WEEK is not defined for (boolean)");
+
+            for (name, op) in [
+                (
+                    "DATE_PART",
+                    ActionOperation::DatePart {
+                        date: lit(5i64),
+                        part: "year".to_string(),
+                    },
+                ),
+                (
+                    "START_OF",
+                    ActionOperation::StartOf {
+                        date: lit(5i64),
+                        unit: "month".to_string(),
+                    },
+                ),
+                (
+                    "DATE_ADD",
+                    ActionOperation::DateAdd {
+                        date: lit(5i64),
+                        years: None,
+                        months: None,
+                        weeks: None,
+                        days: Some(lit(1i64)),
+                    },
+                ),
+                (
+                    "DATE_DIFF",
+                    ActionOperation::DateDiff {
+                        from: lit(5i64),
+                        to: lit("2025-01-01"),
+                        unit: lit("days"),
+                    },
+                ),
+            ] {
+                let err = execute_operation(&op, &resolver, 0).unwrap_err();
+                let operands = if name == "DATE_DIFF" {
+                    "number, date"
+                } else {
+                    "number"
+                };
+                assert_eq!(
+                    err.to_string(),
+                    format!("{name} is not defined for ({operands})")
+                );
+            }
+            // A string that is no date is named whichever operand it is.
+            for (from, to) in [
+                (Value::Int(5), "yesterday"),
+                (Value::String("yesterday".into()), "2025-01-01"),
+            ] {
+                let op = ActionOperation::DateDiff {
+                    from: lit(from),
+                    to: lit(to),
+                    unit: lit("days"),
+                };
+                let err = execute_operation(&op, &resolver, 0).unwrap_err();
+                assert!(matches!(err, EngineError::InvalidDate(_)), "{err}");
+            }
+            // The unit is a word, not a number.
+            let unit = ActionOperation::DateDiff {
+                from: lit("2025-01-01"),
+                to: lit("2025-01-31"),
+                unit: lit(5i64),
+            };
+            let err = execute_operation(&unit, &resolver, 0).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "DATE_DIFF 'in' is not defined for (number)"
+            );
+        }
+
+        #[test]
+        fn test_date_part_and_start_of_pass_an_unknown_on_and_refuse_an_absence() {
+            // RFC-055: these two turned an unknown or absent date into a type
+            // error, where every other operation passes the unknown on and
+            // reports the absence.
+            let resolver = TestResolver::new()
+                .with_var("unknown_date", unknown_fact("geboortedatum"))
+                .with_var("absent_date", Value::Null);
+            let part = |name: &str| ActionOperation::DatePart {
+                date: var(name),
+                part: "year".to_string(),
+            };
+            let start = |name: &str| ActionOperation::StartOf {
+                date: var(name),
+                unit: "month".to_string(),
+            };
+            assert!(
+                execute_operation(&part("unknown_date"), &resolver, 0)
+                    .unwrap()
+                    .is_unknown()
+            );
+            assert!(
+                execute_operation(&start("unknown_date"), &resolver, 0)
+                    .unwrap()
+                    .is_unknown()
+            );
+            for (name, op) in [
+                ("DATE_PART", part("absent_date")),
+                ("START_OF", start("absent_date")),
+            ] {
+                let err = execute_operation(&op, &resolver, 0).unwrap_err();
+                assert!(
+                    matches!(&err, EngineError::AbsentOperand { operation } if operation == name),
+                    "{err}"
+                );
+            }
         }
 
         #[test]
@@ -5837,15 +7128,100 @@ body:
         }
 
         #[test]
-        fn test_non_date_string_errors() {
+        fn test_a_number_against_a_date_written_as_text_matches_no_signature() {
+            // No date value is at hand, so the string stays a string.
+            let resolver = TestResolver::new();
+            let op = ActionOperation::GreaterThan {
+                subject: lit(2025i64),
+                value: lit("2025-01-01"),
+            };
+            let err = execute_operation(&op, &resolver, 0).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "GREATER_THAN is not defined for (number, string)"
+            );
+        }
+
+        #[test]
+        fn test_two_reference_dates_order_as_dates_but_equal_as_objects() {
+            let resolver = TestResolver::new()
+                .with_var("eerder", date_obj("2025-01-01"))
+                .with_var("later", date_obj("2025-06-01"));
+            let ordered = ActionOperation::LessThan {
+                subject: var("eerder"),
+                value: var("later"),
+            };
+            assert_eq!(
+                execute_operation(&ordered, &resolver, 0).unwrap(),
+                Value::Bool(true)
+            );
+            let equal = ActionOperation::Equals {
+                subject: var("eerder"),
+                value: var("later"),
+            };
+            assert_eq!(
+                execute_operation(&equal, &resolver, 0).unwrap(),
+                Value::Bool(false)
+            );
+        }
+
+        #[test]
+        fn test_a_string_against_an_object_that_is_no_date_matches_no_signature() {
+            // An object with an `iso` field that is no date is an object, so
+            // the string beside it is not held to be a date.
+            let not_a_date =
+                Value::Object([("iso".to_string(), Value::String("x".to_string()))].into());
+            let resolver = TestResolver::new().with_var("ding", not_a_date);
+            let op = ActionOperation::Equals {
+                subject: lit("hello"),
+                value: var("ding"),
+            };
+            let err = execute_operation(&op, &resolver, 0).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "EQUALS is not defined for (string, object)"
+            );
+        }
+
+        #[test]
+        fn test_a_date_equals_the_reference_date_of_the_same_day() {
+            let resolver = TestResolver::new().with_var("referencedate", date_obj("2025-01-01"));
+            for (day, expected) in [("2025-01-01", true), ("2025-01-02", false)] {
+                let op = ActionOperation::Equals {
+                    subject: lit(Value::Date(day.parse().unwrap())),
+                    value: var("referencedate"),
+                };
+                assert_eq!(
+                    execute_operation(&op, &resolver, 0).unwrap(),
+                    Value::Bool(expected),
+                    "{day}"
+                );
+            }
+        }
+
+        #[test]
+        fn test_two_strings_that_are_no_dates_do_not_order() {
             let resolver = TestResolver::new();
             let op = ActionOperation::GreaterThan {
                 subject: lit("hello"),
                 value: lit("world"),
             };
             let err = execute_operation(&op, &resolver, 0).unwrap_err();
-            let msg = err.to_string();
-            assert!(msg.contains("number or date"), "unexpected message: {msg}");
+            assert_eq!(
+                err.to_string(),
+                "GREATER_THAN is not defined for (string, string)"
+            );
+        }
+
+        #[test]
+        fn test_a_string_that_is_no_date_beside_a_date_is_an_invalid_date() {
+            let resolver = TestResolver::new();
+            let op = ActionOperation::LessThan {
+                subject: lit("hello"),
+                value: lit(Value::Date("2025-01-01".parse().unwrap())),
+            };
+            let err = execute_operation(&op, &resolver, 0).unwrap_err();
+            assert!(matches!(err, EngineError::InvalidDate(_)), "{err}");
         }
 
         #[test]
@@ -6005,37 +7381,30 @@ body:
         }
 
         #[test]
-        fn test_mixed_error_names_both_kinds() {
-            // A number against a date reports the mixed pair, not a misleading
-            // complaint about one (individually valid) operand.
+        fn test_a_number_against_a_date_matches_no_signature() {
             let resolver = TestResolver::new();
             let op = ActionOperation::GreaterThan {
                 subject: lit(2025i64),
-                value: lit("2025-01-01"),
+                value: lit(Value::Date("2025-01-01".parse().unwrap())),
             };
             let err = execute_operation(&op, &resolver, 0).unwrap_err();
-            let msg = err.to_string();
-            assert!(
-                msg.contains("two numbers or two dates")
-                    && msg.contains("a number compared against a date"),
-                "unexpected message: {msg}"
+            assert_eq!(
+                err.to_string(),
+                "GREATER_THAN is not defined for (number, date)"
             );
         }
 
         #[test]
-        fn test_error_blames_the_invalid_operand() {
-            // A valid date compared against a bool must blame the bool, not the
-            // (perfectly fine) date subject.
+        fn test_a_date_against_a_boolean_matches_no_signature() {
             let resolver = TestResolver::new().with_var("flag", Value::Bool(true));
             let op = ActionOperation::GreaterThan {
-                subject: lit("2025-01-01"),
+                subject: lit(Value::Date("2025-01-01".parse().unwrap())),
                 value: var("flag"),
             };
             let err = execute_operation(&op, &resolver, 0).unwrap_err();
-            let msg = err.to_string();
-            assert!(
-                msg.contains("number or date") && msg.contains("bool"),
-                "unexpected message: {msg}"
+            assert_eq!(
+                err.to_string(),
+                "GREATER_THAN is not defined for (date, boolean)"
             );
         }
 
@@ -6543,7 +7912,7 @@ body:
             let op = start_of(lit("2025-03-14"), "month");
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-03-01".to_string())
+                Value::Date("2025-03-01".parse().unwrap())
             );
         }
 
@@ -6553,7 +7922,7 @@ body:
             let op = start_of(lit("2025-03-01"), "month");
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-03-01".to_string())
+                Value::Date("2025-03-01".parse().unwrap())
             );
         }
 
@@ -6563,7 +7932,7 @@ body:
             let op = start_of(lit("2024-02-29"), "month");
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2024-02-01".to_string())
+                Value::Date("2024-02-01".parse().unwrap())
             );
         }
 
@@ -6573,7 +7942,7 @@ body:
             let op = start_of(lit("2025-12-31"), "year");
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-01-01".to_string())
+                Value::Date("2025-01-01".parse().unwrap())
             );
         }
 
@@ -6583,7 +7952,7 @@ body:
             let op = start_of(lit("2025-01-01"), "year");
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-01-01".to_string())
+                Value::Date("2025-01-01".parse().unwrap())
             );
         }
 
@@ -6595,7 +7964,7 @@ body:
             let op = start_of(lit("2025-01-09"), "month");
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-01-01".to_string())
+                Value::Date("2025-01-01".parse().unwrap())
             );
         }
 
@@ -6644,7 +8013,7 @@ body:
             let op = first_of_next_month(lit("2025-03-15"));
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-04-01".to_string())
+                Value::Date("2025-04-01".parse().unwrap())
             );
         }
 
@@ -6657,7 +8026,7 @@ body:
             let op = first_of_next_month(lit("2025-03-01"));
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-04-01".to_string())
+                Value::Date("2025-04-01".parse().unwrap())
             );
         }
 
@@ -6667,7 +8036,7 @@ body:
             let op = first_of_next_month(lit("2025-03-31"));
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-04-01".to_string())
+                Value::Date("2025-04-01".parse().unwrap())
             );
         }
 
@@ -6681,7 +8050,7 @@ body:
             let op = first_of_next_month(lit("2025-01-31"));
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2025-02-01".to_string())
+                Value::Date("2025-02-01".parse().unwrap())
             );
         }
 
@@ -6691,7 +8060,7 @@ body:
             let op = first_of_next_month(lit("2025-12-17"));
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2026-01-01".to_string())
+                Value::Date("2026-01-01".parse().unwrap())
             );
         }
 
@@ -6710,7 +8079,7 @@ body:
             }));
             assert_eq!(
                 execute_operation(&op, &resolver, 0).unwrap(),
-                Value::String("2026-03-01".to_string())
+                Value::Date("2026-03-01".parse().unwrap())
             );
         }
 
@@ -6745,20 +8114,17 @@ body:
         }
 
         #[test]
-        fn test_equals_non_canonical_string_stays_structural() {
-            // The EQUALS date fallback does not fire when a side fails canonical
-            // parsing: "2025-1-1" against the object form of 2025-01-01 is simply
-            // unequal, without an error (RFC-021 implementation notes). Pins the
-            // one place where a non-canonical date is not rejected loudly.
+        fn test_equals_non_canonical_string_beside_a_date_is_an_error() {
+            // Beside a date, a string has to be one (RFC-055): "2025-1-1"
+            // against the reference date is no longer a quiet `false`.
             let resolver = TestResolver::new().with_var("referencedate", date_obj("2025-01-01"));
             let op = ActionOperation::Equals {
                 subject: lit("2025-1-1"),
                 value: var("referencedate"),
             };
-            assert_eq!(
-                execute_operation(&op, &resolver, 0).unwrap(),
-                Value::Bool(false)
-            );
+            let err = execute_operation(&op, &resolver, 0).unwrap_err();
+            assert!(matches!(err, EngineError::InvalidDate(_)), "{err}");
+            assert!(err.to_string().contains("2025-1-1"), "{err}");
         }
 
         #[test]
@@ -6890,8 +8256,8 @@ body:
                 ("SUBTRACT", |values| ActionOperation::Subtract { values }),
                 ("MULTIPLY", |values| ActionOperation::Multiply { values }),
                 ("DIVIDE", |values| ActionOperation::Divide { values }),
-                ("MIN/MAX", |values| ActionOperation::Min { values }),
-                ("MIN/MAX", |values| ActionOperation::Max { values }),
+                ("MIN", |values| ActionOperation::Min { values }),
+                ("MAX", |values| ActionOperation::Max { values }),
             ];
             for (name, build) in cases {
                 // Unknown: the union of the unknown operands' facts, once each.
@@ -7549,15 +8915,15 @@ body:
         let large: i64 = 9_007_199_254_740_993; // 2^53 + 1
         assert!(values_equal(
             &Value::Int(large),
-            &Value::Decimal(Decimal::from(large))
+            &Value::Decimal(Number::from(large))
         ));
         assert!(!values_equal(
             &Value::Int(large),
-            &Value::Decimal(Decimal::from(large + 1))
+            &Value::Decimal(Number::from(large + 1))
         ));
 
-        assert!(values_equal(&Value::Int(42), &Value::Decimal(dec!(42))));
-        assert!(values_equal(&Value::Decimal(dec!(42)), &Value::Int(42)));
+        assert!(values_equal(&Value::Int(42), &Value::Decimal(dec("42"))));
+        assert!(values_equal(&Value::Decimal(dec("42")), &Value::Int(42)));
     }
 
     #[test]
@@ -7568,7 +8934,7 @@ body:
         let record = |v: Value| Value::Object(BTreeMap::from([("n".to_string(), v)]));
         let err = compound_equal(
             &record(Value::Int(5)),
-            &record(Value::Decimal(dec!(5.0))),
+            &record(Value::Decimal(dec("5.0"))),
             "NOT_EQUALS",
         )
         .unwrap_err()
@@ -7577,8 +8943,8 @@ body:
         assert!(err.contains("5 against 5.0 at .n"), "{err}");
         assert!(
             compound_equal(
-                &record(Value::Decimal(dec!(5.0))),
-                &record(Value::Decimal(dec!(5.00))),
+                &record(Value::Decimal(dec("5.0"))),
+                &record(Value::Decimal(dec("5.00"))),
                 "EQUALS"
             )
             .unwrap()

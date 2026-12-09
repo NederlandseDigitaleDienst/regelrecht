@@ -11,9 +11,11 @@
 use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
+use serde::Deserialize;
 use serde_json::{Map, Value};
 use wasm_bindgen::prelude::*;
 
+use crate::kern::Recording;
 use crate::spel::{Antwoord, Spel};
 
 #[wasm_bindgen]
@@ -39,8 +41,26 @@ fn fout(e: impl std::fmt::Display) -> JsError {
     JsError::new(&e.to_string())
 }
 
+/// What follows the message of a refusal a form can cause, on a line of its
+/// own: the refusal structured as JSON ([`regelrecht_cel::Weigering`]). A
+/// `JsError` carries a message only, so the page reads the structure from
+/// that line (`weigeringUit` in frontend-shared) and never matches the
+/// English message.
+const WEIGERING: &str = "\nweigering: ";
+
 fn antwoord(a: Antwoord) -> Result<String, JsError> {
-    let value = a.map_err(fout)?;
+    let value = a.map_err(|e| {
+        let structuur = match &e {
+            crate::spel::Fout::Cel(cel) => {
+                crate::kern::weigering(cel).and_then(|w| serde_json::to_string(&w).ok())
+            }
+            _ => None,
+        };
+        match structuur {
+            Some(s) => JsError::new(&format!("{e}{WEIGERING}{s}")),
+            None => fout(e),
+        }
+    })?;
     serde_json::to_string(&value).map_err(fout)
 }
 
@@ -53,6 +73,17 @@ fn dag(datum: &str) -> Result<NaiveDate, JsError> {
 /// The JSON object `json` given as `naam`.
 fn kaart(naam: &str, json: &str) -> Result<Map<String, Value>, JsError> {
     serde_json::from_str(json).map_err(|e| fout(format!("{naam}: {e}")))
+}
+
+/// What [`Poc::record`] takes besides the reference and the values: the
+/// cell that records, the record it refers to, and the later record after
+/// which a decision is taken once more ([`Recording`]).
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordOptions {
+    cell: Option<String>,
+    refers_to: Option<String>,
+    after: Option<String>,
 }
 
 #[wasm_bindgen]
@@ -101,58 +132,38 @@ impl Poc {
         antwoord(self.spel.kroniek())
     }
 
-    /// A submission under `artikel`; `op`: the decision it refers to, or
-    /// none.
-    pub fn indienen(
+    /// Submits an application, takes a decision or records a fact
+    /// ([`crate::kern::record`]). `reference` is `<regelwerk>#<article>` or
+    /// `<regelwerk>#<article>#<fact>`, or none for the decision the record
+    /// `refers_to` asks for; which of the three it is follows from the
+    /// article it points to. `fields` are the fields or the findings.
+    /// `options`, if given, is the JSON object `{ "cell", "refers_to",
+    /// "after" }`, each optional ([`RecordOptions`]).
+    ///
+    /// # Errors
+    ///
+    /// When `fields`, `date` or `options` do not read, and whatever the step
+    /// refuses ([`Spel::record`]).
+    pub fn record(
         &mut self,
-        artikel: &str,
-        velden: &str,
-        datum: &str,
-        op: Option<String>,
+        reference: Option<String>,
+        fields: &str,
+        date: &str,
+        options: Option<String>,
     ) -> Result<String, JsError> {
-        antwoord(self.spel.indienen(
-            artikel,
-            op.as_deref(),
-            &kaart("velden", velden)?,
-            dag(datum)?,
-        ))
-    }
-
-    /// The cell `cel` of the case, another or its own, records `feit`.
-    /// `verwijst_naar`: the record of `cel` the fact is about, by its id or
-    /// by its kenmerk in the begin of `cel`, or none.
-    pub fn vastleggen(
-        &mut self,
-        cel: &str,
-        feit: &str,
-        velden: &str,
-        datum: &str,
-        verwijst_naar: Option<String>,
-    ) -> Result<String, JsError> {
-        antwoord(self.spel.vastleggen_verwijzend(
-            cel,
-            feit,
-            &kaart("velden", velden)?,
-            verwijst_naar.as_deref(),
-            dag(datum)?,
-        ))
-    }
-
-    /// Decide on the submission `op`; `na`: a later record after which it
-    /// is decided once more, or none.
-    pub fn beslissen(
-        &mut self,
-        op: &str,
-        bevindingen: &str,
-        datum: &str,
-        na: Option<String>,
-    ) -> Result<String, JsError> {
-        antwoord(self.spel.beslissen(
-            op,
-            na.as_deref(),
-            &kaart("bevindingen", bevindingen)?,
-            dag(datum)?,
-        ))
+        let options: RecordOptions = match options.as_deref() {
+            Some(json) => serde_json::from_str(json).map_err(|e| fout(format!("options: {e}")))?,
+            None => RecordOptions::default(),
+        };
+        let fields = kaart("fields", fields)?;
+        let recording = match reference.as_deref() {
+            Some(reference) => Recording::of(reference, &fields),
+            None => Recording::requested(None, &fields),
+        }
+        .by(options.cell.as_deref())
+        .referring_to(options.refers_to.as_deref())
+        .after(options.after.as_deref());
+        antwoord(self.spel.record(recording, dag(date)?))
     }
 
     /// What the sources give for fields of the application before it is
@@ -199,23 +210,6 @@ impl Poc {
             op,
             na.as_deref(),
             &kaart("bevindingen", bevindingen)?,
-            dag(datum)?,
-        ))
-    }
-
-    /// A decision under `artikel` taken ex officio; `over`: the record it
-    /// is about, or none.
-    pub fn ambtshalve(
-        &mut self,
-        artikel: &str,
-        gegeven: &str,
-        datum: &str,
-        over: Option<String>,
-    ) -> Result<String, JsError> {
-        antwoord(self.spel.ambtshalve(
-            artikel,
-            over.as_deref(),
-            &kaart("gegeven", gegeven)?,
             dag(datum)?,
         ))
     }

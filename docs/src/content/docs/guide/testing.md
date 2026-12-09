@@ -107,6 +107,10 @@ Laws that need source data (BRP, Belastingdienst, and the like) provide it with 
       | 999993653 | 2005-01-01    | Amsterdam      |
 ```
 
+A value is typed by what it looks like: `42` is a number, `true` a boolean, `2005-01-01` a string that becomes a date in a field declared `date`. The engine then holds the value against the type its field declares when it enters ([RFC-055](/rfcs/rfc-055)), and an integer that enters a field declared `string` becomes its text there. A BSN or a KvK number needs no quotes: `999993653` above reaches a `bsn` declared `string` as the text `"999993653"`. Digits behind a leading zero (`014`, an SBI code) stay text in the scenario itself, because as a number they would lose the zero. A table cell in double quotes is text whatever it holds.
+
+A decimal does not become text, and text does not become a number: a field declared `string` that receives `1.5`, or a field declared `number` that receives `dertig`, is refused with the field that refused it, as in `Type mismatch: expected number for input 'leeftijd' of …, got string`.
+
 See `corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/scenarios/eligibility.feature` for a complete, data-driven example.
 
 ### Running the scenarios
@@ -122,7 +126,7 @@ just bdd-trace                    # With execution traces in trace_output/
 
 When a rulework in a directory of `REGULATION_PATH` cannot be loaded, the run fails and names the file; the loader does not skip it.
 
-`just bdd-chrono` runs bucket A over the corpus of the chronolexografie PoC, which keeps its own copies of the real ruleworks it uses so that work on the PoC leaves `corpus/regulation/` alone. Their scenarios went along with them. Two of those features are still identical to the originals in the corpus: `criteria.feature` of the Regeling gehandicaptenparkeerkaart and `regio_en_vakanties.feature` of the Regeling vaststelling schoolvakanties. Both copies stay. The PoC's copy of the parking card regulation already makes a choice of its own on article 2, so that feature tests a different version. The PoC's ruleworks change only when someone works on the PoC, so a red scenario there is a real error and runs in CI. The originals are bucket A and stay out.
+`just bdd-chrono` runs bucket A over the corpus of the chronolexografie PoC. The PoC reads most laws and regulations of the State it uses from `corpus/regulation/`; its own corpus holds fictional rulework, policy and cells, and the one law the corpus does not hold yet. The run loads both, but runs only the scenarios in the PoC's own directories. The scenarios beside a law in `corpus/regulation/` are bucket A of that corpus and stay out. CI runs these scenarios, so a red one there is a real error.
 
 Two other PoCs run their scenarios against the engine built to WASM instead, through `tests/scenarios.test.js` in their frontend. They are listed in `BDD_RUNNERS` in `script/orphan-tests.mjs`, which is how the orphan check knows their features are read.
 
@@ -189,7 +193,7 @@ Each crate's tests read their own fixtures. Those of `packages/cel` are in `pack
 
 ### The corpus type check
 
-`packages/engine/tests/typecheck_corpus.rs` runs the static type check over the corpus, the demo corpus and the corpus of the chronolexografie PoC, and fails on any finding. Unlike the trace test it reads the live corpora on purpose, because it guards the corpus.
+`packages/engine/tests/typecheck_corpus.rs` runs the static type check over the corpus, the demo corpus and the corpus of the chronolexografie PoC, and fails on any finding. That includes a finding the checker only reports, as it does for what only the rules of RFC-055 find (T6, U1, P1, and T4 beyond a literal), until the corpora are fixed, and a warning that stays one, such as P2 for an output that ends in a division. The findings those rules have today are listed in the test as known, each with what its fix waits for, and a new one fails the test. Unlike the trace test it reads the live corpora on purpose, because it guards the corpus.
 
 ## Schema conformance
 

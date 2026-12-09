@@ -404,6 +404,10 @@ fn traject_reader_routes() -> Router<AppState> {
             get(corpus_handlers::list_traject_law_implementors),
         )
         .route(
+            "/api/trajects/{traject_ref}/corpus/laws/{law_id}/consumers",
+            get(corpus_handlers::list_traject_law_consumers),
+        )
+        .route(
             "/api/trajects/{traject_ref}/corpus/laws/{law_id}/scenarios",
             get(corpus_handlers::list_traject_scenarios),
         )
@@ -514,6 +518,12 @@ fn traject_writer_routes() -> Router<AppState> {
         .route(
             "/api/trajects/{traject_ref}/corpus/laws/{law_id}/enrich",
             axum::routing::post(task_requests::request_enrich),
+        )
+        .route(
+            // Stop an enrichment or a conversion of this traject. Any member
+            // with write access may stop it, not only the one who requested it.
+            "/api/trajects/{traject_ref}/runs/{job_id}",
+            axum::routing::delete(traject_runs::stop),
         )
         .route(
             // Promote: copy a law from the central corpus into the traject's

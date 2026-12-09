@@ -163,7 +163,7 @@ pocs:
     samenvatting: >-
       Een verkenning van een aanvraag, het besluit erop en het bezwaar
       ertegen, om te zien hoe een uitvoerder vastlegt wat er gebeurde en dat
-      bij een volgend besluit weer terugleest. Je kiest een van vier
+      bij een volgend besluit weer terugleest. Je kiest een van drie
       processen om na te spelen.
     titel_intern: Chronolexografie in casussen
     samenvatting_intern: >-
@@ -175,9 +175,8 @@ pocs:
       bij een school. De gehandicaptenparkeerkaart (BABW artikel 49) en de
       bedrijfsparkeervergunning spelen bij een gemeente; die laatste onder
       een fictieve parkeerverordening naar het model van Delft, met de Kamer
-      van Koophandel als cel die uit het handelsregister antwoordt. Het
-      voorschot op de zorgtoeslag (Awir artikel 15 en 16) speelt bij de
-      Dienst Toeslagen. Een vijfde casus, een fictieve subsidie bij de Napp, komt
+      van Koophandel als cel die uit het handelsregister antwoordt. Een
+      vierde casus, een fictieve subsidie bij de Napp, komt
       uit de NAPP-bron (sources hieronder). Die casus staat niet op het
       keuzescherm en opent op haar eigen adres, alleen waar het portaal de
       bron kan ophalen. Per casus noemt de app de cel en het artikel; de rest leidt zij zo veel
@@ -186,13 +185,18 @@ pocs:
     bron: poc-chronolexografie
     # De bundel die de app in de browser draait: het eigen corpus van de
     # poc, met de casussen, de regelwerken die hun cellen draaien en de
-    # cellen zelf, met hun reducties. Daarin staan kopieën van de wetten die
-    # de casussen draaien, zodat werk aan de poc het regelrecht-corpus niet
-    # raakt. De test every_directory_of_the_corpus_is_one_a_case_needs in
-    # packages/poc-chronolexografie/src/bundel.rs houdt dat er niets in staat
-    # wat geen casus nodig heeft.
+    # cellen zelf, met hun reducties, en de wetten en regelingen van het Rijk
+    # uit het regelrecht-corpus (UIT_REGELRECHT in
+    # packages/poc-chronolexografie/src/bundel.rs). De test
+    # every_directory_of_the_corpus_is_one_a_case_needs in bundel.rs houdt
+    # dat er niets in staat wat geen casus nodig heeft.
     corpus:
       - packages/poc-chronolexografie/corpus
+      - corpus/regulation/nl/wet/algemene_wet_bestuursrecht
+      - corpus/regulation/nl/wet/leerplichtwet_1969
+      - corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
+      - corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart
+      - corpus/regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030
     # De NAPP-casus staat met haar regelingen, de Awb incluis, en cel in
     # deze bron, niet in deze repository; zij draait alleen op de bron, niet
     # op het corpus hierboven (src/bundel.rs, met_bronnen).
@@ -220,7 +224,7 @@ pocs:
         token_env: FCV_CORPUS_TOKEN
         verborgen: true
     assistent: false
-    tags: [Leerplichtwet, BABW, parkeerverordening, zorgtoeslag, AWB, chronolexografie]
+    tags: [Leerplichtwet, BABW, parkeerverordening, AWB, chronolexografie]
     status: verkenning
     voorbehoud: >-
       De verordening, het beleid, de werking van de cellen en alle gegevens

@@ -396,6 +396,7 @@ async fn test_reap_spares_long_running_job_with_fresh_heartbeat() {
         job_queue::heartbeat(&db.pool, held.id, held.started_at)
             .await
             .unwrap()
+            .holds()
     );
 
     let reaped = job_queue::reap_orphaned_jobs(&db.pool, Duration::from_secs(60))
@@ -442,13 +443,19 @@ async fn test_heartbeat_reports_job_no_longer_processing() {
     let job = job_queue::create_job(&db.pool, req).await.unwrap();
 
     // Pending: nothing to beat for.
-    assert!(!job_queue::heartbeat(&db.pool, job.id, None).await.unwrap());
+    assert!(
+        !job_queue::heartbeat(&db.pool, job.id, None)
+            .await
+            .unwrap()
+            .holds()
+    );
 
     let claimed = job_queue::claim_job(&db.pool, None).await.unwrap().unwrap();
     assert!(
         job_queue::heartbeat(&db.pool, claimed.id, claimed.started_at)
             .await
             .unwrap()
+            .holds()
     );
 
     job_queue::complete_job(&db.pool, job.id, None)
@@ -458,6 +465,7 @@ async fn test_heartbeat_reports_job_no_longer_processing() {
         !job_queue::heartbeat(&db.pool, claimed.id, claimed.started_at)
             .await
             .unwrap()
+            .holds()
     );
 }
 
@@ -485,11 +493,13 @@ async fn test_heartbeat_from_earlier_claim_does_not_land() {
         !job_queue::heartbeat(&db.pool, first.id, first.started_at)
             .await
             .unwrap()
+            .holds()
     );
     assert!(
         job_queue::heartbeat(&db.pool, second.id, second.started_at)
             .await
             .unwrap()
+            .holds()
     );
 }
 
@@ -571,6 +581,99 @@ async fn test_job_heartbeat_stops_at_its_ceiling() {
         .await
         .unwrap();
     assert_eq!(reaped.len(), 1);
+}
+
+#[tokio::test]
+async fn test_job_heartbeat_fires_its_token_when_a_stop_is_requested() {
+    let db = TestDb::new().await;
+    let req = CreateJobRequest::new(JobType::Harvest, "BWBR0001840");
+    job_queue::create_job(&db.pool, req).await.unwrap();
+    let job = job_queue::claim_job(&db.pool, None).await.unwrap().unwrap();
+
+    let guard = job_queue::JobHeartbeat::start_with(
+        db.pool.clone(),
+        &job,
+        Duration::from_millis(50),
+        Duration::from_secs(60),
+    );
+    let stop = guard.stop_requested();
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(!stop.is_cancelled(), "no stop asked, nothing fires");
+
+    request_stop(&db, job.id).await;
+    tokio::time::timeout(Duration::from_secs(5), stop.cancelled())
+        .await
+        .expect("the token handed out fires once a beat sees the stop");
+}
+
+async fn request_stop(db: &TestDb, job_id: uuid::Uuid) {
+    sqlx::query("UPDATE jobs SET cancel_requested_at = now() WHERE id = $1")
+        .bind(job_id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn test_a_failure_after_a_stop_ends_cancelled_without_a_retry() {
+    let db = TestDb::new().await;
+    let req = CreateJobRequest::new(JobType::Harvest, "BWBR0001840").with_max_attempts(3);
+    job_queue::create_job(&db.pool, req).await.unwrap();
+    let job = job_queue::claim_job(&db.pool, None).await.unwrap().unwrap();
+    request_stop(&db, job.id).await;
+
+    let failed = job_queue::fail_job(&db.pool, job.id, Some(json!({ "error": "killed" })))
+        .await
+        .unwrap();
+    assert_eq!(failed.status, JobStatus::Cancelled);
+    assert!(failed.scheduled_at.is_none(), "no retry is scheduled");
+    assert!(failed.completed_at.is_some());
+}
+
+#[tokio::test]
+async fn test_a_terminal_failure_after_a_stop_ends_cancelled() {
+    let db = TestDb::new().await;
+    let req = CreateJobRequest::new(JobType::Harvest, "BWBR0001840");
+    job_queue::create_job(&db.pool, req).await.unwrap();
+    let job = job_queue::claim_job(&db.pool, None).await.unwrap().unwrap();
+    request_stop(&db, job.id).await;
+
+    let failed = job_queue::fail_job_terminal(&db.pool, job.id, None)
+        .await
+        .unwrap();
+    assert_eq!(failed.status, JobStatus::Cancelled);
+}
+
+#[tokio::test]
+async fn test_the_reaper_ends_a_stopped_job_as_cancelled_whatever_its_attempts() {
+    let db = TestDb::new().await;
+    let req = CreateJobRequest::new(JobType::Harvest, "BWBR0001840").with_max_attempts(3);
+    job_queue::create_job(&db.pool, req).await.unwrap();
+    let job = job_queue::claim_job(&db.pool, None).await.unwrap().unwrap();
+    request_stop(&db, job.id).await;
+    sqlx::query("UPDATE jobs SET started_at = now() - interval '1 hour' WHERE id = $1")
+        .bind(job.id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    age_heartbeat(&db, job.id).await;
+
+    let reaped = job_queue::reap_orphaned_jobs(&db.pool, Duration::from_secs(300))
+        .await
+        .unwrap();
+    assert_eq!(reaped.len(), 1);
+    assert_eq!(reaped[0].status, JobStatus::Cancelled);
+}
+
+#[tokio::test]
+async fn test_mark_cancelled_refuses_a_job_that_is_not_processing() {
+    let db = TestDb::new().await;
+    let req = CreateJobRequest::new(JobType::Harvest, "BWBR0001840");
+    let job = job_queue::create_job(&db.pool, req).await.unwrap();
+    assert!(matches!(
+        job_queue::mark_cancelled(&db.pool, job.id).await,
+        Err(PipelineError::JobNotProcessing(_))
+    ));
 }
 
 #[tokio::test]

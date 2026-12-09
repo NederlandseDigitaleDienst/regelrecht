@@ -132,7 +132,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 0
               # Geen min/max: de wettekst stelt geen ondergrens of bovengrens aan de
               # pensioengerechtigde leeftijd (audit: "geen wettelijke grens"). De vorige
               # min: 65 / max: 70 was een ongefundeerde redelijkheidscontrole en is

@@ -138,7 +138,7 @@ fn the_decision_still_has_every_output_and_every_hook() {
     // Thirteen weeks from the special law, not the eight of the default.
     assert_eq!(
         result.outputs.get("uiterste_beslisdag"),
-        Some(&Value::String("2026-04-06".to_string()))
+        Some(&Value::Date("2026-04-06".parse().expect("a date")))
     );
     assert_eq!(result.outputs.get("vermeld_bedrag"), Some(&Value::Int(300)));
 }
@@ -235,7 +235,7 @@ fn a_pre_actions_hook_the_term_reads_still_fires() {
     // Thirteen weeks from the day after receipt.
     assert_eq!(
         result.outputs.get("uiterste_beslisdag"),
-        Some(&Value::String("2026-04-07".to_string()))
+        Some(&Value::Date("2026-04-07".parse().expect("a date")))
     );
 }
 
@@ -309,7 +309,7 @@ fn a_hook_that_produces_the_term_still_fires_on_the_filling() {
     // Ten weeks, from the hook, not the eight of the default.
     assert_eq!(
         result.outputs.get("uiterste_beslisdag"),
-        Some(&Value::String("2026-03-16".to_string()))
+        Some(&Value::Date("2026-03-16".parse().expect("a date")))
     );
     let root = result.trace.as_ref().unwrap();
     let filling = nodes(
@@ -450,7 +450,7 @@ fn a_hook_on_the_filling_reads_another_hook_on_the_decision_as_the_decisions() {
     // Three projects postpone the start three weeks; ten weeks from there.
     assert_eq!(
         result.outputs.get("uiterste_beslisdag"),
-        Some(&Value::String("2026-04-06".to_string()))
+        Some(&Value::Date("2026-04-06".parse().expect("a date")))
     );
 }
 
@@ -495,7 +495,7 @@ fn the_filling_computes_what_a_hook_producing_the_term_reads() {
     // Three hundred days from receipt, for three projects of a hundred euro.
     assert_eq!(
         result.outputs.get("uiterste_beslisdag"),
-        Some(&Value::String("2026-11-01".to_string()))
+        Some(&Value::Date("2026-11-01".parse().expect("a date")))
     );
     let root = result.trace.as_ref().unwrap();
     let filling = nodes(

@@ -32,10 +32,16 @@ articles:
             type: boolean
           - name: doorlooptijd_dagen
             type: number
+            type_spec:
+              unit: days
           - name: doorlooptijd_maanden
             type: number
+            type_spec:
+              unit: months
           - name: doorlooptijd_jaren
             type: number
+            type_spec:
+              unit: years
         actions:
           # RFC-021 route A: type-safe comparison of two dates.
           # $referencedate.iso is the peildatum (calculation date).
@@ -94,13 +100,13 @@ articles:
           - name: wijzigingsmaand
             type: number
           - name: begin_wijzigingsmaand
-            type: string
+            type: date
           - name: begin_wijzigingsjaar
-            type: string
+            type: date
           - name: eerste_dag_volgende_maand
-            type: string
+            type: date
           - name: ingangsdatum_wijziging
-            type: string
+            type: date
         actions:
           # RFC-032: DATE_PART reads one component out of a date. The unit is
           # singular, where DATE_DIFF above counts and writes it plural.

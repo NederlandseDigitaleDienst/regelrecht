@@ -105,6 +105,32 @@ async fn harvest_request_enqueues_a_task_flow_job() {
 }
 
 #[tokio::test]
+async fn harvest_request_hands_the_chained_enrichment_the_traject_default_provider() {
+    let db = TestDb::new().await;
+    let state = empty_state(db.pool.clone());
+    let (owner, sub) = seed_account(&db.pool, "alice@test.local").await;
+    let corpus_dir = tempfile::tempdir().unwrap();
+    let traject_id = local_traject(&db.pool, owner, corpus_dir.path()).await;
+    let tref = traject_ref(traject_id);
+    // The test state's deployment default is `claude`.
+    sqlx::query("UPDATE trajects SET enrich_provider = 'opencode' WHERE id = $1")
+        .bind(traject_id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+    request(state, &sub, owner, &tref, BWB_ID, None)
+        .await
+        .expect("harvest request must be accepted");
+
+    let (payload,): (serde_json::Value,) = sqlx::query_as("SELECT payload FROM jobs")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(payload["provider"], "opencode");
+}
+
+#[tokio::test]
 async fn duplicate_harvest_request_for_same_law_and_traject_conflicts() {
     let db = TestDb::new().await;
     let state = empty_state(db.pool.clone());

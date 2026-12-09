@@ -86,14 +86,12 @@ articles:
             type: number
             required: true
             type_spec:
-              precision: 2
               min: 0
         output:
           - name: bijdrage_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: zvw_werkgeversbijdrage
             type: amount

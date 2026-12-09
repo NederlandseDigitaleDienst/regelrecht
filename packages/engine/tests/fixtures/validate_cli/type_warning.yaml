@@ -1,0 +1,29 @@
+---
+# Schema-geldig, maar de leeftijd wordt berekend uit een geboortedatum die als
+# tekst is gedeclareerd (RFC-055, regel T6). De typecontrole meldt dit en
+# weigert het regelwerk nog niet.
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+$id: test_validate_cli_type_warning
+regulatory_layer: WET
+publication_date: '2025-01-01'
+bwb_id: BWBR0123458
+url: https://example.invalid/law
+articles:
+  - number: '1'
+    text: De leeftijd is het aantal jaren sinds de geboortedatum.
+    url: https://example.invalid/law/artikel/1
+    machine_readable:
+      execution:
+        input:
+          - name: geboortedatum
+            type: string
+            source: {}
+        output:
+          - name: leeftijd
+            type: number
+        actions:
+          - output: leeftijd
+            value:
+              operation: AGE
+              date_of_birth: $geboortedatum
+              reference_date: $referencedate

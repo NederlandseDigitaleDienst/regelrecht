@@ -38,7 +38,9 @@ articles:
         # omdat er geen brontekst is om de vervanging op te baseren (RFC-012: geen getal
         # verzinnen); zodra een minimumloonwet als source: {} beschikbaar is, kan dit naar
         # de getrouwe vorm uit de audit.
-        inkomensgrens_partner: 280000
+        inkomensgrens_partner:
+          value: 280000
+          type: amount
         kortingsdeler:
           value: 50
           type: amount
@@ -56,7 +58,6 @@ articles:
           - name: werkzame_verzekerde_jaren
             type: number
             type_spec:
-              precision: 2
               min: 0
               max: 50
             source:
@@ -92,7 +93,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 0
               min: 0
             source:
               regulation: wet_brp
@@ -126,7 +126,6 @@ articles:
             nullable: true
             type_spec:
               unit: years
-              precision: 0
               min: 0
             source:
               regulation: wet_brp
@@ -140,7 +139,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -154,7 +152,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -168,7 +165,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 2
               min: 65
             source:
               regulation: algemene_ouderdomswet/leeftijdsbepaling
@@ -183,7 +179,6 @@ articles:
             nullable: true
             type_spec:
               unit: years
-              precision: 2
               min: 65
             source:
               regulation: algemene_ouderdomswet/leeftijdsbepaling
@@ -205,12 +200,10 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: opbouwpercentage
             type: number
             type_spec:
-              precision: 4
               min: 0
               max: 1
           - name: pensioenbedrag

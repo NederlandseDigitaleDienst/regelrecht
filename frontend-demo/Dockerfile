@@ -43,7 +43,7 @@ RUN set -eu; \
 # Trim workspace members to engine + law-model + shared. When adding a new
 # workspace member that this image does NOT build, add it here as well.
 RUN grep -qE '^members = \[$' Cargo.toml && \
-    sed -i '/"admin"/d; /"arch-extract"/d; /"cel"/d; /"auth"/d; /"corpus"/d; /"editor-api"/d; /"github"/d; /"harvester"/d; /"pipeline"/d; /"poc-napp"/d; /"poc-portal"/d; /"poc-chronolexografie"/d; /"tui"/d; /"poc-wetsgeschiedenis"/d' Cargo.toml
+    sed -i '/"admin"/d; /"arch-extract"/d; /"cel"/d; /"auth"/d; /"corpus"/d; /"editor-api"/d; /"github"/d; /"harvester"/d; /"pipeline"/d; /"poc-napp"/d; /"poc-portal"/d; /"poc-chronolexografie"/d; /"regelhet"/d; /"tui"/d; /"poc-wetsgeschiedenis"/d' Cargo.toml
 COPY packages/engine/ engine/
 COPY packages/law-model/ law-model/
 COPY packages/shared/ shared/
@@ -68,6 +68,12 @@ RUN npm ci --ignore-scripts
 COPY packages/frontend-shared/ packages/frontend-shared/
 COPY frontend-demo/ frontend-demo/
 COPY corpus/demo/ corpus/demo/
+# The comparison slides (src/comparison) show and run the code of the docs
+# page /concepts/other-languages: its module, the script that fetches Pyodide
+# and the wheels (checksummed, run by prebuild), and the Catala interpreter.
+COPY docs/src/comparison/ docs/src/comparison/
+COPY docs/scripts/comparison-assets.mjs docs/scripts/comparison-assets.mjs
+COPY docs/public/comparison/catala/ docs/public/comparison/catala/
 COPY --from=wasm-builder /wasm-pkg/ frontend-demo/public/wasm/pkg/
 # The recorded walkthrough's videos: release assets named and checksummed in
 # corpus/demo/walkthrough/timeline.json. Without a timeline this does nothing.

@@ -766,6 +766,8 @@ articles:
         output:
           - name: informatie_leeftijd_jaren
             type: number
+            type_spec:
+              unit: years
           - name: verzwaarde_motiveringsplicht
             type: boolean
         actions:

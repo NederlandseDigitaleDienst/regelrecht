@@ -85,6 +85,8 @@ articles:
         output:
           - name: jaren_in_nederland
             type: number
+            type_spec:
+              unit: years
             description: >-
               Gehele jaren tussen de datum van vestiging in Nederland en de
               teldatum
@@ -163,6 +165,8 @@ articles:
         output:
           - name: jaren_in_nederland_op_teldatum
             type: number
+            type_spec:
+              unit: years
             description: >-
               Gehele jaren tussen de datum van vestiging in Nederland en de
               teldatum

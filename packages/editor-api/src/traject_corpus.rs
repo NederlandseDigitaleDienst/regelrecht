@@ -33,7 +33,9 @@ use std::time::{Duration, Instant};
 use regelrecht_corpus::GithubSettings;
 use regelrecht_corpus::backend::create_backend;
 use regelrecht_corpus::models::{GitHubSource, LocalSource, Source, SourceType};
-use regelrecht_corpus::source_map::collect_law_implements;
+use regelrecht_corpus::source_map::{
+    LawBinding, LawBindingKind, LawLinks, collect_law_links, try_collect_law_bindings,
+};
 use regelrecht_corpus::timing;
 use regelrecht_corpus::{CorpusRegistry, SourceMap};
 use sqlx::PgPool;
@@ -164,8 +166,11 @@ pub struct TrajectCorpus {
     /// discards its (possibly pre-write) result instead of masking the
     /// mutation.
     scenario_list_write_gen: AtomicU64,
-    /// "Law → laws it `implements`" index, built on demand by
-    /// [`implementors_of`]. A TTL refresh carries the previous snapshot's
+    /// "Law → laws it `implements`" index, together with each law's
+    /// per-article cross-law bindings, built on demand by
+    /// [`TrajectCorpus::implementors_of`] or [`TrajectCorpus::consumers_of`]
+    /// (one build serves both).
+    /// A TTL refresh carries the previous snapshot's
     /// index over as a *stale* value (see `implements_index_stale`) and
     /// rebuilds it lazily against the new snapshot — stale-while-
     /// revalidate, like the snapshot itself: a lookup is never blocked on
@@ -184,7 +189,7 @@ pub struct TrajectCorpus {
     /// cycle against the scan's backend fetches.
     implements_build_lock: Mutex<()>,
     /// Cross-snapshot content-addressed memo for the implements scan:
-    /// `(source_id, blob sha) → parsed implements list`. The blob sha
+    /// `(source_id, blob sha) → parsed implements list and bindings`. The blob sha
     /// comes from the Trees enumeration that built the index snapshot
     /// ([`regelrecht_corpus::source_map::LoadedLaw::content_sha`]), so a
     /// rebuild after a TTL refresh only fetches/parses bodies whose
@@ -427,7 +432,7 @@ fn git_blob_sha(content: &str) -> String {
 }
 
 /// Content-addressed memo behind [`TrajectCorpus::implements_memo`]:
-/// `(source_id, blob sha) → parsed implements list`.
+/// `(source_id, blob sha) → parsed implements list and bindings`.
 ///
 /// The sha is the one the Trees enumeration reported at source-map build
 /// time, while the body is fetched separately (clone read or, for the
@@ -437,11 +442,38 @@ fn git_blob_sha(content: &str) -> String {
 /// had. It is harmless: the implements index only drives the editor's
 /// implementor panel (never legal calculations), and it self-heals once
 /// the law's sha changes again and a rebuild overwrites the memo wholesale.
-type ImplementsMemo = HashMap<(String, String), Vec<String>>;
+type ImplementsMemo = HashMap<(String, String), ScannedLinks>;
 
-/// Per-snapshot forward index: each law's parsed `implements` list, plus
-/// the laws whose body couldn't be fetched during the scan (throttling,
-/// token expiry, …) and therefore couldn't be checked.
+/// What the implements scan keeps of one law body: its law-level
+/// `implements` list and its per-article bindings. Both come from one
+/// parse, so a body is never fetched or parsed twice for the two lookups.
+#[derive(Clone, Default)]
+struct ScannedLinks {
+    implements: Vec<String>,
+    /// `None` when the bindings are not known: the implements list came from
+    /// a committed index that predates the bindings field (the build does
+    /// not fetch the body just to learn them), or the body's
+    /// binding-carrying parts could not be read.
+    bindings: Option<Vec<LawBinding>>,
+}
+
+impl From<LawLinks> for ScannedLinks {
+    fn from(links: LawLinks) -> Self {
+        Self {
+            implements: links.implements,
+            bindings: links.bindings,
+        }
+    }
+}
+
+/// Per-snapshot forward index: each law's parsed `implements` list and
+/// per-article bindings, plus the laws whose body couldn't be fetched
+/// during the scan (throttling, token expiry, …) and therefore couldn't be
+/// checked.
+///
+/// The type predates the bindings and keeps its name; it is the one index
+/// behind both [`TrajectCorpus::implementors_of`] and
+/// [`TrajectCorpus::consumers_of`].
 ///
 /// `Clone` exists for `Arc::make_mut` in [`TrajectCorpus::record_save`]:
 /// a post-save entry update copy-on-writes when a lookup still holds the
@@ -451,11 +483,45 @@ struct ImplementsIndex {
     /// `law_id` → `$id`s of the higher laws it declares it implements.
     /// Laws with an empty list are omitted.
     implements_by_law: HashMap<String, Vec<String>>,
+    /// `law_id` → its cross-law bindings (`source`, `implements`,
+    /// `overrides`), per article. Laws without bindings are omitted.
+    bindings_by_law: HashMap<String, Vec<LawBinding>>,
+    /// Laws whose bindings are not known: their implements list came from a
+    /// committed index without the bindings field. A consumers lookup is
+    /// incomplete while this is non-empty.
+    unknown_bindings: HashSet<String>,
     /// Laws skipped because their body fetch failed. Kept so lookups can
     /// report partiality instead of silently passing off an incomplete
     /// scan as "no implementors". Self-heals at the next snapshot
     /// (TTL refresh / invalidation), which rebuilds the index.
     failed_law_ids: Vec<String>,
+}
+
+impl ImplementsIndex {
+    /// Set `law_id`'s entries to `links`, dropping an entry that becomes
+    /// empty so both maps keep holding only laws that link somewhere.
+    fn insert_links(&mut self, law_id: String, links: ScannedLinks) {
+        if links.implements.is_empty() {
+            self.implements_by_law.remove(&law_id);
+        } else {
+            self.implements_by_law
+                .insert(law_id.clone(), links.implements);
+        }
+        match links.bindings {
+            None => {
+                self.bindings_by_law.remove(&law_id);
+                self.unknown_bindings.insert(law_id);
+            }
+            Some(bindings) => {
+                self.unknown_bindings.remove(&law_id);
+                if bindings.is_empty() {
+                    self.bindings_by_law.remove(&law_id);
+                } else {
+                    self.bindings_by_law.insert(law_id, bindings);
+                }
+            }
+        }
+    }
 }
 
 /// Result of [`TrajectCorpus::implementors_of`]: the implementing law ids
@@ -470,6 +536,37 @@ pub struct ImplementorsResult {
     /// failures implement the queried law. Reported so callers can surface
     /// partiality instead of passing an incomplete scan off as "no
     /// implementors". Self-heals at the next snapshot rebuild.
+    pub skipped_count: usize,
+}
+
+/// One article of another law that binds to the queried law: the unit of
+/// [`TrajectCorpus::consumers_of`].
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+pub struct LawConsumer {
+    /// `$id` of the law that carries the binding.
+    pub law_id: String,
+    /// The article in that law that carries it.
+    pub article: String,
+    /// What it reaches in the queried law: an output name or an open term,
+    /// depending on `kind`; empty when it names an article as a whole.
+    pub target: String,
+    /// The article of the queried law the binding names, when it names
+    /// one (see [`LawBinding::target_article`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_article: Option<String>,
+    pub kind: LawBindingKind,
+}
+
+/// Result of [`TrajectCorpus::consumers_of`], with the same index-wide
+/// partiality signal as [`ImplementorsResult`].
+pub struct ConsumersResult {
+    pub consumers: Vec<LawConsumer>,
+    /// Whether `consumers` is the whole answer: false when any law in the
+    /// snapshot has bindings that are not known (its implements list came
+    /// from an index without them) or could not be read at all.
+    pub complete: bool,
+    /// See [`ImplementorsResult::skipped_count`]: the number of laws the
+    /// index build could not read, not scoped to the queried law.
     pub skipped_count: usize,
 }
 
@@ -792,13 +889,14 @@ impl TrajectCorpus {
     /// so the next GET on the same law (or a refresh) sees the new body.
     ///
     /// Also keeps the per-snapshot implements index coherent: a save can
-    /// add or drop `implements` declarations, so when the index has been
-    /// built its entry for this law is replaced with the new body's list.
+    /// add or drop `implements` declarations and bindings, so when the
+    /// index has been built its entries for this law are replaced with the
+    /// new body's.
     /// (When a save races an in-flight index build the scan may have read
     /// the pre-save body after this update ran; the entry is then stale
     /// until the next snapshot — bounded by [`TRAJECT_INDEX_TTL`].)
     pub async fn record_save(&self, law_id: String, body: String) {
-        let implements = collect_law_implements(&body);
+        let links = ScannedLinks::from(collect_law_links(&body));
         self.overlay.write().await.insert(law_id.clone(), body);
         // Drop the pre-save body of this file from this snapshot. A refresh
         // can list the tree from just before the save and would then carry
@@ -817,11 +915,7 @@ impl TrajectCorpus {
             // The law's body is now known, so it can no longer count as
             // "skipped due to fetch failure" from an earlier scan.
             index.failed_law_ids.retain(|id| id != &law_id);
-            if implements.is_empty() {
-                index.implements_by_law.remove(&law_id);
-            } else {
-                index.implements_by_law.insert(law_id, implements);
-            }
+            index.insert_links(law_id, links);
         }
     }
 
@@ -1009,6 +1103,42 @@ impl TrajectCorpus {
         }
     }
 
+    /// The articles of other laws that bind to `law_id`: read one of its
+    /// outputs or article decisions (`source`), fill one of its open terms
+    /// (`implements`) or replace one of its outputs (`overrides`).
+    /// Ordered by reading law, article, then target, so the answer is
+    /// deterministic.
+    ///
+    /// Served by the same index as [`Self::implementors_of`]: one build,
+    /// one single-flight lock, one stale flag, one memo, and the same
+    /// partiality count.
+    pub async fn consumers_of(&self, law_id: &str) -> ConsumersResult {
+        let index = self.implements_index_get_or_build().await;
+        let mut consumers: Vec<LawConsumer> = index
+            .bindings_by_law
+            .iter()
+            .filter(|(reader, _)| reader.as_str() != law_id)
+            .flat_map(|(reader, bindings)| {
+                bindings
+                    .iter()
+                    .filter(|binding| binding.regulation == law_id)
+                    .map(move |binding| LawConsumer {
+                        law_id: reader.clone(),
+                        article: binding.article.clone(),
+                        target: binding.target.clone(),
+                        target_article: binding.target_article.clone(),
+                        kind: binding.kind,
+                    })
+            })
+            .collect();
+        consumers.sort();
+        ConsumersResult {
+            consumers,
+            complete: index.unknown_bindings.is_empty() && index.failed_law_ids.is_empty(),
+            skipped_count: index.failed_law_ids.len(),
+        }
+    }
+
     /// Get the snapshot's implements index, building it on first use.
     ///
     /// Single-flighted on `implements_build_lock`; the (potentially
@@ -1091,7 +1221,7 @@ impl TrajectCorpus {
             source_id: String,
             relative_path: String,
             content_sha: Option<String>,
-            loaded_implements: Option<Vec<String>>,
+            loaded_links: Option<ScannedLinks>,
         }
         let entries: Vec<ScanEntry> = self
             .corpus
@@ -1102,7 +1232,10 @@ impl TrajectCorpus {
                 source_id: law.source_id.clone(),
                 relative_path: law.relative_path.clone(),
                 content_sha: law.content_sha.clone(),
-                loaded_implements: law.is_loaded().then(|| law.implements.clone()),
+                loaded_links: law.is_loaded().then(|| ScannedLinks {
+                    implements: law.implements.clone(),
+                    bindings: law.bindings.clone(),
+                }),
             })
             .collect();
 
@@ -1110,24 +1243,33 @@ impl TrajectCorpus {
         // call per law is O(corpus) and times out on large GitHub-backed
         // trajects, so when a single source has many bodies to fetch, pull
         // the whole source in one archive request and serve the scan from
-        // memory. Holds parsed `implements` lists (NOT bodies — the backend
+        // memory. Holds parsed `implements` lists and bindings (NOT bodies — the backend
         // parses and discards bodies during the streamed archive extraction,
         // so neither side ever materialises the whole corpus), keyed by
         // (source_id, source-relative path) to match the loop's per-entry
         // lookup.
-        let mut bulk: HashMap<(String, String), Vec<String>> = HashMap::new();
+        let mut bulk: HashMap<(String, String), ScannedLinks> = HashMap::new();
         {
             let mut misses: HashMap<&str, usize> = HashMap::new();
+            // Sources with memo hits whose bindings are not known. Their
+            // implements need nothing, but the backend's committed index
+            // may describe the bindings by now (regenerated with them, blob
+            // shas unchanged), and asking it costs no body fetch.
+            let mut unknown_bindings: HashSet<&str> = HashSet::new();
             for entry in &entries {
-                if overlay.contains_key(&entry.law_id) || entry.loaded_implements.is_some() {
+                if overlay.contains_key(&entry.law_id) || entry.loaded_links.is_some() {
                     continue;
                 }
                 let memo_hit = entry
                     .content_sha
                     .as_ref()
-                    .is_some_and(|sha| memo.contains_key(&(entry.source_id.clone(), sha.clone())));
-                if !memo_hit {
-                    *misses.entry(entry.source_id.as_str()).or_default() += 1;
+                    .and_then(|sha| memo.get(&(entry.source_id.clone(), sha.clone())));
+                match memo_hit {
+                    None => *misses.entry(entry.source_id.as_str()).or_default() += 1,
+                    Some(hit) if hit.bindings.is_none() => {
+                        unknown_bindings.insert(entry.source_id.as_str());
+                    }
+                    Some(_) => {}
                 }
             }
             for (source_id, count) in misses {
@@ -1139,7 +1281,7 @@ impl TrajectCorpus {
                 };
                 let result = {
                     let backend = backend_entry.backend.lock().await;
-                    backend.read_all_implements().await
+                    backend.read_all_law_links().await
                 };
                 match result {
                     Ok(files) => {
@@ -1148,8 +1290,14 @@ impl TrajectCorpus {
                             files = files.len(),
                             "implements scan: bulk-loaded source in one request"
                         );
-                        for (rel_path, implements) in files {
-                            bulk.insert((source_id.to_string(), rel_path), implements);
+                        for law in files {
+                            bulk.insert(
+                                (source_id.to_string(), law.path),
+                                ScannedLinks {
+                                    implements: law.implements,
+                                    bindings: law.bindings,
+                                },
+                            );
                         }
                     }
                     Err(e) => {
@@ -1161,47 +1309,101 @@ impl TrajectCorpus {
                     }
                 }
             }
+            for source_id in unknown_bindings {
+                if bulk.keys().any(|(id, _)| id == source_id) {
+                    continue;
+                }
+                let Some(backend_entry) = self.corpus.backends.get(source_id) else {
+                    continue;
+                };
+                let result = {
+                    let backend = backend_entry.backend.lock().await;
+                    backend.read_index_law_links().await
+                };
+                match result {
+                    Ok(Some(files)) => {
+                        for law in files {
+                            bulk.insert(
+                                (source_id.to_string(), law.path),
+                                ScannedLinks {
+                                    implements: law.implements,
+                                    bindings: law.bindings,
+                                },
+                            );
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) => tracing::debug!(
+                        source_id,
+                        error = %e,
+                        "implements scan: index read for unknown bindings failed"
+                    ),
+                }
+            }
         }
 
-        let mut implements_by_law = HashMap::new();
-        let mut failed_law_ids = Vec::new();
+        let mut index = ImplementsIndex {
+            implements_by_law: HashMap::new(),
+            bindings_by_law: HashMap::new(),
+            unknown_bindings: HashSet::new(),
+            failed_law_ids: Vec::new(),
+        };
         for entry in entries {
-            let implements = if let Some(body) = overlay.get(&entry.law_id) {
+            let links = if let Some(body) = overlay.get(&entry.law_id) {
                 // A body saved in this traject supersedes both the loaded
                 // content and the enumerated blob; never memo it under the
                 // (pre-save) snapshot sha.
-                collect_law_implements(body)
-            } else if let Some(implements) = entry.loaded_implements {
-                implements
+                ScannedLinks::from(collect_law_links(body))
+            } else if let Some(links) = entry.loaded_links {
+                links
             } else {
                 let memo_key = entry.content_sha.map(|sha| (entry.source_id.clone(), sha));
-                if let Some(hit) = memo_key.as_ref().and_then(|key| memo.get(key)) {
-                    let implements = hit.clone();
-                    if let Some(key) = memo_key {
-                        new_memo.insert(key, implements.clone());
+                let bulk_hit = bulk.get(&(entry.source_id.clone(), entry.relative_path.clone()));
+                // A memo entry without bindings yields to a bulk read that
+                // has them; the bulk read happens only when enough other
+                // laws missed, so this never costs a fetch of its own.
+                let memo_hit = memo_key
+                    .as_ref()
+                    .and_then(|key| memo.get(key))
+                    .filter(|hit| {
+                        hit.bindings.is_some()
+                            || bulk_hit.is_none_or(|bulk| bulk.bindings.is_none())
+                    });
+                if let Some(hit) = memo_hit {
+                    let mut links = hit.clone();
+                    // A body this process already holds for the same blob
+                    // makes unknown bindings known, at the cost of a parse.
+                    if links.bindings.is_none()
+                        && let Some((_, sha)) = &memo_key
+                        && let Some(text) = self
+                            .cached_body_text(&entry.source_id, &entry.relative_path, sha)
+                            .await
+                    {
+                        links.bindings = try_collect_law_bindings(&text).ok();
                     }
-                    implements
-                } else if let Some(implements) =
-                    bulk.get(&(entry.source_id.clone(), entry.relative_path.clone()))
-                {
-                    // Implements list came (already parsed) from the one-shot
+                    if let Some(key) = memo_key {
+                        new_memo.insert(key, links.clone());
+                    }
+                    links
+                } else if let Some(links) = bulk_hit {
+                    // Links came (already parsed) from the one-shot
                     // archive scan above.
-                    let implements = implements.clone();
+                    let links = links.clone();
                     if let Some(key) = memo_key {
-                        new_memo.insert(key, implements.clone());
+                        new_memo.insert(key, links.clone());
                     }
-                    implements
+                    links
                 } else {
                     // Resolve through `law_yaml`, NOT `LoadedLaw::yaml_content`:
                     // metadata-only bodies are fetched lazily (and cached in
                     // `body_cache` for subsequent opens).
                     match self.law_yaml(&entry.law_id).await {
                         Ok(Some(yaml)) => {
-                            let implements = collect_law_implements(&yaml);
+                            let links = ScannedLinks::from(collect_law_links(&yaml));
                             if let Some(key) = memo_key {
-                                new_memo.insert(key, implements.clone());
+                                new_memo.insert(key, links.clone());
                             }
-                            implements
+                            links
                         }
                         // A genuine miss (the file vanished from the branch
                         // between enumeration and now) has nothing to index
@@ -1211,30 +1413,42 @@ impl TrajectCorpus {
                         Ok(None) => continue,
                         Err(e) => {
                             tracing::debug!(law_id = %entry.law_id, error = %e, "implements scan: body fetch failed");
-                            failed_law_ids.push(entry.law_id);
+                            index.failed_law_ids.push(entry.law_id);
                             continue;
                         }
                     }
                 }
             };
-            if !implements.is_empty() {
-                implements_by_law.insert(entry.law_id, implements);
-            }
+            index.insert_links(entry.law_id, links);
         }
-        if !failed_law_ids.is_empty() {
+        if !index.failed_law_ids.is_empty() {
             tracing::warn!(
-                failed = failed_law_ids.len(),
-                indexed = implements_by_law.len(),
+                failed = index.failed_law_ids.len(),
+                indexed = index.implements_by_law.len(),
                 "implements index built with fetch failures; implementor lists may be incomplete until the next snapshot"
             );
         }
-        failed_law_ids.sort();
+        index.failed_law_ids.sort();
 
         *self.implements_memo.write().await = new_memo;
-        Arc::new(ImplementsIndex {
-            implements_by_law,
-            failed_law_ids,
-        })
+        Arc::new(index)
+    }
+
+    /// The cached body of one version file, when the cache holds it for
+    /// blob `sha`. The lock is released before the caller goes on, so it
+    /// may fetch (and cache) other bodies.
+    async fn cached_body_text(
+        &self,
+        source_id: &str,
+        relative_path: &str,
+        sha: &str,
+    ) -> Option<Arc<str>> {
+        self.body_cache
+            .read()
+            .await
+            .get(&global_body_key(source_id, relative_path))
+            .filter(|body| body.blob_sha == sha)
+            .map(|body| Arc::clone(&body.text))
     }
 
     /// Law ids that have been edited in this traject: the diff between the
@@ -2581,6 +2795,7 @@ mod tests {
         FileEntry, PersistOutcome, RepoBackend, WriteContext as CorpusWriteContext,
     };
     use regelrecht_corpus::error::{CorpusError, Result as CorpusResult};
+    use regelrecht_corpus::implements_index::IndexedLaw;
     use tokio::sync::Semaphore;
 
     /// In-memory backend stub: serves a fixed file set, optionally
@@ -2593,6 +2808,11 @@ mod tests {
         /// Counts `read_all_files` (bulk) calls so a test can assert the
         /// scan pulled a source in one request instead of per-law.
         bulk_reads: Arc<AtomicUsize>,
+        /// Serve the bulk read as a committed index from before the
+        /// bindings field: implements lists with bindings not known.
+        /// Shared, so a test can regenerate the "index" (switch it to one
+        /// with bindings) after the corpus was built.
+        index_without_bindings: Arc<AtomicBool>,
     }
 
     impl StubBackend {
@@ -2603,6 +2823,7 @@ mod tests {
                     .map(|(p, c)| (p.to_string(), c.to_string()))
                     .collect(),
                 fail_reads: false,
+                index_without_bindings: Arc::new(AtomicBool::new(false)),
                 reads: Arc::new(AtomicUsize::new(0)),
                 bulk_reads: Arc::new(AtomicUsize::new(0)),
             }
@@ -2612,6 +2833,7 @@ mod tests {
             Self {
                 files: HashMap::new(),
                 fail_reads: true,
+                index_without_bindings: Arc::new(AtomicBool::new(false)),
                 reads: Arc::new(AtomicUsize::new(0)),
                 bulk_reads: Arc::new(AtomicUsize::new(0)),
             }
@@ -2627,7 +2849,7 @@ mod tests {
             }
             Ok(self.files.get(path.to_str().unwrap()).cloned())
         }
-        async fn read_all_implements(&self) -> CorpusResult<Vec<(String, Vec<String>)>> {
+        async fn read_all_law_links(&self) -> CorpusResult<Vec<IndexedLaw>> {
             self.bulk_reads.fetch_add(1, Ordering::SeqCst);
             if self.fail_reads {
                 return Err(CorpusError::Git("simulated throttle".to_string()));
@@ -2635,8 +2857,22 @@ mod tests {
             Ok(self
                 .files
                 .iter()
-                .map(|(p, c)| (p.clone(), collect_law_implements(c)))
+                .map(|(p, c)| {
+                    let links = collect_law_links(c);
+                    IndexedLaw {
+                        path: p.clone(),
+                        implements: links.implements,
+                        bindings: if self.index_without_bindings.load(Ordering::SeqCst) {
+                            None
+                        } else {
+                            links.bindings
+                        },
+                    }
+                })
                 .collect())
+        }
+        async fn read_index_law_links(&self) -> CorpusResult<Option<Vec<IndexedLaw>>> {
+            self.read_all_law_links().await.map(Some)
         }
         async fn write_file(&self, _: &Path, _: &str) -> CorpusResult<()> {
             Ok(())
@@ -3155,6 +3391,413 @@ mod tests {
         );
     }
 
+    // ---- consumers (per-article bindings in the implements index) ----
+
+    /// A fictional law reading `wet_bron` in three ways: an output in
+    /// article 2, an open term in article 3, and an overridden output in
+    /// article 3.
+    const BINDING_REGELING: &str = "\
+$id: regeling_a
+articles:
+  - number: '2'
+    machine_readable:
+      execution:
+        input:
+          - name: inkomen
+            source:
+              regulation: wet_bron
+              output: jaarinkomen
+  - number: '3'
+    machine_readable:
+      implements:
+        - law: wet_bron
+          open_term: drempel
+      overrides:
+        - law: wet_bron
+          article: '5'
+          output: termijn
+";
+
+    /// A second fictional reader: the decision of `wet_bron` article 4,
+    /// and an output of `regeling_a`.
+    const BINDING_WET: &str = "\
+$id: wet_c
+articles:
+  - number: '1'
+    machine_readable:
+      execution:
+        input:
+          - name: besluit
+            source:
+              article: 'wet_bron#4'
+          - name: bedrag
+            source:
+              regulation: regeling_a
+              output: bedrag
+";
+
+    /// `wet_bron` reads itself, which is not a cross-law binding.
+    const BINDING_BRON: &str = "\
+$id: wet_bron
+articles:
+  - number: '1'
+    machine_readable:
+      execution:
+        input:
+          - name: eigen
+            source:
+              regulation: wet_bron
+              output: jaarinkomen
+";
+
+    fn consumer(
+        law_id: &str,
+        article: &str,
+        target: &str,
+        target_article: Option<&str>,
+        kind: LawBindingKind,
+    ) -> LawConsumer {
+        LawConsumer {
+            law_id: law_id.to_string(),
+            article: article.to_string(),
+            target: target.to_string(),
+            target_article: target_article.map(str::to_string),
+            kind,
+        }
+    }
+
+    fn binding_corpus(regeling_body: &str) -> (TrajectCorpus, Arc<AtomicUsize>) {
+        let mut map = SourceMap::new("2026-06-01");
+        for law_id in ["regeling_a", "wet_c", "wet_bron"] {
+            metadata_entry(&mut map, law_id, "seed");
+        }
+        let stub = StubBackend::with_files(&[
+            ("wet/regeling_a/2025-01-01.yaml", regeling_body),
+            ("wet/wet_c/2025-01-01.yaml", BINDING_WET),
+            ("wet/wet_bron/2025-01-01.yaml", BINDING_BRON),
+        ]);
+        let reads = Arc::clone(&stub.reads);
+        let corpus = test_corpus(
+            map,
+            HashMap::from([("seed".to_string(), backend_entry(stub))]),
+        );
+        (corpus, reads)
+    }
+
+    #[tokio::test]
+    async fn consumers_of_lists_articles_elsewhere_that_bind_to_a_law() {
+        let (corpus, reads) = binding_corpus(BINDING_REGELING);
+
+        let result = corpus.consumers_of("wet_bron").await;
+        assert_eq!(
+            result.consumers,
+            vec![
+                consumer(
+                    "regeling_a",
+                    "2",
+                    "jaarinkomen",
+                    None,
+                    LawBindingKind::SourceOutput
+                ),
+                consumer(
+                    "regeling_a",
+                    "3",
+                    "drempel",
+                    None,
+                    LawBindingKind::Implements
+                ),
+                consumer(
+                    "regeling_a",
+                    "3",
+                    "termijn",
+                    Some("5"),
+                    LawBindingKind::Overrides
+                ),
+                consumer("wet_c", "1", "", Some("4"), LawBindingKind::SourceArticle),
+            ],
+            "ordered by reading law, article, target; wet_bron's read of \
+             itself is not listed"
+        );
+        assert_eq!(result.skipped_count, 0);
+        assert!(result.complete);
+        assert_eq!(
+            corpus.consumers_of("regeling_a").await.consumers,
+            vec![consumer(
+                "wet_c",
+                "1",
+                "bedrag",
+                None,
+                LawBindingKind::SourceOutput
+            )]
+        );
+
+        // One build answers both lookups: the implementors lookup fetches
+        // nothing more.
+        let reads_after_build = reads.load(Ordering::SeqCst);
+        assert_eq!(reads_after_build, 3, "index build fetches each body once");
+        assert_eq!(
+            corpus.implementors_of("wet_bron").await.implementors,
+            vec!["regeling_a".to_string()]
+        );
+        assert_eq!(reads.load(Ordering::SeqCst), reads_after_build);
+    }
+
+    #[tokio::test]
+    async fn consumers_of_follows_a_save_that_adds_and_one_that_removes_a_binding() {
+        let (corpus, _) = binding_corpus("$id: regeling_a\narticles: []\n");
+        let before = corpus.consumers_of("wet_bron").await.consumers;
+        assert_eq!(
+            before,
+            vec![consumer(
+                "wet_c",
+                "1",
+                "",
+                Some("4"),
+                LawBindingKind::SourceArticle
+            )]
+        );
+
+        // The save adds bindings; the lookup sees them without a rebuild.
+        corpus
+            .record_save("regeling_a".to_string(), BINDING_REGELING.to_string())
+            .await;
+        let added = corpus.consumers_of("wet_bron").await.consumers;
+        assert_eq!(added.len(), 4);
+        assert!(added.iter().any(|c| c.law_id == "regeling_a"
+            && c.kind == LawBindingKind::Overrides
+            && c.target_article.as_deref() == Some("5")));
+
+        // A save that drops them takes them out again.
+        corpus
+            .record_save(
+                "regeling_a".to_string(),
+                "$id: regeling_a\narticles: []\n".to_string(),
+            )
+            .await;
+        assert_eq!(corpus.consumers_of("wet_bron").await.consumers, before);
+    }
+
+    #[tokio::test]
+    async fn consumers_of_a_large_source_come_from_the_one_bulk_request() {
+        let n = BULK_FETCH_THRESHOLD;
+        let mut map = SourceMap::new("2026-06-01");
+        let mut files: Vec<(String, String)> = Vec::new();
+        for i in 0..n {
+            let law_id = format!("reg_{i}");
+            metadata_entry(&mut map, &law_id, "seed");
+            files.push((
+                format!("wet/{law_id}/2025-01-01.yaml"),
+                BINDING_WET.replace("wet_c", &law_id),
+            ));
+        }
+        let file_refs: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(p, c)| (p.as_str(), c.as_str()))
+            .collect();
+        let stub = StubBackend::with_files(&file_refs);
+        let reads = Arc::clone(&stub.reads);
+        let bulk_reads = Arc::clone(&stub.bulk_reads);
+        let corpus = test_corpus(
+            map,
+            HashMap::from([("seed".to_string(), backend_entry(stub))]),
+        );
+
+        let consumers = corpus.consumers_of("wet_bron").await.consumers;
+        assert_eq!(consumers.len(), n);
+        assert!(
+            consumers
+                .iter()
+                .all(|c| c.kind == LawBindingKind::SourceArticle)
+        );
+        assert_eq!(bulk_reads.load(Ordering::SeqCst), 1);
+        assert_eq!(reads.load(Ordering::SeqCst), 0);
+    }
+
+    /// The counters and the index switch of a [`StubBackend`], kept after
+    /// the stub moved into a corpus.
+    struct StubHandles {
+        reads: Arc<AtomicUsize>,
+        bulk_reads: Arc<AtomicUsize>,
+        index_without_bindings: Arc<AtomicBool>,
+    }
+
+    /// The source map of [`bulk_binding_corpus`]: `n` metadata-only laws
+    /// with stable blob shas.
+    fn bulk_binding_map(n: usize) -> SourceMap {
+        let mut map = SourceMap::new("2026-06-01");
+        for i in 0..n {
+            metadata_entry(&mut map, &format!("reg_{i}"), "seed");
+        }
+        map
+    }
+
+    /// `n` metadata-only laws that each read `wet_bron` article 4 and
+    /// implement it, served in bulk; with `without_bindings` the bulk read
+    /// is a committed index from before the bindings field.
+    fn bulk_binding_corpus(n: usize, without_bindings: bool) -> (TrajectCorpus, StubHandles) {
+        let files: Vec<(String, String)> = (0..n)
+            .map(|i| {
+                let law_id = format!("reg_{i}");
+                let body = format!(
+                    "{}      implements:\n        - law: wet_bron\n",
+                    BINDING_WET.replace("wet_c", &law_id)
+                );
+                (format!("wet/{law_id}/2025-01-01.yaml"), body)
+            })
+            .collect();
+        let file_refs: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(p, c)| (p.as_str(), c.as_str()))
+            .collect();
+        let stub = StubBackend::with_files(&file_refs);
+        stub.index_without_bindings
+            .store(without_bindings, Ordering::SeqCst);
+        let handles = StubHandles {
+            reads: Arc::clone(&stub.reads),
+            bulk_reads: Arc::clone(&stub.bulk_reads),
+            index_without_bindings: Arc::clone(&stub.index_without_bindings),
+        };
+        let corpus = test_corpus(
+            bulk_binding_map(n),
+            HashMap::from([("seed".to_string(), backend_entry(stub))]),
+        );
+        (corpus, handles)
+    }
+
+    #[tokio::test]
+    async fn an_index_without_bindings_serves_implements_and_leaves_consumers_incomplete() {
+        let n = BULK_FETCH_THRESHOLD;
+        let (corpus, stub) = bulk_binding_corpus(n, true);
+        let (reads, bulk_reads) = (stub.reads, stub.bulk_reads);
+
+        // Implements come from the bulk read, with no body fetched.
+        let implementors = corpus.implementors_of("wet_bron").await;
+        assert_eq!(implementors.implementors.len(), n);
+        assert_eq!(bulk_reads.load(Ordering::SeqCst), 1);
+        assert_eq!(reads.load(Ordering::SeqCst), 0);
+
+        // The bindings are not known, and the answer says so instead of
+        // reading as "nobody binds to wet_bron". Still no body fetched.
+        let consumers = corpus.consumers_of("wet_bron").await;
+        assert!(consumers.consumers.is_empty());
+        assert!(!consumers.complete);
+        assert_eq!(consumers.skipped_count, 0);
+        assert_eq!(reads.load(Ordering::SeqCst), 0);
+        assert_eq!(bulk_reads.load(Ordering::SeqCst), 1);
+
+        // A save makes that one law known; the rest stay unknown.
+        corpus
+            .record_save("reg_0".to_string(), BINDING_WET.replace("wet_c", "reg_0"))
+            .await;
+        let consumers = corpus.consumers_of("wet_bron").await;
+        assert_eq!(consumers.consumers.len(), 1);
+        assert!(!consumers.complete);
+    }
+
+    #[tokio::test]
+    async fn an_index_with_bindings_makes_consumers_complete() {
+        let n = BULK_FETCH_THRESHOLD;
+        let (corpus, stub) = bulk_binding_corpus(n, false);
+        let consumers = corpus.consumers_of("wet_bron").await;
+        // Each law reads article 4 and implements wet_bron.
+        assert_eq!(consumers.consumers.len(), 2 * n);
+        assert!(consumers.complete);
+        assert_eq!(stub.reads.load(Ordering::SeqCst), 0);
+    }
+
+    /// The corpus regenerates its index with bindings while no law blob
+    /// changes: the memo keys stay the same, and the rebuild must still
+    /// learn the bindings from the index instead of keeping "not known".
+    #[tokio::test]
+    async fn a_regenerated_index_makes_unknown_bindings_known_without_body_fetches() {
+        let n = BULK_FETCH_THRESHOLD;
+        let (corpus, stub) = bulk_binding_corpus(n, true);
+        let old = Arc::new(corpus);
+        assert!(!old.consumers_of("wet_bron").await.complete);
+
+        stub.index_without_bindings.store(false, Ordering::SeqCst);
+        let refreshed = next_snapshot(&old, bulk_binding_map(n)).await;
+        let consumers = refreshed.consumers_of("wet_bron").await;
+        assert!(consumers.complete);
+        assert_eq!(consumers.consumers.len(), 2 * n);
+        assert_eq!(stub.reads.load(Ordering::SeqCst), 0, "no body fetched");
+        // One read for the first build, one index read for the rebuild.
+        assert_eq!(stub.bulk_reads.load(Ordering::SeqCst), 2);
+    }
+
+    /// A law whose bindings are not known, but whose body for the same blob
+    /// the process already holds, gets its real bindings at the rebuild.
+    #[tokio::test]
+    async fn a_body_already_cached_makes_unknown_bindings_known() {
+        let body = BINDING_WET.to_string();
+        let sha = git_blob_sha(&body);
+        let mut map = SourceMap::new("2026-06-01");
+        metadata_entry_with_sha(&mut map, "wet_c", "seed", Some(&sha));
+        let stub = StubBackend::with_files(&[("wet/wet_c/2025-01-01.yaml", body.as_str())]);
+        stub.index_without_bindings.store(true, Ordering::SeqCst);
+        let reads = Arc::clone(&stub.reads);
+        let corpus = test_corpus(
+            map,
+            HashMap::from([("seed".to_string(), backend_entry(stub))]),
+        );
+        // As a first build against an index without bindings leaves it.
+        corpus.implements_memo.write().await.insert(
+            ("seed".to_string(), sha),
+            ScannedLinks {
+                implements: Vec::new(),
+                bindings: None,
+            },
+        );
+        corpus.body_cache.write().await.insert(
+            global_body_key("seed", "wet/wet_c/2025-01-01.yaml"),
+            CachedBody::of(&body),
+        );
+
+        let consumers = corpus.consumers_of("wet_bron").await;
+        assert!(consumers.complete);
+        assert_eq!(consumers.consumers.len(), 1);
+        assert_eq!(reads.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn an_unparseable_law_leaves_consumers_incomplete() {
+        let mut map = SourceMap::new("2026-06-01");
+        metadata_entry(&mut map, "wet_c", "seed");
+        metadata_entry(&mut map, "wet_kapot", "seed");
+        let stub = StubBackend::with_files(&[
+            ("wet/wet_c/2025-01-01.yaml", BINDING_WET),
+            ("wet/wet_kapot/2025-01-01.yaml", "not: [valid"),
+        ]);
+        let corpus = test_corpus(
+            map,
+            HashMap::from([("seed".to_string(), backend_entry(stub))]),
+        );
+        let consumers = corpus.consumers_of("wet_bron").await;
+        assert_eq!(consumers.consumers.len(), 1);
+        assert!(!consumers.complete, "an unreadable body may bind to it");
+        assert_eq!(consumers.skipped_count, 0);
+    }
+
+    /// The collector skips a binding to the body's own `$id`, but a body
+    /// without one cannot be checked there: `consumers_of` keeps a law out
+    /// of its own consumers by the id the corpus knows it under.
+    #[tokio::test]
+    async fn a_law_is_never_its_own_consumer() {
+        let (corpus, _) = binding_corpus(BINDING_REGELING);
+        corpus
+            .record_save(
+                "wet_bron".to_string(),
+                "articles:\n  - number: '1'\n    machine_readable:\n      execution:\n        \
+                 input:\n          - name: x\n            source:\n              \
+                 regulation: wet_bron\n              output: jaarinkomen\n"
+                    .to_string(),
+            )
+            .await;
+        let consumers = corpus.consumers_of("wet_bron").await.consumers;
+        assert!(consumers.iter().all(|c| c.law_id != "wet_bron"));
+        assert_eq!(consumers.len(), 4);
+    }
+
     // ---- TTL index refresh ----
 
     /// Build a real local-source `TrajectCorpus` over `dir`, the manual
@@ -3549,6 +4192,8 @@ mod tests {
                 "carried_regeling".to_string(),
                 vec!["wet_hoger".to_string()],
             )]),
+            bindings_by_law: HashMap::new(),
+            unknown_bindings: HashSet::new(),
             failed_law_ids: Vec::new(),
         }));
         corpus.implements_index_stale.store(true, Ordering::SeqCst);

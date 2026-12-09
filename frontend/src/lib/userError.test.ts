@@ -168,7 +168,7 @@ describe('describeEngineLoadError, with the engine\'s records', () => {
     const thrown = {
       // A sentence the patterns would read differently: the records win.
       error: 'Failed to load law: something the patterns do not know',
-      diagnostics: [finding('B 1', 'a', 'N1'), finding('B 1', 'b', 'T2'), finding('B 5', 'c', 'N5')],
+      diagnostics: [finding('B 1', 'a', 'N1'), finding('B 1', 'b', 'T6'), finding('B 5', 'c', 'N5')],
     };
     const described = describeEngineLoadError(thrown);
     expect(described.summary).toBe('De engine vond 3 fouten in het regelwerk. Kijk bij de artikelen B 1 en B 5.');

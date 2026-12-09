@@ -33,7 +33,7 @@ use crate::corpus_load;
 use crate::credentials::{self, TrajectCredentials, WriteAuthorization};
 use crate::error::{ErrorCode, HandlerError};
 use crate::state::{AppState, CorpusState};
-use crate::traject_corpus::{ScenarioListEntry, TrajectCorpus, TrajectCorpusError};
+use crate::traject_corpus::{LawConsumer, ScenarioListEntry, TrajectCorpus, TrajectCorpusError};
 use crate::traject_index_diagnosis::{
     IndexFailureKind, TokenOrigin, classify_index_failure, index_failure_to_status,
 };
@@ -526,7 +526,7 @@ async fn require_traject_scope(
 
 /// The membership-checked traject corpus behind [`require_traject_scope`],
 /// for a read that needs no per-request read token.
-async fn require_traject_corpus_with_scan_token(
+pub(crate) async fn require_traject_corpus_with_scan_token(
     state: &AppState,
     session: &Session,
     account: &AccountRecord,
@@ -1223,6 +1223,63 @@ pub async fn list_traject_law_implementors(
         );
     }
     Ok(Json(result.implementors))
+}
+
+/// Response of [`list_traject_law_consumers`].
+#[derive(Debug, Serialize)]
+pub struct LawConsumersResponse {
+    pub consumers: Vec<LawConsumer>,
+    /// Whether `consumers` is the whole answer.
+    pub complete: bool,
+}
+
+/// GET /api/trajects/{traject_ref}/corpus/laws/{law_id}/consumers — the
+/// articles of other laws that bind to `{law_id}`: they read one of its
+/// outputs, article decisions or aggregates (`source`), fill one of its
+/// open terms (`implements`) or replace one of its outputs (`overrides`).
+/// Each entry is `{law_id, article, target, target_article?, kind}`; the
+/// list is ordered by reading law and article.
+///
+/// The body is `{"consumers": [...], "complete": bool}`. `complete` is false
+/// when the answer may miss consumers: some law's bindings are not known
+/// (its implements list came from a committed index without them, or its
+/// binding-carrying parts cannot be read) or its body could not be read
+/// during the build.
+///
+/// Enriching one article uses this to see who depends on its outputs. It is
+/// answered from the same per-snapshot index as
+/// [`list_traject_law_implementors`] (see
+/// [`TrajectCorpus::consumers_of`]), with the same scan token.
+///
+/// # Errors
+///
+/// 400 for a malformed ref, 404 for an unknown traject, 403 for a caller
+/// who is not a member, 409 when the traject has no writable source of its
+/// own, 503 without a database, and 500 when a lookup or the corpus build
+/// fails.
+pub async fn list_traject_law_consumers(
+    State(state): State<AppState>,
+    Extension(account): Extension<AccountRecord>,
+    session: Session,
+    Path((traject_ref, law_id)): Path<(String, String)>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<LawConsumersResponse>, HandlerError> {
+    let traject =
+        require_traject_corpus_with_scan_token(&state, &session, &account, &headers, &traject_ref)
+            .await?;
+    let result = traject.consumers_of(&law_id).await;
+    if result.skipped_count > 0 {
+        tracing::debug!(
+            law_id = %law_id,
+            skipped = result.skipped_count,
+            found = result.consumers.len(),
+            "implements index was built with unreadable law bodies (index-wide count, not specific to this law); this lookup may therefore be incomplete"
+        );
+    }
+    Ok(Json(LawConsumersResponse {
+        consumers: result.consumers,
+        complete: result.complete,
+    }))
 }
 
 /// Law ids a scenario file evaluates, extracted from its execution steps.
@@ -4168,7 +4225,7 @@ pub async fn upload_traject_law(
     })?;
     // Membership guard (also resolves the traject); the id feeds the job payload.
     let _traject = require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
-    let traject_id = resolve_traject_ref(pool, &traject_ref).await?;
+    let resolved = crate::trajects::resolve_traject(pool, &traject_ref).await?;
 
     // Wet-upload only accepts the convertible allow-list; the werkdocument
     // upload's any-format acceptance does not apply here.
@@ -4198,10 +4255,18 @@ pub async fn upload_traject_law(
 
     let payload = regelrecht_pipeline::law_convert::LawConvertPayload {
         upload_id,
-        traject_id,
+        traject_id: resolved.id,
         traject_ref: traject_ref.clone(),
         filename: filename.clone(),
-        provider: Some(state.config.task_enrich_provider.clone()),
+        // The chained enrichment runs on the traject's model, as a request
+        // that names none would.
+        provider: Some(
+            crate::task_requests::default_provider(
+                resolved.enrich_provider.as_deref(),
+                &state.config.task_enrich_provider,
+            )
+            .to_string(),
+        ),
         requested_by: Some(account.id),
         deliver: Some("task".to_string()),
     };
@@ -4663,22 +4728,33 @@ pub async fn list_traject_document_convert_jobs(
 
 /// DELETE /api/trajects/{traject_ref}/corpus/documents/jobs/{job_id}
 ///
-/// Cancel a still-running document-convert job (e.g. one stuck for hours): the
-/// job and its source upload are removed. Idempotent — a job that is already
-/// gone or finished still yields `204`, so a double-click never errors.
+/// Stop a conversion (e.g. one stuck for hours). The same stop as
+/// `DELETE /api/trajects/{traject_ref}/runs/{job_id}`
+/// ([`crate::traject_runs::stop`]): a pending conversion is cancelled and its
+/// upload removed at once; a processing one is stopped by its worker within
+/// one heartbeat. Kept for the werkdocumenten view, at the reader tier it
+/// always had, so it reaches conversions only: stopping an enrichment needs
+/// the writer tier of the runs route. Idempotent: a job that already ended still yields `204`, so a
+/// double-click never errors.
+///
+/// # Errors
+///
+/// As [`crate::traject_runs::stop`]: 503 without a database, 400 or 404 for
+/// a malformed or unknown traject ref, 403 for a non-member, 500 when the
+/// queries fail.
 pub async fn cancel_traject_document_convert_job(
     State(state): State<AppState>,
-    session: Session,
+    Extension(account): Extension<AccountRecord>,
     Path((traject_ref, job_id)): Path<(String, uuid::Uuid)>,
 ) -> Result<StatusCode, HandlerError> {
-    let pool = state.pool.as_ref().ok_or_else(|| {
-        HandlerError::unavailable(ErrorCode::DatabaseUnavailable, "database not configured")
-    })?;
-    // Membership guard — any traject member may cancel its conversions.
-    require_traject_corpus_from_ref(&state, &session, &traject_ref).await?;
-    regelrecht_pipeline::document_convert::cancel_traject_document_job(pool, &traject_ref, job_id)
-        .await
-        .map_err(|e| upload_internal_error("cancel document job", e))?;
+    crate::traject_runs::stop_run(
+        &state,
+        account.id,
+        &traject_ref,
+        job_id,
+        regelrecht_pipeline::traject_runs::StopScope::Conversions,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

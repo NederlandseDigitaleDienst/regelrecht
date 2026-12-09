@@ -1,0 +1,418 @@
+/*
+ * The computing parts of /concepts/other-languages-line-by-line: three runtimes compute the
+ * zorgtoeslag for 181 incomes in the visitor's browser. The page shows each
+ * runtime's answer for the income on the slider under the step of the article
+ * that produces it and says whether the three agree.
+ *
+ * The runtimes load the first time Run is pressed (~/comparison/runtimes).
+ *
+ * Every run reads the sources from the editor on the page, so a reader who
+ * changes one program sees that program's answer leave the other two.
+ * Nothing in this file knows what the law says: the rates, the threshold and
+ * the formula are only in the three sources.
+ */
+import { loadCatala, loadPyodide, loadWasm, message } from '~/comparison/runtimes';
+
+const DATE = '2025-06-01';
+const YEAR = '2025';
+
+/** 0 to 45.000 in steps of 250: 181 incomes, past the point where the allowance ends. */
+const STEP = 250;
+const MAX = 45_000;
+const INCOMES = Array.from({ length: MAX / STEP + 1 }, (_, i) => i * STEP);
+
+type Key = 'regelrecht' | 'catala' | 'openfisca';
+const KEYS: Key[] = ['regelrecht', 'catala', 'openfisca'];
+const NAMES: Record<Key, string> = { regelrecht: 'RegelRecht', catala: 'Catala', openfisca: 'OpenFisca' };
+
+/** What one runtime computed, in euro, one value per income, and how long that took. */
+type Curve = { normpremie: number[]; hoogte_zorgtoeslag: number[]; ms: number };
+type Result = { ok: true; curve: Curve } | { ok: false; error: string };
+
+const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
+const wholeEuro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+
+async function runEngine(yaml: string): Promise<Curve> {
+  const wasm = await loadWasm();
+  const id = yaml.match(/^\$id:\s*(\S+)/m)?.[1];
+  if (!id) throw new Error('the regelwerk has no $id');
+  // A fresh engine per run, so an edited regelwerk never meets the last one.
+  const engine = new wasm.WasmEngine();
+  try {
+    const t0 = performance.now();
+    engine.loadLaw(yaml);
+    const normpremie: number[] = [];
+    const hoogte: number[] = [];
+    for (const income of INCOMES) {
+      const out = engine.execute(id, 'hoogte_zorgtoeslag', { toetsingsinkomen: income * 100 }, DATE)?.outputs;
+      if (typeof out?.hoogte_zorgtoeslag !== 'number') throw new Error('the engine returned no hoogte_zorgtoeslag');
+      hoogte.push(out.hoogte_zorgtoeslag / 100);
+      if (typeof out.normpremie !== 'number') throw new Error('the engine returned no normpremie');
+      normpremie.push(out.normpremie / 100);
+    }
+    return { normpremie, hoogte_zorgtoeslag: hoogte, ms: performance.now() - t0 };
+  } finally {
+    engine.free?.();
+  }
+}
+
+// ------------------------------------------------------------------ Catala
+
+/** Catala money literal: $32,000.00 */
+const catalaMoney = (amount: number) =>
+  `$${Math.trunc(amount).toLocaleString('en-US')}.${amount.toFixed(2).split('.')[1]}`;
+
+/** A list of money as the interpreter prints it, by name: `hoogtes = [ $1,577.31; … ]`. */
+function catalaList(output: string, name: string): number[] {
+  // A long list starts on the next line, behind the box-drawing border.
+  const m = output.match(new RegExp(`${name}\\s*=[\\s│]*\\[([^\\]]*)\\]`));
+  if (!m) throw new Error(`no ${name} in the Catala output`);
+  return [...m[1].matchAll(/(-?)\$([\d,]+\.\d{2})/g)].map(([, sign, v]) => Number(sign + v.replace(/,/g, '')));
+}
+
+/*
+ * The source on the page computes one case. For the curve a scope is added
+ * that maps the scope Zorgtoeslag over the 181 incomes, with the
+ * standaardpremie the reader's source gives in its own case.
+ */
+async function runCatala(source: string): Promise<Curve> {
+  await loadCatala();
+  const premie = source.match(/--\s*standaardpremie:\s*(\$[\d,.]+)/)?.[1];
+  if (!premie) throw new Error('the Catala source gives no standaardpremie in its case');
+  const list = INCOMES.map(catalaMoney).join('; ');
+  const call = (field: string) => `
+    map each inkomen among [${list}] to
+      (output of Zorgtoeslag with {
+        -- toetsingsinkomen: inkomen
+        -- standaardpremie: ${premie}
+      }).${field}`;
+  const code = `${source}
+
+\`\`\`catala
+declaration scope Curve:
+  output hoogtes content list of money
+  output normpremies content list of money
+
+scope Curve:
+  definition hoogtes equals ${call('hoogte_zorgtoeslag')}
+  definition normpremies equals ${call('normpremie')}
+\`\`\`
+`;
+  // js_of_ocaml exports the interpreter's methods on the global object.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const interpret = (globalThis as any).interpret as (o: object) => { success: boolean; output: string };
+  const t0 = performance.now();
+  const r = interpret({ files: { 'main.catala_en': code }, scope: 'Curve', language: 'en' });
+  const ms = performance.now() - t0;
+  if (!r.success) throw new Error(r.output || 'Catala reported an error');
+  return { normpremie: catalaList(r.output, 'normpremies'), hoogte_zorgtoeslag: catalaList(r.output, 'hoogtes'), ms };
+}
+
+// --------------------------------------------------------------- OpenFisca
+
+const MODULE = 'zorgtoeslag_openfisca';
+
+async function runOpenFisca(source: string): Promise<Curve> {
+  const py = await loadPyodide();
+  py.FS.writeFile(`/home/pyodide/${MODULE}.py`, source);
+  py.globals.set('INKOMENS', INCOMES);
+  const t0 = performance.now();
+  // Imported afresh on every run: the reader may have changed the module.
+  const proxy = py.runPython(`
+import importlib, sys
+sys.modules.pop("${MODULE}", None)
+importlib.invalidate_caches()
+import ${MODULE}
+${MODULE}.curve([float(i) for i in INKOMENS.to_py()], "${YEAR}")
+`);
+  const ms = performance.now() - t0;
+  const out = proxy.toJs({ dict_converter: Object.fromEntries }) as Record<string, number[]>;
+  proxy.destroy();
+  if (!Array.isArray(out.hoogte_zorgtoeslag)) throw new Error('curve() returned no hoogte_zorgtoeslag');
+  if (!Array.isArray(out.normpremie)) throw new Error('curve() returned no normpremie');
+  return { normpremie: out.normpremie, hoogte_zorgtoeslag: out.hoogte_zorgtoeslag, ms };
+}
+
+/** A curve is one finite number per income, or the page would count a missing value as agreement. */
+function checked(curve: Curve): Curve {
+  for (const output of ['normpremie', 'hoogte_zorgtoeslag'] as const) {
+    const values = curve[output];
+    if (values.length !== INCOMES.length)
+      throw new Error(`${output}: ${values.length} values for ${INCOMES.length} incomes`);
+    if (!values.every(Number.isFinite)) throw new Error(`${output}: not every value is a number`);
+  }
+  return curve;
+}
+
+const RUNNERS: Record<Key, (source: string) => Promise<Curve>> = {
+  regelrecht: async (s) => checked(await runEngine(s)),
+  catala: async (s) => checked(await runCatala(s)),
+  openfisca: async (s) => checked(await runOpenFisca(s)),
+};
+
+// -------------------------------------------------------------- comparing
+
+type Output = 'normpremie' | 'hoogte_zorgtoeslag';
+
+/** The middle of the values; with two, their mean. */
+function middle(values: number[]): number {
+  const sorted = [...values].sort((x, y) => x - y);
+  return sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[0] + sorted[sorted.length - 1]) / 2;
+}
+
+/*
+ * Per runtime, at each income, its value minus the middle of the runtimes that
+ * answered. While they agree every difference is zero; when one language is
+ * changed, it is the only one that moves.
+ */
+function deviations(results: Partial<Record<Key, Result>>, output: Output): Partial<Record<Key, number[]>> {
+  const done = KEYS.filter((k) => results[k]?.ok);
+  const curve = (k: Key) => (results[k] as { ok: true; curve: Curve }).curve[output];
+  const out: Partial<Record<Key, number[]>> = {};
+  for (const key of done) {
+    out[key] = INCOMES.map((_, i) => Math.round((curve(key)[i] - middle(done.map((k) => curve(k)[i]))) * 100) / 100);
+  }
+  return out;
+}
+
+const list = (keys: Key[]) => keys.map((k) => NAMES[k]).join(', ').replace(/, (?=[^,]*$)/, ' and ');
+
+// ----------------------------------------------------------- the component
+
+/** How far two curves are apart: at how many incomes, and by how much at most. */
+function difference(a: number[], b: number[]) {
+  let count = 0;
+  let max = 0;
+  let at = 0;
+  a.forEach((v, i) => {
+    const d = Math.abs(v - b[i]);
+    if (d >= 0.005) count += 1;
+    if (d > max) {
+      max = d;
+      at = INCOMES[i];
+    }
+  });
+  return { count, max, at };
+}
+
+function agreement(results: Partial<Record<Key, Result>>): string {
+  const done = KEYS.filter((k) => results[k]?.ok);
+  if (done.length < 2) return '';
+  const curve = (k: Key) => (results[k] as { ok: true; curve: Curve }).curve.hoogte_zorgtoeslag;
+  const n = INCOMES.length;
+  const describe = (a: Key, b: Key, d: ReturnType<typeof difference>) =>
+    d.max < 0.015
+      ? `${NAMES[a]} and ${NAMES[b]} are one cent apart at ${d.count} of ${n} incomes: each rounds at another step.`
+      : `${NAMES[a]} differs from ${NAMES[b]} at ${d.count} of ${n} incomes, by up to ${euro.format(d.max)} (at ${wholeEuro.format(d.at)}).`;
+  if (done.length === 2) {
+    const d = difference(curve(done[0]), curve(done[1]));
+    return d.count === 0 ? `${list(done)} agree on all ${n} incomes, to the cent.` : describe(done[0], done[1], d);
+  }
+  const pairs = ([[0, 1], [0, 2], [1, 2]] as const).map(([i, j]) => ({
+    a: done[i],
+    b: done[j],
+    d: difference(curve(done[i]), curve(done[j])),
+  }));
+  const same = pairs.filter((p) => p.d.count === 0);
+  if (same.length === 3) return `${list(done)} agree on all ${n} incomes, to the cent.`;
+  if (same.length === 1) {
+    // Two agree; say how the third leaves them.
+    const odd = done.find((k) => k !== same[0].a && k !== same[0].b) as Key;
+    const vs = pairs.find((p) => (p.a === odd && p.b === same[0].a) || (p.b === odd && p.a === same[0].a));
+    const d = vs?.d ?? difference(curve(odd), curve(same[0].a));
+    return `${list([same[0].a, same[0].b])} agree on all ${n} incomes. ${
+      d.max < 0.015
+        ? `${NAMES[odd]} is one cent apart from them at ${d.count}: it rounds at another step.`
+        : `${NAMES[odd]} leaves them at ${d.count} of ${n} incomes, by up to ${euro.format(d.max)} (at ${wholeEuro.format(d.at)}).`
+    }`;
+  }
+  return pairs.filter((p) => p.d.count > 0).map((p) => describe(p.b, p.a, p.d)).join(' ');
+}
+
+/** What the runtimes answer for the allowance at one income, in a sentence. */
+function verdict(results: Partial<Record<Key, Result>>, i: number): string {
+  const failed = KEYS.filter((k) => results[k] && !results[k]?.ok);
+  const done = KEYS.filter((k) => results[k]?.ok);
+  if (done.length + failed.length < KEYS.length) return done.length + failed.length ? 'Computing…' : '';
+  if (!done.length) return 'None of the three runtimes computed an answer.';
+  const value = (k: Key) => (results[k] as { ok: true; curve: Curve }).curve.hoogte_zorgtoeslag[i];
+  const mid = middle(done.map(value));
+  const same = done.filter((k) => Math.abs(value(k) - mid) < 0.005);
+  const count = ['No', 'One', 'Two', 'Three'][same.length];
+  const head =
+    same.length === done.length
+      ? `${count} runtime${same.length === 1 ? '' : 's'}, one answer: ${euro.format(mid)} a year.`
+      : `${list(same)} ${same.length === 1 ? 'says' : 'say'} ${euro.format(mid)} a year.`;
+  const others = done
+    .filter((k) => !same.includes(k))
+    .map((k) => `${NAMES[k]} says ${euro.format(value(k))}: ${euro.format(Math.abs(value(k) - mid))} ${value(k) > mid ? 'more' : 'less'}.`);
+  const broken = failed.length ? [`${list(failed)} failed.`] : [];
+  return [head, ...others, ...broken].join(' ');
+}
+
+/** The two changes the page suggests, as text replacements per source. */
+const PRESETS: Record<string, Record<Key, [RegExp, string][]>> = {
+  // Article 1(f) by the letter: € 28.405,73 instead of the € 28.200,96 the practice reproduces.
+  letter: {
+    regelrecht: [[/value: 2820096\b/, 'value: 2840573']],
+    catala: [[/\$28,200\.96/, '$28,405.73']],
+    openfisca: [[/28200\.96/, '28405.73']],
+  },
+  // Article 2(3): 13,7% becomes 15%.
+  rate: {
+    regelrecht: [[/value: 0\.137\b/, 'value: 0.15']],
+    // The prose above the code says 13.7% too; only the code is changed.
+    catala: [[/\* 13\.7%/, '* 15%']],
+    openfisca: [[/0\.137\b/, '0.15']],
+  },
+};
+
+type Editor = HTMLElement & { value: string; language: string };
+
+class LanguageComparison extends HTMLElement {
+  private results: Partial<Record<Key, Result>> = {};
+  private income = 32_000;
+  /** The sources as the page shipped them, and as the reader has them now. */
+  private originals = new Map<Key, { grammar: string; source: string }>();
+  private sources = new Map<Key, string>();
+  private shown: Key = 'regelrecht';
+
+  connectedCallback() {
+    const compute = [...this.querySelectorAll<HTMLElement>('[data-compute]')];
+    const editor = this.querySelector<Editor>('[data-editor]');
+    const data = this.querySelector('[data-sources]')?.textContent;
+    if (!compute.length || !editor || !data) return;
+    for (const el of compute) el.hidden = false;
+
+    const shipped = JSON.parse(data) as Record<Key, { grammar: string; source: string }>;
+    for (const key of KEYS) {
+      this.originals.set(key, shipped[key]);
+      this.sources.set(key, shipped[key].source);
+    }
+    // The editor holds the source of the tab that is open; the others wait here.
+    const source = (key: Key) => (key === this.shown ? editor.value : (this.sources.get(key) ?? ''));
+    const show = (key: Key) => {
+      this.sources.set(this.shown, editor.value);
+      this.shown = key;
+      editor.language = this.originals.get(key)?.grammar ?? '';
+      editor.value = this.sources.get(key) ?? '';
+      editor.setAttribute('accessible-label', `${NAMES[key]} source`);
+      this.querySelectorAll<HTMLElement & { current: boolean }>('[data-tab]').forEach((t) => {
+        t.current = t.dataset.tab === key;
+      });
+      this.querySelector('[data-editor-panel]')?.setAttribute('aria-labelledby', `tab-${key}`);
+    };
+
+    const buttons = [...this.querySelectorAll<HTMLElement>('[data-run]')];
+    const status = this.querySelector<HTMLElement>('[data-status]');
+    const computeAll = async () => {
+      buttons.forEach((b) => b.setAttribute('loading', ''));
+      status?.setAttribute('text', 'Loading the runtimes and computing…');
+      try {
+        // Compare only this run's curves with each other, never with the last run's.
+        this.results = {};
+        await this.draw();
+        for (const key of KEYS) for (const output of ['normpremie', 'hoogte_zorgtoeslag']) this.cell(key, output, '…');
+        const texts = Object.fromEntries(KEYS.map((k) => [k, source(k)])) as Record<Key, string>;
+        await Promise.all(
+          KEYS.map(async (key) => {
+            try {
+              this.results[key] = { ok: true, curve: await RUNNERS[key](texts[key]) };
+            } catch (err) {
+              this.results[key] = { ok: false, error: message(err) };
+            }
+            await this.draw();
+          }),
+        );
+        const times = KEYS.map((k) => {
+          const r = this.results[k];
+          return r?.ok ? `${NAMES[k]} ${Math.max(1, Math.round(r.curve.ms))} ms` : null;
+        }).filter(Boolean);
+        status?.setAttribute('text', `${INCOMES.length} incomes each. ${times.join(', ')}.`);
+      } finally {
+        buttons.forEach((b) => b.removeAttribute('loading'));
+      }
+    };
+    // Runs one after another: a click during a run computes again once it is done,
+    // with the sources as they are then.
+    let queue: Promise<void> = Promise.resolve();
+    const run = () => {
+      queue = queue.then(computeAll);
+      return queue;
+    };
+    buttons.forEach((b) => b.addEventListener('click', () => void run()));
+
+    const slider = this.querySelector<HTMLElement & { value?: number; formatValue?: unknown }>('[data-income]');
+    if (slider) {
+      slider.formatValue = (v: number) => wholeEuro.format(v);
+      slider.addEventListener('input', (e) => {
+        const v = Number((e as CustomEvent<{ value: number }>).detail?.value ?? slider.value);
+        if (!Number.isFinite(v)) return;
+        this.income = v;
+        void this.draw();
+      });
+    }
+
+    this.querySelector('[data-tabs]')?.addEventListener('tab-change', (e) => {
+      const key = (e as CustomEvent<{ item: HTMLElement }>).detail?.item?.dataset.tab as Key | undefined;
+      if (key && KEYS.includes(key) && key !== this.shown) show(key);
+    });
+
+    this.querySelectorAll<HTMLElement>('[data-preset]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const key = this.shown;
+        const preset = PRESETS[b.dataset.preset ?? '']?.[key];
+        if (!preset) return;
+        let text = editor.value;
+        for (const [from, to] of preset) {
+          if (!from.test(text)) {
+            status?.setAttribute('text', `That value is no longer in the ${NAMES[key]} source. Undo your changes first.`);
+            return;
+          }
+          text = text.replace(from, to);
+        }
+        editor.value = text;
+        void run();
+      }),
+    );
+    this.querySelector('[data-reset]')?.addEventListener('click', () => {
+      for (const key of KEYS) this.sources.set(key, this.originals.get(key)?.source ?? '');
+      editor.value = this.sources.get(this.shown) ?? '';
+      void run();
+    });
+  }
+
+  private cell(key: Key, output: string, text: string) {
+    // An answer can stand in more than one place: under its step and in the bar that stays in view.
+    this.querySelectorAll(`[data-cell="${key}:${output}"]`).forEach((el) => el.setAttribute('text', text));
+  }
+
+  private async draw() {
+    const i = Math.round(this.income / STEP);
+    this.querySelector('[data-at]')?.setAttribute('label', `Toetsingsinkomen of this person: ${wholeEuro.format(INCOMES[i])} a year`);
+    for (const output of ['normpremie', 'hoogte_zorgtoeslag'] as const) {
+      const dev = deviations(this.results, output);
+      for (const key of KEYS) {
+        const r = this.results[key];
+        const d = dev[key]?.[i] ?? 0;
+        // Named on the answer that differs, with how far it is from the others.
+        this.querySelectorAll<HTMLElement>(`[data-dev="${key}:${output}"]`).forEach((tag) => {
+          tag.hidden = Math.abs(d) < 0.005;
+          tag.querySelector('nldd-tag')?.setAttribute('text', `${euro.format(Math.abs(d))} ${d > 0 ? 'more' : 'less'}`);
+        });
+        if (!r) continue;
+        if (!r.ok) this.cell(key, output, output === 'hoogte_zorgtoeslag' ? `Failed: ${r.error}` : '–');
+        else {
+          const v = r.curve[output][i];
+          this.cell(key, output, Number.isFinite(v) ? euro.format(v) : 'not an output');
+        }
+      }
+    }
+    const said = verdict(this.results, i);
+    if (said) this.querySelector('[data-verdict]')?.setAttribute('text', said);
+    const agree = this.querySelector('[data-agree]');
+    if (agree) agree.textContent = agreement(this.results);
+  }
+}
+
+customElements.define('rr-language-comparison', LanguageComparison);

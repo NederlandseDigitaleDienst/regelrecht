@@ -215,9 +215,6 @@ pub struct ArticleEngine<'a> {
     article: &'a Article,
     /// Law containing the article
     law: &'a ArticleBasedLaw,
-    /// Declared units for this article's symbols (RFC-023). Empty/all-unknown
-    /// for un-annotated articles, which then skip unit checking entirely.
-    symbols: crate::units::SymbolUnits,
 }
 
 /// The scope an article's rules execute in: the caller's parameters, the
@@ -277,12 +274,7 @@ impl<'a> ArticleEngine<'a> {
     /// * `article` - Article to execute
     /// * `law` - Law containing the article
     pub fn new(article: &'a Article, law: &'a ArticleBasedLaw) -> Self {
-        let symbols = crate::units::SymbolUnits::from_article(article);
-        Self {
-            article,
-            law,
-            symbols,
-        }
+        Self { article, law }
     }
 
     /// Execute this article's logic.
@@ -601,6 +593,39 @@ impl<'a> ArticleEngine<'a> {
                 return Err(err);
             }
 
+            // What the article computes for a declared output has the type
+            // the output declares (RFC-055; RFC-037's T4 said so for a
+            // literal). So has what an override puts in its place.
+            // A number has no more decimals than the output declares, on
+            // an output only another action reads as well (RFC-055).
+            let declared = self.article.find_output(output_name);
+            let held = |role: &str, value: Value| match declared {
+                Some(declared) => {
+                    let law_id = &self.law.id;
+                    let value = crate::declared::hold(
+                        law_id,
+                        role,
+                        output_name,
+                        declared.output_type,
+                        value,
+                    )?;
+                    let type_spec = declared.type_spec.as_ref();
+                    crate::declared::keep_precision(law_id, role, output_name, type_spec, &value)?;
+                    Ok(value)
+                }
+                None => Ok(value),
+            };
+            let value = match held("output", value) {
+                Ok(value) => value,
+                Err(err) => {
+                    if tracing_active {
+                        context.trace_set_message(format!("Action failed: {err}"));
+                        context.trace_pop();
+                    }
+                    return Err(err);
+                }
+            };
+
             // A replacing override takes effect where the output is set, so
             // every action reading it, which runs after it, reads the value
             // the special rule gives, the same value every other article
@@ -615,6 +640,8 @@ impl<'a> ArticleEngine<'a> {
             } else {
                 None
             };
+            let replaced = replaced
+                .map(|replaced| replaced.and_then(|replaced| held("override of output", replaced)));
             let value = match replaced {
                 None => value,
                 Some(Ok(replaced)) => {
@@ -662,19 +689,11 @@ impl<'a> ArticleEngine<'a> {
         // When an action has an operation, the value/subject fields are operands, not direct results
         if let Some(operation) = &action.operation {
             let action_op = self.action_to_operation(action, operation)?;
-            // RFC-023: reject incompatible units (e.g. eurocent + days). Gated on
-            // the article declaring any unit, so un-annotated laws are untouched.
-            if self.symbols.has_any_unit() {
-                crate::units::infer_operation_unit(&action_op, &self.symbols)?;
-            }
             return execute_operation(&action_op, context, 0);
         }
 
         // Check for direct value (only when no operation is specified)
         if let Some(value) = &action.value {
-            if self.symbols.has_any_unit() {
-                crate::units::infer_unit(value, &self.symbols)?;
-            }
             return evaluate_value(value, context, 0);
         }
 
@@ -874,7 +893,7 @@ pub(crate) fn action_to_operation(
 mod tests {
     use super::*;
     use crate::article::{ArticleBasedLaw, LawLoad};
-    use rust_decimal_macros::dec;
+    use crate::types::dec;
 
     fn make_simple_law() -> ArticleBasedLaw {
         let yaml = r#"
@@ -1018,63 +1037,9 @@ articles:
         ArticleBasedLaw::from_yaml_str(yaml).unwrap()
     }
 
-    /// A law that adds a eurocent amount to a duration in days — a unit mismatch
-    /// the engine must reject at runtime (RFC-023).
-    fn make_unit_mismatch_law() -> ArticleBasedLaw {
-        let yaml = r#"
-$id: unit_mismatch_law
-regulatory_layer: WET
-publication_date: '2025-01-01'
-articles:
-  - number: '1'
-    text: Unit mismatch article
-    machine_readable:
-      execution:
-        input:
-          - name: bedrag
-            type: amount
-            type_spec:
-              unit: eurocent
-          - name: duur
-            type: number
-            type_spec:
-              unit: days
-        output:
-          - name: onzin
-            type: amount
-            type_spec:
-              unit: eurocent
-        actions:
-          - output: onzin
-            operation: ADD
-            values:
-              - $bedrag
-              - $duur
-"#;
-        ArticleBasedLaw::from_yaml_str(yaml).unwrap()
-    }
-
     // -------------------------------------------------------------------------
     // Basic Execution Tests
     // -------------------------------------------------------------------------
-
-    #[test]
-    fn test_unit_mismatch_rejected_at_runtime() {
-        let law = make_unit_mismatch_law();
-        let article = law.find_article_by_number("1").unwrap();
-        let engine = ArticleEngine::new(article, &law);
-
-        let mut params = BTreeMap::new();
-        params.insert("bedrag".to_string(), Value::Int(100));
-        params.insert("duur".to_string(), Value::Int(5));
-
-        let result = engine.evaluate(params, "2025-01-01");
-        assert!(
-            matches!(result, Err(crate::error::EngineError::UnitMismatch { .. })),
-            "Expected UnitMismatch (eurocent + days), got {:?}",
-            result
-        );
-    }
 
     /// An action without `output` is a computation with nowhere to land, and
     /// it used to be skipped: no error, no trace node, and the declared value
@@ -1269,7 +1234,7 @@ articles:
         // tax_amount = 4000 * 0.21 = 840.0
         assert_eq!(
             result.outputs.get("tax_amount"),
-            Some(&Value::Decimal(dec!(840)))
+            Some(&Value::Decimal(dec("840")))
         );
     }
 
@@ -1291,7 +1256,7 @@ articles:
         // tax_amount = 0 * 0.21 = 0.0
         assert_eq!(
             result.outputs.get("tax_amount"),
-            Some(&Value::Decimal(dec!(0)))
+            Some(&Value::Decimal(dec("0")))
         );
     }
 

@@ -69,13 +69,15 @@ function ownSource(overrides: Partial<TrajectSource> = {}) {
 function detail({
   role = 'owner',
   source = ownSource(),
-}: { role?: string; source?: ReturnType<typeof ownSource> } = {}) {
+  enrichProvider = null,
+}: { role?: string; source?: ReturnType<typeof ownSource>; enrichProvider?: string | null } = {}) {
   return {
     id: TRAJECT_ID,
     name: 'Voorbeeldtraject',
     description: '',
     status: 'bezig',
     role,
+    enrich_provider: enrichProvider,
     ref: 'voorbeeldtraject-abcd1234',
     members: [],
     pending_invites: [],
@@ -240,6 +242,80 @@ function typeInto(field: DOMWrapper<Element>, value: string) {
     new CustomEvent('input', { detail: { value }, bubbles: true, composed: true }),
   );
 }
+
+describe('TrajectDetailsPane enrich provider', () => {
+  const providerGroup = (w: VueWrapper) => w.find('[data-testid="traject-enrich-provider"]');
+  const providerRadio = (w: VueWrapper, value: string) =>
+    found(providerGroup(w).findAll('nldd-radio-button-field').find((f) => f.attributes('value') === value));
+
+  it('gives the owner a choice that starts at the stored provider', async () => {
+    const w = await mountPane(detail({ enrichProvider: 'opencode' }));
+    expect(providerGroup(w).exists()).toBe(true);
+    expect(providerRadio(w, '').attributes('label')).toBe('Standaard van de omgeving');
+    expect(providerRadio(w, 'opencode').attributes('label')).toBe('VLAM (DeepSeek)');
+    expect(providerRadio(w, 'opencode').attributes('checked')).toBeDefined();
+    expect(providerRadio(w, '').attributes('checked')).toBeUndefined();
+  });
+
+  it('shows a contributor the provider as text', async () => {
+    const w = await mountPane(detail({ role: 'contributor', enrichProvider: 'opencode' }));
+    expect(providerGroup(w).exists()).toBe(false);
+    expect(cellTexts(w)).toContain('VLAM (DeepSeek)');
+  });
+
+  it('shows a contributor the environment default when the traject sets none', async () => {
+    const w = await mountPane(detail({ role: 'contributor' }));
+    expect(cellTexts(w)).toContain('Standaard van de omgeving');
+  });
+
+  it('sends the chosen provider in a PATCH and reloads the detail', async () => {
+    const w = await mountPane(detail());
+    providerRadio(w, 'opencode').element.dispatchEvent(
+      new CustomEvent('change', {
+        detail: { checked: true, value: 'opencode' },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await w.vm.$nextTick();
+    apiFetchJson.mockClear();
+
+    await w.find('[data-testid="traject-enrich-provider-save"]').trigger('click');
+    await flush(w);
+
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    const [url, options] = at(apiFetch.mock.calls, 0);
+    expect(url).toBe(`/api/trajects/${TRAJECT_ID}`);
+    expect(options.method).toBe('PATCH');
+    expect(JSON.parse(options.body)).toEqual({ enrich_provider: 'opencode' });
+    expect(apiFetchJson).toHaveBeenCalledWith(`/api/trajects/${TRAJECT_ID}`, expect.anything());
+  });
+
+  it('clears the provider with an empty value for the environment default', async () => {
+    const w = await mountPane(detail({ enrichProvider: 'opencode' }));
+    providerRadio(w, '').element.dispatchEvent(
+      new CustomEvent('change', { detail: { checked: true, value: '' }, bubbles: true, composed: true }),
+    );
+    await w.vm.$nextTick();
+
+    await w.find('[data-testid="traject-enrich-provider-save"]').trigger('click');
+    await flush(w);
+
+    const [, options] = at(apiFetch.mock.calls, 0);
+    expect(JSON.parse(options.body)).toEqual({ enrich_provider: '' });
+  });
+
+  it('shows a refused change next to the field', async () => {
+    const w = await mountPane(detail());
+    apiFetch.mockRejectedValueOnce(new Error("Onbekende provider 'x'"));
+
+    await w.find('[data-testid="traject-enrich-provider-save"]').trigger('click');
+    await flush(w);
+
+    expect(w.find('#enrich-provider-error').text()).toContain("Onbekende provider 'x'");
+    expect(providerGroup(w).attributes('invalid')).toBeDefined();
+  });
+});
 
 describe('TrajectDetailsPane repo', () => {
   it('geeft een editor-admin een veld met de huidige repo', async () => {

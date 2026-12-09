@@ -12,8 +12,8 @@
 
 use std::collections::BTreeMap;
 
+use regelrecht_engine::Number;
 use regelrecht_engine::{EngineError, FilledBy, LawExecutionService, OpenTermFilled, Value};
-use rust_decimal::Decimal;
 use serde_json::json;
 
 const DATE: &str = "2025-06-01";
@@ -328,6 +328,11 @@ articles:
               value: null
 "#;
 
+/// A number from its decimal notation.
+fn decimal(text: &str) -> Number {
+    text.parse().expect("test literal should be a number")
+}
+
 fn service() -> LawExecutionService {
     let mut service = LawExecutionService::new();
     service.load_law(VERLOF).unwrap();
@@ -609,7 +614,7 @@ articles:
         heroverwogen["outputs"],
         Value::Object(BTreeMap::from([(
             "helft".to_string(),
-            Value::Decimal(Decimal::new(50, 1))
+            Value::Decimal(decimal("5.0"))
         )])),
         "the decimal as the article computed it"
     );
@@ -1365,7 +1370,7 @@ fn equals_fails_on_an_integer_against_a_decimal_inside_a_record() {
         ]))
     };
     let twelve = Value::Int(12);
-    let twelve_point_zero = Value::Decimal(Decimal::new(120, 1));
+    let twelve_point_zero = Value::Decimal(decimal("12.0"));
     let message = compare(with(twelve.clone()), with(twelve_point_zero.clone()))
         .unwrap_err()
         .to_string();
@@ -1374,11 +1379,7 @@ fn equals_fails_on_an_integer_against_a_decimal_inside_a_record() {
         "{message}"
     );
     // Another number is no question of how it is written: just unequal.
-    let (equal, _) = compare(
-        with(twelve.clone()),
-        with(Value::Decimal(Decimal::new(125, 1))),
-    )
-    .unwrap();
+    let (equal, _) = compare(with(twelve.clone()), with(Value::Decimal(decimal("12.5")))).unwrap();
     assert_eq!(equal, Value::Bool(false));
     // Alike on both sides compares as before.
     let (equal, _) = compare(with(twelve_point_zero.clone()), with(twelve_point_zero)).unwrap();
@@ -1415,7 +1416,7 @@ articles:
     service.load_law(law).unwrap();
     let parameters = BTreeMap::from([
         ("a".to_string(), Value::Int(12)),
-        ("b".to_string(), Value::Decimal(Decimal::new(120, 1))),
+        ("b".to_string(), Value::Decimal(decimal("12.0"))),
     ]);
     let result = service
         .evaluate_law_output("wet_getallen", "gelijk", parameters, DATE)
@@ -1892,16 +1893,25 @@ fn a_finding_of_another_type_is_an_error_that_names_it() {
     }
 }
 
-/// A finding fits its term by kind: a number for a number or an amount, a
-/// string for a string or a date, a list, an object for an object or a
-/// decision, and null only for a term that is not required.
+/// A finding fits its term as a caller's parameter fits its declaration
+/// (RFC-055): a number for a number or an amount, a string for a string, a
+/// day in the form `YYYY-MM-DD` for a date, a list, an object for an object
+/// or a decision, and null only for a term that is not required.
 #[test]
 fn a_finding_fits_the_type_of_its_term() {
     for (ty, required, fits, misfits) in [
         ("number", true, json!(1.5), json!("1")),
-        ("amount", true, json!(100), json!(1.5)),
-        ("string", true, json!("x"), json!(1)),
+        ("amount", true, json!(100), json!("100")),
+        ("string", true, json!("x"), json!(1.5)),
         ("date", true, json!("2025-01-01"), json!("1 januari 2025")),
+        ("date", true, json!("2025-01-01"), json!(20250101)),
+        // A finding is what an authority judged, never an unknown fact.
+        (
+            "boolean",
+            false,
+            json!(true),
+            json!({"__unknown": true, "missing": [{"law": "wet_soort", "name": "x", "kind": "no_data"}]}),
+        ),
         ("array", true, json!([1]), json!({})),
         ("object", true, json!({}), json!([])),
         ("boolean", false, json!(null), json!(0)),
@@ -2071,7 +2081,9 @@ fn a_decision_value_passed_on_without_an_article_reference_is_refused_at_the_cal
         message.contains("a decision value {basis, fields, findings, outputs} in $besluit"),
         "{message}"
     );
-    // A value that is no object is refused at the call too, not before.
+    // A value that is no object never reaches the call: the parameter is
+    // declared an object, and the value is held against that where it enters
+    // (RFC-055).
     let message = service
         .evaluate_law_output(
             "wet_doorgeef",
@@ -2082,7 +2094,7 @@ fn a_decision_value_passed_on_without_an_article_reference_is_refused_at_the_cal
         .unwrap_err()
         .to_string();
     assert!(
-        message.contains("expected an article reference or a decision value in $besluit"),
+        message.contains("expected object for parameter 'waarde' of wet_doorgeef"),
         "{message}"
     );
 }

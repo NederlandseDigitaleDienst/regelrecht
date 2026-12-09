@@ -26,6 +26,7 @@ use crate::decision::{self, DecisionShape, Source, finding_field};
 use crate::error::{Result, Weigeringsoort, geweigerd, refused, setup};
 use crate::files::{Disk, Files};
 use crate::identity;
+use crate::pending::Executor;
 use crate::reading::{AnswerParameter, Asked, GivenAnswer, Reader};
 use crate::shape::{self, Field, Shape};
 use crate::versions::{self, LawSince};
@@ -49,6 +50,9 @@ pub struct Cell {
     answers: BTreeMap<String, String>,
     /// The `$id`s of the reductions the cell keeps (`reductions`).
     reductions: BTreeSet<String>,
+    /// Per required fact that the cell carries out, who does it (`cel.yaml`,
+    /// `executors`, RFC-060).
+    executors: BTreeMap<String, Executor>,
     chronicle: Chronicle,
 }
 
@@ -166,6 +170,7 @@ impl Cell {
             authority,
             answers,
             reductions,
+            executors,
         } = identity::read(files, cell_dir)?;
         if let Some(g) = chronicle
             .grams()
@@ -181,6 +186,7 @@ impl Cell {
             check_executogram(gram, &recording_actor)?;
             refuse_decision_recorded_in_turn(gram, chronicle.grams(), &recording_actor)?;
             let before = &chronicle.grams()[..position];
+            refuse_request_answered_twice(gram, before, &recording_actor)?;
             // A fact that refers to a record without having received a copy
             // (schema v0.8.15) refers to one before it.
             if let (EXECUTOGRAM, None, Some(on)) = (
@@ -233,8 +239,16 @@ impl Cell {
             authority,
             answers,
             reductions,
+            executors,
             chronicle,
         })
+    }
+
+    /// Who carries out the required fact `fact`
+    /// (`<regulation>#<article>#<fact>`) when it is open (`cel.yaml`,
+    /// `executors`, RFC-060): a person where the cell names no one.
+    pub fn executor(&self, fact: &str) -> Executor {
+        self.executors.get(fact).copied().unwrap_or_default()
     }
 
     /// The cell as the engine's answerer for a decision that reads `grams`
@@ -299,6 +313,7 @@ impl Cell {
             authority: self.authority.clone(),
             answers: self.answers.clone(),
             reductions: self.reductions.clone(),
+            executors: self.executors.clone(),
             chronicle: self.chronicle.in_memory_copy(),
         }
     }
@@ -617,18 +632,8 @@ impl Cell {
             // decision's outputs wait for the stages of the decision
             // (RFC-045 §5). A date the stage requires is the day of recording.
             Some(stage) => {
-                let requires = service
-                    .procedure_stage(law_id, article, stage, &date)?
-                    .requires;
-                for req in requires {
-                    if req.req_type != ParameterType::Date {
-                        return Err(setup(format!(
-                            "stage {stage} of {law_id}#{article} requires '{}', a {:?}; the cell \
-                             fills only a date (the day of recording)",
-                            req.name, req.req_type
-                        )));
-                    }
-                    parameters.entry(req.name).or_insert_with(|| day.clone());
+                for name in shape::stage_dates(service, law_id, article, stage, on)? {
+                    parameters.entry(name).or_insert_with(|| day.clone());
                 }
                 service.execute_stage_in(law_id, article, stage, None, parameters, call, &date)?
             }
@@ -768,14 +773,43 @@ impl Cell {
         }
         let what = format!("executogram of {fact}");
         let fields = whole(&declared, supplied, &what)?;
+        self.append_executogram(fact, fields, refers_to.map(str::to_string), None, on)
+    }
+
+    /// [`Cell::record_executogram`], for a fact this cell establishes because
+    /// a record of another cell requires it (RFC-061): the executogram holds
+    /// that record as `received` and refers to nothing in this chronicle.
+    /// [`Cell::record_requested_fact`] checks that the record requests it.
+    pub(crate) fn record_received_executogram(
+        &mut self,
+        service: &LawExecutionService,
+        fact: &str,
+        supplied: &Map<String, serde_json::Value>,
+        received: Received,
+        on: NaiveDate,
+    ) -> Result<Gram> {
+        let declared = shape::fact_fields(service, fact, on, Some(&self.authority))?;
+        let fields = whole(&declared, supplied, &format!("executogram of {fact}"))?;
+        self.append_executogram(fact, fields, None, Some(received), on)
+    }
+
+    /// Append an executogram of `fact` with `fields`, already whole.
+    fn append_executogram(
+        &mut self,
+        fact: &str,
+        fields: Values,
+        refers_to: Option<String>,
+        received: Option<Received>,
+        on: NaiveDate,
+    ) -> Result<Gram> {
         let (basis, name) = shape::split_fact(fact)?;
         let gram = Gram {
             id: uuid::Uuid::now_v7().to_string(),
             kind: EXECUTOGRAM.to_string(),
             basis: basis.to_string(),
             fact: Some(name.to_string()),
-            refers_to: refers_to.map(str::to_string),
-            received: None,
+            refers_to,
+            received,
             after: None,
             recording_actor: self.recording_actor.clone(),
             recorded_on: on,
@@ -883,8 +917,12 @@ impl Cell {
         on: NaiveDate,
     ) -> Result<Gram> {
         let received = self.received_decision(service, copy)?;
+        // A receipt refers to a decision of this cell; an executogram that
+        // holds `received` and refers to nothing answers a request of the
+        // other cell (`record_requested_fact`), and is no copy.
         if let Some(earlier) = self.chronicle.grams().iter().find(|g| {
             g.kind == EXECUTOGRAM
+                && g.refers_to.is_some()
                 && g.received
                     .as_ref()
                     .is_some_and(|r| r.from == copy.from && r.id == received.id)
@@ -2259,11 +2297,13 @@ fn refuse_decision_recorded_in_turn(
 }
 
 /// The decisions taken on the submission `id` in `grams`, in their order:
-/// those that refer to it.
+/// those that refer to it. A fact that refers to it is no decision on it,
+/// such as a fact the article of a hook on the submission requires
+/// (RFC-060).
 fn decisions_on<'g>(grams: &'g [Gram], id: &str) -> Vec<&'g Gram> {
     grams
         .iter()
-        .filter(|g| g.refers_to.as_deref() == Some(id))
+        .filter(|g| g.kind != EXECUTOGRAM && g.refers_to.as_deref() == Some(id))
         .collect()
 }
 
@@ -2853,7 +2893,9 @@ fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
         return Ok(());
     }
     // The receipt of a copy refers to the decision of the cell it concerns
-    // and holds what it received (RFC-053). Since schema v0.8.15 a fact with
+    // and holds what it received (RFC-053). A fact a record of another cell
+    // requested holds that record as `received` and refers to nothing of
+    // its own (RFC-061). Since schema v0.8.15 a fact with
     // effects may refer to the record they revoke; that it has effects needs
     // the law, which `Cell::record_executogram_referring` has and opening
     // does not, so opening checks only that the record is earlier.
@@ -2864,12 +2906,6 @@ fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
             gram.id
         )))
     };
-    if gram.received.is_some() && gram.refers_to.is_none() {
-        return refused_as(
-            "holds what it received but refers to no decision (the receipt of a copy \
-             refers to the decision it concerns)",
-        );
-    }
     if gram.after.is_some() {
         return refused_as("names `after`, which only a decision taken again does");
     }
@@ -2886,6 +2922,47 @@ fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
         )));
     }
     Ok(())
+}
+
+/// Refuse `gram` when it is a fact recorded on request of another cell
+/// (RFC-061), holding a record as `received` and referring to nothing of its
+/// own, and that record is of this cell itself, or an executogram before it
+/// already answers the same record with the same fact: a request is answered
+/// once.
+fn refuse_request_answered_twice(
+    gram: &Gram,
+    before: &[Gram],
+    recording_actor: &str,
+) -> Result<()> {
+    let (EXECUTOGRAM, Some(received), None) = (
+        gram.kind.as_str(),
+        gram.received.as_ref(),
+        gram.refers_to.as_deref(),
+    ) else {
+        return Ok(());
+    };
+    if received.from == recording_actor {
+        return Err(setup(format!(
+            "executogram '{}' in the chronicle of '{recording_actor}' answers its own record \
+             '{}' as if another cell requested it",
+            gram.id, received.id
+        )));
+    }
+    let twice = before.iter().find(|g| {
+        g.kind == EXECUTOGRAM
+            && g.basis == gram.basis
+            && g.fact == gram.fact
+            && g.refers_to.is_none()
+            && g.received.as_ref() == Some(received)
+    });
+    match twice {
+        Some(first) => Err(setup(format!(
+            "executogram '{}' in the chronicle of '{recording_actor}' answers '{}' of '{}' \
+             again; '{}' answered it",
+            gram.id, received.id, received.from, first.id
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// The values `supplied` for `fields`, whole: every name is a field, every
@@ -2987,14 +3064,15 @@ fn check_supplied(
     Ok(())
 }
 
-/// Refuse a supplied value that holds the key the chronicle writes a
-/// decimal under ([`stored::DECIMAL_KEY`]): read back, it would be a
-/// decimal the submitter never sent.
+/// Refuse a supplied value that holds a key the chronicle writes a number
+/// under ([`stored::DECIMAL_KEY`], [`stored::FRACTION_KEY`]): read back, it
+/// would be a number the submitter never sent.
 pub(crate) fn refuse_decimal_key(name: &str, value: &serde_json::Value) -> Result<()> {
     if stored::holds_reserved_key(value) {
         return Err(refused(format!(
-            "'{name}' holds the key '{}', which the chronicle keeps for a decimal",
-            stored::DECIMAL_KEY
+            "'{name}' holds the key '{}' or '{}', which the chronicle keeps for a number",
+            stored::DECIMAL_KEY,
+            stored::FRACTION_KEY
         )));
     }
     Ok(())

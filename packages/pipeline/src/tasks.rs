@@ -144,6 +144,9 @@ pub struct RunningTaskJob {
     /// What the job is doing, only while it is processing.
     #[sqlx(try_from = "Option<serde_json::Value>")]
     pub activity: RunActivity,
+    /// When a member asked to stop the job; set on a job that is still
+    /// winding down.
+    pub cancel_requested_at: Option<DateTime<Utc>>,
 }
 
 /// Lopende (pending/processing) taak-flow-jobs van een account, nieuwste
@@ -158,7 +161,8 @@ pub async fn list_running_task_jobs_for_account(
         "SELECT id AS job_id, job_type, law_id, traject_ref, \
                 COALESCE(payload->>'target_path', payload->>'filename') AS target_path, \
                 status, created_at, attempts, max_attempts, \
-                CASE WHEN status = 'processing' THEN progress END AS activity \
+                CASE WHEN status = 'processing' THEN progress END AS activity, \
+                cancel_requested_at \
          FROM jobs \
          WHERE job_type IN ('enrich', 'document_convert', 'law_convert', 'traject_harvest') \
            AND status IN ('pending', 'processing') \
@@ -367,11 +371,20 @@ pub async fn open_document_task_target_paths(
 /// we over: die komen gewoon opnieuw langs. Ruimt per gefaalde job ook de
 /// job-blobs op (patroon `finalize_failed_task_job_tx`). Best-effort per
 /// job: één mislukte taak-insert mag de reaper-loop niet stoppen.
+///
+/// A job that a member stopped and the reaper ended (status `cancelled`) gets
+/// no task: nothing failed. Its blobs go, since nothing reads them again.
 pub async fn notify_reaped_task_jobs(
     pool: &PgPool,
     reaped: &[crate::job_queue::ReapedJob],
 ) -> Result<()> {
     for job in reaped {
+        if job.status == JobStatus::Cancelled {
+            if let Err(e) = delete_blobs_for_job(pool, job.id).await {
+                tracing::warn!(job_id = %job.id, error = %e, "dropping the blobs of a reaped stopped job failed");
+            }
+            continue;
+        }
         if job.status != JobStatus::Failed {
             continue;
         }
@@ -430,6 +443,9 @@ pub async fn notify_reaped_task_jobs(
             if let Some(v) = str_field(key) {
                 task_payload[key] = serde_json::json!(v);
             }
+        }
+        if job.job_type == JobType::Enrich {
+            add_enrich_retry_fields(&mut task_payload, payload);
         }
 
         let result: Result<()> = async {
@@ -582,4 +598,33 @@ pub async fn cleanup_orphaned_blobs(pool: &PgPool) -> Result<u64> {
     .execute(pool)
     .await?;
     Ok(result.rows_affected())
+}
+
+/// Copy what a failed enrichment was asked for into its failure task, so
+/// "try again" in the editor asks for the same thing: the same model and the
+/// same articles. Without them a failed request for one article is retried as
+/// a request for the whole regelwerk.
+///
+/// Read off the raw job payload and leniently: a failure task is also written
+/// for a job this worker refused to read, and what cannot be read is left out.
+pub(crate) fn add_enrich_retry_fields(
+    task_payload: &mut serde_json::Value,
+    job_payload: &serde_json::Value,
+) {
+    if let Some(provider) = job_payload.get("provider").and_then(|v| v.as_str()) {
+        task_payload["provider"] = serde_json::json!(provider);
+    }
+    let articles: Option<Vec<&str>> = job_payload
+        .pointer("/request/scope/articles")
+        .and_then(|v| v.as_array())
+        .and_then(|articles| articles.iter().map(|a| a.as_str()).collect());
+    if let Some(articles) = articles.filter(|articles| !articles.is_empty()) {
+        task_payload["articles"] = serde_json::json!(articles);
+    }
+    if let Some(recipe) = job_payload
+        .pointer("/request/recipe")
+        .and_then(|v| v.as_str())
+    {
+        task_payload["recipe"] = serde_json::json!(recipe);
+    }
 }

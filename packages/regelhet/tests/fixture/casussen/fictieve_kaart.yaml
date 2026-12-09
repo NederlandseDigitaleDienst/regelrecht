@@ -1,0 +1,16 @@
+---
+# FICTIEF. De casus van de testbron: een kaart die de fictieve gemeente
+# verstrekt aan wie in de gemeente woont. De keuringsdienst is een andere
+# cel van de casus, waarvoor geen medewerker in de server werkt.
+cel: fictieve_gemeente
+artikel: fictieve_kaartwet#1
+corpus:
+  - regulation/nl/wet/fictieve_kaartwet
+  - regulation/nl/wet/fictieve_bestuurswet
+uitkomst: kaart_verstrekt
+titel: Fictieve kaart
+cel_naam: Fictieve gemeente
+speeldatum: 2026-03-02
+andere_cellen:
+  - cel: fictieve_keuringsdienst
+    cel_naam: Fictieve keuringsdienst

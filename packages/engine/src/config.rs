@@ -37,6 +37,15 @@ pub const MAX_YAML_SIZE: usize = 1_000_000;
 /// 1000 elements is sufficient for any reasonable law structure.
 pub const MAX_ARRAY_SIZE: usize = 1_000;
 
+/// Maximum size, in bits, of the numerator or the denominator of a number.
+///
+/// Numbers are exact fractions (RFC-055), and fractions with different
+/// denominators grow when they are added. 4096 bits is about 1200 decimal
+/// digits, far beyond any legal calculation; a number over it is an
+/// `ArithmeticOverflow` that names the operation. Raising the limit changes
+/// no outcome, only whether an answer arrives.
+pub const MAX_NUMBER_BITS: u64 = 4_096;
+
 /// Maximum combined depth for reference resolution in the service layer.
 ///
 /// A single shared counter governs cross-law reference chains and same-law
@@ -66,6 +75,7 @@ pub const SUPPORTED_SCHEMAS: &[&str] = &[
     "v0.8.0", "v0.8.1", "v0.8.2", "v0.8.3", "v0.8.4", "v0.8.5", "v0.8.6", "v0.8.7", "v0.8.8",
     "v0.8.9", "v0.8.10", "v0.8.11", "v0.8.12", "v0.8.13", "v0.8.14", "v0.8.15", "v0.8.16",
     "v0.8.17", "v0.8.18", "v0.8.19", "v0.8.20", "v0.8.21", "v0.8.22", "v0.8.24", "v0.8.25",
+    "v0.8.26", "v0.8.27",
 ];
 
 /// Maximum quote length (in `char`s) for the fuzzy annotation scan.

@@ -12,9 +12,7 @@
 //! errors to external callers (API responses, WASM, etc.) to prevent
 //! information disclosure.
 
-use crate::diagnostic::{
-    Diagnostic, DiagnosticKind, FlaggedFacts, Place, Severity, SourcePosition,
-};
+use crate::diagnostic::{Diagnostic, DiagnosticKind, FlaggedFacts, Place, SourcePosition};
 use crate::trace::PathNode;
 use crate::typecheck::Finding;
 use std::collections::BTreeSet;
@@ -80,6 +78,21 @@ pub enum EngineError {
         operation: String,
         left: String,
         right: String,
+    },
+
+    /// Operand types that match no signature of the operation (RFC-055).
+    #[error("{operation} is not defined for ({operands})")]
+    UnsupportedOperation { operation: String, operands: String },
+
+    /// A number with more decimals than its field declares in
+    /// `type_spec.precision` (RFC-055). `field` names the field as `output
+    /// 'x' of law`, and `received` is the number, cut off after a few
+    /// decimals.
+    #[error("{field} declares precision {precision} and received {received}")]
+    PrecisionExceeded {
+        field: String,
+        precision: i64,
+        received: String,
     },
 
     /// Division by zero
@@ -233,8 +246,8 @@ pub enum EngineError {
     #[error("Data source error: {0}")]
     DataSourceError(String),
 
-    /// Invalid date format
-    #[error("Invalid date format: {0}")]
+    /// A date that does not exist, or a string that is no date (RFC-055)
+    #[error("Invalid date: {0}")]
     InvalidDate(String),
 
     /// Article contains untranslatable constructs (RFC-012)
@@ -302,7 +315,7 @@ impl EngineError {
             EngineError::TypeCheck { law_id, findings } => findings
                 .iter()
                 .map(|finding| Diagnostic {
-                    severity: Severity::Error,
+                    severity: finding.severity,
                     kind: if finding.law_id == *law_id {
                         DiagnosticKind::TypeCheck
                     } else {
@@ -441,6 +454,21 @@ pub enum ExternalError {
         right: String,
     },
 
+    /// Operand types that match no signature of the operation (RFC-055).
+    #[error("{operation} is not defined for ({operands})")]
+    UnsupportedOperation { operation: String, operands: String },
+
+    /// A number with more decimals than its field declares in
+    /// `type_spec.precision` (RFC-055). `field` names the field as `output
+    /// 'x' of law`, and `received` is the number, cut off after a few
+    /// decimals.
+    #[error("{field} declares precision {precision} and received {received}")]
+    PrecisionExceeded {
+        field: String,
+        precision: i64,
+        received: String,
+    },
+
     /// Division by zero
     #[error("Division by zero")]
     DivisionByZero,
@@ -540,8 +568,8 @@ pub enum ExternalError {
     #[error("Data source error")]
     DataSourceError,
 
-    /// Invalid date format
-    #[error("Invalid date format")]
+    /// A date that does not exist, or a string that is no date (RFC-055)
+    #[error("Invalid date")]
     InvalidDate,
 
     /// Article contains untranslatable constructs (RFC-012)
@@ -578,6 +606,22 @@ impl From<EngineError> for ExternalError {
                 operation,
                 left,
                 right,
+            },
+            EngineError::PrecisionExceeded {
+                field,
+                precision,
+                received,
+            } => ExternalError::PrecisionExceeded {
+                field,
+                precision,
+                received,
+            },
+            EngineError::UnsupportedOperation {
+                operation,
+                operands,
+            } => ExternalError::UnsupportedOperation {
+                operation,
+                operands,
             },
             EngineError::DivisionByZero => ExternalError::DivisionByZero,
             EngineError::AbsentOperand { operation } => ExternalError::AbsentOperand { operation },

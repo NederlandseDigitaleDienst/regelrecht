@@ -80,11 +80,20 @@ export const COMPONENTS = {
   },
   // De demo bouwt de engine als WASM (zie frontend-demo/Dockerfile), dus hij
   // hangt aan de engine-crate; daarnaast aan zijn eigen map, het gedeelde
-  // frontend-pakket en het demo-corpus dat hij bundelt. `build-demo` in
-  // deploy.yml leest deze uitkomst.
+  // frontend-pakket en het demo-corpus dat hij bundelt. De vergelijkingsdia's
+  // lezen de vergelijkingsmodule van de docs-site en halen de runtimes met het
+  // script van die site op. `build-demo` in deploy.yml leest deze uitkomst.
   demo: {
     crate: 'regelrecht-engine',
-    paths: ['frontend-demo/', 'packages/frontend-shared/', 'corpus/demo/', NGINX_SHARED],
+    paths: [
+      'frontend-demo/',
+      'packages/frontend-shared/',
+      'corpus/demo/',
+      'docs/src/comparison/',
+      'docs/scripts/comparison-assets.mjs',
+      'docs/public/comparison/catala/',
+      NGINX_SHARED,
+    ],
   },
   // napp draait als eigen, niet-gepubliceerd component; het portaal proxyt
   // ernaartoe. Eigen image, dus eigen filter.
@@ -130,7 +139,10 @@ export const COMPONENTS = {
   // chronolexografie draait als WASM in de browser: het image bouwt de crate
   // (met de cel) en bundelt het eigen corpus van de poc, met de casussen, de
   // regelwerken en de cellen. Dat corpus en de app staan in de map van de
-  // crate, dus de graaf vindt ze; hieronder staat er niets voor.
+  // crate, dus de graaf vindt ze. De wetten en regelingen van het Rijk komen
+  // uit het regelrecht-corpus (UIT_REGELRECHT in src/bundel.rs) en staan
+  // hieronder met de hand; deploy-filters.test.mjs houdt ze gelijk aan het
+  // register.
   poc: {
     crate: ['regelrecht-poc-portal', 'regelrecht-engine', 'regelrecht-poc-chronolexografie'],
     paths: [
@@ -143,6 +155,11 @@ export const COMPONENTS = {
       'packages/frontend-shared/',
       'packages/poc-assistent/',
       'packages/poc-portal/Dockerfile',
+      'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/',
+      'corpus/regulation/nl/wet/leerplichtwet_1969/',
+      'corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw/',
+      'corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart/',
+      'corpus/regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030/',
     ],
   },
 };

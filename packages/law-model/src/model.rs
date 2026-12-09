@@ -144,15 +144,14 @@ pub struct TypeSpec {
     /// Minimum allowed value (issue #444). Parsed metadata, not yet enforced.
     ///
     /// Serialized as a JSON number, because that is what the schema types it
-    /// as; `Decimal`'s default is a string, which makes the re-serialized
-    /// document schema-invalid. A bound beyond f64 precision is out of range
-    /// for what these fields describe.
-    #[serde(default, with = "rust_decimal::serde::float_option")]
-    pub min: Option<rust_decimal::Decimal>,
+    /// as. A bound beyond f64 precision is out of range for what these fields
+    /// describe.
+    #[serde(default)]
+    pub min: Option<crate::Number>,
     /// Maximum allowed value (issue #444). Parsed metadata, not yet enforced.
     /// Serialized as a JSON number; see [`TypeSpec::min`].
-    #[serde(default, with = "rust_decimal::serde::float_option")]
-    pub max: Option<rust_decimal::Decimal>,
+    #[serde(default)]
+    pub max: Option<crate::Number>,
 }
 
 /// Source specification for input fields
@@ -282,6 +281,10 @@ pub struct Parameter {
     pub name: String,
     #[serde(rename = "type")]
     pub param_type: ParameterType,
+    /// The unit and precision of the value, as for an input (RFC-055): a
+    /// caller's value is held against the precision where it enters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_spec: Option<TypeSpec>,
     #[serde(default)]
     pub required: Option<bool>,
     /// Whether `null` (absence) is a legitimate value of this field (RFC-036).
@@ -1333,6 +1336,19 @@ pub struct ArticleRequirement {
     /// annuls a decision (Awb 8:72 lid 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<Vec<RecordEffect>>,
+    /// With `fact`, on an article that fires as a hook (schema v0.8.26,
+    /// RFC-060): a `$`-reference to a boolean output of the article. When
+    /// the hook fires on a record and the output is true, the fact is
+    /// required for that record and stands open until the cell records it,
+    /// referring to that record. Without it the entry requires nothing to
+    /// happen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+    /// With `fact` and `when` (schema v0.8.27, RFC-061): another fact of the
+    /// same article, as its `fact` names it. The fact is required for a
+    /// record only once that other fact is recorded for the same record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
 }
 
 impl ArticleRequirement {
@@ -1340,6 +1356,35 @@ impl ArticleRequirement {
     /// v0.8.15); empty when it does nothing.
     pub fn effects(&self) -> &[RecordEffect] {
         self.effects.as_deref().unwrap_or_default()
+    }
+
+    /// The name of the output `when` refers to, without its `$` (schema
+    /// v0.8.26); `None` when the entry has no `when`.
+    pub fn when_output(&self) -> Option<&str> {
+        self.when
+            .as_deref()
+            .map(|w| w.strip_prefix('$').unwrap_or(w))
+    }
+
+    /// Whether `fact` names a fact another article declares,
+    /// `<regulation>#<article>#<fact>` (schema v0.8.27, RFC-061), rather than
+    /// declaring one by its own name. What such a fact holds and who
+    /// establishes it come from that declaration.
+    pub fn names_declared_fact(&self) -> bool {
+        self.fact.as_deref().is_some_and(is_fact_reference)
+    }
+
+    /// The fact this entry requires as `<regulation>#<article>#<fact>`, for
+    /// an entry of article `article` of `law_id`: the reference itself where
+    /// `fact` is one, else the fact this entry declares. `None` without
+    /// `fact`.
+    pub fn fact_reference(&self, law_id: &str, article: &str) -> Option<String> {
+        let fact = self.fact.as_deref()?;
+        Some(if is_fact_reference(fact) {
+            fact.to_string()
+        } else {
+            format!("{law_id}#{article}#{fact}")
+        })
     }
 }
 

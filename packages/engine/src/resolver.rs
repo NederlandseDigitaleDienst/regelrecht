@@ -492,7 +492,12 @@ impl RuleResolver {
                 self.get_law(id)
             }
         };
-        let findings = crate::typecheck::check_law(&law, &lookup);
+        // RFC-055: a finding the checker only reports does not refuse the
+        // law, because the corpora are still being brought along. It is
+        // logged below, once the law is in.
+        let (findings, reported): (Vec<_>, Vec<_>) = crate::typecheck::check_law(&law, &lookup)
+            .into_iter()
+            .partition(crate::typecheck::Finding::refuses);
         if !findings.is_empty() {
             return Err(EngineError::TypeCheck {
                 law_id: law.id.clone(),
@@ -509,19 +514,20 @@ impl RuleResolver {
         // law in force on the calculation date.
         crate::load_check::check_projection_wiring(&law, &lookup)
             .map_err(|why| EngineError::LoadError(format!("law '{}' {why}", law.id)))?;
+        // Schema v0.8.27: a fact required by reference is declared where it
+        // points, as far as that regulation is loaded (RFC-061).
+        crate::load_check::check_required_fact_references(&law, &lookup)
+            .map_err(|why| EngineError::LoadError(format!("law '{}' {why}", law.id)))?;
 
         // RFC-037: the loaded set is well-typed whatever the order the laws
         // arrived in. A law already loaded that reads this one (an input with
         // `source.regulation`, or an `implements` of one of its terms) could
         // not be held against it before; it is checked again now, and a
-        // finding refuses this law and names the consumer.
-        let mut consumer_findings = Vec::new();
-        for consumer in self
-            .all_law_versions()
-            .filter(|consumer| consumer.id != law.id && references_law(consumer, &law.id))
-        {
-            consumer_findings.extend(crate::typecheck::check_law(consumer, &lookup));
-        }
+        // finding refuses this law and names the consumer. What the checker
+        // only reports about a consumer is logged below when this law is
+        // what brought it out, so a set of laws gets the same warnings in
+        // whatever order it loads.
+        let (consumer_findings, consumer_reports) = self.recheck_consumers(&law);
         if !consumer_findings.is_empty() {
             return Err(EngineError::TypeCheck {
                 law_id: law.id.clone(),
@@ -535,10 +541,57 @@ impl RuleResolver {
         // [`Self::hook_coupling_warnings`].
         let law_id = law.id.clone();
         self.insert_law(law)?;
+        for finding in reported {
+            tracing::warn!(law_id = %law_id, "type check: {finding}");
+        }
+        for finding in consumer_reports {
+            tracing::warn!(law_id = %finding.law_id, "type check: {finding}");
+        }
         for warning in self.hook_coupling_warnings_touching(Some(&law_id)) {
             tracing::warn!(law_id = %law_id, "{warning}");
         }
         Ok(())
+    }
+
+    /// The type check of every loaded law that reads `law`, held against
+    /// the loaded set with `law` in it: the findings that refuse, and the
+    /// ones only reported that the consumer did not have before `law`
+    /// arrived. Those it had already were logged when it loaded.
+    fn recheck_consumers(
+        &self,
+        law: &ArticleBasedLaw,
+    ) -> (
+        Vec<crate::typecheck::Finding>,
+        Vec<crate::typecheck::Finding>,
+    ) {
+        let with = |id: &str| {
+            if id == law.id {
+                Some(law)
+            } else {
+                self.get_law(id)
+            }
+        };
+        let without = |id: &str| self.get_law(id);
+        let mut refusing = Vec::new();
+        let mut reported = Vec::new();
+        for consumer in self
+            .all_law_versions()
+            .filter(|consumer| consumer.id != law.id && references_law(consumer, &law.id))
+        {
+            let (refuses, reports): (Vec<_>, Vec<_>) = crate::typecheck::check_law(consumer, &with)
+                .into_iter()
+                .partition(crate::typecheck::Finding::refuses);
+            refusing.extend(refuses);
+            if !reports.is_empty() {
+                let before = crate::typecheck::check_law(consumer, &without);
+                reported.extend(
+                    reports
+                        .into_iter()
+                        .filter(|report| !before.contains(report)),
+                );
+            }
+        }
+        (refusing, reported)
     }
 
     /// The couplings between the hooks and their hosts in the loaded set
@@ -2138,6 +2191,48 @@ articles:
           - output: test_output
             value: 42
 "#
+    }
+
+    /// A law of one article with this `execution` section.
+    fn law_with_execution(id: &str, execution: &str) -> ArticleBasedLaw {
+        let indented: String = execution
+            .lines()
+            .map(|line| format!("        {line}\n"))
+            .collect();
+        ArticleBasedLaw::from_yaml_str(&format!(
+            "$id: {id}\nregulatory_layer: WET\npublication_date: '2025-01-01'\narticles:\n  - \
+             number: '1'\n    text: t\n    machine_readable:\n      execution:\n{indented}"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_report_about_a_consumer_that_loaded_first_comes_out_when_its_source_arrives() {
+        // The consumer reads an amount into a number, which is only reported
+        // and can only be seen once the source is there. Its own report, a
+        // bare number added to an amount, it had before.
+        let consumer = law_with_execution(
+            "afnemer",
+            "input:\n  - name: gelezen\n    type: number\n    source:\n      regulation: bron\n      output: uitkomst\n  - name: bedrag\n    type: amount\n    source: {}\noutput:\n  - name: x\n    type: amount\nactions:\n  - output: x\n    value:\n      operation: ADD\n      values:\n        - $bedrag\n        - 5\n",
+        );
+        let source = law_with_execution(
+            "bron",
+            "output:\n  - name: uitkomst\n    type: amount\nactions:\n  - output: uitkomst\n    value: 1\n",
+        );
+        let mut resolver = RuleResolver::new();
+        resolver.load_law(consumer).unwrap();
+
+        let (refusing, reported) = resolver.recheck_consumers(&source);
+        assert!(refusing.is_empty(), "{refusing:#?}");
+        let said: Vec<String> = reported.iter().map(ToString::to_string).collect();
+        assert_eq!(said.len(), 1, "{said:#?}");
+        assert!(said[0].contains("afnemer"), "{said:#?}");
+        assert!(said[0].contains("input 'gelezen'"), "{said:#?}");
+
+        // Once the source is in, loading it again brings out nothing new.
+        resolver.load_law(source.clone()).unwrap();
+        let (_, again) = resolver.recheck_consumers(&source);
+        assert!(again.is_empty(), "{again:#?}");
     }
 
     fn make_test_law_with_valid_from(valid_from: &str, value: i32) -> String {

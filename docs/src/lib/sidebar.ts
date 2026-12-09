@@ -55,6 +55,8 @@ export const sidebar: Record<string, SidebarGroup[]> = {
         { text: 'Collections', link: '/concepts/collections' },
         { text: 'Temporal Validity and Dates', link: '/concepts/temporal-and-dates' },
         { text: 'Markings', link: '/concepts/markings' },
+        { text: 'The Same Law in Other Languages', link: '/concepts/other-languages' },
+        { text: 'One Article, Line by Line', link: '/concepts/other-languages-line-by-line' },
       ],
     },
     {
@@ -109,6 +111,7 @@ export const sidebar: Record<string, SidebarGroup[]> = {
       items: [
         { text: 'Pipeline', link: '/components/pipeline' },
         { text: 'Harvester', link: '/components/harvester' },
+        { text: 'RegelHet', link: '/components/regelhet' },
       ],
     },
     {

@@ -58,6 +58,7 @@ use crate::backend::{
     validate_relative_path,
 };
 use crate::error::{CorpusError, Result};
+use crate::implements_index::IndexedLaw;
 use crate::models::GitHubSource;
 use crate::timing;
 
@@ -293,6 +294,45 @@ impl GitHubApiBackend {
     ///
     /// [`implements_index`]: crate::implements_index
     async fn implements_from_index(&self) -> Result<Option<Vec<(String, Vec<String>)>>> {
+        let Some(index) = self.verified_index().await? else {
+            return Ok(None);
+        };
+        let entries = index.to_source_relative(self.sub_path.as_deref());
+        tracing::info!(
+            entries = entries.len(),
+            root = %index.root,
+            tree = %index.tree_sha,
+            branch = %self.branch,
+            "served implements map from the precomputed index"
+        );
+        Ok(Some(entries))
+    }
+
+    /// [`implements_from_index`](Self::implements_from_index) with the
+    /// per-article bindings. A verified index that predates the bindings
+    /// field is still served: its implements lists as usual, every entry's
+    /// bindings `None` (not known).
+    async fn law_links_from_index(&self) -> Result<Option<Vec<IndexedLaw>>> {
+        let Some(index) = self.verified_index().await? else {
+            return Ok(None);
+        };
+        let laws = index.laws_to_source_relative(self.sub_path.as_deref());
+        tracing::info!(
+            entries = laws.len(),
+            root = %index.root,
+            tree = %index.tree_sha,
+            branch = %self.branch,
+            bindings_known = index.bindings.is_some(),
+            "served implements map from the precomputed index"
+        );
+        Ok(Some(laws))
+    }
+
+    /// The committed index on this branch when it provably describes this
+    /// source: present, parseable, covering `sub_path`, and recording the
+    /// tree sha the branch has now. The checks and their logging behind
+    /// [`implements_from_index`](Self::implements_from_index).
+    async fn verified_index(&self) -> Result<Option<crate::implements_index::ImplementsIndex>> {
         use crate::implements_index::{IMPLEMENTS_INDEX_FILENAME, ImplementsIndex};
 
         let repo = self.full_repo();
@@ -346,17 +386,7 @@ impl GitHubApiBackend {
             .subtree_sha(&repo, &self.branch, &index.root, self.token.as_deref())
             .await?
         {
-            Some(remote_sha) if remote_sha == index.tree_sha => {
-                let entries = index.to_source_relative(self.sub_path.as_deref());
-                tracing::info!(
-                    entries = entries.len(),
-                    root = %index.root,
-                    tree = %index.tree_sha,
-                    branch = %self.branch,
-                    "served implements map from the precomputed index"
-                );
-                Ok(Some(entries))
-            }
+            Some(remote_sha) if remote_sha == index.tree_sha => Ok(Some(index)),
             Some(remote_sha) => {
                 tracing::warn!(
                     index_tree = %index.tree_sha,
@@ -576,6 +606,45 @@ impl RepoBackend for GitHubApiBackend {
             .filter_map(|(repo_path, implements)| {
                 let rel = self.to_source_relative(&repo_path)?;
                 Some((rel, implements))
+            })
+            .collect())
+    }
+
+    /// [`read_all_implements`](Self::read_all_implements) with the
+    /// per-article bindings, by the same route: the verified index when
+    /// there is one, the archive otherwise. One call, so the bindings
+    /// cost no request of their own.
+    async fn read_index_law_links(&self) -> Result<Option<Vec<IndexedLaw>>> {
+        self.law_links_from_index().await
+    }
+
+    async fn read_all_law_links(&self) -> Result<Vec<IndexedLaw>> {
+        match self.law_links_from_index().await {
+            Ok(Some(laws)) => return Ok(laws),
+            Ok(None) => {}
+            Err(e) => tracing::warn!(
+                repo = %self.full_repo(),
+                branch = %self.branch,
+                error = %e,
+                "implements index could not be read; falling back to the archive scan"
+            ),
+        }
+
+        let laws = {
+            let inner = self.inner.lock().await;
+            crate::github::fetch_archive_law_links(
+                &inner.client,
+                &self.full_repo(),
+                &self.branch,
+                self.token.as_deref(),
+            )
+            .await?
+        };
+        Ok(laws
+            .into_iter()
+            .filter_map(|law| {
+                let path = self.to_source_relative(&law.path)?;
+                Some(IndexedLaw { path, ..law })
             })
             .collect())
     }
@@ -1256,6 +1325,7 @@ mod tests {
             root: root.to_string(),
             tree_sha: tree_sha.to_string(),
             files,
+            bindings: None,
         }
         .to_json()
     }
@@ -1426,6 +1496,75 @@ mod tests {
             err.to_string().contains("503"),
             "the real cause must survive: {err}"
         );
+    }
+
+    /// [`index_json`] as the current indexer writes it: with the bindings
+    /// field, here holding `foo`'s implements binding.
+    fn index_json_with_bindings(tree_sha: &str) -> String {
+        let mut index =
+            crate::implements_index::ImplementsIndex::parse(&index_json(tree_sha, "regulation"))
+                .unwrap();
+        let foo = law_with_implements("foo", "wet_target");
+        index.bindings = Some(std::collections::BTreeMap::from([(
+            "regulation/nl/wet/foo/2025-01-01.yaml".to_string(),
+            crate::implements_index::FileBindings {
+                law_id: Some("foo".to_string()),
+                bindings: crate::source_map::try_collect_law_bindings(&foo).ok(),
+            },
+        )]));
+        index.to_json()
+    }
+
+    /// The bindings `foo` makes, as both routes must report them.
+    fn foo_bindings() -> Vec<crate::source_map::LawBinding> {
+        crate::source_map::try_collect_law_bindings(&law_with_implements("foo", "wet_target"))
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn read_all_law_links_serves_an_index_with_bindings_without_the_archive() {
+        let server = MockServer::start().await;
+        forbid_archive(&server).await;
+        mount_index(&server, index_json_with_bindings("regtree")).await;
+        mount_root_tree(&server, "regtree").await;
+
+        let mut got = backend_at(&server).read_all_law_links().await.unwrap();
+        got.sort_by(|a, b| a.path.cmp(&b.path));
+        assert_eq!(
+            got,
+            vec![
+                crate::implements_index::IndexedLaw {
+                    path: "wet/bar/2025-01-01.yaml".to_string(),
+                    implements: Vec::new(),
+                    bindings: Some(Vec::new()),
+                },
+                crate::implements_index::IndexedLaw {
+                    path: "wet/foo/2025-01-01.yaml".to_string(),
+                    implements: vec!["wet_target".to_string()],
+                    bindings: Some(foo_bindings()),
+                },
+            ]
+        );
+        assert_eq!(foo_bindings().len(), 1);
+    }
+
+    /// An index from before the bindings field still serves the implements
+    /// lists, without the archive, and reports bindings as not known.
+    #[tokio::test]
+    async fn read_all_law_links_serves_an_index_without_bindings_as_unknown() {
+        let server = MockServer::start().await;
+        forbid_archive(&server).await;
+        mount_index(&server, index_json("regtree", "regulation")).await;
+        mount_root_tree(&server, "regtree").await;
+
+        let mut got = backend_at(&server).read_all_law_links().await.unwrap();
+        got.sort_by(|a, b| a.path.cmp(&b.path));
+        let implements: Vec<(String, Vec<String>)> = got
+            .iter()
+            .map(|law| (law.path.clone(), law.implements.clone()))
+            .collect();
+        assert_eq!(implements, expected_entries());
+        assert!(got.iter().all(|law| law.bindings.is_none()));
     }
 
     #[tokio::test]

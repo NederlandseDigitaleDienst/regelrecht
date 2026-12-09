@@ -63,8 +63,10 @@ articles:
       definitions:
         drempelinkomen_alleenstaande:
           value: 3749600
+          type: amount
         drempelinkomen_aanvrager_met_toeslagpartner:
           value: 4821800
+          type: amount
         percentage_drempelinkomen_alleenstaande:
           value: 0.01879
         percentage_drempelinkomen_partner:

@@ -215,6 +215,33 @@ fn the_receipt_revokes_the_decision_it_refers_to() {
 }
 
 #[test]
+fn a_copy_is_received_beside_an_answer_to_a_request_of_its_sender() {
+    // The cell answered a request the court made on its ruling (RFC-061):
+    // that executogram holds the ruling as `received` and refers to
+    // nothing. It is no receipt, so the copy of the ruling is still
+    // received.
+    let copy = copy("verlening_x", "verlening_x", true);
+    let mut answer = gram(
+        CELL,
+        "antwoord",
+        EXECUTOGRAM,
+        "test_chronicle_effects#11",
+        None,
+        json!({}),
+        json!({}),
+    );
+    answer.fact = Some("afschrift_uitspraak_ontvangen".to_string());
+    answer.received = Some(Received {
+        from: COURT.to_string(),
+        id: copy.gram.id.clone(),
+    });
+    let mut grams = grants(&["x"]);
+    grams.push(answer);
+    let (_, receipt) = received(grams, &copy, "verlening_x");
+    assert_eq!(receipt.refers_to.as_deref(), Some("verlening_x"));
+}
+
+#[test]
 fn a_copy_received_twice_is_recorded_once() {
     // The same copy sent again, as by a second delivery: the cell refuses
     // it and its chronicle holds one receipt.

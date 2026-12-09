@@ -1,0 +1,47 @@
+---
+title: "The Same Law in Other Languages"
+description: "Delegation, a general act and a deviation from it, added one step at a time in the law format, Catala and OpenFisca, with LegalRuleML beside them. Three runtimes check every step in your browser."
+wide: true
+---
+
+import LayerComparison from '~/components/LayerComparison.astro';
+
+RegelRecht did not adopt an existing rules language, so its [law format](/concepts/law-format) has to be judged next to the ones that exist. This page puts it next to Catala, OpenFisca and LegalRuleML.
+
+## A language of our own
+
+The format started small: arithmetic, comparisons and conditions. A construct is added when a law cannot be written without it, and until then the gap is recorded as a [marking](/concepts/markings) at the article, not approximated.
+
+Who notices the gap is the method, not a designer. Work on a regelwerk starts from the text: the [harvester](/components/harvester) records every article verbatim, and only then does a language model add, inside the same article, what a machine can execute. The structure of the law is fixed before the model writes a line. That enriching runs in stages, each a written procedure that a language model follows, and each ending at a gate that is not the model's own judgement: the scenarios have to pass, every element has to trace back to the text, and every finding gets a label. A finding labeled "the language cannot express this" becomes a marking. [Execution-First Validation](/concepts/methodology) describes the stages.
+
+`FOREACH` came in that way. An article summed partial allowances over a group of any size, the regelwerk carried a marking that said so and returned 0, and [RFC-016](/rfcs/rfc-016) closed it with [iteration over collections](/concepts/collections). Most of the format has the same origin. [Rounding](/concepts/law-format#rounding-and-precision) is there because laws round amounts to whole euros, [date arithmetic](/concepts/temporal-and-dates#comparing-and-subtracting-dates) because a deadline runs between two dates, and the [absent value](/concepts/law-format#absent-and-unknown-values) because a register can answer that someone has no partner. Open terms, hooks and overrides, which this page turns on, came from acts that delegate, that apply to every decision, and that deviate from one another.
+
+## The comparison
+
+Not the notation. YAML, a functional program or Python makes no difference to what a rule computes. Two questions do. Legislation delegates, applies general acts to specific decisions, and deviates from them: can the code follow that the way the law is built? And when a regulation is added, how much of what was already written has to be opened again?
+
+Whether the first is a requirement at all is where the discussion with other approaches lies. Any model of rights, duties and actions can be made executable. A model with a structure of its own has to be derived from the law again at every amendment, though, and what has to change in it is hard to predict. The law is itself already a model, a simplification of life. A rulework is a model too; we think it should keep the law's structure, article for article and reference for reference, so that a change in the law lands in the same place in the code.
+
+The idea is older than this project. Karpf and Bench-Capon used the word isomorphism for it in 1989, and [Bench-Capon and Coenen (1992)](https://doi.org/10.1007/BF00118479) made the engineering case for it: an amendment should touch one identifiable part of the representation and leave the rest alone. Their MAKE project built an intermediate representation with one rule per section of an act. [Bench-Capon and Gordon (2009)](https://cgi.csc.liv.ac.uk/~tbc/publications/ICAILTom.pdf) later wrote that the 1992 work paid little attention to relations between sections, which is what the steps below are about. That later paper also shows the limit of the idea. One statute has several isomorphic representations, and they differ in who has to prove what, so a rulework that follows the law's structure still records an interpretation.
+
+## Three ways regulations connect
+
+The comparison takes three things legislation does all the time and adds a regulation for each to one small corpus.
+
+Delegation comes first. The Wet op de zorgtoeslag (Healthcare Allowance Act) leaves the standaardpremie to the minister, and a ministerial regulation sets it at € 2.112 for 2025. Then a general act: the Algemene wet bestuursrecht gives six weeks to object to any decision, the allowance included, and the allowance act never mentions it. Last, a deviation. The Vreemdelingenwet 2000 (Aliens Act) shortens the period to four weeks for its own decisions, such as a residence permit, while the allowance keeps its six.
+
+Per step and per language: where does the new regulation go, and what written earlier has to change to let it in?
+
+<LayerComparison />
+
+## About this comparison
+
+In the law format the three steps are an [open term](/concepts/inversion-of-control) that another regulation fills in, a [hook](/concepts/hooks-and-reactive-execution) with which a general act attaches itself to every decision, and an override for lex specialis. The format has them because Dutch regulations kept needing them, so it does well on a comparison built around them. What the comparison shows is what the other languages offer in their place.
+
+## Our bet
+
+We take two things from this. A change in the law should be the same change in the code: a new regulation opens no earlier file, because legislation changes every year and each reopened file is work and a chance to break what was settled. And modeling has to be a method with gates, not a craft. We think nothing less keeps the whole body of law executable and current. That is a bet and not a result of this page: for a single act or a tax-benefit model, where one team owns all the files, Catala and OpenFisca make other trade-offs and make them well.
+
+The statutes are quoted in our English translation, with the Dutch text, the only one that is law, under each. The Catala, OpenFisca and LegalRuleML versions are ours, written by people who know the law format better than those three. If one of them can be done with fewer changes, or more in the spirit of its language, [tell us](https://github.com/NederlandseDigitaleDienst/regelrecht/issues) and we will change the page.
+
+Looking inside a single article instead, with the statute next to the lines that carry it out in each language, is on [One Article, Line by Line](/concepts/other-languages-line-by-line).

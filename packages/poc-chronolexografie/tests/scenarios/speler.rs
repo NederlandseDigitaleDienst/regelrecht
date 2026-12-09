@@ -1,7 +1,13 @@
 //! The player: one scenario of a case, played as the guide plays it, step by
-//! step, with the values of its step (`invoer`) over the case's `voorbeeld`,
-//! and checked against what the step expects (`uitkomst`, `uitvoer`,
-//! `antwoorden`).
+//! step, with the values of its step (`invoer`) over the case's `voorbeeld`
+//! for the article it acts under, and checked against what the step expects
+//! (`uitkomst`, `uitvoer`, `antwoorden`).
+//!
+//! The player names no step of a procedure. A step submits under an article
+//! (`indienen`), decides on the submission it refers to (`beslissen`),
+//! decides ex officio, sends a copy, records a fact, logs in or checks
+//! answers; what kind of submission it makes is the law's (`produces`). A
+//! step refers to the record of an earlier step by its `kenmerk`.
 //!
 //! The player does not stop at the first step that goes wrong: it writes
 //! what happened in a [`Verslag`], and [`Verslag::fouten`] says per step what
@@ -20,11 +26,10 @@ use chrono::NaiveDate;
 use regelrecht_law_model::stored;
 use regelrecht_poc_chronolexografie::casus::kenmerk_van;
 use regelrecht_poc_chronolexografie::inlogstap::WACHTWOORD;
+use regelrecht_poc_chronolexografie::kern::{Establishes, Recording};
 use regelrecht_poc_chronolexografie::spel::Spel;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
-
-use crate::common::{Awb, met_awb_namen};
 
 /// What one scenario came to.
 #[derive(Serialize)]
@@ -68,17 +73,11 @@ impl Verslag {
 /// What a scenario has done so far, to find what a step acts on.
 #[derive(Default)]
 struct Stand {
-    /// Per application in order: its id and the first decision on it.
-    aanvragen: Vec<(String, Option<String>)>,
-    /// The objections in order.
-    bezwaren: Vec<String>,
-    /// The decisions on objection, in order.
-    beslissingen: Vec<String>,
-    beroepen: Vec<String>,
-    uitspraken: Vec<String>,
-    ontvangsten: Vec<String>,
-    /// Per kenmerk a generic step gave, the id of the record it made.
+    /// Per kenmerk a step gave, the id of the record it made.
     kenmerken: HashMap<String, String>,
+    /// Per submission by its id, the article it was submitted under and
+    /// whether it refers to a decision, as an objection does.
+    ingediend: HashMap<String, (String, bool)>,
 }
 
 /// How often the system's sources are asked again when one reads another,
@@ -95,9 +94,6 @@ struct Speler<'a> {
     /// The output of a decision that says the application is granted.
     uitkomst: String,
     stand: Stand,
-    /// Per kind of step, how many came so far: without `op`, the n-th
-    /// decision acts on the n-th application, as the guide counts.
-    geteld: HashMap<String, usize>,
     /// The claims of the last login step that got in, as the browser keeps
     /// them in its session; none before a login step, or after one the
     /// service refused.
@@ -139,7 +135,6 @@ pub fn speel(
         voorbeeld: casus["voorbeeld"].clone(),
         uitkomst: casus["uitkomst"].as_str().unwrap_or_default().to_string(),
         stand: Stand::default(),
-        geteld: HashMap::new(),
         sessie: None,
     };
     let stappen = scenario["stappen"].as_array().cloned().unwrap_or_default();
@@ -182,39 +177,16 @@ impl Speler<'_> {
     /// Play `stap` on `datum`, and note in `rij` what came of it.
     fn stap(&mut self, stap: &Value, datum: NaiveDate, rij: &mut Value) -> Result<(), String> {
         let soort = stap["stap"].as_str().ok_or("a step without 'stap'")?;
-        let n = *self
-            .geteld
-            .entry(soort.to_string())
-            .and_modify(|n| *n += 1)
-            .or_insert(1);
-        let doel = match stap["op"].as_u64() {
-            Some(op) => usize::try_from(op)
-                .ok()
-                .and_then(|op| op.checked_sub(1))
-                .ok_or_else(|| format!("'op: {op}' counts from 1"))?,
-            None => n - 1,
-        };
-        // The forms per article, and under the names of the Awb steps.
-        let vormen = met_awb_namen(
-            &self.casus,
-            self.spel.vormen(datum).map_err(|e| e.to_string())?,
-        );
+        // The forms per article.
+        let vormen = self.spel.vormen(datum).map_err(|e| e.to_string())?;
         let gespeeld = match soort {
-            "aanvraag" => self.aanvraag(stap, &vormen, datum, rij),
-            "besluit" => self.besluit(stap, &vormen, doel, datum, rij),
-            "bezwaar" => self.bezwaar(stap, &vormen, datum, rij),
-            "beslissing_op_bezwaar" => self.beslissing_op_bezwaar(stap, doel, datum, rij),
+            "indienen" => self.indienen(stap, &vormen, datum, rij),
+            "beslissen" => self.beslissen(stap, &vormen, datum, rij),
+            "ambtshalve" | "afschrift" => self.ambtshalve_of_afschrift(stap, soort, datum, rij),
             "vastleggen" => self.vastleggen(stap, &vormen, datum, rij),
             "inloggen" => self.inloggen(stap, datum, rij),
-            "beroep" => self.beroep(stap, &vormen, datum, rij),
-            "uitspraak" => self.uitspraak(stap, datum),
-            "toezenden" => self.toezenden(stap, datum),
-            "opnieuw_beslissen" => self.opnieuw_beslissen(stap, datum, rij),
             // Nothing to do: the answers below are the step.
             "toetsen" => Ok(()),
-            "indienen" | "beslissen" | "ambtshalve" | "afschrift" => {
-                self.generiek(stap, soort, &vormen, datum, rij)
-            }
             andere => Err(format!("unknown step '{andere}'")),
         };
         gespeeld?;
@@ -264,31 +236,6 @@ impl Speler<'_> {
             uit.push(regel);
         }
         rij["antwoorden"] = json!(uit);
-        Ok(())
-    }
-
-    fn aanvraag(
-        &mut self,
-        stap: &Value,
-        vormen: &Value,
-        datum: NaiveDate,
-        rij: &mut Value,
-    ) -> Result<(), String> {
-        let mut velden = met(&self.voorbeeld["aanvraag"], &stap["invoer"]);
-        self.uit_sessie(&vormen["aanvraag"], stap, &mut velden)?;
-        self.door_het_systeem(&vormen["aanvraag"], stap, datum, &mut velden)?;
-        rij["leeg_gelaten"] = json!(vul_leeg(&vormen["aanvraag"]["velden"], &mut velden));
-        let gram = self
-            .spel
-            .aanvragen(&velden, datum)
-            .map_err(|e| e.to_string())?;
-        let id = id(&gram)?;
-        // What the receipt computes is not in the gram but in `wat_volgt`.
-        if stap.get("uitvoer").is_some() {
-            let volgt = self.spel.wat_volgt(&id).map_err(|e| e.to_string())?;
-            rij["uitvoer"] = json!(uitvoer(stap, &volgt));
-        }
-        self.stand.aanvragen.push((id, None));
         Ok(())
     }
 
@@ -459,97 +406,6 @@ impl Speler<'_> {
         Err("the sources the system fills from read each other and keep changing".into())
     }
 
-    fn besluit(
-        &mut self,
-        stap: &Value,
-        vormen: &Value,
-        doel: usize,
-        datum: NaiveDate,
-        rij: &mut Value,
-    ) -> Result<(), String> {
-        let op = self
-            .stand
-            .aanvragen
-            .get(doel)
-            .map(|a| a.0.clone())
-            .ok_or("no application to decide on")?;
-        let bevindingen = met(&self.voorbeeld["bevindingen"], &stap["invoer"]);
-        // Not filled with null: the page leaves an empty finding out, and an
-        // open term with a default then takes its default.
-        rij["leeg_gelaten"] = json!(
-            namen(&vormen["besluit"]["bevindingen"])
-                .into_iter()
-                .filter(|n| !bevindingen.contains_key(n))
-                .collect::<Vec<_>>()
-        );
-        let genomen = self.spel.besluiten(&op, &bevindingen, datum);
-        let Some(genomen) = geweigerd_of_genomen(genomen, stap, "besluit", rij)? else {
-            return Ok(());
-        };
-        let besluit = &genomen["besluit"];
-        self.stand.aanvragen[doel].1 = Some(id(besluit)?);
-        self.kenmerk(stap, besluit)?;
-        rij["uitvoer"] = json!(uitvoer(stap, &besluit["outputs"]));
-        let kreeg = if besluit["outputs"][&self.uitkomst] == json!(true) {
-            "toegewezen"
-        } else {
-            "afgewezen"
-        };
-        verwacht(stap, kreeg, rij)
-    }
-
-    fn bezwaar(
-        &mut self,
-        stap: &Value,
-        vormen: &Value,
-        datum: NaiveDate,
-        rij: &mut Value,
-    ) -> Result<(), String> {
-        let (_, besluit) = kies(&self.stand.aanvragen, &stap["op"])?;
-        let besluit = besluit.ok_or("no decision to object to")?;
-        let mut velden = met(&self.voorbeeld["bezwaar"], &stap["invoer"]);
-        dagtekening(&mut velden, datum);
-        let gevraagd = tegen(self.spel, &vormen["bezwaar"]["velden"], &besluit)?;
-        rij["leeg_gelaten"] = json!(vul_leeg(&gevraagd, &mut velden));
-        let gram = self
-            .spel
-            .bezwaren(&besluit, &velden, datum)
-            .map_err(|e| e.to_string())?;
-        self.stand.bezwaren.push(id(&gram)?);
-        Ok(())
-    }
-
-    fn beslissing_op_bezwaar(
-        &mut self,
-        stap: &Value,
-        doel: usize,
-        datum: NaiveDate,
-        rij: &mut Value,
-    ) -> Result<(), String> {
-        let op = self
-            .stand
-            .bezwaren
-            .get(doel)
-            .cloned()
-            .ok_or("no objection to decide on")?;
-        let gegeven = met(&self.voorbeeld["beslissing_op_bezwaar"], &stap["invoer"]);
-        let genomen = self
-            .spel
-            .toetsen_en_beslissen_op_bezwaar(&op, &gegeven, datum);
-        let Some(genomen) = geweigerd_of_genomen(genomen, stap, "bezwaar", rij)? else {
-            return Ok(());
-        };
-        self.stand.beslissingen.push(id(&genomen["beslissing"])?);
-        if stap.get("uitvoer").is_some() {
-            // The outputs of the decision on objection itself and those of
-            // the new decision it holds, checked together.
-            let mut samen = map(&genomen["beslissing"]["outputs"]);
-            samen.extend(map(&genomen["nieuw_besluit"]["outputs"]));
-            rij["uitvoer"] = json!(uitvoer(stap, &Value::Object(samen)));
-        }
-        verwacht(stap, op_bezwaar(&genomen["beslissing"]), rij)
-    }
-
     fn vastleggen(
         &mut self,
         stap: &Value,
@@ -586,138 +442,207 @@ impl Speler<'_> {
             .map(|k| self.stand.kenmerken.get(k).map_or(k, String::as_str));
         let gram = self
             .spel
-            .vastleggen_verwijzend(cel, feit, &velden, verwijst_naar, datum)
+            .record(
+                Recording::of(feit, &velden)
+                    .by(Some(cel))
+                    .referring_to(verwijst_naar)
+                    .only(Establishes::Fact),
+                datum,
+            )
             .map_err(|e| e.to_string())?;
         self.kenmerk(stap, &gram)
-    }
-
-    fn beroep(
-        &mut self,
-        stap: &Value,
-        vormen: &Value,
-        datum: NaiveDate,
-        rij: &mut Value,
-    ) -> Result<(), String> {
-        let besluit = kies(&self.stand.beslissingen, &stap["op"])?;
-        let mut velden = met(&self.voorbeeld["beroep"], &stap["invoer"]);
-        dagtekening(&mut velden, datum);
-        let gevraagd = tegen(self.spel, &vormen["beroep"]["velden"], &besluit)?;
-        rij["leeg_gelaten"] = json!(vul_leeg(&gevraagd, &mut velden));
-        let gram = self
-            .spel
-            .beroep_instellen(&besluit, &velden, datum)
-            .map_err(|e| e.to_string())?;
-        self.stand.beroepen.push(id(&gram)?);
-        Ok(())
-    }
-
-    fn uitspraak(&mut self, stap: &Value, datum: NaiveDate) -> Result<(), String> {
-        let beroep = kies(&self.stand.beroepen, &stap["op"])?;
-        let bevindingen = met(&self.voorbeeld["uitspraak"], &stap["invoer"]);
-        let gedaan = self
-            .spel
-            .uitspraak_doen(&beroep, &bevindingen, datum)
-            .map_err(|e| e.to_string())?;
-        self.stand.uitspraken.push(id(&gedaan["uitspraak"])?);
-        Ok(())
-    }
-
-    fn toezenden(&mut self, stap: &Value, datum: NaiveDate) -> Result<(), String> {
-        let uitspraak = kies(&self.stand.uitspraken, &stap["op"])?;
-        let gram = self
-            .spel
-            .toezenden(&uitspraak, datum)
-            .map_err(|e| e.to_string())?;
-        self.stand.ontvangsten.push(id(&gram)?);
-        Ok(())
-    }
-
-    fn opnieuw_beslissen(
-        &mut self,
-        stap: &Value,
-        datum: NaiveDate,
-        rij: &mut Value,
-    ) -> Result<(), String> {
-        let ontvangst = kies(&self.stand.ontvangsten, &stap["op"])?;
-        // The judgements on admissibility are given anew, as at the first
-        // decision on the objection.
-        let bevindingen = met(&self.voorbeeld["beslissing_op_bezwaar"], &stap["invoer"]);
-        self.spel
-            .heroverweging_na_uitspraak(&ontvangst, &bevindingen)
-            .map_err(|e| e.to_string())?;
-        let genomen = self
-            .spel
-            .opnieuw_beslissen_op_bezwaar(&ontvangst, &bevindingen, datum)
-            .map_err(|e| e.to_string())?;
-        verwacht(stap, op_bezwaar(&genomen["beslissing"]), rij)
     }
 }
 
 impl Speler<'_> {
-    /// A generic step (`indienen`, `beslissen`, `ambtshalve`, `afschrift`),
-    /// which names no step of a procedure: what it acts on is the article it
-    /// names or the record of an earlier step by its kenmerk. A field the
-    /// form asks and the step leaves out is noted in `leeg_gelaten`.
-    fn generiek(
+    /// The id of the record of the earlier step whose kenmerk `stap` gives
+    /// under `veld` (`verwijst_naar`, `na`), if it gives one.
+    fn record(&self, stap: &Value, veld: &str) -> Result<Option<String>, String> {
+        stap.get(veld)
+            .and_then(Value::as_str)
+            .map(|k| {
+                self.stand
+                    .kenmerken
+                    .get(k)
+                    .cloned()
+                    .ok_or_else(|| format!("no record '{k}'"))
+            })
+            .transpose()
+    }
+
+    /// The submission the case describes under `artikel` (`indieningen`):
+    /// its kind as the law `produces` it, and the article that decides on
+    /// it.
+    fn indiening(&self, artikel: &str) -> Option<&Value> {
+        self.casus["indieningen"]
+            .as_array()?
+            .iter()
+            .find(|i| i["artikel"] == json!(artikel))
+    }
+
+    /// A submission under the article the step names, referring to the
+    /// decision of the earlier step `verwijst_naar` names, if any: an
+    /// application, an objection, an appeal, as the law says. The form
+    /// starts from the case's example for that article. A submission that
+    /// refers to no decision takes who is logged in and what the system
+    /// fills, as the form does; one against a decision leaves out what the
+    /// cell takes from that decision. A field the form asks and the step
+    /// leaves out is noted in `leeg_gelaten` and sent empty.
+    fn indienen(
         &mut self,
         stap: &Value,
-        soort: &str,
         vormen: &Value,
         datum: NaiveDate,
         rij: &mut Value,
     ) -> Result<(), String> {
-        let mut invoer = map(&stap["invoer"]);
-        let record = |veld: &str| -> Result<Option<String>, String> {
-            stap.get(veld)
-                .and_then(Value::as_str)
-                .map(|k| {
-                    self.stand
-                        .kenmerken
-                        .get(k)
-                        .cloned()
-                        .ok_or_else(|| format!("no record '{k}'"))
-                })
-                .transpose()
-        };
-        let op = record("verwijst_naar")?;
-        let na = record("na")?;
-        let artikel = stap.get("artikel").and_then(Value::as_str);
-        let genomen = match soort {
-            "indienen" => {
-                let artikel = artikel.ok_or("a step 'indienen' without 'artikel'")?;
-                let velden = &vormen["indieningen"][artikel]["velden"];
-                let gevraagd = match &op {
-                    Some(op) => tegen(self.spel, velden, op)?,
-                    None => velden.clone(),
-                };
-                rij["leeg_gelaten"] = json!(vul_leeg(&gevraagd, &mut invoer));
-                self.spel.indienen(artikel, op.as_deref(), &invoer, datum)
+        let artikel = stap["artikel"]
+            .as_str()
+            .ok_or("a step 'indienen' without 'artikel'")?;
+        let op = self.record(stap, "verwijst_naar")?;
+        let vorm = &vormen["indieningen"][artikel];
+        let mut velden = met(&self.voorbeeld["indieningen"][artikel], &stap["invoer"]);
+        let gevraagd = match &op {
+            Some(op) => {
+                dagtekening(&self.casus, &vorm["velden"], &mut velden, datum);
+                tegen(self.spel, &vorm["velden"], op)?
             }
-            "beslissen" => {
-                let op = op.ok_or("a step 'beslissen' without 'verwijst_naar'")?;
-                self.spel
-                    .toetsen_en_beslissen(&op, na.as_deref(), &invoer, datum)
-                    .map(|b| b["besluit"].clone())
-            }
-            "ambtshalve" => {
-                let artikel = artikel.ok_or("a step 'ambtshalve' without 'artikel'")?;
-                self.spel.ambtshalve(artikel, op.as_deref(), &invoer, datum)
-            }
-            _ => {
-                let op = op.ok_or("a step 'afschrift' without 'verwijst_naar'")?;
-                self.spel.toezenden(&op, datum)
+            None => {
+                self.uit_sessie(vorm, stap, &mut velden)?;
+                self.door_het_systeem(vorm, stap, datum, &mut velden)?;
+                vorm["velden"].clone()
             }
         };
-        if stap["uitkomst"] == json!("geweigerd") {
-            return match genomen {
-                Ok(_) => Err("expected geweigerd, the cell took the step".into()),
-                Err(e) => {
-                    rij["geweigerd"] = json!(e.to_string());
-                    Ok(())
-                }
-            };
+        rij["leeg_gelaten"] = json!(vul_leeg(&gevraagd, &mut velden));
+        let submitted = self.spel.record(
+            Recording::of(artikel, &velden)
+                .referring_to(op.as_deref())
+                .only(Establishes::Submission),
+            datum,
+        );
+        let Some(gram) = geweigerd_of_genomen(submitted, stap, &[], rij)? else {
+            return Ok(());
+        };
+        let id = id(&gram)?;
+        // What the receipt computes is not in the gram but in `wat_volgt`.
+        if stap.get("uitvoer").is_some() {
+            let volgt = self.spel.wat_volgt(&id).map_err(|e| e.to_string())?;
+            rij["uitvoer"] = json!(uitvoer(stap, &volgt));
         }
-        let gram = genomen.map_err(|e| e.to_string())?;
+        self.stand
+            .ingediend
+            .insert(id, (artikel.to_string(), op.is_some()));
+        self.kenmerk(stap, &gram)
+    }
+
+    /// A decision on the submission of the earlier step `verwijst_naar`
+    /// names, after the record `na` names if given. The case's own cell
+    /// decides on a submission against a decision in the two steps its page
+    /// takes (`Spel::toetsen_en_beslissen`): first whether the submission
+    /// can be heard, then the decision. Any other decision, on an
+    /// application or by another cell such as a court, it takes in one
+    /// (`Spel::record`). The findings start from the case's example for
+    /// the article that decides on that submission.
+    /// On an application, a finding the form asks and the step leaves out is
+    /// noted in `leeg_gelaten`, not filled: the page leaves an empty finding
+    /// out, and an open term with a default then takes its default.
+    fn beslissen(
+        &mut self,
+        stap: &Value,
+        vormen: &Value,
+        datum: NaiveDate,
+        rij: &mut Value,
+    ) -> Result<(), String> {
+        let op = self
+            .record(stap, "verwijst_naar")?
+            .ok_or("a step 'beslissen' without 'verwijst_naar'")?;
+        let na = self.record(stap, "na")?;
+        let (artikel, tegen_besluit) = self.stand.ingediend.get(&op).cloned().unwrap_or_default();
+        let indiening = self.indiening(&artikel).cloned().unwrap_or(Value::Null);
+        let besluit = indiening["besluit"].as_str().unwrap_or_default();
+        let gegeven = met(&self.voorbeeld["besluiten"][besluit], &stap["invoer"]);
+        // On a submission against a decision, the form lists the findings
+        // of the decision it contests as well, which are not found anew.
+        if !tegen_besluit {
+            rij["leeg_gelaten"] = json!(
+                namen(&vormen["besluiten"][besluit]["bevindingen"])
+                    .into_iter()
+                    .filter(|n| !gegeven.contains_key(n))
+                    .collect::<Vec<_>>()
+            );
+        }
+        let eigen = indiening["cel"] == self.casus["cel"];
+        let genomen = if tegen_besluit && eigen {
+            self.spel
+                .toetsen_en_beslissen(&op, na.as_deref(), &gegeven, datum)
+        } else {
+            self.spel.record(
+                Recording::requested(Some(&op), &gegeven).after(na.as_deref()),
+                datum,
+            )
+        };
+        let Some(genomen) = geweigerd_of_genomen(genomen, stap, BESLISSEN_GEWEIGERD, rij)? else {
+            return Ok(());
+        };
+        let besluit = &genomen["besluit"];
+        self.kenmerk(stap, besluit)?;
+        if stap.get("uitvoer").is_some() {
+            // The outputs of the decision itself and those of the new
+            // decision it takes in place of one it revokes, checked
+            // together.
+            let mut samen = map(&besluit["outputs"]);
+            samen.extend(map(&genomen["in_de_plaats"]["nieuw_besluit"]["outputs"]));
+            rij["uitvoer"] = json!(uitvoer(stap, &Value::Object(samen)));
+        }
+        let oordeel = indiening["besluit"]
+            .as_str()
+            .and_then(|a| self.casus["oordelen"].get(a));
+        let kreeg = if let Some(oordeel) = oordeel {
+            Some(oordeel_van(besluit, oordeel))
+        } else {
+            besluit["outputs"].get(&self.uitkomst).map(|u| {
+                if *u == json!(true) {
+                    "toegewezen"
+                } else {
+                    "afgewezen"
+                }
+            })
+        };
+        match kreeg {
+            Some(kreeg) => verwacht(stap, kreeg, rij),
+            None => Ok(()),
+        }
+    }
+
+    /// A decision under the article the step names, taken ex officio about
+    /// the record `verwijst_naar` names if any (`ambtshalve`), or a copy of
+    /// the decision `verwijst_naar` names sent to the cell it concerns
+    /// (`afschrift`).
+    fn ambtshalve_of_afschrift(
+        &mut self,
+        stap: &Value,
+        soort: &str,
+        datum: NaiveDate,
+        rij: &mut Value,
+    ) -> Result<(), String> {
+        let op = self.record(stap, "verwijst_naar")?;
+        let genomen = if soort == "ambtshalve" {
+            let artikel = stap["artikel"]
+                .as_str()
+                .ok_or("a step 'ambtshalve' without 'artikel'")?;
+            let gegeven = met(&self.voorbeeld["besluiten"][artikel], &stap["invoer"]);
+            self.spel.record(
+                Recording::of(artikel, &gegeven)
+                    .referring_to(op.as_deref())
+                    .only(Establishes::ExOfficioDecision),
+                datum,
+            )
+        } else {
+            let op = op.ok_or("a step 'afschrift' without 'verwijst_naar'")?;
+            self.spel.toezenden(&op, datum)
+        };
+        let Some(gram) = geweigerd_of_genomen(genomen, stap, &[], rij)? else {
+            return Ok(());
+        };
         if stap.get("uitvoer").is_some() {
             rij["uitvoer"] = json!(uitvoer(stap, &gram["outputs"]));
         }
@@ -798,12 +723,17 @@ fn vul_leeg(velden: &Value, gegeven: &mut Map<String, Value>) -> Vec<String> {
     leeg
 }
 
-/// The date of a notice of objection or appeal: in a scenario the day of the
-/// step, as the page fills it, unless the step gives one.
-fn dagtekening(velden: &mut Map<String, Value>, datum: NaiveDate) {
-    velden
-        .entry("dagtekening_bezwaar_of_beroepschrift")
-        .or_insert(json!(datum));
+/// The fields of a submission whose form `velden` asks for them that the
+/// case fills with the day it is made (`dag_van_indienen`): in a scenario
+/// the day of the step, as the page fills it, unless the example or the
+/// step gives one.
+fn dagtekening(casus: &Value, velden: &Value, gegeven: &mut Map<String, Value>, datum: NaiveDate) {
+    let gevraagd = namen(velden);
+    for veld in casus["dag_van_indienen"].as_array().into_iter().flatten() {
+        if let Some(veld) = veld.as_str().filter(|v| gevraagd.iter().any(|n| n == v)) {
+            gegeven.entry(veld.to_string()).or_insert(json!(datum));
+        }
+    }
 }
 
 /// The fields of the form `velden` that the submitter fills against the
@@ -832,40 +762,28 @@ fn tegen(spel: &mut Spel, velden: &Value, id: &str) -> Result<Value, String> {
     ))
 }
 
-/// The element `op` (counted from 1) of `lijst`, or else the last.
-fn kies<T: Clone>(lijst: &[T], op: &Value) -> Result<T, String> {
-    let i = match op.as_u64() {
-        Some(n) => usize::try_from(n).ok().and_then(|n| n.checked_sub(1)),
-        None => lijst.len().checked_sub(1),
-    };
-    i.and_then(|i| lijst.get(i))
-        .cloned()
-        .ok_or_else(|| "nothing to act on".to_string())
-}
+/// The refusals of a decision the guide recognises
+/// (frontend/src/scenarioGuides.js): a decision that misses a judgement, a
+/// decision on objection against a decision already replaced.
+const BESLISSEN_GEWEIGERD: &[&str] = &["no judgement was given", "asks '", "already replaces"];
 
-/// The decision a step took, or `None` when the cell refused it as the step
-/// expects (`uitkomst: geweigerd`), for the reason the guide recognises
-/// for that `soort` (frontend/src/scenarioGuides.js): a decision that misses
-/// a judgement, a decision on objection against a decision already
-/// replaced.
+/// What a step made, or `None` when the cell refused it as the step expects
+/// (`uitkomst: geweigerd`), for one of the reasons `redenen` names; with
+/// none, for any reason.
 fn geweigerd_of_genomen(
     genomen: Result<Value, impl std::fmt::Display>,
     stap: &Value,
-    soort: &str,
+    redenen: &[&str],
     rij: &mut Value,
 ) -> Result<Option<Value>, String> {
     let weigering = stap["uitkomst"] == json!("geweigerd");
     match genomen {
-        Ok(_) if weigering => Err("expected geweigerd, the cell decided".into()),
+        Ok(_) if weigering => Err("expected geweigerd, the cell took the step".into()),
         Ok(genomen) => Ok(Some(genomen)),
         Err(e) if weigering => {
             let melding = e.to_string();
-            let delen: &[&str] = match soort {
-                "besluit" => &["no judgement was given", "asks '"],
-                _ => &["already replaces"],
-            };
             rij["geweigerd"] = json!(melding);
-            if delen.iter().any(|d| melding.contains(d)) {
+            if redenen.is_empty() || redenen.iter().any(|d| melding.contains(d)) {
                 Ok(None)
             } else {
                 Err(format!("refused for another reason: {melding}"))
@@ -954,12 +872,15 @@ fn uitvoer_wijkt_af(rij: &Value) -> Option<String> {
     )
 }
 
-/// The outcome of a decision on objection as a step writes it.
-fn op_bezwaar(beslissing: &Value) -> &'static str {
+/// The outcome of a decision on a submission against a decision as a step
+/// writes it (`gegrond`, `ongegrond`, `niet_ontvankelijk`), from the outputs
+/// the case names for its article ([`Casus::oordelen`]).
+fn oordeel_van(beslissing: &Value, oordeel: &Value) -> &'static str {
     let uit = &beslissing["outputs"];
-    if uit["bezwaar_ontvankelijk"] == json!(false) {
+    let waar = |k: &str| oordeel[k].as_str().map(|o| uit[o].clone());
+    if waar("ontvankelijk") == Some(json!(false)) {
         "niet_ontvankelijk"
-    } else if uit["bestreden_besluit_herroepen"] == json!(true) {
+    } else if waar("gegrond") == Some(json!(true)) {
         "gegrond"
     } else {
         "ongegrond"
@@ -1012,10 +933,7 @@ fn meet(
     }
     for (cel, g) in nieuw {
         let id = id(&g)?;
-        let waarom = spel
-            .waarom(&id)
-            .ok()
-            .or_else(|| spel.waarom_uitspraak(&id).ok());
+        let waarom = spel.waarom(&id).ok();
         let volgt = spel.wat_volgt(&id).ok();
         uit.push(json!({
             "na_stap": na_stap,

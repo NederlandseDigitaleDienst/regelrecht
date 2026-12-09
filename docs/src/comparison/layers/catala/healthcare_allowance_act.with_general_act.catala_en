@@ -1,0 +1,34 @@
+# Wet op de zorgtoeslag, articles 2 and 4, for a single person
+
+Article 2: an insured person whose normpremie is lower than the
+standaardpremie is entitled to the difference. Article 4 leaves the
+standaardpremie to the minister, so this file declares it and does not
+define it.
+
+```catala
+declaration scope HealthcareAllowance:
+  input assessed_income content money
+  internal standard_premium content money
+  internal threshold_income content money
+  internal norm_premium content money
+  output allowance_amount content money
+  objection scope ObjectionPeriod
+  output objection_weeks content integer
+
+scope HealthcareAllowance:
+  definition threshold_income equals $28,200.96
+
+  definition norm_premium equals
+    threshold_income * 1.896% +
+    (if assessed_income > threshold_income
+     then (assessed_income - threshold_income) * 13.7%
+     else $0)
+
+  definition allowance_amount equals
+    if standard_premium > norm_premium
+    then standard_premium - norm_premium
+    else $0
+
+  definition objection.act equals HealthcareAllowanceAct
+  definition objection_weeks equals objection.objection_weeks
+```
