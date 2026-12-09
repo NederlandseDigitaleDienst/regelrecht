@@ -293,30 +293,37 @@ pocs:
       Een verkenning van een invulhulp: een paar schermen die elk de vragen
       van een artikel stellen, met de uitkomst van het ene scherm als
       antwoord in het volgende. Er wordt niets bewaard.
-    titel_intern: Invulhulp voor de gehandicaptenparkeerkaart
+    titel_intern: Invulhulpen voor de gehandicaptenparkeerkaart en de S&O-afdrachtvermindering
     samenvatting_intern: >-
-      Een invulhulp die de UI-beschrijving van een casus vastlegt (`assist`
-      in corpus-poc/invulhulp/ui_spec.yaml): het eerste scherm vraagt de
-      criteria van de Regeling gehandicaptenparkeerkaart artikel 1 en rekent
-      ze in de browser uit, het tweede is het aanvraagformulier van BABW
-      artikel 49 met de uitkomst al ingevuld. De wet bepaalt welke velden er
-      zijn, de UI-beschrijving hoe ze heten en in welke volgorde ze staan.
-      Dezelfde kern als de chronolexografie-poc, hetzelfde formulier als
-      RegelHet.
+      Invulhulpen die de UI-beschrijving van een casus vastlegt (`assist`),
+      met een keuze als de bron er meer heeft. De eerste vraagt de criteria
+      van de Regeling gehandicaptenparkeerkaart artikel 1 en vult daarmee
+      het aanvraagformulier van BABW artikel 49 in. De tweede bouwt een
+      WBSO-check na: artikel 1 van de Wet vermindering afdracht loonbelasting
+      en premie voor de volksverzekeringen zegt of bedrijf en werk meetellen,
+      artikel 23 rekent met die uitkomst de afdrachtvermindering uit. De wet
+      bepaalt welke velden er zijn, de UI-beschrijving hoe ze heten. Dezelfde
+      kern als de chronolexografie-poc, hetzelfde formulier als RegelHet.
     soort: statisch
     bron: poc-invulhulp
     # De bron die de app in de browser draait, staat in het manifest
     # corpus-poc/invulhulp/bron.yaml: de casus van de chronolexografie-poc, de
     # wetten uit het regelrecht-corpus en de UI-beschrijving van deze poc.
+    # De wet van de WBSO-casus staat alleen hier, dus die noemt het register
+    # zelf (deploy-filters.test.mjs houdt hem gelijk aan het filter).
     corpus:
       - corpus-poc/invulhulp
+      - corpus/regulation/nl/wet/wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen
     assistent: false
-    tags: [BABW, gehandicaptenparkeerkaart, invulhulp]
+    tags: [BABW, gehandicaptenparkeerkaart, WBSO, invulhulp]
     status: verkenning
     voorbehoud: >-
-      Een eerste schets van een invulhulp. De gemeente en haar beleid zijn
+      Een eerste schets van invulhulpen. De gemeente en haar beleid zijn
       verzonnen, de uitkomst volgt uit wat u zelf invult en is geen oordeel
-      van een arts, en er wordt geen aanvraag verstuurd.
+      van een arts, en er wordt geen aanvraag verstuurd. De WBSO-invulhulp is
+      een proef op de wettekst en geen dienst van RVO: het bedrag is een
+      schatting zonder rechtskracht. De echte WBSO-check staat op
+      https://www.rvo.nl/subsidies-financiering/wbso.
 
   - slug: regels-op-een-plek
     titel: Regels op een plek

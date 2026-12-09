@@ -1,10 +1,12 @@
 ---
-# Het manifest van de invulhulp-poc: de casus van de gehandicaptenparkeerkaart
-# bij de fictieve gemeente Wilgendaal, met de regelwerken en cellen die zij
-# draait, en de UI-beschrijving van deze poc ernaast. Links de plek in de bron,
-# rechts het pad vanaf `repo_root`, de root van de repository. Dezelfde
-# casus als die van RegelHet (packages/regelhet/bron.yaml), zonder kopie; de
-# build leest dit manifest met de code van de chronolexografie-poc
+# Het manifest van de invulhulp-poc, met twee casussen. De eerste is die van
+# de gehandicaptenparkeerkaart bij de fictieve gemeente Wilgendaal, dezelfde
+# casus als die van RegelHet (packages/regelhet/bron.yaml), zonder kopie; zij
+# toont de UI-beschrijving van de bron hieronder. De tweede is de
+# S&O-verklaring van de Wet vermindering afdracht, met haar eigen
+# UI-beschrijving in haar map. Links de plek in de bron, rechts het pad vanaf
+# `repo_root`, de root van de repository. De build leest dit manifest met de
+# code van de chronolexografie-poc
 # (packages/poc-chronolexografie/frontend/scripts/bron-dev.js), de tests met
 # die van het portaal (packages/corpus/src/source_manifest.rs).
 repo_root: ../..
@@ -19,3 +21,7 @@ directories:
   cells/gemeente_wilgendaal: packages/poc-chronolexografie/corpus/cells/gemeente_wilgendaal
   cells/ggd_wilgendaal: packages/poc-chronolexografie/corpus/cells/ggd_wilgendaal
   cells/rechtbank_wilgendaal: packages/poc-chronolexografie/corpus/cells/rechtbank_wilgendaal
+  casussen/s_en_o_verklaring.yaml: corpus-poc/invulhulp/casussen/s_en_o_verklaring.yaml
+  casussen/s_en_o_verklaring: corpus-poc/invulhulp/casussen/s_en_o_verklaring
+  regulation/nl/wet/wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen: corpus/regulation/nl/wet/wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen
+  cells/minister_economische_zaken: corpus-poc/invulhulp/cells/minister_economische_zaken

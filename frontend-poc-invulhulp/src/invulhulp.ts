@@ -6,7 +6,8 @@
 // form of RegelHet (frontend-regelhet/src/gedeeld/formulier.ts, reused here).
 // A field the UI spec binds to an earlier screen (`fill: {from}`) takes the
 // output that screen gave; nothing is executed again and nothing is recorded.
-import { zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
+import { decimaalGetal, isDecimaal, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
+import { euro } from 'regelrecht-frontend-regelhet/src/gedeeld/bericht';
 import { aanvraagformulier, artikelVan, beginwaarden, schermveld, voorgevuldeWaarden } from 'regelrecht-frontend-regelhet/src/gedeeld/formulier';
 import type { Formulierveld } from 'regelrecht-frontend-regelhet/src/gedeeld/formulier';
 import { artikelNaam, waardeTekst } from 'regelrecht-frontend-regelhet/src/gedeeld/keten';
@@ -128,10 +129,16 @@ export interface Uitkomstrij {
   fout?: string;
 }
 
+/** An output's value in words: an amount in eurocent in euros, anything else as a value reads. */
+function uitvoerTekst(o: Uitvoerveld, w: unknown): string {
+  const getal = typeof w === 'number' ? w : isDecimaal(w) ? decimaalGetal(w) : undefined;
+  return o.eenheid === 'eurocent' && getal !== undefined ? euro(getal) : waardeTekst(w);
+}
+
 /**
  * The outputs of a screen that executed its article, in the order of the
  * law: named as the UI spec names them on that article's form, a yes or a
- * no in its words (`when_true`, `when_false`).
+ * no in its words (`when_true`, `when_false`), an amount in eurocent in euros.
  */
 export function uitkomstrijen(s: Invulscherm, teksten: Vormen['teksten'] = {}, uitkomsten: Uitkomsten = {}): Uitkomstrij[] {
   const gegeven = uitkomsten[schermArtikel(s)] ?? {};
@@ -139,7 +146,7 @@ export function uitkomstrijen(s: Invulscherm, teksten: Vormen['teksten'] = {}, u
     const scherm = schermveld({ naam: o.naam, type: o.type }, teksten, false, [schermArtikel(s)]);
     const u = gegeven[o.naam];
     const w = u?.waarde;
-    const tekst = typeof w === 'boolean' ? ((w ? scherm.ja : scherm.nee) ?? (w ? 'Ja' : 'Nee')) : w == null ? 'Geen uitkomst' : waardeTekst(w);
+    const tekst = typeof w === 'boolean' ? ((w ? scherm.ja : scherm.nee) ?? (w ? 'Ja' : 'Nee')) : w == null ? 'Geen uitkomst' : uitvoerTekst(o, w);
     return { naam: o.naam, label: scherm.label, tekst, ...(u?.fout ? { fout: u.fout } : {}) };
   });
 }

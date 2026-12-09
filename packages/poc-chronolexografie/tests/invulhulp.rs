@@ -213,3 +213,82 @@ fn a_form_of_no_submission_of_the_case_is_named() {
     let tekst = stand.fouten.join("\n");
     assert!(tekst.contains("is no submission of this case"), "{tekst}");
 }
+
+const WBSO: &str = "s_en_o_verklaring";
+const WET: &str = "wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen";
+
+/// The case with a UI spec of its own in the source, chosen.
+fn spel_eigen_spec() -> Spel {
+    let (alle, stand) = laden(None);
+    assert!(stand.fouten.is_empty(), "{stand:?}");
+    let mut spel = Spel::met_bronnen(alle, vec![stand]);
+    spel.kiezen(WBSO).unwrap();
+    spel
+}
+
+#[test]
+fn a_case_with_its_own_ui_spec_in_the_source_shows_that_one() {
+    let vormen = spel_eigen_spec().vormen(dag()).unwrap();
+    let hulpen = vormen["invulhulpen"].as_array().unwrap();
+    assert_eq!(hulpen.len(), 1);
+    assert_eq!(hulpen[0]["schermen"][0]["artikel"], format!("{WET}#1"));
+    // The other case of the source keeps the source's UI spec.
+    let vormen = spel().vormen(dag()).unwrap();
+    assert_eq!(vormen["invulhulpen"][0]["schermen"][0]["artikel"], CRITERIA);
+}
+
+#[test]
+fn an_input_a_screen_binds_is_a_field_of_it_and_takes_the_earlier_output() {
+    let mut spel = spel_eigen_spec();
+    let vormen = spel.vormen(dag()).unwrap();
+    let bedrag = &vormen["invulhulpen"][0]["schermen"][1];
+    let invoer: Vec<&str> = bedrag["velden"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|v| v["invoer"] == true)
+        .map(|v| v["naam"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        invoer,
+        [
+            "is_s_en_o_inhoudingsplichtige",
+            "is_speur_en_ontwikkelingswerk"
+        ]
+    );
+    let werk = spel
+        .invullen(
+            &format!("{WET}#1"),
+            &map(json!({
+                "is_inhoudingsplichtige": true,
+                "drijft_onderneming": true,
+                "is_publieke_kennisinstelling": false,
+                "is_s_en_o_belastingplichtige": false,
+                "werk_systematisch_georganiseerd": true,
+                "werk_verricht_in_lidstaat_eu": true,
+                "werk_gericht_op_technisch_wetenschappelijk_onderzoek": false,
+                "werk_gericht_op_technisch_nieuwe_ontwikkeling": true,
+                "werk_valt_onder_vierde_lid": false,
+            })),
+            dag(),
+        )
+        .unwrap();
+    let mut velden = map(json!({
+        "voornemens_s_en_o_te_verrichten": true,
+        "aantal_uren": 1000,
+        "kiest_forfaitaire_kosten": true,
+        "heeft_s_en_o_verklaring_in_referentiejaar": false,
+        "som_eerdere_perioden_kalenderjaar": 0,
+        "was_geen_inhoudingsplichtige_in_vijf_voorafgaande_jaren": false,
+        "jaren_met_s_en_o_verklaring_in_die_periode": 0,
+    }));
+    for naam in invoer {
+        velden.insert(naam.into(), werk[naam]["waarde"].clone());
+    }
+    let uit = spel.invullen(&format!("{WET}#23"), &velden, dag()).unwrap();
+    assert_eq!(uit["verstrekt_s_en_o_verklaring"]["waarde"], true, "{uit}");
+    assert_eq!(
+        uit["s_en_o_afdrachtvermindering"]["waarde"],
+        json!({"__decimal": "1404000"})
+    );
+}

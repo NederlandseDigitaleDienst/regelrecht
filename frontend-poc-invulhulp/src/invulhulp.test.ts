@@ -21,6 +21,14 @@ describe('a screen that executes an article', () => {
     ]);
   });
 
+  it('shows an amount in eurocent in euros, a stored decimal too', () => {
+    const scherm = { ...vragen!, uitvoer: [{ naam: 'bedrag', type: 'amount', eenheid: 'eurocent' }, { naam: 'uren', type: 'number' }] };
+    const uit: Uitkomsten = { 'voorbeeldregeling#1': { bedrag: { waarde: { __decimal: '1404000' } }, uren: { waarde: 1000 } } };
+    const [bedrag, uren] = uitkomstrijen(scherm, {}, uit);
+    expect(bedrag?.tekst.replace(/\s/g, ' ')).toBe('€ 14.040,00');
+    expect(uren?.tekst).toBe('1000');
+  });
+
   it('sends what the form holds and every bound value', () => {
     const velden = artikelVelden({ ...aanvraag!, indiening: undefined, artikel: 'x#1' }, {}, UIT);
     expect(invoer(velden, { adres: 'Dorpsstraat 1' })).toEqual({ adres: 'Dorpsstraat 1', vraagt_kaart: true });

@@ -802,9 +802,22 @@ articles:
             unit: years
           description: Zevende lid, "met betrekking tot ten hoogste twee kalenderjaren".
       execution:
+        # Eerste lid: de verklaring wordt verstrekt "op zijn aanvraag". Dit
+        # artikel brengt de aanvraag voort, met wat zij volgens het tweede lid,
+        # onderdelen c en d, en het vierde lid bevat, en de verklaring zelf.
         produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+          - type: AANVRAAG
+            requests: wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23
+            parameters:
+              - voornemens_s_en_o_te_verrichten
+              - aantal_uren
+              - kiest_forfaitaire_kosten
+              - bedrag_kosten_en_uitgaven
+          - type: BESCHIKKING
+            decision_type: TOEKENNING
+            outputs:
+              - verstrekt_s_en_o_verklaring
+              - s_en_o_afdrachtvermindering
         parameters:
           - name: voornemens_s_en_o_te_verrichten
             type: boolean

@@ -1,0 +1,15 @@
+---
+# Casus: de S&O-verklaring van artikel 23 van de Wet vermindering afdracht
+# loonbelasting en premie voor de volksverzekeringen. Alleen de invulhulp
+# speelt hem: er is geen scenario en er wordt niets vastgelegd.
+cel: minister_economische_zaken
+artikel: wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23
+# De Awb geeft de aanvraag haar procedure (titel 4.1).
+corpus:
+  - regulation/nl/wet/algemene_wet_bestuursrecht
+  - regulation/nl/wet/wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen
+# De uitvoer die zegt of de minister de verklaring verstrekt.
+uitkomst: verstrekt_s_en_o_verklaring
+titel: S&O-afdrachtvermindering
+cel_naam: Minister van Economische Zaken en Klimaat
+speeldatum: 2026-03-02

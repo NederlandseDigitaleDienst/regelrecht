@@ -10,22 +10,27 @@
 //
 // The form is RegelHet's (SpecFormulier.vue and formulier.ts in
 // frontend-regelhet), used here as it stands, so a yes-or-no the law
-// requires starts at no, as on RegelHet's own forms. A UI spec with more
-// than one invulhulp shows the first; the poc plays one.
+// requires starts at no, as on RegelHet's own forms.
+//
+// The source may hold more cases, each with its UI spec, and a UI spec more
+// invulhulpen. With more than one, the page first lists them all by their
+// title and opening, and the user chooses one; with one, it opens at once.
 import { computed, onMounted, ref, watch } from 'vue';
 import SpecFormulier from 'regelrecht-frontend-regelhet/src/gedeeld/SpecFormulier.vue';
 import TekstCel from 'regelrecht-frontend-regelhet/src/gedeeld/TekstCel.vue';
 import type { Vormen } from 'regelrecht-frontend-regelhet/src/gedeeld/types';
 import { artikelVelden, beginVan, indieningsformulier, indieningsvorm, invoer, schermArtikel, uitkomstrijen } from './invulhulp';
-import type { Invulhulp, Uitkomsten } from './invulhulp';
+import type { Uitkomsten } from './invulhulp';
 import { laadKern } from './kern';
-import type { Kern } from './kern';
+import type { Kern, Keuze } from './kern';
 
 const props = withDefaults(defineProps<{ laad?: () => Promise<Kern> }>(), { laad: laadKern });
 
 const kern = ref<Kern | null>(null);
-const vormen = ref<Vormen | null>(null);
-const hulp = ref<Invulhulp | null>(null);
+/** The invulhulp chosen, with its case and the forms of that case. */
+const keuze = ref<Keuze | null>(null);
+const vormen = computed<Vormen | null>(() => keuze.value?.vormen ?? null);
+const hulp = computed(() => keuze.value?.hulp ?? null);
 const fout = ref('');
 const laden = ref(true);
 /** The screen shown, by its place in the invulhulp. */
@@ -42,11 +47,9 @@ const bewerkt = ref<Set<string>>(new Set());
 onMounted(async () => {
   try {
     const k = await props.laad();
-    const v = k.vormen();
     kern.value = k;
-    vormen.value = v;
-    hulp.value = v.invulhulpen[0] ?? null;
-    if (!hulp.value) fout.value = 'De UI-beschrijving van deze casus heeft geen invulhulp.';
+    if (k.keuzes.length === 1) kies(k.keuzes[0] ?? null);
+    if (!k.keuzes.length) fout.value = 'De UI-beschrijving van deze bron heeft geen invulhulp.';
   } catch (e) {
     fout.value = e instanceof Error ? e.message : String(e);
   } finally {
@@ -111,7 +114,7 @@ function bereken() {
   if (!s?.artikel || !kern.value) return;
   rekenfout.value = '';
   try {
-    const uit = kern.value.invullen(s.artikel, invoer(velden.value, nu.value));
+    const uit = kern.value.invullen(keuze.value?.casus ?? '', s.artikel, invoer(velden.value, nu.value));
     vergeetVanaf(stap.value + 1);
     uitkomsten.value = { ...uitkomsten.value, [s.artikel]: uit };
     // A later screen starts anew from these outputs.
@@ -126,6 +129,12 @@ function bereken() {
 function naar(i: number) {
   rekenfout.value = '';
   stap.value = i;
+}
+
+/** Open the invulhulp `k`, or the list to choose from with `null`, from its first screen. */
+function kies(k: Keuze | null) {
+  keuze.value = k;
+  opnieuw();
 }
 
 function opnieuw() {
@@ -156,6 +165,19 @@ function opnieuw() {
           <nldd-container>
             <nldd-activity-indicator v-if="laden"></nldd-activity-indicator>
             <nldd-inline-dialog v-else-if="fout" icon="warning" icon-color="critical" text="De invulhulp laadt niet" :supporting-text="fout"></nldd-inline-dialog>
+            <template v-else-if="!keuze && kern">
+              <nldd-title heading-level="2" size="display-3" text="Kies een invulhulp"></nldd-title>
+              <nldd-spacer size="16"></nldd-spacer>
+              <nldd-list appearance="box-base" accessible-label="Invulhulpen">
+                <nldd-list-item v-for="k in kern.keuzes" :key="`${k.casus}/${k.hulp.id}`" :data-keuze="`${k.casus}/${k.hulp.id}`">
+                  <TekstCel :text="k.hulp.titel ?? k.hulp.id" :supporting-text="k.hulp.aanhef" />
+                  <nldd-spacer-cell size="16"></nldd-spacer-cell>
+                  <nldd-cell width="fit-content">
+                    <nldd-button appearance="primary" text="Begin" @click="kies(k)"></nldd-button>
+                  </nldd-cell>
+                </nldd-list-item>
+              </nldd-list>
+            </template>
             <template v-else-if="hulp && scherm">
               <nldd-step-bar accessible-label="Stappen van de invulhulp">
                 <nldd-step-bar-item
@@ -239,6 +261,13 @@ function opnieuw() {
                   @click="naar(stap + 1)"
                 ></nldd-button>
                 <nldd-button v-else appearance="secondary" text="Opnieuw beginnen" data-opnieuw @click="opnieuw"></nldd-button>
+                <nldd-button
+                  v-if="(kern?.keuzes.length ?? 0) > 1"
+                  appearance="secondary"
+                  text="Andere invulhulp"
+                  data-andere
+                  @click="kies(null)"
+                ></nldd-button>
               </nldd-button-group>
             </template>
           </nldd-container>
