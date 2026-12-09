@@ -89,7 +89,7 @@ pub enum Channel {
     /// The system of a cell, which records a fact the law requires by
     /// itself (`executors: system` in the cell), in the step that made it
     /// required. No account asked for it: the account beside the record is
-    /// the article that requires the fact, `<regelwerk>#<article>`.
+    /// the article that declares the fact, `<regelwerk>#<article>`.
     Policy,
     /// A link with the server of another cell of the case: the record is
     /// one that cell's own server made and sent. Not written by this build.

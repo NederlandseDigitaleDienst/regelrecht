@@ -571,6 +571,12 @@ jobs:
       - name: Run tests
         run: just ${{ matrix.recipe }}
 
+      # Elke RegelHet-casus laadt zoals de server, met de templates van zijn
+      # berichten tegen de wet. Eén keer, in het been zonder database.
+      - name: Check RegelHet templates
+        if: matrix.leg == 'unit'
+        run: just regelhet-check-all
+
   bdd-conformance:
     name: BDD conformance
     needs: changes

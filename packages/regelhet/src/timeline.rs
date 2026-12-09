@@ -146,7 +146,8 @@ pub struct Timeline {
     /// What the kern says of those records: what each is, which are revoked
     /// and what answers each submission.
     pub stand: Stand,
-    /// Per record a cell's system recorded, the article that required it.
+    /// Per record a cell's system recorded, the article that declares its
+    /// fact.
     pub door_het_systeem: BTreeMap<String, String>,
     /// What can or must happen next.
     #[serde(rename = "volgende")]

@@ -170,7 +170,7 @@ impl Service {
 
     /// Per record a cell's system recorded because the law required it
     /// ([`Channel::Policy`](crate::store::Channel::Policy)), the article that
-    /// required it, such as the order of a card once it is granted. A
+    /// declares its fact, such as the order of a card once it is granted. A
     /// screen says of such a record that the system made it, and by which
     /// article.
     ///

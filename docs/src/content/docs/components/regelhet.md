@@ -1,11 +1,11 @@
 ---
 title: "RegelHet"
-description: "A server that runs one legal process on the cells of chronolexography for many users at once, from the application to the decision, with its chronicles in memory."
+description: "A server that runs one legal process on the cells of chronolexography for many users at once, with a back office for the executor and an admin panel for the other parties, its chronicles in memory."
 ---
 
 RegelHet is a server that runs one legal process for everyone who uses it: a citizen applies, and an employee of the organization that runs the process decides. The steps are those of the chronolexography PoC, whose kern this server uses as a library. What the component adds is what a shared server needs on top of those steps: a store for the chronicles, sessions, roles, and an API for two kinds of users.
 
-This build stops at the decision. What follows it, such as requests to other parties and the admin panel, comes in a later build.
+This build keeps its chronicles in memory and logs in through a test login only. A store in PostgreSQL and the screens follow in pull requests of their own.
 
 ## Overview
 
@@ -26,9 +26,21 @@ The field that identifies an applicant is the case's own login field, or else th
 
 One cell is the executor: the organization this server runs the process for, and the only one whose employees log in. It is the cell the case file names under `cel`, here the municipality. The case's other cells stay in the process, because the steps need their chronicles, but nobody works for them in this server, and no route returns their chronicle.
 
+Those other cells are external parties, such as the GGD that advises the municipality. Until a server of their own exists, an admin enters what such a party did in the admin panel (`/api/backoffice/beheer/...`). The panel shows a party only what that input needs: the submissions that wait for its decision, its decisions of which no copy reached another cell, and the facts the law requires of it. What it records lands in the party's own chronicle, kept as entered through the panel (`beheerpaneel`) by the admin's account.
+
+## Facts the law requires
+
+A regelwerk can require a fact for a record, such as an advice once an application comes in, or the order of a card once it is granted (`requires[].when`, RFC-060 and RFC-061). The kern derives from the chronicles which of those nobody has recorded yet. The server keeps no list of its own: every answer below is derived anew.
+
+- A fact the executor records by hand is its open work. `GET /api/backoffice/open-werk` lists it with the form to record it, and a handler records it with `POST /api/backoffice/vastleggingen`, naming the record under `verwijst_naar`.
+- A fact another authority establishes, the executor waits for. The same route lists it under `waiting_for`. The admin panel lists it as that party's open work.
+- A fact the cell gives to its system (`executors` in `cel.yaml`) is recorded in the step that made it required. The store keeps such a record as made by the article that declares the fact, through the channel `beleid`, and the chronicle and the timeline mark it under `door_het_systeem`.
+
+The forms of `GET /api/formulier` leave these lists out, since they name the records of every applicant.
+
 ## How a request runs
 
-Each step loads the chronicles of all cells of the case from the store at one moment, runs the step of the kern (`packages/poc-chronolexografie/src/kern.rs`), and writes what it recorded back in one commit. The store (`ChronicleStore` in `src/store.rs`) appends to several cells at once, all or nothing. Each cell in a commit names the head it was read at. When another request appended in between, the commit is refused and the server runs the step again on the new state; after three runs it answers `409`.
+Each step loads the chronicles of all cells of the case from the store at one moment, runs the step of the kern (`packages/poc-chronolexografie/src/kern.rs`), and writes what it recorded back in one commit. A commit writes in the chronicle of one cell, and a cell that needs a fact another cell records reads it in that cell's chronicle (RFC-061). A step that would record in two chronicles at once is refused with `500`. The parking card runs into this today: the kern records the municipality's receipt of the GGD's advice in the same step as the advice, so that advice cannot be entered yet. The commit names the head it read the written cell at, and the head of every other cell it read (`ChronicleStore` in `src/store.rs`). When another request appended to any of them in between, the commit is refused and the server runs the step again on the new state; after three runs it answers `409`.
 
 A writing request may carry an `Idempotency-Key` header. Sent again by the same account with the same request, it gets the first answer and nothing is recorded twice. The same key from another account, or with another request, is refused with `409`. A login through the case's login step takes no key: the stored request leaves out the password, so a replay would skip its check.
 
@@ -40,7 +52,7 @@ This build keeps the chronicles in memory only (`InMemoryStore` in `src/store/me
 
 `REGELHET_STORE` takes `memory` or nothing. Any other value stops the server, `postgres` included, so a deployment that expects a database does not run on memory without noticing.
 
-For each record the store keeps the account whose request recorded it (`recorded_by`) and the channel that account logged in by (`recorded_via`), `testlogin` in this build. Both are empty for what the server records itself, such as the beginning of the case. Beside the chronicles the store keeps, per idempotency key, the request, the account and the answer, and the day an admin set the clock to.
+For each record the store keeps the account whose request recorded it (`recorded_by`) and the channel that account came in by (`recorded_via`): `testlogin` for a login, `beheerpaneel` for the admin panel, and `beleid` for a fact a cell's system recorded, with the article that declares the fact in place of an account. Both are empty for what the server records itself, such as the beginning of the case. Beside the chronicles the store keeps, per idempotency key, the request, the account and the answer, and the day an admin set the clock to.
 
 A request that holds the character U+0000 is refused with `422`. A store in PostgreSQL cannot keep that character in `jsonb`, and refusing it now keeps the behavior the same when that store arrives. The contract tests in `src/store/contract.rs` take any `ChronicleStore`; the store in memory passes them, and a later store runs the same set.
 
@@ -76,16 +88,53 @@ The keys in requests and answers are those of the kern (`velden`, `bevindingen`,
 | `GET /api/klok` | citizen or employee | Today's date, and that the clock can be set |
 | `GET /api/ik` | citizen or employee | Who is logged in and what the account may do |
 | `GET /api/dossier` | citizen | The records about the citizen (`grammen`) and what the kern says of them (`stand`) |
+| `GET /api/dossier/waarom/{id}` | citizen | Why a decision in the dossier came out so |
+| `GET /api/dossier/uitkomsten/{id}` | citizen | What a submission in the dossier gives under its own article, such as the last day to decide |
+| `GET /api/dossier/tijdlijn/{id}` | citizen | The timeline of an application in the dossier |
 | `POST /api/indieningen` | citizen | A submission: `artikel` (the case's own when left out), `op`, `velden` |
 | `POST /api/formulier/systeem` | citizen | What the system would fill in a form and what each check says of it; records nothing |
 | `GET /api/backoffice/cellen/{cel}/kroniek` | reader | The executor's chronicle; another cell's answers `403` |
 | `GET /api/backoffice/werkvoorraad` | reader | The executor's submissions that wait for a decision |
+| `GET /api/backoffice/open-werk` | reader | The facts the executor records by hand, and those it waits for |
+| `GET /api/backoffice/waarom/{id}` | reader | Why a decision of the executor came out so |
+| `GET /api/backoffice/uitkomsten/{id}` | reader | What a submission gives under its own article |
+| `GET /api/backoffice/tabellen/{id}` | reader | The tables of the UI spec beside a submission |
+| `GET /api/backoffice/tijdlijn/{id}` | reader | The timeline of an application, within what the executor has seen |
+| `POST /api/backoffice/voorvertoning` | handler | What a decision would come to, with why only under `?waarom=true`; records nothing |
+| `POST /api/backoffice/vastleggingen` | handler | A fact of the executor: `cel`, `feit`, `velden`, `verwijst_naar` |
+| `POST /api/backoffice/toezendingen` | handler | A copy of a decision of the executor: `besluit` |
 | `POST /api/backoffice/besluiten` | decider | A decision on a submission of the executor: `op`, `na`, `bevindingen` |
 | `PUT /api/backoffice/klok` | admin | Set the date: `{ "datum": "YYYY-MM-DD" }` |
+| `POST /api/backoffice/testomgeving/leegmaken` | admin | Empty the test environment |
+| `GET /api/backoffice/beheer/partijen` | admin | Per external party what waits for it |
+| `POST /api/backoffice/beheer/vastleggingen` | admin | A fact of an external party |
+| `POST /api/backoffice/beheer/voorvertoning` | admin | What a decision of an external party would come to |
+| `POST /api/backoffice/beheer/besluiten` | admin | A decision of an external party |
+| `POST /api/backoffice/beheer/toezendingen` | admin | A copy of a decision of an external party |
 
 A citizen's application gets the login field from the login, and every other field the UI spec has the system fill from the server; a request that sends such a field is refused with `422`. A submission that refers to a record must refer to one in the citizen's own dossier. An employee names records by id, and a record outside the executor's chronicle answers `404`, the same as one that does not exist.
 
 The server serves the built screens of its surface from `REGELHET_FRONTEND`, and its API alone when that directory is missing.
+
+## The timeline of an application
+
+`tijdlijn/{id}` gives, for any record, the application at the top of its chain, every record that belongs to it in the order it happened, and what can or must happen next. Which records belong and their order come from the kern (`tijdlijn.rs` in the PoC). The next steps come from what the kern knows of those records, never from a step of a particular law: a submission that waits for a decision, a required fact nobody recorded yet with who records it, a decision of an external party not sent on, and a deadline that runs for a submission against a decision. A citizen gets the part within their dossier, an employee the part the executor has seen (`src/timeline.rs`).
+
+## Tables beside a submission
+
+The UI spec can put tables beside a submission (`tabellen`), each row built from records of the chronicles (`src/table.rs`). A row shows only what the executor has seen: its own records, and what reached it from another cell. A lookup in a column is the one exception, because the server only starts with a lookup of a fact an article of the executor requires.
+
+## Messages to the citizen
+
+What a message to the citizen holds follows from the law: the outputs of a decision and of the hooks that fire on its stage `BEKENDMAKING`. The templates in `packages/regelhet/berichten.yaml` only place them, in the house style of `berichtteksten.yaml`. The server checks the templates against the law when it loads the case and refuses to start on a template that misses an output or names one the law does not give. `packages/regelhet/BERICHTEN.md` describes the template model.
+
+## Heavy evaluations
+
+A preview, why a decision came out so, a decision, and the outcomes and tables beside a submission each take a whole decision with the engine's trace. Their memory adds up, so an instance runs at most `REGELHET_HEAVY_LIMIT` of them at once, 2 by default. A request waits up to `REGELHET_HEAVY_WAIT_SECONDS` (30) for its turn and then gets `503`. Set the limit together with the memory limit of the container.
+
+## Emptying the test environment
+
+An admin empties the test environment with `POST /api/backoffice/testomgeving/leegmaken`. Every chronicle goes, with what the admin panel entered, the answers kept under idempotency keys and the day the clock was set to. Then the case's beginning is recorded again. Sessions stay, so nobody is logged out. A commit read before the reset is refused, so no step lands half on the old state.
 
 ## Running it locally
 

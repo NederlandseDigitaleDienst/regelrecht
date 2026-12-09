@@ -428,6 +428,59 @@ fn provenance(
     (found, unmatched)
 }
 
+/// The rows of the table `spec` that takes a list of rows from a field of
+/// `submission` or from an outcome of its article (`outcomes`), each with
+/// the records it comes from among `grams`; or why there are none.
+fn rows_of_value(
+    spec: &Tabel,
+    submission: &Gram,
+    outcomes: &Value,
+    grams: &[&Gram],
+) -> (Vec<Row>, Option<String>) {
+    let mut rows = Vec::new();
+    let mut empty = None;
+    let (array, held_by) = match (&spec.veld, &spec.uitkomst) {
+        (Some(field), _) => (submission.held(field), submission.basis.clone()),
+        (None, Some(outcome)) => (outcomes.get(outcome), submission.basis.clone()),
+        (None, None) => (None, submission.basis.clone()),
+    };
+    match array {
+        Some(a) if a.is_array() => {
+            for row in records(a) {
+                let (mut sources, unmatched) = provenance(spec, row, grams);
+                sources.insert(0, source(submission, held_by.clone()));
+                rows.push(Row {
+                    values: values(spec, row),
+                    sources,
+                    unmatched,
+                    looked_up: BTreeMap::new(),
+                    links: BTreeMap::new(),
+                    continues: false,
+                });
+            }
+        }
+        Some(Value::Null) | None => {
+            empty = Some(format!(
+                "de indiening houdt niets onder '{}'",
+                spec.veld
+                    .as_deref()
+                    .or(spec.uitkomst.as_deref())
+                    .unwrap_or_default()
+            ));
+        }
+        Some(_) => {
+            empty = Some(format!(
+                "'{}' is geen lijst van rijen",
+                spec.veld
+                    .as_deref()
+                    .or(spec.uitkomst.as_deref())
+                    .unwrap_or_default()
+            ));
+        }
+    }
+    (rows, empty)
+}
+
 /// The table `spec` beside the submission `submission`, on the records of
 /// `chronicles` (every cell's) whose id is in `seen`, what the executor has
 /// seen ([`crate::service::Service::seen_by_executor`]), with `outcomes`
@@ -507,45 +560,7 @@ pub fn table(
             }
         }
     } else {
-        let (array, held_by) = match (&spec.veld, &spec.uitkomst) {
-            (Some(field), _) => (submission.held(field), submission.basis.clone()),
-            (None, Some(outcome)) => (outcomes.get(outcome), submission.basis.clone()),
-            (None, None) => (None, submission.basis.clone()),
-        };
-        match array {
-            Some(a) if a.is_array() => {
-                for row in records(a) {
-                    let (mut sources, unmatched) = provenance(spec, row, &grams);
-                    sources.insert(0, source(submission, held_by.clone()));
-                    rows.push(Row {
-                        values: values(spec, row),
-                        sources,
-                        unmatched,
-                        looked_up: BTreeMap::new(),
-                        links: BTreeMap::new(),
-                        continues: false,
-                    });
-                }
-            }
-            Some(Value::Null) | None => {
-                empty = Some(format!(
-                    "de indiening houdt niets onder '{}'",
-                    spec.veld
-                        .as_deref()
-                        .or(spec.uitkomst.as_deref())
-                        .unwrap_or_default()
-                ));
-            }
-            Some(_) => {
-                empty = Some(format!(
-                    "'{}' is geen lijst van rijen",
-                    spec.veld
-                        .as_deref()
-                        .or(spec.uitkomst.as_deref())
-                        .unwrap_or_default()
-                ));
-            }
-        }
+        (rows, empty) = rows_of_value(spec, submission, outcomes, &grams);
     }
     Table {
         spec: spec.clone(),

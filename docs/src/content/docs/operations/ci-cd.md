@@ -29,6 +29,13 @@ all tests of exactly those three crates, against a PostgreSQL service container 
 job starts next to itself (`TEST_POSTGRES_URL`). A new crate lands in the `unit`
 leg without anyone having to add it to a list.
 
+After its tests, the `unit` leg runs `just regelhet-check-all`: each RegelHet
+manifest under `packages/regelhet` loads as the server loads it, and the
+templates of its messages are checked against the law of its case. A decision
+that is made known without a template, an output its message must show without
+a place in the template, or a place for an output the law does not have fails
+the leg. `just regelhet-check <manifest>` runs the same check on one manifest.
+
 Locally, `just test` runs both halves in one go and starts its own PostgreSQL
 through testcontainers, so it needs Docker. `just test-no-docker` is the same
 coverage minus those three crates. `just check` runs the full `test`.

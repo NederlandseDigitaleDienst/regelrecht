@@ -1273,7 +1273,7 @@ pub(crate) mod tests {
     }
 
     /// What the cell's system records in the step, because the law requires
-    /// it, is kept as made by the article that requires it; the record the
+    /// it, is kept as made by the article that declares the fact; the record the
     /// request asked for is the account's.
     #[tokio::test]
     async fn a_fact_the_system_records_in_a_step_is_kept_as_made_by_its_article() {

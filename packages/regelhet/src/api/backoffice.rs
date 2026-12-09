@@ -53,7 +53,7 @@ pub(super) async fn chronicle(
 }
 
 /// Per record for which `include` holds that a cell's system recorded
-/// because the law required it, the article that required it
+/// because the law required it, the article that declares the fact
 /// ([`crate::service::Service::by_policy`]).
 pub(super) async fn by_system(
     state: &AppState,

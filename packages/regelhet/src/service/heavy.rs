@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use super::*;
+use super::ServiceError;
 
 /// How many heavy evaluations one instance runs at once, and how long a
 /// request waits for its turn before the service refuses it

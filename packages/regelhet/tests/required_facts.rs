@@ -99,7 +99,7 @@ async fn the_system_records_its_fact_and_a_person_then_records_the_next() {
     let besluit_id = besluit["id"].as_str().unwrap();
 
     // The order of the card the system recorded with the decision, kept as
-    // made by the article that requires it.
+    // made by the article that declares the fact.
     let lezer = employee(&app, "lezer-1", "regelhet-lezer").await;
     let (_, kroniek) = lezer
         .get(&format!("/api/backoffice/cellen/{GEMEENTE}/kroniek"))
@@ -172,4 +172,32 @@ async fn an_employee_records_no_fact_for_another_cell_and_the_panel_none_for_the
     // The admin panel is the admin's: an employee below does not reach it.
     let (status, _) = behandelaar.get("/api/backoffice/beheer/partijen").await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn the_admin_panel_reaches_no_submission_or_decision_of_the_executor() {
+    let app = server().await;
+    let aanvraag = anna_applies(&app).await;
+    let besluit = decide(&app, granting(&aanvraag)).await;
+    let beheerder = admin(&app).await;
+    for (path, body) in [
+        ("/api/backoffice/beheer/besluiten", granting(&aanvraag)),
+        ("/api/backoffice/beheer/voorvertoning", granting(&aanvraag)),
+        (
+            "/api/backoffice/beheer/toezendingen",
+            json!({ "besluit": besluit["id"] }),
+        ),
+    ] {
+        let (status, answer) = beheerder.post(path, body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {answer}");
+    }
+    // And the back office sends no copy of a record that is not its own.
+    let behandelaar = employee(&app, "behandelaar-1", "regelhet-behandelaar").await;
+    let (status, _) = behandelaar
+        .post(
+            "/api/backoffice/toezendingen",
+            json!({ "besluit": "onbekend" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

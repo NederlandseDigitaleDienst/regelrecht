@@ -78,7 +78,7 @@ async fn why_a_decision_came_out_so_is_read_by_the_back_office_and_the_citizen_i
     let (status, _) = lezer.get("/api/backoffice/waarom/onbekend").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _) = lezer.get(&format!("/api/backoffice/waarom/{op}")).await;
-    assert_ne!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[tokio::test]
