@@ -335,7 +335,7 @@ export function valueSuffix(form: DefinitionForm): string {
  * duration with its unit. Without a unit the value is shown as it is; the old
  * guess that read every number between 0 and 1 as a percentage is gone,
  * because nothing in the YAML says so. Money is decided by `moneyUnit`: an
- * amount is money with or without a unit.
+ * amount is money without a unit or with a money unit.
  */
 export function formatDefinitionValue(value: unknown, unit: string | undefined, type?: string): string {
   if (typeof value === 'number') {

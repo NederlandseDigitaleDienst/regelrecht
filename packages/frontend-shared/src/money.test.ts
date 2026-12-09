@@ -10,6 +10,8 @@ describe('moneyUnit', () => {
     ['a value with only a eurocent unit', undefined, 'eurocent', 'eurocent'],
     ['a number without a unit', 'number', undefined, null],
     ['a percentage', 'number', 'percentage', null],
+    ['an amount with a unit that is not money, on an older schema', 'amount', 'percentage', null],
+    ['an amount with a duration unit, on an older schema', 'amount', 'years', null],
     ['nothing at all', null, null, null],
   ])('%s', (_label, type, unit, expected) => {
     expect(moneyUnit(type, unit)).toBe(expected);
