@@ -552,6 +552,25 @@ impl RuleResolver {
         Ok(())
     }
 
+    /// What the type check warns about in `law`, held against the loaded set
+    /// with `law` standing in for its own id: the findings that do not
+    /// refuse it (RFC-055, rules U2 and P2). Loading logs them; this lists
+    /// them for an editor, which shows them where the author can act on
+    /// them.
+    pub fn type_warnings(&self, law: &ArticleBasedLaw) -> Vec<crate::typecheck::Finding> {
+        let lookup = |id: &str| {
+            if id == law.id {
+                Some(law)
+            } else {
+                self.get_law(id)
+            }
+        };
+        crate::typecheck::check_law(law, &lookup)
+            .into_iter()
+            .filter(|finding| !finding.refuses())
+            .collect()
+    }
+
     /// The type check of every loaded law that reads `law`, held against
     /// the loaded set with `law` in it: the findings that refuse, and the
     /// ones only reported that the consumer did not have before `law`

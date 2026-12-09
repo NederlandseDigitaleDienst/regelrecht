@@ -191,6 +191,17 @@ fn engine_error_text(err: &EngineError) -> String {
     }
 }
 
+impl WasmEngine {
+    /// The warnings of the type check on the law `yaml` holds; none for a
+    /// text over the size limit or one that is no law.
+    fn warnings_of(&self, yaml: &str) -> Vec<Diagnostic> {
+        if oversize_text(yaml).is_some() {
+            return Vec::new();
+        }
+        self.service.type_warnings(yaml).unwrap_or_default()
+    }
+}
+
 /// The sentence for a law text over the size limit, or `None` when it fits.
 fn oversize_text(yaml: &str) -> Option<String> {
     (yaml.len() > config::MAX_YAML_SIZE).then(|| {
@@ -365,6 +376,26 @@ impl WasmEngine {
         self.service
             .load_law(yaml)
             .map_err(|err| load_failure_to_wasm(engine_error_text(&err), err.diagnostics()))
+    }
+
+    /// What the type check warns about in a law: the findings that do not
+    /// stop it from loading, such as an output that ends in a division with
+    /// no rounding after it. Nothing is loaded.
+    ///
+    /// # Arguments
+    /// * `yaml` - YAML string containing the law definition (max 1 MB)
+    ///
+    /// # Returns
+    /// * `Ok(JsValue)` - An array of records as in the `diagnostics` of
+    ///   `loadLawWithDiagnostics`, each with `severity: "warning"`. Empty for
+    ///   a law without warnings, and for a text that cannot be read as a
+    ///   law: `loadLawWithDiagnostics` says what is wrong with that one.
+    /// * `Err(JsValue)` - Error message if the records cannot be serialized
+    #[wasm_bindgen(js_name = lawWarnings)]
+    pub fn law_warnings(&self, yaml: &str) -> Result<JsValue, JsValue> {
+        self.warnings_of(yaml)
+            .serialize(&js_serializer())
+            .map_err(|e| wasm_error(&format!("Failed to serialize the warnings: {e}")))
     }
 
     /// Execute a law output with automatic cross-law resolution.
@@ -1137,6 +1168,35 @@ articles:
 
         assert_eq!(law_id.as_deref(), Some("test_law"));
         assert!(engine.has_law("test_law"));
+    }
+
+    /// A law that loads and ends an output in a division with no rounding
+    /// has a warning (P2), and `lawWarnings` gives it as a record with its
+    /// article, place and rule. The serialized side builds a `JsValue` and
+    /// cannot run outside wasm32.
+    #[test]
+    fn the_warnings_of_a_law_that_loads_come_out_as_records() {
+        let law = "$id: wet_deling\nregulatory_layer: WET\npublication_date: '2025-01-01'\narticles:\n  - number: '3'\n    text: t\n    machine_readable:\n      execution:\n        parameters:\n          - name: jaarbedrag\n            type: number\n        output:\n          - name: maandbedrag\n            type: number\n        actions:\n          - output: maandbedrag\n            value:\n              operation: DIVIDE\n              values:\n                - $jaarbedrag\n                - 12\n";
+        let mut engine = WasmEngine::new();
+        assert!(engine.load_law_with_diagnostics(law).is_ok());
+
+        let warnings = engine.warnings_of(law);
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        let warning = &warnings[0];
+        assert_eq!(warning.severity, crate::diagnostic::Severity::Warning);
+        assert_eq!(warning.kind, DiagnosticKind::TypeCheck);
+        assert_eq!(warning.article.as_deref(), Some("3"));
+        assert_eq!(warning.rule.as_deref(), Some("P2"));
+        assert_eq!(
+            warning.place,
+            Some(crate::diagnostic::Place::Output {
+                name: "maandbedrag".to_string()
+            })
+        );
+        // A law without one has none, and neither has a text that is no law.
+        assert!(engine.warnings_of(MINIMAL_LAW_YAML).is_empty());
+        assert!(engine.warnings_of("geen: [wet").is_empty());
     }
 
     /// De engine-versie reist mee in elk uitvoeringsresultaat en is daarmee

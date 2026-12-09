@@ -180,5 +180,15 @@ export function findingsText(findings: readonly EngineDiagnostic[]): string | un
   return [...new Set(findings.map((finding) => ruleText(finding) ?? UNNAMED_FINDING))].join(' ');
 }
 
+/**
+ * How serious the findings on a row are together: an error when one of them
+ * refuses the regelwerk, a warning when they only ask the author to look.
+ * Null for a row without findings.
+ */
+export function worstSeverity(findings: readonly EngineDiagnostic[]): EngineDiagnostic['severity'] | null {
+  if (findings.length === 0) return null;
+  return findings.some((finding) => finding.severity !== 'warning') ? 'error' : 'warning';
+}
+
 /** Provided by the editor: opens the article a finding is about. */
 export const GO_TO_FINDING: InjectionKey<(finding: EngineDiagnostic) => void> = Symbol('goToFinding');

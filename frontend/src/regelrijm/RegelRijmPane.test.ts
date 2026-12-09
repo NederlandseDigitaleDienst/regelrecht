@@ -167,4 +167,21 @@ describe('RegelRijmPane', () => {
     await flushPromises();
     expect(firstEmit(wrapper, 'navigate', 1)[0]).toEqual({ lawId: 'wet_b', articleNumber: '8' });
   });
+
+  it('shows a warning of the engine above its rule as a warning, and a refusal as an error', async () => {
+    const finding = {
+      kind: 'type_check', law_id: null, article: '2', position: null, message: 'the engine says',
+      place: { kind: 'output', name: 'dubbel' },
+    };
+    const warned = await pane({ findings: [{ ...finding, severity: 'warning', rule: 'P2' }] });
+    const banner = warned.find('[data-testid="regelrijm-pane-finding-dubbel"]');
+    expect(banner.attributes('variant')).toBe('warning');
+    expect(banner.attributes('text')).toContain('deling zonder afronding');
+    expect(warned.find('[data-testid="regelrijm-pane-finding-hoogte"]').exists()).toBe(false);
+
+    const refused = await pane({
+      findings: [{ ...finding, severity: 'warning', rule: 'P2' }, { ...finding, severity: 'error', rule: 'T4' }],
+    });
+    expect(refused.find('[data-testid="regelrijm-pane-finding-dubbel"]').attributes('variant')).toBe('critical');
+  });
 });

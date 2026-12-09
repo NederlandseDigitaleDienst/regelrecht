@@ -31,7 +31,7 @@ use crate::answer::{
 };
 use crate::article::{
     Article, ArticleBasedLaw, AuthorityType, CompetentAuthority, Execution, HookPoint, Input,
-    MachineReadable, NamedAuthority, ProcedureDefinition, Stage, StageRequirement,
+    LawLoad, MachineReadable, NamedAuthority, ProcedureDefinition, Stage, StageRequirement,
 };
 use crate::config;
 use crate::context::{LazyInputs, RuleContext};
@@ -2357,6 +2357,25 @@ impl LawExecutionService {
     /// The law ID on success.
     pub fn load_law(&mut self, yaml: &str) -> Result<String> {
         self.resolver.load_from_yaml(yaml)
+    }
+
+    /// What the type check warns about in the law `yaml` holds, as records:
+    /// the findings that do not refuse it (RFC-055, rules U2 and P2), held
+    /// against the loaded laws. Nothing is loaded. A law the type check
+    /// refuses has its refusing findings in the error of [`Self::load_law`],
+    /// and only its warnings here.
+    ///
+    /// # Errors
+    ///
+    /// When `yaml` cannot be read as a law.
+    pub fn type_warnings(&self, yaml: &str) -> Result<Vec<crate::diagnostic::Diagnostic>> {
+        let law = ArticleBasedLaw::from_yaml_str(yaml)?;
+        Ok(self
+            .resolver
+            .type_warnings(&law)
+            .iter()
+            .map(|finding| crate::diagnostic::Diagnostic::of_finding(finding, &law.id))
+            .collect())
     }
 
     /// The couplings between hooks and their hosts in the loaded laws that

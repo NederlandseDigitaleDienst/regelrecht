@@ -8,7 +8,7 @@
 // comes from. Under a rule stand the fragments of the article text that a
 // linking note ties to it (regelrijmLinks.ts). Behind the feature flag
 // `panel.regelrijm`.
-import { findingsAt, findingsText, type EngineDiagnostic } from '../lib/engineDiagnostics';
+import { findingsAt, findingsText, worstSeverity, type EngineDiagnostic } from '../lib/engineDiagnostics';
 import { computed, reactive, ref, useId, watch } from 'vue';
 import { articleContext, formatLiteral, references, renderAction } from '@regelrecht/frontend-shared/regelrijm/index';
 import type { ActionReading, ArticleContext, Path, Token, Unit } from '@regelrecht/frontend-shared/regelrijm/index';
@@ -49,7 +49,16 @@ const props = withDefaults(defineProps<{
 
 /** The text for the engine's findings on a rule; undefined for a rule without any. */
 function ruleFindings(rule: { output: string | null; index: number }): string | undefined {
-  return findingsText(findingsAt(props.findings, { kind: 'action', output: rule.output, index: rule.index + 1 }));
+  return findingsText(findingsOn(rule));
+}
+
+/** The banner for a rule's findings: a warning when none of them refuses the regelwerk. */
+function ruleBanner(rule: { output: string | null; index: number }): 'warning' | 'critical' {
+  return worstSeverity(findingsOn(rule)) === 'warning' ? 'warning' : 'critical';
+}
+
+function findingsOn(rule: { output: string | null; index: number }): EngineDiagnostic[] {
+  return findingsAt(props.findings, { kind: 'action', output: rule.output, index: rule.index + 1 });
 }
 const emit = defineEmits<{
   /** `path`: the part of the action to open the sheet at. */
@@ -239,7 +248,7 @@ function ruleId(key: string): string {
         <nldd-title size="display-6"><h6>{{ rule.output ? humanize(rule.output) : 'Actie zonder uitkomst' }}</h6></nldd-title>
         <nldd-spacer size="4"></nldd-spacer>
         <template v-if="ruleFindings(rule)">
-          <nldd-banner size="sm" variant="critical" :text="ruleFindings(rule)" :data-testid="`regelrijm-pane-finding-${rule.output ?? rule.key}`"></nldd-banner>
+          <nldd-banner size="sm" :variant="ruleBanner(rule)" :text="ruleFindings(rule)" :data-testid="`regelrijm-pane-finding-${rule.output ?? rule.key}`"></nldd-banner>
           <nldd-spacer size="4"></nldd-spacer>
         </template>
         <nldd-box background="tinted">
