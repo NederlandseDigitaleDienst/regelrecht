@@ -102,16 +102,6 @@ impl Cellen {
             .collect()
     }
 
-    /// The day of the latest record in any cell of the case; none while
-    /// every chronicle is empty.
-    pub fn laatste_dag(&self) -> Option<NaiveDate> {
-        std::iter::once(&self.eigen)
-            .chain(&self.andere)
-            .flat_map(|c| c.grams())
-            .map(|g| g.recorded_on)
-            .max()
-    }
-
     /// The case's cell to record in, and the others to ask.
     pub fn splits(&mut self) -> (&mut Cell, Vec<&Cell>) {
         (&mut self.eigen, self.andere.iter().collect())
@@ -3046,33 +3036,6 @@ pub(crate) fn leg_vast(
 ) -> Result<Gram> {
     let (cell, _) = cellen.splits_voor(cel)?;
     cell.record_executogram_referring(service, feit, velden, refers_to, on)
-}
-
-/// A cell of the case records the fact `feit` as its own system recorded it
-/// elsewhere, on the day `on` it was recorded there, or on the day of the
-/// latest record here when that is later, since a chronicle only grows
-/// forward in time ([`Cellen::laatste_dag`]): a server that runs the
-/// case for one cell takes over what the server of another cell sends it
-/// over a link. Only the chronicle of `cel` changes. Unlike [`record`]
-/// this does not ask whether a form offers the cell the fact: the cell's
-/// own system decided that, and this chronicle follows it.
-///
-/// # Errors
-///
-/// Refused when `cel` is no cell of the case, and whatever the cell refuses
-/// to record, such as a fact no article in force on `on` requires or a
-/// value of the wrong type.
-pub fn overnemen(
-    corpus: &Corpus,
-    cellen: &mut Cellen,
-    cel: &str,
-    feit: &str,
-    velden: &Map<String, Value>,
-    on: NaiveDate,
-) -> Result<Gram> {
-    let service = corpus.service()?;
-    let on = cellen.laatste_dag().map_or(on, |last| last.max(on));
-    leg_vast(service, cellen, cel, feit, velden, None, on)
 }
 
 /// A submission under `artikel` (`<law>#<article>`), received on `on`, in
