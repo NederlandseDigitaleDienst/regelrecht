@@ -751,56 +751,56 @@ articles:
       competent_authority:
         name: Onze Minister van Economische Zaken en Klimaat
       definitions:
+        # Derde en vierde lid, "beloopt 16 percent van".
         percentage_afdrachtvermindering:
           value: 16
           type: number
-          description: Derde en vierde lid, "beloopt 16 percent van".
+        # Derde en vierde lid, "vermeerderd met 20 percent".
         percentage_vermeerdering:
           value: 20
           type: number
-          description: Derde en vierde lid, "vermeerderd met 20 percent".
+        # Zevende lid, het laatstvermelde percentage "wordt vervangen door 34".
         percentage_vermeerdering_starter:
           value: 34
           type: number
-          description: Zevende lid, het laatstvermelde percentage "wordt vervangen door 34".
+        # Derde en vierde lid, "€ 391.020".
         grens_vermeerdering:
           value: 39102000
           type: amount
           type_spec:
             unit: eurocent
-          description: Derde en vierde lid, "€ 391.020".
+        # Vierde lid, onderdeel b, "€ 10".
         forfait_per_uur_tot_grens:
           value: 1000
           type: amount
           type_spec:
             unit: eurocent
-          description: Vierde lid, onderdeel b, "€ 10".
+        # Vierde lid, onderdeel b, "€ 4".
         forfait_per_uur_boven_grens:
           value: 400
           type: amount
           type_spec:
             unit: eurocent
-          description: Vierde lid, onderdeel b, "€ 4".
+        # Vierde lid, onderdeel b, "1800" en "1.800" uren.
         urengrens_forfait:
           value: 1800
           type: number
-          description: Vierde lid, onderdeel b, "1800" en "1.800" uren.
+        # Vijfde lid, "vermenigvuldigd met 0,85".
         factor_verloonde_uren:
           value: 0.85
           type: number
-          description: Vijfde lid, "vermenigvuldigd met 0,85".
+        # Vijfde lid, slot, "een gemiddeld uurloon van € 29".
         gemiddeld_uurloon_zonder_referentiejaar:
           value: 2900
           type: amount
           type_spec:
             unit: eurocent
-          description: Vijfde lid, slot, "een gemiddeld uurloon van € 29".
+        # Zevende lid, "met betrekking tot ten hoogste twee kalenderjaren".
         maximum_jaren_met_verklaring_starter:
           value: 2
           type: number
           type_spec:
             unit: years
-          description: Zevende lid, "met betrekking tot ten hoogste twee kalenderjaren".
       execution:
         # Eerste lid: de verklaring wordt verstrekt "op zijn aanvraag". Dit
         # artikel brengt de aanvraag voort, met wat zij volgens het tweede lid,
