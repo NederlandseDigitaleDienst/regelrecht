@@ -216,7 +216,10 @@ The engine divides by 100, so the formula never does. `MULTIPLY` of an amount
 and a `percentage` is an error (U1), and a ratio as `percentage` is one too
 (a ratio of 0.21 would be read as 0.21 percent). `PERCENTAGE_OF` is an operation
 value: write it under an action's `value:` or nested in another operation, not
-as an action-level `operation:`.
+as an action-level `operation:`. It needs `$schema` v0.9.0 or later: a file on
+an older version keeps `MULTIPLY` with a `ratio`, or moves to v0.9.0 and then
+drops `unit: eurocent` from its amounts. `type: amount` without a unit is right
+on every version.
 
 ### Logical Operations, with a `conditions` array
 ```yaml

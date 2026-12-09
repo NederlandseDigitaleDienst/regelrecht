@@ -563,9 +563,10 @@ belongs to. Not "derivable from", not "equal to": present.
 
 **The one sanctioned conversion is money.** Every monetary value in every file is
 `type: amount`, counted in eurocents, and the literal from the text is
-multiplied by 100: "€ 2.112" is `211200`. An amount declares no unit; since
-schema v0.9.0 the units `euro` and `eurocent` no longer exist and the schema
-refuses them (RFC-055). The type is what makes this hold across laws: the
+multiplied by 100: "€ 2.112" is `211200`. An amount declares no unit, and
+`type: amount` without a unit is right on every schema version. Since schema
+v0.9.0 the units `euro` and `eurocent` no longer exist and the schema refuses
+them (RFC-055); a file on an older version may still carry `unit: eurocent`. The type is what makes this hold across laws: the
 engine knows an amount from a plain number, and refuses an addition of the two.
 In round 3, before money was a type of its own, the Awir counted in euros and
 the zorgtoeslag in eurocents, each internally consistent, and the same person
@@ -601,6 +602,13 @@ text states ("1,896%") is written as stated, as a `number` with the unit
 `percentage`, and applied with `PERCENTAGE_OF`, which divides by 100 itself.
 Never write that division out: `MULTIPLY` of an amount and a percentage is an
 error (U1), and a `DIVIDE` by 100 you add is a number that is not in the text.
+
+`PERCENTAGE_OF` needs `$schema` v0.9.0 or later; an older schema does not know
+the operation and refuses the file. Read the file's `$schema` before you write
+it. A file on an older version keeps `MULTIPLY` with the share as a `ratio`
+(`0.01896` for "1,896%"), or moves to v0.9.0 as a whole. Moving means dropping
+`unit: eurocent` from every `type: amount` in the file, because v0.9.0 refuses
+that unit.
 A count or another plain number is `type: number` without a unit, and a text, a
 yes/no, a date or a list is `type: string`, `boolean`, `date` or `array`.
 

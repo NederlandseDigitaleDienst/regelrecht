@@ -265,6 +265,8 @@ machine_readable:
 - Operations nest deeply: MAX → SUBTRACT → PERCENTAGE_OF → IF
 - `PERCENTAGE_OF` divides by 100 itself; a `MULTIPLY` of the amount and a
   `percentage` is an error, and a `DIVIDE` by 100 is a number the text lacks
+- `PERCENTAGE_OF` needs `$schema` v0.9.0 or later; on an older version the
+  file keeps `MULTIPLY` with the share as a `ratio`
 - Amounts are `type: amount` with no unit; the corpus file still stores these
   shares as a `ratio` (`0.01896`, where 1 is the whole), which is also correct
   with `MULTIPLY`
