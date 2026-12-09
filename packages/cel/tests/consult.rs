@@ -333,14 +333,30 @@ fn a_reduction_is_no_source_to_consult() {
 }
 
 #[test]
-fn a_value_given_under_an_inputs_name_stands_for_its_source() {
-    // Without it the engine would run art. 1 for the input, which the cell
-    // refuses; given, art. 1 is not run.
+fn a_value_given_under_a_named_input_stands_for_its_source_and_no_other() {
+    let service = service_of(&[LAW]);
+    let cell = bare_cell("register");
+    let source = "regeling_peildatum_fictief#4#overgenomen_nummer";
     let given = object_map(json!({ "gelezen_nummer": "42" }));
-    let nummer = output(
-        "regeling_peildatum_fictief#4#overgenomen_nummer",
-        &given,
-        "2026-05-04",
+    // Named, the value stands for the input.
+    let inputs = std::collections::BTreeSet::from(["gelezen_nummer".to_string()]);
+    let result = cell
+        .consult_with_inputs(&service, &[], source, &given, &inputs, day("2026-05-04"))
+        .unwrap();
+    assert_eq!(
+        result.outputs["overgenomen_nummer"],
+        Value::String("42".into())
     );
-    assert_eq!(nummer, Value::String("42".into()));
+    // Not named, it is not passed: the input then comes from its source,
+    // never from the given value.
+    let ongenoemd = cell
+        .consult(&service, &[], source, &given, day("2026-05-04"))
+        .map(|r| r.outputs["overgenomen_nummer"].clone());
+    // Article 4 then reads article 1, which misses its own parameter.
+    match ongenoemd.unwrap() {
+        Value::Unknown(missing) => {
+            assert!(missing.iter().any(|m| m.name == "nummer"), "{missing:?}")
+        }
+        other => panic!("expected the source's missing parameter, got {other:?}"),
+    }
 }

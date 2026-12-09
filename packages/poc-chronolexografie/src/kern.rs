@@ -3188,6 +3188,7 @@ pub fn voorinvullen(
         cellen,
         bronnen.into_iter(),
         &velden,
+        &BTreeSet::new(),
         on,
     )?))
 }
@@ -3195,8 +3196,10 @@ pub fn voorinvullen(
 /// Per field of `bronnen`, what its source (`<regelwerk>#<article>#<output>`)
 /// gives with `velden` on `on`, as the case's cell knows things then
 /// ([`Cell::consult`]): the value and each cell that answered with
-/// something ([`uit_bron`]). A source the cell cannot answer leaves its
-/// field empty, with the reason (`fout`); the others are filled.
+/// something ([`uit_bron`]). A value in `velden` under the name of an input
+/// in `invoer` stands for that input's source
+/// ([`Cell::consult_with_inputs`]). A source the cell cannot answer leaves
+/// its field empty, with the reason (`fout`); the others are filled.
 ///
 /// # Errors
 ///
@@ -3206,12 +3209,16 @@ fn uit_bronnen(
     cellen: &Cellen,
     bronnen: impl Iterator<Item = (String, String)>,
     velden: &Map<String, Value>,
+    invoer: &BTreeSet<String>,
     on: NaiveDate,
 ) -> Result<Map<String, Value>> {
     let sfeer = cellen.sfeer();
     let mut uit = Map::new();
     for (veld, bron) in bronnen {
-        let ingevuld = match cellen.eigen.consult(service, &sfeer, &bron, velden, on) {
+        let ingevuld = match cellen
+            .eigen
+            .consult_with_inputs(service, &sfeer, &bron, velden, invoer, on)
+        {
             Ok(result) => uit_bron(&result, &bron)?,
             // This field stays empty, with the reason; the others are filled.
             Err(e) => {

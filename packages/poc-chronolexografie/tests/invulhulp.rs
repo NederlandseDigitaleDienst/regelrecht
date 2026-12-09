@@ -219,11 +219,40 @@ const WET: &str = "wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_vol
 
 /// The case with a UI spec of its own in the source, chosen.
 fn spel_eigen_spec() -> Spel {
-    let (alle, stand) = laden(None);
+    spel_eigen_spec_met(|spec| spec)
+}
+
+/// [`spel_eigen_spec`], with the case's own UI spec rewritten by `wijzig`.
+fn spel_eigen_spec_met(wijzig: impl FnOnce(String) -> String) -> Spel {
+    let mut b = bestanden(None);
+    let pad = format!("casussen/{WBSO}/ui_spec.yaml");
+    let spec = b.remove(&pad).unwrap();
+    b.insert(pad, wijzig(spec));
+    let bron = Bron {
+        naam: "invulhulp".into(),
+        bestanden: b,
+        ..Bron::default()
+    };
+    let (alle, mut standen) = met_bronnen(BTreeMap::new(), vec![bron]).unwrap();
+    let stand = standen.remove(0);
     assert!(stand.fouten.is_empty(), "{stand:?}");
     let mut spel = Spel::met_bronnen(alle, vec![stand]);
     spel.kiezen(WBSO).unwrap();
     spel
+}
+
+/// The fields of the amount screen, apart from the inputs it binds.
+fn bedrag_velden() -> Map<String, Value> {
+    map(json!({
+        "voornemens_s_en_o_te_verrichten": true,
+        "aantal_uren": 1000,
+        "kiest_forfaitaire_kosten": true,
+        "heeft_s_en_o_verklaring_in_referentiejaar": false,
+        "som_eerdere_perioden_kalenderjaar": 0,
+        "uren_eerdere_perioden_kalenderjaar": 0,
+        "was_geen_inhoudingsplichtige_in_vijf_voorafgaande_jaren": false,
+        "jaren_met_s_en_o_verklaring_in_die_periode": 0,
+    }))
 }
 
 #[test]
@@ -273,15 +302,7 @@ fn an_input_a_screen_binds_is_a_field_of_it_and_takes_the_earlier_output() {
             dag(),
         )
         .unwrap();
-    let mut velden = map(json!({
-        "voornemens_s_en_o_te_verrichten": true,
-        "aantal_uren": 1000,
-        "kiest_forfaitaire_kosten": true,
-        "heeft_s_en_o_verklaring_in_referentiejaar": false,
-        "som_eerdere_perioden_kalenderjaar": 0,
-        "was_geen_inhoudingsplichtige_in_vijf_voorafgaande_jaren": false,
-        "jaren_met_s_en_o_verklaring_in_die_periode": 0,
-    }));
+    let mut velden = bedrag_velden();
     for naam in invoer {
         velden.insert(naam.into(), werk[naam]["waarde"].clone());
     }
@@ -291,4 +312,25 @@ fn an_input_a_screen_binds_is_a_field_of_it_and_takes_the_earlier_output() {
         uit["s_en_o_afdrachtvermindering"]["waarde"],
         json!({"__decimal": "1404000"})
     );
+}
+
+#[test]
+fn a_value_given_for_an_input_no_screen_binds_does_not_stand_for_it() {
+    let binding = format!(
+        "            is_s_en_o_inhoudingsplichtige:\n              from: {WET}#1#is_s_en_o_inhoudingsplichtige\n"
+    );
+    let mut spel = spel_eigen_spec_met(|spec| {
+        assert!(
+            spec.contains(&binding),
+            "the case's UI spec binds the input"
+        );
+        spec.replace(&binding, "")
+    });
+    let mut velden = bedrag_velden();
+    velden.insert("is_s_en_o_inhoudingsplichtige".into(), json!(true));
+    velden.insert("is_speur_en_ontwikkelingswerk".into(), json!(true));
+    let uit = spel.invullen(&format!("{WET}#23"), &velden, dag()).unwrap();
+    let bedrag = &uit["s_en_o_afdrachtvermindering"];
+    assert_eq!(bedrag["waarde"], Value::Null, "{uit}");
+    assert!(bedrag["fout"].is_string(), "{uit}");
 }

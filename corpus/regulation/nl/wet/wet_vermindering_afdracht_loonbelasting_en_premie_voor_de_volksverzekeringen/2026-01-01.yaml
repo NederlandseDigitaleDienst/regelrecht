@@ -860,6 +860,13 @@ articles:
             description: >-
               Vijfde lid, de som van de in het S&O-referentiejaar aan die werknemers verloonde uren,
               volgens de polisadministratie.
+          - name: uren_eerdere_perioden_kalenderjaar
+            type: number
+            required: false
+            description: >-
+              Vierde lid, onderdeel b, het aantal uren van S&O-verklaringen voor eerdere perioden van
+              het kalenderjaar; nul bij de eerste aanvraag van het jaar. Alleen nodig bij forfaitaire
+              kosten.
           - name: som_eerdere_perioden_kalenderjaar
             type: amount
             type_spec:
@@ -902,6 +909,11 @@ articles:
             type_spec:
               unit: eurocent
             description: Vijfde lid, het gemiddelde uurloon.
+          - name: uren_onder_urengrens
+            type: number
+            description: >-
+              Vierde lid, onderdeel b, de uren van deze periode die in het kalenderjaar niet boven
+              1800 uitkomen; nul zonder forfaitaire kosten.
           - name: kosten_en_uitgaven
             type: amount
             type_spec:
@@ -969,6 +981,34 @@ articles:
                 som van de verloonde uren is vermenigvuldigd met 0,85; de uitkomst van deze deling
                 wordt naar boven afgerond op een bedrag in hele euro's", en zonder S&O-verklaring in
                 het referentiejaar "een gemiddeld uurloon van € 29".
+          - output: uren_onder_urengrens
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $kiest_forfaitaire_kosten
+                    value: true
+                  then:
+                    operation: MIN
+                    values:
+                      - $aantal_uren
+                      - operation: MAX
+                        values:
+                          - 0
+                          - operation: SUBTRACT
+                            values:
+                              - $urengrens_forfait
+                              - $uren_eerdere_perioden_kalenderjaar
+              default: 0
+            legal_basis:
+              law: Wet vermindering afdracht loonbelasting en premie voor de volksverzekeringen
+              article: '23'
+              paragraph: '4'
+              explanation: >-
+                "voor zover dit aantal uren in het kalenderjaar niet hoger is dan 1800": de uren van
+                deze periode die met de uren van eerdere perioden van het kalenderjaar onder 1800
+                blijven.
           - output: kosten_en_uitgaven
             value:
               operation: IF
@@ -983,20 +1023,14 @@ articles:
                       - operation: MULTIPLY
                         values:
                           - $forfait_per_uur_tot_grens
-                          - operation: MIN
-                            values:
-                              - $aantal_uren
-                              - $urengrens_forfait
+                          - $uren_onder_urengrens
                       - operation: MULTIPLY
                         values:
                           - $forfait_per_uur_boven_grens
-                          - operation: MAX
+                          - operation: SUBTRACT
                             values:
-                              - 0
-                              - operation: SUBTRACT
-                                values:
-                                  - $aantal_uren
-                                  - $urengrens_forfait
+                              - $aantal_uren
+                              - $uren_onder_urengrens
               default: $bedrag_kosten_en_uitgaven
             legal_basis:
               law: Wet vermindering afdracht loonbelasting en premie voor de volksverzekeringen

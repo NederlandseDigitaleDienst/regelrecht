@@ -66,11 +66,11 @@ elements:
       - name: werk_gericht_op_technisch_nieuwe_ontwikkeling
         on_form:
           wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#1:
-            label: Ontwikkelt u een product, productieproces of software dat voor uw bedrijf technisch nieuw is?
+            label: Is het werk alleen gericht op het ontwikkelen van een fysiek product, een fysiek productieproces of software die voor uw bedrijf technisch nieuw is?
       - name: werk_valt_onder_vierde_lid
         on_form:
           wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#1:
-            label: Gaat het om marktonderzoek, of om organisatorisch of administratief werk?
+            label: Gaat het om marktonderzoek, om organisatorisch of administratief werk, of om ander werk dat de minister bij regeling heeft uitgesloten?
       - name: is_s_en_o_inhoudingsplichtige
         on_form:
           wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#1:
@@ -103,7 +103,7 @@ elements:
         on_form:
           wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23:
             label: Werkelijke kosten en uitgaven, in centen
-            help: Alleen nodig als u niet met een vast bedrag per uur rekent.
+            help: Alleen nodig als u niet met een vast bedrag per uur rekent. Voor € 1.000 vult u 100000 in.
       - name: heeft_s_en_o_verklaring_in_referentiejaar
         on_form:
           wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23:
@@ -112,17 +112,26 @@ elements:
         on_form:
           wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23:
             label: Loon dat u dat jaar betaalde aan de werknemers die het werk deden, in centen
-            help: Alleen nodig als u twee jaar geleden een verklaring had.
+            help: Alleen nodig als u twee jaar geleden een verklaring had. Voor € 1.000 vult u 100000 in.
       - name: verloonde_uren_referentiejaar
         on_form:
           wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23:
             label: Uren waarover u die werknemers dat jaar loon betaalde
             help: Alleen nodig als u twee jaar geleden een verklaring had.
+      - name: uren_eerdere_perioden_kalenderjaar
+        on_form:
+          wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23:
+            label: Uren van eerdere verklaringen dit jaar
+            help: Alleen nodig als u met een vast bedrag per uur rekent. Vul 0 in als dit uw eerste aanvraag van het jaar is.
+      - name: uren_onder_urengrens
+        on_form:
+          wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23:
+            label: Uren tegen het hoge vaste bedrag
       - name: som_eerdere_perioden_kalenderjaar
         on_form:
           wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23:
             label: Loon en kosten van eerdere verklaringen dit jaar, in centen
-            help: Vul 0 in als dit uw eerste aanvraag van het jaar is.
+            help: Alleen nodig als u met een vast bedrag per uur rekent. Vul 0 in als dit uw eerste aanvraag van het jaar is.
       - name: was_geen_inhoudingsplichtige_in_vijf_voorafgaande_jaren
         on_form:
           wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23:

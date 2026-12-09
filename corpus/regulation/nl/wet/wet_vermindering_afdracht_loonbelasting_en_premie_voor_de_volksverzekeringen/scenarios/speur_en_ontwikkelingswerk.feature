@@ -56,3 +56,51 @@ Feature: Wie S&O-inhoudingsplichtige is en welk werk speur- en ontwikkelingswerk
     Then the execution succeeds
     Then output "is_s_en_o_inhoudingsplichtige" is true
     Then output "is_speur_en_ontwikkelingswerk" is false
+
+  Scenario: Het werk van een S&O-belastingplichtige zonder personeel telt mee
+    Given the following parameters:
+      | is_inhoudingsplichtige | false |
+      | drijft_onderneming | true |
+      | is_publieke_kennisinstelling | false |
+      | is_s_en_o_belastingplichtige | true |
+      | werk_systematisch_georganiseerd | true |
+      | werk_verricht_in_lidstaat_eu | true |
+      | werk_gericht_op_technisch_wetenschappelijk_onderzoek | true |
+      | werk_gericht_op_technisch_nieuwe_ontwikkeling | false |
+      | werk_valt_onder_vierde_lid | false |
+    When I evaluate outputs "is_s_en_o_inhoudingsplichtige, is_speur_en_ontwikkelingswerk" of "wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen"
+    Then the execution succeeds
+    Then output "is_s_en_o_inhoudingsplichtige" is false
+    Then output "is_speur_en_ontwikkelingswerk" is true
+
+  Scenario: Werk buiten de Europese Unie telt niet mee
+    Given the following parameters:
+      | is_inhoudingsplichtige | true |
+      | drijft_onderneming | true |
+      | is_publieke_kennisinstelling | false |
+      | is_s_en_o_belastingplichtige | false |
+      | werk_systematisch_georganiseerd | true |
+      | werk_verricht_in_lidstaat_eu | false |
+      | werk_gericht_op_technisch_wetenschappelijk_onderzoek | true |
+      | werk_gericht_op_technisch_nieuwe_ontwikkeling | false |
+      | werk_valt_onder_vierde_lid | false |
+    When I evaluate outputs "is_s_en_o_inhoudingsplichtige, is_speur_en_ontwikkelingswerk" of "wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen"
+    Then the execution succeeds
+    Then output "is_s_en_o_inhoudingsplichtige" is true
+    Then output "is_speur_en_ontwikkelingswerk" is false
+
+  Scenario: Werk dat niet systematisch is georganiseerd telt niet mee
+    Given the following parameters:
+      | is_inhoudingsplichtige | true |
+      | drijft_onderneming | true |
+      | is_publieke_kennisinstelling | false |
+      | is_s_en_o_belastingplichtige | false |
+      | werk_systematisch_georganiseerd | false |
+      | werk_verricht_in_lidstaat_eu | true |
+      | werk_gericht_op_technisch_wetenschappelijk_onderzoek | true |
+      | werk_gericht_op_technisch_nieuwe_ontwikkeling | false |
+      | werk_valt_onder_vierde_lid | false |
+    When I evaluate outputs "is_s_en_o_inhoudingsplichtige, is_speur_en_ontwikkelingswerk" of "wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen"
+    Then the execution succeeds
+    Then output "is_s_en_o_inhoudingsplichtige" is true
+    Then output "is_speur_en_ontwikkelingswerk" is false

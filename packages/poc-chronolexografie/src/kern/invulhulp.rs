@@ -5,6 +5,8 @@
 //! screen on what it holds ([`invullen`]). Nothing here records: an answer
 //! of an invulhulp is no legal fact in a chronicle.
 
+use std::collections::BTreeSet;
+
 use chrono::NaiveDate;
 use regelrecht_engine::LawExecutionService;
 use regelrecht_law_model::Article;
@@ -202,11 +204,25 @@ pub fn invullen(
     }
     let service = corpus.service()?;
     let art = bron_artikel(service, artikel, on).map_err(Error::Refused)?;
+    // The inputs a screen executing this article binds to an earlier screen:
+    // their value stands for their source, and no other field's does. The set
+    // spans every invulhulp of the case: two that bind different inputs of
+    // one article would each accept the other's.
+    let gebonden: BTreeSet<String> = corpus
+        .ui_spec
+        .invulhulpen
+        .iter()
+        .flat_map(|h| &h.schermen)
+        .filter(|s| s.soort == Schermsoort::Artikel(artikel.to_string()))
+        .flat_map(|s| s.koppelingen.keys())
+        .filter(|veld| art.get_inputs().iter().any(|i| &i.name == *veld))
+        .cloned()
+        .collect();
     let bronnen = art
         .get_outputs()
         .iter()
         .map(|o| (o.name.clone(), format!("{artikel}#{}", o.name)));
     Ok(Value::Object(uit_bronnen(
-        service, cellen, bronnen, velden, on,
+        service, cellen, bronnen, velden, &gebonden, on,
     )?))
 }
