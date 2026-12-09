@@ -816,8 +816,9 @@ fn restore(corpus: &Corpus, read: Read) -> Result<Cellen, ServiceError> {
 /// every other cell it read. A chronicle is append-only: one that lost or
 /// changed a record it was read with is a bug, not a request to store. A
 /// step that recorded in more than one cell is refused: a cell records in
-/// its own chronicle only, and what another cell does because of it, that
-/// cell records itself (such as a receipt the law asks of it).
+/// its own chronicle only, and a cell that needs what another recorded asks
+/// that cell. The kern records each step in one chronicle, so this refusal
+/// is a safety net.
 fn appended(
     cells: Vec<String>,
     before: Vec<Vec<String>>,
@@ -830,10 +831,11 @@ fn appended(
         .map(|a| a.cell.as_str())
         .collect();
     if grown.len() > 1 {
-        // The request is valid; this server does not support the step yet.
-        // A retry cannot help, so it is a refusal and not a server fault.
+        // A safety net: the kern records each step in one chronicle. Should
+        // a step still grow two, nothing is stored, and since a retry cannot
+        // help, the answer is a refusal and not a server fault.
         return Err(ServiceError::Refused(format!(
-            "this server does not support this step yet: it would record in the chronicles of {}, and a step records in one cell's chronicle",
+            "the step would record in the chronicles of {}, and a step records in one cell's chronicle",
             grown.join(", ")
         )));
     }
