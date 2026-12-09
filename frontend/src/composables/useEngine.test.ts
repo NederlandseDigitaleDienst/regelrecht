@@ -11,7 +11,7 @@ vi.mock('../lib/apiFetch', () => ({
   apiFetchJson: vi.fn().mockResolvedValue([]),
 }));
 
-import { useEngine } from './useEngine';
+import { useEngine, warningsOf } from './useEngine';
 
 describe('useEngine.initEngine', () => {
   it('uses apiFetchText to fetch the WASM glue (regression: import must exist)', async () => {
@@ -21,5 +21,23 @@ describe('useEngine.initEngine', () => {
     // missing import.
     expect(initError.value).toBeInstanceOf(Error);
     expect(initError.value?.message).toBe('SENTINEL_GLUE_FETCH');
+  });
+});
+
+describe('warningsOf', () => {
+  const warning = {
+    severity: 'warning', kind: 'type_check', law_id: 'wet_a', article: '2',
+    place: { kind: 'output', name: 'hoogte' }, position: null, rule: 'P2', message: 'the engine says',
+  };
+
+  it('takes the warnings out of what a load returned', () => {
+    expect(warningsOf({ law_id: 'wet_a', warnings: [warning] })).toEqual([warning]);
+    expect(warningsOf({ law_id: 'wet_a', warnings: [] })).toEqual([]);
+  });
+
+  it('has none for an engine that returns only the id of the regelwerk', () => {
+    expect(warningsOf('wet_a')).toEqual([]);
+    expect(warningsOf(null)).toEqual([]);
+    expect(warningsOf(undefined)).toEqual([]);
   });
 });

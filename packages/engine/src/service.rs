@@ -2311,6 +2311,16 @@ pub struct SubmissionArticle {
     pub hook_point: Option<HookPoint>,
 }
 
+/// A law that loaded, with what the type check warns about in it
+/// ([`LawExecutionService::load_law_with_warnings`]).
+#[derive(Debug, Clone, Serialize)]
+pub struct LoadedLaw {
+    /// The `$id` of the law.
+    pub law_id: String,
+    /// The findings that do not refuse the law, as records.
+    pub warnings: Vec<crate::diagnostic::Diagnostic>,
+}
+
 /// High-level service for executing laws with automatic cross-law resolution.
 ///
 /// `LawExecutionService` wraps a `RuleResolver` and implements `ServiceProvider`
@@ -2359,23 +2369,25 @@ impl LawExecutionService {
         self.resolver.load_from_yaml(yaml)
     }
 
-    /// What the type check warns about in the law `yaml` holds, as records:
-    /// the findings that do not refuse it (RFC-055, rules U2 and P2), held
-    /// against the loaded laws. Nothing is loaded. A law the type check
-    /// refuses has its refusing findings in the error of [`Self::load_law`],
-    /// and only its warnings here.
+    /// Load a law from a YAML string as [`Self::load_law`] does, and give
+    /// what the type check warns about in it as records: the findings that
+    /// do not refuse it (RFC-055, rules U2 and P2), held against the loaded
+    /// laws. The law is checked once, by the load.
     ///
     /// # Errors
     ///
-    /// When `yaml` cannot be read as a law.
-    pub fn type_warnings(&self, yaml: &str) -> Result<Vec<crate::diagnostic::Diagnostic>> {
+    /// As [`Self::load_law`]: `yaml` cannot be read as a law, or a check
+    /// refuses it. The refusing findings are in that error.
+    pub fn load_law_with_warnings(&mut self, yaml: &str) -> Result<LoadedLaw> {
         let law = ArticleBasedLaw::from_yaml_str(yaml)?;
-        Ok(self
+        let law_id = law.id.clone();
+        let warnings = self
             .resolver
-            .type_warnings(&law)
+            .load_law_with_warnings(law)?
             .iter()
-            .map(|finding| crate::diagnostic::Diagnostic::of_finding(finding, &law.id))
-            .collect())
+            .map(|finding| crate::diagnostic::Diagnostic::of_finding(finding, &law_id))
+            .collect();
+        Ok(LoadedLaw { law_id, warnings })
     }
 
     /// The couplings between hooks and their hosts in the loaded laws that
