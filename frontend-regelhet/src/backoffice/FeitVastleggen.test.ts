@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import type { Gram, Handeling } from '../gedeeld/types';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import { submit } from '../testondersteuning/formulier';
 import FeitVastleggen from './FeitVastleggen.vue';
 
 const handeling: Handeling = {
@@ -36,6 +37,21 @@ describe('FeitVastleggen', () => {
     expect(velden.map((v) => v.veld.naam)).toEqual(['bsn_aanvrager', 'datum_onderzoek']);
   });
 
+  it('requires a field the law does not let be empty, but no checkbox and no field that may stay empty', async () => {
+    const velden = [
+      { naam: 'datum_onderzoek', type: 'date', basis: 'beleid#5' },
+      { naam: 'toelichting', type: 'string', mag_leeg: true, basis: 'beleid#5' },
+      { naam: 'loopbeperking', type: 'boolean', basis: 'beleid#5' },
+    ];
+    const { w } = await open({ cel: 'adviseur', handeling: { feit: 'beleid#5#advies_uitgebracht', velden } });
+    const verplicht = (w.findComponent(SpecFormulier).props('velden') as { veld: { naam: string }; verplicht?: boolean }[]).map((v) => [v.veld.naam, !!v.verplicht]);
+    expect(verplicht).toEqual([
+      ['datum_onderzoek', true],
+      ['toelichting', false],
+      ['loopbeperking', false],
+    ]);
+  });
+
   it('takes from the record what the law fills from it, and sends only the rest with the record', async () => {
     const { w, vastleggen } = await open({ cel: 'adviseur', handeling, verwijst_naar: 'v1', gegeven: { bsn_aanvrager: '999990020' } });
     // Every field goes to the form; the one taken from the record is fixed there.
@@ -47,8 +63,7 @@ describe('FeitVastleggen', () => {
     expect(rij!.attributes('supporting-text')).toContain('Uit het stuk waarvoor de wet dit vraagt');
     expect(waarde!.attributes('text')).toBe('999990020');
     w.findComponent(SpecFormulier).vm.$emit('zet', 'datum_onderzoek', '2026-10-14');
-    await w.find('nldd-button[text="Leg vast"]').trigger('click');
-    await flushPromises();
+    await submit(w, 'Leg vast');
     // The server fills the given field from the record itself.
     expect(vastleggen).toHaveBeenCalledWith(
       { cel: 'adviseur', feit: handeling.feit, velden: { datum_onderzoek: '2026-10-14' }, verwijst_naar: 'v1' },
@@ -56,13 +71,12 @@ describe('FeitVastleggen', () => {
     );
   });
 
-  it('anchors the bar to a title in the page, and records with an imperative in a vertical group', async () => {
+  it('anchors the bar to a title in the page, and records with an imperative in the actions of the form', async () => {
     const { w } = await open({ cel: 'adviseur', handeling });
     const titel = w.find('nldd-title[heading-level="2"]');
     expect(titel.attributes('text')).toBe(w.find('nldd-top-title-bar').attributes('text'));
     expect(w.find('nldd-top-title-bar').attributes('collapse-anchor')).toBe(titel.attributes('id'));
-    expect(w.find('nldd-button-group').attributes('orientation')).toBe('vertical');
-    expect(w.find('nldd-button-group nldd-button').attributes('text')).toBe('Leg vast');
+    expect(w.find('nldd-form nldd-form-actions nldd-button-group nldd-button[type="submit"]').attributes('text')).toBe('Leg vast');
     expect(w.findComponent(SpecFormulier).props('artikelen')).toBe(false);
   });
 

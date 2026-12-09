@@ -65,7 +65,7 @@
 // bottom (gedeeld/TijdlijnLijst.vue, `GET /api/backoffice/tijdlijn/{id}`). A
 // record of the executor in the timeline opens in a sheet over the pane
 // (StukSheet.vue), not on the Kroniek tab.
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ontbrekendeBevinding, weigeringInWoorden } from '@regelrecht/frontend-shared/chronolex/weigering';
 import { kleineLetter, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
@@ -80,6 +80,7 @@ import { grondRij } from '../gedeeld/stuktekst';
 import TekstCel from '../gedeeld/TekstCel.vue';
 import Verwezen from '../gedeeld/Verwezen.vue';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
+import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 import { useSchermtitel } from '../gedeeld/schil';
 import { voorMedewerker } from '../gedeeld/rollen';
 import TabelUitKroniek from '../gedeeld/TabelUitKroniek.vue';
@@ -591,43 +592,60 @@ const ontbreekt = computed(() => {
   const naam = ontbrekendeBevinding(voorvertoning.value?.weigering);
   return naam && velden.value.some((v) => v.veld.naam === naam) ? naam : '';
 });
-/** Whether the decider tried to go on without it; from then on that question says what it lacks. */
+/**
+ * Whether the decider tried to go on without what the decision needs; from
+ * then on the question that lacks it says so. The form is judged on its
+ * button, never before (FormShell.vue).
+ */
 const verderGeprobeerd = ref(false);
 watch([besluiten, () => props.id], () => (verderGeprobeerd.value = false));
 /** Whether the UI spec requires a motivation of the decider on this outcome that the sheet does not hold yet. */
 const motiveringMist = computed(() => motiveringOntbreekt(bevindingen.value, motiveringNu.value));
-const fouten = computed(() =>
-  verderGeprobeerd.value && ontbreekt.value ? { [ontbreekt.value]: 'Een oordeel: het besluit kan niet zonder deze bevinding.' } : {},
-);
 /**
- * On the one screen (`direct`) what is missing stands at its field from the
- * start, not after a try: the finding the decision cannot do without, or the
- * motivation the UI spec requires on this outcome.
+ * What the findings still lack, per field, once the decider tried to go on:
+ * the finding the decision cannot do without, or the motivation the UI spec
+ * requires on this outcome. The same on the findings page and on the one
+ * screen (`direct`).
  */
-const directFouten = computed(() => {
+const fouten = computed((): Record<string, string> => {
+  if (!verderGeprobeerd.value) return {};
   if (ontbreekt.value) return { [ontbreekt.value]: 'Een oordeel: het besluit kan niet zonder deze bevinding.' };
   const m = motiveringNu.value;
   return m && motiveringMist.value ? { [m.veld]: 'Bij dit besluit is een motivering van u verplicht.' } : {};
 });
-/** What the one screen still misses before its button works, in the words of the field; nothing when it can go. */
-const nogNodig = computed(() => {
-  const naam = ontbreekt.value || (motiveringMist.value ? motiveringNu.value?.veld : '');
-  return naam ? (velden.value.find((v) => v.veld.naam === naam)?.label ?? naam) : '';
-});
-/** Whether the one screen has an outcome that is current and complete: then its button works at once. */
-const kanDirect = computed(
-  () => !!voorvertoning.value?.voorlopig && !voorvertoningFout.value && !rekent.value && !nogNodig.value,
-);
-/** What the button of the one screen says: what it does, or switched off what is still missing. */
-const directKnop = (doet: string) => (nogNodig.value ? `Nog nodig: ${kleineLetter(nogNodig.value)}` : doet);
-
-
-const bevindingenEl = ref<HTMLElement>();
-async function verder() {
-  if (!ontbreekt.value && !motiveringMist.value) return naarSamenvatting();
+/** Whether the findings hold what the decision needs: else the try is marked and the fields say what lacks. */
+function bevindingenCompleet(): boolean {
+  if (!ontbreekt.value && !motiveringMist.value) return true;
   verderGeprobeerd.value = true;
-  await nextTick();
-  bevindingenEl.value?.querySelector('[invalid]')?.closest('nldd-form-field')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  return false;
+}
+
+/** Whether the findings page offers the way on: a preview that computes a decision, or one that waits for a finding on the page. */
+const kanVerder = computed(() => {
+  const v = voorvertoning.value;
+  if (!v || voorvertoningFout.value) return false;
+  return ontbreekt.value ? true : !v.geweigerd && !!v.voorlopig;
+});
+/** On to the summary, once the findings hold what the decision needs. */
+function verder() {
+  // Enter in a field submits the form also while it shows no button.
+  if (!kanVerder.value) return;
+  if (bevindingenCompleet()) void naarSamenvatting();
+}
+/**
+ * Take the decision on the one screen (`direct`): once the findings hold what
+ * it needs and the outcome on screen is current, at once; else the screen
+ * says what is still missing.
+ */
+function neemDirect() {
+  // Enter in a field submits the form also while it shows no button, as for a handler who may not decide.
+  if (!kanBeslissen.value) return;
+  if (!bevindingenCompleet()) return;
+  if (!voorvertoning.value?.voorlopig || voorvertoningFout.value) {
+    nogNiet.value = 'Er is nog geen uitkomst om te besluiten. Kijk hierboven waarom.';
+    return;
+  }
+  neem();
 }
 /** Why the button did not ask yet; it goes once the preview changes or the sheet opens again. */
 const nogNiet = ref('');
@@ -1001,93 +1019,97 @@ async function beslissen() {
               </template>
             </div>
 
-            <!-- 2. The findings that ask an answer. -->
-            <div v-if="velden.length" data-deel="bevindingen">
-              <nldd-spacer size="24"></nldd-spacer>
-              <nldd-title heading-level="3" size="display-5" :text="velden.length === 1 ? 'Nog te beantwoorden' : 'Te beantwoorden'"></nldd-title>
-              <nldd-spacer size="8"></nldd-spacer>
-              <SpecFormulier
-                :velden="velden"
-                :waarden="bevindingen"
-                :volgorde="verschenen"
-                :artikelen="false"
-                :fouten="directFouten"
-                oordeel
-                @zet="(n, v) => (bevindingen[n] = v)"
-              />
-            </div>
-
-            <!-- 3. Folded shut: what the system fills, and where the findings come from. -->
-            <div data-deel="systeem">
-              <template v-if="Object.keys(systeemwaarden).length || (voorvertoning?.voorlopig && voorvertoning.automatisch?.length)">
+            <!-- 2 to 4 are one form: the findings, what the system fills, and
+                 the button, which is never switched off. What the decision
+                 still needs stands at its field once the button is pressed. -->
+            <nldd-spacer size="24"></nldd-spacer>
+            <FormShell
+              :submit-text="kanBeslissen ? 'Neem besluit' : ''"
+              :submit-appearance="toewijzing === false ? 'destructive' : 'primary'"
+              :busy="bezig"
+              @submit="neemDirect"
+              >
+              <!-- 2. The findings that ask an answer. -->
+              <!-- A heading, not a form section: SpecFormulier puts each group of findings in a section of its own. -->
+              <div v-if="velden.length" data-deel="bevindingen">
                 <nldd-spacer size="24"></nldd-spacer>
-                <details data-systeem>
-                  <summary><nldd-text><span>Wat het systeem invult</span></nldd-text></summary>
-                  <template v-if="Object.keys(systeemwaarden).length">
-                    <nldd-spacer size="8"></nldd-spacer>
-                    <Gegevens :waarden="systeemwaarden" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" label="Vult het systeem in" />
-                  </template>
-                  <template v-if="voorvertoning?.voorlopig && voorvertoning.automatisch?.length">
-                    <nldd-spacer size="8"></nldd-spacer>
-                    <nldd-text color="secondary"><p>Daarna legt het systeem zelf vast:</p></nldd-text>
-                    <nldd-list appearance="box-base" accessible-label="Wat het systeem daarna zelf vastlegt">
-                      <nldd-list-item v-for="(a, i) in voorvertoning.automatisch" :key="i" size="md">
-                        <TekstCel :text="feitNaam(a.feit)" :supporting-text="`Volgens ${artikelNaam(a.artikel)}`" />
-                      </nldd-list-item>
-                    </nldd-list>
-                  </template>
-                </details>
-              </template>
-              <template v-if="herkomstPerArtikel.length">
+                <nldd-title heading-level="3" size="display-5" :text="velden.length === 1 ? 'Nog te beantwoorden' : 'Te beantwoorden'"></nldd-title>
                 <nldd-spacer size="8"></nldd-spacer>
-                <details data-herkomst>
-                  <summary>
-                    <nldd-text><span>Punten die de wet aan {{ naamVanCel(cel) }} overlaat</span></nldd-text>
-                  </summary>
-                  <template v-for="a in herkomstPerArtikel" :key="a.artikel">
-                    <nldd-spacer size="8"></nldd-spacer>
-                    <nldd-text>
-                      <p><Verwezen v-if="heeftVerwijzing(a.artikel)" :tekst="a.artikel" /><template v-else>{{ a.artikel }}</template></p>
-                    </nldd-text>
-                    <nldd-rich-text>
-                      <ul>
-                        <li v-for="p in a.punten" :key="p">{{ p }}</li>
-                        <li v-for="p in a.mogelijk" :key="`m-${p}`">{{ p }} (kan nog gevraagd worden, afhankelijk van eerdere antwoorden)</li>
-                      </ul>
-                    </nldd-rich-text>
-                  </template>
-                </details>
-              </template>
-            </div>
+                <SpecFormulier
+                  :velden="velden"
+                  :waarden="bevindingen"
+                  :volgorde="verschenen"
+                  :artikelen="false"
+                  :fouten="fouten"
+                  oordeel
+                  @zet="(n, v) => (bevindingen[n] = v)"
+                />
+              </div>
 
-            <!-- 4. One button per role. -->
-            <div data-deel="knop">
-              <template v-if="melding">
+              <!-- 3. Folded shut: what the system fills, and where the findings come from. -->
+              <div data-deel="systeem">
+                <template v-if="Object.keys(systeemwaarden).length || (voorvertoning?.voorlopig && voorvertoning.automatisch?.length)">
+                  <nldd-spacer size="24"></nldd-spacer>
+                  <details data-systeem>
+                    <summary><nldd-text><span>Wat het systeem invult</span></nldd-text></summary>
+                    <template v-if="Object.keys(systeemwaarden).length">
+                      <nldd-spacer size="8"></nldd-spacer>
+                      <Gegevens :waarden="systeemwaarden" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" label="Vult het systeem in" />
+                    </template>
+                    <template v-if="voorvertoning?.voorlopig && voorvertoning.automatisch?.length">
+                      <nldd-spacer size="8"></nldd-spacer>
+                      <nldd-text color="secondary"><p>Daarna legt het systeem zelf vast:</p></nldd-text>
+                      <nldd-list appearance="box-base" accessible-label="Wat het systeem daarna zelf vastlegt">
+                        <nldd-list-item v-for="(a, i) in voorvertoning.automatisch" :key="i" size="md">
+                          <TekstCel :text="feitNaam(a.feit)" :supporting-text="`Volgens ${artikelNaam(a.artikel)}`" />
+                        </nldd-list-item>
+                      </nldd-list>
+                    </template>
+                  </details>
+                </template>
+                <template v-if="herkomstPerArtikel.length">
+                  <nldd-spacer size="8"></nldd-spacer>
+                  <details data-herkomst>
+                    <summary>
+                      <nldd-text><span>Punten die de wet aan {{ naamVanCel(cel) }} overlaat</span></nldd-text>
+                    </summary>
+                    <template v-for="a in herkomstPerArtikel" :key="a.artikel">
+                      <nldd-spacer size="8"></nldd-spacer>
+                      <nldd-text>
+                        <p><Verwezen v-if="heeftVerwijzing(a.artikel)" :tekst="a.artikel" /><template v-else>{{ a.artikel }}</template></p>
+                      </nldd-text>
+                      <nldd-rich-text>
+                        <ul>
+                          <li v-for="p in a.punten" :key="p">{{ p }}</li>
+                          <li v-for="p in a.mogelijk" :key="`m-${p}`">{{ p }} (kan nog gevraagd worden, afhankelijk van eerdere antwoorden)</li>
+                        </ul>
+                      </nldd-rich-text>
+                    </template>
+                  </details>
+                </template>
+              </div>
+
+              <!-- 4. One button per role. -->
+              <div data-deel="knop">
+                <template v-if="melding">
+                  <nldd-spacer size="24"></nldd-spacer>
+                  <nldd-banner variant="critical" text="Dat lukt niet" :supporting-text="melding"></nldd-banner>
+                </template>
+                <template v-if="nogNiet && !melding">
+                  <nldd-spacer size="24"></nldd-spacer>
+                  <nldd-banner variant="neutral" text="Nog niet" :supporting-text="nogNiet"></nldd-banner>
+                </template>
                 <nldd-spacer size="24"></nldd-spacer>
-                <nldd-banner variant="critical" text="Dat lukt niet" :supporting-text="melding"></nldd-banner>
-              </template>
-              <nldd-spacer size="24"></nldd-spacer>
-              <template v-if="kanBeslissen">
-                <!-- The words of `confirm` of the UI spec, or the screen's own: a line, no dialog. -->
-                <nldd-text data-bevestigregel>
+                <!-- The words of `confirm` of the UI spec, or the screen's own: a line above the button, no dialog. -->
+                <nldd-text v-if="kanBeslissen" data-bevestigregel>
                   <p>{{ bevestiging?.tekst ?? 'Het besluit wordt direct vastgelegd en is niet terug te draaien.' }}</p>
                 </nldd-text>
-                <nldd-spacer size="16"></nldd-spacer>
-                <nldd-button-group orientation="vertical">
-                  <nldd-button
-                    :appearance="toewijzing === false ? 'destructive' : 'primary'"
-                    :text="directKnop('Neem besluit')"
-                    :loading="bezig || undefined"
-                    :disabled="!kanDirect || undefined"
-                    @click="kanDirect && neem()"
-                  ></nldd-button>
-                </nldd-button-group>
-              </template>
-              <nldd-inline-dialog v-else icon="info" text="Een beslisser van deze cel neemt het besluit"></nldd-inline-dialog>
-            </div>
+                <nldd-inline-dialog v-else icon="info" text="Een beslisser van deze cel neemt het besluit"></nldd-inline-dialog>
+              </div>
+            </FormShell>
           </nldd-container>
 
-          <nldd-container v-else-if="pagina === 'bevindingen'" ref="bevindingenEl">
+          <nldd-container v-else-if="pagina === 'bevindingen'">
             <nldd-title id="bevindingen-titel" size="display-2" heading-level="2" text="Besluiten" :supporting-text="besluitOver"></nldd-title>
             <template v-if="kopDatums">
               <nldd-spacer size="8"></nldd-spacer>
@@ -1109,43 +1131,44 @@ async function beslissen() {
               </p>
             </nldd-text>
             <nldd-spacer size="16"></nldd-spacer>
-            <SpecFormulier
-              :velden="velden"
-              :waarden="bevindingen"
-              :volgorde="verschenen"
-              :artikelen="false"
-              :fouten="fouten"
-              oordeel
-              @zet="(n, v) => (bevindingen[n] = v)"
-            />
-            <template v-if="Object.keys(systeemwaarden).length">
+            <!-- The findings are a form whose button goes on to the summary:
+                 a finding the decision cannot do without, or a motivation the
+                 UI spec requires, stops it and stands at its field. -->
+            <FormShell
+              :submit-text="kanVerder ? 'Verder naar samenvatting' : ''"
+              @submit="verder"
+            >
+              <SpecFormulier
+                :velden="velden"
+                :waarden="bevindingen"
+                :volgorde="verschenen"
+                :artikelen="false"
+                :fouten="fouten"
+                oordeel
+                @zet="(n, v) => (bevindingen[n] = v)"
+              />
+              <template v-if="Object.keys(systeemwaarden).length">
+                <nldd-spacer size="24"></nldd-spacer>
+                <nldd-title heading-level="3" size="display-6" text="Vult het systeem in" supporting-text="Volgens de UI-beschrijving; het systeem legt ze vast bij het besluit."></nldd-title>
+                <nldd-spacer size="8"></nldd-spacer>
+                <Gegevens :waarden="systeemwaarden" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" label="Vult het systeem in" />
+              </template>
               <nldd-spacer size="24"></nldd-spacer>
-              <nldd-title heading-level="3" size="display-6" text="Vult het systeem in" supporting-text="Volgens de UI-beschrijving; het systeem legt ze vast bij het besluit."></nldd-title>
-              <nldd-spacer size="8"></nldd-spacer>
-              <Gegevens :waarden="systeemwaarden" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" label="Vult het systeem in" />
-            </template>
-            <nldd-spacer size="24"></nldd-spacer>
-            <nldd-banner v-if="voorvertoningFout" variant="critical" text="De voorvertoning lukt niet" :supporting-text="voorvertoningFout"></nldd-banner>
-            <nldd-activity-indicator v-else-if="!voorvertoning" text="Het besluit wordt berekend" show-text></nldd-activity-indicator>
-            <nldd-banner
-              v-else-if="voorvertoning.geweigerd && !ontbreekt"
-              variant="warning"
-              text="Er is nog geen besluit te berekenen"
-              :supporting-text="weigering"
-            ></nldd-banner>
-            <template v-else-if="voorvertoning.voorlopig || ontbreekt">
-              <template v-if="rekent || uitkomst">
-                <nldd-text :color="rekent ? 'secondary' : undefined"><p>{{ rekent ? 'De uitkomst wordt bijgewerkt.' : uitkomst }}</p></nldd-text>
-                <nldd-spacer size="16"></nldd-spacer>
+              <nldd-banner v-if="voorvertoningFout" variant="critical" text="De voorvertoning lukt niet" :supporting-text="voorvertoningFout"></nldd-banner>
+              <nldd-activity-indicator v-else-if="!voorvertoning" text="Het besluit wordt berekend" show-text></nldd-activity-indicator>
+              <nldd-banner
+                v-else-if="voorvertoning.geweigerd && !ontbreekt"
+                variant="warning"
+                text="Er is nog geen besluit te berekenen"
+                :supporting-text="weigering"
+              ></nldd-banner>
+              <template v-else-if="voorvertoning.voorlopig || ontbreekt">
+                <template v-if="rekent || uitkomst">
+                  <nldd-text :color="rekent ? 'secondary' : undefined"><p>{{ rekent ? 'De uitkomst wordt bijgewerkt.' : uitkomst }}</p></nldd-text>
+                  <nldd-spacer size="16"></nldd-spacer>
+                </template>
               </template>
-              <template v-if="verderGeprobeerd && !ontbreekt && motiveringMist">
-                <nldd-banner variant="warning" text="Vul de motivering aan" supporting-text="Bij dit besluit is een motivering van u verplicht."></nldd-banner>
-                <nldd-spacer size="16"></nldd-spacer>
-              </template>
-              <nldd-button-group orientation="vertical">
-                <nldd-button appearance="primary" text="Verder naar samenvatting" @click="verder"></nldd-button>
-              </nldd-button-group>
-            </template>
+            </FormShell>
           </nldd-container>
 
           <nldd-container v-else-if="pagina === 'herkomst'">

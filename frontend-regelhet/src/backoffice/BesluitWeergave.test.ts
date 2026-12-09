@@ -131,14 +131,17 @@ describe('the decision in short', () => {
     expect(knoppen(toon(false, null, false))).not.toContain('Bericht verzenden');
   });
 
-  it('names a violation of the letter beside the send button, since the letter itself is not on the screen', () => {
+  it('names a violation of the letter beside the send button, since the letter itself is not on the screen', async () => {
     maakBericht.mockReturnValueOnce({ schendingen: [{ soort: 'deel', tekst: 'Ondertekening ontbreekt' }] });
     const w = toon(false);
     const banner = w.find('nldd-banner[variant="critical"]');
     expect(banner.attributes('text')).toBe('Het bericht heeft een fout');
-    // A message with a violation does not go out.
+    // A message with a violation does not go out; the button stays on and says so on a click.
     const verzend = w.findAll('nldd-button').find((b) => b.attributes('text') === 'Bericht verzenden');
-    expect(verzend?.attributes('disabled')).toBe('true');
+    expect(verzend?.attributes('disabled')).toBeUndefined();
+    await verzend?.trigger('click');
+    await flushPromises();
+    expect(vastleggen).not.toHaveBeenCalled();
   });
 
   it('shows the letter in a sheet only when asked', async () => {

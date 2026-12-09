@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The fields of a form, in the order of the UI spec (`volgorde`) and under
-// the headings of its groups; a field the UI spec does not name follows, in
+// The fields of a form, in the order of the UI spec (`volgorde`) and in its
+// groups, each an nldd-form-section under its heading; a field the UI spec does not name follows, in
 // the order of the law (formulier.ts `geordend`). A field with `systeem` is
 // already filled, by the system or by a request: it is no question, so it
 // stands apart, under the questions, in what is already known, one list per
@@ -128,28 +128,31 @@ const groepsArtikel = (g: Veldgroep) => {
           <nldd-banner size="sm" :variant="variant(melding(v)!.toon)" :text="melding(v)!.tekst" :data-veld="staatVoor(v)"></nldd-banner>
         </template>
       </template>
-      <template v-else>
-        <template v-if="g.titel">
-          <nldd-title heading-level="4" size="display-6" :text="g.titel"></nldd-title>
-          <nldd-spacer size="8"></nldd-spacer>
-        </template>
-        <template v-for="(v, j) in g.velden" :key="v.veld.naam">
-          <nldd-spacer v-if="j > 0" size="16"></nldd-spacer>
-          <SpecVeld
-            :veld="v"
-            :oordeel="oordeel"
-            :artikel="artikelen"
-            :fout="fouten[v.veld.naam]"
-            :model-value="waarden[v.veld.naam]"
-            @update:model-value="emit('zet', v.veld.naam, $event)"
-          />
-          <!-- `!` below: inside `v-if="melding(v)"`. -->
-          <template v-if="melding(v)">
-            <nldd-spacer size="8"></nldd-spacer>
-            <nldd-banner size="sm" :variant="variant(melding(v)!.toon)" :text="melding(v)!.tekst" :data-veld="staatVoor(v)"></nldd-banner>
+      <!-- A group is a form section: its heading is the legend of a
+           fieldset, so a screen reader names the group with each field in it.
+           A group without a heading shows none. The section moves its
+           children into that fieldset, so it gets one child of its own, which
+           Vue keeps patching in place. -->
+      <nldd-form-section v-else :text="g.titel || undefined">
+        <nldd-container>
+          <template v-for="(v, j) in g.velden" :key="v.veld.naam">
+            <nldd-spacer v-if="j > 0" size="16"></nldd-spacer>
+            <SpecVeld
+              :veld="v"
+              :oordeel="oordeel"
+              :artikel="artikelen"
+              :fout="fouten[v.veld.naam]"
+              :model-value="waarden[v.veld.naam]"
+              @update:model-value="emit('zet', v.veld.naam, $event)"
+            />
+            <!-- `!` below: inside `v-if="melding(v)"`. -->
+            <template v-if="melding(v)">
+              <nldd-spacer size="8"></nldd-spacer>
+              <nldd-banner size="sm" :variant="variant(melding(v)!.toon)" :text="melding(v)!.tekst" :data-veld="staatVoor(v)"></nldd-banner>
+            </template>
           </template>
-        </template>
-      </template>
+        </nldd-container>
+      </nldd-form-section>
     </template>
     <template v-if="bekendeVelden.length && !bekendEerst">
       <nldd-spacer v-if="groepen.length" size="24"></nldd-spacer>

@@ -22,6 +22,7 @@ import { doel } from '../verwijzingen.js';
 import ArtikelLink from './ArtikelLink.vue';
 import GramLink from './GramLink.vue';
 import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInvoer.vue';
+import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 
 const props = defineProps({
   // De cel die vastlegt, en de feiten die zij vastlegt (`vormen`).
@@ -100,14 +101,15 @@ async function vastleggen(handeling) {
         <nldd-text v-if="h.given && Object.keys(h.given).length" size="sm" color="secondary">
           <p v-for="(value, field) in h.given" :key="field">{{ hoofdletter(leesbaar(field)) }}: {{ toonWaarde(value) }}</p>
         </nldd-text>
-        <VeldInvoer
-          v-for="veld in h.velden"
-          :key="veld.naam"
-          :model-value="velden(h)[veld.naam]"
-          :veld="veld"
-          @update:model-value="vorm.zet(formKey(h), veld.naam, $event)"
-        />
-        <nldd-button appearance="primary" text="Vastleggen" @click="vastleggen(h)"></nldd-button>
+        <FormShell submit-text="Vastleggen" @submit="vastleggen(h)">
+          <VeldInvoer
+            v-for="veld in h.velden"
+            :key="veld.naam"
+            :model-value="velden(h)[veld.naam]"
+            :veld="veld"
+            @update:model-value="vorm.zet(formKey(h), veld.naam, $event)"
+          />
+        </FormShell>
       </template>
     </nldd-container>
   </nldd-card>

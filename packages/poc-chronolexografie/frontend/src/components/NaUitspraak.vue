@@ -20,6 +20,7 @@ import { formulier, scenarioWaarden } from '../scenarioInvoer.js';
 import { stilBegrippen } from '../stil.js';
 import { eerdereOordelen, eigenOordelen } from '../oordelen.js';
 import EigenOordelen from './EigenOordelen.vue';
+import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 import OordeelKeuze from '@regelrecht/frontend-shared/components/chronolex/OordeelKeuze.vue';
 import StilOordeel from './StilOordeel.vue';
 import Uitkomst from './Uitkomst.vue';
@@ -115,16 +116,17 @@ const termijn = (o) => {
           <nldd-text size="sm" color="secondary"><p>{{ termijn(o) }}</p></nldd-text>
           <template v-if="!toetsen[o.id]">
             <nldd-text size="sm" color="secondary"><p>Is het bezwaar ontvankelijk? De nieuwe beslissing legt de oordelen van het bestuursorgaan zelf vast. Ze staan hieronder zoals de vernietigde beslissing ze vastlegde; wijzig ze waar het bestuursorgaan nu anders oordeelt.</p></nldd-text>
-            <EigenOordelen
-              :velden="ontvankelijkheidsOordelen()"
-              :waarden="vorm.waarden(o.id)"
-              @zet="(naam, w) => vorm.zet(o.id, naam, w)"
-            />
-            <nldd-button appearance="primary" text="Heroverwegen" @click="toon(o)"></nldd-button>
+            <FormShell submit-text="Heroverwegen" @submit="toon(o)">
+              <EigenOordelen
+                :velden="ontvankelijkheidsOordelen()"
+                :waarden="vorm.waarden(o.id)"
+                @zet="(naam, w) => vorm.zet(o.id, naam, w)"
+              />
+            </FormShell>
           </template>
           <template v-else>
             <nldd-container layout="grid" gap="16">
-              <nldd-container gap="12">
+              <FormShell submit-text="Opnieuw beslissen op bezwaar" @submit="beslis(o)">
                 <OordeelKeuze
                   v-for="b in toetsen[o.id].bevindingen"
                   :key="b.naam"
@@ -141,8 +143,7 @@ const termijn = (o) => {
                   :model-value="vorm.waarden(o.id)[v.naam]"
                   @update:model-value="vorm.zet(o.id, v.naam, $event)"
                 />
-                <nldd-button appearance="primary" text="Opnieuw beslissen op bezwaar" @click="beslis(o)"></nldd-button>
-              </nldd-container>
+              </FormShell>
               <Voorvertoning
                 soort="na-uitspraak"
                 :op="o.id"

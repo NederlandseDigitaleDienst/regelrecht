@@ -10,7 +10,8 @@
 // one and names it.
 //
 // The button is there only when there is a message to send: a template for
-// the decision, and no violation in it. When the server refused the
+// the decision. It is never switched off: while the message has a violation,
+// or waits for the statement of reasons, a click says so beside it. When the server refused the
 // templates against the law of the case, or the decision has none, the
 // screen says so instead.
 import { computed } from 'vue';
@@ -60,8 +61,17 @@ const { bezig, fout, voer } = useActie();
 async function verzenden() {
   const s = spec.value;
   const m = model.value;
+  if (!s?.verzending || !m) return;
+  // The button stays on; a message that cannot go yet says why after the click.
   // A message with a violation does not go out: the law left a value undetermined or the template has no words for it.
-  if (!s?.verzending || !m || m.schendingen.length) return;
+  if (m.schendingen.length) {
+    fout.value = 'Het bericht gaat niet uit zolang het fouten heeft. Toon brief laat zien welke.';
+    return;
+  }
+  if (props.waaromLaadt) {
+    fout.value = 'Het bericht wacht nog op de onderbouwing van het besluit. Probeer het zo opnieuw.';
+    return;
+  }
   await voer(
     async (sleutel) => {
       await verzend(m, props.gram, props.grammen, s, sleutel, laatste.value?.id ?? null);
@@ -125,14 +135,14 @@ async function doorsturen() {
       v-if="!laatste && model"
       appearance="primary"
       text="Bericht verzenden"
-      :disabled="bezig || waaromLaadt || !!model.schendingen.length || undefined"
+      :loading="bezig || undefined"
       @click="verzenden"
     ></nldd-button>
     <nldd-button
       v-if="laatste && spec.verzending.doorsturen && !doorgestuurd"
       appearance="secondary"
       text="Bericht doorsturen"
-      :disabled="bezig || undefined"
+      :loading="bezig || undefined"
       @click="doorsturen"
     ></nldd-button>
     <nldd-inline-dialog v-if="fout" icon="warning" icon-color="critical" :text="fout"></nldd-inline-dialog>

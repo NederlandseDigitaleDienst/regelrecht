@@ -48,6 +48,7 @@ import StilOordeel from './StilOordeel.vue';
 import Voorvertoning from './Voorvertoning.vue';
 import Waarom from './Waarom.vue';
 import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInvoer.vue';
+import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 
 const oordelen = () => state.vormen?.besluit.bevindingen ?? [];
 
@@ -191,7 +192,7 @@ const uitkomstOpBezwaar = (uit) =>
           :supporting-text="samenvatting(a)"
         ></nldd-title>
         <nldd-container layout="grid" gap="16">
-          <nldd-container gap="12">
+          <FormShell submit-text="Besluit nemen" @submit="besluit(a)">
             <VeldInvoer
               v-for="o in oordelen()"
               :key="o.naam"
@@ -206,8 +207,7 @@ const uitkomstOpBezwaar = (uit) =>
               :model-value="besluitVorm.waarden(a.id)[v.naam]"
               @update:model-value="zetOordeel(a.id, v.naam, $event)"
             />
-            <nldd-button appearance="primary" text="Besluit nemen" @click="besluit(a)"></nldd-button>
-          </nldd-container>
+          </FormShell>
           <Voorvertoning
             :op="a.id"
             :bevindingen="oordeelVoor(a.id)"
@@ -246,12 +246,13 @@ const uitkomstOpBezwaar = (uit) =>
         ></nldd-title>
         <template v-if="!toetsen[bz.id]">
           <nldd-text size="sm" color="secondary"><p>Stap 1: is het bezwaar ontvankelijk? Het bestuursorgaan oordeelt of de indiener belanghebbende is, en of hij bij een te laat bezwaarschrift in verzuim was. Daarmee beslist Awb 7:11 op de speeldatum.</p></nldd-text>
-          <EigenOordelen
-            :velden="ontvankelijkheidsOordelen()"
-            :waarden="opnieuwVorm.waarden(bz.id)"
-            @zet="(naam, w) => opnieuwVorm.zet(bz.id, naam, w)"
-          />
-          <nldd-button appearance="primary" text="Ontvankelijkheid toetsen" @click="toets(bz)"></nldd-button>
+          <FormShell submit-text="Ontvankelijkheid toetsen" @submit="toets(bz)">
+            <EigenOordelen
+              :velden="ontvankelijkheidsOordelen()"
+              :waarden="opnieuwVorm.waarden(bz.id)"
+              @zet="(naam, w) => opnieuwVorm.zet(bz.id, naam, w)"
+            />
+          </FormShell>
         </template>
         <template v-else-if="!toetsen[bz.id].ontvankelijk">
           <nldd-inline-dialog
@@ -275,7 +276,7 @@ const uitkomstOpBezwaar = (uit) =>
             supporting-text="Stap 2: het bestuursorgaan heroverweegt. Geef een bevinding opnieuw, of laat staan wat het in het bestreden besluit vond."
           ></nldd-inline-dialog>
           <nldd-container layout="grid" gap="16">
-            <nldd-container gap="12">
+            <FormShell submit-text="Beslissen op bezwaar" @submit="beslisOpBezwaar(bz)">
               <OordeelKeuze
                 v-for="o in toetsen[bz.id].bevindingen"
                 :key="o.naam"
@@ -292,8 +293,7 @@ const uitkomstOpBezwaar = (uit) =>
                 :model-value="opnieuwVorm.waarden(bz.id)[v.naam]"
                 @update:model-value="opnieuwVorm.zet(bz.id, v.naam, $event)"
               />
-              <nldd-button appearance="primary" text="Beslissen op bezwaar" @click="beslisOpBezwaar(bz)"></nldd-button>
-            </nldd-container>
+            </FormShell>
             <Voorvertoning
               soort="bezwaar"
               :op="bz.id"

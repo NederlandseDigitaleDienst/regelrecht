@@ -13,6 +13,7 @@ import type { Beslissing, Kroniek, VoorvertoningOpties, Wachtend } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
 import Bericht from '../gedeeld/Bericht.vue';
 import { maakCasus, maakGram } from '../testondersteuning/casus';
+import { submit } from '../testondersteuning/formulier';
 
 const beslissen = vi.fn(async (b: Beslissing) => ({
   besluit: { ...gram('e', 'BESCHIKKING', 'awb#7:11', b.op), after: b.na, outputs: { verleend: true } },
@@ -581,11 +582,13 @@ describe('the decision as it would be taken', () => {
     expect(veld.props('help')).toContain('De aanvraag voldoet niet aan artikel 1.');
     expect(veld.props('verplicht')).toBe(true);
     // Without an addition the decider does not go on.
-    const verder = () => w.findAll('nldd-sheet nldd-button').find((b) => b.attributes('text') === 'Verder naar samenvatting')!;
-    await verder().trigger('click');
+    const verder = () => submit(w, 'Verder naar samenvatting');
+    await verder();
     await rond();
     expect(r.currentRoute.value.hash).toBe('#besluiten');
-    expect(w.findAll('nldd-sheet nldd-banner').map((b) => b.attributes('text'))).toContain('Vul de motivering aan');
+    // What is missing stands at the field, not in a banner over the form.
+    expect(w.find('nldd-sheet nldd-validation-item').text()).toBe('Bij dit besluit is een motivering van u verplicht.');
+    expect(w.findAll('nldd-sheet nldd-banner').map((b) => b.attributes('text'))).not.toContain('Vul de motivering aan');
     // Filling the motivation asks the preview once more, since whether it is
     // given may count; typing on in it does not.
     const typ = (tekst: string) => w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', 'motivering', tekst);
@@ -597,7 +600,7 @@ describe('the decision as it would be taken', () => {
     await new Promise((x) => setTimeout(x, 350));
     await rond();
     expect(voorvertoning).toHaveBeenCalledTimes(2);
-    await verder().trigger('click');
+    await verder();
     await rond();
     expect(r.currentRoute.value.hash).toBe('#besluiten-samenvatting');
     await inSheet(w).trigger('click');
@@ -777,7 +780,7 @@ describe('the decision as it would be taken', () => {
     expect(knoppen()).toEqual(['Verder naar samenvatting']);
     // Above it, what these findings come to.
     expect(w.findAll('nldd-sheet nldd-text').map((t) => t.text())).toContain('Op basis van deze bevindingen wordt de aanvraag afgewezen.');
-    await w.findAll('nldd-sheet nldd-button').find((b) => b.attributes('text') === 'Verder naar samenvatting')!.trigger('click');
+    await submit(w, 'Verder naar samenvatting');
     await rond();
     expect(r.currentRoute.value.hash).toBe('#besluiten-samenvatting');
     expect(w.find('nldd-sheet nldd-title#samenvatting-titel').attributes('text')).toBe('Samenvatting');
@@ -870,7 +873,7 @@ describe('the decision as it would be taken', () => {
     expect(w.findAll('nldd-sheet nldd-banner').map((b) => b.attributes('text'))).not.toContain('Er is nog geen besluit te berekenen');
     const groep = () => w.find('nldd-sheet nldd-radio-button-group');
     expect(groep().attributes('invalid')).toBeUndefined();
-    await w.findAll('nldd-sheet nldd-button').find((b) => b.attributes('text') === 'Verder naar samenvatting')!.trigger('click');
+    await submit(w, 'Verder naar samenvatting');
     await rond();
     // It stays on the findings, and the question says what it lacks.
     expect(r.currentRoute.value.hash).toBe('#besluiten');
@@ -921,7 +924,8 @@ describe('the decision on one screen (decision_flow: direct)', () => {
   };
   type W = ReturnType<typeof toon>;
   const scherm = (w: W) => w.find('[data-besluit-direct]');
-  const knoppen = (w: W) => scherm(w).findAll('[data-deel="knop"] nldd-button');
+  /** The buttons of the one screen: the one of its form, under the line above it. */
+  const knoppen = (w: W) => scherm(w).findAll('nldd-form-actions nldd-button');
   async function open(w: W, tekst = 'Besluiten') {
     await w.findAll('nldd-button').find((b) => b.attributes('text') === tekst)!.trigger('click');
     await rond();
@@ -953,7 +957,7 @@ describe('the decision on one screen (decision_flow: direct)', () => {
     expect(knoppen(w).map((b) => b.attributes('text'))).toEqual(['Neem besluit']);
     expect(knoppen(w)[0]!.attributes('disabled')).toBeUndefined();
     // One click records the decision and closes the screen.
-    await knoppen(w)[0]!.trigger('click');
+    await submit(scherm(w), 'Neem besluit');
     await rond();
     expect(beslissen).toHaveBeenCalledTimes(1);
     expect(beslissen).toHaveBeenCalledWith({ op: 'c', na: undefined, bevindingen: {} });
@@ -987,7 +991,7 @@ describe('the decision on one screen (decision_flow: direct)', () => {
     expect(lagen).not.toContain('Volledige keten');
   });
 
-  it('says at the field what is missing, and on the button, which works once it is given', async () => {
+  it('says at the field what is missing once the button is pressed, and the button works once it is given', async () => {
     const vraag = { naam: 'loopbeperking', type: 'boolean', basis: 'wet#1', beleid: true };
     beslissen.mockClear();
     voorvertoning.mockClear().mockResolvedValue({
@@ -998,32 +1002,34 @@ describe('the decision on one screen (decision_flow: direct)', () => {
     const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], router(), vormen([vraag]));
     await rond();
     await open(w);
-    // The finding stands between the outcome and the button, with what it lacks, without a try first.
+    // The finding stands between the outcome and the button, in a section of the form under its heading.
     expect(scherm(w).findAll('[data-deel]').map((d) => d.attributes('data-deel'))).toEqual(['uitkomst', 'bevindingen', 'systeem', 'knop']);
     expect(scherm(w).find('[data-deel="bevindingen"] nldd-title').attributes('text')).toBe('Nog te beantwoorden');
-    expect(scherm(w).find('nldd-radio-button-group').attributes('invalid')).toBeDefined();
-    expect(scherm(w).find('nldd-validation-item').text()).toBe('Een oordeel: het besluit kan niet zonder deze bevinding.');
     expect(scherm(w).findAll('nldd-banner').map((b) => b.attributes('text'))).not.toContain('Er is nog geen besluit te berekenen');
-    // The button names what is missing, and does nothing.
-    expect(knoppen(w)[0]!.attributes('text')).toBe('Nog nodig: loopbeperking');
-    expect(knoppen(w)[0]!.attributes('disabled')).toBeDefined();
-    await knoppen(w)[0]!.trigger('click');
+    // The heading is no form section of its own: the groups of SpecFormulier are, and a section in a section reads two legends.
+    expect(scherm(w).findAll('nldd-form-section nldd-form-section')).toHaveLength(0);
+    // Nothing is judged before the button: the form is judged on submit.
+    expect(scherm(w).find('nldd-radio-button-group').attributes('invalid')).toBeUndefined();
+    // The button is on and says what it does; pressed, it decides nothing and the field says what it lacks.
+    expect(knoppen(w)[0]!.attributes('text')).toBe('Neem besluit');
+    expect(knoppen(w)[0]!.attributes('disabled')).toBeUndefined();
+    await submit(scherm(w), 'Neem besluit');
     await rond();
     expect(beslissen).not.toHaveBeenCalled();
+    expect(scherm(w).find('nldd-radio-button-group').attributes('invalid')).toBeDefined();
+    expect(scherm(w).find('nldd-validation-item').text()).toBe('Een oordeel: het besluit kan niet zonder deze bevinding.');
     // Answered: the outcome follows, and the button works.
     voorvertoning.mockResolvedValue(toegewezen());
     w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', 'loopbeperking', true);
     await new Promise((x) => setTimeout(x, 350));
     await rond();
     expect(scherm(w).find('nldd-radio-button-group').attributes('invalid')).toBeUndefined();
-    expect(knoppen(w)[0]!.attributes('text')).toBe('Neem besluit');
-    expect(knoppen(w)[0]!.attributes('disabled')).toBeUndefined();
-    await knoppen(w)[0]!.trigger('click');
+    await submit(scherm(w), 'Neem besluit');
     await rond();
     expect(beslissen).toHaveBeenCalledWith({ op: 'c', na: undefined, bevindingen: { loopbeperking: true } });
   });
 
-  it('holds a refusal to the motivation the UI spec requires, at its field and on the button', async () => {
+  it('holds a refusal to the motivation the UI spec requires, at its field once the button is pressed', async () => {
     beslissen.mockClear();
     voorvertoning.mockClear().mockResolvedValue(afgewezen);
     const w = toon(
@@ -1038,15 +1044,17 @@ describe('the decision on one screen (decision_flow: direct)', () => {
     await rond();
     await open(w);
     expect(scherm(w).find('[data-deel="uitkomst"] nldd-title nldd-tag').attributes('text')).toBe('Afgewezen');
+    expect(knoppen(w)[0]!.attributes('disabled')).toBeUndefined();
+    await submit(scherm(w), 'Neem besluit');
+    await rond();
+    expect(beslissen).not.toHaveBeenCalled();
     expect(scherm(w).find('nldd-validation-item').text()).toBe('Bij dit besluit is een motivering van u verplicht.');
-    expect(knoppen(w)[0]!.attributes('text')).toMatch(/^Nog nodig: /);
-    expect(knoppen(w)[0]!.attributes('disabled')).toBeDefined();
     w.findComponent({ name: 'SpecFormulier' }).vm.$emit('zet', 'motivering', 'De aanvrager woont elders.');
     await new Promise((x) => setTimeout(x, 350));
     await rond();
     expect(knoppen(w)[0]!.attributes('text')).toBe('Neem besluit');
     expect(knoppen(w)[0]!.attributes('appearance')).toBe('destructive');
-    await knoppen(w)[0]!.trigger('click');
+    await submit(scherm(w), 'Neem besluit');
     await rond();
     expect(beslissen).toHaveBeenCalledTimes(1);
   });
@@ -1060,6 +1068,9 @@ describe('the decision on one screen (decision_flow: direct)', () => {
     expect(scherm(w).find('[data-deel="uitkomst"] nldd-title nldd-tag').attributes('text')).toBe('Toegewezen');
     expect(knoppen(w)).toHaveLength(0);
     expect(scherm(w).findAll('nldd-inline-dialog').map((d) => d.attributes('text'))).toContain('Een beslisser van deze cel neemt het besluit');
+    // Enter in a field submits the form without a button too; that decides nothing for a handler either.
+    scherm(w).find('form').element.dispatchEvent(new Event('submit', { cancelable: true }));
+    await rond();
     expect(beslissen).not.toHaveBeenCalled();
   });
 

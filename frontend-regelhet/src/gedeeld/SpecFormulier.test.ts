@@ -83,7 +83,7 @@ describe('SpecFormulier', () => {
     );
   });
 
-  it('orders and groups the fields as the UI spec says, each group once', () => {
+  it('orders and groups the fields as the UI spec says, each group once, in a form section under its heading', () => {
     const { invullen } = aanvraagformulier(vorm, {
       ondertekend: { group: 'Over deze aanvraag' },
       dagtekening: { group: 'Over deze aanvraag' },
@@ -92,7 +92,16 @@ describe('SpecFormulier', () => {
     const w = mount(SpecFormulier, {
       props: { velden: invullen, waarden: {}, volgorde: ['dagtekening', 'wil_een_vergunning', 'ondertekend'] },
     });
-    expect(w.findAll('nldd-title').map((t) => t.attributes('text'))).toEqual(['Over deze aanvraag', 'Uw aanvraag']);
+    // A group is an nldd-form-section, a fieldset whose legend is the heading: a
+    // screen reader names the group with each field in it. No loose title.
+    expect(w.findAll('nldd-form-section').map((t) => t.attributes('text'))).toEqual(['Over deze aanvraag', 'Uw aanvraag']);
+    expect(w.findAll('nldd-title')).toHaveLength(0);
+    const inSectie = (label: string) =>
+      w.findAll('nldd-form-field, nldd-checkbox-field').find((e) => e.attributes('label') === label)!.element.closest('nldd-form-section')?.getAttribute('text');
+    expect(inSectie('Dagtekening')).toBe('Over deze aanvraag');
+    expect(inSectie('Wil een vergunning')).toBe('Uw aanvraag');
+    // The section moves what it holds into its fieldset, so it holds one element Vue patches in place.
+    expect(w.findAll('nldd-form-section').map((t) => t.element.children.length)).toEqual([1, 1]);
     const labels = w.findAll('nldd-form-field, nldd-checkbox-field').map((e) => e.attributes('label')).filter(Boolean);
     expect(labels).toEqual(['Dagtekening', 'Ondertekend', 'Wil een vergunning']);
   });
@@ -104,7 +113,9 @@ describe('SpecFormulier', () => {
     }, '999990019');
     const w = mount(SpecFormulier, { props: { velden: groepen.flatMap((g) => g.velden), waarden: {}, volgorde: ['nummer_aanvrager', 'wil_een_vergunning'] } });
     // The question keeps its group; what is known gets a heading of its own, and its list the heading of the group.
-    expect(w.findAll('nldd-title').map((t) => t.attributes('text'))).toEqual(['Over u', 'Wat al bekend is', 'Over u']);
+    // The fields without a group stand in a section without a heading.
+    expect(w.findAll('nldd-form-section').map((t) => t.attributes('text'))).toEqual(['Over u', undefined]);
+    expect(w.findAll('nldd-title').map((t) => t.attributes('text'))).toEqual(['Wat al bekend is', 'Over u']);
     // The list stands after the questions, although the UI spec names the field first.
     const lijst = w.find('nldd-list');
     expect(lijst.element.compareDocumentPosition(w.find('nldd-checkbox-field').element) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();

@@ -14,6 +14,7 @@ import { computed, ref } from 'vue';
 import { leesbaar } from '../../chronolex/waarden';
 import { bronRij, celTekst, kolomVeld, sleutelKolommen } from '../../chronolex/tabel';
 import type { Kolom, Rij } from '../../chronolex/tabel';
+import FormShell from '../FormShell.vue';
 import VeldInvoer from './VeldInvoer.vue';
 
 const props = withDefaults(
@@ -150,7 +151,7 @@ function verwijder(index: number) {
         ></nldd-top-title-bar>
         <nldd-simple-section v-if="concept">
           <nldd-title :id="titelId" slot="header" size="display-3" heading-level="2" :text="kop"></nldd-title>
-          <nldd-form @submit.prevent="bewaar">
+          <FormShell submit-text="Bewaar" @submit="bewaar">
             <template v-for="k in kolommen" :key="k.naam">
               <nldd-form-field v-if="k.type === 'boolean'" :label="leesbaar(k.naam)" optional>
                 <nldd-toggle-button-group type="radio" @change="zetJaNee(k.naam, $event)">
@@ -170,12 +171,7 @@ function verwijder(index: number) {
                 @update:model-value="zetCel(k.naam, $event)"
               />
             </template>
-            <nldd-form-actions>
-              <nldd-button-group>
-                <nldd-button appearance="primary" type="submit" text="Bewaar"></nldd-button>
-              </nldd-button-group>
-            </nldd-form-actions>
-          </nldd-form>
+          </FormShell>
         </nldd-simple-section>
       </nldd-page>
     </nldd-sheet>

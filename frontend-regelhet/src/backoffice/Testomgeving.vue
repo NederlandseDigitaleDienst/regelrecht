@@ -3,10 +3,11 @@
 // screen of the back office is open; the account menu opens them by hash.
 // Setting the clock is a sheet (`#klok`): the day every step runs on, which
 // lets a process run past a deadline without waiting for it; the server
-// refuses it outside test mode. Emptying the
+// refuses it outside test mode, and the field says so. Emptying the
 // test setup is a modal dialog (`#testomgeving-legen`), since it cannot be
 // undone; once done it reloads the work queue, which shows the setup empty,
 // since every screen still shows what was there.
+import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { longDate } from '../gedeeld/datum';
@@ -49,6 +50,8 @@ const sluit = () => void router.push({ path: route.path, query: route.query });
 const lees = (e: Event) => {
   const detail = (e as CustomEvent<{ value?: string }>).detail;
   datum.value = detail?.value ?? (e.target as HTMLInputElement | null)?.value ?? '';
+  // What the server said was about the day before.
+  if (klok.value) melding.value = '';
 };
 
 async function zet() {
@@ -99,21 +102,16 @@ const LEGEN_UITLEG =
               <template v-else>
                 <nldd-text><p>Elke stap in deze testomgeving krijgt deze dag als datum. Het is nu {{ longDate(klok.datum) }}.</p></nldd-text>
                 <nldd-spacer size="24"></nldd-spacer>
-                <nldd-form-field label="Nieuwe datum">
-                  <nldd-date-field :value="datum" @change="lees"></nldd-date-field>
-                </nldd-form-field>
-                <template v-if="gezet">
-                  <nldd-spacer size="16"></nldd-spacer>
-                  <nldd-banner variant="success" :text="`De klok staat op ${longDate(klok.datum)}`"></nldd-banner>
-                </template>
-                <template v-if="melding">
-                  <nldd-spacer size="16"></nldd-spacer>
-                  <nldd-inline-dialog icon="warning" icon-color="critical" text="De klok is niet gezet" :supporting-text="melding"></nldd-inline-dialog>
-                </template>
-                <nldd-spacer size="24"></nldd-spacer>
-                <nldd-button-group orientation="vertical">
-                  <nldd-button appearance="primary" text="Zet klok" @click="zet"></nldd-button>
-                </nldd-button-group>
+                <!-- A day the server refuses, it says why at the field. -->
+                <FormShell submit-text="Zet klok" @submit="zet">
+                  <nldd-form-field label="Nieuwe datum">
+                    <nldd-date-field :value="datum" required :unmet="melding ? 'klok-geweigerd' : undefined" :invalid="!!melding || undefined" @change="lees"></nldd-date-field>
+                    <nldd-validation-list>
+                      <nldd-validation-item v-if="melding" id="klok-geweigerd">{{ melding }}</nldd-validation-item>
+                    </nldd-validation-list>
+                  </nldd-form-field>
+                  <nldd-banner v-if="gezet" variant="success" :text="`De klok staat op ${longDate(klok.datum)}`"></nldd-banner>
+                </FormShell>
               </template>
             </template>
           </nldd-container>

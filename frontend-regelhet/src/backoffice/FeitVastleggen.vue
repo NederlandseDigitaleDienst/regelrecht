@@ -14,6 +14,7 @@
 // `herkomst` (vastlegadres.ts), so the back button leads back to the form.
 import { computed, ref, useId, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 import { kleineLetter, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { artikelVan, beginwaarden, geordend, schermveld } from '../gedeeld/formulier';
 import type { Formulierveld, Schermveld } from '../gedeeld/formulier';
@@ -77,7 +78,10 @@ const formvelden = computed<Formulierveld[]>(() => [
     const v = { ...s, groep: '' };
     const naam = v.veld.naam;
     const hoe = systeem.value[naam];
-    if (!hoe) return v;
+    // A fact is recorded whole: the server refuses one without a value the
+    // law does not let be empty, so the form asks for it before it goes. Not
+    // a checkbox: unchecked is a value too.
+    if (!hoe) return !v.veld.mag_leeg && v.veld.type !== 'boolean' ? { ...v, verplicht: true } : v;
     return {
       ...v,
       systeem: {
@@ -190,15 +194,10 @@ async function opslaan() {
               </p>
             </nldd-text>
             <nldd-spacer size="16"></nldd-spacer>
-            <SpecFormulier :velden="formvelden" :waarden="waarden" :volgorde="volgorde" :artikelen="false" @zet="(n, v) => (waarden[n] = v)" />
-            <template v-if="melding">
-              <nldd-spacer size="16"></nldd-spacer>
-              <nldd-inline-dialog icon="warning" icon-color="critical" text="Niet vastgelegd" :supporting-text="melding"></nldd-inline-dialog>
-            </template>
-            <nldd-spacer size="24"></nldd-spacer>
-            <nldd-button-group orientation="vertical">
-              <nldd-button appearance="primary" :text="knop" :loading="bezig || undefined" @click="opslaan"></nldd-button>
-            </nldd-button-group>
+            <FormShell :submit-text="knop" :busy="bezig" @submit="opslaan">
+              <SpecFormulier :velden="formvelden" :waarden="waarden" :volgorde="volgorde" :artikelen="false" @zet="(n, v) => (waarden[n] = v)" />
+              <nldd-inline-dialog v-if="melding" icon="warning" icon-color="critical" text="Niet vastgelegd" :supporting-text="melding"></nldd-inline-dialog>
+            </FormShell>
           </nldd-container>
         </nldd-simple-section>
       </nldd-page>

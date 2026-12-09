@@ -9,6 +9,8 @@
 // the simulation; the step's cell records the authentication. The screen says
 // plainly that this is a simulation and takes nothing of the real DigiD or
 // eHerkenning: no logo, no colours, none of their wording.
+import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
+import { ApiError } from '@regelrecht/frontend-shared';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { foutTekst } from '../gedeeld/http';
@@ -26,8 +28,12 @@ const nummer = ref('');
 const gebruikersnaam = ref('');
 const wachtwoord = ref('');
 const fout = ref('');
-/** Why the last attempt to log in failed, shown under the button until the next attempt. */
+/** A failure of the server or the network on a login attempt; apart from `fout`, so an attempt never hides a failed load. */
+const mislukt = ref('');
+/** Why the last attempt to log in failed, shown at the field of the form it came from until the next attempt. */
 const waarom = ref('');
+/** The form of the last attempt: the login step, a test applicant, or a name and number of one's own. */
+const welke = ref<'stap' | 'testpersoon' | 'zelf'>('zelf');
 const bezig = ref(false);
 
 /** A BSN unless the server says otherwise; the screen of a case before this was asked always was. */
@@ -76,22 +82,34 @@ const waarde = (e: Event): string => {
   return (e.target as HTMLInputElement | HTMLSelectElement | null)?.value ?? '';
 };
 
-async function binnen(inloggen: () => Promise<unknown>) {
+async function binnen(vorm: 'stap' | 'testpersoon' | 'zelf', inloggen: () => Promise<unknown>) {
+  welke.value = vorm;
   waarom.value = '';
+  mislukt.value = '';
   bezig.value = true;
   try {
     await inloggen();
     // Back to the screen of a link that brought the applicant here, or the dossier.
     await router.push(terugNaar(route.query.terug, BURGER, '/burger'));
   } catch (e) {
-    waarom.value = foutTekst(e);
+    // A refusal of what was filled in (4xx) stands at the field; a failure of
+    // the server or the network says nothing about that field, and stands
+    // below the forms.
+    if (e instanceof ApiError && e.status >= 400 && e.status < 500) waarom.value = foutTekst(e);
+    else mislukt.value = foutTekst(e);
   } finally {
     bezig.value = false;
   }
 }
 
-const inloggen = (n: string, w: string) => binnen(() => inloggenApi.digid(n, w));
-const viaStap = () => binnen(() => inloggenApi.inlogstap(gebruikersnaam.value, wachtwoord.value));
+const viaStap = () => binnen('stap', () => inloggenApi.inlogstap(gebruikersnaam.value, wachtwoord.value));
+const alsTestpersoon = () => {
+  const p = testpersoon.value;
+  // The dropdown is required, so the browser holds back a form without a choice.
+  if (!p) return;
+  return binnen('testpersoon', () => inloggenApi.digid(p.identiteit ?? '', p.naam ?? p.identiteit ?? ''));
+};
+const zelf = () => binnen('zelf', () => inloggenApi.digid(nummer.value, naam.value));
 </script>
 
 <template>
@@ -103,32 +121,36 @@ const viaStap = () => binnen(() => inloggenApi.inlogstap(gebruikersnaam.value, w
       <nldd-container>
         <nldd-banner variant="accent" :text="`Dit is een simulatie, geen echte ${middel}`" :supporting-text="uitleg"></nldd-banner>
 
+        <!-- Three forms, each with one button that is never switched off: a
+             field left empty stops it, and a refusal of the server stands at
+             the field it is about. -->
         <template v-if="stap">
           <nldd-spacer size="24"></nldd-spacer>
           <nldd-title size="display-5"><h4>Log in met een testgebruiker</h4></nldd-title>
           <nldd-spacer size="8"></nldd-spacer>
-          <nldd-form-field label="Gebruikersnaam">
-            <nldd-dropdown accessible-label="Gebruikersnaam">
-              <select :value="gebruikersnaam" @change="gebruikersnaam = waarde($event)">
-                <option v-for="g in stap.gebruikersnamen" :key="g" :value="g">{{ g }}</option>
-              </select>
-            </nldd-dropdown>
-          </nldd-form-field>
-          <nldd-spacer size="16"></nldd-spacer>
-          <nldd-form-field label="Wachtwoord">
-            <nldd-password-field :value="wachtwoord" @input="wachtwoord = waarde($event)"></nldd-password-field>
-            <nldd-form-field-help-text>In deze simulatie is het wachtwoord {{ stap.wachtwoord }}.</nldd-form-field-help-text>
-          </nldd-form-field>
-          <nldd-spacer size="16"></nldd-spacer>
-          <nldd-button-group>
-            <nldd-button
-              appearance="primary"
-              start-icon="login"
-              text="Inloggen"
-              :disabled="!gebruikersnaam || bezig || undefined"
-              @click="viaStap()"
-            ></nldd-button>
-          </nldd-button-group>
+          <FormShell submit-text="Inloggen" submit-icon="login" :busy="bezig" @submit="viaStap">
+            <nldd-form-field label="Gebruikersnaam">
+              <nldd-dropdown accessible-label="Gebruikersnaam" required>
+                <select :value="gebruikersnaam" @change="gebruikersnaam = waarde($event)">
+                  <option v-for="g in stap.gebruikersnamen" :key="g" :value="g">{{ g }}</option>
+                </select>
+              </nldd-dropdown>
+              <nldd-validation-list></nldd-validation-list>
+            </nldd-form-field>
+            <nldd-form-field label="Wachtwoord">
+              <nldd-password-field
+                :value="wachtwoord"
+                required
+                :unmet="waarom && welke === 'stap' ? 'digid-stap-geweigerd' : undefined"
+                :invalid="(waarom && welke === 'stap') || undefined"
+                @input="wachtwoord = waarde($event)"
+              ></nldd-password-field>
+              <nldd-validation-list>
+                <nldd-validation-item v-if="waarom && welke === 'stap'" id="digid-stap-geweigerd">{{ waarom }}</nldd-validation-item>
+              </nldd-validation-list>
+              <nldd-form-field-help-text>In deze simulatie is het wachtwoord {{ stap.wachtwoord }}.</nldd-form-field-help-text>
+            </nldd-form-field>
+          </FormShell>
         </template>
 
         <template v-else>
@@ -136,57 +158,73 @@ const viaStap = () => binnen(() => inloggenApi.inlogstap(gebruikersnaam.value, w
             <nldd-spacer size="24"></nldd-spacer>
             <nldd-title size="display-5"><h4>Kies een {{ wie }}</h4></nldd-title>
             <nldd-spacer size="8"></nldd-spacer>
-            <nldd-form-field :label="bedrijf ? 'Testbedrijf' : 'Testpersoon'">
-              <nldd-dropdown :accessible-label="bedrijf ? 'Testbedrijf' : 'Testpersoon'">
-                <select :value="gekozen" @change="gekozen = waarde($event)">
-                  <option v-for="p in aanvragers" :key="p.sub" :value="p.identiteit">
-                    {{ p.naam ? `${p.naam}, ` : '' }}{{ p.label ?? identiteit.label }} {{ p.identiteit }}
-                  </option>
-                </select>
-              </nldd-dropdown>
-            </nldd-form-field>
-            <nldd-spacer size="16"></nldd-spacer>
-            <nldd-button-group>
-              <nldd-button
-                appearance="primary"
-                start-icon="login"
-                :text="bedrijf ? 'Inloggen als dit testbedrijf' : 'Inloggen als deze testpersoon'"
-                :disabled="!testpersoon || bezig || undefined"
-                @click="testpersoon && inloggen(testpersoon.identiteit ?? '', testpersoon.naam ?? testpersoon.identiteit ?? '')"
-              ></nldd-button>
-            </nldd-button-group>
+            <FormShell
+              :submit-text="bedrijf ? 'Inloggen als dit testbedrijf' : 'Inloggen als deze testpersoon'"
+              submit-icon="login"
+              :busy="bezig"
+              @submit="alsTestpersoon"
+            >
+              <nldd-form-field :label="bedrijf ? 'Testbedrijf' : 'Testpersoon'">
+                <nldd-dropdown
+                  :accessible-label="bedrijf ? 'Testbedrijf' : 'Testpersoon'"
+                  required
+                  :unmet="waarom && welke === 'testpersoon' ? 'digid-testpersoon-geweigerd' : undefined"
+                  :invalid="(waarom && welke === 'testpersoon') || undefined"
+                >
+                  <select :value="gekozen" @change="gekozen = waarde($event)">
+                    <option v-for="p in aanvragers" :key="p.sub" :value="p.identiteit">
+                      {{ p.naam ? `${p.naam}, ` : '' }}{{ p.label ?? identiteit.label }} {{ p.identiteit }}
+                    </option>
+                  </select>
+                </nldd-dropdown>
+                <nldd-validation-list>
+                  <nldd-validation-item v-if="waarom && welke === 'testpersoon'" id="digid-testpersoon-geweigerd">{{ waarom }}</nldd-validation-item>
+                </nldd-validation-list>
+              </nldd-form-field>
+            </FormShell>
           </template>
 
           <nldd-spacer size="24"></nldd-spacer>
           <nldd-title size="display-5"><h4>Of vul zelf een naam en een {{ identiteit.label }} in</h4></nldd-title>
           <nldd-spacer size="8"></nldd-spacer>
-          <nldd-form-field label="Naam">
-            <nldd-text-field :value="naam" autocomplete="off" maxlength="100" @input="naam = waarde($event)"></nldd-text-field>
-          </nldd-form-field>
-          <nldd-spacer size="16"></nldd-spacer>
-          <nldd-form-field :label="identiteit.label">
-            <nldd-text-field
-              :value="nummer"
-              :keyboard="identiteit.cijfers ? 'numeric' : undefined"
-              autocomplete="off"
-              :maxlength="identiteit.cijfers ?? 64"
-              @input="nummer = waarde($event)"
-            ></nldd-text-field>
-            <nldd-form-field-help-text>{{ hulp }}</nldd-form-field-help-text>
-          </nldd-form-field>
-          <nldd-spacer size="16"></nldd-spacer>
-          <nldd-button-group>
-            <nldd-button appearance="secondary" start-icon="login" text="Inloggen" :disabled="bezig || undefined" @click="inloggen(nummer, naam)"></nldd-button>
-          </nldd-button-group>
+          <FormShell
+            submit-text="Inloggen"
+            submit-icon="login"
+            :submit-appearance="aanvragers.length ? 'secondary' : 'primary'"
+            :busy="bezig"
+            @submit="zelf"
+          >
+            <nldd-form-field label="Naam">
+              <nldd-text-field :value="naam" autocomplete="off" required maxlength="100" @input="naam = waarde($event)"></nldd-text-field>
+              <nldd-validation-list></nldd-validation-list>
+            </nldd-form-field>
+            <nldd-form-field :label="identiteit.label">
+              <nldd-text-field
+                :value="nummer"
+                :keyboard="identiteit.cijfers ? 'numeric' : undefined"
+                autocomplete="off"
+                required
+                :maxlength="identiteit.cijfers ?? 64"
+                :unmet="waarom && welke === 'zelf' ? 'digid-nummer-geweigerd' : undefined"
+                :invalid="(waarom && welke === 'zelf') || undefined"
+                @input="nummer = waarde($event)"
+              ></nldd-text-field>
+              <nldd-validation-list>
+                <nldd-validation-item v-if="identiteit.cijfers" id="digid-nummer-cijfers" :match="`^[0-9]{${identiteit.cijfers}}$`">{{ identiteit.cijfers }} cijfers</nldd-validation-item>
+                <nldd-validation-item v-if="waarom && welke === 'zelf'" id="digid-nummer-geweigerd">{{ waarom }}</nldd-validation-item>
+              </nldd-validation-list>
+              <nldd-form-field-help-text>{{ hulp }}</nldd-form-field-help-text>
+            </nldd-form-field>
+          </FormShell>
         </template>
 
-        <template v-if="waarom">
-          <nldd-spacer size="16"></nldd-spacer>
-          <nldd-banner variant="critical" text="Inloggen lukt niet" :supporting-text="waarom" dismissible @dismiss="waarom = ''"></nldd-banner>
-        </template>
         <template v-if="fout">
           <nldd-spacer size="16"></nldd-spacer>
           <nldd-inline-dialog icon="warning" icon-color="critical" text="Inloggen lukt niet" :supporting-text="fout"></nldd-inline-dialog>
+        </template>
+        <template v-if="mislukt">
+          <nldd-spacer size="16"></nldd-spacer>
+          <nldd-inline-dialog icon="warning" icon-color="critical" text="Inloggen lukt nu niet" :supporting-text="mislukt"></nldd-inline-dialog>
         </template>
       </nldd-container>
     </nldd-simple-section>
