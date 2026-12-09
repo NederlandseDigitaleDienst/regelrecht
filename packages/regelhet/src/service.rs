@@ -1620,7 +1620,7 @@ pub(crate) mod tests {
         )
         .unwrap_err();
         assert!(
-            matches!(&e, ServiceError::Internal(why) if why.contains("a, b")),
+            matches!(&e, ServiceError::Refused(why) if why.contains("a, b")),
             "{e}"
         );
     }
