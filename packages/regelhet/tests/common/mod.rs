@@ -246,6 +246,29 @@ pub async fn decide(app: &Router, body: Value) -> Value {
     besluit["besluit"].clone()
 }
 
+/// The fact of the fixture an external party records for an application.
+pub const INSPECTION: &str = "fictieve_kaartwet#4#keuring_uitgevoerd";
+
+/// The admin enters the inspection of the application `application` in the
+/// admin panel; the answer is the record, in the inspection service's
+/// chronicle.
+pub async fn inspection_entered(app: &Router, application: &str) -> Value {
+    let (status, inspection) = admin(app)
+        .await
+        .post(
+            "/api/backoffice/beheer/vastleggingen",
+            json!({
+                "cel": KEURINGSDIENST,
+                "feit": INSPECTION,
+                "velden": { "geschikt": true },
+                "verwijst_naar": application,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{inspection}");
+    inspection
+}
+
 /// Every record id anywhere in `v`, also inside a longer string: the
 /// chronicles give out ids as UUIDs.
 pub fn record_ids(v: &Value, into: &mut std::collections::BTreeSet<String>) {

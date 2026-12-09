@@ -30,17 +30,17 @@ Those other cells are external parties, such as the GGD that advises the municip
 
 ## Facts the law requires
 
-A regelwerk can require a fact for a record, such as an advice once an application comes in, or the order of a card once it is granted (`requires[].when`, RFC-060 and RFC-061). The kern derives from the chronicles which of those nobody has recorded yet. The server keeps no list of its own: every answer below is derived anew.
+A regelwerk can require a fact for a record, such as an advice once an application comes in, or the order of a card once it is granted (`requires[].when`, RFC-060 and RFC-061). From the chronicles, the kern derives which of those facts nobody has recorded yet. The server keeps no list of its own: every answer below is derived anew.
 
 - A fact the executor records by hand is its open work. `GET /api/backoffice/open-werk` lists it with the form to record it, and a handler records it with `POST /api/backoffice/vastleggingen`, naming the record under `verwijst_naar`.
-- A fact another authority establishes, the executor waits for. The same route lists it under `waiting_for`. The admin panel lists it as that party's open work.
+- The executor waits for a fact that another authority establishes. The same route lists it under `waiting_for`. The admin panel lists it as that party's open work.
 - A fact the cell gives to its system (`executors` in `cel.yaml`) is recorded in the step that made it required. The store keeps such a record as made by the article that declares the fact, through the channel `beleid`, and the chronicle and the timeline mark it under `door_het_systeem`.
 
 The forms of `GET /api/formulier` leave these lists out, since they name the records of every applicant.
 
 ## How a request runs
 
-Each step loads the chronicles of all cells of the case from the store at one moment, runs the step of the kern (`packages/poc-chronolexografie/src/kern.rs`), and writes what it recorded back in one commit. A commit writes in the chronicle of one cell, and a cell that needs a fact another cell records reads it in that cell's chronicle (RFC-061). A step that would record in two chronicles at once is refused with `500`. The parking card runs into this today: the kern records the municipality's receipt of the GGD's advice in the same step as the advice, so that advice cannot be entered yet. The commit names the head it read the written cell at, and the head of every other cell it read (`ChronicleStore` in `src/store.rs`). When another request appended to any of them in between, the commit is refused and the server runs the step again on the new state; after three runs it answers `409`.
+Each step loads the chronicles of all cells of the case from the store at one moment, runs the step of the kern (`packages/poc-chronolexografie/src/kern.rs`), and writes what it recorded back in one commit. A commit writes in the chronicle of one cell, and a cell that needs a fact another cell records reads it in that cell's chronicle (RFC-061). A step that would record in two chronicles at once is refused with `500`. The parking card runs into this today: the kern records the municipality's receipt of the GGD's advice in the same step as the advice, so that advice cannot be entered yet. The commit names the head at which it read the cell it writes to, and the head of every other cell it read (`ChronicleStore` in `src/store.rs`). When another request appended to any of them in between, the commit is refused and the server runs the step again on the new state; after three runs it answers `409`.
 
 A writing request may carry an `Idempotency-Key` header. Sent again by the same account with the same request, it gets the first answer and nothing is recorded twice. The same key from another account, or with another request, is refused with `409`. A login through the case's login step takes no key: the stored request leaves out the password, so a replay would skip its check.
 
@@ -118,15 +118,22 @@ The server serves the built screens of its surface from `REGELHET_FRONTEND`, and
 
 ## The timeline of an application
 
-`tijdlijn/{id}` gives, for any record, the application at the top of its chain, every record that belongs to it in the order it happened, and what can or must happen next. Which records belong and their order come from the kern (`tijdlijn.rs` in the PoC). The next steps come from what the kern knows of those records, never from a step of a particular law: a submission that waits for a decision, a required fact nobody recorded yet with who records it, a decision of an external party not sent on, and a deadline that runs for a submission against a decision. A citizen gets the part within their dossier, an employee the part the executor has seen (`src/timeline.rs`).
+`tijdlijn/{id}` gives, for any record, the application at the top of its chain, every record that belongs to it in the order it happened, and what can or must happen next. Which records belong and their order come from the kern (`tijdlijn.rs` in the PoC). The next steps come from what the kern knows of those records, never from a step of a particular law. There are four kinds:
+
+- a submission that waits for a decision;
+- a fact the law requires that nobody has recorded yet, with who records it;
+- a decision of an external party that has not been sent on;
+- a deadline that runs for a submission against a decision.
+
+A citizen gets the part within their dossier, an employee the part the executor has seen (`src/timeline.rs`).
 
 ## Tables beside a submission
 
-The UI spec can put tables beside a submission (`tabellen`), each row built from records of the chronicles (`src/table.rs`). A row shows only what the executor has seen: its own records, and what reached it from another cell. A lookup in a column is the one exception, because the server only starts with a lookup of a fact an article of the executor requires.
+The UI spec can put tables beside a submission (`tabellen`), each row built from records of the chronicles (`src/table.rs`). A row shows only what the executor has seen: its own records, and what reached it from another cell. A lookup in a column is the one exception, since it reads every cell's chronicle. The server refuses to start on a lookup of a fact that no article of the executor requires, so the executor may see what it looks up.
 
 ## Messages to the citizen
 
-What a message to the citizen holds follows from the law: the outputs of a decision and of the hooks that fire on its stage `BEKENDMAKING`. The templates in `packages/regelhet/berichten.yaml` only place them, in the house style of `berichtteksten.yaml`. The server checks the templates against the law when it loads the case and refuses to start on a template that misses an output or names one the law does not give. `packages/regelhet/BERICHTEN.md` describes the template model.
+What a message to the citizen holds follows from the law: the outputs of a decision and of the hooks that fire on its stage `BEKENDMAKING`. The templates in `packages/regelhet/berichten.yaml` only place them, in the house style of `berichtteksten.yaml`. The server checks the templates against the law when it loads the case. A template that misses an output or names one the law does not give does not stop the server: it starts, shows no record as a message, and gives the reasons under `berichten.weigering`. `just regelhet-check` does fail on such a template, and so does CI. `packages/regelhet/BERICHTEN.md` describes the template model.
 
 ## Heavy evaluations
 

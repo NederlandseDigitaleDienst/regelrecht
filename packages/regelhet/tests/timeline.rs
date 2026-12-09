@@ -33,8 +33,8 @@ fn step(kind: &str, who: &str, fact: Option<&str>) -> (String, String, Option<St
 #[tokio::test]
 async fn an_application_waits_for_its_decision_and_for_the_fact_another_cell_records() {
     let app = server().await;
-    let aanvraag = anna_applies(&app).await;
-    let op = aanvraag["id"].as_str().unwrap();
+    let application = anna_applies(&app).await;
+    let op = application["id"].as_str().unwrap();
     let lezer = employee(&app, "lezer-1", "regelhet-lezer").await;
     let (status, tijdlijn) = lezer.get(&format!("/api/backoffice/tijdlijn/{op}")).await;
     assert_eq!(status, StatusCode::OK, "{tijdlijn}");
@@ -44,11 +44,7 @@ async fn an_application_waits_for_its_decision_and_for_the_fact_another_cell_rec
         next(&tijdlijn),
         [
             step("besluit", "uitvoerder", None),
-            step(
-                "feit",
-                "externe_partij",
-                Some("fictieve_kaartwet#4#keuring_uitgevoerd")
-            ),
+            step("feit", "externe_partij", Some(INSPECTION)),
         ]
     );
     assert_eq!(tijdlijn["volgende"][1]["cel"], json!(KEURINGSDIENST));
@@ -71,9 +67,9 @@ async fn an_application_waits_for_its_decision_and_for_the_fact_another_cell_rec
 #[tokio::test]
 async fn after_a_grant_the_timeline_holds_what_the_system_did_and_names_the_next_act() {
     let app = server().await;
-    let aanvraag = anna_applies(&app).await;
-    let op = aanvraag["id"].as_str().unwrap();
-    let besluit = decide(&app, granting(&aanvraag)).await;
+    let application = anna_applies(&app).await;
+    let op = application["id"].as_str().unwrap();
+    let besluit = decide(&app, granting(&application)).await;
     let lezer = employee(&app, "lezer-1", "regelhet-lezer").await;
     let (status, tijdlijn) = lezer
         .get(&format!(
@@ -98,11 +94,7 @@ async fn after_a_grant_the_timeline_holds_what_the_system_did_and_names_the_next
     assert_eq!(
         steps,
         [
-            step(
-                "feit",
-                "externe_partij",
-                Some("fictieve_kaartwet#4#keuring_uitgevoerd")
-            ),
+            step("feit", "externe_partij", Some(INSPECTION)),
             step(
                 "feit",
                 "uitvoerder",
@@ -118,4 +110,15 @@ async fn the_back_office_gets_no_timeline_of_a_record_it_has_not_seen() {
     let lezer = employee(&app, "lezer-1", "regelhet-lezer").await;
     let (status, _) = lezer.get("/api/backoffice/tijdlijn/onbekend").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // A record that exists, in a chronicle the executor does not read.
+    let application = anna_applies(&app).await;
+    let inspection = inspection_entered(&app, application["id"].as_str().unwrap()).await;
+    let (status, body) = lezer
+        .get(&format!(
+            "/api/backoffice/tijdlijn/{}",
+            inspection["id"].as_str().unwrap()
+        ))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 }

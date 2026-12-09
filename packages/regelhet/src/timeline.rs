@@ -82,54 +82,75 @@ pub enum RecordedBy {
     },
 }
 
-/// One thing that can or must happen next.
+/// One thing that can or must happen next. On the wire in Dutch, as the
+/// rest of the API.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "soort", rename_all = "snake_case")]
+#[serde(tag = "soort")]
 pub enum Next {
-    /// The cell `cel` decides on the submission `op`; with `na` again, after
-    /// that record.
-    Besluit {
-        wie: Actor,
-        cel: String,
-        op: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        na: Option<String>,
+    /// The cell `cell` decides on the submission `on`; with `after` again,
+    /// after that record.
+    #[serde(rename = "besluit")]
+    Decision {
+        #[serde(rename = "wie")]
+        actor: Actor,
+        #[serde(rename = "cel")]
+        cell: String,
+        #[serde(rename = "op")]
+        on: String,
+        #[serde(rename = "na", skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
     },
-    /// The fact `feit` is to be recorded for the record `op`, from the day
-    /// `vanaf`: by the cell `cel` when the case has one for it, otherwise by
-    /// the authority `door`.
-    Feit {
-        wie: Actor,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        cel: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        door: Option<String>,
-        op: String,
-        feit: String,
-        vanaf: NaiveDate,
+    /// The fact `fact` is to be recorded for the record `on`, from the day
+    /// `since`: by the cell `cell` when the case has one for it, otherwise
+    /// by the authority `by`.
+    #[serde(rename = "feit")]
+    Fact {
+        #[serde(rename = "wie")]
+        actor: Actor,
+        #[serde(rename = "cel", skip_serializing_if = "Option::is_none")]
+        cell: Option<String>,
+        #[serde(rename = "door", skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
+        #[serde(rename = "op")]
+        on: String,
+        #[serde(rename = "feit")]
+        fact: String,
+        #[serde(rename = "vanaf")]
+        since: NaiveDate,
     },
-    /// The cell `cel` sends a copy of its decision `op`.
-    Toezending { wie: Actor, cel: String, op: String },
-    /// A submission against the decision `op` can be made until `tot`, the
-    /// value of its output `veld`.
-    Termijn {
-        wie: Actor,
-        op: String,
-        veld: String,
-        tot: NaiveDate,
+    /// The cell `cell` sends a copy of its decision `on`.
+    #[serde(rename = "toezending")]
+    Copy {
+        #[serde(rename = "wie")]
+        actor: Actor,
+        #[serde(rename = "cel")]
+        cell: String,
+        #[serde(rename = "op")]
+        on: String,
+    },
+    /// A submission against the decision `on` can be made until `until`,
+    /// the value of its output `field`.
+    #[serde(rename = "termijn")]
+    Deadline {
+        #[serde(rename = "wie")]
+        actor: Actor,
+        #[serde(rename = "op")]
+        on: String,
+        #[serde(rename = "veld")]
+        field: String,
+        #[serde(rename = "tot")]
+        until: NaiveDate,
     },
 }
 
 impl Next {
     /// The ids of the records it names.
     fn ids(&self) -> impl Iterator<Item = &str> {
-        let (op, na) = match self {
-            Self::Besluit { op, na, .. } => (op, na.as_deref()),
-            Self::Feit { op, .. } | Self::Toezending { op, .. } | Self::Termijn { op, .. } => {
-                (op, None)
-            }
+        let (on, after) = match self {
+            Self::Decision { on, after, .. } => (on, after.as_deref()),
+            Self::Fact { on, .. } | Self::Copy { on, .. } | Self::Deadline { on, .. } => (on, None),
         };
-        std::iter::once(op.as_str()).chain(na)
+        std::iter::once(on.as_str()).chain(after)
     }
 }
 
@@ -148,7 +169,8 @@ pub struct Timeline {
     pub stand: Stand,
     /// Per record a cell's system recorded, the article that declares its
     /// fact.
-    pub door_het_systeem: BTreeMap<String, String>,
+    #[serde(rename = "door_het_systeem")]
+    pub by_system: BTreeMap<String, String>,
     /// What can or must happen next.
     #[serde(rename = "volgende")]
     pub next: Vec<Next>,
@@ -168,8 +190,8 @@ impl Timeline {
             root: self.root.filter(|r| named(r)),
             grams: self.grams.into_iter().filter(|g| shown(&g.id)).collect(),
             stand: self.stand.binnen(&named),
-            door_het_systeem: self
-                .door_het_systeem
+            by_system: self
+                .by_system
                 .into_iter()
                 .filter(|(id, _)| shown(id))
                 .collect(),
@@ -203,11 +225,11 @@ pub struct Sources<'a> {
 pub fn derive(src: &Sources<'_>, id: &str) -> Option<Timeline> {
     // Every record names the record it hangs under itself: a fact required
     // for a record refers to it, or holds it as received.
-    let onder = BTreeMap::new();
+    let under = BTreeMap::new();
     let all: Vec<&Gram> = src.cells.iter().flat_map(|(_, g, _)| g).collect();
-    let root = tijdlijn::wortel(&all, &onder, id)?;
+    let root = tijdlijn::wortel(&all, &under, id)?;
     let chronicles: Vec<&[Gram]> = src.cells.iter().map(|(_, g, _)| g.as_slice()).collect();
-    let grams: Vec<Gram> = tijdlijn::stukken(&chronicles, &onder, &root.id)
+    let grams: Vec<Gram> = tijdlijn::stukken(&chronicles, &under, &root.id)
         .into_iter()
         .cloned()
         .collect();
@@ -223,30 +245,30 @@ pub fn derive(src: &Sources<'_>, id: &str) -> Option<Timeline> {
     facts(src, &within, &mut next);
     copies(src, &within, &mut next);
     deadlines(src, &grams, &stand, &mut next);
-    let door_het_systeem = src
+    let by_system = src
         .by_policy
         .iter()
         .filter(|(id, _)| within(id))
-        .map(|(id, artikel)| (id.clone(), artikel.clone()))
+        .map(|(id, article)| (id.clone(), article.clone()))
         .collect();
     Some(Timeline {
         root: Some(root.id.clone()),
         grams,
         stand,
-        door_het_systeem,
+        by_system,
         next,
     })
 }
 
 /// The submissions that wait for a decision of the cell that holds them.
 fn decisions(src: &Sources<'_>, within: &dyn Fn(&str) -> bool, next: &mut Vec<Next>) {
-    for (cel, grams, stand) in src.cells {
+    for (cell, grams, stand) in src.cells {
         for open in stand.open(grams).into_iter().filter(|o| within(&o.stuk.id)) {
-            next.push(Next::Besluit {
-                wie: actor_of(src, cel),
-                cel: cel.clone(),
-                op: open.stuk.id.clone(),
-                na: open.na.map(str::to_string),
+            next.push(Next::Decision {
+                actor: actor_of(src, cell),
+                cell: cell.clone(),
+                on: open.stuk.id.clone(),
+                after: open.na.map(str::to_string),
             });
         }
     }
@@ -256,7 +278,7 @@ fn decisions(src: &Sources<'_>, within: &dyn Fn(&str) -> bool, next: &mut Vec<Ne
 /// recorded yet.
 fn facts(src: &Sources<'_>, within: &dyn Fn(&str) -> bool, next: &mut Vec<Next>) {
     for p in src.pending.iter().filter(|p| within(&p.record)) {
-        let (wie, cel, door) = match &p.by {
+        let (actor, cell, by) = match &p.by {
             RecordedBy::Person { cell } => (actor_of(src, cell), Some(cell.clone()), None),
             RecordedBy::System { cell } => (Actor::System, Some(cell.clone()), None),
             RecordedBy::Elsewhere {
@@ -267,32 +289,32 @@ fn facts(src: &Sources<'_>, within: &dyn Fn(&str) -> bool, next: &mut Vec<Next>)
                 cell: None,
             } => (Actor::External, None, Some(authority.clone())),
         };
-        next.push(Next::Feit {
-            wie,
-            cel,
-            door,
-            op: p.record.clone(),
-            feit: p.fact.clone(),
-            vanaf: p.since,
+        next.push(Next::Fact {
+            actor,
+            cell,
+            by,
+            on: p.record.clone(),
+            fact: p.fact.clone(),
+            since: p.since,
         });
     }
 }
 
 /// The decisions of external parties not sent yet.
 fn copies(src: &Sources<'_>, within: &dyn Fn(&str) -> bool, next: &mut Vec<Next>) {
-    for (cel, grams, stand) in src.cells.iter().filter(|(c, _, _)| c != src.executor) {
+    for (cell, grams, stand) in src.cells.iter().filter(|(c, _, _)| c != src.executor) {
         let elsewhere: Vec<&Gram> = src
             .cells
             .iter()
-            .filter(|(other, _, _)| other != cel)
+            .filter(|(other, _, _)| other != cell)
             .flat_map(|(_, g, _)| g)
             .collect();
         for d in external::unsent(grams, &elsewhere, stand, src.afleiding) {
             if within(&d.id) {
-                next.push(Next::Toezending {
-                    wie: Actor::External,
-                    cel: cel.clone(),
-                    op: d.id.clone(),
+                next.push(Next::Copy {
+                    actor: Actor::External,
+                    cell: cell.clone(),
+                    on: d.id.clone(),
                 });
             }
         }
@@ -308,10 +330,10 @@ fn deadlines(src: &Sources<'_>, grams: &[Gram], stand: &Stand, next: &mut Vec<Ne
         .iter()
         .filter(|g| stand.is(&g.id, Rol::Besluit) && !stand.herroepen.contains_key(&g.id))
     {
-        for veld in &fields {
-            let Some(tot) = d
+        for field in &fields {
+            let Some(until) = d
                 .outputs
-                .get(*veld)
+                .get(*field)
                 .and_then(Value::as_str)
                 .and_then(|s| s.parse::<NaiveDate>().ok())
             else {
@@ -319,26 +341,26 @@ fn deadlines(src: &Sources<'_>, grams: &[Gram], stand: &Stand, next: &mut Vec<Ne
             };
             let against = grams.iter().any(|s| {
                 stand.is(&s.id, Rol::Indiening)
-                    && src.deadlines.get(&s.basis) == Some(*veld)
+                    && src.deadlines.get(&s.basis) == Some(*field)
                     && (s.refers_to.as_deref() == Some(d.id.as_str())
                         || s.received.as_ref().is_some_and(|r| r.id == d.id))
             });
-            if tot >= src.today && !against {
-                next.push(Next::Termijn {
-                    wie: Actor::Submitter,
-                    op: d.id.clone(),
-                    veld: (*veld).clone(),
-                    tot,
+            if until >= src.today && !against {
+                next.push(Next::Deadline {
+                    actor: Actor::Submitter,
+                    on: d.id.clone(),
+                    field: (*field).clone(),
+                    until,
                 });
             }
         }
     }
 }
 
-/// Who acts for the cell `cel`: a person of the executor, or an external
+/// Who acts for the cell `cell`: a person of the executor, or an external
 /// party.
-fn actor_of(src: &Sources<'_>, cel: &str) -> Actor {
-    if cel == src.executor {
+fn actor_of(src: &Sources<'_>, cell: &str) -> Actor {
+    if cell == src.executor {
         Actor::Executor
     } else {
         Actor::External

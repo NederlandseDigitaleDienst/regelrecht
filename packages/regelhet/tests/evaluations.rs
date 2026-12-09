@@ -129,7 +129,8 @@ async fn an_admin_empties_the_test_environment_and_the_clock_stands_on_the_start
         .await;
     assert_eq!(status, StatusCode::OK, "{klok}");
     assert_eq!(head(&app).await, 0);
-    assert_ne!(klok["datum"], json!("2026-03-09"), "{klok}");
+    // Back on the case's `speeldatum`.
+    assert_eq!(klok["datum"], json!("2026-03-02"), "{klok}");
     let (_, dossier) = citizen(&app, "anna", ANNA).await.get("/api/dossier").await;
     assert_eq!(dossier["grammen"], json!([]));
 }

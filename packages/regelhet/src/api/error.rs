@@ -73,7 +73,7 @@ impl From<ServiceError> for ApiError {
             ServiceError::UnknownCell(_) => StatusCode::NOT_FOUND,
             ServiceError::KeyReused(_) | ServiceError::Busy => StatusCode::CONFLICT,
             // Not the request's fault and not a failure: the same request
-            // goes through once a heavy evaluation before it is done.
+            // goes through once an earlier heavy evaluation has finished.
             ServiceError::AtCapacity => StatusCode::SERVICE_UNAVAILABLE,
             ServiceError::Store(StoreError::Conflict { .. } | StoreError::Reset { .. }) => {
                 StatusCode::CONFLICT

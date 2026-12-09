@@ -350,13 +350,29 @@ impl Service {
 
     async fn begin(&self) -> Result<(), ServiceError> {
         let read = self.read().await?;
-        if read.chronicles.iter().any(|c| c.head() > 0) {
+        // Each cell on its own: a start that failed halfway left some cells
+        // with their beginning and others without, and the next start
+        // records what is missing. The chronicles come in the order of the
+        // cells.
+        let begun: BTreeSet<&str> = self
+            .cells
+            .iter()
+            .zip(&read.chronicles)
+            .filter(|(_, c)| c.head() > 0)
+            .map(|(cell, _)| cell.as_str())
+            .collect();
+        if begun.len() == self.cells.len() {
             return Ok(());
         }
         // One commit per cell, as for any step. No key: the expected head of
         // 0 already makes sure each beginning is recorded once, whichever
         // request gets there first.
-        for append in self.beginning().await? {
+        let missing = self
+            .beginning()
+            .await?
+            .into_iter()
+            .filter(|append| !begun.contains(append.cell.as_str()));
+        for append in missing {
             let commit = Commit {
                 append,
                 read: Vec::new(),

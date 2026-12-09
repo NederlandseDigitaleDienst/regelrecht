@@ -14,7 +14,6 @@ use axum::http::StatusCode;
 use common::*;
 use serde_json::{Value, json};
 
-const INSPECTION: &str = "fictieve_kaartwet#4#keuring_uitgevoerd";
 const ORDERED: &str = "fictieve_kaartwet#5#kaart_besteld";
 const HANDED_OVER: &str = "fictieve_kaartwet#5#kaart_overhandigd";
 
@@ -43,8 +42,8 @@ fn facts(list: &Value) -> Vec<&str> {
 #[tokio::test]
 async fn a_fact_another_cell_must_record_is_awaited_and_entered_in_its_own_chronicle() {
     let app = server().await;
-    let aanvraag = anna_applies(&app).await;
-    let op = aanvraag["id"].as_str().unwrap();
+    let application = anna_applies(&app).await;
+    let op = application["id"].as_str().unwrap();
 
     // The executor waits for the inspection; it has no work of its own yet.
     let lezer = employee(&app, "lezer-1", "regelhet-lezer").await;
@@ -69,18 +68,7 @@ async fn a_fact_another_cell_must_record_is_awaited_and_entered_in_its_own_chron
     // The admin enters the inspection for the application. It lands in the
     // inspection service's chronicle; the municipality's stays as it was.
     let before = head(&app).await;
-    let (status, keuring) = beheerder
-        .post(
-            "/api/backoffice/beheer/vastleggingen",
-            json!({
-                "cel": KEURINGSDIENST,
-                "feit": INSPECTION,
-                "velden": { "geschikt": true },
-                "verwijst_naar": op,
-            }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{keuring}");
+    inspection_entered(&app, op).await;
     assert_eq!(head(&app).await, before);
     assert_eq!(recorded_by(&app, KEURINGSDIENST).await.len(), 1);
 
@@ -94,8 +82,8 @@ async fn a_fact_another_cell_must_record_is_awaited_and_entered_in_its_own_chron
 #[tokio::test]
 async fn the_system_records_its_fact_and_a_person_then_records_the_next() {
     let app = server().await;
-    let aanvraag = anna_applies(&app).await;
-    let besluit = decide(&app, granting(&aanvraag)).await;
+    let application = anna_applies(&app).await;
+    let besluit = decide(&app, granting(&application)).await;
     let besluit_id = besluit["id"].as_str().unwrap();
 
     // The order of the card the system recorded with the decision, kept as
@@ -147,8 +135,8 @@ async fn the_system_records_its_fact_and_a_person_then_records_the_next() {
 #[tokio::test]
 async fn an_employee_records_no_fact_for_another_cell_and_the_panel_none_for_the_executor() {
     let app = server().await;
-    let aanvraag = anna_applies(&app).await;
-    let op = aanvraag["id"].as_str().unwrap();
+    let application = anna_applies(&app).await;
+    let op = application["id"].as_str().unwrap();
     let fact = json!({
         "cel": KEURINGSDIENST,
         "feit": INSPECTION,
@@ -177,12 +165,15 @@ async fn an_employee_records_no_fact_for_another_cell_and_the_panel_none_for_the
 #[tokio::test]
 async fn the_admin_panel_reaches_no_submission_or_decision_of_the_executor() {
     let app = server().await;
-    let aanvraag = anna_applies(&app).await;
-    let besluit = decide(&app, granting(&aanvraag)).await;
+    let application = anna_applies(&app).await;
+    let besluit = decide(&app, granting(&application)).await;
     let beheerder = admin(&app).await;
     for (path, body) in [
-        ("/api/backoffice/beheer/besluiten", granting(&aanvraag)),
-        ("/api/backoffice/beheer/voorvertoning", granting(&aanvraag)),
+        ("/api/backoffice/beheer/besluiten", granting(&application)),
+        (
+            "/api/backoffice/beheer/voorvertoning",
+            granting(&application),
+        ),
         (
             "/api/backoffice/beheer/toezendingen",
             json!({ "besluit": besluit["id"] }),
@@ -200,4 +191,28 @@ async fn the_admin_panel_reaches_no_submission_or_decision_of_the_executor() {
         )
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_fact_of_the_executor_refers_to_no_record_the_executor_has_not_seen() {
+    let app = server().await;
+    let application = anna_applies(&app).await;
+    let inspection = inspection_entered(&app, application["id"].as_str().unwrap()).await;
+    let behandelaar = employee(&app, "behandelaar-1", "regelhet-behandelaar").await;
+    let before = head(&app).await;
+    for refers_to in [inspection["id"].clone(), json!("onbekend")] {
+        let (status, body) = behandelaar
+            .post(
+                "/api/backoffice/vastleggingen",
+                json!({
+                    "cel": GEMEENTE,
+                    "feit": HANDED_OVER,
+                    "velden": {},
+                    "verwijst_naar": refers_to,
+                }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    }
+    assert_eq!(head(&app).await, before);
 }

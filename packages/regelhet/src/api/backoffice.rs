@@ -41,15 +41,15 @@ pub(super) async fn chronicle(
         tracing::warn!(sub = %principal.sub(), cell = %cel, "refused an external party's chronicle");
         return Err(access::forbidden());
     }
-    let mut kroniek = state.service.chronicle(&cel).await?;
-    let ids: BTreeSet<String> = kroniek["grammen"]
+    let mut chronicle = state.service.chronicle(&cel).await?;
+    let ids: BTreeSet<String> = chronicle["grammen"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|g| g["id"].as_str().map(str::to_string))
         .collect();
-    kroniek["door_het_systeem"] = Value::Object(by_system(&state, |id| ids.contains(id)).await?);
-    Ok(Json(kroniek))
+    chronicle["door_het_systeem"] = Value::Object(by_system(&state, |id| ids.contains(id)).await?);
+    Ok(Json(chronicle))
 }
 
 /// Per record for which `include` holds that a cell's system recorded
@@ -153,8 +153,8 @@ pub(super) async fn timeline(State(state): State<AppState>, Path(id): Path<Strin
 /// Why a decision of the executor came out so.
 pub(super) async fn explain(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult {
     executor_record(&state, &id, "decision").await?;
-    let waarom = state.service.explain(&id).await?;
-    Ok(Json(for_executor(&state, waarom).await?))
+    let why = state.service.explain(&id).await?;
+    Ok(Json(for_executor(&state, why).await?))
 }
 
 /// What the executor's submission `id` gives under its own article, such as
@@ -181,13 +181,13 @@ pub(super) async fn tables(State(state): State<AppState>, Path(id): Path<String>
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct PreviewQuery {
-    #[serde(default)]
-    waarom: bool,
+    #[serde(default, rename = "waarom")]
+    why: bool,
 }
 
 impl PreviewQuery {
     pub(super) fn uitleg(&self) -> Uitleg {
-        if self.waarom {
+        if self.why {
             Uitleg::Met
         } else {
             Uitleg::Zonder
@@ -224,6 +224,13 @@ pub(super) async fn record(
     if r.cell != state.service.executor() {
         tracing::warn!(sub = %principal.sub(), cell = %r.cell, "refused a fact for another cell");
         return Err(access::forbidden());
+    }
+    // The record it refers to is named by id, like `na` of a decision, so
+    // one the executor has not seen answers as one that does not exist.
+    if let Some(refers_to) = &r.refers_to
+        && !state.service.seen_by_executor().await?.contains(refers_to)
+    {
+        return Err(ApiError::not_yours("record"));
     }
     perform(&state, &headers, Step::Record(r), &principal.actor())
         .await
