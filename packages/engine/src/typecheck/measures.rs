@@ -912,14 +912,19 @@ actions:
         // take its refusal away.
         let outcomes = "    value:\n      operation: IF\n      cases:\n        - when: {operation: GREATER_THAN, subject: $aantal, value: 1}\n          then: $dagen\n        - when: {operation: GREATER_THAN, subject: $aantal, value: 0}\n          then: $toeslag\n      default: $tekst\n";
         let findings = found("amount", outcomes);
-        assert!(
-            findings.iter().any(|finding| finding.refuses()
-                && finding.rule == Rule::U1
-                && finding
-                    .message
-                    .contains("Unit mismatch in IF: cannot combine days and amount")),
-            "{findings:#?}"
-        );
+        // The mismatch among the outcomes is refused once, not once per
+        // outcome; the U1 of the days against the amount output is another.
+        let among_outcomes: Vec<&Finding> = findings
+            .iter()
+            .filter(|finding| {
+                finding.rule == Rule::U1
+                    && finding
+                        .message
+                        .contains("Unit mismatch in IF: cannot combine days and amount")
+            })
+            .collect();
+        assert_eq!(among_outcomes.len(), 1, "{findings:#?}");
+        assert!(among_outcomes[0].refuses(), "{findings:#?}");
     }
 
     #[test]
