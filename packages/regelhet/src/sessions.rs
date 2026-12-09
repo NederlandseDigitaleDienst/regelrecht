@@ -195,7 +195,10 @@ async fn migrate_sessions(
         if let Err(close) = conn.close().await {
             tracing::warn!(error = %close, "closing the connection that held the migration lock");
         }
-        return Err(e.to_string());
+        return Err(match migrated {
+            Ok(()) => format!("releasing the migration lock: {e}"),
+            Err(m) => format!("{m}; releasing the migration lock: {e}"),
+        });
     }
     migrated
 }

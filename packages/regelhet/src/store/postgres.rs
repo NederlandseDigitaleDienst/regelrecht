@@ -232,6 +232,14 @@ impl ChronicleStore for PostgresStore {
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             .await
             .map_err(backend("starting a read"))?;
+        // The lock first: a LOCK takes no snapshot, so the snapshot of the
+        // read is taken only once a reset under way has finished. Without
+        // it, a read that waits on a reset would see the old generation
+        // beside the emptied records, a state the store never had.
+        sqlx::query("LOCK TABLE regelhet.generation IN ACCESS SHARE MODE")
+            .execute(&mut *tx)
+            .await
+            .map_err(backend("waiting for a reset under way"))?;
         let generation = read_generation(&mut tx).await?;
         let rows = sqlx::query(
             "SELECT cell, seq, format_version, gram, recorded_by, recorded_via \
@@ -743,9 +751,9 @@ mod tests {
             let store = Arc::clone(&store);
             tokio::spawn(async move {
                 let (cell, other) = match i % 4 {
-                    0 | 2 => (format!("eigen-{i}"), format!("eigen-{i}-gelezen")),
-                    1 => ("gedeeld-a".to_string(), "gedeeld-b".to_string()),
-                    _ => ("gedeeld-b".to_string(), "gedeeld-a".to_string()),
+                    0 | 2 => (format!("own-{i}"), format!("own-{i}-read")),
+                    1 => ("shared-a".to_string(), "shared-b".to_string()),
+                    _ => ("shared-b".to_string(), "shared-a".to_string()),
                 };
                 let id = format!("{cell}-{i}");
                 loop {
@@ -768,7 +776,7 @@ mod tests {
             .expect("sixteen writers on two connections should finish within a minute")
             .into_iter()
             .for_each(|w| w.unwrap());
-        let shared = store.load_all(&["gedeeld-a", "gedeeld-b"]).await.unwrap();
+        let shared = store.load_all(&["shared-a", "shared-b"]).await.unwrap();
         assert_eq!(
             shared.iter().map(StoredChronicle::head).collect::<Vec<_>>(),
             [4, 4]
@@ -828,6 +836,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_read_during_a_reset_sees_the_state_before_it_or_after_it() {
+        let f = Fixture::new().await;
+        let store = Arc::new(f.store.clone());
+        store
+            .append(unkeyed(append("a", 0, &["1", "2"])))
+            .await
+            .unwrap();
+        // Readers race a reset that begins with one record: each sees the
+        // two records of generation 0 or the beginning of generation 1,
+        // never the old generation beside the emptied chronicle.
+        let readers = (0..16).map(|_| {
+            let store = Arc::clone(&store);
+            tokio::spawn(async move {
+                let a = store.load("a").await.unwrap();
+                (a.generation, a.head())
+            })
+        });
+        let reset = {
+            let store = Arc::clone(&store);
+            tokio::spawn(async move {
+                store
+                    .reset(vec![append("a", 0, &["begin-a"])])
+                    .await
+                    .unwrap();
+            })
+        };
+        for seen in futures::future::join_all(readers).await {
+            let seen = seen.unwrap();
+            assert!(seen == (0, 2) || seen == (1, 1), "{seen:?}");
+        }
+        reset.await.unwrap();
+    }
+
+    #[tokio::test]
     async fn the_chronicles_survive_a_restart() {
         let f = Fixture::new().await;
         f.store
@@ -857,7 +899,7 @@ mod tests {
             .unwrap();
         sqlx::query(
             "INSERT INTO regelhet.grams (cell, seq, gram_id, format_version, gram) \
-             VALUES ('a', 2, '2', 99, '{\"anders\": true}'::jsonb)",
+             VALUES ('a', 2, '2', 99, '{\"other\": true}'::jsonb)",
         )
         .execute(f.store.pool())
         .await
