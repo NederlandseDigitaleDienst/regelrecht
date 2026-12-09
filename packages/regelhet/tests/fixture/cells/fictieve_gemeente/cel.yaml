@@ -1,3 +1,7 @@
 ---
 # FICTIEF. De gemeente die de kaart verstrekt.
 name: Fictieve gemeente
+# Het bestellen van een verstrekte kaart doet het systeem van de gemeente;
+# het overhandigen een medewerker (RFC-060).
+executors:
+  'fictieve_kaartwet#5#kaart_besteld': system

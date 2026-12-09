@@ -1211,11 +1211,13 @@ pub(crate) mod tests {
             .await
             .unwrap();
         assert!(s.work_queue().await.unwrap().open.is_empty(), "{taken}");
+        // The application, the decision, and the order of the card the
+        // system of the municipality recorded with it.
         let (dossier, stand) = s.dossier_with_stand(BSN).await.unwrap();
-        assert_eq!(dossier.grams.len(), 2);
+        assert_eq!(dossier.grams.len(), 3);
         assert!(stand.antwoorden.contains_key(&id), "{stand:?}");
         let chronicle = s.chronicle(GEMEENTE).await.unwrap();
-        assert_eq!(chronicle["kop"], json!(2));
+        assert_eq!(chronicle["kop"], json!(3));
         assert_eq!(chronicle["cel_naam"], json!("Fictieve gemeente"));
     }
 
@@ -1243,7 +1245,48 @@ pub(crate) mod tests {
         });
         let gram = s.perform(None, fact, &actor()).await.unwrap();
         assert_eq!(gram["refers_to"], json!(decision_id), "{gram}");
-        assert_eq!(s.store.load(GEMEENTE).await.unwrap().head(), 3);
+        assert_eq!(s.store.load(GEMEENTE).await.unwrap().head(), 4);
+    }
+
+    /// What the cell's system records in the step, because the law requires
+    /// it, is kept as made by the article that requires it; the record the
+    /// request asked for is the account's.
+    #[tokio::test]
+    async fn a_fact_the_system_records_in_a_step_is_kept_as_made_by_its_article() {
+        let (s, _) = service(0).await;
+        let application = s.perform(None, submission(), &actor()).await.unwrap();
+        let decision = Decide {
+            submission: application["id"].as_str().unwrap().into(),
+            after: None,
+            findings: Map::new(),
+        };
+        s.perform(None, Step::Decide(decision), &actor())
+            .await
+            .unwrap();
+        let stored = s.store.load(GEMEENTE).await.unwrap();
+        let kept: Vec<(Option<&str>, Option<Channel>, Option<&str>)> = stored
+            .grams
+            .iter()
+            .map(|g| {
+                (
+                    g.recorded_by.as_deref(),
+                    g.recorded_via,
+                    g.gram.fact.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                (Some(ACTOR), Some(Channel::TestLogin), None),
+                (Some(ACTOR), Some(Channel::TestLogin), None),
+                (
+                    Some("fictieve_kaartwet#5"),
+                    Some(Channel::Policy),
+                    Some("kaart_besteld")
+                ),
+            ]
+        );
     }
 
     #[tokio::test]

@@ -26,6 +26,7 @@ pub(crate) async fn case_of(state: &AppState) -> CitizenResult {
 pub(crate) async fn forms_for(state: &AppState, principal: &Principal) -> CitizenResult {
     let mut forms = state.service.forms().await?;
     without_login_offer(&mut forms);
+    without_open_work(&mut forms);
     with_login_field_by_system(&mut forms, state.service.login_field());
     let visible = visible_records(state, principal).await?;
     only_visible_records(&mut forms, &visible);
@@ -177,6 +178,30 @@ fn without_login_offer(forms: &mut Value) {
                 submission.remove("inloggen");
             }
         }
+    }
+}
+
+/// Drop from the forms what the kern lists per cell as open work
+/// (`open_work`) and as awaited of another cell (`waiting_for`): it names
+/// the records of every applicant, with what they hold. The back office
+/// reads it from its own route, kept to what the executor may see
+/// (`/api/backoffice/open-werk`), and the admin panel per external party.
+fn without_open_work(forms: &mut Value) {
+    let Some(forms) = forms.as_object_mut() else {
+        return;
+    };
+    if let Some(own) = forms.get_mut("eigen") {
+        strip_open_work(own);
+    }
+    if let Some(others) = forms.get_mut("andere_cellen").and_then(Value::as_array_mut) {
+        others.iter_mut().for_each(strip_open_work);
+    }
+}
+
+fn strip_open_work(cell: &mut Value) {
+    if let Some(cell) = cell.as_object_mut() {
+        cell.remove("open_work");
+        cell.remove("waiting_for");
     }
 }
 
