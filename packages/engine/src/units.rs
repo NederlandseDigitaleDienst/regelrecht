@@ -6,9 +6,10 @@
 //! [`crate::signatures`] when a rulework loads. What is left here is the
 //! algebra of the old pass, and it has one reader: the checker asks it
 //! whether RFC-023 refused the same operands. A finding the old pass made
-//! too refuses the rulework, as it did; one only U1 makes is reported until
-//! the corpora are brought along (RFC-055, Migration). This module goes when
-//! [`crate::typecheck::REPORTED`] becomes an error.
+//! too refused the rulework while one only U1 makes was reported (RFC-055,
+//! Migration). Both refuse since [`crate::typecheck::REPORTED`] is an error,
+//! so the answer decides only which message a mismatch gets, and this module
+//! can go once the checker words those itself.
 //!
 //! The old pass knew a unit only from `type_spec.unit` on a definition, an
 //! input or an output, and an operand without one never took part: it was

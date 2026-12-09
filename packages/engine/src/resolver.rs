@@ -492,9 +492,8 @@ impl RuleResolver {
                 self.get_law(id)
             }
         };
-        // RFC-055: a finding the checker only reports does not refuse the
-        // law, because the corpora are still being brought along. It is
-        // logged below, once the law is in.
+        // A warning (RFC-055, rules U2 and P2) does not refuse the law. It
+        // is logged below, once the law is in.
         let (findings, reported): (Vec<_>, Vec<_>) = crate::typecheck::check_law(&law, &lookup)
             .into_iter()
             .partition(crate::typecheck::Finding::refuses);
@@ -2206,33 +2205,58 @@ articles:
         .unwrap()
     }
 
-    #[test]
-    fn a_report_about_a_consumer_that_loaded_first_comes_out_when_its_source_arrives() {
-        // The consumer reads an amount into a number, which is only reported
-        // and can only be seen once the source is there. Its own report, a
-        // bare number added to an amount, it had before.
+    /// A consumer that reads the output `uitkomst` of `bron` into a number,
+    /// and the source that declares that output an amount: a mismatch (T4)
+    /// that shows only once both are there.
+    fn number_reader_and_amount_source() -> (ArticleBasedLaw, ArticleBasedLaw) {
         let consumer = law_with_execution(
             "afnemer",
-            "input:\n  - name: gelezen\n    type: number\n    source:\n      regulation: bron\n      output: uitkomst\n  - name: bedrag\n    type: amount\n    source: {}\noutput:\n  - name: x\n    type: amount\nactions:\n  - output: x\n    value:\n      operation: ADD\n      values:\n        - $bedrag\n        - 5\n",
+            "input:\n  - name: gelezen\n    type: number\n    source:\n      regulation: bron\n      output: uitkomst\noutput:\n  - name: x\n    type: number\nactions:\n  - output: x\n    value: $gelezen\n",
         );
         let source = law_with_execution(
             "bron",
             "output:\n  - name: uitkomst\n    type: amount\nactions:\n  - output: uitkomst\n    value: 1\n",
         );
+        (consumer, source)
+    }
+
+    #[test]
+    fn a_source_that_leaves_a_consumer_loaded_first_ill_typed_is_refused() {
+        // RFC-037's load order holds for what RFC-055 finds between two
+        // laws: the consumer loads while its source is not there, and the
+        // source is refused for the finding it brings out in the consumer.
+        let (consumer, source) = number_reader_and_amount_source();
         let mut resolver = RuleResolver::new();
         resolver.load_law(consumer).unwrap();
 
         let (refusing, reported) = resolver.recheck_consumers(&source);
-        assert!(refusing.is_empty(), "{refusing:#?}");
-        let said: Vec<String> = reported.iter().map(ToString::to_string).collect();
+        assert!(reported.is_empty(), "{reported:#?}");
+        let said: Vec<String> = refusing.iter().map(ToString::to_string).collect();
         assert_eq!(said.len(), 1, "{said:#?}");
         assert!(said[0].contains("afnemer"), "{said:#?}");
-        assert!(said[0].contains("input 'gelezen'"), "{said:#?}");
+        assert!(said[0].contains("input 'gelezen': [T4]"), "{said:#?}");
 
-        // Once the source is in, loading it again brings out nothing new.
-        resolver.load_law(source.clone()).unwrap();
-        let (_, again) = resolver.recheck_consumers(&source);
-        assert!(again.is_empty(), "{again:#?}");
+        let err = resolver.load_law(source).unwrap_err().to_string();
+        assert!(
+            err.contains("loading law 'bron' makes 'afnemer' ill-typed (1 finding):"),
+            "{err}"
+        );
+        assert!(!resolver.has_law("bron"));
+        assert!(resolver.has_law("afnemer"));
+    }
+
+    #[test]
+    fn a_consumer_that_is_ill_typed_against_a_source_loaded_first_is_refused() {
+        // The other order: the same finding refuses the consumer itself, so
+        // either way the set that stays loaded is well-typed.
+        let (consumer, source) = number_reader_and_amount_source();
+        let mut resolver = RuleResolver::new();
+        resolver.load_law(source).unwrap();
+        let err = resolver.load_law(consumer).unwrap_err().to_string();
+        assert!(err.contains("law 'afnemer' fails the type check"), "{err}");
+        assert!(err.contains("input 'gelezen': [T4]"), "{err}");
+        assert!(resolver.has_law("bron"));
+        assert!(!resolver.has_law("afnemer"));
     }
 
     fn make_test_law_with_valid_from(valid_from: &str, value: i32) -> String {

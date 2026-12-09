@@ -3,14 +3,10 @@
 //! demo corpus `corpus/demo/regulation`, or in the corpus of the
 //! chronolexografie PoC with its reductions.
 //!
-//! What RFC-055 adds (T6, U1, U2, and T4 for every value) is reported and
-//! does not refuse a law yet, until the corpora are brought along (RFC-055,
-//! Migration). Rule P1 is reported with them, and P2 is a warning that never
-//! refuses.
-//! Every one of them counts here all the same: a finding that is only reported
-//! fails the test unless it is one of the findings listed as known
-//! ([`KNOWN_IN_REGULATION`], [`KNOWN_IN_DEMO`]), so a corpus gains no new
-//! one while the known ones wait for their fix.
+//! A finding that refuses a law fails the test. So does one that only warns
+//! (RFC-055, rules U2 and P2), unless it is one of the warnings listed as
+//! known ([`KNOWN_IN_REGULATION`], [`KNOWN_IN_DEMO`]), so a corpus gains no
+//! new one while the known ones wait for their author.
 //!
 //! Every law of a corpus is loaded first, so the cross-law rule (N5) is held
 //! against the version of each referenced law the engine would select, then
@@ -59,32 +55,13 @@ fn load_corpus(dirs: &[PathBuf]) -> Vec<(PathBuf, ArticleBasedLaw)> {
     laws
 }
 
-/// What RFC-055's rules report in `corpus/regulation` today, each by the
-/// file, article, place, rule and operands a finding starts with. The change that
-/// switches those rules from reporting to refusing fixes these and empties
-/// the list.
-///
-/// - Wet basisregistratie personen, article 2.7: `geboortedatum` is declared
-///   `string` and is the `date_of_birth` of an `AGE`. The fix is to declare
-///   it `date`.
-const KNOWN_IN_REGULATION: &[&str] = &[
-    "corpus/regulation/nl/wet/wet_basisregistratie_personen/2025-02-12.yaml: \
-     wet_basisregistratie_personen article 2.7 output 'leeftijd': [T6] AGE is not defined for \
-     (string, date)",
-];
+/// The warnings in `corpus/regulation` that wait for a decision of the
+/// author of the rulework, each by the file, article, place and rule a
+/// finding starts with. There are none.
+const KNOWN_IN_REGULATION: &[&str] = &[];
 
-/// What RFC-055's rules report in the demo corpus today, as
-/// [`KNOWN_IN_REGULATION`] lists them for `corpus/regulation`. Neither has a
-/// fix that is only a declaration.
-///
-/// - Burgerlijk Wetboek, handelingsonbekwaamheid, article 381: `curator_bsn`
-///   is declared `string` and takes the BSN of every active curator, an
-///   array. The engine refuses that value when it is computed. Whether the
-///   output is one curator or a list is for the author of the rulework.
-/// - Wet SUWI, article 33: `gewerkte_uren` is a number of days times the
-///   hours in a working day. The product is in `days` by the table for
-///   multiplying, and hours are no unit: RFC-055 has no conversion between
-///   units yet (its open question on that).
+/// The warnings in the demo corpus that wait for a decision, as
+/// [`KNOWN_IN_REGULATION`] lists them for `corpus/regulation`.
 ///
 /// Rule P2 warns and never refuses: these outputs end in a division with no
 /// rounding after it. Whether the legal text prescribes one there is for the
@@ -105,18 +82,11 @@ const KNOWN_IN_DEMO: &[&str] = &[
      wet_inkomstenbelasting article 2.1 output 'bedrijfsinkomen': [P2]",
     "corpus/demo/regulation/nl/wet_inkomstenbelasting/BELASTINGDIENST-2001-01-01.yaml: \
      wet_inkomstenbelasting article 2.1 output 'maandelijks_inkomen': [P2]",
-    "corpus/demo/regulation/nl/burgerlijk_wetboek_handelingsonbekwaamheid/\
-     RECHTSPRAAK-2024-01-01.yaml: burgerlijk_wetboek_handelingsonbekwaamheid article 381 output \
-     'curator_bsn': [T4] output is declared string but a branch assigns the FOREACH, which gives \
-     an array",
-    "corpus/demo/regulation/nl/wet_structuur_uitvoeringsorganisatie_werk_en_inkomen/\
-     UWV-2024-01-01.yaml: wet_structuur_uitvoeringsorganisatie_werk_en_inkomen article 33 output \
-     'gewerkte_uren': [U1] the MULTIPLY is in days and the output declares no unit",
 ];
 
 /// The findings over a corpus, each prefixed with the file it came from.
-/// A finding that is only reported is left out when it is one of `known`;
-/// one that refuses the law never is.
+/// A warning is left out when it is one of `known`; a finding that refuses
+/// the law never is.
 fn findings_over(dirs: &[PathBuf], known: &[&str]) -> Vec<String> {
     let laws = load_corpus(dirs);
     // The version the engine selects for a date after every version: the

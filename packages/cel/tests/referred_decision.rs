@@ -1564,12 +1564,17 @@ fn a_new_decision_that_takes_a_decision_in_turn_is_refused() {
 /// in the law, not a decision the cell records. A record of another shape
 /// passes the engine, which sees only that it is a record, and the cell
 /// refuses it; a value that is no record the engine refuses as the output's
-/// type (RFC-055).
+/// type (RFC-055). The type check refuses the law where it sees such a value
+/// (rule T4), so this one comes from a field of a record, which nothing
+/// declares.
 #[test]
 fn an_output_of_type_decision_that_is_no_decision_value_is_refused() {
     for (then, refused) in [
         ("$nieuwe_gegevens", "no decision value"),
-        ("$tijdig", "expected decision for output 'nieuw_besluit'"),
+        (
+            "$nieuwe_gegevens.dagen",
+            "expected decision for output 'nieuw_besluit'",
+        ),
     ] {
         let broken = HEROVERWEGING.replace("then: $heroverweging", &format!("then: {then}"));
         assert_ne!(broken, HEROVERWEGING);

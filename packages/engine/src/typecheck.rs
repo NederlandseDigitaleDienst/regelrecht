@@ -101,18 +101,16 @@
 //! - **P2** An output that ends in a division with no rounding after it. A
 //!   warning: the legal text usually prescribes a rounding.
 //!
-//! What RFC-055 adds or tightens is reported and does not refuse the rulework
-//! yet: such a finding has [`Severity::Warning`] until the corpora are
-//! brought along (RFC-055, Migration), and [`REPORTED`] is the switch. That
-//! is T6 where T1 to T3 made no claim (a date against a string, the operands
-//! of `IN` and of the date operations, the outcomes of an `IF`, a decision
-//! as a whole), T4 where it keeps `date` and `string` apart and for every
-//! value that is no literal, U1 where RFC-023's pass saw no mismatch, and
-//! P1. The engine follows the same switch for a value that exceeds its
-//! declared precision when the rulework runs ([`crate::declared`]).
-//! Operands T1 to T3 refused still refuse the rulework under T6, and units
-//! the pass of RFC-023 refused to combine still refuse it under U1. U2 and
-//! P2 are warnings whatever the switch says.
+//! What RFC-055 adds or tightens refuses the rulework like every other
+//! finding, now that the corpora are brought along (RFC-055, Migration).
+//! That is T6 where T1 to T3 made no claim (a date against a string, the
+//! operands of `IN` and of the date operations, the outcomes of an `IF`, a
+//! decision as a whole), T4 where it keeps `date` and `string` apart and for
+//! every value that is no literal, U1 where RFC-023's pass saw no mismatch,
+//! and P1. Those findings were warnings while the corpora were fixed, and
+//! [`REPORTED`] is the severity they have; the engine reads it too, for a
+//! value that exceeds its declared precision when the rulework runs
+//! ([`crate::declared`]). U2 and P2 are warnings and never refuse.
 
 use crate::article::{
     Action, ActionOperation, ActionValue, Article, ArticleBasedLaw, CombineOp, Source,
@@ -130,13 +128,13 @@ use std::fmt;
 mod measures;
 mod precision;
 
-/// The severity of a finding under a rule RFC-055 adds or tightens: reported,
-/// and no refusal, while the corpora are brought along (RFC-055, Migration,
-/// step 1). The engine reads it too, for a value that exceeds its declared
-/// precision when the rulework runs: under a warning the value is logged and
-/// let through as it is. The change that lands those fixes sets this to
-/// [`Severity::Error`], and both refuse from then on.
-pub const REPORTED: Severity = Severity::Warning;
+/// The severity of a finding under a rule RFC-055 adds or tightens: an
+/// error, so it refuses the rulework. It was a warning while the corpora
+/// were brought along (RFC-055, Migration, step 1). The engine reads it too,
+/// for a value that exceeds its declared precision when the rulework runs:
+/// that value is refused, where under a warning it was logged and let
+/// through as it was.
+pub const REPORTED: Severity = Severity::Error;
 
 /// The rule a finding violates. The N rules are RFC-036's nullability rules,
 /// the T rules RFC-037's general typing rules; T6 is RFC-055's, and replaces
@@ -4347,8 +4345,7 @@ actions:
                 "{}",
                 finding.message
             );
-            // Reported, and no refusal yet (RFC-055, Migration).
-            assert!(!finding.refuses());
+            assert!(finding.refuses());
         }
         // A definition is written out as well.
         only(
@@ -4394,7 +4391,7 @@ actions:
             "definition 'PEILDATUM' is declared date and holds text that is no day",
         );
         assert_eq!(finding.location.to_string(), "definition 'PEILDATUM'");
-        assert!(!finding.refuses());
+        assert!(finding.refuses());
         // That finding is the only one: where the definition is used as a
         // date, it makes no second claim.
         let used = check_defined(
@@ -4772,6 +4769,10 @@ actions:
 {action}"#
         )
     }
+
+    /// An action that draws a warning and no refusal: rule P2.
+    const UNROUNDED_QUOTIENT: &str =
+        "    operation: DIVIDE\n    values:\n      - $aantal\n      - 3\n";
 
     fn t6_only(output_type: &str, action: &str, needle: &str) {
         let finding = assert_only(&t6_law(output_type, action), Rule::T6, needle);
@@ -5198,7 +5199,7 @@ actions:
     }
 
     #[test]
-    fn operands_rfc_037_refused_still_refuse_and_what_only_t6_finds_is_reported() {
+    fn operands_no_row_admits_refuse_whether_rfc_037_held_them_or_not() {
         let foreach =
             "    value:\n      operation: FOREACH\n      collection: $rijen\n      as: r\n";
         let refused = [
@@ -5222,7 +5223,8 @@ actions:
             assert_eq!(rules(&findings), vec![Rule::T6], "{action}");
             assert!(findings[0].refuses(), "{action}");
         }
-        let reported = [
+        // What RFC-037 let through refuses since RFC-055 (rule T6).
+        let only_t6 = [
             // A date and a string were one type under RFC-037.
             "    operation: EQUALS\n    subject: $datum\n    value: $naam\n",
             "    operation: LESS_THAN\n    subject: $naam\n    value: $datum\n",
@@ -5241,11 +5243,11 @@ actions:
             "    operation: IN\n    subject: $naam\n    value: $aantal\n",
             "    value:\n      operation: IF\n      cases:\n        - when: $ok\n          then: $aantal\n      default: $naam\n",
         ];
-        for action in reported {
+        for action in only_t6 {
             let findings = t6_findings(action);
             assert_eq!(rules(&findings), vec![Rule::T6], "{action}");
             assert_eq!(findings[0].severity, REPORTED, "{action}");
-            assert!(!findings[0].refuses(), "{action}");
+            assert!(findings[0].refuses(), "{action}");
         }
     }
 
@@ -5264,7 +5266,7 @@ actions:
             Rule::T6,
             "FOREACH is not defined for (object): 'besluit' is a decision",
         );
-        assert!(!finding.refuses());
+        assert!(finding.refuses());
         let column = law(
             "object\nactions:\n  - output: x\n    value:\n      operation: RECORD\n      fields:\n        genomen: $besluit\n",
         );
@@ -5283,36 +5285,41 @@ actions:
     }
 
     #[test]
-    fn a_law_with_a_reported_finding_loads_and_one_with_a_refusing_finding_does_not() {
-        let age_of_text =
-            "    operation: AGE\n    date_of_birth: $naam\n    reference_date: $datum\n";
+    fn a_law_with_a_warning_loads_and_one_with_a_refusing_finding_does_not() {
+        // A division with no rounding after it is a warning (P2).
+        let execution = t6_law("number", UNROUNDED_QUOTIENT);
+        assert_eq!(rules(&check(&execution)), vec![Rule::P2]);
         let mut resolver = crate::resolver::RuleResolver::new();
-        resolver
-            .load_law(law("reported", &t6_law("number", age_of_text)))
-            .unwrap();
-        assert!(resolver.get_law("reported").is_some());
-        let product_of_text = "    operation: MULTIPLY\n    values:\n      - $naam\n      - 2\n";
-        let err = resolver
-            .load_law(law("refused", &t6_law("number", product_of_text)))
-            .unwrap_err();
-        assert!(
-            matches!(&err, crate::error::EngineError::TypeCheck { findings, .. }
-                if rules(findings) == vec![Rule::T6]),
-            "{err:?}"
-        );
-        assert!(resolver.get_law("refused").is_none());
+        resolver.load_law(law("warned", &execution)).unwrap();
+        assert!(resolver.get_law("warned").is_some());
+        // What RFC-037 refused, and what only RFC-055 refuses.
+        for (id, action) in [
+            (
+                "product_of_text",
+                "    operation: MULTIPLY\n    values:\n      - $naam\n      - 2\n",
+            ),
+            (
+                "age_of_text",
+                "    operation: AGE\n    date_of_birth: $naam\n    reference_date: $datum\n",
+            ),
+        ] {
+            let err = resolver
+                .load_law(law(id, &t6_law("number", action)))
+                .unwrap_err();
+            assert!(
+                matches!(&err, crate::error::EngineError::TypeCheck { findings, .. }
+                    if findings.iter().any(|finding| finding.rule == Rule::T6)),
+                "{err:?}"
+            );
+            assert!(resolver.get_law(id).is_none());
+        }
     }
 
     #[test]
-    fn a_reported_finding_in_a_law_that_reads_the_arriving_one_does_not_refuse_it() {
-        // The consumer is checked again when the law it reads arrives; what
-        // it has under a rule that only reports is no reason to refuse that
-        // law.
-        let consumer = t6_law(
-            "number",
-            "    operation: AGE\n    date_of_birth: $naam\n    reference_date: $datum\n",
-        )
-        .replace(
+    fn a_warning_in_a_law_that_reads_the_arriving_one_does_not_refuse_it() {
+        // The consumer is checked again when the law it reads arrives; a
+        // warning it has is no reason to refuse that law.
+        let consumer = t6_law("number", UNROUNDED_QUOTIENT).replace(
             "  - name: rij\n    type: object\n    source: {}",
             "  - name: rij\n    type: object\n    source:\n      regulation: provider\n      output: rij",
         );
@@ -5374,9 +5381,8 @@ actions:
                 Rule::T4,
                 "a date is a day written as YYYY-MM-DD, and a string is no date",
             );
-            // A date and a string were one type until RFC-055, so this is
-            // reported and does not refuse the law yet.
-            assert!(!finding.refuses(), "{value}");
+            // A date and a string were one type until RFC-055.
+            assert!(finding.refuses(), "{value}");
         }
     }
 
@@ -5807,22 +5813,21 @@ actions:
         };
         assert_clean(&dated("gebied: $u.gebied\nzetels: $extra"));
         assert_clean(&dated("gebied: $u.gebied\nzetels: '2025-01-01'"));
-        // A date and a string were one type until RFC-055, so these are
-        // reported and do not refuse the law yet.
+        // A date and a string were one type until RFC-055, and are two since.
         let no_day = assert_only(
             &dated("gebied: $u.gebied\nzetels: binnenkort"),
             Rule::T4,
             "column 'zetels' is declared date but is given a value of type string; a date is a \
              day written as YYYY-MM-DD",
         );
-        assert!(!no_day.refuses());
+        assert!(no_day.refuses());
         let date_as_text = assert_only(
             &dated("gebied: $extra\nzetels: $extra"),
             Rule::T4,
             "column 'gebied' is declared string but is given a value of type date",
         );
-        assert!(!date_as_text.refuses());
-        // Any other mismatch refuses, as before.
+        assert!(date_as_text.refuses());
+        // As any other mismatch does.
         assert!(
             assert_only(
                 &dated("gebied: $u.gebied\nzetels: 12"),
