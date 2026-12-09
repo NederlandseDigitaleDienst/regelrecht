@@ -17,8 +17,8 @@ const ARTIKEL = {
   machine_readable: {
     definitions: { drempel: { value: 100000 } },
     execution: {
-      input: [{ name: 'inkomen', type: 'amount', type_spec: { unit: 'eurocent' }, source: { regulation: 'wet_b', output: 'toetsingsinkomen' } }],
-      output: [{ name: 'hoogte', type: 'amount', type_spec: { unit: 'eurocent' } }],
+      input: [{ name: 'inkomen', type: 'amount', source: { regulation: 'wet_b', output: 'toetsingsinkomen' } }],
+      output: [{ name: 'hoogte', type: 'amount' }],
       actions: [
         {
           output: 'hoogte',
@@ -67,7 +67,7 @@ describe('RegelRijmPane', () => {
     expect(ruleText(wrapper, 'hoogte')).toBe([
       '[hoogte] wordt:',
       'de grootste van (',
-      '€ 0,00;',
+      '0;',
       '( inkomen min [drempel] min korting ) maal [percentage]',
       ')',
     ].join('\n'));

@@ -292,6 +292,7 @@ class Parser {
     for (const [w, op] of [['plus', 'ADD'], ['min', 'SUBTRACT'], ['maal', 'MULTIPLY'], ['gedeeld door', 'DIVIDE']]) {
       for (const [vals, p] of this.sepBy(pos, this.closed, w, 2)) out.push([{ operation: op, values: vals }, p]);
     }
+    out.push(...this.seq(pos, [this.closed, 'procent van', this.closed], (p, o) => ({ operation: 'PERCENTAGE_OF', percentage: p, of: o })));
     out.push(...this.dateAdd(pos));
     out.push(...this.aggregate(pos));
     return out;

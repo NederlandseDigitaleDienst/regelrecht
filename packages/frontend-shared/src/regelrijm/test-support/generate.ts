@@ -62,6 +62,8 @@ export function generateAction(rand: () => number, maxDepth = 4): { output: stri
       case 'ADD': case 'SUBTRACT': case 'MULTIPLY': case 'DIVIDE': case 'MIN': case 'MAX':
         if (o === 'MAX' && rand() < 0.2) return { operation: 'MAX', values: [0, { operation: 'SUBTRACT', values: many(d, 2, 2) }] };
         return { operation: o, values: many(d, 0, 4) };
+      case 'PERCENTAGE_OF':
+        return { operation: 'PERCENTAGE_OF', percentage: value(d), of: value(d) };
       case 'AND': case 'OR':
         return { operation: o, conditions: many(d, 0, 4) };
       case 'NOT':
