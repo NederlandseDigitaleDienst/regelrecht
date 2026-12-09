@@ -183,9 +183,9 @@ impl Spel {
         ok(self.met(|c, cell| kern::voorinvullen(c, cell, bronnen, velden, datum))?)
     }
 
-    /// A cell of the case records what the article at an address
-    /// establishes ([`kern::record`]): a submission, a fact, or a
-    /// decision, as the regelwerk says.
+    /// Submits an application, takes a decision or records a fact
+    /// ([`kern::record`]); which, follows from the article the reference
+    /// points to.
     ///
     /// # Errors
     ///

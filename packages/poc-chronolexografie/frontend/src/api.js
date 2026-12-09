@@ -115,18 +115,18 @@ export const api = {
   // `<regelwerk>#<article>#<output>`. Nothing is recorded.
   voorinvullen: (bronnen, velden, datum) =>
     roep((p) => p.voorinvullen(json(bronnen), json(velden), datum)),
-  // The generic step: the game names no step of a procedure. A cell records
-  // what the article at `address` establishes, and the law says what that
-  // is: a submission (`<regelwerk>#<article>`), a fact
-  // (`<regelwerk>#<article>#<fact>`), or a decision. Without an address it is
+  // The generic step: the game names no step of a procedure. It submits an
+  // application, takes a decision or records a fact; which, follows from the
+  // article `reference` points to (`<regelwerk>#<article>`, or
+  // `<regelwerk>#<article>#<fact>` for a fact). Without a reference it takes
   // the decision the record `refersTo` asks for. `fields` are the fields or
   // the findings. `cell` is the cell that records a fact (the case's own when
   // null); `refersTo` the record it is about (for a fact its id or its
   // kenmerk in the begin of the cell); `after` a later record after which the
   // decision is taken once more, such as the receipt of a judgment. awb.js
   // plays the steps of the Awb with it as the page shows them.
-  record: (address, fields, date, { cell = null, refersTo = null, after = null } = {}) =>
-    roep((p) => p.record(address ?? undefined, json(fields), date, json({ cell, refers_to: refersTo, after }))),
+  record: (reference, fields, date, { cell = null, refersTo = null, after = null } = {}) =>
+    roep((p) => p.record(reference ?? undefined, json(fields), date, json({ cell, refers_to: refersTo, after }))),
   // Wat beslissen op `op` zou geven met wat het bestuursorgaan over het
   // beslissende artikel zelf oordeelt (`oordeel`) en zonder nieuwe
   // bevindingen, en wat het opnieuw kan vinden.

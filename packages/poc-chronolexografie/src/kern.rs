@@ -427,7 +427,7 @@ impl Corpus {
         basis(&indiening.besluit)
     }
 
-    /// What the article at `address` establishes in this case
+    /// What the article at `reference` establishes in this case
     /// ([`Establishes`]): `<regelwerk>#<article>`, or
     /// `<regelwerk>#<article>#<fact>` for a fact. An article that
     /// establishes a submission and also takes the decision on it is a
@@ -436,19 +436,19 @@ impl Corpus {
     ///
     /// # Errors
     ///
-    /// Refused when `address` is neither.
-    pub fn establishes(&self, address: &str) -> Result<Establishes> {
+    /// Refused when `reference` is neither.
+    pub fn establishes(&self, reference: &str) -> Result<Establishes> {
         let derived = &self.afleiding;
-        Ok(match address.split('#').count() {
+        Ok(match reference.split('#').count() {
             3 => Establishes::Fact,
-            2 if derived.indiening(address).is_some() => Establishes::Submission,
-            2 if derived.ambtshalve.iter().any(|x| x.artikel == address) => {
+            2 if derived.indiening(reference).is_some() => Establishes::Submission,
+            2 if derived.ambtshalve.iter().any(|x| x.artikel == reference) => {
                 Establishes::ExOfficioDecision
             }
             2 => Establishes::Decision,
             _ => {
                 return Err(Error::Refused(format!(
-                    "'{address}' is no address of an article (<regelwerk>#<article>) or of a \
+                    "'{reference}' is no reference of an article (<regelwerk>#<article>) or of a \
                      fact (<regelwerk>#<article>#<fact>)"
                 )));
             }
@@ -2456,13 +2456,13 @@ fn feiten_van_record(
     )
 }
 
-/// What a cell records with [`record`]: what the article at an address
-/// establishes, with the values the caller gives. Built with
+/// What [`record`] is asked to do: the reference to an article or a fact,
+/// and the values the caller gives. Built with
 /// [`Recording::of`] or [`Recording::requested`], and narrowed with the
 /// other methods.
 #[derive(Debug, Clone, Copy)]
 pub struct Recording<'a> {
-    address: Option<&'a str>,
+    reference: Option<&'a str>,
     cell: Option<&'a str>,
     fields: &'a Map<String, Value>,
     refers_to: Option<&'a str>,
@@ -2472,24 +2472,24 @@ pub struct Recording<'a> {
 }
 
 impl<'a> Recording<'a> {
-    /// What the article at `address` establishes: `<regelwerk>#<article>`
+    /// What the article at `reference` establishes: `<regelwerk>#<article>`
     /// for a submission it establishes or a decision it takes, and
     /// `<regelwerk>#<article>#<fact>` for a fact it requires. `fields` are
     /// the values the caller gives: the fields of a submission or a fact,
     /// or the findings of a decision, whose outcome the engine computes.
-    pub fn of(address: &'a str, fields: &'a Map<String, Value>) -> Self {
+    pub fn of(reference: &'a str, fields: &'a Map<String, Value>) -> Self {
         Self {
-            address: Some(address),
+            reference: Some(reference),
             ..Self::requested(None, fields)
         }
     }
 
-    /// What the record `refers_to` asks for, at no address of its own: the
+    /// What the record `refers_to` asks for, at no reference of its own: the
     /// decision a submission asks for (`requests`), under the article that
     /// takes it. `fields` are its findings.
     pub fn requested(refers_to: Option<&'a str>, fields: &'a Map<String, Value>) -> Self {
         Self {
-            address: None,
+            reference: None,
             cell: None,
             fields,
             refers_to,
@@ -2541,7 +2541,7 @@ impl<'a> Recording<'a> {
         }
     }
 
-    /// Only when the address establishes `kind`, and refused otherwise: for
+    /// Only when the reference establishes `kind`, and refused otherwise: for
     /// a caller whose step has a kind of its own, such as a server that
     /// lets a person take some kinds and not others.
     #[must_use]
@@ -2553,11 +2553,11 @@ impl<'a> Recording<'a> {
     }
 }
 
-/// What the article at an address establishes in a case, and so what
+/// What the article at a reference establishes in a case, and so what
 /// [`record`] records there ([`Corpus::establishes`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Establishes {
-    /// A fact the article requires: the address names it
+    /// A fact the article requires: the reference names it
     /// (`<regelwerk>#<article>#<fact>`).
     Fact,
     /// A submission the article establishes (`produces`) that a cell of the
@@ -2610,23 +2610,27 @@ impl Recorded {
     }
 }
 
-/// A cell of the case records what an article establishes, on `on`: the
-/// caller names the address and gives the values, and the regelwerk says
-/// what is recorded there and by which cell. An address with a fact
-/// (`<regelwerk>#<article>#<fact>`) is that fact (RFC-051); when the record
-/// [`Recording::referring_to`] names is a record of another cell that
-/// requests that fact of the recording cell (RFC-061), the fact answers it.
-/// An article that establishes a submission a cell of the case decides on
-/// (`produces`) is that submission, unless the record
-/// [`Recording::referring_to`] names is a submission that asks for the
-/// decision of the same article: then it is that decision. An article
-/// whose decision a cell takes ex officio is that decision. Any other
-/// article, or no address, is the decision the record
-/// [`Recording::referring_to`] names asks for.
+/// Submits an application, takes a decision or records a fact, on `on`. The
+/// caller gives a reference to an article (`<regelwerk>#<article>`) or to a
+/// fact (`<regelwerk>#<article>#<fact>`) and the values; which of the three
+/// it is, and which cell does it, follows from the article the reference
+/// points to:
+///
+/// - A reference to a fact records that fact (RFC-051). When
+///   [`Recording::referring_to`] names a record of another cell that asks
+///   the recording cell for this fact (RFC-061), the fact answers that
+///   request.
+/// - A reference to an article that establishes a submission (`produces`)
+///   submits it. When [`Recording::referring_to`] names a submission that
+///   asks for this article's decision, it takes that decision instead.
+/// - A reference to an article whose decision a cell takes ex officio takes
+///   that decision.
+/// - Any other article, or no reference, takes the decision that the
+///   submission [`Recording::referring_to`] names asks for.
 ///
 /// # Errors
 ///
-/// Refused when the address is no article or fact, when a cell or a later
+/// Refused when the reference is no article or fact, when a cell or a later
 /// record is given where the law leaves no room for one, and as the record
 /// itself is refused: a fact as the cell refuses it
 /// ([`Cell::record_executogram_referring`], [`Cell::record_requested_fact`]),
@@ -2640,7 +2644,7 @@ pub fn record(
     on: NaiveDate,
 ) -> Result<Recorded> {
     let Recording {
-        address,
+        reference,
         cell,
         fields,
         refers_to,
@@ -2648,13 +2652,15 @@ pub fn record(
         only,
         ..
     } = recording;
-    let kind = match address {
+    let kind = match reference {
         // An article that establishes a submission may also take the
         // decision on it; a record about a submission that asks for its
         // decision is that decision, since a submission refers to a
         // decision, never to another submission.
-        Some(address) => match corpus.establishes(address)? {
-            Establishes::Submission if requests_decision_of(corpus, cells, refers_to, address) => {
+        Some(reference) => match corpus.establishes(reference)? {
+            Establishes::Submission
+                if requests_decision_of(corpus, cells, refers_to, reference) =>
+            {
                 Establishes::Decision
             }
             kind => kind,
@@ -2664,54 +2670,54 @@ pub fn record(
     if let Some(only) = only.filter(|o| *o != kind) {
         return Err(Error::Refused(format!(
             "{} records {kind}, not {only}",
-            address.unwrap_or("no address")
+            reference.unwrap_or("no reference")
         )));
     }
-    let Some(address) = address else {
+    let Some(reference) = reference else {
         return decide_on_reference(corpus, cells, recording, on);
     };
     match kind {
         Establishes::Fact => {
-            no_later_record(address, after)?;
+            no_later_record(reference, after)?;
             let cell = cell.unwrap_or(cells.eigen.recording_actor()).to_string();
             let service = corpus.service()?;
-            let gram = match request_for(service, cells, &cell, address, refers_to)? {
+            let gram = match request_for(service, cells, &cell, reference, refers_to)? {
                 Some(request) => record_requested(service, cells, &cell, &request, fields, on)?,
-                None => record_as_fact(corpus, cells, &cell, address, fields, refers_to, on)?,
+                None => record_as_fact(corpus, cells, &cell, reference, fields, refers_to, on)?,
             };
             Ok(Recorded::Gram(gram))
         }
         Establishes::Submission => {
-            no_later_record(address, after)?;
-            same_cell(cell, &corpus.indiening(address)?.cel, address)?;
-            let gram = record_as_submission(corpus, cells, address, refers_to, fields, on)?;
+            no_later_record(reference, after)?;
+            same_cell(cell, &corpus.indiening(reference)?.cel, reference)?;
+            let gram = record_as_submission(corpus, cells, reference, refers_to, fields, on)?;
             Ok(Recorded::Gram(gram))
         }
         Establishes::ExOfficioDecision => {
-            no_later_record(address, after)?;
+            no_later_record(reference, after)?;
             if let Some(a) = corpus
                 .afleiding
                 .ambtshalve
                 .iter()
-                .find(|a| a.artikel == address)
+                .find(|a| a.artikel == reference)
             {
-                same_cell(cell, &a.cel, address)?;
+                same_cell(cell, &a.cel, reference)?;
             }
-            let gram = record_as_ex_officio(corpus, cells, address, refers_to, fields, on)?;
+            let gram = record_as_ex_officio(corpus, cells, reference, refers_to, fields, on)?;
             Ok(Recorded::Gram(gram))
         }
         Establishes::Decision => {
             let submission = refers_to.ok_or_else(|| {
                 Error::Refused(format!(
-                    "{address} establishes no submission, fact or decision taken ex officio in \
+                    "{reference} establishes no submission, fact or decision taken ex officio in \
                      the case '{}', and no record is named whose decision it could take",
                     corpus.casus.id
                 ))
             })?;
             let (law, article) = corpus.gevraagd(cells, submission)?;
-            if address != format!("{law}#{article}") {
+            if reference != format!("{law}#{article}") {
                 return Err(Error::Refused(format!(
-                    "'{submission}' asks for the decision of {law}#{article}, not of {address}"
+                    "'{submission}' asks for the decision of {law}#{article}, not of {reference}"
                 )));
             }
             decide_on_reference(corpus, cells, recording, on)
@@ -2729,7 +2735,7 @@ fn decide_on_reference(
 ) -> Result<Recorded> {
     let submission = recording.refers_to.ok_or_else(|| {
         Error::Refused(
-            "neither an address nor a record is given: there is nothing to record".to_string(),
+            "neither a reference nor a record is given: there is nothing to record".to_string(),
         )
     })?;
     same_cell(recording.cell, cells.houder(submission)?, submission)?;
@@ -2805,13 +2811,13 @@ fn record_requested(
 }
 
 /// Whether `record` names a submission that asks for the decision of the
-/// article `address` (`requests`): a record of the kind its article
+/// article `reference` (`requests`): a record of the kind its article
 /// establishes, not a decision under that same article.
 fn requests_decision_of(
     corpus: &Corpus,
     cells: &Cellen,
     record: Option<&str>,
-    address: &str,
+    reference: &str,
 ) -> bool {
     let Some(gram) = record.and_then(|id| cells.gram(id).ok()) else {
         return false;
@@ -2819,15 +2825,15 @@ fn requests_decision_of(
     corpus
         .afleiding
         .indiening(&gram.basis)
-        .is_some_and(|i| i.soort == gram.kind && i.besluit == address)
+        .is_some_and(|i| i.soort == gram.kind && i.besluit == reference)
 }
 
-/// Refused when a later record `after` is given for what `address` records:
+/// Refused when a later record `after` is given for what `reference` records:
 /// only a decision on a submission is taken once more after one.
-fn no_later_record(address: &str, after: Option<&str>) -> Result<()> {
+fn no_later_record(reference: &str, after: Option<&str>) -> Result<()> {
     match after {
         Some(after) => Err(Error::Refused(format!(
-            "{address} records no decision on a submission, so nothing is taken anew after \
+            "{reference} records no decision on a submission, so nothing is taken anew after \
              '{after}'"
         ))),
         None => Ok(()),
@@ -9217,12 +9223,11 @@ mod tests {
         assert_eq!(b.outputs["verlof_verleend"], json!(false));
     }
 
-    /// One operation records whatever the address establishes: the
-    /// regelwerk says whether it is a submission or a decision, and which
-    /// cell records it. What the address leaves no room for is refused, and
+    /// One operation submits or decides, depending on the article the
+    /// reference points to, and the regelwerk says which cell does it. What the reference leaves no room for is refused, and
     /// a refusal records nothing.
     #[test]
-    fn record_dispatches_on_what_the_address_establishes() {
+    fn record_dispatches_on_what_the_reference_establishes() {
         let corpus = corpus();
         let mut cells = corpus.cell().unwrap();
         let article = corpus.casus.artikel.clone();
@@ -9241,9 +9246,12 @@ mod tests {
             corpus.establishes("elsewhere#1").unwrap(),
             Establishes::Decision
         );
-        refused(corpus.establishes("no_address").unwrap_err(), "no address");
+        refused(
+            corpus.establishes("no_reference").unwrap_err(),
+            "no reference",
+        );
 
-        // What the address leaves no room for.
+        // What the reference leaves no room for.
         let after = Recording::of(&article, &fields).after(Some("later"));
         refused(
             record(&corpus, &mut cells, after, day("2026-10-13")).unwrap_err(),
@@ -9262,7 +9270,7 @@ mod tests {
         assert_eq!(cells.grams().len(), before);
 
         // A submission, and the decision it asks for under the article that
-        // takes it, by its address or by the submission alone.
+        // takes it, by its reference or by the submission alone.
         let recording = Recording::of(&article, &fields).by(Some(&own));
         let app = record(&corpus, &mut cells, recording, day("2026-10-13"))
             .unwrap()
@@ -9284,7 +9292,7 @@ mod tests {
         assert!(decision.waarom.is_none());
 
         // An article that establishes an objection also decides on it: the
-        // same address is the objection when it refers to a decision, and
+        // same reference is the objection when it refers to a decision, and
         // the decision on it when it refers to an objection.
         let objection_article = artikel_van(&corpus, "BEZWAAR");
         let fields = bezwaar_velden("2026-11-01");

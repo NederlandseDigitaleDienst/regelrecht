@@ -75,7 +75,7 @@ fn kaart(naam: &str, json: &str) -> Result<Map<String, Value>, JsError> {
     serde_json::from_str(json).map_err(|e| fout(format!("{naam}: {e}")))
 }
 
-/// What [`Poc::record`] takes besides the address and the values: the
+/// What [`Poc::record`] takes besides the reference and the values: the
 /// cell that records, the record it refers to, and the later record after
 /// which a decision is taken once more ([`Recording`]).
 #[derive(Default, Deserialize)]
@@ -132,10 +132,11 @@ impl Poc {
         antwoord(self.spel.kroniek())
     }
 
-    /// A cell of the case records what the article at `address` establishes
-    /// ([`crate::kern::record`]): `<regelwerk>#<article>` or
+    /// Submits an application, takes a decision or records a fact
+    /// ([`crate::kern::record`]). `reference` is `<regelwerk>#<article>` or
     /// `<regelwerk>#<article>#<fact>`, or none for the decision the record
-    /// `refers_to` asks for. `fields` are the fields or the findings.
+    /// `refers_to` asks for; which of the three it is follows from the
+    /// article it points to. `fields` are the fields or the findings.
     /// `options`, if given, is the JSON object `{ "cell", "refers_to",
     /// "after" }`, each optional ([`RecordOptions`]).
     ///
@@ -145,7 +146,7 @@ impl Poc {
     /// refuses ([`Spel::record`]).
     pub fn record(
         &mut self,
-        address: Option<String>,
+        reference: Option<String>,
         fields: &str,
         date: &str,
         options: Option<String>,
@@ -155,8 +156,8 @@ impl Poc {
             None => RecordOptions::default(),
         };
         let fields = kaart("fields", fields)?;
-        let recording = match address.as_deref() {
-            Some(address) => Recording::of(address, &fields),
+        let recording = match reference.as_deref() {
+            Some(reference) => Recording::of(reference, &fields),
             None => Recording::requested(None, &fields),
         }
         .by(options.cell.as_deref())

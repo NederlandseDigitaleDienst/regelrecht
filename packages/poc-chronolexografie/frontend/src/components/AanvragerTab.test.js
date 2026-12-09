@@ -9,8 +9,8 @@ const kroniek = [];
 vi.mock('../api.js', () => ({
   api: {
     voorinvullen: async () => ({}),
-    record: async (address, fields, date) => {
-      kroniek.push({ id: `aanvr${kroniek.length}`, kind: 'AANVRAAG', basis: address, recorded_on: date, fields });
+    record: async (reference, fields, date) => {
+      kroniek.push({ id: `aanvr${kroniek.length}`, kind: 'AANVRAAG', basis: reference, recorded_on: date, fields });
       return {};
     },
     kroniek: async () => ({ grammen: [...kroniek], andere: [] }),
