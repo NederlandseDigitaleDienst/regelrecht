@@ -3,6 +3,7 @@
 // on what the article declares, never on the literal itself, so the renderer
 // and the test parser compute the same unit for the same position.
 import { ifCases, isOperation, isReference } from './normalise';
+import { moneyUnit } from '../money';
 import { isRecord, type Path, type PathStep, type Unit } from './types';
 
 export const UNITS: readonly Unit[] = Object.freeze(['euro', 'eurocent', 'ratio', 'percentage', 'years', 'weeks', 'months', 'days'] as const);
@@ -24,11 +25,11 @@ function isMoney(u: Unit | null): boolean {
  * in eurocents (RFC-055): since schema v0.9.0 an amount declares no unit, so
  * the type says it. A file on an older schema may still write `euro` on an
  * amount, and that unit is kept; any other unit comes from `type_spec.unit`.
+ * `moneyUnit` decides which declarations are money.
  */
 function unitOf(decl: Record<string, unknown>): Unit | undefined {
   const u = isRecord(decl.type_spec) ? decl.type_spec.unit : undefined;
-  if (decl.type === 'amount') return u === 'euro' ? 'euro' : 'eurocent';
-  return isUnit(u) ? u : undefined;
+  return moneyUnit(decl.type, u) ?? (isUnit(u) ? u : undefined);
 }
 
 /**
