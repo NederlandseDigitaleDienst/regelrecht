@@ -84,6 +84,17 @@ pub enum EngineError {
     #[error("{operation} is not defined for ({operands})")]
     UnsupportedOperation { operation: String, operands: String },
 
+    /// A number with more decimals than its field declares in
+    /// `type_spec.precision` (RFC-055). `field` names the field as `output
+    /// 'x' of law`, and `received` is the number, cut off after a few
+    /// decimals.
+    #[error("{field} declares precision {precision} and received {received}")]
+    PrecisionExceeded {
+        field: String,
+        precision: i64,
+        received: String,
+    },
+
     /// Division by zero
     #[error("Division by zero")]
     DivisionByZero,
@@ -447,6 +458,17 @@ pub enum ExternalError {
     #[error("{operation} is not defined for ({operands})")]
     UnsupportedOperation { operation: String, operands: String },
 
+    /// A number with more decimals than its field declares in
+    /// `type_spec.precision` (RFC-055). `field` names the field as `output
+    /// 'x' of law`, and `received` is the number, cut off after a few
+    /// decimals.
+    #[error("{field} declares precision {precision} and received {received}")]
+    PrecisionExceeded {
+        field: String,
+        precision: i64,
+        received: String,
+    },
+
     /// Division by zero
     #[error("Division by zero")]
     DivisionByZero,
@@ -584,6 +606,15 @@ impl From<EngineError> for ExternalError {
                 operation,
                 left,
                 right,
+            },
+            EngineError::PrecisionExceeded {
+                field,
+                precision,
+                received,
+            } => ExternalError::PrecisionExceeded {
+                field,
+                precision,
+                received,
             },
             EngineError::UnsupportedOperation {
                 operation,

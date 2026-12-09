@@ -65,7 +65,6 @@ articles:
             type: number
             type_spec:
               unit: weeks
-              precision: 0
               min: 0
           - name: direct_beroep
             type: boolean

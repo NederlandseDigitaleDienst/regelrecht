@@ -90,6 +90,16 @@
 //!   RFC-023, which ran with every action.
 //! - **U2** A ratio above 10 written in the rulework is probably a
 //!   percentage. A warning: it never refuses the rulework.
+//! - **P1** An output that declares a `precision` has an expression that
+//!   can keep it: no division, and no product with a number of more
+//!   decimals, without `ROUND`, `CEIL` or `FLOOR` after it. The engine
+//!   holds such a value against the precision when it runs; the checker
+//!   says so at load where the expression shows it, also through an output
+//!   computed earlier or read from another article, and is silent about
+//!   what a caller or a data source fills. The submodule `precision` holds
+//!   the rule.
+//! - **P2** An output that ends in a division with no rounding after it. A
+//!   warning: the legal text usually prescribes a rounding.
 //!
 //! What RFC-055 adds or tightens is reported and does not refuse the rulework
 //! yet: such a finding has [`Severity::Warning`] until the corpora are
@@ -97,9 +107,12 @@
 //! is T6 where T1 to T3 made no claim (a date against a string, the operands
 //! of `IN` and of the date operations, the outcomes of an `IF`, a decision
 //! as a whole), T4 where it keeps `date` and `string` apart and for every
-//! value that is no literal, and U1 where RFC-023's pass saw no mismatch.
+//! value that is no literal, U1 where RFC-023's pass saw no mismatch, and
+//! P1. The engine follows the same switch for a value that exceeds its
+//! declared precision when the rulework runs ([`crate::declared`]).
 //! Operands T1 to T3 refused still refuse the rulework under T6, and units
-//! the pass of RFC-023 refused to combine still refuse it under U1.
+//! the pass of RFC-023 refused to combine still refuse it under U1. U2 and
+//! P2 are warnings whatever the switch says.
 
 use crate::article::{
     Action, ActionOperation, ActionValue, Article, ArticleBasedLaw, CombineOp, Source,
@@ -109,22 +122,26 @@ use crate::diagnostic::{Place, Severity};
 use crate::signatures::{self, Gives, Kind, Measure, Signature, Unit};
 use crate::types::{Operation, ParameterType, Value};
 use measures::{Measured, Target};
+use precision::Shown;
 use regelrecht_law_model::{Column, Date, Definition};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 mod measures;
+mod precision;
 
 /// The severity of a finding under a rule RFC-055 adds or tightens: reported,
 /// and no refusal, while the corpora are brought along (RFC-055, Migration,
-/// step 1). The change that lands those fixes sets this to
-/// [`Severity::Error`].
+/// step 1). The engine reads it too, for a value that exceeds its declared
+/// precision when the rulework runs: under a warning the value is logged and
+/// let through as it is. The change that lands those fixes sets this to
+/// [`Severity::Error`], and both refuse from then on.
 pub const REPORTED: Severity = Severity::Warning;
 
 /// The rule a finding violates. The N rules are RFC-036's nullability rules,
 /// the T rules RFC-037's general typing rules; T6 is RFC-055's, and replaces
 /// RFC-037's T1 to T3. The U rules are RFC-055's rules for what a number is
-/// measured in.
+/// measured in, and the P rules its rules for the decimals of a number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Rule {
     N1,
@@ -137,6 +154,8 @@ pub enum Rule {
     T6,
     U1,
     U2,
+    P1,
+    P2,
 }
 
 impl Rule {
@@ -153,6 +172,8 @@ impl Rule {
             Rule::T6 => "T6",
             Rule::U1 => "U1",
             Rule::U2 => "U2",
+            Rule::P1 => "P1",
+            Rule::P2 => "P2",
         }
     }
 }
@@ -626,6 +647,13 @@ struct ArticleChecker<'l, 'f> {
     assigned: BTreeSet<String>,
     /// The output the current action assigns, if it declares one.
     output: Option<String>,
+    /// What the expression of each output computed so far shows about its
+    /// decimals (rule P1), for an action that reads the output.
+    shown: BTreeMap<String, Shown>,
+    /// Whether an input that reads an output of another article takes what
+    /// that output's expression shows. Off in the checker that looks an
+    /// output up for another one, so the lookup goes one article deep.
+    follows_sources: bool,
     location: Place,
     findings: &'f mut Vec<Finding>,
 }
@@ -646,6 +674,8 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             derived: BTreeMap::new(),
             assigned: BTreeSet::new(),
             output: None,
+            shown: BTreeMap::new(),
+            follows_sources: true,
             location: Place::Article,
             findings,
         }
@@ -688,6 +718,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     }
 
     fn check_article(&mut self) {
+        self.read_source_decimals();
         self.check_definitions();
         self.check_declared_units();
         self.check_source_measures();
@@ -1117,7 +1148,13 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 .unwrap_or(ActionValue::Literal(Value::Null)),
         };
 
-        self.check_expr(&expression, &facts, slot);
+        let info = self.check_expr(&expression, &facts, slot);
+        if let Some(name) = &action.output {
+            let precision = output
+                .and_then(|o| o.type_spec.as_ref())
+                .and_then(|spec| spec.precision);
+            self.note_shown(name, info.measured.shown.within(precision));
+        }
         if let Some(columns) = output.and_then(|o| o.columns.as_deref()) {
             self.check_table_rows(&expression, columns);
         }
@@ -1145,6 +1182,12 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     /// since RFC-055, and a mismatch is reported ([`REPORTED`]).
     fn check_stored(&mut self, expr: &ActionValue, info: &Info, target: Target) {
         let Some(actual) = info.ty else {
+            // A reference to a name of no known type, as an output the
+            // article does not declare, still shows its decimals. An
+            // operation without a type has its own finding already.
+            if matches!(expr, ActionValue::Literal(_)) {
+                self.check_precision(expr, target, info);
+            }
             return;
         };
         let declared = target.ty;
@@ -1193,6 +1236,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         }
         if fit == Fit::Yes {
             self.stored(target, info);
+            self.check_precision(expr, target, info);
         }
     }
 
@@ -1458,13 +1502,18 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 measured: Measured::default(),
             };
         }
+        // An output an earlier action computed shows what its expression
+        // showed.
+        let computed = (path == root)
+            .then(|| self.shown.get(root).copied())
+            .flatten();
         let Some(symbol) = self.symbols.get(root).copied() else {
             return Info {
                 ty: None,
                 nullness: Nullness::Unknown,
                 describe,
                 written: None,
-                measured: Measured::default(),
+                measured: Measured::default().showing(computed.unwrap_or_default()),
             };
         };
         let nullness = if facts.absent.contains(path) {
@@ -1488,7 +1537,11 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             Nullness::Present
         };
         let (ty, written, measured) = if path == root {
-            (symbol.ty, symbol.written, symbol.measured)
+            let measured = match computed {
+                Some(shown) => symbol.measured.showing(shown),
+                None => symbol.measured,
+            };
+            (symbol.ty, symbol.written, measured)
         } else {
             (None, None, symbol.measured.field())
         };
@@ -1683,12 +1736,33 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         // and no operand of an operation that takes dates.
         let standing = if dates { Standing::New } else { Standing::Held };
         let gives = self.hold(signatures::signatures(operation), name, &operands, standing);
-        let measured = self.measure(
-            signatures::measures(operation),
-            name,
-            &infos.iter().collect::<Vec<_>>(),
-        );
+        let shown: Vec<Shown> = infos.iter().map(|info| info.measured.shown).collect();
+        let measured = self
+            .measure(
+                signatures::measures(operation),
+                name,
+                &infos.iter().collect::<Vec<_>>(),
+            )
+            .showing(Shown::of_operation(operation, &shown));
         Info::present(result_type(gives, &infos), &format!("the {name}")).measured_in(measured)
+    }
+
+    /// `ROUND`, `CEIL` or `FLOOR` of `value` to `precision` decimals: a
+    /// number that has no more decimals than that, whatever `value` had.
+    fn rounding(
+        &mut self,
+        operation: Operation,
+        value: &ActionValue,
+        precision: i64,
+        facts: &Facts,
+    ) -> Info {
+        let info = self.positional(operation, &[value], facts, false);
+        Info {
+            measured: info
+                .measured
+                .showing(info.measured.shown.rounded(precision)),
+            ..info
+        }
     }
 
     /// An ordering (T6, N4): two numbers or two dates.
@@ -1922,14 +1996,14 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             ActionOperation::Min { values } => {
                 self.positional(Operation::Min, &each(values), facts, false)
             }
-            ActionOperation::Round { value, .. } => {
-                self.positional(Operation::Round, &[value], facts, false)
+            ActionOperation::Round { value, precision } => {
+                self.rounding(Operation::Round, value, *precision, facts)
             }
-            ActionOperation::Ceil { value, .. } => {
-                self.positional(Operation::Ceil, &[value], facts, false)
+            ActionOperation::Ceil { value, precision } => {
+                self.rounding(Operation::Ceil, value, *precision, facts)
             }
-            ActionOperation::Floor { value, .. } => {
-                self.positional(Operation::Floor, &[value], facts, false)
+            ActionOperation::Floor { value, precision } => {
+                self.rounding(Operation::Floor, value, *precision, facts)
             }
             ActionOperation::GreaterThan { subject, value } => {
                 self.ordering(Operation::GreaterThan, subject, value, facts)
@@ -2213,7 +2287,10 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             .iter()
             .filter(|branch| branch.nullness != Nullness::Absent)
             .collect();
-        let measured = self.measure(signatures::measures(Operation::If), "IF", &chosen);
+        let shown: Vec<Shown> = chosen.iter().map(|branch| branch.measured.shown).collect();
+        let measured = self
+            .measure(signatures::measures(Operation::If), "IF", &chosen)
+            .showing(Shown::either(&shown));
         let mut describe = "the IF".to_string();
         for branch in &branches {
             match branch.nullness {
@@ -2440,7 +2517,7 @@ fn environment(article: &Article) -> BTreeMap<String, Symbol> {
             declared(
                 parameter.param_type,
                 parameter.is_nullable(),
-                Measured::without_type_spec(parameter.param_type),
+                Measured::parameter(parameter.param_type, parameter.type_spec.as_ref()),
             ),
         );
     }

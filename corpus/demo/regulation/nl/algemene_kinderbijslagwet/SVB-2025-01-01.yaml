@@ -51,7 +51,6 @@ articles:
           - name: aantal_kinderen
             type: number
             type_spec:
-              precision: 0
               min: 0
           - name: kinderen_leeftijden
             type: array

@@ -78,19 +78,16 @@ articles:
             type: number
             type_spec:
               unit: weeks
-              precision: 0
               min: 0
           - name: beslistermijn
             type: number
             type_spec:
               unit: weeks
-              precision: 0
               min: 0
           - name: verdagingstermijn
             type: number
             type_spec:
               unit: weeks
-              precision: 0
               min: 0
         actions:
           - output: bezwaar_mogelijk

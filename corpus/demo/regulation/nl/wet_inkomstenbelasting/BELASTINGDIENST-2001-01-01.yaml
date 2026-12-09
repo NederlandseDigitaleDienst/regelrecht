@@ -242,52 +242,43 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: box1_belasting
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: box2_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: box2_belasting
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: box3_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: box3_belasting
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: algemene_heffingskorting
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: arbeidskorting
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: inkomensafhankelijke_combinatiekorting
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: totale_heffingskortingen
             type: amount
@@ -299,68 +290,55 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: buitenlands_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: vermogen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: partner_box1_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: partner_box2_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: partner_box3_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: partner_buitenlands_inkomen
             type: amount
             nullable: true
             type_spec:
               unit: eurocent
-              precision: 0
           - name: partner_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: gezamenlijk_vermogen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: bezittingen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: bedrijfsinkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: maandelijks_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
         actions:
           - output: box1_inkomen
             value:

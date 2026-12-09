@@ -86,7 +86,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 0
               min: 0
             source:
               regulation: wet_brp
@@ -100,7 +99,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 0
               min: 0
             source:
               regulation: algemene_ouderdomswet_gegevens
@@ -134,7 +132,6 @@ articles:
           - name: gemiddeld_arbeidsuren_per_week
             type: number
             type_spec:
-              precision: 2
               min: 0
             source:
               regulation: uwv_werkgegevens
@@ -147,7 +144,6 @@ articles:
           - name: huidige_arbeidsuren_per_week
             type: number
             type_spec:
-              precision: 2
               min: 0
             source:
               regulation: uwv_werkgegevens
@@ -159,7 +155,6 @@ articles:
           - name: gewerkte_weken_in_refperiode
             type: number
             type_spec:
-              precision: 0
               min: 0
               max: 36
             source:
@@ -170,7 +165,6 @@ articles:
           - name: arbeidsverleden_jaren
             type: number
             type_spec:
-              precision: 0
               min: 0
             source:
               regulation: uwv_werkgegevens
@@ -181,7 +175,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: uwv_werkgegevens
@@ -222,7 +215,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: ww_uitkering_per_maand
             type: amount

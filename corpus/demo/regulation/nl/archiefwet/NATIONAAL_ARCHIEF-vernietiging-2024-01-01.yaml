@@ -55,7 +55,6 @@ articles:
             required: false
             type_spec:
               unit: years
-              precision: 0
               min: 0
           - name: selectielijst_vastgesteld
             type: boolean

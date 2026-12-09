@@ -28,7 +28,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
             source:
               regulation: wet_inkomstenbelasting
               output: box1_inkomen
@@ -41,7 +40,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
             source:
               regulation: wet_inkomstenbelasting
               output: box2_inkomen
@@ -54,7 +52,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
             source:
               regulation: wet_inkomstenbelasting
               output: box3_inkomen
@@ -70,7 +67,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
             source:
               regulation: wet_inkomstenbelasting
               output: buitenlands_inkomen
@@ -83,7 +79,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
             source:
               regulation: wet_inkomstenbelasting
               output: partner_box1_inkomen
@@ -96,7 +91,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
             source:
               regulation: wet_inkomstenbelasting
               output: partner_box2_inkomen
@@ -109,7 +103,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
             source:
               regulation: wet_inkomstenbelasting
               output: partner_box3_inkomen
@@ -126,7 +119,6 @@ articles:
             nullable: true
             type_spec:
               unit: eurocent
-              precision: 0
             source:
               regulation: wet_inkomstenbelasting
               output: partner_buitenlands_inkomen
@@ -140,13 +132,11 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: partner_inkomen
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
         actions:
           - output: inkomen

@@ -134,7 +134,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 0
               min: 0
           - name: heeft_partner
             type: boolean
@@ -170,7 +169,6 @@ articles:
           - name: huishoudgrootte
             type: number
             type_spec:
-              precision: 0
               min: 1
           - name: huishoudleden
             type: array

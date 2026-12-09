@@ -36,7 +36,7 @@ use crate::article::{
 use crate::config;
 use crate::context::{LazyInputs, RuleContext};
 use crate::data_source::{DataSource, DataSourceRegistry, DictDataSource};
-use crate::declared::{admit, hold};
+use crate::declared::{admit, hold, keep_precision};
 use crate::diagnostic::FlaggedFacts;
 use crate::engine::{
     ArticleEngine, ArticleResult, FilledBy, OpenTermFilled, OutputProvenance, RegulationRead,
@@ -1566,13 +1566,7 @@ impl<'a, 'r, 'c> LazyArticleInputs<'a, 'r, 'c> {
                 self.parameters
                     .get(&input.name)
                     .map(|value| {
-                        let admitted = admit(
-                            &self.law.id,
-                            "input",
-                            &input.name,
-                            input.input_type,
-                            value.clone(),
-                        )?;
+                        let admitted = admit_input(&self.law.id, input, value.clone())?;
                         Ok((admitted, ResolveType::Parameter))
                     })
                     .transpose()
@@ -1678,8 +1672,7 @@ impl LazyInputs for LazyArticleInputs<'_, '_, '_> {
             Some(LazyName::Input(input)) => self
                 .resolve_owned(LazyName::Input(input))?
                 .map(|(value, how)| {
-                    let admitted =
-                        admit(&self.law.id, "input", &input.name, input.input_type, value)?;
+                    let admitted = admit_input(&self.law.id, input, value)?;
                     Ok((admitted, how))
                 })
                 .transpose(),
@@ -1771,6 +1764,63 @@ fn check_finding(
     }
 }
 
+/// `value` where it enters `input` of the rulework `law_id`: held against the
+/// type the input declares ([`admit`]) and against its `precision`.
+fn admit_input(law_id: &str, input: &crate::article::Input, value: Value) -> Result<Value> {
+    let value = admit(law_id, "input", &input.name, input.input_type, value)?;
+    keep_precision(
+        law_id,
+        "input",
+        &input.name,
+        input.type_spec.as_ref(),
+        &value,
+    )?;
+    Ok(value)
+}
+
+/// What the pre hooks of `article` produced, each value under the name of an
+/// input held against that input's `precision` ([`keep_precision`]). Nothing
+/// is converted and no type is refused here: a hook value passes as it is,
+/// and holding its type comes with the switch of [`crate::typecheck::REPORTED`].
+/// A hook output under another name is not looked at.
+fn keep_hook_inputs(
+    law: &ArticleBasedLaw,
+    article: &Article,
+    hook_outputs: &BTreeMap<String, Value>,
+) -> Result<()> {
+    for input in article.get_inputs() {
+        if let Some(value) = hook_outputs.get(&input.name) {
+            keep_precision(
+                &law.id,
+                "input",
+                &input.name,
+                input.type_spec.as_ref(),
+                value,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// A value a hook produced under the name of an output `article` declares
+/// and no action of it computed: held against the output's `precision`, as
+/// what an action computes for it is (RFC-055). Its type is not held and the
+/// value is not converted; that comes with the switch of
+/// [`crate::typecheck::REPORTED`].
+fn keep_hook_output(
+    law: &ArticleBasedLaw,
+    article: &Article,
+    name: &str,
+    value: &Value,
+) -> Result<()> {
+    match article.find_output(name) {
+        Some(declared) => {
+            keep_precision(&law.id, "output", name, declared.type_spec.as_ref(), value)
+        }
+        None => Ok(()),
+    }
+}
+
 /// The values passed to `article`, each held against the declaration of the
 /// parameter it is passed for ([`admit`]). A value passed under the name of
 /// an input is held against that when the input is read, and one passed
@@ -1788,7 +1838,12 @@ fn admit_passed_values(
                 .iter()
                 .find(|parameter| parameter.name == name);
             let value = match declared {
-                Some(parameter) => admit(&law.id, "parameter", &name, parameter.param_type, value)?,
+                Some(parameter) => {
+                    let value = admit(&law.id, "parameter", &name, parameter.param_type, value)?;
+                    let type_spec = parameter.type_spec.as_ref();
+                    keep_precision(&law.id, "parameter", &name, type_spec, &value)?;
+                    value
+                }
                 None => value,
             };
             Ok((name, value))
@@ -4570,13 +4625,14 @@ impl LawExecutionService {
                     // action loop: here the output was filled by a hook
                     // rather than by an action of the article (RFC-055).
                     let value = match article.find_output(&output_name) {
-                        Some(declared) => hold(
-                            &law.id,
-                            "override of output",
-                            &output_name,
-                            declared.output_type,
-                            value,
-                        )?,
+                        Some(declared) => {
+                            let role = "override of output";
+                            let value =
+                                hold(&law.id, role, &output_name, declared.output_type, value)?;
+                            let type_spec = declared.type_spec.as_ref();
+                            keep_precision(&law.id, role, &output_name, type_spec, &value)?;
+                            value
+                        }
                         None => value,
                     };
                     result.outputs.insert(output_name.clone(), value);
@@ -4832,6 +4888,10 @@ impl LawExecutionService {
                 res_ctx,
             )
         })?;
+        // What a pre hook produced under the name of an input stands in for
+        // that input, and is held against its declaration as a value from a
+        // source is (RFC-055).
+        keep_hook_inputs(law, article, &pre_hook_outputs)?;
 
         // A replacing override runs where the action sets its output, with
         // what an override at the end would receive: the parameters, what was
@@ -4966,6 +5026,7 @@ impl LawExecutionService {
             if let std::collections::btree_map::Entry::Vacant(e) =
                 result.outputs.entry(name.clone())
             {
+                keep_hook_output(law, article, &name, &value)?;
                 e.insert(value);
                 // Tag as reactive (only if not already a direct output)
                 if let Some(prov) = post_hook_provenance.get(&name) {
@@ -4978,6 +5039,7 @@ impl LawExecutionService {
             if let std::collections::btree_map::Entry::Vacant(e) =
                 result.outputs.entry(name.clone())
             {
+                keep_hook_output(law, article, &name, &value)?;
                 e.insert(value);
                 if let Some(prov) = pre_hook_provenance.get(&name) {
                     result.output_provenance.insert(name, prov.clone());

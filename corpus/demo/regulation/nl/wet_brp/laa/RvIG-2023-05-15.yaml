@@ -87,12 +87,10 @@ articles:
             type: number
             type_spec:
               unit: weeks
-              precision: 0
           - name: onderzoekstermijn_maanden
             type: number
             type_spec:
               unit: months
-              precision: 0
         actions:
           # Geen voldoet_aan_voorwaarden: het oordeel van deze regeling is genereer_signaal
           # (art. 2.34 e.v. Wet BRP: adresonderzoek bij gerede twijfel over een opgegeven adres).

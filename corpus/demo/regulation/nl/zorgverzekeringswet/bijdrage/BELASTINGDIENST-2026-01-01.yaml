@@ -35,7 +35,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 0
               min: 0
             source:
               regulation: wet_brp
@@ -59,7 +58,6 @@ articles:
             type: number
             type_spec:
               unit: years
-              precision: 2
               min: 65
             source:
               regulation: algemene_ouderdomswet/leeftijdsbepaling
@@ -73,7 +71,6 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -94,19 +91,16 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: bijdrage_inkomen_begrensd
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
           - name: verschuldigde_bijdrage
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
               min: 0
         actions:
           # Art. 41: de bijdrageplicht is onvoorwaardelijk ("De inhoudingsplichtige en de

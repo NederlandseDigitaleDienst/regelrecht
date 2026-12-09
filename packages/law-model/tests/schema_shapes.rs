@@ -161,3 +161,39 @@ articles:
     assert!(bounds["min"].is_number(), "min: {}", bounds["min"]);
     assert!(bounds["max"].is_number(), "max: {}", bounds["max"]);
 }
+
+/// A parameter declares a unit and a precision as an input does (RFC-055).
+/// The model keeps them, on every schema version, and writes them back.
+#[test]
+fn a_parameter_keeps_its_type_spec() {
+    let law = parse(
+        r#"
+$id: test_parameter_type_spec
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Een artikel met een parameter.
+    machine_readable:
+      execution:
+        parameters:
+          - name: dosis
+            type: number
+            type_spec:
+              unit: ratio
+              precision: 2
+          - name: bsn
+            type: string
+"#,
+    );
+    let parameters = law.articles[0].get_parameters();
+    let spec = parameters[0].type_spec.as_ref().expect("type_spec is kept");
+    assert_eq!(spec.unit.as_deref(), Some("ratio"));
+    assert_eq!(spec.precision, Some(2));
+    assert!(parameters[1].type_spec.is_none());
+
+    let json = serde_json::to_value(&law).expect("serialize");
+    let written = &json["articles"][0]["machine_readable"]["execution"]["parameters"];
+    assert_eq!(written[0]["type_spec"]["precision"], 2);
+    assert!(written[1].get("type_spec").is_none(), "{}", written[1]);
+}

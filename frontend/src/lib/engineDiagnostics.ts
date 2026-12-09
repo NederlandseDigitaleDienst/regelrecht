@@ -17,7 +17,8 @@ export type DiagnosticPlace =
   | { kind: 'output'; name: string }
   | { kind: 'action'; index: number }
   | { kind: 'input'; name: string }
-  | { kind: 'definition'; name: string };
+  | { kind: 'definition'; name: string }
+  | { kind: 'parameter'; name: string };
 
 /** One problem, as the engine serializes it (packages/engine/src/diagnostic.rs). */
 export interface EngineDiagnostic {
@@ -75,6 +76,8 @@ export function placeLabel(place: DiagnosticPlace | null): string | null {
       return `Invoer ${place.name}`;
     case 'definition':
       return `Definitie ${place.name}`;
+    case 'parameter':
+      return `Parameter ${place.name}`;
     case 'action':
       return `Actie ${place.index}`;
     default:
@@ -85,7 +88,8 @@ export function placeLabel(place: DiagnosticPlace | null): string | null {
 /**
  * What each rule of the type check is about, for an author (RFC-036 for the
  * N rules, RFC-037 for T4 and T5, RFC-055 for T6, which replaces RFC-037's T1
- * to T3, and for the U rules on amounts and units; the rules themselves are in
+ * to T3, for the U rules on amounts and units and for the P rules on
+ * decimals; the rules themselves are in
  * packages/engine/src/typecheck.rs). The engine's message says what exactly
  * is wrong; this says what kind of mistake it is.
  */
@@ -100,6 +104,8 @@ const RULE_TEXT: Record<string, string> = {
   T6: 'Een bewerking krijgt een waarde van een type waarvoor ze niet gedefinieerd is.',
   U1: 'Getallen die niet bij elkaar passen worden gecombineerd, zoals een bedrag en een gewoon getal, of maanden en dagen.',
   U2: 'Een verhouding is groter dan 10. Staat hier een percentage waar een deel van het geheel bedoeld is (0,21 in plaats van 21)?',
+  P1: 'De waarde kan meer decimalen hebben dan de gedeclareerde precisie toelaat. Rond af waar de wettekst dat voorschrijft, of laat de precisie weg.',
+  P2: 'De uitkomst eindigt in een deling zonder afronding. Schrijft de wettekst hier een afronding voor?',
 };
 
 /** The kind of mistake, in Dutch; null for a problem the editor has no words for yet. */

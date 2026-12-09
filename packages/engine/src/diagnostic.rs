@@ -60,6 +60,8 @@ pub enum Place {
     Input { name: String },
     /// The declaration of this definition.
     Definition { name: String },
+    /// The declaration of this parameter.
+    Parameter { name: String },
 }
 
 impl Place {
@@ -90,6 +92,7 @@ impl fmt::Display for Place {
             Place::Action { index } => write!(f, "action {index}"),
             Place::Input { name } => write!(f, "input '{name}'"),
             Place::Definition { name } => write!(f, "definition '{name}'"),
+            Place::Parameter { name } => write!(f, "parameter '{name}'"),
         }
     }
 }

@@ -75,12 +75,10 @@ articles:
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: tarief_per_m2
             type: amount
             type_spec:
               unit: eurocent
-              precision: 0
           - name: heffingsmaatstaf_m2
             type: number
         actions:
