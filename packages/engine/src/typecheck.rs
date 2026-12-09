@@ -105,12 +105,13 @@
 //! finding, now that the corpora are brought along (RFC-055, Migration).
 //! That is T6 where T1 to T3 made no claim (a date against a string, the
 //! operands of `IN` and of the date operations, the outcomes of an `IF`, a
-//! decision as a whole), T4 where it keeps `date` and `string` apart and for
-//! every value that is no literal, U1 where RFC-023's pass saw no mismatch,
-//! and P1. Those findings were warnings while the corpora were fixed, and
-//! [`REPORTED`] is the severity they have; the engine reads it too, for a
-//! value that exceeds its declared precision when the rulework runs
-//! ([`crate::declared`]). U2 and P2 are warnings and never refuse.
+//! decision as a whole, the elements of a list a definition holds), T4 where
+//! it keeps `date` and `string` apart and for every value that is no
+//! literal, U1 where RFC-023's pass saw no mismatch, and P1. Those findings
+//! were warnings while the corpora were fixed, and [`REPORTED`] is the
+//! severity they have; the engine reads it too, for a value that exceeds its
+//! declared precision when the rulework runs ([`crate::declared`]). U2 and
+//! P2 are warnings and never refuse.
 
 use crate::article::{
     Action, ActionOperation, ActionValue, Article, ArticleBasedLaw, CombineOp, Source,
@@ -387,6 +388,50 @@ struct Symbol {
     written: Option<Written>,
     /// What a number is measured in.
     measured: Measured,
+    /// Set for a definition that holds a list whose elements have one type.
+    elements: Option<Elements>,
+}
+
+/// What the elements of a list a definition holds have in common: one type,
+/// and for strings whether each is a day written out. An absence among them
+/// says nothing about the others (RFC-036).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Elements {
+    ty: Ty,
+    written: Option<Written>,
+}
+
+impl Elements {
+    /// The type the elements of `list` share, or `None` for a list without
+    /// a typed element and for one whose elements differ
+    /// ([`mixed_elements`] names those).
+    fn of(list: &[Value]) -> Option<Elements> {
+        let mut typed = list.iter().filter_map(|item| {
+            let ty = Ty::of_literal(item)?;
+            Some((ty, Written::of(item)))
+        });
+        let (ty, mut written) = typed.next()?;
+        for (other, other_written) in typed {
+            if other.kind() != ty.kind() {
+                return None;
+            }
+            // One string that is no day makes the list one of text.
+            if other_written != written {
+                written = Some(Written::Text);
+            }
+        }
+        Some(Elements { ty, written })
+    }
+}
+
+/// The two types a list holds side by side, in the order they are written,
+/// or `None` when its elements have one type. An absence has no type.
+fn mixed_elements(list: &[Value]) -> Option<(Ty, Ty)> {
+    let mut types = list.iter().filter_map(Ty::of_literal);
+    let first = types.next()?;
+    types
+        .find(|other| other.kind() != first.kind())
+        .map(|other| (first, other))
 }
 
 /// Whether RFC-037's rules T1 to T3 held an operand before T6 replaced them.
@@ -902,7 +947,10 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     }
 
     /// A definition is a constant the law writes, and a constant is never
-    /// absent (N2). One that declares `type: date` holds a day (T4).
+    /// absent (N2). One that declares `type: date` holds a day (T4), and one
+    /// that holds a list holds elements of one type (T6): `IN` compares a
+    /// subject with each of them, and no subject has two types. An absence
+    /// among the elements is an element (RFC-036).
     fn check_definitions(&mut self) {
         let Some(definitions) = self.article.get_definitions() else {
             return;
@@ -917,6 +965,20 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     format!(
                         "definition '{name}' is null; a definition is a constant the law \
                          writes, and a constant is never absent"
+                    ),
+                );
+            }
+            if let Value::Array(list) = definitions[name].value()
+                && let Some((first, other)) = mixed_elements(list)
+            {
+                self.location = Place::Definition { name: name.clone() };
+                self.report_new(
+                    Rule::T6,
+                    format!(
+                        "definition '{name}' is a list whose elements are {} and {}; the \
+                         elements of a list have one type, so write them all as one",
+                        first.name(),
+                        other.name()
                     ),
                 );
             }
@@ -1953,8 +2015,10 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
     /// therefore need not be established present, and a `null` among the
     /// `values` is an element of a list, a membership test for absence (N2).
     /// An element is held against the subject as `EQUALS` holds its two
-    /// operands, which is how the engine compares them. Of an array given
-    /// as `value` the checker knows only that it has to be one.
+    /// operands, which is how the engine compares them. An array given as
+    /// `value` has to be one; where it is a definition that holds a list,
+    /// the type its elements share is held against the subject in the same
+    /// way. Of any other array the checker does not know the elements.
     fn membership(
         &mut self,
         name: &str,
@@ -1971,6 +2035,15 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     name,
                     &[Operand::of(&subject), Operand::of(&array)],
                     REPORTED,
+                );
+            }
+            if let Some(element) = self.element_of(value) {
+                let pair = self.beside(&subject, &element, name, false);
+                self.hold(
+                    signatures::signatures(Operation::Equals),
+                    name,
+                    &pair,
+                    Standing::New,
                 );
             }
         }
@@ -1993,6 +2066,20 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             );
         }
         Info::present(Some(Ty::Boolean), &format!("the {name}"))
+    }
+
+    /// An element of the list `array` names, when that is a definition whose
+    /// elements have one type. Nothing declares what any other array holds.
+    fn element_of(&self, array: &ActionValue) -> Option<Info> {
+        let name = reference_of(array)?;
+        if self.is_bound(name) {
+            return None;
+        }
+        let elements = self.symbols.get(name)?.elements?;
+        Some(Info {
+            written: elements.written,
+            ..Info::present(Some(elements.ty), &format!("an element of '{name}'"))
+        })
     }
 
     /// `FOREACH` (T6, N4 flow): a boolean `filter`, and a body of the type
@@ -2656,6 +2743,7 @@ fn environment(article: &Article) -> BTreeMap<String, Symbol> {
         nullable,
         written: None,
         measured,
+        elements: None,
     };
     for parameter in article.get_parameters() {
         declare(
@@ -2730,11 +2818,16 @@ fn definition_symbol(definition: &Definition) -> Symbol {
         (Some(declared), Some(actual)) if declared.compatible(actual) => (Some(declared), written),
         _ => (literal, written),
     };
+    let elements = match value {
+        Value::Array(list) => Elements::of(list),
+        _ => None,
+    };
     Symbol {
         ty,
         nullable: false,
         written,
         measured: Measured::definition(definition),
+        elements,
     }
 }
 
@@ -4960,7 +5053,8 @@ actions:
             &values("NOT_IN", "$aantal", "      - 1\n      - $ok\n"),
             "NOT_IN is not defined for (number, boolean)",
         );
-        // An array given whole has to be an array; what it holds is not known.
+        // An array given whole has to be an array; what it holds is known
+        // only of a definition (the test below).
         t6_only(
             "boolean",
             "    operation: IN\n    subject: $naam\n    value: $aantal\n",
@@ -4993,6 +5087,73 @@ actions:
             "boolean",
             &values("IN", "$datum", "      - '2025-01-01'\n      - binnenkort\n"),
             "IN takes a date, and the literal 'binnenkort' is no day that exists",
+        );
+    }
+
+    #[test]
+    fn a_definition_that_holds_a_list_holds_elements_of_one_type() {
+        let member = |subject: &str| date_and_text("IN", subject, "$LIJST");
+        // Text beside a number, in either order.
+        for (list, types) in [
+            ("['1051', 1051]", "string and number"),
+            ("[1051, '1051']", "number and string"),
+            ("[true, null, 3]", "boolean and number"),
+        ] {
+            let finding = only(
+                check_defined(&format!("LIJST: {list}"), &member("$tekst")),
+                Rule::T6,
+                &format!("definition 'LIJST' is a list whose elements are {types}"),
+            );
+            assert_eq!(finding.location.to_string(), "definition 'LIJST'");
+            assert!(finding.refuses());
+        }
+        // A structured definition holds its list the same way.
+        only(
+            check_defined("LIJST:\n  value: ['a', 1]", &member("$tekst")),
+            Rule::T6,
+            "definition 'LIJST' is a list whose elements are string and number",
+        );
+        // An absence among the elements is an element (RFC-036), and an
+        // empty list holds nothing to differ.
+        for list in ["['1051', null, '1052']", "[null]", "[]", "[1, 2.5]"] {
+            let findings = check_defined(&format!("LIJST: {list}"), "output: []");
+            assert!(findings.is_empty(), "{list}: {findings:#?}");
+        }
+    }
+
+    #[test]
+    fn in_holds_its_subject_against_the_elements_of_a_definition() {
+        let member = |subject: &str| date_and_text("IN", subject, "$LIJST");
+        let finding = only(
+            check_defined("LIJST: [1051, 1052]", &member("$tekst")),
+            Rule::T6,
+            "IN is not defined for (string, number): 'tekst' is a string, an element of 'LIJST' \
+             is a number",
+        );
+        assert_eq!(finding.location.to_string(), "output 'x'");
+        only(
+            check_defined("LIJST: ['a', null]", &member("$datum")),
+            Rule::T6,
+            "IN takes a date, and an element of 'LIJST' is no day that exists",
+        );
+        // Strings in a list of strings, an absence among them, and days
+        // written out in the list of a date.
+        for (list, subject) in [
+            ("['1051', '1052']", "$tekst"),
+            ("['1051', null]", "$tekst"),
+            ("['2025-01-01', '2025-07-01']", "$datum"),
+            ("['2025-01-01', '2025-07-01']", "$tekst"),
+            ("[]", "$tekst"),
+        ] {
+            let findings = check_defined(&format!("LIJST: {list}"), &member(subject));
+            assert!(findings.is_empty(), "{list} {subject}: {findings:#?}");
+        }
+        // A list of mixed elements is reported at the definition only: it
+        // makes no claim where it is used.
+        only(
+            check_defined("LIJST: ['1051', 1051]", &member("$tekst")),
+            Rule::T6,
+            "definition 'LIJST' is a list",
         );
     }
 
