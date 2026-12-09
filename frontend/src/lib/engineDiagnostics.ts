@@ -180,6 +180,29 @@ export function findingsText(findings: readonly EngineDiagnostic[]): string | un
   return [...new Set(findings.map((finding) => ruleText(finding) ?? UNNAMED_FINDING))].join(' ');
 }
 
+/** The sentences for the findings of one severity on a row. */
+export interface SeverityText {
+  severity: EngineDiagnostic['severity'];
+  text: string;
+}
+
+/**
+ * What a row says about its findings, the errors apart from the warnings and
+ * the errors first, so a warning is never read as a reason the regelwerk is
+ * refused. A severity without findings is left out.
+ */
+export function findingsTextBySeverity(findings: readonly EngineDiagnostic[]): SeverityText[] {
+  const isWarning = (finding: EngineDiagnostic) => finding.severity === 'warning';
+  const groups: Array<[SeverityText['severity'], EngineDiagnostic[]]> = [
+    ['error', findings.filter((finding) => !isWarning(finding))],
+    ['warning', findings.filter(isWarning)],
+  ];
+  return groups.flatMap(([severity, group]) => {
+    const text = findingsText(group);
+    return text ? [{ severity, text }] : [];
+  });
+}
+
 /**
  * How serious the findings on a row are together: an error when one of them
  * refuses the regelwerk, a warning when they only ask the author to look.
