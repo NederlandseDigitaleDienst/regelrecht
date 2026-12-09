@@ -19,12 +19,17 @@
 // checkbox it requires has to be checked.
 // `regels` makes a text field a multi-line one with that many lines, for an
 // answer of a few sentences (`lines` in the UI spec).
-// `fout` is what is wrong with what a text field holds, once the form judged
-// it, such as an IBAN whose check digits do not fit: the field turns invalid
-// and the validation list under it says so, as it does for a required field
-// left empty.
+// `fout` is what is wrong with what a field holds, once the form judged it,
+// such as an IBAN whose check digits do not fit: the field names it in
+// `unmet`, and the form around it (FormShell.vue) turns it invalid and moves
+// focus to it on submit; the validation list under it says what is wrong, as
+// it does for a required field left empty. That holds for every kind of field:
+// text, date, number and checkbox.
+// A number keeps what was typed while it is no number, and the validation
+// list under it holds that against it: the form then does not submit, and the
+// field says what it wants, rather than losing the input without a word.
 // Shared by the chronolexografie poc and RegelHet.
-import { computed, inject, useId } from 'vue';
+import { computed, inject, ref, useId, watch } from 'vue';
 import { BASIS_NAAM, basisNaam, leesbaar } from '../../chronolex/waarden';
 import type { Kolom } from '../../chronolex/tabel';
 import TabelInvoer from './TabelInvoer.vue';
@@ -60,7 +65,7 @@ const props = withDefaults(
     verplicht?: boolean;
     /** The lines a text field shows; from two up it takes more than one line. */
     regels?: number;
-    /** What is wrong with the value of a text field, once the form judged it. */
+    /** What is wrong with the value of the field, once the form judged it. */
     fout?: string;
   }>(),
   {
@@ -83,8 +88,13 @@ const naamVanBasis = inject(BASIS_NAAM, (basis: string) => basisNaam(basis));
 const emit = defineEmits<{ 'update:modelValue': [waarde: unknown] }>();
 
 const naam = computed(() => props.label || leesbaar(props.veld.naam));
+const id = useId();
 /** The id of the line that says what is wrong, which the field names as unmet. */
-const foutId = `${useId()}-vorm`;
+const foutId = `${id}-vorm`;
+/** The id of the requirement on a number, unique in the document as nldd-validation-item asks. */
+const getalId = `${id}-getal`;
+/** What a number field accepts: digits, with a comma or a point before a fraction. Anchored, as `match` is not. */
+const GETAL = '^\\s*-?[0-9]+([.,][0-9]+)?\\s*$';
 /** The article the field rests on, as a sentence. */
 const volgens = computed(() => (props.artikel && props.veld.basis ? `Volgens ${naamVanBasis(props.veld.basis)}.` : ''));
 const onder = computed(() => (props.kaal ? '' : [props.help, volgens.value, props.herkomst].filter(Boolean).join(' ')));
@@ -93,8 +103,21 @@ const tekst = computed(() => (props.modelValue === undefined || props.modelValue
 const zet = (waarde: unknown) => emit('update:modelValue', waarde === '' ? undefined : waarde);
 const getal = (invoer: string): number | undefined => {
   const n = Number(String(invoer).replace(',', '.'));
-  return invoer === '' || Number.isNaN(n) ? undefined : n;
+  return invoer.trim() === '' || Number.isNaN(n) ? undefined : n;
 };
+const isGetal = computed(() => props.veld.type === 'number' || props.veld.type === 'amount');
+/** What the number field shows: what was typed, also while it is no number; the value from outside once it differs. */
+const getalTekst = ref(tekst.value);
+watch(
+  () => props.modelValue,
+  (w) => {
+    if (getal(getalTekst.value) !== w) getalTekst.value = w === undefined || w === null ? '' : String(w);
+  },
+);
+function zetGetal(invoer: string) {
+  getalTekst.value = invoer;
+  zet(getal(invoer));
+}
 /** The value an nldd input event carries: on `detail`, else on the native target. */
 const uit = (e: Event): string => {
   const detail = (e as CustomEvent<{ value?: unknown; checked?: unknown }>).detail;
@@ -114,15 +137,19 @@ const aan = (e: Event): boolean => Boolean((e as CustomEvent<{ checked?: unknown
     :label="label"
     @update:model-value="emit('update:modelValue', $event)"
   />
-  <nldd-form-field v-else-if="veld.type === 'boolean' && (onder || verplicht)">
+  <nldd-form-field v-else-if="veld.type === 'boolean' && (onder || verplicht || fout)">
     <nldd-checkbox-field
       :label="naam"
       :checked="modelValue === true"
       :required="verplicht || undefined"
       :disabled="alleenLezen || undefined"
+      :invalid="!!fout || undefined"
+      :unmet="fout ? foutId : undefined"
       @change="zet(aan($event))"
     ></nldd-checkbox-field>
-    <nldd-validation-list v-if="verplicht"></nldd-validation-list>
+    <nldd-validation-list v-if="verplicht || fout">
+      <nldd-validation-item v-if="fout" :id="foutId">{{ fout }}</nldd-validation-item>
+    </nldd-validation-list>
     <nldd-form-field-help-text v-if="onder">{{ onder }}</nldd-form-field-help-text>
   </nldd-form-field>
   <nldd-checkbox-field
@@ -138,15 +165,19 @@ const aan = (e: Event): boolean => Boolean((e as CustomEvent<{ checked?: unknown
       :value="tekst"
       :required="verplicht || undefined"
       :readonly="alleenLezen || undefined"
+      :invalid="!!fout || undefined"
+      :unmet="fout ? foutId : undefined"
       @change="zet(uit($event))"
     ></nldd-date-field>
     <nldd-text-field
-      v-else-if="veld.type === 'number' || veld.type === 'amount'"
+      v-else-if="isGetal"
       keyboard="decimal"
-      :value="tekst"
+      :value="getalTekst"
       :required="verplicht || undefined"
       :readonly="alleenLezen || undefined"
-      @input="zet(getal(uit($event)))"
+      :invalid="!!fout || undefined"
+      :unmet="fout ? foutId : undefined"
+      @input="zetGetal(uit($event))"
     ></nldd-text-field>
     <nldd-multi-line-text-field
       v-else-if="regels > 1"
@@ -171,7 +202,8 @@ const aan = (e: Event): boolean => Boolean((e as CustomEvent<{ checked?: unknown
       :unmet="fout ? foutId : undefined"
       @input="zet(uit($event))"
     ></nldd-text-field>
-    <nldd-validation-list v-if="verplicht || fout">
+    <nldd-validation-list v-if="verplicht || fout || (isGetal && !alleenLezen)">
+      <nldd-validation-item v-if="isGetal && !alleenLezen" :id="getalId" :match="GETAL">Een getal, zoals 12 of 3,5</nldd-validation-item>
       <nldd-validation-item v-if="fout" :id="foutId">{{ fout }}</nldd-validation-item>
     </nldd-validation-list>
     <nldd-form-field-help-text v-if="onder">{{ onder }}</nldd-form-field-help-text>

@@ -12,6 +12,7 @@ import { ambtshalveArtikel, formulier, huidigeStap, scenarioOver, scenarioWaarde
 import { besluitenOnder, isBesluitSoort, kort, leesbaar, longDate, state, stap, waarde, zonderLeeg } from '../state.js';
 import ArtikelLink from './ArtikelLink.vue';
 import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInvoer.vue';
+import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 
 const artikelen = computed(() =>
   (state.casus.ambtshalve ?? []).filter((a) => a.cel === state.casus.cel).map((a) => a.artikel),
@@ -68,37 +69,40 @@ const genomen = computed(() => artikelen.value.flatMap((a) => besluitenOnder(a))
 <template>
   <nldd-container gap="16">
     <nldd-card>
-      <nldd-container padding="16" gap="12">
-        <nldd-form-field label="Besluit" supporting-label="Het artikel waaronder het bestuursorgaan ambtshalve besluit">
-          <nldd-dropdown>
-            <select :value="artikel ?? ''" @change="keuze.artikel = $event.target.value || null">
-              <option value="" disabled>Kies een besluit</option>
-              <option v-for="a in artikelen" :key="a" :value="a">{{ a }}</option>
-            </select>
-          </nldd-dropdown>
-        </nldd-form-field>
-        <template v-if="artikel">
-          <nldd-text size="sm" color="secondary"><p><ArtikelLink :basis="artikel" /></p></nldd-text>
-          <nldd-form-field label="Over besluit" supporting-label="Het besluit waarover dit besluit gaat, of geen" optional>
-            <nldd-dropdown>
-              <select :value="over(artikel)" @change="keuze.over[artikel] = $event.target.value">
-                <option value="">Geen</option>
-                <option v-for="id in extra(artikel)" :key="id" :value="id">Record {{ kort(id) }}</option>
-                <option v-for="b in besluiten" :key="b.id" :value="b.id">
-                  Besluit {{ kort(b.id) }} van {{ longDate(b.recorded_on) }}
-                </option>
+      <nldd-container padding="16">
+        <!-- No article chosen stops the form at the first field: the dropdown is required. -->
+        <FormShell submit-text="Ambtshalve besluiten" @submit="nemen">
+          <nldd-form-field label="Besluit" supporting-label="Het artikel waaronder het bestuursorgaan ambtshalve besluit">
+            <nldd-dropdown required>
+              <select :value="artikel ?? ''" @change="keuze.artikel = $event.target.value || null">
+                <option value="" disabled>Kies een besluit</option>
+                <option v-for="a in artikelen" :key="a" :value="a">{{ a }}</option>
               </select>
             </nldd-dropdown>
+            <nldd-validation-list></nldd-validation-list>
           </nldd-form-field>
-          <VeldInvoer
-            v-for="o in vorm?.bevindingen ?? []"
-            :key="o.naam"
-            :veld="o"
-            :model-value="besluitVorm.waarden(artikel)[o.naam]"
-            @update:model-value="besluitVorm.zet(artikel, o.naam, $event)"
-          />
-          <nldd-button appearance="primary" text="Ambtshalve besluiten" @click="nemen"></nldd-button>
-        </template>
+          <template v-if="artikel">
+            <nldd-text size="sm" color="secondary"><p><ArtikelLink :basis="artikel" /></p></nldd-text>
+            <nldd-form-field label="Over besluit" supporting-label="Het besluit waarover dit besluit gaat, of geen" optional>
+              <nldd-dropdown>
+                <select :value="over(artikel)" @change="keuze.over[artikel] = $event.target.value">
+                  <option value="">Geen</option>
+                  <option v-for="id in extra(artikel)" :key="id" :value="id">Record {{ kort(id) }}</option>
+                  <option v-for="b in besluiten" :key="b.id" :value="b.id">
+                    Besluit {{ kort(b.id) }} van {{ longDate(b.recorded_on) }}
+                  </option>
+                </select>
+              </nldd-dropdown>
+            </nldd-form-field>
+            <VeldInvoer
+              v-for="o in vorm?.bevindingen ?? []"
+              :key="o.naam"
+              :veld="o"
+              :model-value="besluitVorm.waarden(artikel)[o.naam]"
+              @update:model-value="besluitVorm.zet(artikel, o.naam, $event)"
+            />
+          </template>
+        </FormShell>
       </nldd-container>
     </nldd-card>
     <nldd-card v-for="g in genomen" :key="g.id">

@@ -58,8 +58,9 @@ const typ = async (label, tekst) => {
   await nextTick();
 };
 const bewaar = async () => {
-  sheet().querySelector('nldd-form').dispatchEvent(new Event('submit', { cancelable: true }));
-  await nextTick();
+  // The button submits the form inside the nldd-form (FormShell.vue); the shell then awaits its handler.
+  sheet().querySelector('nldd-form > form').dispatchEvent(new Event('submit', { cancelable: true }));
+  for (let i = 0; i < 3; i++) await nextTick();
 };
 
 afterEach(() => {

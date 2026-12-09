@@ -7,6 +7,7 @@
 // screen says why. While a scenario is at a login step, the fields start
 // from the values of that step (scenarioInvoer.js).
 import { computed, ref } from 'vue';
+import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 import { api } from '../api.js';
 import { melding } from '../melding.js';
 import { accountTekst, weigerTekst, weigeringTelt } from '../inlogstap.js';
@@ -20,7 +21,6 @@ const gebruikersnaam = ref(uitScenario?.gebruikersnaam ?? '');
 const wachtwoord = ref(uitScenario ? (uitScenario.wachtwoord ?? aanbod.value?.wachtwoord ?? '') : '');
 // The refusal of the last attempt, `{ gebruikersnaam, reden }`, or null.
 const weigering = ref(null);
-const leeg = ref(false);
 
 const waarde = (e) => e.detail?.value ?? e.target?.value ?? '';
 
@@ -30,8 +30,8 @@ function terug() {
 }
 
 async function inloggen() {
-  leeg.value = !gebruikersnaam.value;
-  if (leeg.value) return;
+  // The form does not submit an empty user name; a value of only spaces it lets through.
+  if (!gebruikersnaam.value.trim()) return;
   const antwoord = await stap(() =>
     api.inloggen(gebruikersnaam.value, wachtwoord.value, state.datum, uitScenario?.dienst ?? null),
   );
@@ -49,14 +49,14 @@ async function inloggen() {
 <template>
   <nldd-shell>
     <nldd-page>
-      <nldd-container slot="header" padding="16">
-        <nldd-top-title-bar
-          :text="`Inloggen bij ${aanbod.cel_naam}`"
-          supporting-text="Gesimuleerd: geen echt inlogmiddel"
-          dismiss-text="Annuleren"
-          @dismiss="terug"
-        ></nldd-top-title-bar>
-      </nldd-container>
+      <!-- The way out is the title bar's; under the form stands one action. -->
+      <nldd-top-title-bar
+        slot="header"
+        :text="`Inloggen bij ${aanbod.cel_naam}`"
+        supporting-text="Gesimuleerd: geen echt inlogmiddel"
+        dismiss-text="Annuleren"
+        @dismiss="terug"
+      ></nldd-top-title-bar>
       <nldd-simple-section>
         <nldd-container gap="16" max-width="480px">
           <nldd-banner
@@ -71,40 +71,36 @@ async function inloggen() {
               text="Inloggen voor je aanvragen"
               :supporting-text="`Je logt in voor de dienst ${aanbod.dienst} van ${state.casus.cel_naam}. Daarna ga je terug naar je aanvragen.`"
             ></nldd-title>
-            <nldd-form-field label="Gebruikersnaam">
-              <nldd-text-field
-                :value="gebruikersnaam"
-                autocomplete="username"
-                required
-                :invalid="leeg || undefined"
-                @input="gebruikersnaam = waarde($event)"
-                @keydown.enter="inloggen"
-              ></nldd-text-field>
-              <nldd-validation-list>
-                <nldd-validation-item id="inlog-gebruikersnaam-verplicht" required>
-                  Een gebruikersnaam
-                </nldd-validation-item>
-              </nldd-validation-list>
-            </nldd-form-field>
-            <nldd-form-field label="Wachtwoord">
-              <nldd-password-field
-                :value="wachtwoord"
-                autocomplete="current-password"
-                @input="wachtwoord = waarde($event)"
-                @keydown.enter="inloggen"
-              ></nldd-password-field>
-              <nldd-form-field-help-text>{{ accountTekst(aanbod) }}</nldd-form-field-help-text>
-            </nldd-form-field>
-            <nldd-inline-dialog
-              v-if="state.fout"
-              variant="alert"
-              text="Inloggen lukt niet"
-              :supporting-text="melding(state.fout)"
-            ></nldd-inline-dialog>
-            <nldd-button-group orientation="horizontal">
-              <nldd-button appearance="primary" text="Inloggen" @click="inloggen"></nldd-button>
-              <nldd-button appearance="neutral-transparent" text="Annuleren" @click="terug"></nldd-button>
-            </nldd-button-group>
+            <!-- An empty user name stops the form at its field: the browser judges it. -->
+            <FormShell submit-text="Inloggen" @submit="inloggen">
+              <nldd-form-field label="Gebruikersnaam">
+                <nldd-text-field
+                  :value="gebruikersnaam"
+                  autocomplete="username"
+                  required
+                  @input="gebruikersnaam = waarde($event)"
+                ></nldd-text-field>
+                <nldd-validation-list>
+                  <nldd-validation-item id="inlog-gebruikersnaam-verplicht" required>
+                    Een gebruikersnaam
+                  </nldd-validation-item>
+                </nldd-validation-list>
+              </nldd-form-field>
+              <nldd-form-field label="Wachtwoord">
+                <nldd-password-field
+                  :value="wachtwoord"
+                  autocomplete="current-password"
+                  @input="wachtwoord = waarde($event)"
+                ></nldd-password-field>
+                <nldd-form-field-help-text>{{ accountTekst(aanbod) }}</nldd-form-field-help-text>
+              </nldd-form-field>
+              <nldd-inline-dialog
+                v-if="state.fout"
+                variant="alert"
+                text="Inloggen lukt niet"
+                :supporting-text="melding(state.fout)"
+              ></nldd-inline-dialog>
+            </FormShell>
           </template>
           <nldd-inline-dialog
             v-else

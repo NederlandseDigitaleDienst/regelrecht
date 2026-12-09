@@ -12,6 +12,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { hoofdletter, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
+import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 import Bericht from '../gedeeld/Bericht.vue';
 import { verzendingenVan } from '../gedeeld/verzending';
 import { longDate } from '../gedeeld/datum';
@@ -265,15 +266,10 @@ async function indienen() {
               </p>
             </nldd-text>
             <nldd-spacer size="16"></nldd-spacer>
-            <SpecFormulier :velden="velden" :waarden="waarden" :volgorde="vormen?.volgorde" @zet="(n, v) => (waarden[n] = v)" />
-            <template v-if="melding">
-              <nldd-spacer size="16"></nldd-spacer>
-              <nldd-inline-dialog icon="warning" icon-color="critical" text="Niet ingediend" :supporting-text="melding"></nldd-inline-dialog>
-            </template>
-            <nldd-spacer size="24"></nldd-spacer>
-            <nldd-button-group>
-              <nldd-button appearance="primary" :text="`${soortNaam(keuze)} indienen`" :loading="bezig || undefined" @click="indienen"></nldd-button>
-            </nldd-button-group>
+            <FormShell :submit-text="`${soortNaam(keuze)} indienen`" :busy="bezig" @submit="indienen">
+              <SpecFormulier :velden="velden" :waarden="waarden" :volgorde="vormen?.volgorde" @zet="(n, v) => (waarden[n] = v)" />
+              <nldd-inline-dialog v-if="melding" icon="warning" icon-color="critical" text="Niet ingediend" :supporting-text="melding"></nldd-inline-dialog>
+            </FormShell>
           </nldd-container>
         </nldd-simple-section>
       </nldd-page>

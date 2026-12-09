@@ -17,6 +17,7 @@ import { isBesluitwaarde, kort, leesbaar, state, stap, waarde, zonderLeeg } from
 import { formulier, scenarioWaarden } from '../scenarioInvoer.js';
 import ArtikelLink from './ArtikelLink.vue';
 import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInvoer.vue';
+import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 import Voorvertoning from './Voorvertoning.vue';
 
 const vorm = computed(() => state.vormen?.uitspraak ?? { bevindingen: [], basis: '' });
@@ -83,7 +84,7 @@ const uitvoer = (g) => Object.entries(g.outputs ?? {}).map(([naam, w]) => ({ naa
             </nldd-list-item>
           </nldd-list>
           <nldd-container layout="grid" gap="16">
-            <nldd-container gap="12">
+            <FormShell submit-text="Uitspraak doen" @submit="uitspraakDoen(b)">
               <VeldInvoer
                 v-for="o in eigen"
                 :key="o.naam"
@@ -109,8 +110,7 @@ const uitvoer = (g) => Object.entries(g.outputs ?? {}).map(([naam, w]) => ({ naa
                   @update:model-value="uitspraakVorm.zet(b.id, o.naam, $event)"
                 />
               </template>
-              <nldd-button appearance="primary" text="Uitspraak doen" @click="uitspraakDoen(b)"></nldd-button>
-            </nldd-container>
+            </FormShell>
             <Voorvertoning soort="uitspraak" :op="b.id" :bevindingen="zonderLeeg(oordeelVoor(b.id))" />
           </nldd-container>
         </nldd-container>

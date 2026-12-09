@@ -56,20 +56,25 @@ describe('sending the message of a decision', () => {
     expect(vastleggen).toHaveBeenCalledOnce();
   });
 
-  it('does not send a message whose statement of reasons could not be fetched, and says so', async () => {
+  it('does not send a message whose statement of reasons could not be fetched, and says so on the click', async () => {
     const w = toon(metTemplate, { waarom: null });
-    expect(knop(w).attributes('disabled')).toBe('true');
+    // The button stays on: a click says why the message does not go.
+    expect(knop(w).attributes('disabled')).toBeUndefined();
     expect(banners(w)).toEqual(['Het bericht heeft een fout']);
     await knop(w).trigger('click');
     await flushPromises();
     expect(vastleggen).not.toHaveBeenCalled();
+    expect(w.find('nldd-inline-dialog[icon-color="critical"]').attributes('text')).toContain('zolang het fouten heeft');
   });
 
-  it('waits for the statement of reasons while it is fetched, without calling it a fault', () => {
+  it('waits for the statement of reasons while it is fetched, without calling it a fault', async () => {
     const w = toon(metTemplate, { waarom: null, waaromLaadt: true });
-    expect(knop(w).attributes('disabled')).toBe('true');
+    expect(knop(w).attributes('disabled')).toBeUndefined();
     expect(banners(w)).toEqual([]);
     expect(w.find('nldd-activity-indicator').exists()).toBe(true);
+    await knop(w).trigger('click');
+    await flushPromises();
+    expect(vastleggen).not.toHaveBeenCalled();
   });
 
   it('shows why the server refused the templates instead of a button', () => {

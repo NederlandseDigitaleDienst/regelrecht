@@ -53,6 +53,7 @@ import {
 import { inlogScherm, keuzeVan, sessieVan, wisSessie, zetKeuze } from '../sessie.js';
 import ArtikelLink from './ArtikelLink.vue';
 import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInvoer.vue';
+import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 
 // Who the applicant is logged in as, in a block of its own at the top of the
 // page: it holds for the new application and for the ones made before. With
@@ -350,17 +351,18 @@ async function indienenTegen() {
           :supporting-text="eerstInloggenTekst(inlogstap)"
         ></nldd-inline-dialog>
       </nldd-container>
-      <nldd-container v-else-if="formulierOpen" ref="formulierVelden" gap="16" max-width="560px">
-        <VeldInvoer
-          v-for="veld in velden"
-          :key="veld.naam"
-          :model-value="aanvraag[veld.naam]"
-          :veld="veld"
-          :herkomst="herkomst(veld)"
-          :alleen-lezen="veld.naam in systeem"
-          @update:model-value="aanvraagVorm.zet('aanvraag', veld.naam, $event)"
-        />
-        <nldd-button appearance="primary" text="Aanvraag indienen" @click="indienen"></nldd-button>
+      <nldd-container v-else-if="formulierOpen" ref="formulierVelden" max-width="560px">
+        <FormShell submit-text="Aanvraag indienen" @submit="indienen">
+          <VeldInvoer
+            v-for="veld in velden"
+            :key="veld.naam"
+            :model-value="aanvraag[veld.naam]"
+            :veld="veld"
+            :herkomst="herkomst(veld)"
+            :alleen-lezen="veld.naam in systeem"
+            @update:model-value="aanvraagVorm.zet('aanvraag', veld.naam, $event)"
+          />
+        </FormShell>
       </nldd-container>
       <nldd-container v-else max-width="560px">
         <nldd-inline-dialog
@@ -438,10 +440,9 @@ async function indienenTegen() {
        only the heading, the explanation and the button differ. -->
   <Teleport to="body">
     <nldd-sheet width="720px" :open="tegen ? true : undefined" @close="tegen = null">
+      <!-- The way out is the title bar's; under the form stands one action. -->
       <nldd-page>
-        <nldd-container slot="header" padding="16">
-          <nldd-top-title-bar heading-level="2" :text="kop" dismiss-text="Sluiten"></nldd-top-title-bar>
-        </nldd-container>
+        <nldd-top-title-bar slot="header" heading-level="2" :text="kop" dismiss-text="Annuleren"></nldd-top-title-bar>
         <nldd-simple-section v-if="tegen">
           <nldd-container gap="16">
             <nldd-text v-if="tegen.soort === 'bezwaar'" color="secondary">
@@ -458,29 +459,23 @@ async function indienenTegen() {
               {{ state.casus.cel_naam }} maakt een afschrift van haar beslissing, en de rechtbank legt het
               beroep vast met wat zij ontving. De beroepstermijn neemt zij uit dat afschrift.
             </nldd-text>
-            <VeldInvoer
-              v-for="veld in indieningVelden"
-              :key="veld.naam"
-              :model-value="indiening[veld.naam]"
-              :veld="veld"
-              @update:model-value="indieningVorm.zet(tegen.besluit.id, veld.naam, $event)"
-            />
-            <!-- The banner of the page sits behind the sheet. -->
-            <nldd-inline-dialog
-              v-if="state.fout"
-              icon="warning"
-              icon-color="critical"
-              text="Deze stap lukt niet"
-              :supporting-text="melding(state.fout)"
-            ></nldd-inline-dialog>
-            <nldd-button-group>
-              <nldd-button
-                appearance="primary"
-                :text="tegen.soort === 'beroep' ? 'Beroepschrift indienen' : 'Bezwaar indienen'"
-                @click="indienenTegen"
-              ></nldd-button>
-              <nldd-button appearance="neutral-transparent" text="Annuleren" @click="tegen = null"></nldd-button>
-            </nldd-button-group>
+            <FormShell :submit-text="tegen.soort === 'beroep' ? 'Beroepschrift indienen' : 'Bezwaar indienen'" @submit="indienenTegen">
+              <VeldInvoer
+                v-for="veld in indieningVelden"
+                :key="veld.naam"
+                :model-value="indiening[veld.naam]"
+                :veld="veld"
+                @update:model-value="indieningVorm.zet(tegen.besluit.id, veld.naam, $event)"
+              />
+              <!-- The banner of the page sits behind the sheet. -->
+              <nldd-inline-dialog
+                v-if="state.fout"
+                icon="warning"
+                icon-color="critical"
+                text="Deze stap lukt niet"
+                :supporting-text="melding(state.fout)"
+              ></nldd-inline-dialog>
+            </FormShell>
           </nldd-container>
         </nldd-simple-section>
       </nldd-page>

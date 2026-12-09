@@ -5,6 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { ApiError } from '@regelrecht/frontend-shared';
+import { submit, submitButton } from '../testondersteuning/formulier';
 import DigidSimulatieView from './DigidSimulatieView.vue';
 
 /** Records each login; the answer comes from `antwoord`, outside the spy. */
@@ -57,8 +58,6 @@ async function toon() {
   return { w, router };
 }
 
-const knop = (w: Awaited<ReturnType<typeof toon>>['w'], tekst: string) =>
-  w.findAll('nldd-button').find((b) => b.attributes('text') === tekst)!;
 const veld = (w: Awaited<ReturnType<typeof toon>>['w'], label: string) =>
   w.findAll('nldd-form-field').find((f) => f.attributes('label') === label)!.find('nldd-text-field');
 
@@ -71,6 +70,15 @@ beforeEach(() => {
 });
 
 describe('the simulated DigiD', () => {
+  it('never switches a button off, and asks a name and a number before it logs in', async () => {
+    const { w } = await toon();
+    expect(w.findAll('nldd-button[disabled]')).toHaveLength(0);
+    expect(veld(w, 'Naam').attributes('required')).toBeDefined();
+    expect(veld(w, 'BSN').attributes('required')).toBeDefined();
+    expect(w.find('nldd-validation-item[id="digid-nummer-cijfers"]').attributes('match')).toBe('^[0-9]{9}$');
+    expect(submitButton(w, 'Inloggen').element.closest('nldd-form')).not.toBeNull();
+  });
+
   it('says it is a simulation, not DigiD', async () => {
     const { w } = await toon();
     expect(w.find('nldd-top-title-bar').attributes('text')).toBe('Gesimuleerde DigiD');
@@ -82,8 +90,7 @@ describe('the simulated DigiD', () => {
     const opties = w.findAll('option').map((o) => o.text());
     expect(opties).toEqual(['Anna Voorbeeld, BSN 999990032', 'Bram Proef, BSN 999990020']);
     await w.find('select').setValue('999990020');
-    await knop(w, 'Inloggen als deze testpersoon').trigger('click');
-    await flushPromises();
+    await submit(w, 'Inloggen als deze testpersoon');
     expect(digid).toHaveBeenCalledWith('999990020', 'Bram Proef');
     expect(router.currentRoute.value.path).toBe('/burger');
   });
@@ -92,23 +99,24 @@ describe('the simulated DigiD', () => {
     const { w, router } = await toon();
     await veld(w, 'Naam').trigger('input', { detail: { value: 'Chris Testpersoon' } });
     await veld(w, 'BSN').trigger('input', { detail: { value: '999990044' } });
-    await knop(w, 'Inloggen').trigger('click');
-    await flushPromises();
+    await submit(w, 'Inloggen');
     expect(digid).toHaveBeenCalledWith('999990044', 'Chris Testpersoon');
     expect(router.currentRoute.value.path).toBe('/burger');
   });
 
-  it("shows the server's reason for a number it refuses, and stays", async () => {
+  it("shows the server's reason for a number it refuses at the field, and stays", async () => {
     antwoord = async () => {
       throw new ApiError('x', { status: 400, body: JSON.stringify({ fout: 'Dit BSN haalt de elfproef niet. Kijk de cijfers na.' }) });
     };
     const { w, router } = await toon();
     await veld(w, 'BSN').trigger('input', { detail: { value: '999990033' } });
-    await knop(w, 'Inloggen').trigger('click');
-    await flushPromises();
-    const melding = w.find('nldd-banner[variant="critical"]');
-    expect(melding.attributes('text')).toBe('Inloggen lukt niet');
-    expect(melding.attributes('supporting-text')).toBe('Dit BSN haalt de elfproef niet. Kijk de cijfers na.');
+    await submit(w, 'Inloggen');
+    // The reason stands at the field it is about, which the form marks invalid.
+    const bsn = veld(w, 'BSN');
+    const item = w.find(`nldd-validation-item[id="${bsn.attributes('unmet')}"]`);
+    expect(item.text()).toBe('Dit BSN haalt de elfproef niet. Kijk de cijfers na.');
+    expect(bsn.attributes('invalid')).toBeDefined();
+    expect(w.find('nldd-banner[variant="critical"]').exists()).toBe(false);
     expect(router.currentRoute.value.path).toBe('/toegang');
   });
 });
@@ -120,8 +128,7 @@ describe('the simulated eHerkenning of a case that logs in on a KvK number', () 
     const { w, router } = await toon();
     expect(w.find('nldd-top-title-bar').attributes('text')).toBe('Gesimuleerde eHerkenning');
     expect(w.findAll('option').map((o) => o.text())).toEqual(['Bakkerij De Wilg, KvK-nummer 99990011']);
-    await knop(w, 'Inloggen als dit testbedrijf').trigger('click');
-    await flushPromises();
+    await submit(w, 'Inloggen als dit testbedrijf');
     expect(digid).toHaveBeenCalledWith('99990011', 'Bakkerij De Wilg');
     expect(router.currentRoute.value.path).toBe('/burger');
   });
@@ -134,8 +141,7 @@ describe('the simulated eHerkenning of a case that logs in on a KvK number', () 
     expect(nummer.find('nldd-text-field').attributes('maxlength')).toBe('8');
     await veld(w, 'Naam').trigger('input', { detail: { value: 'Bloemist' } });
     await nummer.find('nldd-text-field').trigger('input', { detail: { value: '90123456' } });
-    await knop(w, 'Inloggen').trigger('click');
-    await flushPromises();
+    await submit(w, 'Inloggen');
     expect(digid).toHaveBeenCalledWith('90123456', 'Bloemist');
   });
 
@@ -147,8 +153,7 @@ describe('the simulated eHerkenning of a case that logs in on a KvK number', () 
     expect(w.findAll('option').map((o) => o.text())).toEqual(['bakker', 'kapper']);
     await w.find('select').setValue('kapper');
     await w.find('nldd-password-field').trigger('input', { detail: { value: 'welkom' } });
-    await knop(w, 'Inloggen').trigger('click');
-    await flushPromises();
+    await submit(w, 'Inloggen');
     expect(inlogstap).toHaveBeenCalledWith('kapper', 'welkom');
     expect(digid).not.toHaveBeenCalled();
     expect(router.currentRoute.value.path).toBe('/burger');

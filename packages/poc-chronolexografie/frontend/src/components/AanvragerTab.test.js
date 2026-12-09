@@ -228,7 +228,8 @@ describe('the choice under Ingelogd als, in a case without a login step', () => 
     for (let i = 0; i < 3; i++) await nextTick();
   };
   const indienen = async () => {
-    el.querySelector('nldd-button[text="Aanvraag indienen"]').click();
+    // The button submits the form it stands in (FormShell.vue).
+    el.querySelector('nldd-button[text="Aanvraag indienen"]').closest('form').dispatchEvent(new Event('submit', { cancelable: true }));
     for (let i = 0; i < 10; i++) await nextTick();
     await new Promise((r) => setTimeout(r));
     await nextTick();

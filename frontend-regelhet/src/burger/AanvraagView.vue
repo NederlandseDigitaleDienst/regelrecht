@@ -25,6 +25,7 @@
 // form has no button to submit.
 // Once submitted, the sheet says so and offers to
 // open the application in the dossier or to start another.
+import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 import { hoofdletter, kleineLetter, leesbaar } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -382,32 +383,23 @@ async function indienen() {
                 <nldd-spacer size="16"></nldd-spacer>
               </template>
               <!-- The browser judges the fields on submit: a field the UI spec
-                   requires that is empty stops it, and nldd-form marks it. -->
-              <nldd-form>
-                <form @submit.prevent="indienen">
-                  <SpecFormulier
-                    :velden="velden"
-                    :waarden="waarden"
-                    :artikelen="false"
-                    bekend-kop="We gebruiken de volgende gegevens voor uw aanvraag. Deze zijn al bij ons bekend."
-                    :tabellen="vormen?.tabellen"
-                    :meldingen="meldingen"
-                    :fouten="vormFouten"
-                    :bekend-eerst="vormen?.bekend_eerst"
-                    :samen="vormen?.samen_aanpassen"
-                    @bewerk="(n) => (bewerkt = new Set([...bewerkt, n]))"
-                    @zet="(n, v) => (waarden[n] = v)" />
-                  <template v-if="melding">
-                    <nldd-spacer size="16"></nldd-spacer>
-                    <nldd-inline-dialog icon="warning" icon-color="critical" text="De aanvraag is niet ingediend" :supporting-text="melding"></nldd-inline-dialog>
-                  </template>
-                  <nldd-form-actions v-if="!lopend">
-                    <nldd-button-group orientation="vertical">
-                      <nldd-button appearance="primary" type="submit" text="Dien aanvraag in" :loading="bezig || undefined"></nldd-button>
-                    </nldd-button-group>
-                  </nldd-form-actions>
-                </form>
-              </nldd-form>
+                   requires that is empty stops it, and nldd-form marks it. A
+                   value of another shape the form names at its field. -->
+              <FormShell :submit-text="lopend ? '' : 'Dien aanvraag in'" :busy="bezig" @submit="indienen">
+                <SpecFormulier
+                  :velden="velden"
+                  :waarden="waarden"
+                  :artikelen="false"
+                  bekend-kop="We gebruiken de volgende gegevens voor uw aanvraag. Deze zijn al bij ons bekend."
+                  :tabellen="vormen?.tabellen"
+                  :meldingen="meldingen"
+                  :fouten="vormFouten"
+                  :bekend-eerst="vormen?.bekend_eerst"
+                  :samen="vormen?.samen_aanpassen"
+                  @bewerk="(n) => (bewerkt = new Set([...bewerkt, n]))"
+                  @zet="(n, v) => (waarden[n] = v)" />
+                <nldd-inline-dialog v-if="melding" icon="warning" icon-color="critical" text="De aanvraag is niet ingediend" :supporting-text="melding"></nldd-inline-dialog>
+              </FormShell>
             </template>
           </nldd-container>
         </nldd-simple-section>
