@@ -1,6 +1,7 @@
 ---
-# A definition takes value, type and type_spec and no other key, so a
-# misspelled key is refused instead of ignored (schema v0.9.0, RFC-055).
+# A definition takes value, description, type and type_spec and no other
+# key, so a misspelled key is refused instead of ignored (schema v0.9.0,
+# RFC-055).
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
 $id: test_conformance_definition_unknown_key
 regulatory_layer: WET
