@@ -77,7 +77,7 @@ pub enum Measure {
 
 impl Measure {
     /// Every measure a number of unknown measure could have.
-    const ALL: [Measure; 8] = [
+    pub const ALL: [Measure; 8] = [
         Measure::Amount,
         Measure::Unit(Unit::Years),
         Measure::Unit(Unit::Months),
