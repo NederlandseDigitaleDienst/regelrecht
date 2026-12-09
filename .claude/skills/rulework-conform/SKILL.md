@@ -40,7 +40,9 @@ below).
    P2 are `WARN`. At load the engine returns the same findings as a
    `TypeCheck` error, and the editor shows them on the row they name. A
    `PrecisionExceeded` comes only from a run: a scenario, the editor or an API
-   call. Done when you have the full list, not the first finding.
+   call. Also run `just bdd` (or `just bdd-demo`) now and keep the result: it
+   is the baseline step 5 compares against. Done when you have the full list,
+   not the first finding, and the baseline.
 
 2. **Classify each finding** with `findings.md` in this skill directory, which
    has per rule what it means, how to read the message and the usual fix.
