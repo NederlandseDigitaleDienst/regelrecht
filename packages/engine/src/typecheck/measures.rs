@@ -47,6 +47,9 @@ pub(super) struct Measured {
     /// they are not all of them: days times a field of a record is in days
     /// or an amount. Where `measure` is known it is the only one.
     among: Option<Possible>,
+    /// The result of an operation U1 refused, or of one over such a result.
+    /// Nothing is claimed about it, so the one mistake is found once.
+    refused: bool,
     /// What the expression shows about its decimals (rule P1).
     pub(super) shown: Shown,
 }
@@ -62,6 +65,7 @@ impl Measured {
             zero: number.is_zero(),
             large: number > Number::from(LARGEST_LIKELY_RATIO),
             among: None,
+            refused: false,
             shown: Shown::literal(value),
         }
     }
@@ -143,6 +147,16 @@ impl Measured {
         }
     }
 
+    /// What the number can be measured in, where that is known: its
+    /// measure, or the ones an operation can have given it. Empty for a
+    /// number nothing is known of.
+    fn can_be(self) -> Vec<Measure> {
+        match self.among {
+            Some(among) => among.iter().collect(),
+            None => self.measure.into_iter().collect(),
+        }
+    }
+
     fn quantity(self) -> Quantity {
         match self.among {
             _ if self.zero => Quantity::zero(),
@@ -167,6 +181,12 @@ fn phrase(measure: Measure) -> String {
         Measure::Unit(unit) => format!("in {}", unit.name()),
         Measure::Plain => "a plain number".to_string(),
     }
+}
+
+/// Measures a number can be, in a sentence: `an amount or in days`.
+fn phrases(measures: &[Measure]) -> String {
+    let each: Vec<String> = measures.iter().copied().map(phrase).collect();
+    each.join(" or ")
 }
 
 /// The declared output a value is assigned to (T4, U1).
@@ -232,6 +252,13 @@ impl ArticleChecker<'_, '_> {
         {
             return Measured::default();
         }
+        let refused = Measured {
+            refused: true,
+            ..Measured::default()
+        };
+        if operands.iter().any(|operand| operand.measured.refused) {
+            return refused;
+        }
         let quantities: Vec<Quantity> = operands
             .iter()
             .map(|operand| operand.measured.quantity())
@@ -267,8 +294,7 @@ impl ArticleChecker<'_, '_> {
                 };
                 let message = format!("{mismatch}{}{hint}", measures_of(operands));
                 self.report(Rule::U1, message);
-                // No measure is claimed for what was refused.
-                Measured::default()
+                refused
             }
         }
     }
@@ -297,30 +323,55 @@ impl ArticleChecker<'_, '_> {
     }
 
     /// U1 for one count of `DATE_ADD`: a plain number, or a number in the
-    /// unit of its name.
+    /// unit of its name. A count that can be one of several measures is
+    /// refused when none of them fits.
     pub(super) fn count(&mut self, name: &str, part: Unit, count: &Info) {
-        let Some(measure) = count.measured.measure else {
+        let can_be = count.measured.can_be();
+        if can_be.is_empty()
+            || can_be
+                .iter()
+                .any(|measure| signatures::count_fits(part, *measure))
+        {
             return;
-        };
-        if !signatures::count_fits(part, measure) {
-            self.report(
-                Rule::U1,
-                format!(
-                    "{name} '{part}' takes a plain number or a number in {part}, and {} is {}",
-                    count.describe,
-                    phrase(measure),
-                    part = part.name()
-                ),
-            );
         }
+        self.report(
+            Rule::U1,
+            format!(
+                "{name} '{part}' takes a plain number or a number in {part}, and {} is {}",
+                count.describe,
+                phrases(&can_be),
+                part = part.name()
+            ),
+        );
     }
 
     /// T4 and U1 for the measure of a value assigned to an output that
     /// declares `target`: an `amount` output takes an amount or a plain
     /// number, an output in a unit a number in that unit or a plain number,
-    /// and an output whose value has a unit declares it.
+    /// and an output whose value has a unit declares it. A value that can
+    /// be one of several measures is refused when the output takes none of
+    /// them.
     pub(super) fn stored(&mut self, target: Target, value: &Info) {
-        let (Some(field), Some(measure)) = (target.measure, value.measured.measure) else {
+        let Some(field) = target.measure else {
+            return;
+        };
+        let Some(measure) = value.measured.measure else {
+            let can_be = value.measured.can_be();
+            if !can_be.is_empty()
+                && !can_be
+                    .iter()
+                    .any(|measure| signatures::field_admits(field, *measure))
+            {
+                self.report(
+                    Rule::U1,
+                    format!(
+                        "output is {} but {} is {}",
+                        phrase(field),
+                        value.describe,
+                        phrases(&can_be)
+                    ),
+                );
+            }
             return;
         };
         if field == Measure::Unit(Unit::Ratio) && value.measured.is_large_plain() {
@@ -546,13 +597,8 @@ fn measures_of(operands: &[&Info]) -> String {
     let known: Vec<String> = operands
         .iter()
         .filter_map(|operand| {
-            let measured = operand.measured;
-            let phrases: Vec<String> = match (measured.measure, measured.among) {
-                (Some(measure), _) => vec![phrase(measure)],
-                (None, Some(among)) => among.iter().map(phrase).collect(),
-                (None, None) => return None,
-            };
-            Some(format!("{} is {}", operand.describe, phrases.join(" or ")))
+            let can_be = operand.measured.can_be();
+            (!can_be.is_empty()).then(|| format!("{} is {}", operand.describe, phrases(&can_be)))
         })
         .collect();
     if known.is_empty() {
@@ -936,8 +982,63 @@ actions:
     fn u1_what_a_refused_operation_gives_has_no_measure() {
         // The product is refused. What stands beside it is then held
         // against nothing, so the one mistake gives one finding.
-        let action = "    value:\n      operation: ADD\n      values:\n        - operation: MULTIPLY\n          values:\n            - $toeslag\n            - $procent\n        - $toeslag\n";
+        // Were the product an amount, the days beside it would be a second
+        // finding; were the sum then in days, the output would be a third.
+        let action = "    value:\n      operation: ADD\n      values:\n        - operation: MULTIPLY\n          values:\n            - $toeslag\n            - $procent\n        - $dagen\n";
         refused("amount", action, "Unit mismatch in MULTIPLY");
+        refused("number months", action, "Unit mismatch in MULTIPLY");
+    }
+
+    /// Days times, or divided by, a field of a record, as the value of the
+    /// action or under `key` in an operation.
+    fn scaled(operation: &str, indent: &str) -> String {
+        format!(
+            "operation: {operation}\n{indent}values:\n{indent}  - $dagen\n{indent}  - $rij.factor\n"
+        )
+    }
+
+    #[test]
+    fn u1_an_output_takes_a_value_that_can_be_what_it_declares() {
+        let assigned =
+            |operation: &str| format!("    value:\n      {}", scaled(operation, "      "));
+        // Days or an amount: no months, and no plain number.
+        refused(
+            "number months",
+            &assigned("MULTIPLY"),
+            "output is in months but the MULTIPLY is an amount or in days",
+        );
+        refused(
+            "number",
+            &assigned("MULTIPLY"),
+            "output is a plain number but the MULTIPLY is an amount or in days",
+        );
+        // It can be what these outputs declare.
+        assert_clean("number days", &assigned("MULTIPLY"));
+        assert_clean("amount", &assigned("MULTIPLY"));
+        // Days or plain: a plain number goes into any output.
+        for output in ["number months", "number days", "number", "amount"] {
+            assert_clean(output, &assigned("DIVIDE"));
+        }
+    }
+
+    #[test]
+    fn u1_a_count_of_date_add_can_be_plain_or_in_the_unit_of_its_name() {
+        let added = |part: &str, operation: &str| {
+            format!(
+                "    value:\n      operation: DATE_ADD\n      date: $datum\n      {part}:\n        {}",
+                scaled(operation, "        ")
+            )
+        };
+        refused(
+            "date",
+            &added("months", "MULTIPLY"),
+            "DATE_ADD 'months' takes a plain number or a number in months, and the MULTIPLY is \
+             an amount or in days",
+        );
+        assert_clean("date", &added("days", "MULTIPLY"));
+        // Days divided by the field may be a plain count.
+        assert_clean("date", &added("months", "DIVIDE"));
+        assert_clean("date", &added("days", "DIVIDE"));
     }
 
     #[test]
